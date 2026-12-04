@@ -54,6 +54,10 @@ export const walkable = (plan: Plan, { col, row }: Cell) =>
 
 /** The tiles a strolling character may pick, in `room` when given: walkable, and nobody's chair. */
 export function freeCells(plan: Plan, room?: string): Cell[] {
+  const known = freeByPlan.get(plan) ?? new Map<string | undefined, Cell[]>();
+  freeByPlan.set(plan, known);
+  const kept = known.get(room);
+  if (kept) return kept;
   const chairs = new Set(Object.values(plan.seats).map((seat) => `${seat.col},${seat.row}`));
   const out: Cell[] = [];
   for (const area of plan.rooms) {
@@ -62,8 +66,12 @@ export function freeCells(plan: Plan, room?: string): Cell[] {
       for (let col = area.col + 1; col < area.col + area.cols - 1; col++)
         if (walkable(plan, { col, row }) && !chairs.has(`${col},${row}`)) out.push({ col, row });
   }
+  known.set(room, out);
   return out;
 }
+
+/** A plan never changes once made, so its free tiles are found once for each room asked. */
+const freeByPlan = new WeakMap<Plan, Map<string | undefined, Cell[]>>();
 
 /**
  * The shortest way from `from` to `to` over walkable tiles, a step up, down, left or right at a

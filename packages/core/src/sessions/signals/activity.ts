@@ -1,17 +1,16 @@
+import { payloadField } from '../../agents/prompt.js';
 import { type HookEvent, parentHook } from './hook-events.js';
 
 // What a working session is doing, read from the hook log it already keeps (ADR-0003): no new
 // hook. The Office draws it (CONTEXT.md, Office).
 
-export const ACTIVITY_KINDS = [
-  'writing',
-  'reading',
-  'running',
-  'searching',
-  'delegating',
-  'thinking',
-] as const;
-export type ActivityKind = (typeof ACTIVITY_KINDS)[number];
+export type ActivityKind =
+  | 'writing'
+  | 'reading'
+  | 'running'
+  | 'searching'
+  | 'delegating'
+  | 'thinking';
 
 /** What its main agent last did this turn: the kind of work, and the tool when there was one. */
 export type Activity = { kind: ActivityKind; tool?: string; at: string };
@@ -19,6 +18,7 @@ export type Activity = { kind: ActivityKind; tool?: string; at: string };
 /** A subagent its main agent started that has not stopped. */
 export type Subagent = { id: string; type?: string; since: string };
 
+// By what a character does with a tool; the chat's own names for tools are agents/claude/steps.ts's.
 const KINDS: readonly [RegExp, ActivityKind][] = [
   [/^(Edit|MultiEdit|Write|NotebookEdit|apply_patch)$/, 'writing'],
   [/^(Read|Grep|Glob|LS|ToolSearch)$/, 'reading'],
@@ -26,8 +26,9 @@ const KINDS: readonly [RegExp, ActivityKind][] = [
   [/^(Agent|Task|Workflow)$/, 'delegating'],
 ];
 
+/** A payload's field when it is a string that says something. */
 const field = (payload: unknown, key: string) => {
-  const value = (payload as Record<string, unknown> | null)?.[key];
+  const value = payloadField(payload, key);
   return typeof value === 'string' && value ? value : undefined;
 };
 

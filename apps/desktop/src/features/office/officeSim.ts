@@ -14,7 +14,7 @@ import {
 // and a stroll. Pure, with the clock and the dice passed in.
 
 /** Where a character should be: at `seat` facing `face` (its screen, or the room), else at ease. */
-export type Want = { id: string; seat?: Seat; face?: Dir; room?: string };
+export type Goal = { id: string; seat?: Seat; face?: Dir; room?: string };
 export type Actor = {
   id: string;
   /** Its tile's top-left corner, in art pixels. */
@@ -28,7 +28,7 @@ export type Actor = {
   rest?: Rest;
   /** When it next moves on, while at ease (ms). */
   restUntil: number;
-  want: Want;
+  goal: Goal;
 };
 
 /** Art pixels a second. */
@@ -44,21 +44,21 @@ const snap = (actor: Actor, to: Cell) => {
 };
 
 /**
- * `actors` brought in line with `wants`: a new one walks in from the plan's entry, one no longer
+ * `actors` brought in line with `goals`: a new one walks in from the plan's entry, one no longer
  * wanted leaves at once, and one whose seat changed gets up and walks there.
  */
 export function syncActors(
   actors: Map<string, Actor>,
-  wants: readonly Want[],
+  goals: readonly Goal[],
   plan: Plan,
   now: number,
 ) {
-  const wanted = new Set(wants.map((want) => want.id));
+  const wanted = new Set(goals.map((goal) => goal.id));
   for (const id of actors.keys()) if (!wanted.has(id)) actors.delete(id);
-  for (const want of wants) {
-    const known = actors.get(want.id);
+  for (const goal of goals) {
+    const known = actors.get(goal.id);
     const actor: Actor = known ?? {
-      id: want.id,
+      id: goal.id,
       x: plan.entry.col * TILE,
       y: plan.entry.row * TILE,
       dir: 'up',
@@ -66,17 +66,17 @@ export function syncActors(
       seated: false,
       moving: false,
       restUntil: now,
-      want,
+      goal,
     };
-    const moved = !known || !same(known.want.seat, want.seat);
-    actor.want = want;
+    const moved = !known || !same(known.goal.seat, goal.seat);
+    actor.goal = goal;
     if (moved) {
       actor.seated = false;
       actor.rest = undefined;
-      actor.path = want.seat ? pathTo(plan, cellOf(actor), want.seat) : [];
+      actor.path = goal.seat ? pathTo(plan, cellOf(actor), goal.seat) : [];
       actor.restUntil = now;
     }
-    actors.set(want.id, actor);
+    actors.set(goal.id, actor);
   }
 }
 
@@ -103,11 +103,11 @@ function nextEase(actor: Actor, actors: Map<string, Actor>, plan: Plan, random: 
   const dice = random();
   actor.rest =
     dice < 0.35
-      ? freeRest(actors, plan, true, actor.want.room, random)
+      ? freeRest(actors, plan, true, actor.goal.room, random)
       : dice < 0.5
-        ? freeRest(actors, plan, false, actor.want.room, random)
+        ? freeRest(actors, plan, false, actor.goal.room, random)
         : undefined;
-  const free = freeCells(plan, actor.want.room);
+  const free = freeCells(plan, actor.goal.room);
   const to = actor.rest ?? free[Math.floor(random() * free.length)];
   const stay = actor.rest?.sit ? 9000 + random() * 14000 : 3000 + random() * 6000;
   return { to, stay };
@@ -142,12 +142,12 @@ export function stepActors(
       continue;
     }
     actor.moving = false;
-    const { seat } = actor.want;
+    const { seat } = actor.goal;
     if (seat) {
       // No way there (a plan redrawn under it): it takes its seat at once.
       snap(actor, seat);
       actor.seated = true;
-      actor.dir = actor.want.face ?? seat.face;
+      actor.dir = actor.goal.face ?? seat.face;
     } else if (now >= actor.restUntil) {
       const { to, stay } = nextEase(actor, actors, plan, random);
       actor.path = to ? pathTo(plan, cellOf(actor), to) : [];
@@ -174,25 +174,25 @@ export function placeActors(
 ) {
   for (const actor of actors.values()) {
     if (!only(actor.id)) continue;
-    const free = freeCells(plan, actor.want.room);
-    const to = actor.want.seat ?? free[Math.floor(random() * free.length)];
+    const free = freeCells(plan, actor.goal.room);
+    const to = actor.goal.seat ?? free[Math.floor(random() * free.length)];
     if (to) snap(actor, to);
     actor.path = [];
   }
 }
 
-/** Every actor put where it is going, without the walk (reduced motion). */
+/** Every actor put where it is going, without the walk (reduced motion): one at ease picks a place once. */
 export function settleActors(actors: Map<string, Actor>, plan: Plan, random: () => number) {
   for (const actor of actors.values()) {
-    const { seat } = actor.want;
-    if (!seat && !actor.rest && !actor.path.length && actor.restUntil !== Number.POSITIVE_INFINITY)
-      actor.path = [nextEase(actor, actors, plan, random).to].flatMap((to) => (to ? [to] : []));
-    const to = seat ?? actor.rest ?? actor.path.at(-1);
+    const { seat } = actor.goal;
+    const settled = actor.restUntil === Number.POSITIVE_INFINITY;
+    const to =
+      seat ?? actor.rest ?? (settled ? undefined : nextEase(actor, actors, plan, random).to);
     if (to) snap(actor, to);
     actor.path = [];
     actor.moving = false;
     actor.restUntil = Number.POSITIVE_INFINITY;
     actor.seated = Boolean(seat ?? actor.rest?.sit);
-    actor.dir = seat ? (actor.want.face ?? seat.face) : (actor.rest?.face ?? 'down');
+    actor.dir = seat ? (actor.goal.face ?? seat.face) : (actor.rest?.face ?? 'down');
   }
 }

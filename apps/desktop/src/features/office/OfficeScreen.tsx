@@ -7,14 +7,21 @@ import {
   sessionTitle,
   WAITING_STATES,
 } from '@mesa/core/browser';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Muted } from '@/components/Muted';
 import { PageHeader } from '@/components/PageHeader';
 import { StateBadge } from '@/features/sessions/StateBadge';
+import { useElementWidth } from '@/lib/useElementWidth';
 import { OfficeCanvas } from './OfficeCanvas';
 import { officeRooms } from './officeLayout';
 import { officePose } from './officePose';
 import './office.css';
+
+/**
+ * The building's width in tiles as last measured, kept between visits: a guess on each return
+ * would lay the rooms out anew and move everyone.
+ */
+let keptCols = 40;
 
 /**
  * The Office (CONTEXT.md, Office): the board's sessions as pixel characters, one room per
@@ -33,49 +40,46 @@ export function OfficeScreen(props: {
   );
   const [peeked, setPeeked] = useState<string>();
   // The building is as wide as the pane allows: two screen pixels to an art pixel, 16 to a tile.
-  const [holder, setHolder] = useState<HTMLElement | null>(null);
-  const [maxCols, setMaxCols] = useState(40);
-  useEffect(() => {
-    if (!holder || typeof ResizeObserver !== 'function') return;
-    const watch = new ResizeObserver(() =>
-      setMaxCols(Math.max(24, Math.floor(holder.clientWidth / 32))),
-    );
-    watch.observe(holder);
-    return () => watch.disconnect();
-  }, [holder]);
+  const holder = useRef<HTMLDivElement>(null);
+  const width = useElementWidth(holder, 0);
+  if (width) keptCols = Math.max(24, Math.floor(width / 32));
   const peek = sessions.find((row) => row.id === peeked);
   const doing = peek && (doingNow(peek) ?? (peek.managed ? peek.lastOutput : undefined));
-  const seated = rooms.flatMap((room) => room.desks.map((desk) => reportedState(desk.row)));
-  const count = (states: ReadonlySet<string>) => seated.filter((state) => states.has(state)).length;
-  const working = count(new Set(['working']));
-  const waiting = count(WAITING_STATES);
-  const ended = count(FINAL_STATES);
+  const tally = { working: 0, waiting: 0, resting: 0, ended: 0 };
+  for (const room of rooms)
+    for (const desk of room.desks) {
+      const state = reportedState(desk.row);
+      if (state === 'working') tally.working++;
+      else if (WAITING_STATES.has(state)) tally.waiting++;
+      else if (FINAL_STATES.has(state)) tally.ended++;
+      else tally.resting++;
+    }
   return (
     <div data-testid="office-screen" className="flex min-h-full flex-col">
       <PageHeader title="Office" description="Every session at its seat, one room per project.">
-        {seated.length > 0 && (
+        {rooms.length > 0 && (
           <p data-testid="office-summary" className="text-muted-foreground text-sm">
             {[
-              `${working} working`,
-              `${waiting} need you`,
-              `${seated.length - working - waiting - ended} resting`,
-              ...(ended ? [`${ended} ended`] : []),
+              `${tally.working} working`,
+              `${tally.waiting} need you`,
+              `${tally.resting} resting`,
+              ...(tally.ended ? [`${tally.ended} ended`] : []),
             ].join(' · ')}
           </p>
         )}
       </PageHeader>
-      {rooms.length === 0 ? (
-        <Muted>Nobody is in. Start a session and it takes a desk.</Muted>
-      ) : (
-        <div ref={setHolder} className="flex-1 overflow-x-auto">
+      <div ref={holder} className="flex-1 overflow-x-auto">
+        {rooms.length === 0 ? (
+          <Muted>Nobody is in. Start a session and it takes a desk.</Muted>
+        ) : (
           <OfficeCanvas
             rooms={rooms}
-            maxCols={maxCols}
+            maxCols={keptCols}
             onOpen={props.onSession}
             onPeek={setPeeked}
           />
-        </div>
-      )}
+        )}
+      </div>
       <div
         data-testid="office-details"
         className="sticky bottom-0 mt-4 flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 rounded-md border bg-card px-3 py-2 text-sm"

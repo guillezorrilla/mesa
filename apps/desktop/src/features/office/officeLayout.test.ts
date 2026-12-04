@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { foreignRow, managedRow, PROJECTS } from '@/lib/testing';
-import { officeRooms, pods } from './officeLayout';
+import { officeRooms } from './officeLayout';
 import { officePose } from './officePose';
 
 const at = (minute: number) => `2026-09-25T12:${String(minute).padStart(2, '0')}:00.000Z`;
@@ -37,7 +37,6 @@ test('a room per project in registry order, a family in one pod, a parent elsewh
     ['bbbbbbbb', 'aaaaaaaa', 'aaaaaaaa'],
     ['cccccccc', 'cccccccc', 'cccccccc'],
   ]);
-  expect(pods(cove?.desks ?? []).map((pod) => pod.length)).toEqual([2, 1]);
   expect(cove?.visitors.map((visitor) => [visitor.row.id, visitor.home])).toEqual([
     ['eeeeeeee', 'tide'],
   ]);

@@ -1,6 +1,8 @@
 // Drawing art pixel by pixel on a canvas: the Office's art is code, with no image files.
 
 export type Ctx = CanvasRenderingContext2D;
+/** A piece of art: its size, its outline's colour, and how it is painted (`tint` where it takes one). */
+export type Sprite = { w: number; h: number; ink: string; paint: (p: Rect, tint: string) => void };
 /** Paints one colour's rectangle, in art pixels. */
 export type Rect = (color: string, x: number, y: number, w?: number, h?: number) => void;
 

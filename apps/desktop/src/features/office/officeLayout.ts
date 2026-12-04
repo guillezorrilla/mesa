@@ -82,14 +82,3 @@ export function officeRooms(rows: readonly TreeRow[], projects: readonly Project
       a.label.localeCompare(b.label),
   );
 }
-
-/** A room's desks as its pods: each run of desks grouped under one session, in seat order. */
-export function pods(desks: readonly Desk[]): Desk[][] {
-  const out: Desk[][] = [];
-  for (const desk of desks) {
-    const last = out.at(-1);
-    if (last?.[0]?.pod === desk.pod) last.push(desk);
-    else out.push([desk]);
-  }
-  return out;
-}

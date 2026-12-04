@@ -1,24 +1,8 @@
-import type { TreeRow } from '@mesa/core';
 import { characterSheet, FRAME, FRAMES, look, ROWS } from './characterArt';
 import { sprite, spriteHeight } from './officeArt';
+import type { Member } from './officeMembers';
 import { type Plan, TILE, walkable } from './officePlan';
-import type { Pose } from './officePose';
 import type { Actor } from './officeSim';
-
-/** One character of a room: a session at its seat, or one visiting from another room. */
-export type Member = {
-  key: string;
-  /** The room it is drawn in: its own, or the one it visits. */
-  room: string;
-  /** It has children seated at its table. */
-  lead: boolean;
-  row: TreeRow;
-  family: string;
-  pose: Pose;
-  child: boolean;
-  reportsTo?: string;
-  visitor?: string;
-};
 
 /** The most subagents drawn beside a seat; the rest are counted on its nameplate. */
 const ROBOTS = 3;
@@ -105,7 +89,7 @@ export function drawRoom(
     const actor = actors.get(member.key);
     const art = characterSheet(style);
     if (!actor || !art) continue;
-    const working = actor.seated && actor.want.seat !== undefined;
+    const working = actor.seated && actor.goal.seat !== undefined;
     const cycle = actor.moving
       ? FRAMES.walk
       : !actor.seated

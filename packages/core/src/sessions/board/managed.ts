@@ -217,10 +217,10 @@ export async function managedRow(
   };
   const record =
     changed || agentSessionId || agentName ? saveLook(deps.store, found, learned) : found;
-  // An ended session stops the clock when it ended, or when it was seen to; one that never
-  // ran has none.
   const activity = classified.lastState.state === 'working' ? sessionActivity(events) : undefined;
   const subagents = openSubagents(events);
+  // An ended session stops the clock when it ended, or when it was seen to; one that never
+  // ran has none.
   const end =
     record.endedAt ??
     (FINAL_STATES.has(classified.lastState.state) ? classified.lastState.at : undefined);
