@@ -1,0 +1,17 @@
+Usage: mesa tickets views [flags]
+
+Subcommands:
+  tickets views add <name>          Define a view: a board's current or next sprint, a saved filter, or JQL; a GitHub repo (--provider github); a ClickUp List, Folder, Space or saved view (--provider clickup); or a Linear team's cycle, project, or custom view (--provider linear)
+  tickets views rename <name> <to>  Rename a view, and every project follow of it
+  tickets views remove <name>       Remove a view, and every project follow of it
+
+List the profile's ticket views (GitHub's followed repos too) and the projects following each
+
+Flags:
+  (none)
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

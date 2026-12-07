@@ -1,0 +1,12 @@
+Usage: mesa usage [flags]
+
+Show native provider token usage, with unknown cost left unknown
+
+Flags:
+  --session <string>  Only one Mesa session
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

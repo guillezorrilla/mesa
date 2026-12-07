@@ -1,0 +1,1 @@
+{"ok":true,"data":{"checkout":{"project":"lantern-cove","path":"[..]/code/lantern-cove","registered":true},"rows":[{"graph":"* ","commit":{"oid":"[..]","parents":[],"subject":"init","author":"Fixture","authoredAt":"[..]","refs":["HEAD -> main"]}}],"commits":1}}

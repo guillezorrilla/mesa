@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["handoff", "$MESA_SESSION_ID", "--note", "/tmp/handoff-$MESA_SESSION_ID.md"]
+status.code = 3
+fs.sandbox = true

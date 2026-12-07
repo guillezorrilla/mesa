@@ -1,0 +1,1 @@
+{"ok":false,"error":{"code":"usage","message":"skill session-summary is not enabled for lantern-cove: add it to the profile's skills (mesa config set skills) or to its mesa.yaml skills"}}

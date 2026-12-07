@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["vault", "save", "decision", "--title", "x", "--decision", "x", "--rationale", "x", "--json"]
+status.code = 2
+fs.sandbox = true

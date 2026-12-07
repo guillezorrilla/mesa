@@ -1,13 +1,19 @@
-name: Rust app record
+name: Rust app
 
-# Records what every `mesa` command prints, exits with and writes, for the Rust port (ADR-0034).
-# rust-anything also runs every `mesa` example in the docs, with its own environment, so recording
-# runs only here: a throwaway macOS runner whose HOME is an invented one, rebuilt before each case
-# by rust/app-fixture.sh. Never run `rust-anything app record` on a person's machine.
+# What every `mesa` command prints, exits with and writes, for the Rust port (ADR-0034).
+# rust-anything runs Mesa's commands, and every `mesa` example in the docs with its own
+# environment, so both jobs run only here: a throwaway macOS runner whose HOME is an invented one
+# (rust/app-env.sh), rebuilt before each case by rust/app-fixture.sh. Never run `rust-anything app
+# record` or `app replay` on a person's machine.
+#
+# record: when the cases' inputs or fixture change, or by hand; its artifact is committed as
+#   rust/app-cases.
+# replay: the Rust `mesa` (rust/app) against rust/app-cases on every push and pull request.
 on:
   push:
-    branches: ['rust/**']
-    paths: ['rust/app-*', '.github/workflows/rust-app-record.yml']
+    branches: ['rust/**', 'feat/rust-port']
+  pull_request:
+    branches: ['feat/rust-port']
   workflow_dispatch:
 
 permissions:
@@ -15,6 +21,46 @@ permissions:
 
 jobs:
   record:
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
+    runs-on: macos-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - id: changed
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] ||
+            git diff --name-only HEAD~1 HEAD | grep -qE '^rust/app-(inputs\.jsonl|fixture\.sh|env\.sh)$'; then
+            echo record=true >>"$GITHUB_OUTPUT"
+          fi
+      - if: steps.changed.outputs.record
+        uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d # stable on 2026-10-01
+        with:
+          toolchain: stable
+      - if: steps.changed.outputs.record
+        uses: ./.github/actions/setup
+      - if: steps.changed.outputs.record
+        run: brew install tmux && cargo install rust-anything --locked --version 5.2.0
+      - if: steps.changed.outputs.record
+        run: pnpm --filter @mesa/core --filter @mesa/cli build
+      - if: steps.changed.outputs.record
+        name: Record
+        run: |
+          . rust/app-env.sh
+          rust-anything app record . --inputs rust/app-inputs.jsonl --no-traps \
+            --db-reset 'sh rust/app-fixture.sh' --effects http \
+            --normalize timestamps --normalize uuids --normalize "home=$HOME" \
+            --timeout 60 -- node packages/cli/dist/mesa.js
+      - if: always() && steps.changed.outputs.record
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-cases
+          path: rust/app-cases
+          include-hidden-files: true
+
+  replay:
     runs-on: macos-latest
     timeout-minutes: 120
     steps:
@@ -24,25 +70,24 @@ jobs:
       - uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d # stable on 2026-10-01
         with:
           toolchain: stable
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          workspaces: rust/app
       - uses: ./.github/actions/setup
-      - run: brew install tmux
-      - run: cargo install rust-anything --locked --version 5.2.0
+      - run: brew install tmux && cargo install rust-anything --locked --version 5.2.0
       - run: pnpm --filter @mesa/core --filter @mesa/cli build
-      - name: Record
+      - run: |
+          cargo fmt --check --manifest-path rust/app/Cargo.toml
+          cargo clippy --quiet --manifest-path rust/app/Cargo.toml -- -D warnings
+          cargo build --release --manifest-path rust/app/Cargo.toml
+      - name: Replay
         run: |
-          export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
-          export PATH="$CARGO_HOME/bin:$PATH" MESA_REPO="$GITHUB_WORKSPACE"
-          export TMUX_TMPDIR="$RUNNER_TEMP/tmux" NODE_USE_ENV_PROXY=1 NO_COLOR=1
-          export HOME="$RUNNER_TEMP/home"
-          unset MESA_SESSION_ID MESA_PROFILE TMUX
-          mkdir -p "$HOME" "$TMUX_TMPDIR"
-          rust-anything app record . --inputs rust/app-inputs.jsonl --no-traps \
-            --db-reset 'sh rust/app-fixture.sh' --effects http \
-            --normalize timestamps --normalize uuids --normalize "home=$RUNNER_TEMP/home" \
-            --timeout 60 -- node packages/cli/dist/mesa.js
+          . rust/app-env.sh
+          rust-anything app replay . --build rust/app/target/release/mesa
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: app-cases
-          path: rust/app-cases
-          include-hidden-files: true
+          name: replay-report
+          path: rust/app-cases/*report*
+          if-no-files-found: ignore

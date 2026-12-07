@@ -1,0 +1,12 @@
+Usage: mesa git branch checkout <project> <name> [flags]
+
+Switch the selected checkout to a local branch when no session holds it
+
+Flags:
+  --checkout <string>  Select a linked worktree path
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

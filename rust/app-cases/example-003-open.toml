@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["open", "my-app", "--goal", "Fix the flaky login test"]
+status.code = 7
+fs.sandbox = true

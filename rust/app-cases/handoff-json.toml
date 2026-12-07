@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["handoff", "b2c3d4e5", "--note", "x", "--json"]
+status.code = 3
+fs.sandbox = true

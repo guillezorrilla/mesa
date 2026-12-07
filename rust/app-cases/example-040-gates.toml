@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["gates", "create", "--task", "t-a1", "Store tide heights in metres or feet?", "--options", "metres,feet", "--json"]
+status.code = 3
+fs.sandbox = true

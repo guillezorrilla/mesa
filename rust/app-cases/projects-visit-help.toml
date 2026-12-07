@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["projects", "visit", "--help"]
+status.code = 0
+fs.sandbox = true

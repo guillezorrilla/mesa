@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["--profile", "work", "automations", "add", '{name: refresh-docs, project: lantern-cove, when: cron, cron: "*/2 * * * *", run: refresh, notes: false, agent: claude, guardrail: ask}', "--json"]
+status.code = 3
+fs.sandbox = true

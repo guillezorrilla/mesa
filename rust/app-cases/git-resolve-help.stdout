@@ -1,0 +1,14 @@
+Usage: mesa git resolve <project> [flags]
+
+Hand a checkout's merge, rebase or cherry-pick conflicts to the idle session working there, or start one, to resolve, test and continue
+
+Flags:
+  --checkout <string>  Select a linked worktree path
+  --session <string>   Hand it to this session instead of the one in the checkout
+  --new                Start a new session in the checkout with it as its goal
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

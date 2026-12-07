@@ -1,0 +1,1 @@
+{"ok":false,"error":{"code":"invalid_config","message":"[..]/.mesa/default/config.yaml: README: Unrecognized key: \"README\"","details":{"issues":[{"path":"README","message":"Unrecognized key: \"README\""}]}}}

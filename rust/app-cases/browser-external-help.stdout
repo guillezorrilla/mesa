@@ -1,0 +1,12 @@
+Usage: mesa browser external <url> [flags]
+
+Open a web URL in the macOS default browser
+
+Flags:
+  (none)
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

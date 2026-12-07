@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["reports", "reply", "x", "x", "--json"]
+status.code = 3
+fs.sandbox = true

@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["notifications", "delivery", "--help"]
+status.code = 0
+fs.sandbox = true
