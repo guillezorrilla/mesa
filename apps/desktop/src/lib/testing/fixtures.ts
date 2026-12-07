@@ -147,7 +147,7 @@ export const nativeResponse = (
 export const impactReport = (extra: Partial<ImpactReport> = {}): ImpactReport => ({
   days: 7,
   since: '2026-10-06T12:00:00.000Z',
-  summary: { caught: 0, corrected: 0, notesIn: 0, stopped: 0, kept: 0, sessions: 0 },
+  summary: { caught: 0, corrected: 0, notesIn: 0, checked: 0, stopped: 0, kept: 0, sessions: 0 },
   sentence: 'Nothing yet.',
   sessions: [],
   ...extra,
