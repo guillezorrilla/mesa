@@ -30,5 +30,5 @@ for project in lantern-cove my-app; do
   printf '# %s\n' "$project" >"$dir/README.md"
   git -C "$dir" add README.md
   git -C "$dir" -c user.name=Fixture -c user.email=fixture@example.com commit -qm init
-  mesa register "$dir" --json
+  mesa register "$dir" --create --json
 done
