@@ -7,6 +7,7 @@ import {
   stopContinuation,
   stopHookActive,
 } from '../../agents/hooks.js';
+import { payloadField } from '../../agents/prompt.js';
 import type { MesaContext } from '../../context.js';
 import { toFail } from '../../lib/result.js';
 import { readRegistry } from '../../projects/registry.js';
@@ -141,6 +142,12 @@ export function endSignals(
   /** The advice for a turn, or none; a failure of any kind is none, never the hook's. */
   const advise = (...args: Parameters<SessionAssistance['advise']>) =>
     deps.assistance.advise(...args).catch(() => undefined);
+  /** A turn's done check over its last reply, or none; a failure of any kind is none. */
+  const checkDone = async (turned: SessionRecord, payload: unknown) => {
+    const reply = payloadField(payload, 'last_assistant_message');
+    if (typeof reply !== 'string') return undefined;
+    return deps.assistance.checkDone(turned, reply).catch(() => undefined);
+  };
   /** The shared receipt completion for a process exit, however it was detected. */
   const finishExit = (exited: SessionRecord) =>
     exited.kind === 'run' ? endRun(ctx, exited) : markExited(ctx, exited);
@@ -202,7 +209,9 @@ export function endSignals(
      * end, reads the session's context use and starts its Vault capture when one is due
      * (startCapture: with none due, no transcript is read) and, from a hook whose stdout reaches
      * an agent that can go on (`continues`), answers with the session's pending child reports as
-     * a block (reportsAtTurnEnd), logging StopContinued so the session reads working;
+     * a block (reportsAtTurnEnd), or, with none, with the Decision model's advice when its reply calls
+     * the work done and the model is sure the turn shows no evidence (checkDone), logging
+     * StopContinued so the session reads working;
      * a SessionEnd (not a /clear or a /resume, which keep the agent running) starts what was
      * queued after it. A SessionStart answers with the pointer, and a UserPromptSubmit with the
      * prompt's decision advice as `additionalContext`, when there is any within Mesa's deadline (DecisionAssistance.advise).
@@ -227,7 +236,9 @@ export function endSignals(
       // A parent's turn ended with child reports pending: its agent goes on with them as input.
       const continues = opts.continues && event && AGENTS[event.agent].stopContinues;
       if (turned && continues && !stopHookActive(event.payload)) {
-        const reason = await deps.reports(turned.id).catch(() => undefined);
+        const reason =
+          (await deps.reports(turned.id).catch(() => undefined)) ??
+          (await checkDone(turned, event.payload));
         if (reason) {
           try {
             log(
@@ -235,7 +246,7 @@ export function endSignals(
               clock,
             );
           } catch {
-            // The reports are claimed: the turn still goes on with them.
+            // The reports are claimed, or the advice given: the turn still goes on with them.
           }
           return { ...event, instruction: stopContinuation(reason) };
         }

@@ -142,3 +142,12 @@ The 2026-10-07 amendment left open whether Board supervision could count the rel
 Note 2026-10-10: the experimental opt-in is in Settings > Advanced (Try unproven automatic decisions), not Smarter decisions (#728).
 
 Note 2026-11-25: `decisions.experimental` is on by default (the owner's call): a profile with a Decision model runs it automatically, marked experimental, at every site that passed the quality gate, Board supervision included; Settings > Advanced turns it off, and a profile that set it keeps its choice. No gate changed: a site that missed the quality gate is still never automatic, and a profile with no model is unchanged.
+
+## Amendment, 2026-12-07: Mesa asks the evidence site at a turn's end
+
+Every session's pointer told its agent to ask the evidence site before calling work done. In the owner's 770 sessions from 2026-11-16 to 2026-12-07, 7 did; the Decision log held relevance and supervision lines only. An instruction the agent may skip does not deliver the model's value, so Mesa asks itself, at a native event, as it already does for relevance.
+
+- **Where.** A Claude Code or Codex `Stop` whose `last_assistant_message` calls the work done (an English word list, `claimsDone`; a reply ending in a question claims nothing), for the conversation Mesa holds only, after pending child reports (which go first) and never on a turn already continued (`stop_hook_active`).
+- **What is asked.** The evidence site, automatic mode, within the per-turn deadline: the reply's last 300 characters as the claim, where a turn says it is done, and the turn's tool calls and edits since the person's last prompt, each with its output's last 400 characters, the newest that fit the 4,096-character packet. A turn that ran no tool and made no edit is not asked: its reply answers, it reports no work.
+- **What it does.** Only an accepted answer that the evidence is missing continues the turn, once, with a fixed advice sentence (run the check, or say plainly what is not verified). It never marks work done or undone. Every ask is a Decision log line (`site: evidence`), shown in Impact when it continued a turn.
+- **Gates unchanged.** It runs only where the site already runs automatically (both gates, or the experimental opt-in, on by default since 2026-11-25).

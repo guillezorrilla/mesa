@@ -106,6 +106,7 @@ test('a changed line is a Moment with its outcome; the rest fold into counts', (
     caught: 1,
     corrected: 0,
     notesIn: 0,
+    checked: 0,
     stopped: 0,
     kept: 0,
     sessions: 1,

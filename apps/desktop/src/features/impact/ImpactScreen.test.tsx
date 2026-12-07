@@ -46,7 +46,7 @@ const RATES: SessionImpact = {
 
 const report = (over: Partial<ImpactReport> = {}): ImpactReport =>
   impactReport({
-    summary: { caught: 6, corrected: 0, notesIn: 1, stopped: 0, kept: 0, sessions: 2 },
+    summary: { caught: 6, corrected: 0, notesIn: 1, checked: 0, stopped: 0, kept: 0, sessions: 2 },
     sentence:
       'In the last 7 days, Mesa caught 6 questions the rules missed and brought 1 vault note into prompts, across 2 sessions.',
     sessions: [CHECKOUT, RATES],

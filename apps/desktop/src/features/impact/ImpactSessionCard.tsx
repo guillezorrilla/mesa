@@ -15,6 +15,7 @@ import { cn } from '@/lib/utils';
 const SITE_DOT: Record<Moment['site'], string> = {
   supervision: 'bg-state-waiting',
   relevance: 'bg-[var(--series-7)]',
+  evidence: 'bg-state-working',
   guardrail: 'bg-state-failed',
   vault: 'bg-state-idle',
 };
