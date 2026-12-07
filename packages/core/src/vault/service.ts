@@ -41,7 +41,7 @@ export function vaultService(
   const caller = () => callerOf({ store, env: ctx.env, profileName: ctx.profile }).session?.id;
   /** One item as the reader shows it (readVaultItem). */
   const read = (path: string) => readVaultItem(vaultOf(), path);
-  /** The items with every word of `text` in them (searchVault). */
+  /** The items with every word of `text` in them, or 2 words of a longer phrase (searchVault). */
   const search = (text: string, filter?: VaultSearchFilter) => searchVault(vaultOf(), text, filter);
   /** A project's overview (projectContext); `exclude` defaults to the calling session. */
   const context = (project: string, { exclude = caller() }: { exclude?: string } = {}) =>

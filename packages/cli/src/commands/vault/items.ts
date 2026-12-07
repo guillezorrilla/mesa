@@ -43,7 +43,8 @@ export const vaultRead = defineCommand({
 
 export const vaultSearch = defineCommand({
   name: 'vault search',
-  summary: 'Find the vault items with every word in them: paths, notes, canvases, and bases',
+  summary:
+    'Find the vault items with every word in them, or 2 words of a longer phrase: paths, notes, canvases, and bases',
   args: ['words...'],
   flags: {
     project: { type: 'string', description: 'Only the items of this project' },

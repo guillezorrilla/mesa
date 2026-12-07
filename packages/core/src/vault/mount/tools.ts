@@ -94,7 +94,8 @@ const TOOLS: Tool[] = [
   }),
   tool({
     name: 'search_vault',
-    description: "Find vault items holding every word; this session's project unless all.",
+    description:
+      "Find vault items holding every word, or 2 words of a longer phrase; this session's project unless all.",
     input: z.strictObject({
       query: z.string().describe('Words to find'),
       project: z.string().optional().describe('Another project instead'),
