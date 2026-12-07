@@ -1,0 +1,13 @@
+[package]
+name = "js-json"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "JSON.parse as V8 runs it, shared by the ports that read JSON lines"
+
+[dependencies]
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

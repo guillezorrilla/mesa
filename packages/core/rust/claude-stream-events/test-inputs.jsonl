@@ -1,0 +1,28 @@
+{"fn":"parseStreamLine","args":["{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"c0ffee00-0000-4000-8000-000000000001\",\"model\":\"claude-sonnet-5-5\",\"permissionMode\":\"default\",\"slash_commands\":[\"compact\",\"context\",\"lanternecho\"],\"skills\":[\"lantern\"],\"tools\":[\"Read\",\"Write\",\"Bash\"]}"]}
+{"fn":"parseStreamLine","args":["{\"type\":\"stream_event\",\"event\":{\"type\":\"message_start\"}}"]}
+{"fn":"parseStreamLine","args":["{\"type\":\"stream_event\",\"event\":{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"Sure, \"}}}"]}
+{"fn":"parseStreamLine","args":["{\"type\":\"stream_event\",\"event\":{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"thinking_delta\",\"thinking\":\"a file\"}}}"]}
+{"fn":"parseStreamLine","args":["{\"type\":\"stream_event\",\"event\":{\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\"{\\\"file_path\\\":\"}}}"]}
+{"fn":"parseStreamLine","args":["{\"type\":\"control_request\",\"request_id\":\"req-1\",\"request\":{\"subtype\":\"can_use_tool\",\"tool_name\":\"Write\",\"tool_use_id\":\"toolu_1\",\"input\":{\"file_path\":\"made.txt\",\"content\":\"tide\"},\"permission_suggestions\":[{\"type\":\"setMode\",\"mode\":\"acceptEdits\",\"destination\":\"session\"}]}}"]}
+{"fn":"parseStreamLine","args":["{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"Sure, writing it.\"},{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Write\",\"input\":{\"file_path\":\"made.txt\",\"content\":\"tide\"}}]}}"]}
+{"fn":"parseStreamLine","args":["{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"toolu_1\",\"content\":\"File created\"}]}}"]}
+{"fn":"parseStreamLine","args":["{\"type\":\"control_request\",\"request_id\":\"req-2\",\"request\":{\"subtype\":\"interrupt\"}}"]}
+{"fn":"parseStreamLine","args":["{\"type\":\"control_response\",\"response\":{\"subtype\":\"success\",\"request_id\":\"mesa-1\"}}"]}
+{"fn":"parseStreamLine","args":["{\"type\":\"system\",\"subtype\":\"compact_boundary\",\"compact_metadata\":{\"trigger\":\"manual\",\"pre_tokens\":44600}}"]}
+{"fn":"parseStreamLine","args":["{\"type\":\"system\",\"subtype\":\"background_tasks_changed\"}"]}
+{"fn":"parseStreamLine","args":["{\"type\":\"rate_limit_event\",\"note\":\"a type Mesa does not know\"}"]}
+{"fn":"parseStreamLine","args":["{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"Done.\",\"session_id\":\"c0ffee00-0000-4000-8000-000000000001\",\"total_cost_usd\":0.0123,\"duration_ms\":3400,\"num_turns\":2,\"usage\":{\"input_tokens\":12,\"output_tokens\":80,\"cache_read_input_tokens\":900,\"cache_creation_input_tokens\":40}}"]}
+{"fn":"parseStreamLine","args":["{\"type\":\"assistant\",\"mess"]}
+{"fn":"parseStreamLine","args":["42"]}
+{"fn":"parseStreamLine","args":["{\"type\":\"stream_event\"}"]}
+{"fn":"parseStreamLine","args":["{\"type\":\"brand_new\"}"]}
+{"fn":"parseStreamLine","args":["{\"type\":\"user\",\"message\":{\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"t\",\"is_error\":true,\"content\":[{\"text\":\"no\"}]}]}}"]}
+{"fn":"parseStreamLine","args":["{\"type\":\"user\",\"message\":{\"content\":\"hi\"}}"]}
+{"fn":"parseStreamLine","args":["{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"c0ffee00-0000-4000-8000-000000000001\"}"]}
+{"fn":"parseStreamLine","args":["{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"model\":\"<synthetic>\",\"content\":[{\"type\":\"text\",\"text\":\"Model: haiku\"}]}}"]}
+{"fn":"parseStreamLine","args":["{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"Model: haiku\",\"num_turns\":0}"]}
+{"fn":"parseStreamLine","args":["{not json"]}
+{"fn":"parseStreamLine","args":["{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_9\",\"name\":\"Bash\",\"input\":{\"command\":\"sleep 60\"}}]}}"]}
+{"fn":"parseStreamLine","args":["{\"type\":\"stream_event\",\"event\":{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"The lighthouse \"}}}"]}
+{"fn":"parseStreamLine","args":["{\"type\":\"stream_event\",\"event\":{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"keeper climbed\"}}}"]}
+{"fn":"parseStreamLine","args":["{\"type\":\"result\",\"subtype\":\"error_during_execution\",\"is_error\":true,\"result\":\"\",\"num_turns\":1}"]}

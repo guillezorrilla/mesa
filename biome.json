@@ -13,6 +13,7 @@
       "!**/coverage",
       "!**/release",
       "!**/target",
+      "!packages/core/rust",
       "!.agents",
       "!.claude",
       "!docs",

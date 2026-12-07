@@ -1,0 +1,31 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/agents/claude/stream/events.ts",
+  "language": "ts",
+  "kind": "napi",
+  "crate_name": "claude-stream-events",
+  "exports": [
+    {
+      "name": "parseStreamLine",
+      "file": "src/agents/claude/stream/events.ts",
+      "line": 241,
+      "params": [
+        {
+          "name": "line",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "(| {\n      type: 'init';\n      sessionId: string;\n      model: string;\n      permissionMode: string;\n      slashCommands: string[];\n      skills: string[];\n      tools: string[];\n    }\n  /** A streamed piece of the reply being written: text, thinking, or a tool call's input. */\n  | {\n      type: 'delta';\n      kind: 'text' | 'thinking' | 'input_json';\n      text: string;\n      index: number;\n      sidechain: boolean;\n    }\n  /** Any other `stream_event` (message and block starts and stops), by its own type name. */\n  | { type: 'stream'; event: string }\n  /** `synthetic`: Claude Code wrote it itself (a slash command's output), not the model. */\n  | { type: 'assistant'; content: (| { type: 'text'; text: string }\n  | { type: 'thinking'; text: string }\n  | { type: 'tool_use'; id: string; name: string; input: Record<string, unknown> }\n  | { type: 'tool_result'; toolUseId: string; content: string; isError: boolean }\n  | { type: 'other'; raw: unknown })[]; synthetic: boolean; sidechain: boolean }\n  /** A user turn: Claude's tool results come back as these. */\n  | { type: 'user'; content: (| { type: 'text'; text: string }\n  | { type: 'thinking'; text: string }\n  | { type: 'tool_use'; id: string; name: string; input: Record<string, unknown> }\n  | { type: 'tool_result'; toolUseId: string; content: string; isError: boolean }\n  | { type: 'other'; raw: unknown })[]; sidechain: boolean }\n  | {\n      type: 'result';\n      sessionId: string;\n      subtype: string;\n      isError: boolean;\n      result: string;\n      costUsd: number | undefined;\n      durationMs: number | undefined;\n      turns: number | undefined;\n      usage: TokenUsage | undefined;\n    }\n  | {\n      type: 'permission_request';\n      requestId: string;\n      toolName: string;\n      toolUseId: string | undefined;\n      input: Record<string, unknown>;\n      /** The rules \"allow always\" would add (`permission_suggestions`), as claude sent them. */\n      suggestions: unknown[];\n    }\n  /** A control request Claude sends that is not a permission request, by its subtype. */\n  | { type: 'control_request'; requestId: string; subtype: string }\n  | {\n      type: 'control_response';\n      requestId: string;\n      ok: boolean;\n      error: string | undefined;\n      /** What claude answered (`set_model`'s `model`, `set_permission_mode`'s `mode`). */\n      response: Record<string, unknown>;\n    }\n  /** The prompt Claude predicts the person sends next, after a turn (`--prompt-suggestions`). */\n  | { type: 'suggestion'; text: string }\n  | { type: 'compact_boundary'; trigger: string | undefined; preTokens: number | undefined }\n  /** A `system` event other than init and compact_boundary, by its subtype. */\n  | { type: 'system'; subtype: string }\n  | { type: 'other'; raw: string })",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "classes": [],
+  "js_only": [],
+  "end_state": "replace"
+}
