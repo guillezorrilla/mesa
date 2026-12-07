@@ -15,7 +15,13 @@ done
 rm -rf "$HOME/.mesa" "$HOME/.claude" "$HOME/.claude.json" "$HOME/.codex" "$HOME/vault" "$HOME/code" \
   "$HOME/Library/LaunchAgents"
 
-mesa() { node "$MESA_REPO/packages/cli/dist/mesa.js" "$@" >/dev/null; }
+mesa() {
+  out=$(node "$MESA_REPO/packages/cli/dist/mesa.js" "$@" 2>&1) || {
+    echo "app-fixture: mesa $* failed: $out" >&2
+    ls -la "$HOME" "$HOME/.mesa" >&2 2>&1 || true
+    exit 3
+  }
+}
 mesa init --vault "$HOME/vault" --json
 for project in lantern-cove my-app; do
   dir="$HOME/code/$project"
