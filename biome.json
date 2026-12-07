@@ -14,6 +14,7 @@
       "!**/release",
       "!**/target",
       "!packages/core/rust",
+      "!rust",
       "!.agents",
       "!.claude",
       "!docs",
