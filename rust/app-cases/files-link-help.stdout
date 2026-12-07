@@ -1,0 +1,12 @@
+Usage: mesa files link <session> <target> [flags]
+
+Resolve a managed session terminal file link
+
+Flags:
+  (none)
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["obsidian", "manager", "--json"]
+status.code = 1
+fs.sandbox = true

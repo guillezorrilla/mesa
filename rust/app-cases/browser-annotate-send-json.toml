@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["browser", "annotate-send", "b2c3d4e5", "--url", "x", "--title", "x", "--selector", "x", "--text", "x", "--comment", "x", "--selection-profile", "x", "--source", "x", "--revision", "x", "--json"]
+status.code = 3
+fs.sandbox = true

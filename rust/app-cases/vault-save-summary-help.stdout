@@ -1,0 +1,14 @@
+Usage: mesa vault save summary [flags]
+
+Save a session's summary as wiki/sessions/<id>.md, with one vault-change receipt when it changed
+
+Flags:
+  --session <string>  The Mesa session it summarises (default: the Mesa window this runs in)
+  --text <string>     The summary (default: stdin, when it is no terminal)
+  --file <string>     A file holding the summary; from a session, one in its own folder or worktree
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

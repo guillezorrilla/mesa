@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["gates", "create", "x", "--task", "x", "--options", "x", "--json"]
+status.code = 2
+fs.sandbox = true

@@ -1,0 +1,18 @@
+Usage: mesa worker <project> [task] [flags]
+
+Start a worker: a child of this session in its own worktree, with the task as its goal and the worker brief
+
+Flags:
+  --task <string>    Start this ready task (mesa tasks) in place of a task text: its spec is the goal, and the worker's done or failed report settles it
+  --agent <string>   claude or codex; default: the project, else the profile
+  --model <string>   The agent's model for this session, such as sonnet; default: the agent's own
+  --effort <string>  Its effort, such as low, medium or high; default: the agent's own
+  --view <string>    terminal (its TUI) or structured (mesa host, Claude Code or Codex); default: the profile
+  --branch <string>  Its worktree on this branch; default: a new one Mesa names, session/<words>
+  --parent <string>  The session it reports to; default: the one whose Mesa window runs this
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

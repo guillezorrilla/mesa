@@ -1,0 +1,12 @@
+Usage: mesa decisions prepare [flags]
+
+Ask for a Mesa session's goal advice ahead of its first turn, kept as a ready answer (run by its window as the agent starts)
+
+Flags:
+  --session <string>  The Mesa session, from outside its window; inside one, only its own
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

@@ -1,0 +1,16 @@
+Usage: mesa prompts [flags]
+
+Subcommands:
+  prompts save <name> <text>  Save a named prompt exactly as supplied; --replace updates an existing name
+  prompts remove <name>       Remove a named saved prompt from the active profile
+
+List saved prompts in the active profile
+
+Flags:
+  (none)
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

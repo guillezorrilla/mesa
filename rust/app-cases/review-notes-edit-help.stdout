@@ -1,0 +1,12 @@
+Usage: mesa review notes edit <session> <id> --text <string> [flags]
+
+Change a review note's text; a sent note is unsent again
+
+Flags:
+  --text <string>  The new text
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

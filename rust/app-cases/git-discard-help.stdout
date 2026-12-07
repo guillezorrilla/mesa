@@ -1,0 +1,14 @@
+Usage: mesa git discard <project> [paths...] [flags]
+
+Throw away changes: tracked files return to HEAD, untracked files are deleted; needs --yes
+
+Flags:
+  --checkout <string>  Select a linked worktree path
+  --all                Discard every change in the checkout
+  --yes                Discard for real; without it, name what would be discarded and change nothing
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

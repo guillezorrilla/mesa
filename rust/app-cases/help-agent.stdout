@@ -1,0 +1,2908 @@
+# mesa command reference
+
+Every mesa command, generated from the CLI's own command table. In a usage line `<x>` is required and `[x]` is optional; every argument is a string, and `[x...]` takes the rest of the words (put `--` before them when one starts with `-`).
+
+With `--json`, a command prints one envelope on stdout: `{"ok":true,"data":...}`, or `{"ok":false,"error":{"code":...,"message":...}}`. A nonzero exit code means it failed, or that it found a problem it reports in `data`.
+
+Global flags go before or after the command:
+
+- `--profile <string>`: Select the profile (default: MESA_PROFILE, else "default")
+- `--json`: Print the result envelope as JSON on stdout
+- `--help`: Show help
+- `--version`: Print the version
+
+## about
+
+### `mesa about`
+
+Show Mesa's version, build, links, and how many third-party attributions it ships
+
+Example: `mesa about`
+
+### `mesa about licenses`
+
+List the third-party packages Mesa ships, with their versions and licenses
+
+Example: `mesa about licenses`
+
+## adopt
+
+### `mesa adopt <agentSessionId> [--project <string>] [--name <string>] [--no-resume]`
+
+Import a Claude Code or Codex conversation and reopen it in a Mesa window
+
+- `--project <string>`: The project, when no registered project holds the folder it ran in
+- `--name <string>`: What to call the session
+- `--no-resume`: Only record it; mesa resume opens it later
+
+Example: `mesa adopt [..] --project lantern-cove`
+
+## agents
+
+### `mesa agents`
+
+Show qualified native agent operations and unsupported capabilities
+
+Example: `mesa agents`
+
+## archive
+
+### `mesa archive <session> [more...]`
+
+End sessions and hide them from the active board, keeping their records and logs; an unknown id archives none, and it exits 2 when any item failed
+
+Example: `mesa archive a1b2c3d4`
+
+## attach
+
+### `mesa attach <session> [--app] [--print]`
+
+Attach to a session's tmux window here, or in your terminal app with --app
+
+- `--app`: Open it in the app config terminal.app names (Terminal, iTerm, Ghostty, WezTerm)
+- `--print`: Print the attach argv instead of attaching (the app runs it in its own terminal)
+
+Example: `mesa attach a1b2c3d4 --print`
+
+## awake
+
+### `mesa awake [mode]`
+
+Print when the app keeps the Mac awake (sessions.keepAwake), whether it wants to now, and how many sessions are working; off, on or working sets it
+
+Example: `mesa awake working`
+
+## automations
+
+### `mesa automations list`
+
+List optional rules in the active profile; never installs or starts the scheduler
+
+Example: `mesa automations list`
+
+### `mesa automations install`
+
+Explicitly install this profile's GUI LaunchAgent
+
+Example: `mesa automations install`
+
+### `mesa automations uninstall`
+
+Unload this profile's scheduler and stop its owned work
+
+Example: `mesa automations uninstall`
+
+### `mesa automations status`
+
+Show installation, waiting approvals and run history
+
+Example: `mesa automations status`
+
+### `mesa automations tick`
+
+Observe rules and dispatch queued work serially
+
+Example: `mesa automations tick`
+
+### `mesa automations approve <id>`
+
+Approve one saved pending run; never overrides a block
+
+Example: `mesa automations approve [..]`
+
+### `mesa automations cancel <id>`
+
+Cancel one pending or queued run
+
+Example: `mesa automations cancel [..]`
+
+### `mesa automations add <definition>`
+
+Add one rule supplied as YAML or JSON; rule management does not install the scheduler
+
+Example: `mesa automations add "{name: refresh-docs, project: lantern-cove, when: cron, cron: '*/2 * * * *', run: refresh, guardrail: ask}"`
+
+### `mesa automations remove <name>`
+
+Remove a rule from the active profile
+
+Example: `mesa automations remove refresh-docs`
+
+### `mesa automations enable <name>`
+
+Enable a rule; does not install the scheduler
+
+Example: `mesa automations enable refresh-docs`
+
+### `mesa automations disable <name>`
+
+Disable a rule in the active profile
+
+Example: `mesa automations disable refresh-docs`
+
+## tickets
+
+### `mesa tickets <project>`
+
+List the tickets of a project's followed views in its tracker, read live
+
+Example: `mesa tickets lantern-cove`
+
+### `mesa tickets show <key> [--site <string>]`
+
+Show one ticket, by id (jira:LC-12, github:owner/repo#12, clickup:DOCK-112, linear:ENG-123) or Jira key: its fields, description, comments and sessions
+
+- `--site <string>`: The Atlassian site, when the connection reaches several
+
+Example: `mesa tickets show LC-12`
+
+### `mesa tickets assign <key> [--site <string>]`
+
+Assign a ticket to you, by id or Jira key
+
+- `--site <string>`: The Atlassian site, when the connection reaches several
+
+Example: `mesa tickets assign LC-12`
+
+### `mesa tickets progress <key> [--site <string>]`
+
+Move a ticket still to do to its tracker's first in-progress status, by id or Jira key; one already started or done, or a GitHub issue, stays
+
+- `--site <string>`: The Atlassian site, when the connection reaches several
+
+Example: `mesa tickets progress linear:HAR-12`
+
+### `mesa tickets views`
+
+List the profile's ticket views (GitHub's followed repos too) and the projects following each
+
+Example: `mesa tickets views`
+
+### `mesa tickets views add <name> [--provider <string>] [--board <string>] [--sprint <string>] [--filter <string>] [--jql <string>] [--repo <string>] [--project <string>] [--label <string>] [--milestone <string>] [--list <string>] [--folder <string>] [--space <string>] [--view <string>] [--workspace <string>] [--team <string>] [--cycle <string>] [--linear-project <string>] [--everyone] [--show-done] [--site <string>]`
+
+Define a view: a board's current or next sprint, a saved filter, or JQL; a GitHub repo (--provider github); a ClickUp List, Folder, Space or saved view (--provider clickup); or a Linear team's cycle, project, or custom view (--provider linear)
+
+- `--provider <string>`: jira (default), github, clickup or linear
+- `--board <string>`: A board's id: the view reads its sprint
+- `--sprint <string>`: current (default) or next, with --board
+- `--filter <string>`: A saved filter's id
+- `--jql <string>`: A JQL query
+- `--repo <string>`: GitHub: the repo, owner/repo (default: --project's origin remote)
+- `--project <string>`: GitHub: the project whose origin remote is the repo
+- `--label <string>`: GitHub: issues with these labels, comma-separated
+- `--milestone <string>`: GitHub: a milestone's title or number, or none
+- `--list <string>`: ClickUp: a List's link or id
+- `--folder <string>`: ClickUp: a Folder's link or id, for every List in it
+- `--space <string>`: ClickUp: a Space's link or id, for every List in it
+- `--view <string>`: ClickUp or Linear: a saved view's link or id
+- `--workspace <string>`: ClickUp: the Workspace of a bare id, when the connection reaches several
+- `--team <string>`: Linear: a team's key or id: the view reads its cycle
+- `--cycle <string>`: Linear: current (default) or next, with --team
+- `--linear-project <string>`: Linear: a project's id, slug id or link
+- `--everyone`: Every assignee's tickets, not only yours
+- `--show-done`: Done (closed) tickets too
+- `--site <string>`: The Atlassian site, when the connection reaches several
+
+Example: `mesa tickets views add sprint --board 42`
+
+### `mesa tickets views rename <name> <to>`
+
+Rename a view, and every project follow of it
+
+Example: `mesa tickets views rename "JQL view" "On call"`
+
+### `mesa tickets views remove <name>`
+
+Remove a view, and every project follow of it
+
+Example: `mesa tickets views remove sprint`
+
+### `mesa tickets preview [--provider <string>] [--board <string>] [--sprint <string>] [--filter <string>] [--jql <string>] [--repo <string>] [--project <string>] [--label <string>] [--milestone <string>] [--list <string>] [--folder <string>] [--space <string>] [--view <string>] [--workspace <string>] [--team <string>] [--cycle <string>] [--linear-project <string>] [--everyone] [--show-done] [--site <string>]`
+
+Count the tickets a view would list now, without saving it
+
+- `--provider <string>`: jira (default), github, clickup or linear
+- `--board <string>`: A board's id: the view reads its sprint
+- `--sprint <string>`: current (default) or next, with --board
+- `--filter <string>`: A saved filter's id
+- `--jql <string>`: A JQL query
+- `--repo <string>`: GitHub: the repo, owner/repo (default: --project's origin remote)
+- `--project <string>`: GitHub: the project whose origin remote is the repo
+- `--label <string>`: GitHub: issues with these labels, comma-separated
+- `--milestone <string>`: GitHub: a milestone's title or number, or none
+- `--list <string>`: ClickUp: a List's link or id
+- `--folder <string>`: ClickUp: a Folder's link or id, for every List in it
+- `--space <string>`: ClickUp: a Space's link or id, for every List in it
+- `--view <string>`: ClickUp or Linear: a saved view's link or id
+- `--workspace <string>`: ClickUp: the Workspace of a bare id, when the connection reaches several
+- `--team <string>`: Linear: a team's key or id: the view reads its cycle
+- `--cycle <string>`: Linear: current (default) or next, with --team
+- `--linear-project <string>`: Linear: a project's id, slug id or link
+- `--everyone`: Every assignee's tickets, not only yours
+- `--show-done`: Done (closed) tickets too
+- `--site <string>`: The Atlassian site, when the connection reaches several
+
+Example: `mesa tickets preview --board 42`
+
+### `mesa tickets follow <project> <view>`
+
+List a view's tickets in a project's Tickets tab
+
+Example: `mesa tickets follow lantern-cove sprint`
+
+### `mesa tickets unfollow <project> <view>`
+
+Stop listing a view's tickets in a project
+
+Example: `mesa tickets unfollow lantern-cove sprint`
+
+### `mesa tickets tracker <project> [provider]`
+
+Show or set where a project tracks work; its other views stay, unlisted
+
+Example: `mesa tickets tracker lantern-cove jira`
+
+### `mesa tickets prompt [name] [--project <string>] [--clear]`
+
+Set the Saved prompt a session from a Jira ticket gets, for the profile or a project
+
+- `--project <string>`: Set this project's own, over the profile's
+- `--clear`: Clear it
+
+Example: `mesa tickets prompt "Ticket flow" --project lantern-cove`
+
+### `mesa tickets defaults <project> [--notes <string>] [--assign <string>] [--progress <string>] [--start <string>]`
+
+Show or change a project's defaults for a session started from a ticket
+
+- `--notes <string>`: Write notes before the session starts: on or off
+- `--assign <string>`: Assign the ticket to you when it isn't yours: on or off
+- `--progress <string>`: Move the ticket, while still to do, to its first in-progress status: on or off
+- `--start <string>`: worktree (a new one, on a branch named after the ticket) or checkout
+
+Example: `mesa tickets defaults lantern-cove --start checkout`
+
+### `mesa tickets fields [--search <string>] [--site <string>]`
+
+List the Jira fields a ticket panel can show, marking the ones it shows (*)
+
+- `--search <string>`: Only those whose name holds this
+- `--site <string>`: The Atlassian site, when the connection reaches several
+
+Example: `mesa tickets fields --search component`
+
+### `mesa tickets fields set [ids...] [--clear] [--site <string>]`
+
+Set the Jira fields every ticket panel shows after its own, in order, for the profile
+
+- `--clear`: Show only its own fields
+- `--site <string>`: The Atlassian site, when the connection reaches several
+
+Example: `mesa tickets fields set components customfield_10067`
+
+### `mesa tickets boards [--search <string>] [--site <string>]`
+
+List the Jira boards a view can follow
+
+- `--search <string>`: Only those whose name holds this
+- `--site <string>`: The Atlassian site, when the connection reaches several
+
+Example: `mesa tickets boards --search tide`
+
+### `mesa tickets filters [--search <string>] [--site <string>]`
+
+List the saved Jira filters a view can follow
+
+- `--search <string>`: Only those whose name holds this
+- `--site <string>`: The Atlassian site, when the connection reaches several
+
+Example: `mesa tickets filters --search bugs`
+
+### `mesa tickets repos [--project <string>]`
+
+List the GitHub repos a view can follow, and where to give Mesa access to more
+
+- `--project <string>`: Put this project's origin remote first
+
+Example: `mesa tickets repos --project lantern-cove`
+
+### `mesa tickets repo <repo>`
+
+List a GitHub repo's labels and open milestones, which a view narrows by
+
+Example: `mesa tickets repo harbor-co/harbor-api`
+
+### `mesa tickets locations`
+
+List ClickUp's Spaces, Folders and Lists, which a ClickUp view follows
+
+Example: `mesa tickets locations`
+
+### `mesa tickets saved-views`
+
+List ClickUp's saved task views at Everything and in each Space
+
+Example: `mesa tickets saved-views`
+
+### `mesa tickets teams`
+
+List the Linear teams a view can follow the cycle of
+
+Example: `mesa tickets teams`
+
+### `mesa tickets team <team>`
+
+List a Linear team's current and next cycles, its open projects, and the custom views a view can follow
+
+Example: `mesa tickets team ENG`
+
+## backup
+
+### `mesa backup create`
+
+Back up profile settings, registered projects, and saved prompts; retain the latest five
+
+Example: `mesa backup create`
+
+### `mesa backup restore <file> --vault <string>`
+
+Restore portable data into a new --profile with a new --vault path
+
+- `--vault <string>` (required): New, unused vault path
+
+Example: `mesa --profile restored backup restore --vault /tmp/restored-vault /tmp/backup.json`
+
+## browser
+
+### `mesa browser annotate-preview <session> --url <string> --title <string> --selector <string> --text <string> --comment <string> --selection-profile <string>`
+
+Preview the exact page element and user comment for a session
+
+- `--url <string>` (required): Selected page URL
+- `--title <string>` (required): Selected page title
+- `--selector <string>` (required): Selected element selector
+- `--text <string>` (required): Bounded visible element text
+- `--comment <string>` (required): Person-written annotation
+- `--selection-profile <string>` (required): Profile of the selection
+
+Example: `mesa browser annotate-preview a1b2c3d4 --url https://example.com --title Example --selector h1 --text Heading --comment "Check this" --selection-profile default`
+
+### `mesa browser annotate-send <session> --url <string> --title <string> --selector <string> --text <string> --comment <string> --selection-profile <string> --source <string> --revision <string> [--yes] [--no-from]`
+
+Recheck and send a page annotation through the session guardrail
+
+- `--url <string>` (required): Selected page URL
+- `--title <string>` (required): Selected page title
+- `--selector <string>` (required): Selected element selector
+- `--text <string>` (required): Bounded visible element text
+- `--comment <string>` (required): Person-written annotation
+- `--selection-profile <string>` (required): Profile of the selection
+- `--source <string>` (required): Source from annotate-preview
+- `--revision <string>` (required): Revision from annotate-preview
+- `--yes`: Send past a guardrail ask after confirmation
+- `--no-from`: Send as a person, not another Mesa session
+
+Example: `mesa browser annotate-send a1b2c3d4 --url https://example.com --title Example --selector h1 --text Heading --comment "Check this" --selection-profile default --source <sha256> --revision <sha256>`
+
+### `mesa browser select <session> --url <string> --title <string> --selector <string> --text <string> --selection-profile <string> --owner-pid <string> --owner-socket <string>`
+
+Register the current browser element for a session
+
+- `--url <string>` (required): Selected page URL
+- `--title <string>` (required): Selected page title
+- `--selector <string>` (required): Selected element selector
+- `--text <string>` (required): Bounded visible element text
+- `--selection-profile <string>` (required): Profile of the selection
+- `--owner-pid <string>` (required): Native app process that owns the selection
+- `--owner-socket <string>` (required): Local socket supplied by the native browser owner
+
+Example: `mesa browser select a1b2c3d4 --url https://example.com --title Example --selector h1 --text Heading --selection-profile default --owner-pid 1234 --owner-socket /tmp/mesa-browser-1234.sock`
+
+### `mesa browser clear <session>`
+
+Invalidate the current browser element for a session
+
+Example: `mesa browser clear a1b2c3d4`
+
+### `mesa browser external <url>`
+
+Open a web URL in the macOS default browser
+
+Example: `mesa browser external https://example.com`
+
+## chat
+
+### `mesa chat <session> [--count <string>] [--follow]`
+
+Print a session's chat: the person's prompts and slash commands and its agent's replies, oldest first
+
+- `--count <string>`: How many of the newest replies, 20 by default
+- `--follow`: Then follow a Structured session: one JSON line per new or changed item, and the prompt its agent waits on as it comes and goes, until stdin closes or it ends; a JSON line on stdin runs one of the chat's actions for it in this process
+
+Example: `mesa chat a1b2c3d4 --count 5`
+
+## commands
+
+### `mesa commands <target> [--agent <string>]`
+
+List the slash commands an agent offers a session or project, as the chat's menu does
+
+- `--agent <string>`: claude, codex or antigravity (default: the session's agent, else claude)
+
+Example: `mesa commands lantern-cove --agent codex`
+
+## config
+
+### `mesa config`
+
+Print the profile config, key values redacted
+
+Example: `mesa config`
+
+### `mesa config set <path> <value>`
+
+Set one config field; the value is read as YAML
+
+Example: `mesa config set decisions.threshold 0.6`
+
+## dependency
+
+### `mesa dependency <session> [--parent <string>] [--after <string>]`
+
+Set visual parent or change the wait target of a queued session
+
+- `--parent <string>`: Visual parent session ID, or none to clear
+- `--after <string>`: Session to wait for before a queued session starts
+
+Example: `mesa dependency a1b2c3d4 --parent e5f6g7h8`
+
+## decide
+
+### `mesa decide [--project <string>] [--session <string>] [--rationale <string>]`
+
+Ask Faro the questions on stdin: {"state": ..., "questions": [Choice, Score, Noul]}; writes a decision receipt
+
+- `--project <string>`: Record the decision for this registered project
+- `--session <string>`: Record it for this Mesa session
+- `--rationale <string>`: Why this project or work decision matters
+
+Example: `echo '{"state":null,"questions":[{"kind":"Noul","id":"done","statement":"the tests pass"}]}' | mesa decide`
+
+## decisions
+
+### `mesa decisions key set <provider> [--account <string>]`
+
+Test and save a decision model's key in the Keychain: typesafe (Jev) or cloudflare (CLEF); the key comes from a hidden prompt, or stdin, never an argument
+
+- `--account <string>`: The Cloudflare account ID, for a cloudflare token; kept in config.yaml
+
+Example: `printf %s "$CLOUDFLARE_API_TOKEN" | mesa decisions key set cloudflare --account <id>`
+
+### `mesa decisions key list`
+
+List the decision models' keys: whether each is set, its last 4 characters, when added
+
+Example: `mesa decisions key list`
+
+### `mesa decisions key remove <provider>`
+
+Delete a decision model's key from the Keychain; if its model was in use, the other model takes over when it has a key
+
+Example: `mesa decisions key remove typesafe`
+
+### `mesa decisions use <model>`
+
+Choose the model Faro asks when its rules are unsure: jev or clef (its key must be set), or none for the rules alone
+
+Example: `mesa decisions use clef`
+
+### `mesa decisions place`
+
+Ask the chosen model, if it passed the supervision gate, to place the sessions the Board is unsure of (no hook, no listing) from their screens; each reply is saved for the next mesa sessions. Run beside the Board read: nothing waits on it
+
+Example: `mesa decisions place`
+
+### `mesa decisions evaluate [--session <string>] [--rationale <string>]`
+
+Ask the Decision model about a Mesa session: a request on stdin ({"site": "relevance", "next-step" or "evidence", ...}), as decision_evaluate takes it; kept as a decision receipt only with --rationale
+
+- `--session <string>`: The Mesa session, from outside its window; inside one, only its own
+- `--rationale <string>`: Keep this decision as a receipt: why it matters
+
+Example: `echo '{"site":"evidence","claim":"the tests pass","evidence":"Tests 12 passed (12)"}' | mesa decisions evaluate`
+
+### `mesa decisions context [query] [--session <string>]`
+
+A Mesa session's scoped context: its project's vault sources for the query (default: its goal), ranked when the Decision model is sure
+
+- `--session <string>`: The Mesa session, from outside its window; inside one, only its own
+
+Example: `mesa decisions context "retry policy for the feed"`
+
+### `mesa decisions advise <site> [--session <string>]`
+
+Advice for a Mesa session: next-step picks one of the candidates on stdin or defers, evidence says whether the evidence on stdin supports the claim; advice never acts
+
+- `--session <string>`: The Mesa session, from outside its window; inside one, only its own
+
+Example: `echo '{"candidates":[{"id":"add-test","step":"Add a failing test first"},{"id":"ship","step":"Open the PR"}]}' | mesa decisions advise next-step`
+
+### `mesa decisions status [--session <string>]`
+
+A Mesa session's decision assistance: each site off, on demand or automatic, what each measured against Mesa's gates, the deadlines, and its recent use
+
+- `--session <string>`: The Mesa session, from outside its window; inside one, only its own
+
+Example: `mesa decisions status --session 4e1b9c02`
+
+### `mesa decisions log [--session <string>] [--days <string>]`
+
+The Decision log, newest first: each model ask at the supervision and relevance sites and each guardrail stop, beside the rules' own answer
+
+- `--session <string>`: Only this Mesa session
+- `--days <string>`: How many days back (default 7)
+
+Example: `mesa decisions log --session 4e1b9c02 --days 30`
+
+### `mesa decisions off [--session <string>]`
+
+Turn decision assistance off for a Mesa session: no advice, no tool, no model call
+
+- `--session <string>`: The Mesa session, from outside its window; inside one, only its own
+
+Example: `mesa decisions off --session 4e1b9c02`
+
+### `mesa decisions on [--session <string>]`
+
+Turn decision assistance back on for a Mesa session
+
+- `--session <string>`: The Mesa session, from outside its window; inside one, only its own
+
+Example: `mesa decisions on --session 4e1b9c02`
+
+### `mesa decisions prepare [--session <string>]`
+
+Ask for a Mesa session's goal advice ahead of its first turn, kept as a ready answer (run by its window as the agent starts)
+
+- `--session <string>`: The Mesa session, from outside its window; inside one, only its own
+
+Example: `mesa decisions prepare --session 4e1b9c02`
+
+### `mesa decisions mcp [--tools]`
+
+Deprecated: sessions use mesa decisions evaluate (ADR-0031); kept one release for sessions already running. Serve decision_evaluate over stdio to the live Mesa session in MESA_SESSION_ID; outside one, with no Decision model, or turned off, no tools
+
+- `--tools`: Print the tool definitions instead of serving them
+
+Example: `mesa decisions mcp --tools`
+
+## daily
+
+### `mesa daily [--date <string>]`
+
+Rebuild a day's meaningful history, preserving user content
+
+- `--date <string>`: Local calendar day YYYY-MM-DD (default today)
+
+Example: `mesa daily --date 2026-09-24`
+
+## diagnostics
+
+### `mesa diagnostics [--session <string>] [--agent <string>] [--event <string>] [--limit <string>]`
+
+Show bounded local hook event metadata for Doctor
+
+- `--session <string>`: Only one Mesa session
+- `--agent <string>`: Only this agent
+- `--event <string>`: Event name contains this text
+- `--limit <string>`: Latest events, 1-200 (default 100)
+
+Example: `mesa diagnostics --event Permission --limit 20`
+
+## diff
+
+### `mesa diff <session> [--base <string>]`
+
+Show everything a session changed since it left its base branch: commits, edits, and new files
+
+- `--base <string>`: Compare with this ref; default: the base its worktree was made from, or the project default once its agent moved to another branch
+
+Example: `mesa diff a1b2c3d4 --base origin/develop`
+
+## discover
+
+### `mesa discover [--days <string>]`
+
+List the project folders, running sessions, and recent Claude Code and Codex conversations on this machine that no profile has
+
+- `--days <string>`: How many days back to look, 1 to 365 (default: 30)
+
+Example: `mesa discover --days 7`
+
+### `mesa discover adopt <path> [more...] [--days <string>] [--live] [--ids <string>]`
+
+Register project folders unless registered, and adopt their recent native conversations as resumable sessions under their own names, over one scan; with several paths --json prints {items}, one per folder; exits 2 when any item failed
+
+- `--days <string>`: How many days back to look, 1 to 365 (default: 30); not with --ids
+- `--live`: Also adopt the folders' running sessions, reopening them in Mesa windows
+- `--ids <string>`: Adopt exactly these conversations of the one folder, comma separated, without scanning (from mesa discover)
+
+Example: `mesa discover adopt ~/src/lantern-cove --ids [..] --live`
+
+## doctor
+
+### `mesa doctor [--fix]`
+
+Check tmux, the agents, Obsidian, the profile directory, the decision model, and both hooks
+
+- `--fix`: First stop the tmux servers of profiles that no longer exist, then check
+
+Example: `mesa doctor`
+
+### `mesa doctor install <name>`
+
+Install a missing requirement that doctor offers to install, with Homebrew
+
+Example: `mesa doctor install tmux`
+
+## obsidian
+
+### `mesa obsidian manager`
+
+Open Obsidian's vault manager, where "Open folder as vault" adds a vault it does not know
+
+Example: `mesa obsidian manager`
+
+### `mesa obsidian vaults`
+
+List Obsidian's vaults, most recent first, and a new folder Mesa suggests for one
+
+Example: `mesa obsidian vaults`
+
+## feedback
+
+### `mesa feedback <message> [--from <string>]`
+
+Send feedback to Mesa's maker: only the message, your Mesa version and build, and where it was written go
+
+- `--from <string>`: Where it was written: an app screen (default: cli)
+
+Example: `mesa feedback "The board loses my place after a restart"`
+
+## phone
+
+### `mesa phone beta`
+
+Show the form that invites you to the iPhone app's TestFlight beta, with its QR
+
+Example: `mesa phone beta`
+
+### `mesa phone pair`
+
+Show a QR the Mesa phone app scans to pair with this profile, through Mesa's broker
+
+Example: `mesa phone pair`
+
+### `mesa phone push`
+
+Push new session notices to the paired phone, when phone.push allows it now
+
+Example: `mesa phone push`
+
+### `mesa phone push-test`
+
+Push a sealed test notice to the paired phone now, whatever the idle time
+
+Example: `mesa phone push-test`
+
+### `mesa phone serve`
+
+Answer the paired phone in the foreground: sessions, replies, output and live changes (the LaunchAgent runs this)
+
+Example: `mesa phone serve`
+
+### `mesa phone status`
+
+Say whether this profile is paired with a phone, confirming one that just scanned
+
+Example: `mesa phone status`
+
+### `mesa phone unpair`
+
+End the pairing with the phone, on the broker and in the Keychain
+
+Example: `mesa phone unpair`
+
+## installs
+
+### `mesa installs [state]`
+
+Print the anonymous install count: the ID sent once a day with the version and channel, and whether it is on; on or off turns it (off also erases it)
+
+Example: `mesa installs off`
+
+## files
+
+### `mesa files create <project> <path> [--checkout <string>] [--text <string>]`
+
+Create a file without replacing an existing one
+
+- `--checkout <string>`: Select a linked worktree path
+- `--text <string>`: Initial UTF-8 text
+
+Example: `mesa files create lantern-cove notes.md`
+
+### `mesa files delete <project> <path> [--checkout <string>] --revision <string>`
+
+Delete exactly one current-revision file
+
+- `--checkout <string>`: Select a linked worktree path
+- `--revision <string>` (required): Revision from files read
+
+Example: `mesa files delete lantern-cove notes.md --revision <sha256>`
+
+### `mesa files link <session> <target>`
+
+Resolve a managed session terminal file link
+
+Example: `mesa files link aaaaaaaa src/main.ts:42`
+
+### `mesa files open <project> <path> [--checkout <string>] [--line <string>]`
+
+Open a checked file in the configured external editor
+
+- `--checkout <string>`: Select a linked worktree path
+- `--line <string>`: Exact one-based line target
+
+Example: `mesa files open lantern-cove README.md --line 1`
+
+### `mesa files read <project> <path> [--checkout <string>] [--line <string>]`
+
+Read a UTF-8 file with its revision
+
+- `--checkout <string>`: Select a linked worktree path
+- `--line <string>`: Exact one-based line target
+
+Example: `mesa files read lantern-cove README.md --line 1`
+
+### `mesa files rename <project> <from> <path> [--checkout <string>] --revision <string>`
+
+Rename a file without replacing another
+
+- `--checkout <string>`: Select a linked worktree path
+- `--revision <string>` (required): Revision from files read
+
+Example: `mesa files rename lantern-cove old.md new.md --revision <sha256>`
+
+### `mesa files search <project> <query> [--checkout <string>] [--content]`
+
+Search filenames or UTF-8 file contents
+
+- `--checkout <string>`: Select a linked worktree path
+- `--content`: Search text content instead of names
+
+Example: `mesa files search lantern-cove readme`
+
+### `mesa files tree <project> [--checkout <string>]`
+
+List a bounded repository file tree
+
+- `--checkout <string>`: Select a linked worktree path
+
+Example: `mesa files tree lantern-cove`
+
+### `mesa files write <project> <path> [--checkout <string>] --text <string> --revision <string>`
+
+Save text only when its read revision is current
+
+- `--checkout <string>`: Select a linked worktree path
+- `--text <string>` (required): New UTF-8 text
+- `--revision <string>` (required): Revision from files read
+
+Example: `mesa files write lantern-cove README.md --text "New text" --revision <sha256>`
+
+## fork
+
+### `mesa fork <session> [--branch <string>] [--base <string>]`
+
+Fork a native conversation into a new session, optionally in a worktree
+
+- `--branch <string>`: Run the fork in a separate worktree on this branch; a session across projects gets one in each, and needs it
+- `--base <string>`: Start a new branch from this ref
+
+Example: `mesa fork a1b2c3d4 --branch try/fork`
+
+## force-start
+
+### `mesa force-start <session>`
+
+Start a queued session now, without waiting for its dependency
+
+Example: `mesa force-start a1b2c3d4`
+
+## goal
+
+### `mesa goal <session>`
+
+Print the goal a session was started with (mesa open --goal)
+
+Example: `mesa goal a1b2c3d4`
+
+## git
+
+### `mesa git branch checkout <project> <name> [--checkout <string>]`
+
+Switch the selected checkout to a local branch when no session holds it
+
+- `--checkout <string>`: Select a linked worktree path
+
+Example: `mesa git branch checkout lantern-cove feature/readme`
+
+### `mesa git branch create <project> <name> [--checkout <string>] [--base <string>]`
+
+Create a local branch from HEAD or an explicit commit ref
+
+- `--checkout <string>`: Select a linked worktree path
+- `--base <string>`: Start from this commit ref (default: HEAD)
+
+Example: `mesa git branch create lantern-cove feature/readme`
+
+### `mesa git branch delete <project> <name> [--checkout <string>]`
+
+Delete a fully merged local branch that no worktree uses
+
+- `--checkout <string>`: Select a linked worktree path
+
+Example: `mesa git branch delete lantern-cove feature/readme`
+
+### `mesa git branches <project> [--checkout <string>]`
+
+List local branches and the worktree using each one
+
+- `--checkout <string>`: Select a linked worktree path
+
+Example: `mesa git branches lantern-cove`
+
+### `mesa git commit <project> [--checkout <string>] --message <string>`
+
+Commit staged changes in a selected project checkout
+
+- `--checkout <string>`: Select a linked worktree path
+- `--message <string>` (required): Commit message
+
+Example: `mesa git commit lantern-cove --message "Update README"`
+
+### `mesa git compare <project> <base> <head> [--checkout <string>]`
+
+Compare two commit refs with divergence counts and a patch
+
+- `--checkout <string>`: Select a linked worktree path
+
+Example: `mesa git compare lantern-cove main feature/readme`
+
+### `mesa git diff <project> [path] [--checkout <string>] [--staged] [--full]`
+
+Show a working or staged diff in a selected project checkout
+
+- `--checkout <string>`: Select a linked worktree path
+- `--staged`: Show staged changes
+- `--full`: Include every unchanged line as context
+
+Example: `mesa git diff lantern-cove README.md --staged`
+
+### `mesa git discard <project> [paths...] [--checkout <string>] [--all] [--yes]`
+
+Throw away changes: tracked files return to HEAD, untracked files are deleted; needs --yes
+
+- `--checkout <string>`: Select a linked worktree path
+- `--all`: Discard every change in the checkout
+- `--yes`: Discard for real; without it, name what would be discarded and change nothing
+
+Example: `mesa git discard lantern-cove README.md notes/draft.md --yes`
+
+### `mesa git fix <project> [--checkout <string>] [--session <string>] [--new]`
+
+Run a checkout's pre-commit hook; when it fails, hand its output to the idle session working there, or start one, to fix and stage (never --no-verify)
+
+- `--checkout <string>`: Select a linked worktree path
+- `--session <string>`: Hand it to this session instead of the one in the checkout
+- `--new`: Start a new session in the checkout with it as its goal
+
+Example: `mesa git fix lantern-cove`
+
+### `mesa git graph <project> [--checkout <string>] [--branch <string>]`
+
+Show up to 100 commits in all local branches or one selected branch
+
+- `--checkout <string>`: Select a linked worktree path
+- `--branch <string>`: Filter to one local branch
+
+Example: `mesa git graph lantern-cove --branch main`
+
+### `mesa git insight <project> [--checkout <string>]`
+
+Read local repository facts and branch-matched PR outcomes when gh is available
+
+- `--checkout <string>`: Select a linked worktree path
+
+Example: `mesa git insight lantern-cove`
+
+### `mesa git message <project> [--checkout <string>] [--agent <string>]`
+
+Write a commit message for a checkout's staged changes with an agent, from the project's git.commitMessageRecipe; commits nothing
+
+- `--checkout <string>`: Select a linked worktree path
+- `--agent <string>`: claude, codex, or antigravity; default: the project mesa.yaml, else the profile default
+
+Example: `mesa git message lantern-cove`
+
+### `mesa git pr-text <project> [--checkout <string>] [--base <string>] [--agent <string>]`
+
+Draft a pull request title and body for a checkout's branch with an agent, from the project's git.pullRequestRecipe; opens nothing
+
+- `--checkout <string>`: Select a linked worktree path
+- `--base <string>`: The ref it merges into; default: the project's default branch
+- `--agent <string>`: claude, codex, or antigravity; default: the project mesa.yaml, else the profile default
+
+Example: `mesa git pr-text lantern-cove --base main`
+
+### `mesa git pull <project> [--checkout <string>] [--yes]`
+
+Explicitly pull a fast-forward from the selected branch's configured upstream
+
+- `--checkout <string>`: Select a linked worktree path
+- `--yes`: Proceed when a strict project guardrail asks
+
+Example: `mesa git pull lantern-cove`
+
+### `mesa git push <project> [--checkout <string>] [--yes]`
+
+Explicitly push HEAD to the selected branch's configured upstream without force
+
+- `--checkout <string>`: Select a linked worktree path
+- `--yes`: Proceed when a strict project guardrail asks
+
+Example: `mesa git push lantern-cove`
+
+### `mesa git resolve <project> [--checkout <string>] [--session <string>] [--new]`
+
+Hand a checkout's merge, rebase or cherry-pick conflicts to the idle session working there, or start one, to resolve, test and continue
+
+- `--checkout <string>`: Select a linked worktree path
+- `--session <string>`: Hand it to this session instead of the one in the checkout
+- `--new`: Start a new session in the checkout with it as its goal
+
+Example: `mesa git resolve lantern-cove`
+
+### `mesa git stage <project> <path> [--checkout <string>] [--hunk <string>] [--expect <string>]`
+
+Stage one literal path, or one hunk of its unstaged diff, in a project checkout
+
+- `--checkout <string>`: Select a linked worktree path
+- `--hunk <string>`: Only this hunk, 0-based in `mesa git diff` order
+- `--expect <string>`: With --hunk, the range it was read with, `--expect=-<old>,<count> +<new>,<count>`; refused when it changed
+
+Example: `mesa git stage lantern-cove README.md --hunk 1`
+
+### `mesa git stash apply <project> <ref> [--checkout <string>] [--oid <string>]`
+
+Apply a saved stash and keep it
+
+- `--checkout <string>`: Select a linked worktree path
+- `--oid <string>`: Refuse unless the ref still names this listed stash
+
+Example: `mesa git stash apply lantern-cove 'stash@{0}'`
+
+### `mesa git stash create <project> [--checkout <string>] [--message <string>]`
+
+Save tracked and untracked changes without ignored files
+
+- `--checkout <string>`: Select a linked worktree path
+- `--message <string>`: Optional stash message
+
+Example: `mesa git stash create lantern-cove --message "Before sync"`
+
+### `mesa git stash drop <project> <ref> [--checkout <string>] [--oid <string>]`
+
+Delete an explicitly selected saved stash
+
+- `--checkout <string>`: Select a linked worktree path
+- `--oid <string>`: Refuse unless the ref still names this listed stash
+
+Example: `mesa git stash drop lantern-cove 'stash@{0}'`
+
+### `mesa git stash pop <project> <ref> [--checkout <string>] [--oid <string>]`
+
+Apply a saved stash, then drop it only on success
+
+- `--checkout <string>`: Select a linked worktree path
+- `--oid <string>`: Refuse unless the ref still names this listed stash
+
+Example: `mesa git stash pop lantern-cove 'stash@{0}'`
+
+### `mesa git stashes <project> [--checkout <string>]`
+
+List saved stashes for the selected project checkout
+
+- `--checkout <string>`: Select a linked worktree path
+
+Example: `mesa git stashes lantern-cove`
+
+### `mesa git status <project> [--checkout <string>]`
+
+Show changes in a registered project or one of its worktrees
+
+- `--checkout <string>`: Select a linked worktree path
+
+Example: `mesa git status lantern-cove`
+
+### `mesa git tracking <project> [--checkout <string>]`
+
+Show the selected branch and its configured remote upstream
+
+- `--checkout <string>`: Select a linked worktree path
+
+Example: `mesa git tracking lantern-cove`
+
+### `mesa git unstage <project> <path> [--checkout <string>] [--hunk <string>] [--expect <string>]`
+
+Unstage one literal path, or one hunk of its staged diff, without changing the working file
+
+- `--checkout <string>`: Select a linked worktree path
+- `--hunk <string>`: Only this hunk, 0-based in `mesa git diff` order
+- `--expect <string>`: With --hunk, the range it was read with, `--expect=-<old>,<count> +<new>,<count>`; refused when it changed
+
+Example: `mesa git unstage lantern-cove README.md --hunk 0`
+
+## grid
+
+### `mesa grid`
+
+List saved terminal grid groups in this profile
+
+Example: `mesa grid`
+
+### `mesa grid save <name> [sessions...] [--project <string>]`
+
+Save or update a named set of terminal tiles
+
+- `--project <string>`: Show the group on this project tab
+
+Example: `mesa grid save review a1b2c3d4`
+
+### `mesa grid remove <name>`
+
+Remove a saved terminal grid group; sessions are kept
+
+Example: `mesa grid remove review`
+
+## guardrail
+
+### `mesa guardrail check <text> [--project <string>]`
+
+Print the guardrail verdict (allow, ask, block) on a text, why, and the decision; no receipt
+
+- `--project <string>`: The project whose guardrail level counts (mesa.yaml's guardrail)
+
+Example: `mesa guardrail check "git push --force origin main" --project lantern-cove`
+
+## handoff
+
+### `mesa handoff <session> --note <string> [--keep] [--agent <string>]`
+
+Continue a session's work in a successor with its goal and a handoff note, then stop the session
+
+- `--note <string>` (required): The handoff note (a file): what is verified, assumed, left out, and blocked
+- `--keep`: Leave the session running (not one in its own worktree)
+- `--agent <string>`: Target agent: claude, codex, or antigravity
+
+Example: `mesa handoff $MESA_SESSION_ID --note handoff.md`
+
+## history
+
+### `mesa history <project>`
+
+List native Claude Code and Codex conversations for a project, newest first
+
+Example: `mesa history lantern-cove`
+
+### `mesa history search <project> [words...]`
+
+Search recent native Claude Code and Codex conversation text in a project
+
+Example: `mesa history search lantern-cove tide`
+
+## help
+
+### `mesa help [--agent]`
+
+Print the command list; --agent prints the full reference as Markdown, for agents
+
+- `--agent`: Every command with its usage, flags, and an example, as Markdown
+
+Example: `mesa help --agent`
+
+## hook
+
+### `mesa hook <agent> [--continues]`
+
+Record an agent hook payload from stdin (run by the hooks mesa hooks install adds)
+
+- `--continues`: Its stdout reaches the agent, so a Stop may continue the turn (the Stop hook)
+
+Example: `mesa hook claude < payload.json`
+
+### `mesa hook tmux <event> <project> <window>`
+
+Record a tmux hook (run by the pane-died hook Mesa sets on its tmux server)
+
+Example: `mesa hook tmux pane-died lantern-cove claude-a1b2c3d4`
+
+### `mesa hook ask-guard`
+
+Refuse any command but one read-only mesa logs read (the Bash hook of an Ask's run), from a PreToolUse payload on stdin
+
+Example: `mesa hook ask-guard < payload.json`
+
+## host
+
+### `mesa host <session>`
+
+Run a Structured session's agent in this window: stream-json, journalled, with its socket open to Mesa
+
+Example: `mesa host a1b2c3d4`
+
+## hooks
+
+### `mesa hooks install`
+
+Add Mesa's agent hooks and Codex's rules for Mesa's commands, and remove Antigravity's old mesa-vault and mesa-decisions entries; the user's own stay as they are
+
+Example: `mesa hooks install`
+
+### `mesa hooks status`
+
+Show Mesa's agent hooks, Codex trust and its rules for Mesa's commands, Antigravity's old MCP entries, and tmux pane-died hook
+
+Example: `mesa hooks status`
+
+### `mesa hooks uninstall`
+
+Remove Mesa's agent hooks, its Codex rules and old MCP entries, and nothing else
+
+Example: `mesa hooks uninstall`
+
+## image
+
+### `mesa image preview <session> <path>`
+
+Validate and preview an image for a selected Claude Code session
+
+Example: `mesa image preview a1b2c3d4 ./screenshot.png`
+
+### `mesa image send <session> <path> --revision <string> --profile <string> [--note <string>] [--yes] [--no-from]`
+
+Send a previewed image path through the session guardrail
+
+- `--revision <string>` (required): Revision from image preview
+- `--profile <string>` (required): Profile from image preview
+- `--note <string>`: Message to send with the image
+- `--yes`: Send past a guardrail ask after confirmation
+- `--no-from`: Send as a person, not another Mesa session
+
+Example: `mesa image send a1b2c3d4 ./screenshot.png --revision <sha256> --profile default`
+
+## import
+
+### `mesa import [links...] --project <string> [--no-notes]`
+
+Import Jira issues (a URL or a key), Confluence pages, Notion pages and database rows, ClickUp tasks and Doc pages, Linear issues, projects and documents, and public web pages into a project's vault: a raw/ snapshot each, then one import-notes run that writes a wiki/ note per item, linked from the project hub; exits 1 when the notes were not written
+
+- `--project <string>` (required): The registered project whose vault the items go in
+- `--no-notes`: Write only the raw/ snapshots: no import-notes run, no agent
+
+Example: `mesa import https://lantern-cove.atlassian.net/browse/LC-12 --project lantern-cove`
+
+### `mesa import list --project <string>`
+
+List a project's imported items from its vault's raw/ snapshots: each one's latest fetch and its note
+
+- `--project <string>` (required): The registered project whose vault the items go in
+
+Example: `mesa import list --project lantern-cove`
+
+### `mesa import refresh [ids...] --project <string> [--no-notes] [--changed-only]`
+
+Import a project's items again (the ids given, else all): a new snapshot each, and their notes updated, keeping their <!-- keep --> blocks
+
+- `--project <string>` (required): The registered project whose vault the items go in
+- `--no-notes`: Write only the raw/ snapshots: no import-notes run, no agent
+- `--changed-only`: Check revisions, skip unchanged items, and write changed notes in batches of 50 using Claude
+
+Example: `mesa import refresh LC-12 --project lantern-cove`
+
+### `mesa import status --project <string>`
+
+Show a project's running import: fetching its items or writing their notes, and how far it is
+
+- `--project <string>` (required): The registered project whose vault the items go in
+
+Example: `mesa import status --project lantern-cove`
+
+### `mesa import goal <item> --project <string> [--prompt <string>] [--no-prompt] [--as <string>]`
+
+Print the goal a session started from an imported item gets (mesa open --from), without starting it: the item's title, URL, and vault paths
+
+- `--project <string>` (required): The registered project whose vault the items go in
+- `--prompt <string>`: A Jira issue's goal opens with this Saved prompt (with --as, comes after that start's prompt as My rules), over the project's ticket prompt
+- `--no-prompt`: A Jira issue's goal opens with no ticket prompt
+- `--as <string>`: A Jira issue's goal is this Ticket start's prompt: session, investigate, goal
+
+Example: `mesa import goal LC-12 --project lantern-cove --as investigate`
+
+## init
+
+### `mesa init --vault <string> [--agent <string>]`
+
+Create the profile directory and its config.yaml, and lay out its vault
+
+- `--vault <string>` (required): Path of the vault this profile owns
+- `--agent <string>`: Default agent: claude or codex or antigravity, default claude
+
+Example: `mesa init --vault ~/vault`
+
+## instructions
+
+### `mesa instructions list [--project <string>]`
+
+List installed provider instruction files
+
+- `--project <string>`: Registered project scope
+
+Example: `mesa instructions list --project lantern-cove`
+
+### `mesa instructions read <id> [--project <string>]`
+
+Preview an installed instruction file with its revision
+
+- `--project <string>`: Registered project scope
+
+Example: `mesa instructions read /path/to/AGENTS.md --project lantern-cove`
+
+### `mesa instructions write <id> [--project <string>] --text <string> --revision <string>`
+
+Save a writable instruction file when its read revision is current
+
+- `--project <string>`: Registered project scope
+- `--text <string>` (required): New UTF-8 text
+- `--revision <string>` (required): Revision from instructions read
+
+Example: `mesa instructions write /path/to/AGENTS.md --text "New text" --revision <sha256>`
+
+## log
+
+### `mesa log <text>`
+
+Append a line to the vault's log.md and today's daily note
+
+Example: `mesa log "merged the help reference"`
+
+## logs
+
+### `mesa logs <source> [--tail <string>] [--level <string>] [--since <string>] [--project <string>]`
+
+Print a session's output log as plain text, or a log source's entries (docker:<name>, session:<id>, file:<name>)
+
+- `--tail <string>`: Print only the last N lines (entries for a source)
+- `--level <string>`: A source's entries at this level or worse: error, warn, info, debug
+- `--since <string>`: A source's entries since an ISO time or an age (10m, 2h)
+- `--project <string>`: The project a file: source is in (default: this one)
+
+Example: `mesa logs docker:api --level error --tail 50`
+
+### `mesa logs sources [project]`
+
+List where a project's local servers print: running containers, its sessions with an output log, its log files
+
+Example: `mesa logs sources lantern-cove`
+
+### `mesa logs request <id> [--project <string>]`
+
+Print every line of one request or trace id across a project's log sources, in time order, each with its source
+
+- `--project <string>`: Its project (default: this one)
+
+Example: `mesa logs request 7f3a --project lantern-cove`
+
+### `mesa logs modules [project]`
+
+List a project's modules (top-level folders with a Gradle, Maven or npm build file), the service names the IntelliJ steps offer
+
+Example: `mesa logs modules lantern-cove`
+
+### `mesa logs file <name> [--project <string>] [--path-only]`
+
+Make the folder for a service's log file and print its path, for an IDE to save its console to
+
+- `--project <string>`: Its project (default: this one)
+- `--path-only`: Print the path without making its folder
+
+Example: `mesa logs file tide-api --project lantern-cove`
+
+### `mesa logs run <name> [command...] [--project <string>]`
+
+Run a command as it is (colours, input, Ctrl-C, exit status) and keep its output as one of this project's log sources
+
+- `--project <string>`: Its project (default: the one this folder is in)
+
+Example: `mesa logs run tide-api -- ./gradlew bootRun`
+
+### `mesa logs files [project]`
+
+List the log files a project keeps anywhere on disk, and the gitignored *.log files in its checkout Mesa suggests
+
+Example: `mesa logs files lantern-cove`
+
+### `mesa logs add <path> [--project <string>]`
+
+Keep a log file anywhere on disk as one of a project's log sources (in this profile only)
+
+- `--project <string>`: Its project (default: this one)
+
+Example: `mesa logs add log/development.log`
+
+### `mesa logs remove <path> [--project <string>]`
+
+Stop keeping a log file as one of a project's log sources; the file stays
+
+- `--project <string>`: Its project (default: this one)
+
+Example: `mesa logs remove log/development.log`
+
+### `mesa logs gcp [--env <string>] [--service <string>] [--trace <string>] [--field <string>] [--filter <string>] [--project <string>] [--all] [--severity <string>] [--text <string>] [--since <string>] [--limit <string>] [--before <string>] [--services]`
+
+Read the profile's Google Cloud Logging entries with your own gcloud from every project in logs.gcp, merged newest first; or list an env's services
+
+- `--env <string>`: One of logs.gcp's envs (default: the first)
+- `--service <string>`: Only this service, as <project>/<name>: a GKE container, Cloud Run service or App Engine module
+- `--trace <string>`: Only entries of this trace id, in any of the projects
+- `--field <string>`: Only entries whose JSON payload field has this value, as key=value
+- `--filter <string>`: A Cloud Logging filter of your own, added to the rest
+- `--project <string>`: Only this GCP project of logs.gcp.projects (repeat for more)
+- `--all`: Load balancer, proxy, GKE system and audit entries too (left out by default)
+- `--severity <string>`: Entries at this severity or worse: default, debug, info, notice, warning, error, critical, alert, emergency
+- `--text <string>`: Only entries holding this text
+- `--since <string>`: Since an ISO time or an age (30m, 1h, 1d); default 1h
+- `--limit <string>`: The newest N entries, 1 to 1000 (default 200)
+- `--before <string>`: Only entries before this ISO time: the next page back
+- `--services`: List the services the env logged in the last hour instead, with their kind
+
+Example: `mesa logs gcp --env beta --severity error --since 1h`
+
+### `mesa logs setup [--project <string>] [--env <string>]`
+
+Point Cloud Logs at one or more GCP projects, with optional envs as name=filter (each a Cloud Logging filter, applied in every project); writes the profile's logs.gcp
+
+- `--project <string>`: A GCP project id (repeat for more)
+- `--env <string>`: An env as name=filter, applied in every project, such as prod=resource.labels.cluster_name="prod"
+
+Example: `mesa logs setup --project tide-tables-123 --env beta=resource.labels.cluster_name="beta"`
+
+### `mesa logs projects [--search <string>]`
+
+Show gcloud's default GCP project and every project the account sees, or with --search those whose id or name holds the words, for logs setup
+
+- `--search <string>`: Words of a project id or name
+
+Example: `mesa logs projects --search tide`
+
+### `mesa logs envs [--project <string>]`
+
+Suggest envs for logs setup from GCP projects: one per GKE cluster, named from it, and Cloud Run services ending in an env suffix
+
+- `--project <string>`: A GCP project id (repeat for more)
+
+Example: `mesa logs envs --project tide-tables-123`
+
+### `mesa logs star <project> [--off]`
+
+Star a GCP project in the Logs tab's project switcher, or take its star off with --off
+
+- `--off`: Take the star off
+
+Example: `mesa logs star tide-tables-123`
+
+### `mesa logs login`
+
+Sign gcloud in for Cloud Logs: runs gcloud auth login, which opens the browser, and waits up to 3 minutes for you to finish (a person's, refused in a Mesa window)
+
+Example: `mesa logs login`
+
+### `mesa logs enable <project>`
+
+Turn on the Error Reporting API in a configured GCP project, a change to that project (a person's, refused in a Mesa window)
+
+Example: `mesa logs enable tide-tables-123`
+
+### `mesa logs errors [--env <string>] [--service <string>] [--trace <string>] [--field <string>] [--filter <string>] [--project <string>] [--all] [--severity <string>] [--text <string>] [--since <string>] [--limit <string>]`
+
+List the error groups across logs.gcp's projects: Error Reporting's, else errors grouped from the logs, each with count, first and last seen, services and a New / Back again badge
+
+- `--env <string>`: One of logs.gcp's envs (default: the first)
+- `--service <string>`: Only this service, as <project>/<name>: a GKE container, Cloud Run service or App Engine module
+- `--trace <string>`: Only entries of this trace id, in any of the projects
+- `--field <string>`: Only entries whose JSON payload field has this value, as key=value
+- `--filter <string>`: A Cloud Logging filter of your own, added to the rest
+- `--project <string>`: Only this GCP project of logs.gcp.projects (repeat for more)
+- `--all`: Load balancer, proxy, GKE system and audit entries too (left out by default)
+- `--severity <string>`: Entries at this severity or worse: default, debug, info, notice, warning, error, critical, alert, emergency
+- `--text <string>`: Only entries holding this text
+- `--since <string>`: Since an ISO time or an age (30m, 1h, 1d); default 1h
+- `--limit <string>`: The newest N entries, 1 to 1000 (default 200)
+
+Example: `mesa logs errors --env prod --since 6h`
+
+### `mesa logs errors samples <project> <group> [--since <string>]`
+
+Print a few recent events of an Error Reporting group, their stacks whole
+
+- `--since <string>`: How far back (1h, 6h, 1d, 7d); default 1d
+
+Example: `mesa logs errors samples tide-tables-123 CLmY0Zq9`
+
+### `mesa logs counts [--project <string>] --metric <string> [--since <string>]`
+
+Print a log-based metric's count per 5 minutes, from Cloud Monitoring
+
+- `--project <string>`: A GCP project the metric is in (repeat for a view spanning several)
+- `--metric <string>` (required): The log-based metric
+- `--since <string>`: How far back (an age such as 6h); default 1h
+
+Example: `mesa logs counts --project tide-tables-123 --metric checkout-errors --since 6h`
+
+### `mesa logs volume [--env <string>] [--service <string>] [--trace <string>] [--field <string>] [--filter <string>] [--project <string>] [--all] [--severity <string>] [--text <string>] [--since <string>] [--limit <string>]`
+
+Count the query's entries over its whole range by severity, service and time, from Cloud Monitoring's log_entry_count; a query Monitoring cannot apply (text, fields, a trace) says why it is not counted
+
+- `--env <string>`: One of logs.gcp's envs (default: the first)
+- `--service <string>`: Only this service, as <project>/<name>: a GKE container, Cloud Run service or App Engine module
+- `--trace <string>`: Only entries of this trace id, in any of the projects
+- `--field <string>`: Only entries whose JSON payload field has this value, as key=value
+- `--filter <string>`: A Cloud Logging filter of your own, added to the rest
+- `--project <string>`: Only this GCP project of logs.gcp.projects (repeat for more)
+- `--all`: Load balancer, proxy, GKE system and audit entries too (left out by default)
+- `--severity <string>`: Entries at this severity or worse: default, debug, info, notice, warning, error, critical, alert, emergency
+- `--text <string>`: Only entries holding this text
+- `--since <string>`: Since an ISO time or an age (30m, 1h, 1d); default 1h
+- `--limit <string>`: The newest N entries, 1 to 1000 (default 200)
+
+Example: `mesa logs volume --env prod --since 6h`
+
+### `mesa logs deploys [--env <string>] [--service <string>] [--project <string>] [--since <string>]`
+
+List each deploy of the services shown over the range: Cloud Run revisions, App Engine versions and new GKE pod templates seen in the entries; a source that cannot be read is a note
+
+- `--env <string>`: One of logs.gcp's envs (default: the first)
+- `--service <string>`: Only this service, as <project>/<name>: a GKE container, Cloud Run service or App Engine module
+- `--project <string>`: Only this GCP project of logs.gcp.projects (repeat for more)
+- `--since <string>`: Since an ISO time or an age (30m, 1h, 1d); default 1h
+
+Example: `mesa logs deploys --since 1d --service tide-tables-123/tide-api`
+
+### `mesa logs views import-metrics --project <string>`
+
+Turn each log-based metric of a GCP project into a saved view with its filter
+
+- `--project <string>` (required): The GCP project
+
+Example: `mesa logs views import-metrics --project tide-tables-123`
+
+### `mesa logs views export <file>`
+
+Write the profile's saved Cloud Logs views to a YAML file, to share them
+
+Example: `mesa logs views export views.yaml`
+
+### `mesa logs views import <file>`
+
+Add the views a YAML file holds to the saved views; one of a kept name replaces it
+
+Example: `mesa logs views import views.yaml`
+
+### `mesa logs ask <question> [--env <string>] [--service <string>] [--trace <string>] [--field <string>] [--filter <string>] [--project <string>] [--all] [--severity <string>] [--text <string>] [--since <string>] [--limit <string>] [--conversation <string>] [--code <string>] [--stream <string>] [--allow-prod]`
+
+Answer a question about the Cloud Logs entries with an agent that reads the range's summary, the entries and the code of the project the services map to (read-only), may run read-only queries and cites entries by id; --conversation follows up; an env named prod asks once per GCP project first
+
+- `--env <string>`: One of logs.gcp's envs (default: the first)
+- `--service <string>`: Only this service, as <project>/<name>: a GKE container, Cloud Run service or App Engine module
+- `--trace <string>`: Only entries of this trace id, in any of the projects
+- `--field <string>`: Only entries whose JSON payload field has this value, as key=value
+- `--filter <string>`: A Cloud Logging filter of your own, added to the rest
+- `--project <string>`: Only this GCP project of logs.gcp.projects (repeat for more)
+- `--all`: Load balancer, proxy, GKE system and audit entries too (left out by default)
+- `--severity <string>`: Entries at this severity or worse: default, debug, info, notice, warning, error, critical, alert, emergency
+- `--text <string>`: Only entries holding this text
+- `--since <string>`: Since an ISO time or an age (30m, 1h, 1d); default 1h
+- `--limit <string>`: The newest N entries, 1 to 1000 (default 200)
+- `--conversation <string>`: The conversation to follow up (mesa logs asks)
+- `--code <string>`: The registered project whose code it reads, or general for none; else the one the services map to (logs.fixProjects); a person only
+- `--stream <string>`: A token of your own (8 to 64 letters, digits, _ or -) that mesa logs asking reads its answer by while it runs
+- `--allow-prod`: Confirm, once for these GCP projects, that Ask sends prod entries to the model
+
+Example: `mesa logs ask "what errors happen most?" --env beta --severity error`
+
+### `mesa logs query <sentence> [--env <string>] [--service <string>] [--trace <string>] [--field <string>] [--filter <string>] [--project <string>] [--all] [--severity <string>] [--text <string>] [--since <string>] [--limit <string>]`
+
+Turn a sentence into a Cloud Logging query with an agent in General (Ask in words): it reads the query shown and the context field names, never their values
+
+- `--env <string>`: One of logs.gcp's envs (default: the first)
+- `--service <string>`: Only this service, as <project>/<name>: a GKE container, Cloud Run service or App Engine module
+- `--trace <string>`: Only entries of this trace id, in any of the projects
+- `--field <string>`: Only entries whose JSON payload field has this value, as key=value
+- `--filter <string>`: A Cloud Logging filter of your own, added to the rest
+- `--project <string>`: Only this GCP project of logs.gcp.projects (repeat for more)
+- `--all`: Load balancer, proxy, GKE system and audit entries too (left out by default)
+- `--severity <string>`: Entries at this severity or worse: default, debug, info, notice, warning, error, critical, alert, emergency
+- `--text <string>`: Only entries holding this text
+- `--since <string>`: Since an ISO time or an age (30m, 1h, 1d); default 1h
+- `--limit <string>`: The newest N entries, 1 to 1000 (default 200)
+
+Example: `mesa logs query "checkout errors for Lantern Cove since the deploy" --env beta`
+
+### `mesa logs asks`
+
+List the kept Ask conversations, newest first, with their questions
+
+Example: `mesa logs asks`
+
+### `mesa logs asking <token>`
+
+What the Ask started with --stream <token> has answered so far, while it runs; nothing once it has ended or before it starts
+
+Example: `mesa logs asking ask-7f3c2a9e`
+
+### `mesa logs session <project> [--conversation <string>] [--env <string>] [--allow-prod] [--yes]`
+
+Start a session in a registered project (or general) that fixes a Cloud Logs error group, read as JSON on stdin, or carries an Ask conversation on (--conversation); its goal fences the log text as data and masks it, a prod group asks first, and the goal passes the guardrail
+
+- `--conversation <string>`: The Ask conversation to carry on (mesa logs asks)
+- `--env <string>`: The env the group was read in, for the prod check
+- `--allow-prod`: Confirm, once for the GCP project, a group read from prod
+- `--yes`: Answer the guardrail's ask on the goal
+
+Example: `mesa logs session general --conversation run4bf92`
+
+## map
+
+### `mesa map [--all]`
+
+Update the saved project/session Canvas; replaces personal map edits without history
+
+- `--all`: Include every saved session, not only the last 30 days and resume ancestors
+
+Example: `mesa map --all`
+
+## notifications
+
+### `mesa notifications`
+
+List profile-local session, Doctor, and automation failure notices
+
+Example: `mesa notifications`
+
+### `mesa notifications read [id] [--all]`
+
+Mark an inbox item read, or with --all every one
+
+- `--all`: Mark every unread inbox item read
+
+Example: `mesa notifications read [..]:abc123`
+
+### `mesa notifications clear [id] [--all]`
+
+Clear an inbox item, or with --all every one, without deleting their source events
+
+- `--all`: Clear the whole notification center
+
+Example: `mesa notifications clear [..]:abc123`
+
+### `mesa notifications deliver`
+
+Deliver pending notices through bundled Mesa without opening its desktop
+
+Example: `mesa notifications deliver`
+
+### `mesa notifications delivery [--claim]`
+
+Get the next profile-local macOS notification or digest without requesting permission
+
+- `--claim`: Claim one delivery attempt across desktop and background workers
+
+Example: `mesa notifications delivery`
+
+### `mesa notifications delivered <ids>`
+
+Record inbox item IDs accepted by macOS notification delivery
+
+Example: `mesa notifications delivered [..]:abc123`
+
+## open
+
+### `mesa open [project] [--general] [--agent <string>] [--attach] [--terminal] [--run <string>] [--background] [--mode <string>] [--view <string>] [--model <string>] [--effort <string>] [--goal <string>] [--goal-file <string>] [--from <string>] [--no-notes] [--as <string>] [--exact-goal] [--parent <string>] [--no-parent] [--after <string>] [--branch <string>] [--checkout <string>] [--worktree] [--with <string>] [--base <string>]`
+
+Start an agent session for a project in a new tmux window
+
+- `--general`: Start without a project in the profile home folder
+- `--agent <string>`: claude, codex, or antigravity; default: the project mesa.yaml, else the profile default
+- `--attach`: Attach this terminal to the new window
+- `--terminal`: Start a plain shell session with no coding agent
+- `--run <string>`: With --terminal: a command line the shell runs first, then the shell stays open
+- `--background`: Run Claude in its native background mode
+- `--mode <string>`: Native startup mode: plan (Claude Code, Antigravity CLI)
+- `--view <string>`: terminal (its TUI) or structured (mesa host, Claude Code or Codex); default: the profile
+- `--model <string>`: The agent's model for this session, such as sonnet; default: the agent's own
+- `--effort <string>`: Its effort, such as low, medium or high; default: the agent's own
+- `--goal <string>`: The agent's first prompt; one starting /goal runs Claude Code's goal command
+- `--goal-file <string>`: Read the goal from this file (UTF-8)
+- `--from <string>`: Start from an imported item (its id, link, or ticket id such as linear:ENG-123; one not imported yet is imported first): the goal names its title, URL, and vault paths, then --goal
+- `--no-notes`: With --from, import a new item with no import-notes run
+- `--as <string>`: A Jira issue's goal is this Ticket start's prompt: session, investigate, goal
+- `--exact-goal`: With --from, --goal is the whole goal, in place of the item's
+- `--parent <string>`: The session this one is started from; default: the Mesa window this runs in
+- `--no-parent`: Start it with no parent, even inside a session
+- `--after <string>`: Queue it until this session is over, then start it; it is the parent when no session of yours runs this. At once if it is over
+- `--branch <string>`: Run it in its own git worktree on this branch, new or existing, under the profile
+- `--checkout <string>`: Run it in this existing linked worktree of the project (a detached one gets a new branch)
+- `--worktree`: Run it in its own git worktree on a new branch Mesa names: session/<words>-<4 characters>
+- `--with <string>`: Also work in this registered project, in its own worktree on the same branch; implies --worktree without --branch
+- `--base <string>`: Start a new branch from this ref; default: the branch of that name on origin, else origin/HEAD, else the current branch
+
+Example: `mesa open lantern-cove --goal "Read AGENTS.md, then summarise it"`
+
+## worker
+
+### `mesa worker <project> [task] [--task <string>] [--agent <string>] [--model <string>] [--effort <string>] [--view <string>] [--branch <string>] [--parent <string>]`
+
+Start a worker: a child of this session in its own worktree, with the task as its goal and the worker brief
+
+- `--task <string>`: Start this ready task (mesa tasks) in place of a task text: its spec is the goal, and the worker's done or failed report settles it
+- `--agent <string>`: claude or codex; default: the project, else the profile
+- `--model <string>`: The agent's model for this session, such as sonnet; default: the agent's own
+- `--effort <string>`: Its effort, such as low, medium or high; default: the agent's own
+- `--view <string>`: terminal (its TUI) or structured (mesa host, Claude Code or Codex); default: the profile
+- `--branch <string>`: Its worktree on this branch; default: a new one Mesa names, session/<words>
+- `--parent <string>`: The session it reports to; default: the one whose Mesa window runs this
+
+Example: `mesa worker lantern-cove "Rename tideTable to tideChart; fix the tests" --model sonnet`
+
+## merge
+
+### `mesa merge <child> [--into <string>]`
+
+Merge a worker's branch into its parent's checkout with git merge --no-ff; on a conflict it aborts, names the files and exits 1
+
+- `--into <string>`: The session whose checkout it merges into; default: the one it reports to
+
+Example: `mesa merge b2c3d4e5`
+
+## wait
+
+### `mesa wait [ids...] [--any] [--timeout <string>]`
+
+Block until each session is idle, waiting on a person, or over (--any: one of them), for scripts that cannot end a turn; past --timeout it returns the states so far with timeout and exits 1
+
+- `--any`: Return once any one of them left working
+- `--timeout <string>`: Seconds to wait before giving up with timeout, exit 1 (default 1800, 30 minutes)
+
+Example: `mesa wait b2c3d4e5 c3d4e5f6 --timeout 600`
+
+## ports
+
+### `mesa ports [session]`
+
+List the local URLs sessions' dev servers printed in their windows, listening first, or one session's
+
+Example: `mesa ports a1b2c3d4`
+
+## pr-events
+
+### `mesa pr-events [--deliver]`
+
+List new PR events (checks, reviews, comments) for live sessions' branches; --deliver forwards them into idle sessions
+
+- `--deliver`: Send each idle session its pending events as one prompt with the PR link; busy sessions wait
+
+Example: `mesa pr-events --deliver`
+
+## report
+
+### `mesa report <kind> <text> [--files <string>] [--details <string>]`
+
+Report your work to the session that started you: done, failed, or blocked (it must act), or ask it a question; it goes to your parent with Mesa's other child reports
+
+- `--files <string>`: The files it touched or made, comma separated
+- `--details <string>`: A file with more than the report says; your parent gets its path, and reads it only if it needs to
+
+Example: `mesa report done "Counted 12 tide tables; none missing" --files docs/tides.md --details docs/tides-notes.md`
+
+## reports
+
+### `mesa reports [session] [--deliver]`
+
+List child sessions' reports waiting for their parent; --deliver types them into idle parents
+
+- `--deliver`: Type each idle parent's due reports as one prompt; busy parents wait, a finished turn is held until its child stays idle (sessions.reportHoldSeconds), and news a parent cannot act on rides with its next report
+
+Example: `mesa reports --deliver`
+
+### `mesa reports reply <question> <answer>`
+
+Answer a worker's question (mesa report question): types the answer into the worker as mesa send does, and marks it answered
+
+Example: `mesa reports reply q-7k2m "Metres"`
+
+## check
+
+### `mesa check <project> [--checkout <string>] [--timeout <string>]`
+
+Run the project's check (mesa.yaml check) and print one line when it passes, or only its errors and the log path when it fails
+
+- `--checkout <string>`: Select a linked worktree path
+- `--timeout <string>`: Seconds before the check is killed; default 1200
+
+Example: `mesa check lantern-cove`
+
+## tasks
+
+### `mesa tasks [--graph <string>] [--coordinator <string>] [--ready]`
+
+List the planned tasks, oldest first, with their graph and state; --ready only those ready to start
+
+- `--graph <string>`: Only this task graph
+- `--coordinator <string>`: Only the tasks this session coordinates
+- `--ready`: Only tasks ready to start: every dep succeeded
+
+Example: `mesa tasks --graph tides --ready`
+
+### `mesa tasks create <spec> [--graph <string>] [--deps <string>] [--coordinator <string>]`
+
+Plan a task in a task graph: ready when it has no deps or all succeeded, else pending; its coordinator is your session, or --coordinator
+
+- `--graph <string>`: The task graph it belongs to (default: default)
+- `--deps <string>`: The tasks it waits on, comma separated; each must exist
+- `--coordinator <string>`: The session that plans it, in place of yours
+
+Example: `mesa tasks create "Draw the tide chart" --graph tides --deps t-1a2b3c4d`
+
+### `mesa tasks show <id>`
+
+One task, with each task it waits on and that one's state
+
+Example: `mesa tasks show t-1a2b3c4d`
+
+### `mesa tasks retry <id>`
+
+Return a failed or cancelled task to ready or pending, clearing its worker, reason and failed starts
+
+Example: `mesa tasks retry t-1a2b3c4d`
+
+### `mesa tasks cancel <id>`
+
+Cancel a pending or ready task; a running one needs its worker stopped first
+
+Example: `mesa tasks cancel t-1a2b3c4d`
+
+## gates
+
+### `mesa gates [--task <string>]`
+
+List the open decision gates, oldest first; only a person resolves one
+
+- `--task <string>`: Only this task's gates
+
+Example: `mesa gates --task t-1a2b3c4d`
+
+### `mesa gates create <question> --task <string> --options <string>`
+
+Put a decision only a person may make on a task: it reads blocked until they pick an option, and its coordinator gets the answer as a report
+
+- `--task <string>` (required): The task that waits on the decision
+- `--options <string>` (required): Two to eight distinct options, comma separated
+
+Example: `mesa gates create --task t-1a2b3c4d "Store tide heights in metres or feet?" --options metres,feet`
+
+### `mesa gates advise <id>`
+
+The Decision model's advice on an open gate's options, asked for its task's coordinator: advice only, a person still resolves it
+
+Example: `mesa gates advise g-1a2b3c4d`
+
+### `mesa gates resolve <id> <option>`
+
+Resolve a decision gate with one of its options; a person's command, refused inside a Mesa window
+
+Example: `mesa gates resolve g-1a2b3c4d metres`
+
+## prs
+
+### `mesa prs [--project <string>] [--all]`
+
+List the open pull requests that need you across projects (GitHub through gh, Bitbucket through twg), most urgent first
+
+- `--project <string>`: Only this project
+- `--all`: Also list open PRs that are not for you
+
+Example: `mesa prs --project lantern-cove`
+
+### `mesa prs setup [--project <string>]`
+
+Show each project's PR provider (GitHub or Bitbucket) and whether its CLI (gh, twg) is ready
+
+- `--project <string>`: Only this project
+
+Example: `mesa prs setup --project lantern-cove`
+
+### `mesa prs show <project> <number>`
+
+Show one pull request: where it stands for you, your threads with the author's last reply, your pending drafts, and its files
+
+Example: `mesa prs show lantern-cove 482`
+
+### `mesa prs diff <project> <number>`
+
+Show a pull request's changes, base to head, as one patch
+
+Example: `mesa prs diff lantern-cove 482`
+
+### `mesa prs draft <project> [number] --text <string> [--path <string>] [--line <string>] [--reply-to <string>] [--score <string>]`
+
+Leave one pending draft comment on a pull request, seen only by you until you submit the review on GitHub or Bitbucket; Mesa never submits; in a project session, the number alone
+
+- `--text <string>` (required): The comment
+- `--path <string>`: Inline: the file, with --line
+- `--line <string>`: Inline: the line in the new version, with --path
+- `--reply-to <string>`: Reply in this thread (an id from mesa prs show)
+- `--score <string>`: The finding ranked 1-10, how sure and how much it matters; under 7 is not drafted
+
+Example: `mesa prs draft lantern-cove 482 --path src/cart.ts --line 57 --score 8 --text "Round once"`
+
+### `mesa prs drafts <project> <number>`
+
+List your pending draft comments on a pull request
+
+Example: `mesa prs drafts lantern-cove 482`
+
+### `mesa prs discard <project> <number> <id>`
+
+Delete one of your pending draft comments on a pull request
+
+Example: `mesa prs discard lantern-cove 482 PRRC_kwDOA1`
+
+### `mesa prs resolve <project> <number> <thread> [--reopen]`
+
+Resolve a review thread on a GitHub pull request, or open it again with --reopen; a person does this, never a review session
+
+- `--reopen`: Open the thread again
+
+Example: `mesa prs resolve lantern-cove 482 PRRT_kwDOA1`
+
+### `mesa prs start <project> <number> [--post]`
+
+Start a review session on a pull request in a worktree at its head (or name the one running, unless the author pushed past an idle one: that one is stopped and the next round starts); it leaves pending drafts, or posts them as comments with --post
+
+- `--post`: Post the review as comments once written (Claude only); never an approval
+
+Example: `mesa prs start lantern-cove 482`
+
+### `mesa prs publish <project> [number]`
+
+Post your pending drafts on a pull request as comments; only from a review session started with --post, never an approval; in a session, the number alone
+
+Example: `mesa prs publish lantern-cove 482`
+
+### `mesa prs merge <pr> [number] [--squash] [--merge] [--rebase] [--yes] [--auto] [--disable-auto] [--caller <string>]`
+
+Merge a pull request through gh, squash by default, never with --admin; refused when it conflicts or a check fails unless --yes; --auto turns on GitHub auto-merge instead (it merges once checks pass) and --disable-auto turns it off; the PR is a GitHub URL, <project> <number>, or in a session the number alone
+
+- `--squash`: Squash its commits into one (the default)
+- `--merge`: Keep its commits under a merge commit
+- `--rebase`: Rebase its commits onto the base
+- `--yes`: Merge even when it conflicts or a check fails
+- `--auto`: Turn on GitHub auto-merge: GitHub merges with the method once checks pass
+- `--disable-auto`: Turn GitHub auto-merge off
+- `--caller <string>`: Who asked, as the receipt names them outside a session: cli, app, phone (default cli)
+
+Example: `mesa prs merge lantern-cove 482 --rebase`
+
+### `mesa prs verdict <project> [number] --thread <string> --state <string> [--note <string>] [--confidence <string>]`
+
+Record whether an earlier thread of yours was addressed; only from a review session of that pull request, kept by Mesa for its round; in a session, the number alone
+
+- `--thread <string>` (required): The thread id (mesa prs show)
+- `--state <string>` (required): One of addressed, partly, not
+- `--note <string>`: Why, in a sentence
+- `--confidence <string>`: How sure, from 0 to 1
+
+Example: `mesa prs verdict lantern-cove 482 --thread PRRT_1 --state partly --note "renames still miss"`
+
+### `mesa prs voice`
+
+Show your review voice: the profile file whose text review sessions follow when writing comments
+
+Example: `mesa prs voice`
+
+## profile
+
+### `mesa profile`
+
+Show the active profile and its directory
+
+Example: `mesa profile`
+
+### `mesa profile list`
+
+List the profiles: vault, projects, live sessions, and which one the app opens
+
+Example: `mesa profile list`
+
+### `mesa profile create <name> [--vault <string>] [--new-vault] [--copy-settings]`
+
+Create a profile with its own vault; its setup guide runs when the app opens it
+
+- `--vault <string>`: Its vault: an existing one, or a new folder
+- `--new-vault`: A new vault beside the suggested one, ~/Documents/Mesa-<name>
+- `--copy-settings`: Start from this profile's settings, without its vault and keys
+
+Example: `mesa profile create client --new-vault`
+
+### `mesa profile rename <old> <new>`
+
+Rename a profile: its folder, tmux server and Keychain items move together
+
+Example: `mesa profile rename work client`
+
+### `mesa profile remove <name> [--delete-vault] [--yes]`
+
+Remove a profile: stop its server, forget its projects and keys; the vault is kept
+
+- `--delete-vault`: Delete its vault folder too
+- `--yes`: Remove without asking; required without a terminal
+
+Example: `mesa profile remove client --yes`
+
+### `mesa profile use <name>`
+
+Make a profile the one the app opens; MESA_PROFILE still wins when set
+
+Example: `mesa profile use client`
+
+### `mesa profile open <name>`
+
+Show a profile's folder in Finder
+
+Example: `mesa profile open client`
+
+## prompts
+
+### `mesa prompts`
+
+List saved prompts in the active profile
+
+Example: `mesa prompts`
+
+### `mesa prompts save <name> <text> [--replace]`
+
+Save a named prompt exactly as supplied; --replace updates an existing name
+
+- `--replace`: Replace an existing prompt by name
+
+Example: `mesa prompts save Review "Review the current change"`
+
+### `mesa prompts remove <name>`
+
+Remove a named saved prompt from the active profile
+
+Example: `mesa prompts remove Review`
+
+## queue
+
+### `mesa queue list [session]`
+
+List the replies the phone queued for busy sessions, each typed in when its session's turn ends
+
+Example: `mesa queue list a1b2c3d4`
+
+### `mesa queue remove <id>`
+
+Remove a queued reply before its session types it; the phone sees it gone
+
+Example: `mesa queue remove [..]`
+
+## projects
+
+### `mesa projects [--sort <string>]`
+
+List the projects registered with this profile
+
+- `--sort <string>`: name, recent, last-session, active-sessions, or most-visited; default the profile projects.sort
+
+Example: `mesa projects --sort name`
+
+### `mesa projects clone <url>`
+
+Clone an HTTPS/SSH repository or Mesa project link into this profile and register it
+
+Example: `mesa projects clone https://example.com/team/lantern-cove.git`
+
+### `mesa projects discover <path>`
+
+Find local Git repositories or mesa.yaml projects under a folder, within three levels
+
+Example: `mesa projects discover ~/src`
+
+### `mesa projects set <project> <path> [value] [--unset]`
+
+Override a profile worktree or terminal setting in a project's mesa.yaml
+
+- `--unset`: Remove the override, so the profile's setting applies
+
+Example: `mesa projects set lantern-cove worktrees.fetch true`
+
+### `mesa projects trust <project> [--expect <string>]`
+
+Approve the reviewed setup, teardown and check a project's mesa.yaml names, so they run
+
+- `--expect <string>`: The sha256 of a reviewed script, as needs_approval shows it; without it, a terminal confirms
+
+Example: `mesa projects trust lantern-cove --expect <sha256>`
+
+### `mesa projects update <name> [--label <string>] [--pinned <string>] [--hidden <string>] [--move <string>] [--session-order <string>]`
+
+Set a project label, pin or hide it, or move it within its group
+
+- `--label <string>`: Display label, 1-80 characters
+- `--pinned <string>`: true or false
+- `--hidden <string>`: true or false
+- `--move <string>`: up or down
+- `--session-order <string>`: Session ids, comma-separated, in the Sessions tab's card order; '' resets
+
+Example: `mesa projects update lantern-cove --pinned true`
+
+### `mesa projects visit <name>`
+
+Record a local project workspace visit for sidebar sorting
+
+Example: `mesa projects visit lantern-cove`
+
+## read
+
+### `mesa read <session> [more...]`
+
+Mark sessions read, as when you open one in the app
+
+Example: `mesa read a1b2c3d4`
+
+## receipts
+
+### `mesa receipts [--limit <string>] [--session <string>] [--project <string>] [--kind <string>] [--type <string>]`
+
+List meaningful decisions and vault changes, or historical receipts
+
+- `--limit <string>`: How many to list (default 20)
+- `--session <string>`: Only the receipts of this Mesa session id
+- `--project <string>`: Only the receipts of this project
+- `--kind <string>`: Only one kind: decision, guardrail, vault-change, connection, refresh, automation, capture, merge, phone, answer
+- `--type <string>`: Only the receipts of one type: session, skill, decision, action
+
+Example: `mesa receipts --project lantern-cove --kind decision`
+
+### `mesa receipts show <id>`
+
+Print one receipt by id
+
+Example: `mesa receipts show [..]`
+
+## register
+
+### `mesa register <path> [--label <string>] [--create]`
+
+Register the project at a path from its mesa.yaml
+
+- `--label <string>`: Optional display name, 1-80 characters
+- `--create`: Write a minimal mesa.yaml named after the folder first
+
+Example: `mesa register ~/src/lantern-cove --create`
+
+## progress
+
+### `mesa progress [text] [--session <string>] [--clear]`
+
+Set the one-line progress line on this session's card, or clear it
+
+- `--session <string>`: The session; default: the one whose Mesa window runs this
+- `--clear`: Remove the line
+
+Example: `mesa progress "Running the tide-table tests"`
+
+## prompt
+
+### `mesa prompt <session>`
+
+Show the permission or question a waiting session's agent asks, with the options mesa answer takes
+
+Example: `mesa prompt a1b2c3d4`
+
+## answer
+
+### `mesa answer <session> [option] [--text <string>] [--prompt <string>] [--via <string>]`
+
+Answer a waiting session's permission or question prompt as a person, with an option from mesa prompt or --text
+
+- `--text <string>`: A typed answer, where the question takes one; for a Structured session's permission, a denial with this reason
+- `--prompt <string>`: The prompt id from mesa prompt; refused as stale when another one waits
+- `--via <string>`: Where the person answered, for the receipt: cli, app, phone; default cli
+
+Example: `mesa answer a1b2c3d4 allow`
+
+## interrupt
+
+### `mesa interrupt <session>`
+
+Stop a Structured session's agent mid-turn, as Esc does in its terminal; the session stays open for the next message
+
+Example: `mesa interrupt a1b2c3d4`
+
+## rename
+
+### `mesa rename <session> [name] [--auto]`
+
+Give a session a name; sessions and the Board show it in place of the id
+
+- `--auto`: Name it from what you asked it, with Claude Haiku, when no one has named it
+
+Example: `mesa rename a1b2c3d4 "tide tables"`
+
+## rewind
+
+### `mesa rewind`
+
+Show the last seven local days of meaningful notes, session outcomes, and usage
+
+Example: `mesa rewind`
+
+## impact
+
+### `mesa impact [--days <string>] [--project <string>] [--session <string>]`
+
+What Mesa decided and kept for you, and what happened next: each session's Moments under a one-sentence summary
+
+- `--days <string>`: How many days back (default 7)
+- `--project <string>`: Only this project
+- `--session <string>`: Only this Mesa session
+
+Example: `mesa impact --project lantern-cove --days 30`
+
+### `mesa impact mark <moment> [--undo]`
+
+Mark a Moment of mesa impact not right by its id from --json, or clear the mark
+
+- `--undo`: Clear the mark
+
+Example: `mesa impact mark [..]`
+
+## review
+
+### `mesa review responses <session>`
+
+List recent native assistant responses for a managed session
+
+Example: `mesa review responses a1b2c3d4`
+
+### `mesa review preview <session> --source <string> --revision <string> --selection-profile <string> --start <string> --end <string> --comment <string>`
+
+Preview feedback for an exact native response passage
+
+- `--source <string>` (required): Source from review responses
+- `--revision <string>` (required): Revision from review responses
+- `--selection-profile <string>` (required): Profile from review responses
+- `--start <string>` (required): Selected passage start offset
+- `--end <string>` (required): Selected passage end offset
+- `--comment <string>` (required): Review comment
+
+Example: `mesa review preview a1b2c3d4 --source <sha256> --revision <sha256> --selection-profile default --start 0 --end 10 --comment "Clarify this"`
+
+### `mesa review send <session> --source <string> --revision <string> --selection-profile <string> --start <string> --end <string> --comment <string> [--yes] [--no-from]`
+
+Recheck and send response feedback through the session guardrail
+
+- `--source <string>` (required): Source from review responses
+- `--revision <string>` (required): Revision from review responses
+- `--selection-profile <string>` (required): Profile from review responses
+- `--start <string>` (required): Selected passage start offset
+- `--end <string>` (required): Selected passage end offset
+- `--comment <string>` (required): Review comment
+- `--yes`: Send past a guardrail ask after confirmation
+- `--no-from`: Send as a person, not another Mesa session
+
+Example: `mesa review send a1b2c3d4 --source <sha256> --revision <sha256> --selection-profile default --start 0 --end 10 --comment "Clarify this"`
+
+### `mesa review changes <session> <path> [--staged]`
+
+Read a changed file and its selectable Git diff hunks for a session
+
+- `--staged`: Review the staged diff instead of the working diff
+
+Example: `mesa review changes a1b2c3d4 src/app.ts`
+
+### `mesa review change-preview <session> --path <string> [--staged] --source <string> --revision <string> --selection-profile <string> --hunk <string> --comment <string>`
+
+Preview feedback for an exact changed file and hunk
+
+- `--path <string>` (required): Selected changed file
+- `--staged`: Review the staged diff instead of the working diff
+- `--source <string>` (required): Patch source from review changes
+- `--revision <string>` (required): Revision from review changes
+- `--selection-profile <string>` (required): Profile from review changes
+- `--hunk <string>` (required): Selected hunk index
+- `--comment <string>` (required): Review comment
+
+Example: `mesa review change-preview a1b2c3d4 --path src/app.ts --source <sha256> --revision <sha256> --selection-profile default --hunk 0 --comment "Check this"`
+
+### `mesa review change-send <session> --path <string> [--staged] --source <string> --revision <string> --selection-profile <string> --hunk <string> --comment <string> [--yes] [--no-from]`
+
+Recheck and send changed-file feedback through the session guardrail
+
+- `--path <string>` (required): Selected changed file
+- `--staged`: Review the staged diff instead of the working diff
+- `--source <string>` (required): Patch source from review changes
+- `--revision <string>` (required): Revision from review changes
+- `--selection-profile <string>` (required): Profile from review changes
+- `--hunk <string>` (required): Selected hunk index
+- `--comment <string>` (required): Review comment
+- `--yes`: Send past a guardrail ask after confirmation
+- `--no-from`: Send as a person, not another Mesa session
+
+Example: `mesa review change-send a1b2c3d4 --path src/app.ts --source <sha256> --revision <sha256> --selection-profile default --hunk 0 --comment "Check this"`
+
+### `mesa review notes <session>`
+
+List a session's review notes, each with the lines it quotes and whether they changed
+
+Example: `mesa review notes a1b2c3d4`
+
+### `mesa review notes add <session> --path <string> --line <string> [--end <string>] --text <string> [--scope <string>]`
+
+Keep a note on exact lines of a session's diff, as a draft until it is sent
+
+- `--path <string>` (required): The changed file
+- `--line <string>` (required): First line on the diff's new side; 0 for a note on the whole file
+- `--end <string>`: Last line of a range (default: line)
+- `--text <string>` (required): The note
+- `--scope <string>`: branch (default: the Session diff against its base), working (the working tree) or staged (the index)
+
+Example: `mesa review notes add a1b2c3d4 --path src/app.ts --line 3 --end 5 --text "rename"`
+
+### `mesa review notes edit <session> <id> --text <string>`
+
+Change a review note's text; a sent note is unsent again
+
+- `--text <string>` (required): The new text
+
+Example: `mesa review notes edit a1b2c3d4 k7m2p9qx --text "rename it tideLevel"`
+
+### `mesa review notes remove <session> <id>`
+
+Delete a review note
+
+Example: `mesa review notes remove a1b2c3d4 k7m2p9qx`
+
+### `mesa review notes send <session> [--path <string>] [--note <string>] [--to <string>] [--yes] [--no-from]`
+
+Send a session's unsent review notes and those still open (sent, not resolved), or one file's, as one prompt through the guardrail to its agent, another session's, or a new one
+
+- `--path <string>`: Send only this file's notes
+- `--note <string>`: Send only this unsent note, not the others still open
+- `--to <string>`: The session to send them to (default: the session's own); new starts one in its checkout with them as its goal
+- `--yes`: Send past a guardrail ask after confirmation
+- `--no-from`: Send as a person, not another Mesa session
+
+Example: `mesa review notes send a1b2c3d4 --path src/app.ts --to e5f6g7h8`
+
+### `mesa review notes resolve <session> <id>`
+
+Resolve a review note once its re-review is done: it leaves the list
+
+Example: `mesa review notes resolve a1b2c3d4 k7m2p9qx`
+
+### `mesa review notes clear <session>`
+
+Delete a session's sent review notes whose lines have not changed since
+
+Example: `mesa review notes clear a1b2c3d4`
+
+## resize
+
+### `mesa resize <session> <cols> <rows>`
+
+Size a session's tmux window to <cols> x <rows>, then give the size back to tmux
+
+Example: `mesa resize a1b2c3d4 120 40`
+
+## resume
+
+### `mesa resume [session] [--all] [--interrupted]`
+
+Reopen a session's conversation in a new window, as a new session; --all reopens every recoverable one, and exits 2 when any failed
+
+- `--all`: Every recoverable session instead of one
+- `--interrupted`: With --all, only the sessions a restart ended since the machine booted
+
+Example: `mesa resume a1b2c3d4`
+
+## rm
+
+### `mesa rm <session> [--force] [--delete-worktree] [--delete-branch] [--descendants] [--expect <string>]`
+
+Remove a session's record, hook log, output log, and a run's output, and with flags its worktree and branch; with --descendants, exits 2 when any item failed
+
+- `--force`: Close a live session first, and remove a worktree with changes or submodules
+- `--delete-worktree`: Also remove its git worktree, and each additional project's
+- `--delete-branch`: Also delete its branch, and each additional project's; with --delete-worktree while its worktree is there
+- `--descendants`: Also remove every parent-linked descendant, child first
+- `--expect <string>`: Require these confirmed descendant IDs, comma separated
+
+Example: `mesa rm a1b2c3d4 --delete-worktree --delete-branch`
+
+## run
+
+### `mesa run <skill> [args...] [--project <string>] [--session <string>] [--agent <string>] [--timeout <string>] [--force] [--yes]`
+
+Run a skill headlessly on a project in a new tmux window, once the guardrail allows its prompt, wait for it, and print its result, agent session id, and cost when available; exits 1 when the run is not ok
+
+- `--project <string>`: The registered project to run it on
+- `--session <string>`: Read this session output log; use its project, and write session-summary to wiki/sessions/<id>.md
+- `--agent <string>`: claude, codex, or antigravity; default: the project mesa.yaml, else the profile default
+- `--timeout <string>`: Seconds to wait before its window is closed and it fails with timeout (default 1200, 20 minutes)
+- `--force`: Run past a guardrail block or ask
+- `--yes`: Run past a guardrail ask (a strict project) without asking y/N
+
+Example: `mesa run session-summary --session a1b2c3d4`
+
+## search
+
+### `mesa search [words...] [--sessions]`
+
+Find places, actions, settings, projects, and sessions, best match first
+
+- `--sessions`: Only sessions, open ones waiting on you first: the app session switcher
+
+Example: `mesa search lantern`
+
+## send
+
+### `mesa send <session> <prompt> [--force] [--yes] [--from <string>] [--no-from]`
+
+Type a prompt into a session's agent, then Enter, once the guardrail allows it; a sleeping session is woken first
+
+- `--force`: Send anyway: past a guardrail block or ask, a pane that runs a shell, or, as a person, an agent waiting on one
+- `--yes`: Send past a guardrail ask (a strict project) without asking y/N
+- `--from <string>`: The session it is from, named in a header with how to reply; default: the Mesa window this runs in
+- `--no-from`: Send it as a person, even inside a Mesa window
+
+Example: `mesa send a1b2c3d4 "run the tests, then summarise the failures"`
+
+## serve
+
+### `mesa serve`
+
+Serve the app's commands on stdin and stdout, one JSON request and one reply a line (started by the app)
+
+Example: `printf '%s\n' '{"id":1,"args":["--json","sessions"]}' | mesa serve`
+
+## type
+
+### `mesa type <session> <line> [--force] [--yes]`
+
+Type a line into a plain terminal session, then Enter, once the guardrail allows it; a person only
+
+- `--force`: Type anyway, past a guardrail block or ask
+- `--yes`: Type past a guardrail ask (a strict project) without asking y/N
+
+Example: `mesa type a1b2c3d4 "ls -la"`
+
+## keys
+
+### `mesa keys <session> [keys...]`
+
+Press keys in a session, in order: Escape, Tab, Enter, Up, Down, Left, Right or C-<letter>; a person only
+
+Example: `mesa keys a1b2c3d4 C-c Up Enter`
+
+## panel
+
+### `mesa panel <session> <command>`
+
+Show what a slash command sent to a session shows in its pane now: the agent's panel, or the output under the command; --json keeps its colours
+
+Example: `mesa panel a1b2c3d4 /usage`
+
+## sessions
+
+### `mesa sessions [id] [--children] [--all] [--archived] [--tree] [--full]`
+
+List the sessions, foreign ones too, by attention: agent (a headless one says run), state (and whether it is unread), confidence, attention, context use (ctx), running time, last output (or what a queued one waits on, or, with --archived, when it was archived)
+
+- `--children`: With an id, that session's crew: each child with its state, branch, newest report (kind, at, first lines) and +added -removed
+- `--all`: Include sessions stopped more than a day ago
+- `--archived`: Only archived sessions, newest archive first, each with archivedAt
+- `--tree`: Children under their parent, indented; --json adds each row its depth
+- `--full`: With --json inside a session's window, every field of each row, not the agent view
+
+Example: `mesa sessions --tree`
+
+### `mesa sessions view <session> <view> [--interrupt]`
+
+Switch a Claude Code or Codex session between Structured and Terminal view: its agent stops and the conversation resumes in the same window; mid-turn it is refused unless --interrupt
+
+- `--interrupt`: Mid-turn, interrupt the agent and switch
+
+Example: `mesa sessions view a1b2c3d4 structured`
+
+### `mesa sessions controls <session>`
+
+Show a Structured session's model, effort and permission mode as its agent confirmed them, what each takes, and its last /usage reply
+
+Example: `mesa sessions controls a1b2c3d4`
+
+### `mesa sessions config <session> [keys...]`
+
+Show the current value of each Claude Code /config key named, as the session's folder reads it; a key with no value saved and no known default is left out
+
+Example: `mesa sessions config a1b2c3d4 verbose theme`
+
+### `mesa sessions model <session> [model] [--effort <string>]`
+
+Change a Structured session's model and effort while it runs: Claude Code confirms at once, Codex takes them from its next turn
+
+- `--effort <string>`: The effort level, one of the agent's
+
+Example: `mesa sessions model a1b2c3d4 opus --effort high`
+
+### `mesa sessions mode <session> <mode>`
+
+Change a Structured session's mode while it runs: Claude Code's permission mode (auto, manual, acceptEdits, plan, bypassPermissions) at once, or Codex's approval preset (read-only, auto, full-access) from its next turn
+
+Example: `mesa sessions mode a1b2c3d4 plan`
+
+## sidebar
+
+### `mesa sidebar tabs [--show <string>] [--hide <string>] [--order <string>]`
+
+List the app sidebar's tabs in order, whether each shows, and the style (sidebar.tabStyle); --show, --hide or --order the optional ones
+
+- `--show <string>`: Show this tab (reviews, logs)
+- `--hide <string>`: Hide this tab (reviews, logs)
+- `--order <string>`: The optional tabs in this order, comma-separated (logs,reviews)
+
+Example: `mesa sidebar tabs --hide reviews`
+
+## show
+
+### `mesa show <session> [--full]`
+
+Print one session's record, and whether it is alive
+
+- `--full`: With --json inside a session's window, the instruction hook, vault and decisions details, not only their state
+
+Example: `mesa show a1b2c3d4`
+
+## swap
+
+### `mesa swap <session> <agent>`
+
+Swap a fresh session's agent in place: same session and folder, the new agent in a new window; one with a conversation hands off instead
+
+Example: `mesa swap a1b2c3d4 codex`
+
+## skills
+
+### `mesa skills list [project]`
+
+List effective Mesa and native provider skill sources
+
+Example: `mesa skills list lantern-cove`
+
+### `mesa skills read <id> [--project <string>] [--file <string>]`
+
+Preview a skill file with its revision
+
+- `--project <string>`: Registered project scope
+- `--file <string>`: Listed skill support file (default: SKILL.md)
+
+Example: `mesa skills read /path/to/my-skill --project lantern-cove`
+
+### `mesa skills set <project> <name> --enabled <string>`
+
+Enable or disable a Mesa skill in a project's mesa.yaml policy
+
+- `--enabled <string>` (required): true or false
+
+Example: `mesa skills set lantern-cove session-summary --enabled true`
+
+### `mesa skills sync <project>`
+
+Link the enabled skills into a project's .claude/skills and .agents/skills, and unlink Mesa's others
+
+Example: `mesa skills sync lantern-cove`
+
+### `mesa skills write <id> [--project <string>] [--file <string>] --text <string> --revision <string>`
+
+Save a writable skill file when its read revision is current
+
+- `--project <string>`: Registered project scope
+- `--file <string>`: Listed skill support file (default: SKILL.md)
+- `--text <string>` (required): New UTF-8 text
+- `--revision <string>` (required): Revision from skills read
+
+Example: `mesa skills write /path/to/my-skill --text "New text" --revision <sha256>`
+
+## sources
+
+### `mesa sources connect <source>`
+
+Sign in to a source in the browser through the broker; its token goes in the Keychain
+
+Example: `mesa sources connect atlassian`
+
+### `mesa sources list`
+
+List the sources, each with its connection status, account, and sites
+
+Example: `mesa sources list`
+
+### `mesa sources disconnect <source>`
+
+Remove a source's token from the Keychain
+
+Example: `mesa sources disconnect atlassian`
+
+### `mesa sources browse <source> [node] [--cursor <string>] [--search <string>] [--descendants]`
+
+List a node's children in a source's tree, the sites when none is given: pages and issues with the URL mesa import takes, and the containers to browse into; --search looks under the node
+
+- `--cursor <string>`: The next page of children: the cursor the last page printed
+- `--search <string>`: Find pages by title and issues by text under the node
+- `--descendants`: Every node under it instead, children's children too, up to 200
+
+Example: `mesa sources browse atlassian confluence:<cloud-id>`
+
+## statusline
+
+### `mesa statusline`
+
+Print Claude's status line with the Mesa session's estimated cost (run by Claude in Mesa sessions)
+
+Example: `mesa statusline < status.json`
+
+## sleep
+
+### `mesa sleep [--shown <string>]`
+
+Put to sleep every finished, read session idle for sessions.sleepAfterMinutes (0 is off): its agent quits, its session stays, mesa wake reopens it
+
+- `--shown <string>`: The session shown in a focused window, kept awake
+
+Example: `mesa sleep --shown a1b2c3d4`
+
+## stop
+
+### `mesa stop <session> [--force] [--descendants] [--expect <string>]`
+
+End a session: its agent is asked to quit (up to 5 s), then its window is closed; a queued one is cancelled; with --descendants, exits 2 when any item failed
+
+- `--force`: Close the window at once, without asking the agent
+- `--descendants`: Also stop every parent-linked descendant, child first
+- `--expect <string>`: Require these confirmed descendant IDs, comma separated
+
+Example: `mesa stop a1b2c3d4`
+
+## unregister
+
+### `mesa unregister <name>`
+
+Remove a project from this profile by name
+
+Example: `mesa unregister lantern-cove`
+
+## unarchive
+
+### `mesa unarchive <session> [--resume]`
+
+Show an archived session in history again without restarting it; with --resume, reopen its conversation as a new session too (one with none to resume stays ended, with a warning)
+
+- `--resume`: Also resume it, as mesa resume does; --json names the new session as resumed
+
+Example: `mesa unarchive --resume a1b2c3d4`
+
+## unread
+
+### `mesa unread <session> [more...]`
+
+Mark sessions unread, to come back to them; opening one marks it read
+
+Example: `mesa unread a1b2c3d4`
+
+## update
+
+### `mesa update check`
+
+Check the profile's update channel for a newer Mesa, and whether this one is revoked
+
+Example: `mesa update check`
+
+### `mesa update channel [channel]`
+
+Print the update channel, or follow stable or beta releases from the next check
+
+Example: `mesa update channel beta`
+
+### `mesa update install`
+
+Open Mesa.app (starting it if closed) to download, verify and offer the newer Mesa; Install there
+
+Example: `mesa update install`
+
+### `mesa update revoked`
+
+Print why this Mesa version is revoked, or null when it is not
+
+Example: `mesa update revoked`
+
+## usage
+
+### `mesa usage [--session <string>]`
+
+Show native provider token usage, with unknown cost left unknown
+
+- `--session <string>`: Only one Mesa session
+
+Example: `mesa usage`
+
+## vault
+
+### `mesa vault health`
+
+Report vault navigation and metadata findings without changing files
+
+Example: `mesa vault health`
+
+### `mesa vault bases`
+
+Write owned receipts and sessions Bases views; keep user files
+
+Example: `mesa vault bases`
+
+### `mesa vault capture <session>`
+
+Capture a session's durable decisions and findings into the vault now: one vault-capture run over its messages since its last capture, waited for, then the notes it saved; exits 1 when it saved none because it failed
+
+Example: `mesa vault capture a1b2c3d4`
+
+### `mesa vault init [--force]`
+
+Lay out the profile vault; only what is missing is created
+
+- `--force`: Lay out a folder that is not empty and not a vault
+
+Example: `mesa vault init`
+
+### `mesa vault list [--project <string>] [--type <string>]`
+
+List every item in the profile vault, its internals aside
+
+- `--project <string>`: Only the items of this project
+- `--type <string>`: Only one kind (markdown, canvas, base, attachment, other) or category (raw, wiki, projects, receipts, daily, index, log, agents, user)
+
+Example: `mesa vault list --type receipts`
+
+### `mesa vault mcp [--tools]`
+
+Deprecated: sessions use the mesa vault commands (ADR-0031); kept one release for sessions already running. Serve the mesa-vault tools over stdio to the live Mesa session in MESA_SESSION_ID; outside one, no tools
+
+- `--tools`: Print the tool definitions instead of serving them
+
+Example: `mesa vault mcp --tools`
+
+### `mesa vault open [note] [--cli]`
+
+Open the vault, or one item in it, in Obsidian
+
+- `--cli`: Use the Obsidian CLI for a note when it is registered
+
+Example: `mesa vault open daily/2026-09-25`
+
+### `mesa vault read <path>`
+
+Read one vault item: a note with its properties, links, and backlinks, or its preview
+
+Example: `mesa vault read wiki/harbour-lights.md`
+
+### `mesa vault save decision [--project <string>] --title <string> --decision <string> --rationale <string> [--probability <string>] [--confidence <string>] [--session <string>]`
+
+Save a decision and its rationale in wiki/decisions/, with one decision receipt; the same save again adds nothing
+
+- `--project <string>`: The registered project it is for (default: the Mesa session's it runs in)
+- `--title <string>` (required): A short name; the note is wiki/decisions/<YYYY-MM-DD>-<its slug>.md
+- `--decision <string>` (required): What was decided
+- `--rationale <string>` (required): Why it was decided
+- `--probability <string>`: Faro's probability of one option, <option>=<p>, from mesa decide; once per option
+- `--confidence <string>`: Faro's confidence, from 0 to 1, from mesa decide
+- `--session <string>`: The Mesa session it is from (default: the Mesa window this runs in, on the project)
+
+Example: `mesa vault save decision --project lantern-cove --title "Fixed clock in tide tests" --decision "Tests take the clock as a parameter" --rationale "The flake was the wall clock at midnight" --probability fixed-clock=0.8 --probability retry=0.2 --confidence 0.8`
+
+### `mesa vault save note --title <string> [--text <string>] [--file <string>] [--path <string>] [--project <string>] [--session <string>]`
+
+Save a note in wiki/notes/, or at --path under wiki/ or projects/<project>/, with one vault-change receipt when it changed
+
+- `--title <string>` (required): Its title; names wiki/notes/<slug>.md
+- `--text <string>`: The note (default: stdin, when it is no terminal)
+- `--file <string>`: A file holding the note; from a session, one in its own folder or worktree
+- `--path <string>`: Where it goes instead, under wiki/ or projects/<project>/
+- `--project <string>`: The registered project it belongs to
+- `--session <string>`: The Mesa session it is from (default: the Mesa window this runs in, on the project)
+
+Example: `mesa vault save note --project lantern-cove --title "Tide table sources" --file tide-sources.md`
+
+### `mesa vault save summary [--session <string>] [--text <string>] [--file <string>]`
+
+Save a session's summary as wiki/sessions/<id>.md, with one vault-change receipt when it changed
+
+- `--session <string>`: The Mesa session it summarises (default: the Mesa window this runs in)
+- `--text <string>`: The summary (default: stdin, when it is no terminal)
+- `--file <string>`: A file holding the summary; from a session, one in its own folder or worktree
+
+Example: `mesa vault save summary --session a1b2c3d4 --file summary.md`
+
+### `mesa vault search [words...] [--project <string>] [--type <string>] [--limit <string>]`
+
+Find the vault items with every word in them: paths, notes, canvases, and bases
+
+- `--project <string>`: Only the items of this project
+- `--type <string>`: Only one kind (markdown, canvas, base, attachment, other) or category (raw, wiki, projects, receipts, daily, index, log, agents, user)
+- `--limit <string>`: How many to list (default 50)
+
+Example: `mesa vault search harbour lights --project tide`
+
+### `mesa vault status`
+
+Check that the profile vault has its layout
+
+Example: `mesa vault status`
+
+### `mesa vault context [project] [--general]`
+
+A project's bounded overview: its hub, index lines, notes, decisions, and earlier goals
+
+- `--general`: The General project: the whole vault, and the sessions outside projects
+
+Example: `mesa vault context lantern-cove`
+
+### `mesa vault goals [project] [--general] [--limit <string>]`
+
+A project's earlier session goals, newest first, the calling session's left out
+
+- `--general`: The General project: the whole vault, and the sessions outside projects
+- `--limit <string>`: How many to list (default 20)
+
+Example: `mesa vault goals lantern-cove --limit 5`
+
+## view
+
+### `mesa view <project> [--app]`
+
+Show a project's sessions side by side in one tmux window, laid out by its mesa.yaml tmux.layout, here or in your terminal app with --app
+
+- `--app`: Open it in the app config terminal.app names (Terminal, iTerm, Ghostty, WezTerm)
+
+Example: `mesa view lantern-cove --app`
+
+## wake
+
+### `mesa wake <session>`
+
+Wake a sleeping session: its conversation reopens in the same session and worktree
+
+Example: `mesa wake a1b2c3d4`
+
+## whats-new
+
+### `mesa whats-new [version]`
+
+Show a version's release notes: what is new, changed and fixed, the running one's by default
+
+Example: `mesa whats-new 0.1.4`
+
+## windows
+
+### `mesa windows [project]`
+
+List the tmux windows on this profile's Mesa server, or one project's
+
+Example: `mesa windows lantern-cove`
+
+## workflow
+
+### `mesa workflow <session> <status>`
+
+Set a session workflow label, separate from its agent state
+
+Example: `mesa workflow a1b2c3d4 review`
+
+## worktrees
+
+### `mesa worktrees create <project> <branch> [--base <string>]`
+
+Create a linked worktree using this profile's location and carryover settings
+
+- `--base <string>`: Start a new branch from this ref
+
+Example: `mesa worktrees create lantern-cove feature`
+
+### `mesa worktrees list <project> [--branch <string>] [--holder <string>] [--state <string>] [--sizes] [--refresh]`
+
+List Git worktrees and their current Mesa session holders
+
+- `--branch <string>`: Filter branch names
+- `--holder <string>`: Filter by session id
+- `--state <string>`: Filter ready, locked, stale, detached, or recycled
+- `--sizes`: Add each worktree size on disk (du, reused for 10 minutes)
+- `--refresh`: With --sizes, measure again instead of reusing
+
+Example: `mesa worktrees list lantern-cove`
+
+### `mesa worktrees rerun <project> <checkout>`
+
+Rerun the configured setup in a linked worktree
+
+Example: `mesa worktrees rerun lantern-cove /path/to/worktree`
+
+### `mesa worktrees preview <project> [checkout] --action <string>`
+
+Preview a guarded worktree remove, recycle (reset for reuse), trash, or stale cleanup
+
+- `--action <string>` (required): remove, recycle, trash, or cleanup
+
+Example: `mesa worktrees preview lantern-cove /path/to/worktree --action remove`
+
+### `mesa worktrees apply <project> [checkout] --action <string> --token <string> [--force] [--delete-branch]`
+
+Apply a worktree action using its exact preview token
+
+- `--action <string>` (required): remove, recycle, trash, or cleanup
+- `--token <string>` (required): Token returned by worktrees preview
+- `--force`: Remove past local work the preview listed (forceable); never a running session
+- `--delete-branch`: Recycle: also delete the old branch, if it is merged (git branch -d)
+
+Example: `mesa worktrees apply lantern-cove /path/to/worktree --action remove --token abc123`
+

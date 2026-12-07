@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["open", "lantern-cove", "--goal", "Fix the flaky tide-table test, then open a PR", "--branch", "fix/tide-flake"]
+status.code = 7
+fs.sandbox = true

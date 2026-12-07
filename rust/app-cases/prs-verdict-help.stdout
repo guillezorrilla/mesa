@@ -1,0 +1,15 @@
+Usage: mesa prs verdict <project> [number] --thread <string> --state <string> [flags]
+
+Record whether an earlier thread of yours was addressed; only from a review session of that pull request, kept by Mesa for its round; in a session, the number alone
+
+Flags:
+  --thread <string>      The thread id (mesa prs show)
+  --state <string>       One of addressed, partly, not
+  --note <string>        Why, in a sentence
+  --confidence <string>  How sure, from 0 to 1
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

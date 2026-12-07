@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["tickets", "show", "--help"]
+status.code = 0
+fs.sandbox = true

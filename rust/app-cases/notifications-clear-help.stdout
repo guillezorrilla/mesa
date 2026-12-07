@@ -1,0 +1,12 @@
+Usage: mesa notifications clear [id] [flags]
+
+Clear an inbox item, or with --all every one, without deleting their source events
+
+Flags:
+  --all  Clear the whole notification center
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

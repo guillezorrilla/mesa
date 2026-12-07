@@ -1,0 +1,12 @@
+Usage: mesa archive <session> [more...] [flags]
+
+End sessions and hide them from the active board, keeping their records and logs; an unknown id archives none, and it exits 2 when any item failed
+
+Flags:
+  (none)
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

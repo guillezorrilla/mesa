@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["adopt", "36c173f2-803e-4845-bd97-a032b37c6d6d", "--project", "lantern-cove"]
+status.code = 3
+fs.sandbox = true

@@ -1,0 +1,16 @@
+Usage: mesa worktrees list <project> [flags]
+
+List Git worktrees and their current Mesa session holders
+
+Flags:
+  --branch <string>  Filter branch names
+  --holder <string>  Filter by session id
+  --state <string>   Filter ready, locked, stale, detached, or recycled
+  --sizes            Add each worktree size on disk (du, reused for 10 minutes)
+  --refresh          With --sizes, measure again instead of reusing
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

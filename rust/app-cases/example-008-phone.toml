@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["phone", "pair"]
+status.code = 1
+fs.sandbox = true

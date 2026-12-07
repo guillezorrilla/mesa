@@ -1,0 +1,48 @@
+name: Rust app record
+
+# What every `mesa` command prints, exits with and writes, for the Rust port (ADR-0034).
+# rust-anything runs Mesa's commands, and every `mesa` example in the docs with its own
+# environment, so it runs only here: a throwaway macOS runner whose HOME is an invented one
+# (rust/app-env.sh), rebuilt before each case by rust/app-fixture.sh. Never run `rust-anything app
+# record` or `app replay` on a person's machine.
+#
+# Runs when the cases' inputs, fixture or env change, or by hand; its artifact is committed as
+# rust/app-cases, which rust-app-replay.yml replays against the Rust `mesa`.
+on:
+  push:
+    branches: ['rust/**', 'feat/rust-port']
+    paths: ['rust/app-inputs.jsonl', 'rust/app-fixture.sh', 'rust/app-env.sh']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  record:
+    runs-on: macos-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d # stable on 2026-10-01
+        with:
+          toolchain: stable
+      - uses: ./.github/actions/setup
+      - run: brew install tmux && cargo install rust-anything --locked --version 5.2.0
+      - run: pnpm --filter @mesa/core --filter @mesa/cli build
+      - name: Record
+        run: |
+          . rust/app-env.sh
+          rust-anything app record . --inputs rust/app-inputs.jsonl --no-traps \
+            --db-reset 'sh rust/app-fixture.sh' --effects http \
+            --normalize timestamps --normalize uuids --normalize "home=$HOME" \
+            --normalize 'ulid=[0-9A-HJKMNP-TV-Z]{26}' \
+            --normalize 'file-time=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}-[0-9]{2}-[0-9]{2}([.][0-9]+)?Z' \
+            --timeout 60 -- node packages/cli/dist/mesa.js
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-cases
+          path: rust/app-cases
+          include-hidden-files: true

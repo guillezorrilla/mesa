@@ -1,0 +1,16 @@
+Usage: mesa image send <session> <path> --revision <string> --profile <string> [flags]
+
+Send a previewed image path through the session guardrail
+
+Flags:
+  --revision <string>  Revision from image preview
+  --profile <string>   Profile from image preview
+  --note <string>      Message to send with the image
+  --yes                Send past a guardrail ask after confirmation
+  --no-from            Send as a person, not another Mesa session
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

@@ -1,0 +1,13 @@
+Usage: mesa vault list [flags]
+
+List every item in the profile vault, its internals aside
+
+Flags:
+  --project <string>  Only the items of this project
+  --type <string>     Only one kind (markdown, canvas, base, attachment, other) or category (raw, wiki, projects, receipts, daily, index, log, agents, user)
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

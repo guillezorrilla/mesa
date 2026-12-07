@@ -1,0 +1,46 @@
+name: Rust app replay
+
+# The Rust `mesa` (rust/app) against the recorded rust/app-cases (rust-app-record.yml), on the
+# same throwaway macOS runner and invented HOME: replay runs the original for every command not
+# yet ported, so never run `rust-anything app replay` on a person's machine.
+on:
+  push:
+    branches: ['feat/rust-port']
+  pull_request:
+    branches: ['feat/rust-port']
+
+permissions:
+  contents: read
+
+jobs:
+  replay:
+    runs-on: macos-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d # stable on 2026-10-01
+        with:
+          toolchain: stable
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          workspaces: rust/app
+      - uses: ./.github/actions/setup
+      - run: brew install tmux && cargo install rust-anything --locked --version 5.2.0
+      - run: pnpm --filter @mesa/core --filter @mesa/cli build
+      - run: |
+          cargo fmt --check --manifest-path rust/app/Cargo.toml
+          cargo clippy --quiet --manifest-path rust/app/Cargo.toml -- -D warnings
+          cargo build --release --manifest-path rust/app/Cargo.toml
+      - name: Replay
+        run: |
+          . rust/app-env.sh
+          rust-anything app replay . --build rust/app/target/release/mesa
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: replay-report
+          path: rust/app-cases/*report*
+          if-no-files-found: ignore

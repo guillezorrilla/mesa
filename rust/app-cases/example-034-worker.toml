@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["worker", "lantern-cove", "Draw the tide chart from the JSON shape in docs/tides.md"]
+status.code = 2
+fs.sandbox = true

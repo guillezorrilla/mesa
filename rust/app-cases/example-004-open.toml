@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["open", "my-app", "--from", "ENG-123", "--as", "goal"]
+status.code = 3
+fs.sandbox = true

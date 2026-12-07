@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["review", "change-preview", "--help"]
+status.code = 0
+fs.sandbox = true

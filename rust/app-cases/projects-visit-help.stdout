@@ -1,0 +1,12 @@
+Usage: mesa projects visit <name> [flags]
+
+Record a local project workspace visit for sidebar sorting
+
+Flags:
+  (none)
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

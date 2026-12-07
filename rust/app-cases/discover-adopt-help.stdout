@@ -1,0 +1,14 @@
+Usage: mesa discover adopt <path> [more...] [flags]
+
+Register project folders unless registered, and adopt their recent native conversations as resumable sessions under their own names, over one scan; with several paths --json prints {items}, one per folder; exits 2 when any item failed
+
+Flags:
+  --days <string>  How many days back to look, 1 to 365 (default: 30); not with --ids
+  --live           Also adopt the folders' running sessions, reopening them in Mesa windows
+  --ids <string>   Adopt exactly these conversations of the one folder, comma separated, without scanning (from mesa discover)
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

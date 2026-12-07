@@ -1,0 +1,13 @@
+Usage: mesa progress [text] [flags]
+
+Set the one-line progress line on this session's card, or clear it
+
+Flags:
+  --session <string>  The session; default: the one whose Mesa window runs this
+  --clear             Remove the line
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

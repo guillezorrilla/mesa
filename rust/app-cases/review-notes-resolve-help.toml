@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["review", "notes", "resolve", "--help"]
+status.code = 0
+fs.sandbox = true

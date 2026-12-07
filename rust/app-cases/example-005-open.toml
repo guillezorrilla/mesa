@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["open", "my-api", "--with", "my-web", "--worktree"]
+status.code = 3
+fs.sandbox = true

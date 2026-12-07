@@ -1,0 +1,12 @@
+Usage: mesa projects trust <project> [flags]
+
+Approve the reviewed setup, teardown and check a project's mesa.yaml names, so they run
+
+Flags:
+  --expect <string>  The sha256 of a reviewed script, as needs_approval shows it; without it, a terminal confirms
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

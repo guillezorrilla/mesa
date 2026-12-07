@@ -1,0 +1,14 @@
+Usage: mesa import refresh [ids...] --project <string> [flags]
+
+Import a project's items again (the ids given, else all): a new snapshot each, and their notes updated, keeping their <!-- keep --> blocks
+
+Flags:
+  --project <string>  The registered project whose vault the items go in
+  --no-notes          Write only the raw/ snapshots: no import-notes run, no agent
+  --changed-only      Check revisions, skip unchanged items, and write changed notes in batches of 50 using Claude
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

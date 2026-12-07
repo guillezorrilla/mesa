@@ -1,0 +1,15 @@
+Usage: mesa logs deploys [flags]
+
+List each deploy of the services shown over the range: Cloud Run revisions, App Engine versions and new GKE pod templates seen in the entries; a source that cannot be read is a note
+
+Flags:
+  --env <string>      One of logs.gcp's envs (default: the first)
+  --service <string>  Only this service, as <project>/<name>: a GKE container, Cloud Run service or App Engine module
+  --project <string>  Only this GCP project of logs.gcp.projects (repeat for more)
+  --since <string>    Since an ISO time or an age (30m, 1h, 1d); default 1h
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version
