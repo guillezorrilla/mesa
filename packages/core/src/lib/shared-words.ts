@@ -15,7 +15,7 @@ const STOPWORDS = new Set(
 );
 
 /** The content words of `text`: lowercased runs of letters and digits, 4 or more long, no stopword. */
-function contentWords(text: string): Set<string> {
+export function contentWords(text: string): Set<string> {
   const words = text.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? [];
   return new Set(words.filter((word) => !STOPWORDS.has(word)));
 }

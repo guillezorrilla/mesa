@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { clip } from '../lib/clip.js';
+import { sharedWords } from '../lib/shared-words.js';
 import { projectLabel, projectScope } from '../sessions/record/general.js';
 import type { SessionRecord } from '../sessions/record/record.js';
 import type { SessionStore } from '../sessions/record/store.js';
@@ -12,7 +13,6 @@ import { searchVault } from '../vault/search.js';
 import { adviceText } from './advice.js';
 import type { Evaluation } from './evaluate.js';
 import { MAX_SOURCES, type Packet, relevancePacket, type Source, sentSource } from './packet.js';
-import { sharedWords } from './shared-words.js';
 
 // Scoped context (CONTEXT.md, Scoped context): the relevance site over a session's own project.
 // The candidates come from the vault's owners (search, then the project's decisions and notes),
