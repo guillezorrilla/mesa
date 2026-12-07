@@ -108,13 +108,13 @@ Example: `mesa automations tick`
 
 Approve one saved pending run; never overrides a block
 
-Example: `mesa automations approve 01ARZ3NDEKTSV4RRFFQ69G5FAV`
+Example: `mesa automations approve [..]`
 
 ### `mesa automations cancel <id>`
 
 Cancel one pending or queued run
 
-Example: `mesa automations cancel 01ARZ3NDEKTSV4RRFFQ69G5FAV`
+Example: `mesa automations cancel [..]`
 
 ### `mesa automations add <definition>`
 
@@ -2036,7 +2036,7 @@ Example: `mesa queue list a1b2c3d4`
 
 Remove a queued reply before its session types it; the phone sees it gone
 
-Example: `mesa queue remove 01M78Q7TM78DX2RDCQAYHP14CV`
+Example: `mesa queue remove [..]`
 
 ## projects
 
@@ -2120,7 +2120,7 @@ Example: `mesa receipts --project lantern-cove --kind decision`
 
 Print one receipt by id
 
-Example: `mesa receipts show 01K62V4Q8J3M5N7P9R1S2T3V4W`
+Example: `mesa receipts show [..]`
 
 ## register
 
@@ -2208,7 +2208,7 @@ Mark a Moment of mesa impact not right by its id from --json, or clear the mark
 
 - `--undo`: Clear the mark
 
-Example: `mesa impact mark 01K7A2B3C4D5E6F7G8H9J0K1M2`
+Example: `mesa impact mark [..]`
 
 ## review
 

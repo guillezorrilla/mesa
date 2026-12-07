@@ -149,10 +149,8 @@
       "wild": []
     },
     "backup-create-json": {
-      "digest": "f43021f12aa03eab1d5627ceaee5f0d43586033561a0a1326a9da4665a35c1c2",
-      "wild": [
-        "stdout"
-      ]
+      "digest": "af356c4a412a75ee01fbbdcbcf415bc84a121a4f8aea17758f4d889ee2ca9a7f",
+      "wild": []
     },
     "backup-restore-help": {
       "digest": "03d9b9ec3b897cee6e5b9b8197ce557a21a8555cb78038f1351effa583164efa",
@@ -967,10 +965,8 @@
       "wild": []
     },
     "guardrail-check-json": {
-      "digest": "60bbdb5504269ea91c527e62a542d6ec2993075b88858d4c06bbc4debcc17994",
-      "wild": [
-        "stdout"
-      ]
+      "digest": "1cdc4ea919e43cd5b39eb72b0c17904b5874beceb3b1fbf3cab0fde37310de84",
+      "wild": []
     },
     "handoff-help": {
       "digest": "32c8145ae31b7be4f86717a7f9b431b1cf7042b28d73f69ae60bdf393e2704d9",
@@ -985,7 +981,7 @@
       "wild": []
     },
     "help-agent": {
-      "digest": "3ef9e2000dcfb3689aa45431cca7994a73e5514dbdd76c5c4e4323399d2f5ed9",
+      "digest": "82801a759d8f0d878e4ed27042af409d15426905e0065c6c200996600d76335a",
       "wild": []
     },
     "help-help": {
@@ -993,7 +989,7 @@
       "wild": []
     },
     "help-json": {
-      "digest": "db54ddde7843cbf0c27faaae2d994cd989bef254be32bf2eb3c456e758a5619b",
+      "digest": "3c48fc7e6ac8af01d2adfa3670bd1e3641f3e6848254a783bd20fbf422cbc372",
       "wild": []
     },
     "history-help": {
