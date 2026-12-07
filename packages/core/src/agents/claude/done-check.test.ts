@@ -102,7 +102,7 @@ test('a done claim the model is sure the turn does not show continues the turn o
     clock: fixedClock(),
     newId: () => 'x',
   });
-  expect(log.read().filter((e) => e.site === 'evidence')).toMatchObject([
+  expect(log.read().filter((e) => 'site' in e && e.site === 'evidence')).toMatchObject([
     { answer: 'unsupported', changed: true, by: 'jev', status: 'accepted' },
   ]);
   // The continued turn's own Stop is not checked again.
