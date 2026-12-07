@@ -80,8 +80,8 @@ export const codexTranscriptReader: Transcripts<'codex'> = {
   file: rolloutForThread,
   name: (where, id) => codexName(codexSessionIndex(codexHome(where.home, where.env)), id),
   prompts: (file, count) => promptsIn(file, userText, count),
-  messages: (file) => {
-    const { values: lines, truncated } = liveTail(file, MESSAGE_TAIL, turnLine);
+  messages: (file, bytes = MESSAGE_TAIL) => {
+    const { values: lines, truncated } = liveTail(file, bytes, turnLine);
     // Codex's startup AGENTS and environment messages use role=user before turn_context.
     const firstTurn = lines.findIndex((line) => line.turn);
     const turns = readTurns(

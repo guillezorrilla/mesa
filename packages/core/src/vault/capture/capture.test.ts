@@ -603,7 +603,7 @@ test('a claim whose run never started is taken again only after 10 minutes', asy
   expect(w.captures()).toHaveLength(1);
 });
 
-test('a newest message longer than the conversation budget is kept, clipped, so the capture still runs', async () => {
+test('an oldest message longer than the conversation budget is kept, clipped, so the capture still runs', async () => {
   const w = captureWorld();
   const s = await w.session();
   const long = {
@@ -617,7 +617,7 @@ test('a newest message longer than the conversation budget is kept, clipped, so 
     w.home,
     s.agentSessionId ?? '',
     w.dir,
-    [...CONVERSATION, long].map((line) => JSON.stringify(line)).join('\n'),
+    [long, ...CONVERSATION].map((line) => JSON.stringify(line)).join('\n'),
   );
   await w.turnEnd(s);
   expect(w.captures()).toHaveLength(1);
@@ -628,6 +628,47 @@ test('a newest message longer than the conversation budget is kept, clipped, so 
   expect(kept[0]?.length).toBe(100_000);
   await w.land();
   expect(testStore(w.home).get(s.id).capture).toMatchObject({ state: 'done' });
+});
+
+test('a transcript past its 2 MiB tail is read whole, so the decision at its start is captured', async () => {
+  const w = captureWorld();
+  const s = await w.session();
+  // Tool output fills a busy session's transcript: 3 MiB of it after the decision.
+  const output = { type: 'attachment', attachment: { content: 'tide table row '.repeat(70_000) } };
+  plantTranscript(
+    w.home,
+    s.agentSessionId ?? '',
+    w.dir,
+    [...CONVERSATION, output, output, output].map((line) => JSON.stringify(line)).join('\n'),
+  );
+  await w.turnEnd(s);
+  expect(w.captures()).toHaveLength(1);
+  expect(w.inputs[0]).toContain('Should the tide feed retry on 503?');
+});
+
+test('a capture whose 2 MiB tail starts after its last mark reads the whole transcript from the mark', async () => {
+  const w = captureWorld();
+  const s = await w.session();
+  w.converse(s, 1);
+  await w.turnEnd(s);
+  await w.land();
+  // The next turn, then 3 MiB of tool output, then a third turn: the tail holds only that one.
+  const output = JSON.stringify({
+    type: 'attachment',
+    attachment: { content: 'tide table row '.repeat(70_000) },
+  });
+  const [first, second, third] = TURNS.map((t) => t.lines);
+  plantTranscript(
+    w.home,
+    s.agentSessionId ?? '',
+    w.dir,
+    [...(first ?? []), ...(second ?? []), output, output, output, ...(third ?? [])].join('\n'),
+  );
+  await w.turnEnd(s);
+  expect(w.captures()).toHaveLength(2);
+  expect(w.inputs[1]).toContain(TURNS[1]?.question);
+  expect(w.inputs[1]).toContain(TURNS[2]?.question);
+  expect(w.inputs[1]).not.toContain(TURNS[0]?.question);
 });
 
 test('mesa vault capture runs it by hand, waited for, past the turn throttle, and only on an agent session', async () => {
@@ -701,7 +742,9 @@ test("a capture marks the newest message it was given; a resumed session's turn 
   expect(w.inputs[1]).toContain(`[user] ${TURNS[1]?.question}`);
   expect(w.inputs[1]).toContain(`[assistant] ${TURNS[1]?.answer}`);
   expect(w.inputs[1]).not.toContain(TURNS[0]?.question);
-  expect(w.inputs[1]).toContain(`the newest ${CAPTURE_MIN_MESSAGES} messages`);
+  expect(w.inputs[1]).toContain(
+    `the oldest ${CAPTURE_MIN_MESSAGES} of ${CAPTURE_MIN_MESSAGES} messages`,
+  );
   await w.land();
   expect(store.get(resumed.id).capture).toMatchObject({ state: 'done', through: TURNS[1]?.at });
 

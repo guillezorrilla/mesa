@@ -330,8 +330,8 @@ export const claudeTranscriptReader: Transcripts<'claude'> = {
   file: claudeFile,
   name: (where, id, file = claudeFile(where, id)) => (file ? claudeName(file) : undefined),
   prompts: (file, count) => promptsIn(file, userText, count),
-  messages: (file) => {
-    const { values, truncated } = liveTail(file, MESSAGE_TAIL, turnLine);
+  messages: (file, bytes = MESSAGE_TAIL) => {
+    const { values, truncated } = liveTail(file, bytes, turnLine);
     return {
       ...readTurns(
         values,
