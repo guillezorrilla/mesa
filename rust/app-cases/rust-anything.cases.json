@@ -149,10 +149,8 @@
       "wild": []
     },
     "backup-create-json": {
-      "digest": "7d06d250d732f8b3542cef7188d6db702979f2bac984e203af015f5c2f45c6b9",
-      "wild": [
-        "stdout"
-      ]
+      "digest": "af356c4a412a75ee01fbbdcbcf415bc84a121a4f8aea17758f4d889ee2ca9a7f",
+      "wild": []
     },
     "backup-restore-help": {
       "digest": "03d9b9ec3b897cee6e5b9b8197ce557a21a8555cb78038f1351effa583164efa",
