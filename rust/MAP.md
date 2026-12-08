@@ -22,6 +22,7 @@ and `/phone` stay TypeScript (ADR-0034, PR #1277). Measured state: `rust-anythin
 | Release notes | packages/core/rust/release-notes | `whats-new`; `about` and `about licenses` (a development build's) | wired |
 | Help | packages/cli/rust/cli-help | `--version`, the command list, an unknown command, every `--help`, argument and required-flag usage errors (rust/app/src/dispatch.rs), `mesa hook` outside a session | wired |
 | Profile paths | packages/core/rust/profile-paths | an unknown session id for show, archive, unarchive, goal, read, unread, diff, interrupt, `sessions <id> --children` | wired |
+| Format | packages/core/rust/format | `tasks` (list, show, an unknown id for retry and cancel), `gates` (list, an unknown or resolved gate for advise and resolve); `tasks.json` through rust/app/src/state.rs | wired |
 | Agent reference (`help`, `help --agent`) | | | open: `CommandReference` comes from @mesa/core, which the bridge cannot read |
 
 ## Next
@@ -32,6 +33,11 @@ read in Rust; vault capture keeps a failure receipt). Then commands that only re
 one command group per wave.
 
 ## Front door notes
+
+- rust/app/src/state.rs is core's JSON state files: `changeJson` under `<file>.lock`, atomic
+  writes, the same text and modes. It never waits on a held lock or takes over a dead holder's:
+  that, a file that does not validate, and every write a command does beyond the store's own
+  settling read go to the original.
 
 - One unit owns each first word (`app wire` refuses a command another unit has). Every unit's
   glue starts with `dispatch::prelude`, the part of cli.ts's `dispatch` before a command runs.
