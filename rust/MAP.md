@@ -19,7 +19,7 @@ and `/phone` stay TypeScript (ADR-0034, PR #1277). Measured state: `rust-anythin
 | --- | --- | --- | --- |
 | Claude stream parser | packages/core/rust/claude-stream-events | (library) | gated, not wired |
 | Codex app-server parser | packages/core/rust/codex-appserver-events | (library) | gated, not wired |
-| Changelog parser | packages/core/rust/release-notes | (library) | gated, not wired |
+| Release notes | packages/core/rust/release-notes | `whats-new`; `about` and `about licenses` (a development build's) | wired |
 | Help | packages/cli/rust/cli-help | `--version`, the command list, an unknown command, every `--help`, argument and required-flag usage errors (rust/app/src/dispatch.rs), `mesa hook` outside a session | wired |
 | Profile paths | packages/core/rust/profile-paths | an unknown session id for show, archive, unarchive, goal, read, unread, diff, interrupt, `sessions <id> --children` | wired |
 | Agent reference (`help`, `help --agent`) | | | open: `CommandReference` comes from @mesa/core, which the bridge cannot read |

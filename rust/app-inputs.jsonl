@@ -613,3 +613,9 @@
 {"name":"interrupt-text","args":["interrupt","b2c3d4e5"]}
 {"name":"unarchive-resume-json","args":["unarchive","b2c3d4e5","--resume","--json"]}
 {"name":"hook-outside-session","args":["hook","claude","Stop"]}
+{"name":"about-text","args":["about"]}
+{"name":"about-licenses-text","args":["about","licenses"]}
+{"name":"whats-new-text","args":["whats-new"]}
+{"name":"whats-new-version-json","args":["whats-new","0.1.4","--json"]}
+{"name":"whats-new-version-text","args":["whats-new","0.1.4"]}
+{"name":"whats-new-unknown-json","args":["whats-new","0.0.1","--json"]}
