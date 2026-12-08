@@ -160,12 +160,20 @@
       "digest": "dd2c173cdb6e9d4af1a5e296034708b23252da8066d395fce122abe675a9d34c",
       "wild": []
     },
+    "backup-restore-required-json": {
+      "digest": "5107eaa51eaf52d29757ffd48f10ab38332701d60f995e0c294309907e7b8603",
+      "wild": []
+    },
     "browser-annotate-preview-help": {
       "digest": "0ece2deeacd6e2bdbf0ee0fb3126d996b949261148a3c92131abdd871787f191",
       "wild": []
     },
     "browser-annotate-preview-json": {
       "digest": "87bb016367ef97aef20dc6eb2ed1f36b16023724de74862bb5314d26f1c4cf80",
+      "wild": []
+    },
+    "browser-annotate-preview-required": {
+      "digest": "78b74547d45784c1c7d6a806555edd59353e0cd71942f915dbe9cb4aac41d957",
       "wild": []
     },
     "browser-annotate-send-help": {
@@ -366,6 +374,10 @@
     },
     "diagnostics-json": {
       "digest": "b41fbbf0181ffb10f08b4aeafcd692e5ca12a4ca16543d474016b1360c314a02",
+      "wild": []
+    },
+    "diff-base-json": {
+      "digest": "e31f5f56e6f0a8a591228e5a427961ad0e9c0cdee55538740c247057b2bf7f77",
       "wild": []
     },
     "diff-help": {
@@ -928,12 +940,20 @@
       "digest": "02c450d678b097a403abe2c241c6fd64abf04eb9be35c033a2049b112f2fa9d2",
       "wild": []
     },
+    "goal-extra-json": {
+      "digest": "0a1f89aa4bf3715125fa439e75c261f69166b515ab72dd3745e523fee941a3ff",
+      "wild": []
+    },
     "goal-help": {
       "digest": "664874184dee066b5b9592347190376d9607141ee21183da4622ee8932d0ba73",
       "wild": []
     },
     "goal-json": {
       "digest": "80db03f657a07ee196f4a444ea72215d026be06e0d20dc2ce8d9628b961ae338",
+      "wild": []
+    },
+    "goal-profile-json": {
+      "digest": "c74c4ed07abcdfb7d1627d2889f305ea9992fa9d26523f2b13d88d79c3c54e03",
       "wild": []
     },
     "grid-help": {
@@ -1008,6 +1028,10 @@
     },
     "history-search-json": {
       "digest": "8c022a6511ce2592659b90e7459d6984847f16d4da8fd71a83220c07b36f94c9",
+      "wild": []
+    },
+    "hook-outside-session": {
+      "digest": "783f17875a9325c6b0cc9ccfc7df13355d2ef6bbd699414c59a39f98afa1e599",
       "wild": []
     },
     "hooks-install-help": {
@@ -1148,6 +1172,10 @@
     },
     "interrupt-json": {
       "digest": "1d81b62d44d32fa773ef5f2a3fc45c8458ac88c6d2dc99725f4687ac7e50f453",
+      "wild": []
+    },
+    "interrupt-text": {
+      "digest": "2c0a3c6619c6ccf223f139197b5f804666d882efa5a4844ed583ae6988e3c137",
       "wild": []
     },
     "keys-help": {
@@ -1742,6 +1770,10 @@
       "digest": "09e6510b40e887deb6b22285a4132604e7e2e3c388f3727d5c136d40fc12099b",
       "wild": []
     },
+    "read-many-json": {
+      "digest": "f1799d297b479e03080eb637a689b9a76c34423ba7b70144e6dc8cc2f057ccd5",
+      "wild": []
+    },
     "receipts-help": {
       "digest": "c9d1a988b99b117fcc013e0fa85a4b0718e72b7f7dd814b3e83b36f8c84688cf",
       "wild": []
@@ -1958,6 +1990,14 @@
       "digest": "824addff88c01ee485a76e6f1d996459b916eb6f983f99f14f505a7df3a3b95f",
       "wild": []
     },
+    "sessions-children-json": {
+      "digest": "fc461ba03e9f7be972e598c67a13dbba45903b2a9cb275e5232ff96b6eae370c",
+      "wild": []
+    },
+    "sessions-children-tree": {
+      "digest": "82e2f4b7f3b7abb7e1cb61360d969e2ce6bd55a1a207869782a8f1ad417bf312",
+      "wild": []
+    },
     "sessions-config-help": {
       "digest": "f25c1c6cd3f4dea290d2d25f9afa0c1c4fa0d006b3019bb4f364d0428ee6e65a",
       "wild": []
@@ -1976,6 +2016,10 @@
     },
     "sessions-help": {
       "digest": "bd8497fd2acff947be6e9bab22286583e7a33dbd7bc705c364e6e0b62c8fe0a4",
+      "wild": []
+    },
+    "sessions-id-json": {
+      "digest": "534f157dc6fc834a5b836ee70b690bd7d18cb8c688623d8e5edbc6af27322c20",
       "wild": []
     },
     "sessions-mode-help": {
@@ -2002,8 +2046,24 @@
       "digest": "44600526d3f9d9a3de0679157d57bd10a64ecf98c0045770e4dd74704bdae3e0",
       "wild": []
     },
+    "show-foreign-json": {
+      "digest": "ca6a5b2a5f2c9632db7ac27b1922ba9d49c80f3721639ec9ab6820b1ae71f6c1",
+      "wild": []
+    },
     "show-help": {
       "digest": "67f7ff68d15e2ab987f48c5b17b3fd3f01d91e4a559840a5656f6f95d9a883cd",
+      "wild": []
+    },
+    "show-malformed": {
+      "digest": "eccc6108435d68f0ea18793625b6235eaf22c9597f1932b22dbf9303e6333d8f",
+      "wild": []
+    },
+    "show-missing": {
+      "digest": "bd67d216c56ac4211f4a468820387caf502cebe1e1d18c8198682c6a7b55b09c",
+      "wild": []
+    },
+    "show-missing-json": {
+      "digest": "37cb79a8396efdf00e7a235751ac3888ed10519fa1707d2ae8bb36b58337bcfc",
       "wild": []
     },
     "sidebar-tabs-help": {
@@ -2352,6 +2412,10 @@
       "digest": "39ba3b5417b2e48cce3cd618246aa45a22f9dbf879898252258b783d5c3bcc01",
       "wild": []
     },
+    "unarchive-resume-json": {
+      "digest": "74ed3c3375041361038a930029e910c6f4455a62f269a99b6be25d3c9415d7d3",
+      "wild": []
+    },
     "unknown-command": {
       "digest": "9fe5b05115e294995d29a9d9ed0733e758fa3e2d7acd1e031a908ea5637f991f",
       "wild": []
@@ -2362,6 +2426,10 @@
     },
     "unread-json": {
       "digest": "c6082d61b8f92c53a0825c15bc800810921333d71805ff00b01b6bf1042f876f",
+      "wild": []
+    },
+    "unread-text": {
+      "digest": "be3b3eed5924a084f26ef851b2e3cfbb0a9b866a5d9843d61bddfa6ae1a2a198",
       "wild": []
     },
     "unregister-help": {
