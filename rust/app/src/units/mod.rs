@@ -17,12 +17,11 @@ fn sent_to_original(unit: &str) -> bool {
 
 pub fn dispatch(command: &str, matches: &ArgMatches) -> Option<ExitCode> {
     match command {
-        "mesa" | "adopt" | "agents" | "backup" | "commands" | "daily" | "decide" | "dependency"
-        | "discover" | "doctor" | "guardrail" | "help" | "history" | "hook" | "hooks"
-        | "impact" | "log" | "map" | "obsidian" | "open" | "phone" | "pr-events" | "receipts"
-        | "register" | "report" | "reports" | "rewind" | "run" | "search" | "sidebar"
-        | "sources" | "statusline" | "type" | "update" | "usage" | "view" | "windows"
-        | "worker" | "workflow"
+        "mesa" | "adopt" | "agents" | "backup" | "commands" | "daily" | "decide" | "discover"
+        | "doctor" | "guardrail" | "help" | "hook" | "hooks" | "impact" | "log" | "map"
+        | "obsidian" | "open" | "phone" | "pr-events" | "receipts" | "register" | "reports"
+        | "rewind" | "run" | "search" | "sidebar" | "statusline" | "type" | "update" | "usage"
+        | "view" | "windows" | "worker"
             if !sent_to_original("CLI_HELP") =>
         {
             Some(cli_help::run(command, matches))
@@ -34,7 +33,7 @@ pub fn dispatch(command: &str, matches: &ArgMatches) -> Option<ExitCode> {
         | "import" | "worktrees" | "instructions" | "check" | "prompts" | "queue" | "grid"
         | "decisions" | "ports" | "diagnostics" | "prs" | "profile" | "installs"
         | "automations" | "notifications" | "progress" | "rename" | "resume" | "resize"
-        | "keys" | "skills"
+        | "keys" | "skills" | "sources" | "workflow" | "report" | "dependency" | "history"
             if !sent_to_original("PROFILE_PATHS") =>
         {
             Some(profile_paths::run(command, matches))

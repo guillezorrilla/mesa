@@ -691,3 +691,17 @@
 {"name":"keys-none-text","args":["keys","b2c3d4e5"]}
 {"name":"sessions-view-text","args":["sessions","view","b2c3d4e5","grid"]}
 {"name":"review-notes-add-end-json","args":["review","notes","add","b2c3d4e5","--path","x","--line","3","--end","x","--text","x","--json"]}
+{"name":"tickets-show-key-text","args":["tickets","show","LC12"]}
+{"name":"tickets-repo-text","args":["tickets","repo","a/b/c"]}
+{"name":"sources-browse-text","args":["sources","browse","jira"]}
+{"name":"decisions-use-text","args":["decisions","use","gpt"]}
+{"name":"decisions-key-remove-text","args":["decisions","key","remove","openai"]}
+{"name":"workflow-text","args":["workflow","b2c3d4e5","doing"]}
+{"name":"report-text","args":["report","finished","hello"]}
+{"name":"dependency-text","args":["dependency","b2c3d4e5"]}
+{"name":"decisions-status-text","args":["decisions","status"]}
+{"name":"history-search-empty-json","args":["history","search","lantern-cove","--json"]}
+{"name":"history-search-no-profile-text","args":["--profile","work","history","search","lantern-cove"]}
+{"name":"import-no-links-text","args":["import","--project","lantern-cove"]}
+{"name":"browser-external-text","args":["browser","external","localhost"]}
+{"name":"projects-clone-text","args":["projects","clone","tide-tables"]}

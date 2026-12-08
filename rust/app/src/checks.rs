@@ -1,6 +1,7 @@
-//! The argument checks a command's `run` makes before it calls core, each refused as the CLI's
-//! command throws it: a usage error, with nothing read or written first.
+//! The argument checks a command makes before it reads or writes anything, in the CLI's `run` or
+//! first thing in core, each refused as the original throws it: a usage error.
 
+use std::io::IsTerminal;
 use std::process::ExitCode;
 
 use crate::dispatch::Call;
@@ -44,6 +45,83 @@ pub fn refuse(call: &Call) -> Option<ExitCode> {
                 return None;
             }
             "action must be remove, recycle, trash, or cleanup".into()
+        }
+        "decisions key remove" | "decisions key set" => {
+            // key set reads stdin first, or asks at a terminal, which the original does.
+            if call.name == "decisions key set" && std::io::stdin().is_terminal() {
+                return None;
+            }
+            let key = call.one("provider")?;
+            if ["typesafe", "cloudflare"].contains(&key) {
+                return None;
+            }
+            format!("unknown key {key}; one of typesafe, cloudflare")
+        }
+        "decisions use" => {
+            let model = call.one("model")?;
+            if ["jev", "clef", "none"].contains(&model) {
+                return None;
+            }
+            format!("unknown model {model}; one of jev, clef, none")
+        }
+        "sources browse" | "sources disconnect" => {
+            let source = call.one("source")?;
+            if ["atlassian", "notion", "clickup", "linear", "github"].contains(&source) {
+                return None;
+            }
+            format!("unknown source {source}; one of atlassian, notion, clickup, linear, github")
+        }
+        // A ref with a provider: prefix is read apart; a bare one is a Jira key.
+        "tickets assign" | "tickets progress" | "tickets show" => {
+            let key = call.one("key")?;
+            if key.contains(':') || jira_key(crate::schema::js_trim(key)) {
+                return None;
+            }
+            format!("{key} is not a Jira issue key")
+        }
+        "tickets repo" => {
+            let repo = call.one("repo")?;
+            if repo_name(repo) {
+                return None;
+            }
+            format!("{repo} is not a repo: owner/repo")
+        }
+        // nativeDeps() opens the profile first.
+        "history search" if call.rest("words").is_empty() => match crate::config::open(call)? {
+            Err(code) => return Some(code),
+            Ok(_) => "conversation search needs 2-200 characters".into(),
+        },
+        "import" if call.rest("links").is_empty() => "give one link or more to import".into(),
+        // `new URL` throws on any string without a scheme.
+        "browser external" if !call.one("url")?.contains(':') => {
+            "browser URL must be complete".into()
+        }
+        "projects clone" if !call.one("url")?.contains(':') => {
+            "expected an HTTPS or SSH repository URL".into()
+        }
+        "workflow" => {
+            let status = call.one("status")?;
+            if ["todo", "in-progress", "review", "done", "clear"].contains(&status) {
+                return None;
+            }
+            "workflow status must be todo, in-progress, review, done, or clear".into()
+        }
+        "report" => {
+            let kind = call.one("kind")?;
+            if ["done", "failed", "blocked", "question"].contains(&kind) {
+                return None;
+            }
+            format!("report done, failed, blocked or question, not {kind}")
+        }
+        "dependency" if !given("parent") && !given("after") => {
+            "pass a parent or a queued wait target".into()
+        }
+        // Core asks the window's environment for the session before anything else.
+        "progress" | "decisions context" | "decisions on" | "decisions off"
+        | "decisions prepare" | "decisions status"
+            if !given("session") && crate::profile::window_id().is_none() =>
+        {
+            "not in a Mesa session: name one with --session <id>".into()
         }
         "decisions advise" => {
             let site = call.one("site")?;
@@ -94,6 +172,36 @@ pub fn refuse(call: &Call) -> Option<ExitCode> {
     Some(usage_error(call.json, &message))
 }
 
+/// `KEY` in core's tickets/jira-provider.ts: `/^[A-Za-z][A-Za-z0-9_]*-\d+$/`.
+fn jira_key(key: &str) -> bool {
+    let Some((project, number)) = key.rsplit_once('-') else {
+        return false;
+    };
+    let mut head = project.bytes();
+    head.next().is_some_and(|b| b.is_ascii_alphabetic())
+        && head.all(|b| b.is_ascii_alphanumeric() || b == b'_')
+        && !number.is_empty()
+        && number.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// `isRepoName` in core's sources/github.ts: an owner (alphanumerics, inner hyphens) / a repo.
+fn repo_name(name: &str) -> bool {
+    let Some((owner, repo)) = name.split_once('/') else {
+        return false;
+    };
+    let owner_ok = !owner.is_empty()
+        && owner
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        && !owner.starts_with('-')
+        && !owner.ends_with('-');
+    let repo_ok = !repo.is_empty()
+        && repo
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b));
+    owner_ok && repo_ok
+}
+
 /// `wholeNumber` in the CLI's input/flags.ts: digits once trimmed, and a safe integer.
 fn whole_number(value: &str) -> bool {
     let t = crate::schema::js_trim(value);
@@ -104,7 +212,22 @@ fn whole_number(value: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::whole_number;
+    use super::{jira_key, repo_name, whole_number};
+
+    #[test]
+    fn jira_keys_and_repo_names_follow_cores_patterns() {
+        assert!(jira_key("LC-12"));
+        assert!(jira_key("a_1-7"));
+        assert!(!jira_key("x"));
+        assert!(!jira_key("1A-2"));
+        assert!(!jira_key("LC-"));
+        assert!(!jira_key("LC-1a"));
+        assert!(repo_name("owner/repo.js"));
+        assert!(repo_name("a-b/c_d"));
+        assert!(!repo_name("x"));
+        assert!(!repo_name("-a/b"));
+        assert!(!repo_name("a/b/c"));
+    }
 
     #[test]
     fn whole_numbers_are_trimmed_digits_within_the_safe_range() {
