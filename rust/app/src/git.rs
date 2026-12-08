@@ -10,6 +10,11 @@ use serde_json::{Value, json};
 
 /// `gitCommand`: `Some(Ok(stdout))`, `Some(Err(()))` when git ran and failed.
 pub fn git(cwd: &str, args: &[&str]) -> Option<Result<String, ()>> {
+    git_within(cwd, args, 5)
+}
+
+/// `gitCommand` with its own timeout in seconds.
+pub fn git_within(cwd: &str, args: &[&str], seconds: u64) -> Option<Result<String, ()>> {
     let mut child = Command::new("git")
         .arg("-C")
         .arg(cwd)
@@ -30,7 +35,7 @@ pub fn git(cwd: &str, args: &[&str]) -> Option<Result<String, ()>> {
         if let Some(status) = child.try_wait().ok()? {
             break status;
         }
-        if start.elapsed() > Duration::from_secs(5) {
+        if start.elapsed() > Duration::from_secs(seconds) {
             let _ = child.kill();
             return None;
         }
@@ -179,6 +184,67 @@ pub fn stashes(checkout: Value) -> Option<Value> {
     Some(json!({"checkout": checkout, "stashes": stashes}))
 }
 
+/// `readGitGraph` of every local branch: git's graph columns and up to 100 commits.
+pub fn graph(checkout: Value) -> Option<Value> {
+    let format = "--format=%H%x00%P%x00%s%x00%an%x00%aI%x00%D";
+    let args = [
+        "log",
+        "--graph",
+        "--color=never",
+        "--topo-order",
+        "--max-count=100",
+        format,
+        "--branches",
+    ];
+    let out = git_within(checkout["path"].as_str()?, &args, 15)?.ok()?;
+    let rows: Vec<Value> = out
+        .trim_end()
+        .split('\n')
+        .filter(|l| !l.is_empty())
+        .map(|line| {
+            let Some(at) = commit_mark(line) else {
+                return json!({"graph": line});
+            };
+            let mut fields = line[at..].split('\0');
+            let mut next = || fields.next().unwrap_or_default();
+            let (oid, parents, subject, author, at_time, refs) =
+                (next(), next(), next(), next(), next(), next());
+            let split = |text: &str, by: &str| -> Vec<String> {
+                if text.is_empty() {
+                    Vec::new()
+                } else {
+                    text.split(by).map(str::to_owned).collect()
+                }
+            };
+            json!({
+                "graph": &line[..at],
+                "commit": {
+                    "oid": oid,
+                    "parents": split(parents, " "),
+                    "subject": subject,
+                    "author": author,
+                    "authoredAt": at_time,
+                    "refs": split(refs, ", "),
+                },
+            })
+        })
+        .collect();
+    let commits = rows.iter().filter(|r| r.get("commit").is_some()).count();
+    Some(json!({"checkout": checkout, "rows": rows, "commits": commits}))
+}
+
+/// Where `/[0-9a-f]{40,64}\0/` first matches in `line`: an object id ending at a NUL.
+fn commit_mark(line: &str) -> Option<usize> {
+    let b = line.as_bytes();
+    (0..b.len()).find(|&i| {
+        let run = b[i..]
+            .iter()
+            .take_while(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(c))
+            .count();
+        (40..=64).contains(&run) && b.get(i + run) == Some(&0)
+    })
+}
+
 const UNMERGED: [&str; 7] = ["DD", "AU", "UD", "UA", "DU", "AA", "UU"];
 
 /// `changesOf`: `git status --porcelain=v1 -z` as changes.
@@ -264,6 +330,16 @@ fn operation(dir: &Path) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_commit_mark_is_a_full_object_id_before_a_nul() {
+        let oid = "0123456789abcdef0123456789abcdef01234567";
+        assert_eq!(commit_mark(&format!("* {oid}\0x")), Some(2));
+        assert_eq!(commit_mark(&format!("| {oid}")), None);
+        // As the regex does: the first start whose run to the NUL is at most 64 digits.
+        assert_eq!(commit_mark(&format!("* {oid}{oid}{oid}\0")), Some(58));
+        assert_eq!(commit_mark("|\\"), None);
+    }
 
     #[test]
     fn porcelain_changes_keep_renames_and_conflicts() {

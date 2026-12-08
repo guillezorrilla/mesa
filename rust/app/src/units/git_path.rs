@@ -1,5 +1,6 @@
 //! Glue from the front door to `git-path`: the `mesa git` commands, each on a registered project's
-//! checkout (git.rs). `git status`, `git branches` and `git stashes` of a project's root are
+//! checkout (git.rs). `git status`, `git branches`, `git stashes` and `git graph` (every
+//! branch) of a project's root are
 //! answered; a selected worktree (`--checkout`), every other git command and anything git.rs
 //! leaves go to the original.
 
@@ -22,8 +23,9 @@ pub fn run(_command: &str, _matches: &ArgMatches) -> ExitCode {
 }
 
 fn answer(call: &Call) -> Option<ExitCode> {
-    if !["git status", "git branches", "git stashes"].contains(&call.name.as_str())
+    if !["git status", "git branches", "git stashes", "git graph"].contains(&call.name.as_str())
         || call.values.given("checkout")
+        || call.values.given("branch")
     {
         return None;
     }
@@ -76,6 +78,28 @@ fn answer(call: &Call) -> Option<ExitCode> {
             table(rows)
         };
         return Some(say_data(call.json, &listed, &text));
+    }
+    if call.name == "git graph" {
+        let graph = crate::git::graph(checkout)?;
+        let lines: Vec<String> = graph["rows"]
+            .as_array()?
+            .iter()
+            .map(|r| match r.get("commit") {
+                Some(c) => format!(
+                    "{}{} {}",
+                    s(&r["graph"]),
+                    short(&c["oid"]),
+                    s(&c["subject"])
+                ),
+                None => s(&r["graph"]),
+            })
+            .collect();
+        let text = if lines.join("\n").is_empty() {
+            "no commits".to_owned()
+        } else {
+            lines.join("\n")
+        };
+        return Some(say_data(call.json, &graph, &text));
     }
     if call.name == "git stashes" {
         let listed = crate::git::stashes(checkout)?;
