@@ -149,8 +149,10 @@
       "wild": []
     },
     "backup-create-json": {
-      "digest": "af356c4a412a75ee01fbbdcbcf415bc84a121a4f8aea17758f4d889ee2ca9a7f",
-      "wild": []
+      "digest": "7d06d250d732f8b3542cef7188d6db702979f2bac984e203af015f5c2f45c6b9",
+      "wild": [
+        "stdout"
+      ]
     },
     "backup-restore-help": {
       "digest": "03d9b9ec3b897cee6e5b9b8197ce557a21a8555cb78038f1351effa583164efa",
@@ -237,7 +239,7 @@
       "wild": []
     },
     "daily-json": {
-      "digest": "83c27c73dee3cb7de790ef4b435342ec6042096ed6fead7622d6e472f435aa1b",
+      "digest": "828e87592426e685d920204be19e336806f2c3db0a32ee56ec65224767ee2bc2",
       "wild": []
     },
     "decide-help": {
@@ -809,7 +811,7 @@
       "wild": []
     },
     "git-insight-json": {
-      "digest": "149db09fde1467983fbf1584d50e34d0e3e5cb81be7242c70ae061959b0cdca9",
+      "digest": "1d356af0d6ecc748b5e0ccb3be3bc734c88ed3fc7863328cb5f6620ad00fb854",
       "wild": [
         "stdout"
       ]
@@ -965,8 +967,10 @@
       "wild": []
     },
     "guardrail-check-json": {
-      "digest": "1cdc4ea919e43cd5b39eb72b0c17904b5874beceb3b1fbf3cab0fde37310de84",
-      "wild": []
+      "digest": "60bbdb5504269ea91c527e62a542d6ec2993075b88858d4c06bbc4debcc17994",
+      "wild": [
+        "stdout"
+      ]
     },
     "handoff-help": {
       "digest": "32c8145ae31b7be4f86717a7f9b431b1cf7042b28d73f69ae60bdf393e2704d9",
@@ -981,7 +985,7 @@
       "wild": []
     },
     "help-agent": {
-      "digest": "82801a759d8f0d878e4ed27042af409d15426905e0065c6c200996600d76335a",
+      "digest": "d7277aa2ab28c5523b87459f2a12d263400b27c6f24d1b80a9e556e5fff73cf0",
       "wild": []
     },
     "help-help": {
@@ -989,7 +993,7 @@
       "wild": []
     },
     "help-json": {
-      "digest": "3c48fc7e6ac8af01d2adfa3670bd1e3641f3e6848254a783bd20fbf422cbc372",
+      "digest": "8370bece1ed460574ca27e3566905285fc10d1917d5b30eb3123faa4b1fb22b6",
       "wild": []
     },
     "history-help": {
@@ -1161,7 +1165,7 @@
       "wild": []
     },
     "log-json": {
-      "digest": "4955fae3e24c9f20f232c73ec6838a7453fb26e411f91f3c635c0dd01541a1e8",
+      "digest": "368e5b3d02ecd448883de1b0cbc3345c84d6898b1cee3670b6d0c5a3e5752040",
       "wild": []
     },
     "logs-add-help": {
@@ -1473,7 +1477,7 @@
       "wild": []
     },
     "pr-events-json": {
-      "digest": "7cd52a7bb73f882fb4176955f2263c7a61006d89619d873e7525de7bed8684f9",
+      "digest": "dcf08896d452cbe6a3d51d81450ac1646030261f79eaa0f216ea5af762fe131a",
       "wild": []
     },
     "profile-create-help": {
@@ -1921,7 +1925,7 @@
       "wild": []
     },
     "rewind-json": {
-      "digest": "d6070b97e7ba1ea0301af0e0e2746d2b2a96771b2aee1fc9f617b9844142cf94",
+      "digest": "469a33bb0782d1cd052c13c6fc50f082f848ba3e57806af03e3519f96c61e3cc",
       "wild": []
     },
     "rm-help": {
@@ -2399,7 +2403,7 @@
       "wild": []
     },
     "usage-json": {
-      "digest": "96d36e22ddb6bf7859e62da168d2d7e2d7052161eb99fa7522e58c72db5e121b",
+      "digest": "bc63e20b375155a96d37a05d74135ffc5a068455d78cf1c0e88ad665c75e5270",
       "wild": []
     },
     "vault-bases-help": {
@@ -2539,7 +2543,7 @@
       "wild": []
     },
     "whats-new-json": {
-      "digest": "39eb752b46d47a54520fa27c3218b7b82377e2afdb71e514f2c5e121c073f5a6",
+      "digest": "ce10ee985de9b30d75024ed96f5875aa25cc3a0a90e6fb8f3e6cc1257d6f2a7d",
       "wild": []
     },
     "windows-help": {

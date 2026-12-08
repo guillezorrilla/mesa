@@ -1,1 +1,1 @@
-{"ok":true,"data":{"from":"2026-12-01","through":"2026-12-07","timezone":"UTC","notes":[],"sessions":[],"usage":{"events":0,"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"estimatedCostUsd":0,"excluded":0},"missing":[]}}
+{"ok":true,"data":{"from":"[..]","through":"[..]","timezone":"UTC","notes":[],"sessions":[],"usage":{"events":0,"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"estimatedCostUsd":0,"excluded":0},"missing":[]}}
