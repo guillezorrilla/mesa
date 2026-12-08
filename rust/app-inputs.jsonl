@@ -646,3 +646,15 @@
 {"name":"git-status-no-profile-text","args":["--profile","work","git","status","lantern-cove"]}
 {"name":"git-branches-text","args":["git","branches","lantern-cove"]}
 {"name":"git-stashes-text","args":["git","stashes","lantern-cove"]}
+{"name":"rm-expect-alone-json","args":["rm","b2c3d4e5","--expect","a1","--json"]}
+{"name":"stop-descendants-alone-text","args":["stop","b2c3d4e5","--descendants"]}
+{"name":"stop-unknown-text","args":["stop","b2c3d4e5"]}
+{"name":"answer-via-bogus-json","args":["answer","b2c3d4e5","1","--via","fax","--json"]}
+{"name":"answer-unknown-text","args":["answer","b2c3d4e5","1"]}
+{"name":"fork-no-profile-json","args":["--profile","work","fork","b2c3d4e5","--json"]}
+{"name":"wake-unknown-text","args":["wake","b2c3d4e5"]}
+{"name":"swap-foreign-json","args":["swap","ext-abc","codex","--json"]}
+{"name":"logs-unknown-json","args":["logs","b2c3d4e5","--json"]}
+{"name":"merge-unknown-text","args":["merge","b2c3d4e5"]}
+{"name":"review-notes-unknown-text","args":["review","notes","b2c3d4e5"]}
+{"name":"sessions-controls-bad-id-json","args":["sessions","controls","NOT-AN-ID","--json"]}

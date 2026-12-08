@@ -1,5 +1,6 @@
 //! Glue from the front door to `profile-paths`: the profile's config and projects (config.rs,
-//! projects.rs), and a session command given an id no session record has. Each command here reads the record first (`store.get`, or `store.find` for read and
+//! projects.rs), and a session command (show, send, stop, fork and the rest) given an id no session
+//! record has. Each command here reads the record first (`store.get`, or `store.find` for read and
 //! unread) and does nothing before it that shows, so the answer is core's `not_found`; an id
 //! whose record file exists, and every other call, goes to the original.
 
@@ -144,6 +145,68 @@ fn answer(call: &Call) -> Option<ExitCode> {
             };
             lookup(call, id)
         }
+        // Each reads the session's record first (`store.get`) and nothing before it shows.
+        "files link"
+        | "force-start"
+        | "image preview"
+        | "image send"
+        | "panel"
+        | "prompt"
+        | "review changes"
+        | "review notes"
+        | "review notes clear"
+        | "review notes edit"
+        | "review notes remove"
+        | "review notes resolve"
+        | "review notes send"
+        | "review responses"
+        | "sessions config"
+        | "sessions controls"
+        | "sessions mode"
+        | "sessions model"
+        | "vault capture"
+        | "browser annotate-preview"
+        | "browser annotate-send"
+        | "browser select" => lookup(call, call.one("session")?),
+        "merge" => lookup(call, call.one("child")?),
+        // openDeps() runs ctx.open() first: the config loads before the record is read.
+        "fork" | "handoff" | "swap" | "wake" => match loaded(call)? {
+            Err(code) => Some(code),
+            Ok(_) => lookup(call, call.one("session")?),
+        },
+        "rm" | "stop" => {
+            let expect = call.values.value("expect").is_some_and(|v| !v.is_empty());
+            let descendants = call.values.given("descendants");
+            if expect && !descendants {
+                return Some(usage_error(json, "--expect requires --descendants"));
+            }
+            if descendants && !expect {
+                return Some(usage_error(
+                    json,
+                    "--descendants requires --expect with the confirmed IDs",
+                ));
+            }
+            if descendants {
+                return None;
+            }
+            lookup(call, call.one("session")?)
+        }
+        // --tail is read first, and a source with a colon is a log source, not a session.
+        "logs" if !call.values.given("tail") => {
+            let source = call.one("source")?;
+            if source.contains(':') {
+                return None;
+            }
+            lookup(call, source)
+        }
+        // --via is checked first; --text reads the config and checks the text before the record.
+        "answer" if !call.values.given("text") => match call.values.value("via") {
+            Some(via) if !["cli", "app", "phone"].contains(&via) => {
+                Some(usage_error(json, "--via must be one of cli, app, phone"))
+            }
+            _ => lookup(call, call.one("session")?),
+        },
+        "send" if !call.values.given("from") => lookup(call, call.one("session")?),
         _ => None,
     }
 }
