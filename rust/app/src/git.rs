@@ -245,6 +245,99 @@ fn commit_mark(line: &str) -> Option<usize> {
     })
 }
 
+/// `diffRows` in git/diff.ts: a patch's lines (diff-lines' `diffLines`) aligned side by side.
+pub fn diff_rows(patch: &str) -> Option<Vec<Value>> {
+    if patch.is_empty() {
+        return Some(Vec::new());
+    }
+    let lines: Vec<String> = patch
+        .strip_suffix('\n')
+        .unwrap_or(patch)
+        .split('\n')
+        .map(str::to_owned)
+        .collect();
+    let start = json!({"old": 0, "new": 0, "inHunk": false});
+    let read = diff_lines::port::diff_lines(lines, start).ok()?;
+    let lines = read["rows"].as_array()?;
+    let mut rows = Vec::new();
+    let mut i = 0;
+    while i < lines.len() {
+        let kind = |j: usize| lines.get(j).map(|l| l["kind"].as_str().unwrap_or_default());
+        if matches!(kind(i), Some("del" | "add")) {
+            let mut removed = Vec::new();
+            let mut added = Vec::new();
+            while kind(i) == Some("del") {
+                removed.push(&lines[i]);
+                i += 1;
+            }
+            while kind(i) == Some("add") {
+                added.push(&lines[i]);
+                i += 1;
+            }
+            for j in 0..removed.len().max(added.len()) {
+                let (left, right) = (removed.get(j), added.get(j));
+                let mut row = json!({
+                    "kind": "change",
+                    "left": left.map_or(json!(""), |l| l["text"].clone()),
+                    "right": right.map_or(json!(""), |r| r["text"].clone()),
+                });
+                if let Some(l) = left {
+                    row["oldLine"] = l["old"].clone();
+                }
+                if let Some(r) = right {
+                    row["newLine"] = r["new"].clone();
+                }
+                rows.push(row);
+            }
+            continue;
+        }
+        let line = &lines[i];
+        i += 1;
+        rows.push(if kind(i - 1) == Some("context") {
+            json!({"kind": "context", "left": line["text"], "right": line["text"], "oldLine": line["old"], "newLine": line["new"]})
+        } else {
+            json!({"kind": "meta", "left": line["text"], "right": line["text"]})
+        });
+    }
+    Some(rows)
+}
+
+/// `PATCH_FLAGS` in git/diff.ts: no external or textconv drivers, no colour, renames found.
+const PATCH_FLAGS: [&str; 4] = [
+    "--no-ext-diff",
+    "--no-textconv",
+    "--no-color",
+    "--find-renames",
+];
+
+/// `readGitDiff`: the working or staged patch of a checkout, or of one literal path in it.
+pub fn diff(
+    checkout: Value,
+    pathspec: Option<&str>,
+    path: Option<&str>,
+    staged: bool,
+    full: bool,
+) -> Option<Value> {
+    let mut args: Vec<&str> = vec!["diff"];
+    args.extend(PATCH_FLAGS);
+    if full {
+        args.push("--unified=1000000");
+    }
+    if staged {
+        args.push("--cached");
+    }
+    args.push("--");
+    args.extend(pathspec);
+    let patch = git_within(checkout["path"].as_str()?, &args, 15)?.ok()?;
+    let mut out = json!({"checkout": checkout, "staged": staged});
+    if let Some(p) = path {
+        out["path"] = json!(p);
+    }
+    out["patch"] = json!(patch);
+    out["rows"] = Value::Array(diff_rows(&patch)?);
+    Some(out)
+}
+
 const UNMERGED: [&str; 7] = ["DD", "AU", "UD", "UA", "DU", "AA", "UU"];
 
 /// `changesOf`: `git status --porcelain=v1 -z` as changes.
@@ -339,6 +432,22 @@ mod tests {
         // As the regex does: the first start whose run to the NUL is at most 64 digits.
         assert_eq!(commit_mark(&format!("* {oid}{oid}{oid}\0")), Some(58));
         assert_eq!(commit_mark("|\\"), None);
+    }
+
+    #[test]
+    fn diff_rows_pair_removed_and_added_lines() {
+        let patch = "diff --git a/x b/x\n@@ -1,3 +1,3 @@\n a\n-b\n-c\n+B\n d\n";
+        assert_eq!(
+            diff_rows(patch).map(Value::Array),
+            Some(json!([
+                {"kind": "meta", "left": "diff --git a/x b/x", "right": "diff --git a/x b/x"},
+                {"kind": "meta", "left": "@@ -1,3 +1,3 @@", "right": "@@ -1,3 +1,3 @@"},
+                {"kind": "context", "left": "a", "right": "a", "oldLine": 1, "newLine": 1},
+                {"kind": "change", "left": "b", "right": "B", "oldLine": 2, "newLine": 2},
+                {"kind": "change", "left": "c", "right": "", "oldLine": 3},
+                {"kind": "context", "left": "d", "right": "d", "oldLine": 4, "newLine": 3},
+            ]))
+        );
     }
 
     #[test]

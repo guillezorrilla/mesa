@@ -1,0 +1,67 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/git/diff-lines.ts",
+  "language": "ts",
+  "kind": "napi",
+  "crate_name": "diff-lines",
+  "exports": [
+    {
+      "name": "diffLines",
+      "file": "src/git/diff-lines.ts",
+      "line": 23,
+      "params": [
+        {
+          "name": "lines",
+          "ts_type": "readonly string[]",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "at",
+          "ts_type": "{ old: number; new: number; inHunk: boolean }",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "{ rows: ({\n  kind: 'meta' | 'hunk' | 'context' | 'add' | 'del';\n  text: string;\n  /** The line's number in the old file, for context and removed lines. */\n  old?: number;\n  /** The line's number in the new file, for context and added lines. */\n  new?: number;\n})[]; next: { old: number; new: number; inHunk: boolean } }",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "noteLines",
+      "file": "src/git/diff-lines.ts",
+      "line": 52,
+      "params": [
+        {
+          "name": "rows",
+          "ts_type": "readonly ({\n  kind: 'meta' | 'hunk' | 'context' | 'add' | 'del';\n  text: string;\n  /** The line's number in the old file, for context and removed lines. */\n  old?: number;\n  /** The line's number in the new file, for context and added lines. */\n  new?: number;\n})[]",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "start",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "end",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "classes": [],
+  "js_only": [],
+  "end_state": "scaffold"
+}

@@ -1,6 +1,6 @@
 //! Glue from the front door to `git-path`: the `mesa git` commands, each on a registered project's
-//! checkout (git.rs). `git status`, `git branches`, `git stashes` and `git graph` (every
-//! branch) of a project's root are
+//! checkout (git.rs). `git status`, `git diff`, `git branches`, `git stashes` and `git graph`
+//! (every branch) of a project's root are
 //! answered; a selected worktree (`--checkout`), every other git command and anything git.rs
 //! leaves go to the original.
 
@@ -23,7 +23,14 @@ pub fn run(_command: &str, _matches: &ArgMatches) -> ExitCode {
 }
 
 fn answer(call: &Call) -> Option<ExitCode> {
-    if !["git status", "git branches", "git stashes", "git graph"].contains(&call.name.as_str())
+    if ![
+        "git status",
+        "git branches",
+        "git stashes",
+        "git graph",
+        "git diff",
+    ]
+    .contains(&call.name.as_str())
         || call.values.given("checkout")
         || call.values.given("branch")
     {
@@ -78,6 +85,23 @@ fn answer(call: &Call) -> Option<ExitCode> {
             table(rows)
         };
         return Some(say_data(call.json, &listed, &text));
+    }
+    if call.name == "git diff" {
+        let path = call.one("path");
+        let pathspec = match path.map(|p| git_path::port::literal_path(p.to_owned())) {
+            Some(Err(message)) => return Some(crate::output::usage_error(call.json, &message)),
+            Some(Ok(spec)) => Some(spec),
+            None => None,
+        };
+        let (staged, full) = (call.values.given("staged"), call.values.given("full"));
+        let diff = crate::git::diff(checkout, pathspec.as_deref(), path, staged, full)?;
+        let patch = s(&diff["patch"]);
+        let text = if patch.is_empty() {
+            "no changes".to_owned()
+        } else {
+            patch
+        };
+        return Some(say_data(call.json, &diff, &text));
     }
     if call.name == "git graph" {
         let graph = crate::git::graph(checkout)?;
