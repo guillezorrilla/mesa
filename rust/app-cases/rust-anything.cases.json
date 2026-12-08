@@ -985,8 +985,10 @@
       "wild": []
     },
     "guardrail-check-json": {
-      "digest": "9cae1e2dfc54e25ebfc4d0928db24469555443aa9dbd28a905e9d366629bda42",
-      "wild": []
+      "digest": "60bbdb5504269ea91c527e62a542d6ec2993075b88858d4c06bbc4debcc17994",
+      "wild": [
+        "stdout"
+      ]
     },
     "handoff-help": {
       "digest": "32c8145ae31b7be4f86717a7f9b431b1cf7042b28d73f69ae60bdf393e2704d9",
