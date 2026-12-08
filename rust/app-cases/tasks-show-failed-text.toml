@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["tasks", "show", "t-tide0005"]
+status.code = 0
+fs.sandbox = true

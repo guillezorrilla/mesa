@@ -1,0 +1,5 @@
+t-tide0001  tides  succeeded  Parse the tide tables into JSON
+t-tide0002  tides  ready  Draw the tide chart
+t-tide0003  tides  pending  Label the chart's axes
+t-tide0004  charts  blocked  Pick the height unit
+t-tide0005  charts  failed  Port the old parser
