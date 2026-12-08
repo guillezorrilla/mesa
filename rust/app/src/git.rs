@@ -72,17 +72,111 @@ pub fn root_checkout(
     if real(crate::schema::js_trim(&top))? != root {
         return None;
     }
-    let listed = git(&root, &["worktree", "list", "--porcelain", "-z"])?.ok()?;
-    let listed = listed
-        .split('\0')
-        .filter_map(|f| f.strip_prefix("worktree "))
-        .filter_map(|p| std::fs::canonicalize(p).ok());
-    if !listed.into_iter().any(|p| p == Path::new(&root)) {
+    let listed = worktrees(&root)?;
+    if !listed
+        .iter()
+        .filter_map(|(p, _)| std::fs::canonicalize(p).ok())
+        .any(|p| p == Path::new(&root))
+    {
         return None;
     }
     Some(Ok(
         json!({"project": project, "path": root, "registered": true}),
     ))
+}
+
+/// `gitWorktrees`: each worktree's path and branch, from git's NUL-delimited inventory; a
+/// failed listing (core's usage error) is `None`.
+pub fn worktrees(root: &str) -> Option<Vec<(String, Option<String>)>> {
+    let listed = git(root, &["worktree", "list", "--porcelain", "-z"])?.ok()?;
+    let mut rows = Vec::new();
+    let mut row: Option<(String, Option<String>)> = None;
+    for field in listed.split('\0') {
+        if field.is_empty() {
+            rows.extend(row.take());
+        } else if let Some(path) = field.strip_prefix("worktree ") {
+            row = Some((path.to_owned(), None));
+        } else if let (Some(r), Some(branch)) =
+            (row.as_mut(), field.strip_prefix("branch refs/heads/"))
+        {
+            r.1 = Some(branch.to_owned());
+        }
+    }
+    rows.extend(row);
+    Some(rows)
+}
+
+/// `listGitBranches`: the local branches with the worktree using each, and the remotes'.
+pub fn branches(checkout: Value, root: &str) -> Option<Value> {
+    let path = checkout["path"].as_str()?.to_owned();
+    let refs = git(
+        &path,
+        &[
+            "for-each-ref",
+            "--format=%(refname)%00%(objectname)%00%(upstream:short)",
+            "refs/heads/",
+            "refs/remotes/",
+        ],
+    )?
+    .ok()?;
+    let by_branch = worktrees(root)?;
+    let current = git(&path, &["symbolic-ref", "--quiet", "--short", "HEAD"])?.ok();
+    let current = current.as_deref().map(crate::schema::js_trim);
+    let rows: Vec<Vec<&str>> = refs
+        .trim_end()
+        .split('\n')
+        .filter(|l| !l.is_empty())
+        .map(|l| l.split('\0').collect())
+        .collect();
+    let field = |row: &Vec<&str>, i: usize| row.get(i).copied().unwrap_or_default().to_owned();
+    let mut branches = Vec::new();
+    let mut remotes = Vec::new();
+    for row in &rows {
+        let reference = field(row, 0);
+        if let Some(name) = reference.strip_prefix("refs/heads/") {
+            let mut branch = json!({"name": name, "oid": field(row, 1)});
+            let upstream = field(row, 2);
+            if !upstream.is_empty() {
+                branch["upstream"] = json!(upstream);
+            }
+            // A Map from the worktrees: the last one using a branch wins.
+            if let Some((at, _)) = by_branch
+                .iter()
+                .rev()
+                .find(|(_, b)| b.as_deref() == Some(name))
+            {
+                branch["checkedOutAt"] = json!(at);
+            }
+            branch["current"] = json!(current == Some(name));
+            branches.push(branch);
+        } else if let Some(remote) = reference
+            .strip_prefix("refs/remotes/")
+            .filter(|_| !reference.ends_with("/HEAD"))
+        {
+            remotes.push(json!(remote));
+        }
+    }
+    Some(json!({"checkout": checkout, "branches": branches, "remotes": remotes}))
+}
+
+/// `listGitStashes`.
+pub fn stashes(checkout: Value) -> Option<Value> {
+    let listed = git(
+        checkout["path"].as_str()?,
+        &["stash", "list", "--format=%gd%x00%H%x00%gs"],
+    )?
+    .ok()?;
+    let stashes: Vec<Value> = listed
+        .trim_end()
+        .split('\n')
+        .filter(|l| !l.is_empty())
+        .map(|line| {
+            let mut parts = line.split('\0');
+            let mut next = || parts.next().unwrap_or_default().to_owned();
+            json!({"ref": next(), "oid": next(), "message": next()})
+        })
+        .collect();
+    Some(json!({"checkout": checkout, "stashes": stashes}))
 }
 
 const UNMERGED: [&str; 7] = ["DD", "AU", "UD", "UA", "DU", "AA", "UU"];

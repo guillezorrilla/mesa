@@ -644,3 +644,5 @@
 {"name":"git-status-text","args":["git","status","lantern-cove"]}
 {"name":"git-status-unknown-json","args":["git","status","nope","--json"]}
 {"name":"git-status-no-profile-text","args":["--profile","work","git","status","lantern-cove"]}
+{"name":"git-branches-text","args":["git","branches","lantern-cove"]}
+{"name":"git-stashes-text","args":["git","stashes","lantern-cove"]}

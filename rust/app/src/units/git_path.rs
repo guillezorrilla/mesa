@@ -1,6 +1,7 @@
 //! Glue from the front door to `git-path`: the `mesa git` commands, each on a registered project's
-//! checkout (git.rs). `git status` of a project's root is answered; a selected worktree
-//! (`--checkout`), every other git command and anything git.rs leaves go to the original.
+//! checkout (git.rs). `git status`, `git branches` and `git stashes` of a project's root are
+//! answered; a selected worktree (`--checkout`), every other git command and anything git.rs
+//! leaves go to the original.
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -21,7 +22,9 @@ pub fn run(_command: &str, _matches: &ArgMatches) -> ExitCode {
 }
 
 fn answer(call: &Call) -> Option<ExitCode> {
-    if call.name != "git status" || call.values.given("checkout") {
+    if !["git status", "git branches", "git stashes"].contains(&call.name.as_str())
+        || call.values.given("checkout")
+    {
         return None;
     }
     // ctx.open(): the profile's config loads first.
@@ -34,12 +37,61 @@ fn answer(call: &Call) -> Option<ExitCode> {
         ));
     }
     let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
-    let checkout = match crate::git::root_checkout(&registry, call.one("project")?)? {
+    let project = call.one("project")?;
+    let checkout = match crate::git::root_checkout(&registry, project)? {
         Ok(checkout) => checkout,
         Err((code, message)) => return Some(fail(call.json, code, &message)),
     };
-    let status = crate::git::status(checkout)?;
     let s = |v: &Value| v.as_str().unwrap_or_default().to_owned();
+    let short = |v: &Value| s(v).chars().take(7).collect::<String>();
+    let table = |rows: Vec<Vec<String>>| {
+        let refs: Vec<Vec<&str>> = rows
+            .iter()
+            .map(|r| r.iter().map(String::as_str).collect())
+            .collect();
+        crate::columns::columns(&refs).join("\n")
+    };
+    if call.name == "git branches" {
+        let root = registry.iter().find(|e| e["name"] == project)?["path"]
+            .as_str()?
+            .to_owned();
+        let listed = crate::git::branches(checkout, &root)?;
+        let rows: Vec<Vec<String>> = listed["branches"]
+            .as_array()?
+            .iter()
+            .map(|b| {
+                let mark = if b["current"] == true { "*" } else { " " };
+                vec![
+                    mark.to_owned(),
+                    s(&b["name"]),
+                    short(&b["oid"]),
+                    s(&b["upstream"]),
+                    s(&b["checkedOutAt"]),
+                ]
+            })
+            .collect();
+        let text = if rows.is_empty() {
+            "no local branches".to_owned()
+        } else {
+            table(rows)
+        };
+        return Some(say_data(call.json, &listed, &text));
+    }
+    if call.name == "git stashes" {
+        let listed = crate::git::stashes(checkout)?;
+        let rows: Vec<Vec<String>> = listed["stashes"]
+            .as_array()?
+            .iter()
+            .map(|r| vec![s(&r["ref"]), short(&r["oid"]), s(&r["message"])])
+            .collect();
+        let text = if rows.is_empty() {
+            "no stashes".to_owned()
+        } else {
+            table(rows)
+        };
+        return Some(say_data(call.json, &listed, &text));
+    }
+    let status = crate::git::status(checkout)?;
     let rows: Vec<Vec<String>> = status["changes"]
         .as_array()?
         .iter()
