@@ -3,7 +3,8 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, ExitStatus};
 
-const ROOT: &str = match option_env!("RUST_ANYTHING_REPO") {
+/// The repository the original runs from (and its CHANGELOG.md is read from).
+pub(crate) const ROOT: &str = match option_env!("RUST_ANYTHING_REPO") {
     Some(root) => root,
     None => concat!(env!("CARGO_MANIFEST_DIR"), "/../.."),
 };

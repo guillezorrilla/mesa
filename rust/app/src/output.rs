@@ -31,6 +31,19 @@ pub fn say(json: bool, text: &str) -> ExitCode {
     ExitCode::SUCCESS
 }
 
+/// A command's data with `--json`, else its text.
+pub fn say_data(json: bool, data: &serde_json::Value, text: &str) -> ExitCode {
+    if json {
+        print(
+            std::io::stdout().lock(),
+            &json!({"ok": true, "data": data}).to_string(),
+        );
+    } else {
+        print(std::io::stdout().lock(), text);
+    }
+    ExitCode::SUCCESS
+}
+
 /// A `MesaError(code, message)`, with its exit code from EXIT_CODES in core's lib/result.ts.
 pub fn fail(json: bool, code: &str, message: &str) -> ExitCode {
     let exit = match code {

@@ -6,6 +6,7 @@ use clap::ArgMatches;
 
 mod cli_help;
 mod profile_paths;
+mod release_notes;
 
 /// `RUST_ANYTHING_UNIT_<NAME>=original` sends that unit back to the original.
 fn sent_to_original(unit: &str) -> bool {
@@ -14,8 +15,8 @@ fn sent_to_original(unit: &str) -> bool {
 
 pub fn dispatch(command: &str, matches: &ArgMatches) -> Option<ExitCode> {
     match command {
-        "mesa" | "about" | "adopt" | "agents" | "answer" | "automations" | "backup" | "browser"
-        | "check" | "commands" | "config" | "daily" | "decide" | "decisions" | "dependency"
+        "mesa" | "adopt" | "agents" | "answer" | "automations" | "backup" | "browser" | "check"
+        | "commands" | "config" | "daily" | "decide" | "decisions" | "dependency"
         | "diagnostics" | "discover" | "doctor" | "files" | "force-start" | "fork" | "gates"
         | "git" | "grid" | "guardrail" | "handoff" | "help" | "history" | "hook" | "hooks"
         | "image" | "impact" | "import" | "installs" | "instructions" | "keys" | "log" | "logs"
@@ -24,8 +25,8 @@ pub fn dispatch(command: &str, matches: &ArgMatches) -> Option<ExitCode> {
         | "queue" | "receipts" | "register" | "rename" | "report" | "reports" | "resize"
         | "resume" | "review" | "rewind" | "rm" | "run" | "search" | "send" | "sidebar"
         | "skills" | "sources" | "statusline" | "stop" | "swap" | "tasks" | "tickets" | "type"
-        | "unregister" | "update" | "usage" | "vault" | "view" | "wake" | "whats-new"
-        | "windows" | "worker" | "workflow" | "worktrees"
+        | "unregister" | "update" | "usage" | "vault" | "view" | "wake" | "windows" | "worker"
+        | "workflow" | "worktrees"
             if !sent_to_original("CLI_HELP") =>
         {
             Some(cli_help::run(command, matches))
@@ -35,6 +36,9 @@ pub fn dispatch(command: &str, matches: &ArgMatches) -> Option<ExitCode> {
             if !sent_to_original("PROFILE_PATHS") =>
         {
             Some(profile_paths::run(command, matches))
+        }
+        "about" | "whats-new" if !sent_to_original("RELEASE_NOTES") => {
+            Some(release_notes::run(command, matches))
         }
         _ => None,
     }
