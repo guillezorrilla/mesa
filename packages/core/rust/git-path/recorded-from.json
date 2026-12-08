@@ -1,0 +1,33 @@
+{
+  "unit": "src/git/path.ts",
+  "files": 2,
+  "fingerprint": "dcd475c03f7d3b43",
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": false
+  },
+  "cases": 446,
+  "cases_hash": "8abd2bbbb3485dcb",
+  "coverage": {
+    "lines": 68,
+    "reached": 56,
+    "files": [
+      {
+        "file": "src/git/path.ts",
+        "lines": 19,
+        "reached": 19,
+        "missed": ""
+      },
+      {
+        "file": "src/lib/result.ts",
+        "lines": 49,
+        "reached": 37,
+        "missed": "40-41, 44-48, 52-54, 57-58"
+      }
+    ]
+  },
+  "generated": 446,
+  "dropped": 0,
+  "inapplicable": 0
+}

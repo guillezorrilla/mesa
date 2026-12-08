@@ -6,6 +6,7 @@ use clap::ArgMatches;
 
 mod cli_help;
 mod format;
+mod git_path;
 mod profile_paths;
 mod release_notes;
 
@@ -17,23 +18,22 @@ fn sent_to_original(unit: &str) -> bool {
 pub fn dispatch(command: &str, matches: &ArgMatches) -> Option<ExitCode> {
     match command {
         "mesa" | "adopt" | "agents" | "answer" | "automations" | "backup" | "browser" | "check"
-        | "commands" | "config" | "daily" | "decide" | "decisions" | "dependency"
-        | "diagnostics" | "discover" | "doctor" | "files" | "force-start" | "fork" | "git"
-        | "grid" | "guardrail" | "handoff" | "help" | "history" | "hook" | "hooks" | "image"
-        | "impact" | "import" | "installs" | "instructions" | "keys" | "log" | "logs" | "map"
-        | "merge" | "notifications" | "obsidian" | "open" | "panel" | "phone" | "ports"
-        | "pr-events" | "profile" | "progress" | "projects" | "prompt" | "prompts" | "prs"
-        | "queue" | "receipts" | "register" | "rename" | "report" | "reports" | "resize"
-        | "resume" | "review" | "rewind" | "rm" | "run" | "search" | "send" | "sidebar"
-        | "skills" | "sources" | "statusline" | "stop" | "swap" | "tickets" | "type"
-        | "unregister" | "update" | "usage" | "vault" | "view" | "wake" | "windows" | "worker"
-        | "workflow" | "worktrees"
+        | "commands" | "daily" | "decide" | "decisions" | "dependency" | "diagnostics"
+        | "discover" | "doctor" | "files" | "force-start" | "fork" | "grid" | "guardrail"
+        | "handoff" | "help" | "history" | "hook" | "hooks" | "image" | "impact" | "import"
+        | "installs" | "instructions" | "keys" | "log" | "logs" | "map" | "merge"
+        | "notifications" | "obsidian" | "open" | "panel" | "phone" | "ports" | "pr-events"
+        | "profile" | "progress" | "prompt" | "prompts" | "prs" | "queue" | "receipts"
+        | "register" | "rename" | "report" | "reports" | "resize" | "resume" | "review"
+        | "rewind" | "rm" | "run" | "search" | "send" | "sidebar" | "skills" | "sources"
+        | "statusline" | "stop" | "swap" | "tickets" | "type" | "unregister" | "update"
+        | "usage" | "vault" | "view" | "wake" | "windows" | "worker" | "workflow" | "worktrees"
             if !sent_to_original("CLI_HELP") =>
         {
             Some(cli_help::run(command, matches))
         }
         "show" | "archive" | "unarchive" | "goal" | "read" | "unread" | "diff" | "interrupt"
-        | "sessions"
+        | "sessions" | "config" | "projects"
             if !sent_to_original("PROFILE_PATHS") =>
         {
             Some(profile_paths::run(command, matches))
@@ -42,6 +42,7 @@ pub fn dispatch(command: &str, matches: &ArgMatches) -> Option<ExitCode> {
             Some(release_notes::run(command, matches))
         }
         "tasks" | "gates" if !sent_to_original("FORMAT") => Some(format::run(command, matches)),
+        "git" if !sent_to_original("GIT_PATH") => Some(git_path::run(command, matches)),
         _ => None,
     }
 }

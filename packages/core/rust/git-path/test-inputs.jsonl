@@ -1,0 +1,24 @@
+{"fn":"relativeFilePath","args":["README.md"]}
+{"fn":"relativeFilePath","args":["a/b/c.txt"]}
+{"fn":"relativeFilePath","args":[""]}
+{"fn":"relativeFilePath","args":["/etc/passwd"]}
+{"fn":"relativeFilePath","args":["a//b"]}
+{"fn":"relativeFilePath","args":["./a"]}
+{"fn":"relativeFilePath","args":["a/../b"]}
+{"fn":"relativeFilePath","args":[".GIT/config"]}
+{"fn":"relativeFilePath","args":["x/.Git"]}
+{"fn":"relativeFilePath","args":["a\u0000b"]}
+{"fn":"relativeFilePath","args":["a/"]}
+{"fn":"relativeFilePath","args":[".gitignore"]}
+{"fn":"relativeFilePath","args":["dir/.git2"]}
+{"fn":"relativeFilePath","args":["café/😀.md"]}
+{"fn":"relativeFilePath","args":[".GİT"]}
+{"fn":"relativeFilePath","args":[".."]}
+{"fn":"relativeFilePath","args":["..."]}
+{"fn":"relativeFilePath","args":[" "]}
+{"fn":"literalPath","args":["README.md"]}
+{"fn":"literalPath","args":["-rf"]}
+{"fn":"literalPath","args":["*.ts"]}
+{"fn":"literalPath","args":["../x"]}
+{"fn":"literalPath","args":[""]}
+{"fn":"literalPath","args":["a/.git/b"]}

@@ -1,0 +1,13 @@
+{"fn":"diffLines","args":[["diff --git a/x b/x","index 1..2 100644","--- a/x","+++ b/x","@@ -1,3 +1,4 @@"," a","-b","+B","+c"," d","\\ No newline at end of file","diff --git a/y b/y","+not a change"],{"old":0,"new":0,"inHunk":false}]}
+{"fn":"diffLines","args":[["@@ -10 +20 @@ head","+x"," y","-z",""],{"old":0,"new":0,"inHunk":false}]}
+{"fn":"diffLines","args":[["+a","-b"," c","@@ -5,2 +7 @@"],{"old":3,"new":4,"inHunk":true}]}
+{"fn":"diffLines","args":[["@@ -,1 +2 @@","@@ -1, +2 @@","@@ -1 +x @@","@@ -99999999999999999999 +1 @@","+q"],{"old":0,"new":0,"inHunk":false}]}
+{"fn":"diffLines","args":[[],{"old":7,"new":8,"inHunk":true}]}
+{"fn":"diffLines","args":[["+😀x"," é"],{"old":1,"new":1,"inHunk":true}]}
+{"fn":"noteLines","args":[[{"kind":"hunk","text":"@@"},{"kind":"context","text":"a","old":1,"new":1},{"kind":"del","text":"b","old":2},{"kind":"add","text":"B","new":2},{"kind":"context","text":"c","old":3,"new":3}],1,3]}
+{"fn":"noteLines","args":[[{"kind":"hunk","text":"@@"},{"kind":"context","text":"a","old":1,"new":1},{"kind":"del","text":"b","old":2},{"kind":"del","text":"c","old":3},{"kind":"context","text":"d","old":4,"new":2}],2,3]}
+{"fn":"noteLines","args":[[{"kind":"hunk","text":"@@"},{"kind":"del","text":"b","old":2}],1,1]}
+{"fn":"noteLines","args":[[{"kind":"hunk","text":"@@"},{"kind":"del","text":"b","old":2},{"kind":"context","text":"c","old":3,"new":5}],1,1]}
+{"fn":"noteLines","args":[[{"kind":"context","text":"a","old":1,"new":1},{"kind":"add","text":"b","new":2}],0,9]}
+{"fn":"noteLines","args":[[{"kind":"context","text":"a","old":1,"new":1},{"kind":"add","text":"b","new":2}],-1,-1]}
+{"fn":"noteLines","args":[[],0,0]}

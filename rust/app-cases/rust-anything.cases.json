@@ -240,6 +240,14 @@
       "digest": "030de3e2163632aeb133381b67a99f2667ba8a7f1e142956cb8478f4b9f7045b",
       "wild": []
     },
+    "config-no-profile-json": {
+      "digest": "bc4fd8da5a0a090828e77cd1e71cfba778c51bb6eeb414f61bdbecd3a4808698",
+      "wild": []
+    },
+    "config-no-profile-text": {
+      "digest": "1f0490e665f2800155f78b8fbd0885421a9f9436c5173ea715109893e6de560c",
+      "wild": []
+    },
     "config-set-help": {
       "digest": "225855455cf6fa392a1613c5996de2a3dfb273668493bd8ef1d507f452f75057",
       "wild": []
@@ -790,6 +798,12 @@
         "stdout"
       ]
     },
+    "git-branches-text": {
+      "digest": "4aeb41cc008cf2b13032ef19fa45f57c57e5a507364bcf77fc7420553af5dc2e",
+      "wild": [
+        "stdout"
+      ]
+    },
     "git-commit-help": {
       "digest": "8cbc35db88709aa12dc1fe0622de49d68959fc94acd2a4ed110f9e1c2a2c1c44",
       "wild": []
@@ -940,12 +954,28 @@
       "digest": "840efc01a06e3f23ce3ee5e6ec7ace118ee5a2e1c0744c475498a27badad9b0b",
       "wild": []
     },
+    "git-stashes-text": {
+      "digest": "93afa0e5d287ec6eb518fed93f2098631637deba9a7f700949b6e93f51a907c7",
+      "wild": []
+    },
     "git-status-help": {
       "digest": "cd6dec66ced918c53adc7a7d2b403833a00367c3076c102dfdc85d3dbdbf1575",
       "wild": []
     },
     "git-status-json": {
       "digest": "9e9189018d9435e7bc0586cbcf9e01c0bb4653ca71fd034c50faae2175b7bdf1",
+      "wild": []
+    },
+    "git-status-no-profile-text": {
+      "digest": "e98e1c4c045b5908956c95b55424a60c151010186aae0faa58b504c77f0f2499",
+      "wild": []
+    },
+    "git-status-text": {
+      "digest": "b37967fbeabd210c45be0002393b8d8ae05a5d5a3d146861dff8cb251b1305f3",
+      "wild": []
+    },
+    "git-status-unknown-json": {
+      "digest": "3bc8d346b102a60f07c43f8ced2a25ac745bc97d7fe2072880319d2012246ea5",
       "wild": []
     },
     "git-tracking-help": {
@@ -1009,10 +1039,8 @@
       "wild": []
     },
     "guardrail-check-json": {
-      "digest": "60bbdb5504269ea91c527e62a542d6ec2993075b88858d4c06bbc4debcc17994",
-      "wild": [
-        "stdout"
-      ]
+      "digest": "357b5fa871bba1156cd65b629ae12de3397d9b8ba829465780d5471d38c8104b",
+      "wild": []
     },
     "handoff-help": {
       "digest": "32c8145ae31b7be4f86717a7f9b431b1cf7042b28d73f69ae60bdf393e2704d9",
@@ -1602,12 +1630,28 @@
       "digest": "3d90e23393167b1bd64c1e952410a6e6c6d062165436d8f371122bc5eb9b5e0c",
       "wild": []
     },
+    "projects-no-profile-json": {
+      "digest": "42587d987d8ce7ba8a11415752d0371f112229ebff7c2a4ed290d126c6108218",
+      "wild": []
+    },
     "projects-set-help": {
       "digest": "d1c0ce998817718d08aaad1e0ca9eecf856e170ac820058d507f3c6f3af3f932",
       "wild": []
     },
     "projects-set-json": {
       "digest": "394d2c6cf5f8d2eb12497283b310a24c74bda9b2d52f9f94c648768806806fd9",
+      "wild": []
+    },
+    "projects-sort-bogus-json": {
+      "digest": "0cc294795e14c253ffc41a05fe59ed25742989d9c9e729a5e69564a20d9cfb4a",
+      "wild": []
+    },
+    "projects-sort-name-text": {
+      "digest": "c672b3f3464b149dc2552f177ab71806e1491062a9f13105851da17484509029",
+      "wild": []
+    },
+    "projects-text": {
+      "digest": "1d64a0614d029a72f72083a2bf2b0740d55e10d746a4b7d08a9c18d65f2f9490",
       "wild": []
     },
     "projects-trust-help": {

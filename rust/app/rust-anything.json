@@ -113,7 +113,6 @@
         "browser",
         "check",
         "commands",
-        "config",
         "daily",
         "decide",
         "decisions",
@@ -124,7 +123,6 @@
         "files",
         "force-start",
         "fork",
-        "git",
         "grid",
         "guardrail",
         "handoff",
@@ -151,7 +149,6 @@
         "pr-events",
         "profile",
         "progress",
-        "projects",
         "prompt",
         "prompts",
         "prs",
@@ -203,7 +200,9 @@
         "unread",
         "diff",
         "interrupt",
-        "sessions"
+        "sessions",
+        "config",
+        "projects"
       ],
       "switch": "RUST_ANYTHING_UNIT_PROFILE_PATHS"
     },
@@ -226,6 +225,15 @@
         "gates"
       ],
       "switch": "RUST_ANYTHING_UNIT_FORMAT"
+    },
+    {
+      "name": "git-path",
+      "crate": "git-path",
+      "path": "../../packages/core/rust/git-path",
+      "commands": [
+        "git"
+      ],
+      "switch": "RUST_ANYTHING_UNIT_GIT_PATH"
     }
   ]
 }
