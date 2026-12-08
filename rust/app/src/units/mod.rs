@@ -17,13 +17,13 @@ fn sent_to_original(unit: &str) -> bool {
 
 pub fn dispatch(command: &str, matches: &ArgMatches) -> Option<ExitCode> {
     match command {
-        "mesa" | "adopt" | "agents" | "automations" | "backup" | "commands" | "daily"
-        | "decide" | "dependency" | "discover" | "doctor" | "guardrail" | "help" | "history"
-        | "hook" | "hooks" | "impact" | "installs" | "keys" | "log" | "map" | "notifications"
-        | "obsidian" | "open" | "phone" | "pr-events" | "profile" | "progress" | "receipts"
-        | "register" | "rename" | "report" | "reports" | "resize" | "resume" | "rewind" | "run"
-        | "search" | "sidebar" | "skills" | "sources" | "statusline" | "type" | "update"
-        | "usage" | "view" | "windows" | "worker" | "workflow"
+        "mesa" | "adopt" | "agents" | "backup" | "commands" | "daily" | "decide" | "dependency"
+        | "discover" | "doctor" | "guardrail" | "help" | "history" | "hook" | "hooks"
+        | "impact" | "keys" | "log" | "map" | "notifications" | "obsidian" | "open" | "phone"
+        | "pr-events" | "progress" | "receipts" | "register" | "rename" | "report" | "reports"
+        | "resize" | "resume" | "rewind" | "run" | "search" | "sidebar" | "skills" | "sources"
+        | "statusline" | "type" | "update" | "usage" | "view" | "windows" | "worker"
+        | "workflow"
             if !sent_to_original("CLI_HELP") =>
         {
             Some(cli_help::run(command, matches))
@@ -33,7 +33,8 @@ pub fn dispatch(command: &str, matches: &ArgMatches) -> Option<ExitCode> {
         | "fork" | "handoff" | "image" | "logs" | "merge" | "panel" | "prompt" | "review"
         | "rm" | "send" | "stop" | "swap" | "vault" | "wake" | "unregister" | "tickets"
         | "import" | "worktrees" | "instructions" | "check" | "prompts" | "queue" | "grid"
-        | "decisions" | "ports" | "diagnostics" | "prs"
+        | "decisions" | "ports" | "diagnostics" | "prs" | "profile" | "installs"
+        | "automations"
             if !sent_to_original("PROFILE_PATHS") =>
         {
             Some(profile_paths::run(command, matches))

@@ -20,7 +20,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let absent = |key: &str| Some(!Path::new(&crate::profile::path(call, key)?).exists());
     let (data, text) = match call.name.as_str() {
         // These open the profile (ctx.open()) first.
-        "prompts" | "queue list" | "grid" | "tickets views" | "vault status" => {
+        "prompts" | "queue list" | "grid" | "tickets views" | "vault status"
+        | "automations list" | "automations tick" => {
             let config = match crate::config::open(call)? {
                 Ok(config) => config,
                 Err(code) => return Some(code),
@@ -37,6 +38,14 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 // config.rs loads grid.groups only when it is empty.
                 "grid" => (json!([]), "no grid groups".into()),
                 "tickets views" if absent("tickets")? => (json!([]), "No ticket views.".into()),
+                "automations list" if absent("automations")? => {
+                    (json!([]), "No automations.".into())
+                }
+                // No rules, so none enabled: the tick is inert (its text is the data as YAML).
+                "automations tick" if absent("automations")? => (
+                    json!({"inert": true, "runs": []}),
+                    "inert: true\nruns: []".into(),
+                ),
                 "vault status" => {
                     let vault = Path::new(config["vault"].as_str()?);
                     let laid_out = VAULT_FILES.iter().all(|f| vault.join(f).is_file())
@@ -53,6 +62,18 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 }
                 _ => return None,
             }
+        }
+        // ~/.mesa/install.json, every profile's: none yet means the count is on, never sent.
+        "installs" if call.one("state").is_none() => {
+            let home = std::env::var("HOME").ok().filter(|h| !h.is_empty())?;
+            if Path::new(&home).join(".mesa/install.json").exists() {
+                return None;
+            }
+            let text = "The anonymous install count is on. Turn it off with: mesa installs off";
+            (
+                json!({"id": null, "enabled": true, "lastSentAt": null}),
+                text.into(),
+            )
         }
         "logs asks" if absent("cloudAsks")? => (json!({"asks": []}), "no Asks yet".into()),
         "decisions log" if !flagged(&["session", "days"]) && absent("decisionLog")? => {
