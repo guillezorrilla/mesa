@@ -124,7 +124,6 @@
         "files",
         "force-start",
         "fork",
-        "gates",
         "git",
         "grid",
         "guardrail",
@@ -176,7 +175,6 @@
         "statusline",
         "stop",
         "swap",
-        "tasks",
         "tickets",
         "type",
         "unregister",
@@ -218,6 +216,16 @@
         "whats-new"
       ],
       "switch": "RUST_ANYTHING_UNIT_RELEASE_NOTES"
+    },
+    {
+      "name": "format",
+      "crate": "format",
+      "path": "../../packages/core/rust/format",
+      "commands": [
+        "tasks",
+        "gates"
+      ],
+      "switch": "RUST_ANYTHING_UNIT_FORMAT"
     }
   ]
 }
