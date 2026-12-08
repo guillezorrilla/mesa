@@ -32,3 +32,21 @@ for project in lantern-cove my-app; do
   git -C "$dir" -c user.name=Fixture -c user.email=fixture@example.com commit -qm init
   mesa register "$dir" --create --json
 done
+
+# Task graphs, one gate open and one resolved, for the tasks and gates cases (invented content; one
+# task's keys out of the schema's order, one waiting task whose state the deps decide).
+cat >"$HOME/.mesa/default/tasks.json" <<'EOF'
+{
+  "tasks": [
+    {"id": "t-tide0001", "spec": "Parse the tide tables into JSON\nWith tests.", "graph": "tides", "deps": [], "state": "succeeded", "coordinator": "a1b2c3d4", "createdAt": "2026-11-01T09:00:00.000Z", "startedAt": "2026-11-01T09:01:00.000Z", "worker": "b2c3d4e5"},
+    {"id": "t-tide0002", "spec": "Draw the tide chart", "graph": "tides", "deps": ["t-tide0001"], "state": "pending", "coordinator": "a1b2c3d4", "createdAt": "2026-11-01T09:02:00.000Z"},
+    {"state": "ready", "deps": ["t-tide0002"], "id": "t-tide0003", "graph": "tides", "spec": "  Label the chart's axes", "createdAt": "2026-11-01T09:03:00.000Z"},
+    {"id": "t-tide0004", "spec": "Pick the height unit", "graph": "charts", "deps": [], "state": "ready", "coordinator": "a1b2c3d4", "createdAt": "2026-11-01T09:04:00.000Z"},
+    {"id": "t-tide0005", "spec": "Port the old parser", "graph": "charts", "deps": [], "state": "failed", "worker": "c3d4e5f6", "reason": "ended without a report", "startFailures": 1, "createdAt": "2026-11-01T09:05:00.000Z"}
+  ],
+  "gates": [
+    {"id": "g-tide0001", "task": "t-tide0004", "question": "Store tide heights in metres or feet?", "options": ["metres", "feet"], "by": "a1b2c3d4", "at": "2026-11-01T09:06:00.000Z"},
+    {"id": "g-tide0002", "task": "t-tide0001", "question": "CSV or JSON?", "options": ["csv", "json"], "at": "2026-11-01T09:07:00.000Z", "option": "json", "resolvedAt": "2026-11-01T09:08:00.000Z"}
+  ]
+}
+EOF
