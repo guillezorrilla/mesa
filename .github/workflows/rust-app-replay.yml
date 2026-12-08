@@ -30,6 +30,8 @@ jobs:
       - uses: ./.github/actions/setup
       - run: brew install tmux && cargo install rust-anything --locked --version 5.2.0
       - run: pnpm --filter @mesa/core --filter @mesa/cli build
+      - name: Command table is current
+        run: node rust/app/commands.mjs && git diff --exit-code rust/app/commands.json
       - run: |
           cargo fmt --check --manifest-path rust/app/Cargo.toml
           cargo clippy --quiet --manifest-path rust/app/Cargo.toml -- -D warnings

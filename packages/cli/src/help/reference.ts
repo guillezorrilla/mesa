@@ -1,5 +1,5 @@
 import type { CommandReference } from '@mesa/core';
-import { type Command, type Flag, parseArgSpec } from '../command.js';
+import { type CommandSpec, type Flag, parseArgSpec } from '../command.js';
 import { argWords, flagWord } from './usage.js';
 
 // The agent reference (mesa help --agent): every command as data, and as markdown.
@@ -15,7 +15,7 @@ const flagEntries = (flags: Record<string, Flag> = {}): FlagEntry[] =>
   }));
 
 /** The usage line with every flag, the optional ones in brackets. */
-const synopsis = (command: Command) =>
+const synopsis = (command: CommandSpec) =>
   [
     'mesa',
     command.name,
@@ -26,7 +26,7 @@ const synopsis = (command: Command) =>
   ].join(' ');
 
 /** What `mesa help --agent --json` prints: every command in the table, in its order. */
-export const commandReference = (commands: Command[]): CommandReference[] =>
+export const commandReference = (commands: CommandSpec[]): CommandReference[] =>
   commands.map((c) => ({
     name: c.name,
     usage: synopsis(c),

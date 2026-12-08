@@ -604,7 +604,7 @@ Rebuild a day's meaningful history, preserving user content
 
 - `--date <string>`: Local calendar day YYYY-MM-DD (default today)
 
-Example: `mesa daily --date 2026-09-24`
+Example: `mesa daily --date [..]`
 
 ## diagnostics
 
@@ -2739,7 +2739,7 @@ Open the vault, or one item in it, in Obsidian
 
 - `--cli`: Use the Obsidian CLI for a note when it is registered
 
-Example: `mesa vault open daily/2026-09-25`
+Example: `mesa vault open daily/[..]`
 
 ### `mesa vault read <path>`
 
