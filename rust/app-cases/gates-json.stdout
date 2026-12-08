@@ -1,1 +1,1 @@
-{"ok":true,"data":{"gates":[]}}
+{"ok":true,"data":{"gates":[{"id":"g-tide0001","task":"t-tide0004","question":"Store tide heights in metres or feet?","options":["metres","feet"],"by":"a1b2c3d4","at":"[..]","coordinator":"a1b2c3d4"}]}}

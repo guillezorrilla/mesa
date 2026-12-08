@@ -1,0 +1,6 @@
+Mesa 0.8.1 (build dev), MIT license
+Docs      https://github.com/guillezorrilla/mesa#readme
+Support   https://github.com/guillezorrilla/mesa/issues
+Releases  https://github.com/guillezorrilla/mesa/releases
+0 third-party attributions: mesa about licenses
+A development build carries no attributions; node scripts/release/licenses.mjs <file> writes them.

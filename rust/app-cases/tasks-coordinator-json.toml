@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["tasks", "--coordinator", "a1b2c3d4", "--json"]
+status.code = 0
+fs.sandbox = true

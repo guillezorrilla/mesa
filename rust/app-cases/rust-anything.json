@@ -682,6 +682,25 @@
     "diff-base-json",
     "interrupt-text",
     "unarchive-resume-json",
-    "hook-outside-session"
+    "hook-outside-session",
+    "about-text",
+    "about-licenses-text",
+    "whats-new-text",
+    "whats-new-version-json",
+    "whats-new-version-text",
+    "whats-new-unknown-json",
+    "tasks-graphs-text",
+    "tasks-coordinator-json",
+    "tasks-show-blocked-json",
+    "tasks-show-blocked-text",
+    "tasks-show-pending-text",
+    "tasks-show-failed-text",
+    "tasks-show-succeeded-json",
+    "gates-open-text",
+    "gates-task-json",
+    "gates-advise-resolved-json",
+    "gates-resolve-unknown-text",
+    "tasks-cancel-unknown-text",
+    "tasks-retry-unknown-json"
   ]
 }
