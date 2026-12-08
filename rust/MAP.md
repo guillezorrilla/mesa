@@ -23,6 +23,7 @@ and `/phone` stay TypeScript (ADR-0034, PR #1277). Measured state: `rust-anythin
 | Help | packages/cli/rust/cli-help | `--version`, the command list, an unknown command, every `--help`, argument and required-flag usage errors (rust/app/src/dispatch.rs), `mesa hook` outside a session | wired |
 | Profile paths | packages/core/rust/profile-paths | an unknown session id for show, archive, unarchive, goal, read, unread, diff, interrupt, `sessions <id> --children`; `config --json`, `projects` sorted by name, and a profile with no config | wired |
 | Format | packages/core/rust/format | `tasks` (list, show, an unknown id for retry and cancel), `gates` (list, an unknown or resolved gate for advise and resolve); `tasks.json` through rust/app/src/state.rs | wired |
+| Git path | packages/core/rust/git-path | `git status` of a project's root (rust/app/src/git.rs runs git as core does) | wired |
 | Agent reference (`help`, `help --agent`) | | | open: `CommandReference` comes from @mesa/core, which the bridge cannot read |
 
 ## Next

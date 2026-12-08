@@ -158,6 +158,11 @@ pub fn parse(s: &S, value: Option<&Value>) -> Option<Option<Value>> {
     out.map(Some)
 }
 
+/// `String.prototype.trim`.
+pub fn js_trim(s: &str) -> &str {
+    s.trim_matches(is_js_space)
+}
+
 /// What JS's `String.prototype.trim` removes.
 fn is_js_space(c: char) -> bool {
     (c.is_whitespace() && c != '\u{85}') || c == '\u{feff}'

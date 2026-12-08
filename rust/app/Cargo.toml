@@ -17,5 +17,6 @@ profile-paths = { path = "../../packages/core/rust/profile-paths" }
 release-notes = { path = "../../packages/core/rust/release-notes" }
 format = { path = "../../packages/core/rust/format" }
 yaml-rust2 = "0.13.2"
+git-path = { path = "../../packages/core/rust/git-path" }
 
 [workspace]

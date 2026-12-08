@@ -6,6 +6,7 @@ use clap::ArgMatches;
 
 mod cli_help;
 mod format;
+mod git_path;
 mod profile_paths;
 mod release_notes;
 
@@ -18,9 +19,9 @@ pub fn dispatch(command: &str, matches: &ArgMatches) -> Option<ExitCode> {
     match command {
         "mesa" | "adopt" | "agents" | "answer" | "automations" | "backup" | "browser" | "check"
         | "commands" | "daily" | "decide" | "decisions" | "dependency" | "diagnostics"
-        | "discover" | "doctor" | "files" | "force-start" | "fork" | "git" | "grid"
-        | "guardrail" | "handoff" | "help" | "history" | "hook" | "hooks" | "image" | "impact"
-        | "import" | "installs" | "instructions" | "keys" | "log" | "logs" | "map" | "merge"
+        | "discover" | "doctor" | "files" | "force-start" | "fork" | "grid" | "guardrail"
+        | "handoff" | "help" | "history" | "hook" | "hooks" | "image" | "impact" | "import"
+        | "installs" | "instructions" | "keys" | "log" | "logs" | "map" | "merge"
         | "notifications" | "obsidian" | "open" | "panel" | "phone" | "ports" | "pr-events"
         | "profile" | "progress" | "prompt" | "prompts" | "prs" | "queue" | "receipts"
         | "register" | "rename" | "report" | "reports" | "resize" | "resume" | "review"
@@ -41,6 +42,7 @@ pub fn dispatch(command: &str, matches: &ArgMatches) -> Option<ExitCode> {
             Some(release_notes::run(command, matches))
         }
         "tasks" | "gates" if !sent_to_original("FORMAT") => Some(format::run(command, matches)),
+        "git" if !sent_to_original("GIT_PATH") => Some(git_path::run(command, matches)),
         _ => None,
     }
 }

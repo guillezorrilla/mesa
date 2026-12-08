@@ -264,6 +264,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "git-path"
+version = "0.1.0"
+dependencies = [
+ "napi",
+ "napi-build",
+ "napi-derive",
+ "serde_json",
+]
+
+[[package]]
 name = "hashbrown"
 version = "0.17.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -338,6 +348,7 @@ dependencies = [
  "clap",
  "cli-help",
  "format",
+ "git-path",
  "profile-paths",
  "release-notes",
  "serde_json",

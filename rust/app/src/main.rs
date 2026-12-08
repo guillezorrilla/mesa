@@ -3,6 +3,7 @@ mod cli;
 mod columns;
 mod config;
 mod dispatch;
+mod git;
 mod original;
 mod output;
 mod profile;

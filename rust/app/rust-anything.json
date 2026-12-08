@@ -123,7 +123,6 @@
         "files",
         "force-start",
         "fork",
-        "git",
         "grid",
         "guardrail",
         "handoff",
@@ -226,6 +225,15 @@
         "gates"
       ],
       "switch": "RUST_ANYTHING_UNIT_FORMAT"
+    },
+    {
+      "name": "git-path",
+      "crate": "git-path",
+      "path": "../../packages/core/rust/git-path",
+      "commands": [
+        "git"
+      ],
+      "switch": "RUST_ANYTHING_UNIT_GIT_PATH"
     }
   ]
 }
