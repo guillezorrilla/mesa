@@ -658,3 +658,10 @@
 {"name":"merge-unknown-text","args":["merge","b2c3d4e5"]}
 {"name":"review-notes-unknown-text","args":["review","notes","b2c3d4e5"]}
 {"name":"sessions-controls-bad-id-json","args":["sessions","controls","NOT-AN-ID","--json"]}
+{"name":"unregister-unknown-text","args":["unregister","nope"]}
+{"name":"tickets-tracker-unknown-json","args":["tickets","tracker","nope","--json"]}
+{"name":"check-unknown-json","args":["check","nope","--json"]}
+{"name":"logs-sources-unknown-json","args":["logs","sources","nope","--json"]}
+{"name":"logs-sources-no-profile-json","args":["--profile","work","logs","sources","nope","--json"]}
+{"name":"import-list-no-profile-text","args":["--profile","work","import","list","--project","nope"]}
+{"name":"git-insight-unknown-json","args":["git","insight","nope","--json"]}

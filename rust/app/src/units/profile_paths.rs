@@ -207,6 +207,27 @@ fn answer(call: &Call) -> Option<ExitCode> {
             _ => lookup(call, call.one("session")?),
         },
         "send" if !call.values.given("from") => lookup(call, call.one("session")?),
+        // ctx.open(), then findProject: the first thing each does with the name.
+        "unregister" => opened_project(call, call.one("name")?),
+        "tickets follow" | "tickets unfollow" | "worktrees rerun" => {
+            opened_project(call, call.one("project")?)
+        }
+        "tickets tracker" if call.one("provider").is_none() => {
+            opened_project(call, call.one("project")?)
+        }
+        "check" if !call.values.given("checkout") && !call.values.given("timeout") => {
+            opened_project(call, call.one("project")?)
+        }
+        "import list" | "import status" | "instructions list" => {
+            opened_project(call, call.values.value("project")?)
+        }
+        "import refresh" if call.rest("ids").is_empty() => {
+            opened_project(call, call.values.value("project")?)
+        }
+        // logs reads the registry without opening the profile.
+        "logs sources" | "logs files" | "logs modules" => {
+            unknown_project(call, call.one("project")?)
+        }
         _ => None,
     }
 }
@@ -223,6 +244,25 @@ fn loaded(call: &Call) -> Option<Result<Value, ExitCode>> {
             &crate::config::not_found(file),
         )),
     })
+}
+
+/// `ctx.open()` then `findProject(name)`: the config's or the project's not_found, or `None`.
+fn opened_project(call: &Call, name: &str) -> Option<ExitCode> {
+    match loaded(call)? {
+        Err(code) => Some(code),
+        Ok(_) => unknown_project(call, name),
+    }
+}
+
+/// `findProject(name)` on a registry without it: core's not_found, or `None` when it is there.
+fn unknown_project(call: &Call, name: &str) -> Option<ExitCode> {
+    let file = crate::profile::path(call, "registry")?;
+    let registry = crate::projects::registry(Path::new(&file))?;
+    if registry.iter().any(|e| e["name"] == name) {
+        return None;
+    }
+    let message = format!("no project named {name}; see mesa projects");
+    Some(fail(call.json, "not_found", &message))
 }
 
 /// `store.get(id)` on an id with no record: core's `not_found`, or `None` when a file is there.

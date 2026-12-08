@@ -23,8 +23,9 @@ pub fn run(_command: &str, _matches: &ArgMatches) -> ExitCode {
 }
 
 /// The git commands answered here, of a project's root checkout.
-const ANSWERED: [&str; 6] = [
+const ANSWERED: [&str; 7] = [
     "git status",
+    "git insight",
     "git diff",
     "git tracking",
     "git branches",
@@ -54,6 +55,10 @@ fn answer(call: &Call) -> Option<ExitCode> {
         Ok(checkout) => checkout,
         Err((code, message)) => return Some(fail(call.json, code, &message)),
     };
+    // insight reads gh and the sessions too; only its unknown project is answered here.
+    if call.name == "git insight" {
+        return None;
+    }
     let s = |v: &Value| v.as_str().unwrap_or_default().to_owned();
     let short = |v: &Value| s(v).chars().take(7).collect::<String>();
     let table = |rows: Vec<Vec<String>>| {

@@ -17,15 +17,14 @@ fn sent_to_original(unit: &str) -> bool {
 
 pub fn dispatch(command: &str, matches: &ArgMatches) -> Option<ExitCode> {
     match command {
-        "mesa" | "adopt" | "agents" | "automations" | "backup" | "check" | "commands" | "daily"
+        "mesa" | "adopt" | "agents" | "automations" | "backup" | "commands" | "daily"
         | "decide" | "decisions" | "dependency" | "diagnostics" | "discover" | "doctor"
-        | "grid" | "guardrail" | "help" | "history" | "hook" | "hooks" | "impact" | "import"
-        | "installs" | "instructions" | "keys" | "log" | "map" | "notifications" | "obsidian"
-        | "open" | "phone" | "ports" | "pr-events" | "profile" | "progress" | "prompts" | "prs"
-        | "queue" | "receipts" | "register" | "rename" | "report" | "reports" | "resize"
-        | "resume" | "rewind" | "run" | "search" | "sidebar" | "skills" | "sources"
-        | "statusline" | "tickets" | "type" | "unregister" | "update" | "usage" | "view"
-        | "windows" | "worker" | "workflow" | "worktrees"
+        | "grid" | "guardrail" | "help" | "history" | "hook" | "hooks" | "impact" | "installs"
+        | "keys" | "log" | "map" | "notifications" | "obsidian" | "open" | "phone" | "ports"
+        | "pr-events" | "profile" | "progress" | "prompts" | "prs" | "queue" | "receipts"
+        | "register" | "rename" | "report" | "reports" | "resize" | "resume" | "rewind" | "run"
+        | "search" | "sidebar" | "skills" | "sources" | "statusline" | "type" | "update"
+        | "usage" | "view" | "windows" | "worker" | "workflow"
             if !sent_to_original("CLI_HELP") =>
         {
             Some(cli_help::run(command, matches))
@@ -33,7 +32,8 @@ pub fn dispatch(command: &str, matches: &ArgMatches) -> Option<ExitCode> {
         "show" | "archive" | "unarchive" | "goal" | "read" | "unread" | "diff" | "interrupt"
         | "sessions" | "config" | "projects" | "answer" | "browser" | "files" | "force-start"
         | "fork" | "handoff" | "image" | "logs" | "merge" | "panel" | "prompt" | "review"
-        | "rm" | "send" | "stop" | "swap" | "vault" | "wake"
+        | "rm" | "send" | "stop" | "swap" | "vault" | "wake" | "unregister" | "tickets"
+        | "import" | "worktrees" | "instructions" | "check"
             if !sent_to_original("PROFILE_PATHS") =>
         {
             Some(profile_paths::run(command, matches))
