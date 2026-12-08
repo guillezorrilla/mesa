@@ -641,3 +641,6 @@
 {"name":"projects-no-profile-json","args":["--profile","work","projects","--json"]}
 {"name":"config-no-profile-text","args":["--profile","work","config"]}
 {"name":"config-no-profile-json","args":["--profile","work","config","--json"]}
+{"name":"git-status-text","args":["git","status","lantern-cove"]}
+{"name":"git-status-unknown-json","args":["git","status","nope","--json"]}
+{"name":"git-status-no-profile-text","args":["--profile","work","git","status","lantern-cove"]}
