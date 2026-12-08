@@ -1,6 +1,6 @@
 //! Glue from the front door to `git-path`: the `mesa git` commands, each on a registered project's
-//! checkout (git.rs). `git status`, `git diff`, `git branches`, `git stashes` and `git graph`
-//! (every branch) of a project's root are
+//! checkout (git.rs). `git status`, `git diff`, `git tracking`, `git branches`, `git stashes` and
+//! `git graph` (every branch) of a project's root are
 //! answered; a selected worktree (`--checkout`), every other git command and anything git.rs
 //! leaves go to the original.
 
@@ -22,15 +22,18 @@ pub fn run(_command: &str, _matches: &ArgMatches) -> ExitCode {
     }
 }
 
+/// The git commands answered here, of a project's root checkout.
+const ANSWERED: [&str; 6] = [
+    "git status",
+    "git diff",
+    "git tracking",
+    "git branches",
+    "git stashes",
+    "git graph",
+];
+
 fn answer(call: &Call) -> Option<ExitCode> {
-    if ![
-        "git status",
-        "git branches",
-        "git stashes",
-        "git graph",
-        "git diff",
-    ]
-    .contains(&call.name.as_str())
+    if !ANSWERED.contains(&call.name.as_str())
         || call.values.given("checkout")
         || call.values.given("branch")
     {
@@ -85,6 +88,20 @@ fn answer(call: &Call) -> Option<ExitCode> {
             table(rows)
         };
         return Some(say_data(call.json, &listed, &text));
+    }
+    if call.name == "git tracking" {
+        return Some(match crate::git::tracking(checkout)? {
+            Err(message) => crate::output::usage_error(call.json, &message),
+            Ok(t) => {
+                let text = format!(
+                    "{} tracks {}/{}",
+                    s(&t["branch"]),
+                    s(&t["remote"]),
+                    s(&t["upstream"])
+                );
+                say_data(call.json, &t, &text)
+            }
+        });
     }
     if call.name == "git diff" {
         let path = call.one("path");

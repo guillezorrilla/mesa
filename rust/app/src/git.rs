@@ -338,6 +338,57 @@ pub fn diff(
     Some(out)
 }
 
+/// `branchName` in git/ref.ts: `name` when git takes it as a branch name, else core's usage error.
+fn branch_name(cwd: &str, name: &str) -> Option<Result<String, String>> {
+    if name.is_empty() || name.contains('\0') {
+        return Some(Err("branch name is required".to_owned()));
+    }
+    let checked = git(cwd, &["check-ref-format", "--branch", name])?;
+    Some(match checked {
+        Ok(out) if crate::schema::js_trim(&out) == name => Ok(name.to_owned()),
+        _ => Err(format!("{name} is not a valid branch name")),
+    })
+}
+
+/// `gitTracking`: the checkout's branch and its configured remote upstream, or core's usage error.
+pub fn tracking(checkout: Value) -> Option<Result<Value, String>> {
+    let cwd = checkout["path"].as_str()?.to_owned();
+    let Ok(current) = git(&cwd, &["symbolic-ref", "--quiet", "--short", "HEAD"])? else {
+        return Some(Err("select a branch before pushing or pulling".to_owned()));
+    };
+    let branch = match branch_name(&cwd, crate::schema::js_trim(&current))? {
+        Ok(b) => b,
+        Err(e) => return Some(Err(e)),
+    };
+    let config = |key: String| -> Option<String> {
+        Some(
+            git(&cwd, &["config", "--get", &key])?
+                .map(|o| crate::schema::js_trim(&o).to_owned())
+                .unwrap_or_default(),
+        )
+    };
+    let remote = config(format!("branch.{branch}.remote"))?;
+    let merge = config(format!("branch.{branch}.merge"))?;
+    let remotes = git(&cwd, &["remote"])?;
+    let known = remotes
+        .as_ref()
+        .is_ok_and(|r| r.split('\n').any(|l| l == remote));
+    let Some(upstream) = merge
+        .strip_prefix("refs/heads/")
+        .filter(|_| !remote.is_empty() && remote != "." && known)
+    else {
+        return Some(Err(format!(
+            "branch {branch} has no supported remote upstream; set its upstream in Git first"
+        )));
+    };
+    Some(match branch_name(&cwd, upstream)? {
+        Ok(upstream) => Ok(
+            json!({"checkout": checkout, "branch": branch, "remote": remote, "upstream": upstream}),
+        ),
+        Err(e) => Err(e),
+    })
+}
+
 const UNMERGED: [&str; 7] = ["DD", "AU", "UD", "UA", "DU", "AA", "UU"];
 
 /// `changesOf`: `git status --porcelain=v1 -z` as changes.
