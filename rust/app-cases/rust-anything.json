@@ -665,6 +665,23 @@
     "worktrees-preview-json",
     "worktrees-preview-help",
     "worktrees-apply-json",
-    "worktrees-apply-help"
+    "worktrees-apply-help",
+    "show-missing-json",
+    "show-missing",
+    "goal-extra-json",
+    "backup-restore-required-json",
+    "browser-annotate-preview-required",
+    "show-foreign-json",
+    "show-malformed",
+    "read-many-json",
+    "unread-text",
+    "sessions-id-json",
+    "sessions-children-json",
+    "sessions-children-tree",
+    "goal-profile-json",
+    "diff-base-json",
+    "interrupt-text",
+    "unarchive-resume-json",
+    "hook-outside-session"
   ]
 }
