@@ -4,10 +4,13 @@
 //! not load is `None`, for the original.
 
 use std::path::Path;
+use std::process::ExitCode;
 
 use serde_json::{Value, json};
 
 use crate::config::AGENTS;
+use crate::dispatch::Call;
+use crate::output::fail;
 use crate::schema::*;
 
 /// `RegistrySchema` in projects/registry.ts: the entries, `[]` with no file.
@@ -188,6 +191,26 @@ pub fn by_name(mut rows: Vec<Value>) -> Option<Vec<Value>> {
             .then_with(|| key(a).cmp(&key(b)))
     });
     Some(rows)
+}
+
+/// `ctx.open()` then `findProject(name)`: `Ok` when it is registered, else the config's or the
+/// project's not_found as the answer; `None` when the original must judge.
+pub fn opened(call: &Call, name: &str) -> Option<Result<(), ExitCode>> {
+    if let Err(code) = crate::config::open(call)? {
+        return Some(Err(code));
+    }
+    registered(call, name)
+}
+
+/// `findProject(name)` alone: `Ok` when the registry has it, else core's not_found as the answer.
+pub fn registered(call: &Call, name: &str) -> Option<Result<(), ExitCode>> {
+    let file = crate::profile::path(call, "registry")?;
+    let registry = registry(Path::new(&file))?;
+    if registry.iter().any(|e| e["name"] == name) {
+        return Some(Ok(()));
+    }
+    let message = format!("no project named {name}; see mesa projects");
+    Some(Err(fail(call.json, "not_found", &message)))
 }
 
 #[cfg(test)]

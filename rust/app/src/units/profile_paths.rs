@@ -208,9 +208,9 @@ fn answer(call: &Call) -> Option<ExitCode> {
         },
         "send" if !call.values.given("from") => lookup(call, call.one("session")?),
         // ctx.open(), then findProject: the first thing each does with the name.
-        "unregister" => opened(call, call.one("name")?)?.err(),
+        "unregister" => crate::projects::opened(call, call.one("name")?)?.err(),
         "tickets follow" | "tickets unfollow" | "worktrees rerun" => {
-            opened(call, call.one("project")?)?.err()
+            crate::projects::opened(call, call.one("project")?)?.err()
         }
         // ctx.open() and findProject, then tickets.yaml: none yet means no tracker and the defaults.
         "tickets tracker" | "tickets defaults"
@@ -220,7 +220,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
                     .any(|f| call.values.given(f)) =>
         {
             let name = call.one("project")?;
-            if let Err(code) = opened(call, name)? {
+            if let Err(code) = crate::projects::opened(call, name)? {
                 return Some(code);
             }
             if Path::new(&crate::profile::path(call, "tickets")?).exists() {
@@ -247,40 +247,20 @@ fn answer(call: &Call) -> Option<ExitCode> {
             Some(say_data(json, &json!({"profile": name, "dir": dir}), &name))
         }
         "check" if !call.values.given("checkout") && !call.values.given("timeout") => {
-            opened(call, call.one("project")?)?.err()
+            crate::projects::opened(call, call.one("project")?)?.err()
         }
         "import list" | "import status" | "instructions list" => {
-            opened(call, call.values.value("project")?)?.err()
+            crate::projects::opened(call, call.values.value("project")?)?.err()
         }
         "import refresh" if call.rest("ids").is_empty() => {
-            opened(call, call.values.value("project")?)?.err()
+            crate::projects::opened(call, call.values.value("project")?)?.err()
         }
         // logs reads the registry without opening the profile.
         "logs sources" | "logs files" | "logs modules" => {
-            registered(call, call.one("project")?)?.err()
+            crate::projects::registered(call, call.one("project")?)?.err()
         }
         _ => crate::fresh::answer(call),
     }
-}
-
-/// `ctx.open()` then `findProject(name)`: `Ok` when it is registered, else the config's or the
-/// project's not_found as the answer; `None` when the original must judge.
-fn opened(call: &Call, name: &str) -> Option<Result<(), ExitCode>> {
-    if let Err(code) = crate::config::open(call)? {
-        return Some(Err(code));
-    }
-    registered(call, name)
-}
-
-/// `findProject(name)` alone: `Ok` when the registry has it, else core's not_found as the answer.
-fn registered(call: &Call, name: &str) -> Option<Result<(), ExitCode>> {
-    let file = crate::profile::path(call, "registry")?;
-    let registry = crate::projects::registry(Path::new(&file))?;
-    if registry.iter().any(|e| e["name"] == name) {
-        return Some(Ok(()));
-    }
-    let message = format!("no project named {name}; see mesa projects");
-    Some(Err(fail(call.json, "not_found", &message)))
 }
 
 /// `store.get(id)` on an id with no record: core's `not_found`, or `None` when a file is there.
