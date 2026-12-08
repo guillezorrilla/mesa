@@ -19,11 +19,10 @@ pub fn dispatch(command: &str, matches: &ArgMatches) -> Option<ExitCode> {
     match command {
         "mesa" | "adopt" | "agents" | "backup" | "commands" | "daily" | "decide" | "dependency"
         | "discover" | "doctor" | "guardrail" | "help" | "history" | "hook" | "hooks"
-        | "impact" | "keys" | "log" | "map" | "notifications" | "obsidian" | "open" | "phone"
-        | "pr-events" | "progress" | "receipts" | "register" | "rename" | "report" | "reports"
-        | "resize" | "resume" | "rewind" | "run" | "search" | "sidebar" | "skills" | "sources"
-        | "statusline" | "type" | "update" | "usage" | "view" | "windows" | "worker"
-        | "workflow"
+        | "impact" | "log" | "map" | "obsidian" | "open" | "phone" | "pr-events" | "receipts"
+        | "register" | "report" | "reports" | "rewind" | "run" | "search" | "sidebar"
+        | "sources" | "statusline" | "type" | "update" | "usage" | "view" | "windows"
+        | "worker" | "workflow"
             if !sent_to_original("CLI_HELP") =>
         {
             Some(cli_help::run(command, matches))
@@ -34,7 +33,8 @@ pub fn dispatch(command: &str, matches: &ArgMatches) -> Option<ExitCode> {
         | "rm" | "send" | "stop" | "swap" | "vault" | "wake" | "unregister" | "tickets"
         | "import" | "worktrees" | "instructions" | "check" | "prompts" | "queue" | "grid"
         | "decisions" | "ports" | "diagnostics" | "prs" | "profile" | "installs"
-        | "automations"
+        | "automations" | "notifications" | "progress" | "rename" | "resume" | "resize"
+        | "keys" | "skills"
             if !sent_to_original("PROFILE_PATHS") =>
         {
             Some(profile_paths::run(command, matches))

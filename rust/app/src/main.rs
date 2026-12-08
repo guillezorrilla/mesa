@@ -1,4 +1,5 @@
 mod args;
+mod checks;
 mod cli;
 mod columns;
 mod config;

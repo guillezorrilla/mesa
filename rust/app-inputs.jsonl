@@ -683,3 +683,11 @@
 {"name":"tickets-defaults-text","args":["tickets","defaults","lantern-cove"]}
 {"name":"tickets-tracker-text","args":["tickets","tracker","lantern-cove"]}
 {"name":"automations-list-no-profile-text","args":["--profile","work","automations","list"]}
+{"name":"notifications-clear-text","args":["notifications","clear"]}
+{"name":"progress-both-text","args":["progress","x","--clear"]}
+{"name":"resume-interrupted-json","args":["resume","--interrupted","--json"]}
+{"name":"resize-big-text","args":["resize","b2c3d4e5","9007199254740992","40"]}
+{"name":"keys-bad-json","args":["keys","b2c3d4e5","Esc","C-c","--json"]}
+{"name":"keys-none-text","args":["keys","b2c3d4e5"]}
+{"name":"sessions-view-text","args":["sessions","view","b2c3d4e5","grid"]}
+{"name":"review-notes-add-end-json","args":["review","notes","add","b2c3d4e5","--path","x","--line","3","--end","x","--text","x","--json"]}

@@ -23,6 +23,9 @@ pub fn run(_command: &str, _matches: &ArgMatches) -> ExitCode {
 }
 
 fn answer(call: &Call) -> Option<ExitCode> {
+    if let Some(code) = crate::checks::refuse(call) {
+        return Some(code);
+    }
     let json = call.json;
     match call.name.as_str() {
         "config" => {
@@ -207,6 +210,32 @@ fn answer(call: &Call) -> Option<ExitCode> {
             _ => lookup(call, call.one("session")?),
         },
         "send" if !call.values.given("from") => lookup(call, call.one("session")?),
+        // pressKeys checks the keys before the window: store.find of a missing record shows nothing.
+        "keys" if crate::profile::has_record(call, call.one("session")?) == Some(false) => {
+            let named = ["Escape", "Tab", "Enter", "Up", "Down", "Left", "Right"];
+            let key = |k: &&String| {
+                named.contains(&k.as_str())
+                    || (k.len() == 3 && k.starts_with("C-") && k.as_bytes()[2].is_ascii_lowercase())
+            };
+            let keys = call.rest("keys");
+            let bad: Vec<&str> = keys
+                .iter()
+                .filter(|k| !key(k))
+                .map(String::as_str)
+                .collect();
+            // Good keys meet the person-only check next, which reads the window's environment.
+            if !keys.is_empty() && bad.is_empty() {
+                return None;
+            }
+            let what = if bad.is_empty() {
+                "no keys".to_owned()
+            } else {
+                format!("unknown keys {}", bad.join(", "))
+            };
+            let message =
+                format!("{what}: pass Escape, Tab, Enter, Up, Down, Left, Right or C-<letter>");
+            Some(usage_error(json, &message))
+        }
         // ctx.open(), then findProject: the first thing each does with the name.
         "unregister" => crate::projects::opened(call, call.one("name")?)?.err(),
         "tickets follow" | "tickets unfollow" | "worktrees rerun" => {
