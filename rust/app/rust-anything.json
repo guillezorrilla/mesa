@@ -113,7 +113,6 @@
         "browser",
         "check",
         "commands",
-        "config",
         "daily",
         "decide",
         "decisions",
@@ -151,7 +150,6 @@
         "pr-events",
         "profile",
         "progress",
-        "projects",
         "prompt",
         "prompts",
         "prs",
@@ -203,7 +201,9 @@
         "unread",
         "diff",
         "interrupt",
-        "sessions"
+        "sessions",
+        "config",
+        "projects"
       ],
       "switch": "RUST_ANYTHING_UNIT_PROFILE_PATHS"
     },

@@ -9,10 +9,11 @@ use std::process::ExitCode;
 
 use clap::ArgMatches;
 use format::port::first_line;
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 
 use crate::dispatch::{self, Call, Step};
 use crate::output::{fail, say_data, usage_error};
+use crate::schema::{Enum, Time, def, int, list, obj, opt, parse, text};
 use crate::state::{Change, change_json, read_json};
 
 pub fn run(_command: &str, _matches: &ArgMatches) -> ExitCode {
@@ -312,168 +313,50 @@ fn valid(file: Option<&Value>) -> Option<(Vec<Value>, Vec<Value>)> {
     let Some(file) = file else {
         return Some((Vec::new(), Vec::new()));
     };
-    let file = file.as_object()?;
-    if file.keys().any(|k| k != "tasks" && k != "gates") {
-        return None;
-    }
-    let list = |key: &str, shape: &[Field]| -> Option<Vec<Value>> {
-        match file.get(key) {
-            None => Some(Vec::new()),
-            Some(items) => items.as_array()?.iter().map(|i| object(i, shape)).collect(),
-        }
-    };
-    Some((list("tasks", TASK)?, list("gates", GATE)?))
-}
-
-/// A field of a strict schema: its name, whether it may be missing, and its kind.
-type Field = (&'static str, bool, Kind);
-
-#[derive(Clone, Copy)]
-enum Kind {
-    Text,
-    Texts,
-    Time,
-    State,
-    Count,
-}
-
-const TASK: &[Field] = &[
-    ("id", false, Kind::Text),
-    ("spec", false, Kind::Text),
-    ("graph", false, Kind::Text),
-    ("deps", false, Kind::Texts),
-    ("state", false, Kind::State),
-    ("coordinator", true, Kind::Text),
-    ("createdAt", false, Kind::Time),
-    ("startedAt", true, Kind::Time),
-    ("worker", true, Kind::Text),
-    ("reason", true, Kind::Text),
-    ("startFailures", true, Kind::Count),
-];
-
-const GATE: &[Field] = &[
-    ("id", false, Kind::Text),
-    ("task", false, Kind::Text),
-    ("question", false, Kind::Text),
-    ("options", false, Kind::Texts),
-    ("by", true, Kind::Text),
-    ("at", false, Kind::Time),
-    ("option", true, Kind::Text),
-    ("resolvedAt", true, Kind::Time),
-];
-
-/// A strict object of `shape`, its keys in the shape's order, as zod returns it.
-fn object(value: &Value, shape: &[Field]) -> Option<Value> {
-    let given = value.as_object()?;
-    if given
-        .keys()
-        .any(|k| !shape.iter().any(|(name, ..)| name == k))
-    {
-        return None;
-    }
-    let mut out = Map::new();
-    for (name, optional, kind) in shape {
-        match given.get(*name) {
-            None if *optional => {}
-            None => return None,
-            Some(v) if fits(v, *kind) => {
-                out.insert((*name).into(), v.clone());
-            }
-            Some(_) => return None,
-        }
-    }
-    Some(Value::Object(out))
-}
-
-fn fits(v: &Value, kind: Kind) -> bool {
-    match kind {
-        Kind::Text => v.is_string(),
-        Kind::Texts => v.as_array().is_some_and(|a| a.iter().all(Value::is_string)),
-        Kind::Time => v.as_str().is_some_and(iso_datetime),
-        Kind::State => v.as_str().is_some_and(|s| {
-            [
-                "pending",
-                "ready",
-                "running",
-                "blocked",
-                "succeeded",
-                "failed",
-                "cancelled",
-            ]
-            .contains(&s)
-        }),
-        Kind::Count => {
-            v.as_u64().is_some_and(|n| n > 0)
-                && v.as_f64().is_some_and(|f| f < 9_007_199_254_740_992.0)
-        }
-    }
-}
-
-/// zod's `z.iso.datetime()`: `YYYY-MM-DDTHH:MM:SS[.fraction]Z` with a real calendar date.
-fn iso_datetime(s: &str) -> bool {
-    let b = s.as_bytes();
-    let digits = |r: std::ops::Range<usize>| {
-        b.get(r.clone())
-            .is_some_and(|d| d.iter().all(u8::is_ascii_digit))
-    };
-    let num =
-        |r: std::ops::Range<usize>| s.get(r).and_then(|d| d.parse::<u32>().ok()).unwrap_or(99);
-    if b.len() < 20
-        || !digits(0..4)
-        || b[4] != b'-'
-        || !digits(5..7)
-        || b[7] != b'-'
-        || !digits(8..10)
-    {
-        return false;
-    }
-    if b[10] != b'T'
-        || !digits(11..13)
-        || b[13] != b':'
-        || !digits(14..16)
-        || b[16] != b':'
-        || !digits(17..19)
-    {
-        return false;
-    }
-    let (year, month, day) = (num(0..4), num(5..7), num(8..10));
-    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
-    let days = match month {
-        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
-        4 | 6 | 9 | 11 => 30,
-        2 if leap => 29,
-        2 => 28,
-        _ => 0,
-    };
-    let rest = &s[19..];
-    let fraction_ok = match rest.strip_suffix('Z') {
-        Some("") => true,
-        Some(f) => f
-            .strip_prefix('.')
-            .is_some_and(|d| !d.is_empty() && d.bytes().all(|c| c.is_ascii_digit())),
-        None => false,
-    };
-    (1..=days).contains(&day)
-        && num(11..13) < 24
-        && num(14..16) < 60
-        && num(17..19) < 60
-        && fraction_ok
+    let states = &[
+        "pending",
+        "ready",
+        "running",
+        "blocked",
+        "succeeded",
+        "failed",
+        "cancelled",
+    ];
+    let task = obj(vec![
+        ("id", text()),
+        ("spec", text()),
+        ("graph", text()),
+        ("deps", list(text())),
+        ("state", Enum(states)),
+        ("coordinator", opt(text())),
+        ("createdAt", Time),
+        ("startedAt", opt(Time)),
+        ("worker", opt(text())),
+        ("reason", opt(text())),
+        ("startFailures", opt(int(1.0, 9_007_199_254_740_991.0))),
+    ]);
+    let gate = obj(vec![
+        ("id", text()),
+        ("task", text()),
+        ("question", text()),
+        ("options", list(text())),
+        ("by", opt(text())),
+        ("at", Time),
+        ("option", opt(text())),
+        ("resolvedAt", opt(Time)),
+    ]);
+    let shape = obj(vec![
+        ("tasks", def(list(task), json!([]))),
+        ("gates", def(list(gate), json!([]))),
+    ]);
+    let parsed = parse(&shape, Some(file))??;
+    let take = |key: &str| parsed[key].as_array().cloned().unwrap_or_default();
+    Some((take("tasks"), take("gates")))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn datetimes_as_zod_reads_them() {
-        assert!(iso_datetime("2026-12-08T17:46:25.237Z"));
-        assert!(iso_datetime("2024-02-29T00:00:00Z"));
-        assert!(!iso_datetime("2025-02-29T00:00:00Z"));
-        assert!(!iso_datetime("2026-12-08T17:46Z"));
-        assert!(!iso_datetime("2026-12-08T24:00:00Z"));
-        assert!(!iso_datetime("2026-12-08T17:46:25.Z"));
-        assert!(!iso_datetime("2026-12-08T17:46:25+01:00"));
-    }
 
     #[test]
     fn waiting_tasks_follow_their_deps_and_gates_block_live_ones() {
@@ -490,14 +373,16 @@ mod tests {
     }
 
     #[test]
-    fn a_strict_object_refuses_unknown_keys_and_orders_its_own() {
+    fn a_task_file_refuses_unknown_keys_and_orders_its_own() {
         let task = json!({"state": "ready", "deps": [], "graph": "g", "spec": "s", "id": "t", "createdAt": "2026-01-01T00:00:00.000Z"});
-        let shaped = object(&task, TASK)
-            .map(|t| t.as_object().map(|o| o.keys().cloned().collect::<Vec<_>>()));
-        assert_eq!(
-            shaped.flatten().unwrap_or_default(),
-            ["id", "spec", "graph", "deps", "state", "createdAt"]
-        );
-        assert!(object(&json!({"id": "t", "extra": 1}), TASK).is_none());
+        let (tasks, gates) = valid(Some(&json!({"tasks": [task]}))).unwrap_or_default();
+        let keys: Vec<&String> = tasks[0]
+            .as_object()
+            .map(|o| o.keys().collect())
+            .unwrap_or_default();
+        assert_eq!(keys, ["id", "spec", "graph", "deps", "state", "createdAt"]);
+        assert!(gates.is_empty());
+        assert!(valid(Some(&json!({"tasks": [{"id": "t", "extra": 1}]}))).is_none());
+        assert!(valid(Some(&json!({"tasks": [{"id": "t"}]}))).is_none());
     }
 }

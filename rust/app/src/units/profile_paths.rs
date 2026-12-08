@@ -1,14 +1,16 @@
-//! Glue from the front door to `profile-paths`: a session command given an id no session record
-//! has. Each command here reads the record first (`store.get`, or `store.find` for read and
+//! Glue from the front door to `profile-paths`: the profile's config and projects (config.rs,
+//! projects.rs), and a session command given an id no session record has. Each command here reads the record first (`store.get`, or `store.find` for read and
 //! unread) and does nothing before it that shows, so the answer is core's `not_found`; an id
 //! whose record file exists, and every other call, goes to the original.
 
+use std::path::Path;
 use std::process::ExitCode;
 
 use clap::ArgMatches;
 
 use crate::dispatch::{self, Call, Step};
-use crate::output::{fail, usage_error};
+use crate::output::{fail, say_data, usage_error};
+use serde_json::Value;
 
 pub fn run(_command: &str, _matches: &ArgMatches) -> ExitCode {
     let argv: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
@@ -22,6 +24,83 @@ pub fn run(_command: &str, _matches: &ArgMatches) -> ExitCode {
 fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
     match call.name.as_str() {
+        "config" => {
+            // Printed as YAML (the `yaml` package's stringify) only by the original.
+            match loaded(call)? {
+                Err(code) => Some(code),
+                Ok(config) if json => Some(say_data(json, &crate::config::redacted(config), "")),
+                Ok(_) => None,
+            }
+        }
+        "projects" => {
+            let config = match loaded(call)? {
+                Ok(config) => config,
+                Err(code) => return Some(code),
+            };
+            let sort = call.values.value("sort").map(str::to_owned);
+            let sort = sort.unwrap_or_else(|| {
+                config["projects"]["sort"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_owned()
+            });
+            let file = crate::profile::path(call, "registry")?;
+            let rows =
+                crate::projects::rows(&crate::projects::registry(Path::new(&file))?, &config)?;
+            const SORTS: [&str; 5] = [
+                "name",
+                "recent",
+                "last-session",
+                "active-sessions",
+                "most-visited",
+            ];
+            if !SORTS.contains(&sort.as_str()) {
+                return Some(usage_error(
+                    json,
+                    &format!("--sort must be {}", SORTS.join(", ")),
+                ));
+            }
+            let rows = if sort == "name" {
+                crate::projects::by_name(rows)?
+            } else {
+                return None;
+            };
+            let text = if rows.is_empty() {
+                "no projects registered; run mesa register <path>".to_owned()
+            } else {
+                let cells: Vec<Vec<String>> = rows
+                    .iter()
+                    .map(|p| {
+                        let cell = |v: &Value| {
+                            v.as_str().map_or_else(
+                                || {
+                                    if v.is_null() {
+                                        String::new()
+                                    } else {
+                                        v.to_string()
+                                    }
+                                },
+                                str::to_owned,
+                            )
+                        };
+                        let missing = if p["exists"] == true { "" } else { "(missing)" };
+                        vec![
+                            cell(&p["name"]),
+                            cell(&p["path"]),
+                            cell(&p["agent"]),
+                            cell(&p["priority"]),
+                            missing.to_owned(),
+                        ]
+                    })
+                    .collect();
+                let refs: Vec<Vec<&str>> = cells
+                    .iter()
+                    .map(|r| r.iter().map(String::as_str).collect())
+                    .collect();
+                crate::columns::columns(&refs).join("\n")
+            };
+            Some(say_data(json, &Value::Array(rows), &text))
+        }
         "show" | "unarchive" | "goal" | "diff" | "interrupt" => lookup(call, call.one("session")?),
         "archive" if call.rest("more").is_empty() => lookup(call, call.one("session")?),
         "read" | "unread" => {
@@ -67,6 +146,20 @@ fn answer(call: &Call) -> Option<ExitCode> {
         }
         _ => None,
     }
+}
+
+/// The profile's config (`ctx.open()`), or core's not_found as the answer when it has none.
+fn loaded(call: &Call) -> Option<Result<Value, ExitCode>> {
+    let file = crate::profile::path(call, "config")?;
+    let file = Path::new(&file);
+    Some(match crate::config::load(file)? {
+        Some(config) => Ok(config),
+        None => Err(fail(
+            call.json,
+            "not_found",
+            &crate::config::not_found(file),
+        )),
+    })
 }
 
 /// `store.get(id)` on an id with no record: core's `not_found`, or `None` when a file is there.

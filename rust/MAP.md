@@ -21,7 +21,7 @@ and `/phone` stay TypeScript (ADR-0034, PR #1277). Measured state: `rust-anythin
 | Codex app-server parser | packages/core/rust/codex-appserver-events | (library) | gated, not wired |
 | Release notes | packages/core/rust/release-notes | `whats-new`; `about` and `about licenses` (a development build's) | wired |
 | Help | packages/cli/rust/cli-help | `--version`, the command list, an unknown command, every `--help`, argument and required-flag usage errors (rust/app/src/dispatch.rs), `mesa hook` outside a session | wired |
-| Profile paths | packages/core/rust/profile-paths | an unknown session id for show, archive, unarchive, goal, read, unread, diff, interrupt, `sessions <id> --children` | wired |
+| Profile paths | packages/core/rust/profile-paths | an unknown session id for show, archive, unarchive, goal, read, unread, diff, interrupt, `sessions <id> --children`; `config --json`, `projects` sorted by name, and a profile with no config | wired |
 | Format | packages/core/rust/format | `tasks` (list, show, an unknown id for retry and cancel), `gates` (list, an unknown or resolved gate for advise and resolve); `tasks.json` through rust/app/src/state.rs | wired |
 | Agent reference (`help`, `help --agent`) | | | open: `CommandReference` comes from @mesa/core, which the bridge cannot read |
 
@@ -34,6 +34,10 @@ one command group per wave.
 
 ## Front door notes
 
+- rust/app/src/config.rs loads the profile config as zod does (schema.rs), from YAML read by
+  yaml.rs: a file the two parsers could read apart, a key this Mesa does not know, or a part
+  left to Node (custom palette, worktree scripts and paths, grid groups, Cloud Logs) falls back.
+  projects.rs lists the registry the same way. `config` prints JSON only; its YAML is Node's.
 - rust/app/src/state.rs is core's JSON state files: `changeJson` under `<file>.lock`, atomic
   writes, the same text and modes. It never waits on a held lock or takes over a dead holder's:
   that, a file that does not validate, and every write a command does beyond the store's own
