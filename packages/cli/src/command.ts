@@ -124,7 +124,8 @@ export type Output = {
   serve?: (io: ServeIo) => Promise<void>;
 };
 
-export type Command = {
+/** What help and the agent reference read of a command: its words, never its handlers. */
+export type CommandSpec = {
   /** One or more words (`config`, `config set`); the longest name matching the input wins. */
   name: string;
   summary: string;
@@ -133,6 +134,9 @@ export type Command = {
   flags?: Flags;
   /** One invocation an agent can copy; a test checks it parses as this command. */
   example: string;
+};
+
+export type Command = CommandSpec & {
   /**
    * Whether a run with these flags serves, on its own stdio or until it is stopped: `mesa serve`
    * refuses it before it runs, since there stdout carries the replies and a call is meant to end,

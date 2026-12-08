@@ -4,6 +4,33 @@ use std::process::ExitCode;
 
 use clap::ArgMatches;
 
-pub fn dispatch(_command: &str, _matches: &ArgMatches) -> Option<ExitCode> {
-    None
+mod cli_help;
+
+/// `RUST_ANYTHING_UNIT_<NAME>=original` sends that unit back to the original.
+fn sent_to_original(unit: &str) -> bool {
+    std::env::var(format!("RUST_ANYTHING_UNIT_{unit}")).is_ok_and(|v| v == "original")
+}
+
+pub fn dispatch(command: &str, matches: &ArgMatches) -> Option<ExitCode> {
+    match command {
+        "mesa" | "about" | "adopt" | "agents" | "answer" | "archive" | "automations" | "backup"
+        | "browser" | "check" | "commands" | "config" | "daily" | "decide" | "decisions"
+        | "dependency" | "diagnostics" | "diff" | "discover" | "doctor" | "files"
+        | "force-start" | "fork" | "gates" | "git" | "goal" | "grid" | "guardrail" | "handoff"
+        | "help" | "history" | "hooks" | "image" | "impact" | "import" | "installs"
+        | "instructions" | "interrupt" | "keys" | "log" | "logs" | "map" | "merge"
+        | "notifications" | "obsidian" | "open" | "panel" | "phone" | "ports" | "pr-events"
+        | "profile" | "progress" | "projects" | "prompt" | "prompts" | "prs" | "queue" | "read"
+        | "receipts" | "register" | "rename" | "report" | "reports" | "resize" | "resume"
+        | "review" | "rewind" | "rm" | "run" | "search" | "send" | "sessions" | "show"
+        | "sidebar" | "skills" | "sources" | "statusline" | "stop" | "swap" | "tasks"
+        | "tickets" | "type" | "unarchive" | "unread" | "unregister" | "update" | "usage"
+        | "vault" | "view" | "wake" | "whats-new" | "windows" | "worker" | "workflow"
+        | "worktrees"
+            if !sent_to_original("CLI_HELP") =>
+        {
+            Some(cli_help::run(command, matches))
+        }
+        _ => None,
+    }
 }
