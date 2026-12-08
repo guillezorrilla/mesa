@@ -20,9 +20,14 @@ pub fn command() -> Command {
         .disable_help_flag(true)
         .disable_version_flag(true)
         .disable_help_subcommand(true)
-        .args_conflicts_with_subcommands(true)
         .arg(Arg::new("json").long("json").action(ArgAction::Count))
-        .arg(Arg::new("profile").long("profile").action(ArgAction::Count))
+        // A global flag with a value, so `--profile work <command>` still routes by the command.
+        .arg(
+            Arg::new("profile")
+                .long("profile")
+                .num_args(1)
+                .action(ArgAction::Append),
+        )
         .arg(Arg::new("version").long("version").action(ArgAction::Count))
         .arg(rest())
         .subcommand(
@@ -220,6 +225,12 @@ pub fn command() -> Command {
                 .disable_help_flag(true)
                 .arg(Arg::new("help").long("help").action(ArgAction::Count))
                 .arg(Arg::new("json").long("json").action(ArgAction::Count))
+                .arg(rest()),
+        )
+        .subcommand(
+            Command::new("hook")
+                .disable_help_flag(true)
+                .arg(Arg::new("help").long("help").action(ArgAction::Count))
                 .arg(rest()),
         )
         .subcommand(

@@ -13,5 +13,6 @@ path = "src/main.rs"
 clap = "4"
 cli-help = { path = "../../packages/cli/rust/cli-help" }
 serde_json = { version = "1", features = ["preserve_order"] }
+profile-paths = { path = "../../packages/core/rust/profile-paths" }
 
 [workspace]

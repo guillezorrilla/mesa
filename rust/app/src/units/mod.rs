@@ -5,6 +5,7 @@ use std::process::ExitCode;
 use clap::ArgMatches;
 
 mod cli_help;
+mod profile_paths;
 
 /// `RUST_ANYTHING_UNIT_<NAME>=original` sends that unit back to the original.
 fn sent_to_original(unit: &str) -> bool {
@@ -13,23 +14,27 @@ fn sent_to_original(unit: &str) -> bool {
 
 pub fn dispatch(command: &str, matches: &ArgMatches) -> Option<ExitCode> {
     match command {
-        "mesa" | "about" | "adopt" | "agents" | "answer" | "archive" | "automations" | "backup"
-        | "browser" | "check" | "commands" | "config" | "daily" | "decide" | "decisions"
-        | "dependency" | "diagnostics" | "diff" | "discover" | "doctor" | "files"
-        | "force-start" | "fork" | "gates" | "git" | "goal" | "grid" | "guardrail" | "handoff"
-        | "help" | "history" | "hooks" | "image" | "impact" | "import" | "installs"
-        | "instructions" | "interrupt" | "keys" | "log" | "logs" | "map" | "merge"
-        | "notifications" | "obsidian" | "open" | "panel" | "phone" | "ports" | "pr-events"
-        | "profile" | "progress" | "projects" | "prompt" | "prompts" | "prs" | "queue" | "read"
-        | "receipts" | "register" | "rename" | "report" | "reports" | "resize" | "resume"
-        | "review" | "rewind" | "rm" | "run" | "search" | "send" | "sessions" | "show"
-        | "sidebar" | "skills" | "sources" | "statusline" | "stop" | "swap" | "tasks"
-        | "tickets" | "type" | "unarchive" | "unread" | "unregister" | "update" | "usage"
-        | "vault" | "view" | "wake" | "whats-new" | "windows" | "worker" | "workflow"
-        | "worktrees"
+        "mesa" | "about" | "adopt" | "agents" | "answer" | "automations" | "backup" | "browser"
+        | "check" | "commands" | "config" | "daily" | "decide" | "decisions" | "dependency"
+        | "diagnostics" | "discover" | "doctor" | "files" | "force-start" | "fork" | "gates"
+        | "git" | "grid" | "guardrail" | "handoff" | "help" | "history" | "hook" | "hooks"
+        | "image" | "impact" | "import" | "installs" | "instructions" | "keys" | "log" | "logs"
+        | "map" | "merge" | "notifications" | "obsidian" | "open" | "panel" | "phone" | "ports"
+        | "pr-events" | "profile" | "progress" | "projects" | "prompt" | "prompts" | "prs"
+        | "queue" | "receipts" | "register" | "rename" | "report" | "reports" | "resize"
+        | "resume" | "review" | "rewind" | "rm" | "run" | "search" | "send" | "sidebar"
+        | "skills" | "sources" | "statusline" | "stop" | "swap" | "tasks" | "tickets" | "type"
+        | "unregister" | "update" | "usage" | "vault" | "view" | "wake" | "whats-new"
+        | "windows" | "worker" | "workflow" | "worktrees"
             if !sent_to_original("CLI_HELP") =>
         {
             Some(cli_help::run(command, matches))
+        }
+        "show" | "archive" | "unarchive" | "goal" | "read" | "unread" | "diff" | "interrupt"
+        | "sessions"
+            if !sent_to_original("PROFILE_PATHS") =>
+        {
+            Some(profile_paths::run(command, matches))
         }
         _ => None,
     }

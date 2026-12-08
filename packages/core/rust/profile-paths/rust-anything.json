@@ -1,0 +1,151 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/profile/paths.ts",
+  "language": "ts",
+  "kind": "napi",
+  "crate_name": "profile-paths",
+  "exports": [
+    {
+      "name": "profilesDir",
+      "file": "src/profile/paths.ts",
+      "line": 105,
+      "params": [
+        {
+          "name": "home",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "resolveProfileName",
+      "file": "src/profile/paths.ts",
+      "line": 108,
+      "params": [
+        {
+          "name": "flag",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "env",
+          "ts_type": "Readonly<Record<string, string | undefined>>",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "fitsUnixSocket",
+      "file": "src/profile/paths.ts",
+      "line": 114,
+      "params": [
+        {
+          "name": "path",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "appProfileFile",
+      "file": "src/profile/paths.ts",
+      "line": 120,
+      "params": [
+        {
+          "name": "home",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "tmuxSocketOf",
+      "file": "src/profile/paths.ts",
+      "line": 123,
+      "params": [
+        {
+          "name": "profile",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "profileOfTmuxSocket",
+      "file": "src/profile/paths.ts",
+      "line": 124,
+      "params": [
+        {
+          "name": "socket",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "profilePaths",
+      "file": "src/profile/paths.ts",
+      "line": 129,
+      "params": [
+        {
+          "name": "home",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "profile",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "{\n  root: string;\n  config: string;\n  registry: string;\n  sessions: string;\n  /** The agent hooks' event logs, one `<session id>.jsonl` each. */\n  events: string;\n  /** The last agent listing a look ran, reused while hooks are fresh (#896). */\n  listing: string;\n  /** Each session's added and removed lines, by its checkout's HEAD and index (sessions/board/line-counts.ts). */\n  lineCounts: string;\n  /** When each repository's base was last fetched for a new branch, reused for 30 s (#900). */\n  fetches: string;\n  /** Sessions' output logs, one `<session id>.log` each: local only, never in the vault. */\n  logs: string;\n  /** Each project's server log files, `<project>/<name>.log` (an IDE's saved console; CONTEXT.md, Logs panel). */\n  serverLogs: string;\n  /** Structured sessions' journals, one `<session id>.jsonl` each: every event its host read or sent. */\n  journals: string;\n  /** Each running host's socket, `<session id>.sock` (ADR-0029); short, as a unix socket path is capped. */\n  hosts: string;\n  /**\n   * The Command server's socket, `run/serve.sock` (ADR-0032): the folder kept private (0700), as\n   * any process that reaches the socket runs commands as this user.\n   */\n  commandSocket: string;\n  /** What each headless run's agent printed, `<session id>.json` each (CONTEXT.md, Skill run). */\n  runs: string;\n  /** Where a General Skill run's agent runs, with only its own skill linked (sessions/run/start.ts). */\n  generalRuns: string;\n  /** The newest Cloud Logs Asks, their questions and answers (logs/ask-history.ts). */\n  cloudAsks: string;\n  /** Each Cloud Logs range's deploys, reused for two minutes (logs/deploys.ts). */\n  cloudDeploys: string;\n  /** `mesa check` output logs, whole, private to the profile (CONTEXT.md, Check). */\n  checks: string;\n  /** Each Claude session's running estimated cost for its status line, `<session id>.json` each. */\n  costs: string;\n  /**\n   * Each session's decision assistance, `<session id>.json` each: whether it is off, its recent\n   * use without prompts, and its ready answers (decisions/session-decisions.ts).\n   */\n  decisions: string;\n  /** The Decision log, one `<YYYY-MM>.jsonl` a month (decisions/log.ts, ADR-0024). */\n  decisionLog: string;\n  /** The one-line scripts `mesa attach --app` hands to a terminal app. */\n  attachScripts: string;\n  /** The `mesa` a session's window finds first on its PATH (sessions/window/mesa-shim.ts). */\n  bin: string;\n  /** Sessions' git worktrees, `<project>/<branch>` each (CONTEXT.md, Worktree). */\n  worktrees: string;\n  /** Each worktree's measured size on disk, by path, reused for 10 minutes (worktrees/sizes.ts). */\n  worktreeSizes: string;\n  /** Repositories cloned from a URL for this profile. */\n  checkouts: string;\n  /** Handoff notes, `<successor id>.md` each (CONTEXT.md, Handoff). */\n  handoffs: string;\n  /** Profile-local normalized provider usage, independent of vault receipts. */\n  usage: string;\n  /** Read and clear markers for the profile-local notification inbox. */\n  notifications: string;\n  /** Each PR's comment verdicts from its review rounds (CONTEXT.md, Comment verdict). */\n  prs: string;\n  /** How the person writes review comments (CONTEXT.md, Review voice). */\n  prVoice: string;\n  /** The PR events forwarded into sessions, so each is sent once (CONTEXT.md, PR event). */\n  prEvents: string;\n  /** Each project's pull requests by branch, reused for 60 s (sessions/board/pull-requests.ts). */\n  prBranches: string;\n  /** Each session's review notes, `<session id>.json` each (CONTEXT.md, Review note). */\n  reviewNotes: string;\n  /** Child reports not yet typed into their parent (CONTEXT.md, Child report). */\n  reports: string;\n  /** The profile's tasks, in their task graphs (CONTEXT.md, Task graph). */\n  tasks: string;\n  /** What the Board wants a decision model to place, and its replies (decisions/supervision). */\n  placements: string;\n  /** Named, literal prompts saved only in this profile. */\n  prompts: string;\n  /** Optional profile-local automation rules, never installed implicitly. */\n  automations: string;\n  automationState: string;\n  /** The Jira views this profile defines, which projects follow them, and the ticket prompts. */\n  tickets: string;\n  /** Failed or unattempted notes batches from change-aware source refresh. */\n  pendingImportNotes: string;\n  /** Each project's running import, while it runs (sources/import-progress.ts). */\n  importProgress: string;\n  /** Local archives of settings, project registry, and saved prompts. */\n  backups: string;\n  /** ADR-0001: every profile has its own tmux server, never the user's. */\n  tmuxSocket: string;\n}",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "classes": [],
+  "js_only": [],
+  "end_state": "scaffold"
+}

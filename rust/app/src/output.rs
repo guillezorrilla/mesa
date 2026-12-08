@@ -31,13 +31,30 @@ pub fn say(json: bool, text: &str) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-/// A `MesaError('usage', message)`: exit code 2.
-pub fn usage_error(json: bool, message: &str) -> ExitCode {
-    let failed = json!({"ok": false, "error": {"code": "usage", "message": message}});
+/// A `MesaError(code, message)`, with its exit code from EXIT_CODES in core's lib/result.ts.
+pub fn fail(json: bool, code: &str, message: &str) -> ExitCode {
+    let exit = match code {
+        "usage" => 2,
+        "not_found" => 3,
+        "invalid_config" => 4,
+        "guardrail_blocked" => 5,
+        "tmux_unavailable" => 6,
+        "agent_unavailable" => 7,
+        "locked" => 8,
+        "timeout" => 9,
+        "needs_approval" => 10,
+        _ => 1,
+    };
+    let failed = json!({"ok": false, "error": {"code": code, "message": message}});
     if json {
         print(std::io::stdout().lock(), &failed.to_string());
     } else {
         print(std::io::stderr().lock(), message);
     }
-    ExitCode::from(2)
+    ExitCode::from(exit)
+}
+
+/// A `MesaError('usage', message)`: exit code 2.
+pub fn usage_error(json: bool, message: &str) -> ExitCode {
+    fail(json, "usage", message)
 }

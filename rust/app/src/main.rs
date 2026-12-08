@@ -1,5 +1,6 @@
 mod args;
 mod cli;
+mod dispatch;
 mod original;
 mod output;
 mod table;

@@ -5,12 +5,22 @@
 #[derive(Default)]
 pub struct Parsed {
     pub positionals: Vec<String>,
-    given: Vec<String>,
+    /// Each option as given, in order: its name and, for a string option, its value.
+    given: Vec<(String, Option<String>)>,
 }
 
 impl Parsed {
     pub fn given(&self, name: &str) -> bool {
-        self.given.iter().any(|g| g == name)
+        self.given.iter().any(|(g, _)| g == name)
+    }
+
+    /// A string option's value: the last one given, as parseArgs keeps it.
+    pub fn value(&self, name: &str) -> Option<&str> {
+        self.given
+            .iter()
+            .rev()
+            .find(|(g, _)| g == name)
+            .and_then(|(_, v)| v.as_deref())
     }
 }
 
@@ -36,19 +46,24 @@ pub fn parse(
             if name.is_empty() {
                 return None;
             }
+            let mut value = None;
             match option(name) {
-                Some(true) if inline.is_none() => {
+                Some(true) => {
                     // Node takes the next word even when it starts with "-"; strict mode then calls
                     // it ambiguous. Either way the original says what happens.
-                    if rest.next().is_none_or(|value| value.starts_with('-')) {
-                        return None;
-                    }
+                    value = match inline {
+                        Some(v) => Some(v.to_owned()),
+                        None => match rest.next() {
+                            Some(v) if !v.starts_with('-') => Some(v.clone()),
+                            _ => return None,
+                        },
+                    };
                 }
                 Some(false) if strict && inline.is_some() => return None,
                 None if strict => return None,
                 _ => {}
             }
-            out.given.push(name.to_owned());
+            out.given.push((name.to_owned(), value));
         } else if arg.starts_with('-') && arg != "-" {
             return None;
         } else {
