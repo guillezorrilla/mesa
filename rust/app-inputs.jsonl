@@ -665,3 +665,14 @@
 {"name":"logs-sources-no-profile-json","args":["--profile","work","logs","sources","nope","--json"]}
 {"name":"import-list-no-profile-text","args":["--profile","work","import","list","--project","nope"]}
 {"name":"git-insight-unknown-json","args":["git","insight","nope","--json"]}
+{"name":"prompts-text","args":["prompts"]}
+{"name":"queue-list-text","args":["queue","list"]}
+{"name":"grid-text","args":["grid"]}
+{"name":"tickets-views-text","args":["tickets","views"]}
+{"name":"logs-asks-text","args":["logs","asks"]}
+{"name":"decisions-log-text","args":["decisions","log"]}
+{"name":"ports-text","args":["ports"]}
+{"name":"diagnostics-text","args":["diagnostics"]}
+{"name":"prs-voice-text","args":["prs","voice"]}
+{"name":"vault-status-text","args":["vault","status"]}
+{"name":"grid-no-profile-json","args":["--profile","work","grid","--json"]}

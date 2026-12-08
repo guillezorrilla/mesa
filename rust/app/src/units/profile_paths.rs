@@ -27,14 +27,14 @@ fn answer(call: &Call) -> Option<ExitCode> {
     match call.name.as_str() {
         "config" => {
             // Printed as YAML (the `yaml` package's stringify) only by the original.
-            match loaded(call)? {
+            match crate::config::open(call)? {
                 Err(code) => Some(code),
                 Ok(config) if json => Some(say_data(json, &crate::config::redacted(config), "")),
                 Ok(_) => None,
             }
         }
         "projects" => {
-            let config = match loaded(call)? {
+            let config = match crate::config::open(call)? {
                 Ok(config) => config,
                 Err(code) => return Some(code),
             };
@@ -170,7 +170,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "browser select" => lookup(call, call.one("session")?),
         "merge" => lookup(call, call.one("child")?),
         // openDeps() runs ctx.open() first: the config loads before the record is read.
-        "fork" | "handoff" | "swap" | "wake" => match loaded(call)? {
+        "fork" | "handoff" | "swap" | "wake" => match crate::config::open(call)? {
             Err(code) => Some(code),
             Ok(_) => lookup(call, call.one("session")?),
         },
@@ -228,27 +228,13 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "logs sources" | "logs files" | "logs modules" => {
             unknown_project(call, call.one("project")?)
         }
-        _ => None,
+        _ => crate::fresh::answer(call),
     }
-}
-
-/// The profile's config (`ctx.open()`), or core's not_found as the answer when it has none.
-fn loaded(call: &Call) -> Option<Result<Value, ExitCode>> {
-    let file = crate::profile::path(call, "config")?;
-    let file = Path::new(&file);
-    Some(match crate::config::load(file)? {
-        Some(config) => Ok(config),
-        None => Err(fail(
-            call.json,
-            "not_found",
-            &crate::config::not_found(file),
-        )),
-    })
 }
 
 /// `ctx.open()` then `findProject(name)`: the config's or the project's not_found, or `None`.
 fn opened_project(call: &Call, name: &str) -> Option<ExitCode> {
-    match loaded(call)? {
+    match crate::config::open(call)? {
         Err(code) => Some(code),
         Ok(_) => unknown_project(call, name),
     }

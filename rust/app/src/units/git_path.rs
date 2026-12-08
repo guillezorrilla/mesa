@@ -41,13 +41,8 @@ fn answer(call: &Call) -> Option<ExitCode> {
         return None;
     }
     // ctx.open(): the profile's config loads first.
-    let file = crate::profile::path(call, "config")?;
-    if crate::config::load(Path::new(&file))?.is_none() {
-        return Some(fail(
-            call.json,
-            "not_found",
-            &crate::config::not_found(Path::new(&file)),
-        ));
+    if let Err(code) = crate::config::open(call)? {
+        return Some(code);
     }
     let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
     let project = call.one("project")?;
