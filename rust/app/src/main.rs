@@ -8,6 +8,7 @@ mod dispatch;
 mod files;
 mod fresh;
 mod git;
+mod help;
 mod original;
 mod output;
 mod profile;
