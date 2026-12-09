@@ -1,0 +1,318 @@
+//! A project checkout's files as core's files/browse.ts and editor.ts read them: a bounded tree,
+//! a search by name, and one UTF-8 file with its revision. Symlinks are never followed; a name
+//! the collation does not cover, or an unexpected read error, goes to the original.
+
+use std::collections::HashSet;
+use std::fs;
+use std::io::Read;
+use std::path::Path;
+use std::process::ExitCode;
+
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+
+use crate::dispatch::Call;
+use crate::output::{fail, say_data, usage_error};
+
+const MAX_ENTRIES: usize = 1500;
+const MAX_RESULTS: usize = 100;
+const MAX_DEPTH: usize = 12;
+const MAX_TEXT: usize = 64 * 1024;
+const MAX_SAFE: u64 = 9_007_199_254_740_991;
+
+pub fn answer(call: &Call) -> Option<ExitCode> {
+    if call.values.given("checkout") {
+        return None;
+    }
+    let json = call.json;
+    match call.name.as_str() {
+        "files read" => {
+            // The CLI checks --line (`Number`) before core runs.
+            let line = match call.values.value("line") {
+                None => None,
+                Some(v) if v.bytes().all(|b| b.is_ascii_digit()) => {
+                    match v.parse::<u64>().ok().filter(|n| (1..=MAX_SAFE).contains(n)) {
+                        Some(n) => Some(n),
+                        None if v.len() < 20 || v.is_empty() => {
+                            return Some(usage_error(json, "line must be a positive integer"));
+                        }
+                        None => return None,
+                    }
+                }
+                Some(_) => return None,
+            };
+            let checkout = match crate::git::opened_checkout(call, call.one("project")?)? {
+                Ok(checkout) => checkout,
+                Err(code) => return Some(code),
+            };
+            let path = call.one("path")?;
+            Some(match read(checkout, path, line)? {
+                Ok(file) => {
+                    let text = file["text"].as_str()?.to_owned();
+                    say_data(json, &file, &text)
+                }
+                Err((code, message)) => fail(json, code, &message),
+            })
+        }
+        "files tree" => {
+            let checkout = match crate::git::opened_checkout(call, call.one("project")?)? {
+                Ok(checkout) => checkout,
+                Err(code) => return Some(code),
+            };
+            let root = checkout["path"].as_str()?.to_owned();
+            let skip = ignored(&root)?;
+            let mut entries = Vec::new();
+            let truncated = walk(&root, &skip, &mut |entry| {
+                entries.push(entry);
+                false
+            })?;
+            let text = entries
+                .iter()
+                .map(|e| {
+                    let depth = e["depth"].as_u64().unwrap_or_default() as usize;
+                    let slash = if e["kind"] == "directory" { "/" } else { "" };
+                    format!(
+                        "{}{}{slash}",
+                        "  ".repeat(depth),
+                        e["path"].as_str().unwrap_or_default()
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join("\n");
+            let text = if text.is_empty() {
+                "no files".to_owned()
+            } else {
+                text
+            };
+            let data = json!({"checkout": checkout, "entries": entries, "truncated": truncated});
+            Some(say_data(json, &data, &text))
+        }
+        // Content search reads every file; only the search by name is answered here.
+        "files search" if !call.values.given("content") => {
+            let query = call.one("query")?;
+            if !query.is_ascii() {
+                return None;
+            }
+            let checkout = match crate::git::opened_checkout(call, call.one("project")?)? {
+                Ok(checkout) => checkout,
+                Err(code) => return Some(code),
+            };
+            let term = crate::schema::js_trim(query).to_ascii_lowercase();
+            if term.is_empty() {
+                return Some(usage_error(json, "search query is required"));
+            }
+            let root = checkout["path"].as_str()?.to_owned();
+            let skip = ignored(&root)?;
+            let mut hits = Vec::new();
+            let truncated = walk(&root, &skip, &mut |entry| {
+                let path = entry["path"].as_str().unwrap_or_default();
+                if entry["kind"] == "file" && path.to_ascii_lowercase().contains(&term) {
+                    hits.push(json!({"path": path, "line": 1, "preview": path}));
+                }
+                hits.len() >= MAX_RESULTS
+            })?;
+            let text = hits
+                .iter()
+                .map(|h| {
+                    format!(
+                        "{}:1: {}",
+                        h["path"].as_str().unwrap_or_default(),
+                        h["preview"].as_str().unwrap_or_default()
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join("\n");
+            let text = if text.is_empty() {
+                "no matches".to_owned()
+            } else {
+                text
+            };
+            let data = json!({"checkout": checkout, "query": query, "mode": "name", "hits": hits, "truncated": truncated});
+            Some(say_data(json, &data, &text))
+        }
+        _ => None,
+    }
+}
+
+/// `ignoredFolders`: the folders Git ignores, listed but never walked; outside Git, none.
+fn ignored(root: &str) -> Option<HashSet<String>> {
+    let args = [
+        "ls-files",
+        "--others",
+        "--ignored",
+        "--exclude-standard",
+        "--directory",
+        "-z",
+    ];
+    Some(match crate::git::git(root, &args)? {
+        Ok(listed) => listed
+            .split('\0')
+            .filter_map(|p| p.strip_suffix('/'))
+            .map(str::to_owned)
+            .collect(),
+        Err(()) => HashSet::new(),
+    })
+}
+
+/// `walk`: folders first, then names by `localeCompare`; `.git`, symlinks and special files
+/// skipped; at most MAX_ENTRIES entries and MAX_DEPTH levels. Whether it stopped short, or
+/// `None` for a name outside the collation or an unreadable root.
+fn walk(root: &str, skip: &HashSet<String>, visit: &mut dyn FnMut(Value) -> bool) -> Option<bool> {
+    struct Walk<'a> {
+        root: &'a str,
+        skip: &'a HashSet<String>,
+        count: usize,
+        incomplete: bool,
+    }
+    fn folder(
+        w: &mut Walk,
+        relative: &str,
+        depth: usize,
+        visit: &mut dyn FnMut(Value) -> bool,
+    ) -> Option<bool> {
+        let dir = Path::new(w.root).join(relative);
+        let read = match fs::read_dir(&dir) {
+            Ok(read) => read,
+            Err(_) if relative.is_empty() => return None,
+            Err(_) => {
+                w.incomplete = true;
+                return Some(false);
+            }
+        };
+        let mut children = Vec::new();
+        for child in read {
+            let child = child.ok()?;
+            let name = child.file_name().into_string().ok()?;
+            let kind = child.file_type().ok()?;
+            children.push((name, kind));
+        }
+        let mut failed = false;
+        children.sort_by(|(a, ka), (b, kb)| {
+            kb.is_dir().cmp(&ka.is_dir()).then_with(|| {
+                crate::collate::locale_cmp(a, b).unwrap_or_else(|| {
+                    failed = true;
+                    std::cmp::Ordering::Equal
+                })
+            })
+        });
+        if failed {
+            return None;
+        }
+        for (name, kind) in children {
+            if name == ".git" || kind.is_symlink() || (!kind.is_file() && !kind.is_dir()) {
+                continue;
+            }
+            w.count += 1;
+            if w.count > MAX_ENTRIES {
+                return Some(true);
+            }
+            let path = if relative.is_empty() {
+                name
+            } else {
+                format!("{relative}/{name}")
+            };
+            let directory = kind.is_dir();
+            let kind = if directory { "directory" } else { "file" };
+            if visit(json!({"path": path, "kind": kind, "depth": depth})) {
+                return Some(true);
+            }
+            if directory && !w.skip.contains(&path) {
+                if depth < MAX_DEPTH && folder(w, &path, depth + 1, visit)? {
+                    return Some(true);
+                }
+                if depth >= MAX_DEPTH {
+                    w.incomplete = true;
+                }
+            }
+        }
+        Some(false)
+    }
+    let mut w = Walk {
+        root,
+        skip,
+        count: 0,
+        incomplete: false,
+    };
+    let stopped = folder(&mut w, "", 0, visit)?;
+    Some(stopped || w.incomplete)
+}
+
+type Refusal = (&'static str, String);
+
+/// `readWorkspaceFile`: the file at `path`, checked part by part, as UTF-8 text with its sha256.
+fn read(checkout: Value, path: &str, line: Option<u64>) -> Option<Result<Value, Refusal>> {
+    let root = checkout["path"].as_str()?.to_owned();
+    let target = match checked(&root, path)? {
+        Ok(target) => target,
+        Err(refusal) => return Some(Err(refusal)),
+    };
+    let mut file = fs::File::open(&target).ok()?;
+    if !file.metadata().ok()?.is_file() {
+        return Some(Err(("usage", format!("{path} is not a regular file"))));
+    }
+    let mut bytes = Vec::new();
+    file.by_ref()
+        .take(MAX_TEXT as u64 + 1)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    let usage = |m: String| Some(Err(("usage", m)));
+    if bytes.len() > MAX_TEXT {
+        return usage(format!("{path} exceeds the 64 KiB editor limit"));
+    }
+    if bytes.contains(&0) {
+        return usage(format!("{path} is binary"));
+    }
+    let Ok(text) = std::str::from_utf8(&bytes) else {
+        return usage(format!("{path} is not UTF-8 text"));
+    };
+    // TextDecoder drops a leading byte order mark.
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let lines = text.split('\n').count() as u64;
+    if line.is_some_and(|l| l > lines) {
+        return usage(format!("line must be between 1 and {lines}"));
+    }
+    let revision: String = Sha256::digest(&bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    let mut data = json!({"checkout": checkout, "path": path, "text": text, "revision": revision, "lines": lines});
+    if let Some(line) = line {
+        data["targetLine"] = json!(line);
+    }
+    Some(Ok(data))
+}
+
+/// `checkedFilePath`: each part below the checkout must exist, cross no symlink and stay inside.
+fn checked(root: &str, path: &str) -> Option<Result<String, Refusal>> {
+    let parts = match git_path::port::relative_file_path(path.to_owned()) {
+        Ok(p) => p,
+        Err(message) => return Some(Err(("usage", message))),
+    };
+    let parts: Vec<&str> = parts.split('/').collect();
+    let canonical = fs::canonicalize(root).ok()?;
+    let mut parent = canonical.clone();
+    for (index, part) in parts.iter().enumerate() {
+        let target = parent.join(part);
+        let Ok(stat) = fs::symlink_metadata(&target) else {
+            return Some(Err(("not_found", format!("file {path} is unavailable"))));
+        };
+        let refuse = |m: String| Some(Err(("usage", m)));
+        if stat.file_type().is_symlink() {
+            return refuse(format!("file {path} crosses a symlink"));
+        }
+        if index == parts.len() - 1 {
+            if !stat.is_file() {
+                return refuse(format!("{path} is not a regular file"));
+            }
+        } else {
+            if !stat.is_dir() {
+                return refuse(format!("{path} has a non-directory parent"));
+            }
+            parent = fs::canonicalize(&target).ok()?;
+            if !parent.starts_with(&canonical) {
+                return refuse(format!("file {path} leaves the checkout"));
+            }
+        }
+    }
+    Some(Ok(parent.join(parts.last()?).to_str()?.to_owned()))
+}

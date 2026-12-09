@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["tickets", "repo", "a/b/c"]
+status.code = 2
+fs.sandbox = true

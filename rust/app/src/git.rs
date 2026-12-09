@@ -54,6 +54,22 @@ fn real(path: &str) -> Option<String> {
         .ok()
 }
 
+/// ctx.open(), the registry, then `resolveCheckout` of `project`'s root: the checkout, or the
+/// answer core gives; `None` for the original.
+pub fn opened_checkout(
+    call: &crate::dispatch::Call,
+    project: &str,
+) -> Option<Result<Value, std::process::ExitCode>> {
+    if let Err(code) = crate::config::open(call)? {
+        return Some(Err(code));
+    }
+    let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
+    Some(
+        root_checkout(&registry, project)?
+            .map_err(|(code, message)| crate::output::fail(call.json, code, &message)),
+    )
+}
+
 /// `resolveCheckout` for a project's registered root (no `--checkout`): `Err` with core's
 /// message and code, `None` for the original.
 pub fn root_checkout(

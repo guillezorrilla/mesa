@@ -46,6 +46,16 @@ pub fn say_data(json: bool, data: &serde_json::Value, text: &str) -> ExitCode {
 
 /// A `MesaError(code, message)`, with its exit code from EXIT_CODES in core's lib/result.ts.
 pub fn fail(json: bool, code: &str, message: &str) -> ExitCode {
+    fail_with(json, code, message, None)
+}
+
+/// `fail` with the error's `details`, which only the JSON envelope carries.
+pub fn fail_with(
+    json: bool,
+    code: &str,
+    message: &str,
+    details: Option<serde_json::Value>,
+) -> ExitCode {
     let exit = match code {
         "usage" => 2,
         "not_found" => 3,
@@ -58,7 +68,10 @@ pub fn fail(json: bool, code: &str, message: &str) -> ExitCode {
         "needs_approval" => 10,
         _ => 1,
     };
-    let failed = json!({"ok": false, "error": {"code": code, "message": message}});
+    let mut failed = json!({"ok": false, "error": {"code": code, "message": message}});
+    if let Some(details) = details {
+        failed["error"]["details"] = details;
+    }
     if json {
         print(std::io::stdout().lock(), &failed.to_string());
     } else {

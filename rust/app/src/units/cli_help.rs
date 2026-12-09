@@ -1,7 +1,7 @@
 //! Glue from the front door to `cli-help`: what packages/cli answers before a command runs.
 //! `mesa hook` outside a Mesa session exits at once, as the entrypoint (mesa.ts) does; then
 //! `--version`, the command list, an unknown command, any command's `--help`, and a usage error
-//! in its arguments (dispatch.rs). Everything else, and any argv the parser is unsure of, goes to
+//! in its arguments (dispatch.rs); `mesa help` itself (help.rs). Everything else, and any argv the parser is unsure of, goes to
 //! the original.
 
 use std::ffi::OsString;
@@ -18,6 +18,9 @@ pub fn run(_command: &str, _matches: &ArgMatches) -> ExitCode {
     }
     match dispatch::argv().and_then(|args| dispatch::prelude(&args)) {
         Some(Step::Answered(code)) => code,
+        Some(Step::Run(call)) if call.name == "help" => {
+            crate::help::answer(&call).unwrap_or_else(|| crate::original::run(&argv))
+        }
         _ => crate::original::run(&argv),
     }
 }

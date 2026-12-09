@@ -17,6 +17,7 @@ profile-paths = { path = "../../packages/core/rust/profile-paths" }
 release-notes = { path = "../../packages/core/rust/release-notes" }
 format = { path = "../../packages/core/rust/format" }
 yaml-rust2 = "0.13.2"
+sha2 = "0.10"
 git-path = { path = "../../packages/core/rust/git-path" }
 diff-lines = { path = "../../packages/core/rust/diff-lines" }
 
