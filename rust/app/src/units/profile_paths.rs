@@ -294,7 +294,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         // Cloud Logs reads logs.gcp first; a config that has it is one config.rs leaves to the
         // original, so an opened one has none. queryOf's own checks stay the original's.
         "logs errors" | "logs volume" | "logs deploys" | "logs gcp" | "logs query"
-            if !["field", "severity", "limit", "services"]
+            if !["field", "severity", "limit"]
                 .iter()
                 .any(|f| call.values.given(f)) =>
         {
@@ -310,6 +310,12 @@ fn answer(call: &Call) -> Option<ExitCode> {
                 details,
             ))
         }
+        // No GCP project to ask gcloud about: no suggestions, and the profile is never opened.
+        "logs envs" if !call.values.given("project") => Some(crate::output::say_data(
+            call.json,
+            &serde_json::json!({"suggestions": []}),
+            "no GKE clusters or suffixed Cloud Run services found",
+        )),
         "files read" | "files tree" | "files search" => crate::files::answer(call),
         _ => crate::fresh::answer(call),
     }
