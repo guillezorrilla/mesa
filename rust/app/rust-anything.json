@@ -124,7 +124,6 @@
         "open",
         "phone",
         "pr-events",
-        "receipts",
         "register",
         "reports",
         "rewind",
@@ -202,7 +201,8 @@
         "workflow",
         "report",
         "dependency",
-        "history"
+        "history",
+        "receipts"
       ],
       "switch": "RUST_ANYTHING_UNIT_PROFILE_PATHS"
     },

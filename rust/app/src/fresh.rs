@@ -21,7 +21,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let (data, text) = match call.name.as_str() {
         // These open the profile (ctx.open()) first.
         "prompts" | "queue list" | "grid" | "tickets views" | "vault status"
-        | "automations list" | "automations tick" => {
+        | "automations list" | "automations tick" | "receipts" | "receipts show" => {
             let config = match crate::config::open(call)? {
                 Ok(config) => config,
                 Err(code) => return Some(code),
@@ -59,6 +59,19 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                         json!({"path": path, "ok": true, "missing": []}),
                         format!("vault ok: {path}"),
                     )
+                }
+                // A vault with no receipt files yet; the limit, type and kind checks stay the original's.
+                "receipts" | "receipts show"
+                    if !flagged(&["limit", "type", "kind"])
+                        && !has_files(&Path::new(config["vault"].as_str()?).join("receipts")) =>
+                {
+                    if call.name == "receipts" {
+                        (json!([]), "no receipts yet".into())
+                    } else {
+                        let id = call.one("id")?;
+                        let message = format!("no receipt with id {id}; see mesa receipts");
+                        return Some(crate::output::fail(call.json, "not_found", &message));
+                    }
                 }
                 _ => return None,
             }
@@ -108,4 +121,17 @@ fn empty_dir(call: &Call) -> Option<bool> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => true,
         Err(_) => return None,
     })
+}
+
+/// Whether `dir` holds a file at any depth; an unreadable folder counts as holding one.
+fn has_files(dir: &Path) -> bool {
+    match std::fs::read_dir(dir) {
+        Err(e) => e.kind() != std::io::ErrorKind::NotFound,
+        Ok(entries) => entries.into_iter().any(|e| {
+            e.map_or(true, |e| {
+                e.file_type()
+                    .map_or(true, |t| !t.is_dir() || has_files(&e.path()))
+            })
+        }),
+    }
 }
