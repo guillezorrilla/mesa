@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["swap", "ext-abc", "codex", "--json"]
+status.code = 3
+fs.sandbox = true

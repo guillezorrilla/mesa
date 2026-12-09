@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["sessions", "view", "b2c3d4e5", "grid"]
+status.code = 2
+fs.sandbox = true
