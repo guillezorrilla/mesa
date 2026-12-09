@@ -426,6 +426,21 @@ pub fn load(file: &Path) -> Option<Option<Value>> {
 }
 
 /// `loadConfig`'s not_found for a profile with no config.
+/// The profile's config as `ctx.open()` loads it, or core's not_found as the answer when it has
+/// none; `None` when the original must judge it.
+pub fn open(call: &crate::dispatch::Call) -> Option<Result<Value, std::process::ExitCode>> {
+    let file = crate::profile::path(call, "config")?;
+    let file = Path::new(&file);
+    Some(match load(file)? {
+        Some(config) => Ok(config),
+        None => Err(crate::output::fail(
+            call.json,
+            "not_found",
+            &not_found(file),
+        )),
+    })
+}
+
 pub fn not_found(file: &Path) -> String {
     format!("{} not found; run mesa init --vault <path>", file.display())
 }

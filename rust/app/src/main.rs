@@ -1,8 +1,10 @@
 mod args;
+mod checks;
 mod cli;
 mod columns;
 mod config;
 mod dispatch;
+mod fresh;
 mod git;
 mod original;
 mod output;
