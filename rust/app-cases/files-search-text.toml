@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["files", "search", "lantern-cove", "M"]
+status.code = 0
+fs.sandbox = true
