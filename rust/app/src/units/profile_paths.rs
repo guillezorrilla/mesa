@@ -286,7 +286,29 @@ fn answer(call: &Call) -> Option<ExitCode> {
         }
         // logs reads the registry without opening the profile.
         "logs sources" | "logs files" | "logs modules" => {
-            crate::projects::registered(call, call.one("project")?)?.err()
+            crate::projects::logs_project(call, call.one("project"))?.err()
+        }
+        "logs request" | "logs file" => {
+            crate::projects::logs_project(call, call.values.value("project"))?.err()
+        }
+        // Cloud Logs reads logs.gcp first; a config that has it is one config.rs leaves to the
+        // original, so an opened one has none. queryOf's own checks stay the original's.
+        "logs errors" | "logs volume" | "logs deploys" | "logs gcp" | "logs query"
+            if !["field", "severity", "limit", "services"]
+                .iter()
+                .any(|f| call.values.given(f)) =>
+        {
+            if let Err(code) = crate::config::open(call)? {
+                return Some(code);
+            }
+            let message = "Cloud Logs has no GCP project yet: run mesa logs setup --project <id>";
+            let details = Some(serde_json::json!({"reason": "not_configured"}));
+            Some(crate::output::fail_with(
+                call.json,
+                "not_found",
+                message,
+                details,
+            ))
         }
         "files read" | "files tree" | "files search" => crate::files::answer(call),
         _ => crate::fresh::answer(call),

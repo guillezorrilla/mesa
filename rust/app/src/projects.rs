@@ -213,6 +213,34 @@ pub fn registered(call: &Call, name: &str) -> Option<Result<(), ExitCode>> {
     Some(Err(fail(call.json, "not_found", &message)))
 }
 
+/// logs' `projectEntry`: `given`, else the project the working folder is in (`projectOf`);
+/// usage when there is none. A Mesa window names its session's project: the original's.
+pub fn logs_project(call: &Call, given: Option<&str>) -> Option<Result<(), ExitCode>> {
+    if let Some(name) = given {
+        return registered(call, name);
+    }
+    if std::env::var_os("MESA_SESSION_ID").is_some_and(|id| !id.is_empty()) {
+        return None;
+    }
+    let registry = registry(Path::new(&crate::profile::path(call, "registry")?))?;
+    let cwd = std::env::current_dir().ok()?.to_str()?.to_owned();
+    let base = Path::new(&cwd)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or_default();
+    let inside = registry.iter().any(|e| {
+        e["path"]
+            .as_str()
+            .is_some_and(|p| cwd == p || cwd.starts_with(&format!("{p}/")))
+            || e["name"] == base
+    });
+    if inside {
+        return Some(Ok(()));
+    }
+    let message = "name a project: mesa logs sources <project>";
+    Some(Err(fail(call.json, "usage", message)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
