@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["answer", "b2c3d4e5", "1"]
+status.code = 3
+fs.sandbox = true
