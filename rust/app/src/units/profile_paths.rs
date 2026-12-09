@@ -288,6 +288,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "logs sources" | "logs files" | "logs modules" => {
             crate::projects::registered(call, call.one("project")?)?.err()
         }
+        "files read" | "files tree" | "files search" => crate::files::answer(call),
         _ => crate::fresh::answer(call),
     }
 }

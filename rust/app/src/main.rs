@@ -1,9 +1,11 @@
 mod args;
 mod checks;
 mod cli;
+mod collate;
 mod columns;
 mod config;
 mod dispatch;
+mod files;
 mod fresh;
 mod git;
 mod original;

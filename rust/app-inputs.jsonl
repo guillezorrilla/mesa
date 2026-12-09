@@ -705,3 +705,14 @@
 {"name":"import-no-links-text","args":["import","--project","lantern-cove"]}
 {"name":"browser-external-text","args":["browser","external","localhost"]}
 {"name":"projects-clone-text","args":["projects","clone","tide-tables"]}
+{"name":"files-tree-text","args":["files","tree","lantern-cove"]}
+{"name":"files-read-text","args":["files","read","lantern-cove","README.md"]}
+{"name":"files-read-line-json","args":["files","read","lantern-cove","README.md","--line","1","--json"]}
+{"name":"files-read-line-past-text","args":["files","read","lantern-cove","README.md","--line","3"]}
+{"name":"files-read-line-zero-json","args":["files","read","lantern-cove","README.md","--line","0","--json"]}
+{"name":"files-read-missing-text","args":["files","read","lantern-cove","docs/tides.md"]}
+{"name":"files-read-traversal-json","args":["files","read","lantern-cove","../x","--json"]}
+{"name":"files-read-unknown-json","args":["files","read","nope","README.md","--json"]}
+{"name":"files-search-text","args":["files","search","lantern-cove","M"]}
+{"name":"files-search-blank-json","args":["files","search","lantern-cove"," ","--json"]}
+{"name":"files-tree-no-profile-text","args":["--profile","work","files","tree","lantern-cove"]}
