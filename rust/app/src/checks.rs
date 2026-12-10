@@ -160,6 +160,64 @@ pub fn refuse(call: &Call) -> Option<ExitCode> {
             .into_iter()
             .find(|(_, v)| !whole_number(v))
             .map(|(name, v)| format!("{name} must be a whole number, not {v}"))?,
+        "prs show" | "prs drafts" | "prs discard" | "prs resolve" | "prs start" => {
+            not_whole(call.one("number")?)?
+        }
+        "prs draft" | "prs publish" => pr_target(call.one("number"))?,
+        "prs merge" => {
+            let methods = ["squash", "merge", "rebase"]
+                .iter()
+                .filter(|m| given(m))
+                .count();
+            let caller = call.values.value("caller").unwrap_or_default();
+            if methods > 1 {
+                "pass one of --squash, --merge and --rebase".into()
+            } else if given("auto") && given("disable-auto") {
+                "pass one of --auto and --disable-auto".into()
+            } else if given("disable-auto") && methods > 0 {
+                "--disable-auto takes no merge method".into()
+            } else if !caller.is_empty() && !["cli", "app", "phone"].contains(&caller) {
+                "--caller must be one of cli, app, phone".into()
+            } else if call.one("number").is_none() && call.one("pr")?.contains(':') {
+                // A pull request's URL (URL.canParse) is the original's to merge.
+                return None;
+            } else {
+                pr_target(call.one("number"))?
+            }
+        }
+        // gates.create's checks, before it reads the caller or the tasks file.
+        "gates create" => {
+            let question = crate::schema::js_trim(call.one("question")?);
+            let options: Vec<&str> = call
+                .values
+                .value("options")?
+                .split(',')
+                .map(crate::schema::js_trim)
+                .filter(|o| !o.is_empty())
+                .collect();
+            let len = |s: &str| s.encode_utf16().count();
+            let mut seen = std::collections::HashSet::new();
+            if question.is_empty() {
+                "say what the person must decide".into()
+            } else if len(question) > 1_000 {
+                "a gate question is at most 1000 characters".into()
+            } else if !(2..=8).contains(&options.len()) {
+                "offer 2 to 8 options".into()
+            } else if options.iter().any(|o| len(o) > 80) {
+                "each option is 1 to 80 characters".into()
+            } else if !options.iter().all(|o| seen.insert(*o)) {
+                "each option must differ from the others".into()
+            } else {
+                return None;
+            }
+        }
+        // Only a terminal, and not --json, has a person to confirm.
+        "profile remove" if !given("yes") && (call.json || !std::io::stdin().is_terminal()) => {
+            format!(
+                "confirm with mesa profile remove {} --yes",
+                call.one("name")?
+            )
+        }
         "prs diff" => {
             let number = call.one("number")?;
             if whole_number(number) {
@@ -203,6 +261,21 @@ fn repo_name(name: &str) -> bool {
 }
 
 /// `wholeNumber` in the CLI's input/flags.ts: digits once trimmed, and a safe integer.
+/// `wholeNumber(value, 'number')`'s refusal, or `None` when it passes.
+fn not_whole(value: &str) -> Option<String> {
+    (!whole_number(value)).then(|| format!("number must be a whole number, not {value}"))
+}
+
+/// `prTarget`: the number, or with none the project of the Mesa session this runs in, which
+/// outside a Mesa window is a usage error (inside one the original reads the session).
+fn pr_target(number: Option<&str>) -> Option<String> {
+    match number {
+        Some(n) => not_whole(n),
+        None if crate::profile::window_id().is_some() => None,
+        None => Some("pass the project: <project> <number>".into()),
+    }
+}
+
 fn whole_number(value: &str) -> bool {
     let t = crate::schema::js_trim(value);
     !t.is_empty()

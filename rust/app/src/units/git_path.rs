@@ -34,6 +34,9 @@ const ANSWERED: [&str; 7] = [
 ];
 
 fn answer(call: &Call) -> Option<ExitCode> {
+    if call.name.starts_with("git stash ") || call.name == "git discard" {
+        return crate::opened::answer(call);
+    }
     if !ANSWERED.contains(&call.name.as_str())
         || call.values.given("checkout")
         || call.values.given("branch")

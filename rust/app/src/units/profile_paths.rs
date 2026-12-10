@@ -276,7 +276,11 @@ fn answer(call: &Call) -> Option<ExitCode> {
             Some(say_data(json, &json!({"profile": name, "dir": dir}), &name))
         }
         "check" if !call.values.given("checkout") && !call.values.given("timeout") => {
-            crate::projects::opened(call, call.one("project")?)?.err()
+            let project = call.one("project")?;
+            match crate::projects::opened(call, project)? {
+                Err(code) => Some(code),
+                Ok(()) => crate::projects::no_check(call, project),
+            }
         }
         "import list" | "import status" | "instructions list" => {
             crate::projects::opened(call, call.values.value("project")?)?.err()
@@ -293,7 +297,12 @@ fn answer(call: &Call) -> Option<ExitCode> {
         }
         // Cloud Logs reads logs.gcp first; a config that has it is one config.rs leaves to the
         // original, so an opened one has none. queryOf's own checks stay the original's.
-        "logs errors" | "logs volume" | "logs deploys" | "logs gcp" | "logs query"
+        "logs errors"
+        | "logs volume"
+        | "logs deploys"
+        | "logs gcp"
+        | "logs query"
+        | "logs errors samples"
             if !["field", "severity", "limit"]
                 .iter()
                 .any(|f| call.values.given(f)) =>
@@ -316,7 +325,21 @@ fn answer(call: &Call) -> Option<ExitCode> {
             &serde_json::json!({"suggestions": []}),
             "no GKE clusters or suffixed Cloud Run services found",
         )),
-        "files read" | "files tree" | "files search" => crate::files::answer(call),
+        "files read" | "files open" | "files tree" | "files search" | "files write"
+        | "files create" | "files rename" | "files delete" => crate::files::answer(call),
+        "profile create"
+        | "profile rename"
+        | "projects update"
+        | "adopt"
+        | "grid save"
+        | "grid remove"
+        | "automations enable"
+        | "automations disable"
+        | "automations remove"
+        | "projects discover"
+        | "logs views import"
+        | "logs add"
+        | "logs remove" => crate::opened::answer(call),
         _ => crate::fresh::answer(call),
     }
 }

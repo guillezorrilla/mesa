@@ -213,6 +213,24 @@ pub fn registered(call: &Call, name: &str) -> Option<Result<(), ExitCode>> {
     Some(Err(fail(call.json, "not_found", &message)))
 }
 
+/// `runCheck` after `findProject`: a project whose `mesa.yaml` is missing or sets no check is
+/// refused before anything runs; one with a check (a script to approve) goes to the original.
+pub fn no_check(call: &Call, name: &str) -> Option<ExitCode> {
+    let registry = registry(Path::new(&crate::profile::path(call, "registry")?))?;
+    let dir = registry.iter().find(|e| e["name"] == name)?["path"].as_str()?;
+    let message = if !Path::new(dir).join("mesa.yaml").exists() {
+        let message = format!("no mesa.yaml in {dir}; add one or run mesa register {dir} --create");
+        return Some(fail(call.json, "not_found", &message));
+    } else {
+        // project_schema refuses a check, so a file that loads has none.
+        project(dir)?;
+        format!(
+            "project {name} has no check: set one with mesa projects set {name} check \"<command>\""
+        )
+    };
+    Some(fail(call.json, "usage", &message))
+}
+
 /// logs' `projectEntry`: `given`, else the project the working folder is in (`projectOf`);
 /// usage when there is none. A Mesa window names its session's project: the original's.
 pub fn logs_project(call: &Call, given: Option<&str>) -> Option<Result<(), ExitCode>> {

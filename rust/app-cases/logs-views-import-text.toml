@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["logs", "views", "import", "nope.yaml"]
+status.code = 3
+fs.sandbox = true

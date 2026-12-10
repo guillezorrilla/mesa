@@ -30,6 +30,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
     let file = Path::new(&file);
     match call.name.as_str() {
         "tasks" => list_tasks(call, file),
+        "gates create" => crate::checks::refuse(call),
         "tasks show" => show_task(call, file),
         "tasks retry" | "tasks cancel" => {
             let id = call.one("id")?;
