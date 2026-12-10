@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["update", "channel"]
+status.code = 0
+fs.sandbox = true
