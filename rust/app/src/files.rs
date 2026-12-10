@@ -130,6 +130,42 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             let data = json!({"checkout": checkout, "query": query, "mode": "name", "hits": hits, "truncated": truncated});
             Some(say_data(json, &data, &text))
         }
+        "files write" | "files create" | "files rename" | "files delete" => {
+            let checkout = match crate::git::opened_checkout(call, call.one("project")?)? {
+                Ok(checkout) => checkout,
+                Err(code) => return Some(code),
+            };
+            let root = checkout["path"].as_str()?.to_owned();
+            let usage = |m: &str| Some(usage_error(json, m));
+            let text = call.values.value("text").unwrap_or_default();
+            let text_ok = text.len() <= MAX_TEXT && !text.contains('\0');
+            let revision_ok = |r: &str| {
+                r.len() == 64 && r.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+            };
+            const TEXT: &str = "editor text must be UTF-8 without NUL and at most 64 KiB";
+            const REVISION: &str = "expected revision must be a SHA-256 hex digest";
+            let path = call.one("path")?;
+            match call.name.as_str() {
+                "files write" if !text_ok => usage(TEXT),
+                "files write" | "files rename" if !revision_ok(call.values.value("revision")?) => {
+                    usage(REVISION)
+                }
+                "files create" if !text_ok => usage(TEXT),
+                "files create" | "files delete" => {
+                    match checked(&root, path, call.name == "files create")? {
+                        Err((code, message)) => Some(fail(json, code, &message)),
+                        Ok(_)
+                            if call.name == "files delete"
+                                && !revision_ok(call.values.value("revision")?) =>
+                        {
+                            usage(REVISION)
+                        }
+                        Ok(_) => None,
+                    }
+                }
+                _ => None,
+            }
+        }
         _ => None,
     }
 }
@@ -242,7 +278,7 @@ type Refusal = (&'static str, String);
 /// `readWorkspaceFile`: the file at `path`, checked part by part, as UTF-8 text with its sha256.
 fn read(checkout: Value, path: &str, line: Option<u64>) -> Option<Result<Value, Refusal>> {
     let root = checkout["path"].as_str()?.to_owned();
-    let target = match checked(&root, path)? {
+    let target = match checked(&root, path, false)? {
         Ok(target) => target,
         Err(refusal) => return Some(Err(refusal)),
     };
@@ -283,7 +319,7 @@ fn read(checkout: Value, path: &str, line: Option<u64>) -> Option<Result<Value, 
 }
 
 /// `checkedFilePath`: each part below the checkout must exist, cross no symlink and stay inside.
-fn checked(root: &str, path: &str) -> Option<Result<String, Refusal>> {
+fn checked(root: &str, path: &str, create: bool) -> Option<Result<String, Refusal>> {
     let parts = match git_path::port::relative_file_path(path.to_owned()) {
         Ok(p) => p,
         Err(message) => return Some(Err(("usage", message))),
@@ -293,14 +329,26 @@ fn checked(root: &str, path: &str) -> Option<Result<String, Refusal>> {
     let mut parent = canonical.clone();
     for (index, part) in parts.iter().enumerate() {
         let target = parent.join(part);
-        let Ok(stat) = fs::symlink_metadata(&target) else {
-            return Some(Err(("not_found", format!("file {path} is unavailable"))));
+        let stat = match fs::symlink_metadata(&target) {
+            Ok(stat) => stat,
+            // A file to create is missing, where the rest of the path must lead.
+            Err(e)
+                if create
+                    && index == parts.len() - 1
+                    && e.kind() == std::io::ErrorKind::NotFound =>
+            {
+                return Some(Ok(target.to_str()?.to_owned()));
+            }
+            Err(_) => return Some(Err(("not_found", format!("file {path} is unavailable")))),
         };
         let refuse = |m: String| Some(Err(("usage", m)));
         if stat.file_type().is_symlink() {
             return refuse(format!("file {path} crosses a symlink"));
         }
         if index == parts.len() - 1 {
+            if create {
+                return refuse(format!("file {path} already exists"));
+            }
             if !stat.is_file() {
                 return refuse(format!("{path} is not a regular file"));
             }

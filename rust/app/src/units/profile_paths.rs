@@ -316,9 +316,17 @@ fn answer(call: &Call) -> Option<ExitCode> {
             &serde_json::json!({"suggestions": []}),
             "no GKE clusters or suffixed Cloud Run services found",
         )),
-        "files read" | "files tree" | "files search" => crate::files::answer(call),
-        "profile create" | "profile rename" | "projects update" | "adopt" | "grid save"
-        | "grid remove" => crate::opened::answer(call),
+        "files read" | "files tree" | "files search" | "files write" | "files create"
+        | "files rename" | "files delete" => crate::files::answer(call),
+        "profile create"
+        | "profile rename"
+        | "projects update"
+        | "adopt"
+        | "grid save"
+        | "grid remove"
+        | "automations enable"
+        | "automations disable"
+        | "automations remove" => crate::opened::answer(call),
         _ => crate::fresh::answer(call),
     }
 }

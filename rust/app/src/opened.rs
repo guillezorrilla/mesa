@@ -33,6 +33,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             }
             Some(fail(json, "not_found", &format!("no profile {from}")))
         }
+        // Rule changes lock their file next; only a profile with no config is answered.
+        "automations enable" | "automations disable" | "automations remove" => {
+            crate::config::open(call)?.err()
+        }
         "projects update" | "adopt" | "grid save" | "grid remove" => {
             if let Err(code) = crate::config::open(call)? {
                 return Some(code);
