@@ -27,19 +27,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
     match call.name.as_str() {
         "files read" => {
-            // The CLI checks --line (`Number`) before core runs.
-            let line = match call.values.value("line") {
-                None => None,
-                Some(v) if v.bytes().all(|b| b.is_ascii_digit()) => {
-                    match v.parse::<u64>().ok().filter(|n| (1..=MAX_SAFE).contains(n)) {
-                        Some(n) => Some(n),
-                        None if v.len() < 20 || v.is_empty() => {
-                            return Some(usage_error(json, "line must be a positive integer"));
-                        }
-                        None => return None,
-                    }
-                }
-                Some(_) => return None,
+            let line = match line_flag(call)? {
+                Ok(line) => line,
+                Err(code) => return Some(code),
             };
             let checkout = match crate::git::opened_checkout(call, call.one("project")?)? {
                 Ok(checkout) => checkout,
@@ -53,6 +43,18 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 }
                 Err((code, message)) => fail(json, code, &message),
             })
+        }
+        // An external editor argv is one config.rs leaves to the original, so an opened config
+        // has none, which openExternalFile refuses before it reads the file.
+        "files open" => {
+            if let Err(code) = line_flag(call)? {
+                return Some(code);
+            }
+            if let Err(code) = crate::git::opened_checkout(call, call.one("project")?)? {
+                return Some(code);
+            }
+            let message = "configure editor.external as absolute executable argv with {file}";
+            Some(usage_error(json, message))
         }
         "files tree" => {
             let checkout = match crate::git::opened_checkout(call, call.one("project")?)? {
@@ -167,6 +169,25 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             }
         }
         _ => None,
+    }
+}
+
+/// The CLI's `--line` (`Number`, a positive safe integer), checked before core runs; `None` for
+/// a value only Node reads the same way.
+fn line_flag(call: &Call) -> Option<Result<Option<u64>, ExitCode>> {
+    let Some(v) = call.values.value("line") else {
+        return Some(Ok(None));
+    };
+    if !v.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    match v.parse::<u64>().ok().filter(|n| (1..=MAX_SAFE).contains(n)) {
+        Some(n) => Some(Ok(Some(n))),
+        None if v.len() < 20 => Some(Err(usage_error(
+            call.json,
+            "line must be a positive integer",
+        ))),
+        None => None,
     }
 }
 

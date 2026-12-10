@@ -325,8 +325,8 @@ fn answer(call: &Call) -> Option<ExitCode> {
             &serde_json::json!({"suggestions": []}),
             "no GKE clusters or suffixed Cloud Run services found",
         )),
-        "files read" | "files tree" | "files search" | "files write" | "files create"
-        | "files rename" | "files delete" => crate::files::answer(call),
+        "files read" | "files open" | "files tree" | "files search" | "files write"
+        | "files create" | "files rename" | "files delete" => crate::files::answer(call),
         "profile create"
         | "profile rename"
         | "projects update"
