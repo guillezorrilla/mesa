@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["vault", "read", ".obsidian", "--json"]
+status.code = 2
+fs.sandbox = true

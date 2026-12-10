@@ -33,10 +33,6 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             }
             Some(fail(json, "not_found", &format!("no profile {from}")))
         }
-        // Rule changes lock their file next; only a profile with no config is answered.
-        "automations enable" | "automations disable" | "automations remove" => {
-            crate::config::open(call)?.err()
-        }
         "projects update" | "adopt" | "grid save" | "grid remove" => {
             if let Err(code) = crate::config::open(call)? {
                 return Some(code);
@@ -112,6 +108,62 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             }
             Some(usage_error(json, "select a stash ref from git stash list"))
         }
+        // resolveCheckout: the root first, then the selected folder, which must be there.
+        "worktrees rerun" => {
+            let checkout = match crate::git::opened_checkout(call, call.one("project")?)? {
+                Ok(checkout) => checkout,
+                Err(code) => return Some(code),
+            };
+            drop(checkout);
+            let selected = call.one("checkout")?;
+            if std::fs::canonicalize(selected).is_ok() {
+                return None;
+            }
+            let message = format!("checkout {selected} is unavailable");
+            Some(fail(json, "not_found", &message))
+        }
+        // gitTracking, inside the recorded sync, before the guardrail: a branch with no upstream.
+        "git push" | "git pull" if !given("checkout") => {
+            let checkout = match crate::git::opened_checkout(call, call.one("project")?)? {
+                Ok(checkout) => checkout,
+                Err(code) => return Some(code),
+            };
+            let message = crate::git::tracking(checkout)?.err()?;
+            Some(usage_error(json, &message))
+        }
+        // writeCommitMessage and resolveConflicts refuse before any agent runs.
+        "git message" | "git resolve" => {
+            let own = |f: &&str| ["json", "profile"].contains(f);
+            if !call.values.names().iter().all(own) {
+                return None;
+            }
+            let checkout = match crate::git::opened_checkout(call, call.one("project")?)? {
+                Ok(checkout) => checkout,
+                Err(code) => return Some(code),
+            };
+            let path = checkout["path"].as_str()?.to_owned();
+            if call.name == "git message" {
+                let staged =
+                    crate::git::git(&path, &["diff", "--cached", "--name-status"])?.ok()?;
+                if !crate::schema::js_trim(&staged).is_empty() {
+                    return None;
+                }
+                let message = format!("nothing is staged in {path}; stage a change first");
+                return Some(usage_error(json, &message));
+            }
+            let status = crate::git::status(checkout)?;
+            if status["changes"]
+                .as_array()?
+                .iter()
+                .any(|c| c["conflicted"] == true)
+            {
+                return None;
+            }
+            Some(usage_error(
+                json,
+                &format!("no file is conflicted in {path}"),
+            ))
+        }
         _ => None,
     }
 }
@@ -152,7 +204,7 @@ pub fn absolute(path: &str) -> Option<String> {
 }
 
 /// `discoverProjects`' first check: `root`, made absolute, must be a folder.
-fn not_a_folder(call: &Call, root: &str) -> Option<ExitCode> {
+pub fn not_a_folder(call: &Call, root: &str) -> Option<ExitCode> {
     let root = absolute(root)?;
     if Path::new(&root).is_dir() {
         return None;

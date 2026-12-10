@@ -117,7 +117,7 @@ fn project_schema() -> S {
 }
 
 /// A project's `mesa.yaml`, with the old name of worktrees.carry read as carry.
-fn project(dir: &str) -> Option<Value> {
+pub fn project(dir: &str) -> Option<Value> {
     let text = String::from_utf8(std::fs::read(Path::new(dir).join("mesa.yaml")).ok()?).ok()?;
     let mut input = crate::yaml::parse(&text)?;
     if let Some(Value::Object(worktrees)) = input.get_mut("worktrees")

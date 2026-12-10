@@ -34,7 +34,16 @@ const ANSWERED: [&str; 7] = [
 ];
 
 fn answer(call: &Call) -> Option<ExitCode> {
-    if call.name.starts_with("git stash ") || call.name == "git discard" {
+    if call.name.starts_with("git stash ")
+        || [
+            "git discard",
+            "git push",
+            "git pull",
+            "git message",
+            "git resolve",
+        ]
+        .contains(&call.name.as_str())
+    {
         return crate::opened::answer(call);
     }
     if !ANSWERED.contains(&call.name.as_str())

@@ -1,0 +1,1 @@
+{"ok":false,"error":{"code":"invalid_config","message":"automation: (root): Invalid input: expected object, received boolean","details":{"issues":[{"path":"","message":"Invalid input: expected object, received boolean"}]}}}
