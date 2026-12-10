@@ -742,3 +742,53 @@
 {"name":"gates-create-same-json","args":["gates","create","Q?","--task","t","--options","a, a","--json"]}
 {"name":"check-text","args":["check","lantern-cove"]}
 {"name":"automations-enable-no-profile-json","args":["--profile","work","automations","enable","x","--json"]}
+{"name":"chat-unknown-text","args":["chat","zzzz9999"]}
+{"name":"chat-count-zero-json","args":["chat","zzzz9999","--count","0","--json"]}
+{"name":"type-unknown-text","args":["type","zzzz9999","ls"]}
+{"name":"type-empty-json","args":["type","zzzz9999","  ","--json"]}
+{"name":"import-goal-unknown-text","args":["import","goal","x","--project","nowhere"]}
+{"name":"import-goal-both-json","args":["import","goal","x","--project","nowhere","--prompt","p","--no-prompt","--json"]}
+{"name":"automations-add-word-text","args":["automations","add","refresh"]}
+{"name":"automations-add-true-json","args":["automations","add","true","--json"]}
+{"name":"automations-remove-none-text","args":["automations","remove","x"]}
+{"name":"automations-enable-none-json","args":["automations","enable","nightly","--json"]}
+{"name":"vault-read-missing-text","args":["vault","read","nowhere.md"]}
+{"name":"vault-read-internal-json","args":["vault","read",".obsidian","--json"]}
+{"name":"vault-read-nested-json","args":["vault","read","wiki/none.md","--json"]}
+{"name":"vault-search-empty-text","args":["vault","search"]}
+{"name":"vault-search-blank-json","args":["vault","search"," ","--json"]}
+{"name":"worktrees-rerun-missing-text","args":["worktrees","rerun","lantern-cove","/nowhere/x"]}
+{"name":"worktrees-rerun-unknown-json","args":["worktrees","rerun","nowhere","x","--json"]}
+{"name":"run-no-project-text","args":["run","session-summary"]}
+{"name":"instructions-read-unknown-text","args":["instructions","read","x"]}
+{"name":"skills-read-unknown-json","args":["skills","read","x","--json"]}
+{"name":"skills-write-unknown-text","args":["skills","write","x","--text","y"]}
+{"name":"logs-tail-bad-json","args":["logs","zzzz9999","--tail","x","--json"]}
+{"name":"browser-clear-unknown-text","args":["browser","clear","zzzz9999"]}
+{"name":"review-preview-other-json","args":["review","preview","zzzz9999","--selection-profile","other","--json"]}
+{"name":"reports-reply-none-text","args":["reports","reply","q1","yes"]}
+{"name":"impact-mark-none-json","args":["impact","mark","m1","--json"]}
+{"name":"projects-visit-unknown-text","args":["projects","visit","nowhere"]}
+{"name":"register-missing-json","args":["register","/nowhere/at/all","--json"]}
+{"name":"discover-adopt-file-text","args":["discover","adopt","/etc/hosts"]}
+{"name":"backup-restore-exists-json","args":["backup","restore","x.tgz","--profile","default","--json"]}
+{"name":"vault-save-decision-general-text","args":["vault","save","decision","--title","x","--text","y"]}
+{"name":"commands-bad-agent-json","args":["commands","--agent","gpt","--json"]}
+{"name":"logs-projects-no-gcloud-text","args":["logs","projects"]}
+{"name":"logs-setup-none-json","args":["logs","setup","--json"]}
+{"name":"sidebar-tabs-text","args":["sidebar","tabs"]}
+{"name":"sidebar-tabs-two-json","args":["sidebar","tabs","--show","git","--hide","files","--json"]}
+{"name":"obsidian-vaults-text","args":["obsidian","vaults"]}
+{"name":"open-both-json","args":["open","lantern-cove","--worktree","a","--branch","b","--json"]}
+{"name":"open-empty-goal-text","args":["open","lantern-cove","--goal"," "]}
+{"name":"open-after-none-json","args":["open","lantern-cove","--after","zzzz9999","--json"]}
+{"name":"open-unknown-text","args":["open","nowhere"]}
+{"name":"worker-no-goal-text","args":["worker","lantern-cove"]}
+{"name":"worker-outside-json","args":["worker","lantern-cove","do a thing","--json"]}
+{"name":"automations-approve-text","args":["automations","approve","r1"]}
+{"name":"prompts-remove-none-text","args":["prompts","remove","x"]}
+{"name":"queue-remove-none-json","args":["queue","remove","q1","--json"]}
+{"name":"git-push-text","args":["git","push","lantern-cove"]}
+{"name":"git-message-nothing-text","args":["git","message","lantern-cove"]}
+{"name":"git-resolve-none-json","args":["git","resolve","lantern-cove","--json"]}
+{"name":"prs-draft-unknown-text","args":["prs","draft","nowhere","1"]}

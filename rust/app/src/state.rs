@@ -119,6 +119,19 @@ impl Drop for Lock {
     }
 }
 
+/// `f` while holding `file`'s lock, as `changeYaml` reads under it; `None` when it is held or
+/// cannot be taken.
+pub fn locked<R>(file: &Path, f: impl FnOnce() -> R) -> Option<R> {
+    let _lock = Lock::take(file)?;
+    Some(f())
+}
+
+/// The temp file a lock on `file` is first written to, as core names it.
+pub fn lock_temp(file: &Path) -> Option<PathBuf> {
+    let lock = format!("{}.lock", file.file_name()?.to_str()?);
+    Some(file.with_file_name(format!(".{lock}.{}.tmp", uuid()?)))
+}
+
 /// `readJson` before its schema: `Some(None)` when there is no file, `None` when it does not read
 /// as UTF-8 JSON (the original names it).
 pub fn read_json(file: &Path) -> Option<Option<Value>> {

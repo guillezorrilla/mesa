@@ -105,8 +105,12 @@ fn answer(call: &Call) -> Option<ExitCode> {
             };
             Some(say_data(json, &Value::Array(rows), &text))
         }
-        "show" | "unarchive" | "goal" | "diff" | "interrupt" => lookup(call, call.one("session")?),
-        "archive" if call.rest("more").is_empty() => lookup(call, call.one("session")?),
+        "show" | "unarchive" | "goal" | "diff" | "interrupt" => {
+            crate::lookups::session(call, call.one("session")?)
+        }
+        "archive" if call.rest("more").is_empty() => {
+            crate::lookups::session(call, call.one("session")?)
+        }
         "read" | "unread" => {
             // markEach: `store.find` on each id, an unknown one refusing them all.
             let ids: Vec<&str> = std::iter::once(call.one("session")?)
@@ -146,7 +150,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
                     "list a crew with mesa sessions <id> --children",
                 ));
             };
-            lookup(call, id)
+            crate::lookups::session(call, id)
         }
         // Each reads the session's record first (`store.get`) and nothing before it shows.
         "files link"
@@ -170,12 +174,12 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "vault capture"
         | "browser annotate-preview"
         | "browser annotate-send"
-        | "browser select" => lookup(call, call.one("session")?),
-        "merge" => lookup(call, call.one("child")?),
+        | "browser select" => crate::lookups::session(call, call.one("session")?),
+        "merge" => crate::lookups::session(call, call.one("child")?),
         // openDeps() runs ctx.open() first: the config loads before the record is read.
         "fork" | "handoff" | "swap" | "wake" => match crate::config::open(call)? {
             Err(code) => Some(code),
-            Ok(_) => lookup(call, call.one("session")?),
+            Ok(_) => crate::lookups::session(call, call.one("session")?),
         },
         "rm" | "stop" => {
             let expect = call.values.value("expect").is_some_and(|v| !v.is_empty());
@@ -192,7 +196,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
             if descendants {
                 return None;
             }
-            lookup(call, call.one("session")?)
+            crate::lookups::session(call, call.one("session")?)
         }
         // --tail is read first, and a source with a colon is a log source, not a session.
         "logs" if !call.values.given("tail") => {
@@ -200,16 +204,16 @@ fn answer(call: &Call) -> Option<ExitCode> {
             if source.contains(':') {
                 return None;
             }
-            lookup(call, source)
+            crate::lookups::session(call, source)
         }
         // --via is checked first; --text reads the config and checks the text before the record.
         "answer" if !call.values.given("text") => match call.values.value("via") {
             Some(via) if !["cli", "app", "phone"].contains(&via) => {
                 Some(usage_error(json, "--via must be one of cli, app, phone"))
             }
-            _ => lookup(call, call.one("session")?),
+            _ => crate::lookups::session(call, call.one("session")?),
         },
-        "send" if !call.values.given("from") => lookup(call, call.one("session")?),
+        "send" if !call.values.given("from") => crate::lookups::session(call, call.one("session")?),
         // pressKeys checks the keys before the window: store.find of a missing record shows nothing.
         "keys" if crate::profile::has_record(call, call.one("session")?) == Some(false) => {
             let named = ["Escape", "Tab", "Enter", "Up", "Down", "Left", "Right"];
@@ -238,7 +242,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         }
         // ctx.open(), then findProject: the first thing each does with the name.
         "unregister" => crate::projects::opened(call, call.one("name")?)?.err(),
-        "tickets follow" | "tickets unfollow" | "worktrees rerun" => {
+        "tickets follow" | "tickets unfollow" => {
             crate::projects::opened(call, call.one("project")?)?.err()
         }
         // ctx.open() and findProject, then tickets.yaml: none yet means no tracker and the defaults.
@@ -327,31 +331,60 @@ fn answer(call: &Call) -> Option<ExitCode> {
         )),
         "files read" | "files open" | "files tree" | "files search" | "files write"
         | "files create" | "files rename" | "files delete" => crate::files::answer(call),
-        "profile create"
-        | "profile rename"
-        | "projects update"
-        | "adopt"
-        | "grid save"
-        | "grid remove"
+        "profile create" | "profile rename" | "projects update" | "adopt" | "grid save"
+        | "grid remove" | "projects discover" | "logs views import" | "logs add"
+        | "logs remove" => crate::opened::answer(call),
+        "browser clear"
+        | "commands"
+        | "logs"
+        | "chat"
+        | "review preview"
+        | "review send"
+        | "review change-preview"
+        | "review change-send"
+        | "reports reply"
+        | "impact mark"
+        | "projects visit"
+        | "register"
+        | "discover adopt"
+        | "backup restore"
+        | "vault save decision"
+        | "instructions read"
+        | "instructions write"
+        | "skills read"
+        | "skills write"
+        | "run"
+        | "type"
+        | "import goal"
+        | "automations add"
+        | "vault read"
+        | "vault search" => crate::lookups::answer(call),
+        "worktrees rerun" => crate::opened::answer(call),
+        "logs projects" | "logs views import-metrics" => crate::gcloud::answer(call),
+        // gcpSetup parses logs.gcp before it writes: no project fails its min(1).
+        "logs setup" if !call.values.given("project") && !call.values.given("env") => {
+            if let Err(code) = crate::config::open(call)? {
+                return Some(code);
+            }
+            let message = "must name at least one GCP project";
+            let details = json!({"issues": [{"path": "projects", "message": message}]});
+            Some(crate::output::fail_with(
+                json,
+                "invalid_config",
+                &format!("logs.gcp: projects: {message}"),
+                Some(details),
+            ))
+        }
+        "sidebar tabs" => crate::sidebar::answer(call),
+        "open" | "worker" => crate::start::answer(call),
+        "automations approve"
+        | "automations cancel"
+        | "automations remove"
         | "automations enable"
         | "automations disable"
-        | "automations remove"
-        | "projects discover"
-        | "logs views import"
-        | "logs add"
-        | "logs remove" => crate::opened::answer(call),
+        | "prompts remove"
+        | "queue remove" => crate::locked::answer(call),
+        "obsidian vaults" => crate::obsidian::answer(call),
         _ => crate::fresh::answer(call),
     }
-}
-
-/// `store.get(id)` on an id with no record: core's `not_found`, or `None` when a file is there.
-fn lookup(call: &Call, id: &str) -> Option<ExitCode> {
-    let message = if crate::profile::is_foreign_id(id) {
-        format!("{id}: session not managed by mesa")
-    } else if !crate::profile::has_record(call, id)? {
-        format!("no session {id}")
-    } else {
-        return None;
-    };
-    Some(fail(call.json, "not_found", &message))
 }

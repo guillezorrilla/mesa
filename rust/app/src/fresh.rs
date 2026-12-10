@@ -124,7 +124,7 @@ fn empty_dir(call: &Call) -> Option<bool> {
 }
 
 /// Whether `dir` holds a file at any depth; an unreadable folder counts as holding one.
-fn has_files(dir: &Path) -> bool {
+pub fn has_files(dir: &Path) -> bool {
     match std::fs::read_dir(dir) {
         Err(e) => e.kind() != std::io::ErrorKind::NotFound,
         Ok(entries) => entries.into_iter().any(|e| {

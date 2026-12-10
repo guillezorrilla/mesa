@@ -163,7 +163,7 @@ pub fn refuse(call: &Call) -> Option<ExitCode> {
         "prs show" | "prs drafts" | "prs discard" | "prs resolve" | "prs start" => {
             not_whole(call.one("number")?)?
         }
-        "prs draft" | "prs publish" => pr_target(call.one("number"))?,
+        "prs draft" | "prs publish" | "prs verdict" => pr_target(call.one("number"))?,
         "prs merge" => {
             let methods = ["squash", "merge", "rebase"]
                 .iter()

@@ -14,6 +14,20 @@ impl Parsed {
         self.given.iter().any(|(g, _)| g == name)
     }
 
+    /// The name of every option given.
+    pub fn names(&self) -> Vec<&str> {
+        self.given.iter().map(|(g, _)| g.as_str()).collect()
+    }
+
+    /// Every value a `multiple` string option was given, in order.
+    pub fn values(&self, name: &str) -> Vec<&str> {
+        self.given
+            .iter()
+            .filter(|(g, _)| g == name)
+            .filter_map(|(_, v)| v.as_deref())
+            .collect()
+    }
+
     /// A string option's value: the last one given, as parseArgs keeps it.
     pub fn value(&self, name: &str) -> Option<&str> {
         self.given
