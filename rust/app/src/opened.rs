@@ -72,6 +72,23 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             };
             Some(usage_error(json, &message))
         }
+        "projects discover" => {
+            if let Err(code) = crate::config::open(call)? {
+                return Some(code);
+            }
+            not_a_folder(call, call.one("path")?)
+        }
+        // importViews reads the file before anything opens.
+        "logs views import" => {
+            let file = absolute(call.one("file")?)?;
+            if Path::new(&file).exists() {
+                return None;
+            }
+            Some(fail(json, "not_found", &format!("no file {file}")))
+        }
+        "logs add" | "logs remove" => {
+            crate::projects::logs_project(call, call.values.value("project"))?.err()
+        }
         "git stash apply" | "git stash pop" | "git stash drop" | "git discard"
             if !given("checkout") =>
         {
@@ -113,6 +130,40 @@ fn profile_of(name: &str) -> Option<serde_json::Value> {
     profile_paths::port::profile_paths(home, name.to_owned()).ok()
 }
 
+/// `ctx.absolute(path)`: node's `path.resolve(process.cwd(), path)`.
+pub fn absolute(path: &str) -> Option<String> {
+    let cwd = std::env::current_dir().ok()?;
+    let joined = if path.starts_with('/') {
+        path.to_owned()
+    } else {
+        format!("{}/{path}", cwd.to_str()?)
+    };
+    let mut parts: Vec<&str> = Vec::new();
+    for part in joined.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            _ => parts.push(part),
+        }
+    }
+    Some(format!("/{}", parts.join("/")))
+}
+
+/// `discoverProjects`' first check: `root`, made absolute, must be a folder.
+fn not_a_folder(call: &Call, root: &str) -> Option<ExitCode> {
+    let root = absolute(root)?;
+    if Path::new(&root).is_dir() {
+        return None;
+    }
+    Some(fail(
+        call.json,
+        "not_found",
+        &format!("{root} is not a folder"),
+    ))
+}
+
 /// `UUID` in core's sessions/start/adopt.ts: a lowercase 8-4-4-4-12 hex id.
 fn uuid(id: &str) -> bool {
     let parts: Vec<&str> = id.split('-').collect();
@@ -132,7 +183,7 @@ fn stash_ref(r: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{stash_ref, uuid};
+    use super::{absolute, stash_ref, uuid};
 
     #[test]
     fn ids_and_refs_as_core_reads_them() {
@@ -143,5 +194,7 @@ mod tests {
         assert!(stash_ref("stash@{12}"));
         assert!(!stash_ref("stash@{}"));
         assert!(!stash_ref("x"));
+        assert_eq!(absolute("/a/./b/../c/").as_deref(), Some("/a/c"));
+        assert_eq!(absolute("/..").as_deref(), Some("/"));
     }
 }

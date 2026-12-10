@@ -293,7 +293,12 @@ fn answer(call: &Call) -> Option<ExitCode> {
         }
         // Cloud Logs reads logs.gcp first; a config that has it is one config.rs leaves to the
         // original, so an opened one has none. queryOf's own checks stay the original's.
-        "logs errors" | "logs volume" | "logs deploys" | "logs gcp" | "logs query"
+        "logs errors"
+        | "logs volume"
+        | "logs deploys"
+        | "logs gcp"
+        | "logs query"
+        | "logs errors samples"
             if !["field", "severity", "limit"]
                 .iter()
                 .any(|f| call.values.given(f)) =>
@@ -326,7 +331,11 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "grid remove"
         | "automations enable"
         | "automations disable"
-        | "automations remove" => crate::opened::answer(call),
+        | "automations remove"
+        | "projects discover"
+        | "logs views import"
+        | "logs add"
+        | "logs remove" => crate::opened::answer(call),
         _ => crate::fresh::answer(call),
     }
 }
