@@ -3,8 +3,6 @@
 //! a timeout or output that is not UTF-8 is `None`, for the original to report.
 
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
-use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
@@ -15,34 +13,9 @@ pub fn git(cwd: &str, args: &[&str]) -> Option<Result<String, ()>> {
 
 /// `gitCommand` with its own timeout in seconds.
 pub fn git_within(cwd: &str, args: &[&str], seconds: u64) -> Option<Result<String, ()>> {
-    let mut child = Command::new("git")
-        .arg("-C")
-        .arg(cwd)
-        .args(args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .ok()?;
-    let start = Instant::now();
-    // Output past the pipe's buffer would stall the wait: read it on its own thread.
-    let mut stdout = child.stdout.take()?;
-    let reader = std::thread::spawn(move || {
-        let mut out = Vec::new();
-        std::io::Read::read_to_end(&mut stdout, &mut out).map(|_| out)
-    });
-    let status = loop {
-        if let Some(status) = child.try_wait().ok()? {
-            break status;
-        }
-        if start.elapsed() > Duration::from_secs(seconds) {
-            let _ = child.kill();
-            return None;
-        }
-        std::thread::sleep(Duration::from_millis(2));
-    };
-    let out = String::from_utf8(reader.join().ok()?.ok()?).ok()?;
-    Some(if status.success() { Ok(out) } else { Err(()) })
+    let args = [&["-C", cwd], args].concat();
+    let ran = crate::process::run("git", &args, seconds)?;
+    Some(if ran.ok { Ok(ran.stdout) } else { Err(()) })
 }
 
 /// `realpathSync.native`, as UTF-8.

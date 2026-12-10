@@ -36,6 +36,11 @@ pub fn now_iso() -> String {
     let ms = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_millis()) as i64;
+    iso(ms)
+}
+
+/// `new Date(ms).toISOString()`, for a time from 1970 on.
+pub fn iso(ms: i64) -> String {
     let (days, rest) = (ms.div_euclid(86_400_000), ms.rem_euclid(86_400_000));
     // Howard Hinnant's civil_from_days.
     let z = days + 719_468;

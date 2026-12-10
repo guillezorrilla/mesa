@@ -1,11 +1,9 @@
 //! The refusals core gives from inside a state file's lock when the thing named is not there: an
-//! automation run, a saved prompt, a queued phone message. With no file there is nothing to find;
+//! automation run, a queued phone message. With no file there is nothing to find;
 //! a file that is there, or a lock someone holds, goes to the original.
 
 use std::path::Path;
 use std::process::ExitCode;
-
-use serde_json::Value;
 
 use crate::dispatch::Call;
 use crate::output::{fail, usage_error};
@@ -52,26 +50,6 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             }
             Some(fail(json, "not_found", &format!("no automation {name}")))
         }
-        "prompts remove" => {
-            if let Err(code) = crate::config::open(call)? {
-                return Some(code);
-            }
-            let name = call.one("name")?;
-            let file = crate::profile::path(call, "prompts")?;
-            let found = change_json::<(), ()>(Path::new(&file), |current| match current {
-                None => Change::Fail(()),
-                Some(list) => match saved(list, name) {
-                    Some(false) => Change::Fail(()),
-                    _ => Change::Original,
-                },
-            })?;
-            found.err()?;
-            Some(fail(
-                json,
-                "not_found",
-                &format!("saved prompt {name} not found"),
-            ))
-        }
         "queue remove" => {
             if let Err(code) = crate::config::open(call)? {
                 return Some(code);
@@ -91,32 +69,4 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         }
         _ => None,
     }
-}
-
-/// Whether the saved prompts `list` has one named `name` (case aside); `None` for a list this does
-/// not judge: not the schema's shape, or a name outside ASCII, whose case rules are the original's.
-fn saved(list: &Value, name: &str) -> Option<bool> {
-    let items = list.as_array()?;
-    let mut names = Vec::new();
-    for item in items {
-        let item = item.as_object()?;
-        if item.len() != 2 {
-            return None;
-        }
-        let saved = item.get("name")?.as_str()?.trim();
-        let text = item.get("text")?.as_str()?;
-        let units = |s: &str| s.encode_utf16().count();
-        if !(1..=80).contains(&units(saved)) || !(1..=20_000).contains(&units(text)) {
-            return None;
-        }
-        if !saved.is_ascii() {
-            return None;
-        }
-        names.push(saved.to_ascii_lowercase());
-    }
-    let unique = (1..names.len()).all(|i| !names[..i].contains(&names[i]));
-    if !unique || !name.is_ascii() {
-        return None;
-    }
-    Some(names.contains(&name.to_ascii_lowercase()))
 }
