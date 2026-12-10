@@ -99,7 +99,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             if call.name == "git discard" {
                 // readGitStatus runs before the paths are picked.
                 crate::git::status(checkout)?;
-                if given("all") != call.rest("paths").is_empty() {
+                if given("all") != !call.rest("paths").is_empty() {
                     return None;
                 }
                 return Some(usage_error(

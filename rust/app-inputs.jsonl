@@ -716,3 +716,29 @@
 {"name":"files-search-text","args":["files","search","lantern-cove","M"]}
 {"name":"files-search-blank-json","args":["files","search","lantern-cove"," ","--json"]}
 {"name":"files-tree-no-profile-text","args":["--profile","work","files","tree","lantern-cove"]}
+{"name":"prs-show-number-text","args":["prs","show","lantern-cove","x"]}
+{"name":"prs-publish-no-project-text","args":["prs","publish","12"]}
+{"name":"prs-merge-methods-json","args":["prs","merge","lantern-cove","1","--squash","--rebase","--json"]}
+{"name":"prs-merge-caller-json","args":["prs","merge","lantern-cove","1","--caller","bot","--json"]}
+{"name":"profile-remove-text","args":["profile","remove","x"]}
+{"name":"profile-create-exists-json","args":["profile","create","default","--new-vault","--json"]}
+{"name":"profile-rename-text","args":["profile","rename","nope","y"]}
+{"name":"projects-update-text","args":["projects","update","lantern-cove"]}
+{"name":"adopt-text","args":["adopt","NOT-A-UUID"]}
+{"name":"grid-save-name-json","args":["grid","save"," ","--json"]}
+{"name":"grid-remove-text","args":["grid","remove","x"]}
+{"name":"git-stash-pop-text","args":["git","stash","pop","lantern-cove","stash@{x}"]}
+{"name":"git-discard-both-json","args":["git","discard","lantern-cove","README.md","--all","--json"]}
+{"name":"files-write-revision-text","args":["files","write","lantern-cove","README.md","--text","x","--revision","abc"]}
+{"name":"files-create-missing-parent-json","args":["files","create","lantern-cove","nope/x.md","--json"]}
+{"name":"files-delete-missing-json","args":["files","delete","lantern-cove","nope.md","--revision","x","--json"]}
+{"name":"files-open-text","args":["files","open","lantern-cove","README.md"]}
+{"name":"files-open-line-json","args":["files","open","lantern-cove","README.md","--line","0","--json"]}
+{"name":"projects-discover-text","args":["projects","discover","nope"]}
+{"name":"logs-views-import-text","args":["logs","views","import","nope.yaml"]}
+{"name":"logs-add-text","args":["logs","add","x.log"]}
+{"name":"logs-errors-samples-text","args":["logs","errors","samples","p","g"]}
+{"name":"gates-create-blank-json","args":["gates","create"," ","--task","t","--options","a,b","--json"]}
+{"name":"gates-create-same-json","args":["gates","create","Q?","--task","t","--options","a, a","--json"]}
+{"name":"check-text","args":["check","lantern-cove"]}
+{"name":"automations-enable-no-profile-json","args":["--profile","work","automations","enable","x","--json"]}
