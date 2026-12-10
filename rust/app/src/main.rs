@@ -33,6 +33,7 @@ mod tmux;
 mod units;
 mod update;
 mod which;
+mod worktrees;
 mod yaml;
 
 use std::ffi::OsString;

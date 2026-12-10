@@ -55,6 +55,21 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             Some(json!({"connect": source})),
         ));
     }
+    if call.name == "decisions use" {
+        let model = call.one("model")?;
+        let key = match model {
+            "jev" => "typesafe",
+            "clef" => "cloudflare",
+            // `none` writes the config; an unknown model is checks.rs's.
+            _ => return None,
+        };
+        if let Err(code) = crate::config::open(call)? {
+            return Some(code);
+        }
+        none_of(&format!("mesa-{profile}-decisions"), &[key])?;
+        let message = format!("{model} has no key: run mesa decisions key set {key}");
+        return Some(crate::output::usage_error(json, &message));
+    }
     let config = match crate::config::open(call)? {
         Ok(config) => config,
         Err(code) => return Some(code),
@@ -86,6 +101,15 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             let mut lines = crate::columns::columns(&cells);
             lines.push(format!("model {model}"));
             Some(say_data(json, &json!({"keys": keys}), &lines.join("\n")))
+        }
+        // unpair finds no pairing: nothing changed, so no receipt.
+        "phone unpair" => {
+            none_of(&format!("mesa.{profile}.phone"), &["pairing"])?;
+            Some(say_data(
+                json,
+                &json!({"unpaired": false, "receipt": null}),
+                "not paired",
+            ))
         }
         "phone status" => {
             none_of(&format!("mesa.{profile}.phone"), &["pairing"])?;

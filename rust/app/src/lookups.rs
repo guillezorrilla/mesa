@@ -280,7 +280,7 @@ pub fn session(call: &Call, id: &str) -> Option<ExitCode> {
 }
 
 /// Whether the profile's sessions folder holds any record file.
-fn has_records(call: &Call) -> Option<bool> {
+pub fn has_records(call: &Call) -> Option<bool> {
     let dir = crate::profile::path(call, "sessions")?;
     let Ok(entries) = std::fs::read_dir(dir) else {
         return Some(false);
