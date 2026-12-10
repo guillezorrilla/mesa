@@ -804,3 +804,27 @@
 {"name":"windows-project-json","args":["windows","lantern-cove","--json"]}
 {"name":"profile-list-text","args":["profile","list"]}
 {"name":"profile-list-other-json","args":["--profile","work","profile","list","--json"]}
+{"name":"unknown-option-json","args":["projects","--bogus","--json"]}
+{"name":"unknown-short-text","args":["projects","-x"]}
+{"name":"type-blank-json","args":["type","x","   ","--json"]}
+{"name":"automations-add-boolean-json","args":["automations","add","true","--json"]}
+{"name":"vault-read-outside-json","args":["vault","read","../x.md","--json"]}
+{"name":"vault-read-missing-json","args":["vault","read","notes/none.md","--json"]}
+{"name":"view-no-terminal-json","args":["view","lantern-cove","--json"]}
+{"name":"vault-save-summary-no-session-json","args":["vault","save","summary","--json"]}
+{"name":"phone-unpair-text","args":["phone","unpair"]}
+{"name":"decisions-use-jev-json","args":["decisions","use","jev","--json"]}
+{"name":"decisions-use-clef-text","args":["decisions","use","clef"]}
+{"name":"tickets-boards-not-connected-json","args":["tickets","boards","--json"]}
+{"name":"tickets-repos-not-connected-json","args":["tickets","repos","--json"]}
+{"name":"tickets-teams-not-connected-text","args":["tickets","teams"]}
+{"name":"tickets-views-remove-unknown-json","args":["tickets","views","remove","x","--json"]}
+{"name":"tickets-views-rename-unknown-json","args":["tickets","views","rename","x","y","--json"]}
+{"name":"tickets-follow-unknown-view-json","args":["tickets","follow","lantern-cove","x","--json"]}
+{"name":"sources-list-text","args":["sources","list"]}
+{"name":"decisions-key-list-text","args":["decisions","key","list"]}
+{"name":"worktrees-list-text","args":["worktrees","list","lantern-cove"]}
+{"name":"worktrees-list-ready-json","args":["worktrees","list","lantern-cove","--state","ready","--json"]}
+{"name":"worktrees-list-bad-state-json","args":["worktrees","list","lantern-cove","--state","x","--json"]}
+{"name":"worktrees-list-refresh-json","args":["worktrees","list","lantern-cove","--refresh","--json"]}
+{"name":"worktrees-list-branch-json","args":["worktrees","list","lantern-cove","--branch","nope","--json"]}
