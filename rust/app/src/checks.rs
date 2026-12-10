@@ -185,6 +185,32 @@ pub fn refuse(call: &Call) -> Option<ExitCode> {
                 pr_target(call.one("number"))?
             }
         }
+        // gates.create's checks, before it reads the caller or the tasks file.
+        "gates create" => {
+            let question = crate::schema::js_trim(call.one("question")?);
+            let options: Vec<&str> = call
+                .values
+                .value("options")?
+                .split(',')
+                .map(crate::schema::js_trim)
+                .filter(|o| !o.is_empty())
+                .collect();
+            let len = |s: &str| s.encode_utf16().count();
+            let mut seen = std::collections::HashSet::new();
+            if question.is_empty() {
+                "say what the person must decide".into()
+            } else if len(question) > 1_000 {
+                "a gate question is at most 1000 characters".into()
+            } else if !(2..=8).contains(&options.len()) {
+                "offer 2 to 8 options".into()
+            } else if options.iter().any(|o| len(o) > 80) {
+                "each option is 1 to 80 characters".into()
+            } else if !options.iter().all(|o| seen.insert(*o)) {
+                "each option must differ from the others".into()
+            } else {
+                return None;
+            }
+        }
         // Only a terminal, and not --json, has a person to confirm.
         "profile remove" if !given("yes") && (call.json || !std::io::stdin().is_terminal()) => {
             format!(

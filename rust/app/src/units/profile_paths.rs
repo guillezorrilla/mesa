@@ -276,7 +276,11 @@ fn answer(call: &Call) -> Option<ExitCode> {
             Some(say_data(json, &json!({"profile": name, "dir": dir}), &name))
         }
         "check" if !call.values.given("checkout") && !call.values.given("timeout") => {
-            crate::projects::opened(call, call.one("project")?)?.err()
+            let project = call.one("project")?;
+            match crate::projects::opened(call, project)? {
+                Err(code) => Some(code),
+                Ok(()) => crate::projects::no_check(call, project),
+            }
         }
         "import list" | "import status" | "instructions list" => {
             crate::projects::opened(call, call.values.value("project")?)?.err()
