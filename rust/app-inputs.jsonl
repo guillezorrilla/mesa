@@ -792,3 +792,15 @@
 {"name":"git-message-nothing-text","args":["git","message","lantern-cove"]}
 {"name":"git-resolve-none-json","args":["git","resolve","lantern-cove","--json"]}
 {"name":"prs-draft-unknown-text","args":["prs","draft","nowhere","1"]}
+{"name":"prompts-save-text","args":["prompts","save","Review","Review the current change"]}
+{"name":"prompts-save-trimmed-json","args":["prompts","save","  Review  ","Look again","--json"]}
+{"name":"prompts-save-empty-json","args":["prompts","save","x","","--json"]}
+{"name":"update-channel-text","args":["update","channel"]}
+{"name":"update-channel-bad-json","args":["update","channel","nightly","--json"]}
+{"name":"instructions-list-text","args":["instructions","list"]}
+{"name":"instructions-list-project-json","args":["instructions","list","--project","lantern-cove","--json"]}
+{"name":"instructions-list-project-text","args":["instructions","list","--project","lantern-cove"]}
+{"name":"windows-text","args":["windows"]}
+{"name":"windows-project-json","args":["windows","lantern-cove","--json"]}
+{"name":"profile-list-text","args":["profile","list"]}
+{"name":"profile-list-other-json","args":["--profile","work","profile","list","--json"]}
