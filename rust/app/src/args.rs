@@ -39,12 +39,14 @@ impl Parsed {
 }
 
 /// `option(name)`: `Some(true)` for a string option, `Some(false)` for a boolean one, `None` for
-/// an unknown one, which strict mode rejects and loose mode reads as a boolean.
+/// an unknown one, which strict mode rejects and loose mode reads as a boolean. `Err(Some)` is
+/// parseArgs' own refusal of an unknown option (no option has a short name, so a `-x` is one);
+/// `Err(None)` a case the original reports.
 pub fn parse(
     args: &[String],
     option: &dyn Fn(&str) -> Option<bool>,
     strict: bool,
-) -> Option<Parsed> {
+) -> Result<Parsed, Option<String>> {
     let mut out = Parsed::default();
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
@@ -58,7 +60,7 @@ pub fn parse(
                 None => (long, None),
             };
             if name.is_empty() {
-                return None;
+                return Err(None);
             }
             let mut value = None;
             match option(name) {
@@ -69,20 +71,34 @@ pub fn parse(
                         Some(v) => Some(v.to_owned()),
                         None => match rest.next() {
                             Some(v) if !v.starts_with('-') => Some(v.clone()),
-                            _ => return None,
+                            _ => return Err(None),
                         },
                     };
                 }
-                Some(false) if strict && inline.is_some() => return None,
-                None if strict => return None,
+                Some(false) if strict && inline.is_some() => return Err(None),
+                None if strict => return Err(Some(unknown(&format!("--{name}")))),
                 _ => {}
             }
             out.given.push((name.to_owned(), value));
-        } else if arg.starts_with('-') && arg != "-" {
-            return None;
+        } else if let Some(group) = arg.strip_prefix('-').filter(|g| !g.is_empty()) {
+            // A short group: each letter its own option, all unknown; loose mode reads them as
+            // booleans, which no command looks at.
+            if strict {
+                let first = group.chars().next().unwrap_or_default();
+                return Err(Some(unknown(&format!("-{first}"))));
+            }
         } else {
             out.positionals.push(arg.clone());
         }
     }
-    Some(out)
+    Ok(out)
+}
+
+/// ERR_PARSE_ARGS_UNKNOWN_OPTION's message with positionals allowed (its closing quote is Node's
+/// own omission).
+fn unknown(option: &str) -> String {
+    let quoted = serde_json::to_string(option).unwrap_or_default();
+    format!(
+        "Unknown option '{option}'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- {quoted}"
+    )
 }

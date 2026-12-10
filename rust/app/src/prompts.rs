@@ -18,8 +18,11 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         "prompts save" => {
             let name = js_trim(call.one("name")?);
             let text = call.one("text")?;
-            if !name.is_ascii() || !valid(name, text) {
+            if !name.is_ascii() {
                 return None;
+            }
+            if let Some(code) = invalid(json, name, text) {
+                return Some(code);
             }
             let replace = call.values.given("replace");
             if let Err(code) = crate::config::open(call)? {
@@ -84,6 +87,37 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         }
         _ => None,
     }
+}
+
+/// parseWith(SavedPromptSchema)'s invalid_config for a name or text out of its limits.
+fn invalid(json: bool, name: &str, text: &str) -> Option<ExitCode> {
+    let units = |s: &str| s.encode_utf16().count();
+    let limit = |field: &'static str, n: usize, max: usize| match n {
+        0 => Some((
+            field,
+            "Too small: expected string to have >=1 characters".to_string(),
+        )),
+        n if n > max => Some((
+            field,
+            format!("Too big: expected string to have <={max} characters"),
+        )),
+        _ => None,
+    };
+    let issues: Vec<(&str, String)> = [
+        limit("name", units(name), 80),
+        limit("text", units(text), 20_000),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    let (path, message) = issues.first()?;
+    let details = json!({"issues": issues.iter().map(|(p, m)| json!({"path": p, "message": m})).collect::<Vec<_>>()});
+    Some(crate::output::fail_with(
+        json,
+        "invalid_config",
+        &format!("saved prompt: {path}: {message}"),
+        Some(details),
+    ))
 }
 
 /// SavedPromptSchema's limits, in UTF-16 units as zod counts them; `name` already trimmed.

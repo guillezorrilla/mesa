@@ -242,9 +242,23 @@ fn answer(call: &Call) -> Option<ExitCode> {
         }
         // ctx.open(), then findProject: the first thing each does with the name.
         "unregister" => crate::projects::opened(call, call.one("name")?)?.err(),
-        "tickets follow" | "tickets unfollow" => {
-            crate::projects::opened(call, call.one("project")?)?.err()
+        // tickets.follow: the project, then the view, under tickets.yaml's lock: none with no file.
+        "tickets follow" => {
+            if let Err(code) = crate::projects::opened(call, call.one("project")?)? {
+                return Some(code);
+            }
+            let file = crate::profile::path(call, "tickets")?;
+            let file = Path::new(&file);
+            if !crate::state::locked(file, || !file.exists())? {
+                return None;
+            }
+            let message = format!(
+                "no ticket view {}; see mesa tickets views",
+                call.one("view")?
+            );
+            Some(fail(json, "not_found", &message))
         }
+        "tickets unfollow" => crate::projects::opened(call, call.one("project")?)?.err(),
         // ctx.open() and findProject, then tickets.yaml: none yet means no tracker and the defaults.
         "tickets tracker" | "tickets defaults"
             if call.one("provider").is_none()
@@ -339,6 +353,8 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "commands"
         | "logs"
         | "chat"
+        | "view"
+        | "vault save summary"
         | "review preview"
         | "review send"
         | "review change-preview"
