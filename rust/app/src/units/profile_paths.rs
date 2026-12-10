@@ -404,6 +404,35 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "update channel" => crate::update::answer(call),
         "windows" => crate::tmux::answer(call),
         "profile list" => crate::profiles::answer(call),
+        "sources list"
+        | "decisions key list"
+        | "phone status"
+        | "tickets boards"
+        | "tickets filters"
+        | "tickets fields"
+        | "tickets views add"
+        | "tickets preview"
+        | "tickets locations"
+        | "tickets saved-views"
+        | "tickets repos"
+        | "tickets teams"
+        | "tickets team" => crate::keyed::answer(call),
+        // ticketViews' update: the profile, then the view, under tickets.yaml's lock.
+        "tickets views remove" | "tickets views rename" => {
+            if let Err(code) = crate::config::open(call)? {
+                return Some(code);
+            }
+            let file = crate::profile::path(call, "tickets")?;
+            let file = Path::new(&file);
+            if !crate::state::locked(file, || !file.exists())? {
+                return None;
+            }
+            let message = format!(
+                "no ticket view {}; see mesa tickets views",
+                call.one("name")?
+            );
+            Some(fail(json, "not_found", &message))
+        }
         "obsidian vaults" => crate::obsidian::answer(call),
         _ => crate::fresh::answer(call),
     }

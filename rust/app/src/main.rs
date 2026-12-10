@@ -11,6 +11,8 @@ mod gcloud;
 mod git;
 mod help;
 mod instructions;
+mod keychain;
+mod keyed;
 mod locked;
 mod lookups;
 mod obsidian;
