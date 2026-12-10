@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["browser", "clear", "zzzz9999"]
+status.code = 3
+fs.sandbox = true
