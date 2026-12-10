@@ -105,7 +105,6 @@
       "path": "../../packages/cli/rust/cli-help",
       "commands": [
         "mesa",
-        "adopt",
         "agents",
         "backup",
         "commands",
@@ -202,7 +201,8 @@
         "report",
         "dependency",
         "history",
-        "receipts"
+        "receipts",
+        "adopt"
       ],
       "switch": "RUST_ANYTHING_UNIT_PROFILE_PATHS"
     },

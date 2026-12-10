@@ -317,6 +317,8 @@ fn answer(call: &Call) -> Option<ExitCode> {
             "no GKE clusters or suffixed Cloud Run services found",
         )),
         "files read" | "files tree" | "files search" => crate::files::answer(call),
+        "profile create" | "profile rename" | "projects update" | "adopt" | "grid save"
+        | "grid remove" => crate::opened::answer(call),
         _ => crate::fresh::answer(call),
     }
 }

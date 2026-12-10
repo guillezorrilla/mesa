@@ -9,6 +9,7 @@ mod files;
 mod fresh;
 mod git;
 mod help;
+mod opened;
 mod original;
 mod output;
 mod profile;
