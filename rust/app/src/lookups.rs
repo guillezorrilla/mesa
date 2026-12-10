@@ -22,7 +22,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         }
         "chat" if !call.values.given("follow") => {
             let count = call.values.value("count");
-            if !count.is_none_or(|c| digits(c) && c.trim_start_matches('0') != "") {
+            if !count.is_none_or(|c| digits(c) && !c.trim_start_matches('0').is_empty()) {
                 return None;
             }
             session(call, call.one("session")?)
