@@ -854,6 +854,18 @@
     "queue-remove-none-json",
     "git-push-text",
     "git-message-nothing-text",
-    "prs-draft-unknown-text"
+    "prs-draft-unknown-text",
+    "prompts-save-text",
+    "prompts-save-trimmed-json",
+    "prompts-save-empty-json",
+    "update-channel-text",
+    "update-channel-bad-json",
+    "instructions-list-text",
+    "instructions-list-project-json",
+    "instructions-list-project-text",
+    "windows-text",
+    "windows-project-json",
+    "profile-list-text",
+    "profile-list-other-json"
   ]
 }

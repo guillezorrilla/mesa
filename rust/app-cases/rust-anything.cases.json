@@ -1446,6 +1446,18 @@
       "digest": "a33b8f2d73a06b2fe94afc3e05de564523f7aa40bf6c9195ff851b6521fcfa1f",
       "wild": []
     },
+    "instructions-list-project-json": {
+      "digest": "b9818fbcce2f24e6ac46ff0cdd85d3ff5b454a48e34c152c7a84efaba13996b0",
+      "wild": []
+    },
+    "instructions-list-project-text": {
+      "digest": "935c9bd667b66159e1c562fef30697efe89dfa15393371d7786136da43c6d5f1",
+      "wild": []
+    },
+    "instructions-list-text": {
+      "digest": "8300d3fd8957d06dbce1c97cb75163a15b792abd94646329ececa0dace7bf5dc",
+      "wild": []
+    },
     "instructions-read-help": {
       "digest": "8a183ab60d51e73df4de2de132bf796529f3bc3ef44e26ae9bad83991d0a1e53",
       "wild": []
@@ -1910,6 +1922,14 @@
       "digest": "cc57b97a575b7e1661d772461b7c0bbc377638d18a2879d97e5bc57e1761a691",
       "wild": []
     },
+    "profile-list-other-json": {
+      "digest": "be2786be9c72cef7bba2cc8256abc9042b3971ab39f3dbb4ed9cd134b6c28485",
+      "wild": []
+    },
+    "profile-list-text": {
+      "digest": "2c04e196ce0933af3fd6d56682ef36ebe6c040cba0d82e59371bb43eea0d9e39",
+      "wild": []
+    },
     "profile-remove-help": {
       "digest": "a3ff584460cc488bf446919c5d2ffe301881477803b5979aaef3aa75244b19f8",
       "wild": []
@@ -2066,12 +2086,24 @@
       "digest": "cd649615ab11cdfb3a57f16a422cbf6597296bc06ded3759f238bd271db0f9c6",
       "wild": []
     },
+    "prompts-save-empty-json": {
+      "digest": "8702903e3f1ea31f01477c9c8f657de19b72c98256c331bf0b81a4129f90f8ce",
+      "wild": []
+    },
     "prompts-save-help": {
       "digest": "ee6477fc8cfdfa43461d1416502faee23dc8699f61f1c88baef875df4c12d5a2",
       "wild": []
     },
     "prompts-save-json": {
       "digest": "b599c82635f1fa8dee2a6f570c10946b0685362787d4f633df9270122740de84",
+      "wild": []
+    },
+    "prompts-save-text": {
+      "digest": "3ff8e44eec00a218982aa1939132d355a7e5c85d5d54b071c3115c55e49f4b41",
+      "wild": []
+    },
+    "prompts-save-trimmed-json": {
+      "digest": "978dcce58b555c507602b08c70fb9ed9be67ceb35934eace3fb8fa80e9ebedee",
       "wild": []
     },
     "prompts-text": {
@@ -3056,12 +3088,20 @@
       "digest": "5cdf9eb77faf91bd56acc7c7093b7973c431fcc421f118b349f074d50e421be3",
       "wild": []
     },
+    "update-channel-bad-json": {
+      "digest": "d6cd6338417f0ad299f5e6aa281769ab9e53ac36d01d18d6d61e856b72a0a1da",
+      "wild": []
+    },
     "update-channel-help": {
       "digest": "fd67b85db36264ced5c6551216368a02f4343813a22845af866086b60a0ec23b",
       "wild": []
     },
     "update-channel-json": {
       "digest": "5ad0c56f6bff9c669d75f3cbb8cc359d46b8ab9c9400e8085ab02ec3f17ef673",
+      "wild": []
+    },
+    "update-channel-text": {
+      "digest": "c594d6e5923757f096368d41a5122e8b551e14f2ce09a56a8aeee436eff4e588",
       "wild": []
     },
     "update-check-help": {
@@ -3282,6 +3322,14 @@
     },
     "windows-json": {
       "digest": "e9136d8c16c4315cd605ebe2a8711c337cbe9dd1f1879457d3ab3d47af18fa72",
+      "wild": []
+    },
+    "windows-project-json": {
+      "digest": "2c61e113fd24e68a26a6087cbb98fd5e56e746f947496682f1054e7f1de37033",
+      "wild": []
+    },
+    "windows-text": {
+      "digest": "3988957f3a38b89903b02b1a404e2577881dab48ac7e08853097d51d6079250b",
       "wild": []
     },
     "worker-help": {

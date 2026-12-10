@@ -286,7 +286,8 @@ fn answer(call: &Call) -> Option<ExitCode> {
                 Ok(()) => crate::projects::no_check(call, project),
             }
         }
-        "import list" | "import status" | "instructions list" => {
+        "instructions list" => crate::instructions::answer(call),
+        "import list" | "import status" => {
             crate::projects::opened(call, call.values.value("project")?)?.err()
         }
         "import refresh" if call.rest("ids").is_empty() => {
@@ -382,8 +383,11 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "automations remove"
         | "automations enable"
         | "automations disable"
-        | "prompts remove"
         | "queue remove" => crate::locked::answer(call),
+        "prompts save" | "prompts remove" => crate::prompts::answer(call),
+        "update channel" => crate::update::answer(call),
+        "windows" => crate::tmux::answer(call),
+        "profile list" => crate::profiles::answer(call),
         "obsidian vaults" => crate::obsidian::answer(call),
         _ => crate::fresh::answer(call),
     }
