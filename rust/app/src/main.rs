@@ -11,6 +11,8 @@ mod gcloud;
 mod git;
 mod help;
 mod instructions;
+mod keychain;
+mod keyed;
 mod locked;
 mod lookups;
 mod obsidian;
@@ -31,6 +33,7 @@ mod tmux;
 mod units;
 mod update;
 mod which;
+mod worktrees;
 mod yaml;
 
 use std::ffi::OsString;

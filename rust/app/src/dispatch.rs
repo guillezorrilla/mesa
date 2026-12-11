@@ -67,18 +67,22 @@ pub fn prelude(args: &[String]) -> Option<Step> {
     let table = table();
     let global = |name: &str| takes_string(Some(&table.globals), name);
     // A first, loose pass finds the command wherever the global flags sit.
-    let words = args::parse(args, &global, false)?.positionals;
+    let words = args::parse(args, &global, false).ok()?.positionals;
     if words.first().is_some_and(|w| table.renamed.contains_key(w)) {
         return None;
     }
     let command = table.find(&words);
     let flags = command.and_then(|c| c.get("flags"));
-    let values = args::parse(
+    let json = json_requested(args);
+    let values = match args::parse(
         args,
         &|name| global(name).or_else(|| takes_string(flags, name)),
         true,
-    )?;
-    let json = json_requested(args);
+    ) {
+        Ok(values) => values,
+        Err(Some(message)) => return Some(Step::Answered(usage_error(json, &message))),
+        Err(None) => return None,
+    };
     if values.given("version") {
         return Some(Step::Answered(say(json, &table.version)));
     }
