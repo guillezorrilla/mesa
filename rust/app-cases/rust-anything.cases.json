@@ -1,7 +1,7 @@
 {
   "schema": "rust-anything-cases/1",
   "original": {
-    "runtime": "node v24.23.0"
+    "runtime": "node v24.22.3"
   },
   "cases": {
     "about-help": {
@@ -537,11 +537,11 @@
       "wild": []
     },
     "doctor-json": {
-      "digest": "6a81b35bc82c0a2ff68973f6abce0b5e88ef8e6cd43173dbf8c203a74da6d386",
+      "digest": "f1cb88ce6a189f21ca809caf30c881d63415c404b1633053b1e16284cd0b7ffc",
       "wild": []
     },
     "example-001-doctor": {
-      "digest": "177c387664ba3b50f2cb49cb4ac312798b246bf90af099fc44da026d4756fe1a",
+      "digest": "a619ec2c0d5c3823a620013e9c4a96b61988a81adb941b235effe1fbd2b961f9",
       "wild": []
     },
     "example-002-discover": {
@@ -1051,7 +1051,7 @@
       "wild": []
     },
     "git-insight-json": {
-      "digest": "1c1ea30ce289e116115ae9219ae70000e78ec5bb88c47fabb2a1d0415b1e894f",
+      "digest": "5675f6c37d11d7437e0d44f7bd7d8a37705f37916d15ac651a9da89d4b8dcc7f",
       "wild": [
         "stdout"
       ]
@@ -1903,7 +1903,7 @@
       "wild": []
     },
     "pr-events-json": {
-      "digest": "b9cf00afabba950b599e2be7a91cd4f8adc500a2b8ba5c19c182002576891982",
+      "digest": "29c694111e6229a4c1271dc95bb48ee4bd3e33e3a7c8f13309ddc12bfd4998e1",
       "wild": []
     },
     "profile-create-exists-json": {
