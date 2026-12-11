@@ -34,6 +34,9 @@ const ANSWERED: [&str; 7] = [
 ];
 
 fn answer(call: &Call) -> Option<ExitCode> {
+    if crate::git_write::ANSWERED.contains(&call.name.as_str()) {
+        return crate::git_write::answer(call);
+    }
     if call.name.starts_with("git stash ")
         || [
             "git discard",

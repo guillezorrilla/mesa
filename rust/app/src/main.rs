@@ -9,6 +9,7 @@ mod files;
 mod fresh;
 mod gcloud;
 mod git;
+mod git_write;
 mod help;
 mod instructions;
 mod keychain;
