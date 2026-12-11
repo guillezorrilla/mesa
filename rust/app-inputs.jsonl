@@ -828,3 +828,34 @@
 {"name":"worktrees-list-bad-state-json","args":["worktrees","list","lantern-cove","--state","x","--json"]}
 {"name":"worktrees-list-refresh-json","args":["worktrees","list","lantern-cove","--refresh","--json"]}
 {"name":"worktrees-list-branch-json","args":["worktrees","list","lantern-cove","--branch","nope","--json"]}
+{"name":"git-stage-text","args":["git","stage","lantern-cove","README.md"]}
+{"name":"git-stage-bad-path-json","args":["git","stage","lantern-cove","../x","--json"]}
+{"name":"git-stage-expect-json","args":["git","stage","lantern-cove","README.md","--expect=-1,1 +1,1","--json"]}
+{"name":"git-unstage-text","args":["git","unstage","lantern-cove","README.md"]}
+{"name":"git-commit-blank-json","args":["git","commit","lantern-cove","--message","  ","--json"]}
+{"name":"git-commit-text","args":["git","commit","lantern-cove","--message","x"]}
+{"name":"git-branch-create-text","args":["git","branch","create","lantern-cove","feature/readme"]}
+{"name":"git-branch-create-bad-name-json","args":["git","branch","create","lantern-cove","bad..name","--json"]}
+{"name":"git-branch-create-bad-base-json","args":["git","branch","create","lantern-cove","x","--base","nope","--json"]}
+{"name":"git-branch-checkout-main-json","args":["git","branch","checkout","lantern-cove","main","--json"]}
+{"name":"git-branch-delete-text","args":["git","branch","delete","lantern-cove","x"]}
+{"name":"git-stash-create-text","args":["git","stash","create","lantern-cove","--message","wip"]}
+{"name":"tasks-create-deps-json","args":["tasks","create","Label the axes","--graph","tides","--deps","t-tide0001, t-tide0002","--json"]}
+{"name":"tasks-create-text","args":["tasks","create","Chart the tides","--deps","t-tide0001"]}
+{"name":"tasks-create-unknown-deps-json","args":["tasks","create","x","--deps","t-nope,t-gone","--json"]}
+{"name":"tasks-create-bad-graph-json","args":["tasks","create","x","--graph","bad graph","--json"]}
+{"name":"tasks-create-blank-json","args":["tasks","create","  ","--json"]}
+{"name":"tasks-create-coordinator-json","args":["tasks","create","x","--coordinator","abc12345","--json"]}
+{"name":"gates-create-live-json","args":["gates","create","--task","t-tide0003","Which colour?","--options","blue, red","--json"]}
+{"name":"gates-create-live-text","args":["gates","create","--task","t-tide0002","Metric?","--options","yes,no"]}
+{"name":"gates-create-settled-json","args":["gates","create","--task","t-tide0001","Which?","--options","a,b","--json"]}
+{"name":"gates-create-unknown-json","args":["gates","create","--task","t-zzz","Which?","--options","a,b","--json"]}
+{"name":"statusline-text","args":["statusline"]}
+{"name":"statusline-payload-json","args":["statusline","--json"],"stdin":"{\"cwd\":\"/nowhere\",\"workspace\":{\"project_dir\":\"/nowhere\"}}"}
+{"name":"decide-blank-text","args":["decide"],"stdin":" \n"}
+{"name":"decisions-evaluate-array-json","args":["decisions","evaluate","--json"],"stdin":"[1]"}
+{"name":"decisions-evaluate-string-text","args":["decisions","evaluate"],"stdin":"\"x\""}
+{"name":"tickets-text","args":["tickets","lantern-cove"]}
+{"name":"tickets-unknown-json","args":["tickets","nope","--json"]}
+{"name":"decisions-place-text","args":["decisions","place"]}
+{"name":"projects-trust-text","args":["projects","trust","lantern-cove"]}
