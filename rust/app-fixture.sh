@@ -14,7 +14,14 @@ for socket in "$TMUX_TMPDIR"/tmux-*/*; do
 done
 # What a case may change, wiped before each; the home is built once per job and copied after.
 state=".mesa .claude .claude.json .codex vault code Library/LaunchAgents"
-for path in $state; do rm -rf "${HOME:?}/$path"; done
+for path in $state; do
+  # A process an earlier case started may still be writing there: let it settle and retry.
+  for try in 1 2 3 4 5; do
+    rm -rf "${HOME:?}/$path" 2>/dev/null && break
+    sleep 0.5
+  done
+  [ ! -e "$HOME/$path" ] || rm -rf "${HOME:?}/$path"
+done
 template="$RUNNER_TEMP/fixture-home"
 if [ -d "$template" ]; then
   for path in $state; do
