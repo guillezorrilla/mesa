@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["tasks", "create", "x", "--graph", "bad graph", "--json"]
+status.code = 2
+fs.sandbox = true

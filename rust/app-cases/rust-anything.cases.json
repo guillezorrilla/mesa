@@ -1,7 +1,7 @@
 {
   "schema": "rust-anything-cases/1",
   "original": {
-    "runtime": "node v24.22.3"
+    "runtime": "node v24.23.0"
   },
   "cases": {
     "about-help": {
@@ -313,7 +313,7 @@
       "wild": []
     },
     "config-json": {
-      "digest": "030de3e2163632aeb133381b67a99f2667ba8a7f1e142956cb8478f4b9f7045b",
+      "digest": "e193380b6e3aadfd57874945129706116465c392cc5a0356a559207850a23228",
       "wild": []
     },
     "config-no-profile-json": {
@@ -340,6 +340,10 @@
       "digest": "828e87592426e685d920204be19e336806f2c3db0a32ee56ec65224767ee2bc2",
       "wild": []
     },
+    "decide-blank-text": {
+      "digest": "be971c370072886d02cf20d2a20656d286c42aca9e241403eeec4d8a9ca08f9f",
+      "wild": []
+    },
     "decide-help": {
       "digest": "1d104d109c07b5a13477053df74f04538b67277ab2d9132e00a67bc4bfcee444",
       "wild": []
@@ -364,12 +368,20 @@
       "digest": "e2cc3ea9c32e48ac8ae1032b3bad55427bcb8f7f4ade0dd65866ad6fe0517634",
       "wild": []
     },
+    "decisions-evaluate-array-json": {
+      "digest": "59441f4c9f126767f40ecc0462d5c16b99a23402a0163cd2b1f1e2bc9bb88b88",
+      "wild": []
+    },
     "decisions-evaluate-help": {
       "digest": "bf28709cae23b15cdc3d6366947ddbe89f223aac83e78903f8308aed4f4e3c14",
       "wild": []
     },
     "decisions-evaluate-json": {
       "digest": "4d2a682ef12662add0ad608c6ed2af304f3d0e9ef62e87de640b1430e54723c0",
+      "wild": []
+    },
+    "decisions-evaluate-string-text": {
+      "digest": "5d15c4ca9f846b7cf081b6c7374d079aec0307641cf40416f0b77bcb51aa6c67",
       "wild": []
     },
     "decisions-key-list-help": {
@@ -434,6 +446,10 @@
     },
     "decisions-place-json": {
       "digest": "299d37a78cae16a47585a6ce830c8343ffe4990d3b6d499074a3101ce9d57d01",
+      "wild": []
+    },
+    "decisions-place-text": {
+      "digest": "eeeeea83c5bf0b0df34dc00f9b49db23f5365ff3281b767984e1e6dd19fa917e",
       "wild": []
     },
     "decisions-prepare-help": {
@@ -920,8 +936,28 @@
       "digest": "00a6a4f58ffe0f032800622d4bd5125783e803d5dfefb39bb5ef80e4b60851fa",
       "wild": []
     },
+    "gates-create-live-json": {
+      "digest": "2e455953a2bed0b4f427ed20f0690304a084fac561e095d761d0488f8cdd8b75",
+      "wild": [
+        "stdout"
+      ]
+    },
+    "gates-create-live-text": {
+      "digest": "a1e02c512c789734feab98dbf2250d33763297e4e7ff6dde7a3731cbe13868e4",
+      "wild": [
+        "stdout"
+      ]
+    },
     "gates-create-same-json": {
       "digest": "9ac004ed0007b1162915ca97e3ced500dd322c87185fcfa7abfca913a3b6b6df",
+      "wild": []
+    },
+    "gates-create-settled-json": {
+      "digest": "50f0a66ad70420fabea3515876237ac9b4a5127de66b239384f1b8200935eb77",
+      "wild": []
+    },
+    "gates-create-unknown-json": {
+      "digest": "1a2f963f8fb113e969b3bfa2ba7b11baf3f480d2979990eb456062c749798443",
       "wild": []
     },
     "gates-help": {
@@ -960,6 +996,18 @@
       "digest": "cacfe1342e1f2ddd8f8f0c90f23c6e6a9519c4dfa1b9037f67a512928ad81149",
       "wild": []
     },
+    "git-branch-checkout-main-json": {
+      "digest": "a300b6fcd56e96b3b8a9291cff22accdd371f548e77178a88dcdc845f6487564",
+      "wild": []
+    },
+    "git-branch-create-bad-base-json": {
+      "digest": "d8bd9e50116cc1c8bd638ef7fc488f68d93e69ba2f254904b298a81c04892834",
+      "wild": []
+    },
+    "git-branch-create-bad-name-json": {
+      "digest": "f7256bfe5b35a311652570df45249fba924531eccf0fd1f8e8d8a3aa9bc451f2",
+      "wild": []
+    },
     "git-branch-create-help": {
       "digest": "5cd0ec8941ef67dc3002f5a9f4ce6e70e163e4a22d2ac1a961e828d3f8e4da0c",
       "wild": []
@@ -968,12 +1016,20 @@
       "digest": "a8edf652890811306969b9552232afd8c5615df2e1c475c821aba1553bc053ca",
       "wild": []
     },
+    "git-branch-create-text": {
+      "digest": "a04603a28ce6fcfac98e7a0fe2a53d195c129f811d09dd21939e0c88541b0ce0",
+      "wild": []
+    },
     "git-branch-delete-help": {
       "digest": "9fd9a7f4b7d4e145b4f1e3712276600a8d8b32e211be485356f0c2ee0ba263c1",
       "wild": []
     },
     "git-branch-delete-json": {
       "digest": "3c5d9876f5b324751804a5bdd58a35e26cb404da3e42c934b975616655a26524",
+      "wild": []
+    },
+    "git-branch-delete-text": {
+      "digest": "cf3cabec2d3911aa07ca5bea612db97edf071430918211531b471ddbb19ea486",
       "wild": []
     },
     "git-branches-help": {
@@ -992,12 +1048,20 @@
         "stdout"
       ]
     },
+    "git-commit-blank-json": {
+      "digest": "21638f20c2c7a1a4d619004ed95db019e1a53274b5abd661a75c3e6a85a920cc",
+      "wild": []
+    },
     "git-commit-help": {
       "digest": "8cbc35db88709aa12dc1fe0622de49d68959fc94acd2a4ed110f9e1c2a2c1c44",
       "wild": []
     },
     "git-commit-json": {
       "digest": "2875a91ce62c45ac28263c764a61cb7a0591a68086c7c2dccb4ae27aa58c8156",
+      "wild": []
+    },
+    "git-commit-text": {
+      "digest": "2a8b781c8b6206b2cd2e5016f430f153936c4732502fea1f4b83ab66f4abfcc8",
       "wild": []
     },
     "git-compare-help": {
@@ -1108,12 +1172,24 @@
       "digest": "69693f2d5577067617654c356f24eeec327bdaa3819d6614d10d6f8253629d64",
       "wild": []
     },
+    "git-stage-bad-path-json": {
+      "digest": "11ad62603beef4b2ed216aaff264a1610c9e8eb4590be838530c07729773f52f",
+      "wild": []
+    },
+    "git-stage-expect-json": {
+      "digest": "c6e0b59d5705bca1c8ad2a6ed7e3ca320289464be2ef03bada541c9e122bbb5d",
+      "wild": []
+    },
     "git-stage-help": {
       "digest": "3c5af2766647450db56bf56562e5d00d0214314f2ee285e56fbe539388c4df96",
       "wild": []
     },
     "git-stage-json": {
       "digest": "b6367bf34dfd22528d5426d44c2ce61d145ac92d3d53699d5f28dd837e66dac8",
+      "wild": []
+    },
+    "git-stage-text": {
+      "digest": "1fd431745ad54ada3754cb0f6eb3b2027083f977bd3bcf3a06e2e3ccedf761eb",
       "wild": []
     },
     "git-stash-apply-help": {
@@ -1130,6 +1206,12 @@
     },
     "git-stash-create-json": {
       "digest": "22055c7f29e42cd880eca3267c94e34cd5c3f6b9ad9a8f056aabe5d1a4e32b74",
+      "wild": [
+        "stdout"
+      ]
+    },
+    "git-stash-create-text": {
+      "digest": "0ca4ea512b56f2406d55afd88d4bcf958d40d1c44881395d3231a25b717a0d54",
       "wild": [
         "stdout"
       ]
@@ -1200,6 +1282,10 @@
     },
     "git-unstage-json": {
       "digest": "02c450d678b097a403abe2c241c6fd64abf04eb9be35c033a2049b112f2fa9d2",
+      "wild": []
+    },
+    "git-unstage-text": {
+      "digest": "59544d0350601dc7959c664000e7598d2d9cea6b5caa9e1c3c774a9375209277",
       "wild": []
     },
     "goal-extra-json": {
@@ -1275,11 +1361,11 @@
       "wild": []
     },
     "help": {
-      "digest": "adab4b37a27af6e14ca688b693d293f49c5e8207a53f9b656fec263670e728bb",
+      "digest": "6c39084da7b8ed789466c18d30b494a416b7c044fccce9705c6d9467456e7ff7",
       "wild": []
     },
     "help-agent": {
-      "digest": "d7277aa2ab28c5523b87459f2a12d263400b27c6f24d1b80a9e556e5fff73cf0",
+      "digest": "568ffa42f475ac2e01ecdd77d8bedae4b40859217019cd09ca03c37d59ab86dd",
       "wild": []
     },
     "help-help": {
@@ -1287,7 +1373,7 @@
       "wild": []
     },
     "help-json": {
-      "digest": "8370bece1ed460574ca27e3566905285fc10d1917d5b30eb3123faa4b1fb22b6",
+      "digest": "e8e66881f815887aaa9cb9e389e64e7efb605b138c9b37ea39c5260262c85b4f",
       "wild": []
     },
     "history-help": {
@@ -1363,7 +1449,7 @@
       "wild": []
     },
     "impact-json": {
-      "digest": "1957129fcca88eb231f81f6e26f384da0efcda7f4226e794983410ee19f37ae8",
+      "digest": "1f2d4cd323587a985dd269ccf4074bf42fd2cef4d033df1deeb9df0d38b2fbf0",
       "wild": []
     },
     "impact-mark-help": {
@@ -2046,6 +2132,10 @@
       "digest": "b5194062e1d0937fb672c08cef530af1542d681c2aebe0a649c923c10236e776",
       "wild": []
     },
+    "projects-trust-text": {
+      "digest": "c89412c548bad259bc8b697617a0b351e12bef2197be92f3316667f80e95c002",
+      "wild": []
+    },
     "projects-update-help": {
       "digest": "e5f2ef8848294dbeb151c97bc0dada2940a2bbb694a2b19a0ed66ecb44b84c6c",
       "wild": []
@@ -2531,7 +2621,7 @@
       "wild": []
     },
     "search-json": {
-      "digest": "84d3b60abcb1442c1d4b1a6dec6bc45386de97570523be5f82100f8e1cf0102f",
+      "digest": "70aacfcf35096e5b3cd1be0216514d5237881ec2d09ca22ec57f69f0e55311ba",
       "wild": []
     },
     "send-help": {
@@ -2726,6 +2816,14 @@
       "digest": "a6ce7b5609d8ad5cede8be4cf9546b978197cfda5a85a1e0e1da37f4118cf261",
       "wild": []
     },
+    "statusline-payload-json": {
+      "digest": "ac27b3462b23ce43cbd0869c2068358bc704143bd32160bc7de9b06a1a9129d3",
+      "wild": []
+    },
+    "statusline-text": {
+      "digest": "2d71d5e20826d8569c081f3cc0b0b84bd5a538f82609713a88f602771d889d8e",
+      "wild": []
+    },
     "stop-descendants-alone-text": {
       "digest": "1f64e2a031bcfbfd86107c6d48ba90374ed24228fe356470ac17796b02d768ca",
       "wild": []
@@ -2770,6 +2868,24 @@
       "digest": "34ef4643b7f4d75b9a20b3575855cdff18f62a99ff8f0998624a5c290003c860",
       "wild": []
     },
+    "tasks-create-bad-graph-json": {
+      "digest": "0e389fbcce484606fe5e001e67dbb1b732b197a10c8e2424969307394d76a300",
+      "wild": []
+    },
+    "tasks-create-blank-json": {
+      "digest": "08e6b73f0a1aa1a1e1c65bf6a8ceba8a9e465556716946f91abc05a9281267f7",
+      "wild": []
+    },
+    "tasks-create-coordinator-json": {
+      "digest": "b2edfa41aae8831f79e13cea3a0692ac48399477cea1fc1fe2aa9f800dd2714f",
+      "wild": []
+    },
+    "tasks-create-deps-json": {
+      "digest": "3a24523534a1bb8fda5de1cfca766e5dc7d861936a1439f895682be872ba3f03",
+      "wild": [
+        "stdout"
+      ]
+    },
     "tasks-create-help": {
       "digest": "1432642403d76c4925d0e8a0a4e4c72478fe9697690ddf0b9ced296a8a79f730",
       "wild": []
@@ -2779,6 +2895,16 @@
       "wild": [
         "stdout"
       ]
+    },
+    "tasks-create-text": {
+      "digest": "b9c3cd597604b368438a3d116663097a9b8c2a1f1510b138b070da864235d214",
+      "wild": [
+        "stdout"
+      ]
+    },
+    "tasks-create-unknown-deps-json": {
+      "digest": "3177bd739e01d2a5f4bb02fd2bc73de85f314fd9e595b55ab2ad7a1239e64128",
+      "wild": []
     },
     "tasks-graphs-text": {
       "digest": "72f87c0230104c7e97e8b366af58fc957955977f5f2fd1ad0dfaac6664bd1402",
@@ -2992,6 +3118,10 @@
       "digest": "60e3f8d28a38522ebf96a9110f87ffe6ad94002e7538f67d63bd077f1178d4d9",
       "wild": []
     },
+    "tickets-text": {
+      "digest": "ceb69c5d0c0a0d36bb1d34e98a32d6a22ce2bc113b30dd6676e2335833fd2009",
+      "wild": []
+    },
     "tickets-tracker-help": {
       "digest": "37da45a9567f8ac6aef29f8e499055d404622488fd8bb603032ddfe66f24da4a",
       "wild": []
@@ -3014,6 +3144,10 @@
     },
     "tickets-unfollow-json": {
       "digest": "0907464318bee8ef32cdf9bd20abf8395f2506f823f647457ea39d7603b9ad7f",
+      "wild": []
+    },
+    "tickets-unknown-json": {
+      "digest": "8917ce72d1ecfb58c2b0b62a61ff03c3307ed5645d6b18a1bfb1d41d7d377dc1",
       "wild": []
     },
     "tickets-views-add-help": {
@@ -3293,7 +3427,7 @@
       "wild": []
     },
     "vault-search-help": {
-      "digest": "5522b1cc0b488928816bf28f06d55b2d24df8ce5b6cb818b054be7c24a7925d3",
+      "digest": "08da9db34ad4a8bc975c8f3d7276d4bdb3e465a1965f44845b10eaa37cc6591e",
       "wild": []
     },
     "vault-search-json": {
