@@ -37,6 +37,7 @@ jobs:
           rust-anything app record . --inputs rust/app-inputs.jsonl --no-traps \
             --db-reset 'sh rust/app-fixture.sh' --effects http \
             --normalize timestamps --normalize uuids --normalize "home=$HOME" \
+            --normalize 'gh-version=("name":"gh","ok":true,"version":"|gh version |gh {2,})[0-9]+[.][0-9]+[.][0-9]+' \
             --normalize 'ulid=[0-9A-HJKMNP-TV-Z]{26}' --normalize 'latency="latencyMs":[0-9]+' \
             --normalize 'file-time=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}-[0-9]{2}-[0-9]{2}([.][0-9]+)?Z' \
             --normalize 'date=[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}-[0-9]{2}-[0-9]{2}([.][0-9]+)?Z)?' \
