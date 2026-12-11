@@ -1,7 +1,7 @@
 {
   "schema": "rust-anything-cases/1",
   "original": {
-    "runtime": "node v24.23.0"
+    "runtime": "node v24.22.3"
   },
   "cases": {
     "about-help": {
@@ -332,12 +332,28 @@
       "digest": "60ed06a890bb7798f77514868d9b8977397c559e51c962d715009043a4085a23",
       "wild": []
     },
+    "daily-bad-date-json": {
+      "digest": "e356598fa6b95e4ed82cfa52b47125099cc8ee1604de476ceaa429596d85c22c",
+      "wild": []
+    },
+    "daily-bad-date-text": {
+      "digest": "c344221e754d744572627c6f0491d89bde44dc5693bbe3a440d04680b861cc9c",
+      "wild": []
+    },
+    "daily-date-json": {
+      "digest": "8d97c9ec30896d4431a57354dfdc30756672b7416b3f62ede09e75f35efb79b0",
+      "wild": []
+    },
     "daily-help": {
       "digest": "33ecbdad03527f41b190003b4d7b0ea694494cfbb3e9ded4f0de7346ea652ed8",
       "wild": []
     },
     "daily-json": {
       "digest": "828e87592426e685d920204be19e336806f2c3db0a32ee56ec65224767ee2bc2",
+      "wild": []
+    },
+    "daily-text": {
+      "digest": "d0ab369011fe1409b0606dfae9592e52a3f1ffa7008a30e71929b43d0c9a8965",
       "wild": []
     },
     "decide-blank-text": {
@@ -1037,16 +1053,12 @@
       "wild": []
     },
     "git-branches-json": {
-      "digest": "c6914ce88d136f758b9fc6376112ddb36193a10ea290e405ae997c13a34a7a1d",
-      "wild": [
-        "stdout"
-      ]
+      "digest": "d48d9033cda65912410f251536e239f3927f14e7151b05c838b6b72432cf50c4",
+      "wild": []
     },
     "git-branches-text": {
-      "digest": "4aeb41cc008cf2b13032ef19fa45f57c57e5a507364bcf77fc7420553af5dc2e",
-      "wild": [
-        "stdout"
-      ]
+      "digest": "c54a152d17410eb80d7e36a113b63c6c654e679bb588d16c012074092d8c3ff3",
+      "wild": []
     },
     "git-commit-blank-json": {
       "digest": "21638f20c2c7a1a4d619004ed95db019e1a53274b5abd661a75c3e6a85a920cc",
@@ -1105,20 +1117,16 @@
       "wild": []
     },
     "git-graph-json": {
-      "digest": "6c268bd51891bbc088fa51e170fc8dddf9785e0b3057d8ec3005fdefa61ff9bf",
-      "wild": [
-        "stdout"
-      ]
+      "digest": "2e4f014b88e60cfeb1ae365111d8b6b6283601faa551512e12c570807cffc248",
+      "wild": []
     },
     "git-insight-help": {
       "digest": "400bda3641875ae9bd827e314710c2d65eace43942041e67bca5d12a18621a00",
       "wild": []
     },
     "git-insight-json": {
-      "digest": "5675f6c37d11d7437e0d44f7bd7d8a37705f37916d15ac651a9da89d4b8dcc7f",
-      "wild": [
-        "stdout"
-      ]
+      "digest": "64e59005b2620bf40d16294f3779be778416e4d67007be1c0296760bc90c697a",
+      "wild": []
     },
     "git-insight-unknown-json": {
       "digest": "4e21b362e6082d79da919aa8f7ab44304a34ff55de0d44b05437d7363a4d55cb",
@@ -1600,12 +1608,24 @@
       "digest": "9ee7d405794d76aa795297ace01d3a9823c8007cc278f71d0178b920b9e7825f",
       "wild": []
     },
+    "log-blank-json": {
+      "digest": "f4db7372f6da8bd57374c4b2d66ea15d55e3d0891960456640113ea7982a3838",
+      "wild": []
+    },
     "log-help": {
       "digest": "2a38004420dbd524140821acad46655c1946afaa19931f31784b461a5123c2bb",
       "wild": []
     },
     "log-json": {
       "digest": "368e5b3d02ecd448883de1b0cbc3345c84d6898b1cee3670b6d0c5a3e5752040",
+      "wild": []
+    },
+    "log-lines-json": {
+      "digest": "5ce62fa19a1dbf89db1944817c2cd9776104dd1c950adff43f7a52bba6767439",
+      "wild": []
+    },
+    "log-text": {
+      "digest": "5b54eaef8430ef7c4922b642b3717c4909df49104516487f4f635e82e05eccf7",
       "wild": []
     },
     "logs-add-help": {
@@ -1757,6 +1777,10 @@
       "wild": []
     },
     "logs-setup-json": {
+      "digest": "745656f4998bb5100381b96590065b7159d023222eb995387384d85c67382bf4",
+      "wild": []
+    },
+    "logs-setup-none-json": {
       "digest": "745656f4998bb5100381b96590065b7159d023222eb995387384d85c67382bf4",
       "wild": []
     },
@@ -2748,6 +2772,10 @@
       "digest": "ade8fb5f1813fdcb01a459dc01fa2afb49b37dc7e347f8f3f8b1e37679bdac01",
       "wild": []
     },
+    "skills-read-unknown-json": {
+      "digest": "ade8fb5f1813fdcb01a459dc01fa2afb49b37dc7e347f8f3f8b1e37679bdac01",
+      "wild": []
+    },
     "skills-set-help": {
       "digest": "eda17d347844e3a6255e952071603452b6cb1691342abfd27901c82357dc7858",
       "wild": []
@@ -2906,6 +2934,10 @@
       "digest": "3177bd739e01d2a5f4bb02fd2bc73de85f314fd9e595b55ab2ad7a1239e64128",
       "wild": []
     },
+    "tasks-graphs-json": {
+      "digest": "14ce89a1ff2d0560fcc92c82d2a46f6da37a9829ebeadea4c10aefd8f993186a",
+      "wild": []
+    },
     "tasks-graphs-text": {
       "digest": "72f87c0230104c7e97e8b366af58fc957955977f5f2fd1ad0dfaac6664bd1402",
       "wild": []
@@ -2971,6 +3003,10 @@
       "wild": []
     },
     "tickets-boards-json": {
+      "digest": "7cf9ab452b7e07648ef895b924a9c5ceb92a736f5698b00bc61065d9d44a1678",
+      "wild": []
+    },
+    "tickets-boards-not-connected-json": {
       "digest": "7cf9ab452b7e07648ef895b924a9c5ceb92a736f5698b00bc61065d9d44a1678",
       "wild": []
     },
@@ -3418,6 +3454,10 @@
       "digest": "71cc9d0f3ec206e3685e9f381a7d18826be9974251b63ef21f70fd663eeb6da7",
       "wild": []
     },
+    "vault-save-summary-no-session-json": {
+      "digest": "71cc9d0f3ec206e3685e9f381a7d18826be9974251b63ef21f70fd663eeb6da7",
+      "wild": []
+    },
     "vault-search-blank-json": {
       "digest": "0533e84724de87b882d3957108fa0d92cc82cd7eec1a62fbdedb30af8944ac0e",
       "wild": []
@@ -3567,16 +3607,12 @@
       "wild": []
     },
     "worktrees-list-json": {
-      "digest": "2589d7b2bfd6a40d34a2965a5ffd244d27755b9e6ec7615642fff554d9d93bbe",
-      "wild": [
-        "stdout"
-      ]
+      "digest": "76b48c987b750858e12947ba40ace075c588a3bf7243f02f830483a35b19f57e",
+      "wild": []
     },
     "worktrees-list-ready-json": {
-      "digest": "efdbd5273178f54d80567e6a7eed3e2ce91bca48430d9bc941595246b7cf89d4",
-      "wild": [
-        "stdout"
-      ]
+      "digest": "726ecc3ee50ad40e5a880ec3fb14bd4d3fabe927e21d10faa40ddc689f78fb6b",
+      "wild": []
     },
     "worktrees-list-refresh-json": {
       "digest": "7528ed2f067bdbb05c0da629a6b57efdc69fd3eb544210df4b3a3d6485d64f1c",

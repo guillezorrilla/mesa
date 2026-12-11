@@ -1,0 +1,1 @@
+{"ok":false,"error":{"code":"invalid_config","message":"logs.gcp: projects: must name at least one GCP project","details":{"issues":[{"path":"projects","message":"must name at least one GCP project"}]}}}
