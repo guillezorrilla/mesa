@@ -30,6 +30,8 @@ mod sidebar;
 mod start;
 mod state;
 mod table;
+mod task_create;
+mod task_file;
 mod tmux;
 mod units;
 mod update;

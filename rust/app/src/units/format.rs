@@ -13,8 +13,8 @@ use serde_json::{Value, json};
 
 use crate::dispatch::{self, Call, Step};
 use crate::output::{fail, say_data, usage_error};
-use crate::schema::{Enum, Time, def, int, list, obj, opt, parse, text};
 use crate::state::{Change, change_json, read_json};
+use crate::task_file::{is_live, valid, with_gates, with_states};
 
 pub fn run(_command: &str, _matches: &ArgMatches) -> ExitCode {
     let argv: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
@@ -30,7 +30,10 @@ fn answer(call: &Call) -> Option<ExitCode> {
     let file = Path::new(&file);
     match call.name.as_str() {
         "tasks" => list_tasks(call, file),
-        "gates create" => crate::checks::refuse(call),
+        "gates create" => {
+            crate::checks::refuse(call).or_else(|| crate::task_create::gate(call, file))
+        }
+        "tasks create" => crate::task_create::task(call, file),
         "tasks show" => show_task(call, file),
         "tasks retry" | "tasks cancel" => {
             let id = call.one("id")?;
@@ -256,103 +259,6 @@ fn open_gates(file: &Path) -> Option<Vec<Value>> {
             })
             .collect(),
     )
-}
-
-fn is_open(t: &Value) -> bool {
-    t["state"] == "pending" || t["state"] == "ready"
-}
-
-fn is_live(t: &Value) -> bool {
-    is_open(t) || t["state"] == "running"
-}
-
-/// `withStates`: a waiting task is ready when every dep before it succeeded, else pending.
-fn with_states(tasks: Vec<Value>) -> Vec<Value> {
-    let mut states: Vec<(Value, Value)> = Vec::new();
-    tasks
-        .into_iter()
-        .map(|mut task| {
-            if is_open(&task) {
-                let deps = task["deps"].as_array().cloned().unwrap_or_default();
-                let ready = deps.iter().all(|dep| {
-                    states
-                        .iter()
-                        .rev()
-                        .find(|(id, _)| id == dep)
-                        .is_some_and(|(_, s)| s == "succeeded")
-                });
-                task["state"] = json!(if ready { "ready" } else { "pending" });
-            }
-            states.push((task["id"].clone(), task["state"].clone()));
-            task
-        })
-        .collect()
-}
-
-/// `withGates`: a live task with an open gate reads `blocked`.
-fn with_gates(tasks: &[Value], gates: &[Value]) -> Vec<Value> {
-    let gated: Vec<&Value> = gates
-        .iter()
-        .filter(|g| g.get("resolvedAt").is_none())
-        .map(|g| &g["task"])
-        .collect();
-    tasks
-        .iter()
-        .map(|t| {
-            let mut t = t.clone();
-            if gated.contains(&&t["id"]) && is_live(&t) {
-                t["state"] = json!("blocked");
-            }
-            t
-        })
-        .collect()
-}
-
-/// The `TaskFile` schema in tasks/task-file.ts: the tasks and gates with their keys in the
-/// schema's order, `[]` for a missing list; `None` for anything it would refuse.
-fn valid(file: Option<&Value>) -> Option<(Vec<Value>, Vec<Value>)> {
-    let Some(file) = file else {
-        return Some((Vec::new(), Vec::new()));
-    };
-    let states = &[
-        "pending",
-        "ready",
-        "running",
-        "blocked",
-        "succeeded",
-        "failed",
-        "cancelled",
-    ];
-    let task = obj(vec![
-        ("id", text()),
-        ("spec", text()),
-        ("graph", text()),
-        ("deps", list(text())),
-        ("state", Enum(states)),
-        ("coordinator", opt(text())),
-        ("createdAt", Time),
-        ("startedAt", opt(Time)),
-        ("worker", opt(text())),
-        ("reason", opt(text())),
-        ("startFailures", opt(int(1.0, 9_007_199_254_740_991.0))),
-    ]);
-    let gate = obj(vec![
-        ("id", text()),
-        ("task", text()),
-        ("question", text()),
-        ("options", list(text())),
-        ("by", opt(text())),
-        ("at", Time),
-        ("option", opt(text())),
-        ("resolvedAt", opt(Time)),
-    ]);
-    let shape = obj(vec![
-        ("tasks", def(list(task), json!([]))),
-        ("gates", def(list(gate), json!([]))),
-    ]);
-    let parsed = parse(&shape, Some(file))??;
-    let take = |key: &str| parsed[key].as_array().cloned().unwrap_or_default();
-    Some((take("tasks"), take("gates")))
 }
 
 #[cfg(test)]
