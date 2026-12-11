@@ -404,6 +404,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "update channel" => crate::update::answer(call),
         "windows" => crate::tmux::answer(call),
         "profile list" => crate::profiles::answer(call),
+        "statusline" | "decide" | "decisions evaluate" => crate::piped::answer(call),
         "worktrees list" => crate::worktrees::answer(call),
         "sources list"
         | "decisions key list"

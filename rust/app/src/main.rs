@@ -20,6 +20,7 @@ mod obsidian;
 mod opened;
 mod original;
 mod output;
+mod piped;
 mod process;
 mod profile;
 mod profiles;

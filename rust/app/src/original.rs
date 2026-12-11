@@ -72,7 +72,6 @@ pub fn run(args: &[OsString]) -> ExitCode {
 
 /// For glue that read stdin and then declines the case: runs the original with `input` as its
 /// stdin. Each call is one fallback.
-#[allow(dead_code)]
 pub fn run_with_stdin(args: &[OsString], input: &[u8]) -> ExitCode {
     run_with(args, Some(input))
 }
