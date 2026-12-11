@@ -12,8 +12,20 @@ case "$HOME" in "$RUNNER_TEMP"/*) ;; *) echo "app-fixture: HOME must be under RU
 for socket in "$TMUX_TMPDIR"/tmux-*/*; do
   [ -S "$socket" ] && tmux -S "$socket" kill-server 2>/dev/null || true
 done
-rm -rf "$HOME/.mesa" "$HOME/.claude" "$HOME/.claude.json" "$HOME/.codex" "$HOME/vault" "$HOME/code" \
-  "$HOME/Library/LaunchAgents"
+# What a case may change, wiped before each; the home is built once per job and copied after.
+state=".mesa .claude .claude.json .codex vault code Library/LaunchAgents"
+for path in $state; do rm -rf "${HOME:?}/$path"; done
+template="$RUNNER_TEMP/fixture-home"
+if [ -d "$template" ]; then
+  for path in $state; do
+    [ -e "$template/$path" ] || continue
+    mkdir -p "$(dirname "$HOME/$path")"
+    cp -Rp "$template/$path" "$HOME/$path"
+  done
+  exit 0
+fi
+# Fixed dates make the projects' commits, and so their hashes, the same on every runner.
+export GIT_AUTHOR_DATE=2026-01-01T00:00:00Z GIT_COMMITTER_DATE=2026-01-01T00:00:00Z
 
 mesa() {
   out=$(node "$MESA_REPO/packages/cli/dist/mesa.js" "$@" 2>&1) || {
@@ -50,3 +62,10 @@ cat >"$HOME/.mesa/default/tasks.json" <<'EOF'
   ]
 }
 EOF
+
+mkdir -p "$template"
+for path in $state; do
+  [ -e "$HOME/$path" ] || continue
+  mkdir -p "$(dirname "$template/$path")"
+  cp -Rp "$HOME/$path" "$template/$path"
+done

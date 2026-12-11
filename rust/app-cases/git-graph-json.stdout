@@ -1,1 +1,1 @@
-{"ok":true,"data":{"checkout":{"project":"lantern-cove","path":"[..]/code/lantern-cove","registered":true},"rows":[{"graph":"* ","commit":{"oid":"[..]","parents":[],"subject":"init","author":"Fixture","authoredAt":"[..]","refs":["HEAD -> main"]}}],"commits":1}}
+{"ok":true,"data":{"checkout":{"project":"lantern-cove","path":"[..]/code/lantern-cove","registered":true},"rows":[{"graph":"* ","commit":{"oid":"fc2ad6c9cd0191cfa7e6d7b5a8849f33bbb9f4dc","parents":[],"subject":"init","author":"Fixture","authoredAt":"[..]","refs":["HEAD -> main"]}}],"commits":1}}

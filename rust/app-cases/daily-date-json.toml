@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["daily", "--date", "2020-02-29", "--json"]
+status.code = 0
+fs.sandbox = true

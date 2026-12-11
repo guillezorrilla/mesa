@@ -11,10 +11,25 @@ use yaml_rust2::scanner::TScalarStyle;
 
 /// The one document in `text` as JSON, as `parseDocument(text).toJS()` gives it.
 pub fn parse(text: &str) -> Option<Value> {
+    read(text, Build::default())
+}
+
+/// `parse` for a note's frontmatter, where only its shape and its `locked` matter: a value the core
+/// schema reads as a number this port does not (`2026-01-02T03:04`, `007`) is null here.
+pub fn parse_shape(text: &str) -> Option<Value> {
+    read(
+        text,
+        Build {
+            numbers_as_null: true,
+            ..Build::default()
+        },
+    )
+}
+
+fn read(text: &str, mut build: Build) -> Option<Value> {
     if text.lines().any(|line| line.starts_with('%')) {
         return None;
     }
-    let mut build = Build::default();
     Parser::new_from_str(text).load(&mut build, true).ok()?;
     if build.refused || build.documents != 1 || !build.stack.is_empty() {
         return None;
@@ -28,6 +43,8 @@ struct Build {
     stack: Vec<(Value, Option<String>)>,
     done: Option<Value>,
     documents: usize,
+    /// `parse_shape`: a value that is another number (`other_number`) reads as null.
+    numbers_as_null: bool,
     refused: bool,
 }
 
@@ -72,7 +89,12 @@ impl EventReceiver for Build {
                     self.refused = true;
                     return;
                 }
-                let Some(value) = scalar(text, style) else {
+                let wants_key = matches!(self.stack.last(), Some((Value::Object(_), None)));
+                let lenient = self.numbers_as_null
+                    && !wants_key
+                    && matches!(style, TScalarStyle::Plain)
+                    && other_number(&text);
+                let Some(value) = scalar(text, style).or(lenient.then_some(Value::Null)) else {
                     self.refused = true;
                     return;
                 };
@@ -123,15 +145,19 @@ fn scalar(text: String, style: TScalarStyle) -> Option<Value> {
     if is_json_number(&text) {
         return number(text.parse().ok()?);
     }
-    // Another number the core schema reads (`+1`, `007`, `.5`, `1.`, `0x1f`, `0o17`, `.inf`).
-    let t = text.trim_start_matches(['-', '+']);
-    let numeric = t.starts_with(|c: char| c.is_ascii_digit())
-        || (t.starts_with('.')
-            && t[1..].starts_with(|c: char| c.is_ascii_digit() || "iInN".contains(c)));
-    if numeric {
+    if other_number(&text) {
         return None;
     }
     Some(Value::String(text))
+}
+
+/// A plain scalar that may be another number the core schema reads (`+1`, `007`, `.5`, `1.`,
+/// `0x1f`, `0o17`, `.inf`), or text it does not.
+fn other_number(text: &str) -> bool {
+    let t = text.trim_start_matches(['-', '+']);
+    t.starts_with(|c: char| c.is_ascii_digit())
+        || (t.starts_with('.')
+            && t[1..].starts_with(|c: char| c.is_ascii_digit() || "iInN".contains(c)))
 }
 
 fn is_json_number(t: &str) -> bool {

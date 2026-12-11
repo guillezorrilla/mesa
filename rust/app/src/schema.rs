@@ -164,7 +164,7 @@ pub fn js_trim(s: &str) -> &str {
 }
 
 /// What JS's `String.prototype.trim` removes.
-fn is_js_space(c: char) -> bool {
+pub fn is_js_space(c: char) -> bool {
     (c.is_whitespace() && c != '\u{85}') || c == '\u{feff}'
 }
 
