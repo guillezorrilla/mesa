@@ -73,6 +73,8 @@ export type ImpactSummary = {
   /** Other session states the model corrected. */
   corrected: number;
   notesIn: number;
+  /** Turns that called work done without evidence, continued to show it. */
+  checked: number;
   stopped: number;
   kept: number;
   /** Sessions with at least one Moment. */
@@ -250,6 +252,8 @@ function logMoment(
       },
       'notesIn',
     ];
+  if (entry.site === 'evidence')
+    return [{ ...base, title: 'Asked for proof before calling it done', outcome: null }, 'checked'];
   // Stopped either way: an override is a person going ahead after the guardrail held it.
   const overridden = entry.status === 'overridden';
   const moment: Moment = {
@@ -293,6 +297,7 @@ export function impactSentence(s: ImpactSummary, days: number, project?: string)
     s.caught && `caught ${counted(s.caught, 'question')} the rules missed`,
     s.corrected && `corrected ${counted(s.corrected, 'session state')}`,
     s.notesIn && `brought ${counted(s.notesIn, 'vault note')} into prompts`,
+    s.checked && `asked for proof ${counted(s.checked, 'time')} work was called done`,
     s.stopped && `stopped ${counted(s.stopped, 'risky command')}`,
     s.kept && `kept ${counted(s.kept, 'note')}`,
   ].filter((p): p is string => Boolean(p));
@@ -349,6 +354,7 @@ export function impactReport(input: {
     caught: 0,
     corrected: 0,
     notesIn: 0,
+    checked: 0,
     stopped: 0,
     kept: 0,
     sessions: 0,

@@ -22,7 +22,7 @@ The vault policy asks agents to save their durable decisions with `save_decision
 
 - Receipts of kind `capture` stay in vaults; a later change of this policy must keep reading them.
 - Every interactive Claude Code or Codex session that ends with a conversation costs one headless run on the project's agent.
-- A capture reads only the newest 100,000 characters of a long conversation, the newest message clipped to them when it alone is longer.
+- A capture reads only the newest 100,000 characters of a long conversation, the newest message clipped to them when it alone is longer. (Since the 2026-12-07 amendment: the oldest new messages, from its last mark.)
 - A capture that restates a decision under a new title adds a second note beside the first; the person merges them.
 
 ## Amended 2026-10-08: once per new messages (#702)
@@ -71,3 +71,11 @@ Evidence: `packages/core/src/sessions/run/run.test.ts`: the session-summary laun
 Captures stay on Haiku, and Sonnet is no longer the fallback the #908 amendment named for when noise rises. On 10 real windows that no capture had seen, blind-graded against #880's bar, both models found the one decision and neither kept passing status. Haiku also kept the one note and 5 duplicates of vault notes, at $0.07 a run. Sonnet kept 3 duplicates at $0.44 a run, and 4 of its 10 first answers did not read. The skill's restatement rule gained examples (a decision the session saved itself, one another session made and this one relays) and a whole-vault search for another project's items. With those, Haiku returned 1 duplicate where it had returned 5. `captureItems` now reads a null optional field as left out. The owner chose Haiku; the next-step site's CLEF answer agreed (keep Haiku p=0.94, more samples 0.03, Sonnet 0.01). Numbers are in `docs/spikes/capture-model.md`.
 
 Evidence: `packages/core/src/skills/library.test.ts` and `capture.test.ts` pin `--model 'haiku'` on a capture's launch; `capture.test.ts`: a run that writes a left-out field as null reads as if it left it out.
+
+## Amended 2026-12-07: a decision a pull request describes is still kept
+
+Captures were now saving too little. Of the capture runs since #880's bar (2026-11-10), the share that returned nothing rose week by week: 17%, 38%, 42%, then 56% in the first week of December, against 1% before; items per capture fell from 3.2 to 1.6. One Mesa session that designed and built the Office view (about 63,000 characters of conversation, all of it read by its capture) saved one note on merge conflicts and none of the Office's design, since its pull request described it. The owner's rule: the vault is how an agent remembers, so it should not need to open a pull request to know a decision. The `vault-capture` skill's bar now treats a pull request or a ticket as no better place for a decision or a finding; the code, a code comment and the repo's docs still are, and the drop list (review state, status true only for now, one run's result, one file's details, step-by-steps) is unchanged. `[]` is no longer called the usual answer.
+
+The same session showed a second cause. A capture read its messages from the last 2 MiB of the transcript file alone (MESSAGE_TAIL), and tool output had grown that file to 23 MiB by its first capture, so the run saw only its last 12 of 60 minutes; the design talk came before them, and the mark then moved past it for good. A capture now reads the whole transcript when the tail starts after its mark, and takes the oldest 100,000 characters of its new messages rather than the newest, leaving the rest for the next capture. Replayed on that hour's conversation with Haiku, the capture returned the Office's design decisions in 6 of 6 runs.
+
+Evidence: `packages/core/src/vault/capture/capture.test.ts`, a transcript past its 2 MiB tail is read whole; `skills/vault-capture/SKILL.md`, The bar; the counts come from the profile's run records (`sessions/runs/*.json`, a capture run's `result` `[]`), read 2026-12-07.

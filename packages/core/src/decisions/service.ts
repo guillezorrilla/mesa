@@ -1,13 +1,23 @@
+import { AGENTS } from '../agents/agents.js';
 import type { MesaContext } from '../context.js';
 import { clip } from '../lib/clip.js';
 import { MesaError } from '../lib/result.js';
 import { daysBefore } from '../lib/time.js';
 import { DECISIONS_EXPERIMENTAL_DEFAULT } from '../profile/config.js';
 import type { Recorded } from '../receipts/recorder.js';
+import { sessionTranscript } from '../sessions/native/responses.js';
 import { projectLabel } from '../sessions/record/general.js';
 import type { SessionRecord } from '../sessions/record/record.js';
 import type { Stdio } from '../vault/mount/mcp-server.js';
 import { adviceEntry, alreadySent, turnAdvice } from './delivery.js';
+import {
+  claimOf,
+  claimsDone,
+  doneAdvice,
+  doneEntry,
+  turnEvidence,
+  unsupported,
+} from './done-check.js';
 import {
   ASSIST_MODES,
   type AssistMode,
@@ -139,15 +149,20 @@ export function decisionAssistance(ctx: MesaContext, faro: Pick<Faro, 'ask' | 'd
    * only what is left), or only a ready answer; the words to send, or nothing (off, no model, a
    * miss, an abstention, a late or failed call). What is sent is noted as observed.
    */
+  /** A turn hook's deadline: when its work ends, and a signal that aborts then. */
+  const turnDeadline = () => {
+    // The budget counts from the hook process's own start when the entrypoint gives it.
+    // The whole hook, start-up to exit, stays inside PER_TURN_MS: the work ends TURN_EXIT_MS early.
+    const until = (ctx.processStartedAt ?? ctx.clock()).getTime() + PER_TURN_MS - TURN_EXIT_MS;
+    return { until, signal: AbortSignal.timeout(Math.max(0, until - ctx.clock().getTime())) };
+  };
+
   const advise = async (
     session: SessionRecord,
     query: string | undefined,
     { readyOnly }: { readyOnly?: boolean } = {},
   ): Promise<string | undefined> => {
-    // The budget counts from the hook process's own start when the entrypoint gives it.
-    // The whole hook, start-up to exit, stays inside PER_TURN_MS: the work ends TURN_EXIT_MS early.
-    const until = (ctx.processStartedAt ?? ctx.clock()).getTime() + PER_TURN_MS - TURN_EXIT_MS;
-    const signal = AbortSignal.timeout(Math.max(0, until - ctx.clock().getTime()));
+    const { until, signal } = turnDeadline();
     const asked = query?.trim() || session.goal?.trim();
     if (!asked || off(session)) return undefined;
     const provider = model();
@@ -173,7 +188,35 @@ export function decisionAssistance(ctx: MesaContext, faro: Pick<Faro, 'ask' | 'd
     return text;
   };
 
+  /**
+   * A turn's done check for `session` (done-check.ts): when `reply`, the turn's last, calls the
+   * work done, it is asked at the evidence site over what the turn ran in its transcript, inside
+   * the per-turn deadline as advise is; the words to continue the turn with when the model is sure
+   * the evidence is missing, else nothing. A turn that ran nothing is not asked: its reply answers,
+   * it does not report work. Each ask is a Decision log line.
+   */
+  const checkDone = async (session: SessionRecord, reply: string): Promise<string | undefined> => {
+    const { until, signal } = turnDeadline();
+    if (!claimsDone(reply) || off(session) || session.agent === 'terminal') return undefined;
+    const file = sessionTranscript(ctx, session.id);
+    const turn = file && AGENTS[session.agent].transcripts?.messages(file);
+    const evidence = turn ? turnEvidence(turn) : '';
+    if (!evidence) return undefined;
+    const provider = model();
+    const { evaluation } = await answer(
+      session,
+      { site: 'evidence', claim: claimOf(reply), evidence },
+      { mode: 'automatic', signal, until },
+    );
+    const text = unsupported(evaluation) ? doneAdvice(evaluation) : undefined;
+    if (text) stateOf(session.id).saw('advice');
+    if (provider !== 'none')
+      ctx.decisionLog.append(doneEntry(evaluation, session, provider, text !== undefined));
+    return text;
+  };
+
   return {
+    checkDone,
     /** A decision request answered for the session (DecisionRequestSchema). */
     evaluate: async (raw: unknown, { session, ...options }: EvaluateOptions = {}) => {
       const asking = bound(session);

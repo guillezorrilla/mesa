@@ -7,7 +7,7 @@ import { useToast } from '@/components/Toast';
 import { Button } from '@/components/ui/button';
 import { useRun } from '@/lib/useCommand';
 
-type Key = keyof Config['usage'];
+type Key = Exclude<keyof Config['usage'], 'prices'>;
 const LIMITS = [
   ['dailyAlertUsd', 'Daily', 'today'],
   ['weeklyAlertUsd', 'Weekly', '7d'],

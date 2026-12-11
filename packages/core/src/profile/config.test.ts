@@ -183,6 +183,7 @@ test('usage alert thresholds default off and reject negative budgets', () => {
     dailyAlertUsd: 0,
     weeklyAlertUsd: 0,
     monthlyAlertUsd: 0,
+    prices: {},
   });
   expect(setConfigValue(file, 'usage.dailyAlertUsd', '2.5', lockDeps()).value).toBe(2.5);
   const before = readFileSync(file, 'utf8');

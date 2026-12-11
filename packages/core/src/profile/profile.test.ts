@@ -87,7 +87,7 @@ test('init creates a 0700 dir, sessions/, and a 0600 config with defaults', () =
       guidelines: true,
       keepAwake: 'off',
     },
-    usage: { dailyAlertUsd: 0, weeklyAlertUsd: 0, monthlyAlertUsd: 0 },
+    usage: { dailyAlertUsd: 0, weeklyAlertUsd: 0, monthlyAlertUsd: 0, prices: {} },
     notifications: {
       quiet: false,
       visualAlert: true,

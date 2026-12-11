@@ -43,11 +43,14 @@ export type Transcripts<A extends Agent> = {
   /** The person's first `count` prompts in transcript `file`, whole (promptsIn). */
   prompts: (file: string, count: number) => string[];
   /**
-   * The messages in the end of `file` (MESSAGE_TAIL), oldest first, the steps between them
+   * The messages in the last `bytes` of `file` (MESSAGE_TAIL by default), oldest first, the steps between them
    * (agents/steps.ts), and whether it was cut. Read through liveTail, so a read after the file
    * grew parses only its new lines.
    */
-  messages: (file: string) => {
+  messages: (
+    file: string,
+    bytes?: number,
+  ) => {
     messages: TranscriptMessage[];
     steps: PlacedStep[];
     truncated: boolean;

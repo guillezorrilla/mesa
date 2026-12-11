@@ -20,7 +20,7 @@ import { boardLook } from './board.js';
 export type SessionSkills = Pick<ReturnType<typeof skillsService>, 'linkInto' | 'list'>;
 
 /** Decision assistance as sessions use it: a turn's advice, and what a session's status reads. */
-export type SessionAssistance = Pick<DecisionAssistance, 'advise' | 'assistState'>;
+export type SessionAssistance = Pick<DecisionAssistance, 'advise' | 'assistState' | 'checkDone'>;
 
 /** What the sessions service's areas share for one profile (sessionDeps). */
 export type SessionDeps = ReturnType<typeof sessionDeps>;

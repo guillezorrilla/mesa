@@ -113,6 +113,27 @@ test('every word must match; path matches come first, then the newest', () => {
   expect(paths('harbour')).toEqual(['wiki/harbour-lights.md', 'projects/tide.md']);
 });
 
+test('a phrase of 3 words or more also finds items holding 2 of its content words, after those with all', () => {
+  put('wiki/dusk-lamps.md', 'Lamps are lit at dusk on the harbour wall.\n', 6);
+  // No item holds every word; each holds 2 of harbour, dusk, lamps, ferry.
+  expect(paths('harbour dusk lamps ferry')).toEqual([
+    'wiki/dusk-lamps.md',
+    'wiki/harbour-lights.md',
+  ]);
+  // One holding all of them comes first, then the one holding the most.
+  expect(paths('lighthouse dusk harbour')).toEqual([
+    'wiki/harbour-lights.md',
+    'wiki/dusk-lamps.md',
+  ]);
+  // A partial hit's snippets show its content words.
+  const dusk = searchVault(vault, 'harbour dusk lamps ferry').items[0];
+  expect(dusk?.matches.map((m) => m.text)).toEqual(['Lamps are lit at dusk on the harbour wall.']);
+  // Short or common words never count: `the` and `for` are no content words.
+  expect(paths('the lighthouse for ferry')).toEqual([]);
+  // Two words still need both.
+  expect(paths('harbour ferry')).toEqual([]);
+});
+
 test('internals, trashed notes, and a link out of the vault never appear', () => {
   const all = paths('lighthouse');
   expect(all).not.toContain('.obsidian/workspace.json');

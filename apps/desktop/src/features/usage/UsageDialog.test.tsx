@@ -112,7 +112,7 @@ test('partial totals show what is priced, how many sessions they leave out, and 
   expect(panel).toContain('Last 30 days$0.27+excludes 2 sessions');
   expect(panel).not.toContain('Unknown');
   expect(panel).toContain(
-    'No list price: gpt-invented. Not read: 1 session (claude usage is unavailable).',
+    'No list price: gpt-invented. Add one under usage.prices in the profile config. Not read: 1 session (claude usage is unavailable).',
   );
   const agents = document.querySelector('[aria-label="Cost by agent"]')?.textContent ?? '';
   expect(agents).not.toContain('<synthetic>');
@@ -143,7 +143,10 @@ test('agent rows take their names from core, Antigravity included', async () => 
 
 test('cost alerts show progress, save every changed limit, and preview without spending', async () => {
   const base = ((await fakeBridge().bridge(['--json', 'config'])) as { data: Config }).data;
-  const config = { ...base, usage: { dailyAlertUsd: 1, weeklyAlertUsd: 0, monthlyAlertUsd: 0 } };
+  const config = {
+    ...base,
+    usage: { dailyAlertUsd: 1, weeklyAlertUsd: 0, monthlyAlertUsd: 0, prices: {} },
+  };
   const reached: UsageReport = {
     ...used,
     periods: { ...used.periods, today: { ...zero, estimatedCostUsd: 1.5 } },

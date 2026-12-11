@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { clip } from '../lib/clip.js';
 import { MesaError } from '../lib/result.js';
+import { contentWords } from '../lib/shared-words.js';
 import { listVault } from './inventory.js';
 import { itemTitle, type VaultFilter, type VaultItem, type VaultKind } from './item.js';
 import { canvasOf, noteOf } from './reader.js';
@@ -14,6 +15,11 @@ const SNIPPETS = 3;
 const SNIPPET_LENGTH = 200;
 /** How much of a long line a snippet keeps before the word it found. */
 const LEAD = 40;
+// Agents search with phrases ("pip install python venv"), which no one note holds word for word.
+/** The fewest words a query has before an item holding only some of them can match. */
+const PARTIAL_WORDS = 3;
+/** The fewest of such a query's content words an item holds to match. */
+const PARTIAL_HELD = 2;
 
 /** A line of an item with a searched word in it: its number (from 1) and its text, trimmed. */
 export type VaultMatch = { line: number; text: string };
@@ -96,12 +102,14 @@ function matchesIn(lines: readonly string[], words: readonly string[]): VaultMat
 }
 
 /**
- * The vault's items with every word of `text` in them, case aside: in the path (the title is the
- * file name), a note's frontmatter values or body, a canvas's text nodes, or a base's YAML. Only
+ * The vault's items with every word of `text` in them, case aside, or, for a query of 3 words or
+ * more, at least 2 of its content words (4 letters or more, no common word), each found as written
+ * anywhere in the item, as every word is: in the path (the title is the file name), a note's frontmatter values or body, a canvas's text nodes, or a base's YAML. Only
  * items of `filter`'s project and type (listVault's rule), and only those the inventory lists as
  * available, so internals and links out of scope never appear; each is read through `vaultFile`.
- * Those with every word in the path come first, then the newest; `limit` (50 by default) caps
- * `items`, and `total` counts them all. No word, or a limit that is not a positive whole number,
+ * Those with every word come first, those in the path before the rest, then those holding the
+ * most content words; then the newest. A snippet shows a line with a word every word matched, or
+ * a content word for the rest. `limit` (50 by default) caps `items`, and `total` counts them all. No word, or a limit that is not a positive whole number,
  * is usage.
  * ponytail: a linear scan that reads every Markdown, canvas, and base item on each search; an
  * index kept as notes change is the upgrade once a vault is too big for that.
@@ -116,27 +124,38 @@ export function searchVault(
   }
   const words = text.toLocaleLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) throw new MesaError('usage', 'search the vault for at least one word');
-  const found: { hit: VaultHit; named: boolean; modified: string }[] = [];
+  const content = words.length >= PARTIAL_WORDS ? [...contentWords(text)] : [];
+  type Found = { item: VaultItem; lines: string[]; every: boolean; named: boolean; held: number };
+  const found: Found[] = [];
   for (const item of listVault(vault, filter)) {
     if (item.unavailable) continue;
     const path = item.path.toLocaleLowerCase();
     const { text: body, lines } = searched(vault, item);
     const all = `${path}\n${body.toLocaleLowerCase()}`;
-    if (!words.every((word) => all.includes(word))) continue;
-    const hit: VaultHit = {
+    const every = words.every((word) => all.includes(word));
+    const held = content.filter((word) => all.includes(word)).length;
+    if (!every && held < PARTIAL_HELD) continue;
+    const named = words.every((word) => path.includes(word));
+    found.push({ item, lines, every, named, held });
+  }
+  // listVault sorts by path, and the sort is stable: items alike stay in path order.
+  found.sort(
+    (a, b) =>
+      Number(b.every) - Number(a.every) ||
+      Number(b.named) - Number(a.named) ||
+      b.held - a.held ||
+      b.item.modified.localeCompare(a.item.modified),
+  );
+  return {
+    total: found.length,
+    truncated: found.length > limit,
+    // Snippets only for the items returned: partial matches let many more through.
+    items: found.slice(0, limit).map(({ item, lines, every }) => ({
       path: item.path,
       kind: item.kind,
       ...(item.project ? { project: item.project } : {}),
       title: itemTitle(item),
-      matches: matchesIn(lines, words),
-    };
-    found.push({ hit, named: words.every((word) => path.includes(word)), modified: item.modified });
-  }
-  // listVault sorts by path, and the sort is stable: items alike stay in path order.
-  found.sort((a, b) => Number(b.named) - Number(a.named) || b.modified.localeCompare(a.modified));
-  return {
-    total: found.length,
-    truncated: found.length > limit,
-    items: found.slice(0, limit).map(({ hit }) => hit),
+      matches: matchesIn(lines, every ? words : content),
+    })),
   };
 }
