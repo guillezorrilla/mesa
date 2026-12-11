@@ -1,7 +1,6 @@
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { streamLines } from '../../lib/file-lines.js';
-import { claudeListPrice } from '../../usage/pricing.js';
 import { count, type UsageRecord } from '../../usage/records.js';
 import { usageLine } from './transcripts.js';
 
@@ -60,13 +59,19 @@ export function claudeReading(
           : null,
     };
     const model = typeof entry.model === 'string' ? entry.model : undefined;
-    const standard =
-      (usage.speed === undefined || usage.speed === 'standard') &&
-      (usage.service_tier === undefined || usage.service_tier === 'standard') &&
-      // Global routing is the standard price; US-only inference costs more and stays unknown.
-      (usage.inference_geo === undefined ||
-        usage.inference_geo === 'not_available' ||
-        usage.inference_geo === 'global');
+    // Global routing is the standard price; US-only inference is a tier of its own.
+    const tier = [
+      usage.speed !== undefined && usage.speed !== 'standard' && String(usage.speed),
+      usage.service_tier !== undefined &&
+        usage.service_tier !== 'standard' &&
+        String(usage.service_tier),
+      usage.inference_geo !== undefined &&
+        usage.inference_geo !== 'not_available' &&
+        usage.inference_geo !== 'global' &&
+        `geo-${String(usage.inference_geo)}`,
+    ]
+      .filter(Boolean)
+      .join('+');
     return {
       id: `claude:${nativeSessionId}:${id}`,
       session,
@@ -75,10 +80,10 @@ export function claudeReading(
       ...(model ? { model } : {}),
       at: timestamp,
       source: 'claude-transcript',
+      ...(tier ? { tier } : {}),
       tokens,
-      ...(standard
-        ? claudeListPrice(model, tokens)
-        : { priceVersion: null, estimatedCostUsd: null }),
+      priceVersion: null,
+      estimatedCostUsd: null,
     };
   } catch {
     // Incomplete native JSONL lines contain no trusted usage record.

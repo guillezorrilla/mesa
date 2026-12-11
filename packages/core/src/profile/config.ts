@@ -24,6 +24,7 @@ import {
 } from '../projects/overrides.js';
 import { KEEP_AWAKE_MODES } from '../sessions/awake.js';
 import { UPDATE_CHANNELS } from '../update/feeds.js';
+import { PriceRatesSchema } from '../usage/pricing.js';
 import {
   COLOR_VISION_MODES,
   DEFAULT_APPEARANCE,
@@ -136,6 +137,8 @@ const ConfigShape = z.strictObject({
       dailyAlertUsd: z.number().finite().nonnegative().default(0),
       weeklyAlertUsd: z.number().finite().nonnegative().default(0),
       monthlyAlertUsd: z.number().finite().nonnegative().default(0),
+      /** List prices by model id, for a model Mesa has none for or one whose price changed. */
+      prices: z.record(z.string(), PriceRatesSchema).default({}),
     })
     .prefault({}),
   notifications: z

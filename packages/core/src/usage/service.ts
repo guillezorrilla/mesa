@@ -2,18 +2,30 @@ import { existsSync, statSync } from 'node:fs';
 import { AGENTS } from '../agents/agents.js';
 import type { MesaContext } from '../context.js';
 import { loadConfig } from '../profile/config.js';
+import { listPricing } from './pricing.js';
 import type { UsageRecord } from './records.js';
 import { sessionNativeIds, sessionWindow } from './sources.js';
 import { type HookStamp, type SourceStamp, usageStore } from './store.js';
 import { summarizeUsage } from './summary.js';
 
-/** Syncs only this profile's sessions into its ledger; removed sessions keep their past usage. */
+/** The profile's usage settings, defaults when it has no config. */
+const usageConfig = (ctx: Pick<MesaContext, 'paths'>) =>
+  existsSync(ctx.paths.config) ? loadConfig(ctx.paths.config).usage : undefined;
+
+/** List prices with the profile's `usage.prices` overrides. */
+export const profilePricing = (ctx: Pick<MesaContext, 'paths'>) =>
+  listPricing(usageConfig(ctx)?.prices);
+
+/**
+ * Syncs only this profile's sessions into its ledger; removed sessions keep their past usage. The
+ * ledger keeps tokens; rows are priced as they are reported, so a price change reaches history.
+ */
 export function usageService(ctx: MesaContext) {
   const ledger = usageStore(ctx.paths.usage, ctx);
   return {
     /** The ledger's rows as last synced, unknown none: reading them writes nothing. */
     recorded: () => ({
-      rows: ledger.read().rows,
+      rows: profilePricing(ctx).priced(ledger.read().rows),
       unknown: [] as { session: string; reason: string }[],
     }),
     list: async (session?: string) => {
@@ -61,7 +73,7 @@ export function usageService(ctx: MesaContext) {
               size: stats.reduce((total, stat) => total + stat.size, 0),
               mtimeMs: Math.max(...stats.map((stat) => stat.mtimeMs)),
               // Raised when a reader counts differently, so sources it stamped are read again.
-              reader: 4,
+              reader: 5,
             };
             if (
               prior &&
@@ -80,9 +92,12 @@ export function usageService(ctx: MesaContext) {
           }
         }
       }
-      const rows = ledger
-        .merge(fresh, scanned, scannedHooks)
-        .filter((row) => !session || row.session === session);
+      const config = usageConfig(ctx);
+      const rows = listPricing(config?.prices).priced(
+        ledger
+          .merge(fresh, scanned, scannedHooks)
+          .filter((row) => !session || row.session === session),
+      );
       const now = ctx.clock();
       const unknownIds = new Set(unknown.map((item) => item.session));
       const summary = summarizeUsage(
@@ -90,7 +105,6 @@ export function usageService(ctx: MesaContext) {
         now,
         records.filter((record) => unknownIds.has(record.id)),
       );
-      const config = existsSync(ctx.paths.config) ? loadConfig(ctx.paths.config).usage : undefined;
       const alerts = (
         [
           ['today', config?.dailyAlertUsd ?? 0],
