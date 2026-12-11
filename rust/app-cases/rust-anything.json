@@ -866,6 +866,22 @@
     "windows-text",
     "windows-project-json",
     "profile-list-text",
-    "profile-list-other-json"
+    "profile-list-other-json",
+    "unknown-option-json",
+    "unknown-short-text",
+    "type-blank-json",
+    "vault-read-outside-json",
+    "vault-read-missing-json",
+    "phone-unpair-text",
+    "decisions-use-jev-json",
+    "decisions-use-clef-text",
+    "tickets-teams-not-connected-text",
+    "tickets-views-rename-unknown-json",
+    "sources-list-text",
+    "worktrees-list-text",
+    "worktrees-list-ready-json",
+    "worktrees-list-bad-state-json",
+    "worktrees-list-refresh-json",
+    "worktrees-list-branch-json"
   ]
 }
