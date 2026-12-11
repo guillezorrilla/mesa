@@ -2,7 +2,7 @@ ok    tmux                           3.8
 FAIL  claude                                  not found on PATH; install with `brew install --cask claude-code`
 FAIL  codex                                   not found on PATH; install with `brew install --cask codex`
 FAIL  agy                                     not found on PATH; see https://antigravity.google/docs/cli/install/ to install
-ok    gh                             2.106.0
+ok    gh                             2.106.1
 warn  twg                                     not found on PATH; install with `brew install atlassian/twg/twg`
 warn  obsidian                                Obsidian 1.12.7+ not found at /Applications/Obsidian.app/Contents/MacOS/obsidian-cli; install with `brew install --cask obsidian`
 ok    profile dir                             [..]/.mesa/default
