@@ -45,6 +45,80 @@ for project in lantern-cove my-app; do
   mesa register "$dir" --create --json
 done
 
+# Three receipts of 2026-01-01 for the daily note's cases (invented content): a decision with
+# Faro's answers, a vault change naming its note, and an automation run the note leaves out.
+receipts="$HOME/vault/receipts/2026/01"
+mkdir -p "$receipts"
+cat >"$receipts/20260101T093000Z-action-01KDXA0000000000000000000A.md" <<'EOF'
+---
+created: 2026-01-01T09:30
+updated: 2026-01-01T09:30
+source: mesa
+type: action
+kind: decision
+id: 01KDXA0000000000000000000A
+profile: default
+project: lantern-cove
+started: 2026-01-01T09:30
+status: ok
+command: mesa decide
+decisions:
+  - question: state
+    kind: Choice
+    answer: idle
+    probabilities:
+      working: 0.05
+      idle: 0.95
+    confidence: 0.95
+    backend: rules
+  - question: human
+    kind: Noul
+    answer: false
+    probabilities: 0.1
+    backend: rules
+inputs: {}
+outputs: {}
+---
+Chose [[idle]] for the tide session
+
+## Details
+
+None.
+EOF
+cat >"$receipts/20260101T101500Z-action-01KDXA0000000000000000000B.md" <<'EOF'
+---
+created: 2026-01-01T10:15
+updated: 2026-01-01T10:15
+source: mesa
+type: action
+kind: vault-change
+id: 01KDXA0000000000000000000B
+profile: default
+started: 2026-01-01T10:15:00.000Z
+status: ok
+command: mesa vault save note --title "Tide tables"
+decisions: []
+outputs:
+  target: wiki/notes/tide tables (draft).md
+---
+Saved note Tide tables
+EOF
+cat >"$receipts/20260101T110000Z-action-01KDXA0000000000000000000C.md" <<'EOF'
+---
+created: 2026-01-01T11:00
+updated: 2026-01-01T11:00
+source: mesa
+type: action
+kind: automation
+id: 01KDXA0000000000000000000C
+profile: default
+started: 2026-01-01T11:00
+status: ok
+command: mesa automations tick
+---
+Ran the nightly tide check
+EOF
+
 # Task graphs, one gate open and one resolved, for the tasks and gates cases (invented content; one
 # task's keys out of the schema's order, one waiting task whose state the deps decide).
 cat >"$HOME/.mesa/default/tasks.json" <<'EOF'

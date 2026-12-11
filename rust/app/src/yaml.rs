@@ -151,13 +151,37 @@ fn scalar(text: String, style: TScalarStyle) -> Option<Value> {
     Some(Value::String(text))
 }
 
-/// A plain scalar that may be another number the core schema reads (`+1`, `007`, `.5`, `1.`,
-/// `0x1f`, `0o17`, `.inf`), or text it does not.
+/// A plain scalar the core schema reads as a number that is not written as JSON writes one:
+/// `+1`, `007`, `.5`, `1.`, `1E+2`, `0x1f`, `0o17`, `.inf`, `.nan` (yaml's int, float and their
+/// hex, octal, infinity and NaN forms). Anything else plain is text.
 fn other_number(text: &str) -> bool {
-    let t = text.trim_start_matches(['-', '+']);
-    t.starts_with(|c: char| c.is_ascii_digit())
-        || (t.starts_with('.')
-            && t[1..].starts_with(|c: char| c.is_ascii_digit() || "iInN".contains(c)))
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    if let Some(hex) = text.strip_prefix("0x") {
+        return !hex.is_empty() && hex.bytes().all(|b| b.is_ascii_hexdigit());
+    }
+    if let Some(oct) = text.strip_prefix("0o") {
+        return !oct.is_empty() && oct.bytes().all(|b| (b'0'..=b'7').contains(&b));
+    }
+    if matches!(text, ".nan" | ".NaN" | ".NAN") {
+        return true;
+    }
+    let t = text.strip_prefix(['-', '+']).unwrap_or(text);
+    if matches!(t, ".inf" | ".Inf" | ".INF") {
+        return true;
+    }
+    // [-+]?(\.[0-9]+|[0-9]+(\.[0-9]*)?)([eE][-+]?[0-9]+)?
+    let (mantissa, exponent) = match t.find(['e', 'E']) {
+        Some(i) => (&t[..i], Some(&t[i + 1..])),
+        None => (t, None),
+    };
+    let mantissa_ok = match mantissa.split_once('.') {
+        Some((int, frac)) => {
+            (int.is_empty() && digits(frac)) || (digits(int) && (frac.is_empty() || digits(frac)))
+        }
+        None => digits(mantissa),
+    };
+    let exponent_ok = exponent.is_none_or(|e| digits(e.strip_prefix(['-', '+']).unwrap_or(e)));
+    mantissa_ok && exponent_ok
 }
 
 fn is_json_number(t: &str) -> bool {

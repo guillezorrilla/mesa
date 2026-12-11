@@ -1,8 +1,8 @@
 //! `log` and `daily` (daily/service.ts): a line appended to the vault's log.md, and the day's daily
-//! note rebuilt between its mesa:daily markers, under the vault's lock. The rebuild lists the
-//! vault's receipts, so with any file under receipts/ the original does it; so too with a log line
-//! whose time Node's `Date` may read otherwise than this does, frontmatter yaml.rs leaves to the
-//! original, a link on the way to a file, or the lock held. All of that is settled before a write.
+//! note rebuilt between its mesa:daily markers from the day's meaningful receipts (receipts.rs)
+//! and log lines, under the vault's lock. A receipt or log line whose reading receipts.rs leaves to
+//! the original, frontmatter yaml.rs leaves to it, a link on the way to a file, or the lock held
+//! all go to the original, settled before a write.
 
 use std::collections::HashSet;
 use std::fs;
@@ -52,7 +52,7 @@ pub fn log(call: &Call) -> Option<ExitCode> {
         };
         let added = format!("{separator}{entry}\n");
         let logged = [previous.as_slice(), added.as_bytes()].concat();
-        let built = rebuild(&note, &date, &logged)?;
+        let built = rebuild(&vault, &note, &date, &logged)?;
         fs::OpenOptions::new()
             .append(true)
             .open(&log)
@@ -91,16 +91,18 @@ pub fn daily(call: &Call) -> Option<ExitCode> {
             Ok(note) => note,
             Err(code) => return Some(code),
         };
-        let built = rebuild(&note, &date, &fs::read(&log).ok()?)?;
+        let built = rebuild(&vault, &note, &date, &fs::read(&log).ok()?)?;
         let changed = built.write(&note)?;
         let data = json!({
             "path": note.path, "date": date, "changed": changed,
-            "decisions": 0, "changes": 0, "log": built.logs,
+            "decisions": built.decisions, "changes": built.changes, "log": built.logs,
         });
         let text = format!(
-            "{} {}: 0 decisions, 0 vault changes, {} log entries",
+            "{} {}: {} decisions, {} vault changes, {} log entries",
             if changed { "rebuilt" } else { "unchanged" },
             note.path,
+            built.decisions,
+            built.changes,
             built.logs
         );
         Some(say_data(json, &data, &text))
@@ -140,14 +142,6 @@ fn require_log(json: bool, vault: &Path) -> Option<Result<PathBuf, ExitCode>> {
 
 /// `withVaultLock`: `f` holding `.mesa/lock`; a held lock is the original's to wait on.
 fn under_lock(vault: &Path, f: impl FnOnce() -> Option<ExitCode>) -> Option<ExitCode> {
-    // The rebuild reads every receipt: with any there, the original does it.
-    let receipts = vault.join("receipts");
-    if fs::symlink_metadata(&receipts).is_ok()
-        && (!fs::symlink_metadata(&receipts).ok()?.is_dir()
-            || fs::read_dir(&receipts).ok()?.next().is_some())
-    {
-        return None;
-    }
     let mesa = vault.join(".mesa");
     fs::create_dir_all(&mesa).ok()?;
     crate::state::locked_at(&mesa.join("lock"), f)?
@@ -268,6 +262,8 @@ fn preflight(json: bool, file: &Path, raw: &[u8]) -> Option<Result<(), ExitCode>
 /// A rebuilt note: its bytes and how many log lines it holds.
 struct Built {
     next: Vec<u8>,
+    decisions: usize,
+    changes: usize,
     logs: usize,
 }
 
@@ -284,7 +280,42 @@ impl Built {
 }
 
 /// `rebuild` with no receipts: the day's log lines, from `log` as it will read.
-fn rebuild(note: &Note, date: &str, log: &[u8]) -> Option<Built> {
+fn rebuild(vault: &Path, note: &Note, date: &str, log: &[u8]) -> Option<Built> {
+    let all = crate::receipts::list(vault)?;
+    let automatic: HashSet<String> = all
+        .iter()
+        .map(|r| one_line(&crate::receipts::log_line(&r.summary, &r.path)))
+        .collect();
+    let mut seen = HashSet::new();
+    let (mut decisions, mut changes) = (Vec::new(), Vec::new());
+    for r in all.iter().rev() {
+        if !seen.insert(&r.id) {
+            continue;
+        }
+        let Some((day, clock)) = crate::receipts::when(&r.started)? else {
+            continue;
+        };
+        if day != date || !crate::receipts::meaningful(r) {
+            continue;
+        }
+        let target = match r.outputs.get("target") {
+            Some(Value::String(target)) if in_scope(vault, target)? => format!(
+                " [target](<../{}>)",
+                target.split('/').map(encode).collect::<Vec<_>>().join("/")
+            ),
+            _ => String::new(),
+        };
+        let line = format!(
+            "- {clock} {} {}{target}",
+            one_line(&r.summary),
+            crate::receipts::link(&r.path)
+        );
+        if r.kind.as_deref() == Some("vault-change") {
+            changes.push(line);
+        } else {
+            decisions.push(line);
+        }
+    }
     let (before, after) = (
         std::str::from_utf8(&note.before).ok()?,
         std::str::from_utf8(&note.after).ok()?,
@@ -303,7 +334,7 @@ fn rebuild(note: &Note, date: &str, log: &[u8]) -> Option<Built> {
             continue;
         }
         let explicit = text.ends_with(&format!(" {EXPLICIT}"));
-        if !explicit && (text == INIT_MARK || outside.contains(line)) {
+        if !explicit && (text == INIT_MARK || automatic.contains(text) || outside.contains(line)) {
             continue;
         }
         logs.push(if explicit {
@@ -313,7 +344,9 @@ fn rebuild(note: &Note, date: &str, log: &[u8]) -> Option<Built> {
         });
     }
     let block = format!(
-        "{START}\n## Decisions\n\n\n\n## Vault changes\n\n\n\n## Log\n\n{}\n{END}",
+        "{START}\n## Decisions\n\n{}\n\n## Vault changes\n\n{}\n\n## Log\n\n{}\n{END}",
+        decisions.join("\n"),
+        changes.join("\n"),
         logs.join("\n")
     );
     let separator = if note.append && note.before.last().is_some_and(|b| *b != b'\n') {
@@ -330,6 +363,8 @@ fn rebuild(note: &Note, date: &str, log: &[u8]) -> Option<Built> {
     .concat();
     Some(Built {
         next,
+        decisions: decisions.len(),
+        changes: changes.len(),
         logs: logs.len(),
     })
 }
@@ -410,7 +445,7 @@ fn real_day(value: &str) -> bool {
     form && (1..=12).contains(&month) && day >= 1 && day <= days_in(year, month)
 }
 
-fn days_in(year: i64, month: i64) -> i64 {
+pub(crate) fn days_in(year: i64, month: i64) -> i64 {
     match month {
         2 if year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) => 29,
         2 => 28,
@@ -420,7 +455,7 @@ fn days_in(year: i64, month: i64) -> i64 {
 }
 
 /// Howard Hinnant's days_from_civil: days since 1970-01-01.
-fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
+pub(crate) fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
     let y = if month <= 2 { year - 1 } else { year };
     let era = y.div_euclid(400);
     let yoe = y - era * 400;
@@ -452,6 +487,48 @@ fn one_line(text: &str) -> String {
     }
     flush(&mut run, &mut out);
     crate::schema::js_trim(&out).to_string()
+}
+
+/// `!outOfScope(vault, target)` for a receipt's target; `None` where a link or an odd part (an
+/// empty or `.` one) leaves it to the original.
+fn in_scope(vault: &Path, target: &str) -> Option<bool> {
+    const INTERNALS: [&str; 5] = [".obsidian", ".mesa", ".trash", ".git", ".ds_store"];
+    let parts: Vec<&str> = target.split('/').collect();
+    if target.starts_with('/') || parts.contains(&"..") {
+        return Some(false);
+    }
+    if parts
+        .iter()
+        .any(|p| INTERNALS.contains(&p.to_lowercase().as_str()))
+    {
+        return Some(false);
+    }
+    if parts.iter().any(|p| p.is_empty() || *p == ".") {
+        return None;
+    }
+    let mut at = vault.to_path_buf();
+    for part in parts {
+        at.push(part);
+        match fs::symlink_metadata(&at) {
+            Err(_) => break,
+            Ok(meta) if meta.file_type().is_symlink() => return None,
+            Ok(_) => {}
+        }
+    }
+    Some(true)
+}
+
+/// `encodeURIComponent`, with `(` and `)` escaped too.
+fn encode(part: &str) -> String {
+    part.bytes()
+        .map(|b| {
+            if b.is_ascii_alphanumeric() || b"-_.!~*'".contains(&b) {
+                char::from(b).to_string()
+            } else {
+                format!("%{b:02X}")
+            }
+        })
+        .collect()
 }
 
 fn find(haystack: &[u8], needle: &str, from: usize) -> Option<usize> {

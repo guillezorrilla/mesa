@@ -39,6 +39,11 @@ pub fn at(utc_ms: i64) -> Option<Local> {
     })
 }
 
+/// The zone's offset from UTC, in milliseconds, at `utc_ms`.
+pub fn offset_ms(utc_ms: i64) -> Option<i64> {
+    Some(offset_secs(utc_ms.div_euclid(1000))? * 1000)
+}
+
 /// The zone's offset from UTC, in seconds, at `t` seconds since 1970.
 fn offset_secs(t: i64) -> Option<i64> {
     let file = match std::env::var("TZ") {
