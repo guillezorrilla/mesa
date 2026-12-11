@@ -859,3 +859,10 @@
 {"name":"tickets-unknown-json","args":["tickets","nope","--json"]}
 {"name":"decisions-place-text","args":["decisions","place"]}
 {"name":"projects-trust-text","args":["projects","trust","lantern-cove"]}
+{"name":"log-text","args":["log","merged the parser"]}
+{"name":"log-lines-json","args":["log","first\n  second","--json"]}
+{"name":"log-blank-json","args":["log"," \n ","--json"]}
+{"name":"daily-text","args":["daily"]}
+{"name":"daily-date-json","args":["daily","--date","2020-02-29","--json"]}
+{"name":"daily-bad-date-json","args":["daily","--date","2023-02-29","--json"]}
+{"name":"daily-bad-date-text","args":["daily","--date","2026-1-01"]}

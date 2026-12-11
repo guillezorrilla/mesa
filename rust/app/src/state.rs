@@ -33,14 +33,30 @@ pub fn uuid() -> Option<String> {
 
 /// Now as `Date.prototype.toISOString` writes it: UTC, to the millisecond.
 pub fn now_iso() -> String {
-    let ms = SystemTime::now()
+    iso(now_ms())
+}
+
+/// Now in milliseconds since 1970, as `Date.now()`.
+pub fn now_ms() -> i64 {
+    SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_millis()) as i64;
-    iso(ms)
+        .map_or(0, |d| d.as_millis()) as i64
 }
 
 /// `new Date(ms).toISOString()`, for a time from 1970 on.
 pub fn iso(ms: i64) -> String {
+    let (year, month, day, rest) = civil(ms);
+    format!(
+        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}.{:03}Z",
+        rest / 3_600_000,
+        rest / 60_000 % 60,
+        rest / 1000 % 60,
+        rest % 1000
+    )
+}
+
+/// The calendar date of `ms` since 1970, and the milliseconds into that day.
+pub fn civil(ms: i64) -> (i64, i64, i64, i64) {
     let (days, rest) = (ms.div_euclid(86_400_000), ms.rem_euclid(86_400_000));
     // Howard Hinnant's civil_from_days.
     let z = days + 719_468;
@@ -52,13 +68,7 @@ pub fn iso(ms: i64) -> String {
     let day = doy - (153 * mp + 2) / 5 + 1;
     let month = if mp < 10 { mp + 3 } else { mp - 9 };
     let year = yoe + era * 400 + i64::from(month <= 2);
-    format!(
-        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}.{:03}Z",
-        rest / 3_600_000,
-        rest / 60_000 % 60,
-        rest / 1000 % 60,
-        rest % 1000
-    )
+    (year, month, day, rest)
 }
 
 /// `text` in a new temp file beside `path` (`.<name>.<uuid>.tmp`), flushed to disk.
@@ -82,7 +92,7 @@ fn write_temp(path: &Path, text: &[u8], mode: u32) -> Option<PathBuf> {
 }
 
 /// `writeFileAtomic`: a temp file renamed over `path`, so a reader sees the old file or the new.
-fn write_atomic(path: &Path, text: &[u8], mode: u32) -> Option<()> {
+pub fn write_atomic(path: &Path, text: &[u8], mode: u32) -> Option<()> {
     let temp = write_temp(path, text, mode)?;
     if fs::rename(&temp, path).is_err() {
         let _ = fs::remove_file(&temp);
@@ -101,7 +111,11 @@ struct Lock {
 impl Lock {
     /// The lock, when no one holds it; a held one is `None`, for the original to wait on or take.
     fn take(file: &Path) -> Option<Lock> {
-        let path = PathBuf::from(format!("{}.lock", file.to_str()?));
+        Lock::take_at(PathBuf::from(format!("{}.lock", file.to_str()?)))
+    }
+
+    /// The lock file `path` itself, as `withLock` takes the vault's `.mesa/lock`.
+    fn take_at(path: PathBuf) -> Option<Lock> {
         let token = uuid()?;
         let holder = json!({"pid": std::process::id(), "startedAt": now_iso(), "token": token});
         // createFileAtomic: a hard link, unlike a rename, never replaces a file.
@@ -128,6 +142,12 @@ impl Drop for Lock {
 /// cannot be taken.
 pub fn locked<R>(file: &Path, f: impl FnOnce() -> R) -> Option<R> {
     let _lock = Lock::take(file)?;
+    Some(f())
+}
+
+/// `f` while holding the lock file `lock`; `None` when it is held or cannot be taken.
+pub fn locked_at<R>(lock: &Path, f: impl FnOnce() -> R) -> Option<R> {
+    let _lock = Lock::take_at(lock.to_path_buf())?;
     Some(f())
 }
 
