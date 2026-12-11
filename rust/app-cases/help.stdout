@@ -314,7 +314,7 @@ Commands:
   vault save decision                      Save a decision and its rationale in wiki/decisions/, with one decision receipt; the same save again adds nothing
   vault save note                          Save a note in wiki/notes/, or at --path under wiki/ or projects/<project>/, with one vault-change receipt when it changed
   vault save summary                       Save a session's summary as wiki/sessions/<id>.md, with one vault-change receipt when it changed
-  vault search [words...]                  Find the vault items with every word in them: paths, notes, canvases, and bases
+  vault search [words...]                  Find the vault items with every word in them, or 2 words of a longer phrase: paths, notes, canvases, and bases
   vault status                             Check that the profile vault has its layout
   vault context [project]                  A project's bounded overview: its hub, index lines, notes, decisions, and earlier goals
   vault goals [project]                    A project's earlier session goals, newest first, the calling session's left out

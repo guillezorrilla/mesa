@@ -2786,7 +2786,7 @@ Example: `mesa vault save summary --session a1b2c3d4 --file summary.md`
 
 ### `mesa vault search [words...] [--project <string>] [--type <string>] [--limit <string>]`
 
-Find the vault items with every word in them: paths, notes, canvases, and bases
+Find the vault items with every word in them, or 2 words of a longer phrase: paths, notes, canvases, and bases
 
 - `--project <string>`: Only the items of this project
 - `--type <string>`: Only one kind (markdown, canvas, base, attachment, other) or category (raw, wiki, projects, receipts, daily, index, log, agents, user)

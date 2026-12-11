@@ -99,6 +99,18 @@ fn schema() -> S {
                 ("dailyAlertUsd", def(num(0.0, f64::MAX), json!(0))),
                 ("weeklyAlertUsd", def(num(0.0, f64::MAX), json!(0))),
                 ("monthlyAlertUsd", def(num(0.0, f64::MAX), json!(0))),
+                (
+                    "prices",
+                    def(
+                        record(obj(vec![
+                            ("input", num(0.0, f64::MAX)),
+                            ("output", num(0.0, f64::MAX)),
+                            ("cacheRead", num(0.0, f64::MAX)),
+                            ("cacheWrite", opt(num(0.0, f64::MAX))),
+                        ])),
+                        json!({}),
+                    ),
+                ),
             ])),
         ),
         (

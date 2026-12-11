@@ -12,7 +12,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde_json::{Value, json};
 
 /// A random version 4 UUID, as `crypto.randomUUID` makes them.
-fn uuid() -> Option<String> {
+pub fn uuid() -> Option<String> {
     let mut b = [0u8; 16];
     fs::File::open("/dev/urandom")
         .ok()?

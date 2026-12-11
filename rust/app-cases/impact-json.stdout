@@ -1,1 +1,1 @@
-{"ok":true,"data":{"days":7,"since":"[..]","summary":{"caught":0,"corrected":0,"notesIn":0,"stopped":0,"kept":0,"sessions":0},"sentence":"Nothing yet. Moments appear when Mesa catches a question, brings a note in, stops a command or keeps a note.","sessions":[]}}
+{"ok":true,"data":{"days":7,"since":"[..]","summary":{"caught":0,"corrected":0,"notesIn":0,"checked":0,"stopped":0,"kept":0,"sessions":0},"sentence":"Nothing yet. Moments appear when Mesa catches a question, brings a note in, stops a command or keeps a note.","sessions":[]}}

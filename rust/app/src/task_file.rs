@@ -1,0 +1,103 @@
+//! The profile's `tasks.json` as core's tasks/task-file.ts reads it: the TaskFile schema, and
+//! the states a reader works out (withStates, withGates).
+
+use serde_json::{Value, json};
+
+use crate::schema::{Enum, Time, def, int, list, obj, opt, parse, text};
+
+pub fn is_open(t: &Value) -> bool {
+    t["state"] == "pending" || t["state"] == "ready"
+}
+
+pub fn is_live(t: &Value) -> bool {
+    is_open(t) || t["state"] == "running"
+}
+
+/// `withStates`: a waiting task is ready when every dep before it succeeded, else pending.
+pub fn with_states(tasks: Vec<Value>) -> Vec<Value> {
+    let mut states: Vec<(Value, Value)> = Vec::new();
+    tasks
+        .into_iter()
+        .map(|mut task| {
+            if is_open(&task) {
+                let deps = task["deps"].as_array().cloned().unwrap_or_default();
+                let ready = deps.iter().all(|dep| {
+                    states
+                        .iter()
+                        .rev()
+                        .find(|(id, _)| id == dep)
+                        .is_some_and(|(_, s)| s == "succeeded")
+                });
+                task["state"] = json!(if ready { "ready" } else { "pending" });
+            }
+            states.push((task["id"].clone(), task["state"].clone()));
+            task
+        })
+        .collect()
+}
+
+/// `withGates`: a live task with an open gate reads `blocked`.
+pub fn with_gates(tasks: &[Value], gates: &[Value]) -> Vec<Value> {
+    let gated: Vec<&Value> = gates
+        .iter()
+        .filter(|g| g.get("resolvedAt").is_none())
+        .map(|g| &g["task"])
+        .collect();
+    tasks
+        .iter()
+        .map(|t| {
+            let mut t = t.clone();
+            if gated.contains(&&t["id"]) && is_live(&t) {
+                t["state"] = json!("blocked");
+            }
+            t
+        })
+        .collect()
+}
+
+/// The `TaskFile` schema in tasks/task-file.ts: the tasks and gates with their keys in the
+/// schema's order, `[]` for a missing list; `None` for anything it would refuse.
+pub fn valid(file: Option<&Value>) -> Option<(Vec<Value>, Vec<Value>)> {
+    let Some(file) = file else {
+        return Some((Vec::new(), Vec::new()));
+    };
+    let states = &[
+        "pending",
+        "ready",
+        "running",
+        "blocked",
+        "succeeded",
+        "failed",
+        "cancelled",
+    ];
+    let task = obj(vec![
+        ("id", text()),
+        ("spec", text()),
+        ("graph", text()),
+        ("deps", list(text())),
+        ("state", Enum(states)),
+        ("coordinator", opt(text())),
+        ("createdAt", Time),
+        ("startedAt", opt(Time)),
+        ("worker", opt(text())),
+        ("reason", opt(text())),
+        ("startFailures", opt(int(1.0, 9_007_199_254_740_991.0))),
+    ]);
+    let gate = obj(vec![
+        ("id", text()),
+        ("task", text()),
+        ("question", text()),
+        ("options", list(text())),
+        ("by", opt(text())),
+        ("at", Time),
+        ("option", opt(text())),
+        ("resolvedAt", opt(Time)),
+    ]);
+    let shape = obj(vec![
+        ("tasks", def(list(task), json!([]))),
+        ("gates", def(list(gate), json!([]))),
+    ]);
+    let parsed = parse(&shape, Some(file))??;
+    let take = |key: &str| parsed[key].as_array().cloned().unwrap_or_default();
+    Some((take("tasks"), take("gates")))
+}

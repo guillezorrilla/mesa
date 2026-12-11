@@ -259,6 +259,57 @@ fn answer(call: &Call) -> Option<ExitCode> {
             Some(fail(json, "not_found", &message))
         }
         "tickets unfollow" => crate::projects::opened(call, call.one("project")?)?.err(),
+        // tickets.list: ctx.open() and findProject, then tickets.yaml; none yet follows no views.
+        "tickets" => {
+            let name = call.one("project")?;
+            if let Err(code) = crate::projects::opened(call, name)? {
+                return Some(code);
+            }
+            if Path::new(&crate::profile::path(call, "tickets")?).exists() {
+                return None;
+            }
+            let defaults =
+                json!({"notes": false, "assign": true, "progress": false, "start": "worktree"});
+            let data = json!({
+                "project": name,
+                "tracker": null,
+                "prompt": null,
+                "projectPrompt": null,
+                "defaults": defaults,
+                "views": [],
+                "tickets": [],
+            });
+            let text = format!("{name} follows no ticket views; see mesa tickets follow");
+            Some(say_data(json, &data, &text))
+        }
+        // pendingScripts: a mesa.yaml naming no setup, teardown or check has none to approve.
+        "projects trust" if !call.values.given("expect") => {
+            let name = call.one("project")?;
+            if let Err(code) = crate::projects::opened(call, name)? {
+                return Some(code);
+            }
+            let registry =
+                crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
+            let dir = registry.iter().find(|e| e["name"] == name)?["path"].as_str()?;
+            let file = crate::projects::project(dir)?;
+            let worktrees = &file["worktrees"];
+            if !file["check"].is_null()
+                || !worktrees["setup"].is_null()
+                || !worktrees["teardown"].is_null()
+            {
+                return None;
+            }
+            let text =
+                format!("{name}'s mesa.yaml has no setup, teardown or check waiting for approval");
+            Some(say_data(json, &json!({"project": name}), &text))
+        }
+        // placeUnsure: with no model (decisions.model none) nothing is asked or claimed.
+        "decisions place" => match crate::config::open(call)? {
+            Ok(config) if config["decisions"]["model"] == "none" => {
+                Some(say_data(json, &json!({"placed": []}), "nothing to place"))
+            }
+            _ => None,
+        },
         // ctx.open() and findProject, then tickets.yaml: none yet means no tracker and the defaults.
         "tickets tracker" | "tickets defaults"
             if call.one("provider").is_none()
@@ -404,6 +455,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "update channel" => crate::update::answer(call),
         "windows" => crate::tmux::answer(call),
         "profile list" => crate::profiles::answer(call),
+        "statusline" | "decide" | "decisions evaluate" => crate::piped::answer(call),
         "worktrees list" => crate::worktrees::answer(call),
         "sources list"
         | "decisions key list"

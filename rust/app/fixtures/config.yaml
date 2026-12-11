@@ -24,6 +24,7 @@ usage:
   dailyAlertUsd: 0
   weeklyAlertUsd: 0
   monthlyAlertUsd: 0
+  prices: {}
 notifications:
   quiet: false
   visualAlert: true

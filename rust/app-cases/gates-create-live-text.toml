@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["gates", "create", "--task", "t-tide0002", "Metric?", "--options", "yes,no"]
+status.code = 0
+fs.sandbox = true

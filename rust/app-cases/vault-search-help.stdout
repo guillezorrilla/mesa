@@ -1,6 +1,6 @@
 Usage: mesa vault search [words...] [flags]
 
-Find the vault items with every word in them: paths, notes, canvases, and bases
+Find the vault items with every word in them, or 2 words of a longer phrase: paths, notes, canvases, and bases
 
 Flags:
   --project <string>  Only the items of this project
