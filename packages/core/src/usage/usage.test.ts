@@ -18,7 +18,7 @@ import {
   testDeps,
   testStore,
 } from '../testing/index.js';
-import { claudeListPrice } from './pricing.js';
+import { listPricing, priceAlias } from './pricing.js';
 import type { UsageRecord } from './records.js';
 import { summarizeUsage } from './summary.js';
 
@@ -415,6 +415,67 @@ test('current Claude models have list prices; an unknown model stays unknown, no
   });
   expect(unknown.periods.today.estimatedCostUsd).toBeCloseTo(0.031145, 12);
   expect(unknown.periods.today.excluded).toBe(1);
+
+  // A price set in the profile config reaches the readings already in the ledger.
+  setConfigValue(
+    profilePaths(home, 'default').config,
+    'usage.prices.claude-lantern-9',
+    '{input: 1, output: 2, cacheRead: 0.1}',
+    lockDeps(),
+  );
+  const lantern = (1000 * 1 + 100 * 2 + 10_000 * 0.1 + 200 * 1.25 + 100 * 2) / 1_000_000;
+  for (const report of [await mesa.usage.list(), mesa.usage.recorded()])
+    expect(report.rows.find((row) => row.model === 'claude-lantern-9')).toMatchObject({
+      priceVersion: 'claude-lantern-9:config:standard-api',
+      estimatedCostUsd: lantern,
+    });
+  expect((await mesa.usage.list()).periods.today).toMatchObject({ excluded: 0 });
+});
+
+test('list prices cover Fable 5.2 and Codex models, read through snapshot ids and overrides', () => {
+  const tokens = (input: number, output: number, cacheRead: number, cacheWrite = 0) => ({
+    input,
+    output,
+    cacheRead,
+    cacheWrite,
+    cacheWrite5m: null,
+    cacheWrite1h: null,
+  });
+  const { price, version } = listPricing();
+  const split = { ...tokens(1000, 100, 10_000), cacheWrite5m: 0, cacheWrite1h: 0 };
+  expect(price({ model: 'claude-fable-5-2', tokens: split }).estimatedCostUsd).toBeCloseTo(
+    (1000 * 8 + 100 * 40 + 10_000 * 0.2) / 1_000_000,
+    12,
+  );
+  // OpenAI: one cache write rate, and a prompt past 272K at 2x input and cache, 1.5x output.
+  expect(price({ model: 'gpt-6-astra', tokens: tokens(1000, 100, 10_000, 400) })).toEqual({
+    priceVersion: 'gpt-6-astra:2026-12-10:standard-api',
+    estimatedCostUsd: (1000 * 10 + 100 * 50 + 10_000 * 1 + 400 * 12.5) / 1_000_000,
+  });
+  expect(
+    price({ model: 'gpt-6-astra', tokens: tokens(2000, 100, 271_000) }).estimatedCostUsd,
+  ).toBeCloseTo((2 * (2000 * 10 + 271_000 * 1) + 1.5 * 100 * 50) / 1_000_000, 12);
+  for (const id of [
+    'claude-fable-5-2-20261101',
+    'us.anthropic.claude-fable-5-2-v1:0',
+    'claude-fable-5-2@20261101',
+    'anthropic/claude-fable-5-2',
+  ])
+    expect(priceAlias(id)).toBe('claude-fable-5-2');
+  expect(priceAlias('gpt-6-astra-2026-10-01')).toBe('gpt-6-astra');
+  // Claude writes without their lifetime, an unknown tier or model, or an object key stay unknown.
+  const unknown = { priceVersion: null, estimatedCostUsd: null };
+  expect(price({ model: 'claude-opus-5-5', tokens: tokens(1, 1, 0, 10) })).toEqual(unknown);
+  expect(price({ model: 'claude-opus-5-5', tier: 'priority', tokens: split })).toEqual(unknown);
+  expect(price({ model: 'constructor', tokens: split })).toEqual(unknown);
+  expect(price({ tokens: split })).toEqual(unknown);
+  // An override wins over the built-in price and changes the version.
+  const custom = listPricing({ 'claude-fable-5-2': { input: 1, output: 1, cacheRead: 0 } });
+  expect(custom.version).not.toBe(version);
+  expect(custom.price({ model: 'claude-fable-5-2', tokens: split })).toEqual({
+    priceVersion: 'claude-fable-5-2:config:standard-api',
+    estimatedCostUsd: 1100 / 1_000_000,
+  });
 });
 
 test('a long history summarizes without copying its buckets per row', () => {
@@ -448,7 +509,7 @@ test('a long history summarizes without copying its buckets per row', () => {
   ]);
 });
 
-test('global inference is the standard list price; US-only and fast mode stay unknown', async () => {
+test('global inference is the standard list price, fast mode twice it; US-only stays unknown', async () => {
   const { run } = scriptedRunner();
   const { home, dir, mesa } = projectProfile(run, {
     clock: fixedClock('2026-09-24T12:10:00.000Z'),
@@ -488,7 +549,7 @@ test('global inference is the standard list price; US-only and fast mode stay un
   expect(cost).toEqual({
     msg_global: (1000 * 4 + 100 * 20) / 1_000_000,
     msg_us: null,
-    msg_fast: null,
+    msg_fast: (2 * (1000 * 4 + 100 * 20)) / 1_000_000,
   });
 });
 
@@ -541,14 +602,11 @@ test('Haiku 5.5 costs five times as much once a prompt passes 100K tokens', () =
     cacheWrite1h: 0,
   });
   const short = (1000 * 0.5 + 100_000 * 0.01) / 1_000_000;
-  expect(claudeListPrice('claude-haiku-5-5', prompt(100_000)).estimatedCostUsd).toBeCloseTo(
-    short,
-    12,
-  );
-  expect(claudeListPrice('claude-haiku-5-5', prompt(100_001)).estimatedCostUsd).toBeCloseTo(
-    (5 * (1000 * 0.5 + 100_001 * 0.01)) / 1_000_000,
-    12,
-  );
+  const { price } = listPricing();
+  const haiku = (tokens: UsageRecord['tokens']) =>
+    price({ model: 'claude-haiku-5-5', tokens }).estimatedCostUsd;
+  expect(haiku(prompt(100_000))).toBeCloseTo(short, 12);
+  expect(haiku(prompt(100_001))).toBeCloseTo((5 * (1000 * 0.5 + 100_001 * 0.01)) / 1_000_000, 12);
 });
 
 test('a span sums what it can price and counts the sessions it leaves out', () => {
@@ -571,7 +629,7 @@ test('a span sums what it can price and counts the sessions it leaves out', () =
       at,
       source: 'claude-transcript',
       tokens: counts,
-      ...claudeListPrice(model, counts),
+      ...listPricing().price({ model, tokens: counts }),
     };
   };
   const priced = row('lantern1', 'claude-opus-5-5', 1000);

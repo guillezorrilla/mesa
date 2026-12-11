@@ -21,6 +21,7 @@ const Rows = z.array(
     model: z.string().optional(),
     at: z.iso.datetime(),
     source: z.enum(['claude-transcript', 'codex-rollout']),
+    tier: z.string().optional(),
     tokens: Tokens,
     priceVersion: z.string().nullable(),
     estimatedCostUsd: z.number().nonnegative().nullable(),

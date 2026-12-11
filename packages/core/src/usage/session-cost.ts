@@ -14,11 +14,14 @@ import { AGENTS } from '../agents/agents.js';
 import type { MesaContext } from '../context.js';
 import { writeFileAtomic } from '../lib/atomic-file.js';
 import { scanLines } from '../lib/file-lines.js';
+import { profilePricing } from './service.js';
 import { sessionNativeIds, sessionWindow } from './sources.js';
 import { HookStampSchema } from './store.js';
 
 /** What a session's tally has read: up to where in each file, and each charge's time and cost. */
 const TallySchema = z.strictObject({
+  /** The prices the costs were counted at (listPricing's version): new prices count again. */
+  prices: z.string(),
   hook: HookStampSchema,
   /** Each native session id's transcript. */
   transcripts: z.record(z.string(), z.string()),
@@ -40,7 +43,8 @@ const TallySchema = z.strictObject({
 });
 type Tally = z.infer<typeof TallySchema>;
 
-const fresh = (): Tally => ({
+const fresh = (prices: string): Tally => ({
+  prices,
   hook: { offset: 0, nativeIds: [], changedIds: [] },
   transcripts: {},
   files: {},
@@ -77,13 +81,14 @@ function appendedOnly(file: string, read: Tally['files'][string]) {
   return size > read.size && tailOf(file, read.offset) === read.tail;
 }
 
-function readTally(file: string): Tally {
+function readTally(file: string, prices: string): Tally {
   try {
-    return TallySchema.parse(JSON.parse(readFileSync(file, 'utf8')));
+    const tally = TallySchema.parse(JSON.parse(readFileSync(file, 'utf8')));
+    if (tally.prices === prices) return tally;
   } catch {
     // None yet, or one that does not read: count again from the start.
-    return fresh();
   }
+  return fresh(prices);
 }
 
 /**
@@ -101,7 +106,8 @@ export function sessionCost(
   const record = ctx.store.find(id);
   if (record?.agent !== 'claude') return null;
   const file = costTally(ctx.paths.costs, id);
-  const tally = readTally(file);
+  const pricing = profilePricing(ctx);
+  const tally = readTally(file, pricing.version);
   const before = JSON.stringify(tally);
   const { nativeIds, hook, lost } = sessionNativeIds(
     ctx,
@@ -136,7 +142,10 @@ export function sessionCost(
       const offset = scanLines(source, read?.offset ?? 0, (line) => {
         const reading = AGENTS.claude.usage.reading(line, id, nativeId);
         if (reading)
-          tally.readings[reading.id] = { at: reading.at, cost: reading.estimatedCostUsd };
+          tally.readings[reading.id] = {
+            at: reading.at,
+            cost: pricing.price(reading).estimatedCostUsd,
+          };
       });
       tally.files[source] = { offset, size, mtimeMs, tail: tailOf(source, offset) };
     }

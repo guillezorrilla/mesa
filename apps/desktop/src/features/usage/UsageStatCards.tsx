@@ -41,7 +41,8 @@ export function UsageStatCards(props: { report: UsageReport }) {
           <Info aria-hidden className="mt-px size-3.5 shrink-0" />
           <span>
             Totals cover priced usage only.
-            {unpriced.length > 0 && ` No list price: ${unpriced.join(', ')}.`}
+            {unpriced.length > 0 &&
+              ` No list price: ${unpriced.join(', ')}. Add one under usage.prices in the profile config.`}
             {unread && ` ${unread}`}
           </span>
         </p>
