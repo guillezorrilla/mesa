@@ -434,7 +434,6 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "review change-preview"
         | "review change-send"
         | "reports reply"
-        | "impact mark"
         | "projects visit"
         | "register"
         | "discover adopt"
@@ -524,6 +523,8 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "vault bases" => crate::vault_bases::answer(call),
         "vault list" => crate::vault_list::answer(call),
         "vault health" => crate::vault_health::answer(call),
+        "impact" => crate::impact::report(call),
+        "impact mark" => crate::lookups::answer(call).or_else(|| crate::impact::mark(call)),
         "vault open" => crate::obsidian::open(call),
         _ => crate::fresh::answer(call),
     }

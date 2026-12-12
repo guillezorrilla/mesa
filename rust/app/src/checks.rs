@@ -276,7 +276,7 @@ fn pr_target(number: Option<&str>) -> Option<String> {
     }
 }
 
-fn whole_number(value: &str) -> bool {
+pub(crate) fn whole_number(value: &str) -> bool {
     let t = crate::schema::js_trim(value);
     !t.is_empty()
         && t.bytes().all(|b| b.is_ascii_digit())
