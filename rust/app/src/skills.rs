@@ -36,9 +36,15 @@ struct Skill {
     path: String,
 }
 
-/// The library folder: the repo's `skills/`, as mesa.ts finds it beside packages/.
+/// The library folder: the repo's `skills/`, as mesa.ts finds it beside packages/ from its own
+/// URL, which node resolves through links (the repo's real path when its dist is not built).
 fn library_dir() -> Option<String> {
-    absolute(&format!("{}/skills", crate::original::ROOT))
+    let root = crate::original::ROOT;
+    let script = format!("{root}/packages/cli/dist/mesa.js");
+    match real(&script) {
+        Some(script) => absolute(&format!("{script}/../../../../skills")),
+        None => absolute(&format!("{}/skills", real(root)?)),
+    }
 }
 
 /// `readLibrary`: each folder's SKILL.md frontmatter, sorted by name; `None` for any folder core
