@@ -525,6 +525,9 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "vault list" => crate::vault_list::answer(call),
         "vault open" => crate::obsidian::open(call),
         "hooks status" | "hooks install" | "hooks uninstall" => crate::hooks::answer(call),
+        "automations status" | "automations install" | "automations uninstall" => {
+            crate::scheduler::answer(call)
+        }
         _ => crate::fresh::answer(call),
     }
 }

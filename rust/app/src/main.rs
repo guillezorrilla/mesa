@@ -40,6 +40,7 @@ mod prompts;
 mod receipt_list;
 mod receipt_write;
 mod receipts;
+mod scheduler;
 mod schema;
 mod sidebar;
 mod start;

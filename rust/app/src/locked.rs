@@ -9,21 +9,28 @@ use crate::dispatch::Call;
 use crate::output::{fail, usage_error};
 use crate::state::{Change, change_json};
 
+/// changeYaml makes no folder: in a profile folder that is not there the lock's temp file cannot
+/// be created, and that is core's error.
+pub fn no_folder(json: bool, file: &Path) -> Option<Option<ExitCode>> {
+    if file.parent()?.exists() {
+        return Some(None);
+    }
+    let temp = crate::state::lock_temp(file)?;
+    let message = format!(
+        "ENOENT: no such file or directory, open '{}'",
+        temp.to_str()?
+    );
+    Some(Some(fail(json, "internal", &message)))
+}
+
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
     match call.name.as_str() {
         "automations approve" | "automations cancel" => {
             let file = crate::profile::path(call, "automationState")?;
             let file = Path::new(&file);
-            let root = file.parent()?;
-            if !root.exists() {
-                // changeYaml makes no folder: the lock's temp file cannot be created.
-                let temp = crate::state::lock_temp(file)?;
-                let message = format!(
-                    "ENOENT: no such file or directory, open '{}'",
-                    temp.to_str()?
-                );
-                return Some(fail(json, "internal", &message));
+            if let Some(code) = no_folder(json, file)? {
+                return Some(code);
             }
             let id = call.one("id")?;
             // With no file the state is its default: not installed, no runs.
