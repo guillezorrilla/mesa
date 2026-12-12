@@ -59,6 +59,29 @@ fn log() -> Option<std::fs::File> {
         .ok()
 }
 
+/// What the original calls itself (`self` in packages/cli/src/mesa.ts, written into hooks and tmux):
+/// node as `process.execPath` names it and its script as its module URL does, both with links
+/// resolved; `None` when no node is on PATH, or the original is not node and one script.
+pub fn self_words() -> Option<Vec<String>> {
+    use std::os::unix::fs::PermissionsExt;
+    let (program, [script]) = RUN.split_first()? else {
+        return None;
+    };
+    let program = resolve(program);
+    let path = std::env::var_os("PATH")?;
+    let node = std::env::split_paths(&path)
+        .map(|dir| dir.join(&program))
+        .find(|p| {
+            p.metadata()
+                .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+        })?;
+    let words = [node, PathBuf::from(resolve(script))];
+    words
+        .iter()
+        .map(|p| p.canonicalize().ok()?.into_os_string().into_string().ok())
+        .collect()
+}
+
 /// Tells `rust-anything app replay` this build counts its fallbacks, even when it makes none.
 pub fn report_fallbacks() {
     let _ = log();

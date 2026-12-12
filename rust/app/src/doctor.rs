@@ -103,13 +103,15 @@ fn report(call: &Call) -> Option<Value> {
     let codex_home = env("CODEX_HOME").unwrap_or_else(|| format!("{home}/.codex"));
     let claude_home = env("CLAUDE_CONFIG_DIR").unwrap_or_else(|| format!("{home}/.claude"));
 
+    let me = crate::original::self_words();
+    let me = me.as_deref();
     let (binaries, obsidian, tmux_hook, leftovers) = std::thread::scope(|s| {
         let probes: Vec<_> = BINARIES
             .iter()
             .map(|b| s.spawn(move || probe(b.0, b.1, b.3)))
             .collect();
         let obsidian = s.spawn(obsidian_check);
-        let tmux_hook = s.spawn(|| tmux_hook(&socket));
+        let tmux_hook = s.spawn(|| tmux_hook(&socket, &profile, me));
         let leftovers = s.spawn(|| leftovers(&home));
         let binaries: Option<Vec<Map<String, Value>>> =
             probes.into_iter().map(|p| p.join().ok()?).collect();
@@ -150,7 +152,6 @@ fn report(call: &Call) -> Option<Value> {
     rest.push(crate::session_records::check(&crate::profile::path(
         call, "sessions",
     )?)?);
-    let me = None;
     let claude_file = format!("{claude_home}/settings.json");
     let claude = hook_files::status(
         &hook_files::read(Path::new(&claude_file))?,
@@ -392,9 +393,10 @@ fn vault(path: &str) -> Option<Value> {
     Some(json!({"name": "vault", "ok": missing.is_empty(), "path": path, "hint": hint}))
 }
 
-/// `tmuxHookCheck`: no server is fine; a running one's pane-died hook is compared with this mesa's,
-/// which is the original's to say.
-fn tmux_hook(socket: &str) -> Option<Value> {
+/// `tmuxHookCheck` of `paneDiedHookState`: no server is fine; a running one's pane-died hook must be the
+/// one this mesa (`me`) sets.
+fn tmux_hook(socket: &str, profile: &str, me: Option<&[String]>) -> Option<Value> {
+    let name = "tmux hooks";
     if crate::which::on_path("tmux") {
         let args = [
             "-u",
@@ -406,11 +408,44 @@ fn tmux_hook(socket: &str) -> Option<Value> {
             "-g",
             "pane-died",
         ];
-        if crate::process::run("tmux", &args, 5)?.ok {
-            return None;
+        let ran = crate::process::run("tmux", &args, 5)?;
+        if ran.ok {
+            let set: Vec<&str> = ran
+                .stdout
+                .split('\n')
+                .filter(|l| l.starts_with("pane-died["))
+                .collect();
+            let expected = format!("pane-died[0] {}", pane_died_hook(me?, profile));
+            if set.len() == 1 && set[0] == expected {
+                return Some(json!({"name": name, "ok": true, "hint": ""}));
+            }
+            let hint = format!(
+                "not set on {socket}: `mesa sessions` sets it on its next look at your sessions, `mesa open` with the next session"
+            );
+            return Some(json!({"name": name, "ok": false, "hint": hint}));
         }
     }
-    Some(json!({"name": "tmux hooks", "ok": true, "hint": format!("no server on {socket} yet")}))
+    Some(json!({"name": name, "ok": true, "hint": format!("no server on {socket} yet")}))
+}
+
+/// `paneDiedHook` in sessions/tmux/mesa-command.ts: `run-shell -b` of this mesa's `hook tmux pane-died`.
+fn pane_died_hook(me: &[String], profile: &str) -> String {
+    let words: Vec<String> = me.iter().map(|w| crate::process::shell_word(w)).collect();
+    let mesa = format!(
+        "{} --profile {} hook tmux pane-died --",
+        words.join(" "),
+        crate::process::shell_word(profile)
+    )
+    .replace('#', "##");
+    let command = format!("{mesa} #{{q:session_name}} #{{q:window_name}} >/dev/null 2>&1 || :");
+    let escaped: String = command
+        .chars()
+        .flat_map(|c| {
+            let slash = matches!(c, '\\' | '"' | '$').then_some('\\');
+            slash.into_iter().chain([c])
+        })
+        .collect();
+    format!("run-shell -b \"{escaped}\"")
 }
 
 /// `leftoverServersCheck` of `leftoverServers`: tmux sockets named for profiles whose folder is gone.

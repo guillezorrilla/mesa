@@ -46,11 +46,6 @@ pub struct FileStatus {
     pub events: Vec<bool>,
 }
 
-/// `shellWord` in lib/process.ts: one POSIX shell word, single-quoted.
-pub fn shell_word(word: &str) -> String {
-    format!("'{}'", word.replace('\'', "'\\''"))
-}
-
 fn tail(agent: &str, event: Option<&str>) -> String {
     let continues = if event == Some("Stop") {
         " --continues"
@@ -67,7 +62,7 @@ fn tail(agent: &str, event: Option<&str>) -> String {
 
 /// `hookCommand`: the command line this mesa writes for one event.
 fn hook_command(me: &[String], agent: &str, event: &str) -> String {
-    let words: Vec<String> = me.iter().map(|w| shell_word(w)).collect();
+    let words: Vec<String> = me.iter().map(|w| crate::process::shell_word(w)).collect();
     format!("{GUARD}{}{}", words.join(" "), tail(agent, Some(event)))
 }
 
@@ -190,7 +185,7 @@ pub fn antigravity(path: &Path, me: Option<&[String]>) -> Option<(bool, bool)> {
     if !owned {
         return None;
     }
-    let words: Vec<String> = me?.iter().map(|w| shell_word(w)).collect();
+    let words: Vec<String> = me?.iter().map(|w| crate::process::shell_word(w)).collect();
     let want = format!(
         "[ -z \"$MESA_SESSION_ID\" ] && printf '{{}}' || {} hook antigravity 2>/dev/null || printf '{{}}'",
         words.join(" ")
@@ -294,6 +289,6 @@ mod tests {
         assert!(status(&settings, "codex", &CODEX_EVENTS, None).is_none());
         let none = status(&Map::new(), "codex", &CODEX_EVENTS, None);
         assert!(none.is_some_and(|s| !s.installed && !s.stale));
-        assert_eq!(shell_word("it's"), "'it'\\''s'");
+        assert_eq!(crate::process::shell_word("it's"), "'it'\\''s'");
     }
 }
