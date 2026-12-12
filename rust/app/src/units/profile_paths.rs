@@ -536,6 +536,10 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "notifications delivered" => crate::inbox::answer(call),
         "reports" => crate::child_reports::answer(call),
         "guardrail check" => crate::guardrail::answer(call),
+        "hooks status" | "hooks install" | "hooks uninstall" => crate::hooks::answer(call),
+        "automations status" | "automations install" | "automations uninstall" => {
+            crate::scheduler::answer(call)
+        }
         _ => crate::fresh::answer(call),
     }
 }

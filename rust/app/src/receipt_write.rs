@@ -23,7 +23,7 @@ pub struct Action {
 }
 
 /// A new ULID at `ms` (ulidSource): 48 bits of time, then 80 random, in Crockford base32.
-fn ulid(ms: i64) -> Option<String> {
+pub fn ulid(ms: i64) -> Option<String> {
     let mut random = [0u8; 10];
     fs::File::open("/dev/urandom")
         .ok()?

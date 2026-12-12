@@ -59,6 +59,30 @@ fn log() -> Option<std::fs::File> {
         .ok()
 }
 
+/// `MesaDeps.self` of the original this front door runs (packages/cli/src/mesa.ts): node's
+/// `process.execPath` and the script's path, each with its symlinks resolved, as node resolves
+/// them. `None` when PATH's node is not node itself (a version manager's shim runs another node) or
+/// NODE_OPTIONS could change how node finds the script.
+pub fn self_words() -> Option<Vec<String>> {
+    let [program, script] = RUN else {
+        return None;
+    };
+    if std::env::var_os("NODE_OPTIONS").is_some_and(|o| !o.is_empty()) {
+        return None;
+    }
+    let node = crate::which::find(program)?.canonicalize().ok()?;
+    if node.file_name()? != *program {
+        return None;
+    }
+    let mut head = [0u8; 2];
+    std::io::Read::read_exact(&mut std::fs::File::open(&node).ok()?, &mut head).ok()?;
+    if &head == b"#!" {
+        return None;
+    }
+    let script = PathBuf::from(resolve(script)).canonicalize().ok()?;
+    Some(vec![node.to_str()?.to_owned(), script.to_str()?.to_owned()])
+}
+
 /// Tells `rust-anything app replay` this build counts its fallbacks, even when it makes none.
 pub fn report_fallbacks() {
     let _ = log();
