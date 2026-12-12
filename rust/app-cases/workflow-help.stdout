@@ -1,0 +1,12 @@
+Usage: mesa workflow <session> <status> [flags]
+
+Set a session workflow label, separate from its agent state
+
+Flags:
+  (none)
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

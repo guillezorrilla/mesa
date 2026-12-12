@@ -1,0 +1,19 @@
+Usage: mesa receipts [flags]
+
+Subcommands:
+  receipts show <id>  Print one receipt by id
+
+List meaningful decisions and vault changes, or historical receipts
+
+Flags:
+  --limit <string>    How many to list (default 20)
+  --session <string>  Only the receipts of this Mesa session id
+  --project <string>  Only the receipts of this project
+  --kind <string>     Only one kind: decision, guardrail, vault-change, connection, refresh, automation, capture, merge, phone, answer
+  --type <string>     Only the receipts of one type: session, skill, decision, action
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

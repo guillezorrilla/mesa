@@ -1,0 +1,44 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/release/notes.ts",
+  "language": "ts",
+  "kind": "napi",
+  "crate_name": "release-notes",
+  "exports": [
+    {
+      "name": "parseChangelog",
+      "file": "src/release/notes.ts",
+      "line": 55,
+      "params": [
+        {
+          "name": "changelog",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "{\n  version: string;\n  date: string;\n  added: string[];\n  changed: string[];\n  fixed: string[];\n}[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "changelogNotes",
+      "file": "src/release/notes.ts",
+      "line": 70,
+      "reason": "takes a read callback and swallows its errors"
+    },
+    {
+      "name": "whatsNew",
+      "file": "src/release/notes.ts",
+      "line": 79,
+      "reason": "throws MesaError, a TS class"
+    }
+  ],
+  "end_state": "replace"
+}

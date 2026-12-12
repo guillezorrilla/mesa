@@ -1,0 +1,37 @@
+Usage: mesa tickets <project> [flags]
+
+Subcommands:
+  tickets show <key>                    Show one ticket, by id (jira:LC-12, github:owner/repo#12, clickup:DOCK-112, linear:ENG-123) or Jira key: its fields, description, comments and sessions
+  tickets assign <key>                  Assign a ticket to you, by id or Jira key
+  tickets progress <key>                Move a ticket still to do to its tracker's first in-progress status, by id or Jira key; one already started or done, or a GitHub issue, stays
+  tickets views                         List the profile's ticket views (GitHub's followed repos too) and the projects following each
+  tickets views add <name>              Define a view: a board's current or next sprint, a saved filter, or JQL; a GitHub repo (--provider github); a ClickUp List, Folder, Space or saved view (--provider clickup); or a Linear team's cycle, project, or custom view (--provider linear)
+  tickets views rename <name> <to>      Rename a view, and every project follow of it
+  tickets views remove <name>           Remove a view, and every project follow of it
+  tickets preview                       Count the tickets a view would list now, without saving it
+  tickets follow <project> <view>       List a view's tickets in a project's Tickets tab
+  tickets unfollow <project> <view>     Stop listing a view's tickets in a project
+  tickets tracker <project> [provider]  Show or set where a project tracks work; its other views stay, unlisted
+  tickets prompt [name]                 Set the Saved prompt a session from a Jira ticket gets, for the profile or a project
+  tickets defaults <project>            Show or change a project's defaults for a session started from a ticket
+  tickets fields                        List the Jira fields a ticket panel can show, marking the ones it shows (*)
+  tickets fields set [ids...]           Set the Jira fields every ticket panel shows after its own, in order, for the profile
+  tickets boards                        List the Jira boards a view can follow
+  tickets filters                       List the saved Jira filters a view can follow
+  tickets repos                         List the GitHub repos a view can follow, and where to give Mesa access to more
+  tickets repo <repo>                   List a GitHub repo's labels and open milestones, which a view narrows by
+  tickets locations                     List ClickUp's Spaces, Folders and Lists, which a ClickUp view follows
+  tickets saved-views                   List ClickUp's saved task views at Everything and in each Space
+  tickets teams                         List the Linear teams a view can follow the cycle of
+  tickets team <team>                   List a Linear team's current and next cycles, its open projects, and the custom views a view can follow
+
+List the tickets of a project's followed views in its tracker, read live
+
+Flags:
+  (none)
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["git", "stage", "lantern-cove", "README.md", "--json"]
+status.code = 0
+fs.sandbox = true

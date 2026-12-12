@@ -1,0 +1,6 @@
+bin.name = "mesa"
+args = ["log", """
+first
+  second""", "--json"]
+status.code = 0
+fs.sandbox = true

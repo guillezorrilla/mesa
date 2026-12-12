@@ -1,0 +1,1 @@
+{"ok":false,"error":{"code":"not_found","message":"Cloud Logs has no GCP project yet: run mesa logs setup --project <id>","details":{"reason":"not_configured"}}}

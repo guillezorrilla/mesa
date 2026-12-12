@@ -1,0 +1,1 @@
+{"ok":false,"error":{"code":"agent_unavailable","message":"claude not found on PATH; install with `brew install --cask claude-code`"}}

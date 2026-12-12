@@ -1,0 +1,13 @@
+Usage: mesa git stash drop <project> <ref> [flags]
+
+Delete an explicitly selected saved stash
+
+Flags:
+  --checkout <string>  Select a linked worktree path
+  --oid <string>       Refuse unless the ref still names this listed stash
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

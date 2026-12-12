@@ -1,0 +1,175 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/help/usage.ts",
+  "language": "ts",
+  "kind": "napi",
+  "crate_name": "cli-help",
+  "exports": [
+    {
+      "name": "flagWord",
+      "file": "src/help/usage.ts",
+      "line": 7,
+      "params": [
+        {
+          "name": "name",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "type",
+          "ts_type": "({\n  type: 'string' | 'boolean';\n  description: string;\n  required?: boolean;\n  /** A string flag given once per value (`--probability a=0.7 --probability b=0.3`). */\n  multiple?: boolean;\n})['type']",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "argWords",
+      "file": "src/help/usage.ts",
+      "line": 16,
+      "params": [
+        {
+          "name": "command",
+          "ts_type": "{\n  /** One or more words (`config`, `config set`); the longest name matching the input wins. */\n  name: string;\n  summary: string;\n  /** Positional arguments in order; a trailing `?` marks one optional, `...` the rest of the words. */\n  args?: readonly string[];\n  flags?: Record<string, ({\n  type: 'string' | 'boolean';\n  description: string;\n  required?: boolean;\n  /** A string flag given once per value (`--probability a=0.7 --probability b=0.3`). */\n  multiple?: boolean;\n})>;\n  /** One invocation an agent can copy; a test checks it parses as this command. */\n  example: string;\n}",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "usage",
+      "file": "src/help/usage.ts",
+      "line": 35,
+      "params": [
+        {
+          "name": "command",
+          "ts_type": "{\n  /** One or more words (`config`, `config set`); the longest name matching the input wins. */\n  name: string;\n  summary: string;\n  /** Positional arguments in order; a trailing `?` marks one optional, `...` the rest of the words. */\n  args?: readonly string[];\n  flags?: Record<string, ({\n  type: 'string' | 'boolean';\n  description: string;\n  required?: boolean;\n  /** A string flag given once per value (`--probability a=0.7 --probability b=0.3`). */\n  multiple?: boolean;\n})>;\n  /** One invocation an agent can copy; a test checks it parses as this command. */\n  example: string;\n}",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "mainHelp",
+      "file": "src/help/usage.ts",
+      "line": 44,
+      "params": [
+        {
+          "name": "commands",
+          "ts_type": "{\n  /** One or more words (`config`, `config set`); the longest name matching the input wins. */\n  name: string;\n  summary: string;\n  /** Positional arguments in order; a trailing `?` marks one optional, `...` the rest of the words. */\n  args?: readonly string[];\n  flags?: Record<string, ({\n  type: 'string' | 'boolean';\n  description: string;\n  required?: boolean;\n  /** A string flag given once per value (`--probability a=0.7 --probability b=0.3`). */\n  multiple?: boolean;\n})>;\n  /** One invocation an agent can copy; a test checks it parses as this command. */\n  example: string;\n}[]",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "globals",
+          "ts_type": "Record<string, ({\n  type: 'string' | 'boolean';\n  description: string;\n  required?: boolean;\n  /** A string flag given once per value (`--probability a=0.7 --probability b=0.3`). */\n  multiple?: boolean;\n})>",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "usageWithSubcommands",
+      "file": "src/help/usage.ts",
+      "line": 57,
+      "params": [
+        {
+          "name": "command",
+          "ts_type": "{\n  /** One or more words (`config`, `config set`); the longest name matching the input wins. */\n  name: string;\n  summary: string;\n  /** Positional arguments in order; a trailing `?` marks one optional, `...` the rest of the words. */\n  args?: readonly string[];\n  flags?: Record<string, ({\n  type: 'string' | 'boolean';\n  description: string;\n  required?: boolean;\n  /** A string flag given once per value (`--probability a=0.7 --probability b=0.3`). */\n  multiple?: boolean;\n})>;\n  /** One invocation an agent can copy; a test checks it parses as this command. */\n  example: string;\n}",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "commands",
+          "ts_type": "{\n  /** One or more words (`config`, `config set`); the longest name matching the input wins. */\n  name: string;\n  summary: string;\n  /** Positional arguments in order; a trailing `?` marks one optional, `...` the rest of the words. */\n  args?: readonly string[];\n  flags?: Record<string, ({\n  type: 'string' | 'boolean';\n  description: string;\n  required?: boolean;\n  /** A string flag given once per value (`--probability a=0.7 --probability b=0.3`). */\n  multiple?: boolean;\n})>;\n  /** One invocation an agent can copy; a test checks it parses as this command. */\n  example: string;\n}[]",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "commandHelp",
+      "file": "src/help/usage.ts",
+      "line": 64,
+      "params": [
+        {
+          "name": "command",
+          "ts_type": "{\n  /** One or more words (`config`, `config set`); the longest name matching the input wins. */\n  name: string;\n  summary: string;\n  /** Positional arguments in order; a trailing `?` marks one optional, `...` the rest of the words. */\n  args?: readonly string[];\n  flags?: Record<string, ({\n  type: 'string' | 'boolean';\n  description: string;\n  required?: boolean;\n  /** A string flag given once per value (`--probability a=0.7 --probability b=0.3`). */\n  multiple?: boolean;\n})>;\n  /** One invocation an agent can copy; a test checks it parses as this command. */\n  example: string;\n}",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "commands",
+          "ts_type": "{\n  /** One or more words (`config`, `config set`); the longest name matching the input wins. */\n  name: string;\n  summary: string;\n  /** Positional arguments in order; a trailing `?` marks one optional, `...` the rest of the words. */\n  args?: readonly string[];\n  flags?: Record<string, ({\n  type: 'string' | 'boolean';\n  description: string;\n  required?: boolean;\n  /** A string flag given once per value (`--probability a=0.7 --probability b=0.3`). */\n  multiple?: boolean;\n})>;\n  /** One invocation an agent can copy; a test checks it parses as this command. */\n  example: string;\n}[]",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "globals",
+          "ts_type": "Record<string, ({\n  type: 'string' | 'boolean';\n  description: string;\n  required?: boolean;\n  /** A string flag given once per value (`--probability a=0.7 --probability b=0.3`). */\n  multiple?: boolean;\n})>",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "groupUsage",
+      "file": "src/help/usage.ts",
+      "line": 84,
+      "params": [
+        {
+          "name": "word",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "commands",
+          "ts_type": "{\n  /** One or more words (`config`, `config set`); the longest name matching the input wins. */\n  name: string;\n  summary: string;\n  /** Positional arguments in order; a trailing `?` marks one optional, `...` the rest of the words. */\n  args?: readonly string[];\n  flags?: Record<string, ({\n  type: 'string' | 'boolean';\n  description: string;\n  required?: boolean;\n  /** A string flag given once per value (`--probability a=0.7 --probability b=0.3`). */\n  multiple?: boolean;\n})>;\n  /** One invocation an agent can copy; a test checks it parses as this command. */\n  example: string;\n}[]",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "classes": [],
+  "js_only": [],
+  "end_state": "scaffold"
+}

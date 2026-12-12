@@ -1,0 +1,14 @@
+Usage: mesa decide [flags]
+
+Ask Faro the questions on stdin: {"state": ..., "questions": [Choice, Score, Noul]}; writes a decision receipt
+
+Flags:
+  --project <string>    Record the decision for this registered project
+  --session <string>    Record it for this Mesa session
+  --rationale <string>  Why this project or work decision matters
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

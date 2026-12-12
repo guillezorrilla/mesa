@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["backup", "create", "--json"]
+status.code = 0
+fs.sandbox = true

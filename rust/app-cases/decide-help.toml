@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["decide", "--help"]
+status.code = 0
+fs.sandbox = true

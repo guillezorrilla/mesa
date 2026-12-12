@@ -1,0 +1,77 @@
+name: Rust app record
+
+# What every `mesa` command prints, exits with and writes, for the Rust port (ADR-0034).
+# rust-anything runs Mesa's commands, and every `mesa` example in the docs with its own
+# environment, so it runs only here: a throwaway macOS runner whose HOME is an invented one
+# (rust/app-env.sh), rebuilt before each case by rust/app-fixture.sh. Never run `rust-anything app
+# record` or `app replay` on a person's machine.
+#
+# Runs when the cases' inputs, fixture or env change, or by hand; its artifact is committed as
+# rust/app-cases, which rust-app-replay.yml replays against the Rust `mesa`.
+on:
+  push:
+    branches: ['rust/**', 'feat/rust-port']
+    paths: ['rust/app-inputs.jsonl', 'rust/app-fixture.sh', 'rust/app-env.sh', '.github/workflows/rust-app-record.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  record:
+    strategy:
+      matrix:
+        shard: [0, 1]
+    runs-on: macos-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d # stable on 2026-10-01
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          workspaces: rust/app
+      - uses: ./.github/actions/setup
+      - run: brew install tmux && cargo install rust-anything --locked --version 5.2.0
+      - run: pnpm --filter @mesa/core --filter @mesa/cli build
+      - name: Record
+        run: |
+          . rust/app-env.sh
+          # One job of two: its share of the inputs (app-shard.mjs); merge joins them.
+          node rust/app-shard.mjs inputs ${{ matrix.shard }} 2 rust/app-inputs.jsonl "$RUNNER_TEMP/inputs.jsonl"
+          rust-anything app record . --inputs "$RUNNER_TEMP/inputs.jsonl" --no-traps \
+            --db-reset 'sh rust/app-fixture.sh' --effects http \
+            --normalize timestamps --normalize uuids --normalize "home=$HOME" \
+            --normalize 'gh-version=("name":"gh","ok":true,"version":"|gh version |gh {2,})[0-9]+[.][0-9]+[.][0-9]+' \
+            --normalize 'ulid=[0-9A-HJKMNP-TV-Z]{26}' --normalize 'latency="latencyMs":[0-9]+' \
+            --normalize 'file-time=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}-[0-9]{2}-[0-9]{2}([.][0-9]+)?Z' \
+            --normalize 'date=[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}-[0-9]{2}-[0-9]{2}([.][0-9]+)?Z)?' \
+            --timeout 60 -- node packages/cli/dist/mesa.js
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-cases-${{ matrix.shard }}
+          path: rust/app-cases
+          include-hidden-files: true
+  merge:
+    needs: record
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: rust/app-shard.mjs
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: app-cases-*
+          path: shards
+      - run: node rust/app-shard.mjs merge app-cases shards/app-cases-0 shards/app-cases-1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-cases
+          path: app-cases
+          include-hidden-files: true

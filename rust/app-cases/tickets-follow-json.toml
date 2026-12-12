@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["tickets", "follow", "lantern-cove", "x", "--json"]
+status.code = 3
+fs.sandbox = true

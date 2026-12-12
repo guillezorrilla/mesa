@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["gates", "create", "--task", "t-tide0003", "Which colour?", "--options", "blue, red", "--json"]
+status.code = 0
+fs.sandbox = true

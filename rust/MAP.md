@@ -1,0 +1,53 @@
+# Rust port map
+
+Goal: one pure-Rust `mesa` binary for the CLI and the Node side of core; `@mesa/core/browser`
+and `/phone` stay TypeScript (ADR-0034, PR #1277). Measured state: `rust-anything map --write`.
+
+## Rules
+
+- `app record` and `app replay` run only in CI (`rust-app-record.yml`, `rust-app-replay.yml`): both
+  run the original `mesa` with the environment they get. Locally, build `rust/app` and run it with
+  `node` off `PATH`, so a fallback fails instead of running.
+- `app wire` writes absolute crate paths into `rust/app/Cargo.toml` and `rust-anything.json`:
+  make them relative to `rust/app` before committing.
+- `rust/app/commands.json` is the command table as data, written by `commands.mjs` from
+  packages/cli; regenerate it after changing a command (CI checks it).
+
+## Units
+
+| Unit | Crate | Answers | State |
+| --- | --- | --- | --- |
+| Claude stream parser | packages/core/rust/claude-stream-events | (library) | gated, not wired |
+| Codex app-server parser | packages/core/rust/codex-appserver-events | (library) | gated, not wired |
+| Release notes | packages/core/rust/release-notes | `whats-new`; `about` and `about licenses` (a development build's) | wired |
+| Help | packages/cli/rust/cli-help | `--version`, the command list, an unknown command, every `--help`, argument and required-flag usage errors (rust/app/src/dispatch.rs), `mesa hook` outside a session, and `mesa help` itself with `--agent` (rust/app/src/help.rs) | wired |
+| Profile paths | packages/core/rust/profile-paths | an unknown session id for show, archive, unarchive, goal, read, unread, diff, interrupt, `sessions <id> --children`, and every session command that reads the record first (send, answer, stop, rm, fork, handoff, swap, wake, merge, logs, panel, prompt, review, browser, image, files link, vault capture, `sessions config|controls|mode|model`), with their flag checks; a fresh profile's empty lists (rust/app/src/fresh.rs: prompts, queue list, grid, tickets views, logs asks, decisions log, ports, diagnostics, prs voice, vault status, automations list|tick, installs); the argument checks commands make first, in the CLI or first thing in core (rust/app/src/checks.rs: keys, models, sources, Jira keys, repos, workflow, report kinds, a session from the window); `profile`; tickets tracker|defaults of a project with no tickets.yaml; an unknown project for unregister, check, tickets follow|unfollow|tracker, import list|status|refresh, instructions list, worktrees rerun and logs sources|files|modules; `config --json`, `projects` sorted by name, a profile with no config, `receipts` / `receipts show` of a vault with no receipts yet (rust/app/src/fresh.rs), logs' project from the working folder, Cloud Logs with no `logs.gcp`; checks core makes as it opens the profile, a profile folder or a checkout: profile create/rename/remove, prs numbers and merge flags, projects update/discover, adopt, grid save/remove, gates create, check, logs add/remove/views import, files write/create/rename/delete/open (rust/app/src/opened.rs, checks.rs, files.rs); refusals that come before a command's first effect (rust/app/src/lookups.rs: browser clear, commands, logs, chat, review, reports reply, impact mark, projects visit, register, discover adopt, backup restore, vault save decision, instructions and skills read|write, run, type, import goal, automations add, vault read|search; start.rs: `open` and `worker` outside a window, up to the agent on PATH); gcloud missing for logs projects and views import-metrics (gcloud.rs); `sidebar tabs`; `obsidian vaults`; locked refusals under core's lock (locked.rs: automations approve|cancel|remove|enable|disable, queue remove); whole commands: `prompts save|remove` (prompts.rs), `update channel` (update.rs), `instructions list` (instructions.rs), `windows` (tmux.rs, through process.rs), `profile list` (profiles.rs), `worktrees list` without --sizes (worktrees.rs); parseArgs' unknown-option refusal (args.rs); with nothing in the keychain (keychain.rs, keyed.rs): `sources list`, `decisions key list`, `decisions use`, `phone status|unpair`, and the tickets reads of a source not connected; tickets views remove|rename and follow of an unknown view; whole commands of wave 13: `tasks create` and `gates create` (task_create.rs over task_file.rs), `statusline`, and `decide` and `decisions evaluate` refusals that read stdin and hand it on when they decline (piped.rs), `tickets <project>` with no tickets.yaml, `decisions place` with no model, `projects trust` with nothing waiting; wave 14: `log` and `daily` (daily.rs, local_time.rs reads the zone's TZif file); wave 15: the vault's receipts read as listReceipts does (receipts.rs), so `log` and `daily` answer in a vault that holds them, and `receipts` and `receipts show --json` (receipt_list.rs) | wired |
+| Format | packages/core/rust/format | `tasks` (list, show, an unknown id for retry and cancel), `gates` (list, an unknown or resolved gate for advise and resolve); `tasks.json` through rust/app/src/state.rs | wired |
+| Git path | packages/core/rust/git-path | `git stage|unstage|commit`, `git branch create|checkout|delete` and `git stash create` of a project's root (git_write.rs: no receipt, the same git calls), `files tree`, `files read`, `files search` by name of a project's root (rust/app/src/files.rs; collate.rs orders names as ICU's localeCompare); `git status`, `git diff`, `git tracking`, `git branches`, `git stashes` and `git graph` (every branch) of a project's root, `git insight`'s unknown project, and `git stash apply|pop|drop`, `git discard`, `git push|pull`, `git message` and `git resolve` refusals (opened.rs) (rust/app/src/git.rs runs git as core does) | wired |
+| Diff lines | packages/core/rust/diff-lines | (library: the rows of `git diff`) | gated, used by git.rs |
+| Agent reference (`help`, `help --agent`) | | | open: `CommandReference` comes from @mesa/core, which the bridge cannot read |
+
+## Next
+
+What still falls back: writes with a receipt or a vault change (map, backup create,
+vault saves and init, worktrees create, logs star, config set, tickets unfollow, skills sync,
+hooks and automations install), a keychain that holds an item, the session list (sessions,
+agents, history, rewind, search, reports), network (update check|revoked, prs, pr-events,
+notifications), and deep reads (doctor, discover, impact, usage, hooks status, vault
+list|health|bases|open, obsidian manager, git compare|fix|insight|pr-text, guardrail check, run,
+adopt, worker --task, open --from).
+
+## Front door notes
+
+- rust/app/src/config.rs loads the profile config as zod does (schema.rs), from YAML read by
+  yaml.rs: a file the two parsers could read apart, a key this Mesa does not know, or a part
+  left to Node (custom palette, worktree scripts and paths, grid groups, Cloud Logs) falls back.
+  projects.rs lists the registry the same way. `config` prints JSON only; its YAML is Node's.
+- rust/app/src/state.rs is core's JSON state files: `changeJson` under `<file>.lock`, atomic
+  writes, the same text and modes. It never waits on a held lock or takes over a dead holder's:
+  that, a file that does not validate, and every write a command does beyond the store's own
+  settling read go to the original.
+
+- One unit owns each first word (`app wire` refuses a command another unit has). Every unit's
+  glue starts with `dispatch::prelude`, the part of cli.ts's `dispatch` before a command runs.
+- `--profile` takes a value in `cli.rs`, so `--profile work <command>` routes by the command.

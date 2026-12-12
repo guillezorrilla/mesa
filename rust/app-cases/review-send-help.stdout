@@ -1,0 +1,19 @@
+Usage: mesa review send <session> --source <string> --revision <string> --selection-profile <string> --start <string> --end <string> --comment <string> [flags]
+
+Recheck and send response feedback through the session guardrail
+
+Flags:
+  --source <string>             Source from review responses
+  --revision <string>           Revision from review responses
+  --selection-profile <string>  Profile from review responses
+  --start <string>              Selected passage start offset
+  --end <string>                Selected passage end offset
+  --comment <string>            Review comment
+  --yes                         Send past a guardrail ask after confirmation
+  --no-from                     Send as a person, not another Mesa session
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

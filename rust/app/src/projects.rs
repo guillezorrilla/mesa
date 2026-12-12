@@ -1,0 +1,282 @@
+//! The profile's registered projects as core's projects/projects.ts lists them (`listProjects`,
+//! sorted by name as projects/sort.ts does): the registry (`registry.yaml`) and each project's
+//! `mesa.yaml`. A project with scripts to approve, worktree paths, a check, or a file that does
+//! not load is `None`, for the original.
+
+use std::path::Path;
+use std::process::ExitCode;
+
+use serde_json::{Value, json};
+
+use crate::config::AGENTS;
+use crate::dispatch::Call;
+use crate::output::fail;
+use crate::schema::*;
+
+/// `RegistrySchema` in projects/registry.ts: the entries, `[]` with no file.
+pub fn registry(file: &Path) -> Option<Vec<Value>> {
+    if !file.exists() {
+        return Some(Vec::new());
+    }
+    let hash = || {
+        opt(Matches(|h| {
+            h.len() == 64
+                && h.bytes()
+                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        }))
+    };
+    let entry = obj(vec![
+        ("name", text()),
+        ("path", text()),
+        ("label", opt(text())),
+        ("pinned", opt(Bool)),
+        ("hidden", opt(Bool)),
+        ("sessionOrder", opt(list(text()))),
+        ("visitedAt", opt(Time)),
+        ("visits", opt(int(0.0, 9_007_199_254_740_991.0))),
+        (
+            "approved",
+            opt(obj(vec![
+                ("setup", hash()),
+                ("teardown", hash()),
+                ("check", hash()),
+            ])),
+        ),
+        ("logFiles", opt(list(text()))),
+    ]);
+    let text = String::from_utf8(std::fs::read(file).ok()?).ok()?;
+    let parsed = parse(
+        &obj(vec![("projects", list(entry))]),
+        Some(&crate::yaml::parse(&text)?),
+    )??;
+    parsed["projects"].as_array().cloned()
+}
+
+/// `ProjectSchema` in projects/project-file.ts, less what this port leaves to the original.
+fn project_schema() -> S {
+    let never = || opt(Matches(|_| false));
+    let only_empty = || opt(Only(json!([])));
+    let recipe = || {
+        opt(Text {
+            trim: true,
+            min: 1,
+            max: usize::MAX,
+        })
+    };
+    let themes = crate::config::TERMINAL_THEMES;
+    obj(vec![
+        (
+            "name",
+            Matches(|n| {
+                n.len() <= 252
+                    && n.split('-').all(|p| {
+                        !p.is_empty()
+                            && p.bytes()
+                                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+                    })
+            }),
+        ),
+        ("agent", opt(Enum(AGENTS))),
+        ("priority", def(num(0.0, 1.0), json!(0.5))),
+        (
+            "guardrail",
+            def(Enum(&["normal", "strict"]), json!("normal")),
+        ),
+        ("tmux", opt(obj(vec![("layout", opt(text()))]))),
+        ("skills", opt(list(text()))),
+        (
+            "worktrees",
+            opt(obj(vec![
+                (
+                    "base",
+                    opt(Text {
+                        trim: false,
+                        min: 1,
+                        max: usize::MAX,
+                    }),
+                ),
+                ("fetch", opt(Bool)),
+                ("sparseDirectories", only_empty()),
+                ("carry", only_empty()),
+                ("setup", only_empty()),
+                ("teardown", only_empty()),
+            ])),
+        ),
+        (
+            "git",
+            opt(obj(vec![
+                ("commitMessageRecipe", recipe()),
+                ("pullRequestRecipe", recipe()),
+            ])),
+        ),
+        ("terminal", opt(obj(vec![("theme", opt(Enum(themes)))]))),
+        ("logs", opt(obj(vec![("panel", opt(Bool))]))),
+        // A check is a script to approve.
+        ("check", never()),
+    ])
+}
+
+/// A project's `mesa.yaml`, with the old name of worktrees.carry read as carry.
+pub fn project(dir: &str) -> Option<Value> {
+    let text = String::from_utf8(std::fs::read(Path::new(dir).join("mesa.yaml")).ok()?).ok()?;
+    let mut input = crate::yaml::parse(&text)?;
+    if let Some(Value::Object(worktrees)) = input.get_mut("worktrees")
+        && let Some(old) = worktrees.remove("carryIgnoredDirectories")
+        && !worktrees.contains_key("carry")
+    {
+        worktrees.insert("carry".into(), old);
+    }
+    parse(&project_schema(), Some(&input))?
+}
+
+/// `listProjects`: each entry's row, in registry order.
+pub fn rows(registry: &[Value], config: &Value) -> Option<Vec<Value>> {
+    registry
+        .iter()
+        .map(|entry| {
+            let path = entry["path"].as_str()?;
+            let mut row = json!({
+                "name": entry["name"],
+                "label": entry.get("label").unwrap_or(&entry["name"]),
+                "path": path,
+                "pinned": entry.get("pinned").unwrap_or(&json!(false)),
+                "hidden": entry.get("hidden").unwrap_or(&json!(false)),
+                "sessionOrder": entry.get("sessionOrder").unwrap_or(&json!([])),
+            });
+            let panel = config["logs"]["panel"].clone();
+            let more = if !Path::new(path).join("mesa.yaml").exists() {
+                json!({"agent": null, "priority": null, "skills": [], "overrides": {}, "terminalTheme": null, "logsPanel": panel, "unapproved": {}, "exists": false})
+            } else {
+                let p = project(path)?;
+                let mut overrides = serde_json::Map::new();
+                for key in ["worktrees", "git", "terminal", "logs", "check"] {
+                    if let Some(v) = p.get(key) {
+                        overrides.insert(key.into(), v.clone());
+                    }
+                }
+                json!({
+                    "agent": p.get("agent").unwrap_or(&config["defaultAgent"]),
+                    "priority": p["priority"],
+                    "skills": p.get("skills").unwrap_or(&json!([])),
+                    "overrides": overrides,
+                    "terminalTheme": p.pointer("/terminal/theme").unwrap_or(&config["terminal"]["theme"]),
+                    "logsPanel": p.pointer("/logs/panel").unwrap_or(&panel),
+                    "unapproved": {},
+                    "exists": true,
+                })
+            };
+            row.as_object_mut()?.extend(more.as_object()?.clone());
+            Some(row)
+        })
+        .collect()
+}
+
+/// `sortProjects` by name: pinned first, then by label as `localeCompare` with base
+/// sensitivity orders them. Labels other than ASCII letters, digits, spaces and hyphens, where
+/// ICU's order and a byte order part, are `None`.
+pub fn by_name(mut rows: Vec<Value>) -> Option<Vec<Value>> {
+    let key = |row: &Value| row["label"].as_str().map(str::to_ascii_lowercase);
+    if !rows.iter().all(|r| {
+        key(r).is_some_and(|l| {
+            l.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b' ' || b == b'-')
+        })
+    }) {
+        return None;
+    }
+    rows.sort_by(|a, b| {
+        b["pinned"]
+            .as_bool()
+            .cmp(&a["pinned"].as_bool())
+            .then_with(|| key(a).cmp(&key(b)))
+    });
+    Some(rows)
+}
+
+/// `ctx.open()` then `findProject(name)`: `Ok` when it is registered, else the config's or the
+/// project's not_found as the answer; `None` when the original must judge.
+pub fn opened(call: &Call, name: &str) -> Option<Result<(), ExitCode>> {
+    if let Err(code) = crate::config::open(call)? {
+        return Some(Err(code));
+    }
+    registered(call, name)
+}
+
+/// `findProject(name)` alone: `Ok` when the registry has it, else core's not_found as the answer.
+pub fn registered(call: &Call, name: &str) -> Option<Result<(), ExitCode>> {
+    let file = crate::profile::path(call, "registry")?;
+    let registry = registry(Path::new(&file))?;
+    if registry.iter().any(|e| e["name"] == name) {
+        return Some(Ok(()));
+    }
+    let message = format!("no project named {name}; see mesa projects");
+    Some(Err(fail(call.json, "not_found", &message)))
+}
+
+/// `runCheck` after `findProject`: a project whose `mesa.yaml` is missing or sets no check is
+/// refused before anything runs; one with a check (a script to approve) goes to the original.
+pub fn no_check(call: &Call, name: &str) -> Option<ExitCode> {
+    let registry = registry(Path::new(&crate::profile::path(call, "registry")?))?;
+    let dir = registry.iter().find(|e| e["name"] == name)?["path"].as_str()?;
+    let message = if !Path::new(dir).join("mesa.yaml").exists() {
+        let message = format!("no mesa.yaml in {dir}; add one or run mesa register {dir} --create");
+        return Some(fail(call.json, "not_found", &message));
+    } else {
+        // project_schema refuses a check, so a file that loads has none.
+        project(dir)?;
+        format!(
+            "project {name} has no check: set one with mesa projects set {name} check \"<command>\""
+        )
+    };
+    Some(fail(call.json, "usage", &message))
+}
+
+/// logs' `projectEntry`: `given`, else the project the working folder is in (`projectOf`);
+/// usage when there is none. A Mesa window names its session's project: the original's.
+pub fn logs_project(call: &Call, given: Option<&str>) -> Option<Result<(), ExitCode>> {
+    if let Some(name) = given {
+        return registered(call, name);
+    }
+    if std::env::var_os("MESA_SESSION_ID").is_some_and(|id| !id.is_empty()) {
+        return None;
+    }
+    let registry = registry(Path::new(&crate::profile::path(call, "registry")?))?;
+    let cwd = std::env::current_dir().ok()?.to_str()?.to_owned();
+    let base = Path::new(&cwd)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or_default();
+    let inside = registry.iter().any(|e| {
+        e["path"]
+            .as_str()
+            .is_some_and(|p| cwd == p || cwd.starts_with(&format!("{p}/")))
+            || e["name"] == base
+    });
+    if inside {
+        return Some(Ok(()));
+    }
+    let message = "name a project: mesa logs sources <project>";
+    Some(Err(fail(call.json, "usage", message)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pinned_first_then_labels_without_case() {
+        let rows = vec![
+            json!({"label": "b", "pinned": false}),
+            json!({"label": "A-z", "pinned": false}),
+            json!({"label": "a", "pinned": false}),
+            json!({"label": "z", "pinned": true}),
+        ];
+        let labels: Vec<String> = by_name(rows)
+            .unwrap_or_default()
+            .iter()
+            .map(|r| r["label"].as_str().unwrap_or_default().to_owned())
+            .collect();
+        assert_eq!(labels, ["z", "a", "A-z", "b"]);
+        assert!(by_name(vec![json!({"label": "caf\u{e9}", "pinned": false})]).is_none());
+    }
+}

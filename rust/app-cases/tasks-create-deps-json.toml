@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["tasks", "create", "Label the axes", "--graph", "tides", "--deps", "t-tide0001, t-tide0002", "--json"]
+status.code = 0
+fs.sandbox = true

@@ -1,0 +1,12 @@
+Usage: mesa git branch delete <project> <name> [flags]
+
+Delete a fully merged local branch that no worktree uses
+
+Flags:
+  --checkout <string>  Select a linked worktree path
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

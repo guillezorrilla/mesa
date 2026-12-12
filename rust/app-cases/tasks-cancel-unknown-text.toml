@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["tasks", "cancel", "t-nope"]
+status.code = 3
+fs.sandbox = true

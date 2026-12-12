@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["show", "ext-4242", "--json"]
+status.code = 3
+fs.sandbox = true

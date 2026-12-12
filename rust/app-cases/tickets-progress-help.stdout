@@ -1,0 +1,12 @@
+Usage: mesa tickets progress <key> [flags]
+
+Move a ticket still to do to its tracker's first in-progress status, by id or Jira key; one already started or done, or a GitHub issue, stays
+
+Flags:
+  --site <string>  The Atlassian site, when the connection reaches several
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

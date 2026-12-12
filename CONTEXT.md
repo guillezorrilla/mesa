@@ -793,3 +793,8 @@ Not: track, ring, branch.
 ## Slash command
 
 What a person types at the start of a prompt to an agent: a Claude Code or Codex built-in, one of their own commands or skills, or an installed plugin's. Neither agent lists them at rest, so Mesa keeps a curated table of built-ins and scans the person's folders (`mesa commands`); the chat composer's menu offers them (#1169). A Codex skill is typed with a `$` prefix instead of a slash.
+
+## Rust port
+
+The Rust version of one core unit, in `packages/core/rust/<unit>/`, made and checked with rust-anything (ADR-0034): its recording (`cases.jsonl`, what the TypeScript returned and threw), its napi bindings, and `src/port.rs`. A port is done when `rust-anything gate` passes, and switched on only when `rust-anything enable` rebinds the TypeScript to it; until then the TypeScript runs and stays the source of truth.
+Not: rewrite, migration (a migration is the whole move, made of ports).

@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["update", "revoked", "--json"]
+status.code = 0
+fs.sandbox = true

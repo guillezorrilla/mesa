@@ -1,0 +1,19 @@
+Usage: mesa notifications [flags]
+
+Subcommands:
+  notifications read [id]        Mark an inbox item read, or with --all every one
+  notifications clear [id]       Clear an inbox item, or with --all every one, without deleting their source events
+  notifications deliver          Deliver pending notices through bundled Mesa without opening its desktop
+  notifications delivery         Get the next profile-local macOS notification or digest without requesting permission
+  notifications delivered <ids>  Record inbox item IDs accepted by macOS notification delivery
+
+List profile-local session, Doctor, and automation failure notices
+
+Flags:
+  (none)
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

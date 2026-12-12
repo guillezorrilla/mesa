@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["show", "$MESA_SESSION_ID", "--json"]
+status.code = 3
+fs.sandbox = true

@@ -1,0 +1,1 @@
+{"ok":false,"error":{"code":"invalid_config","message":"saved prompt: text: Too small: expected string to have >=1 characters","details":{"issues":[{"path":"text","message":"Too small: expected string to have >=1 characters"}]}}}

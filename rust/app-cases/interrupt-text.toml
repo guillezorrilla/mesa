@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["interrupt", "b2c3d4e5"]
+status.code = 3
+fs.sandbox = true

@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["profile"]
+status.code = 0
+fs.sandbox = true

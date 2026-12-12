@@ -1,0 +1,15 @@
+Usage: mesa import goal <item> --project <string> [flags]
+
+Print the goal a session started from an imported item gets (mesa open --from), without starting it: the item's title, URL, and vault paths
+
+Flags:
+  --project <string>  The registered project whose vault the items go in
+  --prompt <string>   A Jira issue's goal opens with this Saved prompt (with --as, comes after that start's prompt as My rules), over the project's ticket prompt
+  --no-prompt         A Jira issue's goal opens with no ticket prompt
+  --as <string>       A Jira issue's goal is this Ticket start's prompt: session, investigate, goal
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

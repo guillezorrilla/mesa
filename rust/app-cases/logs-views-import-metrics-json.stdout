@@ -1,0 +1,1 @@
+{"ok":false,"error":{"code":"not_found","message":"gcloud is not installed: install the Google Cloud CLI (https://cloud.google.com/sdk/docs/install), then run gcloud auth login","details":{"reason":"gcloud_missing","fix":"https://cloud.google.com/sdk/docs/install"}}}

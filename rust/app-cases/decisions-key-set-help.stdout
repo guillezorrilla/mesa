@@ -1,0 +1,12 @@
+Usage: mesa decisions key set <provider> [flags]
+
+Test and save a decision model's key in the Keychain: typesafe (Jev) or cloudflare (CLEF); the key comes from a hidden prompt, or stdin, never an argument
+
+Flags:
+  --account <string>  The Cloudflare account ID, for a cloudflare token; kept in config.yaml
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

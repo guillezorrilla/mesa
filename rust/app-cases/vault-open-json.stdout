@@ -1,0 +1,1 @@
+{"ok":false,"error":{"code":"not_found","message":"Obsidian does not know the vault [..]/vault yet: open it once with \"Open folder as vault\" in Obsidian, then retry","details":{"unknownVault":true,"vault":"[..]/vault","installed":false}}}

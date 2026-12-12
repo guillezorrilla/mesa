@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["files", "read", "lantern-cove", "README.md", "--line", "1", "--json"]
+status.code = 0
+fs.sandbox = true

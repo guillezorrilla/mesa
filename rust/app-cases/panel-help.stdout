@@ -1,0 +1,12 @@
+Usage: mesa panel <session> <command> [flags]
+
+Show what a slash command sent to a session shows in its pane now: the agent's panel, or the output under the command; --json keeps its colours
+
+Flags:
+  (none)
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

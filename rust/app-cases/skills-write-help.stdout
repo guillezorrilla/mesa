@@ -1,0 +1,15 @@
+Usage: mesa skills write <id> --text <string> --revision <string> [flags]
+
+Save a writable skill file when its read revision is current
+
+Flags:
+  --project <string>   Registered project scope
+  --file <string>      Listed skill support file (default: SKILL.md)
+  --text <string>      New UTF-8 text
+  --revision <string>  Revision from skills read
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

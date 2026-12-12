@@ -1,0 +1,14 @@
+Usage: mesa sidebar tabs [flags]
+
+List the app sidebar's tabs in order, whether each shows, and the style (sidebar.tabStyle); --show, --hide or --order the optional ones
+
+Flags:
+  --show <string>   Show this tab (reviews, logs)
+  --hide <string>   Hide this tab (reviews, logs)
+  --order <string>  The optional tabs in this order, comma-separated (logs,reviews)
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

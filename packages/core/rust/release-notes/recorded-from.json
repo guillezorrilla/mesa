@@ -1,0 +1,33 @@
+{
+  "unit": "src/release/notes.ts",
+  "files": 2,
+  "fingerprint": "ba72edf7beb6be20",
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": false
+  },
+  "cases": 474,
+  "cases_hash": "ddc563af5bc0febd",
+  "coverage": {
+    "lines": 123,
+    "reached": 95,
+    "files": [
+      {
+        "file": "src/lib/result.ts",
+        "lines": 49,
+        "reached": 31,
+        "missed": "31-36, 40-41, 44-48, 52-54, 57-58"
+      },
+      {
+        "file": "src/release/notes.ts",
+        "lines": 74,
+        "reached": 64,
+        "missed": "71-76, 80-83"
+      }
+    ]
+  },
+  "generated": 474,
+  "dropped": 0,
+  "inapplicable": 0
+}

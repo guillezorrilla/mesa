@@ -61,11 +61,14 @@ jobs:
       - uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d # stable on 2026-10-01
         with:
           toolchain: stable
+          components: rustfmt, clippy
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         with:
           workspaces: apps/desktop/src-tauri
       - uses: ./.github/actions/setup
       - run: brew install tmux
+      # Core's Rust ports are checked against their recordings (ADR-0034).
+      - run: cargo install rust-anything --locked --version 5.2.0
       - run: pnpm verify test --project macos
       - run: pnpm verify native
 

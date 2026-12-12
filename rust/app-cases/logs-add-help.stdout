@@ -1,0 +1,12 @@
+Usage: mesa logs add <path> [flags]
+
+Keep a log file anywhere on disk as one of a project's log sources (in this profile only)
+
+Flags:
+  --project <string>  Its project (default: this one)
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

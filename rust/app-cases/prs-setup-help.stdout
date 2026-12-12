@@ -1,0 +1,12 @@
+Usage: mesa prs setup [flags]
+
+Show each project's PR provider (GitHub or Bitbucket) and whether its CLI (gh, twg) is ready
+
+Flags:
+  --project <string>  Only this project
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

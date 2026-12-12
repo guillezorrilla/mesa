@@ -1,4 +1,4 @@
-import { type Command, type Flag, parseArgSpec } from '../command.js';
+import { type CommandSpec, type Flag, parseArgSpec } from '../command.js';
 import { columns } from '../output/columns.js';
 
 // Help for a person at a terminal: usage lines, the command list, and each command's flags.
@@ -13,26 +13,26 @@ const flagRows = (flags: Record<string, Flag>) =>
     '  ',
   );
 
-export const argWords = (command: Command) =>
+export const argWords = (command: CommandSpec) =>
   (command.args ?? [])
     .map(parseArgSpec)
     .map((a) => (a.rest ? `[${a.name}...]` : a.optional ? `[${a.name}]` : `<${a.name}>`));
 
-const subcommandsOf = (command: Command, commands: Command[]) =>
+const subcommandsOf = (command: CommandSpec, commands: CommandSpec[]) =>
   commands.filter((c) => c.name.startsWith(`${command.name} `));
 
-const commandRows = (commands: Command[]) =>
+const commandRows = (commands: CommandSpec[]) =>
   columns(
     commands.map((c) => [[c.name, ...argWords(c)].join(' '), c.summary]),
     '  ',
   );
 
-const requiredFlagWords = (command: Command) =>
+const requiredFlagWords = (command: CommandSpec) =>
   Object.entries(command.flags ?? {})
     .filter(([, f]) => f.required)
     .map(([name, f]) => flagWord(name, f.type));
 
-export const usage = (command: Command) =>
+export const usage = (command: CommandSpec) =>
   [
     'Usage: mesa',
     command.name,
@@ -41,7 +41,7 @@ export const usage = (command: Command) =>
     '[flags]',
   ].join(' ');
 
-export function mainHelp(commands: Command[], globals: Record<string, Flag>): string {
+export function mainHelp(commands: CommandSpec[], globals: Record<string, Flag>): string {
   return [
     'Usage: mesa [global flags] <command> [flags]',
     '',
@@ -54,7 +54,7 @@ export function mainHelp(commands: Command[], globals: Record<string, Flag>): st
 }
 
 /** The usage line, plus the subcommands when the command has any (`config` lists `config set`). */
-export function usageWithSubcommands(command: Command, commands: Command[]): string {
+export function usageWithSubcommands(command: CommandSpec, commands: CommandSpec[]): string {
   const subs = subcommandsOf(command, commands);
   return subs.length
     ? [usage(command), '', 'Subcommands:', ...commandRows(subs)].join('\n')
@@ -62,8 +62,8 @@ export function usageWithSubcommands(command: Command, commands: Command[]): str
 }
 
 export function commandHelp(
-  command: Command,
-  commands: Command[],
+  command: CommandSpec,
+  commands: CommandSpec[],
   globals: Record<string, Flag>,
 ): string {
   const own = command.flags ?? {};
@@ -81,7 +81,7 @@ export function commandHelp(
 }
 
 /** `mesa vault` alone names a group: its subcommands, or an unknown command's message. */
-export function groupUsage(word: string, commands: Command[]): string {
+export function groupUsage(word: string, commands: CommandSpec[]): string {
   const group = commands.filter((c) => c.name.startsWith(`${word} `));
   if (!group.length) return `Unknown command: ${word}. Run mesa --help for the list.`;
   return [

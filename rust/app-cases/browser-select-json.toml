@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["browser", "select", "b2c3d4e5", "--url", "x", "--title", "x", "--selector", "x", "--text", "x", "--selection-profile", "x", "--owner-pid", "x", "--owner-socket", "x", "--json"]
+status.code = 3
+fs.sandbox = true

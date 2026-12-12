@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["git", "stash", "pop", "lantern-cove", "stash@{x}"]
+status.code = 2
+fs.sandbox = true

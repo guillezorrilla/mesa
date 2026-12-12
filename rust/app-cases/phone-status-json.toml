@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["phone", "status", "--json"]
+status.code = 0
+fs.sandbox = true

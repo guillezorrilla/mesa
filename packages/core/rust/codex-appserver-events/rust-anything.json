@@ -1,0 +1,49 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/agents/codex/appserver/events.ts",
+  "language": "ts",
+  "kind": "napi",
+  "crate_name": "codex-appserver-events",
+  "exports": [
+    {
+      "name": "requestKey",
+      "file": "src/agents/codex/appserver/events.ts",
+      "line": 93,
+      "params": [
+        {
+          "name": "id",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "parseAppServerLine",
+      "file": "src/agents/codex/appserver/events.ts",
+      "line": 282,
+      "params": [
+        {
+          "name": "line",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "(| {\n      type: 'thread';\n      threadId: string;\n      model: string;\n      /** The approval policy and sandbox (`readOnly`, `workspaceWrite`, `dangerFullAccess`) it runs with. */\n      approvalPolicy?: string;\n      sandbox?: string;\n    }\n  | { type: 'turn_started'; turnId: string }\n  /** `status`: completed, interrupted or failed. */\n  | { type: 'turn_completed'; turnId: string; status: string; error: string | undefined }\n  | { type: 'item_started'; item: (| { kind: 'userMessage'; id: string; text: string }\n  /** `phase`: `commentary` is a step line, `final_answer` the reply (spike section 3). */\n  | { kind: 'agentMessage'; id: string; text: string; phase: string | undefined }\n  | { kind: 'reasoning'; id: string; text: string }\n  | {\n      kind: 'commandExecution';\n      id: string;\n      command: string;\n      status: string;\n      output: string;\n      exitCode: number | undefined;\n    }\n  | {\n      kind: 'fileChange';\n      id: string;\n      status: string;\n      changes: { path: string; diff: string; change: string }[];\n    }\n  | { kind: 'mcpToolCall'; id: string; server: string; tool: string; status: string; error: string }\n  | { kind: 'webSearch'; id: string; query: string }\n  | { kind: 'contextCompaction'; id: string }\n  | { kind: 'other'; id: string; type: string }) }\n  | { type: 'item_completed'; item: (| { kind: 'userMessage'; id: string; text: string }\n  /** `phase`: `commentary` is a step line, `final_answer` the reply (spike section 3). */\n  | { kind: 'agentMessage'; id: string; text: string; phase: string | undefined }\n  | { kind: 'reasoning'; id: string; text: string }\n  | {\n      kind: 'commandExecution';\n      id: string;\n      command: string;\n      status: string;\n      output: string;\n      exitCode: number | undefined;\n    }\n  | {\n      kind: 'fileChange';\n      id: string;\n      status: string;\n      changes: { path: string; diff: string; change: string }[];\n    }\n  | { kind: 'mcpToolCall'; id: string; server: string; tool: string; status: string; error: string }\n  | { kind: 'webSearch'; id: string; query: string }\n  | { kind: 'contextCompaction'; id: string }\n  | { kind: 'other'; id: string; type: string }) }\n  /** A streamed piece of an item: the reply's text, a reasoning summary, or a command's output. */\n  | { type: 'delta'; kind: 'text' | 'reasoning' | 'output'; itemId: string; text: string }\n  /** A command or file change waiting on Mesa's answer; `requestId` answers it (runner.ts). */\n  | {\n      type: 'approval';\n      requestId: string;\n      /** The id as Codex sent it, which the answer carries back. */\n      rpcId: string | number;\n      kind: 'command' | 'file';\n      itemId: string;\n      command: string | undefined;\n      reason: string | undefined;\n    }\n  /** A request Codex sends that Mesa does not answer, by its method. */\n  | { type: 'server_request'; requestId: string; rpcId: string | number; method: string }\n  /** An approval answered, by Mesa or another client: its card goes. */\n  | { type: 'resolved'; requestId: string }\n  | {\n      type: 'token_usage';\n      inputTokens: number;\n      outputTokens: number;\n      cachedInputTokens: number;\n      totalTokens: number;\n      contextWindow: number | undefined;\n    }\n  /** skills/list answered: the names for the slash menu. */\n  | { type: 'skills'; names: string[] }\n  /** model/list answered. */\n  | { type: 'models'; models: { id: string; name: string; isDefault: boolean }[] }\n  /** account/usage/read answered, as Codex sent it, for the footer. */\n  | { type: 'usage'; usage: Record<string, unknown> }\n  | { type: 'error'; message: string; willRetry: boolean }\n  /** Any other response to Mesa's request, by its method. */\n  | { type: 'response'; id: string; method: string; ok: boolean; error: string | undefined }\n  /** account/rateLimits/updated, as Codex sent it, for the footer. */\n  | { type: 'rate_limits'; rateLimits: Record<string, unknown> }\n  /** Any other notification (status, rate limits, MCP startup, hooks), by its method. */\n  | { type: 'notification'; method: string }\n  | { type: 'other'; raw: string })",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "classes": [],
+  "js_only": [],
+  "end_state": "replace"
+}

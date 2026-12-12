@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["unarchive", "b2c3d4e5", "--resume", "--json"]
+status.code = 3
+fs.sandbox = true

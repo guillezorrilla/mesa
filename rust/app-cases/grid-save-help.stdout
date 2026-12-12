@@ -1,0 +1,12 @@
+Usage: mesa grid save <name> [sessions...] [flags]
+
+Save or update a named set of terminal tiles
+
+Flags:
+  --project <string>  Show the group on this project tab
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version
