@@ -23,9 +23,12 @@ pub fn run(_command: &str, _matches: &ArgMatches) -> ExitCode {
 }
 
 /// The git commands answered here, of a project's root checkout.
-const ANSWERED: [&str; 7] = [
+const ANSWERED: [&str; 10] = [
     "git status",
     "git insight",
+    "git compare",
+    "git fix",
+    "git pr-text",
     "git diff",
     "git tracking",
     "git branches",
@@ -51,9 +54,12 @@ fn answer(call: &Call) -> Option<ExitCode> {
     }
     if !ANSWERED.contains(&call.name.as_str())
         || call.values.given("checkout")
-        || call.values.given("branch")
+        || (call.values.given("branch") && call.name != "git graph")
     {
         return None;
+    }
+    if call.name == "git pr-text" {
+        return crate::git_text::answer(call);
     }
     // ctx.open(): the profile's config loads first.
     if let Err(code) = crate::config::open(call)? {
@@ -65,10 +71,6 @@ fn answer(call: &Call) -> Option<ExitCode> {
         Ok(checkout) => checkout,
         Err((code, message)) => return Some(fail(call.json, code, &message)),
     };
-    // insight reads gh and the sessions too; only its unknown project is answered here.
-    if call.name == "git insight" {
-        return None;
-    }
     let s = |v: &Value| v.as_str().unwrap_or_default().to_owned();
     let short = |v: &Value| s(v).chars().take(7).collect::<String>();
     let table = |rows: Vec<Vec<String>>| {
@@ -78,6 +80,26 @@ fn answer(call: &Call) -> Option<ExitCode> {
             .collect();
         crate::columns::columns(&refs).join("\n")
     };
+    match call.name.as_str() {
+        "git insight" => return crate::git_insight::answer(call, project, checkout),
+        "git fix" => return crate::hook_fix::answer(call, checkout),
+        "git compare" => {
+            let (base, head) = (call.one("base")?, call.one("head")?);
+            let text = |c: &Value| {
+                format!(
+                    "{} behind, {} ahead\n{}",
+                    c["behind"],
+                    c["ahead"],
+                    s(&c["patch"])
+                )
+            };
+            return Some(match crate::git::compare(checkout, base, head)? {
+                Ok(compared) => say_data(call.json, &compared, &text(&compared)),
+                Err(message) => crate::output::usage_error(call.json, &message),
+            });
+        }
+        _ => {}
+    }
     if call.name == "git branches" {
         let root = registry.iter().find(|e| e["name"] == project)?["path"]
             .as_str()?
@@ -136,7 +158,10 @@ fn answer(call: &Call) -> Option<ExitCode> {
         return Some(say_data(call.json, &diff, &text));
     }
     if call.name == "git graph" {
-        let graph = crate::git::graph(checkout)?;
+        let graph = match crate::git::graph(checkout, call.values.value("branch"))? {
+            Ok(graph) => graph,
+            Err((code, message)) => return Some(fail(call.json, code, &message)),
+        };
         let lines: Vec<String> = graph["rows"]
             .as_array()?
             .iter()

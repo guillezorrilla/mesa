@@ -443,7 +443,6 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "instructions write"
         | "skills read"
         | "skills write"
-        | "run"
         | "type"
         | "import goal"
         | "automations add"
@@ -467,6 +466,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         }
         "sidebar tabs" => crate::sidebar::answer(call),
         "open" | "worker" => crate::start::answer(call),
+        "run" => crate::skill_run::answer(call),
         "automations approve"
         | "automations cancel"
         | "automations remove"

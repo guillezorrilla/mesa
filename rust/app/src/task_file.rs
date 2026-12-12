@@ -5,6 +5,25 @@ use serde_json::{Value, json};
 
 use crate::schema::{Enum, Time, def, int, list, obj, opt, parse, text};
 
+/// `update` in tasks/tasks.ts on an id `file` lacks: core's not_found, settled under the lock as
+/// its store reads; `None` (the original's) when the task is there or the file is not judged here.
+pub fn unknown(
+    call: &crate::dispatch::Call,
+    file: &std::path::Path,
+    id: &str,
+) -> Option<std::process::ExitCode> {
+    use crate::state::{Change, change_json};
+    let unknown = change_json::<(), String>(file, |current| match valid(current) {
+        Some((tasks, _)) if !tasks.iter().any(|t| t["id"] == id) => {
+            Change::Fail(format!("no task {id}; see mesa tasks"))
+        }
+        _ => Change::Original,
+    })?;
+    unknown
+        .err()
+        .map(|message| crate::output::fail(call.json, "not_found", &message))
+}
+
 pub fn is_open(t: &Value) -> bool {
     t["state"] == "pending" || t["state"] == "ready"
 }

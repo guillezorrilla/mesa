@@ -15,10 +15,18 @@ const FOLLOWED: [&str; 6] = ["goal", "branch", "worktree", "with", "after", "age
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
     let worker = call.name == "worker";
-    if crate::profile::window_id().is_some() {
-        return None;
-    }
+    // A planned task: the CLI's check, then tasks.start claims it, which needs it in tasks.json.
     if worker && call.values.given("task") {
+        if call.one("task").is_some() {
+            return Some(usage_error(
+                json,
+                "pass a task text or --task <id>, not both",
+            ));
+        }
+        let file = crate::profile::path(call, "tasks")?;
+        return crate::task_file::unknown(call, Path::new(&file), call.values.value("task")?);
+    }
+    if crate::profile::window_id().is_some() {
         return None;
     }
     let goal = if worker {
@@ -89,6 +97,12 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         .value("agent")
         .or_else(|| read["agent"].as_str())
         .or_else(|| config["defaultAgent"].as_str())?;
+    agent_refusal(json, agent)
+}
+
+/// `launchAgent` then `readyAgent` in sessions/start/launch.ts: an agent Mesa does not know, or
+/// one whose binary is not on PATH, is refused; `None` when it can start, for the original.
+pub fn agent_refusal(json: bool, agent: &str) -> Option<ExitCode> {
     let (binary, install) = match agent {
         "claude" => ("claude", "install with `brew install --cask claude-code`"),
         "codex" => ("codex", "install with `brew install --cask codex`"),
