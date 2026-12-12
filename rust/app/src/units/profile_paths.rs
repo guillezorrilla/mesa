@@ -258,7 +258,30 @@ fn answer(call: &Call) -> Option<ExitCode> {
             );
             Some(fail(json, "not_found", &message))
         }
-        "tickets unfollow" => crate::projects::opened(call, call.one("project")?)?.err(),
+        // ticketViews' update before tickets.yaml holds anything: nothing followed, the empty file
+        // written.
+        "tickets unfollow" => {
+            let project = call.one("project")?;
+            if let Err(code) = crate::projects::opened(call, project)? {
+                return Some(code);
+            }
+            let file = crate::profile::path(call, "tickets")?;
+            let file = Path::new(&file);
+            let empty = serde_json::json!({"views": [], "follows": {}, "trackers": {}, "prompts": {}, "defaults": {}, "fields": []});
+            let header =
+                "Mesa ticket views: what each project Tickets tab lists. Managed by mesa tickets.";
+            let text = crate::yaml_out::document(&empty, Some(header))?;
+            // A file as this one writes it follows nothing either; any other is the original's.
+            let written = || {
+                let same = std::fs::read_to_string(file).is_ok_and(|t| t == text);
+                (!file.exists() || same)
+                    .then(|| crate::state::write_atomic(file, text.as_bytes(), 0o600))?
+            };
+            crate::state::locked(file, written)??;
+            let data = serde_json::json!({"project": project, "following": []});
+            let text = format!("{project} follows no ticket views");
+            Some(crate::output::say_data(json, &data, &text))
+        }
         // tickets.list: ctx.open() and findProject, then tickets.yaml; none yet follows no views.
         "tickets" => {
             let name = call.one("project")?;
@@ -492,6 +515,8 @@ fn answer(call: &Call) -> Option<ExitCode> {
         }
         "obsidian vaults" => crate::obsidian::answer(call),
         "receipts" | "receipts show" => crate::receipt_list::answer(call),
+        "config set" => crate::config_set::answer(call),
+        "logs star" => crate::logs_star::answer(call),
         _ => crate::fresh::answer(call),
     }
 }

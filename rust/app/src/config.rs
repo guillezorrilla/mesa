@@ -391,12 +391,22 @@ fn claude_model(value: &str) -> bool {
         })
 }
 
-/// The preprocessing before the shape: a removed section (`board`), the decisions backend
+/// The preprocessing before the shape: a removed section (`board`), vault capture's on and off, the decisions backend
 /// (withoutBackend), the old name of worktrees.carry (withCarryRenamed) and the shortcuts added
 /// later whose default another action holds (unbindTakenDefaults).
 fn preprocess(mut input: Value) -> Option<Value> {
     let config = input.as_object_mut()?;
     config.remove("board");
+    // vaultCapture's preprocess: `on` and `off` as `mesa config set vault.capture` writes them.
+    if let Some(capture) = config.get_mut("vaultCapture")
+        && let Some(on) = match capture.as_str() {
+            Some("on") => Some(true),
+            Some("off") => Some(false),
+            _ => None,
+        }
+    {
+        *capture = json!(on);
+    }
     if let Some(Value::Object(decisions)) = config.get_mut("decisions") {
         decisions.remove("adapter");
         decisions.remove("backend");
@@ -423,7 +433,21 @@ pub fn load(file: &Path) -> Option<Option<Value>> {
         return Some(None);
     }
     let text = String::from_utf8(std::fs::read(file).ok()?).ok()?;
-    let config = parse(&schema(), Some(&preprocess(crate::yaml::parse(&text)?)?))??;
+    validate(crate::yaml::parse(&text)?).map(Some)
+}
+
+/// The fields `ConfigSchema` knows at its top.
+pub fn fields() -> Vec<&'static str> {
+    match schema() {
+        Object(fields) => fields.into_iter().map(|(name, _)| name).collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// The config `raw` (the file read as YAML) as `ConfigSchema` parses it; `None` when it does not
+/// pass or the original must judge it.
+pub fn validate(raw: Value) -> Option<Value> {
+    let config = parse(&schema(), Some(&preprocess(raw)?))??;
     // The refinements: unique shortcuts, and no custom location or theme left to check.
     let bound: Vec<&Value> = config["shortcuts"]
         .as_object()?
@@ -434,7 +458,7 @@ pub fn load(file: &Path) -> Option<Option<Value>> {
         .iter()
         .enumerate()
         .all(|(i, v)| !bound[..i].contains(v));
-    unique.then_some(Some(config))
+    unique.then_some(config)
 }
 
 /// `loadConfig`'s not_found for a profile with no config.

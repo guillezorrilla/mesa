@@ -1,0 +1,170 @@
+//! `config set` (profile/service.ts `config.set`, profile/config.ts `setConfigValue`, lib/yaml-file.ts
+//! `setYamlPath`): one dotted path set to its value read as YAML, under `config.yaml.lock`, the file
+//! written back as the `yaml` package's Document writes it (yaml_out.rs). Rust answers where the
+//! config loads, its file is as Mesa writes it (the init header aside, no comment or style of a
+//! person's, which only the Document would keep) and the new config validates; the vault (a
+//! receipt), worktrees (its script hints), a path through a list, a Mesa window's guards and an
+//! issue other than an unknown field go to the original.
+
+use std::path::Path;
+use std::process::ExitCode;
+
+use serde_json::{Value, json};
+
+use crate::dispatch::Call;
+use crate::output::{fail, fail_with, say_data};
+
+/// createProfile's header.
+const HEADER: &str = "Mesa profile config. Edit with `mesa config set <path> <value>`.";
+
+/// `config set <path> <value>`.
+pub fn answer(call: &Call) -> Option<ExitCode> {
+    let given = call.one("path")?;
+    let text = call.one("value")?;
+    // `parse` of nothing but a comment or space is null, which yaml.rs does not say.
+    if text.trim().is_empty() || text.trim_start().starts_with('#') {
+        return None;
+    }
+    let next = match set(call, given, crate::yaml::parse(text)?)? {
+        Ok(next) => next,
+        Err(code) => return Some(code),
+    };
+    let shown = at(&crate::config::redacted(next), &path(given))?.clone();
+    let data = json!({"path": given, "value": shown, "receipt": null});
+    Some(say_data(call.json, &data, &format!("{given} = {shown}")))
+}
+
+/// CONFIG_ALIASES: the stored field of a path `config set` takes.
+fn path(given: &str) -> Vec<String> {
+    let dotted = match given {
+        "vault.capture" => "vaultCapture",
+        "worktrees.carryIgnoredDirectories" => "worktrees.carry",
+        _ => given,
+    };
+    dotted.split('.').map(String::from).collect()
+}
+
+fn at<'a>(value: &'a Value, path: &[String]) -> Option<&'a Value> {
+    path.iter()
+        .try_fold(value, |node, key| node.as_object()?.get(key))
+}
+
+/// `setConfigValue(file, given, value)` with its guards: the config after, as the schema parses
+/// it, or core's error as the answer.
+pub fn set(call: &Call, given: &str, value: Value) -> Option<Result<Value, ExitCode>> {
+    if crate::profile::window_id().is_some() {
+        return None;
+    }
+    let json = call.json;
+    let file = crate::profile::path(call, "config")?;
+    let file = Path::new(&file);
+    let keys = path(given);
+    if keys[0] == "board" {
+        let message = format!(
+            "{}: board settings were removed with the Board view",
+            file.display()
+        );
+        return Some(Err(fail(json, "invalid_config", &message)));
+    }
+    let Some(before) = crate::config::load(file)? else {
+        return Some(Err(fail(
+            json,
+            "not_found",
+            &crate::config::not_found(file),
+        )));
+    };
+    if keys[0] == "vault" || keys[0] == "worktrees" {
+        return None;
+    }
+    crate::state::locked(file, || write(file, &keys, value, &before, json))?
+}
+
+/// setPath under the lock: the document read, changed, checked and written.
+fn write(
+    file: &Path,
+    keys: &[String],
+    value: Value,
+    before: &Value,
+    json: bool,
+) -> Option<Result<Value, ExitCode>> {
+    let text = String::from_utf8(std::fs::read(file).ok()?).ok()?;
+    let headed = format!("# {HEADER}\n\n");
+    let header = text.starts_with(&headed).then_some(HEADER);
+    let (raw, mut styles) = crate::yaml::parse_styled(&text)?;
+    if crate::yaml_out::document_with(&raw, header, &styles)? != text {
+        return None;
+    }
+    let (kept, next) = set_in(&raw, keys, value)?;
+    styles.retain(|(path, _)| !path.starts_with(keys) || (kept && path == keys));
+    let Some(config) = crate::config::validate(next.clone()) else {
+        return unknown_field(file, keys, &raw, json);
+    };
+    if config["decisions"]["model"] != before["decisions"]["model"] {
+        let message = "choose the decision model with mesa decisions use <model>";
+        return Some(Err(fail(json, "usage", message)));
+    }
+    let written = crate::yaml_out::document_with(&next, header, &styles)?;
+    let mode =
+        std::os::unix::fs::PermissionsExt::mode(&std::fs::metadata(file).ok()?.permissions());
+    crate::state::write_atomic(file, written.as_bytes(), mode & 0o777)?;
+    Some(Ok(config))
+}
+
+/// `doc.setIn(keys, value)`: maps made along the way, a key set where it was or added last; true
+/// when a scalar is set over a scalar, whose node (and so its style) stays.
+fn set_in(raw: &Value, keys: &[String], value: Value) -> Option<(bool, Value)> {
+    let mut next = raw.clone();
+    let (last, parents) = keys.split_last()?;
+    let mut node = &mut next;
+    for key in parents {
+        let map = node.as_object_mut()?;
+        node = map.entry(key.clone()).or_insert_with(|| json!({}));
+        // A list or a scalar on the way: `setIn` throws, or indexes a list; the original's.
+        if !node.is_object() {
+            return None;
+        }
+    }
+    let scalar = |v: &Value| !(v.is_object() || v.is_array());
+    let kept = match node.as_object()?.get(last) {
+        // A node keeps its source, which a null or a boolean set over it writes where it reads as
+        // one (`~`, `True`).
+        Some(Value::String(old)) if !value.is_string() && scalar(&value) => {
+            let reads_as = [
+                "", "~", "null", "Null", "NULL", "true", "True", "TRUE", "false", "False", "FALSE",
+            ];
+            if reads_as.contains(&old.as_str()) {
+                return None;
+            }
+            true
+        }
+        Some(old) => scalar(old) && scalar(&value),
+        None => false,
+    };
+    node.as_object_mut()?.insert(last.clone(), value);
+    Some((kept, next))
+}
+
+/// parseWith's error for a field `ConfigSchema` does not know at its top, the one issue where the
+/// rest of the config passes; any other issue is the original's to word.
+fn unknown_field(
+    file: &Path,
+    keys: &[String],
+    raw: &Value,
+    json: bool,
+) -> Option<Result<Value, ExitCode>> {
+    let key = &keys[0];
+    if crate::config::fields().contains(&key.as_str())
+        || crate::config::validate(raw.clone()).is_none()
+    {
+        return None;
+    }
+    let message = format!("Unrecognized key: {}", json!(key));
+    let details = json!({"issues": [{"path": key, "message": message}]});
+    let message = format!("{}: {key}: {message}", file.display());
+    Some(Err(fail_with(
+        json,
+        "invalid_config",
+        &message,
+        Some(details),
+    )))
+}

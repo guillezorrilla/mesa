@@ -14,6 +14,19 @@ pub fn parse(text: &str) -> Option<Value> {
     read(text, Build::default())
 }
 
+/// `parse`, with the style each scalar value is written in, by its path of keys and list indexes:
+/// what a `parseDocument` node keeps (Scalar.type).
+pub fn parse_styled(text: &str) -> Option<(Value, Styles)> {
+    let mut build = Build {
+        styles: Some(Vec::new()),
+        ..Build::default()
+    };
+    let value = read_into(text, &mut build)?;
+    Some((value, build.styles?))
+}
+
+pub type Styles = Vec<(Vec<String>, crate::yaml_out::Style)>;
+
 /// `parse` for a note's frontmatter, where only its shape and its `locked` matter: a value the core
 /// schema reads as a number this port does not (`2026-01-02T03:04`, `007`) is null here.
 pub fn parse_shape(text: &str) -> Option<Value> {
@@ -27,14 +40,18 @@ pub fn parse_shape(text: &str) -> Option<Value> {
 }
 
 fn read(text: &str, mut build: Build) -> Option<Value> {
+    read_into(text, &mut build)
+}
+
+fn read_into(text: &str, build: &mut Build) -> Option<Value> {
     if text.lines().any(|line| line.starts_with('%')) {
         return None;
     }
-    Parser::new_from_str(text).load(&mut build, true).ok()?;
+    Parser::new_from_str(text).load(build, true).ok()?;
     if build.refused || build.documents != 1 || !build.stack.is_empty() {
         return None;
     }
-    build.done
+    build.done.take()
 }
 
 #[derive(Default)]
@@ -46,6 +63,8 @@ struct Build {
     /// `parse_shape`: a value that is another number (`other_number`) reads as null.
     numbers_as_null: bool,
     refused: bool,
+    /// `parse_styled`: each scalar value's path and style.
+    styles: Option<Styles>,
 }
 
 impl Build {
@@ -65,6 +84,17 @@ impl Build {
             },
             _ => self.refused = true,
         }
+    }
+
+    /// The path of keys and list indexes the next value goes to.
+    fn path(&self) -> Vec<String> {
+        self.stack
+            .iter()
+            .map(|(node, key)| match node {
+                Value::Array(items) => items.len().to_string(),
+                _ => key.clone().unwrap_or_default(),
+            })
+            .collect()
     }
 
     /// A scalar where a map wants its next key: text, once per map.
@@ -99,6 +129,18 @@ impl EventReceiver for Build {
                     return;
                 };
                 if !self.key(&value) {
+                    use crate::yaml_out::Style;
+                    let path = self.path();
+                    if let Some(styles) = &mut self.styles {
+                        let style = match style {
+                            TScalarStyle::SingleQuoted => Style::Single,
+                            TScalarStyle::DoubleQuoted => Style::Double,
+                            TScalarStyle::Literal => Style::Literal,
+                            TScalarStyle::Folded => Style::Folded,
+                            _ => Style::Plain,
+                        };
+                        styles.push((path, style));
+                    }
                     self.put(value);
                 }
             }
