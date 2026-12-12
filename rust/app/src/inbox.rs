@@ -523,10 +523,11 @@ fn run(
         },
         Op::Delivery { claim } => {
             let plan = delivery(&mut store, &config?["notifications"])?;
-            if *claim && plan["kind"] != "none" {
-                if let Err(e) = mark_delivered(&mut store, strings(&plan["ids"]))? {
-                    return Some((Err(e), None));
-                }
+            if *claim
+                && plan["kind"] != "none"
+                && let Err(e) = mark_delivered(&mut store, strings(&plan["ids"]))?
+            {
+                return Some((Err(e), None));
             }
             let text = match plan["kind"].as_str() {
                 Some("none") => "no delivery pending".to_owned(),
@@ -639,4 +640,23 @@ fn write(file: &Path, tasks: &Path, op: &Op, config: Option<&Value>) -> Option<O
         _ => change()?,
     };
     result.ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn two_due_notices_make_a_digest_and_read_ones_are_skipped() {
+        let item = |id: &str, read: bool| json!({"id": id, "at": "2026-11-02T00:00:00.000Z", "kind": "doctor", "read": read, "title": "t", "target": {"kind": "doctor"}});
+        let settings = json!({"quiet": false, "doctor": "sound", "inputRequired": "off"});
+        let items = [item("a", false), item("b", false), item("c", true)];
+        let (plan, skipped) =
+            plan_delivery(&items, &settings, "2026-11-01T00:00:00.000Z", &[]).unwrap_or_default();
+        assert_eq!(plan["kind"], "digest");
+        assert_eq!(plan["title"], "2 Mesa notices");
+        assert_eq!(plan["sound"], true);
+        assert_eq!(skipped, vec!["c".to_owned()]);
+        assert!(plan["id"].as_str().is_some_and(|id| id.len() == 27));
+    }
 }
