@@ -524,6 +524,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "vault list" => crate::vault_list::answer(call),
         "vault health" => crate::vault_health::answer(call),
         "impact" => crate::impact::report(call),
+        "map" => crate::map::answer(call),
         "impact mark" => crate::lookups::answer(call).or_else(|| crate::impact::mark(call)),
         "vault open" => crate::obsidian::open(call),
         _ => crate::fresh::answer(call),

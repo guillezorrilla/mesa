@@ -23,6 +23,7 @@ mod locked;
 mod logs_star;
 mod logs_views;
 mod lookups;
+mod map;
 mod obsidian;
 mod opened;
 mod original;
