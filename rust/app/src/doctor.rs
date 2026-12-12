@@ -1,7 +1,7 @@
 //! `mesa doctor` (doctor/doctor.ts `runDoctor`, doctor/service.ts, the CLI's commands/doctor.ts): every
 //! check in core's order, its text and JSON, exit 3 when Mesa cannot run, and the findings
 //! recorded in the inbox (inbox_doctor.rs). `--fix`, a probe that times out, and every check this port
-//! does not read as core would (hook_files.rs, session_records.rs) go to the original.
+//! does not read as core would (hook_files.rs, records.rs) go to the original.
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -149,9 +149,12 @@ fn report(call: &Call) -> Option<Value> {
         rest.extend(decisions(config)?);
         rest.push(vault(config["vault"].as_str()?)?);
     }
-    rest.push(crate::session_records::check(&crate::profile::path(
-        call, "sessions",
-    )?)?);
+    // sessionRecordsCheck: one that does not read is named in the original's words.
+    let sessions = crate::profile::path(call, "sessions")?;
+    if crate::records::scan(Path::new(&sessions))?.1 > 0 {
+        return None;
+    }
+    rest.push(json!({"name": "session records", "ok": true, "hint": ""}));
     let claude_file = format!("{claude_home}/settings.json");
     let claude = hook_files::status(
         &hook_files::read(Path::new(&claude_file))?,

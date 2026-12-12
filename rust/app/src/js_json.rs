@@ -1,8 +1,11 @@
-//! JSON as `JSON.parse` reads it and `JSON.stringify(value, null, gap)` writes it, for files core
-//! reads and rewrites whole (agents/hooks.ts `read` and `write`). A text whose parse JavaScript
-//! could see differently is `None`, for the original: a number that is not a safe integer (JS
-//! writes `1.0` as `1`), a key JS orders first (an array index) or treats apart (`__proto__`).
+//! JSON as JavaScript reads and writes it: `JSON.parse` for files core reads and rewrites whole
+//! (agents/hooks.ts `read` and `write`), and `JSON.stringify(value, null, gap)` with each number
+//! printed as Number.prototype.toString prints it (serde_json would print 1.0 or 1e-7 its own way);
+//! with toFixed for the dollar amounts core prints. A text whose parse JavaScript could see
+//! differently is `None`, for the original: a number that is not a safe integer (JS writes `1.0`
+//! as `1`), a key JS orders first (an array index) or treats apart (`__proto__`).
 
+use cli_help::js::number_to_string;
 use serde_json::Value;
 
 /// `JSON.parse(text)`, when serde_json reads it as JavaScript does.
@@ -54,6 +57,25 @@ pub fn indent_of(text: &str) -> Option<&str> {
     })
 }
 
+/// JSON.stringify(value).
+pub fn compact(value: &Value) -> String {
+    stringify(value, "")
+}
+
+/// JSON.stringify(value, null, 2).
+pub fn pretty(value: &Value) -> String {
+    stringify(value, "  ")
+}
+
+/// A JS number as a JSON value: an integer when it is one, so the printer gives JS's text.
+pub fn number(x: f64) -> Value {
+    if x.fract() == 0.0 && x.abs() < 9_007_199_254_740_992.0 {
+        Value::from(x as i64)
+    } else {
+        serde_json::Number::from_f64(x).map_or(Value::Null, Value::Number)
+    }
+}
+
 /// `JSON.stringify(value, null, gap)`; a gap past ten characters is cut to ten, as JS cuts it.
 pub fn stringify(value: &Value, gap: &str) -> String {
     let gap: String = gap.chars().take(10).collect();
@@ -68,6 +90,7 @@ fn write(value: &Value, gap: &str, indent: &str, out: &mut String) {
         Value::Array(items) => ('[', ']', items.iter().map(|v| (None, v)).collect()),
         Value::Object(map) => ('{', '}', map.iter().map(|(k, v)| (Some(k), v)).collect()),
         Value::String(s) => return quote(s, out),
+        Value::Number(n) => return out.push_str(&number_to_string(n.as_f64().unwrap_or(f64::NAN))),
         other => return out.push_str(&other.to_string()),
     };
     out.push(open);
@@ -114,9 +137,51 @@ fn quote(text: &str, out: &mut String) {
     out.push('"');
 }
 
+/// x.toFixed(places) for a finite x below 1e21: the exact decimal value, rounded half up.
+pub fn to_fixed(x: f64, places: usize) -> String {
+    // Rust prints a double's exact decimal expansion given enough places.
+    let exact = format!("{:.1100}", x.abs());
+    let (whole, fraction) = exact.split_once('.').unwrap_or((&exact, ""));
+    let mut digits: Vec<u8> = format!("{whole}{}", &fraction[..places]).into_bytes();
+    if fraction.as_bytes()[places] >= b'5' {
+        let mut i = digits.len();
+        loop {
+            if i == 0 {
+                digits.insert(0, b'1');
+                break;
+            }
+            i -= 1;
+            if digits[i] == b'9' {
+                digits[i] = b'0';
+            } else {
+                digits[i] += 1;
+                break;
+            }
+        }
+    }
+    let digits = String::from_utf8(digits).unwrap_or_default();
+    let (int, frac) = digits.split_at(digits.len() - places);
+    let sign = if x < 0.0 { "-" } else { "" };
+    if places == 0 {
+        format!("{sign}{int}")
+    } else {
+        format!("{sign}{int}.{frac}")
+    }
+}
+
+/// lib/format.ts usd: a dollar sign and the value, to places when given.
+pub fn usd(x: f64, places: Option<usize>) -> String {
+    let shown = match places {
+        None => number_to_string(x),
+        Some(p) => to_fixed(x, p),
+    };
+    format!("${shown}")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     #[test]
     fn writes_as_json_stringify_does() {
@@ -131,5 +196,26 @@ mod tests {
         assert!(parse("{\"01\":1}").is_some());
         assert_eq!(indent_of("{\n\n\t\"a\": 1\n}"), Some("\t"));
         assert_eq!(indent_of("{}"), None);
+    }
+
+    #[test]
+    fn prints_as_js() {
+        let v = json!({"a": [1, 2.5, 1e-7, {}], "b": {"c": []}, "d": 0.000012});
+        assert_eq!(
+            compact(&v),
+            r#"{"a":[1,2.5,1e-7,{}],"b":{"c":[]},"d":0.000012}"#
+        );
+        assert_eq!(
+            pretty(&json!({"a": [1], "b": {}})),
+            "{\n  \"a\": [\n    1\n  ],\n  \"b\": {}\n}"
+        );
+        assert_eq!(to_fixed(0.125, 2), "0.13");
+        assert_eq!(to_fixed(1.005, 2), "1.00");
+        assert_eq!(to_fixed(9.995, 2), "9.99");
+        assert_eq!(to_fixed(0.0, 4), "0.0000");
+        assert_eq!(to_fixed(99.999, 2), "100.00");
+        assert_eq!(to_fixed(-0.0001, 2), "-0.00");
+        assert_eq!(compact(&number(3.0)), "3");
+        assert_eq!(usd(0.5, Some(2)), "$0.50");
     }
 }

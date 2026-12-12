@@ -216,6 +216,29 @@ pub fn iso_datetime(s: &str) -> bool {
         && fraction_ok
 }
 
+/// `z.iso.datetime({ offset: true })`: Z or `+HH:MM` after the seconds.
+pub fn iso_offset(s: &str) -> bool {
+    if iso_datetime(s) {
+        return true;
+    }
+    let Some((head, zone)) = s
+        .len()
+        .checked_sub(6)
+        .filter(|&i| s.is_char_boundary(i))
+        .map(|i| s.split_at(i))
+    else {
+        return false;
+    };
+    let z = zone.as_bytes();
+    let offset_ok = (z[0] == b'+' || z[0] == b'-')
+        && z[1..3].iter().all(u8::is_ascii_digit)
+        && z[3] == b':'
+        && z[4..6].iter().all(u8::is_ascii_digit)
+        && zone[1..3] < *"24"
+        && zone[4..6] < *"60";
+    offset_ok && iso_datetime(&format!("{head}Z"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -229,6 +252,9 @@ mod tests {
         assert!(!iso_datetime("2026-12-08T24:00:00Z"));
         assert!(!iso_datetime("2026-12-08T17:46:25.Z"));
         assert!(!iso_datetime("2026-12-08T17:46:25+01:00"));
+        assert!(iso_offset("2026-01-01T00:00:00+05:30"));
+        assert!(iso_offset("2026-01-01T00:00:00Z"));
+        assert!(!iso_offset("2026-01-01T00:00:00+24:00"));
     }
 
     #[test]

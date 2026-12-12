@@ -105,6 +105,10 @@ fn answer(call: &Call) -> Option<ExitCode> {
             };
             Some(say_data(json, &Value::Array(rows), &text))
         }
+        "usage" => crate::usage::usage(call),
+        "rewind" => crate::rewind::rewind(call),
+        "history" => crate::native_history::history(call),
+        "history search" => crate::native_history::search(call),
         "show" | "unarchive" | "goal" | "diff" | "interrupt" => {
             crate::lookups::session(call, call.one("session")?)
         }

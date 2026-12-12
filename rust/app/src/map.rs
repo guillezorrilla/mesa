@@ -61,7 +61,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     };
     let (groups, nodes) = (count("group"), canvas["nodes"].as_array()?.len());
     let edges = canvas["edges"].as_array()?.len();
-    let text = format!("{}\n", serde_json::to_string_pretty(&canvas).ok()?);
+    let text = format!("{}\n", crate::js_json::pretty(&canvas));
     crate::daily::under_lock(root, || {
         let changed = match std::fs::read(&file) {
             Ok(bytes) => bytes != text.as_bytes(),

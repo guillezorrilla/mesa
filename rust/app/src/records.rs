@@ -1,12 +1,15 @@
-//! Session records as sessions/record/store.ts reads them (`readable`, `get`): `<id>.json` in the
-//! profile's sessions folder, parsed by SessionRecordSchema (record.ts) through schema.rs, its
-//! unknown top-level keys stripped. A record this port is not sure of (one the schema refuses
-//! here, a file serde_json and JSON.parse could read apart, a link) is `None`, for the original.
+//! Session records as sessions/record/store.ts reads them (`scan`, `readable`, `get`, `find`):
+//! `<id>.json` in the profile's sessions folder, parsed by SessionRecordSchema (record.ts) through
+//! schema.rs, its unknown top-level keys stripped. A file reads, does not (the store leaves it out
+//! and Doctor names it), or this port is not sure of it (a file serde_json and JSON.parse could
+//! read apart, bytes that are not UTF-8), which is `None`, for the original.
 
 use std::path::Path;
 
 use serde_json::{Map, Value};
 
+use crate::profile::is_session_id;
+use crate::receipts::ulid;
 use crate::schema::*;
 
 const SAFE: f64 = 9_007_199_254_740_991.0;
@@ -42,23 +45,10 @@ const ITEM_SOURCES: &[&str] = &[
 /// sessions/record/general.ts `GENERAL_PROJECT`.
 pub const GENERAL_PROJECT: &str = "__mesa_general__";
 
-fn short(s: &str) -> bool {
-    s.len() == 8
-        && s.bytes()
-            .all(|b| b.is_ascii_digit() || b.is_ascii_lowercase())
-}
-
 fn hex(s: &str, lens: std::ops::RangeInclusive<usize>) -> bool {
     lens.contains(&s.len())
         && s.bytes()
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-}
-
-fn ulid(s: &str) -> bool {
-    s.len() == 26
-        && s.starts_with(|c: char| ('0'..='7').contains(&c))
-        && s.chars()
-            .all(|c| "0123456789ABCDEFGHJKMNPQRSTVWXYZ".contains(c))
 }
 
 fn worktree() -> S {
@@ -75,7 +65,7 @@ fn fields() -> Vec<(&'static str, S)> {
     let o = |s: S| opt(s);
     let only = |v: Value| opt(Only(v));
     vec![
-        ("id", Matches(short)),
+        ("id", Matches(is_session_id)),
         ("kind", Enum(&["interactive", "run", "terminal"])),
         ("project", text()),
         (
@@ -106,13 +96,13 @@ fn fields() -> Vec<(&'static str, S)> {
                 ("run", Matches(ulid)),
             ])),
         ),
-        ("parent", o(Matches(short))),
-        ("about", o(Matches(short))),
+        ("parent", o(Matches(is_session_id))),
+        ("about", o(Matches(is_session_id))),
         ("runFailure", o(text())),
         (
             "capture",
             o(obj(vec![
-                ("run", o(Matches(short))),
+                ("run", o(Matches(is_session_id))),
                 ("at", Time),
                 ("state", Enum(&["running", "done", "failed"])),
                 ("notes", o(list(text()))),
@@ -122,7 +112,7 @@ fn fields() -> Vec<(&'static str, S)> {
                 ("upTo", o(Time)),
             ])),
         ),
-        ("after", o(Matches(short))),
+        ("after", o(Matches(is_session_id))),
         (
             "pending",
             o(obj(vec![
@@ -193,7 +183,7 @@ fn fields() -> Vec<(&'static str, S)> {
             o(obj(vec![
                 ("used", num(0.0, f64::INFINITY)),
                 ("window", int(1.0, SAFE)),
-                ("at", Time),
+                ("at", Matches(iso_offset)),
                 ("source", Only("transcript".into())),
                 ("model", o(text())),
                 ("effort", o(text())),
@@ -216,7 +206,7 @@ fn fields() -> Vec<(&'static str, S)> {
                 ("head", Matches(|s| hex(s, 40..=64))),
             ])),
         ),
-        ("handoffFrom", o(Matches(short))),
+        ("handoffFrom", o(Matches(is_session_id))),
         ("resumedFrom", o(text())),
         ("resumedBy", o(text())),
         ("sleeping", o(obj(vec![("at", text())]))),
@@ -231,7 +221,7 @@ fn event(e: &Value) -> bool {
         Some("send") => vec![
             at(),
             ("chars", num(f64::MIN, f64::MAX)),
-            ("from", opt(Matches(short))),
+            ("from", opt(Matches(is_session_id))),
         ],
         Some("exited") => vec![
             at(),
@@ -241,7 +231,7 @@ fn event(e: &Value) -> bool {
         Some("sent") => vec![
             at(),
             ("chars", num(f64::MIN, f64::MAX)),
-            ("to", Matches(short)),
+            ("to", Matches(is_session_id)),
         ],
         Some("review") => {
             let h = || Matches(|s| hex(s, 64..=64));
@@ -274,8 +264,8 @@ fn event(e: &Value) -> bool {
         Some("switched") => vec![at(), ("to", Enum(&["terminal", "structured"]))],
         Some("handoff") => vec![
             at(),
-            ("from", opt(Matches(short))),
-            ("to", opt(Matches(short))),
+            ("from", opt(Matches(is_session_id))),
+            ("to", opt(Matches(is_session_id))),
             ("note", text()),
         ],
         _ => return false,
@@ -355,40 +345,50 @@ fn rules(r: &Map<String, Value>) -> bool {
         && additional_ok
 }
 
-/// One record file: `Some(Some(record))`, `Some(None)` for one the store leaves out (not JSON,
-/// or another id inside), `None` for the original.
+/// One record file: `Some(Some(record))`, `Some(None)` for one that does not read (not JSON, the
+/// schema refuses it, or another id inside), `None` for the original.
 fn read(file: &Path, id: &str) -> Option<Option<Map<String, Value>>> {
     let text = String::from_utf8(std::fs::read(file).ok()?).ok()?;
     let Some(value) = crate::state::parse_json(&text)? else {
         return Some(None);
     };
-    let record = parse_record(&value)?;
-    Some((record["id"] == id).then_some(record))
+    Some(parse_record(&value).filter(|record| record["id"] == id))
 }
 
-/// `store.readable()`: every record that reads, oldest first by `startedAt`.
-pub fn readable(dir: &Path) -> Option<Vec<Map<String, Value>>> {
+/// The ids of the record files in `dir` (`RECORD_FILE`, a file, links not followed), sorted as
+/// readdirSync lists them (libuv's scandir); none when it is absent, `None` when it does not list.
+pub fn ids(dir: &Path) -> Option<Vec<String>> {
     let entries = match std::fs::read_dir(dir) {
         Ok(entries) => entries,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some(Vec::new()),
         Err(_) => return None,
     };
-    let mut files = Vec::new();
+    let mut ids = Vec::new();
     for entry in entries {
         let entry = entry.ok()?;
-        let name = entry.file_name().into_string().ok()?;
-        if let Some(id) = name.strip_suffix(".json").filter(|id| short(id))
+        // A name that is not UTF-8 reaches node mangled, which RECORD_FILE does not match.
+        let Ok(name) = entry.file_name().into_string() else {
+            continue;
+        };
+        if let Some(id) = name.strip_suffix(".json").filter(|id| is_session_id(id))
             && entry.file_type().ok()?.is_file()
         {
-            files.push(id.to_owned());
+            ids.push(id.to_owned());
         }
     }
-    // readdirSync lists names sorted (libuv's scandir), which ties in startedAt keep.
-    files.sort();
+    ids.sort();
+    Some(ids)
+}
+
+/// `store.scan()`: the records that read, oldest first by `startedAt` (ties in listing order),
+/// and how many files do not.
+pub fn scan(dir: &Path) -> Option<(Vec<Map<String, Value>>, usize)> {
     let mut records = Vec::new();
-    for id in files {
-        if let Some(record) = read(&dir.join(format!("{id}.json")), &id)? {
-            records.push(record);
+    let mut unreadable = 0;
+    for id in ids(dir)? {
+        match read(&dir.join(format!("{id}.json")), &id)? {
+            Some(record) => records.push(record),
+            None => unreadable += 1,
         }
     }
     let at = |r: &Map<String, Value>| r["startedAt"].as_str().unwrap_or_default().to_owned();
@@ -398,13 +398,31 @@ pub fn readable(dir: &Path) -> Option<Vec<Map<String, Value>>> {
     records.sort_by(|a, b| {
         crate::collate::locale_cmp(&at(a), &at(b)).unwrap_or(std::cmp::Ordering::Equal)
     });
-    Some(records)
+    Some((records, unreadable))
+}
+
+/// `store.readable()`: every record that reads, oldest first.
+pub fn readable(dir: &Path) -> Option<Vec<Map<String, Value>>> {
+    Some(scan(dir)?.0)
 }
 
 /// `store.get(id)` for a session id whose file exists: the record, or `None` when it does not
 /// read here (core then throws, which is the original's to say).
 pub fn get(dir: &Path, id: &str) -> Option<Map<String, Value>> {
     read(&dir.join(format!("{id}.json")), id)?
+}
+
+/// `store.find(id)`: the record, `Ok(None)` for none (not an id, no file), `Err` when its file
+/// does not read (find throws then); `None` when unsure.
+pub fn find(dir: &Path, id: &str) -> Option<Result<Option<Map<String, Value>>, ()>> {
+    if crate::profile::is_foreign_id(id) || !is_session_id(id) {
+        return Some(Ok(None));
+    }
+    let file = dir.join(format!("{id}.json"));
+    if !file.exists() {
+        return Some(Ok(None));
+    }
+    Some(read(&file, id)?.map(Some).ok_or(()))
 }
 
 /// labels.ts `sessionLabel`: its name, a review's `Review #12`, its agent's name, else its id.

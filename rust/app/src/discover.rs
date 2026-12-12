@@ -57,7 +57,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         || Path::new(&format!("{claude_home}/projects")).exists()
         || Path::new(&format!("{codex_home}/sessions")).exists();
     let sessions = crate::profile::path(call, "sessions")?;
-    if something || !crate::session_records::files(Path::new(&sessions))?.is_empty() {
+    if something || !crate::records::ids(Path::new(&sessions))?.is_empty() {
         return None;
     }
     // The other profiles' records are read too (otherProfilesSessions): a folder that does not list is theirs.
@@ -67,7 +67,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         for entry in std::fs::read_dir(&profiles).ok()? {
             let entry = entry.ok()?;
             if entry.file_type().ok()?.is_dir() && entry.file_name() != profile.as_str() {
-                crate::session_records::files(&entry.path().join("sessions"))?;
+                crate::records::ids(&entry.path().join("sessions"))?;
             }
         }
     }
