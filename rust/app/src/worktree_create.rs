@@ -43,7 +43,8 @@ pub fn create(call: &Call) -> Option<ExitCode> {
         return None;
     }
     if !Path::new(repo).join("mesa.yaml").exists() {
-        let message = format!("no mesa.yaml in {repo}; add one or run mesa register {repo} --create");
+        let message =
+            format!("no mesa.yaml in {repo}; add one or run mesa register {repo} --create");
         return Some(fail(json, "not_found", &message));
     }
     let own = crate::projects::project(repo)?;
@@ -60,21 +61,35 @@ pub fn create(call: &Call) -> Option<ExitCode> {
         return None;
     }
     let ask = |args: &[&str]| -> Option<Option<String>> {
-        Some(git(repo, args)?.ok().map(|out| crate::schema::js_trim(&out).to_owned()))
+        Some(
+            git(repo, args)?
+                .ok()
+                .map(|out| crate::schema::js_trim(&out).to_owned()),
+        )
     };
     if ask(&["check-ref-format", "--branch", branch])?.as_deref() != Some(branch) {
-        return Some(usage_error(json, &format!("{branch} is not a valid branch name")));
+        return Some(usage_error(
+            json,
+            &format!("{branch} is not a valid branch name"),
+        ));
     }
     let local = ask(&["show-ref", "--verify", &format!("refs/heads/{branch}")])?;
     let reused = match (&local, base) {
         (Some(local), Some(base)) => {
-            let at = ask(&["rev-parse", "--verify", "--quiet", &format!("{base}^{{commit}}")])?;
+            let at = ask(&[
+                "rev-parse",
+                "--verify",
+                "--quiet",
+                &format!("{base}^{{commit}}"),
+            ])?;
             Some(local.split(' ').next()) == Some(at.as_deref())
         }
         _ => false,
     };
     if local.is_some() && base.is_some() && !reused {
-        let message = format!("branch {branch} exists and is reused as it is: drop --base, or pick a new branch");
+        let message = format!(
+            "branch {branch} exists and is reused as it is: drop --base, or pick a new branch"
+        );
         return Some(usage_error(json, &message));
     }
     let start = match local {
@@ -84,7 +99,8 @@ pub fn create(call: &Call) -> Option<ExitCode> {
             None => match default_start(repo, branch)? {
                 Some(base) => Some(base),
                 None => {
-                    let message = format!("{repo} has no default branch to start from: pass --base");
+                    let message =
+                        format!("{repo} has no default branch to start from: pass --base");
                     return Some(usage_error(json, &message));
                 }
             },
@@ -138,7 +154,13 @@ fn default_start(repo: &str, branch: &str) -> Option<Option<String>> {
                 .filter(|out| !out.is_empty()),
         )
     };
-    if ask(&["show-ref", "--verify", &format!("refs/remotes/origin/{branch}")])?.is_some() {
+    if ask(&[
+        "show-ref",
+        "--verify",
+        &format!("refs/remotes/origin/{branch}"),
+    ])?
+    .is_some()
+    {
         return Some(Some(format!("origin/{branch}")));
     }
     if let Some(base) = ask(&["symbolic-ref", "--short", "-q", "refs/remotes/origin/HEAD"])? {
@@ -149,7 +171,13 @@ fn default_start(repo: &str, branch: &str) -> Option<Option<String>> {
 
 /// addWorktree under the path's lock: the listing check, the claim, the branch, then git's add;
 /// `Err` with core's usage message, after a failed add removed what it made.
-fn add(repo: &str, root: &str, path: &str, branch: &str, base: Option<&str>) -> Option<Result<(), String>> {
+fn add(
+    repo: &str,
+    root: &str,
+    path: &str,
+    branch: &str,
+    base: Option<&str>,
+) -> Option<Result<(), String>> {
     let must = |args: &[&str], why: &str, seconds: u64| -> Option<Result<String, String>> {
         let args = [&["-C", repo], args].concat();
         let ran = crate::process::run("git", &args, seconds)?;
@@ -161,11 +189,19 @@ fn add(repo: &str, root: &str, path: &str, branch: &str, base: Option<&str>) -> 
     };
     let name = Path::new(path).file_name()?.to_str()?;
     let real = format!("{}/{name}", std::fs::canonicalize(root).ok()?.to_str()?);
-    let listed = match must(&["worktree", "list", "--porcelain"], "cannot list worktrees", 5)? {
+    let listed = match must(
+        &["worktree", "list", "--porcelain"],
+        "cannot list worktrees",
+        5,
+    )? {
         Ok(listed) => listed,
         Err(message) => return Some(Err(message)),
     };
-    if listed.trim().split('\n').any(|l| l == format!("worktree {real}")) {
+    if listed
+        .trim()
+        .split('\n')
+        .any(|l| l == format!("worktree {real}"))
+    {
         return Some(Err(format!(
             "git lists a worktree at {path} already: pick another branch, or see git worktree list"
         )));
@@ -175,13 +211,22 @@ fn add(repo: &str, root: &str, path: &str, branch: &str, base: Option<&str>) -> 
         let empty = std::fs::symlink_metadata(path).is_ok_and(|m| m.is_dir())
             && std::fs::read_dir(path).ok()?.next().is_none();
         if !empty {
-            return Some(Err(format!("{path} already exists: pick another branch, or remove it")));
+            return Some(Err(format!(
+                "{path} already exists: pick another branch, or remove it"
+            )));
         }
     }
     let mut made = false;
     let mut steps = || -> Option<Result<(), String>> {
         if let Some(base) = base {
-            let start = ["branch", "--quiet", "--no-track", "--end-of-options", branch, base];
+            let start = [
+                "branch",
+                "--quiet",
+                "--no-track",
+                "--end-of-options",
+                branch,
+                base,
+            ];
             if let Err(message) = must(&start, &format!("cannot start {branch} from {base}"), 5)? {
                 return Some(Err(message));
             }
@@ -191,7 +236,14 @@ fn add(repo: &str, root: &str, path: &str, branch: &str, base: Option<&str>) -> 
                 git(repo, &["branch", "--quiet", &upstream, branch])?.ok();
             }
         }
-        let add = ["worktree", "add", "--quiet", "--end-of-options", path, branch];
+        let add = [
+            "worktree",
+            "add",
+            "--quiet",
+            "--end-of-options",
+            path,
+            branch,
+        ];
         Some(must(&add, &format!("cannot check out {branch}"), 60)?.map(|_| ()))
     };
     let result = steps();

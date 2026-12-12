@@ -117,7 +117,10 @@ mod tests {
 
     #[test]
     fn adds_each_path_once_under_the_header() {
-        let dir = std::env::temp_dir().join(format!("mesa-exclude-{}", crate::state::uuid().unwrap_or_default()));
+        let dir = std::env::temp_dir().join(format!(
+            "mesa-exclude-{}",
+            crate::state::uuid().unwrap_or_default()
+        ));
         let repo = dir.join("repo");
         std::fs::create_dir_all(repo.join(".git/info")).unwrap();
         std::fs::write(repo.join(".git/info/exclude"), "# git's own").unwrap();
@@ -126,7 +129,10 @@ mod tests {
         assert_eq!(exclude(repo, &paths), Some(()));
         assert_eq!(exclude(repo, &paths), Some(()));
         let text = std::fs::read_to_string(format!("{repo}/.git/info/exclude")).unwrap();
-        assert_eq!(text, "# git's own\n# Mesa local paths\n/.claude/skills/mesa\n");
+        assert_eq!(
+            text,
+            "# git's own\n# Mesa local paths\n/.claude/skills/mesa\n"
+        );
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

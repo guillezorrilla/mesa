@@ -48,7 +48,10 @@ pub fn create(call: &Call) -> Option<ExitCode> {
     archives.sort();
     let old = &archives[..archives.len().saturating_sub(RETAIN)];
     // rmSync refuses a folder: the original says so.
-    if old.iter().any(|o| !dir.join(o).symlink_metadata().is_ok_and(|m| !m.is_dir())) {
+    if old
+        .iter()
+        .any(|o| !dir.join(o).symlink_metadata().is_ok_and(|m| !m.is_dir()))
+    {
         return None;
     }
     std::fs::DirBuilder::new()
@@ -92,10 +95,18 @@ mod tests {
 
     #[test]
     fn backups_lists_only_archives_and_refuses_what_it_cannot_sort() {
-        let dir = std::env::temp_dir().join(format!("mesa-backups-{}", crate::state::uuid().unwrap_or_default()));
+        let dir = std::env::temp_dir().join(format!(
+            "mesa-backups-{}",
+            crate::state::uuid().unwrap_or_default()
+        ));
         assert_eq!(backups(&dir), Some(vec![]));
         std::fs::create_dir_all(&dir).unwrap();
-        for name in ["backup-a.json", "backup-b.txt", "other.json", "backup-\nx.json"] {
+        for name in [
+            "backup-a.json",
+            "backup-b.txt",
+            "other.json",
+            "backup-\nx.json",
+        ] {
             std::fs::write(dir.join(name), "").unwrap();
         }
         let mut found = backups(&dir).unwrap();

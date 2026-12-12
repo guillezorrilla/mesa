@@ -1,7 +1,7 @@
 //! `mesa skills list` and `mesa skills sync` (skills/service.ts over library.ts, sync.ts and
 //! inventory.ts): Mesa's library (the repo's `skills/`, beside the original this front door runs),
 //! what the profile and a project enable, the agents' own skill folders, and the links a sync makes.
-//! A Codex config.toml (its disabled skills need a TOML reader), a name or path outside printable
+//! A Codex config.toml toml.rs does not read, a name or path outside printable
 //! ASCII (ICU's order), frontmatter yaml.rs leaves to the original, or a library that would fail
 //! goes to the original.
 
@@ -54,11 +54,16 @@ fn read_library(dir: &str) -> Option<Vec<Skill>> {
         }
         let path = format!("{dir}/{name}");
         let text = fs::read_to_string(format!("{path}/SKILL.md")).ok()?;
-        let (skill, description) = frontmatter_skill(&crate::vault_list::frontmatter(&text)?, None)?;
+        let (skill, description) =
+            frontmatter_skill(&crate::vault_list::frontmatter(&text)?, None)?;
         if skill != name {
             return None;
         }
-        skills.push(Skill { name, description, path });
+        skills.push(Skill {
+            name,
+            description,
+            path,
+        });
     }
     sort_by_locale(&mut skills, |s| &s.name)?;
     Some(skills)
@@ -72,8 +77,13 @@ fn frontmatter_skill(frontmatter: &Value, folder: Option<&str>) -> Option<(Strin
         None | Some(Value::Null) => folder?,
         Some(name) => name.as_str()?,
     };
-    let slug = name.bytes().next().is_some_and(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
-        && name.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
+    let slug = name
+        .bytes()
+        .next()
+        .is_some_and(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
     let description = fields.get("description")?.as_str()?;
     (slug && !description.is_empty()).then(|| (name.to_owned(), description.to_owned()))
 }
@@ -83,7 +93,10 @@ fn entries(dir: &str) -> Option<Vec<(String, fs::FileType)>> {
     let mut found = Vec::new();
     for entry in fs::read_dir(dir).ok()? {
         let entry = entry.ok()?;
-        found.push((entry.file_name().into_string().ok()?, entry.file_type().ok()?));
+        found.push((
+            entry.file_name().into_string().ok()?,
+            entry.file_type().ok()?,
+        ));
     }
     found.sort_by(|a, b| a.0.cmp(&b.0));
     Some(found)
@@ -99,16 +112,24 @@ fn entries_or_none(dir: &str) -> Option<Vec<(String, fs::FileType)>> {
 
 /// `list.sort((a, b) => key(a).localeCompare(key(b)))`; `None` outside printable ASCII.
 fn sort_by_locale<T>(list: &mut [T], key: impl Fn(&T) -> &str) -> Option<()> {
-    if list.iter().any(|t| crate::collate::locale_cmp(key(t), "").is_none()) {
+    if list
+        .iter()
+        .any(|t| crate::collate::locale_cmp(key(t), "").is_none())
+    {
         return None;
     }
-    list.sort_by(|a, b| crate::collate::locale_cmp(key(a), key(b)).unwrap_or(std::cmp::Ordering::Equal));
+    list.sort_by(|a, b| {
+        crate::collate::locale_cmp(key(a), key(b)).unwrap_or(std::cmp::Ordering::Equal)
+    });
     Some(())
 }
 
+/// A project's folder (none without one) and the skill names enabled for it.
+type Scope = (Option<String>, Vec<String>);
+
 /// `scope`: the project's folder and the enabled names, in their order, deduplicated; `Err`
 /// with core's answer (no config, no project, no mesa.yaml).
-fn scope(call: &Call, project: Option<&str>) -> Option<Result<(Option<String>, Vec<String>), ExitCode>> {
+fn scope(call: &Call, project: Option<&str>) -> Option<Result<Scope, ExitCode>> {
     let config = match crate::config::open(call)? {
         Ok(config) => config,
         Err(code) => return Some(Err(code)),
@@ -116,7 +137,8 @@ fn scope(call: &Call, project: Option<&str>) -> Option<Result<(Option<String>, V
     let mut dir = None;
     let mut extras = Vec::new();
     if let Some(name) = project {
-        let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
+        let registry =
+            crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
         let Some(entry) = registry.iter().find(|e| e["name"] == name) else {
             let message = format!("no project named {name}; see mesa projects");
             return Some(Err(fail(call.json, "not_found", &message)));
@@ -126,15 +148,28 @@ fn scope(call: &Call, project: Option<&str>) -> Option<Result<(Option<String>, V
             return None;
         }
         if !Path::new(path).join("mesa.yaml").exists() {
-            let message = format!("no mesa.yaml in {path}; add one or run mesa register {path} --create");
+            let message =
+                format!("no mesa.yaml in {path}; add one or run mesa register {path} --create");
             return Some(Err(fail(call.json, "not_found", &message)));
         }
-        extras = crate::projects::project(path)?["skills"].as_array().cloned().unwrap_or_default();
+        extras = crate::projects::project(path)?["skills"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
         dir = Some(path.to_owned());
     }
-    let guidelines = if config["sessions"]["guidelines"] == true { vec![json!(GUIDELINES)] } else { vec![] };
+    let guidelines = if config["sessions"]["guidelines"] == true {
+        vec![json!(GUIDELINES)]
+    } else {
+        vec![]
+    };
     let mut enabled: Vec<String> = Vec::new();
-    for name in config["skills"].as_array()?.iter().chain(&guidelines).chain(&extras) {
+    for name in config["skills"]
+        .as_array()?
+        .iter()
+        .chain(&guidelines)
+        .chain(&extras)
+    {
         let name = name.as_str()?.to_owned();
         if !enabled.contains(&name) {
             enabled.push(name);
@@ -145,12 +180,22 @@ fn scope(call: &Call, project: Option<&str>) -> Option<Result<(Option<String>, V
 
 /// realpathSync: `None` when it does not resolve.
 fn real(path: &str) -> Option<String> {
-    fs::canonicalize(path).ok()?.into_os_string().into_string().ok()
+    fs::canonicalize(path)
+        .ok()?
+        .into_os_string()
+        .into_string()
+        .ok()
 }
 
 /// `inside` (lib/inside.ts): `path`, through its links, is `folder` or under it.
 fn inside(path: &str, folder: &str) -> Option<bool> {
-    let resolved = |p: &str| if Path::new(p).exists() { real(p) } else { absolute(p) };
+    let resolved = |p: &str| {
+        if Path::new(p).exists() {
+            real(p)
+        } else {
+            absolute(p)
+        }
+    };
     let (target, root) = (resolved(path)?, resolved(folder)?);
     Some(target == root || target.starts_with(&format!("{}/", root.trim_end_matches('/'))))
 }
@@ -160,9 +205,17 @@ fn is_mesa_link(entry: &str, library: &str) -> Option<bool> {
     if !fs::symlink_metadata(entry).is_ok_and(|m| m.file_type().is_symlink()) {
         return Some(false);
     }
-    let target = fs::read_link(entry).ok()?.into_os_string().into_string().ok()?;
+    let target = fs::read_link(entry)
+        .ok()?
+        .into_os_string()
+        .into_string()
+        .ok()?;
     let parent = Path::new(entry).parent()?.to_str()?;
-    let resolved = if target.starts_with('/') { absolute(&target)? } else { absolute(&format!("{parent}/{target}"))? };
+    let resolved = if target.starts_with('/') {
+        absolute(&target)?
+    } else {
+        absolute(&format!("{parent}/{target}"))?
+    };
     inside(&resolved, library)
 }
 
@@ -172,9 +225,22 @@ fn is_stale_mesa_link(entry: &str) -> Option<bool> {
     if !fs::symlink_metadata(entry).is_ok_and(|m| m.file_type().is_symlink()) {
         return Some(false);
     }
-    let target = fs::read_link(entry).ok()?.into_os_string().into_string().ok()?;
-    let name = |p: &str| Path::new(p).file_name().and_then(|n| n.to_str()).map(str::to_owned);
-    let library = Path::new(&target).parent().and_then(|p| p.to_str()).unwrap_or("").to_owned();
+    let target = fs::read_link(entry)
+        .ok()?
+        .into_os_string()
+        .into_string()
+        .ok()?;
+    let name = |p: &str| {
+        Path::new(p)
+            .file_name()
+            .and_then(|n| n.to_str())
+            .map(str::to_owned)
+    };
+    let library = Path::new(&target)
+        .parent()
+        .and_then(|p| p.to_str())
+        .unwrap_or("")
+        .to_owned();
     if !target.starts_with('/') || name(&target).is_none() || name(&target) != name(entry) {
         return Some(false);
     }
@@ -194,7 +260,11 @@ fn skill_folders(project: &str) -> Option<Vec<(&'static str, String)>> {
         if Path::new(&folder).exists() && !Path::new(&folder).is_dir() {
             return None;
         }
-        let key = if Path::new(&folder).exists() { real(&folder)? } else { folder.clone() };
+        let key = if Path::new(&folder).exists() {
+            real(&folder)?
+        } else {
+            folder.clone()
+        };
         if seen.contains(&key) {
             continue;
         }
@@ -214,9 +284,16 @@ fn sync(call: &Call) -> Option<ExitCode> {
     };
     let dir = dir?;
     let library = read_library(&library_dir)?;
-    let mut wanted: Vec<&Skill> = library.iter().filter(|s| enabled.contains(&s.name)).collect();
+    let mut wanted: Vec<&Skill> = library
+        .iter()
+        .filter(|s| enabled.contains(&s.name))
+        .collect();
     wanted.sort_by(|a, b| a.name.cmp(&b.name));
-    let mut unknown: Vec<String> = enabled.iter().filter(|n| !library.iter().any(|s| &s.name == *n)).cloned().collect();
+    let mut unknown: Vec<String> = enabled
+        .iter()
+        .filter(|n| !library.iter().any(|s| &s.name == *n))
+        .cloned()
+        .collect();
     // JS sorts by UTF-16 units.
     unknown.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
     let folders = skill_folders(&dir)?;
@@ -256,9 +333,21 @@ fn sync(call: &Call) -> Option<ExitCode> {
     crate::exclude::exclude(&dir, &links)?;
     let mut lines: Vec<String> = added.iter().map(|l| format!("+ {l}")).collect();
     lines.extend(removed.iter().map(|l| format!("- {l}")));
-    lines.extend(conflicts.iter().map(|l| format!("! {l} (the project's own; left alone)")));
-    lines.extend(unknown.iter().map(|n| format!("? {n} (enabled, but not in Mesa's library)")));
-    let text = if lines.is_empty() { format!("skills in {project} already in sync") } else { lines.join("\n") };
+    lines.extend(
+        conflicts
+            .iter()
+            .map(|l| format!("! {l} (the project's own; left alone)")),
+    );
+    lines.extend(
+        unknown
+            .iter()
+            .map(|n| format!("? {n} (enabled, but not in Mesa's library)")),
+    );
+    let text = if lines.is_empty() {
+        format!("skills in {project} already in sync")
+    } else {
+        lines.join("\n")
+    };
     let data = json!({"added": added, "removed": removed, "kept": kept, "conflicts": conflicts, "unknown": unknown, "receipt": null});
     Some(say_data(call.json, &data, &text))
 }
@@ -269,9 +358,17 @@ fn support_files(folder: &str) -> Option<Vec<String>> {
     let mut pending = vec![String::new()];
     while !pending.is_empty() {
         let prefix = pending.remove(0);
-        let dir = if prefix.is_empty() { folder.to_owned() } else { format!("{folder}/{prefix}") };
+        let dir = if prefix.is_empty() {
+            folder.to_owned()
+        } else {
+            format!("{folder}/{prefix}")
+        };
         for (name, kind) in entries_or_none(&dir)? {
-            let path = if prefix.is_empty() { name } else { format!("{prefix}/{name}") };
+            let path = if prefix.is_empty() {
+                name
+            } else {
+                format!("{prefix}/{name}")
+            };
             if path == "SKILL.md" || kind.is_symlink() {
                 continue;
             }
@@ -304,24 +401,50 @@ struct Root {
 
 /// `nativeRoots`: the agents' own skill folders, a project's first, then plugins'.
 fn native_roots(home: &str, claude: &str, project: Option<&str>) -> Option<Vec<Root>> {
-    let root = |path: String, scope, providers: &[&'static str]| Root { path, scope, providers: providers.to_vec(), disabled: false };
+    let root = |path: String, scope, providers: &[&'static str]| Root {
+        path,
+        scope,
+        providers: providers.to_vec(),
+        disabled: false,
+    };
     let mut roots = Vec::new();
     if let Some(p) = project {
         roots.push(root(format!("{p}/.claude/skills"), "project", &["claude"]));
-        roots.push(root(format!("{p}/.agents/skills"), "project", &["codex", "antigravity"]));
-        roots.push(root(format!("{p}/.agent/skills"), "project", &["antigravity"]));
+        roots.push(root(
+            format!("{p}/.agents/skills"),
+            "project",
+            &["codex", "antigravity"],
+        ));
+        roots.push(root(
+            format!("{p}/.agent/skills"),
+            "project",
+            &["antigravity"],
+        ));
     }
     roots.push(root(format!("{claude}/skills"), "global", &["claude"]));
     roots.push(root(format!("{home}/.agents/skills"), "global", &["codex"]));
     let plugins = format!("{home}/.gemini/antigravity-cli/plugins");
-    roots.push(root(format!("{home}/.gemini/antigravity-cli/skills"), "global", &["antigravity"]));
+    roots.push(root(
+        format!("{home}/.gemini/antigravity-cli/skills"),
+        "global",
+        &["antigravity"],
+    ));
     for (name, kind) in entries_or_none(&plugins)? {
         if kind.is_dir() {
-            roots.push(root(format!("{plugins}/{name}/skills"), "plugin", &["antigravity"]));
+            roots.push(root(
+                format!("{plugins}/{name}/skills"),
+                "plugin",
+                &["antigravity"],
+            ));
         }
     }
     for (install, disabled) in installed_plugins(claude, project)? {
-        roots.push(Root { path: format!("{install}/skills"), scope: "plugin", providers: vec!["claude"], disabled });
+        roots.push(Root {
+            path: format!("{install}/skills"),
+            scope: "plugin",
+            providers: vec!["claude"],
+            disabled,
+        });
     }
     Some(roots)
 }
@@ -359,10 +482,16 @@ fn installed_plugins(claude: &str, project: Option<&str>) -> Option<Vec<(String,
     };
     let mut found = Vec::new();
     for (name, installs) in plugins {
-        let Some(installs) = installs.as_array() else { continue };
+        let Some(installs) = installs.as_array() else {
+            continue;
+        };
         for install in installs {
-            let Some(install) = install.as_object() else { continue };
-            let Some(path) = install.get("installPath").and_then(Value::as_str) else { continue };
+            let Some(install) = install.as_object() else {
+                continue;
+            };
+            let Some(path) = install.get("installPath").and_then(Value::as_str) else {
+                continue;
+            };
             let scope = install.get("scope").and_then(Value::as_str);
             let project_path = install.get("projectPath").and_then(Value::as_str);
             let applies = scope == Some("user")
@@ -408,10 +537,7 @@ fn list(call: &Call) -> Option<ExitCode> {
     };
     let home = std::env::var("HOME").ok().filter(|h| !h.is_empty())?;
     let codex = env_or("CODEX_HOME", format!("{home}/.codex"))?;
-    // shortcut: Codex's disabled skills need a TOML reader; a config.toml goes to the original.
-    if Path::new(&format!("{codex}/config.toml")).exists() {
-        return None;
-    }
+    let disabled = codex_disabled(&format!("{codex}/config.toml"))?;
     let claude = env_or("CLAUDE_CONFIG_DIR", format!("{home}/.claude"))?;
     let overrides = match read_json(&format!("{claude}/settings.json"))? {
         Some(Value::Object(settings)) => match settings.get("skillOverrides") {
@@ -459,7 +585,9 @@ fn list(call: &Call) -> Option<ExitCode> {
                 continue;
             }
             let path = format!("{}/{name}", root.path);
-            let Some(canonical) = real(&path) else { continue };
+            let Some(canonical) = real(&path) else {
+                continue;
+            };
             if !Path::new(&canonical).is_dir() || library_paths.contains(&canonical) {
                 continue;
             }
@@ -472,7 +600,9 @@ fn list(call: &Call) -> Option<ExitCode> {
                 continue;
             }
             let file = format!("{path}/SKILL.md");
-            let Ok(skill_file) = fs::symlink_metadata(&file) else { continue };
+            let Ok(skill_file) = fs::symlink_metadata(&file) else {
+                continue;
+            };
             let linked_file = skill_file.file_type().is_symlink();
             let readable = fs::metadata(&file).is_ok_and(|m| m.is_file());
             let skill = if readable {
@@ -490,9 +620,22 @@ fn list(call: &Call) -> Option<ExitCode> {
             let writable = root.scope != "plugin" && !linked_file && readable;
             let mut row = Map::new();
             row.insert("id".into(), json!(path));
-            row.insert("name".into(), json!(skill.as_ref().map_or(name.as_str(), |s| s.0.as_str())));
-            row.insert("description".into(), json!(skill.as_ref().map_or("", |s| s.1.as_str())));
-            row.insert("source".into(), json!(if root.scope == "project" { "repo" } else { root.scope }));
+            row.insert(
+                "name".into(),
+                json!(skill.as_ref().map_or(name.as_str(), |s| s.0.as_str())),
+            );
+            row.insert(
+                "description".into(),
+                json!(skill.as_ref().map_or("", |s| s.1.as_str())),
+            );
+            row.insert(
+                "source".into(),
+                json!(if root.scope == "project" {
+                    "repo"
+                } else {
+                    root.scope
+                }),
+            );
             row.insert("scope".into(), json!(root.scope));
             row.insert("path".into(), json!(path));
             row.insert("providers".into(), json!(root.providers));
@@ -513,25 +656,47 @@ fn list(call: &Call) -> Option<ExitCode> {
                 row.insert("readOnlyReason".into(), json!(reason));
             }
             row.insert("conflicts".into(), json!([]));
-            row.insert("disabledFor".into(), json!(if root.disabled { root.providers.clone() } else { vec![] }));
+            row.insert(
+                "disabledFor".into(),
+                json!(if root.disabled {
+                    root.providers.clone()
+                } else {
+                    vec![]
+                }),
+            );
             row.insert("precedence".into(), json!("only-discovered-source"));
             seen.push((canonical, rows.len()));
             rows.push(row);
         }
     }
     let texts = |row: &Map<String, Value>, key: &str| -> Vec<String> {
-        row[key].as_array().into_iter().flatten().filter_map(|v| v.as_str().map(str::to_owned)).collect()
+        row[key]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|v| v.as_str().map(str::to_owned))
+            .collect()
     };
     for at in 0..rows.len() {
         let name = rows[at]["name"].as_str()?.to_owned();
         let providers = texts(&rows[at], "providers");
-        let mut disabled = texts(&rows[at], "disabledFor");
-        if providers.iter().any(|p| p == "claude") && overrides.get(&name) == Some(&json!("off")) && !disabled.iter().any(|d| d == "claude") {
-            disabled.push("claude".into());
+        let mut off = texts(&rows[at], "disabledFor");
+        if providers.iter().any(|p| p == "claude")
+            && overrides.get(&name) == Some(&json!("off"))
+            && !off.iter().any(|d| d == "claude")
+        {
+            off.push("claude".into());
+        }
+        let skill_file = format!("{}/SKILL.md", rows[at]["path"].as_str()?);
+        if providers.iter().any(|p| p == "codex")
+            && Path::new(&skill_file).exists()
+            && disabled.contains(&real(&skill_file)?)
+        {
+            off.push("codex".into());
         }
         let row = &mut rows[at];
-        row["disabledFor"] = json!(disabled);
-        if row["source"] != "mesa" && disabled.len() == providers.len() {
+        row["disabledFor"] = json!(off);
+        if row["source"] != "mesa" && off.len() == providers.len() {
             row["enabled"] = json!(false);
         }
         let path = rows[at]["path"].as_str()?.to_owned();
@@ -541,7 +706,9 @@ fn list(call: &Call) -> Option<ExitCode> {
             .filter(|(i, other)| {
                 *i != at
                     && other["name"] == name.as_str()
-                    && texts(other, "providers").iter().any(|p| providers.contains(p))
+                    && texts(other, "providers")
+                        .iter()
+                        .any(|p| providers.contains(p))
                     && other["path"] != path.as_str()
             })
             .map(|(_, other)| other["path"].clone())
@@ -551,12 +718,19 @@ fn list(call: &Call) -> Option<ExitCode> {
         }
         rows[at]["conflicts"] = json!(conflicts);
     }
-    let text_of = |row: &Map<String, Value>, key: &str| row[key].as_str().unwrap_or_default().to_owned();
-    if rows.iter().any(|r| crate::collate::locale_cmp(&text_of(r, "name"), "").is_none() || crate::collate::locale_cmp(&text_of(r, "path"), "").is_none()) {
+    let text_of =
+        |row: &Map<String, Value>, key: &str| row[key].as_str().unwrap_or_default().to_owned();
+    if rows.iter().any(|r| {
+        crate::collate::locale_cmp(&text_of(r, "name"), "").is_none()
+            || crate::collate::locale_cmp(&text_of(r, "path"), "").is_none()
+    }) {
         return None;
     }
     rows.sort_by(|a, b| {
-        let cmp = |k: &str| crate::collate::locale_cmp(&text_of(a, k), &text_of(b, k)).unwrap_or(std::cmp::Ordering::Equal);
+        let cmp = |k: &str| {
+            crate::collate::locale_cmp(&text_of(a, k), &text_of(b, k))
+                .unwrap_or(std::cmp::Ordering::Equal)
+        };
         cmp("name").then_with(|| cmp("path"))
     });
     let cells: Vec<Vec<String>> = rows
@@ -565,23 +739,63 @@ fn list(call: &Call) -> Option<ExitCode> {
             let status = if s.contains_key("invalidReason") {
                 "invalid"
             } else if s["source"] == "mesa" {
-                if s["enabled"] == true { "enabled" } else { "off" }
+                if s["enabled"] == true {
+                    "enabled"
+                } else {
+                    "off"
+                }
             } else if s["enabled"] == true {
                 "available"
             } else {
                 "disabled"
             };
-            vec![text_of(s, "name"), text_of(s, "scope"), status.to_owned(), text_of(s, "description")]
+            vec![
+                text_of(s, "name"),
+                text_of(s, "scope"),
+                status.to_owned(),
+                text_of(s, "description"),
+            ]
         })
         .collect();
     let text = if rows.is_empty() {
         "no skills; Mesa's library is empty".to_owned()
     } else {
-        let refs: Vec<Vec<&str>> = cells.iter().map(|r| r.iter().map(String::as_str).collect()).collect();
+        let refs: Vec<Vec<&str>> = cells
+            .iter()
+            .map(|r| r.iter().map(String::as_str).collect())
+            .collect();
         crate::columns::columns(&refs).join("\n")
     };
     let data = Value::Array(rows.into_iter().map(Value::Object).collect());
     Some(say_data(call.json, &data, &text))
+}
+
+/// `codexDisabledSkills`: the real paths Codex's config.toml turns off (`[[skills.config]]` with
+/// `enabled = false` and an absolute `path`); `None` for a file toml.rs leaves to the original.
+fn codex_disabled(config: &str) -> Option<Vec<String>> {
+    if !Path::new(config).exists() {
+        return Some(Vec::new());
+    }
+    let parsed = crate::toml::parse(&String::from_utf8(fs::read(config).ok()?).ok()?)?;
+    let Some(Value::Array(entries)) = parsed.get("skills").and_then(|s| s.get("config")) else {
+        return Some(Vec::new());
+    };
+    let mut paths = Vec::new();
+    for entry in entries {
+        let path = entry.get("path").and_then(Value::as_str);
+        let Some(path) = path.filter(|p| p.starts_with('/')) else {
+            continue;
+        };
+        if entry.get("enabled") == Some(&Value::Bool(false)) {
+            let path = absolute(path)?;
+            paths.push(if Path::new(&path).exists() {
+                real(&path)?
+            } else {
+                path
+            });
+        }
+    }
+    Some(paths)
 }
 
 /// `[...new Set([...row[key], ...more])]`.
@@ -602,9 +816,21 @@ mod tests {
     #[test]
     fn frontmatter_skills_pass_as_the_schema_passes_them() {
         let ok = json!({"name": "my-skill", "description": "d", "extra": 1});
-        assert_eq!(frontmatter_skill(&ok, None), Some(("my-skill".into(), "d".into())));
-        assert_eq!(frontmatter_skill(&json!({"description": "d"}), Some("own")), Some(("own".into(), "d".into())));
-        for bad in [json!({"name": "My", "description": "d"}), json!({"name": "-a", "description": "d"}), json!({"name": "a", "description": ""}), json!({"name": "a"}), json!("text")] {
+        assert_eq!(
+            frontmatter_skill(&ok, None),
+            Some(("my-skill".into(), "d".into()))
+        );
+        assert_eq!(
+            frontmatter_skill(&json!({"description": "d"}), Some("own")),
+            Some(("own".into(), "d".into()))
+        );
+        for bad in [
+            json!({"name": "My", "description": "d"}),
+            json!({"name": "-a", "description": "d"}),
+            json!({"name": "a", "description": ""}),
+            json!({"name": "a"}),
+            json!("text"),
+        ] {
             assert_eq!(frontmatter_skill(&bad, Some("a")), None, "{bad}");
         }
     }
