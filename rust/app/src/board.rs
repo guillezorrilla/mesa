@@ -61,7 +61,7 @@ fn has_record_file(dir: &Path) -> Option<bool> {
 
 /// listAgentProcesses for every agent, when it lists nothing: `Some(true)`; `Some(false)` or
 /// `None` when a session may be listed.
-fn nothing_listed() -> Option<bool> {
+pub(crate) fn nothing_listed() -> Option<bool> {
     Some(claude_lists_none()? && !codex_wrote_lately()?)
 }
 
@@ -89,7 +89,7 @@ fn claude_lists_none() -> Option<bool> {
 /// Whether `$CODEX_HOME/sessions` (else `~/.codex/sessions`) holds a rollout written in the
 /// last 10 minutes (codex/listing.ts's RECENT_MS), which listCodexSessions may list. A folder that
 /// cannot be read, or one nested past any Codex's, is `None`.
-fn codex_wrote_lately() -> Option<bool> {
+pub(crate) fn codex_wrote_lately() -> Option<bool> {
     let home = std::env::var("CODEX_HOME")
         .ok()
         .filter(|h| !h.is_empty())

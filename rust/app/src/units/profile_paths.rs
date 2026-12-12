@@ -141,14 +141,31 @@ fn answer(call: &Call) -> Option<ExitCode> {
                 if call.values.given("all") && archived {
                     return Some(usage_error(json, "pass --all or --archived, not both"));
                 }
-                // An empty board (board.rs): no rows, in a list or a tree.
-                crate::board::empty(call)?;
-                let text = if archived {
-                    "no archived sessions"
+                let scope = if archived {
+                    "archived"
+                } else if call.values.given("all") {
+                    "all"
                 } else {
-                    "no sessions; run mesa open <project>"
+                    "board"
                 };
-                return Some(say_data(json, &json!([]), text));
+                // An empty board (board.rs), else a look over the records (board_look.rs).
+                let rows = match crate::board::empty(call) {
+                    Some(()) => Vec::new(),
+                    None => crate::board_look::rows(call, scope)?,
+                };
+                let rows = if call.values.given("tree") {
+                    crate::board_look::tree(rows)
+                } else {
+                    rows
+                };
+                let text = if !rows.is_empty() {
+                    crate::board_look::text(&rows, archived)?
+                } else if archived {
+                    "no archived sessions".into()
+                } else {
+                    "no sessions; run mesa open <project>".into()
+                };
+                return Some(say_data(json, &json!(rows), &text));
             }
             let crew = id.filter(|_| {
                 children

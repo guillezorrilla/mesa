@@ -1,5 +1,6 @@
 mod args;
 mod board;
+mod board_look;
 mod checks;
 mod cli;
 mod collate;
@@ -8,13 +9,18 @@ mod config;
 mod config_set;
 mod daily;
 mod dispatch;
+mod faro;
 mod files;
 mod fresh;
 mod gcloud;
 mod git;
 mod git_write;
 mod help;
+#[allow(dead_code)] // js_stringify: the impact branch reads it
+mod hook_events;
+mod hook_signals;
 mod instructions;
+mod js_number;
 mod keychain;
 mod keyed;
 mod local_time;
@@ -36,7 +42,10 @@ mod prompts;
 mod receipt_list;
 mod receipt_write;
 mod receipts;
+#[allow(dead_code)] // get: the impact branch reads it
+mod records;
 mod schema;
+mod screen;
 mod search;
 mod sidebar;
 mod start;
