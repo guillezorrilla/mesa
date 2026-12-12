@@ -103,6 +103,46 @@ fn accepts_mesa_writes(vault: &Path) -> Option<bool> {
     Some(first.starts_with("- ") && first.ends_with(" vault initialised by mesa"))
 }
 
+/// The recorder's `succeeded` for a kept action: its receipt (`{id, path}`), or null and core's
+/// warning when the vault does not take Mesa's writes.
+pub fn record(call: &crate::dispatch::Call, action: Action) -> Option<(Value, Option<String>)> {
+    let config = crate::config::open(call)?.ok()?;
+    let vault = config["vault"].as_str()?;
+    if !accepts_mesa_writes(Path::new(vault))? {
+        let warning = format!("no receipt: {vault} is not a vault; run mesa vault init");
+        return Some((Value::Null, Some(warning)));
+    }
+    let profile = crate::profile::name(call)?;
+    let argv = crate::dispatch::argv()?;
+    let receipt = write(
+        Path::new(vault),
+        &profile,
+        &argv,
+        action,
+        crate::state::now_ms(),
+    )?;
+    Some((receipt, None))
+}
+
+/// `recordedOutput`: `data` with its receipt, and the warning as a field and a last text line.
+pub fn recorded(
+    json: bool,
+    mut data: Value,
+    text: &str,
+    recorded: (Value, Option<String>),
+) -> std::process::ExitCode {
+    let (receipt, warning) = recorded;
+    data["receipt"] = receipt;
+    let text = match &warning {
+        Some(w) => {
+            data["warning"] = json!(w);
+            format!("{text}\nwarning: {w}")
+        }
+        None => text.to_owned(),
+    };
+    crate::output::say_data(json, &data, &text)
+}
+
 /// Writes the receipt of `action`, started at `ms`, and its log.md line: `{id, path}`.
 pub fn write(
     vault: &Path,

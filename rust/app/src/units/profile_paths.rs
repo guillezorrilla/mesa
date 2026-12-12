@@ -439,6 +439,8 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "tickets teams"
         | "tickets team"
         | "decisions use"
+        | "decisions key remove"
+        | "sources disconnect"
         | "phone unpair" => crate::keyed::answer(call),
         "tickets"
         | "tickets views"

@@ -14,6 +14,7 @@ mod collate;
 mod columns;
 mod config;
 mod config_set;
+mod connection;
 mod daily;
 mod decision_log;
 mod discover;
