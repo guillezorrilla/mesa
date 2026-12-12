@@ -866,3 +866,9 @@
 {"name":"daily-date-json","args":["daily","--date","2020-02-29","--json"]}
 {"name":"daily-bad-date-json","args":["daily","--date","2023-02-29","--json"]}
 {"name":"daily-bad-date-text","args":["daily","--date","2026-1-01"]}
+{"name":"daily-receipts-json","args":["daily","--date","2026-01-01","--json"]}
+{"name":"daily-receipts-text","args":["daily","--date","2026-01-01"]}
+{"name":"receipts-list-text","args":["receipts"]}
+{"name":"receipts-list-json","args":["receipts","--json"]}
+{"name":"receipts-project-json","args":["receipts","--project","lantern-cove","--json"]}
+{"name":"receipts-show-one-json","args":["receipts","show","01KDXA0000000000000000000A","--json"]}

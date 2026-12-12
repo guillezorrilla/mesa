@@ -491,6 +491,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
             Some(fail(json, "not_found", &message))
         }
         "obsidian vaults" => crate::obsidian::answer(call),
+        "receipts" | "receipts show" => crate::receipt_list::answer(call),
         _ => crate::fresh::answer(call),
     }
 }
