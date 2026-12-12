@@ -1291,16 +1291,12 @@
       "wild": []
     },
     "git-stash-create-json": {
-      "digest": "22055c7f29e42cd880eca3267c94e34cd5c3f6b9ad9a8f056aabe5d1a4e32b74",
-      "wild": [
-        "stdout"
-      ]
+      "digest": "24fc066c1592223867814b99e6a730f307abd5d3fadf28f0662e3b57262b448a",
+      "wild": []
     },
     "git-stash-create-text": {
-      "digest": "0ca4ea512b56f2406d55afd88d4bcf958d40d1c44881395d3231a25b717a0d54",
-      "wild": [
-        "stdout"
-      ]
+      "digest": "4ebc7dba1603f6a8135094720fd44d2eef16d11a08ba1ca4a97c2a4b4580f984",
+      "wild": []
     },
     "git-stash-drop-help": {
       "digest": "c0edec19de6571c60303a428575ab55241dea8df0af0791513ee9ec6b1c22799",
@@ -1519,17 +1515,15 @@
       "wild": []
     },
     "hooks-install-json": {
-      "digest": "f587e81942780ebd3c748f31ef81498b3ef96ef88a42369b600c736a70b2bb5e",
-      "wild": [
-        "stdout"
-      ]
+      "digest": "7fe12d617381d6d5acbb28c7710bf9183ea63ca268c8c7677cfde26d8720139b",
+      "wild": []
     },
     "hooks-status-help": {
       "digest": "4693afdeec7062f6ff8e105738526dfa186a58112c88b7bb95d58621ae6e8b09",
       "wild": []
     },
     "hooks-status-json": {
-      "digest": "3b43d2728bd187bf30ed2cddbbcb9bfda99d1dc6bdab06158b8fdff083fb524a",
+      "digest": "7b229bbeb4a852a41d65f317dd75c8e9f58130c6a47079383deb74732e1ad15c",
       "wild": []
     },
     "hooks-status-text": {
@@ -1541,10 +1535,8 @@
       "wild": []
     },
     "hooks-uninstall-json": {
-      "digest": "ecc422012943407c2d134dcf8d189497493e21a99bc10f867eb960bd1e4eb995",
-      "wild": [
-        "stdout"
-      ]
+      "digest": "0f7f6a60d6c1c71901b6a7d3f190f4091c7598b887538284e770fef050d73ddf",
+      "wild": []
     },
     "hooks-uninstall-text": {
       "digest": "86bf9db6acd07a17589b0ca24d4b5fc96087d4e45c6bf67919633b5e245f3323",
