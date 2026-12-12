@@ -528,6 +528,14 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "prs" => crate::prs::list(call),
         "prs setup" => crate::prs::setup(call),
         "pr-events" => crate::pr_events::answer(call),
+        "notifications"
+        | "notifications read"
+        | "notifications clear"
+        | "notifications delivery"
+        | "notifications deliver"
+        | "notifications delivered" => crate::inbox::answer(call),
+        "reports" => crate::child_reports::answer(call),
+        "guardrail check" => crate::guardrail::answer(call),
         _ => crate::fresh::answer(call),
     }
 }
