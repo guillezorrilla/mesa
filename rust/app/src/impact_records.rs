@@ -53,7 +53,7 @@ fn paths_of(input: Option<&Value>, roots: &[String]) -> Option<String> {
     let named = ["file_path", "path", "command"]
         .iter()
         .filter_map(|k| fields.get(*k))
-        .map(crate::hook_events::js_stringify)
+        .map(|v| crate::js_json::ordered(v).then(|| crate::js_json::compact(v)))
         .collect::<Option<Vec<_>>>()?;
     Some(
         roots

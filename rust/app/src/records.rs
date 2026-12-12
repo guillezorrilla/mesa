@@ -275,7 +275,8 @@ fn event(e: &Value) -> bool {
     parse(&obj(shape), Some(e)).is_some()
 }
 
-/// `SessionRecordSchema` (strip, then `recordRules`): the record with only its known keys, or
+/// `SessionRecordSchema` (strip, then `recordRules`): the record with only its known keys, in the
+/// schema's order, or
 /// `None` when it does not pass here.
 pub fn parse_record(value: &Value) -> Option<Map<String, Value>> {
     let shape = fields();
@@ -302,7 +303,25 @@ pub fn parse_record(value: &Value) -> Option<Map<String, Value>> {
     if let Some(r) = known.get("finalReply").filter(|r| !r.is_null()) {
         parse(&reply, Some(r))?;
     }
-    rules(&known).then_some(known)
+    rules(&known).then(|| shaped(&known))
+}
+
+/// A record's keys in SessionRecordFields' order, as zod's parse gives them back (`events` and
+/// `finalReply` in their places): a record read from a file another hand wrote shows as core's.
+fn shaped(r: &Map<String, Value>) -> Map<String, Value> {
+    let mut names: Vec<&str> = Vec::new();
+    for (name, _) in fields() {
+        names.push(name);
+        match name {
+            "endedAt" => names.push("finalReply"),
+            "context" => names.push("events"),
+            _ => {}
+        }
+    }
+    names
+        .into_iter()
+        .filter_map(|k| Some((k.to_owned(), r.get(k)?.clone())))
+        .collect()
 }
 
 /// `recordRules` and `validAdditional`, with `.min(1)` on `pending.with` and `additional`.

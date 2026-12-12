@@ -31,17 +31,28 @@ pub fn parse(text: &str) -> Option<Option<Value>> {
 /// Whether every number and key of `value` round-trips through JavaScript unchanged.
 pub fn plain(value: &Value) -> bool {
     const SAFE: u64 = (1 << 53) - 1;
-    match value {
+    let safe = |v: &Value| match v {
         Value::Number(n) => {
             n.as_u64().is_some_and(|n| n <= SAFE)
                 || n.as_i64().is_some_and(|n| n.unsigned_abs() <= SAFE)
         }
         Value::Array(items) => items.iter().all(plain),
+        Value::Object(map) => map.values().all(plain),
+        _ => true,
+    };
+    ordered(value) && safe(value)
+}
+
+/// Whether JavaScript keeps every key of `value` in its order and as a plain key: none is an
+/// array index (JS puts those first) or `__proto__`.
+pub fn ordered(value: &Value) -> bool {
+    match value {
+        Value::Array(items) => items.iter().all(ordered),
         Value::Object(map) => map.iter().all(|(k, v)| {
             let index = !k.is_empty()
                 && k.bytes().all(|b| b.is_ascii_digit())
                 && (k == "0" || !k.starts_with('0'));
-            !index && k != "__proto__" && plain(v)
+            !index && k != "__proto__" && ordered(v)
         }),
         _ => true,
     }
@@ -87,6 +98,20 @@ pub fn number(x: f64) -> Value {
         Value::from(x as i64)
     } else {
         serde_json::Number::from_f64(x).map_or(Value::Null, Value::Number)
+    }
+}
+
+/// `value` with every number as JavaScript holds it (`1.0` as `1`), for a value compared or kept.
+pub fn normalize(value: &Value) -> Value {
+    match value {
+        Value::Number(n) if n.as_i64().is_none_or(|i| i.unsigned_abs() >= 1 << 53) => {
+            number(n.as_f64().unwrap_or(f64::NAN))
+        }
+        Value::Array(items) => Value::Array(items.iter().map(normalize).collect()),
+        Value::Object(map) => {
+            Value::Object(map.iter().map(|(k, v)| (k.clone(), normalize(v))).collect())
+        }
+        other => other.clone(),
     }
 }
 
@@ -236,6 +261,10 @@ mod tests {
         assert_eq!(to_fixed(99.999, 2), "100.00");
         assert_eq!(to_fixed(-0.0001, 2), "-0.00");
         assert_eq!(compact(&number(3.0)), "3");
+        assert_eq!(normalize(&json!([1.0, 2.5])), json!([1, 2.5]));
+        assert!(ordered(&json!({"a": [1.5, "x"]})));
+        assert!(!ordered(&json!({"a": {"2": 1}})));
+        assert!(!plain(&json!({"a": 1.5})));
         assert_eq!(usd(0.5, Some(2)), "$0.50");
     }
 }

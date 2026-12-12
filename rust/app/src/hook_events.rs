@@ -107,34 +107,6 @@ pub fn state(agent: &str, e: &Map<String, Value>) -> Option<Option<&'static str>
     })
 }
 
-/// `JSON.stringify(value)`, where serde_json writes it the same (numbers as JS prints them).
-pub fn js_stringify(v: &Value) -> Option<String> {
-    fn same(v: &Value) -> Option<Value> {
-        Some(match v {
-            Value::Number(n) => crate::yaml::number(n.as_f64()?)?,
-            Value::Array(items) => Value::Array(items.iter().map(same).collect::<Option<_>>()?),
-            Value::Object(m) => Value::Object(
-                m.iter()
-                    .map(|(k, x)| Some((k.clone(), same(x)?)))
-                    .collect::<Option<_>>()?,
-            ),
-            other => other.clone(),
-        })
-    }
-    let value = same(v)?;
-    // JS puts integer-like keys first in an object; serde keeps the file's order.
-    fn integer_keys(v: &Value) -> bool {
-        match v {
-            Value::Object(m) => {
-                m.keys().any(|k| k.parse::<u32>().is_ok()) || m.values().any(integer_keys)
-            }
-            Value::Array(a) => a.iter().any(integer_keys),
-            _ => false,
-        }
-    }
-    (!integer_keys(&value)).then(|| value.to_string())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -164,9 +136,5 @@ mod tests {
             Some(Some("idle"))
         );
         assert!(!parent(&e("Stop", json!({"agent_id": 1}))));
-        assert_eq!(
-            js_stringify(&json!({"a": [1.5, "x"]})).as_deref(),
-            Some(r#"{"a":[1.5,"x"]}"#)
-        );
     }
 }
