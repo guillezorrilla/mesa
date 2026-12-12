@@ -44,6 +44,148 @@ pub fn offset_ms(utc_ms: i64) -> Option<i64> {
     Some(offset_secs(utc_ms.div_euclid(1000))? * 1000)
 }
 
+/// The local calendar day `utc_ms` falls on, as days since 1970-01-01.
+pub fn day_number(utc_ms: i64) -> Option<i64> {
+    Some((utc_ms + offset_ms(utc_ms)?).div_euclid(86_400_000))
+}
+
+/// lib/time.ts `localDay` of local day `n` (days since 1970-01-01).
+pub fn day_of(n: i64) -> String {
+    let (year, month, day, _) = crate::state::civil(n * 86_400_000);
+    format!("{year:04}-{month:02}-{day:02}")
+}
+
+/// When local day `n` starts, as `new Date(y, m, d)` gives it; `None` when its midnight is not on
+/// the zone's clock (a change skips it), where V8 moves it.
+pub fn midnight(n: i64) -> Option<i64> {
+    let wall = n * 86_400_000;
+    let first = wall - offset_ms(wall)?;
+    [first, wall - offset_ms(first)?]
+        .into_iter()
+        .find(|t| offset_ms(*t).is_some_and(|o| t + o == wall))
+}
+
+/// Intl.DateTimeFormat().resolvedOptions().timeZone: the zone TZ names, else /etc/localtime's link
+/// target. Only a region's zone that ICU names as it is given, or UTC by one of its names; any
+/// other (a link ICU renames, a legacy name, a case it corrects) is `None`.
+pub fn zone_name() -> Option<String> {
+    let name = match std::env::var("TZ") {
+        Ok(tz) => tz.strip_prefix(':').unwrap_or(&tz).to_owned(),
+        Err(std::env::VarError::NotPresent) => {
+            let target = std::fs::read_link("/etc/localtime").ok()?;
+            let target = target.to_str()?;
+            target.get(target.rfind("zoneinfo/")? + 9..)?.to_owned()
+        }
+        Err(_) => return None,
+    };
+    if ["UTC", "Etc/UTC"].contains(&name.as_str()) {
+        return Some("UTC".into());
+    }
+    const REGIONS: [&str; 9] = [
+        "Africa",
+        "America",
+        "Antarctica",
+        "Asia",
+        "Atlantic",
+        "Australia",
+        "Europe",
+        "Indian",
+        "Pacific",
+    ];
+    let mut parts = name.split('/');
+    if !REGIONS.contains(&parts.next()?) || RENAMED.contains(&name.as_str()) {
+        return None;
+    }
+    // Each part as the zone folder spells it, so a case-blind file system cannot pass a wrong case.
+    let mut dir = PathBuf::from("/usr/share/zoneinfo");
+    for part in name.split('/') {
+        let named = std::fs::read_dir(&dir)
+            .ok()?
+            .flatten()
+            .any(|e| e.file_name().to_str() == Some(part));
+        if part.is_empty() || part.starts_with('.') || !named {
+            return None;
+        }
+        dir.push(part);
+    }
+    dir.is_file().then_some(name)
+}
+
+/// Region zones ICU (Node 24) reports under another name: `Asia/Kolkata` as `Asia/Calcutta`.
+const RENAMED: [&str; 71] = [
+    "Africa/Asmara",
+    "Africa/Timbuktu",
+    "America/Argentina/Buenos_Aires",
+    "America/Argentina/Catamarca",
+    "America/Argentina/ComodRivadavia",
+    "America/Argentina/Cordoba",
+    "America/Argentina/Jujuy",
+    "America/Argentina/Mendoza",
+    "America/Atikokan",
+    "America/Atka",
+    "America/Ensenada",
+    "America/Fort_Wayne",
+    "America/Indiana/Indianapolis",
+    "America/Kentucky/Louisville",
+    "America/Knox_IN",
+    "America/Montreal",
+    "America/Nipigon",
+    "America/Nuuk",
+    "America/Pangnirtung",
+    "America/Porto_Acre",
+    "America/Rainy_River",
+    "America/Rosario",
+    "America/Santa_Isabel",
+    "America/Shiprock",
+    "America/Thunder_Bay",
+    "America/Virgin",
+    "America/Yellowknife",
+    "Antarctica/South_Pole",
+    "Asia/Ashkhabad",
+    "Asia/Choibalsan",
+    "Asia/Chongqing",
+    "Asia/Chungking",
+    "Asia/Dacca",
+    "Asia/Harbin",
+    "Asia/Ho_Chi_Minh",
+    "Asia/Istanbul",
+    "Asia/Kashgar",
+    "Asia/Kathmandu",
+    "Asia/Kolkata",
+    "Asia/Macao",
+    "Asia/Tel_Aviv",
+    "Asia/Thimbu",
+    "Asia/Ujung_Pandang",
+    "Asia/Ulan_Bator",
+    "Asia/Yangon",
+    "Atlantic/Faroe",
+    "Atlantic/Jan_Mayen",
+    "Australia/ACT",
+    "Australia/Canberra",
+    "Australia/Currie",
+    "Australia/LHI",
+    "Australia/NSW",
+    "Australia/North",
+    "Australia/Queensland",
+    "Australia/South",
+    "Australia/Tasmania",
+    "Australia/Victoria",
+    "Australia/West",
+    "Australia/Yancowinna",
+    "Europe/Belfast",
+    "Europe/Kyiv",
+    "Europe/Nicosia",
+    "Europe/Tiraspol",
+    "Europe/Uzhgorod",
+    "Europe/Zaporozhye",
+    "Pacific/Chuuk",
+    "Pacific/Johnston",
+    "Pacific/Kanton",
+    "Pacific/Pohnpei",
+    "Pacific/Samoa",
+    "Pacific/Yap",
+];
+
 /// The zone's offset from UTC, in seconds, at `t` seconds since 1970.
 fn offset_secs(t: i64) -> Option<i64> {
     let file = match std::env::var("TZ") {
