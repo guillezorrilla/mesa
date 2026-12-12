@@ -189,14 +189,13 @@ fn sorted(dir: &Path) -> Option<Vec<fs::DirEntry>> {
     Some(entries)
 }
 
-/// mtime.toISOString() of a file, following links as statSync does.
+/// mtime.toISOString() of a file, following links as statSync does: Node's Date is
+/// Math.round(sec * 1e3 + nsec / 1e6), in doubles.
 fn mtime(file: &Path) -> Option<String> {
     let modified = fs::metadata(file).ok()?.modified().ok()?;
-    let ms = modified
-        .duration_since(std::time::UNIX_EPOCH)
-        .ok()?
-        .as_millis();
-    Some(crate::state::iso(i64::try_from(ms).ok()?))
+    let since = modified.duration_since(std::time::UNIX_EPOCH).ok()?;
+    let ms = since.as_secs() as f64 * 1e3 + f64::from(since.subsec_nanos()) / 1e6;
+    Some(crate::state::iso((ms + 0.5).floor() as i64))
 }
 
 /// claudeHistory: <folder>/<uuid>.jsonl transcripts, each with the first cwd it names. None when
