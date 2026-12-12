@@ -349,7 +349,7 @@ fn rules(r: &Map<String, Value>) -> bool {
 /// schema refuses it, or another id inside), `None` for the original.
 fn read(file: &Path, id: &str) -> Option<Option<Map<String, Value>>> {
     let text = String::from_utf8(std::fs::read(file).ok()?).ok()?;
-    let Some(value) = crate::state::parse_json(&text)? else {
+    let Some(value) = crate::js_json::parse(&text)? else {
         return Some(None);
     };
     Some(parse_record(&value).filter(|record| record["id"] == id))
@@ -449,22 +449,6 @@ pub fn project_label(project: &str) -> &str {
     }
 }
 
-/// `Date.parse` of a `z.iso.datetime()` time, to the millisecond; `None` past it.
-pub fn utc_ms(s: &str) -> Option<i64> {
-    if !iso_datetime(s) {
-        return None;
-    }
-    let n = |r: std::ops::Range<usize>| s.get(r)?.parse::<i64>().ok();
-    let fraction = &s[19..s.len() - 1];
-    let millis = match fraction.strip_prefix('.') {
-        None => 0,
-        Some(f) if f.len() <= 3 => format!("{f:0<3}").parse::<i64>().ok()?,
-        Some(_) => return None,
-    };
-    let days = crate::daily::days_from_civil(n(0..4)?, n(5..7)?, n(8..10)?);
-    Some(((days * 24 + n(11..13)?) * 60 + n(14..16)?) * 60_000 + n(17..19)? * 1000 + millis)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -492,7 +476,6 @@ mod tests {
         assert!(parse_record(&bad).is_none());
         bad["cwd"] = json!("/x");
         assert!(parse_record(&bad).is_some());
-        assert_eq!(utc_ms("1970-01-01T00:01:00.5Z"), Some(60_500));
         assert_eq!(label(&r), "abcd1234");
     }
 }

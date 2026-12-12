@@ -1,21 +1,35 @@
-//! JSON as JavaScript reads and writes it: `JSON.parse` for files core reads and rewrites whole
-//! (agents/hooks.ts `read` and `write`), and `JSON.stringify(value, null, gap)` with each number
-//! printed as Number.prototype.toString prints it (serde_json would print 1.0 or 1e-7 its own way);
-//! with toFixed for the dollar amounts core prints. A text whose parse JavaScript could see
-//! differently is `None`, for the original: a number that is not a safe integer (JS writes `1.0`
-//! as `1`), a key JS orders first (an array index) or treats apart (`__proto__`).
+//! JSON as JavaScript reads and writes it: `JSON.parse` where serde_json reads it alike, `JSON.stringify(value, null, gap)` with each number printed as
+//! Number.prototype.toString prints it (serde_json would print 1.0 or 1e-7 its own way), whether a
+//! value `JSON.parse` read is written back the same (`plain`, for files core rewrites whole:
+//! agents/hooks.ts `read` and `write`), and toFixed for the dollar amounts core prints. A value is
+//! not plain with a number that is not a safe integer (JS writes `1.0` as `1`), or a key JS orders
+//! first (an array index) or treats apart (`__proto__`).
 
 use cli_help::js::number_to_string;
 use serde_json::Value;
 
-/// `JSON.parse(text)`, when serde_json reads it as JavaScript does.
-pub fn parse(text: &str) -> Option<Value> {
-    let value: Value = serde_json::from_str(text).ok()?;
-    plain(&value).then_some(value)
+/// `JSON.parse(text)`: `Some(None)` where it throws, `None` where serde_json and JSON.parse could
+/// read it apart: a surrogate's escape (serde_json refuses a lone one), a number past f64's range
+/// (JS reads Infinity), nesting near serde_json's limit.
+pub fn parse(text: &str) -> Option<Option<Value>> {
+    match serde_json::from_str(text) {
+        Ok(value) => Some(Some(value)),
+        Err(_) => {
+            let b = text.as_bytes();
+            let surrogate = b
+                .windows(3)
+                .any(|w| w[0] == b'\\' && w[1] == b'u' && matches!(w[2], b'd' | b'D'));
+            let exponent = b
+                .windows(2)
+                .any(|w| w[0].is_ascii_digit() && matches!(w[1], b'e' | b'E'));
+            let deep = b.iter().filter(|c| matches!(c, b'[' | b'{')).count() >= 100;
+            (!surrogate && !exponent && !deep).then_some(None)
+        }
+    }
 }
 
 /// Whether every number and key of `value` round-trips through JavaScript unchanged.
-fn plain(value: &Value) -> bool {
+pub fn plain(value: &Value) -> bool {
     const SAFE: u64 = (1 << 53) - 1;
     match value {
         Value::Number(n) => {
@@ -187,15 +201,21 @@ mod tests {
     fn writes_as_json_stringify_does() {
         let text =
             "{\"a\":[1,{\"b\":\"x\\\"\u{5c}u0001\\n\"}],\"c\":{},\"d\":[],\"e\":null,\"f\":-3}";
-        let v = parse(text).unwrap();
+        let v: Value = serde_json::from_str(text).unwrap();
+        assert!(plain(&v));
         assert_eq!(stringify(&v, ""), text);
         let pretty = "{\n  \"a\": [\n    1,\n    {\n      \"b\": \"x\\\"\u{5c}u0001\\n\"\n    }\n  ],\n  \"c\": {},\n  \"d\": [],\n  \"e\": null,\n  \"f\": -3\n}";
         assert_eq!(stringify(&v, "  "), pretty);
-        assert!(parse("{\"a\":1.5}").is_none());
-        assert!(parse("{\"1\":1}").is_none());
-        assert!(parse("{\"01\":1}").is_some());
+        let plain_text = |t: &str| plain(&serde_json::from_str(t).unwrap());
+        assert!(!plain_text("{\"a\":1.5}"));
+        assert!(!plain_text("{\"1\":1}"));
+        assert!(plain_text("{\"01\":1}"));
         assert_eq!(indent_of("{\n\n\t\"a\": 1\n}"), Some("\t"));
         assert_eq!(indent_of("{}"), None);
+        assert_eq!(parse("[1,"), Some(None));
+        assert_eq!(parse("[1e400]"), None);
+        assert_eq!(parse("[\"\\ud800\"]"), None);
+        assert_eq!(parse("[\"\\ud\u{e9}\""), None);
     }
 
     #[test]

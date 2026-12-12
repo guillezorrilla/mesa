@@ -91,21 +91,6 @@ fn write_temp(path: &Path, text: &[u8], mode: u32) -> Option<PathBuf> {
     Some(temp)
 }
 
-/// `JSON.parse(text)`: `Some(None)` where it throws, `None` where serde_json and JSON.parse could
-/// read it apart (a lone surrogate's escape, nesting past serde_json's limit).
-pub fn parse_json(text: &str) -> Option<Option<Value>> {
-    match serde_json::from_str(text) {
-        Ok(value) => Some(Some(value)),
-        Err(_) => {
-            let lower = text.to_ascii_lowercase();
-            let surrogate = lower
-                .match_indices("\\ud")
-                .any(|(i, _)| lower[i + 4..].starts_with(['8', '9', 'a', 'b', 'c', 'd', 'e', 'f']));
-            (!surrogate && text.matches(['[', '{']).count() <= 100).then_some(None)
-        }
-    }
-}
-
 /// `writeFileAtomic`: a temp file renamed over `path`, so a reader sees the old file or the new.
 pub fn write_atomic(path: &Path, text: &[u8], mode: u32) -> Option<()> {
     let temp = write_temp(path, text, mode)?;

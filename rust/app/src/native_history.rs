@@ -298,28 +298,12 @@ fn cwd_of(head: &str) -> Option<Option<String>> {
     Some(None)
 }
 
-/// JSON.parse of a line, `Some(None)` when it is no object or does not parse. `None` (unsure)
-/// for a line serde_json refuses that JSON.parse may take: a surrogate escape, a number past
-/// f64's range, nesting past serde's limit.
+/// JSON.parse of a line (js_json.rs), `Some(None)` when it is no object or does not parse.
 pub(crate) fn parsed(line: &str) -> Option<Option<serde_json::Map<String, Value>>> {
-    match serde_json::from_str::<Value>(line) {
-        Ok(Value::Object(entry)) => Some(Some(entry)),
-        Ok(_) => Some(None),
-        Err(_) if risky(line) => None,
-        Err(_) => Some(None),
-    }
-}
-
-fn risky(line: &str) -> bool {
-    let b = line.as_bytes();
-    let surrogate = b
-        .windows(3)
-        .any(|w| w[0] == b'\\' && w[1] == b'u' && matches!(w[2], b'd' | b'D'));
-    let exponent = b
-        .windows(2)
-        .any(|w| w[0].is_ascii_digit() && matches!(w[1], b'e' | b'E'));
-    let deep = b.iter().filter(|c| matches!(c, b'[' | b'{')).count() >= 100;
-    surrogate || exponent || deep
+    Some(match crate::js_json::parse(line)? {
+        Some(Value::Object(entry)) => Some(entry),
+        _ => None,
+    })
 }
 
 /// lib/file-head.ts fileHead: the start of file as UTF-8, read in steps doubling from 32 KiB until

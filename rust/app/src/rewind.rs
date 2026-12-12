@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 
 use crate::dispatch::Call;
 use crate::output::say_data;
-use crate::usage::iso_ms;
+use crate::schema::iso_ms;
 
 /// `mesa rewind`.
 pub fn rewind(call: &Call) -> Option<ExitCode> {

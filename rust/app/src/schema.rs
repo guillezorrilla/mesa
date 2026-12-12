@@ -216,6 +216,20 @@ pub fn iso_datetime(s: &str) -> bool {
         && fraction_ok
 }
 
+/// `Date.parse` of a time zod's `z.iso.datetime()` passed: V8 keeps three fraction digits.
+pub fn iso_ms(s: &str) -> Option<i64> {
+    if !iso_datetime(s) {
+        return None;
+    }
+    let n = |r: std::ops::Range<usize>| s.get(r)?.parse::<i64>().ok();
+    let days = crate::daily::days_from_civil(n(0..4)?, n(5..7)?, n(8..10)?);
+    let fraction = s[19..s.len() - 1].strip_prefix('.').unwrap_or("");
+    let millis = format!("{:0<3}", &fraction[..fraction.len().min(3)])
+        .parse::<i64>()
+        .ok()?;
+    Some(((days * 24 + n(11..13)?) * 60 + n(14..16)?) * 60_000 + n(17..19)? * 1000 + millis)
+}
+
 /// `z.iso.datetime({ offset: true })`: Z or `+HH:MM` after the seconds.
 pub fn iso_offset(s: &str) -> bool {
     if iso_datetime(s) {
@@ -252,6 +266,10 @@ mod tests {
         assert!(!iso_datetime("2026-12-08T24:00:00Z"));
         assert!(!iso_datetime("2026-12-08T17:46:25.Z"));
         assert!(!iso_datetime("2026-12-08T17:46:25+01:00"));
+        assert_eq!(iso_ms("1970-01-01T00:00:01.2345Z"), Some(1234));
+        assert_eq!(iso_ms("1970-01-01T00:01:00.5Z"), Some(60_500));
+        assert_eq!(iso_ms("2026-12-12T00:00:00Z"), Some(1_797_033_600_000));
+        assert_eq!(iso_ms("2026-12-12 00:00:00"), None);
         assert!(iso_offset("2026-01-01T00:00:00+05:30"));
         assert!(iso_offset("2026-01-01T00:00:00Z"));
         assert!(!iso_offset("2026-01-01T00:00:00+24:00"));

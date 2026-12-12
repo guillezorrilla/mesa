@@ -19,7 +19,7 @@ pub fn read(dir: &Path, id: &str) -> Option<Vec<Map<String, Value>>> {
     let text = String::from_utf8(std::fs::read(file).ok()?).ok()?;
     let mut events = Vec::new();
     for line in text.split('\n') {
-        if let Some(Value::Object(e)) = crate::state::parse_json(line)?
+        if let Some(Value::Object(e)) = crate::js_json::parse(line)?
             && e.get("event").is_some_and(Value::is_string)
             && e.get("at").is_some_and(Value::is_string)
         {

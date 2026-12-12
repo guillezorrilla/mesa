@@ -13,6 +13,9 @@ use serde_json::{Map, Value, json};
 use crate::js_json;
 use crate::process::shell_word;
 
+/// agents/hooks-update.ts `HOOKS_UPDATE_HINT`.
+pub const HOOKS_UPDATE_HINT: &str = "needs an update: run `mesa hooks install`";
+
 /// `SESSION_ID_VAR`'s guard: outside a Mesa session the hook is a no-op in the shell itself.
 const GUARD: &str = "[ -z \"$MESA_SESSION_ID\" ] || ";
 /// `SPEAKING_EVENTS`: the events whose stdout reaches the agent's context.
@@ -28,11 +31,13 @@ pub struct HookFile {
     pub events: &'static [Event],
 }
 
-/// A file as `read` found it: its settings, whether it ended in a newline, and its indent.
+/// A file as `read` found it: its settings, whether it ended in a newline, its indent, and
+/// whether JSON.stringify would write its values back as this port does (js_json.rs `plain`).
 pub struct Loaded {
     pub settings: Map<String, Value>,
     newline: bool,
     indent: String,
+    plain: bool,
 }
 
 /// An answer, core's invalid_config message, or `None` for the original.
@@ -79,15 +84,20 @@ pub fn read(path: &Path) -> Judged<Loaded> {
             settings: Map::new(),
             newline: true,
             indent,
+            plain: true,
         }));
     }
     let text = String::from_utf8(fs::read(path).ok()?).ok()?;
     let indent = js_json::indent_of(&text).unwrap_or("  ").to_owned();
-    Some(match js_json::parse(&text)? {
+    // serde_json reads what JSON.parse reads, or refuses (a lone surrogate, deep nesting, 1e400).
+    let value: Value = serde_json::from_str(&text).ok()?;
+    let plain = js_json::plain(&value);
+    Some(match value {
         Value::Object(settings) => Ok(Loaded {
             settings,
             newline: text.ends_with('\n'),
             indent,
+            plain,
         }),
         _ => Err(format!(
             "{}: not valid JSON; fix it before Mesa edits it",
@@ -96,8 +106,10 @@ pub fn read(path: &Path) -> Judged<Loaded> {
     })
 }
 
-/// `write`: in the file's own indent, through a symlink to its target, keeping its mode.
+/// `write`: in the file's own indent, through a symlink to its target, keeping its mode. A file
+/// whose values JavaScript would write back otherwise is the original's.
 pub fn write(path: &Path, loaded: &Loaded, settings: &Map<String, Value>) -> Option<()> {
+    loaded.plain.then_some(())?;
     fs::create_dir_all(path.parent()?).ok()?;
     let target = if path.exists() {
         fs::canonicalize(path).ok()?

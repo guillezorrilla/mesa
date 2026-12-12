@@ -265,19 +265,19 @@ fn placement(e: &Entry, answer: Option<&str>, record: Option<&ImpactRecord>) -> 
     let Some(record) = record else {
         return Some(Value::Null);
     };
-    let at = crate::records::utc_ms(e.at())?;
+    let at = crate::schema::iso_ms(e.at())?;
     if waiting(answer) {
         let Some(next) = record.prompts.iter().find(|p| p.as_str() > e.at()) else {
             return Some(Value::Null);
         };
-        let ms = crate::records::utc_ms(next)? - at;
+        let ms = crate::schema::iso_ms(next)? - at;
         // Math.round, then no less than 0.
         let minutes = ((ms as f64 / 60_000.0 + 0.5).floor() as i64).max(0);
         let text = format!("You answered {minutes} min later");
         return Some(json!({"kind": "answered", "minutes": minutes, "text": text}));
     }
     for (when, state) in &record.hook_states {
-        if when.as_str() > e.at() && crate::records::utc_ms(when)? <= at + 10 * 60_000 {
+        if when.as_str() > e.at() && crate::schema::iso_ms(when)? <= at + 10 * 60_000 {
             return Some(if Some(*state) == answer {
                 outcome("hook-agreed", "A hook agreed later")
             } else {

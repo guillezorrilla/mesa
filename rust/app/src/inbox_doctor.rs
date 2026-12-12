@@ -33,7 +33,7 @@ pub fn findings(checks: &[Value]) -> Option<Vec<Map<String, Value>>> {
     let hint = |c: &Value| c["hint"].as_str().unwrap_or_default().to_string();
     let update = found
         .iter()
-        .any(|c| hint(c) == crate::doctor::HOOKS_UPDATE_HINT);
+        .any(|c| hint(c) == crate::hook_file::HOOKS_UPDATE_HINT);
     // key, name, fix, checks
     let mut groups: Vec<(String, String, Option<usize>, Vec<&Value>)> = Vec::new();
     for check in found {
@@ -366,54 +366,8 @@ fn candidate(item: &Value) -> Option<Value> {
 /// Epoch ms of a time as `toISOString` writes it (`YYYY-MM-DDTHH:MM:SS.mmmZ`, a real date), which
 /// zod's datetime accepts; `None` for any other form, which this port leaves to core.
 fn iso_ms(text: &str) -> Option<i64> {
-    let b = text.as_bytes();
-    let shape = b.len() == 24
-        && b.iter().enumerate().all(|(i, c)| match i {
-            4 | 7 => *c == b'-',
-            10 => *c == b'T',
-            13 | 16 => *c == b':',
-            19 => *c == b'.',
-            23 => *c == b'Z',
-            _ => c.is_ascii_digit(),
-        });
-    if !shape {
-        return None;
-    }
-    let n = |from: usize, to: usize| text[from..to].parse::<i64>().ok();
-    let (y, m, d) = (n(0, 4)?, n(5, 7)?, n(8, 10)?);
-    let (h, min, s, ms) = (n(11, 13)?, n(14, 16)?, n(17, 19)?, n(20, 23)?);
-    let leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
-    let days_in = [
-        31,
-        if leap { 29 } else { 28 },
-        31,
-        30,
-        31,
-        30,
-        31,
-        31,
-        30,
-        31,
-        30,
-        31,
-    ];
-    if !(1..=12).contains(&m)
-        || d < 1
-        || d > days_in[(m - 1) as usize]
-        || h > 23
-        || min > 59
-        || s > 59
-    {
-        return None;
-    }
-    // days_from_civil (Howard Hinnant).
-    let y = if m <= 2 { y - 1 } else { y };
-    let era = y.div_euclid(400);
-    let yoe = y - era * 400;
-    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    let days = era * 146_097 + doe - 719_468;
-    Some(((days * 24 + h) * 60 + min) * 60_000 + s * 1000 + ms)
+    (text.len() == 24 && text.as_bytes()[19] == b'.').then_some(())?;
+    crate::schema::iso_ms(text)
 }
 
 #[cfg(test)]

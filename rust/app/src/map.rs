@@ -100,7 +100,7 @@ fn build(
     let by_id = |want: &str| records.iter().rev().find(|r| id(r) == want);
     let mut selected: Vec<String> = Vec::new();
     for record in records {
-        let started = crate::records::utc_ms(&text(record, "startedAt")?)?;
+        let started = crate::schema::iso_ms(&text(record, "startedAt")?)?;
         if !o.all && (started < o.from || started > o.through) {
             continue;
         }
@@ -132,7 +132,7 @@ fn build(
         }
         sessions.sort_by(|a, b| {
             let at =
-                |r: &Record| crate::records::utc_ms(r["startedAt"].as_str().unwrap_or_default());
+                |r: &Record| crate::schema::iso_ms(r["startedAt"].as_str().unwrap_or_default());
             at(a).cmp(&at(b)).then(
                 crate::collate::locale_cmp(&id(a), &id(b)).unwrap_or(std::cmp::Ordering::Equal),
             )

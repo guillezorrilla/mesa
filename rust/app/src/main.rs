@@ -26,7 +26,6 @@ mod guardrail;
 mod help;
 mod hook_events;
 mod hook_file;
-mod hook_files;
 mod hooks;
 mod impact;
 mod impact_mark;

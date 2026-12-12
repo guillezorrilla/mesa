@@ -10,7 +10,7 @@ use std::process::ExitCode;
 use serde_json::{Value, json};
 
 use crate::dispatch::Call;
-use crate::hook_file::{self, Event, HookFile, Judged};
+use crate::hook_file::{self, Event, HOOKS_UPDATE_HINT, HookFile, Judged};
 use crate::output::{fail, say_data};
 use crate::{antigravity, codex_hooks};
 
@@ -28,11 +28,8 @@ const CLAUDE_EVENTS: &[Event] = &[
     ("SessionEnd", None, false),
 ];
 
-/// `HOOKS_UPDATE_HINT`.
-const UPDATE_HINT: &str = "needs an update: run `mesa hooks install`";
-
 /// `claudeSettings`: under CLAUDE_CONFIG_DIR when set, else `~/.claude`.
-fn claude(home: &Path) -> HookFile {
+pub(crate) fn claude(home: &Path) -> HookFile {
     let dir = match std::env::var_os("CLAUDE_CONFIG_DIR").filter(|d| !d.is_empty()) {
         Some(dir) => PathBuf::from(dir),
         None => home.join(".claude"),
@@ -158,7 +155,7 @@ fn status(
         format!("--   tmux pane-died: no server on {socket} yet")
     };
     let mut text = if update {
-        format!("{UPDATE_HINT}\n")
+        format!("{HOOKS_UPDATE_HINT}\n")
     } else {
         String::new()
     };

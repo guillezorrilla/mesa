@@ -25,33 +25,6 @@ pub struct Listed {
     pub records: Vec<Value>,
 }
 
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn iso_times_read_as_v8_reads_them() {
-        assert_eq!(super::iso_ms("1970-01-01T00:00:01.2345Z"), Some(1234));
-        assert_eq!(
-            super::iso_ms("2026-12-12T00:00:00Z"),
-            Some(1_797_033_600_000)
-        );
-        assert_eq!(super::iso_ms("2026-12-12 00:00:00"), None);
-    }
-}
-
-/// `Date.parse` of a time zod's `z.iso.datetime()` passed: V8 keeps three fraction digits.
-pub fn iso_ms(s: &str) -> Option<i64> {
-    if !crate::schema::iso_datetime(s) {
-        return None;
-    }
-    let n = |r: std::ops::Range<usize>| s.get(r)?.parse::<i64>().ok();
-    let days = crate::daily::days_from_civil(n(0..4)?, n(5..7)?, n(8..10)?);
-    let fraction = s[19..s.len() - 1].strip_prefix('.').unwrap_or("");
-    let millis = format!("{:0<3}", &fraction[..fraction.len().min(3)])
-        .parse::<i64>()
-        .ok()?;
-    Some(((days * 24 + n(11..13)?) * 60 + n(14..16)?) * 60_000 + n(17..19)? * 1000 + millis)
-}
-
 fn text<'a>(v: &'a Value, key: &str) -> &'a str {
     v[key].as_str().unwrap_or_default()
 }
@@ -397,7 +370,7 @@ pub fn list(call: &Call, session: Option<&str>) -> Option<Listed> {
                 continue;
             };
             for reading in readings {
-                if within(iso_ms(text(&reading, "at"))?) {
+                if within(crate::schema::iso_ms(text(&reading, "at"))?) {
                     fresh.push(reading);
                 }
             }
@@ -430,10 +403,10 @@ pub fn list(call: &Call, session: Option<&str>) -> Option<Listed> {
         .map(|r| {
             Some((
                 text(r, "id").to_owned(),
-                iso_ms(text(r, "startedAt"))?,
+                crate::schema::iso_ms(text(r, "startedAt"))?,
                 match r.get("endedAt") {
                     None => None,
-                    Some(e) => Some(iso_ms(e.as_str()?)?),
+                    Some(e) => Some(crate::schema::iso_ms(e.as_str()?)?),
                 },
             ))
         })
@@ -507,10 +480,10 @@ fn window(sessions: &Path, record: &Value) -> Option<Result<Box<dyn Fn(i64) -> b
         .filter(|s| !s.is_empty())
         .collect();
     ends.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
-    let start = iso_ms(text(record, "startedAt"))?;
+    let start = crate::schema::iso_ms(text(record, "startedAt"))?;
     let until = match ends.first() {
         None => None,
-        Some(u) => Some(iso_ms(u)?),
+        Some(u) => Some(crate::schema::iso_ms(u)?),
     };
     Some(Ok(Box::new(move |at| {
         at >= start && until.is_none_or(|u| at < u)
@@ -664,7 +637,7 @@ pub fn summarize(
     };
     let times: Vec<(i64, &Value)> = rows
         .iter()
-        .map(|r| Some((iso_ms(text(r, "at"))?, r)))
+        .map(|r| Some((crate::schema::iso_ms(text(r, "at"))?, r)))
         .collect::<Option<_>>()?;
     let since = |from: i64| {
         let found: Vec<&Value> = times

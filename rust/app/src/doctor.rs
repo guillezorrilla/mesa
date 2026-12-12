@@ -1,7 +1,8 @@
 //! `mesa doctor` (doctor/doctor.ts `runDoctor`, doctor/service.ts, the CLI's commands/doctor.ts): every
 //! check in core's order, its text and JSON, exit 3 when Mesa cannot run, and the findings
 //! recorded in the inbox (inbox_doctor.rs). `--fix`, a probe that times out, and every check this port
-//! does not read as core would (hook_files.rs, records.rs) go to the original.
+//! does not read as core would (hook_file.rs, codex_hooks.rs, antigravity.rs, records.rs) go to the
+//! original.
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -9,14 +10,12 @@ use std::process::ExitCode;
 use serde_json::{Map, Value, json};
 
 use crate::dispatch::Call;
-use crate::hook_files::{self, CLAUDE_EVENTS, CODEX_EVENTS};
+use crate::hook_file::{self, HOOKS_UPDATE_HINT};
 
 const OBSIDIAN_INSTALL: &str = "brew install --cask obsidian";
 const REQUIREMENT: &str =
     "tmux and at least one agent (claude or codex or antigravity) are required";
 const NOT_INSTALLED: &str = "not installed: run `mesa hooks install`";
-/// HOOKS_UPDATE_HINT in agents/hooks-update.ts.
-pub const HOOKS_UPDATE_HINT: &str = "needs an update: run `mesa hooks install`";
 
 /// BINARIES: tmux, the agents (each one's versionArgs and install), then the PR CLIs.
 const BINARIES: [(&str, &str, &str, &str); 6] = [
@@ -101,7 +100,6 @@ fn report(call: &Call) -> Option<Value> {
     let socket = format!("mesa-{profile}");
     let env = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
     let codex_home = env("CODEX_HOME").unwrap_or_else(|| format!("{home}/.codex"));
-    let claude_home = env("CLAUDE_CONFIG_DIR").unwrap_or_else(|| format!("{home}/.claude"));
 
     let me = crate::original::self_words();
     let me = me.as_deref();
@@ -155,60 +153,71 @@ fn report(call: &Call) -> Option<Value> {
         return None;
     }
     rest.push(json!({"name": "session records", "ok": true, "hint": ""}));
-    let claude_file = format!("{claude_home}/settings.json");
-    let claude = hook_files::status(
-        &hook_files::read(Path::new(&claude_file))?,
-        "claude",
-        &CLAUDE_EVENTS,
-        me,
-    )?;
-    rest.push(json!({
-        "name": "claude hooks",
-        "ok": claude.installed,
-        "path": claude_file,
-        "hint": hook_hint(claude.installed, claude.stale),
-    }));
-    rest.push(tmux_hook);
-    let codex_file = format!("{codex_home}/hooks.json");
-    // Trust is read from config.toml, which this port does not parse.
-    if Path::new(&format!("{codex_home}/config.toml")).exists() {
+    // Mesa's entries are compared with this mesa's words: with none known, only a file that holds
+    // none of them answers.
+    let words = me.unwrap_or_default();
+    let known =
+        |status: &Value| me.is_some() || (status["installed"] == false && status["stale"] == false);
+    let home_dir = Path::new(&home);
+    let claude_hooks = crate::hooks::claude(home_dir);
+    let claude = match hook_file::load(&claude_hooks.path)? {
+        Ok(loaded) => hook_file::status_of(&claude_hooks, &loaded.settings, words),
+        Err(_) => return None,
+    };
+    if !known(&claude) {
         return None;
     }
-    let codex = hook_files::status(
-        &hook_files::read(Path::new(&codex_file))?,
-        "codex",
-        &CODEX_EVENTS,
-        me,
-    )?;
-    for ((event, _), installed) in CODEX_EVENTS.iter().zip(&codex.events) {
-        if *installed {
-            // Installed but never trusted: the trust hint, which needs config.toml.
-            return None;
-        }
+    rest.push(json!({
+        "name": "claude hooks",
+        "ok": claude["installed"],
+        "path": claude["path"],
+        "hint": hook_hint(claude["installed"] == true, claude["stale"] == true),
+    }));
+    rest.push(tmux_hook);
+    // codexHooksChecks: each event installed and trusted (config.toml, codex_trust.rs).
+    let codex = crate::codex_hooks::status(&crate::codex_hooks::home(home_dir), words)?.ok()?;
+    if !known(&codex) {
+        return None;
+    }
+    for (event, installed) in codex["events"].as_object()? {
+        let (installed, trusted) = (*installed == true, codex["trusted"][event] == true);
+        let hint = match (installed, trusted) {
+            (false, _) => json!(hook_hint(false, codex["stale"] == true)),
+            (true, true) => json!(""),
+            (true, false) => codex["hint"].clone(),
+        };
         rest.push(json!({
             "name": format!("codex hooks {event}"),
-            "ok": false,
-            "path": codex_file,
-            "hint": hook_hint(false, codex.stale),
+            "ok": installed && trusted,
+            "path": codex["path"],
+            "hint": hint,
         }));
     }
-    let gemini = format!("{home}/.gemini");
-    let antigravity_file = format!("{gemini}/config/hooks.json");
-    let (installed, stale) = hook_files::antigravity(Path::new(&antigravity_file), me)?;
+    let antigravity = crate::antigravity::status(home_dir, words)?.ok()?;
+    if !known(&antigravity) {
+        return None;
+    }
     rest.push(json!({
         "name": "antigravity hooks",
-        "ok": installed,
-        "path": antigravity_file,
-        "hint": hook_hint(installed, stale),
+        "ok": antigravity["installed"],
+        "path": antigravity["path"],
+        "hint": hook_hint(antigravity["installed"] == true, antigravity["stale"] == true),
     }));
-    let mcp_file = format!("{gemini}/config/mcp_config.json");
-    let rules_file = format!("{gemini}/antigravity-cli/settings.json");
-    let (ok, hint) = match hook_files::mounts(Path::new(&mcp_file), Path::new(&rules_file))? {
-        Ok(false) => (true, String::new()),
-        Ok(true) => (false, "Mesa's old mesa-vault and mesa-decisions entries are there: run `mesa hooks install` to remove them".into()),
-        Err(conflict) => (false, conflict),
+    let mounts = crate::antigravity::mounts(home_dir)?;
+    let left = mounts["left"] == true;
+    let hint = match mounts.get("conflict") {
+        Some(conflict) => conflict.clone(),
+        None if left => json!(
+            "Mesa's old mesa-vault and mesa-decisions entries are there: run `mesa hooks install` to remove them"
+        ),
+        None => json!(""),
     };
-    rest.push(json!({"name": "antigravity mcp", "ok": ok, "path": mcp_file, "hint": hint}));
+    rest.push(json!({
+        "name": "antigravity mcp",
+        "ok": !left && mounts.get("conflict").is_none(),
+        "path": mounts["path"],
+        "hint": hint,
+    }));
     let daemon = format!("{codex_home}/app-server-control/app-server-control.sock");
     if Path::new(&daemon).exists() {
         rest.push(json!({
