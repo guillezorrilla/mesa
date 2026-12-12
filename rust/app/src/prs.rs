@@ -126,7 +126,10 @@ fn setup_row(project: &str, found: Option<(&str, &Value)>) -> Value {
 }
 
 /// `projects`: the registered projects (or the one asked for), each with its provider if any.
-fn projects(call: &Call) -> Option<Result<Vec<(String, Option<&'static str>)>, ExitCode>> {
+/// Each project's name, and its provider when its origin is on one.
+type Providers = Vec<(String, Option<&'static str>)>;
+
+fn projects(call: &Call) -> Option<Result<Providers, ExitCode>> {
     let config = match crate::config::open(call)? {
         Ok(config) => config,
         Err(code) => return Some(Err(code)),
@@ -136,11 +139,11 @@ fn projects(call: &Call) -> Option<Result<Vec<(String, Option<&'static str>)>, E
     // listProjects reads every project's mesa.yaml; one it would refuse goes to the original.
     let registry = crate::projects::rows(&registry, &config)?;
     let only = call.values.value("project");
-    if let Some(only) = only {
-        if !registry.iter().any(|p| p["name"] == only) {
-            let message = format!("no project named {only}");
-            return Some(Err(fail(call.json, "not_found", &message)));
-        }
+    if let Some(only) = only
+        && !registry.iter().any(|p| p["name"] == only)
+    {
+        let message = format!("no project named {only}");
+        return Some(Err(fail(call.json, "not_found", &message)));
     }
     let mut rows = Vec::new();
     for entry in &registry {
