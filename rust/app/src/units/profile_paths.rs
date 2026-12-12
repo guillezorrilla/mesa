@@ -540,6 +540,8 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "automations status" | "automations install" | "automations uninstall" => {
             crate::scheduler::answer(call)
         }
+        "doctor" => crate::doctor::answer(call),
+        "discover" => crate::discover::answer(call),
         _ => crate::fresh::answer(call),
     }
 }
