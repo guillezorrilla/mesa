@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["prs", "setup", "--project", "my-app", "--json"]
+status.code = 0
+fs.sandbox = true

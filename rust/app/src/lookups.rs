@@ -112,18 +112,6 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             Some(fail(json, "not_found", &message))
         }
         // startRun, after runDeps opened the profile: no project to run on.
-        "run" => {
-            let given = |f: &str| call.values.given(f);
-            if given("project") || given("session") || given("timeout") {
-                return None;
-            }
-            if let Err(code) = crate::config::open(call)? {
-                return Some(code);
-            }
-            let message =
-                "pass --project <name>, or --session <id> to run it on that session's project";
-            Some(usage_error(json, message))
-        }
         // typeLine: a line that types something, then terminalWindow: a person, then the record.
         // typeLine refuses an empty line before it looks at the caller or the record.
         "type" if is_blank(call.one("line")?) => {
@@ -349,7 +337,7 @@ fn whole(value: &str) -> Option<u64> {
 }
 
 /// The CLI's usage error for a `--<flag>` that is no whole number; none when it is, or not given.
-fn whole_flag(call: &Call, flag: &str) -> Option<ExitCode> {
+pub(crate) fn whole_flag(call: &Call, flag: &str) -> Option<ExitCode> {
     let value = call.values.value(flag)?;
     whole(value).is_none().then(|| {
         usage_error(

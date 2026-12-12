@@ -1,0 +1,1474 @@
+//! A board look over a profile's session records (core's sessions/service/board.ts boardLook,
+//! board/board.ts listSessions, board/managed.ts managedRow): each record merged with its tmux
+//! window and hook log, placed by Faro's rules, then the line counts, pull requests and crew news
+//! the look adds. Everything a look could need that this port does not do (an agent listing with a
+//! session in it, a model that supervises, readings to refresh, a checkout to diff, gh to ask, a
+//! lock held, a record or file it does not read) is `None`, decided before any write.
+
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+
+use serde_json::{Map, Value, json};
+
+use crate::dispatch::Call;
+use crate::faro::{self, Signals, Window, ms};
+use crate::hook_signals::{self as hooks, Event};
+
+const RECENT_MS: i64 = 24 * 60 * 60 * 1000;
+const FRESH_MS: i64 = 60_000;
+use crate::records::GENERAL_PROJECT as GENERAL;
+
+/// A write the look makes once every row is settled.
+enum Write {
+    /// A record's new value (store.update with wait: false).
+    Record(String, Value),
+    /// sessions/listing.json, as keptListing writes it.
+    Listing(String),
+    /// pr-branches.json's value (withPullRequests' saveCache).
+    Prs(Value),
+}
+
+/// The rows of `mesa sessions` in `scope` (board, all or archived), as boardLook gives them.
+pub fn rows(call: &Call, scope: &str) -> Option<Vec<Value>> {
+    let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
+    let sessions = PathBuf::from(crate::profile::path(call, "sessions")?);
+    let root = sessions.parent()?.to_path_buf();
+    let profile = crate::profile::name(call)?;
+    let every: Vec<Value> = crate::records::readable(&sessions)?
+        .into_iter()
+        .map(Value::Object)
+        .collect();
+    if every.is_empty() || every.iter().any(|r| r["agent"] == "antigravity") {
+        return None;
+    }
+    // A record file the store cannot read fails the queue's store.list(): the original says so.
+    if record_files(&sessions)? != every.len() || !every.iter().all(canonical) {
+        return None;
+    }
+    // Supervision runs only with a model; a config the port does not read is the original's.
+    let config = crate::config::load(&root.join("config.yaml"))?;
+    if config
+        .as_ref()
+        .is_some_and(|c| c["decisions"]["model"] != "none")
+    {
+        return None;
+    }
+    let tasks =
+        crate::task_file::valid(crate::state::read_json(&root.join("tasks.json"))?.as_ref())?.0;
+    if root.join("reports.json").exists() {
+        return None;
+    }
+    let now_ms = crate::state::now_ms();
+    let now = crate::state::iso(now_ms);
+    let mut in_scope = Vec::new();
+    for r in &every {
+        let keep = match scope {
+            "all" => true,
+            "archived" => r.get("archivedAt").is_some(),
+            _ => {
+                r.get("archivedAt").is_none()
+                    && match r.get("endedAt") {
+                        None => true,
+                        Some(at) => now_ms - ms(at.as_str()?)? < RECENT_MS,
+                    }
+            }
+        };
+        if keep {
+            in_scope.push(r.clone());
+        }
+    }
+    // Codex picks its own id, read from its files (ownSessionIds): left to the original.
+    if in_scope
+        .iter()
+        .any(|r| r["agent"] == "codex" && r.get("agentSessionId").is_none())
+    {
+        return None;
+    }
+    let parents = parents_now(&every);
+    let mut children: Vec<(String, Vec<String>)> = Vec::new();
+    for (id, parent) in &parents {
+        let Some(parent) = parent else { continue };
+        match children.iter_mut().find(|(p, _)| p == parent) {
+            Some((_, kids)) => kids.push(id.clone()),
+            None => children.push((parent.clone(), vec![id.clone()])),
+        }
+    }
+    // The tmux look: the pane-died hook as this mesa sets it, then the windows.
+    let socket = format!("mesa-{profile}");
+    if !crate::which::on_path("tmux") || !hook_set(&socket, &profile)? {
+        return None;
+    }
+    let windows = if in_scope.is_empty() {
+        Vec::new()
+    } else {
+        match crate::tmux::list_windows(&socket, None)? {
+            crate::tmux::Listed::Rows(rows) => rows,
+            crate::tmux::Listed::Missing => return None,
+        }
+    };
+    let label = |w: &Value| {
+        format!(
+            "{}:{}",
+            w["project"].as_str().unwrap_or_default(),
+            w["window"].as_str().unwrap_or_default()
+        )
+    };
+    let by_label: HashMap<String, Value> = windows.iter().map(|w| (label(w), w.clone())).collect();
+    let live: HashSet<String> = windows
+        .iter()
+        .filter(|w| w["dead"] != true)
+        .map(label)
+        .collect();
+    let events_dir = sessions.join("events");
+    let mut logs: HashMap<String, Vec<Event>> = HashMap::new();
+    let mut events = |id: &str| -> Option<Vec<Event>> {
+        if let Some(found) = logs.get(id) {
+            return Some(found.clone());
+        }
+        let read = hooks::read(&events_dir, id)?;
+        logs.insert(id.to_owned(), read.clone());
+        Some(read)
+    };
+    let mut writes = Vec::new();
+    // The listing: Claude's from the kept file while every running Claude session's window lives
+    // and its last hook is no wait; any listed session is the original's.
+    let mut reuse = false;
+    {
+        let running: Vec<&Value> = in_scope
+            .iter()
+            .filter(|r| {
+                r["agent"] == "claude"
+                    && r.get("endedAt").is_none()
+                    && faro::AGENT_STATES
+                        .contains(&r["lastState"]["state"].as_str().unwrap_or_default())
+            })
+            .collect();
+        if !running.is_empty() {
+            reuse = true;
+            for r in running {
+                let log = events(r["id"].as_str()?)?;
+                let waits = match hooks::state_event("claude", &log)? {
+                    Some(e) => hooks::hook_state("claude", e)?.is_some_and(|s| !faro::waiting(s)),
+                    None => false,
+                };
+                if !live.contains(&target(r)) || !waits {
+                    reuse = false;
+                }
+            }
+        }
+    }
+    let listing_file = sessions.join("listing.json");
+    let kept = if reuse {
+        kept_listing(&listing_file, now_ms)?
+    } else {
+        None
+    };
+    match kept {
+        Some(claude_listed) => {
+            if claude_listed || crate::board::codex_wrote_lately()? {
+                return None;
+            }
+        }
+        None => {
+            if !crate::board::nothing_listed()? {
+                return None;
+            }
+            writes.push(Write::Listing(format!(
+                "{{\"at\":\"{now}\",\"processes\":[]}}\n"
+            )));
+        }
+    }
+    let priority = Priority::new(&registry, config.as_ref());
+    let holders = worktree_holders(&every);
+    let mut managed = Vec::new();
+    for found in &in_scope {
+        let id = found["id"].as_str()?.to_owned();
+        let window = by_label.get(&target(found));
+        let kids = children
+            .iter()
+            .find(|(p, _)| *p == id)
+            .map(|(_, k)| k.clone())
+            .unwrap_or_default();
+        let (mut row, saved) = if found["agent"] == "terminal" {
+            terminal_row(found, window, &kids, &now, now_ms, &socket, &mut events)?
+        } else {
+            agent_row(
+                found,
+                window,
+                &kids,
+                &now,
+                now_ms,
+                &socket,
+                &mut events,
+                &priority,
+            )?
+        };
+        if let Some(record) = saved {
+            writes.push(Write::Record(id.clone(), record));
+        }
+        let row_map = row.as_object_mut()?;
+        if let Some((_, parent)) = parents.iter().find(|(c, _)| *c == id) {
+            row_map.insert(
+                "parentNow".into(),
+                parent.as_ref().map_or(Value::Null, |p| json!(p)),
+            );
+        }
+        let taken = taken_over(found, &holders);
+        if !taken.is_empty() {
+            row_map.insert("takenOver".into(), Value::Array(taken));
+        }
+        let reply = if found.get("endedAt").is_some() {
+            match found.get("finalReply") {
+                Some(kept) => (!kept.is_null()).then(|| kept.clone()),
+                None => {
+                    let reply = hooks::last_reply(&events(&id)?);
+                    // Kept once, so its log is not read again (finalReply in board.ts).
+                    let mut next = found.clone();
+                    next["finalReply"] = reply.clone().unwrap_or(Value::Null);
+                    let next = stored(&next)?;
+                    if next != *found {
+                        writes.push(Write::Record(id.clone(), next));
+                    }
+                    reply
+                }
+            }
+        } else {
+            hooks::last_reply(&events(&id)?)
+        };
+        if let Some(reply) = reply {
+            row_map.insert("lastReply".into(), reply);
+        }
+        // refreshReadings, when a live session's would run: the original's.
+        if row_map.get("endedAt").is_none() && row_map.get("agentSessionId").is_some() {
+            let state = &row_map["lastState"]["state"];
+            let resting = state != "working";
+            if !(resting
+                && *state == found["lastState"]["state"]
+                && row_map.get("gitBranch").is_some())
+            {
+                return None;
+            }
+        }
+        managed.push(row);
+    }
+    // ends.board: a row over by this look records its exit (receipts, the pane-died signal), and a
+    // queued session whose wait is over starts; both are the original's.
+    let over = |r: &Value| {
+        r.get("endedAt").is_some()
+            || ["done", "failed", "stopped"]
+                .contains(&r["lastState"]["state"].as_str().unwrap_or_default())
+    };
+    if managed
+        .iter()
+        .any(|r| r.get("endedAt").is_none() && over(r))
+    {
+        return None;
+    }
+    for r in &every {
+        let (Some(after), Some(pending)) = (r["after"].as_str(), r.get("pending")) else {
+            continue;
+        };
+        if r["lastState"]["state"] != "queued" {
+            continue;
+        }
+        let claimed = match pending["claimedAt"].as_str() {
+            Some(at) => now_ms - ms(at)? < 30_000,
+            None => false,
+        };
+        let waited = managed.iter().chain(&every).find(|x| x["id"] == after);
+        if !claimed && waited.is_none_or(over) {
+            return None;
+        }
+    }
+    if scope == "archived" {
+        managed.sort_by(|a, b| {
+            b["archivedAt"]
+                .as_str()
+                .unwrap_or_default()
+                .cmp(a["archivedAt"].as_str().unwrap_or_default())
+        });
+    } else {
+        managed.sort_by(|a, b| {
+            let (x, y) = (
+                a["attention"].as_f64().unwrap_or(0.0),
+                b["attention"].as_f64().unwrap_or(0.0),
+            );
+            y.partial_cmp(&x)
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then_with(|| a["startedAt"].as_str().cmp(&b["startedAt"].as_str()))
+        });
+    }
+    let rows = line_counts(&root, &registry, config.is_some(), managed)?;
+    let (rows, prs) = pull_requests(&root, &registry, rows, now_ms)?;
+    if let Some(prs) = prs {
+        writes.push(Write::Prs(prs));
+    }
+    let rows = crew_news(rows, &tasks);
+    let logs_dir = sessions.join("logs");
+    let mut rows: Vec<Value> = rows
+        .into_iter()
+        .map(|mut row| {
+            let log = logs_dir.join(format!("{}.log", row["id"].as_str().unwrap_or_default()));
+            row["hasOutputLog"] = json!(log.exists());
+            row
+        })
+        .collect();
+    for row in &mut rows {
+        *row = crate::js_json::normalize(row);
+    }
+    // Every write, once nothing is left to refuse: a held lock is the original's.
+    let mut files: Vec<PathBuf> = Vec::new();
+    for write in &writes {
+        let file = match write {
+            Write::Record(id, _) => sessions.join(format!("{id}.json")),
+            Write::Listing(_) => listing_file.clone(),
+            Write::Prs(_) => root.join("pr-branches.json"),
+        };
+        if Path::new(&format!("{}.lock", file.display())).exists() {
+            return None;
+        }
+        // An update keeps a record's unknown keys (StoredRecordSchema is loose): the original's.
+        if let Write::Record(..) = write {
+            let raw = crate::js_json::parse(&std::fs::read_to_string(&file).ok()?)??;
+            if crate::records::parse_record(&raw)?.len() != raw.as_object()?.len() {
+                return None;
+            }
+        }
+        files.push(file);
+    }
+    for (write, file) in writes.into_iter().zip(files) {
+        match write {
+            Write::Listing(text) => {
+                let _ = crate::state::write_atomic(&file, text.as_bytes(), 0o600);
+            }
+            Write::Record(_, value) | Write::Prs(value) => {
+                let value = crate::js_json::normalize(&value);
+                crate::state::change_json::<(), ()>(&file, |_| {
+                    crate::state::Change::Next(value, ())
+                })?
+                .ok()?;
+            }
+        }
+    }
+    Some(rows)
+}
+
+/// `project:window` of a record's window (targetLabel of windowOf).
+fn target(r: &Value) -> String {
+    format!(
+        "{}:{}",
+        r["tmux"]["session"].as_str().unwrap_or_default(),
+        r["tmux"]["window"].as_str().unwrap_or_default()
+    )
+}
+
+/// Whether the server's pane-died hook is already this mesa's, so setPaneDiedHook changes
+/// nothing (or there is no server for it to reach); `Some(false)` when the original must set it.
+fn hook_set(socket: &str, profile: &str) -> Option<bool> {
+    let shown = crate::process::run(
+        "tmux",
+        &[
+            "-u",
+            "-L",
+            socket,
+            "-f",
+            "/dev/null",
+            "show-hooks",
+            "-g",
+            "pane-died",
+        ],
+        5,
+    )?;
+    if !shown.ok {
+        return Some(crate::tmux::nothing_there(shown.detail()?));
+    }
+    let expected = format!("pane-died[0] {}", pane_died_hook(profile)?);
+    let set: Vec<&str> = shown
+        .stdout
+        .split('\n')
+        .filter(|l| l.starts_with("pane-died["))
+        .collect();
+    Some(set.len() == 1 && set[0] == expected)
+}
+
+/// `paneDiedHook(self, profile)` for the original this binary runs: node and its mesa.js, resolved.
+fn pane_died_hook(profile: &str) -> Option<String> {
+    let path = std::env::var("PATH").ok()?;
+    let node = path
+        .split(':')
+        .map(|dir| Path::new(if dir.is_empty() { "." } else { dir }).join("node"))
+        .find(|p| p.exists())?
+        .canonicalize()
+        .ok()?;
+    let script = PathBuf::from(crate::original::script())
+        .canonicalize()
+        .ok()?;
+    let word = |w: &str| format!("'{}'", w.replace('\'', "'\\''"));
+    let mesa = [
+        word(node.to_str()?),
+        word(script.to_str()?),
+        "--profile".into(),
+        word(profile),
+        "hook tmux pane-died --".into(),
+    ]
+    .join(" ")
+    .replace('#', "##");
+    let command = format!("{mesa} #{{q:session_name}} #{{q:window_name}} >/dev/null 2>&1 || :");
+    let escaped: String = command
+        .chars()
+        .flat_map(|c| {
+            if matches!(c, '\\' | '"' | '$') {
+                vec!['\\', c]
+            } else {
+                vec![c]
+            }
+        })
+        .collect();
+    Some(format!("run-shell -b \"{escaped}\""))
+}
+
+/// The kept listing (keptListing): `Some(Some(listed))` when it stands in, saying whether it
+/// lists a Claude session; `Some(None)` when it does not read or is stale.
+fn kept_listing(file: &Path, now_ms: i64) -> Option<Option<bool>> {
+    let Ok(bytes) = std::fs::read(file) else {
+        return file.exists().then_some(None).or(Some(None));
+    };
+    let Ok(kept) = serde_json::from_slice::<Value>(&bytes) else {
+        return Some(None);
+    };
+    let (Some(at), Some(processes)) = (kept["at"].as_str(), kept["processes"].as_array()) else {
+        return Some(None);
+    };
+    let valid = processes.iter().all(|p| {
+        ["claude", "codex", "antigravity"].contains(&p["agent"].as_str().unwrap_or_default())
+            && p["agentSessionId"].is_string()
+            && p["cwd"].is_string()
+    });
+    if !valid {
+        return Some(None);
+    }
+    if now_ms - ms(at)? >= FRESH_MS {
+        return Some(None);
+    }
+    Some(Some(processes.iter().any(|p| p["agent"] == "claude")))
+}
+
+/// withParentsNow over every record: each child's id and where it reports now.
+fn parents_now(records: &[Value]) -> Vec<(String, Option<String>)> {
+    let s = |r: &Value, k: &str| r.get(k).and_then(Value::as_str).map(str::to_owned);
+    let mut next: HashMap<String, String> = HashMap::new();
+    for r in records {
+        if let Some(from) = s(r, "handoffFrom") {
+            next.entry(from)
+                .or_insert_with(|| s(r, "id").unwrap_or_default());
+        }
+        if let Some(from) = s(r, "resumedFrom") {
+            next.insert(from, s(r, "id").unwrap_or_default());
+        }
+    }
+    for r in records {
+        if let Some(by) = s(r, "resumedBy") {
+            next.insert(s(r, "id").unwrap_or_default(), by);
+        }
+    }
+    let by_id: HashMap<String, &Value> = records
+        .iter()
+        .map(|r| (s(r, "id").unwrap_or_default(), r))
+        .collect();
+    let newest = |id: &str| {
+        let mut seen = HashSet::new();
+        let mut at = id.to_owned();
+        while let Some(to) = next.get(&at) {
+            if seen.contains(to) {
+                break;
+            }
+            seen.insert(at.clone());
+            at = to.clone();
+        }
+        at
+    };
+    records
+        .iter()
+        .filter(|r| r.get("parent").is_some())
+        .map(|r| {
+            let id = s(r, "id").unwrap_or_default();
+            let mut seen: HashSet<String> = HashSet::from([id.clone()]);
+            let mut from = r;
+            let mut parent = s(r, "parent");
+            while let Some(p) = parent.clone() {
+                if Some(&p) != s(from, "handoffFrom").as_ref() || seen.contains(&p) {
+                    break;
+                }
+                let Some(up) = by_id.get(&p) else { break };
+                seen.insert(p);
+                from = up;
+                parent = s(up, "parent");
+            }
+            let now = parent.map(|p| newest(&p));
+            (id, now.filter(|n| !seen.contains(n)))
+        })
+        .collect()
+}
+
+/// worktreeHolders: each worktree path's newest holder (records oldest first).
+fn worktree_holders(records: &[Value]) -> HashMap<String, String> {
+    records
+        .iter()
+        .filter_map(|r| {
+            Some((
+                r["worktree"]["path"].as_str()?.to_owned(),
+                r["id"].as_str()?.to_owned(),
+            ))
+        })
+        .collect()
+}
+
+/// takenOver: its worktree, when a newer session holds it.
+fn taken_over(r: &Value, holders: &HashMap<String, String>) -> Vec<Value> {
+    let Some(path) = r["worktree"]["path"].as_str() else {
+        return Vec::new();
+    };
+    match holders.get(path) {
+        Some(holder) if r["id"] != holder.as_str() => {
+            vec![json!({"project": r["project"], "worktree": path, "holder": holder})]
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// projectPriorities: each project's mesa.yaml priority, 0.5 when unknown; asked only for the
+/// attention of a state that weighs it.
+struct Priority(Option<HashMap<String, f64>>);
+
+impl Priority {
+    fn new(registry: &[Value], config: Option<&Value>) -> Self {
+        // listProjects needs the config; without one every project counts as 0.5.
+        let Some(config) = config else {
+            return Priority(Some(HashMap::new()));
+        };
+        Priority(crate::projects::rows(registry, config).map(|rows| {
+            rows.iter()
+                .filter_map(|p| {
+                    Some((
+                        p["name"].as_str()?.to_owned(),
+                        p["priority"].as_f64().unwrap_or(0.5),
+                    ))
+                })
+                .collect()
+        }))
+    }
+    fn of(&self, project: &str) -> Option<f64> {
+        Some(*self.0.as_ref()?.get(project).unwrap_or(&0.5))
+    }
+}
+
+/// capturePane(window, 30): its last 30 lines, trailing newlines dropped; none when it fails.
+fn capture(socket: &str, r: &Value) -> Option<String> {
+    let exact = format!(
+        "={}:={}",
+        r["tmux"]["session"].as_str()?,
+        r["tmux"]["window"].as_str()?
+    );
+    let ran = crate::process::run(
+        "tmux",
+        &[
+            "-u",
+            "-L",
+            socket,
+            "-f",
+            "/dev/null",
+            "capture-pane",
+            "-p",
+            "-t",
+            &exact,
+            "-S",
+            "-30",
+        ],
+        5,
+    )?;
+    if !ran.ok {
+        return None;
+    }
+    let lines: Vec<&str> = ran.stdout.trim_end_matches('\n').split('\n').collect();
+    Some(lines[lines.len().saturating_sub(30)..].join("\n"))
+}
+
+/// secondsBetween(from, until).
+fn seconds_between(from: &str, until: i64) -> Option<i64> {
+    Some(0.max((until - ms(from)? + 500).div_euclid(1000)))
+}
+
+/// saveLook's write of a new lastState: the record as the update leaves it.
+fn save_look(found: &Value, next: &Value) -> Option<Value> {
+    let mut record = found.clone();
+    let at_work = ["working", "waiting-permission", "waiting-question"];
+    let finished = ["idle", "done", "failed"];
+    let last = &found["lastState"];
+    let s = |v: &Value| v["state"].as_str().unwrap_or_default().to_owned();
+    let another_turn = s(last) == "idle"
+        && s(next) == "idle"
+        && last["source"] == "hook"
+        && next["source"] == "hook"
+        && next["at"].as_str() > last["at"].as_str();
+    let unread = found["agent"] != "terminal"
+        && ((at_work.contains(&s(last).as_str()) && finished.contains(&s(next).as_str()))
+            || another_turn);
+    // The record keeps it in its schema's order; the row shows Faro's own.
+    let mut state = Map::new();
+    for key in ["state", "confidence", "at", "source", "basis"] {
+        if let Some(v) = next.get(key) {
+            state.insert(key.into(), v.clone());
+        }
+    }
+    record["lastState"] = Value::Object(state);
+    if unread {
+        record["unread"] = json!(true);
+    }
+    stored(&record)
+}
+
+type Events<'a> = dyn FnMut(&str) -> Option<Vec<Event>> + 'a;
+
+/// managedRow for a plain terminal.
+fn terminal_row(
+    found: &Value,
+    window: Option<&Value>,
+    kids: &[String],
+    now: &str,
+    now_ms: i64,
+    socket: &str,
+    events: &mut Events,
+) -> Option<(Value, Option<Value>)> {
+    let id = found["id"].as_str()?;
+    let ended = found.get("endedAt").is_some();
+    let setup = if ended {
+        None
+    } else {
+        hooks::setup_state(&events(id)?)
+    };
+    let alive = window.is_some_and(|w| w["dead"] != true);
+    let state = if ended {
+        found["lastState"]["state"].as_str()?.to_owned()
+    } else {
+        match &setup {
+            Some((state, _)) => (*state).to_owned(),
+            None => (if alive { "working" } else { "done" }).to_owned(),
+        }
+    };
+    let (last_state, saved) = if found["lastState"]["state"] == state.as_str() {
+        (found["lastState"].clone(), None)
+    } else {
+        let at = setup.as_ref().map_or(json!(now), |(_, at)| at.clone());
+        let source = if setup.is_some() { "hook" } else { "tmux" };
+        let next = json!({"state": state, "confidence": 1, "at": at, "source": source});
+        let saved = save_look(found, &next)?;
+        (next, Some(saved))
+    };
+    let tail = if window.is_some() && !ended {
+        capture(socket, found)
+    } else {
+        None
+    };
+    let mut row = saved.clone().unwrap_or_else(|| found.clone());
+    let until = match row.get("endedAt") {
+        Some(at) => ms(at.as_str()?)?,
+        None => now_ms,
+    };
+    let running = seconds_between(row["startedAt"].as_str()?, until)?;
+    let map = row.as_object_mut()?;
+    map.insert("lastState".into(), last_state);
+    map.insert("attention".into(), json!(0));
+    map.insert("managed".into(), json!(true));
+    map.insert("children".into(), json!(kids));
+    map.insert("alive".into(), json!(alive));
+    map.insert("runningSeconds".into(), json!(running));
+    if let Some(tail) = tail.filter(|t| !t.is_empty()) {
+        let trimmed = tail.trim_end_matches(crate::schema::is_js_space);
+        map.insert(
+            "lastOutput".into(),
+            json!(trimmed.split('\n').next_back().unwrap_or_default()),
+        );
+    }
+    if found.get("parent").is_some() && hooks::setup_failed(&events(id)?) {
+        map.insert("setupFailed".into(), json!(true));
+    }
+    if window.is_some_and(|w| w["held"] == true) {
+        map.insert("held".into(), json!(true));
+    }
+    map.insert("supervision".into(), json!({"source": "rules"}));
+    Some((row, saved))
+}
+
+/// managedRow for an agent's session.
+#[allow(clippy::too_many_arguments)]
+fn agent_row(
+    found: &Value,
+    window: Option<&Value>,
+    kids: &[String],
+    now: &str,
+    now_ms: i64,
+    socket: &str,
+    events: &mut Events,
+    priority: &Priority,
+) -> Option<(Value, Option<Value>)> {
+    let id = found["id"].as_str()?;
+    let agent = found["agent"].as_str()?;
+    let woke = found["events"]
+        .as_array()?
+        .iter()
+        .rfind(|e| e["type"] == "woke" || e["type"] == "switched")
+        .and_then(|e| e["at"].as_str())
+        .unwrap_or_default()
+        .to_owned();
+    let ended = found.get("endedAt").is_some();
+    let logged = if ended { Vec::new() } else { events(id)? };
+    let recent: Vec<Event> = logged
+        .iter()
+        .filter(|e| e["at"].as_str().unwrap_or_default() >= woke.as_str())
+        .cloned()
+        .collect();
+    let event = hooks::state_event(agent, &recent)?;
+    let quitting = found.get("sleeping").is_some() || found.get("switching").is_some();
+    let tail = if window.is_some() && !ended {
+        capture(socket, found)
+    } else {
+        None
+    };
+    let dead = window.is_some_and(|w| w["dead"] == true);
+    let last_output = tail
+        .as_deref()
+        .and_then(|t| crate::screen::last_line(agent, t))
+        .filter(|l| !l.is_empty());
+    let ran = faro::AGENT_STATES.contains(&found["lastState"]["state"].as_str()?);
+    let last = &found["lastState"];
+    let (classified, attention, decision) = if ran {
+        let state_now = {
+            // Priority matters only to the states that weigh it.
+            let signals = signals_for(
+                found,
+                agent,
+                window,
+                event,
+                tail.as_deref(),
+                dead,
+                ended || quitting,
+                now,
+                now_ms,
+                0.5,
+            );
+            faro::classify(&signals)?
+        };
+        let p = match state_now["state"].as_str()? {
+            "done" => 0.5,
+            _ if ended || quitting => 0.5,
+            _ => priority.of(found["project"].as_str()?)?,
+        };
+        let signals = signals_for(
+            found,
+            agent,
+            window,
+            event,
+            tail.as_deref(),
+            dead,
+            ended || quitting,
+            now,
+            now_ms,
+            p,
+        );
+        let (c, a, d) = faro::place(&signals, now)?;
+        (c, a, Some(d))
+    } else {
+        (last.clone(), 0.0, None)
+    };
+    let changed = classified["state"] != last["state"]
+        || classified["source"] != last["source"]
+        || (classified["state"] == "idle"
+            && classified["at"] != last["at"]
+            && event.is_none_or(|e| e["event"] != "SessionStart"));
+    // saveLook: a stopped session keeps its state.
+    let saved = if changed && !ended {
+        Some(save_look(found, &classified)?)
+    } else {
+        None
+    };
+    let record = saved.clone().unwrap_or_else(|| found.clone());
+    let activity = if classified["state"] == "working" {
+        hooks::activity(&recent)
+    } else {
+        None
+    };
+    let subagents = hooks::subagents(&recent);
+    let end = match record.get("endedAt") {
+        Some(at) => Some(at.as_str()?.to_owned()),
+        None => ["done", "failed", "stopped"]
+            .contains(&classified["state"].as_str()?)
+            .then(|| classified["at"].as_str().map(str::to_owned))
+            .flatten(),
+    };
+    let running = if ran {
+        let until = match &end {
+            Some(at) => ms(at)?,
+            None => now_ms,
+        };
+        seconds_between(record["startedAt"].as_str()?, until)?
+    } else {
+        0
+    };
+    let conversation = record["goal"]
+        .as_str()
+        .is_some_and(|g| !crate::schema::js_trim(g).is_empty())
+        || record["events"]
+            .as_array()?
+            .iter()
+            .any(|e| e["type"] == "send")
+        || hooks::prompted(&logged);
+    let source = classified["source"].as_str()?;
+    let supervision = if source == "jev" || source == "clef" {
+        source.to_owned()
+    } else {
+        "rules".to_owned()
+    };
+    let mut row = record;
+    let map = row.as_object_mut()?;
+    map.insert("lastState".into(), classified);
+    map.insert(
+        "attention".into(),
+        attention
+            .is_finite()
+            .then(|| crate::js_json::number(attention))?,
+    );
+    if let Some(decision) = decision {
+        map.insert("decision".into(), decision);
+    }
+    map.insert("managed".into(), json!(true));
+    map.insert("children".into(), json!(kids));
+    map.insert("alive".into(), json!(window.is_some()));
+    map.insert("runningSeconds".into(), json!(running));
+    if let Some(line) = last_output {
+        map.insert("lastOutput".into(), json!(line));
+    }
+    if conversation {
+        map.insert("conversation".into(), json!(true));
+    }
+    if window.is_some_and(|w| w["held"] == true) {
+        map.insert("held".into(), json!(true));
+    }
+    if let Some(activity) = activity {
+        map.insert("activity".into(), activity);
+    }
+    if !subagents.is_empty() {
+        map.insert("subagents".into(), Value::Array(subagents));
+    }
+    map.insert("supervision".into(), json!({"source": supervision}));
+    Some((row, saved))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn signals_for<'a>(
+    found: &'a Value,
+    agent: &'a str,
+    window: Option<&Value>,
+    event: Option<&'a Event>,
+    tail: Option<&'a str>,
+    dead: bool,
+    ended: bool,
+    now: &str,
+    now_ms: i64,
+    priority: f64,
+) -> Signals<'a> {
+    Signals {
+        now_ms,
+        now: now.to_owned(),
+        agent,
+        background: found.get("background").is_some(),
+        last: &found["lastState"],
+        ended,
+        event,
+        window: Window {
+            exists: window.is_some(),
+            dead,
+            dead_status: window.and_then(|w| w["deadStatus"].as_i64()),
+            dead_signal: window.and_then(|w| w["deadSignal"].as_str().map(str::to_owned)),
+        },
+        // The screen speaks for state only from a live pane no hook speaks for.
+        tail: tail.filter(|_| window.is_some() && !dead && event.is_none()),
+        priority,
+    }
+}
+
+/// withLineCounts, where it needs no git: a General or terminal session has none; an ended or
+/// resting one keeps its cached count. Any other is the original's.
+fn line_counts(
+    root: &Path,
+    registry: &[Value],
+    config: bool,
+    rows: Vec<Value>,
+) -> Option<Vec<Value>> {
+    let file = root.join("sessions").join("line-counts.json");
+    let cache = match crate::state::read_json(&file)? {
+        None => Value::Object(Map::new()),
+        Some(cache) => {
+            let entry = crate::schema::obj(vec![
+                ("key", crate::schema::text()),
+                ("at", crate::schema::text()),
+                (
+                    "added",
+                    crate::schema::num(f64::NEG_INFINITY, f64::INFINITY),
+                ),
+                (
+                    "removed",
+                    crate::schema::num(f64::NEG_INFINITY, f64::INFINITY),
+                ),
+            ]);
+            crate::schema::parse(&crate::schema::record(entry), Some(&cache))??
+        }
+    };
+    let mut out = Vec::new();
+    for mut row in rows {
+        let project = row["project"].as_str()?;
+        if project == GENERAL || row["agent"] == "terminal" {
+            out.push(row);
+            continue;
+        }
+        let folder = row["cwd"].as_str().or(row["worktree"]["path"].as_str());
+        // findProject: an unregistered project, or a config that does not load, counts none.
+        if folder.is_none() && (!config || !registry.iter().any(|e| e["name"] == project)) {
+            out.push(row);
+            continue;
+        }
+        let kept = cache.get(row["id"].as_str()?);
+        let resting = row["lastState"]["state"] != "working"
+            && kept.is_some_and(|k| k["at"] == row["lastState"]["at"]);
+        if row.get("endedAt").is_none() && !resting {
+            let folder = match folder {
+                Some(folder) => folder.to_owned(),
+                None => registry.iter().find(|e| e["name"] == project)?["path"]
+                    .as_str()?
+                    .to_owned(),
+            };
+            // stateKey: a checkout git cannot read counts none; a count to measure is the original's.
+            let Ok(read) = crate::git::git(&folder, &["rev-parse", "HEAD", "--git-path", "index"])?
+            else {
+                out.push(row);
+                continue;
+            };
+            let mut lines = read.trim().split('\n');
+            let head = lines.next().unwrap_or_default();
+            if head.is_empty() {
+                out.push(row);
+                continue;
+            }
+            let index = Path::new(&folder).join(lines.next().unwrap_or_default());
+            let mtime = std::fs::metadata(index)
+                .and_then(|m| m.modified())
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map_or(0.0, |d| {
+                    d.as_secs() as f64 * 1000.0 + f64::from(d.subsec_nanos()) / 1e6
+                });
+            let key = format!(
+                "{head}:{}:{}",
+                cli_help::js::number_to_string(mtime),
+                row["lastState"]["at"].as_str()?
+            );
+            if kept.is_none_or(|k| k["key"] != key.as_str()) {
+                return None;
+            }
+        }
+        if let Some(kept) = kept {
+            row["lines"] = json!({"added": kept["added"], "removed": kept["removed"]});
+        }
+        out.push(row);
+    }
+    Some(out)
+}
+
+/// sessionBranch: the branch a Mesa session works on.
+fn branch_of(row: &Value) -> Option<&str> {
+    [
+        &row["gitBranch"],
+        &row["worktree"]["branch"],
+        &row["pending"]["branch"],
+    ]
+    .into_iter()
+    .filter_map(Value::as_str)
+    .find(|b| !b.is_empty())
+}
+
+/// withPullRequests, where gh needs no asking: a fresh cached list, or gh not on PATH (each stale
+/// project then kept with none for 60 s). The rows, and the cache to write.
+fn pull_requests(
+    root: &Path,
+    registry: &[Value],
+    rows: Vec<Value>,
+    now_ms: i64,
+) -> Option<(Vec<Value>, Option<Value>)> {
+    let mut branches: Vec<(String, Branches)> = Vec::new();
+    for row in &rows {
+        let (Some(branch), Some(project)) = (
+            branch_of(row),
+            row["project"].as_str().filter(|p| *p != GENERAL),
+        ) else {
+            continue;
+        };
+        let at = match branches.iter().position(|(p, _)| p == project) {
+            Some(at) => at,
+            None => {
+                branches.push((project.to_owned(), Vec::new()));
+                branches.len() - 1
+            }
+        };
+        let own = &mut branches[at].1;
+        match own.iter_mut().find(|(b, _)| b == branch) {
+            Some((_, ids)) => ids.push(row["id"].as_str()?.to_owned()),
+            None => own.push((branch.to_owned(), vec![row["id"].as_str()?.to_owned()])),
+        }
+    }
+    if branches.is_empty() {
+        return Some((rows, None));
+    }
+    let file = root.join("pr-branches.json");
+    let mut known = match crate::state::read_json(&file)? {
+        None => Map::new(),
+        Some(cache) => crate::schema::parse(&pr_cache(), Some(&cache))??
+            .as_object()?
+            .clone(),
+    };
+    let age = |entry: &Value| Some(now_ms - ms(entry["at"].as_str()?)?);
+    for entry in known.values() {
+        age(entry)?;
+    }
+    let stale: Vec<String> = branches
+        .iter()
+        .map(|(p, _)| p.clone())
+        .filter(|p| known.get(p).is_none_or(|e| age(e).unwrap_or(0) >= FRESH_MS))
+        .collect();
+    let mut write = None;
+    if !stale.is_empty() {
+        if crate::which::on_path("gh") {
+            return None;
+        }
+        let names: HashSet<&str> = registry.iter().filter_map(|e| e["name"].as_str()).collect();
+        known.retain(|project, entry| {
+            names.contains(project.as_str()) && age(entry).unwrap_or(0) < 24 * 60 * 60_000
+        });
+        let at = crate::state::iso(now_ms);
+        for project in &stale {
+            known.insert(project.clone(), json!({"at": at, "pullRequests": []}));
+        }
+        write = Some(Value::Object(known.clone()));
+    }
+    // A list cut at gh's limit asks again, one branch at a time: the original's.
+    for (project, by_branch) in &branches {
+        let Some(entry) = known.get(project) else {
+            continue;
+        };
+        if entry.get("limited").is_some() {
+            let listed: Vec<&str> = entry["pullRequests"]
+                .as_array()?
+                .iter()
+                .filter(|pr| pr["isCrossRepository"] != true)
+                .filter_map(|pr| pr["headRefName"].as_str())
+                .collect();
+            let asked = entry["asked"].as_array().cloned().unwrap_or_default();
+            if by_branch
+                .iter()
+                .any(|(b, _)| !listed.contains(&b.as_str()) && !asked.contains(&json!(b)))
+            {
+                return None;
+            }
+        }
+    }
+    let mut pr_of: HashMap<String, Value> = HashMap::new();
+    for (project, by_branch) in &branches {
+        for pr in known
+            .get(project)
+            .and_then(|e| e["pullRequests"].as_array())
+            .into_iter()
+            .flatten()
+        {
+            if pr["isCrossRepository"] == true {
+                continue;
+            }
+            let Some((_, ids)) = by_branch
+                .iter()
+                .find(|(b, _)| pr["headRefName"] == b.as_str())
+            else {
+                continue;
+            };
+            for id in ids {
+                pr_of.entry(id.clone()).or_insert_with(
+                    || json!({"number": pr["number"], "state": pr["state"], "url": pr["url"]}),
+                );
+            }
+        }
+    }
+    let rows = rows
+        .into_iter()
+        .map(|mut row| {
+            if let Some(pr) = row["id"].as_str().and_then(|id| pr_of.get(id)) {
+                row["pr"] = pr.clone();
+            }
+            row
+        })
+        .collect();
+    Some((rows, write))
+}
+
+/// A project's branches, each with the sessions on it, in the order rows name them.
+type Branches = Vec<(String, Vec<String>)>;
+
+/// The pull request cache's schema (pull-requests.ts `Cache`); a URL past the plainest is the original's.
+fn pr_cache() -> crate::schema::S {
+    use crate::schema::*;
+    let url = Matches(|s| {
+        s.strip_prefix("https://").is_some_and(|rest| {
+            !rest.is_empty()
+                && rest
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"./_-".contains(&b))
+        })
+    });
+    record(obj(vec![
+        ("at", text()),
+        (
+            "pullRequests",
+            list(obj(vec![
+                ("number", num(f64::NEG_INFINITY, f64::INFINITY)),
+                ("state", Enum(&["open", "draft", "merged", "closed"])),
+                ("url", url),
+                ("headRefName", text()),
+                ("isCrossRepository", Bool),
+            ])),
+        ),
+        ("limited", opt(Only(json!(true)))),
+        ("asked", opt(list(text()))),
+    ]))
+}
+
+/// withCrewNews with no reports ledger: a coordinator's settled progress hidden, a child's task title.
+fn crew_news(rows: Vec<Value>, tasks: &[Value]) -> Vec<Value> {
+    let first_line = |t: &str| {
+        crate::schema::js_trim(t)
+            .split('\n')
+            .next()
+            .unwrap_or_default()
+            .trim_end_matches('\r')
+            .to_owned()
+    };
+    let mut settled: Vec<(String, String)> = Vec::new();
+    for task in tasks {
+        let Some(coordinator) = task["coordinator"].as_str() else {
+            continue;
+        };
+        let at = task["startedAt"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .or(task["createdAt"].as_str())
+            .unwrap_or_default()
+            .to_owned();
+        match settled.iter_mut().find(|(c, _)| c == coordinator) {
+            Some((_, last)) => {
+                if at > *last {
+                    *last = at;
+                }
+            }
+            None => settled.push((coordinator.to_owned(), at)),
+        }
+    }
+    for task in tasks {
+        if !["succeeded", "failed", "cancelled"]
+            .contains(&task["state"].as_str().unwrap_or_default())
+        {
+            let coordinator = task["coordinator"].as_str().unwrap_or_default();
+            settled.retain(|(c, _)| c != coordinator);
+        }
+    }
+    rows.into_iter()
+        .map(|mut row| {
+            let id = row["id"].as_str().unwrap_or_default().to_owned();
+            if let (Some(progress), Some((_, over))) = (
+                row["progress"]["at"].as_str(),
+                settled.iter().find(|(c, _)| *c == id),
+            ) && !over.is_empty()
+                && progress <= over.as_str()
+                && let Some(map) = row.as_object_mut()
+            {
+                map.shift_remove("progress");
+            }
+            let reports = matches!(&row["parentNow"], Value::String(p) if !p.is_empty());
+            if reports
+                && let Some(task) = row["task"].as_str().filter(|t| !t.is_empty())
+                && let Some(spec) = tasks
+                    .iter()
+                    .find(|t| t["id"] == task)
+                    .and_then(|t| t["spec"].as_str())
+            {
+                let title = first_line(spec);
+                if !title.is_empty() {
+                    row["taskTitle"] = json!(title);
+                }
+            }
+            row
+        })
+        .collect()
+}
+
+/// sessionTree: children under their parent by their subtree's peak attention, each with its depth.
+pub fn tree(rows: Vec<Value>) -> Vec<Value> {
+    let ids: Vec<String> = rows
+        .iter()
+        .map(|r| r["id"].as_str().unwrap_or_default().to_owned())
+        .collect();
+    let parent_of = |r: &Value| {
+        let p = r["parentNow"].as_str()?;
+        (p != r["id"].as_str()? && ids.iter().any(|i| i == p)).then(|| p.to_owned())
+    };
+    let mut kids: HashMap<String, Vec<usize>> = HashMap::new();
+    let mut tops = Vec::new();
+    for (i, row) in rows.iter().enumerate() {
+        match parent_of(row) {
+            Some(p) => kids.entry(p).or_default().push(i),
+            None => tops.push(i),
+        }
+    }
+    let mut peak: HashMap<usize, f64> = HashMap::new();
+    fn peak_of(
+        i: usize,
+        rows: &[Value],
+        ids: &[String],
+        kids: &HashMap<String, Vec<usize>>,
+        peak: &mut HashMap<usize, f64>,
+    ) -> f64 {
+        if let Some(known) = peak.get(&i) {
+            return *known;
+        }
+        let own = rows[i]["attention"].as_f64().unwrap_or(0.0);
+        peak.insert(i, own);
+        let mut top = own;
+        for &k in kids.get(&ids[i]).map(Vec::as_slice).unwrap_or_default() {
+            top = top.max(peak_of(k, rows, ids, kids, peak));
+        }
+        peak.insert(i, top);
+        top
+    }
+    let mut out = Vec::new();
+    let mut placed = HashSet::new();
+    #[allow(clippy::too_many_arguments)]
+    fn place(
+        i: usize,
+        depth: usize,
+        rows: &[Value],
+        ids: &[String],
+        kids: &HashMap<String, Vec<usize>>,
+        peak: &mut HashMap<usize, f64>,
+        placed: &mut HashSet<usize>,
+        out: &mut Vec<Value>,
+    ) {
+        if !placed.insert(i) {
+            return;
+        }
+        let mut row = rows[i].clone();
+        row["depth"] = json!(depth);
+        out.push(row);
+        let mut group = kids.get(&ids[i]).cloned().unwrap_or_default();
+        let peaks: Vec<f64> = group
+            .iter()
+            .map(|&k| peak_of(k, rows, ids, kids, peak))
+            .collect();
+        let mut order: Vec<usize> = (0..group.len()).collect();
+        order.sort_by(|&a, &b| {
+            peaks[b]
+                .partial_cmp(&peaks[a])
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
+        group = order.into_iter().map(|o| group[o]).collect();
+        for k in group {
+            place(k, depth + 1, rows, ids, kids, peak, placed, out);
+        }
+    }
+    let peaks: Vec<f64> = tops
+        .iter()
+        .map(|&t| peak_of(t, &rows, &ids, &kids, &mut peak))
+        .collect();
+    let mut order: Vec<usize> = (0..tops.len()).collect();
+    order.sort_by(|&a, &b| {
+        peaks[b]
+            .partial_cmp(&peaks[a])
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+    for o in order {
+        place(
+            tops[o],
+            0,
+            &rows,
+            &ids,
+            &kids,
+            &mut peak,
+            &mut placed,
+            &mut out,
+        );
+    }
+    for i in 0..rows.len() {
+        place(i, 0, &rows, &ids, &kids, &mut peak, &mut placed, &mut out);
+    }
+    out
+}
+
+/// The CLI's text for the rows: one line each, its columns aligned.
+pub fn text(rows: &[Value], archived: bool) -> Option<String> {
+    let mut cells: Vec<Vec<String>> = Vec::new();
+    for s in rows {
+        let name = crate::records::label(s.as_object()?);
+        let indent = "  ".repeat(s["depth"].as_u64().unwrap_or(0) as usize);
+        let project = s["project"].as_str()?;
+        let project_label = crate::records::project_label(project);
+        let place = match branch_of(s) {
+            Some(branch) => format!("{project_label} ({branch})"),
+            None if !project.is_empty() => project_label.to_owned(),
+            None => "-".into(),
+        };
+        let agent = s["agent"].as_str()?;
+        let agent = if s["kind"] == "run" {
+            format!("{agent} (run)")
+        } else {
+            agent.to_owned()
+        };
+        let state = s["lastState"]["state"].as_str()?;
+        let state = if s["unread"] == true {
+            format!("{state} (unread)")
+        } else {
+            state.to_owned()
+        };
+        let confidence = s["lastState"]["confidence"].as_f64()?;
+        let context = match s["context"]["used"].as_f64() {
+            Some(used) => format!("ctx {}%", js_round(used.clamp(0.0, 100.0))),
+            None => "ctx -".into(),
+        };
+        let seconds = s["runningSeconds"].as_i64()?;
+        let last = if archived && s["archivedAt"].is_string() {
+            format!("archived {}", s["archivedAt"].as_str()?)
+        } else if state == "queued" {
+            format!("waiting on {}", s["after"].as_str().unwrap_or("undefined"))
+        } else {
+            s["lastOutput"].as_str().unwrap_or_default().to_owned()
+        };
+        cells.push(vec![
+            format!("{indent}{name}"),
+            place,
+            agent,
+            state,
+            format!("{}%", js_round(confidence * 100.0)),
+            crate::js_json::to_fixed(s["attention"].as_f64()?, 2),
+            context,
+            duration(seconds),
+            last,
+        ]);
+    }
+    let rows: Vec<Vec<&str>> = cells
+        .iter()
+        .map(|c| c.iter().map(String::as_str).collect())
+        .collect();
+    Some(crate::columns::columns(&rows).join("\n"))
+}
+
+/// Math.round: the nearest whole number, a half up.
+fn js_round(x: f64) -> i64 {
+    let f = x.floor();
+    (if x - f >= 0.5 { f + 1.0 } else { f }) as i64
+}
+
+/// duration: `42s`, `5m03s`, `2h07m`.
+fn duration(seconds: i64) -> String {
+    let (h, m, s) = (seconds / 3600, (seconds / 60) % 60, seconds % 60);
+    if h != 0 {
+        format!("{h}h{m:02}m")
+    } else if m != 0 {
+        format!("{m}m{s:02}s")
+    } else {
+        format!("{s}s")
+    }
+}
+
+/// A record value as an update leaves it (StoredRecordSchema): validated, its keys in shape order.
+fn stored(value: &Value) -> Option<Value> {
+    Some(Value::Object(crate::records::parse_record(value)?))
+}
+
+/// How many files the store would read as records (`RECORD_FILE`).
+fn record_files(dir: &Path) -> Option<usize> {
+    let mut n = 0;
+    for entry in std::fs::read_dir(dir).ok()? {
+        let entry = entry.ok()?;
+        let name = entry.file_name().into_string().ok()?;
+        if name
+            .strip_suffix(".json")
+            .is_some_and(crate::profile::is_session_id)
+            && entry.file_type().ok()?.is_file()
+        {
+            n += 1;
+        }
+    }
+    Some(n)
+}
+
+/// Whether `keys` come in `order`'s order, each one of them.
+fn in_order(value: &Value, order: &[&str]) -> bool {
+    let Some(map) = value.as_object() else {
+        return false;
+    };
+    let mut at = 0;
+    map.keys()
+        .all(|k| match order[at..].iter().position(|o| o == k) {
+            Some(i) => {
+                at += i + 1;
+                true
+            }
+            None => false,
+        })
+}
+
+/// A record's objects in the order zod's parse gives them, as core writes them; one with a nested
+/// shape this port does not check (a capture, an automation, a review event) is the original's.
+fn canonical(r: &Value) -> bool {
+    let nested: [(&str, &[&str]); 11] = [
+        ("tmux", &["socket", "session", "window"]),
+        ("worktree", &["path", "branch", "base"]),
+        (
+            "lastState",
+            &["state", "confidence", "at", "source", "basis"],
+        ),
+        (
+            "context",
+            &["used", "window", "at", "source", "model", "effort"],
+        ),
+        ("progress", &["text", "at"]),
+        ("finalReply", &["text", "at"]),
+        ("review", &["pr", "round", "mode", "head"]),
+        ("pending", &["branch", "base", "with", "claimedAt"]),
+        ("from", &["source", "id", "title"]),
+        ("sleeping", &["at"]),
+        ("switching", &["at"]),
+    ];
+    let unchecked = ["automation", "capture", "browserSelection", "additional"];
+    let events: [(&str, &[&str]); 6] = [
+        ("send", &["type", "at", "chars", "from"]),
+        ("exited", &["type", "at", "status", "signal"]),
+        ("sent", &["type", "at", "chars", "to"]),
+        ("woke", &["type", "at"]),
+        ("switched", &["type", "at", "to"]),
+        ("handoff", &["type", "at", "from", "to", "note"]),
+    ];
+    !unchecked.iter().any(|k| r.get(*k).is_some())
+        && nested
+            .iter()
+            .all(|(k, order)| r.get(*k).is_none_or(|v| v.is_null() || in_order(v, order)))
+        && r["events"].as_array().is_some_and(|list| {
+            list.iter().all(|e| {
+                events
+                    .iter()
+                    .find(|(t, _)| e["type"] == *t)
+                    .is_some_and(|(_, order)| in_order(e, order))
+            })
+        })
+}

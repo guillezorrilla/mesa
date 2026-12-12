@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["search", "lantern"]
+status.code = 0
+fs.sandbox = true

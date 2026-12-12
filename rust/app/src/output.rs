@@ -31,12 +31,12 @@ pub fn say(json: bool, text: &str) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-/// A command's data with `--json`, else its text.
+/// A command's data with `--json` (its numbers as JSON.stringify prints them), else its text.
 pub fn say_data(json: bool, data: &serde_json::Value, text: &str) -> ExitCode {
     if json {
         print(
             std::io::stdout().lock(),
-            &json!({"ok": true, "data": data}).to_string(),
+            &crate::js_json::compact(&json!({"ok": true, "data": data})),
         );
     } else {
         print(std::io::stdout().lock(), text);

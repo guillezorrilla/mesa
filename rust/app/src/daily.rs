@@ -110,7 +110,7 @@ pub fn daily(call: &Call) -> Option<ExitCode> {
 }
 
 /// The profile's vault, from its config.
-fn vault(call: &Call) -> Option<Result<PathBuf, ExitCode>> {
+pub(crate) fn vault(call: &Call) -> Option<Result<PathBuf, ExitCode>> {
     let config = match crate::config::open(call)? {
         Ok(config) => config,
         Err(code) => return Some(Err(code)),

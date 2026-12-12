@@ -1,0 +1,270 @@
+//! JSON as JavaScript reads and writes it: `JSON.parse` where serde_json reads it alike, `JSON.stringify(value, null, gap)` with each number printed as
+//! Number.prototype.toString prints it (serde_json would print 1.0 or 1e-7 its own way), whether a
+//! value `JSON.parse` read is written back the same (`plain`, for files core rewrites whole:
+//! agents/hooks.ts `read` and `write`), and toFixed for the dollar amounts core prints. A value is
+//! not plain with a number that is not a safe integer (JS writes `1.0` as `1`), or a key JS orders
+//! first (an array index) or treats apart (`__proto__`).
+
+use cli_help::js::number_to_string;
+use serde_json::Value;
+
+/// `JSON.parse(text)`: `Some(None)` where it throws, `None` where serde_json and JSON.parse could
+/// read it apart: a surrogate's escape (serde_json refuses a lone one), a number past f64's range
+/// (JS reads Infinity), nesting near serde_json's limit.
+pub fn parse(text: &str) -> Option<Option<Value>> {
+    match serde_json::from_str(text) {
+        Ok(value) => Some(Some(value)),
+        Err(_) => {
+            let b = text.as_bytes();
+            let surrogate = b
+                .windows(3)
+                .any(|w| w[0] == b'\\' && w[1] == b'u' && matches!(w[2], b'd' | b'D'));
+            let exponent = b
+                .windows(2)
+                .any(|w| w[0].is_ascii_digit() && matches!(w[1], b'e' | b'E'));
+            let deep = b.iter().filter(|c| matches!(c, b'[' | b'{')).count() >= 100;
+            (!surrogate && !exponent && !deep).then_some(None)
+        }
+    }
+}
+
+/// Whether every number and key of `value` round-trips through JavaScript unchanged.
+pub fn plain(value: &Value) -> bool {
+    const SAFE: u64 = (1 << 53) - 1;
+    let safe = |v: &Value| match v {
+        Value::Number(n) => {
+            n.as_u64().is_some_and(|n| n <= SAFE)
+                || n.as_i64().is_some_and(|n| n.unsigned_abs() <= SAFE)
+        }
+        Value::Array(items) => items.iter().all(plain),
+        Value::Object(map) => map.values().all(plain),
+        _ => true,
+    };
+    ordered(value) && safe(value)
+}
+
+/// Whether JavaScript keeps every key of `value` in its order and as a plain key: none is an
+/// array index (JS puts those first) or `__proto__`.
+pub fn ordered(value: &Value) -> bool {
+    match value {
+        Value::Array(items) => items.iter().all(ordered),
+        Value::Object(map) => map.iter().all(|(k, v)| {
+            let index = !k.is_empty()
+                && k.bytes().all(|b| b.is_ascii_digit())
+                && (k == "0" || !k.starts_with('0'));
+            !index && k != "__proto__" && ordered(v)
+        }),
+        _ => true,
+    }
+}
+
+/// `/\n([ \t]+)\S/.exec(text)?.[1]`: the first indented line's indent.
+pub fn indent_of(text: &str) -> Option<&str> {
+    // JavaScript's \s, which \S excludes.
+    let space = |c: char| {
+        matches!(
+            c,
+            '\t' | '\n' | '\u{b}' | '\u{c}' | '\r' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'
+                ..='\u{200a}'
+                    | '\u{2028}'
+                    | '\u{2029}'
+                    | '\u{202f}'
+                    | '\u{205f}'
+                    | '\u{3000}'
+                    | '\u{feff}'
+        )
+    };
+    text.match_indices('\n').find_map(|(at, _)| {
+        let rest = &text[at + 1..];
+        let run = rest.len() - rest.trim_start_matches([' ', '\t']).len();
+        let next = rest[run..].chars().next()?;
+        (run > 0 && !space(next)).then(|| &rest[..run])
+    })
+}
+
+/// JSON.stringify(value).
+pub fn compact(value: &Value) -> String {
+    stringify(value, "")
+}
+
+/// JSON.stringify(value, null, 2).
+pub fn pretty(value: &Value) -> String {
+    stringify(value, "  ")
+}
+
+/// A JS number as a JSON value: an integer when it is one, so the printer gives JS's text.
+pub fn number(x: f64) -> Value {
+    if x.fract() == 0.0 && x.abs() < 9_007_199_254_740_992.0 {
+        Value::from(x as i64)
+    } else {
+        serde_json::Number::from_f64(x).map_or(Value::Null, Value::Number)
+    }
+}
+
+/// `value` with every number as JavaScript holds it (`1.0` as `1`), for a value compared or kept.
+pub fn normalize(value: &Value) -> Value {
+    match value {
+        Value::Number(n) if n.as_i64().is_none_or(|i| i.unsigned_abs() >= 1 << 53) => {
+            number(n.as_f64().unwrap_or(f64::NAN))
+        }
+        Value::Array(items) => Value::Array(items.iter().map(normalize).collect()),
+        Value::Object(map) => {
+            Value::Object(map.iter().map(|(k, v)| (k.clone(), normalize(v))).collect())
+        }
+        other => other.clone(),
+    }
+}
+
+/// `JSON.stringify(value, null, gap)`; a gap past ten characters is cut to ten, as JS cuts it.
+pub fn stringify(value: &Value, gap: &str) -> String {
+    let gap: String = gap.chars().take(10).collect();
+    let mut out = String::new();
+    write(value, &gap, "", &mut out);
+    out
+}
+
+fn write(value: &Value, gap: &str, indent: &str, out: &mut String) {
+    let inner = format!("{indent}{gap}");
+    let (open, close, items): (char, char, Vec<(Option<&String>, &Value)>) = match value {
+        Value::Array(items) => ('[', ']', items.iter().map(|v| (None, v)).collect()),
+        Value::Object(map) => ('{', '}', map.iter().map(|(k, v)| (Some(k), v)).collect()),
+        Value::String(s) => return quote(s, out),
+        Value::Number(n) => return out.push_str(&number_to_string(n.as_f64().unwrap_or(f64::NAN))),
+        other => return out.push_str(&other.to_string()),
+    };
+    out.push(open);
+    if items.is_empty() {
+        return out.push(close);
+    }
+    for (i, (key, item)) in items.into_iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        if !gap.is_empty() {
+            out.push('\n');
+            out.push_str(&inner);
+        }
+        if let Some(key) = key {
+            quote(key, out);
+            out.push_str(if gap.is_empty() { ":" } else { ": " });
+        }
+        write(item, gap, &inner, out);
+    }
+    if !gap.is_empty() {
+        out.push('\n');
+        out.push_str(indent);
+    }
+    out.push(close);
+}
+
+/// QuoteJSONString: `"` and the backslash escaped, the short escapes, other controls as `\u00xx`.
+fn quote(text: &str, out: &mut String) {
+    out.push('"');
+    for c in text.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\u{8}' => out.push_str("\\b"),
+            '\u{c}' => out.push_str("\\f"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if u32::from(c) < 0x20 => out.push_str(&format!("\\u{:04x}", u32::from(c))),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+}
+
+/// x.toFixed(places) for a finite x below 1e21: the exact decimal value, rounded half up.
+pub fn to_fixed(x: f64, places: usize) -> String {
+    // Rust prints a double's exact decimal expansion given enough places.
+    let exact = format!("{:.1100}", x.abs());
+    let (whole, fraction) = exact.split_once('.').unwrap_or((&exact, ""));
+    let mut digits: Vec<u8> = format!("{whole}{}", &fraction[..places]).into_bytes();
+    if fraction.as_bytes()[places] >= b'5' {
+        let mut i = digits.len();
+        loop {
+            if i == 0 {
+                digits.insert(0, b'1');
+                break;
+            }
+            i -= 1;
+            if digits[i] == b'9' {
+                digits[i] = b'0';
+            } else {
+                digits[i] += 1;
+                break;
+            }
+        }
+    }
+    let digits = String::from_utf8(digits).unwrap_or_default();
+    let (int, frac) = digits.split_at(digits.len() - places);
+    let sign = if x < 0.0 { "-" } else { "" };
+    if places == 0 {
+        format!("{sign}{int}")
+    } else {
+        format!("{sign}{int}.{frac}")
+    }
+}
+
+/// lib/format.ts usd: a dollar sign and the value, to places when given.
+pub fn usd(x: f64, places: Option<usize>) -> String {
+    let shown = match places {
+        None => number_to_string(x),
+        Some(p) => to_fixed(x, p),
+    };
+    format!("${shown}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn writes_as_json_stringify_does() {
+        let text =
+            "{\"a\":[1,{\"b\":\"x\\\"\u{5c}u0001\\n\"}],\"c\":{},\"d\":[],\"e\":null,\"f\":-3}";
+        let v: Value = serde_json::from_str(text).unwrap();
+        assert!(plain(&v));
+        assert_eq!(stringify(&v, ""), text);
+        let pretty = "{\n  \"a\": [\n    1,\n    {\n      \"b\": \"x\\\"\u{5c}u0001\\n\"\n    }\n  ],\n  \"c\": {},\n  \"d\": [],\n  \"e\": null,\n  \"f\": -3\n}";
+        assert_eq!(stringify(&v, "  "), pretty);
+        let plain_text = |t: &str| plain(&serde_json::from_str(t).unwrap());
+        assert!(!plain_text("{\"a\":1.5}"));
+        assert!(!plain_text("{\"1\":1}"));
+        assert!(plain_text("{\"01\":1}"));
+        assert_eq!(indent_of("{\n\n\t\"a\": 1\n}"), Some("\t"));
+        assert_eq!(indent_of("{}"), None);
+        assert_eq!(parse("[1,"), Some(None));
+        assert_eq!(parse("[1e400]"), None);
+        assert_eq!(parse("[\"\\ud800\"]"), None);
+        assert_eq!(parse("[\"\\ud\u{e9}\""), None);
+    }
+
+    #[test]
+    fn prints_as_js() {
+        let v = json!({"a": [1, 2.5, 1e-7, {}], "b": {"c": []}, "d": 0.000012});
+        assert_eq!(
+            compact(&v),
+            r#"{"a":[1,2.5,1e-7,{}],"b":{"c":[]},"d":0.000012}"#
+        );
+        assert_eq!(
+            pretty(&json!({"a": [1], "b": {}})),
+            "{\n  \"a\": [\n    1\n  ],\n  \"b\": {}\n}"
+        );
+        assert_eq!(to_fixed(0.125, 2), "0.13");
+        assert_eq!(to_fixed(1.005, 2), "1.00");
+        assert_eq!(to_fixed(9.995, 2), "9.99");
+        assert_eq!(to_fixed(0.0, 4), "0.0000");
+        assert_eq!(to_fixed(99.999, 2), "100.00");
+        assert_eq!(to_fixed(-0.0001, 2), "-0.00");
+        assert_eq!(compact(&number(3.0)), "3");
+        assert_eq!(normalize(&json!([1.0, 2.5])), json!([1, 2.5]));
+        assert!(ordered(&json!({"a": [1.5, "x"]})));
+        assert!(!ordered(&json!({"a": {"2": 1}})));
+        assert!(!plain(&json!({"a": 1.5})));
+        assert_eq!(usd(0.5, Some(2)), "$0.50");
+    }
+}

@@ -84,7 +84,7 @@ pub fn list_windows(socket: &str, project: Option<&str>) -> Option<Listed> {
 }
 
 /// NOTHING_THERE: tmux's answers when there is nothing to list.
-fn nothing_there(detail: &str) -> bool {
+pub fn nothing_there(detail: &str) -> bool {
     let connecting = detail
         .find("error connecting to ")
         .is_some_and(|at| detail[at..].contains("(No such file or directory)"));

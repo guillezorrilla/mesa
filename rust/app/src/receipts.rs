@@ -124,7 +124,8 @@ fn key(file: &str) -> Option<String> {
     (stamp_ok && TYPES.contains(&kind) && ulid(id)).then(|| format!("{stamp}-{id}"))
 }
 
-fn ulid(id: &str) -> bool {
+/// lib/ids.ts ULID: `[0-7]` then 25 Crockford characters.
+pub(crate) fn ulid(id: &str) -> bool {
     id.len() == 26
         && id.starts_with(|c: char| ('0'..='7').contains(&c))
         && id.chars().all(|c| CROCKFORD.contains(c))
@@ -270,6 +271,19 @@ fn local_form(value: &str) -> bool {
 /// date; `None` for a time this does not place as V8 does (a day past the month's end, which V8
 /// rolls over, or a local time a clock change skips).
 pub fn when(started: &str) -> Option<Option<(String, String)>> {
+    let Some(at) = started_ms(started)? else {
+        return Some(None);
+    };
+    let local = crate::local_time::at(at)?;
+    Some(Some((
+        local.day(),
+        format!("{:02}:{:02}", local.hour, local.minute),
+    )))
+}
+
+/// `Date.parse(started)` of a receipt's note time: `Some(None)` for NaN, `None` for a time this
+/// does not place as V8 does.
+pub fn started_ms(started: &str) -> Option<Option<i64>> {
     let n = |from: usize, to: usize| started.get(from..to)?.parse::<i64>().ok();
     let (year, month, day, hour, minute) = (n(0, 4)?, n(5, 7)?, n(8, 10)?, n(11, 13)?, n(14, 16)?);
     let second = if started.len() > 16 && started.as_bytes()[16] == b':' {
@@ -315,11 +329,7 @@ pub fn when(started: &str) -> Option<Option<(String, String)>> {
         };
         naive + millis
     };
-    let local = crate::local_time::at(at)?;
-    Some(Some((
-        local.day(),
-        format!("{:02}:{:02}", local.hour, local.minute),
-    )))
+    Some(Some(at))
 }
 
 /// A `ReceiptEntry` as the CLI prints it: the receipt as ReceiptSchema parses it (its fields in

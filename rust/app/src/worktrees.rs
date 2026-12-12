@@ -155,7 +155,7 @@ fn list(root: &str) -> Option<Vec<Listed>> {
 
 /// `defaultBranchRef`: mesa.yaml's worktrees.base over the profile's, else origin's default
 /// branch, else the branch the root is on. A mesa.yaml Rust cannot read goes to the original.
-fn default_branch(call: &Call, project: &str, root: &str) -> Option<Option<String>> {
+pub(crate) fn default_branch(call: &Call, project: &str, root: &str) -> Option<Option<String>> {
     let config = crate::config::open(call)?.ok()?;
     let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
     let dir = registry.iter().find(|e| e["name"] == project)?["path"]

@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["notifications", "clear", "--all", "--json"]
+status.code = 0
+fs.sandbox = true

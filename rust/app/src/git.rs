@@ -173,8 +173,29 @@ pub fn stashes(checkout: Value) -> Option<Value> {
     Some(json!({"checkout": checkout, "stashes": stashes}))
 }
 
-/// `readGitGraph` of every local branch: git's graph columns and up to 100 commits.
-pub fn graph(checkout: Value) -> Option<Value> {
+/// `readGitGraph`: git's graph columns and up to 100 commits of every local branch, or of
+/// `branch`, which must be a local branch: else core's refusal, its code and message.
+pub fn graph(
+    checkout: Value,
+    branch: Option<&str>,
+) -> Option<Result<Value, (&'static str, String)>> {
+    let path = checkout["path"].as_str()?.to_owned();
+    let reference = match branch {
+        None => "--branches".to_owned(),
+        Some(b) => {
+            if let Err(message) = branch_name(&path, b)? {
+                return Some(Err(("usage", message)));
+            }
+            let reference = format!("refs/heads/{b}");
+            if git(&path, &["show-ref", "--verify", "--quiet", &reference])?.is_err() {
+                return Some(Err((
+                    "not_found",
+                    format!("local branch {b} is unavailable"),
+                )));
+            }
+            reference
+        }
+    };
     let format = "--format=%H%x00%P%x00%s%x00%an%x00%aI%x00%D";
     let args = [
         "log",
@@ -183,7 +204,7 @@ pub fn graph(checkout: Value) -> Option<Value> {
         "--topo-order",
         "--max-count=100",
         format,
-        "--branches",
+        &reference,
     ];
     let out = git_within(checkout["path"].as_str()?, &args, 15)?.ok()?;
     let rows: Vec<Value> = out
@@ -219,7 +240,13 @@ pub fn graph(checkout: Value) -> Option<Value> {
         })
         .collect();
     let commits = rows.iter().filter(|r| r.get("commit").is_some()).count();
-    Some(json!({"checkout": checkout, "rows": rows, "commits": commits}))
+    let mut out = json!({"checkout": checkout});
+    if let Some(b) = branch {
+        out["branch"] = json!(b);
+    }
+    out["rows"] = json!(rows);
+    out["commits"] = json!(commits);
+    Some(Ok(out))
 }
 
 /// Where `/[0-9a-f]{40,64}\0/` first matches in `line`: an object id ending at a NUL.
@@ -325,6 +352,64 @@ pub fn diff(
     out["patch"] = json!(patch);
     out["rows"] = Value::Array(diff_rows(&patch)?);
     Some(out)
+}
+
+/// `commitOid` in git/ref.ts: the commit `reference` names, else core's usage message; `None`
+/// when git's reason is empty (core then says execFile's own message) or git did not answer.
+pub fn commit_oid(cwd: &str, reference: &str) -> Option<Result<String, String>> {
+    if reference.is_empty() {
+        return Some(Err("commit ref is required".to_owned()));
+    }
+    let spec = format!("{reference}^{{commit}}");
+    let args = [
+        "-C",
+        cwd,
+        "rev-parse",
+        "--verify",
+        "--end-of-options",
+        &spec,
+    ];
+    let ran = crate::process::run("git", &args, 5)?;
+    Some(if ran.ok {
+        Ok(crate::schema::js_trim(&ran.stdout).to_owned())
+    } else {
+        Err(format!("invalid commit ref {reference}: {}", ran.detail()?))
+    })
+}
+
+/// `compareGitRefs` in git/history.ts: divergence counts and one patch between two commits, or
+/// core's usage message for a ref that names none.
+pub fn compare(checkout: Value, base: &str, head: &str) -> Option<Result<Value, String>> {
+    let cwd = checkout["path"].as_str()?.to_owned();
+    // Promise.all: an empty ref rejects before git answers; else the first git to fail, so two
+    // refusals that differ are a race, left to the original.
+    if base.is_empty() || head.is_empty() {
+        return Some(Err("commit ref is required".to_owned()));
+    }
+    let (base, head) = match (commit_oid(&cwd, base)?, commit_oid(&cwd, head)?) {
+        (Ok(b), Ok(h)) => (b, h),
+        (Err(b), Err(h)) if b != h => return None,
+        (Err(e), _) | (_, Err(e)) => return Some(Err(e)),
+    };
+    let range = format!("{base}...{head}");
+    let counts = git(&cwd, &["rev-list", "--left-right", "--count", &range])?.ok()?;
+    let mut args: Vec<&str> = vec!["diff"];
+    args.extend(PATCH_FLAGS);
+    args.extend([base.as_str(), head.as_str(), "--"]);
+    let patch = git_within(&cwd, &args, 30)?.ok()?;
+    let mut counts = crate::schema::js_trim(&counts).split_whitespace();
+    let mut count = || counts.next().unwrap_or("0").parse::<u64>().ok();
+    let (behind, ahead) = (count()?, count()?);
+    let rows = diff_rows(&patch)?;
+    Some(Ok(json!({
+        "checkout": checkout,
+        "base": base,
+        "head": head,
+        "behind": behind,
+        "ahead": ahead,
+        "patch": patch,
+        "rows": rows,
+    })))
 }
 
 /// `branchName` in git/ref.ts: `name` when git takes it as a branch name, else core's usage error.

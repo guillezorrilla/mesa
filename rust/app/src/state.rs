@@ -194,7 +194,7 @@ pub fn change_json<R, E>(
         Change::Fail(error) => return Some(Err(error)),
         Change::Original => return None,
     };
-    let text = format!("{}\n", serde_json::to_string_pretty(&next).ok()?);
+    let text = format!("{}\n", crate::js_json::pretty(&next));
     let old = if file.exists() {
         Some(String::from_utf8(fs::read(file).ok()?).ok()?)
     } else {

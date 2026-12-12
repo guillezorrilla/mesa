@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["run", "session-summary", "--session", "abcd1234", "--json"]
+status.code = 3
+fs.sandbox = true

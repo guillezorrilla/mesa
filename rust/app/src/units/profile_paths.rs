@@ -105,6 +105,10 @@ fn answer(call: &Call) -> Option<ExitCode> {
             };
             Some(say_data(json, &Value::Array(rows), &text))
         }
+        "usage" => crate::usage::usage(call),
+        "rewind" => crate::rewind::rewind(call),
+        "history" => crate::native_history::history(call),
+        "history search" => crate::native_history::search(call),
         "show" | "unarchive" | "goal" | "diff" | "interrupt" => {
             crate::lookups::session(call, call.one("session")?)
         }
@@ -128,6 +132,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
                 &format!("no session {}", ids.join(", ")),
             ))
         }
+        "search" => crate::search::answer(call),
         "sessions" => {
             // agentReads() reads the caller's record first, which the original does.
             if crate::profile::window_id().is_some() {
@@ -136,7 +141,35 @@ fn answer(call: &Call) -> Option<ExitCode> {
             let id = call.one("id");
             let children = call.values.given("children");
             if id.is_none() && !children {
-                return None;
+                let archived = call.values.given("archived");
+                if call.values.given("all") && archived {
+                    return Some(usage_error(json, "pass --all or --archived, not both"));
+                }
+                let scope = if archived {
+                    "archived"
+                } else if call.values.given("all") {
+                    "all"
+                } else {
+                    "board"
+                };
+                // An empty board (board.rs), else a look over the records (board_look.rs).
+                let rows = match crate::board::empty(call) {
+                    Some(()) => Vec::new(),
+                    None => crate::board_look::rows(call, scope)?,
+                };
+                let rows = if call.values.given("tree") {
+                    crate::board_look::tree(rows)
+                } else {
+                    rows
+                };
+                let text = if !rows.is_empty() {
+                    crate::board_look::text(&rows, archived)?
+                } else if archived {
+                    "no archived sessions".into()
+                } else {
+                    "no sessions; run mesa open <project>".into()
+                };
+                return Some(say_data(json, &json!(rows), &text));
             }
             let crew = id.filter(|_| {
                 children
@@ -434,7 +467,6 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "review change-preview"
         | "review change-send"
         | "reports reply"
-        | "impact mark"
         | "projects visit"
         | "register"
         | "discover adopt"
@@ -443,7 +475,6 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "instructions write"
         | "skills read"
         | "skills write"
-        | "run"
         | "type"
         | "import goal"
         | "automations add"
@@ -467,6 +498,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         }
         "sidebar tabs" => crate::sidebar::answer(call),
         "open" | "worker" => crate::start::answer(call),
+        "run" => crate::skill_run::answer(call),
         "automations approve"
         | "automations cancel"
         | "automations remove"
@@ -481,6 +513,9 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "log" => crate::daily::log(call),
         "daily" => crate::daily::daily(call),
         "worktrees list" => crate::worktrees::answer(call),
+        "backup create" => crate::backup::create(call),
+        "worktrees create" => crate::worktree_create::create(call),
+        "skills list" | "skills sync" => crate::skills::answer(call),
         "sources list"
         | "decisions key list"
         | "phone status"
@@ -523,7 +558,29 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "logs views export" => crate::logs_views::answer(call),
         "vault bases" => crate::vault_bases::answer(call),
         "vault list" => crate::vault_list::answer(call),
+        "vault health" => crate::vault_health::answer(call),
+        "impact" => crate::impact::report(call),
+        "map" => crate::map::answer(call),
+        "impact mark" => crate::lookups::answer(call).or_else(|| crate::impact_mark::answer(call)),
         "vault open" => crate::obsidian::open(call),
+        "obsidian manager" => crate::obsidian::manager(call),
+        "prs" => crate::prs::list(call),
+        "prs setup" => crate::prs::setup(call),
+        "pr-events" => crate::pr_events::answer(call),
+        "notifications"
+        | "notifications read"
+        | "notifications clear"
+        | "notifications delivery"
+        | "notifications deliver"
+        | "notifications delivered" => crate::inbox::answer(call),
+        "reports" => crate::child_reports::answer(call),
+        "guardrail check" => crate::guardrail::answer(call),
+        "hooks status" | "hooks install" | "hooks uninstall" => crate::hooks::answer(call),
+        "automations status" | "automations install" | "automations uninstall" => {
+            crate::scheduler::answer(call)
+        }
+        "doctor" => crate::doctor::answer(call),
+        "discover" => crate::discover::answer(call),
         _ => crate::fresh::answer(call),
     }
 }
