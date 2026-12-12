@@ -16,6 +16,7 @@ mod git_write;
 mod help;
 mod hook_events;
 mod impact;
+mod impact_mark;
 mod impact_records;
 mod instructions;
 mod keychain;
