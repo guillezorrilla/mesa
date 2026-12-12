@@ -1291,12 +1291,16 @@
       "wild": []
     },
     "git-stash-create-json": {
-      "digest": "24fc066c1592223867814b99e6a730f307abd5d3fadf28f0662e3b57262b448a",
-      "wild": []
+      "digest": "22055c7f29e42cd880eca3267c94e34cd5c3f6b9ad9a8f056aabe5d1a4e32b74",
+      "wild": [
+        "stdout"
+      ]
     },
     "git-stash-create-text": {
-      "digest": "4ebc7dba1603f6a8135094720fd44d2eef16d11a08ba1ca4a97c2a4b4580f984",
-      "wild": []
+      "digest": "0ca4ea512b56f2406d55afd88d4bcf958d40d1c44881395d3231a25b717a0d54",
+      "wild": [
+        "stdout"
+      ]
     },
     "git-stash-drop-help": {
       "digest": "c0edec19de6571c60303a428575ab55241dea8df0af0791513ee9ec6b1c22799",
