@@ -108,7 +108,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         if category == "wiki"
             && project
                 .as_deref()
-                .is_none_or(|p| crate::vault_links::js_trim(p).is_empty())
+                .is_none_or(|p| crate::schema::js_trim(p).is_empty())
         {
             findings.push(Finding::new(
                 "missing-project",

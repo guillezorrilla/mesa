@@ -27,24 +27,7 @@ pub struct Index {
     by_name: HashMap<String, Vec<String>>,
 }
 
-/// JS's `\s` and what `trim` strips: WhiteSpace and LineTerminator.
-pub fn js_space(c: char) -> bool {
-    matches!(
-        c,
-        '\t' | '\n' | '\u{b}' | '\u{c}' | '\r' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'
-            ..='\u{200a}'
-                | '\u{2028}'
-                | '\u{2029}'
-                | '\u{202f}'
-                | '\u{205f}'
-                | '\u{3000}'
-                | '\u{feff}'
-    )
-}
-
-pub fn js_trim(s: &str) -> &str {
-    s.trim_matches(js_space)
-}
+use crate::schema::{is_js_space as js_space, js_trim};
 
 /// Leading spaces (not tabs), when there are at most three: the ` {0,3}` the block rules start with.
 fn up_to_three(s: &str) -> Option<&str> {

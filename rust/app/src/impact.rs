@@ -1,16 +1,19 @@
 //! `impact` and `impact mark` (impact/service.ts `impactService`, report.ts `impactReport`): the
 //! Decision log (decision_log.rs) and the vault's write receipts (receipts.rs) of the last days, as
-//! Moments per session under one sentence. A session they name that has a record file is the
-//! original's (its name, prompts and hooks come from the record), as are a `--session` with a
-//! record, a time this cannot place, and paths or times collate.rs cannot order.
+//! Moments per session under one sentence, each session named and followed from its record and
+//! hooks (impact_records.rs). A record, log line or time this port is not sure of, and paths or
+//! times collate.rs cannot order, go to the original.
 
 use std::path::Path;
 use std::process::ExitCode;
 
 use serde_json::{Map, Value, json};
 
+use std::collections::HashMap;
+
 use crate::decision_log::{Entry, Filter};
 use crate::dispatch::Call;
+use crate::impact_records::ImpactRecord;
 use crate::output::{fail, say_data, usage_error};
 
 const DAY_MS: i64 = 86_400_000;
@@ -117,14 +120,25 @@ impl Group {
 }
 
 /// `group`: the session's group, made on first use (named for its id, with no record).
-fn group<'a>(groups: &'a mut Vec<Group>, id: Option<&str>, project: Option<&str>) -> &'a mut Group {
+fn group<'a>(
+    groups: &'a mut Vec<Group>,
+    records: &HashMap<String, ImpactRecord>,
+    id: Option<&str>,
+    project: Option<&str>,
+) -> &'a mut Group {
     let at = match groups.iter().position(|g| g.id.as_deref() == id) {
         Some(at) => at,
         None => {
+            let record = id.and_then(|id| records.get(id));
             groups.push(Group {
                 id: id.map(str::to_owned),
-                name: id.unwrap_or("Outside a session").to_owned(),
-                project: project.map(str::to_owned),
+                name: record
+                    .map_or(id.unwrap_or("Outside a session"), |r| &r.name)
+                    .to_owned(),
+                project: record
+                    .map(|r| r.project.as_str())
+                    .or(project)
+                    .map(str::to_owned),
                 moments: Vec::new(),
                 folded: [0; 5],
                 model: None,
@@ -148,9 +162,13 @@ fn brought(note: Option<&str>, count: u64) -> String {
     format!("Brought {} into {into}", note.unwrap_or("undefined"))
 }
 
-/// `logMoment` with no record: the Moment, and the summary count it adds to (an index into
-/// caught, corrected, notesIn, checked, stopped).
-fn log_moment(e: &Entry, opened: &[&Entry]) -> Option<(Map<String, Value>, usize)> {
+/// `logMoment`: the Moment, and the summary count it adds to (an index into caught, corrected,
+/// notesIn, checked, stopped).
+fn log_moment(
+    e: &Entry,
+    record: Option<&ImpactRecord>,
+    opened: &[&Entry],
+) -> Option<(Map<String, Value>, usize)> {
     let answer = e.text("answer");
     let mut m = Map::new();
     for key in ["id", "at", "site", "question", "by"] {
@@ -183,7 +201,7 @@ fn log_moment(e: &Entry, opened: &[&Entry]) -> Option<(Map<String, Value>, usize
             {
                 m.insert("rulesAlone".into(), json!(rules));
             }
-            m.insert("outcome".into(), Value::Null);
+            m.insert("outcome".into(), placement(e, answer, record)?);
             if waiting(answer) { 0 } else { 1 }
         }
         "relevance" => {
@@ -191,11 +209,25 @@ fn log_moment(e: &Entry, opened: &[&Entry]) -> Option<(Map<String, Value>, usize
             if let Some(note) = note {
                 m.insert("notes".into(), json!([note]));
             }
+            // noteOutcome: opened after the advice, by the Vault server or a tool input naming it.
             let seen = opened.iter().any(|o| {
                 o.text("session") == e.text("session") && o.text("note") == note && o.at() >= e.at()
+            }) || note.is_some_and(|n| {
+                !n.is_empty()
+                    && record.is_some_and(|r| {
+                        r.tool_inputs
+                            .iter()
+                            .any(|(at, input)| at.as_str() >= e.at() && names_note(input, n))
+                    })
             });
-            let found = seen.then(|| outcome("opened", "The agent opened the note"));
-            m.insert("outcome".into(), found.unwrap_or(Value::Null));
+            let found = if seen {
+                outcome("opened", "The agent opened the note")
+            } else if record.is_some_and(|r| r.ended) {
+                outcome("not-opened", "Sent as an excerpt, never opened")
+            } else {
+                Value::Null
+            };
+            m.insert("outcome".into(), found);
             2
         }
         "evidence" => {
@@ -225,6 +257,55 @@ fn log_moment(e: &Entry, opened: &[&Entry]) -> Option<(Map<String, Value>, usize
         }
     };
     Some((m, count))
+}
+
+/// `placementOutcome`: the person's next prompt after a wait, else a hook's state within ten
+/// minutes; `None` for a time this cannot place.
+fn placement(e: &Entry, answer: Option<&str>, record: Option<&ImpactRecord>) -> Option<Value> {
+    let Some(record) = record else {
+        return Some(Value::Null);
+    };
+    let at = crate::records::utc_ms(e.at())?;
+    if waiting(answer) {
+        let Some(next) = record.prompts.iter().find(|p| p.as_str() > e.at()) else {
+            return Some(Value::Null);
+        };
+        let ms = crate::records::utc_ms(next)? - at;
+        // Math.round, then no less than 0.
+        let minutes = ((ms as f64 / 60_000.0 + 0.5).floor() as i64).max(0);
+        let text = format!("You answered {minutes} min later");
+        return Some(json!({"kind": "answered", "minutes": minutes, "text": text}));
+    }
+    for (when, state) in &record.hook_states {
+        if when.as_str() > e.at() && crate::records::utc_ms(when)? <= at + 10 * 60_000 {
+            return Some(if Some(*state) == answer {
+                outcome("hook-agreed", "A hook agreed later")
+            } else {
+                outcome(
+                    "hook-disagreed",
+                    &format!("A hook said {} later", words(Some(state))),
+                )
+            });
+        }
+    }
+    Some(Value::Null)
+}
+
+/// `namesNote`: whether `input` names `note` as a whole path, no path character around it.
+fn names_note(input: &str, note: &str) -> bool {
+    let path_char =
+        |b: Option<&u8>| b.is_some_and(|b| b.is_ascii_alphanumeric() || b"_./-".contains(b));
+    let bytes = input.as_bytes();
+    let mut from = 0;
+    while let Some(found) = input.get(from..).and_then(|rest| rest.find(note)) {
+        let i = from + found;
+        let before = i.checked_sub(1).and_then(|j| bytes.get(j));
+        if !path_char(before) && !path_char(bytes.get(i + note.len())) {
+            return true;
+        }
+        from = i + input[i..].chars().next().map_or(1, char::len_utf8);
+    }
+    false
 }
 
 /// `writtenNotes`: the notes a receipt wrote to the vault, else none.
@@ -310,9 +391,13 @@ pub fn report(call: &Call) -> Option<ExitCode> {
     {
         return Some(code);
     }
+    let sessions = crate::profile::path(call, "sessions")?;
     if let Some(session) = session {
-        // store.get: an unknown id is not_found; a record is the original's to read.
-        return crate::lookups::session(call, session);
+        // store.get: an unknown id is not_found; a record that does not read is the original's.
+        if let Some(code) = crate::lookups::session(call, session) {
+            return Some(code);
+        }
+        crate::records::get(Path::new(&sessions), session)?;
     }
     let since_ms = crate::state::now_ms().checked_sub(days.checked_mul(DAY_MS)?)?;
     if since_ms < 0 {
@@ -336,17 +421,19 @@ pub fn report(call: &Call) -> Option<ExitCode> {
         }
         _ => Vec::new(),
     };
-    // A session with a record is named and followed from it: the original's.
-    let named = entries.iter().filter_map(|e| e.text("session")).chain(
-        receipts
-            .iter()
-            .filter_map(|r| r.fields.get("session").and_then(Value::as_str)),
-    );
-    for id in named {
-        if crate::profile::has_record(call, id)? {
-            return None;
-        }
-    }
+    // The sessions they name that have a record: its name, prompts and hooks.
+    let named: Vec<&str> = entries
+        .iter()
+        .filter_map(|e| e.text("session"))
+        .chain(
+            receipts
+                .iter()
+                .filter_map(|r| r.fields.get("session").and_then(Value::as_str)),
+        )
+        .collect();
+    let events = crate::profile::path(call, "events")?;
+    let records =
+        crate::impact_records::gather(&named, Path::new(&sessions), Path::new(&events), vault)?;
 
     let mut groups: Vec<Group> = Vec::new();
     let mut summary = [0usize; 6];
@@ -372,7 +459,7 @@ pub fn report(call: &Call) -> Option<ExitCode> {
             .and_then(|(_, mark)| *mark)
     };
     for e in decisions.into_iter().rev() {
-        let g = group(&mut groups, e.text("session"), e.text("project"));
+        let g = group(&mut groups, &records, e.text("session"), e.text("project"));
         let by = e.text("by")?;
         if by != "rules" {
             g.model = Some(by.to_owned());
@@ -406,7 +493,8 @@ pub fn report(call: &Call) -> Option<ExitCode> {
             same.insert("title".into(), json!(brought(Some(note), count)));
             continue;
         }
-        let (mut moment, count) = log_moment(e, &opened)?;
+        let record = e.text("session").and_then(|s| records.get(s));
+        let (mut moment, count) = log_moment(e, record, &opened)?;
         let mark = mark_of(e.text("id")?);
         if let Some(mark) = mark {
             moment.insert("marked".into(), json!(mark));
@@ -444,7 +532,7 @@ pub fn report(call: &Call) -> Option<ExitCode> {
             summary[5] += notes.len();
         }
         let field = |k: &str| r.fields.get(k).and_then(Value::as_str);
-        group(&mut groups, field("session"), field("project"))
+        group(&mut groups, &records, field("session"), field("project"))
             .moments
             .push(moment);
     }
@@ -499,6 +587,9 @@ pub fn report(call: &Call) -> Option<ExitCode> {
     data.insert("since".into(), json!(since));
     if let Some(project) = project {
         data.insert("project".into(), json!(project));
+    }
+    if let Some(session) = session {
+        data.insert("session".into(), json!(session));
     }
     let names = [
         "caught",

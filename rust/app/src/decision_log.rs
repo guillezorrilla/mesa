@@ -120,12 +120,7 @@ fn month(name: &str) -> bool {
 /// `parse`: `Some(Some(entry))`, `Some(None)` for a line core skips, `None` where serde_json
 /// and JSON.parse could disagree (a lone surrogate, nesting past serde's limit).
 fn parse(line: &str) -> Option<Option<Map<String, Value>>> {
-    let value: Value = match serde_json::from_str(line) {
-        Ok(value) => value,
-        Err(_) if line.contains("\\u") || line.matches(['[', '{']).count() > 100 => return None,
-        Err(_) => return Some(None),
-    };
-    let Value::Object(fields) = value else {
+    let Some(Value::Object(fields)) = crate::state::parse_json(line)? else {
         return Some(None);
     };
     Some(valid(&fields).then_some(fields))
