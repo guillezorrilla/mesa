@@ -128,6 +128,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
                 &format!("no session {}", ids.join(", ")),
             ))
         }
+        "search" => crate::search::answer(call),
         "sessions" => {
             // agentReads() reads the caller's record first, which the original does.
             if crate::profile::window_id().is_some() {
@@ -136,7 +137,18 @@ fn answer(call: &Call) -> Option<ExitCode> {
             let id = call.one("id");
             let children = call.values.given("children");
             if id.is_none() && !children {
-                return None;
+                let archived = call.values.given("archived");
+                if call.values.given("all") && archived {
+                    return Some(usage_error(json, "pass --all or --archived, not both"));
+                }
+                // An empty board (board.rs): no rows, in a list or a tree.
+                crate::board::empty(call)?;
+                let text = if archived {
+                    "no archived sessions"
+                } else {
+                    "no sessions; run mesa open <project>"
+                };
+                return Some(say_data(json, &json!([]), text));
             }
             let crew = id.filter(|_| {
                 children
