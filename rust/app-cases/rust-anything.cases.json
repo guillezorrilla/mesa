@@ -1,7 +1,7 @@
 {
   "schema": "rust-anything-cases/1",
   "original": {
-    "runtime": "node v24.22.3"
+    "runtime": "node v24.23.0"
   },
   "cases": {
     "about-help": {
@@ -350,6 +350,14 @@
     },
     "daily-json": {
       "digest": "828e87592426e685d920204be19e336806f2c3db0a32ee56ec65224767ee2bc2",
+      "wild": []
+    },
+    "daily-receipts-json": {
+      "digest": "c10ae8452e3a7bb1958caff948003887354d276009caf44b2645d5fda09bbb48",
+      "wild": []
+    },
+    "daily-receipts-text": {
+      "digest": "99820c80907015dae6f2559309be13c30bbd365f03b853c87feda54ae3869327",
       "wild": []
     },
     "daily-text": {
@@ -1093,8 +1101,10 @@
       "wild": []
     },
     "git-discard-both-json": {
-      "digest": "14b94228b0868e1acf98953e362bf757667b48e56bcff490df83ae552a10196a",
-      "wild": []
+      "digest": "0b0e864c3b3402110cbb1242096cc7ca106842b68ee229c4bb7c54da412182d6",
+      "wild": [
+        "stdout"
+      ]
     },
     "git-discard-help": {
       "digest": "5cac75ca45cb460eb3c02dc317af4ca6bf8c8a7d0e93952c50ca359d735c4099",
@@ -2405,7 +2415,19 @@
       "wild": []
     },
     "receipts-json": {
-      "digest": "3dda8bcee8ce5ae6088e954d326a2b19ff88498bd0a42c427e2692f1de2c1e31",
+      "digest": "2d6e62dbc8c53739e529cb0f6e48453d48a3ec41c5533d5ea470e3656070aacc",
+      "wild": []
+    },
+    "receipts-list-json": {
+      "digest": "2d6e62dbc8c53739e529cb0f6e48453d48a3ec41c5533d5ea470e3656070aacc",
+      "wild": []
+    },
+    "receipts-list-text": {
+      "digest": "ce01c6cbb93d16169098610b038924cafa895aec0296146a713335ddc9cc65dd",
+      "wild": []
+    },
+    "receipts-project-json": {
+      "digest": "b3188f49cb76acaf92d0687d82ed46f9c5711412efb145843dd1645e64dc32e5",
       "wild": []
     },
     "receipts-show-help": {
@@ -2414,6 +2436,10 @@
     },
     "receipts-show-json": {
       "digest": "372297793212733d1c1d19d1b7a6493aec595a203422d911f0ecc44f3a879887",
+      "wild": []
+    },
+    "receipts-show-one-json": {
+      "digest": "02a17e02135e9d484ebc5e64675ca8676e35707d88d1c61b7e5bb5a59dafb616",
       "wild": []
     },
     "register-help": {
@@ -3387,7 +3413,7 @@
       "wild": []
     },
     "vault-list-json": {
-      "digest": "2f34af60b0f0a91cd3cf21746ec53b73bb4a59c4826d7caf92c22db61e679ec6",
+      "digest": "8f06567df11ad5838d59aa0017fb2a695d6d5c3b10287c35a2fe02fbc5be2a29",
       "wild": []
     },
     "vault-open-help": {
