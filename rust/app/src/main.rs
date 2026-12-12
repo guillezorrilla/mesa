@@ -1,4 +1,7 @@
 mod args;
+mod exclude;
+mod worktree_create;
+mod backup;
 mod checks;
 mod cli;
 mod collate;
