@@ -1,0 +1,1 @@
+{"ok":false,"error":{"code":"usage","message":"--terminal cannot use --agent, --goal, --after, --mode, --model, --effort, or --background"}}

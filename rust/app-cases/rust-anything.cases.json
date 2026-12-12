@@ -36,6 +36,10 @@
       "digest": "8167e98d4db2dfdfc8d8a3392963987210e4097e6a9f22078fc664c6e343c4d4",
       "wild": []
     },
+    "adopt-name-empty-json": {
+      "digest": "05f9d779436d62f0a0a74d2d7f95bae1519034e5f81f0af4aaa85e24bac70c91",
+      "wild": []
+    },
     "adopt-text": {
       "digest": "e4e80300cf4d4e73b9d6bb456d8686237057d08a456dba3890dae8b94da5c933",
       "wild": []
@@ -178,6 +182,10 @@
       "digest": "bcc029bf2dc422838629b9b5948739c465708eca6dc5571311351e6a14676997",
       "wild": []
     },
+    "automations-status-text": {
+      "digest": "b6ff91d5f5641fc0e7e4a4547f876a72fe0c6e0f0d66142e375ae2ea2ca5c44b",
+      "wild": []
+    },
     "automations-tick-help": {
       "digest": "88855d1e4f5deedc32dfee88fe1786affcd47d9f029107b96ac9f41eb12810fd",
       "wild": []
@@ -199,6 +207,10 @@
       "wild": [
         "stdout"
       ]
+    },
+    "automations-uninstall-text": {
+      "digest": "469448556bf9a2184570f1893f58c12a0df2fb72da7ca1e5eee5de1ae73a3b31",
+      "wild": []
     },
     "backup-create-help": {
       "digest": "05bff7068fda0692f53291a8df83eadcb3e60b76d4a3ce3b4c5252765454486e",
@@ -600,6 +612,18 @@
       "digest": "1b5d5ed50c8ddaaa19cf45b5a515c58a3ace691cbed95e519ed9f4e4cbe7681c",
       "wild": []
     },
+    "discover-days-json": {
+      "digest": "5f06245a494097a230397f9c706db0375e5fc6101cbba87ca48f7ceeca709dd5",
+      "wild": []
+    },
+    "discover-days-range-json": {
+      "digest": "e0e9caa035faeb25ae9d6b81bd421e0a1cf24c8b0300ab1262a20d1cfd2ba7f9",
+      "wild": []
+    },
+    "discover-days-word-json": {
+      "digest": "56ac9a10462e195ee3622e0919fb298bc871f553d182549cb0178c7363550617",
+      "wild": []
+    },
     "discover-help": {
       "digest": "1cc660261f89233ebe1c303821af5f1283e58059d8107f16ffe3f4a228a1a314",
       "wild": []
@@ -614,6 +638,10 @@
     },
     "doctor-json": {
       "digest": "f1cb88ce6a189f21ca809caf30c881d63415c404b1633053b1e16284cd0b7ffc",
+      "wild": []
+    },
+    "doctor-other-profile-json": {
+      "digest": "73908cb57a0c7f6711acac76cb4e0b39557e80828ee1b67d445f5446abc70cf1",
       "wild": []
     },
     "example-001-doctor": {
@@ -1126,6 +1154,10 @@
       "digest": "3ae8d5c9654feab8baad447433898a22a4eb469f44aab540b851605090a38aaa",
       "wild": []
     },
+    "git-compare-same-json": {
+      "digest": "bbd1fc1b7a07187739b69ede08dd892e9c2417f0a5acfc473aa1c4926f081157",
+      "wild": []
+    },
     "git-diff-help": {
       "digest": "1dd60848b308b50d43f9bb08a3fbb42ad2fdb803dbefe3d342e7793901dad3db",
       "wild": []
@@ -1152,6 +1184,10 @@
     },
     "git-fix-json": {
       "digest": "ef3c05d3eea324907c689036ea8e081d808fa6bf652a09b32fe4cd71b9f14960",
+      "wild": []
+    },
+    "git-graph-branch-json": {
+      "digest": "7dbf951a33b20243309825bda0cb33ac0d48ad2b0eda91f31d32be19958054cc",
       "wild": []
     },
     "git-graph-help": {
@@ -1402,6 +1438,18 @@
       "digest": "357b5fa871bba1156cd65b629ae12de3397d9b8ba829465780d5471d38c8104b",
       "wild": []
     },
+    "guardrail-check-project-json": {
+      "digest": "4fe31c6194ef6daa1ff892b7e6678a64b300a3b68a257e365821469b91a332f1",
+      "wild": []
+    },
+    "guardrail-check-text": {
+      "digest": "3d9815de7d8e5f6c4b103a97233fe43515c143cc0412ad55fac8984b8d64f528",
+      "wild": []
+    },
+    "guardrail-check-unknown-project-json": {
+      "digest": "c54135d03f312552a35fad23a6b79f713d666f8aa62f57dba64c0956a082ba57",
+      "wild": []
+    },
     "handoff-help": {
       "digest": "32c8145ae31b7be4f86717a7f9b431b1cf7042b28d73f69ae60bdf393e2704d9",
       "wild": []
@@ -1434,6 +1482,10 @@
       "digest": "30b52dd8eede8e1abccc059b2b9743cc27d285564834e26a0ca2d52a9a749ca3",
       "wild": []
     },
+    "history-search-a-json": {
+      "digest": "191d3d046cdf9f92a5faa9ee3198c880e989119c84aeccfee93008f5343a9b8a",
+      "wild": []
+    },
     "history-search-help": {
       "digest": "c875aef92dcae669e641b5d74369f29e62e79a6671627e6154ff54f736dbafee",
       "wild": []
@@ -1444,6 +1496,18 @@
     },
     "history-search-no-profile-text": {
       "digest": "cc97ffc18ab2a429f424bde56977e595e7e1dfc30f0802224a0102e7448048b0",
+      "wild": []
+    },
+    "history-search-tide-json": {
+      "digest": "d297ad6a2b752011a33ec2775973ba275febb3c88cbc56627de51435b8fd5b52",
+      "wild": []
+    },
+    "history-text": {
+      "digest": "4aee4823fca2c67752a678072aa4e546394678523931c0007ce2c598bfd975de",
+      "wild": []
+    },
+    "history-unknown-json": {
+      "digest": "7333eec270e6fe3a63dbb67ba68861a63a6f47020a5d195935b306594ab17b83",
       "wild": []
     },
     "hook-outside-session": {
@@ -1468,6 +1532,10 @@
       "digest": "3b43d2728bd187bf30ed2cddbbcb9bfda99d1dc6bdab06158b8fdff083fb524a",
       "wild": []
     },
+    "hooks-status-text": {
+      "digest": "8409a0fa80eb073c322a7a80de7bb58adcfcc1d452ff0a08be81bbde2f59d76a",
+      "wild": []
+    },
     "hooks-uninstall-help": {
       "digest": "1f7f6a3e62f4570d4c8cb4b3ca7bceb84e91b7dfdaf6a54975c196d7229b99e8",
       "wild": []
@@ -1477,6 +1545,10 @@
       "wild": [
         "stdout"
       ]
+    },
+    "hooks-uninstall-text": {
+      "digest": "86bf9db6acd07a17589b0ca24d4b5fc96087d4e45c6bf67919633b5e245f3323",
+      "wild": []
     },
     "image-preview-help": {
       "digest": "ec1cb0007d0388a9e0e71f1b2a6e7c6f30f364b1d62190e5b6110121cc6e1006",
@@ -1492,6 +1564,14 @@
     },
     "image-send-json": {
       "digest": "689c4f67b27578128cd8fc8f7e0bc45dc9f1a38bbf0a1d1bb1291942e5d38d5a",
+      "wild": []
+    },
+    "impact-days-bad-json": {
+      "digest": "20be23e5f9b4ff55a0ccda627c1037d0f4d6d484209abf533ee3ac95e9726761",
+      "wild": []
+    },
+    "impact-days-json": {
+      "digest": "65fc092b18f7bef1a4749711fa7c7aa00178b7102ec832d7342ccfbb3c51f0d9",
       "wild": []
     },
     "impact-help": {
@@ -1512,6 +1592,22 @@
     },
     "impact-mark-none-json": {
       "digest": "c936a7c54fa2dc49a8b24a5d89039f98c0995e6e1666d76f4e03265628c907aa",
+      "wild": []
+    },
+    "impact-mark-receipt-json": {
+      "digest": "30d06a098e3e11408c9f8006beec60bd4542a434cdefb73909ee82fb946ba2c9",
+      "wild": []
+    },
+    "impact-project-json": {
+      "digest": "8ecf52d946c28e5edf0657bd89b13034c2b3e7e1edc597bb1598f41178fc0dbf",
+      "wild": []
+    },
+    "impact-project-unknown-json": {
+      "digest": "2c39e56b84acede237267239afd3aebbd3b37e24bfc5754af57728e54614a4c5",
+      "wild": []
+    },
+    "impact-session-unknown-json": {
+      "digest": "02e43ed43fc20fcb4ae93a1e448658b1a1e956d80bd9046af04b218fd0a37a3f",
       "wild": []
     },
     "import-goal-both-json": {
@@ -1902,6 +1998,10 @@
       "digest": "098ad78639c957d4b77b93481e69564ce6ddc7046b467b6a9d5540a7f08fb94f",
       "wild": []
     },
+    "map-all-json": {
+      "digest": "95d882d37715021eb23b8d801b3a0e48a9c9a5f19ad9519e1955c66e7880aeb1",
+      "wild": []
+    },
     "map-help": {
       "digest": "3efd8cdf051d8fdca7a964230b75717d155a45fb9413c3536af70cf428a2ba1c",
       "wild": []
@@ -1926,6 +2026,10 @@
       "digest": "8fc1e79fcd03e818030667d57a74a8ea14ea510f0ce6313af47b51dfdbd7f011",
       "wild": []
     },
+    "notifications-clear-all-json": {
+      "digest": "727be42345aef1b3f7b35188758388adebbf14c9bfea0b16a56fec7c59bb1b68",
+      "wild": []
+    },
     "notifications-clear-help": {
       "digest": "d4347bcc857a21e5fd9bb4a87acfe4c0e1729a0d29d252a75ad24976009eb0bc",
       "wild": []
@@ -1946,12 +2050,20 @@
       "digest": "75d1796f2d14954e74144cb9bf07ced0d816303350a4a66d3f8d71abcaf799cd",
       "wild": []
     },
+    "notifications-delivered-gate-json": {
+      "digest": "b7d78abf4206f57973e6e89678a08a13d7d8da4757ba04037708a913dade54f5",
+      "wild": []
+    },
     "notifications-delivered-help": {
       "digest": "a867e03212122a6010ed53dc2d2796b389c92c80e558d97fbf60863e828e0722",
       "wild": []
     },
     "notifications-delivered-json": {
       "digest": "f0153233c977e7c6634b1f5e0de1a246e19f2843bb6a4e3143dd769d69772186",
+      "wild": []
+    },
+    "notifications-delivery-claim-json": {
+      "digest": "b5e031b26cabc8db8e3cf2f724e374b6ea017841ae04ab7804b574f5cb87d14b",
       "wild": []
     },
     "notifications-delivery-help": {
@@ -1970,6 +2082,14 @@
       "digest": "d793900437107028a54b1c970c433e603cc62d16485266e15e41f220c2c21561",
       "wild": []
     },
+    "notifications-read-all-json": {
+      "digest": "fdbadac152794029face84a36ede45856bd84d64b8aefbd99455e7e14e3c3c51",
+      "wild": []
+    },
+    "notifications-read-gate-json": {
+      "digest": "af6e4b7366714787e50fe7c13459b9c65ef9b391fafdbba27f83b718148e3fcc",
+      "wild": []
+    },
     "notifications-read-help": {
       "digest": "fffcfa9e9f7e11454bdefa62754901f48ffada43dfd045a9f8d7015961187902",
       "wild": []
@@ -1978,12 +2098,20 @@
       "digest": "06a6fef88120ee1a3022d4e7891d00649221c3775554e56821e067ca8962a8f1",
       "wild": []
     },
+    "notifications-text": {
+      "digest": "294d85db2f22b3e092844e3222ee69298bae18309968c6eb0f47e2fcd2873190",
+      "wild": []
+    },
     "obsidian-manager-help": {
       "digest": "82ecfa845b916d67965767a631e08713f31c72cfa8d49a38ad2c146b8bf1097c",
       "wild": []
     },
     "obsidian-manager-json": {
       "digest": "0383b89ad4e911ba6f5fff409e22ea1d88a5f9ac1650d17c6af4c5885f3e03f7",
+      "wild": []
+    },
+    "obsidian-manager-text": {
+      "digest": "5f72c3f0d75c0b50e76c3bbaccd9e287a1241a9cad2c913399f63a0493218209",
       "wild": []
     },
     "obsidian-vaults-help": {
@@ -2016,6 +2144,14 @@
     },
     "open-json": {
       "digest": "e33248773265335d1d1c474315196d2950adc9b63750d3074e31f21d1705c5fa",
+      "wild": []
+    },
+    "open-parent-none-json": {
+      "digest": "1d4c4de7009b62819e7ce1d88d9b51b2dfbfc3038b2f67cfa5b8369ae2cfcf54",
+      "wild": []
+    },
+    "open-terminal-goal-json": {
+      "digest": "8ea4b2ddc89892fa1a84e9eb6587e1c579a24b2ef23df95422d57df2274c992e",
       "wild": []
     },
     "open-unknown-text": {
@@ -2062,12 +2198,20 @@
       "digest": "d0923bb164b65d4ee126490fc1a45b71736755b71e0a37df7a51c3ad983b7017",
       "wild": []
     },
+    "pr-events-deliver-off-json": {
+      "digest": "82dac6985f12dbdb05966ce30ccf4ff954bcf619550041ae8649dde6f8b20234",
+      "wild": []
+    },
     "pr-events-help": {
       "digest": "6c3f86d21ab80c27fd88d1af3b8324a208ab1522facbfd1b7be757fb750895d3",
       "wild": []
     },
     "pr-events-json": {
       "digest": "29c694111e6229a4c1271dc95bb48ee4bd3e33e3a7c8f13309ddc12bfd4998e1",
+      "wild": []
+    },
+    "pr-events-text": {
+      "digest": "53948a21e7afcffe8b6424b7160fac9631df1ff934f1a4461d634f50b6c768c7",
       "wild": []
     },
     "profile-create-exists-json": {
@@ -2378,6 +2522,18 @@
       "digest": "b65fba833539987e139b26602f1a83ded8819e98a59b87be8138f4ad7ae03f57",
       "wild": []
     },
+    "prs-setup-project-json": {
+      "digest": "39de8e8b21b62f283629a09d4ec9bad41ccec0d7215889c6192867ca493547fb",
+      "wild": []
+    },
+    "prs-setup-text": {
+      "digest": "a5c8d25eff5959de380dd54d7629d5b76e4d71e852abb83d9b5b84df19d85e9a",
+      "wild": []
+    },
+    "prs-setup-unknown-json": {
+      "digest": "68b945baefd460b1c329e0f9cb719c5bba18cc1209a532d87e8e721be2a956fe",
+      "wild": []
+    },
     "prs-show-help": {
       "digest": "b2dd45ede2030c81e154344692534de8195ce8ecfd08e2ec52d6217375405530",
       "wild": []
@@ -2396,6 +2552,10 @@
     },
     "prs-start-json": {
       "digest": "e15a18cbdaba9f391ac7bc1dc39dff7036b0f0f7940a582a58f7e8c7bd9f6e1b",
+      "wild": []
+    },
+    "prs-text": {
+      "digest": "7a81d527993c8f3c6bdcc27e464bfd40b9dd71fddfd94ca50acceb2ee25e48d3",
       "wild": []
     },
     "prs-verdict-help": {
@@ -2536,6 +2696,14 @@
     },
     "reports-reply-none-text": {
       "digest": "1324749767bc76d0d6ad7d7b7ad64830c73babd9d2c0c0c08d47d15cfee9a5e8",
+      "wild": []
+    },
+    "reports-session-json": {
+      "digest": "769b629d7fc1bfb9dfa1d8b63133401c22b3db0efbfcd7a206fea7657c90d5fa",
+      "wild": []
+    },
+    "reports-text": {
+      "digest": "260464c4b96d93ea85e8ec6c13bacd7e3d8c55e3f6e01ea762945098441b9f4f",
       "wild": []
     },
     "resize-big-text": {
@@ -2686,6 +2854,10 @@
       "digest": "469a33bb0782d1cd052c13c6fc50f082f848ba3e57806af03e3519f96c61e3cc",
       "wild": []
     },
+    "rewind-text": {
+      "digest": "b142fc8742cb993b0683cbf76ca901973308d010ff93262086f3943486c5da15",
+      "wild": []
+    },
     "rm-expect-alone-json": {
       "digest": "230f72b738335f57412d5a9c4666b14708e2a3bb1baa150b5fd630bcc1e22cbe",
       "wild": []
@@ -2710,6 +2882,18 @@
       "digest": "b05427ec1f4896c1227525ed3b390a4b6fb47c355f21199662ec4e727c0d1682",
       "wild": []
     },
+    "run-session-none-json": {
+      "digest": "cc3e3168374039743422177469046dbc1a1a6d51ee386949d677196e31a10ccd",
+      "wild": []
+    },
+    "run-unknown-skill-json": {
+      "digest": "fe0a638a31715f07741dbc4b596f1dae47815da287ba77fc8645272e4db79106",
+      "wild": []
+    },
+    "search-grid-json": {
+      "digest": "c382c0ad7391b57ef6f9598cb08e6567a618c07adeb9a250845e4bba64857977",
+      "wild": []
+    },
     "search-help": {
       "digest": "d483b619eecff2711cd26956cb5f0160611d7085c34b0b9b10ad114b2456444b",
       "wild": []
@@ -2718,12 +2902,28 @@
       "digest": "70aacfcf35096e5b3cd1be0216514d5237881ec2d09ca22ec57f69f0e55311ba",
       "wild": []
     },
+    "search-lantern-text": {
+      "digest": "e8d038712164b4358a0d090ba30cf08fca53ea7ff68a4f0f511250a15f6f013d",
+      "wild": []
+    },
+    "search-sessions-json": {
+      "digest": "83b9e3be61b5770b9ed4a3b218f032c87ff459a8e4d1daddeb5e0bc955c2a8b5",
+      "wild": []
+    },
     "send-help": {
       "digest": "58a815174711a7726512aff32ba0baed11a97145ee93ab07be5de6c485685db8",
       "wild": []
     },
     "send-json": {
       "digest": "824addff88c01ee485a76e6f1d996459b916eb6f983f99f14f505a7df3a3b95f",
+      "wild": []
+    },
+    "sessions-all-archived-json": {
+      "digest": "c0af2f6808e484d2379077bbad439eeb4ee8e6a3cb6b689804b1a10686498fbf",
+      "wild": []
+    },
+    "sessions-archived-text": {
+      "digest": "751502bc5ef258bd94086fbd4479db81823ac5b3a2df132792ac10df7e25823a",
       "wild": []
     },
     "sessions-children-json": {
@@ -2776,6 +2976,10 @@
     },
     "sessions-model-json": {
       "digest": "7b3685cbc4568b5bdd85686de6c4fda4605b7c7785a24c7134f7aed12b31748a",
+      "wild": []
+    },
+    "sessions-tree-json": {
+      "digest": "22bbac5e21fcc6b3befbe469c64331dcb6bcfa022c80cd166734a36a371a779f",
       "wild": []
     },
     "sessions-view-help": {
@@ -2834,6 +3038,10 @@
       "digest": "1399d49cefa6b5000126112e711d55333f06950fb47a3ace1df604b6ce462023",
       "wild": []
     },
+    "skills-list-project-json": {
+      "digest": "01af81677ab904bb015c84b8a8cbe25e55c780643634b9b5d5c7f7ee68544c80",
+      "wild": []
+    },
     "skills-read-help": {
       "digest": "81c269dd916380753ee14dae2381d3fa99e23fb7cf6cc80ca9c16cc8af7bc7df",
       "wild": []
@@ -2860,6 +3068,10 @@
     },
     "skills-sync-json": {
       "digest": "3e5e04683b578b5855e9c7d22b0866d35b905761059ac8492864a4c6d5b4a508",
+      "wild": []
+    },
+    "skills-sync-unknown-json": {
+      "digest": "a7a10c38a354848907269438c8cce5cb671e7131c106e7e7af2d4e11c53cfc8b",
       "wild": []
     },
     "skills-write-help": {
@@ -3408,6 +3620,14 @@
       "digest": "bc63e20b375155a96d37a05d74135ffc5a068455d78cf1c0e88ad665c75e5270",
       "wild": []
     },
+    "usage-session-json": {
+      "digest": "a322dcc53dd0868fd4ba1207b5eb7cb8f74d8f2161c13b17c25304db7353605e",
+      "wild": []
+    },
+    "usage-text": {
+      "digest": "613408c9d8923496ef1478878a3c8b3bb4e741aa694a6a5ea652587a13aeb696",
+      "wild": []
+    },
     "vault-bases-help": {
       "digest": "03639d02fb3d7a95d3c34f10ab43b8ae15006a62261fd27e1479aca187d5d181",
       "wild": []
@@ -3446,6 +3666,10 @@
     },
     "vault-health-json": {
       "digest": "ac24bfad487fcf5702563b3f95a61dbc9e894545d76cfabfbb2a587db8c1a818",
+      "wild": []
+    },
+    "vault-health-text": {
+      "digest": "5ecb51e4e2447fdb86819e18a53c7ab8309541a6b65751bdc21a846896223877",
       "wild": []
     },
     "vault-init-help": {
@@ -3640,6 +3864,10 @@
       "digest": "3988957f3a38b89903b02b1a404e2577881dab48ac7e08853097d51d6079250b",
       "wild": []
     },
+    "worker-agent-json": {
+      "digest": "adb99a6c67f9cb75a00152ca4b0d05ba8ab2eb4d40cd2708ebf91cb911c2d711",
+      "wild": []
+    },
     "worker-help": {
       "digest": "5edcc8b6c49628d1b1f8bab309c8854481acbe3cbcb456c6c29c08047b9d3e6c",
       "wild": []
@@ -3676,12 +3904,24 @@
       "digest": "06c4885d4dc5824cb011be7b9be147d42f0f52453ed6bc766c6c0b3b2a5c6611",
       "wild": []
     },
+    "worktrees-create-bad-branch-json": {
+      "digest": "7d5768d5f7b004aced0a3b0b6fb2dabb7708ca90002d503649d582208da49702",
+      "wild": []
+    },
+    "worktrees-create-base-json": {
+      "digest": "7eba31bdadf8f7e045b1db532ab3542bc3805cce56b9c2053ab674d5d334b5a5",
+      "wild": []
+    },
     "worktrees-create-help": {
       "digest": "fd4f7745945299ba4c83f1891d8f3eea5ed1c200347f40cccf25a66ebb26fd11",
       "wild": []
     },
     "worktrees-create-json": {
       "digest": "a75c75235af8eb42241d367145a62dda4881267cc902ff34d13dbdb535a955fd",
+      "wild": []
+    },
+    "worktrees-create-unknown-json": {
+      "digest": "c19fc87501c8276923892dfd9513cfafacdefef3dfd4b328f76b5100928635ea",
       "wild": []
     },
     "worktrees-list-bad-state-json": {

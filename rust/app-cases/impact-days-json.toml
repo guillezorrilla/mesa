@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["impact", "--days", "3650", "--json"]
+status.code = 0
+fs.sandbox = true

@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["history", "search", "lantern-cove", "tide", "--json"]
+status.code = 0
+fs.sandbox = true
