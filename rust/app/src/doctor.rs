@@ -78,7 +78,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     if !healthy {
         lines.push(format!("doctor: {REQUIREMENT}"));
     }
-    crate::output::say_data(call.json, &report, &lines.join("\n"));
+    let _ = crate::output::say_data(call.json, &report, &lines.join("\n"));
     Some(if healthy {
         ExitCode::SUCCESS
     } else {
