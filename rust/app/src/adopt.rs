@@ -11,9 +11,13 @@ use crate::dispatch::Call;
 use crate::output::fail;
 
 pub fn not_found(call: &Call, id: &str) -> Option<ExitCode> {
-    // sessionName judges a given name first.
-    if call.values.given("name") {
-        return None;
+    // sessionName: a given name must hold more than whitespace.
+    if call
+        .values
+        .value("name")
+        .is_some_and(|n| crate::schema::js_trim(n).is_empty())
+    {
+        return Some(crate::output::usage_error(call.json, "the name is empty"));
     }
     // shortcut: CLAUDE_CONFIG_DIR and CODEX_HOME move the folders; the original reads them, add
     // them here if adopting under them gets common.

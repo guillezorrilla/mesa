@@ -1,5 +1,5 @@
 //! The refusals a Skill run gives before it starts (sessions/run/start.ts `startRun`): `mesa run`'s
-//! timeout and project, then for any run (`git pr-text`'s too) a skill the project does not see or
+//! timeout, the session it is about and its project, then for any run (`git pr-text`'s too) a skill the project does not see or
 //! enable (`requireSkill`) and its agent (`launchAgent`). Past them the run starts: the original's.
 
 use std::path::Path;
@@ -20,9 +20,6 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     if let Some(refused) = crate::lookups::whole_flag(call, "timeout") {
         return Some(refused);
     }
-    if call.values.given("session") {
-        return None;
-    }
     let config = match crate::config::open(call)? {
         Ok(config) => config,
         Err(code) => return Some(code),
@@ -33,6 +30,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     {
         let message = "the timeout is whole seconds, 1 or more, not 0";
         return Some(usage_error(json, message));
+    }
+    // startRun: the session a run is about must be one here; past that its project is read.
+    if let Some(session) = call.values.value("session") {
+        return crate::lookups::session(call, session);
     }
     let Some(project) = call.values.value("project") else {
         let message =
