@@ -523,6 +523,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "logs views export" => crate::logs_views::answer(call),
         "vault bases" => crate::vault_bases::answer(call),
         "vault list" => crate::vault_list::answer(call),
+        "vault health" => crate::vault_health::answer(call),
         "vault open" => crate::obsidian::open(call),
         _ => crate::fresh::answer(call),
     }

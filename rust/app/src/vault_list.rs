@@ -45,16 +45,11 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     if let Err(code) = crate::vault_scope::require_folder(json, vault) {
         return Some(code);
     }
-    let mut items = Vec::new();
-    walk(Path::new(vault), "", &mut items)?;
+    let mut items = inventory(vault)?;
     let project = call.values.value("project");
     items.retain(|i: &Map<String, Value>| {
         project.is_none_or(|p| i.get("project").and_then(Value::as_str) == Some(p))
             && kind.is_none_or(|k| i["kind"] == k || i["category"] == k)
-    });
-    items.sort_by(|a, b| {
-        let key = |i: &Map<String, Value>| i["path"].as_str().unwrap_or_default().to_owned();
-        key(a).encode_utf16().cmp(key(b).encode_utf16())
     });
     let rows: Vec<Vec<&str>> = items
         .iter()
@@ -76,6 +71,17 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     ));
     let data = json!({"vault": vault, "total": total, "items": items});
     Some(say_data(json, &data, &lines.join("\n")))
+}
+
+/// `listVault` with no filter: every item, sorted by path as `<` orders them (UTF-16 units).
+pub(crate) fn inventory(vault: &str) -> Option<Vec<Map<String, Value>>> {
+    let mut items = Vec::new();
+    walk(Path::new(vault), "", &mut items)?;
+    items.sort_by(|a, b| {
+        let key = |i: &Map<String, Value>| i["path"].as_str().unwrap_or_default().to_owned();
+        key(a).encode_utf16().cmp(key(b).encode_utf16())
+    });
+    Some(items)
 }
 
 /// Every item under `folder`, its internals aside.
