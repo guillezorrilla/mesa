@@ -70,6 +70,31 @@ pub(crate) fn known(list: &Path) -> Option<Vec<String>> {
     Some(rows.into_iter().filter_map(|(_, p)| p).collect())
 }
 
+/// `obsidian manager` (`openVaultManager`): `open obsidian://choose-vault`, five seconds at most,
+/// and its failure as core words it. An `open` not on PATH, or one that does not start or ends
+/// past the timeout, is `None`. shortcut: past the timeout the original opens it a second time.
+pub fn manager(call: &Call) -> Option<ExitCode> {
+    const URI: &str = "obsidian://choose-vault";
+    if !crate::which::on_path("open") {
+        return None;
+    }
+    let opened = crate::process::run("open", &[URI], 5)?;
+    if !opened.ok {
+        // execFile's own message when the run printed nothing.
+        let detail = opened
+            .detail()
+            .map_or_else(|| format!("Command failed: open {URI}"), str::to_owned);
+        let message = format!("could not open {URI}: {detail}");
+        return Some(crate::output::fail(call.json, "internal", &message));
+    }
+    let data = json!({"opened": true, "method": "uri", "target": URI});
+    Some(crate::output::say_data(
+        call.json,
+        &data,
+        &format!("opened {URI}"),
+    ))
+}
+
 /// `vault open` with no note (vault/obsidian.ts `openInObsidian`), up to its refusals: a vault
 /// that is not a folder, or one Obsidian's list does not know. Opening one goes to the original.
 pub fn open(call: &Call) -> Option<ExitCode> {
