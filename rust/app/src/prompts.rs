@@ -89,6 +89,15 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     }
 }
 
+/// `promptsService.list` after ctx.open(): prompts.json's list, `[]` with no file; `None` for
+/// a file the original judges.
+pub fn list(file: &Path) -> Option<Vec<Value>> {
+    if !file.exists() {
+        return Some(Vec::new());
+    }
+    saved(&serde_json::from_slice(&std::fs::read(file).ok()?).ok()?)
+}
+
 /// parseWith(SavedPromptSchema)'s invalid_config for a name or text out of its limits.
 fn invalid(json: bool, name: &str, text: &str) -> Option<ExitCode> {
     let units = |s: &str| s.encode_utf16().count();

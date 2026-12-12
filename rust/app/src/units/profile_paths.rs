@@ -480,6 +480,9 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "log" => crate::daily::log(call),
         "daily" => crate::daily::daily(call),
         "worktrees list" => crate::worktrees::answer(call),
+        "backup create" => crate::backup::create(call),
+        "worktrees create" => crate::worktree_create::create(call),
+        "skills list" | "skills sync" => crate::skills::answer(call),
         "sources list"
         | "decisions key list"
         | "phone status"

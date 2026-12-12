@@ -187,25 +187,34 @@ fn path_project(path: &str) -> Option<String> {
     (extension(name) == "md").then(|| name[..name.len() - 3].to_string())
 }
 
-/// `parseNote`'s frontmatter `project:` when a non-empty string: `Some(None)` without one,
-/// `None` for a note the original reads.
-fn project_of(text: &str) -> Option<Option<String>> {
+/// `parseNote`'s frontmatter: the YAML between the fences, `{}` with none (or an empty one);
+/// `None` for a note with CRs or YAML yaml.rs leaves to the original.
+pub fn frontmatter(text: &str) -> Option<Value> {
     if text.contains('\r') {
         return None;
     }
     if !text.starts_with("---\n") {
-        return Some(None);
+        return Some(json!({}));
     }
     // The closing fence is looked for from the opening one's newline on.
     let Some(at) = text[3..].find("\n---\n") else {
-        return Some(None);
+        return Some(json!({}));
     };
     let yaml = &text[4..(3 + at + 1).max(4)];
-    // An empty one parses to null: no project.
+    // An empty one parses to null.
     if yaml.chars().all(|c| c == ' ' || c == '\n') {
-        return Some(None);
+        return Some(json!({}));
     }
-    let frontmatter = crate::yaml::parse(yaml)?;
+    match crate::yaml::parse(yaml)? {
+        Value::Null => Some(json!({})),
+        value => Some(value),
+    }
+}
+
+/// `parseNote`'s frontmatter `project:` when a non-empty string: `Some(None)` without one,
+/// `None` for a note the original reads.
+fn project_of(text: &str) -> Option<Option<String>> {
+    let frontmatter = frontmatter(text)?;
     Some(
         frontmatter
             .get("project")
