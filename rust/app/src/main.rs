@@ -1,5 +1,6 @@
 mod args;
 mod checks;
+mod child_reports;
 mod cli;
 mod collate;
 mod columns;
@@ -12,7 +13,9 @@ mod fresh;
 mod gcloud;
 mod git;
 mod git_write;
+mod guardrail;
 mod help;
+mod inbox;
 mod instructions;
 mod keychain;
 mod keyed;

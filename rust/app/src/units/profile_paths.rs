@@ -524,6 +524,14 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "vault bases" => crate::vault_bases::answer(call),
         "vault list" => crate::vault_list::answer(call),
         "vault open" => crate::obsidian::open(call),
+        "notifications"
+        | "notifications read"
+        | "notifications clear"
+        | "notifications delivery"
+        | "notifications deliver"
+        | "notifications delivered" => crate::inbox::answer(call),
+        "reports" => crate::child_reports::answer(call),
+        "guardrail check" => crate::guardrail::answer(call),
         _ => crate::fresh::answer(call),
     }
 }
