@@ -66,11 +66,16 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 Ok(config) => config,
                 Err(code) => return Some(code),
             };
-            let receipts = Path::new(config["vault"].as_str()?).join("receipts");
-            if crate::fresh::has_files(&receipts) {
+            // findReceipt: a receipt file named for the id may be a Moment, which the original marks.
+            let moment = call.one("moment")?;
+            let named = format!("-{moment}.md");
+            let vault = Path::new(config["vault"].as_str()?);
+            if crate::receipts::files(vault)?
+                .iter()
+                .any(|p| p.ends_with(&named))
+            {
                 return None;
             }
-            let moment = call.one("moment")?;
             let message = format!("no Moment with id {moment}; see mesa impact --json");
             Some(fail(json, "not_found", &message))
         }
@@ -296,7 +301,6 @@ pub fn has_records(call: &Call) -> Option<bool> {
 /// of scope, `Ok` for one in scope that no item can be. `None` when something is there, or on the
 /// way through a link, which the original judges.
 fn vault_absent(vault: &str, path: &str) -> Option<Result<(), &'static str>> {
-    const INTERNALS: [&str; 5] = [".obsidian", ".mesa", ".trash", ".git", ".ds_store"];
     let parts: Vec<&str> = path.split('/').collect();
     if path.starts_with('/') || parts.contains(&"..") {
         return Some(Err("outside the vault"));
@@ -305,10 +309,7 @@ fn vault_absent(vault: &str, path: &str) -> Option<Result<(), &'static str>> {
     if parts.iter().all(|p| p.is_empty() || *p == ".") {
         return Some(Err("outside the vault"));
     }
-    if parts
-        .iter()
-        .any(|p| INTERNALS.contains(&p.to_lowercase().as_str()))
-    {
+    if crate::vault_scope::is_internal(path) {
         return Some(Err("a vault internal"));
     }
     let root = Path::new(vault);
@@ -369,7 +370,7 @@ fn plain_word(text: &str) -> bool {
 
 /// A decimal `Number()` reads as itself and finite: digits with an optional sign and fraction.
 /// Anything else (hex, exponents, blanks) is left to the original.
-fn plain_number(value: &str) -> bool {
+pub(crate) fn plain_number(value: &str) -> bool {
     let digits = value.strip_prefix('-').unwrap_or(value);
     let mut parts = digits.splitn(2, '.');
     let whole = parts.next().unwrap_or_default();

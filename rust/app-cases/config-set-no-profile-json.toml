@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["--profile", "work", "config", "set", "decisions.threshold", "1", "--json"]
+status.code = 3
+fs.sandbox = true

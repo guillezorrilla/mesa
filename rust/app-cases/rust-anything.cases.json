@@ -324,12 +324,48 @@
       "digest": "1f0490e665f2800155f78b8fbd0885421a9f9436c5173ea715109893e6de560c",
       "wild": []
     },
+    "config-set-alias-json": {
+      "digest": "4e167dd8fbbca2ca3228272bafefe6516c8557b45b8382bb2f24dc33c870b897",
+      "wild": []
+    },
+    "config-set-board-json": {
+      "digest": "4cddd601cc30b1c5422eeb91c2e1c353eba4250740f44c34bdd8e5064a7d93c6",
+      "wild": []
+    },
+    "config-set-font-json": {
+      "digest": "7aaa61d7c746647dc4c37503fb2b32f95f853bf099749d45964d15ccb89530cd",
+      "wild": []
+    },
     "config-set-help": {
       "digest": "225855455cf6fa392a1613c5996de2a3dfb273668493bd8ef1d507f452f75057",
       "wild": []
     },
     "config-set-json": {
       "digest": "60ed06a890bb7798f77514868d9b8977397c559e51c962d715009043a4085a23",
+      "wild": []
+    },
+    "config-set-key-json": {
+      "digest": "173d5c42ef04dad95be742509f1c350af5488a1a3492492dafa7d65282f8033f",
+      "wild": []
+    },
+    "config-set-list-json": {
+      "digest": "c7732c89109b3a392dcb8e7b5105f74c6bf14f3c94c71c920e4f82b47dced59d",
+      "wild": []
+    },
+    "config-set-model-json": {
+      "digest": "05ba70f11ea579a86d1b3ceeab1c34964b8bc99453e86426ec63d6da3fe28654",
+      "wild": []
+    },
+    "config-set-no-profile-json": {
+      "digest": "c3877d6b6f510a519b4f0a3c020cdbd2971d1fb684d24e0ee86552a33219edcd",
+      "wild": []
+    },
+    "config-set-text": {
+      "digest": "dad9040311da45cdf66e33a7991567410de9296a6fe7856679fba31a68e72f68",
+      "wild": []
+    },
+    "config-set-threshold-json": {
+      "digest": "867ae9a5462fa9898ccf19d100c4fe7863960fd9bb943aef8e085e4bb74fe8fe",
       "wild": []
     },
     "daily-bad-date-json": {
@@ -775,10 +811,8 @@
       "wild": []
     },
     "example-049-vault": {
-      "digest": "749ab72fd560048be8ddc23ae44a99473ba266d36f2ddb57f7f8862ab9c7b570",
-      "wild": [
-        "stdout"
-      ]
+      "digest": "1d9b90673e5a6b1196ae6c3d1dd7b02a6861ec3338f0de2cf9763a09a4cd8173",
+      "wild": []
     },
     "files-create-help": {
       "digest": "2fced022682af789414e749fa87f799763e9f61f21749ce7b7293b38a5d267fc",
@@ -1101,10 +1135,8 @@
       "wild": []
     },
     "git-discard-both-json": {
-      "digest": "0b0e864c3b3402110cbb1242096cc7ca106842b68ee229c4bb7c54da412182d6",
-      "wild": [
-        "stdout"
-      ]
+      "digest": "14b94228b0868e1acf98953e362bf757667b48e56bcff490df83ae552a10196a",
+      "wild": []
     },
     "git-discard-help": {
       "digest": "5cac75ca45cb460eb3c02dc317af4ca6bf8c8a7d0e93952c50ca359d735c4099",
@@ -1818,6 +1850,14 @@
       "digest": "5453a97192804bcd7612f9146293acfe578ff7df910496721c617d6eca8db02b",
       "wild": []
     },
+    "logs-star-off-json": {
+      "digest": "1eb332810b48a0cb97a432c7f76e33dd21c89d5755e796dbdf8e3c217faa130c",
+      "wild": []
+    },
+    "logs-star-text": {
+      "digest": "b62d8e4253a7eba26f084b6600861b0059bab796c2943052b41ef2a666eb8cbd",
+      "wild": []
+    },
     "logs-tail-bad-json": {
       "digest": "562c674dd3a77ef87075de88ee0b3c83bf17d5c576811de2a72efd698097964c",
       "wild": []
@@ -1868,6 +1908,10 @@
     },
     "map-json": {
       "digest": "54dfa4a1cdba8d8cef9fc5c3d2a6d205c3b597074e09bdc1288e11765a333fb4",
+      "wild": []
+    },
+    "map-text": {
+      "digest": "a6f2e58926af228771e39baa3599b5c07070481c399c38e0dac862a58cbfebce",
       "wild": []
     },
     "merge-help": {
@@ -2415,11 +2459,11 @@
       "wild": []
     },
     "receipts-json": {
-      "digest": "2d6e62dbc8c53739e529cb0f6e48453d48a3ec41c5533d5ea470e3656070aacc",
+      "digest": "a8297d175110ac5209e5727508998cbb11615aa47bb8f64b164fec9bbaf7aba1",
       "wild": []
     },
     "receipts-list-json": {
-      "digest": "2d6e62dbc8c53739e529cb0f6e48453d48a3ec41c5533d5ea470e3656070aacc",
+      "digest": "a8297d175110ac5209e5727508998cbb11615aa47bb8f64b164fec9bbaf7aba1",
       "wild": []
     },
     "receipts-list-text": {
@@ -2427,7 +2471,7 @@
       "wild": []
     },
     "receipts-project-json": {
-      "digest": "b3188f49cb76acaf92d0687d82ed46f9c5711412efb145843dd1645e64dc32e5",
+      "digest": "b0878d2d6accda4f39b2e2cc69a494af7f07523c3152189f4ec01efb38d857ba",
       "wild": []
     },
     "receipts-show-help": {
@@ -2439,7 +2483,7 @@
       "wild": []
     },
     "receipts-show-one-json": {
-      "digest": "02a17e02135e9d484ebc5e64675ca8676e35707d88d1c61b7e5bb5a59dafb616",
+      "digest": "dd3f3822a1f3fa8a1648a6cb689b0fbfcaffc7550e0f301f77512ccea524e0a2",
       "wild": []
     },
     "register-help": {
@@ -3208,6 +3252,10 @@
       "digest": "0907464318bee8ef32cdf9bd20abf8395f2506f823f647457ea39d7603b9ad7f",
       "wild": []
     },
+    "tickets-unfollow-text": {
+      "digest": "d6b539d3de4a0450b802104658dddbbbff41e15d597147a3086aefbec87458e7",
+      "wild": []
+    },
     "tickets-unknown-json": {
       "digest": "8917ce72d1ecfb58c2b0b62a61ff03c3307ed5645d6b18a1bfb1d41d7d377dc1",
       "wild": []
@@ -3413,7 +3461,7 @@
       "wild": []
     },
     "vault-list-json": {
-      "digest": "8f06567df11ad5838d59aa0017fb2a695d6d5c3b10287c35a2fe02fbc5be2a29",
+      "digest": "b5202d1fe14da308c24cb30808674ad7b346e3fc464ffd38d935d0053f489f41",
       "wild": []
     },
     "vault-open-help": {
@@ -3464,12 +3512,28 @@
       "digest": "1dc6f93a7e7b5315e5ab5b3eb99fe3774d648426ccb2781b75423d98f6d3335f",
       "wild": []
     },
+    "vault-save-note-bad-path-json": {
+      "digest": "685adffc95802adacd23e970182877bfa18f24197278b94ededfd5e6763361d8",
+      "wild": []
+    },
     "vault-save-note-help": {
       "digest": "bcf19778e402636f43c598b86edc3845eea1e9377dac912ca61e6ceaad407619",
       "wild": []
     },
     "vault-save-note-json": {
       "digest": "0de68f900a96c9dfd65886f19f05e786a363c42ff0c590fd49a5d2c631b8028f",
+      "wild": []
+    },
+    "vault-save-note-path-json": {
+      "digest": "10fd685310cdbd5d6125ed89b5b875890835132461e5d2f7e536939ceddf55c2",
+      "wild": []
+    },
+    "vault-save-note-project-json": {
+      "digest": "707af82a63f877930559b3aaa46cc01fa41b5ed3a48122ec9fd6fc26ddb42b9d",
+      "wild": []
+    },
+    "vault-save-note-text": {
+      "digest": "41d1d0bf367ea3e3cde0eb1a676d4d9614ee243b0fa94d79f229683407087032",
       "wild": []
     },
     "vault-save-summary-help": {

@@ -872,3 +872,20 @@
 {"name":"receipts-list-json","args":["receipts","--json"]}
 {"name":"receipts-project-json","args":["receipts","--project","lantern-cove","--json"]}
 {"name":"receipts-show-one-json","args":["receipts","show","01KDXA0000000000000000000A","--json"]}
+{"name":"config-set-threshold-json","args":["config","set","decisions.threshold","0.6","--json"]}
+{"name":"config-set-text","args":["config","set","appearance.theme","dark"]}
+{"name":"config-set-font-json","args":["config","set","terminal.fontFamily","Menlo","--json"]}
+{"name":"config-set-board-json","args":["config","set","board.columns","3","--json"]}
+{"name":"config-set-model-json","args":["config","set","decisions.model","jev","--json"]}
+{"name":"config-set-alias-json","args":["config","set","vault.capture","off","--json"]}
+{"name":"config-set-key-json","args":["config","set","keys.tide-key","abc","--json"]}
+{"name":"config-set-list-json","args":["config","set","logs.recentProjects","[tide-1, tide-2]","--json"]}
+{"name":"config-set-no-profile-json","args":["--profile","work","config","set","decisions.threshold","1","--json"]}
+{"name":"logs-star-text","args":["logs","star","tide-123"]}
+{"name":"logs-star-off-json","args":["logs","star","lantern-cove","--off","--json"]}
+{"name":"tickets-unfollow-text","args":["tickets","unfollow","lantern-cove","x"]}
+{"name":"vault-save-note-text","args":["vault","save","note","--title","Harbour office hours","--text","Open from 08:00 to 16:00 on weekdays."]}
+{"name":"vault-save-note-project-json","args":["vault","save","note","--project","lantern-cove","--title","Low tide times","--text","Low tide at 06:10 and 18:25.","--json"]}
+{"name":"vault-save-note-path-json","args":["vault","save","note","--path","wiki/tides/sources","--title","Sources","--text","The harbour office and the port authority.","--json"]}
+{"name":"vault-save-note-bad-path-json","args":["vault","save","note","--path","raw/x","--title","X","--text","x","--json"]}
+{"name":"map-text","args":["map"]}

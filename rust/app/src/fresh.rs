@@ -20,7 +20,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let absent = |key: &str| Some(!Path::new(&crate::profile::path(call, key)?).exists());
     let (data, text) = match call.name.as_str() {
         // These open the profile (ctx.open()) first.
-        "prompts" | "queue list" | "grid" | "tickets views" | "vault status"
+        "prompts" | "queue list" | "grid" | "tickets views" | "vault status" | "vault init"
         | "automations list" | "automations tick" => {
             let config = match crate::config::open(call)? {
                 Ok(config) => config,
@@ -46,19 +46,25 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                     json!({"inert": true, "runs": []}),
                     "inert: true\nruns: []".into(),
                 ),
-                "vault status" => {
+                "vault status" | "vault init" => {
                     let vault = Path::new(config["vault"].as_str()?);
                     let laid_out = VAULT_FILES.iter().all(|f| vault.join(f).is_file())
                         && VAULT_FOLDERS.iter().all(|d| vault.join(d).is_dir());
-                    // A vault missing part of its layout exits not_found; the original says so.
+                    // A vault missing part of its layout exits not_found, or init lays it out.
                     if !laid_out {
                         return None;
                     }
                     let path = vault.to_str()?;
-                    (
-                        json!({"path": path, "ok": true, "missing": []}),
-                        format!("vault ok: {path}"),
-                    )
+                    if call.name == "vault init" {
+                        // initVault with nothing missing creates nothing, so records no receipt.
+                        let data = json!({"path": path, "created": [], "receipt": null});
+                        (data, "vault already initialised".into())
+                    } else {
+                        (
+                            json!({"path": path, "ok": true, "missing": []}),
+                            format!("vault ok: {path}"),
+                        )
+                    }
                 }
                 _ => return None,
             }

@@ -89,7 +89,7 @@ fn user_line_files(text: &str) -> Option<Vec<PathBuf>> {
     ])
 }
 
-fn read_stdin() -> Option<Vec<u8>> {
+pub(crate) fn read_stdin() -> Option<Vec<u8>> {
     let mut stdin = std::io::stdin();
     if stdin.is_terminal() {
         return None;
