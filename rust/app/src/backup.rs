@@ -22,8 +22,9 @@ pub fn create(call: &Call) -> Option<ExitCode> {
     };
     // portableSettings: everything but the vault and the keys, in the schema's order.
     let fields = settings.as_object_mut()?;
-    fields.remove("vault");
-    fields.remove("keys");
+    // shift_remove: `remove` would swap the last field into the gap.
+    fields.shift_remove("vault");
+    fields.shift_remove("keys");
     let projects = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
     let prompts = crate::prompts::list(Path::new(&crate::profile::path(call, "prompts")?))?;
     let ms = crate::state::now_ms();
