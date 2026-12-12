@@ -520,6 +520,8 @@ fn answer(call: &Call) -> Option<ExitCode> {
             crate::lookups::answer(call).or_else(|| crate::vault_save::answer(call))
         }
         "logs star" => crate::logs_star::answer(call),
+        "logs views export" => crate::logs_views::answer(call),
+        "vault bases" => crate::vault_bases::answer(call),
         _ => crate::fresh::answer(call),
     }
 }
