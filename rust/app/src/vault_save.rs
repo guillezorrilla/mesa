@@ -190,7 +190,17 @@ fn note(call: &Call, vault: &str) -> Option<Result<Save, ExitCode>> {
     if call.values.given("file") {
         return None;
     }
-    let text = call.values.value("text")?;
+    // givenText: no --text reads a piped stdin; any text there goes to the original with it.
+    let text = match call.values.value("text") {
+        Some(text) => Some(text),
+        None => match crate::piped::read_stdin() {
+            Some(input) if !input.is_empty() => {
+                let args: Vec<_> = std::env::args_os().skip(1).collect();
+                return Some(Err(crate::original::run_with_stdin(&args, &input)));
+            }
+            _ => None,
+        },
+    };
     let title = match required(json, call.values.value("title"), "title") {
         Ok(t) => redact(&crate::daily::one_line(&t)),
         Err(code) => return Some(Err(code)),
@@ -253,7 +263,7 @@ fn note(call: &Call, vault: &str) -> Option<Result<Save, ExitCode>> {
     {
         return Some(Err(code));
     }
-    let body = match required(json, Some(text), "note") {
+    let body = match required(json, text, "note") {
         Ok(body) => redact(&body),
         Err(code) => return Some(Err(code)),
     };
@@ -283,7 +293,7 @@ fn note(call: &Call, vault: &str) -> Option<Result<Save, ExitCode>> {
         kind: "vault-change",
         said,
         inputs,
-        argv: shortened(text)?,
+        argv: shortened(text?)?,
     }))
 }
 

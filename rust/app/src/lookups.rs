@@ -66,11 +66,16 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 Ok(config) => config,
                 Err(code) => return Some(code),
             };
-            let receipts = Path::new(config["vault"].as_str()?).join("receipts");
-            if crate::fresh::has_files(&receipts) {
+            // findReceipt: a receipt file named for the id may be a Moment, which the original marks.
+            let moment = call.one("moment")?;
+            let named = format!("-{moment}.md");
+            let vault = Path::new(config["vault"].as_str()?);
+            if crate::receipts::files(vault)?
+                .iter()
+                .any(|p| p.ends_with(&named))
+            {
                 return None;
             }
-            let moment = call.one("moment")?;
             let message = format!("no Moment with id {moment}; see mesa impact --json");
             Some(fail(json, "not_found", &message))
         }
