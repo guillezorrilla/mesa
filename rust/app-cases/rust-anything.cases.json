@@ -811,7 +811,7 @@
       "wild": []
     },
     "example-049-vault": {
-      "digest": "2004ce46fa114854fccc7342acfad4b81d39a5294ce5ddf5d5298900e2140153",
+      "digest": "1d9b90673e5a6b1196ae6c3d1dd7b02a6861ec3338f0de2cf9763a09a4cd8173",
       "wild": []
     },
     "files-create-help": {
@@ -2459,11 +2459,11 @@
       "wild": []
     },
     "receipts-json": {
-      "digest": "2d6e62dbc8c53739e529cb0f6e48453d48a3ec41c5533d5ea470e3656070aacc",
+      "digest": "a8297d175110ac5209e5727508998cbb11615aa47bb8f64b164fec9bbaf7aba1",
       "wild": []
     },
     "receipts-list-json": {
-      "digest": "2d6e62dbc8c53739e529cb0f6e48453d48a3ec41c5533d5ea470e3656070aacc",
+      "digest": "a8297d175110ac5209e5727508998cbb11615aa47bb8f64b164fec9bbaf7aba1",
       "wild": []
     },
     "receipts-list-text": {
@@ -2471,7 +2471,7 @@
       "wild": []
     },
     "receipts-project-json": {
-      "digest": "b3188f49cb76acaf92d0687d82ed46f9c5711412efb145843dd1645e64dc32e5",
+      "digest": "b0878d2d6accda4f39b2e2cc69a494af7f07523c3152189f4ec01efb38d857ba",
       "wild": []
     },
     "receipts-show-help": {
@@ -2483,7 +2483,7 @@
       "wild": []
     },
     "receipts-show-one-json": {
-      "digest": "02a17e02135e9d484ebc5e64675ca8676e35707d88d1c61b7e5bb5a59dafb616",
+      "digest": "dd3f3822a1f3fa8a1648a6cb689b0fbfcaffc7550e0f301f77512ccea524e0a2",
       "wild": []
     },
     "register-help": {
@@ -2979,7 +2979,7 @@
       "wild": []
     },
     "tasks-create-deps-json": {
-      "digest": "b10b373093ff4214e6f2711e918126b4e9de28d7f7e80c28616ca5d0ca175661",
+      "digest": "3a24523534a1bb8fda5de1cfca766e5dc7d861936a1439f895682be872ba3f03",
       "wild": [
         "stdout"
       ]
@@ -3461,7 +3461,7 @@
       "wild": []
     },
     "vault-list-json": {
-      "digest": "8f06567df11ad5838d59aa0017fb2a695d6d5c3b10287c35a2fe02fbc5be2a29",
+      "digest": "b5202d1fe14da308c24cb30808674ad7b346e3fc464ffd38d935d0053f489f41",
       "wild": []
     },
     "vault-open-help": {
@@ -3525,14 +3525,12 @@
       "wild": []
     },
     "vault-save-note-path-json": {
-      "digest": "45c7f9d8dffc1df511931c6f27aae935c2f3a30cdc49ed170f6fe7e2dac71791",
+      "digest": "10fd685310cdbd5d6125ed89b5b875890835132461e5d2f7e536939ceddf55c2",
       "wild": []
     },
     "vault-save-note-project-json": {
-      "digest": "5288d7edc748753ee7940e4964b3f2179dbcb9b6fe11bd6476b7b69d7120b95d",
-      "wild": [
-        "stdout"
-      ]
+      "digest": "707af82a63f877930559b3aaa46cc01fa41b5ed3a48122ec9fd6fc26ddb42b9d",
+      "wild": []
     },
     "vault-save-note-text": {
       "digest": "41d1d0bf367ea3e3cde0eb1a676d4d9614ee243b0fa94d79f229683407087032",
