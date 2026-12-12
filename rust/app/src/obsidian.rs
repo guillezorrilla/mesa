@@ -34,7 +34,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
 /// `knownVaults`: the list's folders, newest `ts` first; a missing or unreadable list is none.
 /// A shape whose reading in JavaScript this does not copy (an index-like key, a `ts` that is not a
 /// number, an entry that is not an object or a path that is not a string) is `None`.
-fn known(list: &Path) -> Option<Vec<String>> {
+pub(crate) fn known(list: &Path) -> Option<Vec<String>> {
     let Ok(text) = std::fs::read_to_string(list) else {
         return Some(Vec::new());
     };
@@ -68,4 +68,43 @@ fn known(list: &Path) -> Option<Vec<String>> {
     }
     rows.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
     Some(rows.into_iter().filter_map(|(_, p)| p).collect())
+}
+
+/// `vault open` with no note (vault/obsidian.ts `openInObsidian`), up to its refusals: a vault
+/// that is not a folder, or one Obsidian's list does not know. Opening one goes to the original.
+pub fn open(call: &Call) -> Option<ExitCode> {
+    if call.one("note").is_some() {
+        return None;
+    }
+    let config = match crate::config::open(call)? {
+        Ok(config) => config,
+        Err(code) => return Some(code),
+    };
+    let vault = config["vault"].as_str()?;
+    if !Path::new(vault).is_dir() {
+        let message = format!("vault {vault} does not exist; run mesa vault init");
+        return Some(crate::output::fail(call.json, "invalid_config", &message));
+    }
+    let home = std::env::var("HOME").ok().filter(|h| !h.is_empty())?;
+    let list = Path::new(&home).join("Library/Application Support/obsidian/obsidian.json");
+    let resolved = crate::opened::absolute(vault)?;
+    if known(&list)?.contains(&resolved) {
+        return None;
+    }
+    let installed = [
+        "/usr/local/bin/obsidian",
+        "/Applications/Obsidian.app/Contents/MacOS/obsidian-cli",
+    ]
+    .iter()
+    .any(|p| Path::new(p).exists());
+    let message = format!(
+        "Obsidian does not know the vault {vault} yet: open it once with \"Open folder as vault\" in Obsidian, then retry"
+    );
+    let details = json!({"unknownVault": true, "vault": resolved, "installed": installed});
+    Some(crate::output::fail_with(
+        call.json,
+        "not_found",
+        &message,
+        Some(details),
+    ))
 }

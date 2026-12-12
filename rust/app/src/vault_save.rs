@@ -123,15 +123,11 @@ fn name_of(json: bool, title: &str) -> Result<String, ExitCode> {
 /// `outOfScope` for a path whose every part that exists is a plain folder (the last a file or
 /// nothing): `Err(why)`, `Ok(true)` when a file is there; `None` for a link on the way.
 fn scope(vault: &str, path: &str) -> Option<Result<bool, &'static str>> {
-    const INTERNALS: [&str; 5] = [".obsidian", ".mesa", ".trash", ".git", ".ds_store"];
     let parts: Vec<&str> = path.split('/').collect();
     if path.starts_with('/') || parts.contains(&"..") {
         return Some(Err("outside the vault"));
     }
-    if parts
-        .iter()
-        .any(|p| INTERNALS.contains(&p.to_lowercase().as_str()))
-    {
+    if crate::vault_scope::is_internal(path) {
         return Some(Err("a vault internal"));
     }
     // A part `resolve` would fold (`.`, an empty one) makes the canonical path another.

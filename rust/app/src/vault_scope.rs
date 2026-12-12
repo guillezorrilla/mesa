@@ -1,0 +1,30 @@
+//! The vault's scope as vault/scope.ts holds it: its internals, and the folder a read needs.
+
+use std::process::ExitCode;
+
+use crate::output::fail;
+
+/// vault/layout.ts `INTERNALS`, lowercase.
+const INTERNALS: [&str; 5] = [".obsidian", ".mesa", ".trash", ".git", ".ds_store"];
+
+/// `isInternal`: whether a vault-relative path is, or lies in, a vault internal, in any folder.
+pub fn is_internal(path: &str) -> bool {
+    path.split('/')
+        .any(|p| INTERNALS.contains(&p.to_lowercase().as_str()))
+}
+
+/// `requireVaultFolder`: a configured vault must exist as a folder before a read.
+pub fn require_folder(json: bool, vault: &str) -> Result<(), ExitCode> {
+    match std::fs::metadata(vault) {
+        Err(_) => {
+            let message = format!("vault {vault} does not exist; run mesa vault init");
+            Err(fail(json, "not_found", &message))
+        }
+        Ok(meta) if !meta.is_dir() => Err(fail(
+            json,
+            "invalid_config",
+            &format!("vault {vault} is not a folder"),
+        )),
+        Ok(_) => Ok(()),
+    }
+}

@@ -301,7 +301,6 @@ pub fn has_records(call: &Call) -> Option<bool> {
 /// of scope, `Ok` for one in scope that no item can be. `None` when something is there, or on the
 /// way through a link, which the original judges.
 fn vault_absent(vault: &str, path: &str) -> Option<Result<(), &'static str>> {
-    const INTERNALS: [&str; 5] = [".obsidian", ".mesa", ".trash", ".git", ".ds_store"];
     let parts: Vec<&str> = path.split('/').collect();
     if path.starts_with('/') || parts.contains(&"..") {
         return Some(Err("outside the vault"));
@@ -310,10 +309,7 @@ fn vault_absent(vault: &str, path: &str) -> Option<Result<(), &'static str>> {
     if parts.iter().all(|p| p.is_empty() || *p == ".") {
         return Some(Err("outside the vault"));
     }
-    if parts
-        .iter()
-        .any(|p| INTERNALS.contains(&p.to_lowercase().as_str()))
-    {
+    if crate::vault_scope::is_internal(path) {
         return Some(Err("a vault internal"));
     }
     let root = Path::new(vault);

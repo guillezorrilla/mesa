@@ -492,15 +492,11 @@ pub(crate) fn one_line(text: &str) -> String {
 /// `!outOfScope(vault, target)` for a receipt's target; `None` where a link or an odd part (an
 /// empty or `.` one) leaves it to the original.
 fn in_scope(vault: &Path, target: &str) -> Option<bool> {
-    const INTERNALS: [&str; 5] = [".obsidian", ".mesa", ".trash", ".git", ".ds_store"];
     let parts: Vec<&str> = target.split('/').collect();
     if target.starts_with('/') || parts.contains(&"..") {
         return Some(false);
     }
-    if parts
-        .iter()
-        .any(|p| INTERNALS.contains(&p.to_lowercase().as_str()))
-    {
+    if crate::vault_scope::is_internal(target) {
         return Some(false);
     }
     if parts.iter().any(|p| p.is_empty() || *p == ".") {
