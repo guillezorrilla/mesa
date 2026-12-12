@@ -127,7 +127,7 @@ fn vault(call: &Call) -> Option<Result<PathBuf, ExitCode>> {
 }
 
 /// `requireLog`: the vault's log.md, a plain file.
-fn require_log(json: bool, vault: &Path) -> Option<Result<PathBuf, ExitCode>> {
+pub(crate) fn require_log(json: bool, vault: &Path) -> Option<Result<PathBuf, ExitCode>> {
     let log = vault.join("log.md");
     match fs::symlink_metadata(&log) {
         Err(_) if !log.exists() => Some(Err(fail(
@@ -141,7 +141,7 @@ fn require_log(json: bool, vault: &Path) -> Option<Result<PathBuf, ExitCode>> {
 }
 
 /// `withVaultLock`: `f` holding `.mesa/lock`; a held lock is the original's to wait on.
-fn under_lock(vault: &Path, f: impl FnOnce() -> Option<ExitCode>) -> Option<ExitCode> {
+pub(crate) fn under_lock(vault: &Path, f: impl FnOnce() -> Option<ExitCode>) -> Option<ExitCode> {
     let mesa = vault.join(".mesa");
     fs::create_dir_all(&mesa).ok()?;
     crate::state::locked_at(&mesa.join("lock"), f)?
@@ -466,7 +466,7 @@ pub(crate) fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
 }
 
 /// `oneLine`: every run of whitespace holding a line break becomes one space, then a trim.
-fn one_line(text: &str) -> String {
+pub(crate) fn one_line(text: &str) -> String {
     let mut out = String::new();
     let mut run = String::new();
     let flush = |run: &mut String, out: &mut String| {

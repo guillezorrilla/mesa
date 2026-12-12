@@ -439,7 +439,6 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "register"
         | "discover adopt"
         | "backup restore"
-        | "vault save decision"
         | "instructions read"
         | "instructions write"
         | "skills read"
@@ -516,6 +515,10 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "obsidian vaults" => crate::obsidian::answer(call),
         "receipts" | "receipts show" => crate::receipt_list::answer(call),
         "config set" => crate::config_set::answer(call),
+        "vault save note" => crate::vault_save::answer(call),
+        "vault save decision" => {
+            crate::lookups::answer(call).or_else(|| crate::vault_save::answer(call))
+        }
         "logs star" => crate::logs_star::answer(call),
         _ => crate::fresh::answer(call),
     }

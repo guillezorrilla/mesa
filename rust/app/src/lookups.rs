@@ -369,7 +369,7 @@ fn plain_word(text: &str) -> bool {
 
 /// A decimal `Number()` reads as itself and finite: digits with an optional sign and fraction.
 /// Anything else (hex, exponents, blanks) is left to the original.
-fn plain_number(value: &str) -> bool {
+pub(crate) fn plain_number(value: &str) -> bool {
     let digits = value.strip_prefix('-').unwrap_or(value);
     let mut parts = digits.splitn(2, '.');
     let whole = parts.next().unwrap_or_default();
