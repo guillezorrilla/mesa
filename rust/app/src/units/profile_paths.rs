@@ -524,6 +524,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "vault bases" => crate::vault_bases::answer(call),
         "vault list" => crate::vault_list::answer(call),
         "vault open" => crate::obsidian::open(call),
+        "hooks status" | "hooks install" | "hooks uninstall" => crate::hooks::answer(call),
         _ => crate::fresh::answer(call),
     }
 }

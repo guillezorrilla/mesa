@@ -63,3 +63,8 @@ pub fn run(program: &str, args: &[&str], seconds: u64) -> Option<Ran> {
         stderr: text(stderr)?,
     })
 }
+
+/// `shellWord`: one POSIX shell word, single-quoted.
+pub fn shell_word(word: &str) -> String {
+    format!("'{}'", word.replace('\'', "'\\''"))
+}
