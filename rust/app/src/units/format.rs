@@ -35,18 +35,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         }
         "tasks create" => crate::task_create::task(call, file),
         "tasks show" => show_task(call, file),
-        "tasks retry" | "tasks cancel" => {
-            let id = call.one("id")?;
-            let unknown = change_json::<(), String>(file, |current| match valid(current) {
-                Some((tasks, _)) if !tasks.iter().any(|t| t["id"] == id) => {
-                    Change::Fail(format!("no task {id}; see mesa tasks"))
-                }
-                _ => Change::Original,
-            })?;
-            unknown
-                .err()
-                .map(|message| fail(call.json, "not_found", &message))
-        }
+        "tasks retry" | "tasks cancel" => crate::task_file::unknown(call, file, call.one("id")?),
         "gates" => {
             let task = call.values.value("task");
             let gates: Vec<Value> = open_gates(file)?

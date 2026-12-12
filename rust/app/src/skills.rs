@@ -47,6 +47,15 @@ fn library_dir() -> Option<String> {
     }
 }
 
+/// Whether Mesa's library has `skill` (`requireSkill`); `None` when readLibrary refuses a folder.
+pub(crate) fn in_library(skill: &str) -> Option<bool> {
+    Some(
+        read_library(&library_dir()?)?
+            .iter()
+            .any(|s| s.name == skill),
+    )
+}
+
 /// `readLibrary`: each folder's SKILL.md frontmatter, sorted by name; `None` for any folder core
 /// would refuse (invalid_config), which the original words.
 fn read_library(dir: &str) -> Option<Vec<Skill>> {
@@ -455,16 +464,6 @@ fn native_roots(home: &str, claude: &str, project: Option<&str>) -> Option<Vec<R
     Some(roots)
 }
 
-/// A JSON file's value as `JSON.parse` reads it: `Some(None)` when it does not read (no file);
-/// `None` for text serde_json and JS could read apart (one fails, the other may not).
-fn read_json(file: &str) -> Option<Option<Value>> {
-    let Ok(bytes) = fs::read(file) else {
-        return Some(None);
-    };
-    let text = String::from_utf8(bytes).ok()?;
-    serde_json::from_str(&text).ok().map(Some)
-}
-
 /// `installedPlugins` (agents/claude/plugins.ts): each install's folder and whether Claude's
 /// `enabledPlugins` turns it off.
 fn installed_plugins(claude: &str, project: Option<&str>) -> Option<Vec<(String, bool)>> {
@@ -472,13 +471,13 @@ fn installed_plugins(claude: &str, project: Option<&str>) -> Option<Vec<(String,
     if !Path::new(&file).exists() {
         return Some(Vec::new());
     }
-    let Some(Value::Object(metadata)) = read_json(&file)? else {
+    let Some(Value::Object(metadata)) = crate::state::read_json(Path::new(&file))? else {
         return Some(Vec::new());
     };
     let Some(Value::Object(plugins)) = metadata.get("plugins") else {
         return Some(Vec::new());
     };
-    let enabled = match read_json(&format!("{claude}/settings.json"))? {
+    let enabled = match crate::state::read_json(Path::new(&format!("{claude}/settings.json")))? {
         Some(Value::Object(settings)) => match settings.get("enabledPlugins") {
             Some(Value::Object(e)) => e.clone(),
             Some(Value::Array(_)) => return None,
@@ -545,7 +544,7 @@ fn list(call: &Call) -> Option<ExitCode> {
     let codex = env_or("CODEX_HOME", format!("{home}/.codex"))?;
     let disabled = codex_disabled(&format!("{codex}/config.toml"))?;
     let claude = env_or("CLAUDE_CONFIG_DIR", format!("{home}/.claude"))?;
-    let overrides = match read_json(&format!("{claude}/settings.json"))? {
+    let overrides = match crate::state::read_json(Path::new(&format!("{claude}/settings.json")))? {
         Some(Value::Object(settings)) => match settings.get("skillOverrides") {
             Some(Value::Object(o)) => o.clone(),
             Some(Value::Array(_)) => return None,
