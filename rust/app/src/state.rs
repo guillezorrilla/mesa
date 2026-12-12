@@ -182,6 +182,16 @@ pub fn change_json<R, E>(
     file: &Path,
     change: impl FnOnce(Option<&Value>) -> Change<R, E>,
 ) -> Option<Result<R, E>> {
+    change_json_as(file, |next| serde_json::to_string_pretty(next).ok(), change)
+}
+
+/// `change_json` with the text `render` makes of the next value (before its newline): for a
+/// value whose numbers must print as JS prints them (js_json.rs).
+pub fn change_json_as<R, E>(
+    file: &Path,
+    render: impl FnOnce(&Value) -> Option<String>,
+    change: impl FnOnce(Option<&Value>) -> Change<R, E>,
+) -> Option<Result<R, E>> {
     fs::DirBuilder::new()
         .recursive(true)
         .mode(0o700)
@@ -194,7 +204,7 @@ pub fn change_json<R, E>(
         Change::Fail(error) => return Some(Err(error)),
         Change::Original => return None,
     };
-    let text = format!("{}\n", serde_json::to_string_pretty(&next).ok()?);
+    let text = format!("{}\n", render(&next)?);
     let old = if file.exists() {
         Some(String::from_utf8(fs::read(file).ok()?).ok()?)
     } else {

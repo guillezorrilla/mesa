@@ -44,6 +44,20 @@ pub fn say_data(json: bool, data: &serde_json::Value, text: &str) -> ExitCode {
     ExitCode::SUCCESS
 }
 
+/// `say_data` for data whose numbers are JS doubles, printed as JSON.stringify prints them.
+pub fn say_js_data(json: bool, data: &serde_json::Value, text: &str) -> ExitCode {
+    if json {
+        let envelope = json!({"ok": true, "data": data});
+        print(
+            std::io::stdout().lock(),
+            &crate::js_json::compact(&envelope),
+        );
+    } else {
+        print(std::io::stdout().lock(), text);
+    }
+    ExitCode::SUCCESS
+}
+
 /// A `MesaError(code, message)`, with its exit code from EXIT_CODES in core's lib/result.ts.
 pub fn fail(json: bool, code: &str, message: &str) -> ExitCode {
     fail_with(json, code, message, None)

@@ -18,13 +18,16 @@ use crate::output::{say_data, usage_error};
 const LIMIT: usize = 100;
 const UNSUPPORTED: &str = "No qualified native CLI history source";
 
-/// A native conversation on disk (TranscriptRow).
+/// A native conversation on disk (TranscriptRow), with the Mesa session that imported it and
+/// whether another profile's session holds it.
 struct Row {
     agent: &'static str,
     id: String,
     cwd: String,
     updated_at: String,
     file: PathBuf,
+    imported_as: Option<String>,
+    held_elsewhere: bool,
 }
 
 /// mesa history <project>.
@@ -46,13 +49,28 @@ pub fn history(call: &Call) -> Option<ExitCode> {
             if let Some(name) = name {
                 out["name"] = json!(name);
             }
+            if let Some(id) = &row.imported_as {
+                out["importedAs"] = json!(id);
+            }
+            if row.held_elsewhere {
+                out["heldElsewhere"] = json!(true);
+            }
             Some(out)
         })
         .collect::<Option<_>>()?;
-    let cells: Vec<Vec<&str>> = rows
+    let marks: Vec<String> = rows
         .iter()
         .take(LIMIT)
-        .map(|r| vec![r.id.as_str(), r.agent, r.cwd.as_str(), ""])
+        .map(|r| match (&r.imported_as, r.held_elsewhere) {
+            (Some(id), _) => format!("imported as {id}"),
+            (None, true) => "other profile".into(),
+            (None, false) => String::new(),
+        })
+        .collect();
+    let cells: Vec<Vec<&str>> = rows
+        .iter()
+        .zip(&marks)
+        .map(|(r, mark)| vec![r.id.as_str(), r.agent, r.cwd.as_str(), mark.as_str()])
         .collect();
     let mut text = crate::columns::columns(&cells);
     if text.is_empty() {
@@ -100,37 +118,52 @@ fn unsupported() -> Value {
     json!([{"agent": "antigravity", "reason": UNSUPPORTED}])
 }
 
-fn home() -> Option<String> {
+pub(crate) fn home() -> Option<String> {
     std::env::var("HOME").ok().filter(|h| !h.is_empty())
 }
 
 /// An agent's folder: var from the environment when set, else <home>/<default>.
-fn env_dir(var: &str, home: &str, default: &str) -> PathBuf {
+pub(crate) fn env_dir(var: &str, home: &str, default: &str) -> PathBuf {
     match std::env::var(var) {
         Ok(dir) if !dir.is_empty() => PathBuf::from(dir),
         _ => Path::new(home).join(default),
     }
 }
 
-fn codex_home(home: &str) -> PathBuf {
+pub(crate) fn codex_home(home: &str) -> PathBuf {
     env_dir("CODEX_HOME", home, ".codex")
 }
 
 /// nativeHistory's rows for the project the call names, newest first: ctx.open(), then
-/// findProject, then the conversations whose cwd is in its folder. None when any profile has a
-/// session record.
+/// findProject, then this profile's records (store.list, which refuses one that does not read:
+/// the original's to say), other profiles' agent session ids, and the conversations whose cwd is
+/// in the project's folder.
 fn listed(call: &Call) -> Option<Result<Vec<Row>, ExitCode>> {
     let name = call.one("project")?;
     if let Err(code) = crate::projects::opened(call, name)? {
         return Some(Err(code));
     }
-    if any_records(call)? {
-        return None;
-    }
     let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
     let root = registry.iter().find(|e| e["name"] == name)?["path"]
         .as_str()?
         .to_owned();
+    let sessions = crate::profile::path(call, "sessions")?;
+    let (records, unreadable) = crate::session_records::scan(Path::new(&sessions))?;
+    if unreadable > 0 {
+        return None;
+    }
+    let mut imported: Vec<(String, String)> = Vec::new();
+    for r in &records {
+        let Some(native) = r["agentSessionId"].as_str().filter(|s| !s.is_empty()) else {
+            continue;
+        };
+        let id = r["id"].as_str()?.to_owned();
+        match imported.iter_mut().find(|(n, _)| n == native) {
+            Some(slot) => slot.1 = id,
+            None => imported.push((native.to_owned(), id)),
+        }
+    }
+    let elsewhere = elsewhere(call)?;
     let home = home()?;
     let mut rows =
         claude_history(&env_dir("CLAUDE_CONFIG_DIR", &home, ".claude").join("projects"))?;
@@ -139,19 +172,23 @@ fn listed(call: &Call) -> Option<Result<Vec<Row>, ExitCode>> {
     rows.retain(|r| r.cwd == root || r.cwd.starts_with(&prefix));
     // A stable sort, as Array.prototype.sort; ISO times of one shape compare as bytes.
     rows.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
+    for row in &mut rows {
+        row.imported_as = imported
+            .iter()
+            .find(|(n, _)| *n == row.id)
+            .map(|(_, id)| id.clone());
+        row.held_elsewhere = elsewhere.contains(&row.id);
+    }
     Some(Ok(rows))
 }
 
-/// Whether this profile, or another under ~/.mesa (otherProfilesSessions), has a session record
-/// file.
-fn any_records(call: &Call) -> Option<bool> {
-    if crate::lookups::has_records(call)? {
-        return Some(true);
-    }
+/// otherProfilesSessions: the agent session ids the records of this home's other profiles hold.
+fn elsewhere(call: &Call) -> Option<Vec<String>> {
     let home = home()?;
     let profile = crate::profile::name(call)?;
+    let mut ids = Vec::new();
     let Ok(entries) = fs::read_dir(Path::new(&home).join(".mesa")) else {
-        return Some(false);
+        return Some(ids);
     };
     for entry in entries {
         let entry = entry.ok()?;
@@ -160,30 +197,20 @@ fn any_records(call: &Call) -> Option<bool> {
             continue;
         }
         let paths: Value = profile_paths::port::profile_paths(home.clone(), name).ok()?;
-        if record_files(Path::new(paths["sessions"].as_str()?))? {
-            return Some(true);
-        }
+        let (records, _) = crate::session_records::scan(Path::new(paths["sessions"].as_str()?))?;
+        ids.extend(
+            records
+                .iter()
+                .filter_map(|r| r["agentSessionId"].as_str())
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned),
+        );
     }
-    Some(false)
-}
-
-/// Whether dir holds a file named as a record (<id>.json); an unreadable one is unsure.
-fn record_files(dir: &Path) -> Option<bool> {
-    let entries = match fs::read_dir(dir) {
-        Ok(entries) => entries,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some(false),
-        Err(_) => return None,
-    };
-    for entry in entries {
-        if entry.ok()?.file_name().to_string_lossy().ends_with(".json") {
-            return Some(true);
-        }
-    }
-    Some(false)
+    Some(ids)
 }
 
 /// readdirSync's names, sorted as libuv's scandir sorts them (strcmp).
-fn sorted(dir: &Path) -> Option<Vec<fs::DirEntry>> {
+pub(crate) fn sorted(dir: &Path) -> Option<Vec<fs::DirEntry>> {
     let mut entries: Vec<fs::DirEntry> = fs::read_dir(dir).ok()?.collect::<Result<_, _>>().ok()?;
     entries.sort_by_key(fs::DirEntry::file_name);
     Some(entries)
@@ -233,6 +260,8 @@ fn claude_history(transcripts: &Path) -> Option<Vec<Row>> {
                     cwd,
                     updated_at,
                     file,
+                    imported_as: None,
+                    held_elsewhere: false,
                 });
             }
         }
@@ -260,7 +289,7 @@ fn transcript_name(name: &str) -> bool {
 /// cwdOf: the first line of head naming a cwd; None when unsure.
 fn cwd_of(head: &str) -> Option<Option<String>> {
     for line in head.split('\n') {
-        if let Some(entry) = parsed(line, "cwd")?
+        if let Some(entry) = parsed(line)?
             && let Some(cwd) = entry.get("cwd").and_then(Value::as_str)
         {
             return Some(Some(cwd.to_owned()));
@@ -269,15 +298,28 @@ fn cwd_of(head: &str) -> Option<Option<String>> {
     Some(None)
 }
 
-/// JSON.parse(line) as an object: Some(None) when it is not one, None when serde_json refuses a
-/// line JSON.parse may read (anything but a cut line) and that names needle.
-fn parsed(line: &str, needle: &str) -> Option<Option<serde_json::Map<String, Value>>> {
+/// JSON.parse of a line, `Some(None)` when it is no object or does not parse. `None` (unsure)
+/// for a line serde_json refuses that JSON.parse may take: a surrogate escape, a number past
+/// f64's range, nesting past serde's limit.
+pub(crate) fn parsed(line: &str) -> Option<Option<serde_json::Map<String, Value>>> {
     match serde_json::from_str::<Value>(line) {
         Ok(Value::Object(entry)) => Some(Some(entry)),
         Ok(_) => Some(None),
-        Err(e) if e.is_eof() || !line.contains(needle) => Some(None),
-        Err(_) => None,
+        Err(_) if risky(line) => None,
+        Err(_) => Some(None),
     }
+}
+
+fn risky(line: &str) -> bool {
+    let b = line.as_bytes();
+    let surrogate = b
+        .windows(3)
+        .any(|w| w[0] == b'\\' && w[1] == b'u' && matches!(w[2], b'd' | b'D'));
+    let exponent = b
+        .windows(2)
+        .any(|w| w[0].is_ascii_digit() && matches!(w[1], b'e' | b'E'));
+    let deep = b.iter().filter(|c| matches!(c, b'[' | b'{')).count() >= 100;
+    surrogate || exponent || deep
 }
 
 /// lib/file-head.ts fileHead: the start of file as UTF-8, read in steps doubling from 32 KiB until
@@ -351,7 +393,7 @@ fn claude_name(file: &Path) -> Option<Option<String>> {
         if !line.contains("-title\"") {
             return Some(None);
         }
-        let Some(entry) = parsed(line, "title")? else {
+        let Some(entry) = parsed(line)? else {
             return Some(None);
         };
         match entry.get("type").and_then(Value::as_str) {
@@ -381,7 +423,7 @@ fn codex_name(index: &Path, id: &str) -> Option<Option<String>> {
         if !line.contains(id) {
             return Some(None);
         }
-        let Some(entry) = parsed(line, id)? else {
+        let Some(entry) = parsed(line)? else {
             return Some(None);
         };
         Some(
@@ -414,6 +456,8 @@ fn codex_history(sessions: &Path) -> Option<Vec<Row>> {
                 cwd,
                 updated_at,
                 file,
+                imported_as: None,
+                held_elsewhere: false,
             });
         }
     }
@@ -423,7 +467,7 @@ fn codex_history(sessions: &Path) -> Option<Vec<Row>> {
 /// readdirSync(sessions, {recursive: true}) as Node walks it (each folder sorted, folders queued
 /// as found, links followed), keeping rollout-*.jsonl names; one folder that does not read makes
 /// it none.
-fn rollout_files(sessions: &Path) -> Option<Vec<PathBuf>> {
+pub(crate) fn rollout_files(sessions: &Path) -> Option<Vec<PathBuf>> {
     let mut queue = vec![sessions.to_path_buf()];
     let mut files = Vec::new();
     let mut i = 0;
@@ -457,7 +501,7 @@ fn rollout_files(sessions: &Path) -> Option<Vec<PathBuf>> {
 /// threadOf's MetaSchema on a rollout's first line: an interactive (codex-tui) thread's id and
 /// cwd. None when unsure.
 fn thread_of(first: &str) -> Option<Option<(String, String)>> {
-    let Some(meta) = parsed(first, "session_meta")? else {
+    let Some(meta) = parsed(first)? else {
         return Some(None);
     };
     let payload = meta.get("payload").and_then(Value::as_object);
