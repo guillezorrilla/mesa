@@ -81,6 +81,7 @@ mod state;
 mod table;
 mod task_create;
 mod task_file;
+mod ticket_views;
 mod tmux;
 mod toml;
 mod units;

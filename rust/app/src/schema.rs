@@ -38,6 +38,8 @@ pub enum S {
     Prefault(Box<S>),
     /// Only this exact value or none: a shape this port leaves to the original.
     Only(Value),
+    /// `z.union`: the first option that passes.
+    Union(Vec<S>),
 }
 
 pub use S::*;
@@ -154,6 +156,7 @@ pub fn parse(s: &S, value: Option<&Value>) -> Option<Option<Value>> {
             Some(Value::Object(out))
         }
         Only(expected) => (value == expected).then(|| value.clone()),
+        Union(options) => options.iter().find_map(|o| parse(o, Some(value))?),
     };
     out.map(Some)
 }
