@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["config", "set", "decisions.model", "jev", "--json"]
+status.code = 2
+fs.sandbox = true

@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["vault", "save", "note", "--title", "Harbour office hours", "--text", "Open from 08:00 to 16:00 on weekdays."]
+status.code = 0
+fs.sandbox = true

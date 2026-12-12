@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["vault", "save", "note", "--path", "wiki/tides/sources", "--title", "Sources", "--text", "The harbour office and the port authority.", "--json"]
+status.code = 0
+fs.sandbox = true

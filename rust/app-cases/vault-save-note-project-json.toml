@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["vault", "save", "note", "--project", "lantern-cove", "--title", "Low tide times", "--text", "Low tide at 06:10 and 18:25.", "--json"]
+status.code = 0
+fs.sandbox = true
