@@ -13,7 +13,7 @@ for socket in "$TMUX_TMPDIR"/tmux-*/*; do
   [ -S "$socket" ] && tmux -S "$socket" kill-server 2>/dev/null || true
 done
 # What a case may change, wiped before each; the home is built once per job and copied after.
-state=".mesa .claude .claude.json .codex vault code Library/LaunchAgents"
+state=".mesa .claude .claude.json .codex .gemini vault code Library/LaunchAgents"
 for path in $state; do
   # A process an earlier case started may still be writing there: let it settle and retry.
   for try in 1 2 3 4 5; do
