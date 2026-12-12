@@ -23,13 +23,21 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     };
     let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
     let projects = crate::projects::rows(&registry, &config)?;
-    crate::board::empty(call)?;
+    // mesa.sessions.tree(): the board as `mesa sessions --tree` reads it.
+    let sessions = match crate::board::empty(call) {
+        Some(()) => Vec::new(),
+        None => crate::board_look::tree(crate::board_look::rows(call, "board")?),
+    };
     let text = call.rest("words").join(" ").trim().to_owned();
-    // With no sessions, the session switcher has nothing to rank.
+    let sessions = SessionHits::new(&sessions, &text, call.values.given("sessions"))?;
     let hits = if call.values.given("sessions") {
-        Vec::new()
+        sessions
+            .first(ranked(sessions.hits.clone(), &text)?)
+            .into_iter()
+            .take(GROUP_LIMIT)
+            .collect()
     } else {
-        workspace(&projects, &config["shortcuts"], &text)?
+        workspace(&projects, &config["shortcuts"], &text, &sessions)?
     };
     let shown = if hits.is_empty() {
         "no matches".to_owned()
@@ -57,15 +65,103 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     Some(say_data(call.json, &Value::Array(hits), &shown))
 }
 
-/// `searchWorkspace(projects, [], text, {shortcuts})`.
-fn workspace(projects: &[Value], shortcuts: &Value, text: &str) -> Option<Vec<Value>> {
+/// The board's sessions as hits: open ones first (with no text, only those), newest first, or the
+/// switcher's order by need; and those whose pull request a `#123` names, which lead.
+struct SessionHits {
+    hits: Vec<Value>,
+    with_pr: Vec<String>,
+}
+
+impl SessionHits {
+    fn new(rows: &[Value], text: &str, switcher: bool) -> Option<Self> {
+        let state = |r: &Value| {
+            r["lastState"]["state"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned()
+        };
+        let over = |r: &Value| {
+            r.get("endedAt").is_some() || ["done", "failed", "stopped"].contains(&state(r).as_str())
+        };
+        let need = |r: &Value| match state(r).as_str() {
+            "waiting-permission" | "waiting-question" => 0,
+            _ if r["unread"] == true => 1,
+            "idle" => 2,
+            _ => 3,
+        };
+        let mut open: Vec<&Value> = rows
+            .iter()
+            .filter(|r| !text.is_empty() || !over(r))
+            .collect();
+        let at = |r: &Value| r["lastState"]["at"].as_str().unwrap_or_default().to_owned();
+        for r in &open {
+            crate::collate::locale_cmp(&at(r), "")?;
+        }
+        let newest = |a: &&Value, b: &&Value| {
+            crate::collate::locale_cmp(&at(b), &at(a)).unwrap_or(std::cmp::Ordering::Equal)
+        };
+        if switcher && text.is_empty() {
+            open.sort_by(|a, b| need(a).cmp(&need(b)).then_with(|| newest(a, b)));
+        } else {
+            open.sort_by(|a, b| over(a).cmp(&over(b)).then_with(|| newest(a, b)));
+        }
+        let hits = open
+            .iter()
+            .map(|r| {
+                let project = crate::records::project_label(r["project"].as_str().unwrap_or_default());
+                let mut detail: Vec<String> = vec![project.to_owned(), r["agent"].as_str().unwrap_or_default().to_owned()];
+                if let Some(branch) = ["gitBranch", "worktree", "pending"].iter().find_map(|k| {
+                    let v = if *k == "gitBranch" { &r[*k] } else { &r[*k]["branch"] };
+                    v.as_str().filter(|b| !b.is_empty())
+                }) {
+                    detail.push(branch.to_owned());
+                }
+                if let Some(n) = r["pr"]["number"].as_i64() {
+                    detail.push(format!("#{n}"));
+                }
+                let detail: Vec<String> = detail.into_iter().filter(|d| !d.is_empty()).collect();
+                Some(json!({"kind": "session", "id": r["id"], "label": crate::records::label(r.as_object()?), "detail": format!("{} · {}", detail.join(" · "), state(r))}))
+            })
+            .collect::<Option<Vec<Value>>>()?;
+        let number = text.strip_prefix('#').unwrap_or(text);
+        let with_pr = if !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit()) {
+            let n: f64 = number.parse().ok()?;
+            rows.iter()
+                .filter(|r| r["pr"]["number"].as_f64() == Some(n))
+                .filter_map(|r| r["id"].as_str().map(str::to_owned))
+                .collect()
+        } else {
+            Vec::new()
+        };
+        Some(SessionHits { hits, with_pr })
+    }
+
+    /// `prFirst`: the sessions a `#123` names lead.
+    fn first(&self, hits: Vec<Value>) -> Vec<Value> {
+        let named = |h: &Value| {
+            h["kind"] == "session" && self.with_pr.iter().any(|id| h["id"] == id.as_str())
+        };
+        let lead = self.hits.iter().filter(|h| named(h)).cloned();
+        lead.chain(hits.iter().filter(|h| !named(h)).cloned())
+            .collect()
+    }
+}
+
+/// `searchWorkspace(projects, sessions, text, {shortcuts})`.
+fn workspace(
+    projects: &[Value],
+    shortcuts: &Value,
+    text: &str,
+    sessions: &SessionHits,
+) -> Option<Vec<Value>> {
     let can_start = projects.iter().any(|p| p["exists"] == true);
     let mut hits = commands(shortcuts, can_start);
     hits.extend(projects.iter().map(|p| {
         json!({"kind": "project", "id": p["name"], "label": p["label"], "detail": format!("{} · {}", p["name"].as_str().unwrap_or_default(), p["path"].as_str().unwrap_or_default())})
     }));
-    let hits = ranked(hits, text)?;
-    // Groups in the order of their best hit.
+    hits.extend(sessions.hits.iter().cloned());
+    let hits = sessions.first(ranked(hits, text)?);
+    // Groups in the order of their best hit; with no text, the 8 newest sessions.
     let mut kinds: Vec<&Value> = Vec::new();
     for hit in &hits {
         if !kinds.contains(&&hit["kind"]) {
@@ -75,9 +171,12 @@ fn workspace(projects: &[Value], shortcuts: &Value, text: &str) -> Option<Vec<Va
     let mut out: Vec<Value> = kinds
         .iter()
         .flat_map(|&kind| {
-            hits.iter()
-                .filter(move |h| &h["kind"] == kind)
-                .take(GROUP_LIMIT)
+            let limit = if kind == "session" && text.is_empty() {
+                8
+            } else {
+                GROUP_LIMIT
+            };
+            hits.iter().filter(move |h| &h["kind"] == kind).take(limit)
         })
         .cloned()
         .collect();
@@ -89,6 +188,9 @@ fn workspace(projects: &[Value], shortcuts: &Value, text: &str) -> Option<Vec<Va
         .map(|p| {
             json!({"kind": "impact", "id": format!("project:{}", p["name"].as_str().unwrap_or_default()), "project": p["name"], "label": format!("Impact: {}", p["label"].as_str().unwrap_or_default()), "detail": "What Mesa decided and kept in this project"})
         })
+        .chain(sessions.hits.iter().map(|s| {
+            json!({"kind": "impact", "id": format!("session:{}", s["id"].as_str().unwrap_or_default()), "session": s["id"], "label": format!("Impact: {}", s["label"].as_str().unwrap_or_default()), "detail": "What Mesa decided and kept in this session"})
+        }))
         .collect();
     out.extend(ranked(impact, text)?.into_iter().take(GROUP_LIMIT));
     out.push(json!({"kind": "vault", "id": text, "label": "Search vault", "detail": format!("\"{text}\" in this profile's vault")}));
