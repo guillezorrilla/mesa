@@ -1,8 +1,9 @@
 //! `mesa send` (sessions/service/input.ts `send` over sessions/input/send.ts `sendPrompt`): a
 //! prompt typed into a live session's agent, or handed to a Structured session's host, then its
 //! `send` event (and the sender's `sent`). Every refusal is settled before anything is typed; the
-//! guardrail's stop or override keeps a receipt and a Decision log line. A sleeping session to
-//! wake and a background session's view to open are the original's.
+//! guardrail's stop or override keeps a receipt and a Decision log line. A sleeping session is
+//! woken first (wake.rs) and given up to 30 s to take input; a background session's view to open is
+//! the original's.
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -62,7 +63,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let no_from = call.values.given("no-from");
     let dir = crate::profile::path(call, "sessions")?;
     let dir = Path::new(&dir);
-    let r = Value::Object(crate::records::get(dir, id)?);
+    let mut r = Value::Object(crate::records::get(dir, id)?);
     // ensureBackgroundView: a background session with no live view gets one, the original's.
     let over = crate::js_json::truthy(&r["endedAt"])
         || matches!(
@@ -77,10 +78,35 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     }
     let typed = crate::untrusted::typeable(prompt);
     let empty = crate::schema::js_trim(&typed).is_empty();
-    // wakeFirst: a sleeping session is woken, the original's.
-    if crate::js_json::truthy(&r["sleeping"]) && !empty {
-        return None;
-    }
+    // wakeFirst: a sleeping session woken, then its agent given up to WAKE_WAIT_MS to take input;
+    // the send types either way.
+    let woke = if crate::js_json::truthy(&r["sleeping"]) && !empty {
+        let ctx = crate::launch::Ctx::new(call, crate::config::open(call)?.ok()?)?;
+        let mut warning = None;
+        match crate::wake::wake(call, &ctx, r.as_object()?.clone())? {
+            Ok((_, w)) => warning = w,
+            // Another send or the app woke it first: wait for its agent all the same.
+            Err((code, message)) => {
+                if crate::records::get(dir, id).is_none_or(|n| n.contains_key("sleeping")) {
+                    return Some(fail(json, code, &message));
+                }
+            }
+        }
+        r = Value::Object(crate::records::get(dir, id)?);
+        let since = r["events"]
+            .as_array()
+            .and_then(|e| e.iter().rfind(|e| e["type"] == "woke"))
+            .and_then(|e| e["at"].as_str())
+            .unwrap_or_default()
+            .to_owned();
+        let events = crate::profile::path(call, "events")?;
+        let late = (!crate::wake::agent_started(Path::new(&events), id, &since)).then(|| {
+            format!("session {id} woke, but its agent took no input in 30 s; sent anyway")
+        });
+        Some(crate::launch::join_warnings(warning, late))
+    } else {
+        None
+    };
     if empty {
         return Some(usage_error(json, "nothing to send: the prompt is empty"));
     }
@@ -284,6 +310,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     if let Some(o) = override_ {
         data.insert("override".into(), json!(o));
     }
+    if woke.is_some() {
+        data.insert("woke".into(), json!(true));
+    }
     if queued {
         data.insert("queued".into(), json!(true));
     }
@@ -295,13 +324,23 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         if let Some(from) = from_id.as_str() {
             summary.push_str(&format!(" from {from}"));
         }
-        let outputs = json!({"chars": chars, "from": from_id, "override": o});
+        let mut outputs = json!({"chars": chars, "from": from_id});
+        if woke.is_some() {
+            outputs["woke"] = json!(true);
+        }
+        if queued {
+            outputs["queued"] = json!(true);
+        }
+        outputs["override"] = json!(o);
         if let Some(a) = action(summary, "", outputs) {
             (kept, receipt_warning) = crate::receipt_write::kept(vault, &profile, &argv, a);
         }
     }
     data.insert("receipt".into(), kept);
-    let mut text = format!("sent {chars} characters to {id}");
+    let mut text = match woke {
+        Some(_) => format!("woke {id}, then sent {chars} characters to {id}"),
+        None => format!("sent {chars} characters to {id}"),
+    };
     if let Some(from) = from_id.as_str() {
         text.push_str(&format!(" from {from}"));
     }
@@ -314,7 +353,11 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             problems.join("; ")
         )
     });
-    let warnings: Vec<String> = typed_warning.into_iter().chain(receipt_warning).collect();
+    let warnings: Vec<String> = typed_warning
+        .into_iter()
+        .chain(woke.flatten())
+        .chain(receipt_warning)
+        .collect();
     if !warnings.is_empty() {
         let warning = warnings.join("; ");
         text.push_str(&format!("\nwarning: {warning}"));

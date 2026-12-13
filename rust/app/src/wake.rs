@@ -6,12 +6,12 @@
 use std::path::Path;
 use std::process::ExitCode;
 
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use crate::agent_command as agents;
 use crate::dispatch::Call;
-use crate::launch::Ctx;
-use crate::output::{fail, usage_error};
+use crate::launch::{Ctx, Refusal};
+use crate::output::fail;
 
 pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
     let json = call.json;
@@ -21,10 +21,31 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
     }
     let ctx = Ctx::new(call, config)?;
     let found = crate::open_session::find(&ctx, id)??;
+    let (record, warning) = match wake(call, &ctx, found)? {
+        Ok(done) => done,
+        Err((code, message)) => return Some(fail(json, code, &message)),
+    };
+    let mut data = record;
+    data.insert("receipt".into(), Value::Null);
+    let text = match &warning {
+        Some(w) => {
+            data.insert("warning".into(), json!(w));
+            format!("woke {id}\nwarning: {w}")
+        }
+        None => format!("woke {id}"),
+    };
+    Some(crate::output::say_data(json, &Value::Object(data), &text))
+}
+
+/// `wakeSession` of record `found`: its record started and the start's warning, or core's
+/// refusal (a start that fails puts it back to sleep); `None` before anything is written for the
+/// original's.
+pub fn wake(call: &Call, ctx: &Ctx, found: Map<String, Value>) -> Option<Result<Woke, Refusal>> {
+    let id = found.get("id")?.as_str()?.to_owned();
     let text = |k: &str| found.get(k).and_then(Value::as_str);
     let not_asleep = || {
         let message = format!("session {id} is not asleep; mesa attach {id}");
-        Some(usage_error(json, &message))
+        Some(Err(("usage", message)))
     };
     let ended = text("endedAt").is_some_and(|e| !e.is_empty());
     let Some(slept) = found.get("sleeping").cloned() else {
@@ -35,21 +56,20 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
         return not_asleep();
     }
     let project = text("project")?.to_owned();
-    let dir = crate::launch::project_dir(call, &project)?;
-    let dir = match dir {
+    let dir = match crate::launch::project_dir(call, &project)? {
         Ok(dir) => dir,
-        Err((code, message)) => return Some(fail(json, code, &message)),
+        Err(refusal) => return Some(Err(refusal)),
     };
     let folder = match crate::launch::folder_of(&found, dir.as_deref()) {
         Ok(folder) => folder,
-        Err((code, message)) => return Some(fail(json, code, &message)),
+        Err(refusal) => return Some(Err(refusal)),
     };
     if !Path::new(&folder).exists() {
         let message = format!("session {id}'s folder {folder} is gone");
-        return Some(fail(json, "not_found", &message));
+        return Some(Err(("not_found", message)));
     }
     if let Some(why) = crate::open_session::probe(&agent) {
-        return Some(fail(json, "agent_unavailable", &why));
+        return Some(Err(("agent_unavailable", why)));
     }
     // resumeCommand's background attach, a review's deny rules, other projects: the original's.
     if found.get("backgroundId").is_some()
@@ -65,7 +85,7 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
         Some(_) => Some(crate::skills::linker(call, &project)?),
         None => None,
     };
-    let codex_untrusted = crate::open_session::codex_untrusted(&ctx, &agent)?;
+    let codex_untrusted = crate::open_session::codex_untrusted(ctx, &agent)?;
     let session = found["tmux"]["session"].as_str()?.to_owned();
     let window = found["tmux"]["window"].as_str()?.to_owned();
     let crate::tmux::Listed::Rows(rows) = crate::tmux::list_windows(&ctx.socket, Some(&session))?
@@ -75,7 +95,7 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
     let sessions = Path::new(&ctx.sessions);
     let mut claimed = false;
     let at = crate::state::now_iso();
-    let record = crate::records::edit(sessions, id, |current| {
+    let record = crate::records::edit(sessions, &id, |current| {
         let ended = current
             .get("endedAt")
             .and_then(Value::as_str)
@@ -132,11 +152,11 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
         codex_untrusted,
         command: &command,
     };
-    let started = crate::launch::start(&ctx, record, &start);
-    let (record, warning) = match started {
-        Ok(done) => done,
-        Err((code, message)) => {
-            crate::records::edit(sessions, id, |current| {
+    let started = crate::launch::start(ctx, record, &start);
+    Some(match started {
+        Ok(done) => Ok(done),
+        Err(refusal) => {
+            crate::records::edit(sessions, &id, |current| {
                 let ended = current
                     .get("endedAt")
                     .and_then(Value::as_str)
@@ -146,17 +166,39 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
                 }
                 true
             });
-            return Some(fail(json, code, &message));
+            Err(refusal)
         }
-    };
-    let mut data = record;
-    data.insert("receipt".into(), Value::Null);
-    let text = match &warning {
-        Some(w) => {
-            data.insert("warning".into(), json!(w));
-            format!("woke {id}\nwarning: {w}")
+    })
+}
+
+/// A woken record and its start's warning.
+pub type Woke = (Map<String, Value>, Option<String>);
+
+/// How long a woken agent has to take input before a send types anyway (WAKE_WAIT_MS, #898).
+const WAKE_WAIT_MS: u64 = 30_000;
+const POLL_MS: u64 = 250;
+
+/// wake.ts `agentStarted`: whether session `id`'s agent logged a SessionStart at or after
+/// `since` (it takes input) within WAKE_WAIT_MS, reading only the lines appended since each look.
+pub fn agent_started(events: &Path, id: &str, since: &str) -> bool {
+    let mut offset = 0;
+    let mut waited = 0;
+    loop {
+        if let Some((read, next)) = crate::hook_events::scan(events, id, offset) {
+            offset = next;
+            if read.iter().any(|e| {
+                e.get("event").and_then(Value::as_str) == Some("SessionStart")
+                    && e.get("at")
+                        .and_then(Value::as_str)
+                        .is_some_and(|at| at >= since)
+            }) {
+                return true;
+            }
         }
-        None => format!("woke {id}"),
-    };
-    Some(crate::output::say_data(json, &Value::Object(data), &text))
+        if waited >= WAKE_WAIT_MS {
+            return false;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(POLL_MS));
+        waited += POLL_MS;
+    }
 }
