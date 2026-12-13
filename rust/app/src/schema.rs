@@ -53,6 +53,8 @@ pub enum S {
     Prefault(Box<S>),
     /// Only this exact value or none: a shape this port leaves to the original (unworded).
     Only(Value),
+    /// `.nullable()`: null passes as itself.
+    Nullable(Box<S>),
     /// `z.union`.
     Union(Vec<S>),
     /// `z.discriminatedUnion(key, options)`, each option by its key's literal.
@@ -288,7 +290,11 @@ fn opt_in(s: &S) -> Option<&'static str> {
         }),
         Default(..) | Prefault(_) => Some("defaulted"),
         Pipe(..) => Some("optional"),
-        Refine(inner, _) | Then(inner, _) | Judge(inner, _) | MinSaid(inner, _) => opt_in(inner),
+        Refine(inner, _)
+        | Then(inner, _)
+        | Judge(inner, _)
+        | MinSaid(inner, _)
+        | Nullable(inner) => opt_in(inner),
         Union(options) => {
             if options.iter().any(|o| opt_in(o) == Some("defaulted")) {
                 Some("defaulted")
@@ -304,7 +310,7 @@ fn opt_out(s: &S) -> bool {
     match s {
         Opt(_) => true,
         Pipe(_, out) => opt_out(out),
-        Refine(inner, _) | Judge(inner, _) | MinSaid(inner, _) => opt_out(inner),
+        Refine(inner, _) | Judge(inner, _) | MinSaid(inner, _) | Nullable(inner) => opt_out(inner),
         Union(options) => options.iter().any(opt_out),
         _ => false,
     }
@@ -493,6 +499,8 @@ fn run(s: &S, value: Option<&Value>) -> Run {
             r.value = Some(Value::Object(out));
             r
         }
+        Nullable(_) if value == Some(&Value::Null) => Run::of(value.cloned()),
+        Nullable(inner) => run(inner, value),
         Only(expected) => {
             let mut r = Run::of(value.cloned());
             if value != Some(expected) {

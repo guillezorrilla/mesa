@@ -242,7 +242,9 @@ fn answer(call: &Call) -> Option<ExitCode> {
                 .or_else(|| crate::session_ops::answer(call)),
         },
         // --tail is read first, and a source with a colon is a log source, not a session.
-        "logs" => crate::lookups::answer(call).or_else(|| crate::session_ops::answer(call)),
+        "logs" => crate::lookups::answer(call)
+            .or_else(|| crate::session_ops::answer(call))
+            .or_else(|| crate::logs_read::answer(call)),
         "answer" => crate::answer::answer(call),
         "wait" => crate::wait::answer(call),
         "send" => crate::lookups::session(call, call.one("session")?)
@@ -320,47 +322,22 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "import list" | "import status" | "import goal" => crate::imports::answer(call),
         "import refresh" => crate::import_refresh::answer(call),
         // logs reads the registry without opening the profile.
-        "logs sources" | "logs files" | "logs modules" => {
-            crate::projects::logs_project(call, call.one("project"))?.err()
-        }
-        "logs request" | "logs file" => {
-            crate::projects::logs_project(call, call.values.value("project"))?.err()
-        }
+        "logs sources" | "logs files" | "logs modules" | "logs file" | "logs run" | "logs add"
+        | "logs remove" => crate::logs_local::answer(call),
+        "logs request" => crate::logs_read::answer(call),
         // Cloud Logs reads logs.gcp first; a config that has it is one config.rs leaves to the
         // original, so an opened one has none. queryOf's own checks stay the original's.
-        "logs errors"
-        | "logs volume"
-        | "logs deploys"
-        | "logs gcp"
-        | "logs query"
-        | "logs errors samples"
-            if !["field", "severity", "limit"]
-                .iter()
-                .any(|f| call.values.given(f)) =>
-        {
-            if let Err(code) = crate::config::open(call)? {
-                return Some(code);
-            }
-            let message = "Cloud Logs has no GCP project yet: run mesa logs setup --project <id>";
-            let details = Some(serde_json::json!({"reason": "not_configured"}));
-            Some(crate::output::fail_with(
-                call.json,
-                "not_found",
-                message,
-                details,
-            ))
-        }
-        // No GCP project to ask gcloud about: no suggestions, and the profile is never opened.
-        "logs envs" if !call.values.given("project") => Some(crate::output::say_data(
-            call.json,
-            &serde_json::json!({"suggestions": []}),
-            "no GKE clusters or suffixed Cloud Run services found",
-        )),
+        "logs gcp" => crate::logs_gcp::answer(call),
+        "logs volume" => crate::logs_volume::answer(call),
+        "logs deploys" => crate::logs_deploys::answer(call),
+        "logs counts" => crate::logs_metrics::answer(call),
+        "logs errors samples" => crate::logs_errors::samples(call),
+        "logs errors" => crate::logs_errors::errors(call),
+        "logs query" => crate::logs_gcp::query(call),
         "files read" | "files open" | "files tree" | "files search" | "files write"
         | "files create" | "files rename" | "files delete" => crate::files::answer(call),
         "profile create" | "profile rename" | "projects update" | "adopt" | "grid save"
-        | "grid remove" | "projects discover" | "logs views import" | "logs add"
-        | "logs remove" => crate::opened::answer(call),
+        | "grid remove" | "projects discover" => crate::opened::answer(call),
         "browser clear"
         | "commands"
         | "chat"
@@ -384,20 +361,8 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "vault read"
         | "vault search" => crate::lookups::answer(call),
         "worktrees rerun" => crate::opened::answer(call),
-        "logs projects" | "logs views import-metrics" => crate::gcloud::answer(call),
-        // gcpSetup parses logs.gcp before it writes: no project fails its min(1).
-        "logs setup" if !call.values.given("project") && !call.values.given("env") => {
-            if let Err(code) = crate::config::open(call)? {
-                return Some(code);
-            }
-            let message = "must name at least one GCP project";
-            let details = json!({"issues": [{"path": "projects", "message": message}]});
-            Some(crate::output::fail_with(
-                json,
-                "invalid_config",
-                &format!("logs.gcp: projects: {message}"),
-                Some(details),
-            ))
+        "logs projects" | "logs envs" | "logs setup" | "logs login" | "logs enable" => {
+            crate::logs_cloud::answer(call)
         }
         "sidebar tabs" => crate::sidebar::answer(call),
         "open" | "worker" => crate::start::answer(call),
@@ -459,7 +424,12 @@ fn answer(call: &Call) -> Option<ExitCode> {
             crate::lookups::answer(call).or_else(|| crate::vault_save::answer(call))
         }
         "logs star" => crate::logs_star::answer(call),
-        "logs views export" => crate::logs_views::answer(call),
+        "logs asks" | "logs asking" => crate::logs_asks::answer(call),
+        "logs ask" => crate::logs_ask::ask(call),
+        "logs session" => crate::logs_session::answer(call),
+        "logs views export" | "logs views import" | "logs views import-metrics" => {
+            crate::logs_views::answer(call)
+        }
         "vault bases" => crate::vault_bases::answer(call),
         "vault list" => crate::vault_list::answer(call),
         "vault health" => crate::vault_health::answer(call),

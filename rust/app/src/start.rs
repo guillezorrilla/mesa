@@ -237,6 +237,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         attach: given("attach"),
         checkout: value("checkout"),
         worktree,
+        decided: None,
     };
     if terminal {
         return crate::open_session::terminal(call, config, &open, value("run"));

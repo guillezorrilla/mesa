@@ -78,17 +78,6 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             }
             not_a_folder(call, call.one("path")?)
         }
-        // importViews reads the file before anything opens.
-        "logs views import" => {
-            let file = absolute(call.one("file")?)?;
-            if Path::new(&file).exists() {
-                return None;
-            }
-            Some(fail(json, "not_found", &format!("no file {file}")))
-        }
-        "logs add" | "logs remove" => {
-            crate::projects::logs_project(call, call.values.value("project"))?.err()
-        }
         "git stash apply" | "git stash pop" | "git stash drop" | "git discard"
             if !given("checkout") =>
         {

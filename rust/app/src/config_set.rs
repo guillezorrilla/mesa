@@ -14,6 +14,10 @@ use serde_json::{Value, json};
 use crate::dispatch::Call;
 use crate::output::{Failure, fail, say_data};
 
+/// gcp-config.ts `PERSON_ONLY_LOGS` and `CLOUD_LOGS_FROM_SESSION`.
+const PERSON_ONLY_LOGS: [&str; 5] = ["gcp", "mask", "prodAsk", "fixProjects", "askModel"];
+const CLOUD_LOGS_FROM_SESSION: &str = "Cloud Logs' projects, masking, prod confirmation, the code each service's Ask reads and Ask's model can only be changed from the Mesa app or a terminal outside a Mesa session";
+
 /// createProfile's header.
 const HEADER: &str = "Mesa profile config. Edit with `mesa config set <path> <value>`.";
 
@@ -52,9 +56,8 @@ fn at<'a>(value: &'a Value, path: &[String]) -> Option<&'a Value> {
 /// `setConfigValue(file, given, value)` with its guards: the config after, as the schema parses
 /// it, or core's error as the answer.
 pub fn set(call: &Call, given: &str, value: Value) -> Option<Result<Value, ExitCode>> {
-    if crate::profile::window_id().is_some() {
-        return None;
-    }
+    // callerOf: a window's session record that does not read throws; the original words it.
+    crate::cloud_agent::caller(call)?;
     set_path(call, given, value, true)
 }
 
@@ -91,9 +94,10 @@ fn set_path(
     if keys[0] == "vault" || keys[0] == "worktrees" {
         return None;
     }
+    let window = guarded && crate::profile::window_id().is_some();
     let lock = std::path::PathBuf::from(format!("{}.lock", file.display()));
     let done = crate::state::waited(&lock, 400, 5, || {
-        write(file, &keys, value, &before, json, guarded)
+        write(file, &keys, value, &before, json, guarded, window)
     })?;
     // withFileLock: config.yaml held by another mesa through its wait.
     done.unwrap_or_else(|()| {
@@ -110,6 +114,7 @@ fn write(
     before: &Value,
     json: bool,
     guarded: bool,
+    window: bool,
 ) -> Option<Result<Value, ExitCode>> {
     let (config, written) = match change(file, keys, value)? {
         Ok(changed) => changed,
@@ -118,6 +123,14 @@ fn write(
     if guarded && config["decisions"]["model"] != before["decisions"]["model"] {
         let message = "choose the decision model with mesa decisions use <model>";
         return Some(Err(fail(json, "usage", message)));
+    }
+    // cloudLogsGuard: in a Mesa window, Cloud Logs' person-only settings stay as they were.
+    if window
+        && PERSON_ONLY_LOGS
+            .iter()
+            .any(|k| config["logs"].get(k) != before["logs"].get(k))
+    {
+        return Some(Err(fail(json, "usage", CLOUD_LOGS_FROM_SESSION)));
     }
     let mode =
         std::os::unix::fs::PermissionsExt::mode(&std::fs::metadata(file).ok()?.permissions());

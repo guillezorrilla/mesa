@@ -44,6 +44,19 @@ pub fn offset_ms(utc_ms: i64) -> Option<i64> {
     Some(offset_secs(utc_ms.div_euclid(1000))? * 1000)
 }
 
+/// The UTC instant of local wall-clock time `local_ms` (as if it were UTC), as V8 reads a time
+/// with no zone: a time a clock change skips or repeats takes the offset in effect before it.
+pub fn utc_of_local(local_ms: i64) -> Option<i64> {
+    const DAY: i64 = 86_400_000;
+    let (before, after) = (offset_ms(local_ms - DAY)?, offset_ms(local_ms + DAY)?);
+    let fits = |offset: i64| Some(offset_ms(local_ms - offset)? == offset);
+    Some(if !fits(before)? && fits(after)? {
+        local_ms - after
+    } else {
+        local_ms - before
+    })
+}
+
 /// The local calendar day `utc_ms` falls on, as days since 1970-01-01.
 pub fn day_number(utc_ms: i64) -> Option<i64> {
     Some((utc_ms + offset_ms(utc_ms)?).div_euclid(86_400_000))
