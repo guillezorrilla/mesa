@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["tickets", "views", "add", "V", "--provider", "linear", "--team", "ENG", "--linear-project", "p1", "--json"]
+status.code = 2
+fs.sandbox = true

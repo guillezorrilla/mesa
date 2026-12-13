@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["logs", "file", "api", "--project", "lantern-cove", "--path-only", "--json"]
+status.code = 0
+fs.sandbox = true

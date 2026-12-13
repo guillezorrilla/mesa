@@ -1,0 +1,1 @@
+{"ok":false,"error":{"code":"usage","message":"pipe an error group as JSON on stdin, or pass --conversation"}}

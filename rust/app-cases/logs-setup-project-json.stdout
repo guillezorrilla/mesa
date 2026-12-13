@@ -1,0 +1,1 @@
+{"ok":true,"data":{"gcp":{"projects":["tide-tables-123"],"envs":{"beta":"resource.labels.cluster_name=\"beta\""}}}}
