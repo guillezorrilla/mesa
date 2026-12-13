@@ -426,14 +426,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "logs counts" => crate::logs_metrics::answer(call),
         "logs errors samples" => crate::logs_errors::samples(call),
         "logs errors" => crate::logs_errors::errors(call),
-        "logs query"
-            if !["field", "severity", "limit"]
-                .iter()
-                .any(|f| call.values.given(f)) =>
-        {
-            // A config with logs.gcp reads gcloud, which the original does.
-            crate::logs_cloud::gcp_config(call)?.err()
-        }
+        "logs query" => crate::logs_gcp::query(call),
         "files read" | "files open" | "files tree" | "files search" | "files write"
         | "files create" | "files rename" | "files delete" => crate::files::answer(call),
         "profile create" | "profile rename" | "projects update" | "adopt" | "grid save"
