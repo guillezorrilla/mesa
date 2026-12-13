@@ -55,6 +55,7 @@ mod local_time;
 mod locked;
 mod logs_asks;
 mod logs_cloud;
+mod logs_deploys;
 mod logs_errors;
 mod logs_gcp;
 mod logs_local;

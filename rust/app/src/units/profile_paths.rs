@@ -422,9 +422,10 @@ fn answer(call: &Call) -> Option<ExitCode> {
         // original, so an opened one has none. queryOf's own checks stay the original's.
         "logs gcp" => crate::logs_gcp::answer(call),
         "logs volume" => crate::logs_volume::answer(call),
+        "logs deploys" => crate::logs_deploys::answer(call),
         "logs counts" => crate::logs_metrics::answer(call),
         "logs errors samples" => crate::logs_errors::samples(call),
-        "logs errors" | "logs deploys" | "logs query"
+        "logs errors" | "logs query"
             if !["field", "severity", "limit"]
                 .iter()
                 .any(|f| call.values.given(f)) =>
