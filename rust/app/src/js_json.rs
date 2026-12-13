@@ -8,6 +8,22 @@
 use cli_help::js::number_to_string;
 use serde_json::Value;
 
+/// Object.prototype's names, which a lookup in a plain object finds too.
+pub const PROTO: [&str; 12] = [
+    "constructor",
+    "__proto__",
+    "hasOwnProperty",
+    "isPrototypeOf",
+    "propertyIsEnumerable",
+    "toLocaleString",
+    "toString",
+    "valueOf",
+    "__defineGetter__",
+    "__defineSetter__",
+    "__lookupGetter__",
+    "__lookupSetter__",
+];
+
 /// `JSON.parse(text)`: `Some(None)` where it throws, `None` where serde_json and JSON.parse could
 /// read it apart: a surrogate's escape (serde_json refuses a lone one), a number past f64's range
 /// (JS reads Infinity), nesting near serde_json's limit.
@@ -120,6 +136,41 @@ pub fn compact(value: &Value) -> String {
 /// JSON.stringify(value, null, 2).
 pub fn pretty(value: &Value) -> String {
     stringify(value, "  ")
+}
+
+/// `Number(text)`: blank is 0; a decimal, Infinity, or a 0x, 0o or 0b literal; anything else NaN.
+pub fn number_of(text: &str) -> f64 {
+    let t = crate::schema::js_trim(text);
+    let radix = |digits: &str, r: u32| {
+        // shortcut: past 2^53 a literal is rounded digit by digit, not once; no cursor gets there.
+        (!digits.is_empty())
+            .then(|| {
+                digits.chars().try_fold(0f64, |n, c| {
+                    Some(n * f64::from(r) + f64::from(c.to_digit(r)?))
+                })
+            })
+            .flatten()
+            .unwrap_or(f64::NAN)
+    };
+    match t {
+        "" => 0.0,
+        "Infinity" | "+Infinity" => f64::INFINITY,
+        "-Infinity" => f64::NEG_INFINITY,
+        _ => match t.get(..2) {
+            Some("0x" | "0X") => radix(&t[2..], 16),
+            Some("0o" | "0O") => radix(&t[2..], 8),
+            Some("0b" | "0B") => radix(&t[2..], 2),
+            _ if t.bytes().all(|b| b"0123456789.eE+-".contains(&b)) => {
+                t.parse().unwrap_or(f64::NAN)
+            }
+            _ => f64::NAN,
+        },
+    }
+}
+
+/// `String(x)` of a number.
+pub fn number_text(x: f64) -> String {
+    number_to_string(x)
 }
 
 /// A JS number as a JSON value: an integer when it is one, so the printer gives JS's text.
@@ -312,5 +363,18 @@ mod tests {
         assert!(!ordered(&json!({"a": {"2": 1}})));
         assert!(!plain(&json!({"a": 1.5})));
         assert_eq!(usd(0.5, Some(2)), "$0.50");
+        for (text, n) in [
+            (" 2 ", 2.0),
+            ("", 0.0),
+            ("0x1f", 31.0),
+            ("1e1", 10.0),
+            ("+.5", 0.5),
+            ("2.", 2.0),
+        ] {
+            assert_eq!(number_of(text), n, "{text}");
+        }
+        for odd in [".", "e5", "1e", "inf", "NaN", "0x", "1_0", "--1"] {
+            assert!(number_of(odd).is_nan(), "{odd}");
+        }
     }
 }

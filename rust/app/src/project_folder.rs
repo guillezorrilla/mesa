@@ -20,7 +20,7 @@ pub fn candidate(path: &str) -> Option<Option<Value>> {
     let name = if configured {
         crate::projects::project(path)?["name"].as_str()?.to_owned()
     } else {
-        crate::vault_save::slugify(basename(path))
+        crate::slug::slugify(basename(path))
     };
     Some(Some(
         json!({"path": path, "name": name, "configured": configured}),

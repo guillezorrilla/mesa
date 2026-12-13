@@ -136,6 +136,38 @@ pub fn accepts_mesa_writes(vault: &Path) -> Option<bool> {
     Some(first.starts_with("- ") && first.ends_with(" vault initialised by mesa"))
 }
 
+/// Whether `record` will answer for `call`: a profile whose vault (or its want of one) this
+/// port can judge.
+pub fn ready(call: &crate::dispatch::Call) -> Option<()> {
+    vault_for(call).map(|_| ())
+}
+
+/// The recorder's `succeeded` for a kept action of `call`: `kept` in the vault `vault_for` finds.
+pub fn record(call: &crate::dispatch::Call, action: Action) -> Option<(Value, Option<String>)> {
+    let vault = vault_for(call)?;
+    let profile = crate::profile::name(call)?;
+    Some(kept(vault, &profile, &crate::dispatch::argv()?, action))
+}
+
+/// `recordedOutput`: `data` with its receipt, and the warning as a field and a last text line.
+pub fn recorded(
+    json: bool,
+    mut data: Value,
+    text: &str,
+    recorded: (Value, Option<String>),
+) -> std::process::ExitCode {
+    let (receipt, warning) = recorded;
+    data["receipt"] = receipt;
+    let text = match &warning {
+        Some(w) => {
+            data["warning"] = json!(w);
+            format!("{text}\nwarning: {w}")
+        }
+        None => text.to_owned(),
+    };
+    crate::output::say_data(json, &data, &text)
+}
+
 /// Writes the receipt of `action`, started at `ms`, and its log.md line: `{id, path}`.
 pub fn write(
     vault: &Path,

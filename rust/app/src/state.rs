@@ -156,7 +156,7 @@ fn take(path: &Path, token: &str) -> Option<bool> {
     let Some((pid, held)) = holder(path) else {
         return Some(false);
     };
-    if alive(pid) {
+    if crate::process::alive(pid as f64) {
         return Some(false);
     }
     let claim = PathBuf::from(format!("{}.{held}", path.to_str()?));
@@ -185,20 +185,6 @@ fn holder(path: &Path) -> Option<(i64, String)> {
             }
         });
     (held.len() == 3 && uuid && crate::schema::iso_datetime(at)).then(|| (pid, token.to_owned()))
-}
-
-unsafe extern "C" {
-    fn kill(pid: i32, signal: i32) -> i32;
-}
-
-/// mesa.ts `processAlive`: signal 0 reaches it, or it exists under another user (EPERM).
-pub fn alive(pid: i64) -> bool {
-    let Ok(pid) = i32::try_from(pid) else {
-        return false;
-    };
-    // SAFETY: signal 0 only checks that the process exists.
-    let sent = unsafe { kill(pid, 0) };
-    sent == 0 || std::io::Error::last_os_error().raw_os_error() == Some(1)
 }
 
 impl Drop for Lock {

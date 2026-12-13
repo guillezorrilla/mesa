@@ -26,17 +26,16 @@ impl Ran {
     }
 }
 
-/// A tool core calls by absolute path (`/usr/bin/osascript`), or in a debug build its scripted
-/// stand-in `$MESA_TEST_BIN/<name>` when that is set; a release build always runs the tool.
-fn stand_in(program: &str) -> std::ffi::OsString {
+/// The program a call names: a debug build given `MESA_TEST_BIN=<dir>` runs `<dir>/<name>` for an
+/// absolute path, so a twin test never reaches /usr/bin/osascript and the like. Release builds
+/// ignore it.
+pub fn program(path: &str) -> String {
     #[cfg(debug_assertions)]
-    if program.starts_with('/')
-        && let Some(dir) = std::env::var_os("MESA_TEST_BIN")
-        && let Some(name) = std::path::Path::new(program).file_name()
-    {
-        return std::path::Path::new(&dir).join(name).into_os_string();
+    if let (Some(dir), Some(name)) = (std::env::var_os("MESA_TEST_BIN"), path.strip_prefix('/')) {
+        let name = name.rsplit('/').next().unwrap_or(name);
+        return format!("{}/{name}", dir.to_string_lossy());
     }
-    program.into()
+    path.to_owned()
 }
 
 pub fn run(program: &str, args: &[&str], seconds: u64) -> Option<Ran> {
@@ -45,7 +44,11 @@ pub fn run(program: &str, args: &[&str], seconds: u64) -> Option<Ran> {
 
 /// `run` with `input` on the program's stdin (the runner's `{ input }`).
 pub fn run_input(program: &str, args: &[&str], seconds: u64, input: Option<&[u8]>) -> Option<Ran> {
-    spawn(Command::new(stand_in(program)).args(args), seconds, input)
+    spawn(
+        Command::new(self::program(program)).args(args),
+        seconds,
+        input,
+    )
 }
 
 /// `run` in folder `cwd`, with the variables `unset` left out of its environment.
@@ -56,7 +59,7 @@ pub fn run_in(
     cwd: &str,
     unset: &[String],
 ) -> Option<Ran> {
-    let mut command = Command::new(stand_in(program));
+    let mut command = Command::new(self::program(program));
     command.args(args).current_dir(cwd);
     for name in unset {
         command.env_remove(name);
@@ -116,4 +119,21 @@ fn spawn(command: &mut Command, seconds: u64, input: Option<&[u8]>) -> Option<Ra
 /// `shellWord`: one POSIX shell word, single-quoted.
 pub fn shell_word(word: &str) -> String {
     format!("'{}'", word.replace('\'', "'\\''"))
+}
+
+unsafe extern "C" {
+    fn kill(pid: i32, sig: i32) -> i32;
+}
+
+/// The CLI's `processAlive`: `process.kill(pid, 0)` succeeds, or fails only for want of
+/// permission (EPERM); a pid outside int32 is refused, so dead.
+pub fn alive(pid: f64) -> bool {
+    if pid.fract() != 0.0 || pid < f64::from(i32::MIN) || pid > f64::from(i32::MAX) {
+        return false;
+    }
+    // SAFETY: kill with signal 0 sends nothing; it only checks the pid.
+    if unsafe { kill(pid as i32, 0) } == 0 {
+        return true;
+    }
+    std::io::Error::last_os_error().raw_os_error() == Some(1)
 }

@@ -293,7 +293,7 @@ fn user_texts<'a>(line: &'a Value, agent: &str) -> Option<Vec<&'a Value>> {
     let (blocks, kind) = if agent == "claude" {
         let message = field(line, "message");
         if field(line, "type") != Some(&json!("user"))
-            || field(line, "isMeta").is_some_and(truthy)
+            || field(line, "isMeta").is_some_and(crate::js_json::truthy)
             || message.and_then(|m| field(m, "role")) != Some(&json!("user"))
         {
             return Some(Vec::new());
@@ -326,17 +326,6 @@ fn user_texts<'a>(line: &'a Value, agent: &str) -> Option<Vec<&'a Value>> {
         }
     }
     Some(texts)
-}
-
-/// JavaScript's truthiness of a JSON value.
-fn truthy(v: &Value) -> bool {
-    match v {
-        Value::Null => false,
-        Value::Bool(b) => *b,
-        Value::Number(n) => n.as_f64().is_some_and(|f| f != 0.0),
-        Value::String(s) => !s.is_empty(),
-        _ => true,
-    }
 }
 
 /// clip: whole when it fits in `max` code points, else cut, trimmed and ended with `...`.
