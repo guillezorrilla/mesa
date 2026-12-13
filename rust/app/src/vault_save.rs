@@ -221,7 +221,7 @@ pub(crate) fn scope(vault: &str, path: &str) -> Option<Result<bool, &'static str
 }
 
 /// `itemProject(path)`: `<name>` for `projects/<name>.md` and anything under `projects/<name>/`.
-fn item_project(path: &str) -> Option<String> {
+pub(crate) fn item_project(path: &str) -> Option<String> {
     let mut parts = path.split('/');
     if parts.next()? != "projects" {
         return None;

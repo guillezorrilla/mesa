@@ -192,6 +192,7 @@ mod vault_save;
 mod vault_scope;
 mod vault_search;
 mod vault_summary;
+mod vault_tools;
 mod wait;
 mod wake;
 mod web_url;

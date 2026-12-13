@@ -18,8 +18,37 @@ fn print(mut out: impl Write, text: &str) {
     let _ = writeln!(out, "{text}");
 }
 
+thread_local! {
+    static CAPTURE: std::cell::RefCell<Option<Option<serde_json::Value>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// `f`, a command answered with --json inside another's (a vault server's tool), its envelope
+/// kept instead of printed: `None` when `f` leaves the case to the original.
+pub fn captured(f: impl FnOnce() -> Option<ExitCode>) -> Option<serde_json::Value> {
+    CAPTURE.with(|c| *c.borrow_mut() = Some(None));
+    let answered = f();
+    let envelope = CAPTURE.with(|c| c.borrow_mut().take()).flatten();
+    answered?;
+    envelope
+}
+
+/// Whether `envelope` was kept by `captured` instead of printed.
+fn kept(envelope: &serde_json::Value) -> bool {
+    CAPTURE.with(|c| {
+        let mut c = c.borrow_mut();
+        let keeping = c.is_some();
+        if keeping {
+            *c = Some(Some(envelope.clone()));
+        }
+        keeping
+    })
+}
+
 /// A command's text, its data the same text.
 pub fn say(json: bool, text: &str) -> ExitCode {
+    if json && kept(&json!({"ok": true, "data": text})) {
+        return ExitCode::SUCCESS;
+    }
     if json {
         print(
             std::io::stdout().lock(),
@@ -33,6 +62,9 @@ pub fn say(json: bool, text: &str) -> ExitCode {
 
 /// A command's data with `--json` (its numbers as JSON.stringify prints them), else its text.
 pub fn say_data(json: bool, data: &serde_json::Value, text: &str) -> ExitCode {
+    if json && kept(&json!({"ok": true, "data": data})) {
+        return ExitCode::SUCCESS;
+    }
     if json {
         print(
             std::io::stdout().lock(),
@@ -98,6 +130,9 @@ pub fn fail_with(
     let mut failed = json!({"ok": false, "error": {"code": code, "message": message}});
     if let Some(details) = details {
         failed["error"]["details"] = details;
+    }
+    if json && kept(&failed) {
+        return ExitCode::from(exit);
     }
     if json {
         print(std::io::stdout().lock(), &failed.to_string());

@@ -310,7 +310,7 @@ fn parse_canvas(input: &Value) -> Option<Value> {
 
 /// `noteOpened`: logs that the agent of `session` opened `note`, when advice in the last 30 days
 /// named that note to this very session; once per advice.
-fn note_opened(call: &Call, session: &Map<String, Value>, note: &str) -> Option<()> {
+pub fn note_opened(call: &Call, session: &Map<String, Value>, note: &str) -> Option<()> {
     const ADVICE_MS: i64 = 30 * 86_400_000;
     let dir = crate::profile::path(call, "decisionLog")?;
     let id = session.get("id")?.as_str()?;

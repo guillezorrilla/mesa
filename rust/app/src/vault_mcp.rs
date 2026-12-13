@@ -1,13 +1,13 @@
-//! `mesa vault mcp` (vault/mount/server.ts over mcp-server.ts `serveMcp`): `--tools` prints the
-//! mesa-vault tool definitions; outside a Mesa session the server is inert, answering each
-//! newline-delimited JSON-RPC 2.0 request on stdin with no tools and every call refused. A process
-//! with MESA_SESSION_ID set serves a session, which the original does: its tools read and save
-//! through owners this port holds only as commands (vault read, the saves).
+//! `mesa vault mcp` (vault/mount/server.ts `serveVault` over mcp-server.ts `serveMcp`, binding.ts
+//! `vaultBinding`): `--tools` prints the mesa-vault tool definitions; the server answers each
+//! newline-delimited JSON-RPC 2.0 request on stdin, bound anew on every request to the live session
+//! of MESA_SESSION_ID (vault_tools.rs), inert with no tools and every call refused while it has
+//! none. A request whose owner leaves it to the original is the original's, that line alone.
 
 use std::io::{BufRead, Write};
 use std::process::ExitCode;
 
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use crate::dispatch::Call;
 
@@ -38,20 +38,72 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             &text,
         ));
     }
-    // vaultBinding: a session's id in the environment is the original's to serve.
-    if std::env::var_os("MESA_SESSION_ID").is_some_and(|v| !v.is_empty()) {
-        return None;
+    let first = binding(call)?;
+    match &first {
+        Ok(session) => {
+            let id = session
+                .get("id")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
+            let project = session
+                .get("project")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
+            let label = crate::records::project_label(project);
+            eprintln!("{VAULT_SERVER}: serving session {id} ({label})");
+        }
+        Err(refused) => eprintln!("{VAULT_SERVER}: listing no tools: {refused}"),
     }
-    Some(serve_inert(&crate::table::table().version))
+    Some(serve(call, &crate::table::table().version))
 }
 
-/// `serveVault` bound to no session: why, on stderr, then each request answered in order until
-/// stdin ends.
-fn serve_inert(version: &str) -> ExitCode {
-    let refused = "MESA_SESSION_ID is not set: this is not a Mesa session";
-    eprintln!("{VAULT_SERVER}: listing no tools: {refused}");
+/// `vaultBinding`: the live session this process's environment names, or why it serves none.
+/// `None` where the original reads it: a record the store reads apart, a background session
+/// ended (its last resume).
+fn binding(call: &Call) -> Option<Result<Map<String, Value>, String>> {
+    let Some(id) = crate::profile::window_id() else {
+        return Some(Err(
+            "MESA_SESSION_ID is not set: this is not a Mesa session".into(),
+        ));
+    };
+    let profile = crate::profile::name(call)?;
+    let Some(session) = crate::record_scope::caller(call)? else {
+        let other = std::env::var("MESA_PROFILE")
+            .ok()
+            .filter(|p| !p.is_empty() && *p != profile);
+        return Some(Err(match other {
+            Some(p) => format!("session {id} is profile {p}'s, not {profile}'s"),
+            None => format!("profile {profile} has no session {id}: it is unknown or was removed"),
+        }));
+    };
+    let ended = session.get("endedAt").and_then(Value::as_str);
+    if session.get("background") == Some(&json!(true)) && ended.is_some() {
+        return None;
+    }
+    if let Some(at) = ended {
+        let served = session
+            .get("id")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        return Some(Err(format!("session {served} ended at {at}")));
+    }
+    Some(Ok(session))
+}
+
+/// A tools request's result, or its JSON-RPC error; `None` for the original's.
+type Handled = Option<Result<Value, (i64, String)>>;
+
+/// What one request gets: a reply line, nothing (a notification), or the original's answer.
+enum Out {
+    Line(String),
+    Silent,
+    Original,
+}
+
+/// `serveMcp`: each request answered in order until stdin ends.
+fn serve(call: &Call, version: &str) -> ExitCode {
     let mut input = std::io::stdin().lock();
-    let mut out = std::io::stdout().lock();
+    let mut out = std::io::stdout();
     let mut buf = Vec::new();
     loop {
         buf.clear();
@@ -65,26 +117,64 @@ fn serve_inert(version: &str) -> ExitCode {
             if crate::schema::js_trim(line).is_empty() {
                 continue;
             }
-            if let Some(reply) = reply_to(line, version, refused) {
-                let _ = writeln!(out, "{reply}");
-                let _ = out.flush();
+            match reply_to(line, version, &|method, params| {
+                handle(call, method, params)
+            }) {
+                Out::Line(reply) => {
+                    let _ = writeln!(out, "{reply}");
+                    let _ = out.flush();
+                }
+                Out::Silent => {}
+                Out::Original => {
+                    let args = [std::ffi::OsString::from("vault"), "mcp".into()];
+                    crate::original::run_with_stdin(&args, format!("{line}\n").as_bytes());
+                }
             }
         }
     }
     ExitCode::SUCCESS
 }
 
-/// The reply to one request line, none for a notification.
+/// The tools a request sees, and a call's result: `None` for the original's.
+fn handle(call: &Call, method: &str, params: &Value) -> Handled {
+    let bound = binding(call)?;
+    if method == "tools/list" {
+        let tools: Value = serde_json::from_str(VAULT_TOOLS).ok()?;
+        return Some(Ok(
+            json!({"tools": if bound.is_ok() { tools } else { json!([]) }}),
+        ));
+    }
+    let name = params.get("name")?.as_str()?;
+    let session = match bound {
+        Err(refused) => {
+            let text = format!("{VAULT_SERVER} is inert: {refused}");
+            return Some(Ok(crate::vault_tools::tool_text(&text, true)));
+        }
+        Ok(session) => session,
+    };
+    // params.arguments ?? {}.
+    let args = params
+        .get("arguments")
+        .filter(|a| !a.is_null())
+        .cloned()
+        .unwrap_or(json!({}));
+    match crate::vault_tools::call_tool(call, &session, name, &args)? {
+        Some(result) => Some(Ok(result)),
+        None => Some(Err((-32602, format!("Unknown tool: {name}")))),
+    }
+}
+
+/// The reply to one request line.
 /// shortcut: serde_json refuses a number past f64 (1e400) and a lone surrogate escape, which
 /// JSON.parse takes, so such a line is a parse error here; upgrade to a JS-exact parser if a
 /// client ever sends one.
-fn reply_to(line: &str, version: &str, refused: &str) -> Option<String> {
+fn reply_to(line: &str, version: &str, handle: &dyn Fn(&str, &Value) -> Handled) -> Out {
     let reply = |id: Value, body: (&str, Value)| {
         let mut m = serde_json::Map::new();
         m.insert("jsonrpc".into(), json!("2.0"));
         m.insert("id".into(), crate::js_json::normalize(&id));
         m.insert(body.0.into(), body.1);
-        Some(crate::js_json::compact(&Value::Object(m)))
+        Out::Line(crate::js_json::compact(&Value::Object(m)))
     };
     let error = |code: i64, message: String| ("error", json!({"code": code, "message": message}));
     let Ok(message) = serde_json::from_str::<Value>(line) else {
@@ -103,7 +193,9 @@ fn reply_to(line: &str, version: &str, refused: &str) -> Option<String> {
     if !message.is_object() {
         return reply(Value::Null, error(-32600, "Invalid request".into()));
     }
-    let id = message.get("id")?.clone();
+    let Some(id) = message.get("id").cloned() else {
+        return Out::Silent;
+    };
     let params = message
         .get("params")
         .filter(|p| p.is_object())
@@ -119,13 +211,15 @@ fn reply_to(line: &str, version: &str, refused: &str) -> Option<String> {
             json!({"protocolVersion": version_asked, "capabilities": {"tools": {}}, "serverInfo": {"name": VAULT_SERVER, "version": version}})
         }
         "ping" => json!({}),
-        "tools/list" => json!({"tools": []}),
-        "tools/call" => {
-            if !params.get("name").is_some_and(Value::is_string) {
+        "tools/list" | "tools/call" => {
+            if method == "tools/call" && !params.get("name").is_some_and(Value::is_string) {
                 return reply(id, error(-32602, "tools/call needs a name".into()));
             }
-            let text = format!("{VAULT_SERVER} is inert: {refused}");
-            json!({"content": [{"type": "text", "text": text}], "isError": true})
+            match handle(method, &params) {
+                None => return Out::Original,
+                Some(Ok(result)) => result,
+                Some(Err((code, message))) => return reply(id, error(code, message)),
+            }
         }
         other => return reply(id, error(-32601, format!("Method not found: {other}"))),
     };
@@ -134,11 +228,16 @@ fn reply_to(line: &str, version: &str, refused: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::reply_to;
+    use super::{Out, reply_to};
 
     #[test]
     fn answers_as_serve_mcp_does() {
-        let r = |l: &str| reply_to(l, "1.0.0", "why");
+        let r = |l: &str| match reply_to(l, "1.0.0", &|_, _| {
+            Some(Ok(serde_json::json!({"tools": []})))
+        }) {
+            Out::Line(s) => Some(s),
+            _ => None,
+        };
         assert_eq!(
             r("{"),
             Some(
