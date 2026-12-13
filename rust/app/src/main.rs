@@ -61,6 +61,7 @@ mod logs_views;
 mod lookups;
 mod map;
 mod match_sorter;
+mod merge;
 mod native_history;
 mod obsidian;
 mod opened;

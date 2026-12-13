@@ -211,7 +211,9 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "browser annotate-preview"
         | "browser annotate-send"
         | "browser select" => crate::lookups::session(call, call.one("session")?),
-        "merge" => crate::lookups::session(call, call.one("child")?),
+        "merge" => {
+            crate::lookups::session(call, call.one("child")?).or_else(|| crate::merge::answer(call))
+        }
         // openDeps() runs ctx.open() first: the config loads before the record is read.
         "fork" | "handoff" | "swap" | "wake" => match crate::config::open(call)? {
             Err(code) => Some(code),

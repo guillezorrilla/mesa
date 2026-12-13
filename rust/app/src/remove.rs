@@ -57,22 +57,6 @@ impl Ctx {
     }
 }
 
-/// One git call: its run, or core's error for a git that does not answer.
-fn git(cwd: &str, args: &[&str], seconds: u64) -> Result<crate::process::Ran, Failed> {
-    crate::process::run("git", &[&["-C", cwd], args].concat(), seconds)
-        .ok_or_else(|| Failed::new("internal", format!("git did not answer within {seconds} s")))
-}
-
-/// `must` (mustGit): a git call that must succeed, else `why` and git's reason.
-fn must(cwd: &str, args: &[&str], why: &str, seconds: u64) -> Result<(), Failed> {
-    let ran = git(cwd, args, seconds)?;
-    if ran.ok {
-        return Ok(());
-    }
-    let detail = ran.detail().unwrap_or_default();
-    Err(Failed::new("usage", format!("{why}: {detail}")))
-}
-
 /// lastOfReview: a review session, the last of its pull request's on its project, holding the
 /// review worktree.
 fn last_of_review(
@@ -87,57 +71,6 @@ fn last_of_review(
         o["id"] != r["id"] && o["project"] == r["project"] && o["review"].get("pr") == Some(pr)
     });
     !others && holders.get(path).is_some_and(|h| r["id"] == h.as_str())
-}
-
-/// `resolveCheckout` of `selected` in `project`, with core's errors.
-fn checkout(ctx: &Ctx, project: &str, selected: &str) -> Result<String, Failed> {
-    let entry = ctx
-        .registry
-        .iter()
-        .find(|e| e["name"] == project)
-        .ok_or_else(|| {
-            Failed::new(
-                "not_found",
-                format!("no project named {project}; see mesa projects"),
-            )
-        })?;
-    let path = entry["path"].as_str().unwrap_or_default();
-    let real = |p: &str| {
-        std::fs::canonicalize(p)
-            .ok()
-            .and_then(|p| p.into_os_string().into_string().ok())
-            .ok_or_else(|| Failed::new("not_found", format!("checkout {p} is unavailable")))
-    };
-    let root = real(path)?;
-    let top = |at: &str| -> Result<bool, Failed> {
-        let ran = git(at, &["rev-parse", "--show-toplevel"], 5)?;
-        Ok(ran.ok && real(crate::schema::js_trim(&ran.stdout)).ok().as_deref() == Some(at))
-    };
-    if !top(&root)? {
-        return Err(Failed::new(
-            "usage",
-            format!("{root} is not the top folder of a Git repository"),
-        ));
-    }
-    let at = real(selected)?;
-    let listed = crate::worktrees::listing(&root)?;
-    if !listed
-        .iter()
-        .filter_map(|w| real(&w.path).ok())
-        .any(|p| p == at)
-    {
-        return Err(Failed::new(
-            "usage",
-            format!("{at} is not a worktree of project {project}"),
-        ));
-    }
-    if !top(&at)? {
-        return Err(Failed::new(
-            "usage",
-            format!("{at} is not the top folder of a Git worktree"),
-        ));
-    }
-    Ok(at)
 }
 
 /// refuseRemoval: every repository's refusals, before anything goes; the held worktrees git
@@ -209,7 +142,7 @@ fn refuse(
             continue;
         }
         // hasSubmodules: git keeps a submodule's data in the worktree's `modules`.
-        let modules = git(path, &["rev-parse", "--git-path", "modules"], 5)?;
+        let modules = crate::git::command(path, &["rev-parse", "--git-path", "modules"], 5)?;
         if modules.ok
             && Path::new(path)
                 .join(crate::schema::js_trim(&modules.stdout))
@@ -220,8 +153,8 @@ fn refuse(
             ));
         }
         // readGitStatus: its checkout resolved, then git's status of it.
-        let at = checkout(ctx, project, path)?;
-        let status = git(
+        let at = crate::git::resolve_checkout(&ctx.registry, project, Some(path))?;
+        let status = crate::git::command(
             &at,
             &["status", "--porcelain=v1", "-z", "--untracked-files=all"],
             5,
@@ -359,7 +292,7 @@ fn remove(call: &Call, ctx: &Ctx, id: &str, flags: Flags) -> Result<Value, Faile
                 .chain(force.then_some("--force"))
                 .chain(["--end-of-options", path])
                 .collect();
-            must(
+            crate::git::must(
                 repo,
                 &args,
                 &format!("cannot remove the worktree {path}"),
@@ -370,9 +303,9 @@ fn remove(call: &Call, ctx: &Ctx, id: &str, flags: Flags) -> Result<Value, Faile
     for (_, worktree, repo) in repos.iter().filter(|_| flags.branch) {
         let branch = worktree["branch"].as_str().unwrap_or_default();
         let reference = format!("refs/heads/{branch}");
-        if git(repo, &["show-ref", "--verify", "--quiet", &reference], 5)?.ok {
+        if crate::git::command(repo, &["show-ref", "--verify", "--quiet", &reference], 5)?.ok {
             let why = format!("cannot delete branch {branch}");
-            must(repo, &["branch", "-D", "--end-of-options", branch], &why, 5)?;
+            crate::git::must(repo, &["branch", "-D", "--end-of-options", branch], &why, 5)?;
         }
     }
     let mut additional = Vec::new();
