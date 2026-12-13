@@ -1,9 +1,9 @@
 //! The Inbox (notifications/inbox.ts over inbox-store.ts, inbox-items.ts and delivery-plan.ts):
 //! `notifications`, `read`, `clear`, `delivery`, `deliver` and `delivered`. Its notices are the
 //! sessions' hook notices (named by their records' titles), Doctor's findings, release notices
-//! from the changelog this Mesa ships, and the open gates of tasks.json. Failed automation runs, a
-//! phone push to a paired phone, a notification helper to run, and a state file that does not
-//! validate here go to the original.
+//! from the changelog this Mesa ships, and the open gates of tasks.json, with the phone push's reads
+//! and claims (`pendingPushes`, `claimPushes`). Failed automation runs, a notification helper to
+//! run, and a state file that does not validate here go to the original.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -549,8 +549,17 @@ enum Op {
     MarkAll,
     ClearAll,
     Delivered(Vec<String>),
-    Delivery { claim: bool },
+    Delivery {
+        claim: bool,
+    },
     Deliver,
+    /// `pendingPushes` since a time, finished turns or not.
+    Pending {
+        since: String,
+        finished: bool,
+    },
+    /// `claimPushes`.
+    Claim(Vec<String>),
 }
 
 /// A call's answer: its data and text, or a MesaError's code and message.
@@ -614,26 +623,19 @@ fn delivery(store: &mut Store, settings: &Value) -> Option<Value> {
     Some(plan)
 }
 
-/// pushPending's reads before a push (phone/push.ts): `Some(())` when nothing is pushed (off,
-/// nothing new, or no pairing in the Keychain); a pairing to push to is the original's.
-fn push_pending(store: &mut Store, phone: &Value, paired: &dyn Fn() -> Option<bool>) -> Option<()> {
-    if phone["push"] == "never" {
-        return Some(());
-    }
-    let window = phone["awayAfter"].as_f64()? * 60_000.0 + 600_000.0;
-    let now = iso_ms(store.from.now)? as f64;
-    let since = crate::state::iso((now - window).trunc() as i64);
+/// `pendingPushes(since)` with pushPending's own filter: the unread question and permission notices
+/// since then no push took, and finished turns when `finished`.
+fn pending(store: &mut Store, since: &str, finished: bool) -> Option<Vec<Value>> {
     store.read()?;
     let taken = strings(&store.state["pushed"]);
-    let due = store.all()?.into_iter().any(|item| {
+    let items = store.all()?.into_iter().filter(|item| {
         let kind = item["kind"].as_str().unwrap_or_default();
-        (kind == "input-required"
-            || (kind == "finished" && crate::js_json::truthy(&phone["finished"])))
+        (kind == "input-required" || (kind == "finished" && finished))
             && item["read"] != true
-            && js_cmp(item["at"].as_str().unwrap_or_default(), &since).is_ge()
+            && js_cmp(item["at"].as_str().unwrap_or_default(), since).is_ge()
             && !taken.iter().any(|t| item["id"] == t.as_str())
     });
-    (!due || !paired()?).then_some(())
+    Some(items.collect())
 }
 
 /// `op` over the state file's value `current`: the outcome, and the next state when core writes.
@@ -642,7 +644,6 @@ fn run(
     current: Option<&Value>,
     from: &Sources,
     config: Option<&Value>,
-    paired: &dyn Fn() -> Option<bool>,
 ) -> Option<(Outcome, Option<Value>)> {
     let state = match current {
         Some(value) => parsed_state(value)?,
@@ -765,10 +766,28 @@ fn run(
             };
             Ok((plan, text))
         }
+        Op::Pending { since, finished } => {
+            Ok((json!(pending(&mut store, since, *finished)?), String::new()))
+        }
+        Op::Claim(ids) => {
+            store.read()?;
+            let taken = strings(&store.state["pushed"]);
+            let fresh: Vec<String> = ids
+                .iter()
+                .filter(|id| !taken.contains(id))
+                .cloned()
+                .collect();
+            if !fresh.is_empty() {
+                store.write(Delta {
+                    pushed: fresh.clone(),
+                    ..Delta::default()
+                })?;
+            }
+            Ok((json!(fresh), String::new()))
+        }
         Op::Deliver => {
-            let config = config?;
-            push_pending(&mut store, &config["phone"], paired)?;
-            let plan = delivery(&mut store, &config["notifications"])?;
+            // `answer` has pushed to the phone first, as `deliver` does.
+            let plan = delivery(&mut store, &config?["notifications"])?;
             if plan["kind"] == "none" {
                 Ok((json!({"status": "none"}), "none".to_owned()))
             } else {
@@ -809,9 +828,36 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         "notifications delivery" => Op::Delivery {
             claim: call.values.given("claim"),
         },
-        "notifications deliver" => Op::Deliver,
+        "notifications deliver" => {
+            // `deliver` pushes to the phone first; a failed push is the Inbox's to show.
+            let _ = crate::phone_push::pushed(call)?;
+            Op::Deliver
+        }
         _ => return None,
     };
+    Some(match outcome(call, &op)? {
+        Ok((data, text)) => say_data(call.json, &data, &text),
+        Err((code, message)) => fail(call.json, code, &message),
+    })
+}
+
+/// `pendingPushes(since)`, finished turns too when `finished`; `None` for the original.
+pub fn pending_pushes(call: &Call, since: &str, finished: bool) -> Option<Vec<Value>> {
+    let op = Op::Pending {
+        since: since.to_owned(),
+        finished,
+    };
+    outcome(call, &op)?.ok()?.0.as_array().cloned()
+}
+
+/// `claimPushes(ids)`: the ones no other process took first, now marked pushed.
+pub fn claim_pushes(call: &Call, ids: Vec<String>) -> Option<Vec<String>> {
+    let (claimed, _) = outcome(call, &Op::Claim(ids)).and_then(Result::ok)?;
+    Some(strings(&claimed))
+}
+
+/// `op` over the profile's Inbox, its state written under its lock when the op changes it.
+fn outcome(call: &Call, op: &Op) -> Option<Outcome> {
     // shortcut: failed automation runs need the run ledger; a profile with one goes to the original.
     if Path::new(&crate::profile::path(call, "automationState")?).exists() {
         return None;
@@ -833,11 +879,6 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let file = PathBuf::from(crate::profile::path(call, "notifications")?);
     let tasks = PathBuf::from(crate::profile::path(call, "tasks")?);
     let gates = gate_items(read_json(&tasks)?.as_ref())?;
-    let profile = crate::profile::name(call)?;
-    let pairing = std::cell::OnceCell::new();
-    let paired = || {
-        *pairing.get_or_init(|| crate::keychain::has(&format!("mesa.{profile}.phone"), "pairing"))
-    };
     let from = Sources {
         records: &records,
         events: &events,
@@ -846,33 +887,21 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         version: &crate::table::table().version,
         now: &now,
     };
-    let (outcome, next) = run(
-        &op,
-        read_json(&file)?.as_ref(),
-        &from,
-        config.as_ref(),
-        &paired,
-    )?;
-    let outcome = if next.is_none() {
-        outcome
-    } else {
-        write(&file, &tasks, &op, &from, config.as_ref(), &paired)?
-    };
-    Some(match outcome {
-        Ok((data, text)) => say_data(call.json, &data, &text),
-        Err((code, message)) => fail(call.json, code, &message),
-    })
+    let (outcome, next) = run(op, read_json(&file)?.as_ref(), &from, config.as_ref())?;
+    if next.is_none() {
+        return Some(outcome);
+    }
+    write(&file, &tasks, op, &from, config.as_ref())
 }
 
 /// The run again under the state file's lock, its next state written as `changeJson` writes it;
-/// a claim under the delivery lock too.
+/// a delivery's claim under the delivery lock, a push's under the push lock, too.
 fn write(
     file: &Path,
     tasks: &Path,
     op: &Op,
     from: &Sources,
     config: Option<&Value>,
-    paired: &dyn Fn() -> Option<bool>,
 ) -> Option<Outcome> {
     let change = || {
         change_json::<Outcome, ()>(file, |current| {
@@ -883,7 +912,7 @@ fn write(
                 gates: &gates,
                 ..*from
             };
-            match run(op, current, &from, config, paired) {
+            match run(op, current, &from, config) {
                 None => Change::Original,
                 Some((outcome, Some(next))) => Change::Next(next, outcome),
                 Some((outcome, None)) => match current {
@@ -896,6 +925,10 @@ fn write(
     let result = match op {
         Op::Delivery { claim: true } => {
             let lock = PathBuf::from(format!("{}.delivery.lock", file.to_str()?));
+            crate::state::locked_at(&lock, change)??
+        }
+        Op::Claim(_) => {
+            let lock = PathBuf::from(format!("{}.push.lock", file.to_str()?));
             crate::state::locked_at(&lock, change)??
         }
         _ => change()?,

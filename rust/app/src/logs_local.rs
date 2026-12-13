@@ -204,14 +204,7 @@ pub fn tee_argv(file: &str, command: &[String]) -> Vec<String> {
 
 /// mesa.ts' `exec`: the process replaced by `/usr/bin/env env <argv>`, which finds it on PATH.
 fn exec(argv: &[String]) -> Option<ExitCode> {
-    use std::io::Write;
-    use std::os::unix::process::CommandExt;
-    let _ = std::io::stdout().flush();
-    let error = std::process::Command::new("/usr/bin/env")
-        .arg0("env")
-        .args(argv)
-        .exec();
-    eprintln!("{error}");
+    eprintln!("{}", crate::process::replace_with(argv));
     Some(ExitCode::from(1))
 }
 

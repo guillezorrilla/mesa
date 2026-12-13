@@ -1,6 +1,7 @@
-//! packages/core/src/phone/protocol/seal.ts and envelope.ts, the Mac's opening half: X25519 to agree
-//! a key, HKDF-SHA256 for one key per direction, ChaCha20-Poly1305 to open a box, and `openMessage`
-//! as far as a phone's `hello` needs it. Written here over sha2 alone, held to vectors.json.
+//! packages/core/src/phone/protocol/seal.ts, envelope.ts and notice.ts, the Mac's half: X25519 to
+//! make a key pair and agree a key, HKDF-SHA256 for one key per direction, ChaCha20-Poly1305 to
+//! seal a notice and open a box, and `openMessage` as far as a phone's `hello` needs it. Written
+//! here over sha2 alone, held to vectors.json.
 
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -344,9 +345,8 @@ fn poly1305(key: &[u8; 32], data: &[u8]) -> [u8; 16] {
     out
 }
 
-/// `chacha20poly1305(key, nonce, aad).decrypt(sealed)`; `None` when the tag does not hold.
-fn aead_open(key: &[u8; 32], nonce: &[u8], aad: &[u8], sealed: &[u8]) -> Option<Vec<u8>> {
-    let (text, tag) = sealed.split_at(sealed.len().checked_sub(16)?);
+/// The AEAD's tag over `aad` and the ciphertext `text`.
+fn tag_of(key: &[u8; 32], nonce: &[u8], aad: &[u8], text: &[u8]) -> [u8; 16] {
     let first = chacha_block(key, 0, nonce);
     let mut otk = [0u8; 32];
     otk.copy_from_slice(&first[..32]);
@@ -357,15 +357,100 @@ fn aead_open(key: &[u8; 32], nonce: &[u8], aad: &[u8], sealed: &[u8]) -> Option<
     pad(&mut mac);
     mac.extend_from_slice(&(aad.len() as u64).to_le_bytes());
     mac.extend_from_slice(&(text.len() as u64).to_le_bytes());
-    if poly1305(&otk, &mac) != tag {
-        return None;
-    }
+    poly1305(&otk, &mac)
+}
+
+/// ChaCha20 from block 1: encrypts and decrypts alike.
+fn stream(key: &[u8; 32], nonce: &[u8], text: &[u8]) -> Option<Vec<u8>> {
     let mut out = Vec::with_capacity(text.len());
     for (i, chunk) in text.chunks(64).enumerate() {
-        let stream = chacha_block(key, u32::try_from(i + 1).ok()?, nonce);
-        out.extend(chunk.iter().zip(stream).map(|(b, k)| b ^ k));
+        let block = chacha_block(key, u32::try_from(i + 1).ok()?, nonce);
+        out.extend(chunk.iter().zip(block).map(|(b, k)| b ^ k));
     }
     Some(out)
+}
+
+/// `chacha20poly1305(key, nonce, aad).decrypt(sealed)`; `None` when the tag does not hold.
+fn aead_open(key: &[u8; 32], nonce: &[u8], aad: &[u8], sealed: &[u8]) -> Option<Vec<u8>> {
+    let (text, tag) = sealed.split_at(sealed.len().checked_sub(16)?);
+    if tag_of(key, nonce, aad, text) != tag {
+        return None;
+    }
+    stream(key, nonce, text)
+}
+
+/// `randomBytes(32)`.
+fn random32() -> Option<[u8; 32]> {
+    let mut bytes = [0u8; 32];
+    std::io::Read::read_exact(&mut std::fs::File::open("/dev/urandom").ok()?, &mut bytes).ok()?;
+    Some(bytes)
+}
+
+/// `newKeyPair`: (private, public), both base64url; the public key is the ladder over u = 9.
+pub fn new_key_pair() -> Option<(String, String)> {
+    let secret = random32()?;
+    let mut nine = [0u8; 32];
+    nine[0] = 9;
+    let public = fe_bytes(ladder(&secret, fe_from(&nine)));
+    Some((
+        crate::base64url::encode(&secret),
+        crate::base64url::encode(&public),
+    ))
+}
+
+/// `newSecret`: 32 random bytes, base64url.
+pub fn new_secret() -> Option<String> {
+    Some(crate::base64url::encode(&random32()?))
+}
+
+/// `hashOf`: SHA-256 of the text, base64url.
+pub fn hash_of(text: &str) -> String {
+    crate::base64url::encode(&Sha256::digest(text.as_bytes()))
+}
+
+/// `seal` with `nonce`: base64url of the nonce, the ciphertext and its tag.
+fn seal_with(key: &[u8; 32], pairing_id: &str, text: &str, nonce: &[u8; NONCE]) -> Option<String> {
+    let aad = format!("{VERSION} {pairing_id}");
+    let sealed = stream(key, nonce, text.as_bytes())?;
+    let tag = tag_of(key, nonce, aad.as_bytes(), &sealed);
+    let mut out = nonce.to_vec();
+    out.extend(sealed);
+    out.extend(tag);
+    Some(crate::base64url::encode(&out))
+}
+
+/// notice.ts `clip`: control characters as spaces, at most `max` code points.
+fn clip(text: &str, max: usize) -> String {
+    text.chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .take(max)
+        .collect()
+}
+
+/// notice.ts `sealNotice` with a random nonce: title, body and session clipped.
+pub fn seal_notice(
+    seal_key: &[u8; 32],
+    pairing_id: &str,
+    title: &str,
+    body: &str,
+    session: Option<&str>,
+) -> Option<String> {
+    let mut notice = serde_json::json!({
+        "v": 1,
+        "kind": "notice",
+        "title": clip(title, 120),
+        "body": clip(body, 400),
+    });
+    if let Some(session) = session.filter(|s| !s.is_empty()) {
+        notice["session"] = Value::from(clip(session, 64));
+    }
+    let nonce: [u8; NONCE] = random32()?[..NONCE].try_into().ok()?;
+    seal_with(
+        seal_key,
+        pairing_id,
+        &crate::js_json::compact(&notice),
+        &nonce,
+    )
 }
 
 // --- seal.ts and envelope.ts ---
@@ -466,6 +551,15 @@ mod tests {
         assert_eq!(open(&seal, "other", s("macToPhoneBox")), None);
         assert_eq!(open(&open_key, id, s("macToPhoneBox")), None);
         assert_eq!(hello(&seal, id, s("macToPhoneBox")), Some(None));
+        let nonce: [u8; NONCE] = crate::base64url::decode(s("nonce"))
+            .unwrap()
+            .try_into()
+            .unwrap();
+        assert_eq!(
+            seal_with(&seal, id, s("noticePlaintext"), &nonce).as_deref(),
+            Some(s("macToPhoneNotice"))
+        );
+        assert_eq!(clip("a\u{7}b\u{85}c", 4), "a b ");
         assert_eq!(
             mac_keys("AAAA", s("phonePublicKey"), id),
             Err(NOT_32.into())
