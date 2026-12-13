@@ -96,8 +96,8 @@ fn stop_live(
     dir: &Path,
     r: &Value,
     force: bool,
-) -> Result<(Map<String, Value>, &'static str), ExitCode> {
-    let outcome = quit_agent(call, r, force).map_err(|f| f.print(call.json))?;
+) -> Result<(Map<String, Value>, &'static str), Failed> {
+    let outcome = quit_agent(call, r, force)?;
     let at = crate::state::now_iso();
     let id = r["id"].as_str().unwrap_or_default();
     let written = crate::records::update(dir, id, |current| {
@@ -124,11 +124,10 @@ fn stop_live(
     });
     match written {
         Some(Ok(record)) => Ok((record, outcome)),
-        Some(Err(message)) => Err(crate::output::fail(call.json, "not_found", &message)),
-        None => Err(crate::output::fail(
-            call.json,
+        Some(Err(message)) => Err(Failed::new("not_found", message)),
+        None => Err(Failed::new(
             "locked",
-            &format!(
+            format!(
                 "session {id} is locked by another mesa process ({}); retry, or delete that file if no mesa is running",
                 dir.join(format!("{id}.json.lock")).display()
             ),
@@ -150,7 +149,7 @@ pub fn stop(call: &Call) -> Option<ExitCode> {
         stoppable(call, dir, &found)?;
         match stop_live(call, dir, &found, call.values.given("force")) {
             Ok(done) => done,
-            Err(code) => return Some(code),
+            Err(failed) => return Some(failed.print(call.json)),
         }
     };
     if window.is_some() {
@@ -173,7 +172,49 @@ pub fn stop(call: &Call) -> Option<ExitCode> {
 /// `None` before anything is done when it is the original's.
 pub fn stop_first(call: &Call, dir: &Path, r: &Value) -> Option<Result<(), ExitCode>> {
     stoppable(call, dir, r)?;
-    Some(stop_live(call, dir, r, true).map(|_| ()))
+    Some(
+        stop_live(call, dir, r, true)
+            .map(|_| ())
+            .map_err(|f| f.print(call.json)),
+    )
+}
+
+/// `stopDescendants`: the confirmed subtree stopped, children first, each item's outcome and
+/// receipt (none: a stop keeps no receipt); `None` when any item's stop is the original's.
+pub fn descendants(call: &Call, expected: &str) -> Option<ExitCode> {
+    let id = call.one("session")?;
+    let dir = crate::profile::path(call, "sessions")?;
+    let dir = Path::new(&dir);
+    let ordered = crate::descendants::order(dir, id)?;
+    if ordered.is_empty() {
+        return Some(crate::output::fail(
+            call.json,
+            "not_found",
+            &format!("no session {id}"),
+        ));
+    }
+    for (r, _) in &ordered {
+        if !truthy(&r["endedAt"]) {
+            stoppable(call, dir, r)?;
+        }
+    }
+    let force = call.values.given("force");
+    let step = |item: &Value| {
+        let sid = item["id"].as_str().unwrap_or_default();
+        let r = crate::records::get(dir, sid)
+            .map(Value::Object)
+            .ok_or_else(|| Failed::new("not_found", format!("no session {sid}")))?;
+        let outcome = if truthy(&r["endedAt"]) {
+            "already-ended"
+        } else {
+            stop_live(call, dir, &r, force)?.1
+        };
+        Ok(json!({"outcome": outcome, "receipt": null}))
+    };
+    let said = |result: &Value| result["outcome"].as_str().unwrap_or_default().to_owned();
+    Some(crate::descendants::apply(
+        call.json, id, &ordered, expected, step, said,
+    ))
 }
 
 /// `sleepBlocker` with no blocker, for record `r` among `records` (their parents now).

@@ -18,6 +18,7 @@ mod config;
 mod config_set;
 mod daily;
 mod decision_log;
+mod descendants;
 mod discover;
 mod dispatch;
 mod doctor;

@@ -217,24 +217,14 @@ fn answer(call: &Call) -> Option<ExitCode> {
             Err(code) => Some(code),
             Ok(_) => crate::lookups::session(call, call.one("session")?),
         },
-        "rm" | "stop" => {
-            let expect = call.values.value("expect").is_some_and(|v| !v.is_empty());
-            let descendants = call.values.given("descendants");
-            if expect && !descendants {
-                return Some(usage_error(json, "--expect requires --descendants"));
-            }
-            if descendants && !expect {
-                return Some(usage_error(
-                    json,
-                    "--descendants requires --expect with the confirmed IDs",
-                ));
-            }
-            if descendants {
-                return None;
-            }
-            crate::lookups::session(call, call.one("session")?)
-                .or_else(|| crate::session_ops::answer(call))
-        }
+        "rm" | "stop" => match crate::descendants::expected(call) {
+            Err(code) => Some(code),
+            // descendantOrder finds the session among every record itself.
+            Ok(Some(expected)) if call.name == "stop" => crate::stop::descendants(call, &expected),
+            Ok(Some(_)) => None,
+            Ok(None) => crate::lookups::session(call, call.one("session")?)
+                .or_else(|| crate::session_ops::answer(call)),
+        },
         // --tail is read first, and a source with a colon is a log source, not a session.
         "logs" => crate::lookups::answer(call).or_else(|| crate::session_ops::answer(call)),
         "answer" => crate::answer::answer(call),
