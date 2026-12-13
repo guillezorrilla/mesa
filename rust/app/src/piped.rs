@@ -47,6 +47,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             )),
             _ => declined(),
         },
+        "decide" => crate::decide::answer(call, text).or_else(declined),
         "statusline" => match user_line_files(text) {
             Some(files) if !files.iter().any(|f| f.exists()) => Some(blank_line(json)),
             _ => declined(),
