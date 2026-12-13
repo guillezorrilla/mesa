@@ -64,16 +64,7 @@ fn view_query(call: &Call) -> Option<Result<Query, ExitCode>> {
     match provider {
         "jira" => {
             if let Some(board) = text("board") {
-                let t = crate::schema::js_trim(board);
-                // Number() reads 0x, 0o and 0b too: the original's.
-                if t.len() > 1 && t.as_bytes()[0] == b'0' && t.as_bytes()[1].is_ascii_alphabetic() {
-                    return None;
-                }
-                let n: f64 = if t.is_empty() {
-                    0.0
-                } else {
-                    t.parse().unwrap_or(f64::NAN)
-                };
+                let n = crate::js_json::number_of(board);
                 if !(n.is_finite() && n.fract() == 0.0 && n > 0.0) {
                     return Some(Err(usage_error(
                         json,
@@ -158,40 +149,6 @@ fn view_query(call: &Call) -> Option<Result<Query, ExitCode>> {
     Some(Ok((provider, query)))
 }
 
-/// The first issue JiraViewSchema finds in `view`, in its order.
-fn jira_issue(view: &Value) -> Option<&'static str> {
-    let units = |k: &str| {
-        view[k]
-            .as_str()
-            .map(|s| crate::schema::js_trim(s).encode_utf16().count())
-    };
-    if let Some(message) = ticket_views::name_issue(view) {
-        return Some(message);
-    }
-    if view["filter"]
-        .as_str()
-        .is_some_and(|f| f.is_empty() || !f.bytes().all(|b| b.is_ascii_digit()))
-    {
-        return Some("Invalid string: must match pattern /^\\d+$/");
-    }
-    match units("jql") {
-        Some(0) => return Some("Too small: expected string to have >=1 characters"),
-        Some(2001..) => return Some("Too big: expected string to have <=2000 characters"),
-        _ => {}
-    }
-    let count = ["board", "filter", "jql"]
-        .iter()
-        .filter(|k| view.get(**k).is_some())
-        .count();
-    if count != 1 {
-        return Some("a view names exactly one of a board, a saved filter, or JQL");
-    }
-    if view.get("sprint").is_some() && view.get("board").is_none() {
-        return Some("only a board view has a sprint");
-    }
-    None
-}
-
 /// Jira's `view(input, check)`: the view on its site, checked against Jira when `check`.
 fn jira_view(s: &Sources, mut input: Map<String, Value>, check: bool) -> Got<Value> {
     let site_name = input.remove("site");
@@ -203,9 +160,9 @@ fn jira_view(s: &Sources, mut input: Map<String, Value>, check: bool) -> Got<Val
     input.insert("site".into(), site["id"].clone());
     input.insert("siteName".into(), site["name"].clone());
     let raw = Value::Object(input);
-    let Some(mut view) = ticket_views::parse_view(&raw) else {
-        let message = jira_issue(&raw)?;
-        return Some(Err(Failure::new("usage", message)));
+    let mut view = match ticket_views::checked_view(&raw) {
+        Ok(view) => view,
+        Err(message) => return Some(Err(Failure::new("usage", message))),
     };
     if !check {
         return Some(Ok(view));
@@ -418,9 +375,9 @@ fn provider_view(
         },
         _ => return None,
     };
-    match ticket_views::parse_view(&view) {
-        Some(parsed) => Some(Ok(Ok(parsed))),
-        None => Some(Err(Failure::new("usage", ticket_views::name_issue(&view)?))),
+    match ticket_views::checked_view(&view) {
+        Ok(parsed) => Some(Ok(Ok(parsed))),
+        Err(message) => Some(Err(Failure::new("usage", message))),
     }
 }
 

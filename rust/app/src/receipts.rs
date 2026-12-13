@@ -256,7 +256,7 @@ fn note_time(value: &str) -> bool {
     local_form(value) || crate::schema::iso_datetime(value)
 }
 
-fn local_form(value: &str) -> bool {
+pub fn local_form(value: &str) -> bool {
     let b = value.as_bytes();
     (b.len() == 16 || (b.len() == 19 && b[16] == b':'))
         && b.iter().enumerate().all(|(i, c)| match i {

@@ -127,7 +127,7 @@ fn quoted(text: &str) -> String {
 }
 
 /// One request: `Ok` with any status, `Err` when there was no answer (fetch rejects). `None` when
-/// curl does not start, runs past its time, or answers a body that is not UTF-8.
+/// curl does not start (fetch has no such step), or answers a head that is not UTF-8.
 pub fn request(
     method: &str,
     url: &str,
@@ -165,38 +165,57 @@ pub fn request_within(
         config.push(format!("max-time = {s}"));
     }
     let input = config.join("\n") + "\n";
-    let ran = crate::process::run_with(CURL, &["-K", "-"], 300, Some(&input))?;
-    if !ran.ok {
+    // undici gives up on a server silent for 300 s (headersTimeout, bodyTimeout): fetch failed.
+    let ran = crate::process::run_bytes(CURL, &["-K", "-"], 300, Some(&input))?;
+    let Some((true, out)) = ran else {
         let late = seconds.is_some_and(|s| started.elapsed().as_secs() >= s);
         return Some(Err(if late { TIMED_OUT } else { FETCH_FAILED }.to_owned()));
-    }
-    Some(parse(&ran.stdout).ok_or_else(|| FETCH_FAILED.to_owned()))
+    };
+    Some(parse(&out)?.ok_or_else(|| FETCH_FAILED.to_owned()))
+}
+
+/// The body as `response.text()` decodes it: UTF-8 with replacements, a leading BOM dropped.
+fn decoded(body: &[u8]) -> String {
+    let body = body.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(body);
+    String::from_utf8_lossy(body).into_owned()
 }
 
 /// curl's `--include` output: each response's head (redirects' and interim ones' first), then
-/// the last one's body.
-fn parse(out: &str) -> Option<Response> {
+/// the last one's body. `Some(None)` for output that is no response; `None` for a head that is
+/// not UTF-8.
+fn parse(out: &[u8]) -> Option<Option<Response>> {
     let mut rest = out;
     loop {
-        let (head, body) = rest.split_once("\r\n\r\n")?;
-        let mut lines = head.split("\r\n");
-        let status: u16 = lines.next()?.split(' ').nth(1)?.parse().ok()?;
-        let headers: Vec<(String, String)> = lines
-            .filter_map(|l| l.split_once(':'))
-            .map(|(n, v)| (n.trim().to_lowercase(), v.trim().to_owned()))
-            .collect();
-        let location = headers.iter().any(|(n, _)| n == "location");
-        let another = body.starts_with("HTTP/");
+        let Some(at) = rest.windows(4).position(|w| w == b"\r\n\r\n") else {
+            return Some(None);
+        };
+        let (head, body) = (std::str::from_utf8(&rest[..at]).ok()?, &rest[at + 4..]);
+        let Some(response) = head_of(head) else {
+            return Some(None);
+        };
+        let another = body.starts_with(b"HTTP/");
+        let (status, location) = (response.0, response.1.iter().any(|(n, _)| n == "location"));
         if another && ((100..200).contains(&status) || ((300..400).contains(&status) && location)) {
             rest = body;
             continue;
         }
-        return Some(Response {
+        return Some(Some(Response {
             status,
-            headers,
-            body: body.to_owned(),
-        });
+            headers: response.1,
+            body: decoded(body),
+        }));
     }
+}
+
+/// A head's status and headers, names lowercased.
+fn head_of(head: &str) -> Option<(u16, Vec<(String, String)>)> {
+    let mut lines = head.split("\r\n");
+    let status: u16 = lines.next()?.split(' ').nth(1)?.parse().ok()?;
+    let headers = lines
+        .filter_map(|l| l.split_once(':'))
+        .map(|(n, v)| (n.trim().to_lowercase(), v.trim().to_owned()))
+        .collect();
+    Some((status, headers))
 }
 
 #[cfg(test)]
@@ -206,10 +225,12 @@ mod tests {
     #[test]
     fn parse_takes_the_last_head_and_its_body() {
         let out = "HTTP/1.1 301 Moved\r\nLocation: /x\r\n\r\nHTTP/2 200\r\nContent-Type: a\r\nX-A: 1\r\nx-a: 2\r\n\r\n{\"a\":1}";
-        let r = parse(out).unwrap();
+        let r = parse(out.as_bytes()).flatten().unwrap();
         assert_eq!(r.status, 200);
         assert_eq!(r.header("x-a").as_deref(), Some("1, 2"));
         assert_eq!(r.body, "{\"a\":1}");
+        assert_eq!(decoded(b"\xEF\xBB\xBFa\xFFb"), "a\u{FFFD}b");
+        assert!(parse(b"garbage").is_some_and(|r| r.is_none()));
         assert_eq!(quoted("a\"b\\c\n"), "\"a\\\"b\\\\c\\n\"");
         let q = "state=01A.5&code=a%2Bb+c&code=second&error=&x=%zz%41";
         assert_eq!(form_param(q, "state").as_deref(), Some("01A.5"));

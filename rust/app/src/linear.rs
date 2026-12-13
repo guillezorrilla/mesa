@@ -343,18 +343,7 @@ pub fn view(s: &Sources, input: Map<String, Value>) -> Got<Value> {
     first.insert("provider".into(), json!("linear"));
     let first = Value::Object(first);
     // Exactly one of them, before asking Linear for any.
-    if crate::ticket_views::parse_view(&first).is_none() {
-        let message = crate::ticket_views::name_issue(&first).unwrap_or_else(|| {
-            let named = ["team", "project", "customView"]
-                .iter()
-                .filter(|k| first.get(**k).is_some())
-                .count();
-            if named == 1 {
-                "only a team view has a cycle"
-            } else {
-                "a Linear view names exactly one of a team, a project, or a custom view"
-            }
-        });
+    if let Err(message) = crate::ticket_views::checked_view(&first) {
         return Some(Err(Failure::new("usage", message)));
     }
     out.insert("provider".into(), json!("linear"));

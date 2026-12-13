@@ -1,7 +1,7 @@
 //! tickets/views.ts `ticketViews`: the profile's tickets.yaml (its ticket views, each project's
 //! follows, tracker, ticket prompt and defaults, and the Jira fields panels show) read and changed
-//! as core does, and the commands that need nothing but it. A file the schema refuses, or a lock
-//! held by another process, goes to the original.
+//! as core does, and the commands that need nothing but it: a file the schema refuses answers
+//! parseWith's issues, and a lock another mesa holds is waited for, then refused.
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -9,10 +9,10 @@ use std::process::ExitCode;
 use serde_json::{Map, Value, json};
 
 use crate::dispatch::Call;
-use crate::output::{fail, say_data, usage_error};
+use crate::output::{Failure, fail, say_data, usage_error};
 use crate::schema::{
-    self, Bool, Enum, Matches, Only, S, Text, Union, def, empty_list, int, list, obj, opt, record,
-    text,
+    self, Bool, Disc, Enum, Items, Pattern, Pipe, PosInt, S, Text, Then, Union, def, list, obj,
+    opt, record, refine, text,
 };
 
 pub const HEADER: &str =
@@ -34,8 +34,6 @@ pub fn defaults_base() -> Value {
 fn empty() -> Value {
     json!({"views": [], "follows": {}, "trackers": {}, "prompts": {}, "defaults": {}, "fields": []})
 }
-
-const SAFE: f64 = 9_007_199_254_740_991.0;
 
 fn name() -> S {
     Text {
@@ -77,128 +75,172 @@ pub fn is_repo_name(name: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
 }
 
-/// The view schema of `provider` (JiraViewSchema and the rest), before their refines.
-fn view_schema(provider: &str) -> Option<S> {
+/// One view of each provider's (JiraViewSchema and the rest), by its `provider`.
+fn view_schema() -> S {
     let narrowing = || [("everyone", opt(Bool)), ("showDone", opt(Bool))];
-    let mut fields: Vec<(&'static str, S)> = match provider {
-        "jira" => vec![
-            ("name", name()),
-            ("provider", Enum(&["jira"])),
-            ("site", filled()),
-            ("siteName", opt(text())),
-            ("board", opt(int(1.0, SAFE))),
-            ("boardName", opt(text())),
-            ("sprint", opt(Enum(&["current", "next"]))),
-            ("filter", opt(Matches(digits))),
-            ("filterName", opt(text())),
-            (
-                "jql",
-                opt(Text {
-                    trim: true,
-                    min: 1,
-                    max: 2000,
-                }),
-            ),
-        ],
-        "github" => vec![
-            ("name", name()),
-            ("provider", Enum(&["github"])),
-            ("repo", Matches(is_repo_name)),
-            (
-                "labels",
-                opt(list(Text {
-                    trim: true,
-                    min: 1,
-                    max: usize::MAX,
-                })),
-            ),
-            (
-                "milestone",
-                opt(Union(vec![int(1.0, SAFE), Only(json!("none"))])),
-            ),
-            ("milestoneTitle", opt(text())),
-        ],
-        "clickup" => vec![
-            ("name", name()),
-            ("provider", Enum(&["clickup"])),
-            ("workspace", Matches(clickup_id)),
-            ("kind", Enum(&["list", "folder", "space", "view"])),
-            ("id", Matches(clickup_id)),
-            ("title", opt(text())),
-            ("path", opt(text())),
-            ("viewType", opt(text())),
-        ],
-        "linear" => vec![
-            ("name", name()),
-            ("provider", Enum(&["linear"])),
-            ("team", opt(filled())),
-            ("teamKey", opt(text())),
-            ("teamName", opt(text())),
-            ("cycle", opt(Enum(&["current", "next"]))),
-            ("project", opt(filled())),
-            ("projectName", opt(text())),
-            ("customView", opt(filled())),
-            ("customViewName", opt(text())),
-        ],
-        _ => return None,
+    let trimmed = |max| Text {
+        trim: true,
+        min: 1,
+        max,
     };
-    fields.extend(narrowing());
-    Some(obj(fields))
+    let mut jira = vec![
+        ("name", name()),
+        ("provider", Enum(&["jira"])),
+        ("site", filled()),
+        ("siteName", opt(text())),
+        ("board", opt(PosInt)),
+        ("boardName", opt(text())),
+        ("sprint", opt(Enum(&["current", "next"]))),
+        (
+            "filter",
+            opt(Pattern(
+                digits,
+                "Invalid string: must match pattern /^\\d+$/",
+            )),
+        ),
+        ("filterName", opt(text())),
+        ("jql", opt(trimmed(2000))),
+    ];
+    jira.extend(narrowing());
+    let jira = refine(
+        obj(jira),
+        vec![
+            (
+                |v| one_of(v, ["board", "filter", "jql"]),
+                "a view names exactly one of a board, a saved filter, or JQL",
+                &[],
+            ),
+            (
+                |v| v.get("sprint").is_none() || v.get("board").is_some(),
+                "only a board view has a sprint",
+                &[],
+            ),
+        ],
+    );
+    let mut github = vec![
+        ("name", name()),
+        ("provider", Enum(&["github"])),
+        (
+            "repo",
+            Pattern(is_repo_name, "a GitHub view names its repo as owner/repo"),
+        ),
+        (
+            "labels",
+            opt(Items(Box::new(trimmed(usize::MAX)), 1, usize::MAX)),
+        ),
+        ("milestone", opt(Union(vec![PosInt, Enum(&["none"])]))),
+        ("milestoneTitle", opt(text())),
+    ];
+    github.extend(narrowing());
+    let mut clickup = vec![
+        ("name", name()),
+        ("provider", Enum(&["clickup"])),
+        (
+            "workspace",
+            Pattern(clickup_id, "Invalid string: must match pattern /^[\\w-]+$/"),
+        ),
+        ("kind", Enum(&["list", "folder", "space", "view"])),
+        (
+            "id",
+            Pattern(
+                clickup_id,
+                "a ClickUp id is letters, digits, dashes and underscores",
+            ),
+        ),
+        ("title", opt(text())),
+        ("path", opt(text())),
+        ("viewType", opt(text())),
+    ];
+    clickup.extend(narrowing());
+    let mut linear = vec![
+        ("name", name()),
+        ("provider", Enum(&["linear"])),
+        ("team", opt(filled())),
+        ("teamKey", opt(text())),
+        ("teamName", opt(text())),
+        ("cycle", opt(Enum(&["current", "next"]))),
+        ("project", opt(filled())),
+        ("projectName", opt(text())),
+        ("customView", opt(filled())),
+        ("customViewName", opt(text())),
+    ];
+    linear.extend(narrowing());
+    let linear = refine(
+        obj(linear),
+        vec![
+            (
+                |v| one_of(v, ["team", "project", "customView"]),
+                "a Linear view names exactly one of a team, a project, or a custom view",
+                &[],
+            ),
+            (
+                |v| v.get("cycle").is_none() || v.get("team").is_some(),
+                "only a team view has a cycle",
+                &[],
+            ),
+        ],
+    );
+    Pipe(
+        as_jira,
+        Box::new(Disc(
+            "provider",
+            vec![
+                ("jira", jira),
+                ("github", obj(github)),
+                ("clickup", obj(clickup)),
+                ("linear", linear),
+            ],
+        )),
+    )
 }
 
-/// The issue zod finds in a view's name, as parseWith words it.
-pub fn name_issue(view: &Value) -> Option<&'static str> {
-    let units = view["name"]
-        .as_str()
-        .map(|n| schema::js_trim(n).encode_utf16().count());
-    match units {
-        Some(0) => Some("Too small: expected string to have >=1 characters"),
-        Some(61..) => Some("Too big: expected string to have <=60 characters"),
-        _ => None,
+/// A refinement's `[a, b, c].filter((q) => q !== undefined).length === 1`.
+fn one_of(view: &Value, keys: [&str; 3]) -> bool {
+    keys.iter().filter(|k| view.get(**k).is_some()).count() == 1
+}
+
+/// TicketViewSchema's preprocess: a view (any object) naming no provider is Jira's.
+fn as_jira(value: Option<Value>) -> Option<Value> {
+    let mut map = match value {
+        Some(Value::Object(map)) if !map.contains_key("provider") => map,
+        Some(Value::Array(items)) => items
+            .into_iter()
+            .enumerate()
+            .map(|(i, v)| (i.to_string(), v))
+            .collect(),
+        other => return other,
+    };
+    map.insert("provider".into(), json!("jira"));
+    Some(Value::Object(map))
+}
+
+/// `parseView`: `input` as a view, or parseWith's usage message, its first issue's.
+pub fn checked_view(input: &Value) -> Result<Value, String> {
+    match schema::check(&view_schema(), Some(input)) {
+        Ok(view) => view.ok_or_else(|| "invalid ticket view".to_owned()),
+        Err(issues) => Err(issues[0].message.clone()),
     }
 }
 
-/// TicketViewSchema: one written before providers reads as Jira's; `None` when it does not pass.
-pub fn parse_view(input: &Value) -> Option<Value> {
-    let mut input = input.clone();
-    if let Value::Object(map) = &mut input
-        && !map.contains_key("provider")
-    {
-        map.insert("provider".into(), json!("jira"));
-    }
-    let provider = input["provider"].as_str()?.to_owned();
-    let view = schema::parse(&view_schema(&provider)?, Some(&input))??;
-    let has = |k: &str| view.get(k).is_some();
-    let one_of = |keys: [&str; 3]| keys.iter().filter(|k| has(k)).count() == 1;
-    let refined = match provider.as_str() {
-        "jira" => one_of(["board", "filter", "jql"]) && (!has("sprint") || has("board")),
-        "github" => view["labels"].as_array().is_none_or(|l| !l.is_empty()),
-        "linear" => one_of(["team", "project", "customView"]) && (!has("cycle") || has("team")),
-        _ => true,
-    };
-    refined.then_some(view)
-}
-
-/// TicketsSchema's output for `raw`; `None` when it does not pass.
-fn parse_file(raw: &Value) -> Option<Value> {
-    let mut rest = raw.as_object()?.clone();
-    let views = match rest.remove("views") {
-        None => Vec::new(),
-        Some(v) => v
-            .as_array()?
-            .iter()
-            .map(parse_view)
-            .collect::<Option<_>>()?,
-    };
-    let defaults = obj(vec![
-        ("notes", opt(Bool)),
-        ("assign", opt(Bool)),
-        ("progress", opt(Bool)),
-        ("start", opt(Enum(&["worktree", "checkout"]))),
-        ("untilDone", opt(Bool)),
-    ]);
-    let shape = obj(vec![
-        ("views", empty_list()),
+/// TicketsSchema.
+fn tickets_schema() -> S {
+    let defaults = Then(
+        Box::new(obj(vec![
+            ("notes", opt(Bool)),
+            ("assign", opt(Bool)),
+            ("progress", opt(Bool)),
+            ("start", opt(Enum(&["worktree", "checkout"]))),
+            ("untilDone", opt(Bool)),
+        ])),
+        |mut set| {
+            if let Value::Object(map) = &mut set {
+                map.remove("untilDone");
+            }
+            set
+        },
+    );
+    obj(vec![
+        ("views", def(list(view_schema()), json!([]))),
         ("follows", def(record(list(text())), json!({}))),
         (
             "trackers",
@@ -217,26 +259,32 @@ fn parse_file(raw: &Value) -> Option<Value> {
                 json!([]),
             ),
         ),
-    ]);
-    let mut out = schema::parse(&shape, Some(&Value::Object(rest)))??;
-    out["views"] = Value::Array(views);
-    for set in out["defaults"].as_object_mut()?.values_mut() {
-        set.as_object_mut()?.remove("untilDone");
-    }
-    // JS puts array-index keys first: a record keyed so is the original's.
-    crate::js_json::ordered(&out).then_some(out)
+    ])
+}
+
+/// TicketsSchema's output for `raw`, or its issues.
+fn parse_file(raw: &Value) -> Result<Value, Vec<schema::Issue>> {
+    schema::check(&tickets_schema(), Some(raw)).map(|out| out.unwrap_or(Value::Null))
 }
 
 fn file(call: &Call) -> Option<PathBuf> {
     crate::profile::path(call, "tickets").map(PathBuf::from)
 }
 
-fn load(file: &std::path::Path) -> Option<Value> {
+/// `readYaml(file, TicketsSchema)`, or EMPTY with no file: parseWith's invalid_config for a file
+/// the schema refuses. `None` for a file yaml.rs cannot read as core does.
+fn load(file: &std::path::Path) -> Option<Result<Value, Failure>> {
     if !file.exists() {
-        return Some(empty());
+        return Some(Ok(empty()));
     }
     let text = String::from_utf8(std::fs::read(file).ok()?).ok()?;
-    parse_file(&crate::yaml::parse(&text)?)
+    Some(match parse_file(&crate::yaml::parse(&text)?) {
+        Ok(tickets) => Ok(tickets),
+        Err(issues) => Err(schema::invalid_config(
+            &file.display().to_string(),
+            &issues,
+        )?),
+    })
 }
 
 /// `read`: ctx.open(), then the file, or EMPTY with none.
@@ -244,7 +292,7 @@ pub fn read(call: &Call) -> Option<Result<Value, ExitCode>> {
     if let Err(code) = crate::config::open(call)? {
         return Some(Err(code));
     }
-    Some(Ok(load(&file(call)?)?))
+    Some(load(&file(call)?)?.map_err(|f| f.answer(call.json)))
 }
 
 /// `update`: ctx.open(), then under tickets.yaml's lock the change, the result parsed again and
@@ -258,17 +306,32 @@ pub fn update<R>(
         return Some(Err(code));
     }
     let file = file(call)?;
-    crate::state::locked(&file, || {
-        let mut current = load(&file)?;
+    let lock = PathBuf::from(format!("{}.lock", file.display()));
+    let done = crate::state::waited(&lock, 400, 5, || {
+        let mut current = match load(&file)? {
+            Ok(current) => current,
+            Err(failure) => return Some(Err(failure.answer(call.json))),
+        };
         let result = match change(&mut current) {
             Ok(result) => result,
             Err(refused) => return refused.map(Err),
         };
-        let next = parse_file(&current)?;
+        let next = match parse_file(&current) {
+            Ok(next) => next,
+            Err(issues) => {
+                let failure = schema::invalid_config(&file.display().to_string(), &issues)?;
+                return Some(Err(failure.answer(call.json)));
+            }
+        };
         let text = crate::yaml_out::document(&next, Some(HEADER))?;
         crate::state::write_atomic(&file, text.as_bytes(), 0o600)?;
         Some(Ok(result))
-    })?
+    })?;
+    // withFileLock: tickets.yaml held by another mesa through its wait.
+    done.unwrap_or_else(|()| {
+        let failure = crate::state::locked_by("tickets.yaml", &lock, "tickets.yaml");
+        Some(Err(failure.answer(call.json)))
+    })
 }
 
 /// `same`: names compared trimmed and lowercased.
@@ -534,15 +597,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 let found = tickets["views"][at].clone();
                 let mut input = found.clone();
                 input["name"] = json!(to);
-                let Some(renamed) = parse_view(&input) else {
-                    // Only the name changed: its own limits are what fails.
-                    let units = schema::js_trim(to).encode_utf16().count();
-                    let message = match units {
-                        0 => "Too small: expected string to have >=1 characters",
-                        61.. => "Too big: expected string to have <=60 characters",
-                        _ => return Err(None),
-                    };
-                    return Err(Some(usage_error(json, message)));
+                let renamed = match checked_view(&input) {
+                    Ok(renamed) => renamed,
+                    Err(message) => return Err(Some(usage_error(json, &message))),
                 };
                 let renamed = renamed["name"].as_str().ok_or(None)?.to_owned();
                 let taken = tickets["views"]
@@ -890,7 +947,10 @@ pub fn set_fields(call: &Call, chosen: Vec<Value>) -> Option<ExitCode> {
 /// `store.add`: a checked view added, unless its name is taken.
 pub fn add(call: &Call, view: &Value) -> Option<ExitCode> {
     let json = call.json;
-    let added = parse_view(view)?;
+    let added = match checked_view(view) {
+        Ok(added) => added,
+        Err(message) => return Some(usage_error(json, &message)),
+    };
     let name = added["name"].as_str()?.to_owned();
     let done = update(call, |tickets| {
         if view_at(tickets, &name).is_some() {

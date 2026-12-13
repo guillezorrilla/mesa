@@ -112,15 +112,18 @@ pub fn pretty(value: &Value) -> String {
 pub fn number_of(text: &str) -> f64 {
     let t = crate::schema::js_trim(text);
     let radix = |digits: &str, r: u32| {
-        // shortcut: past 2^53 a literal is rounded digit by digit, not once; no cursor gets there.
-        (!digits.is_empty())
-            .then(|| {
-                digits.chars().try_fold(0f64, |n, c| {
-                    Some(n * f64::from(r) + f64::from(c.to_digit(r)?))
-                })
-            })
-            .flatten()
-            .unwrap_or(f64::NAN)
+        let width = r.trailing_zeros() as usize;
+        let mut bits = String::new();
+        for c in digits.chars() {
+            let Some(d) = c.to_digit(r) else {
+                return f64::NAN;
+            };
+            bits.push_str(&format!("{d:0width$b}"));
+        }
+        if digits.is_empty() {
+            return f64::NAN;
+        }
+        binary(bits.trim_start_matches('0'))
     };
     match t {
         "" => 0.0,
@@ -135,6 +138,47 @@ pub fn number_of(text: &str) -> f64 {
             }
             _ => f64::NAN,
         },
+    }
+}
+
+/// A binary integer (no leading zeros) as the nearest f64, ties to even, as a JS literal reads it.
+fn binary(bits: &str) -> f64 {
+    if bits.len() <= 64 {
+        return u64::from_str_radix(bits, 2).map_or(0.0, |n| n as f64);
+    }
+    let head = u64::from_str_radix(&bits[..53], 2).unwrap_or(0);
+    let (half, rest) = (bits.as_bytes()[53] == b'1', bits[54..].contains('1'));
+    let up = half && (rest || head & 1 == 1);
+    let mantissa = (head + u64::from(up)) as f64;
+    let shift = (bits.len() - 53) as i32;
+    if shift > 1100 {
+        return f64::INFINITY;
+    }
+    mantissa * 2f64.powi(shift)
+}
+
+/// `Number(x)` of a JSON value: ToPrimitive (an array joined, an object `[object Object]`), then
+/// ToNumber.
+pub fn number_value(value: &Value) -> f64 {
+    fn text(value: &Value) -> String {
+        match value {
+            Value::Null => String::new(),
+            Value::Bool(b) => b.to_string(),
+            Value::Number(n) => number_text(n.as_f64().unwrap_or(f64::NAN)),
+            Value::String(s) => s.clone(),
+            Value::Array(items) => items
+                .iter()
+                .map(|v| if v.is_null() { String::new() } else { text(v) })
+                .collect::<Vec<_>>()
+                .join(","),
+            Value::Object(_) => "[object Object]".into(),
+        }
+    }
+    match value {
+        Value::Null => 0.0,
+        Value::Bool(b) => f64::from(u8::from(*b)),
+        Value::Number(n) => n.as_f64().unwrap_or(f64::NAN),
+        _ => number_of(&text(value)),
     }
 }
 
@@ -270,6 +314,22 @@ pub fn usd(x: f64, places: Option<usize>) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn number_reads_radix_literals_as_js_does() {
+        use super::number_of;
+        assert_eq!(number_of("0x1F"), 31.0);
+        assert_eq!(number_of(" 0b101 "), 5.0);
+        assert_eq!(number_of("0o17"), 15.0);
+        assert!(
+            number_of("0x").is_nan() && number_of("-0x1").is_nan() && number_of("0x1g").is_nan()
+        );
+        // 2^53 + 1 rounds to even, 2^53 + 3 up.
+        assert_eq!(number_of("0x20000000000001"), 9_007_199_254_740_992.0);
+        assert_eq!(number_of("0x20000000000003"), 9_007_199_254_740_996.0);
+        assert_eq!(number_of("0x100000000000000000001"), 2f64.powi(80));
+        assert_eq!(number_of(&format!("0x{}", "f".repeat(300))), f64::INFINITY);
+    }
+
     use super::*;
     use serde_json::json;
 

@@ -1,6 +1,6 @@
 //! lib/secret-store.ts's `keychainStore`: the login Keychain's generic passwords through osascript,
-//! the binary every Mesa item trusts. A value is read, written or deleted as core does it; the
-//! osascript that fails to start, or runs past its 60 s, is the original's to word.
+//! the binary every Mesa item trusts. A value is read, written or deleted as core does it, and an
+//! osascript that fails, does not start or runs past its 60 s is core's internal error.
 
 use std::process::ExitCode;
 
@@ -38,19 +38,17 @@ fn call(
     input: Option<&str>,
 ) -> Option<Result<Option<String>, String>> {
     let args = ["-l", "JavaScript", "-e", KEYCHAIN, op, service, account];
-    let ran = crate::process::run_with(OSASCRIPT, &args, 60, input)?;
+    let ran = crate::process::exec(OSASCRIPT, &args, 60, input)?;
     let doing = match op {
         "get" => "read",
         "set" => "write",
         _ => op,
     };
-    if !ran.ok {
-        // execFile's own message when the run printed nothing.
-        let command = format!("Command failed: {OSASCRIPT} {}", args.join(" "));
-        let detail = ran.detail().map_or(command, str::to_owned);
-        return Some(Err(format!("cannot {doing} the Keychain item: {detail}")));
-    }
-    let out = ran.stdout.strip_suffix('\n').unwrap_or(&ran.stdout);
+    let stdout = match ran {
+        Err(detail) => return Some(Err(format!("cannot {doing} the Keychain item: {detail}"))),
+        Ok(stdout) => stdout,
+    };
+    let out = stdout.strip_suffix('\n').unwrap_or(&stdout);
     let status = out.split(' ').next().unwrap_or_default();
     Some(match status {
         "0" => Ok(Some(out.get(2..).unwrap_or_default().to_owned())),

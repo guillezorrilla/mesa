@@ -1,6 +1,6 @@
 //! lib/process.ts's runner: a program in this process's environment, stdin closed, a timeout in
-//! seconds. A program that does not start, one past its timeout (killed), or output that is not
-//! UTF-8 is `None`, for the original to report.
+//! seconds. `run` gives `None` for a program that does not start, one past its timeout (killed),
+//! or output that is not UTF-8; `exec` answers each as `envRunner` does, in execFile's words.
 
 use std::io::Read;
 use std::process::{Command, Stdio};
@@ -42,9 +42,23 @@ pub fn program(path: &str) -> String {
     path.to_owned()
 }
 
-/// `run`, with `input` written to its stdin (closed at once without it).
-pub fn run_with(program: &str, args: &[&str], seconds: u64, input: Option<&str>) -> Option<Ran> {
-    let mut child = Command::new(self::program(program))
+/// How a launched program ended: never started, killed at its timeout, or exited.
+enum Launched {
+    NoStart(std::io::Error),
+    /// Its stderr so far.
+    TimedOut(Vec<u8>),
+    Done(std::process::ExitStatus, Vec<u8>, Vec<u8>),
+}
+
+/// The program run to its end or its timeout, then killed with `signal`; its output kept whole.
+fn launch(
+    program: &str,
+    args: &[&str],
+    seconds: u64,
+    input: Option<&str>,
+    signal: i32,
+) -> Option<Launched> {
+    let spawned = Command::new(program)
         .args(args)
         .stdin(if input.is_some() {
             Stdio::piped()
@@ -53,8 +67,11 @@ pub fn run_with(program: &str, args: &[&str], seconds: u64, input: Option<&str>)
         })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
-        .spawn()
-        .ok()?;
+        .spawn();
+    let mut child = match spawned {
+        Ok(child) => child,
+        Err(e) => return Some(Launched::NoStart(e)),
+    };
     // Output past a pipe's buffer would stall the wait: each is read on its own thread.
     let read = |mut pipe: Box<dyn Read + Send>| {
         thread::spawn(move || {
@@ -74,23 +91,101 @@ pub fn run_with(program: &str, args: &[&str], seconds: u64, input: Option<&str>)
     let stdout = read(Box::new(child.stdout.take()?));
     let stderr = read(Box::new(child.stderr.take()?));
     let start = Instant::now();
+    let mut killed = false;
     let status = loop {
         if let Some(status) = child.try_wait().ok()? {
             break status;
         }
-        if start.elapsed() > Duration::from_secs(seconds) {
-            let _ = child.kill();
-            return None;
+        if !killed && start.elapsed() > Duration::from_secs(seconds) {
+            // SAFETY: the pid is this process's own child, not yet waited on.
+            unsafe { kill(child.id() as i32, signal) };
+            killed = true;
         }
         thread::sleep(Duration::from_millis(2));
     };
-    let text = |handle: thread::JoinHandle<std::io::Result<Vec<u8>>>| {
-        String::from_utf8(handle.join().ok()?.ok()?).ok()
+    let bytes = |handle: thread::JoinHandle<std::io::Result<Vec<u8>>>| handle.join().ok()?.ok();
+    let (out, err) = (bytes(stdout)?, bytes(stderr)?);
+    Some(if killed {
+        Launched::TimedOut(err)
+    } else {
+        Launched::Done(status, out, err)
+    })
+}
+
+/// `run`, with `input` written to its stdin (closed at once without it).
+pub fn run_with(program: &str, args: &[&str], seconds: u64, input: Option<&str>) -> Option<Ran> {
+    const SIGKILL: i32 = 9;
+    match launch(&self::program(program), args, seconds, input, SIGKILL)? {
+        Launched::Done(status, out, err) => Some(Ran {
+            ok: status.success(),
+            stdout: String::from_utf8(out).ok()?,
+            stderr: String::from_utf8(err).ok()?,
+        }),
+        _ => None,
+    }
+}
+
+/// A run's exit and stdout as bytes: `Some(None)` when it ran past `seconds` (killed with
+/// SIGKILL); `None` when it does not start.
+pub fn run_bytes(
+    program: &str,
+    args: &[&str],
+    seconds: u64,
+    input: Option<&str>,
+) -> Option<Option<(bool, Vec<u8>)>> {
+    const SIGKILL: i32 = 9;
+    match launch(&self::program(program), args, seconds, input, SIGKILL)? {
+        Launched::Done(status, out, _) => Some(Some((status.success(), out))),
+        Launched::TimedOut(_) => Some(None),
+        Launched::NoStart(_) => None,
+    }
+}
+
+/// `envRunner`'s run: stdout, or its failure's `detail` in execFile's words (`spawn <file> ENOENT`, or
+/// `Command failed: <file> <args>\n<stderr>`), its output decoded as UTF-8 with replacements. Killed
+/// with SIGTERM at its timeout, as execFile kills it. `None` only when this process cannot wait
+/// on the child.
+pub fn exec(
+    program: &str,
+    args: &[&str],
+    seconds: u64,
+    input: Option<&str>,
+) -> Option<Result<String, String>> {
+    const SIGTERM: i32 = 15;
+    let file = self::program(program);
+    let command = || {
+        let mut words = vec![file.as_str()];
+        words.extend(args);
+        format!("Command failed: {}\n", words.join(" "))
     };
-    Some(Ran {
-        ok: status.success(),
-        stdout: text(stdout)?,
-        stderr: text(stderr)?,
+    let text = |b: Vec<u8>| String::from_utf8_lossy(&b).into_owned();
+    Some(match launch(&file, args, seconds, input, SIGTERM)? {
+        Launched::NoStart(e) => {
+            let code = match e.raw_os_error() {
+                Some(2) => "ENOENT",
+                Some(13) => "EACCES",
+                Some(8) => "ENOEXEC",
+                Some(20) => "ENOTDIR",
+                _ => return None,
+            };
+            Err(format!("spawn {file} {code}"))
+        }
+        Launched::TimedOut(err) => Err(command() + &text(err)),
+        Launched::Done(status, out, err) => {
+            let (out, err) = (text(out), text(err));
+            if status.success() {
+                Ok(out)
+            } else {
+                let shown = if !err.is_empty() {
+                    err.clone()
+                } else if !out.is_empty() {
+                    out.clone()
+                } else {
+                    command()
+                };
+                Err(crate::schema::js_trim(&shown).to_owned())
+            }
+        }
     })
 }
 

@@ -25,12 +25,19 @@ type KeyRead = Option<Result<Option<(String, Option<String>)>, String>>;
 /// `decisionKeys.read`: the stored key and when it was added; an item that is not Mesa's JSON is
 /// the bare key. `Ok(None)` for none (or an empty item).
 fn read_key(profile: &str, provider: &str) -> KeyRead {
-    let raw = match crate::keychain::get(&keys_service(profile), provider)? {
-        Err(message) => return Some(Err(message)),
-        Ok(None) => return Some(Ok(None)),
-        Ok(Some(raw)) if raw.is_empty() => return Some(Ok(None)),
-        Ok(Some(raw)) => raw,
-    };
+    match crate::keychain::get(&keys_service(profile), provider)? {
+        Err(message) => Some(Err(message)),
+        Ok(None) => Some(Ok(None)),
+        Ok(Some(raw)) => Some(Ok(stored_of(raw)?)),
+    }
+}
+
+/// StoredSchema's reading of an item's text: `None` inside for an empty one, and `None` for a text
+/// JSON.parse reads as other than serde_json would.
+pub fn stored_of(raw: String) -> Option<Option<(String, Option<String>)>> {
+    if raw.is_empty() {
+        return Some(None);
+    }
     if let Some(Some(stored)) = crate::js_json::parse(&raw) {
         let key = stored
             .get("key")
@@ -39,13 +46,12 @@ fn read_key(profile: &str, provider: &str) -> KeyRead {
         let added = stored.get("addedAt").map(|a| a.as_str().map(str::to_owned));
         // StoredSchema passes: a key, and addedAt a string or absent.
         if let (Some(key), None | Some(Some(_))) = (key, &added) {
-            return Some(Ok(Some((key.to_owned(), added.flatten()))));
+            return Some(Some((key.to_owned(), added.flatten())));
         }
     } else {
-        // A text JSON.parse reads as other than serde_json would is the original's.
         crate::js_json::parse(&raw)?;
     }
-    Some(Ok(Some((raw, None))))
+    Some(Some((raw, None)))
 }
 
 /// `decisionKeys.list` with each row's line (keys.ts `line`): never the key, its last 4
@@ -54,24 +60,16 @@ fn read_key(profile: &str, provider: &str) -> KeyRead {
 pub fn key_rows(profile: &str) -> Option<Result<(Vec<Value>, Vec<Vec<String>>), String>> {
     let mut keys = Vec::new();
     let mut cells: Vec<Vec<String>> = Vec::new();
-    for (provider, _) in KEYS {
-        match read_key(profile, provider)? {
+    // Promise.all: both items are read before the first failure answers.
+    let reads: Vec<_> = KEYS
+        .iter()
+        .map(|(provider, _)| read_key(profile, provider))
+        .collect::<Option<_>>()?;
+    for ((provider, _), read) in KEYS.into_iter().zip(reads) {
+        match read {
             Err(message) => return Some(Err(message)),
-            Ok(None) => {
-                keys.push(json!({"provider": provider, "set": false}));
-                cells.push(vec![provider.into(), "not set".into()]);
-            }
-            Ok(Some((key, added))) => {
-                let units: Vec<u16> = key.encode_utf16().collect();
-                let last4 = String::from_utf16(&units[units.len().saturating_sub(4)..]).ok()?;
-                let mut row = json!({"provider": provider, "set": true});
-                let mut line = vec![provider.to_owned(), format!("set, ending in {last4}")];
-                if let Some(added) = added.filter(|a| !a.is_empty()) {
-                    let day = crate::local_time::at(crate::schema::iso_ms(&added)?)?.day();
-                    line.push(format!("added {day}"));
-                    row["addedAt"] = json!(added);
-                }
-                row["last4"] = json!(last4);
+            Ok(stored) => {
+                let (row, line) = key_row(provider, stored)?;
                 keys.push(row);
                 cells.push(line);
             }
@@ -80,9 +78,63 @@ pub fn key_rows(profile: &str) -> Option<Result<(Vec<Value>, Vec<Vec<String>>), 
     Some(Ok((keys, cells)))
 }
 
-/// `hasKey`: whether `model`'s key is in the Keychain.
+/// One provider's row of `decisionKeys.list` and its line.
+pub fn key_row(
+    provider: &str,
+    stored: Option<(String, Option<String>)>,
+) -> Option<(Value, Vec<String>)> {
+    let Some((key, added)) = stored else {
+        return Some((
+            json!({"provider": provider, "set": false}),
+            vec![provider.into(), "not set".into()],
+        ));
+    };
+    let units: Vec<u16> = key.encode_utf16().collect();
+    // shortcut: a last 4 that splits a surrogate pair is JSON that serde cannot hold; the original's.
+    let last4 = String::from_utf16(&units[units.len().saturating_sub(4)..]).ok()?;
+    let mut row = json!({"provider": provider, "set": true});
+    let mut line = vec![provider.to_owned(), format!("set, ending in {last4}")];
+    if let Some(added) = added.filter(|a| !a.is_empty()) {
+        line.push(format!("added {}", added_day(&added)?));
+        row["addedAt"] = json!(added);
+    }
+    row["last4"] = json!(last4);
+    Some((row, line))
+}
+
+/// keys.ts `line`'s `localDay(new Date(addedAt))`: an ISO time, a date alone (UTC) or a local
+/// `YYYY-MM-DDTHH:mm[:ss]`; NaN's fields for a text with no digit, which V8 reads as no date (as
+/// daily.rs judges it). `None` for any other form, which V8's legacy parser reads.
+fn added_day(added: &str) -> Option<String> {
+    if !added.bytes().any(|b| b.is_ascii_digit()) {
+        return Some("0NaN-NaN-NaN".into());
+    }
+    let date_only = match added.len() {
+        4 => format!("{added}-01-01T00:00:00Z"),
+        7 => format!("{added}-01T00:00:00Z"),
+        10 => format!("{added}T00:00:00Z"),
+        _ => String::new(),
+    };
+    // `+HH:MM` after the seconds: the time in UTC less the offset.
+    let offset = || {
+        let (head, zone) = added.split_at(added.len() - 6);
+        let sign = if zone.starts_with('-') { -1 } else { 1 };
+        let minutes = zone[1..3].parse::<i64>().ok()? * 60 + zone[4..6].parse::<i64>().ok()?;
+        Some(crate::schema::iso_ms(&format!("{head}Z"))? - sign * minutes * 60_000)
+    };
+    let ms = match crate::schema::iso_ms(added).or_else(|| crate::schema::iso_ms(&date_only)) {
+        Some(ms) => ms,
+        None if crate::schema::iso_offset(added) => offset()?,
+        None if crate::receipts::local_form(added) => crate::receipts::started_ms(added)??,
+        None => return None,
+    };
+    Some(crate::local_time::at(ms)?.day())
+}
+
+/// `hasKey`: whether `model`'s key is in the Keychain, its item read as it is.
 pub fn has_key(profile: &str, model: &str) -> Option<Result<bool, String>> {
-    Some(read_key(profile, key_of(model))?.map(|found| found.is_some()))
+    let raw = crate::keychain::get(&keys_service(profile), key_of(model))?;
+    Some(raw.map(|raw| raw.is_some_and(|r| !r.is_empty())))
 }
 
 /// The other model's key, which a removal or a first key decides by.
@@ -90,7 +142,7 @@ pub fn other(model: &str) -> &'static str {
     if model == "jev" { "clef" } else { "jev" }
 }
 
-fn key_of(model: &str) -> &'static str {
+pub fn key_of(model: &str) -> &'static str {
     KEYS.iter()
         .find(|(_, m)| *m == model)
         .map_or("", |(k, _)| k)
@@ -263,9 +315,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 Err(message) => return Some(failed(json, &message)),
                 Ok(removed) => removed,
             };
-            let other_set = match read_key(&profile, key_of(other(model)))? {
+            let other_set = match has_key(&profile, other(model))? {
                 Err(message) => return Some(failed(json, &message)),
-                Ok(found) => found.is_some(),
+                Ok(set) => set,
             };
             let next = if before != model {
                 before.clone()
@@ -292,10 +344,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             let model = call.one("model")?;
             if model != "none" {
                 let key = key_of(model);
-                match read_key(&profile, key)? {
+                match has_key(&profile, model)? {
                     Err(message) => return Some(failed(json, &message)),
-                    Ok(Some(_)) => {}
-                    Ok(None) => {
+                    Ok(true) => {}
+                    Ok(false) => {
                         let message =
                             format!("{model} has no key: run mesa decisions key set {key}");
                         return Some(crate::output::usage_error(json, &message));
