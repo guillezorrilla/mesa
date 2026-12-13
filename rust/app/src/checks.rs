@@ -47,7 +47,7 @@ pub fn refuse(call: &Call) -> Option<ExitCode> {
             "action must be remove, recycle, trash, or cleanup".into()
         }
         "decisions key remove" | "decisions key set" => {
-            // key set reads stdin first, or asks at a terminal, which the original does.
+            // key set asks at a terminal before it names a bad provider: key_set.rs does both.
             if call.name == "decisions key set" && std::io::stdin().is_terminal() {
                 return None;
             }
