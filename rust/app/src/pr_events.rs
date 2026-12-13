@@ -29,18 +29,11 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     if Path::new(&crate::profile::path(call, "prEvents")?).exists() {
         return None;
     }
-    let sessions = crate::profile::path(call, "sessions")?;
-    if has_record(Path::new(&sessions))? || !listing_empty()? {
+    if !empty_board(call)? {
         return None;
     }
     let gh = crate::cli_state::cli_state("gh", &["auth", "status"])?;
-    // keptListing: into sessions/ only when it exists.
-    if Path::new(&sessions).is_dir() {
-        let kept = json!({"at": crate::state::now_iso(), "processes": []});
-        let listing = crate::profile::path(call, "listing")?;
-        let _ =
-            crate::state::write_atomic(Path::new(&listing), format!("{kept}\n").as_bytes(), 0o600);
-    }
+    keep_empty_listing(call)?;
     let line = match gh["state"].as_str()? {
         "ready" => format!("gh: ready ({})", gh["version"].as_str()?),
         "unauthenticated" => "gh: not logged in; run gh auth login".to_owned(),
@@ -58,6 +51,24 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         &data,
         &format!("{line}; forwarding {on}"),
     ))
+}
+
+/// Whether a look at the board (`sessions.list`) sees nothing: no session record and an agent
+/// listing that is provably empty; `keep_empty_listing` then writes what the look keeps.
+pub fn empty_board(call: &Call) -> Option<bool> {
+    let sessions = crate::profile::path(call, "sessions")?;
+    Some(!has_record(Path::new(&sessions))? && listing_empty()?)
+}
+
+/// keptListing of an empty look: into sessions/ only when it exists.
+pub fn keep_empty_listing(call: &Call) -> Option<()> {
+    if Path::new(&crate::profile::path(call, "sessions")?).is_dir() {
+        let kept = json!({"at": crate::state::now_iso(), "processes": []});
+        let listing = crate::profile::path(call, "listing")?;
+        let _ =
+            crate::state::write_atomic(Path::new(&listing), format!("{kept}\n").as_bytes(), 0o600);
+    }
+    Some(())
 }
 
 /// Whether the session store holds a record file (`RECORD_FILE`, `<8 of [0-9a-z]>.json`);
