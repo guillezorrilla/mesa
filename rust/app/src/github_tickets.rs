@@ -469,7 +469,7 @@ pub fn repo(s: &Sources, repo: &str) -> Got<Value> {
 }
 
 /// `parseGithubKey`: the owner, repo and number a ticket key (owner/repo#123) names.
-fn issue_of(key: &str) -> Option<(&str, &str, f64)> {
+pub(crate) fn issue_of(key: &str) -> Option<(&str, &str, f64)> {
     let (owner, rest) = crate::schema::js_trim(key).split_once('/')?;
     let (repo, number) = rest.split_once('#')?;
     let digits = !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit());
@@ -608,6 +608,98 @@ pub fn assign(s: &Sources, key: &str) -> Got<String> {
         .filter(|n| !n.is_empty())
         .unwrap_or(login);
     Some(Ok(name.to_owned()))
+}
+
+/// github-issue.ts `githubIssue`: issue `r` (owner/repo/123) as an item, its facts, body and
+/// comments; none when unchanged since `previous` (its `updated_at`).
+pub fn item(
+    s: &Sources,
+    r: &crate::item_links::ItemRef,
+    previous: Option<&str>,
+) -> Got<Option<crate::item_links::Item>> {
+    // parseGithubItem: owner/repo/123.
+    let joined = r.id.rsplit_once('/').map(|(repo, n)| format!("{repo}#{n}"));
+    let parsed = joined.as_deref().and_then(issue_of);
+    let Some((owner, repo, number)) = parsed else {
+        return Some(Err(Failure::new(
+            "usage",
+            format!("{} is not a GitHub issue", r.id),
+        )));
+    };
+    let n = crate::js_json::compact(&crate::js_json::number(number));
+    let key = format!("{owner}/{repo}#{n}");
+    let path = format!("/repos/{owner}/{repo}/issues/{n}");
+    let raw = got!(github(
+        s,
+        &path,
+        &format!("GitHub issue {key}"),
+        None,
+        issue_ok
+    ));
+    if raw.get("pull_request").is_some() {
+        let message = format!("{key} is a pull request: Mesa imports GitHub issues");
+        return Some(Err(Failure::new("usage", message)));
+    }
+    let revision = raw["updated_at"].as_str().filter(|u| !u.is_empty());
+    if revision.is_some() && revision == previous {
+        return Some(Ok(None));
+    }
+    let text = |v: &Value| v.as_str().map(str::to_owned);
+    let assignees = raw["assignees"].as_array().map(|a| {
+        a.iter()
+            .filter_map(|p| p["login"].as_str())
+            .collect::<Vec<_>>()
+            .join(", ")
+    });
+    let labels: Vec<&str> = raw["labels"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|l| l.as_str().or_else(|| l["name"].as_str()))
+        .collect();
+    let open = raw["state"] == "open";
+    let facts = crate::item_links::facts(&[
+        (
+            "State",
+            Some(if open { "Open" } else { "Closed" }.to_owned()),
+        ),
+        ("Assignees", assignees),
+        ("Labels", Some(labels.join(", "))),
+        ("Milestone", text(&raw["milestone"]["title"])),
+        ("Opened by", text(&raw["user"]["login"])),
+        ("Created", text(&raw["created_at"])),
+        ("Updated", text(&raw["updated_at"])),
+    ]);
+    let comments = got!(pages(
+        s,
+        &format!("{path}/comments"),
+        &format!("GitHub issue {key}'s comments"),
+        "",
+        |c| {
+            c.is_object()
+                && c.get("user").is_none_or(|u| u.is_null() || person(u))
+                && is_str(c, "created_at")
+                && nullish(c, "body")
+        },
+    ));
+    let trim = crate::schema::js_trim;
+    let discussion: Vec<String> = comments
+        .iter()
+        .map(|c| {
+            format!(
+                "### {}, {}\n\n{}",
+                c["user"]["login"].as_str().unwrap_or("Someone"),
+                c["created_at"].as_str().unwrap_or_default(),
+                trim(c["body"].as_str().unwrap_or_default())
+            )
+        })
+        .collect();
+    let body = trim(raw["body"].as_str().unwrap_or_default());
+    Some(Ok(Some(crate::item_links::Item {
+        title: format!("{key}: {}", raw["title"].as_str()?),
+        markdown: crate::item_links::ticket_markdown(facts, body, &discussion),
+        revision: revision.map(str::to_owned),
+    })))
 }
 
 #[cfg(test)]

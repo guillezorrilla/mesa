@@ -952,6 +952,126 @@ pub fn progress(src: &Sources, key: &str, at: Option<&str>) -> Got<Value> {
     ))
 }
 
+/// `String(ms)` of a ClickUp time when truthy: a task's or page's revision.
+fn revision_of(ms: &Value) -> Option<Option<String>> {
+    Some(match ms {
+        Value::String(t) if !t.is_empty() => Some(t.clone()),
+        Value::Number(n) if n.as_f64()? != 0.0 => Some(crate::js_json::compact(ms)),
+        _ => None,
+    })
+}
+
+/// clickup-item.ts `clickupItem`: the task or Doc page `r`'s URL names, as an item; none when
+/// unchanged since `previous` (its `date_updated`).
+pub fn item(
+    src: &Sources,
+    r: &crate::item_links::ItemRef,
+    previous: Option<&str>,
+) -> Got<Option<crate::item_links::Item>> {
+    use crate::item_links::{Clickup, Item};
+    let millis = |v: &Value, k: &str| maybe(v, k, |x| x.is_string() || x.is_number());
+    let Some(link) = crate::item_links::clickup_link(&r.url) else {
+        let message = format!("{} is not a ClickUp task or Doc page", r.url);
+        return Some(Err(Failure::new("usage", message)));
+    };
+    let (id, workspace) = match link {
+        Clickup::Page(workspace, doc, page) => {
+            let path = format!(
+                "/v3/workspaces/{workspace}/docs/{doc}/pages/{page}?content_format=text/md"
+            );
+            let raw = got!(clickup(
+                src,
+                &path,
+                &format!("ClickUp Doc page {page}"),
+                None,
+                |p| {
+                    p.is_object()
+                        && nullish(p, "name")
+                        && nullish(p, "content")
+                        && millis(p, "date_updated")
+                }
+            ));
+            let revision = revision_of(&raw["date_updated"])?;
+            if revision.is_some() && revision.as_deref() == previous {
+                return Some(Ok(None));
+            }
+            let name = s(&raw["name"]);
+            return Some(Ok(Some(Item {
+                title: if name.is_empty() { "Untitled" } else { name }.to_owned(),
+                markdown: js_trim(s(&raw["content"])).to_owned(),
+                revision,
+            })));
+        }
+        Clickup::Task(id, workspace) => (id, workspace.unwrap_or("")),
+    };
+    let what = format!("ClickUp task {id}");
+    let path = task_path(id, workspace, &["include_markdown_description=true"]);
+    let raw = got!(clickup(src, &path, &what, None, |t| {
+        t.is_object()
+            && text_of(t, "id")
+            && nullish(t, "custom_id")
+            && text_of(t, "name")
+            && nullish(t, "markdown_description")
+            && maybe(t, "status", |x| x.is_object() && text_of(x, "status"))
+            && maybe(t, "list", |x| x.is_object() && text_of(x, "name"))
+            && maybe(t, "assignees", |a| {
+                list_of(a, |p| p.is_object() && nullish(p, "username"))
+            })
+            && maybe(t, "tags", |a| {
+                list_of(a, |g| g.is_object() && text_of(g, "name"))
+            })
+            && millis(t, "date_created")
+            && millis(t, "date_updated")
+    }));
+    let revision = revision_of(&raw["date_updated"])?;
+    if revision.is_some() && revision.as_deref() == previous {
+        return Some(Ok(None));
+    }
+    let text = |v: &Value| v.as_str().map(str::to_owned);
+    let assignees = raw["assignees"].as_array().map(|a| {
+        a.iter()
+            .filter_map(|p| p["username"].as_str().filter(|u| !u.is_empty()))
+            .collect::<Vec<_>>()
+            .join(", ")
+    });
+    let tags = raw["tags"].as_array().map(|a| {
+        a.iter()
+            .filter_map(|g| g["name"].as_str())
+            .collect::<Vec<_>>()
+            .join(", ")
+    });
+    let lines = crate::item_links::facts(&[
+        ("Status", text(&raw["status"]["status"])),
+        ("List", text(&raw["list"]["name"])),
+        ("Assignees", assignees),
+        ("Tags", tags),
+        ("Created", iso(&raw["date_created"])?),
+        ("Updated", iso(&raw["date_updated"])?),
+    ]);
+    let mut discussion = Vec::new();
+    for c in got!(comments(src, id, workspace, &what)) {
+        let when = iso(&c["date"])?.unwrap_or_else(|| "undefined".into());
+        let who = match &c["user"]["username"] {
+            Value::String(u) => u.as_str(),
+            _ => "Someone",
+        };
+        discussion.push(format!(
+            "### {who}, {when}\n\n{}",
+            js_trim(s(&c["comment_text"]))
+        ));
+    }
+    let description = js_trim(s(&raw["markdown_description"]));
+    let title = match raw["custom_id"].as_str().filter(|c| !c.is_empty()) {
+        Some(custom) => format!("{custom}: {}", s(&raw["name"])),
+        None => s(&raw["name"]).to_owned(),
+    };
+    Some(Ok(Some(Item {
+        title,
+        markdown: crate::item_links::ticket_markdown(lines, description, &discussion),
+        revision,
+    })))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

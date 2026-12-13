@@ -6,6 +6,8 @@
 pub struct WebUrl<'a> {
     pub host: String,
     pub path: &'a str,
+    /// The text read.
+    pub raw: &'a str,
 }
 
 /// `new URL(text)` for an http: or https: `text`: `Some(Ok)` its host and path, `Some(Err(()))`
@@ -68,6 +70,7 @@ pub fn parse(text: &str) -> Option<Result<WebUrl<'_>, ()>> {
     Some(Ok(WebUrl {
         host,
         path: if path.is_empty() { "/" } else { path },
+        raw: text,
     }))
 }
 

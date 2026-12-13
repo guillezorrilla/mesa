@@ -2,8 +2,9 @@
 //! (sessions/service/lifecycle.ts `open`, then sessions/start/open.ts `openSession`): flags that do
 //! not go together (validateOpenInput), the goal (readGoal), the profile, a terminal's project, the
 //! session it waits on, the parent named, a worker's parent, the project, and its agent's binary.
-//! Outside a Mesa window; a goal file, a checkout, a parent or queue that is there, and every start
-//! go to the original.
+//! A start from an item checks it first (imports.rs). Outside a Mesa window; a goal file, a
+//! checkout, a parent or queue that is there, an item imported first, and every start go to the
+//! original.
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -16,7 +17,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let worker = call.name == "worker";
     if !worker {
         // --attach (requireTty) and --as (ticketStartOf) in the CLI, then itemSessions.open's
-        // checks, all before the profile opens; a start from an item is the original's.
+        // checks, all before the profile opens; then the item's goal, the start's own.
         let given = |flag: &str| call.values.given(flag);
         if given("attach") {
             return None;
@@ -44,10 +45,16 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         if let Some(message) = refused {
             return Some(usage_error(json, message));
         }
-        if from {
-            return None;
-        }
     }
+    // The goal a start from an imported item gets; one imported first is the original's.
+    let from_goal = if !worker && call.values.given("from") {
+        match crate::imports::open_goal(call)? {
+            Ok(goal) => Some(goal),
+            Err(code) => return Some(code),
+        }
+    } else {
+        None
+    };
     // A planned task: the CLI's check, then tasks.start claims it, which needs it in tasks.json.
     if worker && call.values.given("task") {
         if call.one("task").is_some() {
@@ -72,6 +79,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             return Some(usage_error(json, message));
         };
         Some(task)
+    } else if let Some(goal) = &from_goal {
+        goal.as_deref()
     } else {
         value("goal")
     };

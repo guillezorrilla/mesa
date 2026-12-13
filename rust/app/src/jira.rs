@@ -708,3 +708,62 @@ pub fn start(s: &Sources, site_name: Option<&str>, key: &str) -> Got<Value> {
     }
     Some(Ok(json!({"moved": true, "status": to})))
 }
+
+/// jira.ts `jiraIssue`: issue `r` as an item, its facts, description and comments; none when
+/// unchanged since `previous` (its `updated`). `None` when it holds HTML, Defuddle's in the original.
+pub fn item(
+    s: &Sources,
+    r: &crate::item_links::ItemRef,
+    previous: Option<&str>,
+) -> Got<Option<crate::item_links::Item>> {
+    let site = r.site.as_deref()?;
+    let what = format!("Jira issue {}", r.id);
+    if let Some(previous) = previous.filter(|p| !p.is_empty()) {
+        let url = format!("{}/issue/{}?fields=updated", jira_api(site), enc(&r.id));
+        let current = got!(read_item(s, &url, &what, |b| {
+            b["fields"].is_object() && is_str(&b["fields"], "updated")
+        }));
+        if current["fields"]["updated"] == previous {
+            return Some(Ok(None));
+        }
+    }
+    let issue = got!(read_issue(s, &json!({"id": site}), &r.id, &[]));
+    let text = |k: &str| issue[k].as_str().map(str::to_owned);
+    let labels: Vec<&str> = issue["labels"]
+        .as_array()?
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    let facts = crate::item_links::facts(&[
+        ("Type", text("type")),
+        ("Status", text("status")),
+        ("Priority", text("priority")),
+        (
+            "Assignee",
+            issue["assignee"]["name"].as_str().map(str::to_owned),
+        ),
+        ("Reporter", text("reporter")),
+        ("Labels", Some(labels.join(", "))),
+        ("Created", text("created")),
+        ("Updated", text("updated")),
+    ]);
+    let discussion: Vec<String> = issue["comments"]
+        .as_array()?
+        .iter()
+        .map(|c| {
+            format!(
+                "### {}, {}\n\n{}",
+                c["author"].as_str().unwrap_or_default(),
+                c["created"].as_str().unwrap_or_default(),
+                c["markdown"].as_str().unwrap_or_default()
+            )
+        })
+        .collect();
+    let markdown =
+        crate::item_links::ticket_markdown(facts, text("description")?.as_str(), &discussion);
+    Some(Ok(Some(crate::item_links::Item {
+        title: format!("{}: {}", r.id, issue["summary"].as_str()?),
+        markdown,
+        revision: text("updated").filter(|u| !u.is_empty()),
+    })))
+}

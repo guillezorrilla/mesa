@@ -317,12 +317,8 @@ fn answer(call: &Call) -> Option<ExitCode> {
             }
         }
         "instructions list" => crate::instructions::answer(call),
-        "import list" | "import status" => {
-            crate::projects::opened(call, call.values.value("project")?)?.err()
-        }
-        "import refresh" if call.rest("ids").is_empty() => {
-            crate::projects::opened(call, call.values.value("project")?)?.err()
-        }
+        "import list" | "import status" | "import goal" => crate::imports::answer(call),
+        "import refresh" => crate::import_refresh::answer(call),
         // logs reads the registry without opening the profile.
         "logs sources" | "logs files" | "logs modules" => {
             crate::projects::logs_project(call, call.one("project"))?.err()
@@ -385,7 +381,6 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "skills read"
         | "skills write"
         | "type"
-        | "import goal"
         | "automations add"
         | "vault read"
         | "vault search" => crate::lookups::answer(call),

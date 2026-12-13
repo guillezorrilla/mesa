@@ -156,7 +156,8 @@ pub fn linear(
                 .is_none_or(|x| x.is_null() || (x.is_object() && nullish(x, "code")))
     };
     let well = parsed.as_ref().filter(|b| {
-        b.is_object()
+        // zod's `data: z.unknown()` wants the key there, even as null.
+        b.get("data").is_some()
             && b.get("errors")
                 .is_none_or(|e| e.is_null() || e.as_array().is_some_and(|a| a.iter().all(error_ok)))
     });

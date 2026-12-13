@@ -615,7 +615,7 @@ fn s_of(v: &Value) -> &str {
 }
 
 /// `isLinearIdentifier`: ENG-123.
-fn is_identifier(text: &str) -> bool {
+pub(crate) fn is_identifier(text: &str) -> bool {
     text.split_once('-').is_some_and(|(team, n)| {
         !team.is_empty()
             && team.bytes().all(|b| b.is_ascii_alphanumeric())
@@ -805,6 +805,197 @@ pub fn start(s: &Sources, key: &str) -> Got<Value> {
         return Some(Err(Failure::internal(message)));
     }
     Some(Ok(json!({"moved": true, "status": name})))
+}
+
+/// linear-item.ts `ISSUE`.
+const ITEM_ISSUE: &str = "query Issue($id: String!, $after: String) { issue(id: $id) {
+  identifier title description updatedAt createdAt priorityLabel estimate dueDate
+  state { name } team { name } project { name } cycle { number name } assignee { name }
+  labels { nodes { name } } ";
+
+/// linear-item.ts `PROJECT`.
+const ITEM_PROJECT: &str = "query Project($id: String!) { project(id: $id) {
+  name description content updatedAt status { name } lead { name } startDate targetDate
+  teams { nodes { name } } } }";
+
+fn named(v: &Value, k: &str) -> bool {
+    maybe(v, k, |x| x.is_object() && text_of(x, "name"))
+}
+
+/// linear-item.ts `linearItem`: the issue, project or document `r`'s URL names, as an item; none
+/// when unchanged since `previous` (its `updatedAt`).
+pub fn item(
+    s: &Sources,
+    r: &crate::item_links::ItemRef,
+    previous: Option<&str>,
+) -> Got<Option<crate::item_links::Item>> {
+    use crate::item_links::{Item, facts};
+    let path = crate::web_url::parse(&r.url)?.ok()?.path;
+    let Some((_, kind, slug)) = crate::item_links::linear_link(path) else {
+        let message = format!("{} is not a Linear issue, project or document", r.url);
+        return Some(Err(Failure::new("usage", message)));
+    };
+    let id = if kind == "issue" {
+        slug.clone()
+    } else {
+        slug.rsplit('-').next().unwrap_or(&slug).to_owned()
+    };
+    let text = |v: &Value| v.as_str().map(str::to_owned);
+    let name = |v: &Value| text(&v["name"]);
+    let unchanged = |raw: &Value| previous.is_some_and(|p| raw["updatedAt"] == p);
+    match kind {
+        "issue" => {
+            let what = format!("Linear issue {id}");
+            let query = format!("{ITEM_ISSUE}{COMMENTS} }} }}");
+            let data = got!(linear(s, &query, json!({"id": id}), &what, |d| {
+                let i = &d["issue"];
+                i.is_object()
+                    && text_of(i, "identifier")
+                    && text_of(i, "title")
+                    && nullish(i, "description")
+                    && text_of(i, "updatedAt")
+                    && text_of(i, "createdAt")
+                    && nullish(i, "priorityLabel")
+                    && maybe(i, "estimate", Value::is_number)
+                    && nullish(i, "dueDate")
+                    && ["state", "team", "project", "assignee"]
+                        .iter()
+                        .all(|k| named(i, k))
+                    && maybe(i, "cycle", |c| {
+                        c.is_object() && c["number"].is_number() && nullish(c, "name")
+                    })
+                    && i["labels"].is_object()
+                    && list_of(&i["labels"]["nodes"], |l| {
+                        l.is_object() && text_of(l, "name")
+                    })
+                    && comments_ok(&i["comments"])
+            }));
+            let raw = &data["issue"];
+            if unchanged(raw) {
+                return Some(Ok(None));
+            }
+            let comments = got!(all_comments(s, &id, &raw["comments"], &what));
+            let cycle = raw["cycle"].is_object().then(|| {
+                match raw["cycle"]["name"].as_str().filter(|n| !n.is_empty()) {
+                    Some(n) => n.to_owned(),
+                    None => format!("Cycle {}", crate::js_json::compact(&raw["cycle"]["number"])),
+                }
+            });
+            let estimate = raw["estimate"]
+                .as_f64()
+                .map(|n| crate::js_json::compact(&crate::js_json::number(n)));
+            let labels: Vec<&str> = raw["labels"]["nodes"]
+                .as_array()?
+                .iter()
+                .filter_map(|l| l["name"].as_str())
+                .collect();
+            let lines = facts(&[
+                ("Status", name(&raw["state"])),
+                ("Team", name(&raw["team"])),
+                ("Project", name(&raw["project"])),
+                ("Cycle", cycle),
+                ("Assignee", name(&raw["assignee"])),
+                ("Priority", text(&raw["priorityLabel"])),
+                ("Estimate", estimate),
+                ("Labels", Some(labels.join(", "))),
+                ("Due", text(&raw["dueDate"])),
+                ("Created", text(&raw["createdAt"])),
+                ("Updated", text(&raw["updatedAt"])),
+            ]);
+            let discussion: Vec<String> = comments
+                .iter()
+                .map(|c| {
+                    format!(
+                        "### {}, {}\n\n{}",
+                        c["user"]["name"].as_str().unwrap_or("Someone"),
+                        s_of(&c["createdAt"]),
+                        js_trim(s_of(&c["body"]))
+                    )
+                })
+                .collect();
+            let description = js_trim(raw["description"].as_str().unwrap_or_default());
+            Some(Ok(Some(Item {
+                title: format!("{}: {}", s_of(&raw["identifier"]), s_of(&raw["title"])),
+                markdown: crate::item_links::ticket_markdown(lines, description, &discussion),
+                revision: text(&raw["updatedAt"]),
+            })))
+        }
+        "project" => {
+            let what = format!("Linear project {id}");
+            let data = got!(linear(s, ITEM_PROJECT, json!({"id": id}), &what, |d| {
+                let p = &d["project"];
+                p.is_object()
+                    && text_of(p, "name")
+                    && nullish(p, "description")
+                    && nullish(p, "content")
+                    && text_of(p, "updatedAt")
+                    && named(p, "status")
+                    && named(p, "lead")
+                    && nullish(p, "startDate")
+                    && nullish(p, "targetDate")
+                    && p["teams"].is_object()
+                    && list_of(&p["teams"]["nodes"], |t| {
+                        t.is_object() && text_of(t, "name")
+                    })
+            }));
+            let raw = &data["project"];
+            if unchanged(raw) {
+                return Some(Ok(None));
+            }
+            let teams: Vec<&str> = raw["teams"]["nodes"]
+                .as_array()?
+                .iter()
+                .filter_map(|t| t["name"].as_str())
+                .collect();
+            let mut sections = vec![facts(&[
+                ("Status", name(&raw["status"])),
+                ("Lead", name(&raw["lead"])),
+                ("Teams", Some(teams.join(", "))),
+                ("Start", text(&raw["startDate"])),
+                ("Target", text(&raw["targetDate"])),
+                ("Updated", text(&raw["updatedAt"])),
+            ])];
+            let summary = js_trim(raw["description"].as_str().unwrap_or_default());
+            if !summary.is_empty() {
+                sections.push(format!("## Summary\n\n{summary}"));
+            }
+            let content = js_trim(raw["content"].as_str().unwrap_or_default());
+            let content = if content.is_empty() { "None." } else { content };
+            sections.push(format!("## Description\n\n{content}"));
+            Some(Ok(Some(Item {
+                title: s_of(&raw["name"]).to_owned(),
+                markdown: sections.join("\n\n"),
+                revision: text(&raw["updatedAt"]),
+            })))
+        }
+        _ => {
+            let query =
+                "query Document($id: String!) { document(id: $id) { title content updatedAt } }";
+            let data = got!(linear(
+                s,
+                query,
+                json!({"id": id}),
+                &format!("Linear document {id}"),
+                |d| {
+                    let x = &d["document"];
+                    x.is_object()
+                        && text_of(x, "title")
+                        && nullish(x, "content")
+                        && text_of(x, "updatedAt")
+                }
+            ));
+            let raw = &data["document"];
+            if unchanged(raw) {
+                return Some(Ok(None));
+            }
+            let title = s_of(&raw["title"]);
+            Some(Ok(Some(Item {
+                title: if title.is_empty() { "Untitled" } else { title }.to_owned(),
+                markdown: js_trim(raw["content"].as_str().unwrap_or_default()).to_owned(),
+                revision: text(&raw["updatedAt"]),
+            })))
+        }
+    }
 }
 
 #[cfg(test)]

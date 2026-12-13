@@ -98,3 +98,20 @@ pub fn run_with(program: &str, args: &[&str], seconds: u64, input: Option<&str>)
 pub fn shell_word(word: &str) -> String {
     format!("'{}'", word.replace('\'', "'\\''"))
 }
+
+unsafe extern "C" {
+    fn kill(pid: i32, sig: i32) -> i32;
+}
+
+/// The CLI's `processAlive`: `process.kill(pid, 0)` succeeds, or fails only for want of
+/// permission (EPERM); a pid outside int32 is refused, so dead.
+pub fn alive(pid: f64) -> bool {
+    if pid.fract() != 0.0 || pid < f64::from(i32::MIN) || pid > f64::from(i32::MAX) {
+        return false;
+    }
+    // SAFETY: kill with signal 0 sends nothing; it only checks the pid.
+    if unsafe { kill(pid as i32, 0) } == 0 {
+        return true;
+    }
+    std::io::Error::last_os_error().raw_os_error() == Some(1)
+}
