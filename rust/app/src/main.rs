@@ -83,6 +83,7 @@ mod import_refresh;
 mod imports;
 mod inbox;
 mod inbox_doctor;
+mod installs;
 mod instructions;
 mod item_links;
 mod jira;

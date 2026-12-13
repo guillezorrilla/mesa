@@ -143,23 +143,6 @@ pub fn codex(stdout: &str) -> Said {
     Ok(r)
 }
 
-/// zod's `z.uuid()`: an RFC 9562 UUID, or the nil or max one.
-fn uuid(s: &str) -> bool {
-    let b = s.as_bytes();
-    let hex = |r: std::ops::Range<usize>| b[r].iter().all(u8::is_ascii_hexdigit);
-    let shaped = b.len() == 36
-        && [8, 13, 18, 23].iter().all(|i| b[*i] == b'-')
-        && hex(0..8)
-        && hex(9..13)
-        && hex(14..18)
-        && hex(19..23)
-        && hex(24..36);
-    shaped
-        && ((b'1'..=b'8').contains(&b[14]) && b"89abAB".contains(&b[19])
-            || s == "00000000-0000-0000-0000-000000000000"
-            || s.eq_ignore_ascii_case("ffffffff-ffff-ffff-ffff-ffffffffffff"))
-}
-
 /// `readAntigravityResult`: agy's one JSON result.
 pub fn antigravity(stdout: &str) -> Said {
     let invalid = || "agy printed an invalid result".to_owned();
@@ -168,7 +151,7 @@ pub fn antigravity(stdout: &str) -> Said {
     let id = o
         .get("conversation_id")
         .and_then(Value::as_str)
-        .filter(|s| uuid(s));
+        .filter(|s| crate::schema::uuid(s));
     let status = o.get("status").and_then(Value::as_str);
     let response = o.get("response").and_then(Value::as_str);
     let error = match o.get("error") {
