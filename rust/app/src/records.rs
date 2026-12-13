@@ -444,6 +444,52 @@ pub fn find(dir: &Path, id: &str) -> Option<Result<Option<Map<String, Value>>, (
     Some(read(&file, id)?.map(Some).ok_or(()))
 }
 
+/// A record patch: each field set to a value, or `None` to drop it (an `undefined` in core's).
+pub type Patch = Vec<(&'static str, Option<Value>)>;
+
+/// `store.update(id, patch)`: under the record's lock (state.rs), `change` gets the record as it
+/// is now and gives the fields to set; the record is written back as StoredRecordSchema keeps it
+/// (known fields in the schema's order, a newer Mesa's fields after them) and given as the store
+/// reads it. `Err` is core's error message for a record gone (`not_found`); `None` when the
+/// record or its patched form does not read here, for the original.
+pub fn update(
+    dir: &Path,
+    id: &str,
+    change: impl FnOnce(&Map<String, Value>) -> Patch,
+) -> Option<Result<Map<String, Value>, String>> {
+    let file = dir.join(format!("{id}.json"));
+    let mut read = None;
+    let changed = crate::state::change_json(&file, |current| {
+        use crate::state::Change;
+        let Some(current) = current else {
+            return Change::Fail(format!("no session {id}"));
+        };
+        let Some(known) = parse_record(current).filter(|r| r["id"] == id) else {
+            return Change::Original;
+        };
+        let names: Vec<&str> = fields().iter().map(|(n, _)| *n).collect();
+        let extra = |k: &str| !names.contains(&k) && k != "events" && k != "finalReply";
+        let mut next = known.clone();
+        for (k, v) in change(&known) {
+            match v {
+                Some(v) => next.insert(k.to_owned(), v),
+                None => next.remove(k),
+            };
+        }
+        let Some(mut written) = parse_record(&Value::Object(next)) else {
+            return Change::Original;
+        };
+        read = Some(written.clone());
+        for (k, v) in current.as_object().into_iter().flatten() {
+            if extra(k) {
+                written.insert(k.clone(), v.clone());
+            }
+        }
+        Change::Next(Value::Object(written), ())
+    })?;
+    Some(changed.map(|()| read.unwrap_or_default()))
+}
+
 /// labels.ts `sessionLabel`: its name, a review's `Review #12`, its agent's name, else its id.
 pub fn label(r: &Map<String, Value>) -> String {
     let text = |k: &str| r.get(k).and_then(Value::as_str).filter(|s| !s.is_empty());

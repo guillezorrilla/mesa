@@ -82,6 +82,25 @@ pub fn indent_of(text: &str) -> Option<&str> {
     })
 }
 
+/// An object's keys in the order JavaScript keeps them: array indices first, ascending, then the
+/// rest as inserted.
+pub fn object_order(map: serde_json::Map<String, Value>) -> serde_json::Map<String, Value> {
+    let index = |k: &str| {
+        (!k.is_empty()
+            && k.bytes().all(|b| b.is_ascii_digit())
+            && (k == "0" || !k.starts_with('0')))
+        .then(|| k.parse::<u64>().ok().filter(|n| *n < u64::from(u32::MAX)))
+        .flatten()
+    };
+    if map.keys().all(|k| index(k).is_none()) {
+        return map;
+    }
+    let mut entries: Vec<(String, Value)> = map.into_iter().collect();
+    // A stable sort: the indices to the front by value, the rest in their order.
+    entries.sort_by_key(|(k, _)| index(k).map_or((1, 0), |n| (0, n)));
+    entries.into_iter().collect()
+}
+
 /// JSON.stringify(value).
 pub fn compact(value: &Value) -> String {
     stringify(value, "")

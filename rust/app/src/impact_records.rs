@@ -18,33 +18,6 @@ pub struct ImpactRecord {
     pub tool_inputs: Vec<(String, String)>,
 }
 
-/// lib/redact.ts `redactWhole(text, home, [])`: the home folder, or its dashed form Claude uses
-/// in project folder names, as `~`.
-fn redact_home(text: &str, home: &str) -> String {
-    if home.is_empty() {
-        return text.to_owned();
-    }
-    let dashed = home.replace('/', "-");
-    let mut out = String::new();
-    let mut i = 0;
-    while i < text.len() {
-        let rest = &text[i..];
-        let ends = |n: usize, next: char| rest.len() == n || rest[n..].starts_with(next);
-        if rest.starts_with(home) && ends(home.len(), '/') {
-            out.push('~');
-            i += home.len();
-        } else if rest.starts_with(&dashed) && ends(dashed.len(), '-') {
-            out.push('~');
-            i += dashed.len();
-        } else {
-            let c = rest.chars().next().unwrap_or_default();
-            out.push(c);
-            i += c.len_utf8();
-        }
-    }
-    out
-}
-
 /// `pathsOf`: the paths and commands a tool input names, each as JSON, the vault's roots taken out.
 fn paths_of(input: Option<&Value>, roots: &[String]) -> Option<String> {
     let Some(Value::Object(fields)) = input else {
@@ -77,7 +50,7 @@ pub fn gather(
     let home = std::env::var("HOME").ok().filter(|h| !h.is_empty())?;
     let mut roots: Vec<String> = Vec::new();
     if let Some(vault) = vault {
-        for root in [vault.to_owned(), redact_home(vault, &home)] {
+        for root in [vault.to_owned(), crate::redact::home(vault, &home)] {
             let root = format!("{}/", root.strip_suffix('/').unwrap_or(&root));
             if !roots.contains(&root) {
                 roots.push(root);
@@ -147,18 +120,4 @@ fn impact_record(
         hook_states,
         tool_inputs,
     })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn home_redacted_as_core_does() {
-        assert_eq!(redact_home("/Users/a/vault", "/Users/a"), "~/vault");
-        assert_eq!(
-            redact_home("/Users/ab/x -Users-a-y", "/Users/a"),
-            "/Users/ab/x ~-y"
-        );
-    }
 }

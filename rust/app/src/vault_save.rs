@@ -64,26 +64,10 @@ fn required(json: bool, value: Option<&str>, what: &str) -> Result<String, ExitC
 
 /// `redactWhole` with no key values: the home folder as `~`, also as Claude escapes it in names.
 fn redact(text: &str) -> String {
-    let Some(home) = std::env::var("HOME").ok().filter(|h| !h.is_empty()) else {
-        return text.to_string();
-    };
-    let dashed = home.replace('/', "-");
-    let mut out = String::new();
-    let mut rest = text;
-    while let Some(c) = rest.chars().next() {
-        let after = |n: usize| rest[n..].chars().next();
-        if rest.starts_with(&home) && matches!(after(home.len()), None | Some('/')) {
-            out.push('~');
-            rest = &rest[home.len()..];
-        } else if rest.starts_with(&dashed) && matches!(after(dashed.len()), None | Some('-')) {
-            out.push('~');
-            rest = &rest[dashed.len()..];
-        } else {
-            out.push(c);
-            rest = &rest[c.len_utf8()..];
-        }
+    match std::env::var("HOME").ok().filter(|h| !h.is_empty()) {
+        Some(home) => crate::redact::home(text, &home),
+        None => text.to_string(),
     }
-    out
 }
 
 /// `wordSlug(text, 80)` for ASCII text: its slug cut at a word within 80 characters.
