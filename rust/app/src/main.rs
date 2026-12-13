@@ -126,6 +126,7 @@ mod redact;
 mod remove;
 mod report_delivery;
 mod report_ledger;
+mod resume;
 mod rewind;
 mod run_end;
 mod run_land;
