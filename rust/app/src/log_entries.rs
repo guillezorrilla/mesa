@@ -1,108 +1,64 @@
 //! Log entries (logs/parse.ts): what a local server printed, one entry per logged event, read
 //! from Spring Boot's console line, Rails' (Ruby's Logger), a JSON line, or any other line; how
 //! an entry prints (`entryText`); and the request ids a message names (tokens.ts
-//! `requestIds`). The regexes are matched by hand, as JS reads them: `\s` is JS's white space,
-//! `\d` and `\w` ASCII, `.` anything but a line terminator.
+//! `requestIds`). Core's regexes run as JavaScript runs them (js_regex.rs).
+
+use std::sync::LazyLock;
 
 use serde_json::{Map, Value, json};
 
-use crate::schema::is_js_space;
+use crate::js_regex::JsRegex;
 
 /// parse.ts `LOG_LEVELS`, most severe first.
 pub const LEVELS: [&str; 4] = ["error", "warn", "info", "debug"];
 /// How many UTF-16 units of a line the patterns read (`MATCHED`).
 const MATCHED: usize = 4096;
 
-const SPRING_LEVELS: [&str; 6] = ["TRACE", "DEBUG", "INFO", "WARN", "ERROR", "FATAL"];
-const RAILS_LEVELS: [&str; 7] = ["DEBUG", "INFO", "WARN", "ERROR", "FATAL", "ANY", "UNKNOWN"];
-const WORDS: [&str; 7] = [
-    "ERROR", "FATAL", "WARN", "WARNING", "INFO", "DEBUG", "TRACE",
-];
+const TIME: &str = r"\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(?:[.,]\d+)?(?:Z|[+-]\d\d:?\d\d)?";
+static SPRING: LazyLock<JsRegex> = LazyLock::new(|| {
+    JsRegex::new(
+        &format!(
+            r"^({TIME})\s+(TRACE|DEBUG|INFO|WARN|ERROR|FATAL)\s+\d+\s+---\s+(?:\[[^\]]*\]\s*)*(\S+)\s+:\s(.*)$"
+        ),
+        "",
+    )
+});
+static RAILS: LazyLock<JsRegex> = LazyLock::new(|| {
+    JsRegex::new(
+        &format!(
+            r"^[DIWEFAU], \[({TIME})(?:\s+#\d+)?\]\s+(DEBUG|INFO|WARN|ERROR|FATAL|ANY|UNKNOWN)\s+--\s+([^:]*):\s?(.*)$"
+        ),
+        "",
+    )
+});
+static LEADING_TIME: LazyLock<JsRegex> =
+    LazyLock::new(|| JsRegex::new(&format!(r"^\[?({TIME})\]?\s+"), ""));
+static LEVEL_WORD: LazyLock<JsRegex> =
+    LazyLock::new(|| JsRegex::new(r"\b(ERROR|FATAL|WARN|WARNING|INFO|DEBUG|TRACE)\b", ""));
+static LEADING_LEVEL: LazyLock<JsRegex> = LazyLock::new(|| {
+    JsRegex::new(
+        r"^\[?(ERROR|FATAL|WARN|WARNING|INFO|DEBUG|TRACE)\]?:?\s+",
+        "",
+    )
+});
+static STACK: LazyLock<JsRegex> = LazyLock::new(|| {
+    JsRegex::new(
+        r"^(\s+at\s|\s*Caused by:|\s*Suppressed:|\s+\.\.\. \d+ (more|common frames omitted)|([a-z_$][\w$]*\.)+[\w$]*(Exception|Error|Throwable)\b)",
+        "",
+    )
+});
+/// tokens.ts `REQUEST`.
+static REQUEST: LazyLock<JsRegex> = LazyLock::new(|| {
+    JsRegex::new(
+        r#"\b(?:req(?:uest)?[-_]?id|trace[-_]?id|x-request-id|correlation[-_]?id)["']?\s*[=:]\s*["']?([A-Za-z0-9][\w.-]{2,})"#,
+        "gi",
+    )
+});
 
 /// One raw line, and the time its source stamped it with (`RawLine`).
 pub struct RawLine {
     pub text: String,
     pub time: Option<String>,
-}
-
-fn is_term(c: char) -> bool {
-    matches!(c, '\n' | '\r' | '\u{2028}' | '\u{2029}')
-}
-
-fn is_word(b: u8) -> bool {
-    b.is_ascii_alphanumeric() || b == b'_'
-}
-
-/// The JS white space starting at byte `at` of `s`: where it ends.
-fn spaces(s: &str, at: usize) -> usize {
-    s[at..]
-        .char_indices()
-        .find(|(_, c)| !is_js_space(*c))
-        .map_or(s.len(), |(i, _)| at + i)
-}
-
-fn digits(s: &str, at: usize) -> usize {
-    at + s[at..].bytes().take_while(u8::is_ascii_digit).count()
-}
-
-/// The first `MATCHED` UTF-16 units of `text`; a pair the cut splits leaves its high half,
-/// which every pattern here reads as U+FFFF would (not a space, a digit, a word character or a
-/// line end), so it stands in for it, at the byte where that character starts in `text`.
-fn head(text: &str) -> std::borrow::Cow<'_, str> {
-    let mut units = 0;
-    for (i, c) in text.char_indices() {
-        units += c.len_utf16();
-        if units > MATCHED {
-            return if units - c.len_utf16() < MATCHED {
-                format!("{}\u{ffff}", &text[..i]).into()
-            } else {
-                text[..i].into()
-            };
-        }
-    }
-    text.into()
-}
-
-/// parse.ts `TIME` at byte `at`: where it ends. Taken whole, as a shorter match always leaves
-/// a character that no pattern after it reads.
-fn time_end(s: &str, at: usize) -> Option<usize> {
-    let b = s.as_bytes();
-    let shape = b"dddd-dd-dd?dd:dd:dd";
-    for (i, want) in shape.iter().enumerate() {
-        let c = *b.get(at + i)?;
-        let fits = match want {
-            b'd' => c.is_ascii_digit(),
-            b'?' => c == b'T' || c == b' ',
-            w => c == *w,
-        };
-        if !fits {
-            return None;
-        }
-    }
-    let mut end = at + shape.len();
-    if matches!(b.get(end), Some(b'.' | b',')) && b.get(end + 1).is_some_and(u8::is_ascii_digit) {
-        end = digits(s, end + 1);
-    }
-    let two = |i: usize| {
-        b.get(i).is_some_and(u8::is_ascii_digit) && b.get(i + 1).is_some_and(u8::is_ascii_digit)
-    };
-    match b.get(end) {
-        Some(b'Z') => end += 1,
-        Some(b'+' | b'-') if two(end + 1) => {
-            if b.get(end + 3) == Some(&b':') && two(end + 4) {
-                end += 6;
-            } else if two(end + 3) {
-                end += 5;
-            }
-        }
-        _ => {}
-    }
-    Some(end)
-}
-
-/// `(.*)$` from byte `at`: no line terminator after it.
-fn rest_plain(s: &str, at: usize) -> bool {
-    !s[at..].contains(is_term)
 }
 
 /// `levelOf`: a level as a logger names it, or pino's number; `None` where JS finds one of
@@ -145,176 +101,6 @@ fn word_level(word: &str) -> Value {
 
 fn entry(time: Value, level: Value, message: &str, logger: Value, stack: Value) -> Value {
     json!({"time": time, "level": level, "message": message, "logger": logger, "stack": stack})
-}
-
-/// `SPRING` on `h`: its time, level, logger and where the message starts.
-fn spring(h: &str) -> Option<(&str, &str, &str, usize)> {
-    let t = time_end(h, 0)?;
-    let at = spaces(h, t);
-    if at == t {
-        return None;
-    }
-    let level = SPRING_LEVELS.iter().find(|l| h[at..].starts_with(**l))?;
-    let after = at + level.len();
-    let at = spaces(h, after);
-    let n = digits(h, at);
-    if at == after || n == at {
-        return None;
-    }
-    let at = spaces(h, n);
-    if at == n || !h[at..].starts_with("---") {
-        return None;
-    }
-    let at3 = at + 3;
-    let at = spaces(h, at3);
-    if at == at3 {
-        return None;
-    }
-    // `(?:\[[^\]]*\]\s*)*`: the most bracket groups first, then fewer.
-    let mut starts = vec![at];
-    let mut p = at;
-    while h[p..].starts_with('[') {
-        let Some(close) = h[p + 1..].find(']') else {
-            break;
-        };
-        p = spaces(h, p + 1 + close + 1);
-        starts.push(p);
-    }
-    starts.into_iter().rev().find_map(|p| {
-        let end = h[p..]
-            .char_indices()
-            .find(|(_, c)| is_js_space(*c))
-            .map(|(i, _)| p + i)?;
-        let colon = spaces(h, end);
-        if end == p || !h[colon..].starts_with(':') {
-            return None;
-        }
-        let one = h[colon + 1..].chars().next().filter(|c| is_js_space(*c))?;
-        let message = colon + 1 + one.len_utf8();
-        rest_plain(h, message).then(|| (&h[..t], *level, &h[p..end], message))
-    })
-}
-
-/// `RAILS` on `h`: its time, level, logger and where the message starts.
-fn rails(h: &str) -> Option<(&str, &str, &str, usize)> {
-    let b = h.as_bytes();
-    if !b"DIWEFAU".contains(b.first()?) || !h[1..].starts_with(", [") {
-        return None;
-    }
-    let t = time_end(h, 4)?;
-    let mut at = t;
-    let sp = spaces(h, t);
-    if sp > t && b.get(sp) == Some(&b'#') && b.get(sp + 1).is_some_and(u8::is_ascii_digit) {
-        at = digits(h, sp + 1);
-    }
-    if b.get(at) != Some(&b']') {
-        return None;
-    }
-    let lv = spaces(h, at + 1);
-    if lv == at + 1 {
-        return None;
-    }
-    let level = RAILS_LEVELS.iter().find(|l| h[lv..].starts_with(**l))?;
-    let after = lv + level.len();
-    let dash = spaces(h, after);
-    if dash == after || !h[dash..].starts_with("--") {
-        return None;
-    }
-    let name = spaces(h, dash + 2);
-    if name == dash + 2 {
-        return None;
-    }
-    let colon = name + h[name..].find(':')?;
-    let mut message = colon + 1;
-    if let Some(c) = h[message..].chars().next().filter(|c| is_js_space(*c)) {
-        message += c.len_utf8();
-    }
-    rest_plain(h, message).then(|| (&h[4..t], *level, &h[name..colon], message))
-}
-
-/// `LEADING_TIME`: the time a plain line starts with.
-fn leading_time(h: &str) -> Option<&str> {
-    let at = usize::from(h.starts_with('['));
-    let t = time_end(h, at)?;
-    let after = t + usize::from(h[t..].starts_with(']'));
-    (spaces(h, after) > after).then(|| &h[at..t])
-}
-
-/// `LEVEL_WORD`: the first level word on word bounds.
-fn level_word(h: &str) -> Option<&'static str> {
-    let b = h.as_bytes();
-    (0..b.len()).find_map(|i| {
-        if i > 0 && is_word(b[i - 1]) {
-            return None;
-        }
-        WORDS.iter().copied().find(|w| {
-            b[i..].starts_with(w.as_bytes()) && !b.get(i + w.len()).is_some_and(|c| is_word(*c))
-        })
-    })
-}
-
-/// `LEADING_LEVEL`: the level word a line starts with, and where what follows it starts.
-fn leading_level(h: &str) -> Option<(&'static str, usize)> {
-    let at = usize::from(h.starts_with('['));
-    WORDS.iter().copied().find_map(|w| {
-        if !h[at..].starts_with(w) {
-            return None;
-        }
-        let mut p = at + w.len();
-        p += usize::from(h[p..].starts_with(']'));
-        p += usize::from(h[p..].starts_with(':'));
-        let end = spaces(h, p);
-        (end > p).then_some((w, end))
-    })
-}
-
-/// `STACK`: a line that belongs to the entry before it.
-fn stack_line(h: &str) -> bool {
-    let sp = spaces(h, 0);
-    let rest = &h[sp..];
-    if sp > 0 && (rest.starts_with("at") && rest[2..].starts_with(is_js_space)) {
-        return true;
-    }
-    if rest.starts_with("Caused by:") || rest.starts_with("Suppressed:") {
-        return true;
-    }
-    if sp > 0
-        && let Some(n) = rest.strip_prefix("... ")
-    {
-        let d = n.bytes().take_while(u8::is_ascii_digit).count();
-        if d > 0
-            && let Some(tail) = n[d..].strip_prefix(' ')
-            && (tail.starts_with("more") || tail.starts_with("common frames omitted"))
-        {
-            return true;
-        }
-    }
-    // `([a-z_$][\w$]*\.)+[\w$]*(Exception|Error|Throwable)\b` from the start.
-    let b = h.as_bytes();
-    let ident = |c: u8| is_word(c) || c == b'$';
-    let mut ends = Vec::new();
-    let mut p = 0;
-    while b
-        .get(p)
-        .is_some_and(|c| c.is_ascii_lowercase() || *c == b'_' || *c == b'$')
-    {
-        let q = p + b[p..].iter().take_while(|c| ident(**c)).count();
-        if b.get(q) != Some(&b'.') {
-            break;
-        }
-        p = q + 1;
-        ends.push(p);
-    }
-    ends.into_iter().any(|p| {
-        let run = p + b[p..].iter().take_while(|c| ident(**c)).count();
-        (p..=run).any(|j| {
-            ["Exception", "Error", "Throwable"].iter().any(|w| {
-                h.is_char_boundary(j)
-                    && h[j..].starts_with(w)
-                    && !b.get(j + w.len()).is_some_and(|c| is_word(*c))
-            })
-        })
-    })
 }
 
 /// `a ?? b` over a JSON object's fields: the first that is there and not null.
@@ -372,48 +158,61 @@ fn json_entry(text: &str) -> Option<Option<Value>> {
     )))
 }
 
-/// `entryOf`: one line as an entry.
+/// `entryOf`: one line as an entry, its patterns run on its first `MATCHED` units.
 fn entry_of(line: &RawLine) -> Option<Value> {
-    let text = &line.text;
-    let h = head(text);
+    let units: Vec<u16> = line.text.encode_utf16().collect();
+    let h = &units[..units.len().min(MATCHED)];
     let stamped = || line.time.as_ref().map_or(Value::Null, |t| json!(t));
-    if let Some((time, level, logger, at)) = spring(&h) {
+    // `restFrom`: the whole text from where the last group starts.
+    let from = |at: usize| String::from_utf16(&units[at..]).ok();
+    let last =
+        |e: &crate::js_regex::Exec| e.groups.last().cloned().flatten().map_or(0, |r| r.start);
+    if let Some(e) = SPRING.exec(h) {
+        let message = from(last(&e))?;
         return Some(entry(
-            json!(time),
-            word_level(level),
-            text.get(at..)?,
-            json!(logger),
+            json!(e.text(1)),
+            word_level(&e.text(2)?),
+            &message,
+            json!(e.text(3)),
             Value::Null,
         ));
     }
-    if let Some((time, level, logger, at)) = rails(&h) {
-        let logger = crate::schema::js_trim(logger);
+    if let Some(e) = RAILS.exec(h) {
+        let logger = e.text(3).unwrap_or_default();
+        let logger = crate::schema::js_trim(&logger);
         let logger = if logger.is_empty() {
             Value::Null
         } else {
             json!(logger)
         };
+        let message = from(last(&e))?;
         return Some(entry(
-            json!(time),
-            word_level(level),
-            text.get(at..)?,
+            json!(e.text(1)),
+            word_level(&e.text(2)?),
+            &message,
             logger,
             Value::Null,
         ));
     }
-    if let Some(mut found) = json_entry(text)? {
+    if let Some(mut found) = json_entry(&line.text)? {
         if found["time"].is_null() {
             found["time"] = stamped();
         }
         return Some(found);
     }
-    let time = leading_time(&h).map_or_else(stamped, |t| json!(t));
-    let level = level_word(&h).map_or(Value::Null, word_level);
-    let message = match leading_level(&h) {
-        Some((w, end)) if word_level(w) == level => text.get(end..)?,
-        _ => text.as_str(),
+    let time = LEADING_TIME
+        .exec(h)
+        .and_then(|e| e.text(1))
+        .map_or_else(stamped, |t| json!(t));
+    let level = LEVEL_WORD
+        .exec(h)
+        .and_then(|e| e.text(1))
+        .map_or(Value::Null, |w| word_level(&w));
+    let message = match LEADING_LEVEL.exec(h) {
+        Some(e) if word_level(&e.text(1)?) == level => from(e.groups[0].clone()?.end)?,
+        _ => line.text.clone(),
     };
-    Some(entry(time, level, message, Value::Null, Value::Null))
+    Some(entry(time, level, &message, Value::Null, Value::Null))
 }
 
 /// `parseLog`: `lines` as entries, oldest first, a stack line folded into the entry before it
@@ -424,8 +223,9 @@ pub fn parse_log(lines: &[RawLine]) -> Option<Vec<Value>> {
         if crate::schema::js_trim(&line.text).is_empty() {
             continue;
         }
+        let head: Vec<u16> = line.text.encode_utf16().take(MATCHED).collect();
         if let Some(last) = entries.last_mut()
-            && stack_line(&head(&line.text))
+            && STACK.exec(&head).is_some()
         {
             last["stack"] = json!(match last["stack"].as_str() {
                 Some(s) => format!("{s}\n{}", line.text),
@@ -474,61 +274,12 @@ pub fn entry_text(entry: &Value) -> String {
 
 /// tokens.ts `requestIds`: the request, trace or correlation ids `message` names, in order.
 pub fn request_ids(message: &str) -> Vec<String> {
-    let b = message.as_bytes();
-    let lower = message.to_ascii_lowercase();
-    let mut found = Vec::new();
-    let mut i = 0;
-    while i < b.len() {
-        let bound = (i == 0 || !is_word(b[i - 1])) && is_word(b[i]);
-        if let Some((id, end)) = bound.then(|| request_at(&lower, message, i)).flatten() {
-            found.push(id);
-            i = end;
-        } else {
-            i += 1;
-        }
-    }
-    found
-}
-
-/// `REQUEST` at byte `i` (`lower` is `message` in ASCII lower case): the id, and where the match ends.
-fn request_at(lower: &str, message: &str, i: usize) -> Option<(String, usize)> {
-    let s = &lower[i..];
-    let sep = |s: &str| usize::from(s.starts_with('-') || s.starts_with('_'));
-    let mut ends = Vec::new();
-    for word in ["request", "req", "trace", "correlation"] {
-        if let Some(rest) = s.strip_prefix(word) {
-            let n = sep(rest);
-            if rest[n..].starts_with("id") {
-                ends.push(word.len() + n + 2);
-            }
-        }
-    }
-    if s.starts_with("x-request-id") {
-        ends.push(12);
-    }
-    let b = message.as_bytes();
-    ends.into_iter().find_map(|k| {
-        let mut p = i + k;
-        p += usize::from(matches!(b.get(p), Some(b'"' | b'\'')));
-        p = spaces(message, p);
-        if !matches!(b.get(p), Some(b'=' | b':')) {
-            return None;
-        }
-        p = spaces(message, p + 1);
-        if matches!(b.get(p), Some(b'"' | b'\''))
-            && b.get(p + 1).is_some_and(u8::is_ascii_alphanumeric)
-        {
-            p += 1;
-        }
-        if !b.get(p).is_some_and(u8::is_ascii_alphanumeric) {
-            return None;
-        }
-        let run = b[p + 1..]
-            .iter()
-            .take_while(|c| is_word(**c) || **c == b'.' || **c == b'-')
-            .count();
-        (run >= 2).then(|| (message[p..p + 1 + run].to_owned(), p + 1 + run))
-    })
+    let units: Vec<u16> = message.encode_utf16().collect();
+    REQUEST
+        .find_all(&units)
+        .iter()
+        .filter_map(|e| e.text(1).filter(|id| !id.is_empty()))
+        .collect()
 }
 
 #[cfg(test)]
@@ -542,8 +293,66 @@ mod tests {
             ["abc1", "Q12"]
         );
         assert!(request_ids("myreqId=abc1").is_empty());
-        assert!(stack_line("java.lang.IllegalStateException: x") && stack_line("\tat a.B(c)"));
-        assert!(!stack_line("java.lang.Foo.BarException") && !stack_line("at x"));
-        assert!(spring("2026-12-01 10:00:00 WARN 7 --- [a] [b] : m").is_some_and(|s| s.2 == "[b]"));
+        let raw = |t: &str| RawLine {
+            text: t.into(),
+            time: None,
+        };
+        let entries = parse_log(&[
+            raw("2026-12-01 10:00:00 WARN 7 --- [a] [b] : m"),
+            raw("java.lang.IllegalStateException: x"),
+            raw("\tat a.B(c)"),
+            raw("at x"),
+        ])
+        .unwrap();
+        assert_eq!(entries[0]["logger"], "[b]");
+        assert_eq!(
+            entries[0]["stack"],
+            "java.lang.IllegalStateException: x\n\tat a.B(c)"
+        );
+        assert_eq!(entries[1]["message"], "at x");
+    }
+
+    /// The fuzz twin: `LOGS_TWIN=<cases.jsonl>`, each `{fn, input, expect}` from core's
+    /// parseLog, requestIds, normalizedMessage and strictNormalized, written by a node script.
+    #[test]
+    #[ignore]
+    fn twin_against_core() {
+        use crate::log_normalize::{normalized, strict};
+        let path = std::env::var("LOGS_TWIN").unwrap();
+        let (mut ok, mut none, mut bad) = (0, 0, Vec::new());
+        for line in std::fs::read_to_string(path).unwrap().lines() {
+            let case: Value = serde_json::from_str(line).unwrap();
+            let text = case["input"].as_str().unwrap_or_default();
+            let got = match case["fn"].as_str().unwrap() {
+                "requestIds" => Some(json!(request_ids(text))),
+                "normalized" => Some(json!(normalized(text))),
+                "strict" => Some(json!(strict(text))),
+                _ => {
+                    let lines: Vec<RawLine> = case["input"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .map(|l| RawLine {
+                            text: l.as_str().unwrap().into(),
+                            time: None,
+                        })
+                        .collect();
+                    parse_log(&lines).map(|e| json!(e))
+                }
+            };
+            match got {
+                None => {
+                    none += 1;
+                    eprintln!("none: {}", case["input"]);
+                }
+                Some(v) if v == case["expect"] => ok += 1,
+                Some(v) => bad.push(format!(
+                    "{} {}: rust {v} core {}",
+                    case["fn"], case["input"], case["expect"]
+                )),
+            }
+        }
+        eprintln!("{}", json!({"ok": ok, "none": none, "bad": bad.len()}));
+        assert!(bad.is_empty(), "{:#?}", &bad[..bad.len().min(10)]);
     }
 }
