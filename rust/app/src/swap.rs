@@ -105,6 +105,7 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
             "lastState".into(),
             json!({"state": "idle", "confidence": 0.6, "at": now, "source": "mesa"}),
         );
+        true
     })?;
     // The old agent's hooks spoke for it, not for the new one.
     let _ = std::fs::remove_file(events_dir.join(format!("{id}.jsonl")));
@@ -142,6 +143,7 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
                         None => r.shift_remove(*k),
                     };
                 }
+                true
             });
             return Some(fail(json, code, &message));
         }
@@ -164,8 +166,15 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
         outputs.insert("agentSessionId".into(), a.clone());
     }
     let summary = format!("Swapped session {id} to {to}");
-    let (receipt, unkept) =
-        crate::open_session::guardrail_receipt(&ctx, &record, None, &inputs, outputs, summary)?;
+    let (receipt, unkept) = crate::open_session::guardrail_receipt(
+        &ctx,
+        &record,
+        record["agent"].as_str(),
+        None,
+        &inputs,
+        outputs,
+        summary,
+    )?;
     let warning = crate::launch::join_warnings(warning, unkept);
     let mut data = record;
     data.insert("receipt".into(), receipt);

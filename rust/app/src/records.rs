@@ -503,11 +503,11 @@ pub fn write(dir: &Path, record: &Map<String, Value>) -> Option<()> {
 
 /// `store.update`: `change` edits the record under its lock (`<id>.json.lock`), which is then written
 /// in the schema's order when its text differs; the record as it now stands, `None` when it is
-/// gone or would not pass.
+/// gone, would not pass, or `change` refused it (false, core's throw: nothing written).
 pub fn update(
     dir: &Path,
     id: &str,
-    change: impl FnOnce(&mut Map<String, Value>),
+    change: impl FnOnce(&mut Map<String, Value>) -> bool,
 ) -> Option<Map<String, Value>> {
     let file = dir.join(format!("{id}.json"));
     crate::state::change_json::<Map<String, Value>, ()>(&file, |current| {
@@ -517,7 +517,9 @@ pub fn update(
         if record.get("id").and_then(Value::as_str) != Some(id) {
             return crate::state::Change::Original;
         }
-        change(&mut record);
+        if !change(&mut record) {
+            return crate::state::Change::Fail(());
+        }
         match parse_record(&Value::Object(record)) {
             Some(next) => crate::state::Change::Next(Value::Object(next.clone()), next),
             None => crate::state::Change::Original,

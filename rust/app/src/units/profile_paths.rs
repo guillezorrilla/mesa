@@ -186,8 +186,8 @@ fn answer(call: &Call) -> Option<ExitCode> {
             crate::lookups::session(call, id)
         }
         // Each reads the session's record first (`store.get`) and nothing before it shows.
+        "force-start" => crate::force_start::answer(call),
         "files link"
-        | "force-start"
         | "image preview"
         | "image send"
         | "panel"

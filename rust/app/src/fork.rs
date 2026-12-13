@@ -190,8 +190,15 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
     outputs.insert("parent".into(), json!(id));
     let new = record["id"].as_str()?.to_owned();
     let summary = format!("Forked session {id} as {new}");
-    let (receipt, unkept) =
-        crate::open_session::guardrail_receipt(&ctx, &record, None, &inputs, outputs, summary)?;
+    let (receipt, unkept) = crate::open_session::guardrail_receipt(
+        &ctx,
+        &record,
+        record["agent"].as_str(),
+        None,
+        &inputs,
+        outputs,
+        summary,
+    )?;
     let warning = crate::launch::join_warnings(warning, unkept);
     let mut data = record;
     data.insert("receipt".into(), receipt);

@@ -157,8 +157,15 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
             "Adopted {agent} session {id} as {} on {project}",
             record["id"].as_str()?
         );
-        let (receipt, unkept) =
-            crate::open_session::guardrail_receipt(&ctx, &record, None, &inputs, outputs, summary)?;
+        let (receipt, unkept) = crate::open_session::guardrail_receipt(
+            &ctx,
+            &record,
+            record["agent"].as_str(),
+            None,
+            &inputs,
+            outputs,
+            summary,
+        )?;
         let warning = crate::launch::join_warnings(Some(WARNING.to_owned()), warning);
         (
             record,

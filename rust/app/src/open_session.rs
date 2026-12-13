@@ -625,15 +625,18 @@ fn receipt(ctx: &Ctx, o: &Open, r: &Record) -> Option<(Value, Option<String>)> {
         r["id"].as_str()?,
         crate::records::project_label(project)
     );
-    guardrail_receipt(ctx, r, given, &inputs, outputs, summary)
+    let agent = r["agent"].as_str();
+    guardrail_receipt(ctx, r, agent, given, &inputs, outputs, summary)
 }
 
 /// A started session's receipt (session-receipt.ts `recordStart`, recorder.ts `succeeded`), kept
 /// as a guardrail receipt only when its launch turns the agent's checks off (launchGuardrail):
-/// `inputs` given the goal as receiptText cuts it, `outputs` before the dangerous flags.
+/// `inputs` given the goal as receiptText cuts it, `outputs` before the dangerous flags; `agent`
+/// the receipt names (the started session's, unless the action names none).
 pub(crate) fn guardrail_receipt(
     ctx: &Ctx,
     r: &Record,
+    agent_named: Option<&str>,
     given: Option<&str>,
     inputs: &dyn Fn(Option<&str>) -> Map<String, Value>,
     mut outputs: Map<String, Value>,
@@ -690,7 +693,7 @@ pub(crate) fn guardrail_receipt(
         summary,
         project: (project != GENERAL).then(|| project.to_owned()),
         session: Some(r["id"].as_str()?.to_owned()),
-        agent: Some(agent.to_owned()),
+        agent: agent_named.map(str::to_owned),
         inputs: Value::Object(inputs(short.as_deref())),
         outputs: Value::Object(outputs),
     };

@@ -216,8 +216,8 @@ pub fn launch(ctx: &Ctx, fields: Map<String, Value>, start: &Start) -> Option<St
     Some(started.unwrap_or_else(|| Err(("internal", format!("could not start session {id}")))))
 }
 
-/// `startSession` on a record already written (a wake's, a swap's): its window started, or core's
-/// refusal; a step this port cannot do after the write is said as core's internal error.
+/// `startSession` on a record already written (a wake's, a swap's, a queued one's): its window
+/// started, or core's refusal, a worktree it made removed again; a step this port cannot do after the write is said as core's internal error.
 pub fn start(ctx: &Ctx, record: Map<String, Value>, start: &Start) -> Started {
     let id = record
         .get("id")
@@ -225,8 +225,13 @@ pub fn start(ctx: &Ctx, record: Map<String, Value>, start: &Start) -> Started {
         .unwrap_or_default()
         .to_owned();
     let made = std::cell::Cell::new(false);
-    start_session(ctx, record, start, &made)
-        .unwrap_or_else(|| Err(("internal", format!("could not start session {id}"))))
+    let started = start_session(ctx, record, start, &made);
+    if !matches!(started, Some(Ok(_)))
+        && let (true, Some(planned)) = (made.get(), &start.worktree)
+    {
+        crate::worktree_create::discard(planned);
+    }
+    started.unwrap_or_else(|| Err(("internal", format!("could not start session {id}"))))
 }
 
 /// `findProject` for a session's project: its registered folder, none for General, or core's

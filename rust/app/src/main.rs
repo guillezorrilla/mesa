@@ -25,6 +25,7 @@ mod doctor;
 mod exclude;
 mod faro;
 mod files;
+mod force_start;
 mod fork;
 mod fresh;
 mod gcloud;

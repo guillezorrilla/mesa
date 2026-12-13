@@ -81,7 +81,7 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
             .and_then(Value::as_str)
             .is_some_and(|e| !e.is_empty());
         if current.get("sleeping").map(|s| &s["at"]) != Some(&slept["at"]) || ended {
-            return;
+            return true;
         }
         claimed = true;
         current.shift_remove("sleeping");
@@ -93,6 +93,7 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
         if let Some(Value::Array(events)) = current.get_mut("events") {
             events.push(json!({"type": "woke", "at": at}));
         }
+        true
     });
     let record = record?;
     if !claimed {
@@ -142,6 +143,7 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
                 if current.get("sleeping").is_none() && !ended {
                     current.insert("sleeping".into(), slept.clone());
                 }
+                true
             });
             return Some(fail(json, code, &message));
         }
