@@ -286,45 +286,24 @@ fn custom_view(s: &Sources, id: &str) -> Got<Value> {
 fn id_of(input: &str, kind: &str) -> Got<String> {
     let text = js_trim(input);
     let lower = text.to_ascii_lowercase();
-    let https = lower.starts_with("https://");
-    if !https && !lower.starts_with("http://") {
+    if !lower.starts_with("https://") && !lower.starts_with("http://") {
         return Some(Ok(text.to_owned()));
     }
-    // shortcut: what URL.parse would rewrite (non-ASCII, controls, backslashes, dot segments) goes
-    // to the original; links Linear gives have none.
-    if text
-        .bytes()
-        .any(|b| !(b' '..=b'~').contains(&b) || b == b'\\')
-    {
-        return None;
-    }
-    let rest = text[if https { 8 } else { 7 }..].trim_start_matches('/');
-    let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
-    let (authority, after) = rest.split_at(end);
-    let host_port = authority.rsplit_once('@').map_or(authority, |(_, h)| h);
-    let (host, port) = host_port.split_once(':').unwrap_or((host_port, ""));
-    let default_port = port.is_empty()
-        || (port.bytes().all(|b| b.is_ascii_digit())
-            && port.parse::<u32>().ok() == Some(if https { 443 } else { 80 }));
-    let path = &after[..after.find(['?', '#']).unwrap_or(after.len())];
+    // URL.parse: a link it refuses names no slug.
+    let path = match crate::web_url::parse(text)? {
+        Ok(url) if url.host == "linear.app" => url.path,
+        _ => "",
+    };
     let segments: Vec<&str> = path.split('/').skip(1).collect();
-    if segments.iter().any(|p| {
-        let p = p.to_ascii_lowercase().replace("%2e", ".");
-        p == "." || p == ".."
-    }) {
-        return None;
-    }
     let word = |p: &&str| {
         !p.is_empty()
             && p.bytes()
                 .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
     };
-    let slug = (host.eq_ignore_ascii_case("linear.app") && default_port)
-        .then_some(())
-        .and_then(|()| match segments.as_slice() {
-            [space, k, slug, ..] if word(space) && *k == kind && word(slug) => Some(*slug),
-            _ => None,
-        });
+    let slug = match segments.as_slice() {
+        [space, k, slug, ..] if word(space) && *k == kind && word(slug) => Some(*slug),
+        _ => None,
+    };
     Some(match slug {
         Some(slug) => Ok(slug.rsplit('-').next().unwrap_or(slug).to_owned()),
         None => Err(Failure::new(

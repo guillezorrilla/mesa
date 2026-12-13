@@ -1,7 +1,7 @@
 //! tickets/service.ts over the ticket providers (tickets/providers.ts): a project's tickets read
 //! live through its tracker's followed views, a view checked and added or counted, and the Jira
 //! reads a view or panel names (boards, filters, fields). Each provider's row is its own module
-//! (jira.rs, github_tickets.rs, linear.rs); ClickUp, so far, goes to the original.
+//! (jira.rs, github_tickets.rs, clickup.rs, linear.rs).
 
 use std::process::ExitCode;
 
@@ -134,7 +134,14 @@ fn view_query(call: &Call) -> Option<Result<Query, ExitCode>> {
                 }
             }
         }
-        // ClickUp views are read by the original so far.
+        "clickup" => {
+            query.insert("provider".into(), json!("clickup"));
+            for key in ["list", "folder", "space", "view", "workspace"] {
+                if let Some(v) = filled(key) {
+                    query.insert(key.into(), json!(v));
+                }
+            }
+        }
         _ => return None,
     }
     if call.values.given("everyone") {
@@ -405,6 +412,10 @@ fn provider_view(
             Ok(v) => v,
             Err(f) => return Some(Err(f)),
         },
+        "clickup" => match crate::clickup::view(s, &input, check)? {
+            Ok(v) => v,
+            Err(f) => return Some(Err(f)),
+        },
         _ => return None,
     };
     match ticket_views::parse_view(&view) {
@@ -419,6 +430,7 @@ fn provider_read(s: &Sources, view: &Value) -> Got<Value> {
         Some("jira") | None => jira_read(s, view),
         Some("github") => crate::github_tickets::read(s, view),
         Some("linear") => crate::linear::read(s, view),
+        Some("clickup") => crate::clickup::read(s, view),
         _ => None,
     }
 }
@@ -429,6 +441,7 @@ fn provider_me(s: &Sources, provider: &str) -> Got<Value> {
         "jira" => jira::me(s),
         "github" => crate::github_tickets::me(s),
         "linear" => crate::linear::me(s),
+        "clickup" => crate::clickup::me(s),
         _ => None,
     }
 }
@@ -603,6 +616,42 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             Some(say_data(json, &data, &text))
         }
         "tickets" => list(call, &src),
+        "tickets locations" => {
+            let data = or_fail!(json, crate::clickup::locations(&src));
+            let mut lines = Vec::new();
+            for w in data["workspaces"].as_array()? {
+                lines.push(format!("{} ({})", s(&w["name"]), s(&w["id"])));
+                for sp in w["spaces"].as_array()? {
+                    lines.push(format!("  Space {} ({})", s(&sp["name"]), s(&sp["id"])));
+                    for f in sp["folders"].as_array()? {
+                        lines.push(format!("    Folder {} ({})", s(&f["name"]), s(&f["id"])));
+                        for l in f["lists"].as_array()? {
+                            lines.push(format!("      List {} ({})", s(&l["name"]), s(&l["id"])));
+                        }
+                    }
+                    for l in sp["lists"].as_array()? {
+                        lines.push(format!("    List {} ({})", s(&l["name"]), s(&l["id"])));
+                    }
+                }
+            }
+            Some(say_data(
+                json,
+                &data,
+                &lines_or(lines, "No ClickUp Workspaces."),
+            ))
+        }
+        "tickets saved-views" => {
+            let data = or_fail!(json, crate::clickup::saved_views(&src));
+            let lines = data["views"].as_array()?.iter().map(|v| {
+                let (name, kind, at, id) = (&v["name"], &v["type"], &v["where"], &v["id"]);
+                format!("{}: {} in {} ({})", s(name), s(kind), s(at), s(id))
+            });
+            Some(say_data(
+                json,
+                &data,
+                &lines_or(lines.collect(), "No saved ClickUp views."),
+            ))
+        }
         "tickets teams" => {
             let teams = or_fail!(json, crate::linear::teams(&src));
             let lines = teams
@@ -711,7 +760,7 @@ fn list(call: &Call, src: &Sources) -> Option<ExitCode> {
         "jira" => "jira",
         "github" => "github",
         "linear" => "linear",
-        // ClickUp is read by the original so far.
+        "clickup" => "clickup",
         _ => return None,
     };
     let source = source_of(tracker);

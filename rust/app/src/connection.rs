@@ -2,8 +2,6 @@
 //! Keychain item per source (service `mesa.<profile>.sources`), read as the schema parses them and
 //! written as ASCII JSON.
 
-use std::process::ExitCode;
-
 use serde_json::{Map, Value, json};
 
 /// SOURCES: every source's id and label, in SOURCE_IDS' order.
@@ -87,20 +85,6 @@ pub fn write(profile: &str, source: &str, connection: &Value) -> Option<Result<(
 /// `remove`: false when the source had no connection.
 pub fn remove(profile: &str, source: &str) -> Option<Result<bool, String>> {
     crate::keychain::delete(&service(profile), source)
-}
-
-/// `notConnectedError`.
-pub fn not_connected(json: bool, source: &str) -> ExitCode {
-    let message = format!(
-        "{} is not connected: run mesa sources connect {source}",
-        label(source)
-    );
-    crate::output::fail_with(
-        json,
-        "not_found",
-        &message,
-        Some(json!({"connect": source})),
-    )
 }
 
 #[cfg(test)]

@@ -1,7 +1,6 @@
 //! The Keychain's commands: the sources list and disconnect, the decision models' keys and the
-//! model in use, the phone's pairing as the Mac keeps it, and the tickets reads of a source not
-//! connected. What needs a source, the broker or a model answering over the network goes to
-//! the original.
+//! model in use, and the phone's pairing as the Mac keeps it. What needs the broker or a model
+//! answering over the network goes to the original.
 
 use std::process::ExitCode;
 
@@ -11,14 +10,6 @@ use crate::connection::{self, SOURCES};
 use crate::dispatch::Call;
 use crate::keychain::failed;
 use crate::output::say_data;
-
-/// The source a tickets command reads first: ClickUp's Workspaces.
-fn ticket_source(call: &Call) -> Option<&'static str> {
-    match call.name.as_str() {
-        "tickets locations" | "tickets saved-views" => Some("clickup"),
-        _ => None,
-    }
-}
 
 /// decisions/keys.ts: the key each model answers with, and its service.
 const KEYS: [(&str, &str); 2] = [("typesafe", "jev"), ("cloudflare", "clef")];
@@ -105,14 +96,6 @@ fn pairing(profile: &str) -> Option<Result<Option<Value>, String>> {
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
     let profile = crate::profile::name(call)?;
-    if let Some(source) = ticket_source(call) {
-        // The provider's first read finds no connection, before the profile is opened.
-        return match connection::read(&profile, source)? {
-            Err(message) => Some(failed(json, &message)),
-            Ok(Some(_)) => None,
-            Ok(None) => Some(connection::not_connected(json, source)),
-        };
-    }
     let config = match crate::config::open(call)? {
         Ok(config) => config,
         Err(code) => return Some(code),
