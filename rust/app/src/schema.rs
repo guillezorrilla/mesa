@@ -44,6 +44,10 @@ pub enum S {
     Nullable(Box<S>),
     /// `z.string().trim()` then a test of the trimmed text, which is the output.
     TrimMatches(fn(&str) -> bool),
+    /// `z.record(key, S)`: each key passes the test.
+    KeyRecord(fn(&str) -> bool, Box<S>),
+    /// `z.array(S).min(1)`.
+    NonEmpty(Box<S>),
 }
 
 pub use S::*;
@@ -143,6 +147,20 @@ pub fn parse(s: &S, value: Option<&Value>) -> Option<Option<Value>> {
             }
             Some(Value::Object(out))
         }
+        KeyRecord(key, item) => {
+            let mut out = Map::new();
+            for (k, v) in value.as_object()? {
+                if !key(k) {
+                    return None;
+                }
+                out.insert(k.clone(), parse(item, Some(v))??);
+            }
+            Some(Value::Object(out))
+        }
+        NonEmpty(item) => match parse(item, Some(value))? {
+            Some(Value::Array(a)) if !a.is_empty() => Some(Value::Array(a)),
+            _ => None,
+        },
         Nullable(_) if value.is_null() => Some(Value::Null),
         Nullable(inner) => return parse(inner, Some(value)),
         TrimMatches(test) => value

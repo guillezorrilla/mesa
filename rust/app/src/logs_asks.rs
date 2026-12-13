@@ -7,6 +7,7 @@ use std::process::ExitCode;
 use serde_json::{Value, json};
 
 use crate::dispatch::Call;
+use crate::gcp_config::view_fields;
 use crate::output::{fail_with, say_data};
 use crate::schema::*;
 
@@ -111,131 +112,6 @@ pub fn claude_stream(stdout: &str) -> Option<String> {
         }
     }
     Some(text)
-}
-
-/// gcp-config.ts `ENV_NAME`: `/^[A-Za-z0-9][\w-]*$/`.
-pub fn env_name(name: &str) -> bool {
-    let b = name.as_bytes();
-    b.first().is_some_and(u8::is_ascii_alphanumeric)
-        && b[1..]
-            .iter()
-            .all(|&c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
-}
-
-/// gcp-config.ts `GCP_PROJECT`: `/^[A-Za-z0-9][\w.:-]{0,127}$/`.
-pub fn gcp_project(id: &str) -> bool {
-    let b = id.as_bytes();
-    b.first().is_some_and(u8::is_ascii_alphanumeric)
-        && b.len() <= 128
-        && b[1..]
-            .iter()
-            .all(|&c| c.is_ascii_alphanumeric() || b"_.:-".contains(&c))
-}
-
-/// gcp-config.ts `filterProblem`: why `filter` is not one Logging expression; `None` when it is.
-pub fn filter_problem(filter: &str) -> Option<&'static str> {
-    let (mut depth, mut quote) = (0i64, false);
-    let units: Vec<u16> = filter.encode_utf16().collect();
-    let mut i = 0;
-    while i < units.len() {
-        let c = units[i];
-        if quote {
-            if c == u16::from(b'\\') {
-                i += 1;
-            } else if c == u16::from(b'"') {
-                quote = false;
-            }
-        } else if c == u16::from(b'"') {
-            quote = true;
-        } else if c == u16::from(b'(') {
-            depth += 1;
-        } else if c == u16::from(b')') {
-            depth -= 1;
-            if depth < 0 {
-                return Some("closes a parenthesis it did not open");
-            }
-        }
-        i += 1;
-    }
-    if quote {
-        Some("leaves a quote open")
-    } else if depth != 0 {
-        Some("leaves a parenthesis open")
-    } else {
-        None
-    }
-}
-
-/// gcp-config.ts `CLOUD_SEVERITIES`.
-pub const CLOUD_SEVERITIES: &[&str] = &[
-    "default",
-    "debug",
-    "info",
-    "notice",
-    "warning",
-    "error",
-    "critical",
-    "alert",
-    "emergency",
-];
-
-/// gcp-config.ts `CloudServiceRef`: `/^[^/\s]+\/[^/\s].*$/` (`.` stops at a line end).
-pub fn service_ref(s: &str) -> bool {
-    let space = |c: char| crate::schema::is_js_space(c) || c == '/';
-    let Some((head, tail)) = s.split_once('/') else {
-        return false;
-    };
-    !head.is_empty()
-        && !head.chars().any(space)
-        && tail.chars().next().is_some_and(|c| !space(c))
-        && !tail
-            .chars()
-            .any(|c| matches!(c, '\n' | '\r' | '\u{2028}' | '\u{2029}'))
-}
-
-/// gcp-config.ts `LoggingFilter`: trimmed, not empty, one expression.
-pub fn logging_filter() -> S {
-    TrimMatches(|f| !f.is_empty() && filter_problem(f).is_none())
-}
-
-/// gcp-config.ts `CloudViewSchema`'s fields, `name` first.
-pub fn view_fields(name: bool) -> Vec<(&'static str, S)> {
-    let mut fields = Vec::new();
-    if name {
-        fields.push((
-            "name",
-            Text {
-                trim: true,
-                min: 1,
-                max: 60,
-            },
-        ));
-    }
-    fields.extend([
-        ("env", opt(Matches(env_name))),
-        ("services", opt(list(Matches(service_ref)))),
-        ("severity", opt(Enum(CLOUD_SEVERITIES))),
-        (
-            "text",
-            opt(Text {
-                trim: false,
-                min: 1,
-                max: usize::MAX,
-            }),
-        ),
-        ("fields", opt(record(text()))),
-        ("filter", opt(logging_filter())),
-        ("projects", opt(list(Matches(gcp_project)))),
-        (
-            "metric",
-            opt(Text {
-                trim: false,
-                min: 1,
-                max: usize::MAX,
-            }),
-        ),
-    ]);
-    fields
 }
 
 /// ask-history.ts `AsksSchema` (turns checked non-empty by `read_asks`).

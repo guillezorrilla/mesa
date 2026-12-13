@@ -430,24 +430,9 @@ fn answer(call: &Call) -> Option<ExitCode> {
                 .iter()
                 .any(|f| call.values.given(f)) =>
         {
-            if let Err(code) = crate::config::open(call)? {
-                return Some(code);
-            }
-            let message = "Cloud Logs has no GCP project yet: run mesa logs setup --project <id>";
-            let details = Some(serde_json::json!({"reason": "not_configured"}));
-            Some(crate::output::fail_with(
-                call.json,
-                "not_found",
-                message,
-                details,
-            ))
+            // A config with logs.gcp reads gcloud, which the original does.
+            crate::logs_cloud::gcp_config(call)?.err()
         }
-        // No GCP project to ask gcloud about: no suggestions, and the profile is never opened.
-        "logs envs" if !call.values.given("project") => Some(crate::output::say_data(
-            call.json,
-            &serde_json::json!({"suggestions": []}),
-            "no GKE clusters or suffixed Cloud Run services found",
-        )),
         "files read" | "files open" | "files tree" | "files search" | "files write"
         | "files create" | "files rename" | "files delete" => crate::files::answer(call),
         "profile create" | "profile rename" | "projects update" | "adopt" | "grid save"
@@ -477,20 +462,9 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "vault read"
         | "vault search" => crate::lookups::answer(call),
         "worktrees rerun" => crate::opened::answer(call),
-        "logs projects" | "logs views import-metrics" => crate::gcloud::answer(call),
-        // gcpSetup parses logs.gcp before it writes: no project fails its min(1).
-        "logs setup" if !call.values.given("project") && !call.values.given("env") => {
-            if let Err(code) = crate::config::open(call)? {
-                return Some(code);
-            }
-            let message = "must name at least one GCP project";
-            let details = json!({"issues": [{"path": "projects", "message": message}]});
-            Some(crate::output::fail_with(
-                json,
-                "invalid_config",
-                &format!("logs.gcp: projects: {message}"),
-                Some(details),
-            ))
+        "logs views import-metrics" => crate::gcloud::answer(call),
+        "logs projects" | "logs envs" | "logs setup" | "logs login" | "logs enable" => {
+            crate::logs_cloud::answer(call)
         }
         "sidebar tabs" => crate::sidebar::answer(call),
         "open" | "worker" => crate::start::answer(call),

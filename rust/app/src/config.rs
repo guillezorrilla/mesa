@@ -346,7 +346,11 @@ fn schema() -> S {
             pre(obj(vec![
                 ("panel", boolean(true)),
                 ("cloudTab", boolean(true)),
-                ("views", empty_list()),
+                ("gcp", opt(crate::gcp_config::gcp_schema())),
+                (
+                    "views",
+                    def(list(obj(crate::gcp_config::view_fields(true))), json!([])),
+                ),
                 ("prodAsk", texts()),
                 ("mask", boolean(true)),
                 ("fixProjects", def(record(text()), json!({}))),
