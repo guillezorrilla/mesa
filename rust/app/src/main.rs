@@ -33,6 +33,7 @@ mod daily;
 mod decide;
 mod decision_evaluate;
 mod decision_log;
+mod decision_mcp;
 mod decision_scope;
 mod decision_status;
 mod descendants;

@@ -137,8 +137,15 @@ const SHAPE: [&str; 7] = [
 
 /// request.ts `decisionRequest`: the request in its shape's order, or the usage message naming
 /// every field it gets wrong (`misfit`) and the ones it takes.
-pub fn request(raw: &Map<String, Value>) -> Result<Map<String, Value>, String> {
+pub fn request(raw: &Value) -> Result<Map<String, Value>, String> {
     let mut issues: Issues = Vec::new();
+    let Value::Object(raw) = raw else {
+        let message = format!(
+            "arguments: Invalid input: expected object, received {}",
+            kind(raw)
+        );
+        return Err(format!("decision request: {message}. {FIELDS}"));
+    };
     let site = raw.get("site").and_then(Value::as_str);
     if !site.is_some_and(|s| ["relevance", "next-step", "evidence"].contains(&s)) {
         issues.push((
@@ -486,6 +493,13 @@ fn advice(e: &Value) -> String {
     }
 }
 
+/// How an evaluation ended: its data and text, a refusal (code, message), or an answer printed.
+pub enum Done {
+    Answer(Value, String),
+    Refused(&'static str, String),
+    Printed(ExitCode),
+}
+
 /// `mesa decisions evaluate` of a JSON object read from stdin; `None` for the original.
 pub fn answer(call: &Call, raw: &Map<String, Value>) -> Option<ExitCode> {
     let json = call.json;
@@ -494,12 +508,36 @@ pub fn answer(call: &Call, raw: &Map<String, Value>) -> Option<ExitCode> {
         Ok(s) => s,
         Err(why) => return Some(usage_error(json, &why)),
     };
+    let rationale = call.values.value("rationale");
+    Some(
+        match evaluate(
+            call,
+            &session,
+            &Value::Object(raw.clone()),
+            given.is_none(),
+            rationale,
+        )? {
+            Done::Answer(data, text) => say_data(json, &data, &text),
+            Done::Refused(code, message) => fail(json, code, &message),
+            Done::Printed(code) => code,
+        },
+    )
+}
+
+/// service.ts `answer` of an on-demand request for `session`, then `saw('tool')` when
+/// `saw_tool` and a model is chosen; `None` for the original.
+pub fn evaluate(
+    call: &Call,
+    session: &Map<String, Value>,
+    raw: &Value,
+    saw_tool: bool,
+    rationale: Option<&str>,
+) -> Option<Done> {
     let id = session["id"].as_str()?.to_owned();
     let request = match request(raw) {
         Ok(r) => r,
-        Err(message) => return Some(usage_error(json, &message)),
+        Err(message) => return Some(Done::Refused("usage", message)),
     };
-    let rationale = call.values.value("rationale");
     let (model, _) = crate::decision_status::model_of(call)?;
     let dir = crate::profile::path(call, "decisions")?;
     let state = if model == "none" {
@@ -507,7 +545,7 @@ pub fn answer(call: &Call, raw: &Map<String, Value>) -> Option<ExitCode> {
     } else {
         match crate::session_decisions::read(&dir, &id)? {
             Ok(s) => Some(s),
-            Err(message) => return Some(fail(json, "invalid_config", &message)),
+            Err(message) => return Some(Done::Refused("invalid_config", message)),
         }
     };
     let disabled = state
@@ -525,18 +563,18 @@ pub fn answer(call: &Call, raw: &Map<String, Value>) -> Option<ExitCode> {
             .map(crate::schema::js_trim)
             .filter(|g| !g.is_empty());
         if query.is_none() && goal.is_none() {
-            return Some(usage_error(
-                json,
-                "relevance needs a query: the session saved no goal",
+            return Some(Done::Refused(
+                "usage",
+                "relevance needs a query: the session saved no goal".into(),
             ));
         }
         // shortcut: relevance ranks the vault (vault/search.ts searchVault, mount/project-context.ts),
         // not ported yet: the original answers it.
         return None;
     }
-    let (site, text, question) = match packet(&session, &request) {
+    let (site, text, question) = match packet(session, &request) {
         Ok(p) => p,
-        Err(message) => return Some(usage_error(json, &message)),
+        Err(message) => return Some(Done::Refused("usage", message)),
     };
     let mut receipt: Option<(Value, Option<String>)> = None;
     let evaluation = if disabled {
@@ -575,7 +613,7 @@ pub fn answer(call: &Call, raw: &Map<String, Value>) -> Option<ExitCode> {
                     Some(r) => {
                         let scope = match crate::decide::scope(call, None, Some(&id))? {
                             Ok(s) => s,
-                            Err(code) => return Some(code),
+                            Err(code) => return Some(Done::Printed(code)),
                         };
                         let decision = crate::decide::ask_unruled(
                             call,
@@ -650,17 +688,8 @@ pub fn answer(call: &Call, raw: &Map<String, Value>) -> Option<ExitCode> {
         })?;
         made
     };
-    if given.is_none() && model != "none" {
-        let at = crate::state::now_iso();
-        change(&dir, &id, |m| {
-            let mut seen = m
-                .get("seen")
-                .and_then(Value::as_object)
-                .cloned()
-                .unwrap_or_default();
-            seen.insert("tool".into(), json!(at));
-            m.insert("seen".into(), Value::Object(seen));
-        })?;
+    if saw_tool && model != "none" {
+        saw(&dir, &id)?;
     }
     let words = advice(&evaluation);
     let mut how: Vec<String> = vec![evaluation["status"].as_str().unwrap_or_default().to_owned()];
@@ -685,5 +714,19 @@ pub fn answer(call: &Call, raw: &Map<String, Value>) -> Option<ExitCode> {
         }
         data["receipt"] = r;
     }
-    Some(say_data(json, &data, &lines.join("\n")))
+    Some(Done::Answer(data, lines.join("\n")))
+}
+
+/// session-decisions.ts `saw('tool')`: the session's agent asked for advice now.
+pub fn saw(dir: &str, id: &str) -> Option<()> {
+    let at = crate::state::now_iso();
+    change(dir, id, |m| {
+        let mut seen = m
+            .get("seen")
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default();
+        seen.insert("tool".into(), json!(at));
+        m.insert("seen".into(), Value::Object(seen));
+    })
 }

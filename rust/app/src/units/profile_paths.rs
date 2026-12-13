@@ -414,6 +414,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "profile list" => crate::profiles::answer(call),
         "statusline" | "decide" | "decisions evaluate" => crate::piped::answer(call),
         "decisions log" => crate::decision_log::answer(call),
+        "decisions mcp" => crate::decision_mcp::answer_call(call),
         "decisions status" => crate::decision_status::answer(call),
         "log" => crate::daily::log(call),
         "daily" => crate::daily::daily(call),
