@@ -420,6 +420,41 @@ pub fn scan(dir: &Path) -> Option<(Vec<Map<String, Value>>, usize)> {
     Some((records, unreadable))
 }
 
+/// `store.unreadable()`: why each record file that does not read fails, in listing order and
+/// core's words (readJson, parseWith, `own`); `None` for a schema issue inside an object, whose
+/// zod wording is the original's.
+pub fn reasons(dir: &Path) -> Option<Vec<String>> {
+    let mut reasons = Vec::new();
+    for id in ids(dir)? {
+        let file = dir.join(format!("{id}.json"));
+        if read(&file, &id)?.is_some() {
+            continue;
+        }
+        let shown = file.to_str()?;
+        let text = String::from_utf8(std::fs::read(&file).ok()?).ok()?;
+        let received = match crate::js_json::parse(&text)? {
+            None => {
+                reasons.push(format!("{shown}: not valid JSON"));
+                continue;
+            }
+            Some(Value::Object(o)) => {
+                let record = parse_record(&Value::Object(o))?;
+                reasons.push(format!("{shown}: id is {}", record["id"].as_str()?));
+                continue;
+            }
+            Some(Value::Array(_)) => "array",
+            Some(Value::Null) => "null",
+            Some(Value::String(_)) => "string",
+            Some(Value::Number(_)) => "number",
+            Some(Value::Bool(_)) => "boolean",
+        };
+        reasons.push(format!(
+            "{shown}: (root): Invalid input: expected object, received {received}"
+        ));
+    }
+    Some(reasons)
+}
+
 /// `store.readable()`: every record that reads, oldest first.
 pub fn readable(dir: &Path) -> Option<Vec<Map<String, Value>>> {
     Some(scan(dir)?.0)
