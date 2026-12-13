@@ -1,0 +1,15 @@
+{
+  "unit": "src/sources/html-markdown.ts",
+  "files": 1,
+  "fingerprint": "bdf5fca4636035f3",
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": false
+  },
+  "cases": 402,
+  "cases_hash": "303d3173d16abac1",
+  "generated": 402,
+  "dropped": 0,
+  "inapplicable": 0
+}

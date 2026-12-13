@@ -345,7 +345,8 @@ fn listed(
     Some(Ok((body["results"].as_array()?.clone(), next)))
 }
 
-fn confluence_api(site: &Value) -> String {
+/// `confluenceApi`.
+pub fn confluence_api(site: &Value) -> String {
     format!("{API}/ex/confluence/{}/wiki/api/v2", field(site, "id"))
 }
 
