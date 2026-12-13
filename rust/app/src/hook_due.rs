@@ -67,6 +67,37 @@ pub(crate) fn reports_pending(dir: &Path, parent: &str) -> Option<bool> {
     )
 }
 
+/// done-check.ts `claimsDone`: whether a turn's last reply calls the work done (one of DONE's
+/// English words, ASCII case-insensitive, between word boundaries); a question does not.
+pub(crate) fn claims_done(reply: &str) -> bool {
+    const DONE: [&str; 11] = [
+        "done",
+        "fixed",
+        "finished",
+        "complete",
+        "completed",
+        "implemented",
+        "resolved",
+        "passes",
+        "passing",
+        "merged",
+        "shipped",
+    ];
+    let lower = reply.to_ascii_lowercase();
+    let b = lower.as_bytes();
+    let word = |i: usize| {
+        b.get(i)
+            .is_some_and(|c| c.is_ascii_alphanumeric() || *c == b'_')
+    };
+    let found = (0..b.len()).any(|i| {
+        (i == 0 || !word(i - 1))
+            && DONE
+                .iter()
+                .any(|w| b[i..].starts_with(w.as_bytes()) && !word(i + w.len()))
+    });
+    found && !crate::schema::js_trim(reply).ends_with('?')
+}
+
 /// dueToStart over store.list(): a queued session waiting on `id`, unclaimed or its claim 30 s
 /// old, which startQueued starts (the original's); a record that does not read fails the list.
 pub(crate) fn queued_after(dir: &Path, id: &str) -> Option<bool> {
@@ -87,4 +118,18 @@ pub(crate) fn queued_after(dir: &Path, id: &str) -> Option<bool> {
         }
     }
     Some(false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::claims_done;
+
+    #[test]
+    fn a_done_claim_is_a_whole_word_and_no_question() {
+        assert!(claims_done("All tests PASS; Done."));
+        assert!(claims_done("completed_ no, completed it"));
+        assert!(!claims_done("undone work, prefixed"));
+        assert!(!claims_done("Is it done? "));
+        assert!(!claims_done("Here is the plan."));
+    }
 }

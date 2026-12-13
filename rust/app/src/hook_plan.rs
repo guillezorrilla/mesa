@@ -8,7 +8,7 @@ use serde_json::{Map, Value};
 
 use crate::dispatch::Call;
 use crate::hook::{Record, config_if_any, explore_on_haiku};
-use crate::hook_due::{capture_due, queued_after, reports_pending};
+use crate::hook_due::{capture_due, claims_done, queued_after, reports_pending};
 use crate::hook_pointer::pointer;
 use crate::output::fail;
 
@@ -97,8 +97,9 @@ pub(crate) fn plan(
                     if reports && reports_pending(dir, turned["id"].as_str()?)? {
                         return None;
                     }
-                    let reply = line["payload"]["last_assistant_message"].is_string();
-                    if reply && model(&config) != "none" {
+                    // checkDone asks the model only of a reply that calls the work done.
+                    let reply = line["payload"]["last_assistant_message"].as_str();
+                    if reply.is_some_and(claims_done) && model(&config) != "none" {
                         return None;
                     }
                 }
