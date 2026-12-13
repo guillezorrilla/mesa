@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["tickets", "preview", "--provider", "clickup", "--list", "l1", "--json"]
+status.code = 3
+fs.sandbox = true

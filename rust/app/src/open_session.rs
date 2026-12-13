@@ -304,7 +304,7 @@ fn answered(
             natural,
         ),
     };
-    said(call.json, record, agent_reads, receipt, warning)?;
+    let _ = said(call.json, record, agent_reads, receipt, warning)?;
     let error = crate::process::replace_with(&argv);
     eprintln!("{error}");
     Some(ExitCode::from(1))

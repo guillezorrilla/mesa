@@ -1,0 +1,1 @@
+{"ok":false,"error":{"code":"usage","message":"--severity must be one of default, debug, info, notice, warning, error, critical, alert, emergency, not loud"}}
