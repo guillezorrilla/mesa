@@ -11,8 +11,7 @@ use crate::dispatch::Call;
 use crate::output::say_data;
 
 /// The vault's layout in core's vault/layout.ts: its files, then its folders.
-const VAULT_FILES: [&str; 3] = ["log.md", "AGENTS.md", "index.md"];
-const VAULT_FOLDERS: [&str; 5] = ["raw", "wiki", "projects", "receipts", "daily"];
+use crate::vault_init::{VAULT_FILES, VAULT_FOLDERS};
 
 /// The answer for `call` when what it reads is absent, or `None`.
 pub fn answer(call: &Call) -> Option<ExitCode> {

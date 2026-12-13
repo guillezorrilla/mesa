@@ -99,7 +99,7 @@ fn names(home: &str) -> Option<Vec<String>> {
 }
 
 /// `PROFILE_NAME`: 1 to 64 letters, digits, - or _.
-fn valid(name: &str) -> bool {
+pub fn valid(name: &str) -> bool {
     (1..=64).contains(&name.len())
         && name
             .bytes()

@@ -336,8 +336,10 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "logs query" => crate::logs_gcp::query(call),
         "files read" | "files open" | "files tree" | "files search" | "files write"
         | "files create" | "files rename" | "files delete" => crate::files::answer(call),
-        "profile create" | "profile rename" | "projects update" | "adopt" | "grid save"
-        | "grid remove" | "projects discover" => crate::opened::answer(call),
+        "init" => crate::profile_init::init(call),
+        "profile create" => crate::profile_init::profile_create(call),
+        "profile rename" | "projects update" | "adopt" | "grid save" | "grid remove"
+        | "projects discover" => crate::opened::answer(call),
         "browser clear"
         | "commands"
         | "chat"
