@@ -1,9 +1,7 @@
-//! The refusals `mesa open` and `mesa worker` give before a session starts, in core's order
-//! (sessions/service/lifecycle.ts `open`, then sessions/start/open.ts `openSession`): flags that do
-//! not go together (validateOpenInput), the goal (readGoal), the profile, a terminal's project, the
-//! session it waits on, the parent named, a worker's parent, the project, and its agent's binary.
-//! Outside a Mesa window; a goal file, a checkout, a parent or queue that is there, and every start
-//! go to the original.
+//! `mesa open` and `mesa worker` (sessions/service/lifecycle.ts `open`, then sessions/start/open.ts
+//! `openSession`): the refusals in core's order (validateOpenInput, readGoal, the profile), then
+//! the start itself (open_session.rs), a worker's planned task claimed first (task_start.rs). A
+//! start from an item (--from), --attach and --checkout go to the original.
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -49,21 +47,28 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         }
     }
     // A planned task: the CLI's check, then tasks.start claims it, which needs it in tasks.json.
-    if worker && call.values.given("task") {
-        if call.one("task").is_some() {
-            return Some(usage_error(
-                json,
-                "pass a task text or --task <id>, not both",
-            ));
-        }
-        let file = crate::profile::path(call, "tasks")?;
-        return crate::task_file::unknown(call, Path::new(&file), call.values.value("task")?);
+    if worker && call.values.given("task") && call.one("task").is_some() {
+        let message = "pass a task text or --task <id>, not both";
+        return Some(usage_error(json, message));
     }
+    // tasks.start's claim checks come first: the task's spec is the worker's goal.
+    let task = if worker && call.values.given("task") {
+        let file = crate::profile::path(call, "tasks")?;
+        let id = call.values.value("task")?;
+        match crate::task_start::ready(call, Path::new(&file), id)? {
+            Ok(spec) => Some((file, id, spec)),
+            Err(code) => return Some(code),
+        }
+    } else {
+        None
+    };
     let given = |flag: &str| call.values.given(flag);
     let value = |flag: &str| call.values.value(flag);
     // Truthy as JS reads a string flag: given and not empty.
     let set = |flag: &str| value(flag).is_some_and(|v| !v.is_empty());
-    let goal = if worker {
+    let goal = if let Some((_, _, spec)) = &task {
+        Some(spec.as_str())
+    } else if worker {
         let Some(task) = call.one("task") else {
             let message = "say what the worker does, or start a planned task with --task <id>";
             return Some(usage_error(json, message));
@@ -201,7 +206,15 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     if terminal {
         return crate::open_session::terminal(call, config, &open, value("run"));
     }
-    crate::open_session::open(call, config, &open)
+    match &task {
+        Some((file, id, _)) => {
+            let sessions = crate::profile::path(call, "sessions")?;
+            crate::task_start::start(call, Path::new(file), Path::new(&sessions), id, || {
+                crate::open_session::opened(call, config, &open)
+            })
+        }
+        None => crate::open_session::open(call, config, &open),
+    }
 }
 
 /// `readTextFile(absolute(file), 'goal file')`: the file's text, or core's refusal.

@@ -99,6 +99,7 @@ mod swap;
 mod table;
 mod task_create;
 mod task_file;
+mod task_start;
 mod terminal_text;
 mod tmux;
 mod toml;
