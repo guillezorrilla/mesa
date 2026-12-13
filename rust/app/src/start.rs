@@ -194,10 +194,16 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         // A terminal's command and window are the original's.
         return None;
     }
-    // A worktree to make, extra projects, and a native background start are the original's.
-    if worktree || given("branch") || extra || given("background") {
+    // Extra projects and a native background start are the original's.
+    if extra || given("background") {
         return None;
     }
+    // lifecycle's `named`: a worktree of its own on a branch Mesa names.
+    let branch = if worktree {
+        Some(crate::open_session::session_branch_name()?)
+    } else {
+        value("branch").map(str::to_owned)
+    };
     let open = crate::open_session::Open {
         worker,
         project,
@@ -211,6 +217,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         parent: value("parent"),
         no_parent: given("no-parent"),
         after: value("after"),
+        branch,
+        base: value("base"),
     };
     crate::open_session::open(call, config, &open)
 }

@@ -186,6 +186,8 @@ fn mesa_on_path(ctx: &Ctx) -> Option<String> {
 
 /// What a start does besides the agent's command (launch.ts `Start`), settled before the record.
 pub struct Start<'a> {
+    /// Its own worktree to make first (mesa open --branch, a worker's).
+    pub worktree: Option<crate::worktree_create::Planned>,
     /// The registered project's folder; none for General.
     pub project: Option<&'a str>,
     /// Its skills, linked into the folder before the agent starts (a project's session).
@@ -201,8 +203,13 @@ pub struct Start<'a> {
 pub fn launch(ctx: &Ctx, fields: Map<String, Value>, start: &Start) -> Option<Started> {
     let created = create_record(ctx, fields)?;
     let id = created.get("id")?.as_str()?.to_owned();
-    let started = start_session(ctx, created, start);
+    let made = std::cell::Cell::new(false);
+    let started = start_session(ctx, created, start, &made);
     if !matches!(started, Some(Ok(_))) {
+        // What the start made goes with the record, so a retry makes it again.
+        if let (true, Some(planned)) = (made.get(), &start.worktree) {
+            crate::worktree_create::discard(planned);
+        }
         crate::records::remove(Path::new(&ctx.sessions), &id);
     }
     // A step that cannot be done here after the write is said as core's internal error.
@@ -211,7 +218,23 @@ pub fn launch(ctx: &Ctx, fields: Map<String, Value>, start: &Start) -> Option<St
 
 /// `startSession` for a session with no worktree to make: its folder, skills and warnings, then
 /// its window.
-fn start_session(ctx: &Ctx, record: Map<String, Value>, start: &Start) -> Option<Started> {
+fn start_session(
+    ctx: &Ctx,
+    mut record: Map<String, Value>,
+    start: &Start,
+    made: &std::cell::Cell<bool>,
+) -> Option<Started> {
+    // Its own worktree first, kept on the record at once.
+    if let Some(planned) = &start.worktree {
+        let worktree = match crate::worktree_create::make(planned)? {
+            Ok(worktree) => worktree,
+            Err(message) => return Some(Err(("usage", message))),
+        };
+        made.set(true);
+        record.insert("worktree".into(), worktree);
+        record = crate::records::parse_record(&Value::Object(record))?;
+        crate::records::write(Path::new(&ctx.sessions), &record)?;
+    }
     let text = |k: &str| record.get(k).and_then(Value::as_str);
     let (id, agent, kind) = (text("id")?, text("agent")?, text("kind")?);
     let cwd = match folder_of(&record, start.project) {

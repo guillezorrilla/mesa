@@ -27,6 +27,9 @@ pub struct Open<'a> {
     pub parent: Option<&'a str>,
     pub no_parent: bool,
     pub after: Option<&'a str>,
+    /// Its own worktree on this branch (a named one is made in `open`).
+    pub branch: Option<String>,
+    pub base: Option<&'a str>,
 }
 
 type Record = Map<String, Value>;
@@ -88,6 +91,32 @@ fn depth(ctx: &Ctx, id: &str) -> Option<usize> {
         up = up_of(&p);
     }
     Some(depth)
+}
+
+/// `sessionBranchName`: `session/<adjective>-<noun>-<4 characters>`, from a new id's random end.
+pub fn session_branch_name() -> Option<String> {
+    const ADJECTIVES: [&str; 32] = [
+        "amber", "bold", "brisk", "calm", "clever", "cosmic", "crisp", "eager", "fuzzy", "gentle",
+        "golden", "happy", "humble", "jolly", "keen", "lucky", "mellow", "nimble", "proud",
+        "quiet", "rapid", "shiny", "silver", "snowy", "steady", "sunny", "swift", "tidy", "vivid",
+        "witty", "young", "zesty",
+    ];
+    const NOUNS: [&str; 32] = [
+        "badger", "beacon", "canyon", "comet", "cove", "falcon", "fern", "harbor", "heron",
+        "island", "lantern", "maple", "meadow", "otter", "owl", "panda", "pebble", "pine",
+        "quartz", "raven", "reef", "river", "robin", "sparrow", "spruce", "tide", "tiger",
+        "valley", "walrus", "willow", "wren", "zebra",
+    ];
+    const CROCKFORD: &str = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+    let id = crate::receipt_write::ulid(crate::state::now_ms())?;
+    let end = id[id.len() - 6..].to_ascii_lowercase();
+    let at = |i: usize| CROCKFORD.find(end[i..=i].to_ascii_uppercase().as_str());
+    Some(format!(
+        "session/{}-{}-{}",
+        ADJECTIVES[at(0)?],
+        NOUNS[at(1)?],
+        &end[2..]
+    ))
 }
 
 /// `workerBrief`: the paragraph a worker's goal ends with.
@@ -341,7 +370,14 @@ pub fn open(call: &Call, config: Value, o: &Open) -> Option<ExitCode> {
         fields.insert("after".into(), w["id"].clone());
     }
     let (record, warning) = if queued {
-        fields.insert("pending".into(), json!({}));
+        let mut pending = Map::new();
+        if let Some(b) = &o.branch {
+            pending.insert("branch".into(), json!(b));
+        }
+        if let Some(b) = o.base {
+            pending.insert("base".into(), json!(b));
+        }
+        fields.insert("pending".into(), Value::Object(pending));
         (crate::launch::create_record(&ctx, fields)?, None)
     } else {
         if let Some(id) = &agent_session_id {
@@ -349,7 +385,18 @@ pub fn open(call: &Call, config: Value, o: &Open) -> Option<ExitCode> {
         }
         let start_command =
             |r: &Record| command(r["id"].as_str()?, r.get("goal").and_then(Value::as_str));
+        // startSession's worktree first: createWorktree's checks, before anything is written.
+        let worktree = match (&o.branch, project_name) {
+            (Some(branch), Some(name)) => {
+                match crate::worktree_create::plan(call, &ctx.config, name, branch, o.base)? {
+                    Ok(planned) => Some(planned),
+                    Err((code, message)) => return refuse(code, &message),
+                }
+            }
+            _ => None,
+        };
         let start = crate::launch::Start {
+            worktree,
             project: selected.as_ref().map(|(dir, _)| dir.as_str()),
             skills,
             codex_untrusted,
@@ -462,6 +509,12 @@ fn receipt(ctx: &Ctx, o: &Open, r: &Record) -> Option<(Value, Option<String>)> {
     if let Some(a) = o.after {
         inputs.insert("after".into(), json!(a));
     }
+    if let Some(b) = &o.branch {
+        inputs.insert("branch".into(), json!(b));
+    }
+    if let Some(b) = o.base {
+        inputs.insert("base".into(), json!(b));
+    }
     let mut outputs = Map::new();
     outputs.insert("window".into(), r["tmux"]["window"].clone());
     if let Some(id) = r.get("agentSessionId") {
@@ -472,6 +525,9 @@ fn receipt(ctx: &Ctx, o: &Open, r: &Record) -> Option<(Value, Option<String>)> {
         "parent".into(),
         r.get("parent").cloned().unwrap_or(Value::Null),
     );
+    if let Some(w) = r.get("worktree") {
+        outputs.insert("worktree".into(), w.clone());
+    }
     outputs.insert("dangerousFlags".into(), json!(flags.join(" ")));
     let project = r["project"].as_str()?;
     let action = crate::receipt_write::Action {
