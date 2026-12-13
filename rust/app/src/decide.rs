@@ -251,7 +251,7 @@ fn asked(
 }
 
 /// record-scope.ts `recordScope`'s result: the project, the session and the acting one.
-struct Scope {
+pub(crate) struct Scope {
     project: Option<String>,
     session: Option<Map<String, Value>>,
     actor: Option<Map<String, Value>>,
@@ -272,7 +272,7 @@ fn projects_of(r: &Map<String, Value>) -> Vec<String> {
 }
 
 /// `recordScope`: `Err` with the answer when it refuses.
-fn scope(
+pub(crate) fn scope(
     call: &Call,
     project: Option<&str>,
     session: Option<&str>,
@@ -362,41 +362,7 @@ pub fn answer(call: &Call, text: &str) -> Option<ExitCode> {
         Ok(q) => q,
         Err(message) => return Some(usage_error(json, &message)),
     };
-    let started = crate::state::now_ms();
-    let mut decision = json!({
-        "questions": questions,
-        "answers": questions.iter().map(even).collect::<Vec<_>>(),
-        "backend": "rules",
-    });
-    let model = config
-        .as_ref()
-        .and_then(|c| c["decisions"]["model"].as_str())
-        .unwrap_or("none")
-        .to_owned();
-    if model != "none" {
-        let profile = crate::profile::name(call)?;
-        let config = config.as_ref()?;
-        match asked(&profile, config, &model, &state, &questions)? {
-            Ok(reply) => {
-                decision["answers"] = json!(reply.answers);
-                decision["backend"] = json!(model);
-                if let Some(cost) = reply.cost_usd {
-                    decision["costUsd"] = number(cost);
-                }
-                decision["model"] = json!(reply.model);
-                if let Some(tokens) = reply.input_tokens {
-                    decision["inputTokens"] = number(tokens);
-                }
-            }
-            Err(why) => {
-                decision["backend"] = json!("rules-fallback");
-                decision["fallbackReason"] = json!(why);
-            }
-        }
-    }
-    let latency = crate::state::now_ms() - started;
-    decision["at"] = json!(crate::state::iso(started));
-    decision["latencyMs"] = json!(latency);
+    let decision = ask_unruled(call, config.as_ref(), &state, &questions)?;
     let kept = keep(
         call,
         config.as_ref(),
@@ -451,9 +417,55 @@ pub fn answer(call: &Call, text: &str) -> Option<ExitCode> {
     ))
 }
 
+/// faro.ts `askUnruled`: the questions (already valid) answered evenly by the rules, then by the
+/// model the profile chose, if any, within the on-demand deadline; the Decision.
+pub(crate) fn ask_unruled(
+    call: &Call,
+    config: Option<&Value>,
+    state: &Value,
+    questions: &[Value],
+) -> Option<Value> {
+    let started = crate::state::now_ms();
+    let mut decision = json!({
+        "questions": questions,
+        "answers": questions.iter().map(even).collect::<Vec<_>>(),
+        "backend": "rules",
+    });
+    let model = config
+        .as_ref()
+        .and_then(|c| c["decisions"]["model"].as_str())
+        .unwrap_or("none")
+        .to_owned();
+    if model != "none" {
+        let profile = crate::profile::name(call)?;
+        let config = config?;
+        match asked(&profile, config, &model, state, questions)? {
+            Ok(reply) => {
+                decision["answers"] = json!(reply.answers);
+                decision["backend"] = json!(model);
+                if let Some(cost) = reply.cost_usd {
+                    decision["costUsd"] = number(cost);
+                }
+                decision["model"] = json!(reply.model);
+                if let Some(tokens) = reply.input_tokens {
+                    decision["inputTokens"] = number(tokens);
+                }
+            }
+            Err(why) => {
+                decision["backend"] = json!("rules-fallback");
+                decision["fallbackReason"] = json!(why);
+            }
+        }
+    }
+    let latency = crate::state::now_ms() - started;
+    decision["at"] = json!(crate::state::iso(started));
+    decision["latencyMs"] = json!(latency);
+    Some(decision)
+}
+
 /// The decision receipt faro.ts `decide` keeps: what was asked (redacted) in its inputs, the
 /// model that answered in its outputs, the list price as its cost.
-fn keep(
+pub(crate) fn keep(
     call: &Call,
     config: Option<&Value>,
     scope: &Scope,

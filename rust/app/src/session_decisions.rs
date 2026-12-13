@@ -21,7 +21,7 @@ const USE: [&str; 11] = [
     "cached",
     "reason",
 ];
-const EVALUATION: [&str; 14] = [
+pub const EVALUATION: [&str; 14] = [
     "site",
     "mode",
     "status",
@@ -93,7 +93,7 @@ fn ready_entry(v: &Value) -> bool {
 }
 
 /// SessionDecisionsSchema: whether `v` passes.
-fn valid(v: &Value) -> bool {
+pub fn valid(v: &Value) -> bool {
     let Some(m) = v.as_object() else { return false };
     let list = |k: &str, max: usize, ok: fn(&Value) -> bool| {
         m.get(k)

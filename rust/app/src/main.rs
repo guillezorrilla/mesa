@@ -31,6 +31,7 @@ mod connection;
 mod conversation_search;
 mod daily;
 mod decide;
+mod decision_evaluate;
 mod decision_log;
 mod decision_scope;
 mod decision_status;

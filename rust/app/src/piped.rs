@@ -40,12 +40,19 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             json,
             r#"stdin is not JSON: pipe {"site": ..., ...}"#,
         )),
-        "decisions evaluate" => match serde_json::from_str::<Value>(text) {
-            Ok(value) if !value.is_object() => Some(usage_error(
+        "decisions evaluate" => match crate::js_json::parse(text) {
+            Some(None) => Some(usage_error(
+                json,
+                r#"stdin is not JSON: pipe {"site": ..., ...}"#,
+            )),
+            Some(Some(Value::Object(request))) => {
+                crate::decision_evaluate::answer(call, &request).or_else(declined)
+            }
+            Some(Some(_)) => Some(usage_error(
                 json,
                 r#"stdin is not a JSON object: pipe {"site": ..., ...}"#,
             )),
-            _ => declined(),
+            None => declined(),
         },
         "decide" => crate::decide::answer(call, text).or_else(declined),
         "statusline" => match user_line_files(text) {
