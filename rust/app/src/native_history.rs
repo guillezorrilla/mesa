@@ -20,10 +20,10 @@ const UNSUPPORTED: &str = "No qualified native CLI history source";
 
 /// A native conversation on disk (TranscriptRow), with the Mesa session that imported it and
 /// whether another profile's session holds it.
-struct Row {
-    agent: &'static str,
-    id: String,
-    cwd: String,
+pub(crate) struct Row {
+    pub agent: &'static str,
+    pub id: String,
+    pub cwd: String,
     updated_at: String,
     file: PathBuf,
     imported_as: Option<String>,
@@ -104,14 +104,27 @@ pub fn search(call: &Call) -> Option<ExitCode> {
         Ok(rows) => rows,
         Err(code) => return Some(code),
     };
-    if !rows.is_empty() {
-        return None;
+    let data = crate::conversation_search::search(&rows, rows.len(), needle)?;
+    let hits = data["hits"].as_array()?;
+    let cells: Vec<Vec<&str>> = hits
+        .iter()
+        .map(|h| {
+            ["id", "agent", "role", "excerpt"]
+                .iter()
+                .map(|k| h[*k].as_str().unwrap_or_default())
+                .collect()
+        })
+        .collect();
+    let mut lines = vec![if hits.is_empty() {
+        "no matching conversation text".to_owned()
+    } else {
+        crate::columns::columns(&cells).join("\n")
+    }];
+    if data["truncated"] == true {
+        lines.push("partial results: search bounds reached".into());
     }
-    let data =
-        json!({"hits": [], "filesSearched": 0, "truncated": false, "unsupported": unsupported()});
-    let text =
-        format!("no matching conversation text\nantigravity search unavailable: {UNSUPPORTED}");
-    Some(say_data(call.json, &data, &text))
+    lines.push(format!("antigravity search unavailable: {UNSUPPORTED}"));
+    Some(say_data(call.json, &data, &lines.join("\n")))
 }
 
 fn unsupported() -> Value {

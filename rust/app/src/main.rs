@@ -16,6 +16,7 @@ mod collate;
 mod columns;
 mod config;
 mod config_set;
+mod conversation_search;
 mod daily;
 mod decision_log;
 mod discover;
