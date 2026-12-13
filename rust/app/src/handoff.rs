@@ -1,7 +1,9 @@
-//! `mesa handoff --keep` (sessions/start/handoff.ts `handoffSession`, the service's `handoff`, the
-//! CLI's commands/handoff.ts): a session's work continued in a successor that starts from its goal
-//! and a copy of the note, the session left running. A handoff that stops the session (core's
-//! stop), a background session, and one across several projects go to the original.
+//! `mesa handoff` (sessions/start/handoff.ts `handoffSession` and `stopHandedOff`, the service's
+//! `handoff`, the CLI's commands/handoff.ts): a session's work continued in a successor that starts
+//! from its goal and a copy of the note, taking over its worktree, then the session stopped (stop.rs),
+//! from the tmux server a moment later when it hands itself off, or left running with --keep. A
+//! background session, one across several projects, and a stop that is the original's (a queued
+//! session after it) go to the original before anything is written.
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -30,10 +32,6 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
         return Some(code);
     }
     let keep = call.values.given("keep");
-    // stopHandedOff: the session's stop is core's.
-    if !keep {
-        return None;
-    }
     let requested = call.values.value("agent");
     // absolute(): the note from the working folder.
     let given = call.values.value("note")?;
@@ -98,7 +96,7 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
             &format!("no handoff note at {note}"),
         ));
     }
-    if from.get("worktree").is_some() {
+    if keep && from.get("worktree").is_some() {
         let others = from
             .get("additional")
             .and_then(Value::as_array)
@@ -111,9 +109,31 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
             "session {id} runs in its own worktree{others} which its successor takes over; two sessions never share one, so it cannot be kept"
         ));
     }
-    // requireOwnWorktree over other projects' worktrees, and their folders: the original's.
+    // Other projects' worktrees, whose skills the successor links again: the original's.
     if from.get("additional").is_some() {
         return None;
+    }
+    // requireOwnWorktree: one a newer session holds now is not this one's to hand over.
+    let records: Vec<Value> = crate::records::readable(Path::new(&ctx.sessions))?
+        .into_iter()
+        .map(Value::Object)
+        .collect();
+    let holders = crate::holders::worktree_holders(&records);
+    if let Some(taken) = crate::holders::taken_over(&Value::Object(from.clone()), &holders).first()
+    {
+        return refuse(format!(
+            "the worktree at {} is session {}'s now: two sessions never share one",
+            taken["worktree"].as_str()?,
+            taken["holder"].as_str()?
+        ));
+    }
+    // stopHandedOff's way, settled before the successor starts: later from the server when it
+    // hands itself off, else now, which must be a stop stop.rs makes.
+    let (caller, _) = crate::open_session::caller(&ctx)?;
+    let itself = caller.as_ref().and_then(|c| c.get("id")) == Some(&json!(id));
+    let ended = crate::js_json::truthy(from.get("endedAt").unwrap_or(&Value::Null));
+    if !keep && !itself && !ended {
+        crate::stop::ours(Path::new(&ctx.sessions), &Value::Object(from.clone()))?;
     }
     let dir = match crate::open_session::project(call, &project)? {
         Ok((dir, _)) => dir,
@@ -170,6 +190,9 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
         fields.insert("agentSessionId".into(), json!(a));
     }
     fields.insert("parent".into(), json!(id));
+    if let Some(w) = from.get("worktree") {
+        fields.insert("worktree".into(), w.clone());
+    }
     if let Some(cwd) = text("cwd") {
         fields.insert("cwd".into(), json!(cwd));
     }
@@ -228,6 +251,8 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
         Some(_) => warning,
         None => return None,
     };
+    let (stop, stopped) = stop_handed_off(call, &ctx, id, keep, itself);
+    let warning = crate::launch::join_warnings(warning, stopped);
     let inputs = |_: Option<&str>| {
         let mut inputs = Map::new();
         inputs.insert("id".into(), json!(id));
@@ -242,8 +267,8 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
     outputs.insert("from".into(), json!(id));
     outputs.insert("to".into(), json!(to_id));
     outputs.insert("note".into(), json!(path));
-    outputs.insert("stop".into(), json!("kept"));
-    let summary = format!("Handed off session {id} to {to_id} (kept)");
+    outputs.insert("stop".into(), json!(stop));
+    let summary = format!("Handed off session {id} to {to_id} ({stop})");
     let (receipt, unkept) = crate::open_session::guardrail_receipt(
         &ctx,
         &to,
@@ -260,7 +285,12 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
     data.insert("to".into(), json!(to_id));
     data.insert("note".into(), json!(path));
     data.insert("receipt".into(), receipt);
-    let said = format!("handed off {id} to {to_id}, note at {path}; {id} keeps running");
+    let how = match stop.as_str() {
+        "kept" => format!("{id} keeps running"),
+        "later" => format!("{id} stops in a moment"),
+        _ => format!("{id} stopped ({stop})"),
+    };
+    let said = format!("handed off {id} to {to_id}, note at {path}; {how}");
     let text = match &warning {
         Some(w) => {
             data.insert("warning".into(), json!(w));
@@ -269,6 +299,49 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
         None => said,
     };
     Some(crate::output::say_data(json, &Value::Object(data), &text))
+}
+
+/// `stopHandedOff`: kept; asked of the tmux server to stop it SELF_STOP_DELAY_S later when it hands
+/// itself off; else stopped now (lifecycle stop). A stop that fails is a warning, never a failed
+/// handoff. Its outcome, and the warning.
+fn stop_handed_off(
+    call: &Call,
+    ctx: &Ctx,
+    id: &str,
+    keep: bool,
+    itself: bool,
+) -> (String, Option<String>) {
+    let failed = |why: String| {
+        let warning = format!("session {id} not stopped: {why}; mesa stop {id}");
+        ("failed".to_owned(), Some(warning))
+    };
+    if keep {
+        return ("kept".into(), None);
+    }
+    if itself {
+        let mesa = crate::tmux::mesa_command(&ctx.me, &ctx.profile, &["stop", id]);
+        let command = format!("sleep 2; {mesa} >/dev/null 2>&1 || :");
+        return match crate::tmux::run(&ctx.socket, &["run-shell", "-b", &command], None) {
+            Ok(ran) if ran.ok => ("later".into(), None),
+            Ok(ran) => failed(format!(
+                "could not run mesa later: {}",
+                ran.detail().unwrap_or_default()
+            )),
+            Err(f) => failed(f.message),
+        };
+    }
+    let dir = Path::new(&ctx.sessions);
+    // The lifecycle stop of a session over already changes nothing.
+    match crate::records::get(dir, id) {
+        Some(r) if crate::js_json::truthy(r.get("endedAt").unwrap_or(&Value::Null)) => {
+            ("already-ended".into(), None)
+        }
+        Some(r) => match crate::stop::stop_live(call, dir, &Value::Object(r), false) {
+            Ok((_, outcome)) => (outcome.into(), None),
+            Err(f) => failed(f.message),
+        },
+        None => failed(format!("no session {id}")),
+    }
 }
 
 /// `handoffGoal`: the session's goal, its earlier handoff line and worker brief dropped, then the
