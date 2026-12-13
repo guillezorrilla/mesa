@@ -2,7 +2,7 @@
 //! server (sessions/end/end-signals.ts `tmuxEvent` over end/pane-died.ts `recordPaneDied`): the
 //! agent in a Mesa window exited, so its record says so, its receipt is marked (markExited), and
 //! what was queued after it starts. Settled before anything is written: a skill run's end
-//! (endRun), a session receipt to mark, or a queued session to start is the original's.
+//! (endRun), or a queued session to start, is the original's.
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -52,13 +52,42 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     if pane.as_ref().is_some_and(|p| p["dead"] != true) {
         return none();
     }
-    if receipt_to_mark(call, id)? || crate::hook_due::queued_after(dir, id)? {
+    if crate::hook_due::queued_after(dir, id)? {
         return None;
     }
+    // markExited: a receipt not yet ended is marked under the vault lock, taken before the record
+    // is written so that a held one leaves everything to the original.
+    let opening = crate::session_receipt::opening(call, id)?
+        .filter(|o| o.receipt.fields.get("ended").is_none());
+    match &opening {
+        Some(o) => {
+            crate::session_receipt::under_vault_lock(&o.vault.clone(), || {
+                exit(json, dir, id, pane.as_ref(), opening.as_ref())
+            })?
+        }
+        None => exit(json, dir, id, pane.as_ref(), None),
+    }
+}
+
+/// Records the exit on the record and, when it was this call's, marks `opening` ended (markExited).
+fn exit(
+    json: bool,
+    dir: &Path,
+    id: &str,
+    pane: Option<&Value>,
+    opening: Option<&crate::session_receipt::Opening>,
+) -> Option<ExitCode> {
+    let none = || {
+        Some(say_data(
+            json,
+            &json!({"recorded": false, "session": null}),
+            "",
+        ))
+    };
     let at = crate::state::now_iso();
     let mut exited = json!({"type": "exited", "at": at});
     let mut state = "done";
-    if let Some(p) = &pane {
+    if let Some(p) = pane {
         if let Some(status) = p.get("deadStatus") {
             exited["status"] = status.clone();
         }
@@ -90,11 +119,18 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         patch
     });
     match updated {
-        Some(Ok(_)) if wrote => Some(say_data(
+        Some(Ok(record)) if wrote => {
+            // Best effort and silent, as markExited is: tmux drops what its hook prints.
+            if let Some(o) = opening {
+                let (status, outputs) = crate::session_receipt::end_of(&record);
+                let _ = crate::session_receipt::update(o, record["lastState"]["at"].as_str()?, status, outputs);
+            }
+            Some(say_data(
             json,
             &json!({"recorded": true, "session": id}),
             "",
-        )),
+        ))
+        }
         Some(Ok(_)) => none(),
         // Gone since it was read, or its lock held past the wait: core's error, the original's words.
         _ => None,
@@ -128,23 +164,4 @@ fn unread_on(r: &Value, next: &Value) -> bool {
     r["agent"] != "terminal"
         && at_work.contains(&state(&r["lastState"]).as_str())
         && finished.contains(&state(next).as_str())
-}
-
-/// markExited's work: the session's receipt (sessionReceipt, its oldest session or skill one)
-/// not yet marked ended. A config or vault that does not read is markExited's silent failure.
-fn receipt_to_mark(call: &Call, id: &str) -> Option<bool> {
-    let Some(config) = crate::config::load(Path::new(&crate::profile::path(call, "config")?))?
-    else {
-        return Some(false);
-    };
-    let vault = Path::new(config["vault"].as_str()?);
-    let receipts = crate::receipts::list(vault)?;
-    let oldest = receipts.iter().rfind(|r| {
-        r.fields.get("session").and_then(Value::as_str) == Some(id)
-            && matches!(
-                r.fields.get("type").and_then(Value::as_str),
-                Some("session" | "skill")
-            )
-    });
-    Some(oldest.is_some_and(|r| r.fields.get("ended").is_none()))
 }
