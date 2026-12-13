@@ -1,7 +1,6 @@
 //! `mesa prs` and `mesa prs setup` (prs/service.ts `list`, `setup`): each registered project's PR
 //! provider from its origin remote (prs/provider.ts `resolveRemote`) and its CLI's state. `setup`
-//! answers whole; `list` answers while no project's CLI is on PATH (each is blocked, missing),
-//! since a CLI that is there may be ready, and a ready one reads the network: the original.
+//! answers whole; `list` reads each ready project's PRs through gh or twg.
 
 use std::process::ExitCode;
 
@@ -222,7 +221,7 @@ pub fn setup(call: &Call) -> Option<ExitCode> {
 }
 
 /// `list`: each project's PRs that need me, most urgent first; a CLI not ready is blocked, a read
-/// that fails a problem. Bitbucket's reads (twg) are the original's.
+/// that fails a problem.
 pub fn list(call: &Call) -> Option<ExitCode> {
     let rows = match projects(call, call.values.value("project"))? {
         Ok(rows) => rows,
@@ -245,15 +244,18 @@ pub fn list(call: &Call) -> Option<ExitCode> {
             blocked.push(setup_row(name, Some((provider, state))));
             continue;
         }
-        if *provider != "github" {
-            return None;
-        }
-        let (me, read) = match crate::pr_list::read(repo)? {
+        let read = if *provider == "github" {
+            crate::pr_list::read(repo)?
+        } else {
+            crate::pr_bitbucket::read(repo)?
+        };
+        let (me, read) = match read {
             Ok(read) => read,
             Err((reason, detail)) => {
+                let cli = cli_of(provider).0;
                 let reason = match detail.filter(|d| !d.is_empty()) {
-                    Some(d) => format!("gh {reason}: {d}"),
-                    None => format!("gh {reason}"),
+                    Some(d) => format!("{cli} {reason}: {d}"),
+                    None => format!("{cli} {reason}"),
                 };
                 problems.push(json!({"project": name, "reason": reason}));
                 continue;
@@ -268,7 +270,7 @@ pub fn list(call: &Call) -> Option<ExitCode> {
             if bucket == "done" || (bucket == "other" && !all) {
                 continue;
             }
-            let row = json!({"project": name, "provider": provider, "number": pr.number, "title": pr.title, "url": pr.url, "branch": pr.branch, "updatedAt": pr.updated_at, "author": pr.author, "bucket": bucket, "since": since});
+            let row = json!({"project": name, "provider": provider, "number": pr.number, "title": pr.title, "url": pr.url, "branch": pr.branch, "updatedAt": pr.updated_at, "author": pr.author_name, "bucket": bucket, "since": since});
             prs.push(row);
         }
         if prs.len() == before {

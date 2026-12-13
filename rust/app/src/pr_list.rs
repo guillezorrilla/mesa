@@ -32,22 +32,24 @@ pub struct Pr {
     pub url: String,
     pub branch: String,
     pub updated_at: String,
+    /// The author's id (a GitHub login, an Atlassian account id) and name as people read it.
     pub author: String,
+    pub author_name: String,
     pub state: &'static str,
-    requested: bool,
+    pub requested: bool,
     /// Author, `approved` | `changes` | `commented`, time.
-    reviews: Vec<(String, &'static str, String)>,
-    comments: Vec<(String, String)>,
-    commits: Vec<String>,
+    pub reviews: Vec<(String, &'static str, String)>,
+    pub comments: Vec<(String, String)>,
+    pub commits: Vec<String>,
     /// Who opened each thread, and whether it is resolved.
-    threads: Vec<(String, bool)>,
+    pub threads: Vec<(String, bool)>,
 }
+
+/// Who I am and the PRs, or why the read failed and what the CLI said.
+pub type Read = Result<(String, Vec<Pr>), Failure>;
 
 /// `readGithub`: who I am and the repo's PRs, or the failed read's `reason` and `detail`;
 /// `None` for a gh that does not answer in time or writes what is not UTF-8.
-/// Who I am and the PRs, or why the read failed and what gh said.
-pub type Read = Result<(String, Vec<Pr>), (&'static str, Option<String>)>;
-
 pub fn read(repo: &str) -> Option<Read> {
     let (owner, name) = repo.split_once('/').unwrap_or((repo, ""));
     let name = name.split('/').next().unwrap_or_default();
@@ -57,26 +59,36 @@ pub fn read(repo: &str) -> Option<Read> {
         format!("name={name}"),
     );
     let args = ["api", "graphql", "-f", &query, "-f", &owner, "-f", &name];
-    // shortcut: a gh past its 30 s (core's `timeout` problem) goes to the original; read the
-    // runner's timeout here if gh hangs in practice.
-    let ran = crate::process::run("gh", &args, 30)?;
+    let raw = match read_json("gh", &args, 30)? {
+        Ok(raw) => raw,
+        Err(failure) => return Some(Err(failure)),
+    };
+    Some(response(&raw).ok_or(("invalid-data", None)))
+}
+
+/// `runJson`'s read of one CLI: its stdout as JSON, else `failed` with what it said (execFile's
+/// message when it said nothing) or `invalid-data`. shortcut: `None` past the timeout (core's
+/// `timeout` problem) or for output that is not UTF-8, for the original.
+pub fn read_json(cli: &str, args: &[&str], seconds: u64) -> Option<Result<Value, Failure>> {
+    let ran = crate::process::run(cli, args, seconds)?;
     if !ran.ok {
-        // execFile's message when the run said nothing.
         let detail = ran
             .detail()
             .map(str::to_owned)
-            .unwrap_or_else(|| format!("Command failed: gh {}", args.join(" ")));
+            .unwrap_or_else(|| format!("Command failed: {cli} {}", args.join(" ")));
         return Some(Err((
             "failed",
             Some(crate::schema::js_trim(&detail).to_owned()),
         )));
     }
-    let invalid = Err(("invalid-data", None));
-    let Some(Some(raw)) = crate::js_json::parse(&ran.stdout) else {
-        return Some(invalid);
-    };
-    Some(response(&raw).ok_or(()).or(invalid))
+    match crate::js_json::parse(&ran.stdout) {
+        Some(Some(raw)) => Some(Ok(raw)),
+        _ => Some(Err(("invalid-data", None))),
+    }
 }
+
+/// Why a read failed (`failed`, `invalid-data`) and what the CLI said.
+pub type Failure = (&'static str, Option<String>);
 
 /// Response's schema: the viewer's login and the PR nodes.
 fn response(raw: &Value) -> Option<(String, Vec<Pr>)> {
@@ -110,7 +122,7 @@ fn login(v: &Value, key: &str) -> Option<String> {
 /// `HttpsUrl`: a URL on https, one plain link (no space, control or format character).
 /// shortcut: z.url()'s parse is read as a host after `https://`; port WHATWG's parser if a
 /// provider ever sends a URL this misjudges.
-fn https_url(s: &str) -> bool {
+pub fn https_url(s: &str) -> bool {
     let plain = !s.chars().any(|c| {
         crate::schema::is_js_space(c)
             || c.is_control()
@@ -205,6 +217,7 @@ fn to_pr(n: &Value, me: &str) -> Option<Pr> {
         url,
         branch: text(n, "headRefName")?,
         updated_at: text(n, "updatedAt")?,
+        author_name: login(n, "author")?,
         author: login(n, "author")?,
         state,
         requested,
@@ -218,7 +231,7 @@ fn to_pr(n: &Value, me: &str) -> Option<Pr> {
 /// `bucketOf`: the PR's bucket for `me` and the evidence (`since`); `None` for a time
 /// Date.parse would read apart from the ISO form.
 pub fn bucket(pr: &Pr, me: &str) -> Option<(&'static str, Value)> {
-    let ms = crate::schema::iso_ms;
+    let ms = crate::schema::iso_offset_ms;
     let times = pr.reviews.iter().map(|r| &r.2);
     let times = times
         .chain(pr.comments.iter().map(|c| &c.1))
