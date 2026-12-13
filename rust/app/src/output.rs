@@ -19,6 +19,7 @@ fn print(mut out: impl Write, text: &str) {
 }
 
 /// A command's text, its data the same text.
+#[must_use]
 pub fn say(json: bool, text: &str) -> ExitCode {
     if json {
         print(
@@ -32,6 +33,7 @@ pub fn say(json: bool, text: &str) -> ExitCode {
 }
 
 /// A command's data with `--json` (its numbers as JSON.stringify prints them), else its text.
+#[must_use]
 pub fn say_data(json: bool, data: &serde_json::Value, text: &str) -> ExitCode {
     if json {
         print(

@@ -161,7 +161,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     if timed_out {
         data["timeout"] = json!(true);
         lines.push("timeout: still working".into());
-        say_data(json, &data, &lines.join("\n"));
+        let _ = say_data(json, &data, &lines.join("\n"));
         return Some(ExitCode::from(1));
     }
     Some(say_data(json, &data, &lines.join("\n")))
