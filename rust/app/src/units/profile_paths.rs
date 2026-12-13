@@ -413,6 +413,8 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "windows" => crate::tmux::answer(call),
         "profile list" => crate::profiles::answer(call),
         "statusline" | "decide" | "decisions evaluate" => crate::piped::answer(call),
+        "decisions log" => crate::decision_log::answer(call),
+        "decisions status" => crate::decision_status::answer(call),
         "log" => crate::daily::log(call),
         "daily" => crate::daily::daily(call),
         "worktrees list" => crate::worktrees::answer(call),
