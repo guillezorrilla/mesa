@@ -477,7 +477,7 @@ pub(crate) fn file_head(
 
 /// lib/file-tail.ts lastMatchingLine: read on each line from the end of file (its last limit
 /// bytes, a line cut there skipped) until one gives a value; None from read is unsure.
-fn last_matching_line<T>(
+pub(crate) fn last_matching_line<T>(
     file: &Path,
     limit: Option<u64>,
     mut read: impl FnMut(&str) -> Option<Option<T>>,

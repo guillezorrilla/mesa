@@ -12,6 +12,7 @@ use serde_json::{Map, Value, json};
 const CROCKFORD: &[u8] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
 /// What a kept action's receipt says, past the profile, command and times the writer adds.
+#[derive(Default)]
 pub struct Action {
     /// `session`, `skill`, `decision` or `action`.
     pub kind_type: &'static str,
@@ -19,12 +20,12 @@ pub struct Action {
     pub summary: String,
     pub project: Option<String>,
     pub session: Option<String>,
-    /// The session whose window acted (`actor`).
-    pub actor: Option<String>,
     pub agent: Option<String>,
-    /// `ok`, `failed` or `blocked`.
+    /// The session that acted (the window this runs in), when one did.
+    pub actor: Option<String>,
+    /// `blocked` or `failed` for a kept failure; `ok` when empty.
     pub status: &'static str,
-    /// The Decisions made while it ran, as decisionEntries keeps them.
+    /// The receipt's `decisions`, each as `decision_entries` gives it.
     pub decisions: Vec<Value>,
     pub inputs: Value,
     pub outputs: Value,
@@ -85,6 +86,28 @@ pub fn command(argv: &[String]) -> String {
         });
     }
     words.join(" ")
+}
+
+/// receipts/command.ts `receiptText`: `text` with key values redacted, cut to 80 characters,
+/// and the command line with that word shortened to it, each word's key values redacted as
+/// `redactCommand` does.
+pub fn receipt_text(text: &str, secrets: &[String]) -> Option<(String, Vec<String>)> {
+    let short: String = crate::redact::text(text, secrets)
+        .chars()
+        .take(80)
+        .collect();
+    let argv = crate::dispatch::argv()?
+        .into_iter()
+        .map(|word| {
+            if !text.is_empty() && (word == text || word.ends_with(&format!("={text}"))) {
+                format!("{}{short}", &word[..word.len() - text.len()])
+            } else {
+                word
+            }
+        })
+        .map(|word| crate::redact::text(&word, secrets))
+        .collect();
+    Some((short, argv))
 }
 
 /// `acceptsMesaWrites`: a vault folder Obsidian opened, or one `mesa vault init` made.
@@ -170,7 +193,12 @@ pub fn write_kept(
         fields.insert("agent".into(), json!(agent));
     }
     fields.insert("started".into(), json!(started));
-    fields.insert("status".into(), json!(action.status));
+    let status = if action.status.is_empty() {
+        "ok"
+    } else {
+        action.status
+    };
+    fields.insert("status".into(), json!(status));
     fields.insert("command".into(), json!(command(argv)));
     fields.insert("decisions".into(), Value::Array(action.decisions));
     fields.insert("inputs".into(), action.inputs);
@@ -249,6 +277,76 @@ pub fn rewrite(
     crate::daily::under_lock(vault, || {
         crate::state::write_atomic(&vault.join(path), text.as_bytes(), 0o666)
     })
+}
+
+/// Where a kept action's receipt goes (recorder.ts `write`'s first checks), settled before the
+/// action runs: the vault, or the warning that says none is written; `None` for the original.
+pub fn vault_for(call: &crate::dispatch::Call) -> Option<Result<std::path::PathBuf, String>> {
+    let config = crate::config::open(call)?.ok()?;
+    let Some(vault) = config["vault"].as_str().filter(|v| !v.is_empty()) else {
+        return Some(Err("no receipt: the profile has no vault yet".into()));
+    };
+    if !accepts_mesa_writes(Path::new(vault))? {
+        return Some(Err(format!(
+            "no receipt: {vault} is not a vault; run mesa vault init"
+        )));
+    }
+    Some(Ok(std::path::PathBuf::from(vault)))
+}
+
+/// recorder.ts `succeeded`'s write once the action is done: the receipt's `{id, path}` (or
+/// null) and the warning when there is none. It never fails the action.
+pub fn kept(
+    vault: Result<std::path::PathBuf, String>,
+    profile: &str,
+    argv: &[String],
+    action: Action,
+) -> (Value, Option<String>) {
+    match vault {
+        Err(warning) => (Value::Null, Some(warning)),
+        Ok(vault) => match write(&vault, profile, argv, action, crate::state::now_ms()) {
+            Some(receipt) => (receipt, None),
+            None => (
+                Value::Null,
+                Some("no receipt: the receipt could not be written".into()),
+            ),
+        },
+    }
+}
+
+/// schema.ts `decisionEntries` of a Decision with no key value in its labels: one entry per
+/// answer, its question's id as `question`, its numbers to 6 decimals (`sixDecimals`), with the
+/// backend, in ReceiptSchema's order.
+pub fn decision_entries(decision: &Value) -> Vec<Value> {
+    fn six(v: &Value) -> Value {
+        match v {
+            Value::Number(n) => {
+                crate::js_json::number((n.as_f64().unwrap_or(0.0) * 1e6 + 0.5).floor() / 1e6)
+            }
+            Value::Object(m) => Value::Object(m.iter().map(|(k, v)| (k.clone(), six(v))).collect()),
+            other => other.clone(),
+        }
+    }
+    let backend = &decision["backend"];
+    decision["answers"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|a| {
+            let mut entry = Map::new();
+            entry.insert("question".into(), a["id"].clone());
+            for (k, v) in a
+                .as_object()
+                .into_iter()
+                .flatten()
+                .filter(|(k, _)| *k != "id")
+            {
+                entry.insert(k.clone(), six(v));
+            }
+            entry.insert("backend".into(), backend.clone());
+            Value::Object(entry)
+        })
+        .collect()
 }
 
 /// `appendLog`: `- <ISO> <line>` added to log.md in one write, after a newline if it lacks one.

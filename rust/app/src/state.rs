@@ -109,7 +109,8 @@ struct Lock {
 }
 
 impl Lock {
-    /// The lock, when no one holds it; a held one is `None`, for the original to wait on or take.
+    /// The lock, waited for as lib/lock-file.ts `withLockSync` waits (400 pauses of 5 ms), a dead
+    /// holder's taken over; `None` when a live holder keeps it past that, for the original.
     fn take(file: &Path) -> Option<Lock> {
         Lock::take_at(PathBuf::from(format!("{}.lock", file.to_str()?)))
     }
@@ -117,8 +118,16 @@ impl Lock {
     /// The lock file `path` itself, as `withLock` takes the vault's `.mesa/lock`.
     fn take_at(path: PathBuf) -> Option<Lock> {
         let token = uuid()?;
-        let holder = json!({"pid": std::process::id(), "startedAt": now_iso(), "token": token});
-        create_atomic(&path, holder.to_string().as_bytes(), 0o666)?.then_some(Lock { path, token })
+        for attempt in 0.. {
+            if take(&path, &token)? {
+                return Some(Lock { path, token });
+            }
+            if attempt >= 400 {
+                return None;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        None
     }
 }
 
@@ -133,6 +142,63 @@ pub fn create_atomic(path: &Path, text: &[u8], mode: u32) -> Option<bool> {
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Some(false),
         Err(_) => None,
     }
+}
+
+/// lock-file.ts `take`: an exclusive create, else, when the holder's process is gone, this
+/// holder renamed over it under the claim file `<path>.<dead token>`. `Some(false)` while a
+/// live holder has it; `None` when it cannot be tried.
+fn take(path: &Path, token: &str) -> Option<bool> {
+    let mine =
+        json!({"pid": std::process::id(), "startedAt": now_iso(), "token": token}).to_string();
+    if create_atomic(path, mine.as_bytes(), 0o666)? {
+        return Some(true);
+    }
+    let Some((pid, held)) = holder(path) else {
+        return Some(false);
+    };
+    if alive(pid) {
+        return Some(false);
+    }
+    let claim = PathBuf::from(format!("{}.{held}", path.to_str()?));
+    if !create_atomic(&claim, mine.as_bytes(), 0o666)? {
+        return Some(false);
+    }
+    let taken = holder(path).is_some_and(|(_, now)| now == held)
+        && write_atomic(path, mine.as_bytes(), 0o666).is_some();
+    let _ = fs::remove_file(&claim);
+    Some(taken)
+}
+
+/// `holderOf`: the pid and token of a holder record (HolderSchema), none when it is not one.
+fn holder(path: &Path) -> Option<(i64, String)> {
+    let held: Value = serde_json::from_str(&fs::read_to_string(path).ok()?).ok()?;
+    let held = held.as_object()?;
+    let pid = held.get("pid")?.as_i64().filter(|p| *p > 0)?;
+    let token = held.get("token")?.as_str()?;
+    let at = held.get("startedAt")?.as_str()?;
+    let uuid = token.len() == 36
+        && token.char_indices().all(|(i, c)| {
+            if [8, 13, 18, 23].contains(&i) {
+                c == '-'
+            } else {
+                c.is_ascii_hexdigit()
+            }
+        });
+    (held.len() == 3 && uuid && crate::schema::iso_datetime(at)).then(|| (pid, token.to_owned()))
+}
+
+unsafe extern "C" {
+    fn kill(pid: i32, signal: i32) -> i32;
+}
+
+/// mesa.ts `processAlive`: signal 0 reaches it, or it exists under another user (EPERM).
+pub fn alive(pid: i64) -> bool {
+    let Ok(pid) = i32::try_from(pid) else {
+        return false;
+    };
+    // SAFETY: signal 0 only checks that the process exists.
+    let sent = unsafe { kill(pid, 0) };
+    sent == 0 || std::io::Error::last_os_error().raw_os_error() == Some(1)
 }
 
 impl Drop for Lock {

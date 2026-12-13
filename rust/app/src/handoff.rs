@@ -184,7 +184,7 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
         std::fs::copy(&note, &path).ok()?;
         *copied.borrow_mut() = Some(path.clone());
         let goal = handoff_goal(&goal, &path);
-        crate::records::update(Path::new(&sessions), &sid, |r| {
+        crate::records::edit(Path::new(&sessions), &sid, |r| {
             r.insert("goal".into(), json!(goal));
             r.insert("handoffFrom".into(), json!(id));
             r.insert(
@@ -218,7 +218,7 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
     let path = path?;
     let to_id = to["id"].as_str()?.to_owned();
     // The successor runs now, so marking the session is best effort.
-    let marked = crate::records::update(Path::new(&ctx.sessions), id, |r| {
+    let marked = crate::records::edit(Path::new(&ctx.sessions), id, |r| {
         if let Some(Value::Array(events)) = r.get_mut("events") {
             events.push(json!({"type": "handoff", "at": at, "to": to_id, "note": path}));
         }

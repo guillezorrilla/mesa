@@ -109,11 +109,16 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "rewind" => crate::rewind::rewind(call),
         "history" => crate::native_history::history(call),
         "history search" => crate::native_history::search(call),
-        "show" | "unarchive" | "goal" | "diff" | "interrupt" => {
-            crate::lookups::session(call, call.one("session")?)
-        }
+        "panel" | "prompt" => crate::lookups::session(call, call.one("session")?)
+            .or_else(|| crate::session_ops::answer(call)),
+        "show" | "goal" | "diff" => crate::lookups::session(call, call.one("session")?),
+        "interrupt" => crate::lookups::session(call, call.one("session")?)
+            .or_else(|| crate::session_ops::answer(call)),
+        "unarchive" => crate::lookups::session(call, call.one("session")?)
+            .or_else(|| crate::session_ops::answer(call)),
         "archive" if call.rest("more").is_empty() => {
             crate::lookups::session(call, call.one("session")?)
+                .or_else(|| crate::session_ops::answer(call))
         }
         "read" | "unread" => {
             // markEach: `store.find` on each id, an unknown one refusing them all.
@@ -190,8 +195,6 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "files link"
         | "image preview"
         | "image send"
-        | "panel"
-        | "prompt"
         | "review changes"
         | "review notes"
         | "review notes clear"
@@ -208,7 +211,9 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "browser annotate-preview"
         | "browser annotate-send"
         | "browser select" => crate::lookups::session(call, call.one("session")?),
-        "merge" => crate::lookups::session(call, call.one("child")?),
+        "merge" => {
+            crate::lookups::session(call, call.one("child")?).or_else(|| crate::merge::answer(call))
+        }
         // openDeps() runs ctx.open() first: the config loads before the record is read.
         "fork" => match crate::config::open(call)? {
             Err(code) => Some(code),
@@ -226,39 +231,22 @@ fn answer(call: &Call) -> Option<ExitCode> {
             Err(code) => Some(code),
             Ok(config) => crate::handoff::answer(call, config),
         },
-        "rm" | "stop" => {
-            let expect = call.values.value("expect").is_some_and(|v| !v.is_empty());
-            let descendants = call.values.given("descendants");
-            if expect && !descendants {
-                return Some(usage_error(json, "--expect requires --descendants"));
-            }
-            if descendants && !expect {
-                return Some(usage_error(
-                    json,
-                    "--descendants requires --expect with the confirmed IDs",
-                ));
-            }
-            if descendants {
-                return None;
-            }
-            crate::lookups::session(call, call.one("session")?)
-        }
-        // --tail is read first, and a source with a colon is a log source, not a session.
-        "logs" if !call.values.given("tail") => {
-            let source = call.one("source")?;
-            if source.contains(':') {
-                return None;
-            }
-            crate::lookups::session(call, source)
-        }
-        // --via is checked first; --text reads the config and checks the text before the record.
-        "answer" if !call.values.given("text") => match call.values.value("via") {
-            Some(via) if !["cli", "app", "phone"].contains(&via) => {
-                Some(usage_error(json, "--via must be one of cli, app, phone"))
-            }
-            _ => crate::lookups::session(call, call.one("session")?),
+        "rm" | "stop" => match crate::descendants::expected(call) {
+            Err(code) => Some(code),
+            // descendantOrder finds the session among every record itself.
+            Ok(Some(expected)) if call.name == "stop" => crate::stop::descendants(call, &expected),
+            Ok(Some(expected)) => crate::remove::descendants(call, &expected),
+            Ok(None) if call.name == "rm" => crate::lookups::session(call, call.one("session")?)
+                .or_else(|| crate::remove::answer(call)),
+            Ok(None) => crate::lookups::session(call, call.one("session")?)
+                .or_else(|| crate::session_ops::answer(call)),
         },
-        "send" if !call.values.given("from") => crate::lookups::session(call, call.one("session")?),
+        // --tail is read first, and a source with a colon is a log source, not a session.
+        "logs" => crate::lookups::answer(call).or_else(|| crate::session_ops::answer(call)),
+        "answer" => crate::answer::answer(call),
+        "wait" => crate::wait::answer(call),
+        "send" => crate::lookups::session(call, call.one("session")?)
+            .or_else(|| crate::send::answer(call)),
         // pressKeys checks the keys before the window: store.find of a missing record shows nothing.
         "keys" if crate::profile::has_record(call, call.one("session")?) == Some(false) => {
             let named = ["Escape", "Tab", "Enter", "Up", "Down", "Left", "Right"];
@@ -470,7 +458,6 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "logs remove" => crate::opened::answer(call),
         "browser clear"
         | "commands"
-        | "logs"
         | "chat"
         | "view"
         | "vault save summary"
@@ -593,6 +580,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         }
         "doctor" => crate::doctor::answer(call),
         "agents" => crate::agents::answer(call),
+        "awake" | "sleep" => crate::session_ops::answer(call),
         "discover" => crate::discover::answer(call),
         _ => crate::fresh::answer(call),
     }

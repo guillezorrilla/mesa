@@ -26,8 +26,26 @@ impl Ran {
     }
 }
 
+/// A tool core calls by absolute path (`/usr/bin/osascript`), or in a debug build its scripted
+/// stand-in `$MESA_TEST_BIN/<name>` when that is set; a release build always runs the tool.
+fn stand_in(program: &str) -> std::ffi::OsString {
+    #[cfg(debug_assertions)]
+    if program.starts_with('/')
+        && let Some(dir) = std::env::var_os("MESA_TEST_BIN")
+        && let Some(name) = std::path::Path::new(program).file_name()
+    {
+        return std::path::Path::new(&dir).join(name).into_os_string();
+    }
+    program.into()
+}
+
 pub fn run(program: &str, args: &[&str], seconds: u64) -> Option<Ran> {
-    spawn(Command::new(program).args(args), seconds)
+    run_input(program, args, seconds, None)
+}
+
+/// `run` with `input` on the program's stdin (the runner's `{ input }`).
+pub fn run_input(program: &str, args: &[&str], seconds: u64, input: Option<&[u8]>) -> Option<Ran> {
+    spawn(Command::new(stand_in(program)).args(args), seconds, input)
 }
 
 /// `run` in folder `cwd`, with the variables `unset` left out of its environment.
@@ -38,21 +56,33 @@ pub fn run_in(
     cwd: &str,
     unset: &[String],
 ) -> Option<Ran> {
-    let mut command = Command::new(program);
+    let mut command = Command::new(stand_in(program));
     command.args(args).current_dir(cwd);
     for name in unset {
         command.env_remove(name);
     }
-    spawn(&mut command, seconds)
+    spawn(&mut command, seconds, None)
 }
 
-fn spawn(command: &mut Command, seconds: u64) -> Option<Ran> {
+fn spawn(command: &mut Command, seconds: u64, input: Option<&[u8]>) -> Option<Ran> {
+    let stdin = if input.is_some() {
+        Stdio::piped()
+    } else {
+        Stdio::null()
+    };
     let mut child = command
-        .stdin(Stdio::null())
+        .stdin(stdin)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .ok()?;
+    if let Some(input) = input {
+        use std::io::Write;
+        let mut pipe = child.stdin.take()?;
+        let input = input.to_vec();
+        // Written on its own thread, as a big text would fill the pipe before tmux reads it.
+        thread::spawn(move || pipe.write_all(&input));
+    }
     // Output past a pipe's buffer would stall the wait: each is read on its own thread.
     let read = |mut pipe: Box<dyn Read + Send>| {
         thread::spawn(move || {

@@ -57,7 +57,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let mut terminal = false;
     let lock = Path::new(&sessions).join(".dependencies.lock");
     let claimed = crate::state::locked_at(&lock, || {
-        crate::records::update(Path::new(&sessions), id, |current| {
+        crate::records::edit(Path::new(&sessions), id, |current| {
             let startable = current["lastState"]["state"] == "queued"
                 && current.get("pending").is_some_and(|p| {
                     p.get("claimedAt").is_none_or(|c| {
@@ -103,7 +103,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         ));
     }
     let failed = |message: (&str, String)| {
-        crate::records::update(Path::new(&sessions), id, |r| {
+        crate::records::edit(Path::new(&sessions), id, |r| {
             r.shift_remove("pending");
             r.shift_remove("agentSessionId");
             r.insert("endedAt".into(), json!(at));
@@ -179,7 +179,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             Err(refusal) => return failed(refusal),
         }
     };
-    let record = crate::records::update(Path::new(&sessions), id, |r| {
+    let record = crate::records::edit(Path::new(&sessions), id, |r| {
         r.shift_remove("pending");
         r.insert("startedAt".into(), json!(at));
         r.insert(

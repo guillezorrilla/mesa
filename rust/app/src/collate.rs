@@ -15,6 +15,11 @@ fn weight(c: u8) -> Option<u16> {
     }
 }
 
+/// JavaScript's `<` and `>` on strings: UTF-16 code unit order.
+pub fn js_cmp(a: &str, b: &str) -> Ordering {
+    a.encode_utf16().cmp(b.encode_utf16())
+}
+
 /// `a.localeCompare(b)`, or `None` when either holds a character outside printable ASCII.
 pub fn locale_cmp(a: &str, b: &str) -> Option<Ordering> {
     let keys = |s: &str| s.bytes().map(weight).collect::<Option<Vec<u16>>>();

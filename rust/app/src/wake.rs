@@ -75,7 +75,7 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
     let sessions = Path::new(&ctx.sessions);
     let mut claimed = false;
     let at = crate::state::now_iso();
-    let record = crate::records::update(sessions, id, |current| {
+    let record = crate::records::edit(sessions, id, |current| {
         let ended = current
             .get("endedAt")
             .and_then(Value::as_str)
@@ -136,7 +136,7 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
     let (record, warning) = match started {
         Ok(done) => done,
         Err((code, message)) => {
-            crate::records::update(sessions, id, |current| {
+            crate::records::edit(sessions, id, |current| {
                 let ended = current
                     .get("endedAt")
                     .and_then(Value::as_str)

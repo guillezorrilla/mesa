@@ -181,7 +181,7 @@ fn end(
         result.insert("reason".into(), json!(k));
     }
     let dir = Path::new(&ctx.sessions);
-    let ended = crate::records::update(dir, &id, |r| {
+    let ended = crate::records::edit(dir, &id, |r| {
         if r.get("endedAt").is_some() {
             return true;
         }

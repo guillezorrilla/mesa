@@ -56,19 +56,7 @@ pub(crate) fn is_over(r: &Record) -> bool {
 
 /// `callerOf`: this profile's session whose Mesa window this runs in, and whether it is in one.
 pub(crate) fn caller(ctx: &Ctx) -> Option<(Option<Record>, bool)> {
-    let Some(id) = std::env::var("MESA_SESSION_ID")
-        .ok()
-        .filter(|i| !i.is_empty())
-    else {
-        return Some((None, false));
-    };
-    let profile = std::env::var("MESA_PROFILE").unwrap_or_else(|_| ctx.profile.clone());
-    let session = if profile == ctx.profile {
-        find(ctx, &id)?
-    } else {
-        None
-    };
-    Some((session, true))
+    crate::records::caller(&ctx.profile, Path::new(&ctx.sessions))
 }
 
 /// `depthOf` among every readable record: how many parents are above `id`, followed where each
@@ -357,14 +345,6 @@ pub(crate) fn project(call: &Call, name: &str) -> Option<Result<(String, Value),
     }
     let file = crate::projects::project(&dir)?;
     Some(Ok((dir, file)))
-}
-
-/// `redactText`: each secret of 4 characters or more as `***`.
-fn redact(text: &str, secrets: &[String]) -> String {
-    secrets
-        .iter()
-        .filter(|s| s.encode_utf16().count() >= 4)
-        .fold(text.to_owned(), |t, s| t.replace(s.as_str(), "***"))
 }
 
 /// What `lifecycle.open` came to: the session started (its record, receipt and warning, and
@@ -781,19 +761,8 @@ pub(crate) fn guardrail_receipt(
     }
     let secrets = crate::guardrail::secrets(Some(&ctx.config))?;
     // receiptText: the goal the person gave, redacted and cut to 80 characters, in inputs and argv.
-    let short = given.map(|g| redact(g, &secrets).chars().take(80).collect::<String>());
-    let argv: Vec<String> = crate::dispatch::argv()?
-        .into_iter()
-        .map(|word| match (given, &short) {
-            (Some(text), Some(short))
-                if !text.is_empty() && (word == text || word.ends_with(&format!("={text}"))) =>
-            {
-                format!("{}{short}", &word[..word.len() - text.len()])
-            }
-            _ => word,
-        })
-        .map(|w| redact(&w, &secrets))
-        .collect();
+    let (short, argv) = crate::receipt_write::receipt_text(given.unwrap_or_default(), &secrets)?;
+    let short = given.map(|_| short);
     if !flags.is_empty() {
         outputs.insert("dangerousFlags".into(), json!(flags.join(" ")));
     }

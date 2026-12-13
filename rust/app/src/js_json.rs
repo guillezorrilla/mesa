@@ -82,6 +82,36 @@ pub fn indent_of(text: &str) -> Option<&str> {
     })
 }
 
+/// An object's keys in the order JavaScript keeps them: array indices first, ascending, then the
+/// rest as inserted.
+pub fn object_order(map: serde_json::Map<String, Value>) -> serde_json::Map<String, Value> {
+    let index = |k: &str| {
+        (!k.is_empty()
+            && k.bytes().all(|b| b.is_ascii_digit())
+            && (k == "0" || !k.starts_with('0')))
+        .then(|| k.parse::<u64>().ok().filter(|n| *n < u64::from(u32::MAX)))
+        .flatten()
+    };
+    if map.keys().all(|k| index(k).is_none()) {
+        return map;
+    }
+    let mut entries: Vec<(String, Value)> = map.into_iter().collect();
+    // A stable sort: the indices to the front by value, the rest in their order.
+    entries.sort_by_key(|(k, _)| index(k).map_or((1, 0), |n| (0, n)));
+    entries.into_iter().collect()
+}
+
+/// `value` as `JSON.parse` builds it: every object's keys in JavaScript's order (object_order).
+pub fn as_js(value: &Value) -> Value {
+    match value {
+        Value::Array(items) => Value::Array(items.iter().map(as_js).collect()),
+        Value::Object(map) => Value::Object(object_order(
+            map.iter().map(|(k, v)| (k.clone(), as_js(v))).collect(),
+        )),
+        other => other.clone(),
+    }
+}
+
 /// JSON.stringify(value).
 pub fn compact(value: &Value) -> String {
     stringify(value, "")
@@ -215,6 +245,22 @@ pub fn usd(x: f64, places: Option<usize>) -> String {
         Some(p) => to_fixed(x, p),
     };
     format!("${shown}")
+}
+
+/// JavaScript's falsiness of a JSON value.
+pub fn falsy(v: &Value) -> bool {
+    !truthy(v)
+}
+
+/// JavaScript's truthiness of a JSON value.
+pub fn truthy(v: &Value) -> bool {
+    match v {
+        Value::Null => false,
+        Value::Bool(b) => *b,
+        Value::String(s) => !s.is_empty(),
+        Value::Number(n) => n.as_f64().is_some_and(|f| f != 0.0),
+        _ => true,
+    }
 }
 
 #[cfg(test)]

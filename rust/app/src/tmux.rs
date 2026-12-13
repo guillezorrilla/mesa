@@ -10,7 +10,7 @@ use crate::output::{fail, say_data};
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
-    let socket = format!("mesa-{}", crate::profile::name(call)?);
+    let socket = socket(call)?;
     let rows = match list_windows(&socket, call.one("project"))? {
         Listed::Rows(rows) => rows,
         Listed::Missing => {
@@ -44,6 +44,160 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         crate::columns::columns(&rows).join("\n")
     };
     Some(say_data(json, &Value::Array(rows), &text))
+}
+
+/// The profile's tmux socket name (`paths.tmuxSocket`).
+pub fn socket(call: &Call) -> Option<String> {
+    Some(format!("mesa-{}", crate::profile::name(call)?))
+}
+
+/// A tmux write that failed, as core's MesaError: its code and message.
+#[derive(Debug)]
+pub struct Failed {
+    pub code: &'static str,
+    pub message: String,
+}
+
+impl Failed {
+    pub fn new(code: &'static str, message: impl Into<String>) -> Self {
+        Self {
+            code,
+            message: message.into(),
+        }
+    }
+
+    /// The error as the CLI prints it.
+    pub fn print(&self, json: bool) -> ExitCode {
+        fail(json, self.code, &self.message)
+    }
+}
+
+/// backend.ts `tmux`: one call on Mesa's socket; a missing or hung tmux is tmux_unavailable, a
+/// failed command is returned.
+pub fn run(
+    socket: &str,
+    args: &[&str],
+    input: Option<&[u8]>,
+) -> Result<crate::process::Ran, Failed> {
+    let mut all = vec!["-u", "-L", socket, "-f", "/dev/null"];
+    all.extend_from_slice(args);
+    crate::process::run_input("tmux", &all, 5, input).ok_or_else(|| {
+        let message = if crate::which::on_path("tmux") {
+            "tmux did not answer within 5 s"
+        } else {
+            "tmux not found on PATH; install with `brew install tmux`"
+        };
+        Failed::new("tmux_unavailable", message)
+    })
+}
+
+/// `exact`: a window by exact name.
+pub fn exact(project: &str, window: &str) -> String {
+    format!("={project}:={window}")
+}
+
+/// backend.ts `onWindow`: `command` on one window, its stdout; a failure is not_found.
+pub fn on_window(
+    socket: &str,
+    target: (&str, &str),
+    command: &str,
+    rest: &[&str],
+) -> Result<String, Failed> {
+    let exact = exact(target.0, target.1);
+    let mut args = vec![command, "-t", exact.as_str()];
+    args.extend_from_slice(rest);
+    let ran = run(socket, &args, None)?;
+    if !ran.ok {
+        let message = format!(
+            "no window {}:{}: {}",
+            target.0,
+            target.1,
+            ran.detail().unwrap_or_default()
+        );
+        return Err(Failed::new("not_found", message));
+    }
+    Ok(ran.stdout)
+}
+
+/// format.ts `isShell`: a pane whose current command is a shell, its agent gone.
+pub fn is_shell(command: &str) -> bool {
+    let name = command.strip_prefix('-').unwrap_or(command);
+    ["sh", "bash", "zsh", "fish", "dash", "ksh", "tcsh", "csh"].contains(&name)
+}
+
+/// backend.ts `sendText`: `text` typed literally (pasted past PASTE_BYTES), then Enter,
+/// `delay_ms` later; a pane whose process exited, or one running a shell without `force`, is
+/// agent_unavailable.
+pub fn send_text(
+    socket: &str,
+    target: (&str, &str),
+    text: &str,
+    force: bool,
+    delay_ms: u64,
+) -> Result<(), Failed> {
+    let pane = on_window(
+        socket,
+        target,
+        "display-message",
+        &["-p", "#{pane_dead}\t#{pane_current_command}"],
+    )?;
+    let pane = crate::schema::js_trim(&pane);
+    let mut parts = pane.split('\t');
+    let dead = parts.next().unwrap_or_default();
+    let command = parts.next().unwrap_or_default();
+    if dead == "1" || (is_shell(command) && !force) {
+        let why = if dead == "1" {
+            "its process exited".to_owned()
+        } else {
+            format!("it runs {command}; force sends anyway")
+        };
+        let message = format!("no agent in {}:{}: {why}", target.0, target.1);
+        return Err(Failed::new("agent_unavailable", message));
+    }
+    if text.len() > 1024 {
+        let buffer = format!("mesa-send-{}", crate::state::uuid().unwrap_or_default());
+        let loaded = run(
+            socket,
+            &["load-buffer", "-b", &buffer, "-"],
+            Some(text.as_bytes()),
+        )?;
+        if !loaded.ok {
+            let message = format!(
+                "cannot load the text: {}",
+                loaded.detail().unwrap_or_default()
+            );
+            return Err(Failed::new("internal", message));
+        }
+        let pasted = on_window(socket, target, "paste-buffer", &["-p", "-r", "-b", &buffer]);
+        let deleted = run(socket, &["delete-buffer", "-b", &buffer], None);
+        // A failed delete-buffer throws from core's finally, over the paste's error.
+        deleted?;
+        pasted?;
+    } else {
+        let word = match text.strip_suffix(';') {
+            Some(head) => format!("{head}\\;"),
+            None => text.to_owned(),
+        };
+        on_window(socket, target, "send-keys", &["-l", "--", &word])?;
+    }
+    if delay_ms > 0 {
+        std::thread::sleep(std::time::Duration::from_millis(delay_ms));
+    }
+    on_window(socket, target, "send-keys", &["Enter"])?;
+    Ok(())
+}
+
+/// backend.ts `findWindow` of a record's window: `Some(None)` when it has none; `None` when
+/// tmux is not there to ask, or does not answer.
+pub fn find_window(call: &Call, r: &Value) -> Option<Option<Value>> {
+    let session = r["tmux"]["session"].as_str()?;
+    match list_windows(&socket(call)?, Some(session))? {
+        Listed::Missing => None,
+        Listed::Rows(rows) => Some(
+            rows.into_iter()
+                .find(|w| w["window"] == r["tmux"]["window"]),
+        ),
+    }
 }
 
 /// ADR-0001's list format, with the session name first for `-a`.

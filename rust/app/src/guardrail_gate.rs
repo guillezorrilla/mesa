@@ -2,13 +2,12 @@
 //! faro.ts `guardrail.gate` with a recorder): it goes on when allowed, past an ask with `--yes` or
 //! a person's yes at the terminal, and past a block or an ask with `--force`; otherwise it is
 //! guardrail_blocked. A stop or an override goes to the Decision log (decisions/log.ts `append`),
-//! and the Decision to the action's receipt (receipts/schema.ts `decisionEntries`).
+//! and the Decision to the action's receipt (receipt_write.rs `decision_entries`).
 
 use std::io::{BufRead, IsTerminal, Write};
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::Path;
 
-use serde_json::{Map, Value, json};
+use serde_json::{Map, json};
 
 use crate::dispatch::Call;
 use crate::guardrail::Check;
@@ -77,13 +76,17 @@ fn sentence(text: &str) -> String {
 fn confirm(question: &str) -> bool {
     let _ = write!(std::io::stderr(), "{question} [y/N] ");
     let mut line = String::new();
-    match std::io::stdin().lock().read_line(&mut line) {
-        Ok(0) | Err(_) => false,
-        Ok(_) => {
-            let reply = crate::schema::js_trim(&line).to_ascii_lowercase();
-            reply == "y" || reply == "yes"
-        }
-    }
+    std::io::stdin()
+        .lock()
+        .read_line(&mut line)
+        .is_ok_and(|n| n > 0)
+        && yes(&line)
+}
+
+/// `/^y(es)?$/i` on the trimmed reply.
+fn yes(reply: &str) -> bool {
+    let reply = crate::schema::js_trim(reply).to_ascii_lowercase();
+    reply == "y" || reply == "yes"
 }
 
 /// The Decision log line of a stop or an override (`logged`), best effort.
@@ -98,14 +101,7 @@ fn log(
     let Some(dir) = crate::profile::path(call, "decisionLog") else {
         return;
     };
-    let ms = crate::state::now_ms();
-    let at = crate::state::iso(ms);
-    let Some(id) = crate::receipt_write::ulid(ms) else {
-        return;
-    };
     let mut line = Map::new();
-    line.insert("id".into(), json!(id));
-    line.insert("at".into(), json!(at));
     line.insert("site".into(), json!("guardrail"));
     let session = crate::profile::is_session_id(target).then_some(target);
     line.insert("session".into(), json!(session));
@@ -117,14 +113,12 @@ fn log(
     line.insert("rules".into(), json!(check.verdict));
     line.insert("answer".into(), json!(check.verdict));
     line.insert("by".into(), json!("rules"));
-    line.insert(
-        "status".into(),
-        json!(if how.is_some() {
-            "overridden"
-        } else {
-            "blocked"
-        }),
-    );
+    let status = if how.is_some() {
+        "overridden"
+    } else {
+        "blocked"
+    };
+    line.insert("status".into(), json!(status));
     line.insert("changed".into(), json!(true));
     line.insert(
         "probabilities".into(),
@@ -134,50 +128,19 @@ fn log(
     if let Some(how) = how {
         line.insert("override".into(), json!(how));
     }
-    let text = format!("{}\n", crate::js_json::compact(&Value::Object(line)));
-    let _ = std::fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(&dir);
-    let file = Path::new(&dir).join(format!("{}.jsonl", &at[..7]));
-    let _ = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .mode(0o600)
-        .open(file)
-        .and_then(|mut f| f.write_all(text.as_bytes()));
+    crate::decision_log::append(Path::new(&dir), line);
 }
 
-/// `sixDecimals`: every number to 6 decimals.
-fn six(v: &Value) -> Value {
-    match v {
-        Value::Number(n) => json!((n.as_f64().unwrap_or(0.0) * 1e6).round() / 1e6),
-        Value::Object(m) => Value::Object(m.iter().map(|(k, v)| (k.clone(), six(v))).collect()),
-        other => other.clone(),
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_yes_is_y_or_yes_in_any_case() {
+        assert!(yes(" Yes\n") && yes("y\n") && !yes("yep\n") && !yes("\n"));
+        assert_eq!(
+            sentence("project x has guardrail: strict"),
+            "Project x has guardrail: strict"
+        );
     }
-}
-
-/// `decisionEntries`: one entry per answer, its numbers to 6 decimals, with its backend.
-pub fn entries(decision: &Value) -> Vec<Value> {
-    let backend = &decision["backend"];
-    decision["answers"]
-        .as_array()
-        .map(|answers| {
-            answers
-                .iter()
-                .map(|a| {
-                    let mut e = Map::new();
-                    // DecisionSchema's order: the question, the answer's fields, its backend.
-                    e.insert("question".into(), a["id"].clone());
-                    for (k, v) in a.as_object().into_iter().flatten() {
-                        if k != "id" {
-                            e.insert(k.clone(), six(v));
-                        }
-                    }
-                    e.insert("backend".into(), backend.clone());
-                    Value::Object(e)
-                })
-                .collect()
-        })
-        .unwrap_or_default()
 }

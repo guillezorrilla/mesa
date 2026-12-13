@@ -91,7 +91,7 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
             .collect();
     let now = crate::state::now_iso();
     let sessions = Path::new(&ctx.sessions);
-    let swapped = crate::records::update(sessions, id, |r| {
+    let swapped = crate::records::edit(sessions, id, |r| {
         r.insert("agent".into(), json!(to));
         match &agent_session_id {
             Some(uuid) => r.insert("agentSessionId".into(), json!(uuid)),
@@ -137,7 +137,7 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
     let (record, warning) = match crate::launch::start(&ctx, swapped, &start) {
         Ok(done) => done,
         Err((code, message)) => {
-            crate::records::update(sessions, id, |r| {
+            crate::records::edit(sessions, id, |r| {
                 for (k, v) in &before {
                     match v {
                         Some(v) => r.insert((*k).into(), v.clone()),

@@ -328,7 +328,7 @@ fn is_blank(line: &str) -> bool {
 }
 
 /// `wholeNumber` in the CLI: trimmed, only digits, and a safe integer.
-fn whole(value: &str) -> Option<u64> {
+pub(crate) fn whole(value: &str) -> Option<u64> {
     let trimmed = crate::schema::js_trim(value);
     if trimmed.is_empty() || !trimmed.bytes().all(|b| b.is_ascii_digit()) {
         return None;

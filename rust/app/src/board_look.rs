@@ -95,8 +95,13 @@ pub fn rows(call: &Call, scope: &str) -> Option<Vec<Value>> {
     }
     // The tmux look: the pane-died hook as this mesa sets it, then the windows.
     let socket = format!("mesa-{profile}");
-    if !crate::which::on_path("tmux") || !hook_set(&socket, &profile)? {
+    if !crate::which::on_path("tmux") {
         return None;
+    }
+    if !hook_set(&socket, &profile)? {
+        // setPaneDiedHook: a running server gets this mesa's hook, as the original sets it.
+        let hook = pane_died_hook(&profile)?;
+        crate::tmux::run(&socket, &["set-hook", "-g", "pane-died", &hook], None).ok()?;
     }
     let windows = if in_scope.is_empty() {
         Vec::new()
@@ -179,7 +184,7 @@ pub fn rows(call: &Call, scope: &str) -> Option<Vec<Value>> {
         }
     }
     let priority = Priority::new(&registry, config.as_ref());
-    let holders = worktree_holders(&every);
+    let holders = crate::holders::worktree_holders(&every);
     let mut managed = Vec::new();
     for found in &in_scope {
         let id = found["id"].as_str()?.to_owned();
@@ -213,7 +218,7 @@ pub fn rows(call: &Call, scope: &str) -> Option<Vec<Value>> {
                 parent.as_ref().map_or(Value::Null, |p| json!(p)),
             );
         }
-        let taken = taken_over(found, &holders);
+        let taken = crate::holders::taken_over(found, &holders);
         if !taken.is_empty() {
             row_map.insert("takenOver".into(), Value::Array(taken));
         }
@@ -453,8 +458,8 @@ fn kept_listing(file: &Path, now_ms: i64) -> Option<Option<bool>> {
     Some(Some(processes.iter().any(|p| p["agent"] == "claude")))
 }
 
-/// withParentsNow over every record: each child's id and where it reports now.
-pub(crate) fn parents_now(records: &[Value]) -> Vec<(String, Option<String>)> {
+/// familyOf's `next`: the session that continues each one, a resume or a handoff.
+fn continuations(records: &[Value]) -> HashMap<String, String> {
     let s = |r: &Value, k: &str| r.get(k).and_then(Value::as_str).map(str::to_owned);
     let mut next: HashMap<String, String> = HashMap::new();
     for r in records {
@@ -471,22 +476,39 @@ pub(crate) fn parents_now(records: &[Value]) -> Vec<(String, Option<String>)> {
             next.insert(s(r, "id").unwrap_or_default(), by);
         }
     }
+    next
+}
+
+/// familyOf's `newest`: the newest session continuing `id`, `id` itself when none does.
+fn newest(next: &HashMap<String, String>, id: &str) -> String {
+    let mut seen = HashSet::new();
+    let mut at = id.to_owned();
+    while let Some(to) = next.get(&at) {
+        if seen.contains(to) {
+            break;
+        }
+        seen.insert(at.clone());
+        at = to.clone();
+    }
+    at
+}
+
+/// `familyOf(records)({id, parent})` for a link that is no record (a gate report's): the newest
+/// session continuing `parent`, unless that is `id`.
+pub fn successor(records: &[Value], id: &str, parent: &str) -> Option<String> {
+    let now = newest(&continuations(records), parent);
+    (!parent.is_empty() && now != id).then_some(now)
+}
+
+/// withParentsNow over every record: each child's id and where it reports now.
+pub fn parents_now(records: &[Value]) -> Vec<(String, Option<String>)> {
+    let s = |r: &Value, k: &str| r.get(k).and_then(Value::as_str).map(str::to_owned);
+    let next = continuations(records);
     let by_id: HashMap<String, &Value> = records
         .iter()
         .map(|r| (s(r, "id").unwrap_or_default(), r))
         .collect();
-    let newest = |id: &str| {
-        let mut seen = HashSet::new();
-        let mut at = id.to_owned();
-        while let Some(to) = next.get(&at) {
-            if seen.contains(to) {
-                break;
-            }
-            seen.insert(at.clone());
-            at = to.clone();
-        }
-        at
-    };
+    let newest = |id: &str| newest(&next, id);
     records
         .iter()
         .filter(|r| r.get("parent").is_some())
@@ -508,32 +530,6 @@ pub(crate) fn parents_now(records: &[Value]) -> Vec<(String, Option<String>)> {
             (id, now.filter(|n| !seen.contains(n)))
         })
         .collect()
-}
-
-/// worktreeHolders: each worktree path's newest holder (records oldest first).
-fn worktree_holders(records: &[Value]) -> HashMap<String, String> {
-    records
-        .iter()
-        .filter_map(|r| {
-            Some((
-                r["worktree"]["path"].as_str()?.to_owned(),
-                r["id"].as_str()?.to_owned(),
-            ))
-        })
-        .collect()
-}
-
-/// takenOver: its worktree, when a newer session holds it.
-fn taken_over(r: &Value, holders: &HashMap<String, String>) -> Vec<Value> {
-    let Some(path) = r["worktree"]["path"].as_str() else {
-        return Vec::new();
-    };
-    match holders.get(path) {
-        Some(holder) if r["id"] != holder.as_str() => {
-            vec![json!({"project": r["project"], "worktree": path, "holder": holder})]
-        }
-        _ => Vec::new(),
-    }
 }
 
 /// projectPriorities: each project's mesa.yaml priority, 0.5 when unknown; asked only for the

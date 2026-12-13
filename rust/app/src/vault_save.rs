@@ -64,26 +64,10 @@ fn required(json: bool, value: Option<&str>, what: &str) -> Result<String, ExitC
 
 /// `redactWhole` with no key values: the home folder as `~`, also as Claude escapes it in names.
 fn redact(text: &str) -> String {
-    let Some(home) = std::env::var("HOME").ok().filter(|h| !h.is_empty()) else {
-        return text.to_string();
-    };
-    let dashed = home.replace('/', "-");
-    let mut out = String::new();
-    let mut rest = text;
-    while let Some(c) = rest.chars().next() {
-        let after = |n: usize| rest[n..].chars().next();
-        if rest.starts_with(&home) && matches!(after(home.len()), None | Some('/')) {
-            out.push('~');
-            rest = &rest[home.len()..];
-        } else if rest.starts_with(&dashed) && matches!(after(dashed.len()), None | Some('-')) {
-            out.push('~');
-            rest = &rest[dashed.len()..];
-        } else {
-            out.push(c);
-            rest = &rest[c.len_utf8()..];
-        }
+    match std::env::var("HOME").ok().filter(|h| !h.is_empty()) {
+        Some(home) => crate::redact::home(text, &home),
+        None => text.to_string(),
     }
-    out
 }
 
 /// `wordSlug(text, 80)` for ASCII text: its slug cut at a word within 80 characters.
@@ -165,19 +149,7 @@ fn item_project(path: &str) -> Option<String> {
 
 /// The words of the command line, a long text cut to its first 80 characters (receiptText).
 fn shortened(text: &str) -> Option<Vec<String>> {
-    let short: String = text.chars().take(80).collect();
-    let argv = crate::dispatch::argv()?;
-    Some(
-        argv.into_iter()
-            .map(|word| {
-                if !text.is_empty() && (word == text || word.ends_with(&format!("={text}"))) {
-                    format!("{}{short}", &word[..word.len() - text.len()])
-                } else {
-                    word
-                }
-            })
-            .collect(),
-    )
+    Some(crate::receipt_write::receipt_text(text, &[])?.1)
 }
 
 /// `saveNote` up to the keep.
@@ -429,13 +401,10 @@ fn keep(call: &Call, vault: &Path, save: Save) -> Option<ExitCode> {
             summary: format!("{} in {link}", save.said),
             project: save.project,
             session: None,
-            actor: None,
             agent: None,
-            status: "ok",
-            decisions: Vec::new(),
             inputs: Value::Object(inputs),
             outputs: json!({"target": save.path, "link": link}),
-            cost: None,
+            ..Default::default()
         };
         let receipt = crate::receipt_write::write(vault, &profile, &save.argv, action, now)?;
         let data = json!({"path": save.path, "changed": true, "receipt": receipt});

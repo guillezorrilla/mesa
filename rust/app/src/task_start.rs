@@ -90,7 +90,7 @@ pub fn start(
     match opened {
         Opened::Started(worker, receipt, warning, agent_reads) => {
             let worker_id = worker["id"].as_str()?.to_owned();
-            crate::records::update(sessions, &worker_id, |r| {
+            crate::records::edit(sessions, &worker_id, |r| {
                 r.insert("task".into(), json!(id));
                 true
             });

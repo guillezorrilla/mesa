@@ -1,0 +1,80 @@
+//! sessions/native/instructions.ts `mesaPointer`: the lines a session's start gives its agent.
+
+use serde_json::{Value, json};
+
+use crate::hook::Record;
+use crate::records::GENERAL_PROJECT;
+
+pub(crate) const EXPLORE_LINE: &str =
+    "Many-file questions: ask an Explore agent with model haiku; keep its answer, not the files.";
+pub(crate) const GUIDELINES_LINE: &str = "Guidelines: before live tests, config writes outside the repo, or asking the person for access or a decision, read the agent-guidelines skill.";
+pub(crate) const DECISIONS_LINE: &str = "Decisions: mesa decisions evaluate --json, the request on stdin (the mesa skill), gives advice only. Before presenting options with a recommendation, ask next-step and show its probabilities beside it and in mesa vault save decision; preference questions are the person's. Before claiming a task done, ask evidence. Prompts may carry Mesa advice; weigh it, it never acts.";
+
+/// sessions/native/instructions.ts `mesaPointer`: the session, how to reach Mesa and the vault,
+/// then its capability lines.
+pub fn pointer(r: &Record, profile: &str, cwd: &str, decisions: bool, guidelines: bool) -> String {
+    let id = r["id"].as_str().unwrap_or_default();
+    let project = r["project"].as_str().unwrap_or_default();
+    let general = project == GENERAL_PROJECT;
+    let prefix = if r["agent"] == "codex" { "$" } else { "/" };
+    let skills = if general {
+        "mesa skills list --json".to_owned()
+    } else {
+        format!("mesa skills list {project} --json")
+    };
+    let vault = if general {
+        "mesa vault context --general --json".to_owned()
+    } else {
+        format!("mesa vault context {project} --json")
+    };
+    let setup = r["setupSession"]
+        .as_str()
+        .map(|s| format!("; setup in session {s}"))
+        .unwrap_or_default();
+    let mut lines = vec![
+        format!(
+            "Mesa session {id}{setup}; profile {profile}; project {project}; cwd {}.",
+            crate::js_json::compact(&json!(cwd))
+        ),
+        format!("Your saved goal is in the startup prompt; keep it. Record: mesa show {id} --json."),
+        format!("Help: mesa help --agent. Skills: {skills}, invoked here as {prefix}skill-name."),
+        "Coordinate: mesa sessions --json, mesa open [--after], send, handoff; check state before sending. Only a human answers permission or question prompts.".to_owned(),
+        "Guardrails check sent prompts; never bypass a block without the user.".to_owned(),
+        format!("Vault (the mesa-vault skill): when past work bears on it, {vault}; mesa vault search <words> --json, read <path>, goals. After a design decision or a correction: search, then mesa vault save decision; save summary, save note only for lasting knowledge."),
+    ];
+    if let Some(additional) = r["additional"].as_array() {
+        let used = lines.join("\n").len();
+        lines.insert(1, also_in(additional, used));
+    }
+    if r["agent"] == "claude" {
+        lines.push(EXPLORE_LINE.to_owned());
+    }
+    if guidelines {
+        lines.push(GUIDELINES_LINE.to_owned());
+    }
+    if decisions {
+        lines.push(DECISIONS_LINE.to_owned());
+    }
+    lines.join("\n")
+}
+
+/// `alsoIn`: as many additional projects as fit under the pointer's 1,000 bytes, then `and N more`.
+pub(crate) fn also_in(additional: &[Value], used: usize) -> String {
+    let names: Vec<&str> = additional
+        .iter()
+        .filter_map(|a| a["project"].as_str())
+        .collect();
+    let line = |shown: &[&str]| {
+        let more = names.len() - shown.len();
+        let mut all: Vec<String> = shown.iter().map(|s| (*s).to_owned()).collect();
+        if more > 0 {
+            all.push(format!("and {more} more"));
+        }
+        format!("Also in projects {}.", all.join(", "))
+    };
+    let mut shown = names.as_slice();
+    while !shown.is_empty() && used + 1 + line(shown).len() >= 1000 {
+        shown = &shown[..shown.len() - 1];
+    }
+    line(shown)
+}
