@@ -366,7 +366,6 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "commands"
         | "chat"
         | "view"
-        | "vault save summary"
         | "review preview"
         | "review send"
         | "review change-preview"
@@ -456,9 +455,8 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "receipts" | "receipts show" => crate::receipt_list::answer(call),
         "config set" => crate::config_set::answer(call),
         "vault save note" => crate::vault_save::answer(call),
-        "vault save decision" => {
-            crate::lookups::answer(call).or_else(|| crate::vault_save::answer(call))
-        }
+        "vault save decision" => crate::vault_save::answer(call),
+        "vault save summary" => crate::vault_summary::answer(call),
         "logs star" => crate::logs_star::answer(call),
         "logs views export" => crate::logs_views::answer(call),
         "vault bases" => crate::vault_bases::answer(call),

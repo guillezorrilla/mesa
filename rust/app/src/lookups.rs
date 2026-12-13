@@ -176,18 +176,6 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 "not a terminal: run this in one, or use mesa view --app",
             ))
         }
-        // saveSummary: a read-only run, then whom it is for; outside a window, with no --session,
-        // nobody.
-        "vault save summary"
-            if !call.values.given("session")
-                && crate::profile::window_id().is_none()
-                && std::env::var_os("MESA_VAULT_READ_ONLY").is_none_or(|v| v.is_empty()) =>
-        {
-            Some(usage_error(
-                json,
-                "pass --session, or save it from that session",
-            ))
-        }
         "projects visit" => crate::projects::opened(call, call.one("name")?)?.err(),
         "register" => {
             // validatedLabel comes first.
@@ -222,32 +210,6 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             }
             let message = format!("profile {name} already exists; choose a new profile");
             Some(usage_error(json, &message))
-        }
-        "vault save decision" => {
-            // The flags are read before the save: --probability, then --confidence.
-            let plain = call.values.values("probability").iter().all(|word| {
-                word.rfind('=')
-                    .is_some_and(|at| at > 0 && plain_number(&word[at + 1..]))
-            });
-            let options: Vec<&str> = call
-                .values
-                .values("probability")
-                .iter()
-                .filter_map(|w| w.rfind('=').map(|at| &w[..at]))
-                .collect();
-            let twice = (1..options.len()).any(|i| options[..i].contains(&options[i]));
-            if !plain || twice || !call.values.value("confidence").is_none_or(plain_number) {
-                return None;
-            }
-            let read_only = std::env::var_os("MESA_VAULT_READ_ONLY").is_some_and(|v| !v.is_empty());
-            let given = call.values.given("project") || call.values.given("session");
-            if read_only || given || crate::profile::window_id().is_some() {
-                return None;
-            }
-            Some(usage_error(
-                json,
-                "pass --project, or save it from a session on a project; General has none",
-            ))
         }
         _ => None,
     }
