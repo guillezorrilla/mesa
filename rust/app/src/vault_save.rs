@@ -1,9 +1,9 @@
 //! `vault save note` and `vault save decision` (vault/mount/session-writes.ts `saveNote` and
 //! `saveDecision`): a new note kept in the vault under its lock, its index line, and its one
-//! receipt (receipt_write.rs). A note already at the path (an update, the same save again, a
-//! person's note), a title past ASCII (its slug folds accents), text from stdin or a file, a
-//! session or a Mesa window, a read-only run, and a profile with keys (redaction) go to the
-//! original.
+//! receipt (receipt_write.rs); a note already there updated as `keep` does (its keep blocks
+//! kept, the person's refused, the same save again settled). A title past ASCII (its slug folds
+//! accents), text from stdin or a file, a session or a Mesa window, a read-only run, and a profile
+//! with keys (redaction) go to the original.
 
 use std::fs;
 use std::path::Path;
@@ -12,7 +12,7 @@ use std::process::ExitCode;
 use serde_json::{Map, Value, json};
 
 use crate::dispatch::Call;
-use crate::output::{say_data, usage_error};
+use crate::output::{Failure, say_data, usage_error};
 
 /// What a save keeps: the note, where, and what its receipt says.
 struct Save {
@@ -176,15 +176,11 @@ fn note(call: &Call, vault: &str) -> Option<Result<Save, ExitCode>> {
     } else {
         format!("{given}.md")
     };
-    match scope(vault, &path)? {
-        Err(why) => {
-            return Some(Err(usage_error(
-                json,
-                &format!("vault path {path} is {why}"),
-            )));
-        }
-        Ok(true) => return None,
-        Ok(false) => {}
+    if let Err(why) = scope(vault, &path)? {
+        return Some(Err(usage_error(
+            json,
+            &format!("vault path {path} is {why}"),
+        )));
     }
     let parts: Vec<&str> = path.split('/').collect();
     let fits =
@@ -302,18 +298,28 @@ fn decision(call: &Call, vault: &str) -> Option<Result<Save, ExitCode>> {
         Err(code) => return Some(Err(code)),
     };
     let day = crate::local_time::at(crate::state::now_ms())?.day();
-    let path = format!("wiki/decisions/{day}-{name}.md");
-    // A decision of this title and day already saved: its `-2` or its update is the original's.
-    if scope(vault, &path)?.ok()? {
-        return None;
-    }
+    let body = format!(
+        "# {title}\n\n{decision}\n\n## Rationale\n\n{rationale}\n\nProject: [[projects/{project}]]\n"
+    );
+    // Another decision of the same title and day gets `-2`, `-3`, and on: the note that holds
+    // this decision is the one it updates.
+    let path = (1..)
+        .map(|n| match n {
+            1 => format!("wiki/decisions/{day}-{name}.md"),
+            n => format!("wiki/decisions/{day}-{name}-{n}.md"),
+        })
+        .find_map(|path| match existing(Path::new(vault), &path) {
+            None => Some(None),
+            Some(None) => Some(Some(path)),
+            Some(Some((_, there))) => there
+                .starts_with(crate::schema::js_trim(&body))
+                .then_some(Some(path)),
+        })??;
+    scope(vault, &path)?.ok()?;
     let mut frontmatter = Map::new();
     frontmatter.insert("type".into(), json!("decision"));
     frontmatter.insert("project".into(), json!(project));
     frontmatter.extend(odds.clone());
-    let body = format!(
-        "# {title}\n\n{decision}\n\n## Rationale\n\n{rationale}\n\nProject: [[projects/{project}]]\n"
-    );
     let mut inputs = Map::new();
     inputs.insert("title".into(), json!(title));
     inputs.insert("decision".into(), json!(decision));
@@ -333,42 +339,31 @@ fn decision(call: &Call, vault: &str) -> Option<Result<Save, ExitCode>> {
     }))
 }
 
-/// `keep` for a note not there yet: log.md required, then under the vault lock the note written,
-/// its index line added, and its receipt.
+/// `keep`: log.md required, then under the vault lock the note at its path prepared
+/// (prepareKeep): a note there that is the person's refused, its keep blocks kept. One that says
+/// the same writes nothing (settleUnchanged); otherwise it is written (applyKeep: a new one gets
+/// its index line) with its one receipt (recordNoteChange).
 fn keep(call: &Call, vault: &Path, save: Save) -> Option<ExitCode> {
     let json = call.json;
     if let Err(code) = crate::daily::require_log(json, vault)? {
         return Some(code);
     }
-    // keepSections refuses a keep marker in what it writes.
-    let marker = save.body.match_indices("<!--").any(|(i, _)| {
-        let rest = crate::schema::js_trim(&save.body[i + 4..]);
-        let rest = rest.strip_prefix('/').unwrap_or(rest);
-        rest.starts_with("keep")
-            && !rest[4..].starts_with(|c: char| c.is_alphanumeric() || c == '_')
-    });
-    if marker {
-        return None;
-    }
     let profile = crate::profile::name(call)?;
     crate::daily::under_lock(vault, || {
         let file = vault.join(&save.path);
-        if fs::symlink_metadata(&file).is_ok() {
-            return None;
+        let previous = existing(vault, &save.path)?;
+        if let Some((fields, _)) = &previous
+            && let Err(failure) = refuse_foreign(&file, fields)
+        {
+            return Some(failure.answer(json));
         }
+        let before = previous.as_ref().map_or("", |(_, body)| body.as_str());
+        let body = match crate::keep_sections::keep_sections(&save.body, before, &save.path) {
+            Ok(body) => body,
+            Err(failure) => return Some(failure.answer(json)),
+        };
         let now = crate::state::now_ms();
-        let time = crate::receipt_write::note_time(now)?;
-        let mut frontmatter = Map::new();
-        frontmatter.insert("created".into(), json!(time));
-        frontmatter.insert("updated".into(), json!(time));
-        frontmatter.insert("source".into(), json!("mesa"));
-        frontmatter.extend(save.frontmatter);
-        let body = format!("{}\n", crate::schema::js_trim(&save.body));
-        let yaml = crate::yaml_out::document(&Value::Object(frontmatter), None)?;
-        fs::create_dir_all(file.parent()?).ok()?;
-        crate::state::write_atomic(&file, format!("---\n{yaml}---\n{body}").as_bytes(), 0o666)?;
         let link = format!("[[{}]]", save.path.strip_suffix(".md")?);
-        add_to_index(vault, &link, &save.title)?;
         let mut inputs = save.inputs;
         inputs.insert("target".into(), json!(save.path));
         let action = crate::receipt_write::Action {
@@ -382,10 +377,87 @@ fn keep(call: &Call, vault: &Path, save: Save) -> Option<ExitCode> {
             outputs: json!({"target": save.path, "link": link}),
             ..Default::default()
         };
+        let same = previous
+            .as_ref()
+            .is_some_and(|(fields, b)| *b == body && own_fields(fields) == save.frontmatter);
+        if same {
+            // settleUnchanged: the latest receipt's lost log line back, else the entry now.
+            if let Some(latest) = crate::receipts::list(vault)?
+                .into_iter()
+                .find(|r| r.outputs.get("target") == Some(&json!(save.path)))
+            {
+                let line = crate::receipts::log_line(&latest.summary, &latest.path);
+                let line = crate::daily::one_line(&line);
+                let log = fs::read_to_string(vault.join("log.md")).ok()?;
+                if !log.contains(&line) {
+                    crate::receipt_write::append_log(vault, &line, now)?;
+                }
+                let data = json!({"path": save.path, "changed": false, "receipt": null});
+                return Some(say_data(json, &data, &format!("{} unchanged", save.path)));
+            }
+            let receipt = crate::receipt_write::write(vault, &profile, &save.argv, action, now)?;
+            add_to_index(vault, &link, &save.title)?;
+            let data = json!({"path": save.path, "changed": true, "receipt": receipt});
+            return Some(say_data(json, &data, &format!("saved {}", save.path)));
+        }
+        // writeNote: `created` kept from the note it replaces.
+        let time = crate::receipt_write::note_time(now)?;
+        let created = previous
+            .as_ref()
+            .and_then(|(f, _)| f.get("created").filter(|c| !c.is_null()).cloned())
+            .unwrap_or_else(|| json!(time));
+        let mut frontmatter = Map::new();
+        frontmatter.insert("created".into(), created);
+        frontmatter.insert("updated".into(), json!(time));
+        frontmatter.insert("source".into(), json!("mesa"));
+        frontmatter.extend(save.frontmatter);
+        let yaml = crate::yaml_out::document(&Value::Object(frontmatter), None)?;
+        fs::create_dir_all(file.parent()?).ok()?;
+        crate::state::write_atomic(&file, format!("---\n{yaml}---\n{body}").as_bytes(), 0o666)?;
+        if previous.is_none() {
+            add_to_index(vault, &link, &save.title)?;
+        }
         let receipt = crate::receipt_write::write(vault, &profile, &save.argv, action, now)?;
         let data = json!({"path": save.path, "changed": true, "receipt": receipt});
         Some(say_data(json, &data, &format!("saved {}", save.path)))
     })
+}
+
+/// `existingNote`: the note at `path`, its frontmatter (an object) and body; `Some(None)` when
+/// nothing is there, `None` for one the original reads (a link, CRs, YAML yaml.rs leaves).
+fn existing(vault: &Path, path: &str) -> Option<Option<(Map<String, Value>, String)>> {
+    let file = vault.join(path);
+    match fs::symlink_metadata(&file) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some(None),
+        Ok(meta) if meta.is_file() => {}
+        _ => return None,
+    }
+    let text = fs::read_to_string(&file).ok()?;
+    let (fields, body) = crate::vault_list::note(&text)?;
+    Some(Some((fields.as_object()?.clone(), body.to_string())))
+}
+
+/// `refuseForeign`: a locked note, or one Mesa did not write, is the person's.
+fn refuse_foreign(file: &Path, fields: &Map<String, Value>) -> Result<(), Failure> {
+    let file = file.display();
+    if fields.get("locked") == Some(&Value::Bool(true)) {
+        let message = format!("{file} is locked (locked: true in its frontmatter)");
+        return Err(Failure::new("locked", message).with(json!({"reason": "note"})));
+    }
+    if fields.get("source") != Some(&json!("mesa")) {
+        let message = format!("{file} is not a note Mesa wrote (no source: mesa)");
+        return Err(Failure::new("locked", message).with(json!({"reason": "not-mesa"})));
+    }
+    Ok(())
+}
+
+/// `ownFields`: the frontmatter writeNote does not manage.
+fn own_fields(fields: &Map<String, Value>) -> Map<String, Value> {
+    fields
+        .iter()
+        .filter(|(k, _)| !["created", "updated", "source"].contains(&k.as_str()))
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect()
 }
 
 /// `addToIndex`: `- <link>: <summary>` appended to index.md unless it links the note already.

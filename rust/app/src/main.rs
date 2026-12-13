@@ -79,6 +79,7 @@ mod instructions;
 mod item_links;
 mod jira;
 mod js_json;
+mod keep_sections;
 mod key_set;
 mod keychain;
 mod keyed;

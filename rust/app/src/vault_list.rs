@@ -190,24 +190,30 @@ fn path_project(path: &str) -> Option<String> {
 /// `parseNote`'s frontmatter: the YAML between the fences, `{}` with none (or an empty one);
 /// `None` for a note with CRs or YAML yaml.rs leaves to the original.
 pub fn frontmatter(text: &str) -> Option<Value> {
+    Some(note(text)?.0)
+}
+
+/// `parseNote`: the frontmatter as `frontmatter` reads it, and the body after the fences.
+pub fn note(text: &str) -> Option<(Value, &str)> {
     if text.contains('\r') {
         return None;
     }
     if !text.starts_with("---\n") {
-        return Some(json!({}));
+        return Some((json!({}), text));
     }
     // The closing fence is looked for from the opening one's newline on.
     let Some(at) = text[3..].find("\n---\n") else {
-        return Some(json!({}));
+        return Some((json!({}), text));
     };
+    let body = &text[3 + at + 5..];
     let yaml = &text[4..(3 + at + 1).max(4)];
     // An empty one parses to null.
     if yaml.chars().all(|c| c == ' ' || c == '\n') {
-        return Some(json!({}));
+        return Some((json!({}), body));
     }
     match crate::yaml::parse(yaml)? {
-        Value::Null => Some(json!({})),
-        value => Some(value),
+        Value::Null => Some((json!({}), body)),
+        value => Some((value, body)),
     }
 }
 
