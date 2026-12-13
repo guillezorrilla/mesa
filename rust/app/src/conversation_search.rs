@@ -18,10 +18,10 @@ const HITS: usize = 30;
 const TAIL: u64 = 2 << 20;
 
 /// One message: its role, text and time.
-struct Message {
-    role: String,
-    text: String,
-    at: Option<String>,
+pub(crate) struct Message {
+    pub role: String,
+    pub text: String,
+    pub at: Option<String>,
 }
 
 /// The search's data, or `None` for the original.
@@ -147,7 +147,7 @@ pub(crate) fn transcript(home: &str, agent: &str, id: &str) -> Option<Option<Pat
 
 /// liveTail's first read: the lines in the last MESSAGE_TAIL bytes, the one cut there left out,
 /// a last line with no newline kept; and whether the file is longer.
-fn tail_lines(file: &Path) -> std::io::Result<(Vec<String>, bool)> {
+pub(crate) fn tail_lines(file: &Path) -> std::io::Result<(Vec<String>, bool)> {
     let mut f = fs::File::open(file)?;
     let size = f.metadata()?.len();
     let floor = size.saturating_sub(TAIL);
@@ -208,7 +208,7 @@ fn message_of(raw: Option<&Value>, at: Option<&Value>) -> Option<Message> {
 }
 
 /// Claude Code's messageIn per line, sidechains and meta lines left out; `None` when unsure.
-fn claude_messages(lines: &[String]) -> Option<Vec<Message>> {
+pub(crate) fn claude_messages(lines: &[String]) -> Option<Vec<Message>> {
     let mut messages = Vec::new();
     for line in lines {
         let Some(entry) = parsed(line)? else {
@@ -241,7 +241,7 @@ fn claude_messages(lines: &[String]) -> Option<Vec<Message>> {
 
 /// Codex's messageIn per line, the user messages before its first turn_context (its startup
 /// AGENTS and environment) left out; `None` when unsure.
-fn codex_messages(lines: &[String]) -> Option<Vec<Message>> {
+pub(crate) fn codex_messages(lines: &[String]) -> Option<Vec<Message>> {
     let mut read = Vec::new();
     let mut first_turn = None;
     for (index, line) in lines.iter().enumerate() {

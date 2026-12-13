@@ -1,0 +1,306 @@
+//! vault/search.ts `searchVault` and `mesa vault search`: the vault's items with every word of
+//! the query in them, case aside, or 2 content words of a longer one, ranked, each with up to 3
+//! snippets.
+
+use std::process::ExitCode;
+
+use serde_json::{Map, Value, json};
+
+use crate::dispatch::Call;
+
+pub const DEFAULT_LIMIT: usize = 50;
+const SNIPPETS: usize = 3;
+const SNIPPET_LENGTH: usize = 200;
+/// How much of a long line a snippet keeps before the word it found.
+const LEAD: usize = 40;
+const PARTIAL_WORDS: usize = 3;
+const PARTIAL_HELD: usize = 2;
+
+/// lib/shared-words.ts: common words of four letters or more.
+const STOPWORDS: &str = "about above after again also always another back been before being below between both cannot could does doing done down during each either else even ever every from further have having here into just keep know like make many more most much must need never only other over please same should since some still such than that their them then there these they thing things this those through under until upon very want were what when where whether which while will with within without would your yours";
+
+/// `contentWords`: lowercased runs of letters and digits, 4 or more long, no stopword, once each
+/// in their order.
+pub fn content_words(text: &str) -> Vec<String> {
+    use icu_properties::props::{GeneralCategory, GeneralCategoryGroup};
+    let categories = icu_properties::CodePointMapData::<GeneralCategory>::new();
+    // `[\p{L}\p{N}]`.
+    let word = |c: char| {
+        let g = categories.get(c);
+        GeneralCategoryGroup::Letter.contains(g) || GeneralCategoryGroup::Number.contains(g)
+    };
+    let lower = text.to_lowercase();
+    let mut words: Vec<String> = Vec::new();
+    let mut run = String::new();
+    let mut push = |run: &mut String| {
+        if run.chars().count() >= 4
+            && !STOPWORDS.split(' ').any(|s| s == run)
+            && !words.contains(run)
+        {
+            words.push(run.clone());
+        }
+        run.clear();
+    };
+    for c in lower.chars() {
+        if word(c) {
+            run.push(c);
+        } else {
+            push(&mut run);
+        }
+    }
+    push(&mut run);
+    words
+}
+
+/// What search reads of an item beside its path: where its words count, and where lines show.
+fn searched(vault: &str, item: &Map<String, Value>) -> Option<(String, Vec<String>)> {
+    let kind = item["kind"].as_str()?;
+    if !["markdown", "canvas", "base"].contains(&kind) {
+        return Some((String::new(), Vec::new()));
+    }
+    let Ok(bytes) = std::fs::read(std::path::Path::new(vault).join(item["path"].as_str()?)) else {
+        return Some((String::new(), Vec::new()));
+    };
+    let text = String::from_utf8_lossy(&bytes).into_owned();
+    let lines = |t: &str| t.split('\n').map(String::from).collect::<Vec<_>>();
+    match kind {
+        "base" => Some((text.clone(), lines(&text))),
+        "canvas" => {
+            let texts = canvas_texts(&text).join("\n");
+            let shown = if texts.is_empty() {
+                Vec::new()
+            } else {
+                lines(&texts)
+            };
+            Some((texts, shown))
+        }
+        _ => {
+            let (frontmatter, body) = crate::vault_list::note(&text)?;
+            let mut parts: Vec<String> =
+                crate::js_json::object_order(frontmatter.as_object()?.clone())
+                    .values()
+                    .map(|v| {
+                        v.as_str()
+                            .map_or_else(|| crate::js_json::compact(v), String::from)
+                    })
+                    .collect();
+            parts.push(body.to_owned());
+            Some((parts.join("\n"), lines(&text)))
+        }
+    }
+}
+
+/// reader.ts `canvasOf`'s text nodes' text; none for a file that is no JSON Canvas.
+/// shortcut: serde_json refuses numbers past f64 (1e400) and lone surrogates JSON.parse takes, so
+/// such a canvas reads as none here; upgrade to a JS-exact parser if a canvas ever holds them.
+pub fn canvas_texts(text: &str) -> Vec<String> {
+    let canvas: Value = if crate::schema::js_trim(text).is_empty() {
+        json!({})
+    } else {
+        match serde_json::from_str(text) {
+            Ok(v) => v,
+            Err(_) => return Vec::new(),
+        }
+    };
+    canvas
+        .get("nodes")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|n| n.get("type") == Some(&json!("text")))
+        .filter_map(|n| n.get("text")?.as_str().map(String::from))
+        .collect()
+}
+
+/// `indexOf` in UTF-16 units.
+fn index_of(hay: &str, needle: &str) -> Option<usize> {
+    hay.find(needle).map(|at| hay[..at].encode_utf16().count())
+}
+
+/// The line in at most 200 characters: a long one from a little before the word it found.
+fn snippet(line: &str, at: usize) -> String {
+    let chars: Vec<char> = line.chars().collect();
+    if chars.len() <= SNIPPET_LENGTH {
+        return line.to_owned();
+    }
+    let (mut matched, mut lower) = (0usize, 0usize);
+    for c in &chars {
+        let length = c.to_lowercase().map(char::len_utf16).sum::<usize>();
+        if lower + length > at {
+            break;
+        }
+        lower += length;
+        matched += 1;
+    }
+    let start = matched.saturating_sub(LEAD);
+    let rest: String = chars[start..].iter().collect();
+    let dots = if start > 0 { "..." } else { "" };
+    crate::map::clip(&format!("{dots}{rest}"), SNIPPET_LENGTH)
+}
+
+/// The first lines with any of the words in them, each as a snippet.
+fn matches_in(lines: &[String], words: &[String]) -> Vec<Value> {
+    let mut matches = Vec::new();
+    for (index, raw) in lines.iter().enumerate() {
+        let line = crate::schema::js_trim(raw);
+        let lower = line.to_lowercase();
+        let Some(at) = words.iter().filter_map(|w| index_of(&lower, w)).min() else {
+            continue;
+        };
+        matches.push(json!({"line": index + 1, "text": snippet(line, at)}));
+        if matches.len() == SNIPPETS {
+            break;
+        }
+    }
+    matches
+}
+
+/// `searchVault(vault, text, {limit})` over `items` (listVault's, filtered); `limit` positive
+/// and `text` holding a word, both checked by the caller.
+pub fn search(
+    vault: &str,
+    items: &[Map<String, Value>],
+    text: &str,
+    limit: usize,
+) -> Option<Value> {
+    let words = words_of(text);
+    let content = if words.len() >= PARTIAL_WORDS {
+        content_words(text)
+    } else {
+        Vec::new()
+    };
+    struct Found<'a> {
+        item: &'a Map<String, Value>,
+        lines: Vec<String>,
+        every: bool,
+        named: bool,
+        held: usize,
+    }
+    let mut found = Vec::new();
+    for item in items {
+        let path = item["path"].as_str()?.to_lowercase();
+        let (body, lines) = searched(vault, item)?;
+        let all = format!("{path}\n{}", body.to_lowercase());
+        let every = words.iter().all(|w| all.contains(w.as_str()));
+        let held = content.iter().filter(|w| all.contains(w.as_str())).count();
+        if !every && held < PARTIAL_HELD {
+            continue;
+        }
+        let named = words.iter().all(|w| path.contains(w.as_str()));
+        found.push(Found {
+            item,
+            lines,
+            every,
+            named,
+            held,
+        });
+    }
+    let modified = |f: &Found| f.item["modified"].as_str().unwrap_or_default().to_owned();
+    for f in &found {
+        crate::collate::locale_cmp(&modified(f), "")?;
+    }
+    found.sort_by(|a, b| {
+        b.every
+            .cmp(&a.every)
+            .then(b.named.cmp(&a.named))
+            .then(b.held.cmp(&a.held))
+            .then_with(|| {
+                crate::collate::locale_cmp(&modified(b), &modified(a))
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            })
+    });
+    let total = found.len();
+    let hits: Vec<Value> = found
+        .iter()
+        .take(limit)
+        .map(|f| {
+            let path = f.item["path"].as_str().unwrap_or_default();
+            let kind = f.item["kind"].as_str().unwrap_or_default();
+            let mut hit = Map::new();
+            hit.insert("path".into(), json!(path));
+            hit.insert("kind".into(), json!(kind));
+            if let Some(project) = f.item.get("project") {
+                hit.insert("project".into(), project.clone());
+            }
+            hit.insert("title".into(), json!(item_title(path, kind)));
+            let words = if f.every { &words } else { &content };
+            hit.insert("matches".into(), Value::Array(matches_in(&f.lines, words)));
+            Value::Object(hit)
+        })
+        .collect();
+    Some(json!({"total": total, "truncated": total > limit, "items": hits}))
+}
+
+/// `text.toLocaleLowerCase().split(/\s+/).filter(Boolean)`.
+pub fn words_of(text: &str) -> Vec<String> {
+    text.to_lowercase()
+        .split(crate::schema::is_js_space)
+        .filter(|w| !w.is_empty())
+        .map(String::from)
+        .collect()
+}
+
+/// item.ts `itemTitle`: the file name, a note's without `.md`.
+fn item_title(path: &str, kind: &str) -> String {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    let lower = name.to_ascii_lowercase();
+    if kind == "markdown" && lower.ends_with(".md") {
+        name[..name.len() - 3].to_owned()
+    } else {
+        name.to_owned()
+    }
+}
+
+/// `mesa vault search <words...>`.
+pub fn answer(call: &Call) -> Option<ExitCode> {
+    let json = call.json;
+    let limit = match call.values.value("limit") {
+        Some(l) if !crate::checks::whole_number(l) => {
+            let message = format!("--limit must be a whole number, not {l}");
+            return Some(crate::output::usage_error(json, &message));
+        }
+        Some(l) => crate::schema::js_trim(l).parse::<usize>().ok()?,
+        None => DEFAULT_LIMIT,
+    };
+    let config = match crate::config::open(call)? {
+        Ok(config) => config,
+        Err(code) => return Some(code),
+    };
+    let vault = config["vault"].as_str()?;
+    if limit < 1 {
+        let message = format!("the limit must be a positive whole number, not {limit}");
+        return Some(crate::output::usage_error(json, &message));
+    }
+    let text = call.rest("words").join(" ");
+    if words_of(&text).is_empty() {
+        return Some(crate::output::usage_error(
+            json,
+            "search the vault for at least one word",
+        ));
+    }
+    let items = match crate::vault_list::listed(call, vault)? {
+        Ok(items) => items,
+        Err(code) => return Some(code),
+    };
+    let found = search(vault, &items, &text, limit)?;
+    let mut lines = Vec::new();
+    for hit in found["items"].as_array()? {
+        lines.push(format!(
+            "{} ({})",
+            hit["path"].as_str()?,
+            hit["kind"].as_str()?
+        ));
+        for m in hit["matches"].as_array()? {
+            lines.push(format!("  {}: {}", m["line"], m["text"].as_str()?));
+        }
+    }
+    let total = found["total"].as_u64()?;
+    let count = format!("{total} {}", if total == 1 { "item" } else { "items" });
+    let shown = found["items"].as_array()?.len();
+    lines.push(if found["truncated"] == json!(true) {
+        format!("{shown} of {count}")
+    } else {
+        count
+    });
+    Some(crate::output::say_data(json, &found, &lines.join("\n")))
+}

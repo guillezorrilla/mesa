@@ -203,7 +203,7 @@ fn real(path: &str) -> Option<String> {
 }
 
 /// `inside` (lib/inside.ts): `path`, through its links, is `folder` or under it.
-fn inside(path: &str, folder: &str) -> Option<bool> {
+pub(crate) fn inside(path: &str, folder: &str) -> Option<bool> {
     let resolved = |p: &str| {
         if Path::new(p).exists() {
             real(p)

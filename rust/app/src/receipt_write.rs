@@ -128,12 +128,35 @@ pub fn accepts_mesa_writes(vault: &Path) -> Option<bool> {
         return Some(true);
     }
     if !entries.iter().any(|n| n == "log.md") {
-        // A folder of receipts only is the original's to judge.
-        return (entries != ["receipts"]).then_some(false);
+        // A vault Mesa started, holding nothing but receipts.
+        return if entries == ["receipts"] {
+            receipts_only(&vault.join("receipts"))
+        } else {
+            Some(false)
+        };
     }
     let log = fs::read_to_string(vault.join("log.md")).ok()?;
     let first = log.split('\n').next().unwrap_or_default();
     Some(first.starts_with("- ") && first.ends_with(" vault initialised by mesa"))
+}
+
+/// `receiptsOnly`: every file at any depth named as a receipt is; `None` for a folder that does
+/// not open.
+fn receipts_only(dir: &Path) -> Option<bool> {
+    for entry in fs::read_dir(dir).ok()? {
+        let entry = entry.ok()?;
+        let kind = entry.file_type().ok()?;
+        let name = entry.file_name().into_string().ok()?;
+        let fits = if kind.is_dir() {
+            receipts_only(&entry.path())?
+        } else {
+            !kind.is_file() || crate::receipts::key(&name).is_some()
+        };
+        if !fits {
+            return Some(false);
+        }
+    }
+    Some(true)
 }
 
 /// Whether `record` will answer for `call`: a profile whose vault (or its want of one) this
@@ -264,6 +287,11 @@ fn note_text(fields: &Map<String, Value>, summary: &str) -> Option<String> {
 /// action runs: the vault, or the warning that says none is written; `None` for the original.
 pub fn vault_for(call: &crate::dispatch::Call) -> Option<Result<std::path::PathBuf, String>> {
     let config = crate::config::open(call)?.ok()?;
+    vault_of(&config)
+}
+
+/// `vault_for` of a profile's loaded `config`.
+pub fn vault_of(config: &Value) -> Option<Result<std::path::PathBuf, String>> {
     let Some(vault) = config["vault"].as_str().filter(|v| !v.is_empty()) else {
         return Some(Err("no receipt: the profile has no vault yet".into()));
     };
@@ -328,6 +356,19 @@ pub fn decision_entries(decision: &Value) -> Vec<Value> {
             Value::Object(entry)
         })
         .collect()
+}
+
+/// `restoreLogLine`: the log.md line of the receipt at `path` saying `summary`, appended at `ms`
+/// unless log.md has it already.
+pub fn restore_log_line(vault: &Path, summary: &str, path: &str, ms: i64) -> Option<()> {
+    let line = crate::daily::one_line(&crate::receipts::log_line(summary, path));
+    if fs::read_to_string(vault.join("log.md"))
+        .ok()?
+        .contains(&line)
+    {
+        return Some(());
+    }
+    append_log(vault, &line, ms)
 }
 
 /// `appendLog`: `- <ISO> <line>` added to log.md in one write, after a newline if it lacks one.

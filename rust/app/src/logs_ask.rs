@@ -51,6 +51,7 @@ fn run(
         code,
         model,
         flags: false,
+        detached: false,
     };
     crate::skill_run::run_text(call, config, &input, on_start)
 }

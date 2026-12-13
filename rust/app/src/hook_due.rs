@@ -1,5 +1,5 @@
-//! Work due at a turn's end that is the original's: a Vault capture (vault/capture/trigger.ts
-//! `due`) and a session queued after this one; and whether a reply calls the work done.
+//! Work due at a turn's end: a Vault capture (vault/capture/trigger.ts `due`, started by
+//! capture_start.rs) and a session queued after this one; and whether a reply calls the work done.
 
 use std::path::Path;
 
@@ -10,8 +10,7 @@ use crate::records::GENERAL_PROJECT;
 
 /// vault/capture/trigger.ts `due`: capture on with a laid-out vault, an interactive Claude Code or
 /// Codex session on a project, last captured (else started) at least 20 minutes ago, with a
-/// conversation (`hasConversation`). One whose agent's transcript is on this machine may start a
-/// capture run, which is the original's; with none, claimCapture refuses it and nothing is written.
+/// conversation (`hasConversation`).
 pub(crate) fn capture_due(config: &Option<Value>, s: &Record, events: &Path) -> Option<bool> {
     let Some(config) = config else {
         return Some(false);
