@@ -156,16 +156,6 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 Ok(()) => fail(json, "not_found", &format!("no item at {path} in {vault}")),
             })
         }
-        "vault search" if !call.values.given("limit") => {
-            if let Err(code) = crate::config::open(call)? {
-                return Some(code);
-            }
-            let words = call.rest("words");
-            if !words.iter().all(|w| crate::schema::js_trim(w).is_empty()) {
-                return None;
-            }
-            Some(usage_error(json, "search the vault for at least one word"))
-        }
         // requireTty, before the command looks at anything.
         "view"
             if !call.values.given("app")

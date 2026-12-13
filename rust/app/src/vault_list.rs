@@ -30,27 +30,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         Err(code) => return Some(code),
     };
     let vault = config["vault"].as_str()?;
-    let kind = call.values.value("type");
-    if let Some(kind) = kind
-        && !KINDS.contains(&kind)
-        && !CATEGORIES.contains(&kind)
-    {
-        let message = format!(
-            "a vault item's type is a kind ({}) or a category ({}), not {kind}",
-            KINDS.join(", "),
-            CATEGORIES.join(", ")
-        );
-        return Some(usage_error(json, &message));
-    }
-    if let Err(code) = crate::vault_scope::require_folder(json, vault) {
-        return Some(code);
-    }
-    let mut items = inventory(vault)?;
-    let project = call.values.value("project");
-    items.retain(|i: &Map<String, Value>| {
-        project.is_none_or(|p| i.get("project").and_then(Value::as_str) == Some(p))
-            && kind.is_none_or(|k| i["kind"] == k || i["category"] == k)
-    });
+    let items = match listed(call, vault)? {
+        Ok(items) => items,
+        Err(code) => return Some(code),
+    };
     let rows: Vec<Vec<&str>> = items
         .iter()
         .map(|i| {
@@ -71,6 +54,37 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     ));
     let data = json!({"vault": vault, "total": total, "items": items});
     Some(say_data(json, &data, &lines.join("\n")))
+}
+
+/// `listVault(vault, filter)` of `call`'s --project and --type: a type neither a kind nor a
+/// category is usage, a missing vault not_found.
+pub(crate) fn listed(
+    call: &Call,
+    vault: &str,
+) -> Option<Result<Vec<Map<String, Value>>, ExitCode>> {
+    let json = call.json;
+    let kind = call.values.value("type");
+    if let Some(kind) = kind
+        && !KINDS.contains(&kind)
+        && !CATEGORIES.contains(&kind)
+    {
+        let message = format!(
+            "a vault item's type is a kind ({}) or a category ({}), not {kind}",
+            KINDS.join(", "),
+            CATEGORIES.join(", ")
+        );
+        return Some(Err(usage_error(json, &message)));
+    }
+    if let Err(code) = crate::vault_scope::require_folder(json, vault) {
+        return Some(Err(code));
+    }
+    let mut items = inventory(vault)?;
+    let project = call.values.value("project");
+    items.retain(|i: &Map<String, Value>| {
+        project.is_none_or(|p| i.get("project").and_then(Value::as_str) == Some(p))
+            && kind.is_none_or(|k| i["kind"] == k || i["category"] == k)
+    });
+    Some(Ok(items))
 }
 
 /// `listVault` with no filter: every item, sorted by path as `<` orders them (UTF-16 units).
