@@ -257,20 +257,32 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         return Some(Failure::new(f.code, message).answer(json));
     }
     let profile = crate::profile::name(call)?;
-    let stored = json!({"key": key, "addedAt": crate::state::iso(crate::state::now_ms())});
+    let added_at = crate::state::iso(crate::state::now_ms());
+    let stored = json!({"key": key, "addedAt": added_at});
     let service = crate::keyed::keys_service(&profile);
+    // Everything that could hand the call to the original is settled before the Keychain write:
+    // the saved key's row and the config writes (the model's with the only value it can take).
+    // Reads after it are core's own, in its order, and answer whatever the items hold.
+    let (row, cells) = crate::keyed::key_row(provider, Some((key.to_owned(), Some(added_at))))?;
+    let active = before["model"].as_str()?;
+    let account = account.filter(|a| Some(*a) != kept);
+    if let Some(a) = account {
+        crate::config_set::settles(call, "decisions.cloudflareAccount", json!(a))?;
+    }
+    if active != model {
+        crate::config_set::settles(call, "decisions.model", json!(model))?;
+    }
     if let Err(message) =
         crate::keychain::set(&service, provider, &crate::js_json::compact(&stored))?
     {
         return Some(failed(json, &message));
     }
-    if let Some(a) = account.filter(|a| Some(*a) != kept)
+    if let Some(a) = account
         && let Err(code) =
             crate::config_set::set_value(call, "decisions.cloudflareAccount", json!(a))?
     {
         return Some(code);
     }
-    let active = before["model"].as_str()?;
     let other_set = match crate::keyed::has_key(&profile, crate::keyed::other(model))? {
         Err(message) => return Some(failed(json, &message)),
         Ok(set) => set,
@@ -285,14 +297,14 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     {
         return Some(code);
     }
-    let (rows, cells) = match crate::keyed::key_rows(&profile)? {
-        Err(message) => return Some(failed(json, &message)),
-        Ok(rows) => rows,
-    };
-    let at = rows.iter().position(|r| r["provider"] == provider)?;
-    let refs: Vec<&str> = cells[at].iter().map(String::as_str).collect();
+    // `row(provider)`: keys.list reads both items, and the first failure answers; the saved
+    // key's row is the one shown.
+    if let Err(message) = crate::keyed::read_both(&profile)? {
+        return Some(failed(json, &message));
+    }
+    let refs: Vec<&str> = cells.iter().map(String::as_str).collect();
     let mut lines = crate::columns::columns(&[refs]);
     lines.push(format!("model {next}"));
-    let data = json!({"key": rows[at], "model": next});
+    let data = json!({"key": row, "model": next});
     Some(say_data(json, &data, &lines.join("\n")))
 }

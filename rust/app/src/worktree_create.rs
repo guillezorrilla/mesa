@@ -86,7 +86,13 @@ pub fn plan(
     for (key, value) in own["worktrees"].as_object().into_iter().flatten() {
         settings[key] = value.clone();
     }
-    if settings["fetch"] == true {
+    // A fetch, a sparse checkout, carried files and scripts are the original's to run.
+    let busy = |k: &str| settings[k].as_array().is_some_and(|a| !a.is_empty());
+    if settings["fetch"] == true
+        || ["sparseDirectories", "carry", "setup", "teardown"]
+            .iter()
+            .any(|k| busy(k))
+    {
         return None;
     }
     let default_base = settings["base"].as_str();

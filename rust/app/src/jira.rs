@@ -428,8 +428,8 @@ pub fn search(s: &Sources, site: &Value, jql: &str) -> Got<Vec<Value>> {
         .collect()))
 }
 
-/// `readItem`: a 404 or 403 is missing or not shared, else `readJson`.
-fn read_item(s: &Sources, url: &str, what: &str, shape: impl Fn(&Value) -> bool) -> Got<Value> {
+/// atlassian.ts `readItem`: a 404 or 403 is missing or not shared, else `readJson`.
+pub fn read_item(s: &Sources, url: &str, what: &str, shape: impl Fn(&Value) -> bool) -> Got<Value> {
     let response = got!(s.get("atlassian", url));
     if response.status == 404 || response.status == 403 {
         let message = format!("{what} is missing, or not shared with you");
@@ -439,7 +439,7 @@ fn read_item(s: &Sources, url: &str, what: &str, shape: impl Fn(&Value) -> bool)
 }
 
 /// zod's `.nullish()` of `item` at `k`.
-fn nullish_of(v: &Value, k: &str, item: impl Fn(&Value) -> bool) -> bool {
+pub fn nullish_of(v: &Value, k: &str, item: impl Fn(&Value) -> bool) -> bool {
     v.get(k).is_none_or(|x| x.is_null() || item(x))
 }
 fn named(v: &Value) -> bool {
@@ -516,16 +516,15 @@ fn joined_text(values: &[Value], separator: &str) -> Option<String> {
     (!texts.is_empty()).then(|| texts.join(separator))
 }
 
-/// `htmlToMarkdown` of blank HTML: `None` for any other, which Defuddle converts in the original.
-fn blank_html(html: &Value) -> Option<String> {
-    html.as_str()
-        .is_none_or(|h| crate::schema::js_trim(h).is_empty())
-        .then(String::new)
+/// `htmlToMarkdown` of a rendered field (`?? ''`), links resolved against `url`.
+fn markdown(html: &Value, url: &str) -> Option<String> {
+    crate::html_markdown::to_markdown(html.as_str().unwrap_or_default(), url)
 }
 
-/// `readJiraIssue`: issue `key` on `site`, every page of its comments followed, and the
-/// values of `fields`. `None` when its description or a comment holds HTML.
-fn read_issue(s: &Sources, site: &Value, key: &str, fields: &[Value]) -> Got<Value> {
+/// `readJiraIssue`: issue `key` on `site`, every page of its comments followed, its HTML as
+/// Markdown with links resolved against `url`, and the values of `fields`. `None` when its
+/// description or a comment holds HTML the converter does not vouch for.
+fn read_issue(s: &Sources, site: &Value, key: &str, url: &str, fields: &[Value]) -> Got<Value> {
     let base = format!("{}/issue/{}", jira_api(site["id"].as_str()?), enc(key));
     let what = format!("Jira issue {key}");
     let body = got!(read_item(
@@ -605,13 +604,13 @@ fn read_issue(s: &Sources, site: &Value, key: &str, fields: &[Value]) -> Got<Val
         .map_or(json!([]), Value::Array);
     optional(&mut out, "created", &raw["created"]);
     optional(&mut out, "updated", &raw["updated"]);
-    out["description"] = json!(blank_html(&body["renderedFields"]["description"])?);
+    out["description"] = json!(markdown(&body["renderedFields"]["description"], url)?);
     let mut said = Vec::new();
     for c in &comments {
         said.push(json!({
             "author": c["author"]["displayName"].as_str().unwrap_or("Someone"),
             "created": c["created"],
-            "markdown": blank_html(&c["renderedBody"])?,
+            "markdown": markdown(&c["renderedBody"], url)?,
         }));
     }
     out["comments"] = json!(said);
@@ -632,7 +631,7 @@ fn read_issue(s: &Sources, site: &Value, key: &str, fields: &[Value]) -> Got<Val
 pub fn show(s: &Sources, site: &Value, key: &str, fields: &[Value]) -> Got<Value> {
     let url = issue_url(site, key);
     // Read together, as Promise.all does: both are asked whatever the other answers.
-    let issue = read_issue(s, site, key, fields);
+    let issue = read_issue(s, site, key, &url, fields);
     let me = me(s);
     let mut issue = got!(issue);
     let me = got!(me);
@@ -710,7 +709,8 @@ pub fn start(s: &Sources, site_name: Option<&str>, key: &str) -> Got<Value> {
 }
 
 /// jira.ts `jiraIssue`: issue `r` as an item, its facts, description and comments; none when
-/// unchanged since `previous` (its `updated`). `None` when it holds HTML, Defuddle's in the original.
+/// unchanged since `previous` (its `updated`). `None` when it holds HTML the converter does not
+/// vouch for.
 pub fn item(
     s: &Sources,
     r: &crate::item_links::ItemRef,
@@ -727,7 +727,7 @@ pub fn item(
             return Some(Ok(None));
         }
     }
-    let issue = got!(read_issue(s, &json!({"id": site}), &r.id, &[]));
+    let issue = got!(read_issue(s, &json!({"id": site}), &r.id, &r.url, &[]));
     let text = |k: &str| issue[k].as_str().map(str::to_owned);
     let labels: Vec<&str> = issue["labels"]
         .as_array()?

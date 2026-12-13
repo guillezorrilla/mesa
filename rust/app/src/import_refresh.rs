@@ -1,8 +1,8 @@
 //! import-service.ts `refresh` with Write notes off: a project's items (the ids given, else all)
 //! fetched again through import.ts `importLinks` and connectors.ts, a new snapshot each, with its
 //! receipt. With Write notes on, the import-notes Skill run is a headless agent session, the
-//! original's; so are Confluence pages and web pages (Defuddle's HTML to Markdown), and a Jira
-//! issue whose text holds HTML.
+//! original's; so are web pages (Defuddle with its default cleanup and scoring), and a Jira issue
+//! or Confluence page whose HTML the converter does not vouch for (html_markdown.rs).
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -203,7 +203,8 @@ fn fetch(src: &Sources, r: &ItemRef, previous: Option<&str>) -> Got<Option<Item>
         "linear" => crate::linear::item(src, r, previous),
         "clickup" => crate::clickup::item(src, r, previous),
         "notion" => crate::notion::page(src, r, previous),
-        // Confluence's and the web's HTML go through Defuddle in the original.
+        "confluence" => crate::confluence::page(src, r, previous),
+        // A web page goes through Defuddle's default cleanup and content scoring, the original's.
         _ => None,
     }
 }

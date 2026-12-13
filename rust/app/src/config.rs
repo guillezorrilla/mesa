@@ -9,6 +9,9 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
+use serde_json::Map;
+
+use crate::output::Failure;
 use crate::schema::*;
 
 pub const AGENTS: &[&str] = &["claude", "codex", "antigravity"];
@@ -40,25 +43,77 @@ const DEFAULT_SHORTCUTS: [(&str, &str); 5] = [
 const COMMIT_RECIPE: &str = "Write the git commit message for the staged changes below.\n\n- First line: what the change does, in the imperative, under 72 characters, with no trailing period.\n- Then, only when the first line is not enough, a blank line and a short body saying why, wrapped at 72 columns.\n- Match the style of the recent commits when they share one.\n\nBranch: {branch}\n\nRecent commits:\n{recentCommits}\n\nStaged files:\n{stagedFiles}\n\nStaged patch:\n{stagedPatch}";
 const PULL_REQUEST_RECIPE: &str = "Write the title and body of a pull request for the branch below.\n\n- First line: the title alone, under 72 characters, saying what the change does.\n- Then a blank line and the body, for a reviewer who has not seen the branch: what changed and why, in short paragraphs or a list.\n- Name each change the commits make, and nothing the patch does not show.\n\nBranch: {branch}, into {base}\n\nCommits:\n{commits}\n\nPatch:\n{branchPatch}";
 
-/// `ConfigSchema`.
+/// TERMINAL_COLOR_KEYS: a custom palette's 20 colors.
+const COLOR_KEYS: [&str; 20] = [
+    "background",
+    "foreground",
+    "cursor",
+    "selectionBackground",
+    "black",
+    "red",
+    "green",
+    "yellow",
+    "blue",
+    "magenta",
+    "cyan",
+    "white",
+    "brightBlack",
+    "brightRed",
+    "brightGreen",
+    "brightYellow",
+    "brightBlue",
+    "brightMagenta",
+    "brightCyan",
+    "brightWhite",
+];
+
+/// `ConfigSchema`: WithoutRemovedKeys piped into ConfigShape.
 fn schema() -> S {
+    Pipe(without_removed, Box::new(shape()))
+}
+
+/// `ConfigShape`.
+fn shape() -> S {
     let boolean = |d: bool| def(Bool, json!(d));
     let pick = |options: &'static [&'static str], d: &str| def(Enum(options), json!(d));
     let texts = || def(list(text()), json!([]));
-    let recipe = |d: &str| {
+    let filled = || Text {
+        trim: false,
+        min: 1,
+        max: usize::MAX,
+    };
+    let trimmed = || Text {
+        trim: true,
+        min: 1,
+        max: usize::MAX,
+    };
+    let recipe = |d: &str| def(trimmed(), json!(d));
+    let shortcut = |d: &str| {
         def(
-            Text {
-                trim: true,
-                min: 1,
-                max: usize::MAX,
-            },
+            Pattern(
+                valid_binding,
+                "must be Mod plus a letter or digit, or empty",
+            ),
             json!(d),
         )
     };
-    let shortcut = |d: &str| def(Matches(valid_binding), json!(d));
+    let paths = || {
+        def(
+            list(Pattern(relative_path, "must be a repository-relative path")),
+            json!([]),
+        )
+    };
+    let argv = || def(Items(Box::new(filled()), 0, 32), json!([]));
+    let price = || num(0.0, f64::MAX);
+    let mut terminal_themes: Vec<&'static str> = TERMINAL_THEMES.to_vec();
+    terminal_themes.push("custom");
+    let terminal_themes: &'static [&'static str] = terminal_themes.leak();
     obj(vec![
         ("vault", AbsPath),
-        ("vaultCapture", boolean(true)),
+        (
+            "vaultCapture",
+            def(Pipe(on_off, Box::new(Bool)), json!(true)),
+        ),
         ("defaultAgent", pick(AGENTS, "claude")),
         (
             "skills",
@@ -66,19 +121,15 @@ fn schema() -> S {
         ),
         (
             "decisions",
-            pre(obj(vec![
-                ("model", pick(&["jev", "clef", "none"], "none")),
-                ("threshold", def(num(0.0, 1.0), json!(0.7))),
-                ("experimental", boolean(true)),
-                (
-                    "cloudflareAccount",
-                    opt(Text {
-                        trim: true,
-                        min: 1,
-                        max: usize::MAX,
-                    }),
-                ),
-            ])),
+            pre(Pipe(
+                without_backend,
+                Box::new(obj(vec![
+                    ("model", pick(&["jev", "clef", "none"], "none")),
+                    ("threshold", def(num(0.0, 1.0), json!(0.7))),
+                    ("experimental", boolean(true)),
+                    ("cloudflareAccount", opt(trimmed())),
+                ])),
+            )),
         ),
         (
             "sessions",
@@ -96,17 +147,17 @@ fn schema() -> S {
         (
             "usage",
             pre(obj(vec![
-                ("dailyAlertUsd", def(num(0.0, f64::MAX), json!(0))),
-                ("weeklyAlertUsd", def(num(0.0, f64::MAX), json!(0))),
-                ("monthlyAlertUsd", def(num(0.0, f64::MAX), json!(0))),
+                ("dailyAlertUsd", def(price(), json!(0))),
+                ("weeklyAlertUsd", def(price(), json!(0))),
+                ("monthlyAlertUsd", def(price(), json!(0))),
                 (
                     "prices",
                     def(
                         record(obj(vec![
-                            ("input", num(0.0, f64::MAX)),
-                            ("output", num(0.0, f64::MAX)),
-                            ("cacheRead", num(0.0, f64::MAX)),
-                            ("cacheWrite", opt(num(0.0, f64::MAX))),
+                            ("input", price()),
+                            ("output", price()),
+                            ("cacheRead", price()),
+                            ("cacheWrite", opt(price())),
                         ])),
                         json!({}),
                     ),
@@ -170,41 +221,59 @@ fn schema() -> S {
         ),
         (
             "terminal",
-            pre(obj(vec![
-                (
-                    "app",
-                    pick(&["Terminal", "iTerm", "Ghostty", "WezTerm"], "Terminal"),
-                ),
-                // `custom` needs its palette, left to the original.
-                ("theme", pick(TERMINAL_THEMES, "follow")),
-                ("fontSize", def(int(10.0, 24.0), json!(13))),
-                (
-                    "fontFamily",
-                    def(
-                        Text {
-                            trim: true,
-                            min: 1,
-                            max: 200,
-                        },
-                        json!("\"IBM Plex Mono\", ui-monospace, monospace"),
+            pre(refine(
+                obj(vec![
+                    (
+                        "app",
+                        pick(&["Terminal", "iTerm", "Ghostty", "WezTerm"], "Terminal"),
                     ),
-                ),
-                ("optionAsMeta", boolean(false)),
-                ("naturalSelection", boolean(false)),
-                ("scrollSpeed", def(int(1.0, 20.0), json!(3))),
-                ("extraSubmitKey", pick(&["none", "cmd-enter"], "none")),
-                (
-                    "newlineKey",
-                    pick(&["native", "shift-enter"], "shift-enter"),
-                ),
-                ("wezTermNewTab", boolean(false)),
-                ("messageActions", boolean(true)),
-                (
-                    "sessionView",
-                    pick(&["terminal", "chat", "structured"], "terminal"),
-                ),
-                ("webLinks", pick(&["mesa", "default"], "mesa")),
-            ])),
+                    ("theme", pick(terminal_themes, "follow")),
+                    ("fontSize", def(int(10.0, 24.0), json!(13))),
+                    (
+                        "fontFamily",
+                        def(
+                            Text {
+                                trim: true,
+                                min: 1,
+                                max: 200,
+                            },
+                            json!("\"IBM Plex Mono\", ui-monospace, monospace"),
+                        ),
+                    ),
+                    ("optionAsMeta", boolean(false)),
+                    ("naturalSelection", boolean(false)),
+                    ("scrollSpeed", def(int(1.0, 20.0), json!(3))),
+                    ("extraSubmitKey", pick(&["none", "cmd-enter"], "none")),
+                    (
+                        "newlineKey",
+                        pick(&["native", "shift-enter"], "shift-enter"),
+                    ),
+                    ("wezTermNewTab", boolean(false)),
+                    ("messageActions", boolean(true)),
+                    (
+                        "sessionView",
+                        pick(&["terminal", "chat", "structured"], "terminal"),
+                    ),
+                    ("webLinks", pick(&["mesa", "default"], "mesa")),
+                    (
+                        "colors",
+                        opt(obj(COLOR_KEYS
+                            .iter()
+                            .map(|k| (*k, opt(Pattern(is_color, "must be a #rrggbb color"))))
+                            .collect())),
+                    ),
+                ]),
+                vec![(
+                    |t| {
+                        t["theme"] != "custom"
+                            || COLOR_KEYS
+                                .iter()
+                                .all(|k| t["colors"][k].as_str().is_some_and(|c| !c.is_empty()))
+                    },
+                    "the custom theme needs all 20 colors",
+                    &["colors"],
+                )],
+            )),
         ),
         (
             "editor",
@@ -213,40 +282,68 @@ fn schema() -> S {
                 ("tabSize", def(int(2.0, 8.0), json!(2))),
                 ("wordWrap", boolean(false)),
                 ("vim", boolean(false)),
-                ("external", empty_list()),
+                (
+                    "external",
+                    def(
+                        refine(
+                            Items(Box::new(filled()), 0, 16),
+                            vec![(
+                                |argv| {
+                                    argv.as_array()
+                                        .is_some_and(|a| a.is_empty() || external_argv(a))
+                                },
+                                "must be an absolute executable argv with one {file} argument",
+                                &[],
+                            )],
+                        ),
+                        json!([]),
+                    ),
+                ),
             ])),
         ),
         (
             "worktrees",
-            pre(obj(vec![
-                // `custom` needs its root, left to the original.
-                (
-                    "location",
-                    pick(&["profile", "sibling", "nested"], "profile"),
-                ),
-                (
-                    "base",
-                    opt(Text {
-                        trim: false,
-                        min: 1,
-                        max: usize::MAX,
-                    }),
-                ),
-                ("fetch", boolean(false)),
-                ("sparseDirectories", empty_list()),
-                ("carry", empty_list()),
-                ("setup", empty_list()),
-                ("setupWhile", pick(&["block", "parallel"], "block")),
-                ("teardown", empty_list()),
-                ("deleteBranch", boolean(false)),
-            ])),
+            pre(Pipe(
+                with_carry_renamed,
+                Box::new(refine(
+                    obj(vec![
+                        (
+                            "location",
+                            pick(&["profile", "sibling", "nested", "custom"], "profile"),
+                        ),
+                        ("customRoot", opt(AbsPath)),
+                        ("base", opt(filled())),
+                        ("fetch", boolean(false)),
+                        ("sparseDirectories", paths()),
+                        ("carry", paths()),
+                        ("setup", argv()),
+                        ("setupWhile", pick(&["block", "parallel"], "block")),
+                        ("teardown", argv()),
+                        ("deleteBranch", boolean(false)),
+                    ]),
+                    vec![(
+                        |w| {
+                            w["location"] != "custom"
+                                || w["customRoot"].as_str().is_some_and(|r| !r.is_empty())
+                        },
+                        "customRoot is required for custom location",
+                        &[],
+                    )],
+                )),
+            )),
         ),
         (
             "shortcuts",
-            pre(obj(DEFAULT_SHORTCUTS
-                .iter()
-                .map(|(k, d)| (*k, shortcut(d)))
-                .collect())),
+            pre(Pipe(
+                unbind_taken_defaults,
+                Box::new(refine(
+                    obj(DEFAULT_SHORTCUTS
+                        .iter()
+                        .map(|(k, d)| (*k, shortcut(d)))
+                        .collect()),
+                    vec![(unique_shortcuts, "shortcuts must be unique", &[])],
+                )),
+            )),
         ),
         (
             "sidebar",
@@ -274,7 +371,40 @@ fn schema() -> S {
                 ),
             )])),
         ),
-        ("grid", pre(obj(vec![("groups", empty_list())]))),
+        (
+            "grid",
+            pre(obj(vec![(
+                "groups",
+                def(
+                    refine(
+                        list(obj(vec![
+                            (
+                                "name",
+                                Text {
+                                    trim: true,
+                                    min: 1,
+                                    max: 60,
+                                },
+                            ),
+                            ("project", opt(text())),
+                            (
+                                "sessions",
+                                Items(
+                                    Box::new(Pattern(
+                                        session_key,
+                                        "Invalid string: must match pattern /^[0-9a-z]{8}$/",
+                                    )),
+                                    1,
+                                    usize::MAX,
+                                ),
+                            ),
+                        ])),
+                        vec![(unique_groups, "grid group names must be unique", &[])],
+                    ),
+                    json!([]),
+                ),
+            )])),
+        ),
         (
             "run",
             pre(obj(vec![
@@ -292,17 +422,7 @@ fn schema() -> S {
                         "acceptEdits",
                     ),
                 ),
-                (
-                    "allowedTools",
-                    def(
-                        list(Text {
-                            trim: false,
-                            min: 1,
-                            max: usize::MAX,
-                        }),
-                        json!([]),
-                    ),
-                ),
+                ("allowedTools", def(list(filled()), json!([]))),
             ])),
         ),
         (
@@ -346,13 +466,20 @@ fn schema() -> S {
             pre(obj(vec![
                 ("panel", boolean(true)),
                 ("cloudTab", boolean(true)),
-                ("views", empty_list()),
+                ("gcp", opt(gcp_logs())),
+                ("views", def(list(cloud_view()), json!([]))),
                 ("prodAsk", texts()),
                 ("mask", boolean(true)),
                 ("fixProjects", def(record(text()), json!({}))),
                 (
                     "askModel",
-                    def(Matches(claude_model), json!("claude-opus-5-5")),
+                    def(
+                        Pattern(
+                            claude_model,
+                            "a Claude model: opus, sonnet, haiku or claude-<id>",
+                        ),
+                        json!("claude-opus-5-5"),
+                    ),
                 ),
                 ("recentProjects", texts()),
                 ("starredProjects", texts()),
@@ -364,6 +491,324 @@ fn schema() -> S {
         ),
         ("keys", def(record(text()), json!({}))),
     ])
+}
+
+/// logs/gcp-config.ts `GCP_PROJECT`: `^[A-Za-z0-9][\w.:-]{0,127}$`.
+fn gcp_project() -> S {
+    Pattern(
+        |p| {
+            let b = p.as_bytes();
+            (1..=128).contains(&b.len())
+                && b[0].is_ascii_alphanumeric()
+                && b.iter()
+                    .all(|c| c.is_ascii_alphanumeric() || b"_.:-".contains(c))
+        },
+        "must be a GCP project id",
+    )
+}
+
+/// `ENV_NAME`: `^[A-Za-z0-9][\w-]*$`.
+fn env_name(name: &str) -> bool {
+    let b = name.as_bytes();
+    !b.is_empty()
+        && b[0].is_ascii_alphanumeric()
+        && b.iter()
+            .all(|c| c.is_ascii_alphanumeric() || *c == b'_' || *c == b'-')
+}
+
+/// `LoggingFilter`: trimmed, not empty, one Logging expression.
+fn logging_filter() -> S {
+    Judge(
+        Box::new(MinSaid(
+            Box::new(Text {
+                trim: true,
+                min: 1,
+                max: usize::MAX,
+            }),
+            "must be a Logging filter",
+        )),
+        |f| {
+            Some(format!(
+                "must be one Logging filter: it {}",
+                filter_problem(f.as_str()?)?
+            ))
+        },
+    )
+}
+
+/// logs/gcp-config.ts `filterProblem`: what keeps `filter` from being one Logging expression.
+fn filter_problem(filter: &str) -> Option<&'static str> {
+    let (mut depth, mut quote) = (0i64, false);
+    let mut chars = filter.chars();
+    while let Some(c) = chars.next() {
+        if quote {
+            if c == '\\' {
+                chars.next();
+            } else if c == '"' {
+                quote = false;
+            }
+        } else if c == '"' {
+            quote = true;
+        } else if c == '(' {
+            depth += 1;
+        } else if c == ')' {
+            depth -= 1;
+            if depth < 0 {
+                return Some("closes a parenthesis it did not open");
+            }
+        }
+    }
+    if quote {
+        Some("leaves a quote open")
+    } else if depth != 0 {
+        Some("leaves a parenthesis open")
+    } else {
+        None
+    }
+}
+
+/// `GcpLogsSchema`.
+fn gcp_logs() -> S {
+    obj(vec![
+        (
+            "projects",
+            MinSaid(
+                Box::new(Items(Box::new(gcp_project()), 1, usize::MAX)),
+                "must name at least one GCP project",
+            ),
+        ),
+        (
+            "envs",
+            def(KeyRecord(env_name, Box::new(logging_filter())), json!({})),
+        ),
+        (
+            "service",
+            opt(Pattern(
+                |s| {
+                    let mut parts = s.split('.');
+                    let head = parts.next().unwrap_or_default().as_bytes();
+                    let word = |c: &u8| c.is_ascii_alphanumeric() || *c == b'_';
+                    !head.is_empty()
+                        && (head[0].is_ascii_alphabetic() || head[0] == b'_')
+                        && head.iter().all(word)
+                        && parts.all(|p| !p.is_empty() && p.bytes().all(|c| word(&c) || c == b'-'))
+                },
+                "must be a label path such as resource.labels.container_name",
+            )),
+        ),
+    ])
+}
+
+/// What JavaScript's `\s` matches.
+fn js_space(c: char) -> bool {
+    matches!(
+        c,
+        '\t' | '\n' | '\u{b}' | '\u{c}' | '\r' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'
+            ..='\u{200a}'
+                | '\u{2028}'
+                | '\u{2029}'
+                | '\u{202f}'
+                | '\u{205f}'
+                | '\u{3000}'
+                | '\u{feff}'
+    )
+}
+
+/// `CloudViewSchema`.
+fn cloud_view() -> S {
+    let filled = || Text {
+        trim: false,
+        min: 1,
+        max: usize::MAX,
+    };
+    obj(vec![
+        (
+            "name",
+            Text {
+                trim: true,
+                min: 1,
+                max: 60,
+            },
+        ),
+        (
+            "env",
+            opt(Pattern(
+                env_name,
+                "Invalid string: must match pattern /^[A-Za-z0-9][\\w-]*$/",
+            )),
+        ),
+        (
+            "services",
+            opt(list(Pattern(
+                |s| {
+                    // `^[^/\s]+\/[^/\s].*$`: `.` takes no line terminator.
+                    let Some((owner, name)) = s.split_once('/') else {
+                        return false;
+                    };
+                    let first = name.chars().next();
+                    !owner.is_empty()
+                        && !owner.chars().any(js_space)
+                        && first.is_some_and(|c| c != '/' && !js_space(c))
+                        && !name
+                            .chars()
+                            .any(|c| matches!(c, '\n' | '\r' | '\u{2028}' | '\u{2029}'))
+                },
+                "must be <project>/<name>",
+            ))),
+        ),
+        (
+            "severity",
+            opt(Enum(&[
+                "default",
+                "debug",
+                "info",
+                "notice",
+                "warning",
+                "error",
+                "critical",
+                "alert",
+                "emergency",
+            ])),
+        ),
+        ("text", opt(filled())),
+        ("fields", opt(record(text()))),
+        ("filter", opt(logging_filter())),
+        ("projects", opt(list(gcp_project()))),
+        ("metric", opt(filled())),
+    ])
+}
+
+/// WithoutRemovedKeys: an object without the sections Mesa no longer reads (`board`).
+fn without_removed(value: Option<Value>) -> Option<Value> {
+    let map: Map<String, Value> = match value {
+        Some(Value::Object(map)) => map,
+        Some(Value::Array(items)) => items
+            .into_iter()
+            .enumerate()
+            .map(|(i, v)| (i.to_string(), v))
+            .collect(),
+        other => return other,
+    };
+    let kept = crate::schema::js_keys(&map)
+        .into_iter()
+        .filter(|k| *k != "board")
+        .map(|k| (k.clone(), map[k].clone()))
+        .collect();
+    Some(Value::Object(kept))
+}
+
+/// vaultCapture's preprocess: `on` and `off` as `mesa config set vault.capture` writes them.
+fn on_off(value: Option<Value>) -> Option<Value> {
+    match value.as_ref().and_then(Value::as_str) {
+        Some("on") => Some(json!(true)),
+        Some("off") => Some(json!(false)),
+        _ => value,
+    }
+}
+
+/// `withoutBackend`: a file's old `decisions.adapter` and `backend` left out.
+fn without_backend(value: Option<Value>) -> Option<Value> {
+    match value {
+        Some(Value::Object(mut map)) => {
+            map.remove("adapter");
+            map.remove("backend");
+            Some(Value::Object(map))
+        }
+        other => other,
+    }
+}
+
+/// `withCarryRenamed`: `carryIgnoredDirectories` read as `carry` unless that is set too.
+fn with_carry_renamed(value: Option<Value>) -> Option<Value> {
+    match value {
+        Some(Value::Object(mut map)) if map.contains_key("carryIgnoredDirectories") => {
+            let old = map.remove("carryIgnoredDirectories");
+            if !map.contains_key("carry") {
+                map.insert("carry".into(), old.unwrap_or(Value::Null));
+            }
+            Some(Value::Object(map))
+        }
+        other => other,
+    }
+}
+
+/// `unbindTakenDefaults`: toggleUnread unbound when another action holds its default key.
+fn unbind_taken_defaults(value: Option<Value>) -> Option<Value> {
+    match value {
+        Some(Value::Object(mut map))
+            if !map.contains_key("toggleUnread") && map.values().any(|v| v == "Mod+Shift+U") =>
+        {
+            map.insert("toggleUnread".into(), json!(""));
+            Some(Value::Object(map))
+        }
+        other => other,
+    }
+}
+
+/// shortcuts' refine: the bound keys unique.
+fn unique_shortcuts(keys: &Value) -> bool {
+    let bound: Vec<&Value> = keys
+        .as_object()
+        .into_iter()
+        .flat_map(|o| o.values())
+        .filter(|v| *v != "")
+        .collect();
+    bound
+        .iter()
+        .enumerate()
+        .all(|(i, v)| !bound[..i].contains(v))
+}
+
+/// grid groups' refine: names unique, lowercased.
+fn unique_groups(groups: &Value) -> bool {
+    let names: Vec<String> = groups
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|g| g["name"].as_str().unwrap_or_default().to_lowercase())
+        .collect();
+    names
+        .iter()
+        .enumerate()
+        .all(|(i, n)| !names[..i].contains(n))
+}
+
+/// files/external.ts `validExternalArgv`.
+fn external_argv(argv: &[Value]) -> bool {
+    let args: Vec<&str> = argv.iter().filter_map(Value::as_str).collect();
+    if args.len() != argv.len() || args.len() < 2 || args.len() > 16 || !args[0].starts_with('/') {
+        return false;
+    }
+    let clean = |a: &&str| !a.is_empty() && !a.contains(['\0', '\r', '\n']);
+    let rest = args[1..].concat();
+    args.iter().all(clean)
+        && rest.matches("{file}").count() == 1
+        && !rest
+            .replace("{file}", "")
+            .replace("{line}", "")
+            .contains(['{', '}'])
+}
+
+/// git/path.ts `relativeFilePath` passes.
+fn relative_path(path: &str) -> bool {
+    !path.is_empty()
+        && !path.starts_with('/')
+        && !path.contains('\0')
+        && path
+            .split('/')
+            .all(|p| !p.is_empty() && p != "." && p != ".." && p.to_lowercase() != ".git")
+}
+
+/// `TERMINAL_COLOR`: `#rrggbb`.
+fn is_color(c: &str) -> bool {
+    c.len() == 7 && c.starts_with('#') && c[1..].bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// A grid group's session: `^[0-9a-z]{8}$`.
+fn session_key(s: &str) -> bool {
+    s.len() == 8
+        && s.bytes()
+            .all(|b| b.is_ascii_digit() || b.is_ascii_lowercase())
 }
 
 /// `validBinding` in profile/shortcuts.ts.
@@ -391,89 +836,86 @@ fn claude_model(value: &str) -> bool {
         })
 }
 
-/// The preprocessing before the shape: a removed section (`board`), vault capture's on and off, the decisions backend
-/// (withoutBackend), the old name of worktrees.carry (withCarryRenamed) and the shortcuts added
-/// later whose default another action holds (unbindTakenDefaults).
-fn preprocess(mut input: Value) -> Option<Value> {
-    let config = input.as_object_mut()?;
-    config.remove("board");
-    // vaultCapture's preprocess: `on` and `off` as `mesa config set vault.capture` writes them.
-    if let Some(capture) = config.get_mut("vaultCapture")
-        && let Some(on) = match capture.as_str() {
-            Some("on") => Some(true),
-            Some("off") => Some(false),
-            _ => None,
-        }
-    {
-        *capture = json!(on);
-    }
-    if let Some(Value::Object(decisions)) = config.get_mut("decisions") {
-        decisions.remove("adapter");
-        decisions.remove("backend");
-    }
-    if let Some(Value::Object(worktrees)) = config.get_mut("worktrees")
-        && let Some(old) = worktrees.remove("carryIgnoredDirectories")
-        && !worktrees.contains_key("carry")
-    {
-        worktrees.insert("carry".into(), old);
-    }
-    if let Some(Value::Object(keys)) = config.get_mut("shortcuts")
-        && !keys.contains_key("toggleUnread")
-        && keys.values().any(|v| v == "Mod+Shift+U")
-    {
-        keys.insert("toggleUnread".into(), json!(""));
-    }
-    Some(input)
-}
-
-/// The config in `file`: `Some(None)` when there is none (core's not_found), `None` for the
-/// original to load.
-pub fn load(file: &Path) -> Option<Option<Value>> {
+/// `readConfig`: the config in `file` (`None` when there is none, core's not_found) with the keys
+/// this Mesa does not know left out, as `readKnownYaml` drops them, or parseWith's invalid_config.
+/// `None` for a file yaml.rs cannot read as core does.
+pub fn read(file: &Path) -> Option<Result<Option<Value>, Failure>> {
     if !file.exists() {
-        return Some(None);
+        return Some(Ok(None));
     }
     let text = String::from_utf8(std::fs::read(file).ok()?).ok()?;
-    validate(crate::yaml::parse(&text)?).map(Some)
+    let mut raw = crate::yaml::parse(&text)?;
+    let issues = match check(&schema(), Some(&raw)) {
+        Ok(config) => return Some(Ok(config)),
+        Err(issues) => issues,
+    };
+    for issue in &issues {
+        for key in &issue.keys {
+            let mut path = issue.path.clone();
+            path.push(key.clone());
+            delete_in(&mut raw, &path);
+        }
+    }
+    Some(match check(&schema(), Some(&raw)) {
+        Ok(config) => Ok(config),
+        Err(issues) => Err(invalid_config(&file.display().to_string(), &issues)?),
+    })
 }
 
-/// The fields `ConfigSchema` knows at its top.
-pub fn fields() -> Vec<&'static str> {
-    match schema() {
-        Object(fields) => fields.into_iter().map(|(name, _)| name).collect(),
-        _ => Vec::new(),
+/// `doc.deleteIn(path)`: a key or a list item gone, when the path reaches it.
+fn delete_in(value: &mut Value, path: &[String]) {
+    let Some((last, parents)) = path.split_last() else {
+        return;
+    };
+    let mut node = value;
+    for key in parents {
+        node = match node {
+            Value::Object(map) => match map.get_mut(key) {
+                Some(next) => next,
+                None => return,
+            },
+            Value::Array(items) => match key.parse::<usize>().ok().and_then(|i| items.get_mut(i)) {
+                Some(next) => next,
+                None => return,
+            },
+            _ => return,
+        };
+    }
+    match node {
+        Value::Object(map) => drop(map.shift_remove(last)),
+        Value::Array(items) => {
+            if let Some(i) = last.parse::<usize>().ok().filter(|i| *i < items.len()) {
+                items.remove(i);
+            }
+        }
+        _ => {}
     }
 }
 
-/// The config `raw` (the file read as YAML) as `ConfigSchema` parses it; `None` when it does not
-/// pass or the original must judge it.
-pub fn validate(raw: Value) -> Option<Value> {
-    let config = parse(&schema(), Some(&preprocess(raw)?))??;
-    // The refinements: unique shortcuts, and no custom location or theme left to check.
-    let bound: Vec<&Value> = config["shortcuts"]
-        .as_object()?
-        .values()
-        .filter(|v| *v != "")
-        .collect();
-    let unique = bound
-        .iter()
-        .enumerate()
-        .all(|(i, v)| !bound[..i].contains(v));
-    unique.then_some(config)
+/// The config in `file`: `Some(None)` when there is none, `None` when it does not load.
+pub fn load(file: &Path) -> Option<Option<Value>> {
+    read(file)?.ok()
 }
 
-/// `loadConfig`'s not_found for a profile with no config.
-/// The profile's config as `ctx.open()` loads it, or core's not_found as the answer when it has
-/// none; `None` when the original must judge it.
+/// The config `raw` (the file read as YAML) as `ConfigSchema` parses it, strictly; its issues
+/// when it does not pass.
+pub fn checked(raw: &Value) -> Result<Value, Vec<crate::schema::Issue>> {
+    check(&schema(), Some(raw)).map(|config| config.unwrap_or(Value::Null))
+}
+
+/// The profile's config as `ctx.open()` loads it, or core's not_found or invalid_config as the
+/// answer; `None` for a file yaml.rs cannot read as core does.
 pub fn open(call: &crate::dispatch::Call) -> Option<Result<Value, std::process::ExitCode>> {
     let file = crate::profile::path(call, "config")?;
     let file = Path::new(&file);
-    Some(match load(file)? {
-        Some(config) => Ok(config),
-        None => Err(crate::output::fail(
+    Some(match read(file)? {
+        Ok(Some(config)) => Ok(config),
+        Ok(None) => Err(crate::output::fail(
             call.json,
             "not_found",
             &not_found(file),
         )),
+        Err(failure) => Err(failure.answer(call.json)),
     })
 }
 
@@ -518,52 +960,56 @@ mod tests {
 
     const WRITTEN: &str = include_str!("../fixtures/config.yaml");
 
+    fn loaded(raw: Value) -> Option<Value> {
+        check(&schema(), Some(&raw)).ok().flatten()
+    }
+
     #[test]
     fn the_file_init_writes_loads_as_core_loads_it() {
-        let config = crate::yaml::parse(WRITTEN).and_then(preprocess);
-        let loaded = config.and_then(|c| parse(&schema(), Some(&c)).flatten());
+        let config = crate::yaml::parse(WRITTEN).and_then(loaded);
         let expected: Value =
             serde_json::from_str(include_str!("../fixtures/config.json")).unwrap_or_default();
-        assert_eq!(loaded, Some(expected));
+        assert_eq!(config, Some(expected));
     }
 
     #[test]
     fn a_minimal_file_gets_every_default() {
-        let loaded = preprocess(json!({"vault": "/v", "onboarding": {"status": "active"}}))
-            .and_then(|c| parse(&schema(), Some(&c)).flatten());
+        let config = loaded(json!({"vault": "/v", "onboarding": {"status": "active"}, "board": 1}));
         let mut expected: Value =
             serde_json::from_str(include_str!("../fixtures/config.json")).unwrap_or_default();
         expected["vault"] = json!("/v");
-        assert_eq!(loaded, Some(expected));
+        assert_eq!(config, Some(expected));
     }
 
     #[test]
-    fn what_the_original_reads_is_refused() {
-        for extra in [
-            json!({"terminal": {"theme": "custom"}}),
-            json!({"worktrees": {"setup": ["make"]}}),
-            json!({"shortcuts": {"search": "Mod+N"}}),
-            json!({"newSection": {}}),
-            json!({"decisions": {"threshold": 2}}),
-        ] {
+    fn refusals_are_worded_as_zod_words_them() {
+        let issues = |extra: Value| {
             let mut input = json!({"vault": "/v"});
             for (k, v) in extra.as_object().into_iter().flatten() {
                 input[k] = v.clone();
             }
-            let loaded = preprocess(input).and_then(|c| parse(&schema(), Some(&c)).flatten());
-            let unique = loaded.as_ref().is_some_and(|c| {
-                let bound: Vec<&Value> = c["shortcuts"]
-                    .as_object()
-                    .into_iter()
-                    .flat_map(|o| o.values())
-                    .filter(|v| *v != "")
-                    .collect();
-                bound
-                    .iter()
-                    .enumerate()
-                    .all(|(i, v)| !bound[..i].contains(v))
-            });
-            assert!(!unique, "{extra}");
-        }
+            check(&schema(), Some(&input))
+                .err()
+                .unwrap_or_default()
+                .iter()
+                .map(|i| format!("{}: {}", i.dotted(), i.message))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            issues(json!({"terminal": {"theme": "custom"}})),
+            ["terminal.colors: the custom theme needs all 20 colors"]
+        );
+        assert_eq!(
+            issues(json!({"shortcuts": {"search": "Mod+N"}})),
+            ["shortcuts: shortcuts must be unique"]
+        );
+        assert_eq!(
+            issues(json!({"decisions": {"threshold": 2}, "newSection": {}})),
+            [
+                "decisions.threshold: Too big: expected number to be <=1",
+                "newSection: Unrecognized key: \"newSection\""
+            ]
+        );
+        assert!(issues(json!({"worktrees": {"setup": ["make"]}})).is_empty());
     }
 }
