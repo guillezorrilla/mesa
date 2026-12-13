@@ -49,7 +49,7 @@ impl Counted {
     fn most(&self) -> Vec<(&String, usize)> {
         let mut all: Vec<(&String, usize)> =
             self.order.iter().map(|v| (v, self.counts[v])).collect();
-        all.sort_by(|a, b| b.1.cmp(&a.1));
+        all.sort_by_key(|a| std::cmp::Reverse(a.1));
         all
     }
 }
@@ -80,7 +80,7 @@ pub fn group_stats(entries: &[Value], from: i64, to: i64) -> Option<Value> {
     for entry in entries {
         if let Some(t) = time(entry)? {
             let at = ((t - from) as f64 / width).floor();
-            if at >= 0.0 && at < 24.0 {
+            if (0.0..24.0).contains(&at) {
                 spark[at as usize] += 1;
             }
         }
@@ -118,7 +118,7 @@ fn facets(entries: &[Value]) -> Option<Vec<Value>> {
         .iter()
         .map(|k| (k, by_key[k].counts.values().sum()))
         .collect();
-    fields.sort_by(|a, b| b.1.cmp(&a.1));
+    fields.sort_by_key(|a| std::cmp::Reverse(a.1));
     Some(
         fields
             .into_iter()
@@ -168,7 +168,9 @@ fn names_at(s: &[char], i: usize) -> Vec<usize> {
     let mut ends = Vec::new();
     let sep = |at: usize| {
         [
-            Some(at + 1).filter(|_| s.get(at).is_some_and(|c| *c == '-' || *c == '_')),
+            s.get(at)
+                .is_some_and(|c| *c == '-' || *c == '_')
+                .then_some(at + 1),
             Some(at),
         ]
     };
