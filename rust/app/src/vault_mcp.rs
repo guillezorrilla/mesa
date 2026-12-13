@@ -5,6 +5,7 @@
 //! none. A request whose owner leaves it to the original is the original's, that line alone.
 
 use std::io::{BufRead, Write};
+use std::path::Path;
 use std::process::ExitCode;
 
 use serde_json::{Map, Value, json};
@@ -58,8 +59,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
 }
 
 /// `vaultBinding`: the live session this process's environment names, or why it serves none.
-/// `None` where the original reads it: a record the store reads apart, a background session
-/// ended (its last resume).
+/// `None` where the original reads it: a record the store reads apart.
 fn binding(call: &Call) -> Option<Result<Map<String, Value>, String>> {
     let Some(id) = crate::profile::window_id() else {
         return Some(Err(
@@ -76,10 +76,13 @@ fn binding(call: &Call) -> Option<Result<Map<String, Value>, String>> {
             None => format!("profile {profile} has no session {id}: it is unknown or was removed"),
         }));
     };
+    let background = session.get("background") == Some(&json!(true));
+    let session = if background && session.get("endedAt").is_some() {
+        last_resume(call, session)?
+    } else {
+        session
+    };
     let ended = session.get("endedAt").and_then(Value::as_str);
-    if session.get("background") == Some(&json!(true)) && ended.is_some() {
-        return None;
-    }
     if let Some(at) = ended {
         let served = session
             .get("id")
@@ -92,6 +95,38 @@ fn binding(call: &Call) -> Option<Result<Map<String, Value>, String>> {
 
 /// A tools request's result, or its JSON-RPC error; `None` for the original's.
 type Handled = Option<Result<Value, (i64, String)>>;
+
+/// `lastResume`: a background Claude process keeps the binding it was started with, also once a
+/// Mesa resume attaches to it under a new record: the last record resuming it. `None` where two
+/// records say they resume it (the store's order would pick).
+fn last_resume(call: &Call, record: Map<String, Value>) -> Option<Map<String, Value>> {
+    let dir = crate::profile::path(call, "sessions")?;
+    let next = match record.get("resumedBy").and_then(Value::as_str) {
+        Some(id) => Some(id.to_owned()),
+        None => {
+            let all = crate::session_goals::list(Path::new(&dir))?.ok()?;
+            let by: Vec<&Map<String, Value>> = all
+                .iter()
+                .filter(|x| {
+                    x.get("resumedFrom").is_some() && x.get("resumedFrom") == record.get("id")
+                })
+                .collect();
+            if by.len() > 1 {
+                return None;
+            }
+            by.first()
+                .and_then(|x| Some(x.get("id")?.as_str()?.to_owned()))
+        }
+    };
+    let resumed = match next {
+        None => None,
+        Some(id) => crate::records::find(Path::new(&dir), &id)?.ok()?,
+    };
+    match resumed {
+        Some(r) => last_resume(call, r),
+        None => Some(record),
+    }
+}
 
 /// What one request gets: a reply line, nothing (a notification), or the original's answer.
 enum Out {
