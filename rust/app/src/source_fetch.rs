@@ -145,11 +145,13 @@ impl Sources {
         ))
     }
 
-    /// `refresh`, serialised under `<root>/<source>-refresh.lock`; a held lock is the original's.
+    /// `refresh`, serialised under `<root>/<source>-refresh.lock` (`deps.serialise`): another
+    /// refresh is waited for up to about 15 s, then core's locked error.
     fn refresh(&self, source: &str, connection: &Value) -> Got<Value> {
         std::fs::create_dir_all(&self.root).ok()?;
         let lock = std::path::Path::new(&self.root).join(format!("{source}-refresh.lock"));
-        crate::state::locked_at(&lock, || {
+        let busy = || crate::state::locked_by(&format!("{source}'s sign-in"), &lock, "refresh");
+        crate::state::waited(&lock, 300, 50, || {
             let stored = keychain(connection::read(&self.profile, source))?;
             let stored = match stored {
                 Err(f) => return Some(Err(f)),
@@ -192,6 +194,7 @@ impl Sources {
             }
             Some(Ok(next))
         })?
+        .unwrap_or_else(|()| Some(Err(busy())))
     }
 
     /// `call`: the request with the token, sent again while the source rate-limits it.

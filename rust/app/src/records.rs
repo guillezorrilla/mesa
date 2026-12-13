@@ -574,10 +574,13 @@ pub fn label(r: &Map<String, Value>) -> String {
         .to_owned()
 }
 
-/// labels.ts `sessionTitle`: its name, a review's label, its agent's name, its goal's first line
+/// labels.ts `sessionTitle`: a managed session's name, a review's label, its agent's name, its goal's first line
 /// (format.ts `firstLine`), else `fallback`.
 pub fn title(r: &Value, fallback: &str) -> String {
     let text = |k: &str| r.get(k).and_then(Value::as_str).filter(|s| !s.is_empty());
+    if r.get("managed") == Some(&Value::Bool(false)) {
+        return fallback.to_owned();
+    }
     if let Some(name) = text("name") {
         return name.to_owned();
     }

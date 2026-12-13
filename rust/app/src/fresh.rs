@@ -81,7 +81,6 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 text.into(),
             )
         }
-        "logs asks" if absent("cloudAsks")? => (json!({"asks": []}), "no Asks yet".into()),
         "decisions log" if !flagged(&["session", "days"]) && absent("decisionLog")? => {
             (json!([]), "no decisions logged in this period".into())
         }

@@ -225,16 +225,7 @@ pub fn view(src: &Sources, input: &Map<String, Value>, check: bool) -> Got<Value
             out[k] = json!(true);
         }
     }
-    if let Some(parsed) = crate::ticket_views::parse_view(&out) {
-        return Some(Ok(parsed));
-    }
-    // parseWith: the first issue, in ClickupViewSchema's order.
-    let message = match crate::ticket_views::name_issue(&out) {
-        Some(m) => m,
-        None if !is_id(&workspace) => "Invalid string: must match pattern /^[\\w-]+$/",
-        None => return None,
-    };
-    Some(Err(Failure::new("usage", message)))
+    Some(crate::ticket_views::checked_view(&out).map_err(|m| Failure::new("usage", m)))
 }
 
 fn task_ok(t: &Value) -> bool {
@@ -427,31 +418,6 @@ pub fn read(src: &Sources, view: &Value) -> Got<Value> {
     ))
 }
 
-/// `Number(task_count)` when finite; `None` for a text this reading does not vouch for.
-fn task_count(count: &Value) -> Option<Option<f64>> {
-    match count {
-        Value::Number(n) => Some(n.as_f64()),
-        Value::String(text) => {
-            let t = js_trim(text);
-            let unsigned = t.strip_prefix('+').unwrap_or(t);
-            if t.is_empty() {
-                Some(Some(0.0))
-            } else if crate::lookups::plain_number(unsigned) && !unsigned.starts_with('-') {
-                Some(unsigned.parse().ok())
-            } else if crate::lookups::plain_number(t) {
-                Some(t.parse().ok())
-            } else if !t.bytes().any(|b| b.is_ascii_digit()) {
-                // NaN, or Infinity: not finite either way.
-                Some(None)
-            } else {
-                // shortcut: hex, exponents and the like go to the original, until a JS Number reader exists.
-                None
-            }
-        }
-        _ => Some(None),
-    }
-}
-
 fn list_ok(l: &Value) -> bool {
     l.is_object()
         && text_of(l, "id")
@@ -462,8 +428,9 @@ fn list_ok(l: &Value) -> bool {
 /// `listOf`: a List, with how many tasks ClickUp counts in it.
 fn list_out(l: &Value) -> Option<Value> {
     let mut out = json!({"id": l["id"], "name": l["name"]});
-    if let Some(n) = task_count(&l["task_count"])?.filter(|n| n.is_finite()) {
-        out["tasks"] = crate::js_json::number(n);
+    let tasks = crate::js_json::number_value(&l["task_count"]);
+    if !l["task_count"].is_null() && tasks.is_finite() {
+        out["tasks"] = crate::js_json::number(tasks);
     }
     Some(out)
 }
@@ -578,29 +545,19 @@ pub fn saved_views(src: &Sources) -> Got<Value> {
     Some(Ok(json!({"views": views})))
 }
 
-/// `clickupIso`: a ClickUp time (Unix ms, text or number) as ISO 8601, `Some(None)` for none;
-/// `None` for a time this reading does not vouch for (JS would throw or read it its own way).
+/// `clickupIso`: a ClickUp time (Unix ms, text or number) as ISO 8601 (`new Date(Number(ms))`,
+/// which drops a fraction), `Some(None)` for none. `None` for toISOString's RangeError (NaN, a
+/// time past its range) and a year it writes with six digits, which the original words.
 fn iso(ms: &Value) -> Option<Option<String>> {
     let n = match ms {
         Value::Null => return Some(None),
         Value::String(t) if t.is_empty() => return Some(None),
-        Value::String(t) => {
-            let t = js_trim(t);
-            if t.is_empty() {
-                0.0
-            } else if t.bytes().all(|b| b.is_ascii_digit()) {
-                t.parse().ok()?
-            } else {
-                return None;
-            }
-        }
-        Value::Number(n) => n.as_f64()?,
+        Value::Number(n) if n.as_f64() == Some(0.0) => return Some(None),
+        Value::String(_) | Value::Number(_) => crate::js_json::number_value(ms).trunc(),
         _ => return None,
     };
-    if n == 0.0 && ms.is_number() {
-        return Some(None);
-    }
-    (n.fract() == 0.0 && (0.0..253_402_300_800_000.0).contains(&n))
+    (0.0..253_402_300_800_000.0)
+        .contains(&n)
         .then(|| Some(crate::state::iso(n as i64)))
 }
 
@@ -886,22 +843,6 @@ pub fn assign(src: &Sources, key: &str, at: Option<&str>) -> Got<String> {
     Some(Ok(s(&user["name"]).to_owned()))
 }
 
-/// `z.coerce.number()` of a List status's `orderindex`; `None` past what this reading vouches for.
-fn order(v: &Value) -> Option<f64> {
-    match v {
-        Value::Number(n) => n.as_f64(),
-        Value::String(t) => {
-            let t = js_trim(t);
-            let plain = !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit() || b == b'.');
-            plain
-                .then(|| t.parse().ok())
-                .flatten()
-                .filter(|n: &f64| n.is_finite())
-        }
-        _ => None,
-    }
-}
-
 /// The row's `progress`: a task still open moved to its List's first custom status, in
 /// ClickUp's order.
 pub fn progress(src: &Sources, key: &str, at: Option<&str>) -> Got<Value> {
@@ -922,13 +863,14 @@ pub fn progress(src: &Sources, key: &str, at: Option<&str>) -> Got<Value> {
                 x.is_object()
                     && text_of(x, "status")
                     && text_of(x, "type")
-                    && x.get("orderindex").is_some()
+                    && x.get("orderindex")
+                        .is_some_and(|o| crate::js_json::number_value(o).is_finite())
             })
         }
     ));
     let mut custom: Vec<(f64, &Value)> = Vec::new();
     for x in statuses["statuses"].as_array()? {
-        let at = order(&x["orderindex"])?;
+        let at = crate::js_json::number_value(&x["orderindex"]);
         if x["type"] == "custom" {
             custom.push((at, x));
         }
@@ -1100,10 +1042,6 @@ mod tests {
 
     #[test]
     fn counts_read_as_numbers() {
-        assert_eq!(task_count(&json!("12")), Some(Some(12.0)));
-        assert_eq!(task_count(&json!(" ")), Some(Some(0.0)));
-        assert_eq!(task_count(&json!("many")), Some(None));
-        assert_eq!(task_count(&json!("0x1")), None);
         assert_eq!(priority_name("urgent"), "Urgent");
     }
 }

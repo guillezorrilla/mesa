@@ -34,6 +34,16 @@ pub struct Open<'a> {
     pub background: bool,
     /// Its additional projects (--with).
     pub with: Vec<&'a str>,
+    /// The imported item it starts from (mesa open --from).
+    pub from: Option<Value>,
+    /// This terminal attached to its window once it starts (mesa open --attach).
+    pub attach: bool,
+    /// --checkout as given, and the linked worktree it resolved to (checkoutWorktree).
+    pub checkout: Option<&'a str>,
+    pub worktree: Option<Value>,
+    /// The guardrail's decision on its goal and the override that let it through, when a person
+    /// starts it from elsewhere (lifecycle.ts `open`'s `guardrail`): its receipt keeps both.
+    pub decided: Option<(&'a Value, Option<&'static str>)>,
 }
 
 type Record = Map<String, Value>;
@@ -181,7 +191,10 @@ pub fn terminal(call: &Call, config: Value, o: &Open, run: Option<&str>) -> Opti
     };
     let name = o.project.filter(|_| selected.is_some()).unwrap_or(GENERAL);
     let dir = selected.as_ref().map(|(dir, _)| dir.as_str());
-    let inherited = match parent.as_deref().filter(|_| o.branch.is_none()) {
+    let inherited = match parent
+        .as_deref()
+        .filter(|_| o.branch.is_none() && o.worktree.is_none())
+    {
         None => None,
         Some(p) => {
             let from = find(&ctx, p)??;
@@ -233,6 +246,9 @@ pub fn terminal(call: &Call, config: Value, o: &Open, run: Option<&str>) -> Opti
     if let Some(cwd) = &cwd {
         fields.insert("cwd".into(), json!(cwd));
     }
+    if let Some(w) = &o.worktree {
+        fields.insert("worktree".into(), w.clone());
+    }
     fields.insert("name".into(), json!("Terminal"));
     let command = |_: &Record| Some(line.clone());
     let start = crate::launch::Start {
@@ -247,7 +263,51 @@ pub fn terminal(call: &Call, config: Value, o: &Open, run: Option<&str>) -> Opti
         Ok(done) => done,
         Err((code, message)) => return refuse(code, &message),
     };
-    said(json, record, session.is_some(), Value::Null, warning)
+    let natural = ctx.config["terminal"]["naturalSelection"] == true;
+    answered(
+        call,
+        natural,
+        o,
+        record,
+        session.is_some(),
+        Value::Null,
+        warning,
+    )
+}
+
+/// The start said, then with --attach this terminal replaced by an attach to its window
+/// (sessions.attach, attachSession); a window gone by then is core's refusal, said instead.
+fn answered(
+    call: &Call,
+    natural: bool,
+    o: &Open,
+    record: Record,
+    agent_reads: bool,
+    receipt: Value,
+    warning: Option<String>,
+) -> Option<ExitCode> {
+    if !o.attach {
+        return said(call.json, record, agent_reads, receipt, warning);
+    }
+    let argv = match crate::tmux::find_window(call, &Value::Object(record.clone())) {
+        None => {
+            let message = "tmux did not answer within 5 s";
+            return Some(fail(call.json, "tmux_unavailable", message));
+        }
+        Some(None) => return Some(crate::records::session_ended(call.json)),
+        // viewId: shortId(newId), as a record's id is made.
+        Some(Some(_)) => crate::tmux::attach_argv(
+            &crate::tmux::socket(call)?,
+            record["tmux"]["session"].as_str()?,
+            record["tmux"]["window"].as_str()?,
+            &crate::receipt_write::ulid(crate::state::now_ms())?[18..].to_ascii_lowercase(),
+            natural,
+        ),
+    };
+    let _ = said(call.json, record, agent_reads, receipt, warning)?;
+    let error = crate::process::replace_with(&argv);
+    eprintln!("{error}");
+    Some(ExitCode::from(1))
 }
 
 /// The CLI's answer for a started session (recordedOutput): the record, as an agent reads it when
@@ -358,9 +418,10 @@ pub enum Opened {
 /// `lifecycle.open` past the CLI's checks and readGoal: the answer, or `None` for the original.
 pub fn open(call: &Call, config: Value, o: &Open) -> Option<ExitCode> {
     let json = call.json;
+    let natural = config["terminal"]["naturalSelection"] == true;
     Some(match opened(call, config, o)? {
         Opened::Started(record, receipt, warning, agent_reads) => {
-            said(json, record, agent_reads, receipt, warning)?
+            answered(call, natural, o, record, agent_reads, receipt, warning)?
         }
         Opened::Refused(code, message) => fail(json, &code, &message),
         Opened::Said(code) => code,
@@ -565,6 +626,12 @@ pub fn opened(call: &Call, config: Value, o: &Open) -> Option<Opened> {
     if o.general {
         fields.insert("cwd".into(), json!(ctx.home));
     }
+    if let Some(item) = &o.from {
+        fields.insert("from".into(), item.clone());
+    }
+    if let Some(w) = &o.worktree {
+        fields.insert("worktree".into(), w.clone());
+    }
     let queued = waited.as_ref().is_some_and(|w| !is_over(w));
     if let Some(w) = &waited {
         fields.insert("after".into(), w["id"].clone());
@@ -636,57 +703,63 @@ pub fn opened(call: &Call, config: Value, o: &Open) -> Option<Opened> {
     ))
 }
 
+/// lifecycle.ts `open`'s receipt inputs, the goal as receiptText cuts it (`short`).
+fn open_inputs(o: &Open, short: Option<&str>) -> Map<String, Value> {
+    let mut inputs = Map::new();
+    if let Some(p) = o.project {
+        inputs.insert("project".into(), json!(p));
+    }
+    if o.general {
+        inputs.insert("general".into(), json!(true));
+    }
+    inputs.insert("agent".into(), o.agent.map_or(Value::Null, |a| json!(a)));
+    for (key, value) in [("mode", o.mode), ("model", o.model), ("effort", o.effort)] {
+        if let Some(v) = value {
+            inputs.insert(key.into(), json!(v));
+        }
+    }
+    if o.background {
+        inputs.insert("background".into(), json!(true));
+    }
+    if let Some(v) = o.view {
+        inputs.insert("view".into(), json!(v));
+    }
+    if let Some(s) = short {
+        inputs.insert("goal".into(), json!(s));
+    }
+    if let Some(p) = o.parent {
+        inputs.insert("parent".into(), json!(p));
+    }
+    if o.no_parent {
+        inputs.insert("noParent".into(), json!(true));
+    }
+    if o.worker {
+        inputs.insert("worker".into(), json!(true));
+    }
+    if let Some(a) = o.after {
+        inputs.insert("after".into(), json!(a));
+    }
+    if let Some(b) = &o.branch {
+        inputs.insert("branch".into(), json!(b));
+    }
+    if let Some(b) = o.base {
+        inputs.insert("base".into(), json!(b));
+    }
+    if let Some(c) = o.checkout {
+        inputs.insert("checkout".into(), json!(c));
+    }
+    if !o.with.is_empty() {
+        inputs.insert("with".into(), json!(o.with));
+    }
+    inputs
+}
+
 /// The start's guardrail receipt (session-receipt.ts `startedReceipt`, recorder.ts `succeeded`):
 /// kept when the agent starts with flags that turn off its checks (launchGuardrail); its
 /// `{id, path}` or null, and the warning when it cannot be written.
 fn receipt(ctx: &Ctx, o: &Open, r: &Record) -> Option<(Value, Option<String>)> {
     let given = o.goal.as_deref();
-    let inputs = |short: Option<&str>| {
-        let mut inputs = Map::new();
-        if let Some(p) = o.project {
-            inputs.insert("project".into(), json!(p));
-        }
-        if o.general {
-            inputs.insert("general".into(), json!(true));
-        }
-        inputs.insert("agent".into(), o.agent.map_or(Value::Null, |a| json!(a)));
-        for (key, value) in [("mode", o.mode), ("model", o.model), ("effort", o.effort)] {
-            if let Some(v) = value {
-                inputs.insert(key.into(), json!(v));
-            }
-        }
-        if o.background {
-            inputs.insert("background".into(), json!(true));
-        }
-        if let Some(v) = o.view {
-            inputs.insert("view".into(), json!(v));
-        }
-        if let Some(s) = short {
-            inputs.insert("goal".into(), json!(s));
-        }
-        if let Some(p) = o.parent {
-            inputs.insert("parent".into(), json!(p));
-        }
-        if o.no_parent {
-            inputs.insert("noParent".into(), json!(true));
-        }
-        if o.worker {
-            inputs.insert("worker".into(), json!(true));
-        }
-        if let Some(a) = o.after {
-            inputs.insert("after".into(), json!(a));
-        }
-        if let Some(b) = &o.branch {
-            inputs.insert("branch".into(), json!(b));
-        }
-        if let Some(b) = o.base {
-            inputs.insert("base".into(), json!(b));
-        }
-        if !o.with.is_empty() {
-            inputs.insert("with".into(), json!(o.with));
-        }
-        inputs
-    };
+    let inputs = |short: Option<&str>| open_inputs(o, short);
     let mut outputs = Map::new();
     outputs.insert("window".into(), r["tmux"]["window"].clone());
     if let Some(id) = r.get("agentSessionId") {
@@ -710,7 +783,56 @@ fn receipt(ctx: &Ctx, o: &Open, r: &Record) -> Option<(Value, Option<String>)> {
         crate::records::project_label(project)
     );
     let agent = r["agent"].as_str();
-    guardrail_receipt(ctx, r, None, agent, given, &inputs, outputs, summary)
+    let receipt = Receipt {
+        session: None,
+        agent_named: agent,
+        given,
+        inputs: &inputs,
+        decided: o.decided,
+    };
+    kept_receipt(ctx, r, &receipt, outputs, summary)
+}
+
+/// What a started session's receipt says beyond its record (`guardrail_receipt`'s words).
+pub(crate) struct Receipt<'a> {
+    pub session: Option<&'a str>,
+    pub agent_named: Option<&'a str>,
+    pub given: Option<&'a str>,
+    pub inputs: &'a dyn Fn(Option<&str>) -> Map<String, Value>,
+    /// The guardrail's decision and override (`Open::decided`).
+    pub decided: Option<(&'a Value, Option<&'static str>)>,
+}
+
+/// recorder.ts `failed` for `open` stopped by the guardrail on its goal: its blocked receipt, with
+/// the decision, written or not; best effort.
+pub fn blocked_receipt(call: &Call, o: &Open, decision: &Value, message: &str) -> Option<()> {
+    let goal = o.goal.as_deref().unwrap_or_default();
+    let config = crate::config::open(call)?.ok()?;
+    let secrets = crate::guardrail::secrets(Some(&config))?;
+    let (short, argv) = crate::receipt_write::receipt_text(goal, &secrets)?;
+    let vault = crate::receipt_write::vault_for(call)?.ok()?;
+    let error =
+        json!({"code": "guardrail_blocked", "message": crate::redact::text(message, &secrets)});
+    let action = crate::receipt_write::Action {
+        kind_type: "session",
+        kind: "guardrail",
+        summary: format!(
+            "Could not open a session on {}",
+            o.project.unwrap_or("General")
+        ),
+        project: None,
+        session: None,
+        actor: None,
+        agent: None,
+        status: "blocked",
+        decisions: crate::receipt_write::decision_entries(decision),
+        inputs: Value::Object(open_inputs(o, o.goal.as_ref().map(|_| short.as_str()))),
+        outputs: json!({"error": error}),
+        cost: None,
+    };
+    let profile = crate::profile::name(call)?;
+    crate::receipt_write::write(&vault, &profile, &argv, action, crate::state::now_ms());
+    Some(())
 }
 
 /// A started session's receipt (session-receipt.ts `recordStart`, recorder.ts `succeeded`), kept
@@ -726,9 +848,36 @@ pub(crate) fn guardrail_receipt(
     agent_named: Option<&str>,
     given: Option<&str>,
     inputs: &dyn Fn(Option<&str>) -> Map<String, Value>,
+    outputs: Map<String, Value>,
+    summary: String,
+) -> Option<(Value, Option<String>)> {
+    let receipt = Receipt {
+        session,
+        agent_named,
+        given,
+        inputs,
+        decided: None,
+    };
+    kept_receipt(ctx, r, &receipt, outputs, summary)
+}
+
+/// `guardrail_receipt`, also kept when the guardrail's override let the start through (receipt
+/// policy.ts `keepSuccess`), with its decision.
+fn kept_receipt(
+    ctx: &Ctx,
+    r: &Record,
+    receipt: &Receipt,
     mut outputs: Map<String, Value>,
     summary: String,
 ) -> Option<(Value, Option<String>)> {
+    let Receipt {
+        session,
+        agent_named,
+        given,
+        inputs,
+        decided,
+    } = *receipt;
+    let how = decided.and_then(|(_, how)| how);
     let agent = r["agent"].as_str()?;
     let queued = r["lastState"]["state"] == "queued";
     let flags = if queued {
@@ -742,7 +891,7 @@ pub(crate) fn guardrail_receipt(
     };
     let dirs = crate::additional::dirs(r);
     let widened = !queued && agents::sandbox_override(agent, &ctx.config["agents"], &dirs);
-    if flags.is_empty() && !widened {
+    if flags.is_empty() && !widened && how.is_none() {
         return Some((Value::Null, None));
     }
     let Some(vault) = ctx.config["vault"].as_str().map(str::to_owned) else {
@@ -772,6 +921,9 @@ pub(crate) fn guardrail_receipt(
             json!("read-only to workspace-write"),
         );
     }
+    if let Some(how) = how {
+        outputs.insert("override".into(), json!(how));
+    }
     let project = r["project"].as_str()?;
     let action = crate::receipt_write::Action {
         kind_type: "session",
@@ -782,7 +934,8 @@ pub(crate) fn guardrail_receipt(
         actor: None,
         agent: agent_named.map(str::to_owned),
         status: "ok",
-        decisions: Vec::new(),
+        decisions: decided
+            .map_or_else(Vec::new, |(d, _)| crate::receipt_write::decision_entries(d)),
         inputs: Value::Object(inputs(short.as_deref())),
         outputs: Value::Object(outputs),
         cost: None,

@@ -78,7 +78,13 @@ pub fn quit_agent(call: &Call, r: &Value, force: bool) -> Result<&'static str, F
 
 /// What a stop may do here: `None` when its end is the original's (a skill run, a queued
 /// session, a background process, a session queued after it, or one tmux cannot be asked about).
-fn stoppable(call: &Call, dir: &Path, r: &Value) -> Option<()> {
+pub fn stoppable(call: &Call, dir: &Path, r: &Value) -> Option<()> {
+    ours(dir, r)?;
+    crate::tmux::find_window(call, r).map(|_| ())
+}
+
+/// `stoppable` short of asking tmux: `None` when the stop's end is the original's.
+pub fn ours(dir: &Path, r: &Value) -> Option<()> {
     let id = r["id"].as_str()?;
     if r["kind"] == "run"
         || r["lastState"]["state"] == "queued"
@@ -87,11 +93,11 @@ fn stoppable(call: &Call, dir: &Path, r: &Value) -> Option<()> {
     {
         return None;
     }
-    crate::tmux::find_window(call, r).map(|_| ())
+    Some(())
 }
 
 /// `stopSession` of a live session, past `stoppable`: the agent quit, then the record ended.
-fn stop_live(
+pub fn stop_live(
     call: &Call,
     dir: &Path,
     r: &Value,

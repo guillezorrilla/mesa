@@ -1,8 +1,9 @@
 //! `mesa hook tmux <event> <project> <window>`, run by the pane-died hook Mesa sets on its tmux
 //! server (sessions/end/end-signals.ts `tmuxEvent` over end/pane-died.ts `recordPaneDied`): the
 //! agent in a Mesa window exited, so its record says so, its receipt is marked (markExited), and
-//! what was queued after it starts, or a skill run ends (endRun). Settled before anything is
-//! written: a queued session to start, or a run's end run_end.rs leaves, is the original's.
+//! a skill run ends (endRun), then what was queued after it starts (queue_start.rs). Settled before
+//! anything is written: a queued start force_start.rs leaves, or a run's end run_end.rs leaves, is
+//! the original's.
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -49,9 +50,13 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     if pane.as_ref().is_some_and(|p| p["dead"] != true) {
         return none();
     }
-    if crate::hook_due::queued_after(dir, id)? {
-        return None;
-    }
+    let queue = if crate::hook_due::queued_after(dir, id)? {
+        let ctx = crate::launch::Ctx::new(call, crate::config::open(call)?.ok()?)?;
+        let due = crate::queue_start::plan(call, &ctx, id)?;
+        Some((ctx, due))
+    } else {
+        None
+    };
     // A skill run ends (endRun) and finishes its receipt; another session's receipt not yet ended
     // is marked (markExited).
     let run = match found["kind"] == "run" {
@@ -67,13 +72,19 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         pane: pane.as_ref(),
         run: run.as_ref(),
         opening: opening.as_ref(),
+        wrote: std::cell::Cell::new(false),
     };
     // The vault lock is taken before the record is written, so that a held one leaves
     // everything to the original.
-    match &opening {
+    let code = match &opening {
         Some(o) => crate::daily::under_lock(&o.vault, || exit(&ending)),
         None => exit(&ending),
+    }?;
+    // startAfter, once this call recorded the exit; tmux drops what its hook prints.
+    if let Some((ctx, due)) = queue.filter(|_| ending.wrote.get()) {
+        crate::queue_start::start(&ctx, due);
     }
+    Some(code)
 }
 
 /// What a skill run's end (endRun) needs, settled before the hook writes anything.
@@ -125,6 +136,8 @@ struct Ending<'a> {
     pane: Option<&'a Value>,
     run: Option<&'a Run>,
     opening: Option<&'a crate::session_receipt::Opening>,
+    /// Whether this call recorded the exit.
+    wrote: std::cell::Cell<bool>,
 }
 
 /// format.ts `paneExit`: a dead pane's status and signal.
@@ -185,6 +198,7 @@ fn exit(e: &Ending) -> Option<ExitCode> {
     });
     match updated {
         Some(Ok(record)) if wrote => {
+            e.wrote.set(true);
             // Best effort and silent: tmux drops what its hook prints.
             if let Some(run) = e.run {
                 let (ctx, runs) = (&run.ctx, &run.runs);

@@ -34,21 +34,91 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     };
     let ctx = Ctx::new(call, config)?;
     let text = |k: &str| queued.get(k).and_then(Value::as_str);
-    let pending = queued.get("pending");
     let agent = text("agent")?.to_owned();
-    if pending.is_some_and(|p| p.get("with").is_some())
-        || queued.get("background").is_some_and(|b| b == true)
-        || queued.get("review").is_some()
-        || queued.get("additional").is_some()
-    {
+    if !ours(&queued) {
         return None;
     }
     // Everything the start needs, read before the claim; its refusal is said after it, as core's.
     let project = text("project")?.to_owned();
     let prepared = prepare(call, &ctx, &queued, &project, &agent)?;
+    let record = match start_queued(&ctx, &queued, None, prepared)? {
+        Ok(Some((record, warning))) => (record, warning),
+        Ok(None) => {
+            let message = format!("session {id} is already starting");
+            return Some(usage_error(json, &message));
+        }
+        Err((code, message)) => return Some(fail(json, code, &message)),
+    };
+    let (record, warning) = record;
+    let record = crate::records::edit(Path::new(&sessions), id, |r| {
+        r.shift_remove("after");
+        true
+    })
+    .unwrap_or(record);
+    let inputs = |_: Option<&str>| {
+        let mut inputs = Map::new();
+        inputs.insert("id".into(), json!(id));
+        inputs.insert("force".into(), json!(true));
+        inputs
+    };
+    let mut outputs = Map::new();
+    outputs.insert("window".into(), record["tmux"]["window"].clone());
+    if let Some(a) = record.get("agentSessionId") {
+        outputs.insert("agentSessionId".into(), a.clone());
+    }
+    outputs.insert("lastState".into(), record["lastState"].clone());
+    outputs.insert(
+        "parent".into(),
+        record.get("parent").cloned().unwrap_or(Value::Null),
+    );
+    if let Some(w) = record.get("worktree") {
+        outputs.insert("worktree".into(), w.clone());
+    }
+    let summary = format!("Started queued session {id} now");
+    let (receipt, unkept) = crate::open_session::guardrail_receipt(
+        &ctx, &record, None, None, None, &inputs, outputs, summary,
+    )?;
+    let warning = crate::launch::join_warnings(warning, unkept);
+    let mut data = record;
+    data.insert("receipt".into(), receipt);
+    let text = match &warning {
+        Some(w) => {
+            data.insert("warning".into(), json!(w));
+            format!("{id}\nwarning: {w}")
+        }
+        None => id.to_owned(),
+    };
+    Some(crate::output::say_data(json, &Value::Object(data), &text))
+}
+
+/// Extra projects (`pending.with`), a background or review session and additional projects are
+/// the original's to start.
+pub fn ours(queued: &Map<String, Value>) -> bool {
+    !(queued
+        .get("pending")
+        .is_some_and(|p| p.get("with").is_some())
+        || queued.get("background").is_some_and(|b| b == true)
+        || queued.get("review").is_some()
+        || queued.get("additional").is_some())
+}
+
+/// `startQueued` of `queued` with what `prepare` settled: claimed under the dependency lock
+/// (only while it still waits on `expected_after`, when given), its window started unless a killed
+/// start left one, then idle; `Ok(None)` when another start has it; a start that fails leaves it
+/// failed and ended, and is core's refusal.
+pub fn start_queued(
+    ctx: &Ctx,
+    queued: &Map<String, Value>,
+    expected_after: Option<&str>,
+    prepared: Result<Prepared, Refusal>,
+) -> Option<Result<Option<Woke>, Refusal>> {
     let now = crate::state::now_ms();
     let at = crate::state::iso(now);
     let uuid = crate::state::uuid()?;
+    let id = queued.get("id")?.as_str()?;
+    let agent = queued.get("agent")?.as_str()?.to_owned();
+    let pending = queued.get("pending");
+    let sessions = &ctx.sessions;
     // startable's claim, as Date.parse reads it: a claim this port cannot read is the original's.
     if let Some(claimed) = pending.and_then(|p| p.get("claimedAt")) {
         crate::schema::iso_ms(claimed.as_str()?)?;
@@ -66,7 +136,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                             .is_some_and(|ms| now - ms >= CLAIM_MS)
                     })
                 });
-            if !startable {
+            if !startable || expected_after.is_some_and(|a| current.get("after") != Some(&json!(a)))
+            {
                 return true;
             }
             if current["agent"] == "terminal" {
@@ -90,19 +161,14 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         })
     })?;
     if terminal {
-        return Some(usage_error(
-            json,
-            "plain terminal sessions cannot be queued",
-        ));
+        let message = "plain terminal sessions cannot be queued".to_owned();
+        return Some(Err(("usage", message)));
     }
     let claimed = claimed?;
     if !claimed_here {
-        return Some(usage_error(
-            json,
-            &format!("session {id} is already starting"),
-        ));
+        return Some(Ok(None));
     }
-    let failed = |message: (&str, String)| {
+    let failed = |refusal: Refusal| {
         crate::records::edit(Path::new(&sessions), id, |r| {
             r.shift_remove("pending");
             r.shift_remove("agentSessionId");
@@ -113,7 +179,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             );
             true
         });
-        Some(fail(json, message.0, &message.1))
+        Some(Err(refusal))
     };
     let prepared = match prepared {
         Ok(p) => p,
@@ -174,7 +240,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             codex_untrusted: prepared.codex_untrusted,
             command: &command,
         };
-        match crate::launch::start(&ctx, claimed, &start) {
+        match crate::launch::start(ctx, claimed, &start) {
             Ok((_, warning)) => warning,
             Err(refusal) => return failed(refusal),
         }
@@ -186,48 +252,17 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             "lastState".into(),
             json!({"state": "idle", "confidence": 0.6, "at": at, "source": "mesa"}),
         );
-        r.shift_remove("after");
         true
     })?;
-    let inputs = |_: Option<&str>| {
-        let mut inputs = Map::new();
-        inputs.insert("id".into(), json!(id));
-        inputs.insert("force".into(), json!(true));
-        inputs
-    };
-    let mut outputs = Map::new();
-    outputs.insert("window".into(), record["tmux"]["window"].clone());
-    if let Some(a) = record.get("agentSessionId") {
-        outputs.insert("agentSessionId".into(), a.clone());
-    }
-    outputs.insert("lastState".into(), record["lastState"].clone());
-    outputs.insert(
-        "parent".into(),
-        record.get("parent").cloned().unwrap_or(Value::Null),
-    );
-    if let Some(w) = record.get("worktree") {
-        outputs.insert("worktree".into(), w.clone());
-    }
-    let summary = format!("Started queued session {id} now");
-    let (receipt, unkept) = crate::open_session::guardrail_receipt(
-        &ctx, &record, None, None, None, &inputs, outputs, summary,
-    )?;
-    let warning = crate::launch::join_warnings(warning, unkept);
-    let mut data = record;
-    data.insert("receipt".into(), receipt);
-    let text = match &warning {
-        Some(w) => {
-            data.insert("warning".into(), json!(w));
-            format!("{id}\nwarning: {w}")
-        }
-        None => id.to_owned(),
-    };
-    Some(crate::output::say_data(json, &Value::Object(data), &text))
+    Some(Ok(Some((record, warning))))
 }
+
+/// A started record and its start's warning.
+pub type Woke = (Map<String, Value>, Option<String>);
 
 /// What startQueued settles before its window: the project's folder, the agent ready, the window a
 /// killed start left (then nothing starts), the worktree to make, skills and Codex's hooks.
-struct Prepared {
+pub struct Prepared {
     dir: Option<String>,
     /// The worktree's checks, used only when no window is left.
     worktree: Option<Result<crate::worktree_create::Planned, Refusal>>,
@@ -237,7 +272,7 @@ struct Prepared {
 
 /// launchProject, readyAgent, findWindow and the worktree's checks, in core's order: core's
 /// refusal, or `None` for the original.
-fn prepare(
+pub fn prepare(
     call: &Call,
     ctx: &Ctx,
     queued: &Map<String, Value>,

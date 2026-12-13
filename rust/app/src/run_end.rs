@@ -48,6 +48,51 @@ pub fn wait_and_say(
     started: Started,
     timeout: u64,
 ) -> Option<ExitCode> {
+    let data = match wait(call, ctx, runs, started, timeout)? {
+        Ok(data) => data,
+        Err(code) => return Some(code),
+    };
+    let r = &data;
+    let ok = r["ok"] == true;
+    let said = if ok {
+        "done".to_owned()
+    } else {
+        format!("failed ({})", r["reason"].as_str().unwrap_or("undefined"))
+    };
+    let seconds = (r["durationMs"].as_f64().unwrap_or(0.0) / 1000.0 + 0.5).floor() as i64;
+    let price = r
+        .get("costUsd")
+        .and_then(Value::as_f64)
+        .map(|c| format!(" (list price {})", crate::js_json::usd(c, Some(4))))
+        .unwrap_or_default();
+    let about = format!(
+        "{said}: session {}, agent session {}, {}{price}",
+        r["session"].as_str().unwrap_or_default(),
+        r["agentSessionId"].as_str().unwrap_or_default(),
+        crate::board_look::duration(seconds)
+    );
+    let output = r["output"].as_str().unwrap_or_default();
+    let mut text = if output.is_empty() {
+        about
+    } else {
+        format!("{output}\n{about}")
+    };
+    if let Some(w) = r.get("warning").and_then(Value::as_str) {
+        text = format!("{text}\nwarning: {w}");
+    }
+    let code = crate::output::say_data(call.json, &Value::Object(data.clone()), &text);
+    Some(if ok { code } else { ExitCode::from(1) })
+}
+
+/// `awaitRun` and runSkill's outcome: the session, its result and override, receipt and warning;
+/// past the timeout the window is closed, the run failed, and core's timeout error said.
+pub fn wait(
+    call: &Call,
+    ctx: &Ctx,
+    runs: &str,
+    started: Started,
+    timeout: u64,
+) -> Option<Result<Map<String, Value>, ExitCode>> {
     let json = call.json;
     let Started {
         record: run,
@@ -79,27 +124,32 @@ pub fn wait_and_say(
         std::thread::sleep(std::time::Duration::from_millis(POLL_MS));
         waited += POLL_MS;
     };
+    let mut queued = None;
     let finished = match finished {
         Some(f) => f,
         None => {
             let killed = format!("timed out after {timeout} s");
             let f = end(current()?, None, Some(&killed))?;
+            // A timeout commits the failed end before its error: its queue still starts.
+            queued = start_after(call, ctx, &id);
             if f.result["ok"] != true {
                 let goal = run["goal"].as_str().unwrap_or_default();
                 let message = format!(
                     "session {id} ran {goal} past its {timeout} s timeout: its window was closed and the session marked failed"
                 );
-                return Some(crate::output::fail_with(
+                return Some(Err(crate::output::fail_with(
                     json,
                     "timeout",
                     &message,
                     Some(json!({"session": id})),
-                ));
+                )));
             }
             f
         }
     };
     let warning = crate::launch::join_warnings(warning, finished.warning);
+    let warning =
+        crate::launch::join_warnings(warning, queued.or_else(|| start_after(call, ctx, &id)));
     let mut data = Map::new();
     data.insert("session".into(), json!(id));
     for (k, v) in &finished.result {
@@ -108,37 +158,23 @@ pub fn wait_and_say(
     if let Some(how) = how {
         data.insert("override".into(), json!(how));
     }
-    let r = &data;
-    let ok = r["ok"] == true;
-    let said = if ok {
-        "done".to_owned()
-    } else {
-        format!("failed ({})", r["reason"].as_str().unwrap_or("undefined"))
-    };
-    let seconds = (r["durationMs"].as_f64().unwrap_or(0.0) / 1000.0 + 0.5).floor() as i64;
-    let price = r
-        .get("costUsd")
-        .and_then(Value::as_f64)
-        .map(|c| format!(" (list price {})", crate::js_json::usd(c, Some(4))))
-        .unwrap_or_default();
-    let about = format!(
-        "{said}: session {id}, agent session {}, {}{price}",
-        r["agentSessionId"].as_str().unwrap_or_default(),
-        crate::board_look::duration(seconds)
-    );
-    let output = r["output"].as_str().unwrap_or_default();
-    let mut text = if output.is_empty() {
-        about
-    } else {
-        format!("{output}\n{about}")
-    };
     data.insert("receipt".into(), finished.receipt.unwrap_or(receipt));
     if let Some(w) = &warning {
         data.insert("warning".into(), json!(w));
-        text = format!("{text}\nwarning: {w}");
     }
-    let code = crate::output::say_data(json, &Value::Object(data), &text);
-    Some(if ok { code } else { ExitCode::from(1) })
+    Some(Ok(data))
+}
+
+/// runSkill's `stopped` once the run is over: what was queued after it started, its warning.
+/// shortcut: a queued session force_start.rs leaves to the original (extra projects, background,
+/// review) is left queued for the board's next look to start, as a missed signal is; port those
+/// starts to close the gap.
+fn start_after(call: &Call, ctx: &Ctx, id: &str) -> Option<String> {
+    if !crate::hook_due::queued_after(Path::new(&ctx.sessions), id)? {
+        return None;
+    }
+    let due = crate::queue_start::plan(call, ctx, id)?;
+    crate::queue_start::start(ctx, due).1
 }
 
 /// How a run ended: its result, the receipt its output landed with, and what could not be recorded.

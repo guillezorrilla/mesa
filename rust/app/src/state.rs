@@ -101,38 +101,15 @@ pub fn write_atomic(path: &Path, text: &[u8], mode: u32) -> Option<()> {
     Some(())
 }
 
-/// A lock file this process created whole (`<file>.lock` with `{pid, startedAt, token}`),
-/// removed on drop while it still holds this token.
-struct Lock {
+/// A lock file this process holds (`<file>.lock` with `{pid, startedAt, token}`), removed on drop
+/// while it still holds this token.
+pub struct Lock {
     path: PathBuf,
     token: String,
 }
 
-impl Lock {
-    /// The lock, waited for as lib/lock-file.ts `withLockSync` waits (400 pauses of 5 ms), a dead
-    /// holder's taken over; `None` when a live holder keeps it past that, for the original.
-    fn take(file: &Path) -> Option<Lock> {
-        Lock::take_at(PathBuf::from(format!("{}.lock", file.to_str()?)))
-    }
-
-    /// The lock file `path` itself, as `withLock` takes the vault's `.mesa/lock`.
-    fn take_at(path: PathBuf) -> Option<Lock> {
-        let token = uuid()?;
-        for attempt in 0.. {
-            if take(&path, &token)? {
-                return Some(Lock { path, token });
-            }
-            if attempt >= 400 {
-                return None;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
-        None
-    }
-}
-
-/// `createFileAtomic`: `text` at `path` unless a file is there (`false`); a hard link, unlike a
-/// rename, never replaces a file. `None` when it cannot write.
+/// `createFileAtomic`: `text` created at `path` whole, unless it exists (`Some(false)`). A hard
+/// link, unlike a rename, never replaces a file. `None` when it cannot write.
 pub fn create_atomic(path: &Path, text: &[u8], mode: u32) -> Option<bool> {
     let temp = write_temp(path, text, mode)?;
     let linked = fs::hard_link(&temp, path);
@@ -144,71 +121,137 @@ pub fn create_atomic(path: &Path, text: &[u8], mode: u32) -> Option<bool> {
     }
 }
 
-/// lock-file.ts `take`: an exclusive create, else, when the holder's process is gone, this
-/// holder renamed over it under the claim file `<path>.<dead token>`. `Some(false)` while a
-/// live holder has it; `None` when it cannot be tried.
-fn take(path: &Path, token: &str) -> Option<bool> {
-    let mine =
-        json!({"pid": std::process::id(), "startedAt": now_iso(), "token": token}).to_string();
-    if create_atomic(path, mine.as_bytes(), 0o666)? {
-        return Some(true);
-    }
-    let Some((pid, held)) = holder(path) else {
-        return Some(false);
+/// lock-file.ts `holderOf`: the holder's pid and token when the file parses by HolderSchema.
+fn holder_of(path: &Path) -> Option<(f64, String)> {
+    let held = crate::js_json::parse(&fs::read_to_string(path).ok()?).flatten()?;
+    let map = held.as_object()?;
+    let pid = map.get("pid")?.as_f64()?;
+    let token = map.get("token")?.as_str()?;
+    let uuid = |t: &str| {
+        let b = t.as_bytes();
+        let hex = |r: std::ops::Range<usize>| b[r].iter().all(u8::is_ascii_hexdigit);
+        b.len() == 36
+            && [8, 13, 18, 23].iter().all(|&i| b[i] == b'-')
+            && hex(0..8)
+            && hex(9..13)
+            && hex(14..18)
+            && hex(19..23)
+            && hex(24..36)
+            && ((b'1'..=b'8').contains(&b[14]) && b"89abAB".contains(&b[19])
+                || t == "00000000-0000-0000-0000-000000000000"
+                || t == "ffffffff-ffff-ffff-ffff-ffffffffffff")
     };
-    if crate::process::alive(pid as f64) {
-        return Some(false);
-    }
-    let claim = PathBuf::from(format!("{}.{held}", path.to_str()?));
-    if !create_atomic(&claim, mine.as_bytes(), 0o666)? {
-        return Some(false);
-    }
-    let taken = holder(path).is_some_and(|(_, now)| now == held)
-        && write_atomic(path, mine.as_bytes(), 0o666).is_some();
-    let _ = fs::remove_file(&claim);
-    Some(taken)
+    let valid = map.len() == 3
+        && pid.fract() == 0.0
+        && pid > 0.0
+        && pid <= 9_007_199_254_740_991.0
+        && map
+            .get("startedAt")?
+            .as_str()
+            .is_some_and(crate::schema::iso_datetime)
+        && uuid(token);
+    valid.then(|| (pid, token.to_owned()))
 }
 
-/// `holderOf`: the pid and token of a holder record (HolderSchema), none when it is not one.
-fn holder(path: &Path) -> Option<(i64, String)> {
-    let held: Value = serde_json::from_str(&fs::read_to_string(path).ok()?).ok()?;
-    let held = held.as_object()?;
-    let pid = held.get("pid")?.as_i64().filter(|p| *p > 0)?;
-    let token = held.get("token")?.as_str()?;
-    let at = held.get("startedAt")?.as_str()?;
-    let uuid = token.len() == 36
-        && token.char_indices().all(|(i, c)| {
-            if [8, 13, 18, 23].contains(&i) {
-                c == '-'
-            } else {
-                c.is_ascii_hexdigit()
+impl Lock {
+    /// lock-file.ts `take`: with an exclusive create, or over a dead holder's record, through the
+    /// claim file `<path>.<its token>`. `Some(false)` while a live holder has it.
+    fn take(path: &Path, token: &str) -> Option<bool> {
+        let mine = crate::js_json::compact(
+            &json!({"pid": std::process::id(), "startedAt": now_iso(), "token": token}),
+        );
+        if create_atomic(path, mine.as_bytes(), 0o666)? {
+            return Some(true);
+        }
+        let Some((pid, held)) = holder_of(path) else {
+            return Some(false);
+        };
+        if crate::process::alive(pid) {
+            return Some(false);
+        }
+        let claim = PathBuf::from(format!("{}.{held}", path.to_str()?));
+        if !create_atomic(&claim, mine.as_bytes(), 0o666)? {
+            return Some(false);
+        }
+        let taken = if holder_of(path).is_some_and(|(_, t)| t == held) {
+            write_atomic(path, mine.as_bytes(), 0o666).map(|()| true)
+        } else {
+            Some(false)
+        };
+        let _ = fs::remove_file(&claim);
+        taken
+    }
+
+    /// `withLockSync` / `withLock`'s wait for the lock file `path`: `tries` pauses of `pause_ms`,
+    /// then `Err` (core's `busy()`). `None` when the file cannot be written.
+    pub fn wait(path: &Path, tries: u32, pause_ms: u64) -> Option<Result<Lock, ()>> {
+        let token = uuid()?;
+        let mut attempt = 0;
+        while !Lock::take(path, &token)? {
+            if attempt >= tries {
+                return Some(Err(()));
             }
-        });
-    (held.len() == 3 && uuid && crate::schema::iso_datetime(at)).then(|| (pid, token.to_owned()))
+            attempt += 1;
+            std::thread::sleep(std::time::Duration::from_millis(pause_ms));
+        }
+        Some(Ok(Lock {
+            path: path.to_path_buf(),
+            token,
+        }))
+    }
+
+    /// `file`'s lock, as `withFileLock` waits for it; a lock still held is `None`.
+    fn take_file(file: &Path) -> Option<Lock> {
+        Lock::wait(&PathBuf::from(format!("{}.lock", file.to_str()?)), 400, 5)?.ok()
+    }
+
+    /// The lock file `path` itself, as `withLock` takes the vault's `.mesa/lock`.
+    fn take_at(path: PathBuf) -> Option<Lock> {
+        Lock::wait(&path, 400, 5)?.ok()
+    }
 }
 
 impl Drop for Lock {
     fn drop(&mut self) {
-        let held = fs::read_to_string(&self.path)
-            .ok()
-            .and_then(|t| serde_json::from_str::<Value>(&t).ok());
-        if held.is_some_and(|h| h["token"] == self.token.as_str()) {
+        if holder_of(&self.path).is_some_and(|(_, t)| t == self.token) {
             let _ = fs::remove_file(&self.path);
         }
     }
 }
 
-/// `f` while holding `file`'s lock, as `changeYaml` reads under it; `None` when it is held or
+/// lock-file.ts `lockedBy`: `what` is locked by another mesa, with the file to delete.
+pub fn locked_by(what: &str, lock: &Path, reason: &str) -> crate::output::Failure {
+    let message = format!(
+        "{what} is locked by another mesa process ({}); retry, or delete that file if no mesa is running",
+        lock.display()
+    );
+    crate::output::Failure::new("locked", message).with(json!({"reason": reason}))
+}
+
+/// `f` while holding `file`'s lock, as `changeYaml` reads under it; `None` when it stays held or
+/// cannot be taken.
+/// `f` while holding `file`'s lock, as `changeYaml` reads under it; `None` when it stays held or
 /// cannot be taken.
 pub fn locked<R>(file: &Path, f: impl FnOnce() -> R) -> Option<R> {
-    let _lock = Lock::take(file)?;
+    let _lock = Lock::take_file(file)?;
     Some(f())
 }
 
-/// `f` while holding the lock file `lock`; `None` when it is held or cannot be taken.
+/// `f` while holding the lock file `lock`; `None` when it stays held or cannot be taken.
 pub fn locked_at<R>(lock: &Path, f: impl FnOnce() -> R) -> Option<R> {
     let _lock = Lock::take_at(lock.to_path_buf())?;
     Some(f())
+}
+
+/// `f` while holding the lock file `lock`, waited for as core's `withLock` waits: `Err(())` when it
+/// stays held through `tries` pauses of `pause_ms` (core's `busy()`).
+pub fn waited<R>(
+    lock: &Path,
+    tries: u32,
+    pause_ms: u64,
+    f: impl FnOnce() -> R,
+) -> Option<Result<R, ()>> {
+    Some(Lock::wait(lock, tries, pause_ms)?.map(|_lock| f()))
 }
 
 /// The temp file a lock on `file` is first written to, as core names it.
@@ -247,7 +290,7 @@ pub fn change_json<R, E>(
         .mode(0o700)
         .create(file.parent()?)
         .ok()?;
-    let _lock = Lock::take(file)?;
+    let _lock = Lock::take_file(file)?;
     let current = read_json(file)?;
     let (next, result) = match change(current.as_ref()) {
         Change::Next(next, result) => (next, result),

@@ -9,19 +9,9 @@ use serde_json::{Value, json};
 use crate::dispatch::Call;
 use crate::output::say_data;
 
-/// GCP_PROJECT: `/^[A-Za-z0-9][\w.:-]{0,127}$/`.
-fn gcp_project(id: &str) -> bool {
-    let b = id.as_bytes();
-    b.first().is_some_and(u8::is_ascii_alphanumeric)
-        && b.len() <= 128
-        && b[1..]
-            .iter()
-            .all(|&c| c.is_ascii_alphanumeric() || b"_.:-".contains(&c))
-}
-
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let project = call.one("project")?;
-    if !gcp_project(project) {
+    if !crate::gcp_config::gcp_project(project) {
         return None;
     }
     let config = match crate::config::open(call)? {

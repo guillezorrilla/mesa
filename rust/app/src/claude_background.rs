@@ -90,6 +90,66 @@ fn short_id(out: &str) -> Option<String> {
     })
 }
 
+/// background-view.ts `backgroundView`: a session kept running as a background job whose view is
+/// closed (or dead) gets a new window attached to the job, its start's warning dropped; core's
+/// refusal said. `None` before anything is done for the original's.
+pub fn ensure_view(
+    call: &crate::dispatch::Call,
+    r: &Map<String, Value>,
+) -> Option<Result<(), std::process::ExitCode>> {
+    let json = call.json;
+    let over = crate::js_json::truthy(r.get("endedAt").unwrap_or(&Value::Null))
+        || matches!(
+            r.get("lastState").and_then(|s| s["state"].as_str()),
+            Some("done" | "failed" | "stopped")
+        );
+    if !crate::js_json::truthy(r.get("backgroundId").unwrap_or(&Value::Null)) || over {
+        return Some(Ok(()));
+    }
+    let record = Value::Object(r.clone());
+    let pane = crate::tmux::find_window(call, &record)?;
+    if pane.as_ref().is_some_and(|p| p["dead"] != true) {
+        return Some(Ok(()));
+    }
+    let ctx = Ctx::new(call, crate::config::open(call)?.ok()?)?;
+    let agent = r.get("agent")?.as_str()?;
+    let project = r.get("project")?.as_str()?;
+    let (dir, skills) = if project == crate::launch::GENERAL {
+        (None, None)
+    } else {
+        match crate::open_session::project(call, project)? {
+            Ok((dir, _)) => (Some(dir), Some(crate::skills::linker(call, project)?)),
+            Err(code) => return Some(Err(code)),
+        }
+    };
+    let codex_untrusted = crate::open_session::codex_untrusted(&ctx, agent)?;
+    if pane.is_some() {
+        // killIfThere: a window gone since is the goal.
+        let target = (
+            record["tmux"]["session"].as_str()?,
+            record["tmux"]["window"].as_str()?,
+        );
+        match crate::tmux::on_window(&ctx.socket, target, "kill-window", &[]) {
+            Err(failed) if failed.code != "not_found" => return Some(Err(failed.print(json))),
+            _ => {}
+        }
+    }
+    // Its window attaches to the job (open_started), whatever the start command says.
+    let command = |_: &Map<String, Value>| None;
+    let start = crate::launch::Start {
+        additional: Vec::new(),
+        worktree: None,
+        project: dir.as_deref(),
+        skills,
+        codex_untrusted,
+        command: &command,
+    };
+    Some(match crate::launch::start(&ctx, r.clone(), &start) {
+        Ok(_) => Ok(()),
+        Err((code, message)) => Err(crate::output::fail(json, code, &message)),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::short_id;
