@@ -1,7 +1,6 @@
 //! `mesa answer` (sessions/service/answer.ts over sessions/answer/answer.ts `answerPrompt`): a
 //! person's answer to the prompt a session's pane shows, its option's keys pressed or its typed
-//! answer sent, kept in a receipt (kind `answer`). A Structured session's, answered through its
-//! host, is the original's.
+//! answer sent, kept in a receipt (kind `answer`); a Structured session's goes to its host.
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -15,6 +14,145 @@ use crate::output::{fail_with, say_data, usage_error};
 fn stale(json: bool, message: &str) -> ExitCode {
     let message = format!("stale answer: {message}");
     fail_with(json, "usage", &message, Some(json!({"stale": true})))
+}
+
+/// What the answer's receipt needs, settled before anything is answered.
+struct Parts {
+    secrets: Vec<String>,
+    /// The typed text as the receipt keeps it, and the command line with it shortened.
+    kept: Option<(String, Vec<String>)>,
+    argv: Vec<String>,
+    vault: Result<std::path::PathBuf, String>,
+    profile: String,
+}
+
+impl Parts {
+    fn new(call: &Call, text: Option<&str>) -> Option<Parts> {
+        let config = crate::config::open(call)?.ok()?;
+        let secrets = crate::config::secrets(&config);
+        let kept = match text {
+            Some(text) => Some(crate::receipt_write::receipt_text(text, &secrets)?),
+            None => None,
+        };
+        let argv = match &kept {
+            Some((_, argv)) => argv.clone(),
+            None => crate::dispatch::argv()?,
+        };
+        Some(Parts {
+            vault: crate::receipt_write::vault_for(call)?,
+            profile: crate::profile::name(call)?,
+            secrets,
+            kept,
+            argv,
+        })
+    }
+
+    /// The answer kept in its receipt (service/answer.ts), then said: prompt `key` of record
+    /// `r`, `(kind, summary)`, the option chosen and the answer as a person reads it.
+    fn finish(
+        self,
+        call: &Call,
+        r: &Value,
+        key: &str,
+        (kind, summary): (&str, &str),
+        option_id: Option<&str>,
+        given: &str,
+    ) -> ExitCode {
+        let id = r["id"].as_str().unwrap_or_default();
+        let agent = r["agent"].as_str().unwrap_or_default();
+        let asked = call.values.value("prompt");
+        let mut inputs = Map::new();
+        inputs.insert("session".into(), json!(id));
+        inputs.insert(
+            "via".into(),
+            json!(call.values.value("via").unwrap_or("cli")),
+        );
+        if let Some(asked) = asked {
+            inputs.insert("prompt".into(), json!(asked));
+        }
+        if let Some(option) = call.one("option") {
+            inputs.insert("option".into(), json!(option));
+        }
+        if let Some((short, _)) = &self.kept {
+            inputs.insert("text".into(), json!(short));
+        }
+        let recorded_answer = match (&self.kept, option_id) {
+            (Some((short, _)), None) => short.clone(),
+            _ => crate::redact::text(given, &self.secrets),
+        };
+        let outputs = json!({
+            "prompt": key,
+            "kind": kind,
+            "summary": crate::redact::text(summary, &self.secrets),
+            "answer": recorded_answer,
+        });
+        let action = crate::receipt_write::Action {
+            kind_type: "action",
+            kind: "answer",
+            summary: format!(
+                "Answered session {id}'s {kind} prompt: {}",
+                option_id.unwrap_or("typed")
+            ),
+            project: r["project"].as_str().map(str::to_owned),
+            session: Some(id.to_owned()),
+            agent: (agent != "terminal").then(|| agent.to_owned()),
+            inputs: Value::Object(inputs),
+            outputs,
+            ..Default::default()
+        };
+        let (receipt, warning) =
+            crate::receipt_write::kept(self.vault, &self.profile, &self.argv, action);
+        let mut data = Map::new();
+        data.insert("answered".into(), json!(true));
+        data.insert("session".into(), json!(id));
+        data.insert("prompt".into(), json!(key));
+        data.insert("kind".into(), json!(kind));
+        if let Some(o) = option_id {
+            data.insert("option".into(), json!(o));
+        }
+        data.insert("answer".into(), json!(given));
+        data.insert("receipt".into(), receipt);
+        let mut text = format!("answered {id}'s {kind}: {given}");
+        if let Some(warning) = warning {
+            text.push_str(&format!("\nwarning: {warning}"));
+            data.insert("warning".into(), json!(warning));
+        }
+        say_data(call.json, &Value::Object(data), &text)
+    }
+}
+
+/// A Structured session's answer, through its host (structured.ts).
+fn structured(call: &Call, r: &Value, typed: Option<&str>) -> Option<ExitCode> {
+    let json = call.json;
+    let id = r["id"].as_str()?;
+    let Some(found) = crate::structured::found(call, r)? else {
+        let message = format!("session {id} waits on no prompt Mesa can answer now");
+        return Some(stale(json, &message));
+    };
+    let key = found.0.request_id.clone();
+    if call.values.value("prompt").is_some_and(|a| a != key) {
+        let message = format!("session {id} now waits on another prompt (see mesa prompt {id})");
+        return Some(stale(json, &message));
+    }
+    let parts = Parts::new(call, call.values.value("text"))?;
+    let answered = match crate::structured::answer(call, id, &found, call.one("option"), typed)? {
+        Ok(answered) => answered,
+        Err(failed) => return Some(failed.print(json)),
+    };
+    let (waiting, prompt) = &found;
+    let pending = prompt["status"] == "pending";
+    let kind = if pending {
+        prompt["kind"].as_str()?
+    } else {
+        "question"
+    };
+    let summary = if pending {
+        prompt["summary"].as_str()?
+    } else {
+        waiting.tool.as_str()
+    };
+    let option = answered.option.as_deref();
+    Some(parts.finish(call, r, &key, (kind, summary), option, &answered.answer))
 }
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
@@ -42,8 +180,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         return Some(code);
     }
     let dir = crate::profile::path(call, "sessions")?;
-    if crate::records::get(Path::new(&dir), id)?.get("view") == Some(&json!("structured")) {
-        return None;
+    let r = Value::Object(crate::records::get(Path::new(&dir), id)?);
+    if r["view"] == "structured" {
+        return structured(call, &r, typed.as_deref());
     }
     if option.is_none() == text.is_none() {
         let message = if text.is_none() {
@@ -98,21 +237,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         }
         (None, None) => return None,
     };
-    let config = crate::config::open(call)?.ok()?;
-    let secrets = crate::config::secrets(&config);
-    let kept = match text {
-        Some(text) => Some(crate::receipt_write::receipt_text(text, &secrets)?),
-        None => None,
-    };
-    let argv = match &kept {
-        Some((_, argv)) => argv.clone(),
-        None => crate::dispatch::argv()?,
-    };
-    let vault = crate::receipt_write::vault_for(call)?;
-    let profile = crate::profile::name(call)?;
+    let parts = Parts::new(call, text)?;
     let r = &read.record;
     let agent = r["agent"].as_str()?;
-    let project = r["project"].as_str()?.to_owned();
     // Pressed from here: nothing below goes to the original.
     let socket = crate::tmux::socket(call)?;
     let target = (read.target.0.as_str(), read.target.1.as_str());
@@ -132,58 +259,6 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         (None, typed) => typed.clone()?,
     };
     let option_id = chosen.and_then(|o| o.option["id"].as_str());
-    let mut inputs = Map::new();
-    inputs.insert("session".into(), json!(id));
-    inputs.insert("via".into(), json!(via));
-    if let Some(asked) = asked {
-        inputs.insert("prompt".into(), json!(asked));
-    }
-    if let Some(option) = option {
-        inputs.insert("option".into(), json!(option));
-    }
-    if let Some((short, _)) = &kept {
-        inputs.insert("text".into(), json!(short));
-    }
-    let recorded_answer = match (&kept, option_id) {
-        (Some((short, _)), None) => short.clone(),
-        _ => crate::redact::text(&given, &secrets),
-    };
-    let outputs = json!({
-        "prompt": key,
-        "kind": prompt.kind,
-        "summary": crate::redact::text(&prompt.summary, &secrets),
-        "answer": recorded_answer,
-    });
-    let action = crate::receipt_write::Action {
-        kind_type: "action",
-        kind: "answer",
-        summary: format!(
-            "Answered session {id}'s {} prompt: {}",
-            prompt.kind,
-            option_id.unwrap_or("typed")
-        ),
-        project: Some(project),
-        session: Some(id.to_owned()),
-        agent: (agent != "terminal").then(|| agent.to_owned()),
-        inputs: Value::Object(inputs),
-        outputs,
-        ..Default::default()
-    };
-    let (receipt, warning) = crate::receipt_write::kept(vault, &profile, &argv, action);
-    let mut data = Map::new();
-    data.insert("answered".into(), json!(true));
-    data.insert("session".into(), json!(id));
-    data.insert("prompt".into(), json!(key));
-    data.insert("kind".into(), json!(prompt.kind));
-    if let Some(o) = option_id {
-        data.insert("option".into(), json!(o));
-    }
-    data.insert("answer".into(), json!(given));
-    data.insert("receipt".into(), receipt);
-    let mut text = format!("answered {id}'s {}: {given}", prompt.kind);
-    if let Some(warning) = warning {
-        text.push_str(&format!("\nwarning: {warning}"));
-        data.insert("warning".into(), json!(warning));
-    }
-    Some(say_data(json, &Value::Object(data), &text))
+    let about = (prompt.kind, prompt.summary.as_str());
+    Some(parts.finish(call, r, &key, about, option_id, &given))
 }

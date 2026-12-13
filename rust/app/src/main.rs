@@ -99,6 +99,7 @@ mod skills;
 mod start;
 mod state;
 mod stop;
+mod structured;
 mod table;
 mod task_create;
 mod task_file;

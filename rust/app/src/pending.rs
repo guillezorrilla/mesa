@@ -122,13 +122,41 @@ fn prompt_id(event: Option<&Map<String, Value>>, p: &Prompt) -> String {
     hash.iter().map(|b| format!("{b:02x}")).collect::<String>()[..12].to_owned()
 }
 
+/// The CLI's text of a pending prompt: why Mesa cannot answer it, or the prompt, its options,
+/// and how to answer.
+fn said(data: &Value) -> Option<String> {
+    if data["status"] == "unsupported" {
+        return Some(data["reason"].as_str()?.to_owned());
+    }
+    let (id, key) = (data["session"].as_str()?, data["id"].as_str()?);
+    let (kind, summary) = (data["kind"].as_str()?, data["summary"].as_str()?);
+    let mut text = vec![format!("{kind} {key}: {summary}")];
+    for o in data["options"].as_array()? {
+        text.push(format!("  {}: {}", o["id"].as_str()?, o["label"].as_str()?));
+    }
+    if data["freeText"] == true {
+        text.push(if kind == "permission" {
+            "  or deny with a reason: --text \"...\"".into()
+        } else {
+            "  or a typed answer: --text \"...\"".into()
+        });
+    }
+    text.push(format!("answer: mesa answer {id} <option> --prompt {key}"));
+    Some(text.join("\n"))
+}
+
 /// `mesa prompt` of a session in a terminal view: the prompt and its options, or why Mesa
 /// cannot answer it.
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let id = call.one("session")?;
     let dir = crate::profile::path(call, "sessions")?;
-    if crate::records::get(Path::new(&dir), id)?.get("view") == Some(&json!("structured")) {
-        return None;
+    let r = Value::Object(crate::records::get(Path::new(&dir), id)?);
+    if r["view"] == "structured" {
+        let Some((_, prompt)) = crate::structured::found(call, &r)? else {
+            let message = format!("session {id} is not waiting on a prompt");
+            return Some(usage_error(call.json, &message));
+        };
+        return Some(say_data(call.json, &prompt, &said(&prompt)?));
     }
     let read = match read(call, id)? {
         Ok(read) => read,
@@ -158,17 +186,6 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let options: Vec<Value> = p.options.iter().map(|o| o.option.clone()).collect();
     data.insert("options".into(), json!(options));
     data.insert("freeText".into(), json!(p.free_text.is_some()));
-    let mut text = vec![format!("{} {key}: {}", p.kind, p.summary)];
-    for o in &options {
-        text.push(format!("  {}: {}", o["id"].as_str()?, o["label"].as_str()?));
-    }
-    if p.free_text.is_some() {
-        text.push(if p.kind == "permission" {
-            "  or deny with a reason: --text \"...\"".into()
-        } else {
-            "  or a typed answer: --text \"...\"".into()
-        });
-    }
-    text.push(format!("answer: mesa answer {id} <option> --prompt {key}"));
-    Some(say_data(call.json, &Value::Object(data), &text.join("\n")))
+    let data = Value::Object(data);
+    Some(say_data(call.json, &data, &said(&data)?))
 }

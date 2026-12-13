@@ -107,9 +107,33 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
 
 [[package]]
+name = "claude-stream-events"
+version = "0.1.0"
+dependencies = [
+ "js-json",
+ "napi",
+ "napi-build",
+ "napi-derive",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "cli-help"
 version = "0.1.0"
 dependencies = [
+ "napi",
+ "napi-build",
+ "napi-derive",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "codex-appserver-events"
+version = "0.1.0"
+dependencies = [
+ "js-json",
  "napi",
  "napi-build",
  "napi-derive",
@@ -373,6 +397,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 
 [[package]]
+name = "js-json"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "libc"
 version = "0.2.191"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -405,7 +436,9 @@ name = "mesa"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "claude-stream-events",
  "cli-help",
+ "codex-appserver-events",
  "diff-lines",
  "format",
  "git-path",

@@ -37,12 +37,12 @@ fn line_is(tail: &str, marker: char, text: &str) -> bool {
 }
 
 /// `payloadField`.
-fn field<'a>(payload: Option<&'a Value>, key: &str) -> Option<&'a Value> {
+pub fn field<'a>(payload: Option<&'a Value>, key: &str) -> Option<&'a Value> {
     payload.and_then(Value::as_object).and_then(|o| o.get(key))
 }
 
 /// `toolSummary`: its command, file or address, else the tool's name.
-fn tool_summary(tool: &str, input: Option<&Value>) -> String {
+pub fn tool_summary(tool: &str, input: Option<&Value>) -> String {
     for key in ["command", "file_path", "path", "url", "pattern"] {
         if let Some(Value::String(s)) = field(input, key)
             && !js_trim(s).is_empty()
@@ -93,8 +93,16 @@ pub(crate) fn claude(tail: &str, event: Option<&Map<String, Value>>) -> Option<P
     })
 }
 
-/// `askedQuestion` and `question`: one single-choice question of 1 to 8 answers on screen.
-fn question(input: Option<&Value>, tail: &str) -> Option<Prompt> {
+/// What `askedQuestion` reads from AskUserQuestion's input: one question of 1 to 8 answers.
+pub struct Asked {
+    pub text: String,
+    pub multi: bool,
+    /// Each answer by number: `{id, label, description?}`.
+    pub choices: Vec<Value>,
+}
+
+/// `askedQuestion`: the one question AskUserQuestion's input asks, with 1 to 8 labelled answers.
+pub fn asked_question(input: Option<&Value>) -> Option<Asked> {
     let questions = field(input, "questions")?.as_array()?;
     let [asked] = questions.as_slice() else {
         return None;
@@ -115,7 +123,22 @@ fn question(input: Option<&Value>, tail: &str) -> Option<Prompt> {
         }
         choices.push(choice);
     }
-    if field(Some(asked), "multiSelect") == Some(&Value::Bool(true)) {
+    let multi = field(Some(asked), "multiSelect") == Some(&Value::Bool(true));
+    Some(Asked {
+        text: text.to_owned(),
+        multi,
+        choices,
+    })
+}
+
+/// `question`: one single-choice question on screen.
+fn question(input: Option<&Value>, tail: &str) -> Option<Prompt> {
+    let Asked {
+        text,
+        multi,
+        choices,
+    } = asked_question(input)?;
+    if multi {
         return None;
     }
     if !tail.contains(&format!("1. {}", choices[0]["label"].as_str()?)) {
@@ -129,7 +152,7 @@ fn question(input: Option<&Value>, tail: &str) -> Option<Prompt> {
     Some(Prompt {
         kind: "question",
         tool: Some("AskUserQuestion".into()),
-        summary: text.to_owned(),
+        summary: text,
         options: choices
             .into_iter()
             .enumerate()
