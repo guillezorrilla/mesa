@@ -25,6 +25,20 @@ const RUN_TIMEOUT: u64 = 20 * 60;
 /// `INPUT_LINES`: how many of a session's last output lines a run about it is given.
 const INPUT_LINES: usize = 1000;
 
+/// What a run is asked to do (runSkill's options): the skill, on a project or about a session,
+/// with its agent, its args, its stdin (`input`), its timeout and the guardrail's overrides.
+pub struct Ask<'a> {
+    pub skill: &'a str,
+    pub project: Option<&'a str>,
+    pub session: Option<&'a str>,
+    pub agent: Option<&'a str>,
+    pub args: Vec<String>,
+    pub input: Option<String>,
+    pub timeout: u64,
+    pub force: bool,
+    pub yes: bool,
+}
+
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
     // The CLI's wholeNumber, before core.
@@ -43,13 +57,36 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         let message = "the timeout is whole seconds, 1 or more, not 0";
         return Some(usage_error(json, message));
     }
+    let ask = Ask {
+        skill: call.one("skill")?,
+        project: call.values.value("project"),
+        session: call.values.value("session"),
+        agent: call.values.value("agent"),
+        args: call.rest("args").to_vec(),
+        input: None,
+        timeout,
+        force: call.values.given("force"),
+        yes: call.values.given("yes"),
+    };
+    let data = match run(call, config, &ask)? {
+        Ok(data) => data,
+        Err(code) => return Some(code),
+    };
+    Some(crate::run_end::say(json, data))
+}
+
+/// `runSkill`: the run started and waited for, its result (ok or not) with its session, override,
+/// receipt and warning; `Err` once a refusal or the timeout is printed.
+pub fn run(call: &Call, config: Value, ask: &Ask) -> Option<Result<Map<String, Value>, ExitCode>> {
+    let json = call.json;
+    let refuse = |code: ExitCode| Some(Err(code));
     let ctx = Ctx::new(call, config)?;
-    let skill = call.one("skill")?;
+    let skill = ask.skill;
     // startRun: the session it is about, then its project.
-    let about = match call.values.value("session") {
+    let about = match ask.session {
         Some(id) => {
             if let Some(code) = crate::lookups::session(call, id) {
-                return Some(code);
+                return refuse(code);
             }
             Some(crate::open_session::find(&ctx, id)??)
         }
@@ -65,29 +102,25 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             "session {} is General; skill runs require a project",
             text(a, "id")?
         );
-        return Some(usage_error(json, &message));
+        return refuse(usage_error(json, &message));
     }
-    let named = call
-        .values
-        .value("project")
-        .map(str::to_owned)
-        .or(about_project.clone());
+    let named = ask.project.map(str::to_owned).or(about_project.clone());
     let general = named.as_deref() == Some(GENERAL);
     if general && !PIPELINE.contains(&skill) {
         let message = format!("only Mesa's own pipeline skills run in General, not {skill}");
-        return Some(usage_error(json, &message));
+        return refuse(usage_error(json, &message));
     }
     let Some(named) = named else {
         let message =
             "pass --project <name>, or --session <id> to run it on that session's project";
-        return Some(usage_error(json, message));
+        return refuse(usage_error(json, message));
     };
     let selected = if general {
         None
     } else {
         match crate::open_session::project(call, &named)? {
             Ok(found) => Some(found),
-            Err(code) => return Some(code),
+            Err(code) => return refuse(code),
         }
     };
     if let Some(a) = &about
@@ -98,7 +131,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             text(a, "id")?,
             about_project?
         );
-        return Some(usage_error(json, &message));
+        return refuse(usage_error(json, &message));
     }
     let dir = selected.as_ref().map(|(dir, _)| dir.as_str());
     let file = selected
@@ -106,31 +139,31 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         .map_or(Value::Null, |(_, file)| file.clone());
     let label = if general { "General" } else { named.as_str() };
     if let Err(code) = refused(call, &ctx.config, label, dir, skill)? {
-        return Some(code);
+        return refuse(code);
     }
     // launchAgent: asked, else the project's, else the profile's default; then readyAgent.
-    let agent = call
-        .values
-        .value("agent")
+    let agent = ask
+        .agent
         .or_else(|| file["agent"].as_str())
         .or_else(|| ctx.config["defaultAgent"].as_str())?
         .to_owned();
     if crate::agent_command::binary(&agent).is_none() {
         let message = format!("unknown agent {agent}; agents are claude, codex, antigravity");
-        return Some(fail(json, "agent_unavailable", &message));
+        return refuse(fail(json, "agent_unavailable", &message));
     }
     if let Some(why) = crate::open_session::probe(&agent) {
-        return Some(fail(json, "agent_unavailable", &why));
+        return refuse(fail(json, "agent_unavailable", &why));
     }
     let secrets = crate::guardrail::secrets(Some(&ctx.config))?;
-    let given = match &about {
-        None => None,
-        Some(a) => match about_input(&ctx, a, &secrets)? {
+    let given = match (&ask.input, &about) {
+        (Some(input), _) => Some(input.clone()),
+        (None, None) => None,
+        (None, Some(a)) => match about_input(&ctx, a, &secrets)? {
             Ok(input) => Some(input),
-            Err(message) => return Some(usage_error(json, &message)),
+            Err(message) => return refuse(usage_error(json, &message)),
         },
     };
-    let args = call.rest("args");
+    let args = &ask.args;
     let prefix = if agent == "codex" { "$" } else { "/" };
     let prompt = std::iter::once(format!("{prefix}{skill}"))
         .chain(args.iter().cloned())
@@ -170,7 +203,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         )
     };
     if let Some(message) = crate::launch::command_refusal(&line("xxxxxxxx")) {
-        return Some(usage_error(json, &message));
+        return refuse(usage_error(json, &message));
     }
     // What the start links in and Codex's hooks, read before anything is written.
     let skills = match &selected {
@@ -181,14 +214,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let (caller, _) = crate::open_session::caller(&ctx)?;
     let actor = caller.as_ref().and_then(|c| text(c, "id"));
     let run = Run {
-        call,
-        skill,
-        project: call.values.value("project"),
-        session: call.values.value("session"),
+        ask,
         scope_project: (!general).then(|| named.clone()).or(about_project),
         about: about.as_ref().and_then(|a| text(a, "id")),
         actor: actor.clone(),
-        args,
         secrets: &secrets,
     };
     // landingOf: a run whose output becomes a vault note (session-summary or vault-capture about a
@@ -205,7 +234,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         crate::guardrail_gate::Gate::Through(how) => how,
         crate::guardrail_gate::Gate::Blocked(message) => {
             run.blocked(&ctx, &check, &message);
-            return Some(fail_with(
+            return refuse(fail_with(
                 json,
                 "guardrail_blocked",
                 &message,
@@ -272,7 +301,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             if let Some(file) = written.borrow().as_deref() {
                 let _ = std::fs::remove_file(file);
             }
-            return Some(fail(json, code, &message));
+            return refuse(fail(json, code, &message));
         }
     };
     let (receipt, receipt_warning, opening) = run.started(&ctx, &record, &check, how);
@@ -284,42 +313,39 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         warning,
         opening,
     };
-    crate::run_end::wait_and_say(call, &ctx, &runs, started, timeout)
+    crate::run_end::wait(call, &ctx, &runs, started, ask.timeout)
 }
 
 /// What a run's receipts say of it (runSkill's `recordStart` spec).
 struct Run<'a> {
-    call: &'a Call,
-    skill: &'a str,
-    project: Option<&'a str>,
-    session: Option<&'a str>,
+    ask: &'a Ask<'a>,
     /// `scope.project`: the project given, else the session's.
     scope_project: Option<String>,
     about: Option<String>,
     actor: Option<String>,
-    args: &'a [String],
     secrets: &'a [String],
 }
 
 impl Run<'_> {
     fn inputs(&self) -> Value {
         let mut inputs = Map::new();
-        inputs.insert("skill".into(), json!(self.skill));
-        if let Some(p) = self.project {
+        let ask = self.ask;
+        inputs.insert("skill".into(), json!(ask.skill));
+        if let Some(p) = ask.project {
             inputs.insert("project".into(), json!(p));
         }
-        if let Some(s) = self.session {
+        if let Some(s) = ask.session {
             inputs.insert("session".into(), json!(s));
         }
-        inputs.insert("agent".into(), json!(self.call.values.value("agent")));
-        let args: Vec<String> = self
+        inputs.insert("agent".into(), json!(ask.agent));
+        let args: Vec<String> = ask
             .args
             .iter()
             .map(|a| crate::redact::text(a, self.secrets))
             .collect();
         inputs.insert("args".into(), json!(args));
-        for flag in ["force", "yes"] {
-            if self.call.values.given(flag) {
+        for (flag, given) in [("force", ask.force), ("yes", ask.yes)] {
+            if given {
                 inputs.insert(flag.into(), json!(true));
             }
         }
@@ -337,7 +363,7 @@ impl Run<'_> {
 
     /// recorder.ts `failed` for guardrail_blocked: a blocked receipt with the guardrail's Decision.
     fn blocked(&self, ctx: &Ctx, check: &crate::guardrail::Check, message: &str) {
-        let on = match (self.project, self.session) {
+        let on = match (self.ask.project, self.ask.session) {
             (Some(p), _) => format!(" on {p}"),
             (None, Some(s)) => format!(" about session {s}"),
             _ => String::new(),
@@ -345,7 +371,7 @@ impl Run<'_> {
         let action = crate::receipt_write::Action {
             kind_type: "skill",
             kind: "guardrail",
-            summary: format!("Could not run skill {}{on}", self.skill),
+            summary: format!("Could not run skill {}{on}", self.ask.skill),
             project: self.scope_project.clone(),
             session: self.about.clone(),
             actor: self.actor.clone(),
@@ -397,7 +423,7 @@ impl Run<'_> {
             kind: "guardrail",
             summary: format!(
                 "Started skill {} on {project}{about} as session {}",
-                self.skill,
+                self.ask.skill,
                 text("id")
             ),
             project: (project != GENERAL).then(|| project.to_owned()),
@@ -683,27 +709,6 @@ pub fn refused(
         return Some(Ok(()));
     };
     Some(Err(usage_error(call.json, &refused)))
-}
-
-/// `git pr-text`'s refusals before its run: `launchProject`, `requireSkill`, then
-/// `launchAgent`'s; `None` when it can start, for the original.
-pub fn refusal(
-    call: &Call,
-    config: &Value,
-    project: &str,
-    skill: &str,
-    asked: Option<&str>,
-) -> Option<ExitCode> {
-    let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
-    let dir = registry.iter().find(|e| e["name"] == project)?["path"].as_str()?;
-    let file = crate::projects::project(dir)?;
-    if let Err(code) = refused(call, config, project, Some(dir), skill)? {
-        return Some(code);
-    }
-    let agent = asked
-        .or_else(|| file["agent"].as_str())
-        .or_else(|| config["defaultAgent"].as_str())?;
-    crate::start::agent_refusal(call.json, agent)
 }
 
 /// Whether the project's own skill folders (`.claude/skills`, `.agents/skills`) hold an entry

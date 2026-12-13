@@ -44,6 +44,7 @@ mod fresh;
 mod gcloud;
 mod git;
 mod git_insight;
+mod git_recipe;
 mod git_sync;
 mod git_text;
 mod git_write;

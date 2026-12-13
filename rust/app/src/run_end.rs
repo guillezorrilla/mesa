@@ -40,14 +40,15 @@ pub struct Started<'a> {
 }
 
 /// `awaitRun` then runSkill's answer: the result, ok or not, with the receipt and warning;
-/// past the timeout the window is closed, the run failed, and the answer core's timeout error.
-pub fn wait_and_say(
+/// past the timeout the window is closed, the run failed, and `Err` once core's timeout error
+/// is printed.
+pub fn wait(
     call: &Call,
     ctx: &Ctx,
     runs: &str,
     started: Started,
     timeout: u64,
-) -> Option<ExitCode> {
+) -> Option<Result<Map<String, Value>, ExitCode>> {
     let json = call.json;
     let Started {
         record: run,
@@ -89,12 +90,12 @@ pub fn wait_and_say(
                 let message = format!(
                     "session {id} ran {goal} past its {timeout} s timeout: its window was closed and the session marked failed"
                 );
-                return Some(crate::output::fail_with(
+                return Some(Err(crate::output::fail_with(
                     json,
                     "timeout",
                     &message,
                     Some(json!({"session": id})),
-                ));
+                )));
             }
             f
         }
@@ -108,7 +109,17 @@ pub fn wait_and_say(
     if let Some(how) = how {
         data.insert("override".into(), json!(how));
     }
+    data.insert("receipt".into(), finished.receipt.unwrap_or(receipt));
+    if let Some(w) = &warning {
+        data.insert("warning".into(), json!(w));
+    }
+    Some(Ok(data))
+}
+
+/// `mesa run`'s answer: its output, then how it ended, its session, time and price.
+pub fn say(json: bool, data: Map<String, Value>) -> ExitCode {
     let r = &data;
+    let id = r["session"].as_str().unwrap_or_default();
     let ok = r["ok"] == true;
     let said = if ok {
         "done".to_owned()
@@ -132,13 +143,11 @@ pub fn wait_and_say(
     } else {
         format!("{output}\n{about}")
     };
-    data.insert("receipt".into(), finished.receipt.unwrap_or(receipt));
-    if let Some(w) = &warning {
-        data.insert("warning".into(), json!(w));
+    if let Some(w) = r.get("warning").and_then(Value::as_str) {
         text = format!("{text}\nwarning: {w}");
     }
     let code = crate::output::say_data(json, &Value::Object(data), &text);
-    Some(if ok { code } else { ExitCode::from(1) })
+    if ok { code } else { ExitCode::from(1) }
 }
 
 /// How a run ended: its result, the receipt its output landed with, and what could not be recorded.
