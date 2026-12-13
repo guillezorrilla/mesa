@@ -91,7 +91,15 @@ fn set_path(
     if keys[0] == "vault" || keys[0] == "worktrees" {
         return None;
     }
-    crate::state::locked(file, || write(file, &keys, value, &before, json, guarded))?
+    let lock = std::path::PathBuf::from(format!("{}.lock", file.display()));
+    let done = crate::state::waited(&lock, 400, 5, || {
+        write(file, &keys, value, &before, json, guarded)
+    })?;
+    // withFileLock: config.yaml held by another mesa through its wait.
+    done.unwrap_or_else(|()| {
+        let failure = crate::state::locked_by("config.yaml", &lock, "config.yaml");
+        Some(Err(failure.answer(json)))
+    })
 }
 
 /// setPath under the lock: the document read, changed, checked and written.

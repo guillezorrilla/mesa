@@ -78,6 +78,16 @@ pub fn key_rows(profile: &str) -> Option<Result<(Vec<Value>, Vec<Vec<String>>), 
     Some(Ok((keys, cells)))
 }
 
+/// `decisionKeys.list`'s reads alone (Promise.all): both items, then the first failure.
+pub fn read_both(profile: &str) -> Option<Result<(), String>> {
+    let service = keys_service(profile);
+    let reads: Vec<_> = KEYS
+        .iter()
+        .map(|(provider, _)| crate::keychain::get(&service, provider))
+        .collect::<Option<_>>()?;
+    Some(reads.into_iter().try_for_each(|r| r.map(drop)))
+}
+
 /// One provider's row of `decisionKeys.list` and its line.
 pub fn key_row(
     provider: &str,
