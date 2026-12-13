@@ -49,7 +49,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                     "{} is not a native session id (a lowercase UUID)",
                     call.one("agentSessionId")?
                 ),
-                "adopt" => return crate::adopt::not_found(call, call.one("agentSessionId")?),
+                "adopt" => {
+                    let config = crate::config::open(call)?.ok()?;
+                    return crate::adopt::answer(call, config);
+                }
                 "grid save" => {
                     let name = crate::schema::js_trim(call.one("name")?);
                     if name.is_empty() || name.encode_utf16().count() > 60 {

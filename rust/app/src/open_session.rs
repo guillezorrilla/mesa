@@ -93,6 +93,18 @@ fn depth(ctx: &Ctx, id: &str) -> Option<usize> {
     Some(depth)
 }
 
+/// Whether a Codex start's SessionStart hook is installed but untrusted (startSession's warning);
+/// `Some(None)` for another agent.
+pub(crate) fn codex_untrusted(ctx: &Ctx, agent: &str) -> Option<Option<Result<bool, String>>> {
+    if agent != "codex" {
+        return Some(None);
+    }
+    let home = crate::codex_hooks::home(Path::new(&ctx.home));
+    Some(Some(crate::codex_hooks::status(&home, &ctx.me)?.map(|s| {
+        s["events"]["SessionStart"] == true && s["trusted"]["SessionStart"] != true
+    })))
+}
+
 /// `sessionBranchName`: `session/<adjective>-<noun>-<4 characters>`, from a new id's random end.
 pub fn session_branch_name() -> Option<String> {
     const ADJECTIVES: [&str; 32] = [
@@ -247,7 +259,7 @@ pub fn terminal(call: &Call, config: Value, o: &Open, run: Option<&str>) -> Opti
 
 /// The CLI's answer for a started session (recordedOutput): the record, as an agent reads it when
 /// one in a window asked (agentRecord), with its receipt and warning; its id as text.
-fn said(
+pub(crate) fn said(
     json: bool,
     record: Record,
     agent_reads: bool,
@@ -280,7 +292,7 @@ pub fn worker_brief(parent: &str) -> String {
 }
 
 /// `readyAgent`'s probe: `<binary> --version` within 2 s; the refusal when it does not answer.
-fn probe(agent: &str) -> Option<String> {
+pub(crate) fn probe(agent: &str) -> Option<String> {
     let (binary, install) = agents::binary(agent)?;
     let install = if install.starts_with("https://") {
         format!("see {install} to install")
@@ -304,7 +316,7 @@ fn probe(agent: &str) -> Option<String> {
 
 /// `launchProject`: the registered project's folder and its mesa.yaml; `None` for the original
 /// (a mesa.yaml to restore, or one this port does not read).
-fn project(call: &Call, name: &str) -> Option<Result<(String, Value), ExitCode>> {
+pub(crate) fn project(call: &Call, name: &str) -> Option<Result<(String, Value), ExitCode>> {
     if let Err(code) = crate::projects::registered(call, name)? {
         return Some(Err(code));
     }
@@ -460,15 +472,7 @@ pub fn open(call: &Call, config: Value, o: &Open) -> Option<ExitCode> {
         Some(name) => Some(crate::skills::linker(call, name)?),
         None => None,
     };
-    let codex_untrusted =
-        if agent == "codex" {
-            let home = crate::codex_hooks::home(Path::new(&ctx.home));
-            Some(crate::codex_hooks::status(&home, &ctx.me)?.map(|s| {
-                s["events"]["SessionStart"] == true && s["trusted"]["SessionStart"] != true
-            }))
-        } else {
-            None
-        };
+    let codex_untrusted = codex_untrusted(&ctx, &agent)?;
     let mut fields = Map::new();
     if let Some(name) = project_name {
         fields.insert("project".into(), json!(name));
@@ -548,6 +552,82 @@ pub fn open(call: &Call, config: Value, o: &Open) -> Option<ExitCode> {
 /// kept when the agent starts with flags that turn off its checks (launchGuardrail); its
 /// `{id, path}` or null, and the warning when it cannot be written.
 fn receipt(ctx: &Ctx, o: &Open, r: &Record) -> Option<(Value, Option<String>)> {
+    let given = o.goal.as_deref();
+    let inputs = |short: Option<&str>| {
+        let mut inputs = Map::new();
+        if let Some(p) = o.project {
+            inputs.insert("project".into(), json!(p));
+        }
+        if o.general {
+            inputs.insert("general".into(), json!(true));
+        }
+        inputs.insert("agent".into(), o.agent.map_or(Value::Null, |a| json!(a)));
+        for (key, value) in [
+            ("mode", o.mode),
+            ("model", o.model),
+            ("effort", o.effort),
+            ("view", o.view),
+        ] {
+            if let Some(v) = value {
+                inputs.insert(key.into(), json!(v));
+            }
+        }
+        if let Some(s) = short {
+            inputs.insert("goal".into(), json!(s));
+        }
+        if let Some(p) = o.parent {
+            inputs.insert("parent".into(), json!(p));
+        }
+        if o.no_parent {
+            inputs.insert("noParent".into(), json!(true));
+        }
+        if o.worker {
+            inputs.insert("worker".into(), json!(true));
+        }
+        if let Some(a) = o.after {
+            inputs.insert("after".into(), json!(a));
+        }
+        if let Some(b) = &o.branch {
+            inputs.insert("branch".into(), json!(b));
+        }
+        if let Some(b) = o.base {
+            inputs.insert("base".into(), json!(b));
+        }
+        inputs
+    };
+    let mut outputs = Map::new();
+    outputs.insert("window".into(), r["tmux"]["window"].clone());
+    if let Some(id) = r.get("agentSessionId") {
+        outputs.insert("agentSessionId".into(), id.clone());
+    }
+    outputs.insert("lastState".into(), r["lastState"].clone());
+    outputs.insert(
+        "parent".into(),
+        r.get("parent").cloned().unwrap_or(Value::Null),
+    );
+    if let Some(w) = r.get("worktree") {
+        outputs.insert("worktree".into(), w.clone());
+    }
+    let project = r["project"].as_str()?;
+    let summary = format!(
+        "Opened session {} on {}",
+        r["id"].as_str()?,
+        crate::records::project_label(project)
+    );
+    guardrail_receipt(ctx, r, given, &inputs, outputs, summary)
+}
+
+/// A started session's receipt (session-receipt.ts `recordStart`, recorder.ts `succeeded`), kept
+/// as a guardrail receipt only when its launch turns the agent's checks off (launchGuardrail):
+/// `inputs` given the goal as receiptText cuts it, `outputs` before the dangerous flags.
+pub(crate) fn guardrail_receipt(
+    ctx: &Ctx,
+    r: &Record,
+    given: Option<&str>,
+    inputs: &dyn Fn(Option<&str>) -> Map<String, Value>,
+    mut outputs: Map<String, Value>,
+    summary: String,
+) -> Option<(Value, Option<String>)> {
     let agent = r["agent"].as_str()?;
     let queued = r["lastState"]["state"] == "queued";
     let flags = if queued {
@@ -578,7 +658,6 @@ fn receipt(ctx: &Ctx, o: &Open, r: &Record) -> Option<(Value, Option<String>)> {
     }
     let secrets = crate::guardrail::secrets(Some(&ctx.config))?;
     // receiptText: the goal the person gave, redacted and cut to 80 characters, in inputs and argv.
-    let given = o.goal.as_deref();
     let short = given.map(|g| redact(g, &secrets).chars().take(80).collect::<String>());
     let argv: Vec<String> = crate::dispatch::argv()?
         .into_iter()
@@ -592,72 +671,16 @@ fn receipt(ctx: &Ctx, o: &Open, r: &Record) -> Option<(Value, Option<String>)> {
         })
         .map(|w| redact(&w, &secrets))
         .collect();
-    let mut inputs = Map::new();
-    if let Some(p) = o.project {
-        inputs.insert("project".into(), json!(p));
-    }
-    if o.general {
-        inputs.insert("general".into(), json!(true));
-    }
-    inputs.insert("agent".into(), o.agent.map_or(Value::Null, |a| json!(a)));
-    for (key, value) in [
-        ("mode", o.mode),
-        ("model", o.model),
-        ("effort", o.effort),
-        ("view", o.view),
-    ] {
-        if let Some(v) = value {
-            inputs.insert(key.into(), json!(v));
-        }
-    }
-    if let Some(s) = &short {
-        inputs.insert("goal".into(), json!(s));
-    }
-    if let Some(p) = o.parent {
-        inputs.insert("parent".into(), json!(p));
-    }
-    if o.no_parent {
-        inputs.insert("noParent".into(), json!(true));
-    }
-    if o.worker {
-        inputs.insert("worker".into(), json!(true));
-    }
-    if let Some(a) = o.after {
-        inputs.insert("after".into(), json!(a));
-    }
-    if let Some(b) = &o.branch {
-        inputs.insert("branch".into(), json!(b));
-    }
-    if let Some(b) = o.base {
-        inputs.insert("base".into(), json!(b));
-    }
-    let mut outputs = Map::new();
-    outputs.insert("window".into(), r["tmux"]["window"].clone());
-    if let Some(id) = r.get("agentSessionId") {
-        outputs.insert("agentSessionId".into(), id.clone());
-    }
-    outputs.insert("lastState".into(), r["lastState"].clone());
-    outputs.insert(
-        "parent".into(),
-        r.get("parent").cloned().unwrap_or(Value::Null),
-    );
-    if let Some(w) = r.get("worktree") {
-        outputs.insert("worktree".into(), w.clone());
-    }
     outputs.insert("dangerousFlags".into(), json!(flags.join(" ")));
     let project = r["project"].as_str()?;
     let action = crate::receipt_write::Action {
         kind_type: "session",
         kind: "guardrail",
-        summary: format!(
-            "Opened session {} on {}",
-            r["id"].as_str()?,
-            crate::records::project_label(project)
-        ),
+        summary,
         project: (project != GENERAL).then(|| project.to_owned()),
         session: Some(r["id"].as_str()?.to_owned()),
         agent: Some(agent.to_owned()),
-        inputs: Value::Object(inputs),
+        inputs: Value::Object(inputs(short.as_deref())),
         outputs: Value::Object(outputs),
     };
     let ms = crate::state::now_ms();

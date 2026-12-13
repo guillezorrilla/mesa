@@ -427,7 +427,7 @@ fn transcript_name(name: &str) -> bool {
 }
 
 /// cwdOf: the first line of head naming a cwd; None when unsure.
-fn cwd_of(head: &str) -> Option<Option<String>> {
+pub(crate) fn cwd_of(head: &str) -> Option<Option<String>> {
     for line in head.split('\n') {
         if let Some(entry) = parsed(line)?
             && let Some(cwd) = entry.get("cwd").and_then(Value::as_str)
@@ -631,7 +631,7 @@ pub(crate) fn rollout_files(sessions: &Path) -> Option<Vec<PathBuf>> {
 
 /// threadOf's MetaSchema on a rollout's first line: an interactive (codex-tui) thread's id and
 /// cwd. None when unsure.
-fn thread_of(first: &str) -> Option<Option<(String, String)>> {
+pub(crate) fn thread_of(first: &str) -> Option<Option<(String, String)>> {
     let Some(meta) = parsed(first)? else {
         return Some(None);
     };

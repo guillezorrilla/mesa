@@ -132,17 +132,19 @@ fn text(data: &Value, days: u64) -> Option<String> {
 }
 
 /// One listed agent session (listAgentProcesses), those discovery reads.
-struct Listed {
-    agent: &'static str,
-    id: String,
-    cwd: String,
+pub(crate) struct Listed {
+    pub agent: &'static str,
+    pub id: String,
+    pub cwd: String,
     status: Option<String>,
+    /// Claude Code's native lifecycle: `stopped` for a background handle that ended.
+    stopped: bool,
 }
 
 /// The running Claude Code and Codex sessions: `claude agents --json --all` (2 s; a run that fails or
-/// output ListingSchema refuses lists none, stopped handles left out), then the Codex threads
+/// output ListingSchema refuses lists none), then the Codex threads
 /// written in the last 10 minutes. `None` when unsure.
-fn listing(home: &str, now: i64) -> Option<Vec<Listed>> {
+pub(crate) fn listing(home: &str, now: i64) -> Option<Vec<Listed>> {
     let mut rows = Vec::new();
     if crate::which::on_path("claude") {
         let ran = crate::process::run("claude", &["agents", "--json", "--all"], 2)?;
@@ -158,6 +160,7 @@ fn listing(home: &str, now: i64) -> Option<Vec<Listed>> {
             id: row.id,
             cwd: row.cwd,
             status: None,
+            stopped: false,
         });
     }
     Some(rows)
@@ -186,15 +189,13 @@ fn claude_listing(list: &[Value]) -> Option<Vec<Listed>> {
         if !valid {
             return Some(Vec::new());
         }
-        if e.get("state").and_then(Value::as_str) == Some("stopped") {
-            continue;
-        }
         let text = |k: &str| e.get(k).and_then(Value::as_str).map(str::to_owned);
         rows.push(Listed {
             agent: "claude",
             id: text("sessionId")?,
             cwd: text("cwd")?,
             status: text("status").filter(|s| !s.is_empty()),
+            stopped: text("state").as_deref() == Some("stopped"),
         });
     }
     Some(rows)
@@ -214,7 +215,9 @@ fn scan(call: &Call, home: &str, now: i64, start: i64, days: u64) -> Option<Valu
         .map(str::to_owned)
         .collect();
     held.extend(crate::native_history::elsewhere(call)?);
-    let listed = listing(home, now)?;
+    // listed: the running ones, a stopped background handle left out.
+    let mut listed = listing(home, now)?;
+    listed.retain(|l| !l.stopped);
     let running: HashSet<&str> = listed.iter().map(|l| l.id.as_str()).collect();
     let history = crate::native_history::conversations(home, Some(start))?;
     let files: HashMap<&str, &PathBuf> = history.iter().map(|r| (r.id.as_str(), &r.file)).collect();

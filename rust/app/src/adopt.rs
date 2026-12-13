@@ -1,119 +1,242 @@
-//! `mesa adopt` of a conversation that is nowhere: sessions/start/adopt.ts `adoptSession` up to its
-//! not_found, when no session record of any profile names the id (it may hold it), no listing can
-//! list it (Claude Code's runs `claude`, Codex's reads rollouts of the last 10 minutes), and no
-//! transcript or rollout on disk is it. Anything else goes to the original.
+//! `mesa adopt` (sessions/start/adopt.ts `adoptSession`, the service's `adopt`, the CLI's
+//! commands/adopt.ts): a Claude Code or Codex conversation Mesa did not start, found live or on
+//! disk, recorded as an adopted session of the project its folder is in, and, unless
+//! `--no-resume`, reopened in a Mesa window. A mesa.yaml this port does not read, and a listing
+//! that does not answer in time, go to the original.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::ExitCode;
-use std::time::{Duration, SystemTime};
+
+use serde_json::{Map, Value, json};
 
 use crate::dispatch::Call;
-use crate::output::fail;
+use crate::launch::Ctx;
+use crate::native_history::{codex_home, env_dir, file_head};
+use crate::output::{fail, usage_error};
 
-pub fn not_found(call: &Call, id: &str) -> Option<ExitCode> {
+/// ADOPTION_WARNING.
+const WARNING: &str =
+    "end the session in its original terminal first: both hold the same transcript";
+
+/// Past the config and the id's shape (opened.rs).
+pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
+    let json = call.json;
+    let id = call.one("agentSessionId")?;
+    let asked = call.values.value("project");
+    let raw_name = call.values.value("name");
+    let no_resume = call.values.given("no-resume");
     // sessionName: a given name must hold more than whitespace.
-    if call
-        .values
-        .value("name")
-        .is_some_and(|n| crate::schema::js_trim(n).is_empty())
+    let given = match raw_name.map(crate::schema::js_trim) {
+        Some("") => return Some(usage_error(json, "the name is empty")),
+        other => other,
+    };
+    let ctx = Ctx::new(call, config)?;
+    let (records, unreadable) = crate::records::scan(Path::new(&ctx.sessions))?;
+    if unreadable > 0 {
+        return None;
+    }
+    if let Some(held) = records.iter().rfind(|r| r["agentSessionId"] == id) {
+        let message = format!("Mesa has {id} already, as session {}", held["id"].as_str()?);
+        return Some(usage_error(json, &message));
+    }
+    if crate::native_history::elsewhere(call)?
+        .iter()
+        .any(|e| e == id)
     {
-        return Some(crate::output::usage_error(call.json, "the name is empty"));
+        return Some(usage_error(
+            json,
+            &format!("another profile's session has {id} already"),
+        ));
     }
-    // shortcut: CLAUDE_CONFIG_DIR and CODEX_HOME move the folders; the original reads them, add
-    // them here if adopting under them gets common.
-    let set = |key: &str| std::env::var_os(key).is_some_and(|v| !v.is_empty());
-    if set("CLAUDE_CONFIG_DIR") || set("CODEX_HOME") || crate::which::on_path("claude") {
-        return None;
+    let home = ctx.home.clone();
+    let listed = crate::discover::listing(&home, crate::state::now_ms())?;
+    let ran = match listed.into_iter().find(|l| l.id == id) {
+        Some(live) => Some((live.agent, live.cwd)),
+        None => conversation(&home, id)?,
+    };
+    let Some((agent, cwd)) = ran else {
+        let claude = env_dir("CLAUDE_CONFIG_DIR", &home, ".claude").join("projects");
+        let codex = codex_home(&home).join("sessions");
+        let message = format!(
+            "no Claude Code or Codex session {id}, live or in {}, {}",
+            claude.to_str()?,
+            codex.to_str()?
+        );
+        return Some(fail(json, "not_found", &message));
+    };
+    let name = match given {
+        Some(name) => Some(name.to_owned()),
+        None => native_name(&home, agent, id)?,
+    };
+    let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
+    let found = project_of(&cwd, &registry);
+    if let (Some(found), Some(asked)) = (found, asked)
+        && asked != found
+    {
+        let message = format!(
+            "session {id} ran in {cwd}, in project {found}: drop --project, or pass --project {found}"
+        );
+        return Some(usage_error(json, &message));
     }
-    let home = std::env::var("HOME").ok()?;
-    // path.join normalises; a HOME it would change is the original's.
-    if home.len() < 2 || home.ends_with('/') || home.contains("//") || home.contains("/.") {
-        return None;
+    let Some(project) = found.or(asked) else {
+        let message = format!("no registered project holds {cwd}: register it, or pass --project");
+        return Some(fail(json, "not_found", &message));
+    };
+    let Some(entry) = registry.iter().find(|e| e["name"] == project) else {
+        let message = format!("no project named {project}; see mesa projects");
+        return Some(fail(json, "not_found", &message));
+    };
+    let dir = entry["path"].as_str()?.to_owned();
+    let mut fields = Map::new();
+    fields.insert("project".into(), json!(project));
+    fields.insert("agent".into(), json!(agent));
+    fields.insert("agentSessionId".into(), json!(id));
+    fields.insert("adopted".into(), json!(true));
+    if cwd != dir {
+        fields.insert("cwd".into(), json!(cwd));
     }
-    // agentSessionHolder, then the other profiles' records (elsewhere): any record naming it.
-    let root = crate::profile::path(call, "root")?;
-    if mentions(Path::new(&root).parent()?, id)? {
-        return None;
+    if let Some(name) = &name {
+        fields.insert("name".into(), json!(name));
     }
-    let transcripts = format!("{home}/.claude/projects");
-    if transcript(Path::new(&transcripts), id)? {
-        return None;
-    }
-    let sessions = format!("{home}/.codex/sessions");
-    if rollout(Path::new(&sessions), id)? {
-        return None;
-    }
-    let message =
-        format!("no Claude Code or Codex session {id}, live or in {transcripts}, {sessions}");
-    Some(fail(call.json, "not_found", &message))
+    let (record, receipt, warning) = if no_resume {
+        let record = crate::launch::create_record(&ctx, fields)?;
+        (record, Value::Null, Some(WARNING.to_owned()))
+    } else {
+        if let Some(why) = crate::open_session::probe(agent) {
+            return Some(fail(json, "agent_unavailable", &why));
+        }
+        let launch = crate::agent_command::Launch {
+            defaults: &ctx.config["agents"],
+            model: None,
+            effort: None,
+        };
+        let flags: String = crate::agent_command::launch_flags(agent, &launch, None, &[])
+            .iter()
+            .map(|f| format!(" {}", crate::agent_command::plain_word(f)))
+            .collect();
+        let line = if agent == "claude" {
+            let allow = crate::process::shell_word(&crate::agent_command::claude_mesa_allow());
+            format!("claude --resume {id}{flags} {allow}")
+        } else {
+            format!(
+                "codex -c mesa.embedded=true{flags} resume {} -C {}",
+                crate::process::shell_word(id),
+                crate::process::shell_word(&cwd)
+            )
+        };
+        let command = |_: &Map<String, Value>| Some(line.clone());
+        let start = crate::launch::Start {
+            worktree: None,
+            project: Some(&dir),
+            skills: Some(crate::skills::linker(call, project)?),
+            codex_untrusted: crate::open_session::codex_untrusted(&ctx, agent)?,
+            command: &command,
+        };
+        let (record, warning) = match crate::launch::launch(&ctx, fields, &start)? {
+            Ok(done) => done,
+            Err((code, message)) => return Some(fail(json, code, &message)),
+        };
+        let inputs = |_: Option<&str>| {
+            let mut inputs = Map::new();
+            inputs.insert("agentSessionId".into(), json!(id));
+            if let Some(p) = asked {
+                inputs.insert("project".into(), json!(p));
+            }
+            if let Some(n) = raw_name {
+                inputs.insert("name".into(), json!(n));
+            }
+            inputs
+        };
+        let mut outputs = Map::new();
+        outputs.insert("window".into(), record["tmux"]["window"].clone());
+        outputs.insert("resumed".into(), json!(true));
+        if let Some(cwd) = record.get("cwd") {
+            outputs.insert("cwd".into(), cwd.clone());
+        }
+        let summary = format!(
+            "Adopted {agent} session {id} as {} on {project}",
+            record["id"].as_str()?
+        );
+        let (receipt, unkept) =
+            crate::open_session::guardrail_receipt(&ctx, &record, None, &inputs, outputs, summary)?;
+        let warning = crate::launch::join_warnings(Some(WARNING.to_owned()), warning);
+        (
+            record,
+            receipt,
+            crate::launch::join_warnings(warning, unkept),
+        )
+    };
+    let done = if no_resume {
+        "recorded"
+    } else {
+        "resumed in its window"
+    };
+    let text = format!("{}: adopted on {project}, {done}", record["id"].as_str()?);
+    let mut data = record;
+    data.insert("receipt".into(), receipt);
+    let text = match &warning {
+        Some(w) => {
+            data.insert("warning".into(), json!(w));
+            format!("{text}\nwarning: {w}")
+        }
+        None => text,
+    };
+    Some(crate::output::say_data(json, &Value::Object(data), &text))
 }
 
-/// Whether a record file under any profile's `sessions/` holds `id` anywhere in its text.
-fn mentions(profiles: &Path, id: &str) -> Option<bool> {
-    let Ok(entries) = std::fs::read_dir(profiles) else {
-        return Some(false);
-    };
-    for profile in entries.flatten() {
-        let mut files = Vec::new();
-        walk(&profile.path().join("sessions"), &mut files)?;
-        for file in files {
-            if std::fs::read(&file)
-                .ok()?
-                .windows(id.len())
-                .any(|w| w == id.as_bytes())
-            {
-                return Some(true);
-            }
+/// nativeConversation: the agent whose transcripts hold conversation `id` and the folder it ran
+/// in, Claude Code's first; `Some(None)` when on disk nowhere, `None` when unsure.
+fn conversation(home: &str, id: &str) -> Option<Option<(&'static str, String)>> {
+    if let Some(file) = crate::conversation_search::transcript(home, "claude", id)? {
+        let head = file_head(&file, 1 << 20, |h| {
+            crate::native_history::cwd_of(h) != Some(None)
+        });
+        if let Ok(head) = head
+            && let Some(cwd) = crate::native_history::cwd_of(&head)?
+        {
+            return Some(Some(("claude", cwd)));
         }
     }
-    Some(false)
-}
-
-/// `transcriptFile`: `<folder>/<id>.jsonl` in some folder of Claude Code's transcripts.
-fn transcript(transcripts: &Path, id: &str) -> Option<bool> {
-    if !transcripts.exists() {
-        return Some(false);
-    }
-    let name = format!("{id}.jsonl");
+    let Some(file) = crate::conversation_search::transcript(home, "codex", id)? else {
+        return Some(None);
+    };
+    let Ok(head) = file_head(&file, 256 << 10, |h| h.contains('\n')) else {
+        return Some(None);
+    };
+    let first = head.split('\n').next().unwrap_or_default();
     Some(
-        std::fs::read_dir(transcripts)
-            .ok()?
-            .flatten()
-            .any(|f| f.path().join(&name).exists()),
+        crate::native_history::thread_of(first)?
+            .filter(|(thread, _)| thread == id)
+            .map(|(_, cwd)| ("codex", cwd)),
     )
 }
 
-/// A rollout Codex names for `id` (threadForId), or one written in the last 10 minutes, whose
-/// thread the listing reads from inside it.
-fn rollout(sessions: &Path, id: &str) -> Option<bool> {
-    let mut files = Vec::new();
-    walk(sessions, &mut files)?;
-    let recent = SystemTime::now().checked_sub(Duration::from_secs(11 * 60))?;
-    let named = format!("-{id}.jsonl");
-    Some(files.iter().any(|f| {
-        let name = f.file_name().and_then(|n| n.to_str()).unwrap_or_default();
-        let rollout = name.starts_with("rollout-") && name.ends_with(".jsonl");
-        rollout
-            && (name.ends_with(&named)
-                || std::fs::metadata(f)
-                    .and_then(|m| m.modified())
-                    .map_or(true, |m| m >= recent))
-    }))
+/// nativeName: the conversation's name as its agent shows it; `None` when unsure.
+fn native_name(home: &str, agent: &str, id: &str) -> Option<Option<String>> {
+    if agent == "claude" {
+        return match crate::conversation_search::transcript(home, "claude", id)? {
+            Some(file) => crate::native_history::claude_name(&file),
+            None => Some(None),
+        };
+    }
+    crate::native_history::codex_name(&codex_home(home).join("session_index.jsonl"), id)
 }
 
-/// Every file below `dir` (none when it is not there); `None` when a folder cannot be read.
-fn walk(dir: &Path, files: &mut Vec<PathBuf>) -> Option<()> {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return (!dir.exists()).then_some(());
-    };
-    for entry in entries {
-        let entry = entry.ok()?;
-        let kind = entry.file_type().ok()?;
-        if kind.is_dir() {
-            walk(&entry.path(), files)?;
-        } else {
-            files.push(entry.path());
-        }
-    }
-    Some(())
+/// projectOf: the innermost registered project holding `cwd`, else the one named like its folder.
+fn project_of<'a>(cwd: &str, registry: &'a [Value]) -> Option<&'a str> {
+    let inside = registry
+        .iter()
+        .filter_map(|e| Some((e["name"].as_str()?, e["path"].as_str()?)))
+        .filter(|(_, path)| cwd == *path || cwd.starts_with(&format!("{path}/")))
+        .fold(None::<(&str, &str)>, |best, e| match best {
+            Some(b) if b.1.len() >= e.1.len() => Some(b),
+            _ => Some(e),
+        });
+    let base = cwd.rsplit('/').next().unwrap_or(cwd);
+    inside.map(|(name, _)| name).or_else(|| {
+        registry
+            .iter()
+            .filter_map(|e| e["name"].as_str())
+            .find(|n| *n == base)
+    })
 }
