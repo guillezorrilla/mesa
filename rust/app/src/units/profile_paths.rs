@@ -425,7 +425,8 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "logs deploys" => crate::logs_deploys::answer(call),
         "logs counts" => crate::logs_metrics::answer(call),
         "logs errors samples" => crate::logs_errors::samples(call),
-        "logs errors" | "logs query"
+        "logs errors" => crate::logs_errors::errors(call),
+        "logs query"
             if !["field", "severity", "limit"]
                 .iter()
                 .any(|f| call.values.given(f)) =>
