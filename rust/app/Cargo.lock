@@ -606,6 +606,7 @@ dependencies = [
  "icu_collator",
  "icu_normalizer",
  "icu_properties",
+ "js-json",
  "profile-paths",
  "regress",
  "release-notes",

@@ -28,8 +28,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let Ok(text) = std::str::from_utf8(&input) else {
         return declined();
     };
-    // JSON.parse('') and whitespace alone throw; serde reads every text JSON.parse reads alike
-    // as JSON, but not every one the other way (a lone surrogate), so its refusals go there.
+    // JSON.parse('') and whitespace alone throw.
     let blank = text.chars().all(|c| matches!(c, ' ' | '\t' | '\n' | '\r'));
     match call.name.as_str() {
         "decide" if blank => Some(usage_error(
@@ -40,8 +39,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             json,
             r#"stdin is not JSON: pipe {"site": ..., ...}"#,
         )),
-        "decisions evaluate" => match serde_json::from_str::<Value>(text) {
-            Ok(value) if !value.is_object() => Some(usage_error(
+        "decisions evaluate" => match crate::js_json::parse(text) {
+            Some(Some(value)) if !value.is_object() => Some(usage_error(
                 json,
                 r#"stdin is not a JSON object: pipe {"site": ..., ...}"#,
             )),
@@ -63,13 +62,13 @@ fn blank_line(json: bool) -> ExitCode {
 
 /// `userStatusLineCommand`'s settings files, for the project the payload names (its
 /// workspace.project_dir, else its cwd, else this process's): with none of them, no user line.
-/// `None` for a payload serde cannot read.
+/// `None` for a payload that is not JSON or holds what serde_json cannot (js_json::parse).
 fn user_line_files(text: &str) -> Option<Vec<PathBuf>> {
     let cwd = std::env::current_dir().ok()?;
     let input: Option<Value> = if text.trim_matches([' ', '\t', '\n', '\r']).is_empty() {
         None
     } else {
-        Some(serde_json::from_str(text).ok()?)
+        Some(crate::js_json::parse(text)??)
     };
     let dir = input.as_ref().filter(|i| !i.is_null()).and_then(|i| {
         let named = &i["workspace"]["project_dir"];

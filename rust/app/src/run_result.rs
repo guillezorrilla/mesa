@@ -11,8 +11,8 @@ use serde_json::{Map, Value, json};
 /// `AgentResult`: read, with the fields in core's order, or why not.
 pub type Said = Result<Map<String, Value>, String>;
 
-/// `JSON.parse`, or none where it throws. shortcut: a text serde_json and JSON.parse read apart
-/// (a lone surrogate escape) reads as not JSON; port js_json's doubt here if an agent prints one.
+/// `JSON.parse`, or none where it throws. shortcut: a value serde_json cannot hold (a lone
+/// surrogate, a number past f64) reads as not JSON here; a JS-string value would answer it.
 fn parse(text: &str) -> Option<Value> {
     crate::js_json::parse(text).flatten()
 }

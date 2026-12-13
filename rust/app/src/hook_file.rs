@@ -89,8 +89,8 @@ pub fn read(path: &Path) -> Judged<Loaded> {
     }
     let text = String::from_utf8(fs::read(path).ok()?).ok()?;
     let indent = js_json::indent_of(&text).unwrap_or("  ").to_owned();
-    // serde_json reads what JSON.parse reads, or refuses (a lone surrogate, deep nesting, 1e400).
-    let value: Value = serde_json::from_str(&text).ok()?;
+    // JSON.parse throwing is the same refusal as a value that is not an object.
+    let value = crate::js_json::parse(&text)?.unwrap_or(Value::Null);
     let plain = js_json::plain(&value);
     Some(match value {
         Value::Object(settings) => Ok(Loaded {
