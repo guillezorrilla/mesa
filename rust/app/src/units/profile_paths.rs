@@ -377,6 +377,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "update channel" => crate::update::answer(call),
         "windows" => crate::tmux::answer(call),
         "profile list" => crate::profiles::answer(call),
+        "profile use" | "profile open" | "profile remove" => crate::profiles::admin(call),
         "statusline" | "decide" | "decisions evaluate" => crate::piped::answer(call),
         "log" => crate::daily::log(call),
         "daily" => crate::daily::daily(call),
