@@ -2,7 +2,8 @@
 //! index.ts `runSkill`'s tail): the wait looks at its pane every second until its agent exits or
 //! the timeout closes its window; its result is read from its files, its record ended (done or
 //! failed, with its exit), its window and input removed, a streamed output cut to its result line,
-//! its receipt finished; then `mesa run`'s answer.
+//! its receipt finished; then `mesa run`'s answer. tmux's pane-died hook ends a run whose wait is
+//! gone the same way (pane_died.rs, through `end`).
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -28,14 +29,14 @@ fn pane(ctx: &Ctx, r: &Record) -> Option<Value> {
     }
 }
 
-/// A run as its start left it: its record, the override that let it through, its receipt (kept
-/// to be finished at its end) and its warning.
+/// A run as its start left it: its record, the override that let it through, its receipt (to be
+/// finished at its end) and its warning.
 pub struct Started<'a> {
     pub record: Record,
     pub how: Option<&'a str>,
     pub receipt: Value,
     pub warning: Option<String>,
-    pub kept: Option<crate::run_land::Kept>,
+    pub opening: Option<crate::session_receipt::Opening>,
 }
 
 /// `awaitRun` then runSkill's answer: the result, ok or not, with the receipt and warning;
@@ -53,10 +54,10 @@ pub fn wait_and_say(
         how,
         receipt,
         warning,
-        kept,
+        opening,
     } = started;
     let end = |r: Record, pane: Option<&Value>, killed: Option<&str>| {
-        end(ctx, runs, r, pane, killed, kept.as_ref())
+        end(ctx, runs, r, pane, killed, opening.as_ref(), false)
     };
     let id = run["id"].as_str()?.to_owned();
     let dir = Path::new(&ctx.sessions).to_path_buf();
@@ -150,14 +151,16 @@ pub struct Ended {
 /// `endRun`: the result read from its files and how it exited (the dead `pane`, else the exit
 /// its record keeps), not ok with `killed` as the reason when Mesa killed it; its record ended,
 /// its window closed and its input removed, the result read again from the winning record, a
-/// streamed output cut to its result line, then its end recorded.
-fn end(
+/// streamed output cut to its result line, then its end recorded (`opening`, under the vault lock
+/// unless the caller `locked` it).
+pub fn end(
     ctx: &Ctx,
     runs: &str,
     run: Record,
     pane: Option<&Value>,
     killed: Option<&str>,
-    kept: Option<&crate::run_land::Kept>,
+    opening: Option<&crate::session_receipt::Opening>,
+    locked: bool,
 ) -> Option<Ended> {
     let id = run["id"].as_str()?.to_owned();
     let exited = |r: &Record| {
@@ -240,5 +243,7 @@ fn end(
     if run["agent"] == "claude" {
         crate::run_result::compact(runs, &id);
     }
-    Some(crate::run_land::finish(ctx, runs, &ended, last, kept))
+    Some(crate::run_land::finish(
+        ctx, runs, &ended, last, opening, locked,
+    ))
 }

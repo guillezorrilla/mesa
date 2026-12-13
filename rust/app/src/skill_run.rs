@@ -275,14 +275,14 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             return Some(fail(json, code, &message));
         }
     };
-    let (receipt, receipt_warning, kept) = run.started(&ctx, &record, &check, how);
+    let (receipt, receipt_warning, opening) = run.started(&ctx, &record, &check, how);
     let warning = crate::launch::join_warnings(warning, receipt_warning);
     let started = crate::run_end::Started {
         record,
         how,
         receipt,
         warning,
-        kept,
+        opening,
     };
     crate::run_end::wait_and_say(call, &ctx, &runs, started, timeout)
 }
@@ -366,7 +366,11 @@ impl Run<'_> {
         r: &Map<String, Value>,
         check: &crate::guardrail::Check,
         how: Option<&str>,
-    ) -> (Value, Option<String>, Option<crate::run_land::Kept>) {
+    ) -> (
+        Value,
+        Option<String>,
+        Option<crate::session_receipt::Opening>,
+    ) {
         let Some(how) = how else {
             return (Value::Null, None, None);
         };
@@ -414,7 +418,11 @@ impl Run<'_> {
         &self,
         ctx: &Ctx,
         action: crate::receipt_write::Action,
-    ) -> (Value, Option<String>, Option<crate::run_land::Kept>) {
+    ) -> (
+        Value,
+        Option<String>,
+        Option<crate::session_receipt::Opening>,
+    ) {
         let Some(vault) = ctx.config["vault"].as_str().filter(|v| !v.is_empty()) else {
             return (
                 Value::Null,
@@ -428,22 +436,19 @@ impl Run<'_> {
         }
         let written = self.argv().and_then(|argv| {
             let ms = crate::state::now_ms();
-            crate::receipt_write::write_kept(Path::new(vault), &ctx.profile, &argv, action, ms)
+            crate::receipt_write::write(Path::new(vault), &ctx.profile, &argv, action, ms)
         });
         match written {
-            Some((receipt, fields, summary)) => {
-                let path = receipt["path"].as_str().unwrap_or_default().to_owned();
-                let vault = Path::new(vault).to_path_buf();
-                (
-                    receipt,
-                    None,
-                    Some(crate::run_land::Kept {
-                        vault,
-                        path,
-                        fields,
-                        summary,
-                    }),
-                )
+            Some(receipt) => {
+                // The receipt as sessionReceipt reads it back, for markRunEnded at the run's end.
+                let opening = receipt["path"]
+                    .as_str()
+                    .and_then(|path| crate::receipts::read(Path::new(vault), path))
+                    .map(|receipt| crate::session_receipt::Opening {
+                        vault: Path::new(vault).to_path_buf(),
+                        receipt,
+                    });
+                (receipt, None, opening)
             }
             None => (
                 Value::Null,

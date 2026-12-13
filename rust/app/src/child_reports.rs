@@ -1,6 +1,7 @@
 //! `mesa reports [session]` (reports/report-delivery.ts `list`, the CLI's commands/reports.ts):
 //! the pending child reports and open questions, every parent's or one's, collected first from
-//! the children's hook logs when reports are on. `--deliver` goes to the original.
+//! the children's hook logs when reports are on. `--deliver` (`deliver`) answers a pass with
+//! nothing due; one with a report due types it into an idle parent, which is the original's.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -10,6 +11,39 @@ use serde_json::{Value, json};
 use crate::dispatch::Call;
 use crate::output::{fail, say_data};
 use crate::report_ledger as ledger;
+
+/// `deliver` with nothing due: every report held, so no parent is typed into.
+fn deliver(call: &Call, dir: &Path) -> Option<ExitCode> {
+    let config = match crate::config::open(call)? {
+        Ok(config) => config,
+        Err(code) => return Some(code),
+    };
+    if config["sessions"]["childReports"] != true {
+        let message =
+            "child reports are off; turn them on with mesa config set sessions.childReports true";
+        return Some(fail(call.json, "usage", message));
+    }
+    let file = PathBuf::from(crate::profile::path(call, "reports")?);
+    let events = PathBuf::from(crate::profile::path(call, "events")?);
+    let records = ledger::reporting_records(dir)?;
+    let hold = config["sessions"]["reportHoldSeconds"].as_f64()?;
+    // shortcut: a due report needs the board's Faro placement of its parent and a typed send;
+    // that pass is the original's until idle delivery (sessions/input/idle-delivery.ts) is ported.
+    if !crate::report_delivery::due_dry(&file, &events, &records, hold, None)?.is_empty() {
+        return None;
+    }
+    let held = match crate::report_delivery::collect_all(&file, &events, &records, hold)? {
+        Ok((collected, _)) => collected,
+        Err(message) => return Some(fail(call.json, "invalid_config", &message)),
+    };
+    // Reports that came due since the look above: the original's pass collects again and types them.
+    if !crate::report_delivery::due_now(&held).is_empty() {
+        return None;
+    }
+    let text: Vec<String> = held.iter().map(line).collect();
+    let data = json!({"deliveries": [], "held": held});
+    Some(say_data(call.json, &data, &text.join("\n")))
+}
 
 /// The CLI's `line`: one pending report.
 fn line(r: &Value) -> String {
@@ -39,10 +73,10 @@ fn line(r: &Value) -> String {
 }
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
-    if call.values.given("deliver") {
-        return None;
-    }
     let dir = PathBuf::from(crate::profile::path(call, "sessions")?);
+    if call.values.given("deliver") {
+        return deliver(call, &dir);
+    }
     let parent = call.one("session");
     if let Some(parent) = parent {
         match crate::records::find(&dir, parent)? {

@@ -132,6 +132,7 @@ mod search;
 mod semver;
 mod send;
 mod session_ops;
+mod session_receipt;
 mod sidebar;
 mod skill_run;
 mod skills;

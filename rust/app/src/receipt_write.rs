@@ -176,17 +176,6 @@ pub fn write(
     action: Action,
     ms: i64,
 ) -> Option<Value> {
-    Some(write_kept(vault, profile, argv, action, ms)?.0)
-}
-
-/// `write`, with the frontmatter and summary written, for a later `rewrite`.
-pub fn write_kept(
-    vault: &Path,
-    profile: &str,
-    argv: &[String],
-    action: Action,
-    ms: i64,
-) -> Option<(Value, Map<String, Value>, String)> {
     if !accepts_mesa_writes(vault)? {
         return None;
     }
@@ -260,7 +249,7 @@ pub fn write_kept(
         &crate::receipts::log_line(&action.summary, &path),
         ms,
     )?;
-    Some((json!({"id": id, "path": path}), fields, action.summary))
+    Some(json!({"id": id, "path": path}))
 }
 
 /// A receipt note's text (serializeNote): its frontmatter, its summary, no details.
@@ -269,46 +258,6 @@ fn note_text(fields: &Map<String, Value>, summary: &str) -> Option<String> {
     Some(format!(
         "---\n{frontmatter}---\n{summary}\n\n## Details\n\nNone.\n"
     ))
-}
-
-/// `updateNote` of a receipt this mesa wrote (receipts/store.ts `updateSessionReceipt`), under the
-/// vault lock: `fields` rewritten in ReceiptSchema's order, `updated` stamped now.
-pub fn rewrite(
-    vault: &Path,
-    path: &str,
-    mut fields: Map<String, Value>,
-    summary: &str,
-) -> Option<()> {
-    const ORDER: [&str; 19] = [
-        "created",
-        "updated",
-        "source",
-        "type",
-        "kind",
-        "id",
-        "profile",
-        "project",
-        "session",
-        "actor",
-        "agent",
-        "started",
-        "ended",
-        "status",
-        "command",
-        "decisions",
-        "inputs",
-        "outputs",
-        "cost",
-    ];
-    fields.insert("updated".into(), json!(note_time(crate::state::now_ms())?));
-    let ordered: Map<String, Value> = ORDER
-        .iter()
-        .filter_map(|k| Some(((*k).to_owned(), fields.get(*k)?.clone())))
-        .collect();
-    let text = note_text(&ordered, summary)?;
-    crate::daily::under_lock(vault, || {
-        crate::state::write_atomic(&vault.join(path), text.as_bytes(), 0o666)
-    })
 }
 
 /// Where a kept action's receipt goes (recorder.ts `write`'s first checks), settled before the

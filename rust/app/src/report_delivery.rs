@@ -251,14 +251,14 @@ pub fn has_children(records: &[Value], parent: &str) -> bool {
     records.iter().any(|r| r["parent"] == parent)
 }
 
-/// The reports `parent`'s turn end would claim now, read without writing: none when nothing is
+/// The reports due now, `parent`'s or every parent's, read without writing: none when nothing is
 /// due, or when the ledger does not read (reportsAtTurnEnd's failure is none).
-pub fn due_at_turn_end(
+pub fn due_dry(
     file: &Path,
     events: &Path,
     records: &[Value],
     hold: f64,
-    parent: &str,
+    parent: Option<&str>,
 ) -> Option<Vec<Value>> {
     let state = match ledger::read(file)? {
         Err(_) => return Some(Vec::new()),
@@ -272,7 +272,7 @@ pub fn due_at_turn_end(
     let (next, pending) = ledger::collect(&state, records, &now, events)?;
     let mine: Vec<Value> = with_holds(pending, &next, records, hold, &now)?
         .into_iter()
-        .filter(|r| r["parent"] == parent)
+        .filter(|r| parent.is_none_or(|p| r["parent"] == p))
         .collect();
     Some(due_now(&mine))
 }
