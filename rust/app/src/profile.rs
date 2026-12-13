@@ -50,26 +50,6 @@ pub fn has_record(call: &Call, id: &str) -> Option<bool> {
     )
 }
 
-/// Whether the profile has no session record (`RECORD_FILE` in sessions/record/store.ts).
-pub fn no_records(call: &Call) -> Option<bool> {
-    let dir = path(call, "sessions")?;
-    let entries = match std::fs::read_dir(dir) {
-        Ok(entries) => entries,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some(true),
-        Err(_) => return None,
-    };
-    for entry in entries {
-        let entry = entry.ok()?;
-        let name = entry.file_name();
-        let name = name.to_str().unwrap_or_default();
-        let record = name.strip_suffix(".json").is_some_and(is_session_id);
-        if record && entry.file_type().ok()?.is_file() {
-            return Some(false);
-        }
-    }
-    Some(true)
-}
-
 /// The Mesa session id a window's environment names, if any (`windowId` in sessions/window/caller.ts).
 pub fn window_id() -> Option<String> {
     std::env::var("MESA_SESSION_ID")

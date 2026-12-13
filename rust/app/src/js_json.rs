@@ -8,6 +8,22 @@
 use cli_help::js::number_to_string;
 use serde_json::Value;
 
+/// Object.prototype's names, which a lookup in a plain object finds too.
+pub const PROTO: [&str; 12] = [
+    "constructor",
+    "__proto__",
+    "hasOwnProperty",
+    "isPrototypeOf",
+    "propertyIsEnumerable",
+    "toLocaleString",
+    "toString",
+    "valueOf",
+    "__defineGetter__",
+    "__defineSetter__",
+    "__lookupGetter__",
+    "__lookupSetter__",
+];
+
 /// `JSON.parse(text)`: `Some(None)` where it throws, `None` where serde_json and JSON.parse could
 /// read it apart: a surrogate's escape (serde_json refuses a lone one), a number past f64's range
 /// (JS reads Infinity), nesting near serde_json's limit.
@@ -82,6 +98,36 @@ pub fn indent_of(text: &str) -> Option<&str> {
     })
 }
 
+/// An object's keys in the order JavaScript keeps them: array indices first, ascending, then the
+/// rest as inserted.
+pub fn object_order(map: serde_json::Map<String, Value>) -> serde_json::Map<String, Value> {
+    let index = |k: &str| {
+        (!k.is_empty()
+            && k.bytes().all(|b| b.is_ascii_digit())
+            && (k == "0" || !k.starts_with('0')))
+        .then(|| k.parse::<u64>().ok().filter(|n| *n < u64::from(u32::MAX)))
+        .flatten()
+    };
+    if map.keys().all(|k| index(k).is_none()) {
+        return map;
+    }
+    let mut entries: Vec<(String, Value)> = map.into_iter().collect();
+    // A stable sort: the indices to the front by value, the rest in their order.
+    entries.sort_by_key(|(k, _)| index(k).map_or((1, 0), |n| (0, n)));
+    entries.into_iter().collect()
+}
+
+/// `value` as `JSON.parse` builds it: every object's keys in JavaScript's order (object_order).
+pub fn as_js(value: &Value) -> Value {
+    match value {
+        Value::Array(items) => Value::Array(items.iter().map(as_js).collect()),
+        Value::Object(map) => Value::Object(object_order(
+            map.iter().map(|(k, v)| (k.clone(), as_js(v))).collect(),
+        )),
+        other => other.clone(),
+    }
+}
+
 /// JSON.stringify(value).
 pub fn compact(value: &Value) -> String {
     stringify(value, "")
@@ -90,6 +136,41 @@ pub fn compact(value: &Value) -> String {
 /// JSON.stringify(value, null, 2).
 pub fn pretty(value: &Value) -> String {
     stringify(value, "  ")
+}
+
+/// `Number(text)`: blank is 0; a decimal, Infinity, or a 0x, 0o or 0b literal; anything else NaN.
+pub fn number_of(text: &str) -> f64 {
+    let t = crate::schema::js_trim(text);
+    let radix = |digits: &str, r: u32| {
+        // shortcut: past 2^53 a literal is rounded digit by digit, not once; no cursor gets there.
+        (!digits.is_empty())
+            .then(|| {
+                digits.chars().try_fold(0f64, |n, c| {
+                    Some(n * f64::from(r) + f64::from(c.to_digit(r)?))
+                })
+            })
+            .flatten()
+            .unwrap_or(f64::NAN)
+    };
+    match t {
+        "" => 0.0,
+        "Infinity" | "+Infinity" => f64::INFINITY,
+        "-Infinity" => f64::NEG_INFINITY,
+        _ => match t.get(..2) {
+            Some("0x" | "0X") => radix(&t[2..], 16),
+            Some("0o" | "0O") => radix(&t[2..], 8),
+            Some("0b" | "0B") => radix(&t[2..], 2),
+            _ if t.bytes().all(|b| b"0123456789.eE+-".contains(&b)) => {
+                t.parse().unwrap_or(f64::NAN)
+            }
+            _ => f64::NAN,
+        },
+    }
+}
+
+/// `String(x)` of a number.
+pub fn number_text(x: f64) -> String {
+    number_to_string(x)
 }
 
 /// A JS number as a JSON value: an integer when it is one, so the printer gives JS's text.
@@ -217,6 +298,22 @@ pub fn usd(x: f64, places: Option<usize>) -> String {
     format!("${shown}")
 }
 
+/// JavaScript's falsiness of a JSON value.
+pub fn falsy(v: &Value) -> bool {
+    !truthy(v)
+}
+
+/// JavaScript's truthiness of a JSON value.
+pub fn truthy(v: &Value) -> bool {
+    match v {
+        Value::Null => false,
+        Value::Bool(b) => *b,
+        Value::String(s) => !s.is_empty(),
+        Value::Number(n) => n.as_f64().is_some_and(|f| f != 0.0),
+        _ => true,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -266,5 +363,18 @@ mod tests {
         assert!(!ordered(&json!({"a": {"2": 1}})));
         assert!(!plain(&json!({"a": 1.5})));
         assert_eq!(usd(0.5, Some(2)), "$0.50");
+        for (text, n) in [
+            (" 2 ", 2.0),
+            ("", 0.0),
+            ("0x1f", 31.0),
+            ("1e1", 10.0),
+            ("+.5", 0.5),
+            ("2.", 2.0),
+        ] {
+            assert_eq!(number_of(text), n, "{text}");
+        }
+        for odd in [".", "e5", "1e", "inf", "NaN", "0x", "1_0", "--1"] {
+            assert!(number_of(odd).is_nan(), "{odd}");
+        }
     }
 }

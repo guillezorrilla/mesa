@@ -56,6 +56,24 @@ fn at<'a>(value: &'a Value, path: &[String]) -> Option<&'a Value> {
 /// `setConfigValue(file, given, value)` with its guards: the config after, as the schema parses
 /// it, or core's error as the answer.
 pub fn set(call: &Call, given: &str, value: Value) -> Option<Result<Value, ExitCode>> {
+    if crate::profile::window_id().is_some() {
+        return None;
+    }
+    set_path(call, given, value, true)
+}
+
+/// `setConfigValue` alone, as the decision models call it: no window guard, and
+/// `decisions.model` may change.
+pub fn set_value(call: &Call, given: &str, value: Value) -> Option<Result<Value, ExitCode>> {
+    set_path(call, given, value, false)
+}
+
+fn set_path(
+    call: &Call,
+    given: &str,
+    value: Value,
+    guarded: bool,
+) -> Option<Result<Value, ExitCode>> {
     let json = call.json;
     let file = crate::profile::path(call, "config")?;
     let file = Path::new(&file);
@@ -77,8 +95,10 @@ pub fn set(call: &Call, given: &str, value: Value) -> Option<Result<Value, ExitC
     if keys[0] == "vault" || keys[0] == "worktrees" {
         return None;
     }
-    let window = crate::profile::window_id().is_some();
-    crate::state::locked(file, || write(file, &keys, value, &before, json, window))?
+    let window = guarded && crate::profile::window_id().is_some();
+    crate::state::locked(file, || {
+        write(file, &keys, value, &before, json, guarded, window)
+    })?
 }
 
 /// setPath under the lock: the document read, changed, checked and written.
@@ -88,6 +108,7 @@ fn write(
     value: Value,
     before: &Value,
     json: bool,
+    guarded: bool,
     window: bool,
 ) -> Option<Result<Value, ExitCode>> {
     let text = String::from_utf8(std::fs::read(file).ok()?).ok()?;
@@ -102,7 +123,7 @@ fn write(
     let Some(config) = crate::config::validate(next.clone()) else {
         return unknown_field(file, keys, &raw, json);
     };
-    if config["decisions"]["model"] != before["decisions"]["model"] {
+    if guarded && config["decisions"]["model"] != before["decisions"]["model"] {
         let message = "choose the decision model with mesa decisions use <model>";
         return Some(Err(fail(json, "usage", message)));
     }

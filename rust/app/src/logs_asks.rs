@@ -139,12 +139,12 @@ fn asks_schema() -> S {
             .collect();
         obj(picked)
     };
-    let query = Loose(vec![
+    let query = Strip(vec![
         ("project", opt(text())),
         ("filter", text()),
         ("own", opt(own())),
     ]);
-    let entry = Loose(vec![
+    let entry = Strip(vec![
         ("project", text()),
         ("id", text()),
         ("time", text()),
@@ -155,7 +155,7 @@ fn asks_schema() -> S {
         ("fields", record(text())),
     ]);
     let any = || num(f64::NEG_INFINITY, f64::INFINITY);
-    let turn = Loose(vec![
+    let turn = Strip(vec![
         ("at", text()),
         ("question", text()),
         ("query", filters()),
@@ -169,7 +169,7 @@ fn asks_schema() -> S {
         ("costUsd", opt(any())),
         ("entries", opt(list(entry))),
     ]);
-    list(Loose(vec![("id", text()), ("turns", list(turn))]))
+    list(Strip(vec![("id", text()), ("turns", list(turn))]))
 }
 
 /// ask-history.ts `readAsks` (`readCache`): the kept conversations, newest first; none when the

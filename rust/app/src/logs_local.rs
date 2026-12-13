@@ -424,7 +424,7 @@ fn sources(call: &Call, entry: &Value) -> Option<Vec<Value>> {
         }
         let last = changed_at(&log);
         let detail = format!("terminal session {id}");
-        let title = crate::records::title(r);
+        let title = crate::records::title(&Value::Object(r.clone()), id);
         found.push(source(
             "session",
             id,

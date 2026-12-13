@@ -125,13 +125,6 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             }
             session(call, call.one("session")?)
         }
-        // imports.item opens the profile and finds the project first.
-        "import goal" if !call.values.given("as") => {
-            if call.values.given("prompt") && call.values.given("no-prompt") {
-                return Some(usage_error(json, "pass --prompt or --no-prompt, not both"));
-            }
-            crate::projects::opened(call, call.values.value("project")?)?.err()
-        }
         // The rule is parsed before the profile opens: a plain word is a string, not a rule.
         "automations add" => {
             let definition = call.one("definition")?;
@@ -328,7 +321,7 @@ fn is_blank(line: &str) -> bool {
 }
 
 /// `wholeNumber` in the CLI: trimmed, only digits, and a safe integer.
-fn whole(value: &str) -> Option<u64> {
+pub(crate) fn whole(value: &str) -> Option<u64> {
     let trimmed = crate::schema::js_trim(value);
     if trimmed.is_empty() || !trimmed.bytes().all(|b| b.is_ascii_digit()) {
         return None;

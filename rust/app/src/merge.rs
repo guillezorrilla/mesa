@@ -1,0 +1,268 @@
+//! `mesa merge` (sessions/service/merge.ts `merge` over git/merge.ts `mergeBranch`): a worker's
+//! branch merged into the checkout of the session it reports to with `git merge --no-ff`, or
+//! the conflict aborted and named; a merge receipt either way.
+
+use std::path::Path;
+use std::process::ExitCode;
+
+use serde_json::{Map, Value, json};
+
+use crate::dispatch::Call;
+use crate::git::{command, must};
+use crate::tmux::Failed;
+
+fn usage(message: String) -> Failed {
+    Failed::new("usage", message)
+}
+
+/// A session read for a merge: its record, its project, and the folder its agent works in.
+type Working = (Value, String, Option<String>);
+
+/// readings.ts `workingFolder`: the record with its readings refreshed, its project and the
+/// folder its agent works in; `None` when the record or its readings do not read here.
+fn working_folder(dir: &Path, id: &str) -> Option<Result<Working, Failed>> {
+    let path = dir.join(format!("{id}.json"));
+    if !crate::profile::is_session_id(id) || !path.exists() {
+        return Some(Err(Failed::new("not_found", format!("no session {id}"))));
+    }
+    let mut r = Value::Object(crate::records::get(dir, id)?);
+    let patch = crate::readings::changes(&r)?;
+    if !patch.is_empty() {
+        // refreshReadings: a record it cannot write keeps its last reading.
+        if let Some(Ok(written)) = crate::records::update(dir, id, |_| patch) {
+            r = Value::Object(written);
+        }
+    }
+    let project = r["project"].as_str()?.to_owned();
+    if project == crate::records::GENERAL_PROJECT {
+        return Some(Err(usage(
+            "a General session has no project checkout".into(),
+        )));
+    }
+    let folder = r["cwd"]
+        .as_str()
+        .or(r["worktree"]["path"].as_str())
+        .map(str::to_owned);
+    Some(Ok((r, project, folder)))
+}
+
+/// The checkout at `cwd`'s uncommitted changes, untracked files too with `untracked`.
+fn changes(cwd: &str, untracked: bool) -> Result<bool, Failed> {
+    let files = format!("--untracked-files={}", if untracked { "all" } else { "no" });
+    let why = format!("cannot read the checkout at {cwd}");
+    Ok(!must(cwd, &["status", "--porcelain=v1", "-z", &files], &why, 10)?.is_empty())
+}
+
+/// `currentBranch`: the branch checked out at `cwd`, none when detached.
+fn current_branch(cwd: &str) -> Result<Option<String>, Failed> {
+    let ran = command(cwd, &["symbolic-ref", "--quiet", "--short", "HEAD"], 5)?;
+    Ok(ran
+        .ok
+        .then(|| crate::schema::js_trim(&ran.stdout).to_owned())
+        .filter(|b| !b.is_empty()))
+}
+
+/// `mergeBranch`: `branch`, checked out at `from`, merged into the checkout at `into`; its new
+/// head, or the conflicting files once the merge is aborted.
+fn merge_branch(into: &str, from: &str, branch: &str) -> Result<Map<String, Value>, Failed> {
+    if current_branch(into)?.is_none() {
+        return Err(usage(format!(
+            "the checkout it merges into is on no branch ({into})"
+        )));
+    }
+    if let Some(op) = crate::git::operation_in(into)? {
+        return Err(usage(format!(
+            "a {op} is under way in the checkout it merges into: finish or abort it first ({into})"
+        )));
+    }
+    if changes(into, false)? {
+        return Err(usage(format!(
+            "the checkout it merges into has uncommitted changes: commit them first ({into})"
+        )));
+    }
+    if changes(from, true)? {
+        return Err(usage(format!(
+            "the worker's checkout has uncommitted changes: commit them first ({from})"
+        )));
+    }
+    let merged = command(into, &["merge", "--no-ff", "--no-edit", branch], 120)?;
+    let detail = merged.detail().unwrap_or_default().to_owned();
+    let mut out = Map::new();
+    if merged.ok {
+        let head = must(into, &["rev-parse", "HEAD"], "cannot read the merge", 60)?;
+        out.insert("merged".into(), json!(true));
+        out.insert("head".into(), json!(crate::schema::js_trim(&head)));
+        return Ok(out);
+    }
+    // Nothing under way before it, so a merge under way now is this one's.
+    if crate::git::operation_in(into)?.is_none() {
+        return Err(usage(format!("cannot merge {branch}: {detail}")));
+    }
+    let unmerged = command(into, &["diff", "--name-only", "-z", "--diff-filter=U"], 5)?;
+    let conflicts: Vec<&str> = if unmerged.ok {
+        unmerged
+            .stdout
+            .split('\0')
+            .filter(|f| !f.is_empty())
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let why = format!("cannot abort the merge of {branch} in {into}");
+    must(into, &["merge", "--abort"], &why, 60)?;
+    if conflicts.is_empty() {
+        return Err(usage(format!(
+            "cannot merge {branch}, the merge was aborted: {detail}"
+        )));
+    }
+    out.insert("merged".into(), json!(false));
+    out.insert("conflicts".into(), json!(conflicts));
+    Ok(out)
+}
+
+/// The merge itself, past the receipt's settled parts: its result, or the error to print.
+fn merge(
+    call: &Call,
+    dir: &Path,
+    child: &str,
+    worker: &Value,
+) -> Option<Result<Map<String, Value>, Result<Failed, ExitCode>>> {
+    let target = match call.values.value("into") {
+        Some(into) => Some(into.to_owned()),
+        None => {
+            let records: Vec<Value> = crate::records::readable(dir)?
+                .into_iter()
+                .map(Value::Object)
+                .collect();
+            crate::board_look::parents_now(&records)
+                .into_iter()
+                .find(|(id, _)| worker["id"] == id.as_str())
+                .and_then(|(_, p)| p)
+        }
+    };
+    let Some(target) = target.filter(|t| !t.is_empty()) else {
+        let message = format!("session {child} has no parent to merge into; name one with --into");
+        return Some(Err(Ok(usage(message))));
+    };
+    let (found, from_project, from_folder) = match working_folder(dir, child)? {
+        Ok(read) => read,
+        Err(f) => return Some(Err(Ok(f))),
+    };
+    let (_, to_project, to_folder) = match working_folder(dir, &target)? {
+        Ok(read) => read,
+        Err(f) => return Some(Err(Ok(f))),
+    };
+    if crate::send::waiting(&found) || found["lastState"]["state"] == "working" {
+        let state = found["lastState"]["state"].as_str().unwrap_or_default();
+        let message =
+            format!("session {child} is still in its turn ({state}); merge it once its turn ends");
+        return Some(Err(Ok(usage(message))));
+    }
+    if from_project != to_project {
+        let message = format!(
+            "session {child} works in {from_project} and {target} in {to_project}; merge within one project"
+        );
+        return Some(Err(Ok(usage(message))));
+    }
+    if let Err(code) = crate::config::open(call)? {
+        return Some(Err(Err(code)));
+    }
+    let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
+    let run = || -> Result<Map<String, Value>, Failed> {
+        let source =
+            crate::git::resolve_checkout(&registry, &from_project, from_folder.as_deref())?;
+        let dest = crate::git::resolve_checkout(&registry, &to_project, to_folder.as_deref())?;
+        if source == dest {
+            return Err(usage(format!(
+                "sessions {child} and {target} share one checkout; there is nothing to merge"
+            )));
+        }
+        let Some(branch) = current_branch(&source)? else {
+            return Err(usage(format!("session {child}'s checkout is on no branch")));
+        };
+        let mut merged = merge_branch(&dest, &source, &branch)?;
+        merged.insert("child".into(), json!(child));
+        merged.insert("into".into(), json!(target));
+        merged.insert("branch".into(), json!(branch));
+        merged.insert("checkout".into(), json!(dest));
+        Ok(merged)
+    };
+    Some(run().map_err(Ok))
+}
+
+pub fn answer(call: &Call) -> Option<ExitCode> {
+    let json = call.json;
+    let child = call.one("child")?;
+    let dir = crate::profile::path(call, "sessions")?;
+    let dir = Path::new(&dir);
+    let worker = Value::Object(crate::records::get(dir, child)?);
+    // What the receipt needs is settled before anything is written.
+    let vault = crate::receipt_write::vault_for(call)?;
+    let profile = crate::profile::name(call)?;
+    let argv = crate::dispatch::argv()?;
+    let mut r = match merge(call, dir, child, &worker)? {
+        Ok(r) => r,
+        Err(Ok(failed)) => return Some(failed.print(json)),
+        Err(Err(code)) => return Some(code),
+    };
+    let s = |k: &str| r[k].as_str().unwrap_or_default().to_owned();
+    let (into, branch) = (s("into"), s("branch"));
+    let merged = r["merged"] == true;
+    let conflicts: Vec<String> = r
+        .get("conflicts")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|c| c.as_str().map(str::to_owned))
+        .collect();
+    let mut inputs = Map::new();
+    inputs.insert("child".into(), json!(child));
+    if let Some(i) = call.values.value("into").filter(|i| !i.is_empty()) {
+        inputs.insert("into".into(), json!(i));
+    }
+    let mut outputs = json!({"into": into, "branch": branch, "merged": merged});
+    if merged {
+        outputs["head"] = r["head"].clone();
+    } else {
+        outputs["conflicts"] = r["conflicts"].clone();
+    }
+    let summary = if merged {
+        format!("Merged {branch} from {child} into {into}")
+    } else {
+        format!(
+            "Merge of {branch} from {child} into {into} stopped on {} conflicting files",
+            conflicts.len()
+        )
+    };
+    let agent = worker["agent"]
+        .as_str()
+        .filter(|a| *a != "terminal")
+        .map(str::to_owned);
+    let action = crate::receipt_write::Action {
+        kind_type: "session",
+        kind: "merge",
+        summary,
+        project: worker["project"].as_str().map(str::to_owned),
+        session: Some(child.to_owned()),
+        agent,
+        inputs: Value::Object(inputs),
+        outputs,
+        ..Default::default()
+    };
+    let (receipt, warning) = crate::receipt_write::kept(vault, &profile, &argv, action);
+    let mut text = if merged {
+        format!("merged {branch} into {into} ({})", s("checkout"))
+    } else {
+        format!(
+            "not merged: {branch} conflicts with {into} in {}; the merge was aborted",
+            conflicts.join(", ")
+        )
+    };
+    r.insert("receipt".into(), receipt);
+    if let Some(w) = warning {
+        text.push_str(&format!("\nwarning: {w}"));
+        r.insert("warning".into(), json!(w));
+    }
+    let code = crate::output::say_data(json, &Value::Object(r), &text);
+    Some(if merged { code } else { ExitCode::from(1) })
+}

@@ -20,12 +20,12 @@ const UNSUPPORTED: &str = "No qualified native CLI history source";
 
 /// A native conversation on disk (TranscriptRow), with the Mesa session that imported it and
 /// whether another profile's session holds it.
-struct Row {
-    agent: &'static str,
-    id: String,
-    cwd: String,
-    updated_at: String,
-    file: PathBuf,
+pub(crate) struct Row {
+    pub agent: &'static str,
+    pub id: String,
+    pub cwd: String,
+    pub updated_at: String,
+    pub file: PathBuf,
     imported_as: Option<String>,
     held_elsewhere: bool,
 }
@@ -104,14 +104,27 @@ pub fn search(call: &Call) -> Option<ExitCode> {
         Ok(rows) => rows,
         Err(code) => return Some(code),
     };
-    if !rows.is_empty() {
-        return None;
+    let data = crate::conversation_search::search(&rows, rows.len(), needle)?;
+    let hits = data["hits"].as_array()?;
+    let cells: Vec<Vec<&str>> = hits
+        .iter()
+        .map(|h| {
+            ["id", "agent", "role", "excerpt"]
+                .iter()
+                .map(|k| h[*k].as_str().unwrap_or_default())
+                .collect()
+        })
+        .collect();
+    let mut lines = vec![if hits.is_empty() {
+        "no matching conversation text".to_owned()
+    } else {
+        crate::columns::columns(&cells).join("\n")
+    }];
+    if data["truncated"] == true {
+        lines.push("partial results: search bounds reached".into());
     }
-    let data =
-        json!({"hits": [], "filesSearched": 0, "truncated": false, "unsupported": unsupported()});
-    let text =
-        format!("no matching conversation text\nantigravity search unavailable: {UNSUPPORTED}");
-    Some(say_data(call.json, &data, &text))
+    lines.push(format!("antigravity search unavailable: {UNSUPPORTED}"));
+    Some(say_data(call.json, &data, &lines.join("\n")))
 }
 
 fn unsupported() -> Value {
@@ -165,9 +178,7 @@ fn listed(call: &Call) -> Option<Result<Vec<Row>, ExitCode>> {
     }
     let elsewhere = elsewhere(call)?;
     let home = home()?;
-    let mut rows =
-        claude_history(&env_dir("CLAUDE_CONFIG_DIR", &home, ".claude").join("projects"))?;
-    rows.extend(codex_history(&codex_home(&home).join("sessions"))?);
+    let mut rows = conversations(&home, None)?;
     let prefix = format!("{root}/");
     rows.retain(|r| r.cwd == root || r.cwd.starts_with(&prefix));
     // A stable sort, as Array.prototype.sort; ISO times of one shape compare as bytes.
@@ -183,7 +194,7 @@ fn listed(call: &Call) -> Option<Result<Vec<Row>, ExitCode>> {
 }
 
 /// otherProfilesSessions: the agent session ids the records of this home's other profiles hold.
-fn elsewhere(call: &Call) -> Option<Vec<String>> {
+pub(crate) fn elsewhere(call: &Call) -> Option<Vec<String>> {
     let home = home()?;
     let profile = crate::profile::name(call)?;
     let mut ids = Vec::new();
@@ -216,18 +227,133 @@ pub(crate) fn sorted(dir: &Path) -> Option<Vec<fs::DirEntry>> {
     Some(entries)
 }
 
-/// mtime.toISOString() of a file, following links as statSync does: Node's Date is
-/// Math.round(sec * 1e3 + nsec / 1e6), in doubles.
-fn mtime(file: &Path) -> Option<String> {
+/// nativeConversations: Claude Code's conversations, then Codex's, each with its transcript; with
+/// `since` (epoch ms), only those last written then or later, the others not opened.
+pub(crate) fn conversations(home: &str, since: Option<i64>) -> Option<Vec<Row>> {
+    let mut rows = claude_history(
+        &env_dir("CLAUDE_CONFIG_DIR", home, ".claude").join("projects"),
+        since,
+    )?;
+    rows.extend(codex_history(&codex_home(home).join("sessions"), since)?);
+    Some(rows)
+}
+
+/// recentThreads: the interactive Codex threads whose rollout was written at or after `since`.
+pub(crate) fn conversations_codex(home: &str, since: i64) -> Option<Vec<Row>> {
+    codex_history(&codex_home(home).join("sessions"), Some(since))
+}
+
+/// nativePrompt: a conversation's first prompt on one line of at most 60 characters, and when its
+/// file was last written; neither when the file is gone. `None` when unsure.
+pub(crate) fn first_prompt(file: &Path, agent: &str) -> Option<(Option<String>, Option<String>)> {
+    let Some(updated) = mtime(file) else {
+        return Some((None, None));
+    };
+    let unsure = std::cell::Cell::new(false);
+    let found = |head: &str| -> Option<Option<String>> {
+        for raw in head.split('\n') {
+            let line = match crate::js_json::parse(raw)? {
+                None => continue,
+                Some(Value::Null) => return None,
+                Some(line) => line,
+            };
+            for text in user_texts(&line, agent)? {
+                if let Some(prompt) = text.as_str().map(crate::schema::js_trim).filter(|p| {
+                    !p.is_empty()
+                        && !["<", "Caveat:", "# AGENTS.md", "The following is the Codex"]
+                            .iter()
+                            .any(|s| p.starts_with(s))
+                }) {
+                    return Some(Some(prompt.to_owned()));
+                }
+            }
+        }
+        Some(None)
+    };
+    let Ok(head) = file_head(file, 1 << 20, |h| match found(h) {
+        None => {
+            unsure.set(true);
+            true
+        }
+        Some(found) => found.is_some(),
+    }) else {
+        return Some((None, None));
+    };
+    if unsure.get() {
+        return None;
+    }
+    let prompt = found(&head)?.map(|p| clip(&crate::conversation_search::spaced(&p), 60));
+    Some((prompt, Some(updated)))
+}
+
+/// A transcript line's texts the person wrote (each agent's userText); `None` where JavaScript
+/// would throw.
+fn user_texts<'a>(line: &'a Value, agent: &str) -> Option<Vec<&'a Value>> {
+    let field = |v: &'a Value, k: &str| v.as_object().and_then(|o| o.get(k));
+    let (blocks, kind) = if agent == "claude" {
+        let message = field(line, "message");
+        if field(line, "type") != Some(&json!("user"))
+            || field(line, "isMeta").is_some_and(crate::js_json::truthy)
+            || message.and_then(|m| field(m, "role")) != Some(&json!("user"))
+        {
+            return Some(Vec::new());
+        }
+        match message.and_then(|m| field(m, "content")) {
+            Some(text @ Value::String(_)) => return Some(vec![text]),
+            Some(Value::Array(blocks)) => (blocks, "text"),
+            _ => return Some(Vec::new()),
+        }
+    } else {
+        let payload = field(line, "payload");
+        if field(line, "type") != Some(&json!("response_item"))
+            || payload.and_then(|p| field(p, "type")) != Some(&json!("message"))
+            || payload.and_then(|p| field(p, "role")) != Some(&json!("user"))
+        {
+            return Some(Vec::new());
+        }
+        match payload.and_then(|p| field(p, "content")) {
+            Some(Value::Array(blocks)) => (blocks, "input_text"),
+            _ => return Some(Vec::new()),
+        }
+    };
+    let mut texts = Vec::new();
+    for b in blocks {
+        if b.is_null() {
+            return None;
+        }
+        if field(b, "type") == Some(&json!(kind)) {
+            texts.push(field(b, "text").unwrap_or(&Value::Null));
+        }
+    }
+    Some(texts)
+}
+
+/// clip: whole when it fits in `max` code points, else cut, trimmed and ended with `...`.
+fn clip(text: &str, max: usize) -> String {
+    if text.chars().count() <= max {
+        return text.to_owned();
+    }
+    let cut: String = text.chars().take(max - 3).collect();
+    format!("{}...", cut.trim_end_matches(crate::schema::is_js_space))
+}
+
+/// A file's mtime in epoch ms as Node's Date holds it.
+pub(crate) fn mtime_ms(file: &Path) -> Option<i64> {
     let modified = fs::metadata(file).ok()?.modified().ok()?;
     let since = modified.duration_since(std::time::UNIX_EPOCH).ok()?;
     let ms = since.as_secs() as f64 * 1e3 + f64::from(since.subsec_nanos()) / 1e6;
-    Some(crate::state::iso((ms + 0.5).floor() as i64))
+    Some((ms + 0.5).floor() as i64)
+}
+
+/// mtime.toISOString() of a file, following links as statSync does: Node's Date is
+/// Math.round(sec * 1e3 + nsec / 1e6), in doubles.
+pub(crate) fn mtime(file: &Path) -> Option<String> {
+    Some(crate::state::iso(mtime_ms(file)?))
 }
 
 /// claudeHistory: <folder>/<uuid>.jsonl transcripts, each with the first cwd it names. None when
 /// unsure.
-fn claude_history(transcripts: &Path) -> Option<Vec<Row>> {
+fn claude_history(transcripts: &Path, since: Option<i64>) -> Option<Vec<Row>> {
     let mut rows = Vec::new();
     let Some(folders) = sorted(transcripts) else {
         return Some(rows);
@@ -246,6 +372,9 @@ fn claude_history(transcripts: &Path) -> Option<Vec<Row>> {
                 continue;
             }
             let file = entry.path();
+            if since.is_some_and(|s| mtime_ms(&file).is_none_or(|m| m < s)) {
+                continue;
+            }
             let Some(updated_at) = mtime(&file) else {
                 continue;
             };
@@ -287,7 +416,7 @@ fn transcript_name(name: &str) -> bool {
 }
 
 /// cwdOf: the first line of head naming a cwd; None when unsure.
-fn cwd_of(head: &str) -> Option<Option<String>> {
+pub(crate) fn cwd_of(head: &str) -> Option<Option<String>> {
     for line in head.split('\n') {
         if let Some(entry) = parsed(line)?
             && let Some(cwd) = entry.get("cwd").and_then(Value::as_str)
@@ -308,7 +437,11 @@ pub(crate) fn parsed(line: &str) -> Option<Option<serde_json::Map<String, Value>
 
 /// lib/file-head.ts fileHead: the start of file as UTF-8, read in steps doubling from 32 KiB until
 /// enough, the file's end, or limit bytes.
-fn file_head(file: &Path, limit: usize, enough: impl Fn(&str) -> bool) -> std::io::Result<String> {
+pub(crate) fn file_head(
+    file: &Path,
+    limit: usize,
+    enough: impl Fn(&str) -> bool,
+) -> std::io::Result<String> {
     let mut f = fs::File::open(file)?;
     let mut head: Vec<u8> = Vec::new();
     let mut step = 32 << 10;
@@ -333,7 +466,7 @@ fn file_head(file: &Path, limit: usize, enough: impl Fn(&str) -> bool) -> std::i
 
 /// lib/file-tail.ts lastMatchingLine: read on each line from the end of file (its last limit
 /// bytes, a line cut there skipped) until one gives a value; None from read is unsure.
-fn last_matching_line<T>(
+pub(crate) fn last_matching_line<T>(
     file: &Path,
     limit: Option<u64>,
     mut read: impl FnMut(&str) -> Option<Option<T>>,
@@ -371,7 +504,7 @@ fn named(value: Option<&Value>) -> Option<String> {
 
 /// claudeName: the latest custom-title in the last MiB, else its latest ai-title; none when the
 /// file cannot be read (nativeName's catch). None when unsure.
-fn claude_name(file: &Path) -> Option<Option<String>> {
+pub(crate) fn claude_name(file: &Path) -> Option<Option<String>> {
     let mut ai: Option<String> = None;
     let custom = last_matching_line(file, Some(1 << 20), |line| {
         if !line.contains("-title\"") {
@@ -399,7 +532,7 @@ fn claude_name(file: &Path) -> Option<Option<String>> {
 }
 
 /// codexName: the thread_name of the session index's last line for id. None when unsure.
-fn codex_name(index: &Path, id: &str) -> Option<Option<String>> {
+pub(crate) fn codex_name(index: &Path, id: &str) -> Option<Option<String>> {
     if !index.exists() {
         return Some(None);
     }
@@ -423,9 +556,12 @@ fn codex_name(index: &Path, id: &str) -> Option<Option<String>> {
 
 /// codexHistory: every rollout-*.jsonl under the sessions folder whose first line names an
 /// interactive thread. None when unsure.
-fn codex_history(sessions: &Path) -> Option<Vec<Row>> {
+fn codex_history(sessions: &Path, since: Option<i64>) -> Option<Vec<Row>> {
     let mut rows = Vec::new();
     for file in rollout_files(sessions)? {
+        if since.is_some_and(|s| mtime_ms(&file).is_none_or(|m| m < s)) {
+            continue;
+        }
         let Some(updated_at) = mtime(&file) else {
             continue;
         };
@@ -484,7 +620,7 @@ pub(crate) fn rollout_files(sessions: &Path) -> Option<Vec<PathBuf>> {
 
 /// threadOf's MetaSchema on a rollout's first line: an interactive (codex-tui) thread's id and
 /// cwd. None when unsure.
-fn thread_of(first: &str) -> Option<Option<(String, String)>> {
+pub(crate) fn thread_of(first: &str) -> Option<Option<(String, String)>> {
     let Some(meta) = parsed(first)? else {
         return Some(None);
     };

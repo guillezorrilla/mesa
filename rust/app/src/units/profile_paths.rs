@@ -109,11 +109,16 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "rewind" => crate::rewind::rewind(call),
         "history" => crate::native_history::history(call),
         "history search" => crate::native_history::search(call),
-        "show" | "unarchive" | "goal" | "diff" | "interrupt" => {
-            crate::lookups::session(call, call.one("session")?)
-        }
+        "panel" | "prompt" => crate::lookups::session(call, call.one("session")?)
+            .or_else(|| crate::session_ops::answer(call)),
+        "show" | "goal" | "diff" => crate::lookups::session(call, call.one("session")?),
+        "interrupt" => crate::lookups::session(call, call.one("session")?)
+            .or_else(|| crate::session_ops::answer(call)),
+        "unarchive" => crate::lookups::session(call, call.one("session")?)
+            .or_else(|| crate::session_ops::answer(call)),
         "archive" if call.rest("more").is_empty() => {
             crate::lookups::session(call, call.one("session")?)
+                .or_else(|| crate::session_ops::answer(call))
         }
         "read" | "unread" => {
             // markEach: `store.find` on each id, an unknown one refusing them all.
@@ -186,12 +191,10 @@ fn answer(call: &Call) -> Option<ExitCode> {
             crate::lookups::session(call, id)
         }
         // Each reads the session's record first (`store.get`) and nothing before it shows.
+        "force-start" => crate::force_start::answer(call),
         "files link"
-        | "force-start"
         | "image preview"
         | "image send"
-        | "panel"
-        | "prompt"
         | "review changes"
         | "review notes"
         | "review notes clear"
@@ -208,45 +211,42 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "browser annotate-preview"
         | "browser annotate-send"
         | "browser select" => crate::lookups::session(call, call.one("session")?),
-        "merge" => crate::lookups::session(call, call.one("child")?),
+        "merge" => {
+            crate::lookups::session(call, call.one("child")?).or_else(|| crate::merge::answer(call))
+        }
         // openDeps() runs ctx.open() first: the config loads before the record is read.
-        "fork" | "handoff" | "swap" | "wake" => match crate::config::open(call)? {
+        "fork" => match crate::config::open(call)? {
             Err(code) => Some(code),
-            Ok(_) => crate::lookups::session(call, call.one("session")?),
+            Ok(config) => crate::fork::answer(call, config),
         },
-        "rm" | "stop" => {
-            let expect = call.values.value("expect").is_some_and(|v| !v.is_empty());
-            let descendants = call.values.given("descendants");
-            if expect && !descendants {
-                return Some(usage_error(json, "--expect requires --descendants"));
-            }
-            if descendants && !expect {
-                return Some(usage_error(
-                    json,
-                    "--descendants requires --expect with the confirmed IDs",
-                ));
-            }
-            if descendants {
-                return None;
-            }
-            crate::lookups::session(call, call.one("session")?)
-        }
+        "wake" => match crate::config::open(call)? {
+            Err(code) => Some(code),
+            Ok(config) => crate::wake::answer(call, config),
+        },
+        "swap" => match crate::config::open(call)? {
+            Err(code) => Some(code),
+            Ok(config) => crate::swap::answer(call, config),
+        },
+        "handoff" => match crate::config::open(call)? {
+            Err(code) => Some(code),
+            Ok(config) => crate::handoff::answer(call, config),
+        },
+        "rm" | "stop" => match crate::descendants::expected(call) {
+            Err(code) => Some(code),
+            // descendantOrder finds the session among every record itself.
+            Ok(Some(expected)) if call.name == "stop" => crate::stop::descendants(call, &expected),
+            Ok(Some(expected)) => crate::remove::descendants(call, &expected),
+            Ok(None) if call.name == "rm" => crate::lookups::session(call, call.one("session")?)
+                .or_else(|| crate::remove::answer(call)),
+            Ok(None) => crate::lookups::session(call, call.one("session")?)
+                .or_else(|| crate::session_ops::answer(call)),
+        },
         // --tail is read first, and a source with a colon is a log source, not a session.
-        "logs" if !call.values.given("tail") => {
-            let source = call.one("source")?;
-            if source.contains(':') {
-                return None;
-            }
-            crate::lookups::session(call, source)
-        }
-        // --via is checked first; --text reads the config and checks the text before the record.
-        "answer" if !call.values.given("text") => match call.values.value("via") {
-            Some(via) if !["cli", "app", "phone"].contains(&via) => {
-                Some(usage_error(json, "--via must be one of cli, app, phone"))
-            }
-            _ => crate::lookups::session(call, call.one("session")?),
-        },
-        "send" if !call.values.given("from") => crate::lookups::session(call, call.one("session")?),
+        "logs" => crate::lookups::answer(call).or_else(|| crate::session_ops::answer(call)),
+        "answer" => crate::answer::answer(call),
+        "wait" => crate::wait::answer(call),
+        "send" => crate::lookups::session(call, call.one("session")?)
+            .or_else(|| crate::send::answer(call)),
         // pressKeys checks the keys before the window: store.find of a missing record shows nothing.
         "keys" if crate::profile::has_record(call, call.one("session")?) == Some(false) => {
             let named = ["Escape", "Tab", "Enter", "Up", "Down", "Left", "Right"];
@@ -275,69 +275,6 @@ fn answer(call: &Call) -> Option<ExitCode> {
         }
         // ctx.open(), then findProject: the first thing each does with the name.
         "unregister" => crate::projects::opened(call, call.one("name")?)?.err(),
-        // tickets.follow: the project, then the view, under tickets.yaml's lock: none with no file.
-        "tickets follow" => {
-            if let Err(code) = crate::projects::opened(call, call.one("project")?)? {
-                return Some(code);
-            }
-            let file = crate::profile::path(call, "tickets")?;
-            let file = Path::new(&file);
-            if !crate::state::locked(file, || !file.exists())? {
-                return None;
-            }
-            let message = format!(
-                "no ticket view {}; see mesa tickets views",
-                call.one("view")?
-            );
-            Some(fail(json, "not_found", &message))
-        }
-        // ticketViews' update before tickets.yaml holds anything: nothing followed, the empty file
-        // written.
-        "tickets unfollow" => {
-            let project = call.one("project")?;
-            if let Err(code) = crate::projects::opened(call, project)? {
-                return Some(code);
-            }
-            let file = crate::profile::path(call, "tickets")?;
-            let file = Path::new(&file);
-            let empty = serde_json::json!({"views": [], "follows": {}, "trackers": {}, "prompts": {}, "defaults": {}, "fields": []});
-            let header =
-                "Mesa ticket views: what each project Tickets tab lists. Managed by mesa tickets.";
-            let text = crate::yaml_out::document(&empty, Some(header))?;
-            // A file as this one writes it follows nothing either; any other is the original's.
-            let written = || {
-                let same = std::fs::read_to_string(file).is_ok_and(|t| t == text);
-                (!file.exists() || same)
-                    .then(|| crate::state::write_atomic(file, text.as_bytes(), 0o600))?
-            };
-            crate::state::locked(file, written)??;
-            let data = serde_json::json!({"project": project, "following": []});
-            let text = format!("{project} follows no ticket views");
-            Some(crate::output::say_data(json, &data, &text))
-        }
-        // tickets.list: ctx.open() and findProject, then tickets.yaml; none yet follows no views.
-        "tickets" => {
-            let name = call.one("project")?;
-            if let Err(code) = crate::projects::opened(call, name)? {
-                return Some(code);
-            }
-            if Path::new(&crate::profile::path(call, "tickets")?).exists() {
-                return None;
-            }
-            let defaults =
-                json!({"notes": false, "assign": true, "progress": false, "start": "worktree"});
-            let data = json!({
-                "project": name,
-                "tracker": null,
-                "prompt": null,
-                "projectPrompt": null,
-                "defaults": defaults,
-                "views": [],
-                "tickets": [],
-            });
-            let text = format!("{name} follows no ticket views; see mesa tickets follow");
-            Some(say_data(json, &data, &text))
-        }
         // pendingScripts: a mesa.yaml naming no setup, teardown or check has none to approve.
         "projects trust" if !call.values.given("expect") => {
             let name = call.one("project")?;
@@ -366,34 +303,6 @@ fn answer(call: &Call) -> Option<ExitCode> {
             }
             _ => None,
         },
-        // ctx.open() and findProject, then tickets.yaml: none yet means no tracker and the defaults.
-        "tickets tracker" | "tickets defaults"
-            if call.one("provider").is_none()
-                && !["notes", "assign", "progress", "start"]
-                    .iter()
-                    .any(|f| call.values.given(f)) =>
-        {
-            let name = call.one("project")?;
-            if let Err(code) = crate::projects::opened(call, name)? {
-                return Some(code);
-            }
-            if Path::new(&crate::profile::path(call, "tickets")?).exists() {
-                return None;
-            }
-            Some(if call.name == "tickets tracker" {
-                let text =
-                    format!("{name} has no tracker yet; see mesa tickets tracker {name} jira");
-                say_data(json, &json!({"project": name, "tracker": null}), &text)
-            } else {
-                let data =
-                    json!({"notes": false, "assign": true, "progress": false, "start": "worktree"});
-                say_data(
-                    json,
-                    &data,
-                    "notes off, assign on, progress off, start in a new worktree",
-                )
-            })
-        }
         // mesa.info(): the profile's name and folder, read from nothing.
         "profile" => {
             let name = crate::profile::name(call)?;
@@ -408,12 +317,8 @@ fn answer(call: &Call) -> Option<ExitCode> {
             }
         }
         "instructions list" => crate::instructions::answer(call),
-        "import list" | "import status" => {
-            crate::projects::opened(call, call.values.value("project")?)?.err()
-        }
-        "import refresh" if call.rest("ids").is_empty() => {
-            crate::projects::opened(call, call.values.value("project")?)?.err()
-        }
+        "import list" | "import status" | "import goal" => crate::imports::answer(call),
+        "import refresh" => crate::import_refresh::answer(call),
         // logs reads the registry without opening the profile.
         "logs sources" | "logs files" | "logs modules" | "logs file" | "logs run" | "logs add"
         | "logs remove" => crate::logs_local::answer(call),
@@ -433,7 +338,6 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "grid remove" | "projects discover" => crate::opened::answer(call),
         "browser clear"
         | "commands"
-        | "logs"
         | "chat"
         | "view"
         | "vault save summary"
@@ -451,7 +355,6 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "skills read"
         | "skills write"
         | "type"
-        | "import goal"
         | "automations add"
         | "vault read"
         | "vault search" => crate::lookups::answer(call),
@@ -482,34 +385,35 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "sources list"
         | "decisions key list"
         | "phone status"
-        | "tickets boards"
+        | "decisions use"
+        | "decisions key remove"
+        | "sources disconnect"
+        | "phone unpair" => crate::keyed::answer(call),
+        "sources connect" => crate::source_connect::answer(call),
+        "sources browse" => crate::browse::answer(call),
+        "decisions key set" => crate::key_set::answer(call),
+        "tickets boards"
         | "tickets filters"
         | "tickets fields"
+        | "tickets fields set"
         | "tickets views add"
         | "tickets preview"
-        | "tickets locations"
-        | "tickets saved-views"
         | "tickets repos"
+        | "tickets repo"
         | "tickets teams"
         | "tickets team"
-        | "decisions use"
-        | "phone unpair" => crate::keyed::answer(call),
-        // ticketViews' update: the profile, then the view, under tickets.yaml's lock.
-        "tickets views remove" | "tickets views rename" => {
-            if let Err(code) = crate::config::open(call)? {
-                return Some(code);
-            }
-            let file = crate::profile::path(call, "tickets")?;
-            let file = Path::new(&file);
-            if !crate::state::locked(file, || !file.exists())? {
-                return None;
-            }
-            let message = format!(
-                "no ticket view {}; see mesa tickets views",
-                call.one("name")?
-            );
-            Some(fail(json, "not_found", &message))
-        }
+        | "tickets locations"
+        | "tickets saved-views" => crate::tickets::answer(call),
+        "tickets" => crate::ticket_views::answer(call).or_else(|| crate::tickets::answer(call)),
+        "tickets show" | "tickets assign" | "tickets progress" => crate::ticket_item::answer(call),
+        "tickets views"
+        | "tickets views rename"
+        | "tickets views remove"
+        | "tickets follow"
+        | "tickets unfollow"
+        | "tickets tracker"
+        | "tickets defaults"
+        | "tickets prompt" => crate::ticket_views::answer(call),
         "obsidian vaults" => crate::obsidian::answer(call),
         "receipts" | "receipts show" => crate::receipt_list::answer(call),
         "config set" => crate::config_set::answer(call),
@@ -546,6 +450,8 @@ fn answer(call: &Call) -> Option<ExitCode> {
             crate::scheduler::answer(call)
         }
         "doctor" => crate::doctor::answer(call),
+        "agents" => crate::agents::answer(call),
+        "awake" | "sleep" => crate::session_ops::answer(call),
         "discover" => crate::discover::answer(call),
         _ => crate::fresh::answer(call),
     }

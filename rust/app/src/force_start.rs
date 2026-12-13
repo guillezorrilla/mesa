@@ -1,0 +1,289 @@
+//! `mesa force-start` (the service's `forceStart` over sessions/start/queue.ts `startQueued`, the
+//! CLI's commands/force-start.ts): a queued session started now, the way `mesa open` starts one,
+//! claimed under the dependency lock and its record's, marked failed when its start fails. Extra
+//! projects (`pending.with`), a background or review session, a project whose mesa.yaml must be
+//! restored, and a worktree config the port leaves to it go to the original.
+
+use std::path::Path;
+use std::process::ExitCode;
+
+use serde_json::{Map, Value, json};
+
+use crate::agent_command as agents;
+use crate::dispatch::Call;
+use crate::launch::{Ctx, Refusal};
+use crate::output::{fail, usage_error};
+
+/// CLAIM_MS: how old a claim is before another start may take it over.
+const CLAIM_MS: i64 = 30_000;
+
+pub fn answer(call: &Call) -> Option<ExitCode> {
+    let json = call.json;
+    let id = call.one("session")?;
+    if let Some(code) = crate::lookups::session(call, id) {
+        return Some(code);
+    }
+    let sessions = crate::profile::path(call, "sessions")?;
+    let queued = crate::records::find(Path::new(&sessions), id)?.ok()??;
+    if queued["lastState"]["state"] != "queued" {
+        return Some(usage_error(json, &format!("session {id} is not queued")));
+    }
+    let config = match crate::config::open(call)? {
+        Ok(config) => config,
+        Err(code) => return Some(code),
+    };
+    let ctx = Ctx::new(call, config)?;
+    let text = |k: &str| queued.get(k).and_then(Value::as_str);
+    let pending = queued.get("pending");
+    let agent = text("agent")?.to_owned();
+    if pending.is_some_and(|p| p.get("with").is_some())
+        || queued.get("background").is_some_and(|b| b == true)
+        || queued.get("review").is_some()
+        || queued.get("additional").is_some()
+    {
+        return None;
+    }
+    // Everything the start needs, read before the claim; its refusal is said after it, as core's.
+    let project = text("project")?.to_owned();
+    let prepared = prepare(call, &ctx, &queued, &project, &agent)?;
+    let now = crate::state::now_ms();
+    let at = crate::state::iso(now);
+    let uuid = crate::state::uuid()?;
+    // startable's claim, as Date.parse reads it: a claim this port cannot read is the original's.
+    if let Some(claimed) = pending.and_then(|p| p.get("claimedAt")) {
+        crate::schema::iso_ms(claimed.as_str()?)?;
+    }
+    let mut claimed_here = false;
+    let mut terminal = false;
+    let lock = Path::new(&sessions).join(".dependencies.lock");
+    let claimed = crate::state::locked_at(&lock, || {
+        crate::records::edit(Path::new(&sessions), id, |current| {
+            let startable = current["lastState"]["state"] == "queued"
+                && current.get("pending").is_some_and(|p| {
+                    p.get("claimedAt").is_none_or(|c| {
+                        c.as_str()
+                            .and_then(crate::schema::iso_ms)
+                            .is_some_and(|ms| now - ms >= CLAIM_MS)
+                    })
+                });
+            if !startable {
+                return true;
+            }
+            if current["agent"] == "terminal" {
+                terminal = true;
+                return false;
+            }
+            claimed_here = true;
+            let mut pending = current["pending"].clone();
+            pending["claimedAt"] = json!(at);
+            current.insert("pending".into(), pending);
+            let own = current.get("agentSessionId").cloned();
+            match own.or_else(|| (current["agent"] == "claude").then(|| json!(uuid))) {
+                Some(a) if current.get("background") != Some(&json!(true)) => {
+                    current.insert("agentSessionId".into(), a);
+                }
+                _ => {
+                    current.shift_remove("agentSessionId");
+                }
+            }
+            true
+        })
+    })?;
+    if terminal {
+        return Some(usage_error(
+            json,
+            "plain terminal sessions cannot be queued",
+        ));
+    }
+    let claimed = claimed?;
+    if !claimed_here {
+        return Some(usage_error(
+            json,
+            &format!("session {id} is already starting"),
+        ));
+    }
+    let failed = |message: (&str, String)| {
+        crate::records::edit(Path::new(&sessions), id, |r| {
+            r.shift_remove("pending");
+            r.shift_remove("agentSessionId");
+            r.insert("endedAt".into(), json!(at));
+            r.insert(
+                "lastState".into(),
+                json!({"state": "failed", "confidence": 1, "at": at, "source": "mesa"}),
+            );
+            true
+        });
+        Some(fail(json, message.0, &message.1))
+    };
+    let prepared = match prepared {
+        Ok(p) => p,
+        Err(refusal) => return failed(refusal),
+    };
+    // A start killed after its window opened left that window: it is this session's.
+    let session = claimed["tmux"]["session"].as_str()?;
+    let window = claimed["tmux"]["window"].as_str()?.to_owned();
+    let running = match crate::tmux::list_windows(&ctx.socket, Some(session)) {
+        Some(crate::tmux::Listed::Rows(rows)) => {
+            rows.iter().any(|w| w["window"] == window.as_str())
+        }
+        Some(crate::tmux::Listed::Missing) => {
+            let message = "tmux not found on PATH; install with `brew install tmux`";
+            return failed(("tmux_unavailable", message.into()));
+        }
+        None => return failed(("internal", format!("could not start session {id}"))),
+    };
+    let warning = if running {
+        None
+    } else {
+        let model = claimed
+            .get("model")
+            .and_then(Value::as_str)
+            .map(str::to_owned);
+        let effort = claimed
+            .get("effort")
+            .and_then(Value::as_str)
+            .map(str::to_owned);
+        let launch = agents::Launch {
+            defaults: &ctx.config["agents"],
+            model: model.as_deref(),
+            effort: effort.as_deref(),
+        };
+        let command = |r: &Map<String, Value>| {
+            let text = |k: &str| r.get(k).and_then(Value::as_str);
+            let start = agents::Start {
+                id: text("id")?,
+                logs: &ctx.logs,
+                agent_session_id: text("agentSessionId"),
+                goal: text("goal"),
+                mode: text("mode"),
+                disallowed: &[],
+                dirs: &[],
+            };
+            agents::start_command(&agent, &launch, &start)
+        };
+        let worktree = match prepared.worktree {
+            Some(Err(refusal)) => return failed(refusal),
+            Some(Ok(planned)) => Some(planned),
+            None => None,
+        };
+        let start = crate::launch::Start {
+            additional: Vec::new(),
+            worktree,
+            project: prepared.dir.as_deref(),
+            skills: prepared.skills,
+            codex_untrusted: prepared.codex_untrusted,
+            command: &command,
+        };
+        match crate::launch::start(&ctx, claimed, &start) {
+            Ok((_, warning)) => warning,
+            Err(refusal) => return failed(refusal),
+        }
+    };
+    let record = crate::records::edit(Path::new(&sessions), id, |r| {
+        r.shift_remove("pending");
+        r.insert("startedAt".into(), json!(at));
+        r.insert(
+            "lastState".into(),
+            json!({"state": "idle", "confidence": 0.6, "at": at, "source": "mesa"}),
+        );
+        r.shift_remove("after");
+        true
+    })?;
+    let inputs = |_: Option<&str>| {
+        let mut inputs = Map::new();
+        inputs.insert("id".into(), json!(id));
+        inputs.insert("force".into(), json!(true));
+        inputs
+    };
+    let mut outputs = Map::new();
+    outputs.insert("window".into(), record["tmux"]["window"].clone());
+    if let Some(a) = record.get("agentSessionId") {
+        outputs.insert("agentSessionId".into(), a.clone());
+    }
+    outputs.insert("lastState".into(), record["lastState"].clone());
+    outputs.insert(
+        "parent".into(),
+        record.get("parent").cloned().unwrap_or(Value::Null),
+    );
+    if let Some(w) = record.get("worktree") {
+        outputs.insert("worktree".into(), w.clone());
+    }
+    let summary = format!("Started queued session {id} now");
+    let (receipt, unkept) = crate::open_session::guardrail_receipt(
+        &ctx, &record, None, None, None, &inputs, outputs, summary,
+    )?;
+    let warning = crate::launch::join_warnings(warning, unkept);
+    let mut data = record;
+    data.insert("receipt".into(), receipt);
+    let text = match &warning {
+        Some(w) => {
+            data.insert("warning".into(), json!(w));
+            format!("{id}\nwarning: {w}")
+        }
+        None => id.to_owned(),
+    };
+    Some(crate::output::say_data(json, &Value::Object(data), &text))
+}
+
+/// What startQueued settles before its window: the project's folder, the agent ready, the window a
+/// killed start left (then nothing starts), the worktree to make, skills and Codex's hooks.
+struct Prepared {
+    dir: Option<String>,
+    /// The worktree's checks, used only when no window is left.
+    worktree: Option<Result<crate::worktree_create::Planned, Refusal>>,
+    skills: Option<crate::skills::Linker>,
+    codex_untrusted: Option<Result<bool, String>>,
+}
+
+/// launchProject, readyAgent, findWindow and the worktree's checks, in core's order: core's
+/// refusal, or `None` for the original.
+fn prepare(
+    call: &Call,
+    ctx: &Ctx,
+    queued: &Map<String, Value>,
+    project: &str,
+    agent: &str,
+) -> Option<Result<Prepared, Refusal>> {
+    // launchProject's findProject, which a General session's name never matches.
+    let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
+    let Some(entry) = registry.iter().find(|e| e["name"] == project) else {
+        let message = format!("no project named {project}; see mesa projects");
+        return Some(Err(("not_found", message)));
+    };
+    let dir = Some(entry["path"].as_str()?.to_owned());
+    if let Some(dir) = &dir {
+        // restoreProjectFile writes after the claim: the original's.
+        if !Path::new(dir).join("mesa.yaml").exists() {
+            return None;
+        }
+        crate::projects::project(dir)?;
+    }
+    if let Some(why) = crate::open_session::probe(agent) {
+        return Some(Err(("agent_unavailable", why)));
+    }
+    let pending = &queued["pending"];
+    let worktree = match pending["branch"].as_str() {
+        Some(branch) => {
+            let base = pending["base"].as_str();
+            Some(crate::worktree_create::plan(
+                call,
+                &ctx.config,
+                project,
+                branch,
+                base,
+            )?)
+        }
+        None => None,
+    };
+    let skills = match &dir {
+        Some(_) => Some(crate::skills::linker(call, project)?),
+        None => None,
+    };
+    let codex_untrusted = crate::open_session::codex_untrusted(ctx, agent)?;
+    Some(Ok(Prepared {
+        dir,
+        worktree,
+        skills,
+        codex_untrusted,
+    }))
+}

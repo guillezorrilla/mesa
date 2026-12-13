@@ -165,7 +165,7 @@ pub fn request_within(
         config.push(format!("max-time = {s}"));
     }
     let input = config.join("\n") + "\n";
-    let ran = crate::process::run_with(CURL, &["-K", "-"], 300, Some(&input))?;
+    let ran = crate::process::run_input(CURL, &["-K", "-"], 300, Some(input.as_bytes()))?;
     if !ran.ok {
         let late = seconds.is_some_and(|s| started.elapsed().as_secs() >= s);
         return Some(Err(if late { TIMED_OUT } else { FETCH_FAILED }.to_owned()));

@@ -20,21 +20,6 @@ const DAY_MS: i64 = 86_400_000;
 const EMPTY_IMPACT: &str = "Nothing yet. Moments appear when Mesa catches a question, brings a note in, stops a command or keeps a note.";
 const WRITE_KINDS: [&str; 3] = ["capture", "vault-change", "decision"];
 const FOLDED: [&str; 5] = ["agreed", "unsure", "failed", "skipped", "repeated"];
-/// Object.prototype's names: a lookup of one in a JS record finds a function, not `undefined`.
-const PROTO: [&str; 12] = [
-    "constructor",
-    "toString",
-    "toLocaleString",
-    "valueOf",
-    "hasOwnProperty",
-    "isPrototypeOf",
-    "propertyIsEnumerable",
-    "__proto__",
-    "__defineGetter__",
-    "__defineSetter__",
-    "__lookupGetter__",
-    "__lookupSetter__",
-];
 
 /// lib/format.ts `counted`.
 fn counted(n: usize, noun: &str) -> String {
@@ -177,7 +162,7 @@ fn log_moment(
     if let Some(answer) = answer.filter(|a| !a.is_empty())
         && let Some(probabilities) = e.fields.get("probabilities")
     {
-        if PROTO.contains(&answer) {
+        if crate::js_json::PROTO.contains(&answer) {
             return None;
         }
         if let Some(p) = probabilities.get(answer) {
@@ -188,7 +173,7 @@ fn log_moment(
     let site = e.text("site")?;
     let count = match site {
         "supervision" => {
-            if answer.is_some_and(|a| PROTO.contains(&a)) {
+            if answer.is_some_and(|a| crate::js_json::PROTO.contains(&a)) {
                 return None;
             }
             m.insert(

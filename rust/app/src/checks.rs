@@ -47,7 +47,7 @@ pub fn refuse(call: &Call) -> Option<ExitCode> {
             "action must be remove, recycle, trash, or cleanup".into()
         }
         "decisions key remove" | "decisions key set" => {
-            // key set reads stdin first, or asks at a terminal, which the original does.
+            // key set asks at a terminal before it names a bad provider: key_set.rs does both.
             if call.name == "decisions key set" && std::io::stdin().is_terminal() {
                 return None;
             }
@@ -64,7 +64,7 @@ pub fn refuse(call: &Call) -> Option<ExitCode> {
             }
             format!("unknown model {model}; one of jev, clef, none")
         }
-        "sources browse" | "sources disconnect" => {
+        "sources browse" | "sources connect" | "sources disconnect" => {
             let source = call.one("source")?;
             if ["atlassian", "notion", "clickup", "linear", "github"].contains(&source) {
                 return None;
@@ -231,7 +231,7 @@ pub fn refuse(call: &Call) -> Option<ExitCode> {
 }
 
 /// `KEY` in core's tickets/jira-provider.ts: `/^[A-Za-z][A-Za-z0-9_]*-\d+$/`.
-fn jira_key(key: &str) -> bool {
+pub(crate) fn jira_key(key: &str) -> bool {
     let Some((project, number)) = key.rsplit_once('-') else {
         return false;
     };

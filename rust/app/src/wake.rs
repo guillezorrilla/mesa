@@ -1,0 +1,162 @@
+//! `mesa wake` (sessions/start/wake.ts `wakeSession`, the service's `wake`, the CLI's
+//! commands/wake.ts): a sleeping session's conversation reopened in its own window, folder and
+//! worktree, claimed under the record's lock and put back to sleep when its start fails. A
+//! background job, a review (its deny rules) and additional projects go to the original.
+
+use std::path::Path;
+use std::process::ExitCode;
+
+use serde_json::{Value, json};
+
+use crate::agent_command as agents;
+use crate::dispatch::Call;
+use crate::launch::Ctx;
+use crate::output::{fail, usage_error};
+
+pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
+    let json = call.json;
+    let id = call.one("session")?;
+    if let Some(code) = crate::lookups::session(call, id) {
+        return Some(code);
+    }
+    let ctx = Ctx::new(call, config)?;
+    let found = crate::open_session::find(&ctx, id)??;
+    let text = |k: &str| found.get(k).and_then(Value::as_str);
+    let not_asleep = || {
+        let message = format!("session {id} is not asleep; mesa attach {id}");
+        Some(usage_error(json, &message))
+    };
+    let ended = text("endedAt").is_some_and(|e| !e.is_empty());
+    let Some(slept) = found.get("sleeping").cloned() else {
+        return not_asleep();
+    };
+    let agent = text("agent")?.to_owned();
+    if ended || agent == "terminal" {
+        return not_asleep();
+    }
+    let project = text("project")?.to_owned();
+    let dir = crate::launch::project_dir(call, &project)?;
+    let dir = match dir {
+        Ok(dir) => dir,
+        Err((code, message)) => return Some(fail(json, code, &message)),
+    };
+    let folder = match crate::launch::folder_of(&found, dir.as_deref()) {
+        Ok(folder) => folder,
+        Err((code, message)) => return Some(fail(json, code, &message)),
+    };
+    if !Path::new(&folder).exists() {
+        let message = format!("session {id}'s folder {folder} is gone");
+        return Some(fail(json, "not_found", &message));
+    }
+    if let Some(why) = crate::open_session::probe(&agent) {
+        return Some(fail(json, "agent_unavailable", &why));
+    }
+    // resumeCommand's background attach, a review's deny rules, other projects: the original's.
+    if found.get("backgroundId").is_some()
+        || found.get("background").is_some_and(|b| b == true)
+        || found.get("review").is_some()
+        || found.get("additional").is_some()
+    {
+        return None;
+    }
+    let conversation = text("agentSessionId").map(str::to_owned)?;
+    // Settled before the claim: tmux to list on, skills to link, Codex's hooks.
+    let skills = match &dir {
+        Some(_) => Some(crate::skills::linker(call, &project)?),
+        None => None,
+    };
+    let codex_untrusted = crate::open_session::codex_untrusted(&ctx, &agent)?;
+    let session = found["tmux"]["session"].as_str()?.to_owned();
+    let window = found["tmux"]["window"].as_str()?.to_owned();
+    let crate::tmux::Listed::Rows(rows) = crate::tmux::list_windows(&ctx.socket, Some(&session))?
+    else {
+        return None;
+    };
+    let sessions = Path::new(&ctx.sessions);
+    let mut claimed = false;
+    let at = crate::state::now_iso();
+    let record = crate::records::edit(sessions, id, |current| {
+        let ended = current
+            .get("endedAt")
+            .and_then(Value::as_str)
+            .is_some_and(|e| !e.is_empty());
+        if current.get("sleeping").map(|s| &s["at"]) != Some(&slept["at"]) || ended {
+            return true;
+        }
+        claimed = true;
+        current.shift_remove("sleeping");
+        let mut state = current["lastState"].clone();
+        state["state"] = json!("idle");
+        state["at"] = json!(at);
+        state["source"] = json!("tmux");
+        current.insert("lastState".into(), state);
+        if let Some(Value::Array(events)) = current.get_mut("events") {
+            events.push(json!({"type": "woke", "at": at}));
+        }
+        true
+    });
+    let record = record?;
+    if !claimed {
+        return not_asleep();
+    }
+    // Claimed, so no other wake is opening it: a pane the sleep left dead gives way.
+    if rows
+        .iter()
+        .any(|w| w["window"] == window.as_str() && w["dead"] == true)
+    {
+        let target = format!("={session}:={window}");
+        let _ = crate::tmux::call(&ctx.socket, &["kill-window", "-t", &target]);
+    }
+    let launch = agents::Launch {
+        defaults: &ctx.config["agents"],
+        model: text("model"),
+        effort: text("effort"),
+    };
+    let mode = text("mode");
+    let command = |r: &serde_json::Map<String, Value>| {
+        let resume = agents::Resume {
+            id: r.get("id")?.as_str()?,
+            logs: &ctx.logs,
+            conversation: &conversation,
+            folder: &folder,
+            mode,
+            dirs: &[],
+        };
+        agents::resume_command(&agent, &launch, &resume)
+    };
+    let start = crate::launch::Start {
+        additional: Vec::new(),
+        worktree: None,
+        project: dir.as_deref(),
+        skills,
+        codex_untrusted,
+        command: &command,
+    };
+    let started = crate::launch::start(&ctx, record, &start);
+    let (record, warning) = match started {
+        Ok(done) => done,
+        Err((code, message)) => {
+            crate::records::edit(sessions, id, |current| {
+                let ended = current
+                    .get("endedAt")
+                    .and_then(Value::as_str)
+                    .is_some_and(|e| !e.is_empty());
+                if current.get("sleeping").is_none() && !ended {
+                    current.insert("sleeping".into(), slept.clone());
+                }
+                true
+            });
+            return Some(fail(json, code, &message));
+        }
+    };
+    let mut data = record;
+    data.insert("receipt".into(), Value::Null);
+    let text = match &warning {
+        Some(w) => {
+            data.insert("warning".into(), json!(w));
+            format!("woke {id}\nwarning: {w}")
+        }
+        None => format!("woke {id}"),
+    };
+    Some(crate::output::say_data(json, &Value::Object(data), &text))
+}

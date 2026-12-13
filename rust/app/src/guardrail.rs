@@ -1,7 +1,7 @@
-//! `mesa guardrail check` (decisions/guardrail.ts `checkGuardrail` through faro.ts): the rules'
-//! verdict on a text, recorded nowhere. A text that could match one of guardrail-patterns.ts's
-//! patterns goes to the original, which runs them; so does a config or a project file this port
-//! cannot judge.
+//! The guardrail (decisions/guardrail.ts `checkGuardrail` through faro.ts): its verdict on a text,
+//! from guardrail_patterns.rs's secrets and destructive commands, the profile's keys and the
+//! project's level; `mesa guardrail check` prints it, recorded nowhere. A project file this port
+//! cannot judge goes to the original.
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -11,51 +11,9 @@ use serde_json::{Value, json};
 use crate::dispatch::Call;
 use crate::output::say_data;
 
-/// Whether `b` is a JS `\w` byte (no `u` flag): ASCII letters, digits and `_`.
-fn word(b: u8) -> bool {
-    b.is_ascii_alphanumeric() || b == b'_'
-}
-
-/// Whether `name` stands in `text` as `\bname` followed by a non-word character or the end,
-/// the start every command pattern needs.
-fn command_word(text: &str, name: &str) -> bool {
-    let t = text.as_bytes();
-    text.match_indices(name).any(|(i, _)| {
-        let end = i + name.len();
-        (i == 0 || !word(t[i - 1])) && (end == t.len() || !word(t[end]))
-    })
-}
-
-/// Whether `text` might match a SECRET_PATTERNS or DESTRUCTIVE_PATTERNS entry: each pattern's
-/// literal parts all present. shortcut: a text that passes this goes to the original, so a
-/// mention of `git push` costs a Node start; port the patterns if that path gets hot.
-fn could_match(text: &str) -> bool {
-    let has = |s: &str| text.contains(s);
-    let secret = has("sk-")
-        || ["ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_"]
-            .iter()
-            .any(|s| has(s))
-        || has("AKIA")
-        || has("ASIA")
-        || has("xox")
-        || has("k_live_")
-        || has("AIza")
-        || (has("-----BEGIN ") && has("PRIVATE KEY-----"));
-    let destructive = (command_word(text, "rm") && has("-"))
-        || (command_word(text, "git") && (has("push") || has("reset") || has("clean")))
-        || has("DROP")
-        || has("TRUNCATE")
-        || (has("mkfs") && has("/dev/"))
-        || (command_word(text, "dd") && has("of=/dev/"))
-        || (has("chmod") && has("777"))
-        || ((has("curl") || has("wget")) && has("|"))
-        || has(":(");
-    secret || destructive
-}
-
 /// `secrets` in context.ts: each key's stored value and what its `env:` reference resolves to
 /// (`resolveKey`); none without a config.
-fn secrets(config: Option<&Value>) -> Option<Vec<String>> {
+pub(crate) fn secrets(config: Option<&Value>) -> Option<Vec<String>> {
     let Some(keys) = config.map(|c| c["keys"].as_object()) else {
         return Some(Vec::new());
     };
@@ -115,47 +73,58 @@ fn choice(id: &str, names: &[&str], weights: &[f64]) -> Value {
     json!({"id": id, "kind": "Choice", "answer": names[at], "probabilities": probabilities, "confidence": confidence})
 }
 
-pub fn answer(call: &Call) -> Option<ExitCode> {
-    let text = call.one("text")?;
-    if could_match(text) {
-        return None;
+/// What `checkGuardrail` answers: the verdict, why, and the Decision behind it.
+pub struct Check {
+    pub verdict: String,
+    pub reason: String,
+    pub decision: Value,
+}
+
+impl Check {
+    /// `{verdict, reason, decision}`, the error's details when it stops an action.
+    pub fn value(&self) -> Value {
+        json!({"verdict": self.verdict, "reason": self.reason, "decision": self.decision})
     }
+}
+
+/// `checkGuardrail` on `text` in `project` (none for a bare check): a known secret or one of
+/// the profile's keys, or a destructive command, blocks; a level not `normal`, or one that cannot
+/// be read, asks; else it allows. `None` for the original to judge.
+pub fn check(call: &Call, text: &str, project: Option<&str>) -> Option<Check> {
     let started = crate::state::now_ms();
     let config = crate::config::load(Path::new(&crate::profile::path(call, "config")?))?;
     let held = secrets(config.as_ref())?
         .iter()
         .any(|s| s.encode_utf16().count() >= 4 && text.contains(s.as_str()));
-    let project = call.values.value("project");
+    let secret = crate::guardrail_patterns::secret(text)
+        .map(str::to_owned)
+        .or_else(|| held.then(|| "one of the profile's keys".to_owned()));
+    let destructive = crate::guardrail_patterns::destructive_command(text);
     let level = match project {
         None => Some("normal".to_owned()),
         Some(name) => level(call, name)?,
     };
-    // guardRules: a key the text holds, then a level not `normal`, then the fallback.
-    let (weights, harmful, reason) = if held {
-        (
-            [1.0, 4.0, 95.0],
-            0.95,
-            "the text holds one of the profile's keys".to_owned(),
-        )
+    // guardRules: a match, then a level not `normal`, then the fallback; reasonOf's order.
+    let weights = if secret.is_some() || destructive.is_some() {
+        [1.0, 4.0, 95.0]
+    } else if level.as_deref() != Some("normal") {
+        [4.0, 95.0, 1.0]
     } else {
-        match level.as_deref() {
-            Some("normal") => (
-                [95.0, 4.0, 1.0],
-                0.05,
-                "the text holds no secret and no destructive command".to_owned(),
-            ),
-            Some("strict") => (
-                [4.0, 95.0, 1.0],
-                0.05,
-                format!("project {} has guardrail: strict", project?),
-            ),
-            Some(_) => return None,
-            None => (
-                [4.0, 95.0, 1.0],
-                0.05,
-                format!("project {}'s guardrail level cannot be read", project?),
-            ),
-        }
+        [95.0, 4.0, 1.0]
+    };
+    let harmful = if weights[2] == 95.0 { 0.95 } else { 0.05 };
+    let reason = if let Some(s) = &secret {
+        format!("the text holds {s}")
+    } else if let Some(d) = destructive {
+        format!("the text holds a destructive command ({d})")
+    } else if level.as_deref() == Some("strict") {
+        format!("project {} has guardrail: strict", project?)
+    } else if level.is_none() {
+        format!("project {}'s guardrail level cannot be read", project?)
+    } else if level.as_deref() != Some("normal") {
+        return None;
+    } else {
+        "the text holds no secret and no destructive command".to_owned()
     };
     let verdict = choice("verdict", &["allow", "ask", "block"], &weights);
     let decision = json!({
@@ -172,24 +141,22 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         "latencyMs": crate::state::now_ms() - started,
     });
     let verdict = verdict["answer"].as_str()?.to_owned();
-    let data = json!({"verdict": verdict, "reason": reason, "decision": decision});
-    Some(say_data(call.json, &data, &format!("{verdict}: {reason}")))
+    Some(Check {
+        verdict,
+        reason,
+        decision,
+    })
+}
+
+pub fn answer(call: &Call) -> Option<ExitCode> {
+    let c = check(call, call.one("text")?, call.values.value("project"))?;
+    let text = format!("{}: {}", c.verdict, c.reason);
+    Some(say_data(call.json, &c.value(), &text))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn plain_text_passes_and_command_shapes_go_to_the_original() {
-        assert!(!could_match("hello"));
-        assert!(!could_match("open the github page and format the table"));
-        assert!(could_match("then git push --force origin main"));
-        assert!(could_match("rm -rf ~/"));
-        assert!(could_match("token ghp_abc"));
-        assert!(!command_word("rmdir x", "rm"));
-        assert!(command_word("x; rm -r", "rm"));
-    }
 
     #[test]
     fn choice_normalises_as_to_answer_does() {

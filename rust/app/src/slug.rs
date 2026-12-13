@@ -1,0 +1,50 @@
+//! lib/slug.ts: the one slug spelling (`slugify`), cut to a length (`truncatedSlug`), and as
+//! words for a name (`wordSlug`).
+
+/// `slugify`: lowercase, each run of other characters one dash, none at either end.
+pub fn slugify(text: &str) -> String {
+    let mut slug = String::new();
+    for c in text.to_lowercase().chars() {
+        if c.is_ascii_lowercase() || c.is_ascii_digit() {
+            slug.push(c);
+        } else if !slug.ends_with('-') || slug.is_empty() {
+            slug.push('-');
+        }
+    }
+    let slug = slug.strip_prefix('-').unwrap_or(&slug);
+    slug.strip_suffix('-').unwrap_or(slug).to_string()
+}
+
+/// `truncatedSlug`: the slug cut to `max` characters, without a dash at its end.
+pub fn truncated(text: &str, max: usize) -> String {
+    let slug = slugify(text);
+    let cut = &slug[..slug.len().min(max)];
+    cut.strip_suffix('-').unwrap_or(cut).to_string()
+}
+
+/// `wordSlug` for ASCII text (NFKD folding is the original's): its slug cut at a word within
+/// `max`, or within its one word when that alone is longer. `None` for other text.
+pub fn word_slug(text: &str, max: usize) -> Option<String> {
+    if !text.is_ascii() {
+        return None;
+    }
+    let slug = slugify(text);
+    if slug.len() <= max {
+        return Some(slug);
+    }
+    let at = slug[..=max].rfind('-').filter(|at| *at > 0).unwrap_or(max);
+    Some(slug[..at].to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn slugs_as_lib_slug_does() {
+        assert_eq!(slugify("  Tide -- table (Draft) "), "tide-table-draft");
+        assert_eq!(word_slug(&"word ".repeat(30), 80).unwrap().len(), 79);
+        assert_eq!(truncated("ab-cd", 3), "ab");
+        assert_eq!(word_slug("caf\u{e9}", 9), None);
+    }
+}

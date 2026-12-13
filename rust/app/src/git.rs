@@ -18,6 +18,95 @@ pub fn git_within(cwd: &str, args: &[&str], seconds: u64) -> Option<Result<Strin
     Some(if ran.ok { Ok(ran.stdout) } else { Err(()) })
 }
 
+/// `gitCommand` with core's errors: the run, failed or not, or a git that does not answer.
+pub fn command(
+    cwd: &str,
+    args: &[&str],
+    seconds: u64,
+) -> Result<crate::process::Ran, crate::tmux::Failed> {
+    crate::process::run("git", &[&["-C", cwd], args].concat(), seconds).ok_or_else(|| {
+        crate::tmux::Failed::new("internal", format!("git did not answer within {seconds} s"))
+    })
+}
+
+/// `mustGit`: a git call that must succeed, else `why` and git's reason.
+pub fn must(
+    cwd: &str,
+    args: &[&str],
+    why: &str,
+    seconds: u64,
+) -> Result<String, crate::tmux::Failed> {
+    let ran = command(cwd, args, seconds)?;
+    if ran.ok {
+        return Ok(ran.stdout);
+    }
+    let detail = ran.detail().unwrap_or_default();
+    Err(crate::tmux::Failed::new(
+        "usage",
+        format!("{why}: {detail}"),
+    ))
+}
+
+/// `resolveCheckout` of `selected` (default: the root) in `project`, with core's errors: the
+/// checkout's real path.
+pub fn resolve_checkout(
+    registry: &[Value],
+    project: &str,
+    selected: Option<&str>,
+) -> Result<String, crate::tmux::Failed> {
+    let entry = registry
+        .iter()
+        .find(|e| e["name"] == project)
+        .ok_or_else(|| {
+            crate::tmux::Failed::new(
+                "not_found",
+                format!("no project named {project}; see mesa projects"),
+            )
+        })?;
+    let path = entry["path"].as_str().unwrap_or_default();
+    let real = |p: &str| {
+        std::fs::canonicalize(p)
+            .ok()
+            .and_then(|p| p.into_os_string().into_string().ok())
+            .ok_or_else(|| {
+                crate::tmux::Failed::new("not_found", format!("checkout {p} is unavailable"))
+            })
+    };
+    let root = real(path)?;
+    let top = |at: &str| -> Result<bool, crate::tmux::Failed> {
+        let ran = command(at, &["rev-parse", "--show-toplevel"], 5)?;
+        Ok(ran.ok && real(crate::schema::js_trim(&ran.stdout)).ok().as_deref() == Some(at))
+    };
+    if !top(&root)? {
+        return Err(crate::tmux::Failed::new(
+            "usage",
+            format!("{root} is not the top folder of a Git repository"),
+        ));
+    }
+    let at = match selected {
+        Some(s) => real(s)?,
+        None => root.clone(),
+    };
+    let listed = crate::worktrees::listing(&root)?;
+    if !listed
+        .iter()
+        .filter_map(|w| real(&w.path).ok())
+        .any(|p| p == at)
+    {
+        return Err(crate::tmux::Failed::new(
+            "usage",
+            format!("{at} is not a worktree of project {project}"),
+        ));
+    }
+    if !top(&at)? {
+        return Err(crate::tmux::Failed::new(
+            "usage",
+            format!("{at} is not the top folder of a Git worktree"),
+        ));
+    }
+    Ok(at)
+}
+
 /// `realpathSync.native`, as UTF-8.
 fn real(path: &str) -> Option<String> {
     std::fs::canonicalize(path)
@@ -527,6 +616,16 @@ pub fn status(checkout: Value) -> Option<Value> {
         "operation": operation,
         "hooks": {"preCommit": false},
     }))
+}
+
+/// `operationIn` of the checkout at `cwd`: the rebase, merge or cherry-pick stopped in it.
+pub fn operation_in(cwd: &str) -> Result<Option<String>, crate::tmux::Failed> {
+    let ran = command(cwd, &["rev-parse", "--absolute-git-dir"], 5)?;
+    if !ran.ok {
+        return Ok(None);
+    }
+    let dir = PathBuf::from(crate::schema::js_trim(&ran.stdout));
+    Ok(operation(&dir).as_str().map(str::to_owned))
 }
 
 /// `operationIn`: the rebase, merge or cherry-pick stopped in a git dir.

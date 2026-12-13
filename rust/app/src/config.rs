@@ -485,6 +485,27 @@ pub fn not_found(file: &Path) -> String {
     format!("{} not found; run mesa init --vault <path>", file.display())
 }
 
+/// context.ts `secrets`: each key's value and what its `env:` reference resolves to.
+pub fn secrets(config: &Value) -> Vec<String> {
+    let mut out = Vec::new();
+    for value in config["keys"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .map(|(_, v)| v)
+    {
+        let Some(value) = value.as_str() else {
+            continue;
+        };
+        out.push(value.to_owned());
+        match value.strip_prefix("env:") {
+            Some(name) => out.extend(std::env::var(name).ok()),
+            None => out.push(value.to_owned()),
+        }
+    }
+    out
+}
+
 /// `redactConfig`: every key value `***`.
 pub fn redacted(mut config: Value) -> Value {
     if let Some(Value::Object(keys)) = config.get_mut("keys") {

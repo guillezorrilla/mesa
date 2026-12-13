@@ -70,16 +70,19 @@ fn about() -> Value {
     })
 }
 
+/// `changelogNotes` of the CHANGELOG.md beside packages/: a changelog that does not read gives no
+/// notes. One that is not UTF-8 goes to the original, whose decoder replaces what it cannot read.
+pub fn notes() -> Option<Vec<Value>> {
+    match std::fs::read(std::path::Path::new(crate::original::ROOT).join("CHANGELOG.md")) {
+        Ok(bytes) => port::parse_changelog(String::from_utf8(bytes).ok()?).ok(),
+        Err(_) => Some(Vec::new()),
+    }
+}
+
 /// `whatsNew`: the named version's notes, the running one's by default; `not_found` naming it.
 fn whats_new(call: &Call) -> Option<ExitCode> {
     let version = call.one("version").unwrap_or(&table().version).to_owned();
-    // changelogNotes: a changelog that does not read gives no notes. One that is not UTF-8 goes to
-    // the original, whose decoder replaces what it cannot read.
-    let notes =
-        match std::fs::read(std::path::Path::new(crate::original::ROOT).join("CHANGELOG.md")) {
-            Ok(bytes) => port::parse_changelog(String::from_utf8(bytes).ok()?).ok()?,
-            Err(_) => Vec::new(),
-        };
+    let notes = notes()?;
     let Some(data) = notes.into_iter().find(|n| n["version"] == version.as_str()) else {
         return Some(fail(
             call.json,
