@@ -48,14 +48,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     if found["kind"] == "run" {
         return None;
     }
-    let socket = format!("mesa-{}", crate::profile::name(call)?);
-    let session = found["tmux"]["session"].as_str()?;
-    let pane = match crate::tmux::list_windows(&socket, Some(session))? {
-        crate::tmux::Listed::Missing => return None,
-        crate::tmux::Listed::Rows(rows) => rows
-            .into_iter()
-            .find(|w| w["window"] == found["tmux"]["window"]),
-    };
+    let pane = crate::session_ops::pane(call, &found)?;
     if pane.as_ref().is_some_and(|p| p["dead"] != true) {
         return none();
     }

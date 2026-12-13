@@ -19,6 +19,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         "unarchive" if !call.values.given("resume") => unarchive(call),
         "stop" if !call.values.given("descendants") => stop(call),
         "interrupt" => interrupt(call),
+        "prompt" => prompt(call),
+        "panel" => panel(call),
         "awake" => awake(call),
         "sleep" => sleep(call),
         _ => None,
@@ -344,6 +346,76 @@ fn js_string(v: &Value) -> String {
             .join(","),
         Value::Object(_) => "[object Object]".into(),
     }
+}
+
+/// tmux.findWindow of record `r`'s window: `Some(None)` when it has none; `None` when tmux is not
+/// there to ask, or does not answer.
+pub(crate) fn pane(call: &Call, r: &Value) -> Option<Option<Value>> {
+    let socket = format!("mesa-{}", crate::profile::name(call)?);
+    let session = r["tmux"]["session"].as_str()?;
+    match crate::tmux::list_windows(&socket, Some(session))? {
+        crate::tmux::Listed::Missing => None,
+        crate::tmux::Listed::Rows(rows) => Some(
+            rows.into_iter()
+                .find(|w| w["window"] == r["tmux"]["window"]),
+        ),
+    }
+}
+
+/// Whether record `r` has no live window (`None` unsure), and core's `sessionEnded` to say so.
+fn ended_window(call: &Call, r: &Value) -> Option<Option<ExitCode>> {
+    let pane = pane(call, r)?;
+    let gone = pane.is_none_or(|p| p["dead"] == true);
+    Some(gone.then(|| {
+        let details = json!({"safeNoSend": true});
+        crate::output::fail_with(
+            call.json,
+            "not_found",
+            "session ended; use mesa resume",
+            Some(details),
+        )
+    }))
+}
+
+/// pending.ts `pendingPrompt`'s refusals: a plain terminal, a skill run, a session with no live
+/// window. A live pane's prompt, read by its agent's reader, and a Structured session's are the
+/// original's.
+fn prompt(call: &Call) -> Option<ExitCode> {
+    use crate::output::usage_error;
+    let id = call.one("session")?;
+    let (_, found) = record(call, id)?;
+    let r = Value::Object(found);
+    if r["view"] == "structured" {
+        return None;
+    }
+    if r["agent"] == "terminal" {
+        let message = format!("session {id} is a plain terminal; it waits on no agent prompt");
+        return Some(usage_error(call.json, &message));
+    }
+    if r["kind"] == "run" {
+        let message = format!(
+            "session {id} is a skill run (mesa run), which waits on no prompt: its agent reads no input and ends by itself"
+        );
+        return Some(usage_error(call.json, &message));
+    }
+    ended_window(call, &r)?
+}
+
+/// window/panel.ts `sessionPanel` for a session that is over or has no live window.
+fn panel(call: &Call) -> Option<ExitCode> {
+    let id = call.one("session")?;
+    let (_, found) = record(call, id)?;
+    let r = Value::Object(found);
+    if r.get("endedAt").is_some() {
+        let details = json!({"safeNoSend": true});
+        return Some(crate::output::fail_with(
+            call.json,
+            "not_found",
+            "session ended; use mesa resume",
+            Some(details),
+        ));
+    }
+    ended_window(call, &r)?
 }
 
 /// `mesa awake` with no mode: sessions.keepAwake, whether it wants the Mac awake, and how many of

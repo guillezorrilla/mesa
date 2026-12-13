@@ -109,6 +109,8 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "rewind" => crate::rewind::rewind(call),
         "history" => crate::native_history::history(call),
         "history search" => crate::native_history::search(call),
+        "panel" | "prompt" => crate::lookups::session(call, call.one("session")?)
+            .or_else(|| crate::session_ops::answer(call)),
         "show" | "goal" | "diff" => crate::lookups::session(call, call.one("session")?),
         "interrupt" => crate::lookups::session(call, call.one("session")?)
             .or_else(|| crate::session_ops::answer(call)),
@@ -193,8 +195,6 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "force-start"
         | "image preview"
         | "image send"
-        | "panel"
-        | "prompt"
         | "review changes"
         | "review notes"
         | "review notes clear"
