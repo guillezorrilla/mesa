@@ -7,7 +7,7 @@ use crate::output::Failure;
 /// lowercased: plain ASCII, a host of letters, digits, dots and dashes, no credentials, a port
 /// that is not the scheme's own, no dot segment or character URL would encode. `None` for any
 /// other, which the original reads (and may refuse).
-fn href(input: &str) -> Option<String> {
+pub fn href(input: &str) -> Option<String> {
     let (scheme, rest) = input.split_once("://")?;
     let scheme = scheme.to_ascii_lowercase();
     let default = match scheme.as_str() {
