@@ -17,12 +17,12 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         "logs" => logs(call),
         "archive" => archive(call),
         "unarchive" if !call.values.given("resume") => unarchive(call),
-        "stop" if !call.values.given("descendants") => stop(call),
+        "stop" if !call.values.given("descendants") => crate::stop::stop(call),
         "interrupt" => interrupt(call),
         "prompt" => crate::pending::answer(call),
         "panel" => panel(call),
         "awake" => awake(call),
-        "sleep" => sleep(call),
+        "sleep" => crate::stop::sleep(call),
         _ => None,
     }
 }
@@ -200,7 +200,10 @@ fn archive(call: &Call) -> Option<ExitCode> {
     let id = call.one("session")?;
     let (dir, found) = record(call, id)?;
     if found.get("archivedAt").is_none() && found.get("endedAt").is_none() {
-        return None;
+        let live = Value::Object(found);
+        if let Err(code) = crate::stop::stop_first(call, Path::new(&dir), &live)? {
+            return Some(code);
+        }
     }
     let now = crate::state::now_iso();
     let written = crate::records::update(Path::new(&dir), id, |current| {
@@ -227,19 +230,6 @@ fn unarchive(call: &Call) -> Option<ExitCode> {
 fn recorded(call: &Call, mut written: Map<String, Value>, text: &str) -> Option<ExitCode> {
     written.insert("receipt".into(), Value::Null);
     Some(say_data(call.json, &Value::Object(written), text))
-}
-
-/// `stop` of a session already over: nothing changes, so no receipt. One a session's agent asks
-/// about (agentReads) is shown in the agent's view, which the original gives.
-fn stop(call: &Call) -> Option<ExitCode> {
-    if crate::profile::window_id().is_some() {
-        return None;
-    }
-    let id = call.one("session")?;
-    let (_, mut found) = record(call, id)?;
-    found.get("endedAt")?;
-    found.insert("outcome".into(), json!("already-ended"));
-    recorded(call, found, &format!("session {id} had already ended"))
 }
 
 /// sessions/host/interrupt.ts `interruptSession`: a Structured session's agent stopped mid-turn
@@ -334,78 +324,6 @@ fn awake(call: &Call) -> Option<ExitCode> {
     let text = format!("keep awake: {mode}; {keeping} ({working} working)");
     let data = json!({"mode": mode, "wanted": wanted, "working": working});
     Some(say_data(call.json, &data, &text))
-}
-
-/// `mesa sleep` when no session may sleep (sessions/end/sleep.ts `sleepBlocker` on each): with
-/// sleep off, or none finished, read and idle long enough. Putting one to sleep quits its agent,
-/// which is the original's.
-fn sleep(call: &Call) -> Option<ExitCode> {
-    let config = crate::config::load(Path::new(&crate::profile::path(call, "config")?))?;
-    let minutes = config
-        .as_ref()
-        .map_or(Some(0.0), |c| c["sessions"]["sleepAfterMinutes"].as_f64())?;
-    let none = || {
-        let data = json!({"slept": []});
-        Some(say_data(call.json, &data, "no session to put to sleep"))
-    };
-    if minutes <= 0.0 {
-        return none();
-    }
-    let dir = crate::profile::path(call, "sessions")?;
-    let records: Vec<Value> = crate::records::readable(Path::new(&dir))?
-        .into_iter()
-        .map(Value::Object)
-        .collect();
-    let socket = format!("mesa-{}", crate::profile::name(call)?);
-    let crate::tmux::Listed::Rows(windows) = crate::tmux::list_windows(&socket, None)? else {
-        return None;
-    };
-    let running: Vec<String> = windows
-        .iter()
-        .filter(|w| w["dead"] != true)
-        .map(|w| {
-            format!(
-                "{}:{}",
-                w["project"].as_str().unwrap_or_default(),
-                w["window"].as_str().unwrap_or_default()
-            )
-        })
-        .collect();
-    let parents = crate::board_look::parents_now(&records);
-    let now = crate::state::now_ms();
-    let shown = call.values.value("shown").filter(|s| !s.is_empty());
-    for r in &records {
-        let label = format!(
-            "{}:{}",
-            r["tmux"]["session"].as_str()?,
-            r["tmux"]["window"].as_str()?
-        );
-        let children: Vec<&Value> = records
-            .iter()
-            .zip(&parents)
-            .filter(|(_, (_, parent))| parent.as_deref() == r["id"].as_str())
-            .map(|(c, _)| c)
-            .collect();
-        let idle = now - crate::schema::iso_ms(r["lastState"]["at"].as_str()?)?;
-        let may = r["kind"] == "interactive"
-            && (r["agent"] == "claude" || r["agent"] == "codex")
-            && !crate::js_json::truthy(&r["background"])
-            && crate::js_json::truthy(&r["agentSessionId"])
-            && !crate::js_json::truthy(&r["endedAt"])
-            && !crate::js_json::truthy(&r["sleeping"])
-            && running.contains(&label)
-            && (r["lastState"]["state"] == "idle" || r["lastState"]["state"] == "done")
-            && !crate::js_json::truthy(&r["unread"])
-            && shown != r["id"].as_str()
-            && !children.iter().any(|c| {
-                !crate::js_json::truthy(&c["endedAt"]) && !crate::js_json::truthy(&c["sleeping"])
-            })
-            && idle as f64 >= minutes * 60_000.0;
-        if may {
-            return None;
-        }
-    }
-    none()
 }
 
 #[cfg(test)]

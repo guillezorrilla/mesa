@@ -88,6 +88,7 @@ mod skill_run;
 mod skills;
 mod start;
 mod state;
+mod stop;
 mod table;
 mod task_create;
 mod task_file;
