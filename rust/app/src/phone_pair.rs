@@ -1,4 +1,4 @@
-//! packages/core/src/phone/pair.ts `pairingStatus` and `unpair` for a kept pairing, over
+//! packages/core/src/phone/pair.ts `startPairing`, and `pairingStatus` and `unpair` for a kept pairing, over
 //! protocol/client.ts `pairingClient`'s routes on the pairing's broker: the broker's view, a
 //! phone that joined confirmed from its sealed hello, and the listener's LaunchAgent.
 
@@ -11,7 +11,7 @@ use crate::launch_agent::Agent;
 use crate::output::{fail, say_data};
 
 /// `PairingError`, or another error a route's caller rethrows as it is.
-enum Broke {
+pub(crate) enum Broke {
     /// The HTTP status (0: unreachable), the error the broker named, and its reason.
     Status(u16, String, Option<String>),
     Thrown(String),
@@ -35,7 +35,7 @@ impl Broke {
 }
 
 /// `String(v)` in a template; `None` for an object or array, whose text only JS knows.
-fn js_text(v: Option<&Value>) -> Option<String> {
+pub(crate) fn js_text(v: Option<&Value>) -> Option<String> {
     Some(match v {
         None => "undefined".into(),
         Some(Value::String(s)) => s.clone(),
@@ -46,7 +46,7 @@ fn js_text(v: Option<&Value>) -> Option<String> {
     })
 }
 
-fn at(pairing_id: &str) -> String {
+pub(crate) fn at(pairing_id: &str) -> String {
     format!(
         "/pairings/{}",
         crate::http::encode_uri_component(pairing_id)
@@ -55,7 +55,7 @@ fn at(pairing_id: &str) -> String {
 
 /// `pairingClient`'s `call`: JSON both ways, the token as a Bearer. `None` for a broker address
 /// fetch and curl could read apart.
-fn call(
+pub(crate) fn call(
     broker: &str,
     method: &str,
     path: &str,
@@ -103,7 +103,7 @@ fn call(
 }
 
 /// `brokerError`: a broker failure as the person reads it.
-fn broker_error(error: &Broke, broker: &str) -> String {
+pub(crate) fn broker_error(error: &Broke, broker: &str) -> String {
     match error {
         Broke::Status(0, ..) => format!("couldn't reach the broker at {broker}"),
         Broke::Status(429, ..) => "the broker is busy, wait a minute and try again".into(),
@@ -203,6 +203,132 @@ fn confirm(
         return Some(Ok(true));
     }
     Some(Ok(false))
+}
+
+/// pair.ts `macName`: the computer name, with the profile when it is not the default.
+fn mac_name(computer: Option<&str>, profile: &str) -> String {
+    match computer {
+        None => profile.to_owned(),
+        Some(c) if profile == "default" => c.to_owned(),
+        Some(c) => format!("{c} ({profile})"),
+    }
+}
+
+/// link.ts `formatPairingLink`: the name cut to 64 UTF-16 units, as `slice` cuts it.
+fn pairing_link(broker: &str, id: &str, secret: &str, mac_key: &str, name: &str) -> String {
+    use crate::http::form_encode as e;
+    let mut link = format!(
+        "mesa://pair?v=1&b={}&p={}&s={}&k={}",
+        e(broker),
+        e(id),
+        e(secret),
+        e(mac_key)
+    );
+    if !name.is_empty() {
+        let units: Vec<u16> = name.encode_utf16().take(64).collect();
+        link += &format!("&n={}", e(&String::from_utf16_lossy(&units)));
+    }
+    link
+}
+
+/// `phone pair`: service.ts `pair` over `startPairing`. A confirmed pairing is refused; a pending
+/// one is removed at its broker, whatever it answers; a new one opened at the broker with the
+/// secret's hash only, kept in the Keychain, and shown as a QR; the receipt names its id.
+pub fn start(call_: &Call) -> Option<ExitCode> {
+    let json = call_.json;
+    let profile = crate::profile::name(call_)?;
+    if let Err(code) = crate::config::open(call_)? {
+        return Some(code);
+    }
+    // The receipt's vault is settled before the broker hears anything.
+    crate::receipt_write::ready(call_)?;
+    let existing = match crate::keyed::pairing(&profile)? {
+        Err(message) => return Some(fail(json, "internal", &message)),
+        Ok(existing) => existing,
+    };
+    if let Some(kept) = &existing {
+        if kept.get("phoneKey").is_some_and(crate::js_json::truthy) {
+            let message = format!(
+                "this profile is paired with a phone ({}); mesa phone unpair first",
+                js_text(kept.get("pairingId"))?
+            );
+            return Some(crate::output::usage_error(json, &message));
+        }
+        let (id, broker, token) = (
+            kept["pairingId"].as_str()?,
+            kept["broker"].as_str()?,
+            kept["macToken"].as_str()?,
+        );
+        let _ = call(broker, "DELETE", &at(id), token, None)?;
+    }
+    let broker = crate::source_fetch::broker();
+    let secret = crate::phone_seal::new_secret()?;
+    let (private_key, public_key) = crate::phone_seal::new_key_pair()?;
+    let body = crate::js_json::compact(&json!({"joinHash": crate::phone_seal::hash_of(&secret)}));
+    let created = match call(&broker, "POST", "/pairings", "", Some(&body))? {
+        Err(e) => return Some(fail(json, "internal", &broker_error(&e, &broker))),
+        Ok(created) => created,
+    };
+    // shortcut: a broker that answers without these three as text leaves core writing what
+    // JSON.stringify makes of it; that answer goes to the original.
+    let field = |k: &str| created.get(k).and_then(Value::as_str);
+    let (id, token, expires) = (field("pairingId")?, field("macToken")?, field("expiresAt")?);
+    let pairing = json!({
+        "broker": broker,
+        "pairingId": id,
+        "macToken": token,
+        "privateKey": private_key,
+        "publicKey": public_key,
+        "createdAt": crate::state::now_iso(),
+        "expiresAt": expires,
+        "secret": secret,
+        "sentSeq": 0,
+        "takenSeq": 0,
+    });
+    let kept = crate::js_json::compact(&pairing);
+    if let Err(message) = crate::keychain::set(&service(&profile), "pairing", &kept)? {
+        return Some(fail(json, "internal", &message));
+    }
+    let computer = crate::process::run("/usr/sbin/scutil", &["--get", "ComputerName"], 3)
+        .filter(|ran| ran.ok)
+        .map(|ran| ran.stdout.trim().to_owned())
+        .filter(|name| !name.is_empty());
+    let name = mac_name(computer.as_deref(), &profile);
+    let qr = pairing_link(&broker, id, &secret, &public_key, &name);
+    let (svg, text) = crate::qr::link_qr(&qr)?;
+    let action = crate::receipt_write::Action {
+        kind_type: "action",
+        kind: "phone",
+        summary: "Started pairing a phone".into(),
+        inputs: json!({}),
+        outputs: json!({"phone": id}),
+        ..Default::default()
+    };
+    let recorded = crate::receipt_write::record(call_, action)?;
+    let data = json!({"pairingId": id, "qr": qr, "expiresAt": expires, "svg": svg});
+    let text = format!(
+        "{text}\nScan it with the Mesa app on your phone before {expires}, then run mesa phone status."
+    );
+    Some(crate::receipt_write::recorded(json, data, &text, recorded))
+}
+
+/// `phone serve` with no confirmed pairing: `servePhone` ends before the lock. A paired one
+/// holds the broker's socket and answers the phone's calls, which only the original does.
+pub fn serve(call_: &Call) -> Option<ExitCode> {
+    let json = call_.json;
+    let profile = crate::profile::name(call_)?;
+    if let Err(code) = crate::config::open(call_)? {
+        return Some(code);
+    }
+    match crate::keyed::pairing(&profile)? {
+        Err(message) => Some(fail(json, "internal", &message)),
+        Ok(Some(kept)) if kept.get("phoneKey").is_some_and(crate::js_json::truthy) => None,
+        Ok(_) => Some(say_data(
+            json,
+            &json!({"ended": "not-paired"}),
+            "not paired; mesa phone pair first",
+        )),
+    }
 }
 
 /// `phone status` for a kept pairing.
