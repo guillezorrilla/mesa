@@ -358,7 +358,7 @@ pub fn failed(dir: &str, config: &Value, profile: &str, about: &Record, code: &s
         outputs: json!({"error": {"code": code, "message": crate::redact::whole(message, &home, &secrets)}}),
         ..Default::default()
     };
-    let vault = crate::receipt_write::vault_of(config)
+    let vault = crate::receipt_write::vault_of(Some(config))
         .unwrap_or_else(|| Err("no receipt: the receipt could not be written".into()));
     let _ = crate::receipt_write::kept(
         vault,
@@ -487,7 +487,7 @@ pub fn land(
             ..Default::default()
         };
     let vault_for = || {
-        crate::receipt_write::vault_of(&ctx.config)
+        crate::receipt_write::vault_of(Some(&ctx.config))
             .unwrap_or_else(|| Err("no receipt: the receipt could not be written".into()))
     };
     match landed {
