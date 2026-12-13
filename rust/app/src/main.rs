@@ -111,6 +111,7 @@ mod phone_seal;
 mod piped;
 mod pr_events;
 mod pr_list;
+mod pr_merge;
 mod process;
 mod profile;
 mod profiles;

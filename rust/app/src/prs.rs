@@ -11,7 +11,7 @@ use crate::dispatch::Call;
 use crate::output::{fail, say_data};
 
 /// PR_CLIS: the CLI, its auth check and how to install it and sign in, per provider.
-fn cli_of(
+pub fn cli_of(
     provider: &str,
 ) -> (
     &'static str,
@@ -127,9 +127,9 @@ fn setup_row(project: &str, found: Option<(&str, &Value)>) -> Value {
 
 /// `projects`: the registered projects (or the one asked for), each with its provider if any.
 /// Each project's name, and its provider when its origin is on one.
-type Providers = Vec<(String, Option<(&'static str, String)>)>;
+pub type Providers = Vec<(String, Option<(&'static str, String)>)>;
 
-fn projects(call: &Call) -> Option<Result<Providers, ExitCode>> {
+pub fn projects(call: &Call, only: Option<&str>) -> Option<Result<Providers, ExitCode>> {
     let config = match crate::config::open(call)? {
         Ok(config) => config,
         Err(code) => return Some(Err(code)),
@@ -138,7 +138,6 @@ fn projects(call: &Call) -> Option<Result<Providers, ExitCode>> {
     let registry = crate::projects::registry(std::path::Path::new(&file))?;
     // listProjects reads every project's mesa.yaml; one it would refuse goes to the original.
     let registry = crate::projects::rows(&registry, &config)?;
-    let only = call.values.value("project");
     if let Some(only) = only
         && !registry.iter().any(|p| p["name"] == only)
     {
@@ -162,7 +161,7 @@ fn projects(call: &Call) -> Option<Result<Providers, ExitCode>> {
 }
 
 pub fn setup(call: &Call) -> Option<ExitCode> {
-    let rows = match projects(call)? {
+    let rows = match projects(call, call.values.value("project"))? {
         Ok(rows) => rows,
         Err(code) => return Some(code),
     };
@@ -210,7 +209,7 @@ pub fn setup(call: &Call) -> Option<ExitCode> {
 /// `list`: each project's PRs that need me, most urgent first; a CLI not ready is blocked, a read
 /// that fails a problem. Bitbucket's reads (twg) are the original's.
 pub fn list(call: &Call) -> Option<ExitCode> {
-    let rows = match projects(call)? {
+    let rows = match projects(call, call.values.value("project"))? {
         Ok(rows) => rows,
         Err(code) => return Some(code),
     };
