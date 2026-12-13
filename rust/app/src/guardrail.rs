@@ -158,17 +158,11 @@ pub fn rules(call: &Call, text: &str, project: Option<&str>) -> Option<([f64; 3]
     })
 }
 
-/// Whether the guardrail lets `text` through in `project` with no override, so nothing is
-/// logged or kept (passGuardrail's allow); `None` for the original to judge.
-pub fn allows(call: &Call, text: &str, project: Option<&str>) -> Option<bool> {
-    let (weights, _, _) = rules(call, text, project)?;
-    Some(choice("verdict", &["allow", "ask", "block"], &weights)["answer"] == "allow")
-}
-
-pub fn answer(call: &Call) -> Option<ExitCode> {
-    let text = call.one("text")?;
+/// `checkGuardrail`: the verdict, why in words, and the Decision behind it; `None` for the
+/// original to judge.
+pub fn check(call: &Call, text: &str, project: Option<&str>) -> Option<(String, String, Value)> {
     let started = crate::state::now_ms();
-    let (weights, harmful, reason) = rules(call, text, call.values.value("project"))?;
+    let (weights, harmful, reason) = rules(call, text, project)?;
     let verdict = choice("verdict", &["allow", "ask", "block"], &weights);
     let decision = json!({
         "questions": [
@@ -183,7 +177,127 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         "at": crate::state::iso(started),
         "latencyMs": crate::state::now_ms() - started,
     });
-    let verdict = verdict["answer"].as_str()?.to_owned();
+    Some((verdict["answer"].as_str()?.to_owned(), reason, decision))
+}
+
+/// What may let an action past the guardrail (guardrail.ts `Overrides`); `confirm`: a person
+/// can be asked, on a terminal and without --json.
+pub struct Overrides {
+    pub force: bool,
+    pub yes: bool,
+    pub confirm: bool,
+}
+
+/// What `gate` settled: the Decision, for the action's receipt, and the override that let the
+/// action through (none when allowed), or guardrail_blocked's message and details.
+pub struct Gated {
+    pub decision: Value,
+    pub passed: Result<Option<&'static str>, (String, Value)>,
+}
+
+/// The first letter up: a reason as a sentence.
+fn sentence(text: &str) -> String {
+    let mut chars = text.chars();
+    chars
+        .next()
+        .map_or_else(String::new, |c| c.to_uppercase().chain(chars).collect())
+}
+
+/// confirm.ts `terminalConfirm`: `question [y/N] ` on stderr, one line of stdin; y or yes is yes,
+/// anything else, or no answer, is no.
+fn confirmed(question: &str) -> bool {
+    use std::io::Write;
+    eprint!("{question} [y/N] ");
+    let _ = std::io::stderr().flush();
+    let mut reply = String::new();
+    std::io::stdin().read_line(&mut reply).is_ok_and(|n| n > 0) && yes(&reply)
+}
+
+/// `/^y(es)?$/i` on the trimmed reply.
+fn yes(reply: &str) -> bool {
+    matches!(
+        crate::schema::js_trim(reply).to_ascii_lowercase().as_str(),
+        "y" | "yes"
+    )
+}
+
+/// faro.ts `gate` with a recorder (passGuardrail): an allow goes on; `force` passes anything,
+/// `yes` or a person's yes an ask; a stop or an override goes to the Decision log. `None` for
+/// the original to judge.
+pub fn gate(
+    call: &Call,
+    action: &str,
+    target: &str,
+    text: &str,
+    project: Option<&str>,
+    overrides: &Overrides,
+) -> Option<Gated> {
+    let (verdict, reason, decision) = check(call, text, project)?;
+    let dir = crate::profile::path(call, "decisionLog")?;
+    let probabilities = decision["answers"][0]["probabilities"].clone();
+    let logged = |override_: Option<&'static str>| {
+        let mut entry = serde_json::Map::new();
+        let session = crate::profile::is_session_id(target).then(|| json!(target));
+        entry.insert("site".into(), json!("guardrail"));
+        entry.insert("session".into(), session.unwrap_or(Value::Null));
+        entry.insert("project".into(), project.map_or(Value::Null, |p| json!(p)));
+        entry.insert(
+            "question".into(),
+            json!(format!("Is it safe to {action} this?")),
+        );
+        entry.insert("rules".into(), json!(verdict));
+        entry.insert("answer".into(), json!(verdict));
+        entry.insert("by".into(), json!("rules"));
+        let status = if override_.is_some() {
+            "overridden"
+        } else {
+            "blocked"
+        };
+        entry.insert("status".into(), json!(status));
+        entry.insert("changed".into(), json!(true));
+        entry.insert("probabilities".into(), probabilities.clone());
+        entry.insert("reason".into(), json!(reason));
+        if let Some(o) = override_ {
+            entry.insert("override".into(), json!(o));
+        }
+        crate::decision_log::append(Path::new(&dir), entry);
+    };
+    let passed = if verdict == "allow" {
+        Ok(None)
+    } else {
+        let through = |o: &'static str| {
+            logged(Some(o));
+            Ok(Some(o))
+        };
+        let blocked = |message: String| {
+            logged(None);
+            let details = json!({"verdict": verdict, "reason": reason, "decision": decision});
+            Err((message, details))
+        };
+        if overrides.force {
+            through("force")
+        } else if verdict == "block" {
+            blocked(format!(
+                "blocked: {reason}; pass --force to {action} it anyway"
+            ))
+        } else if overrides.yes {
+            through("yes")
+        } else if !overrides.confirm {
+            blocked(format!(
+                "the guardrail asks first: {reason}; pass --yes to {action} it"
+            ))
+        } else if confirmed(&format!("{}. {} it?", sentence(&reason), sentence(action))) {
+            through("confirmed")
+        } else {
+            blocked(format!("declined: {reason}"))
+        }
+    };
+    Some(Gated { decision, passed })
+}
+
+pub fn answer(call: &Call) -> Option<ExitCode> {
+    let text = call.one("text")?;
+    let (verdict, reason, decision) = check(call, text, call.values.value("project"))?;
     let data = json!({"verdict": verdict, "reason": reason, "decision": decision});
     Some(say_data(call.json, &data, &format!("{verdict}: {reason}")))
 }
@@ -209,5 +323,14 @@ mod tests {
         assert_eq!(a["answer"], "allow");
         assert_eq!(a["confidence"].to_string(), "0.9500000000000001");
         assert_eq!(a["probabilities"]["ask"].to_string(), "0.04");
+    }
+
+    #[test]
+    fn a_yes_is_y_or_yes_in_any_case() {
+        assert!(yes(" Yes\n") && yes("y\n") && !yes("yep\n") && !yes("\n"));
+        assert_eq!(
+            sentence("project x has guardrail: strict"),
+            "Project x has guardrail: strict"
+        );
     }
 }

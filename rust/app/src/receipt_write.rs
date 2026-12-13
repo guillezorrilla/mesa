@@ -12,6 +12,7 @@ use serde_json::{Map, Value, json};
 const CROCKFORD: &[u8] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
 /// What a kept action's receipt says, past the profile, command and times the writer adds.
+#[derive(Default)]
 pub struct Action {
     /// `session`, `skill`, `decision` or `action`.
     pub kind_type: &'static str,
@@ -20,6 +21,12 @@ pub struct Action {
     pub project: Option<String>,
     pub session: Option<String>,
     pub agent: Option<String>,
+    /// The session that acted (the window this runs in), when one did.
+    pub actor: Option<String>,
+    /// `blocked` or `failed` for a kept failure; `ok` when empty.
+    pub status: &'static str,
+    /// The receipt's `decisions`, each as `decision_entries` gives it.
+    pub decisions: Vec<Value>,
     pub inputs: Value,
     pub outputs: Value,
 }
@@ -165,13 +172,21 @@ pub fn write(
     if let Some(session) = &action.session {
         fields.insert("session".into(), json!(session));
     }
+    if let Some(actor) = &action.actor {
+        fields.insert("actor".into(), json!(actor));
+    }
     if let Some(agent) = &action.agent {
         fields.insert("agent".into(), json!(agent));
     }
     fields.insert("started".into(), json!(started));
-    fields.insert("status".into(), json!("ok"));
+    let status = if action.status.is_empty() {
+        "ok"
+    } else {
+        action.status
+    };
+    fields.insert("status".into(), json!(status));
     fields.insert("command".into(), json!(command(argv)));
-    fields.insert("decisions".into(), json!([]));
+    fields.insert("decisions".into(), Value::Array(action.decisions));
     fields.insert("inputs".into(), action.inputs);
     fields.insert("outputs".into(), action.outputs);
     let frontmatter = crate::yaml_out::document(&Value::Object(fields), None)?;
@@ -236,6 +251,41 @@ pub fn kept(
             ),
         },
     }
+}
+
+/// schema.ts `decisionEntries` of a Decision with no key value in its labels: one entry per
+/// answer, its question's id as `question`, its numbers to 6 decimals (`sixDecimals`), with the
+/// backend, in ReceiptSchema's order.
+pub fn decision_entries(decision: &Value) -> Vec<Value> {
+    fn six(v: &Value) -> Value {
+        match v {
+            Value::Number(n) => {
+                crate::js_json::number((n.as_f64().unwrap_or(0.0) * 1e6 + 0.5).floor() / 1e6)
+            }
+            Value::Object(m) => Value::Object(m.iter().map(|(k, v)| (k.clone(), six(v))).collect()),
+            other => other.clone(),
+        }
+    }
+    let backend = &decision["backend"];
+    decision["answers"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|a| {
+            let mut entry = Map::new();
+            entry.insert("question".into(), a["id"].clone());
+            for (k, v) in a
+                .as_object()
+                .into_iter()
+                .flatten()
+                .filter(|(k, _)| *k != "id")
+            {
+                entry.insert(k.clone(), six(v));
+            }
+            entry.insert("backend".into(), backend.clone());
+            Value::Object(entry)
+        })
+        .collect()
 }
 
 /// `appendLog`: `- <ISO> <line>` added to log.md in one write, after a newline if it lacks one.

@@ -167,6 +167,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         agent: (agent != "terminal").then(|| agent.to_owned()),
         inputs: Value::Object(inputs),
         outputs,
+        ..Default::default()
     };
     let (receipt, warning) = crate::receipt_write::kept(vault, &profile, &argv, action);
     let mut data = Map::new();

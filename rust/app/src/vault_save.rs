@@ -404,6 +404,7 @@ fn keep(call: &Call, vault: &Path, save: Save) -> Option<ExitCode> {
             agent: None,
             inputs: Value::Object(inputs),
             outputs: json!({"target": save.path, "link": link}),
+            ..Default::default()
         };
         let receipt = crate::receipt_write::write(vault, &profile, &save.argv, action, now)?;
         let data = json!({"path": save.path, "changed": true, "receipt": receipt});

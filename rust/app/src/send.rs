@@ -1,8 +1,8 @@
 //! `mesa send` (sessions/service/input.ts `send` over sessions/input/send.ts `sendPrompt`): a
 //! prompt typed into a live session's agent, or handed to a Structured session's host, then its
-//! `send` event (and the sender's `sent`). Every refusal is settled before anything is typed. A
-//! guardrail that would ask, block or log (a receipt), a sleeping session to wake, and a
-//! background session's view to open are the original's.
+//! `send` event (and the sender's `sent`). Every refusal is settled before anything is typed; the
+//! guardrail's stop or override keeps a receipt and a Decision log line. A sleeping session to
+//! wake and a background session's view to open are the original's.
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -158,17 +158,90 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     }
     let project = r["project"].as_str()?;
     let scope = (project != GENERAL_PROJECT).then_some(project);
-    if !crate::guardrail::allows(call, &typed, scope)? {
-        return None;
-    }
-    // Typed from here: nothing below goes to the original.
+    let structured = r["view"] == "structured";
+    let hosts = crate::profile::path(call, "hosts")?;
+    let socket = crate::tmux::socket(call)?;
+    let target = (
+        r["tmux"]["session"].as_str()?,
+        r["tmux"]["window"].as_str()?,
+    );
+    let delay = submit_delay(r["agent"].as_str()?);
+    // A stop or an override keeps a receipt: what it needs is settled before the gate logs.
+    let receipt = if crate::guardrail::check(call, &typed, scope)?.0 == "allow" {
+        None
+    } else {
+        let config = crate::config::open(call)?.ok()?;
+        let secrets = crate::config::secrets(&config);
+        let (short, argv) = crate::receipt_write::receipt_text(prompt, &secrets)?;
+        let vault = crate::receipt_write::vault_for(call)?;
+        Some((short, argv, vault, secrets, crate::profile::name(call)?))
+    };
+    let overrides = crate::guardrail::Overrides {
+        force,
+        yes: call.values.given("yes"),
+        confirm: !json && std::io::IsTerminal::is_terminal(&std::io::stdin()),
+    };
+    // Gated from here: nothing below goes to the original.
+    let gated = crate::guardrail::gate(call, "send", id, &typed, scope, &overrides)?;
+    // The send's receipt (input.ts `send`'s record): its inputs, and who it is about.
+    let action = |summary: String, status: &'static str, outputs: Value| {
+        let (short, ..) = receipt.as_ref()?;
+        let mut inputs = Map::new();
+        inputs.insert("session".into(), json!(id));
+        inputs.insert("prompt".into(), json!(short));
+        inputs.insert("force".into(), json!(force));
+        if overrides.yes {
+            inputs.insert("yes".into(), json!(true));
+        }
+        if let Some(from) = from {
+            inputs.insert("from".into(), json!(from));
+        }
+        if no_from {
+            inputs.insert("noFrom".into(), json!(true));
+        }
+        Some(crate::receipt_write::Action {
+            kind_type: "action",
+            kind: "guardrail",
+            summary,
+            project: Some(project.to_owned()),
+            session: Some(id.to_owned()),
+            agent: (r["agent"] != "terminal")
+                .then(|| r["agent"].as_str().unwrap_or_default().to_owned()),
+            actor: window
+                .as_ref()
+                .and_then(|w| w["id"].as_str())
+                .map(str::to_owned),
+            status,
+            decisions: crate::receipt_write::decision_entries(&gated.decision),
+            inputs: Value::Object(inputs),
+            outputs,
+        })
+    };
+    let override_ = match gated.passed {
+        Ok(o) => o,
+        Err((message, details)) => {
+            // recorder.ts `failed`: a guardrail stop keeps its receipt, written or not.
+            if let Some((_, argv, Ok(vault), secrets, profile)) = &receipt {
+                let error = json!({"code": "guardrail_blocked", "message": crate::redact::text(&message, secrets)});
+                let summary = format!("Could not send to session {id}");
+                if let Some(a) = action(summary, "blocked", json!({"error": error})) {
+                    crate::receipt_write::write(vault, profile, argv, a, crate::state::now_ms());
+                }
+            }
+            return Some(fail_with(
+                json,
+                "guardrail_blocked",
+                &message,
+                Some(details),
+            ));
+        }
+    };
     let text = match &sender {
         Some(s) => format!("{}\n{typed}", header(s)),
         None => typed.clone(),
     };
     let mut queued = false;
-    if r["view"] == "structured" {
-        let hosts = crate::profile::path(call, "hosts")?;
+    if structured {
         let socket = Path::new(&hosts).join(format!("{id}.sock"));
         let request = crate::js_json::compact(&json!({"type": "send", "text": text}));
         let Some(reply) = crate::host::ask(&socket, &request).filter(|r| !r.is_null()) else {
@@ -185,19 +258,11 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             return Some(fail(json, "agent_unavailable", &message));
         }
         queued = reply["queued"] == true;
-    } else {
-        let socket = crate::tmux::socket(call)?;
-        let target = (
-            r["tmux"]["session"].as_str()?,
-            r["tmux"]["window"].as_str()?,
-        );
-        let delay = submit_delay(r["agent"].as_str()?);
-        if let Err(failed) = crate::tmux::send_text(&socket, target, &text, true, delay) {
-            if failed.code == "agent_unavailable" {
-                return Some(crate::records::session_ended(json));
-            }
-            return Some(failed.print(json));
+    } else if let Err(failed) = crate::tmux::send_text(&socket, target, &text, true, delay) {
+        if failed.code == "agent_unavailable" {
+            return Some(crate::records::session_ended(json));
         }
+        return Some(failed.print(json));
     }
     let chars = typed.chars().count();
     let at = crate::state::now_iso();
@@ -228,10 +293,26 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     data.insert("session".into(), json!(id));
     data.insert("from".into(), from_id.clone());
     data.insert("chars".into(), json!(chars));
+    if let Some(o) = override_ {
+        data.insert("override".into(), json!(o));
+    }
     if queued {
         data.insert("queued".into(), json!(true));
     }
-    data.insert("receipt".into(), Value::Null);
+    // recorder.ts `succeeded`: an override keeps the send's receipt (keepSuccess).
+    let mut kept = Value::Null;
+    let mut receipt_warning = None;
+    if let (Some(o), Some((_, argv, vault, _, profile))) = (override_, receipt.clone()) {
+        let mut summary = format!("Sent {chars} characters to session {id}");
+        if let Some(from) = from_id.as_str() {
+            summary.push_str(&format!(" from {from}"));
+        }
+        let outputs = json!({"chars": chars, "from": from_id, "override": o});
+        if let Some(a) = action(summary, "", outputs) {
+            (kept, receipt_warning) = crate::receipt_write::kept(vault, &profile, &argv, a);
+        }
+    }
+    data.insert("receipt".into(), kept);
     let mut text = format!("sent {chars} characters to {id}");
     if let Some(from) = from_id.as_str() {
         text.push_str(&format!(" from {from}"));
@@ -239,11 +320,15 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     if queued {
         text.push_str(", queued until its turn ends");
     }
-    if !problems.is_empty() {
-        let warning = format!(
+    let typed_warning = (!problems.is_empty()).then(|| {
+        format!(
             "the prompt was typed, but {}; do not send it again",
             problems.join("; ")
-        );
+        )
+    });
+    let warnings: Vec<String> = typed_warning.into_iter().chain(receipt_warning).collect();
+    if !warnings.is_empty() {
+        let warning = warnings.join("; ");
         text.push_str(&format!("\nwarning: {warning}"));
         data.insert("warning".into(), json!(warning));
     }

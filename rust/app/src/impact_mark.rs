@@ -65,18 +65,13 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     } else {
         json!("not-right")
     };
-    let ms = crate::state::now_ms();
-    let at = crate::state::iso(ms);
     let mut line = Map::new();
-    line.insert("id".into(), json!(crate::receipt_write::ulid(ms)?));
-    line.insert("at".into(), json!(at));
     line.insert("session".into(), session);
     line.insert("project".into(), project);
     line.insert("status".into(), json!("marked"));
     line.insert("moment".into(), json!(moment));
     line.insert("mark".into(), mark.clone());
-    // Best effort, as core's append: a log that cannot be written never fails the mark.
-    let _ = append(Path::new(&dir), &at[..7], &Value::Object(line).to_string());
+    crate::decision_log::append(Path::new(&dir), line);
     let text = if undo {
         format!("cleared the mark on {moment}")
     } else {
@@ -87,22 +82,4 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         &json!({"moment": moment, "mark": mark}),
         &text,
     ))
-}
-
-/// `decisionLog.append`: the folder made 0700, one line appended to `<YYYY-MM>.jsonl` (0600 new).
-fn append(dir: &Path, month: &str, line: &str) -> Option<()> {
-    use std::io::Write;
-    use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
-    std::fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(dir)
-        .ok()?;
-    let mut file = std::fs::OpenOptions::new()
-        .append(true)
-        .create(true)
-        .mode(0o600)
-        .open(dir.join(format!("{month}.jsonl")))
-        .ok()?;
-    file.write_all(format!("{line}\n").as_bytes()).ok()
 }
