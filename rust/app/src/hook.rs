@@ -504,7 +504,7 @@ fn reports_pending(dir: &Path, parent: &str) -> Option<bool> {
 
 /// dueToStart over store.list(): a queued session waiting on `id`, unclaimed or its claim 30 s
 /// old, which startQueued starts (the original's); a record that does not read fails the list.
-fn queued_after(dir: &Path, id: &str) -> Option<bool> {
+pub(crate) fn queued_after(dir: &Path, id: &str) -> Option<bool> {
     let (records, unreadable) = crate::records::scan(dir)?;
     if unreadable > 0 {
         return None;
