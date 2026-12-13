@@ -84,8 +84,8 @@ pub(crate) fn claims_done(reply: &str) -> bool {
     found && !crate::schema::js_trim(reply).ends_with('?')
 }
 
-/// dueToStart over store.list(): a queued session waiting on `id`, unclaimed or its claim 30 s
-/// old, which startQueued starts (the original's); a record that does not read fails the list.
+/// dueToStart over store.list(): whether a queued session waits on `id`, unclaimed or its claim
+/// 30 s old (queue_start.rs starts them); a record that does not read fails the list.
 pub(crate) fn queued_after(dir: &Path, id: &str) -> Option<bool> {
     let (records, unreadable) = crate::records::scan(dir)?;
     if unreadable > 0 {

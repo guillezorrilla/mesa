@@ -79,11 +79,14 @@ pub fn wait_and_say(
         std::thread::sleep(std::time::Duration::from_millis(POLL_MS));
         waited += POLL_MS;
     };
+    let mut queued = None;
     let finished = match finished {
         Some(f) => f,
         None => {
             let killed = format!("timed out after {timeout} s");
             let f = end(current()?, None, Some(&killed))?;
+            // A timeout commits the failed end before its error: its queue still starts.
+            queued = start_after(call, ctx, &id);
             if f.result["ok"] != true {
                 let goal = run["goal"].as_str().unwrap_or_default();
                 let message = format!(
@@ -100,6 +103,8 @@ pub fn wait_and_say(
         }
     };
     let warning = crate::launch::join_warnings(warning, finished.warning);
+    let warning =
+        crate::launch::join_warnings(warning, queued.or_else(|| start_after(call, ctx, &id)));
     let mut data = Map::new();
     data.insert("session".into(), json!(id));
     for (k, v) in &finished.result {
@@ -139,6 +144,18 @@ pub fn wait_and_say(
     }
     let code = crate::output::say_data(json, &Value::Object(data), &text);
     Some(if ok { code } else { ExitCode::from(1) })
+}
+
+/// runSkill's `stopped` once the run is over: what was queued after it started, its warning.
+/// shortcut: a queued session force_start.rs leaves to the original (extra projects, background,
+/// review) is left queued for the board's next look to start, as a missed signal is; port those
+/// starts to close the gap.
+fn start_after(call: &Call, ctx: &Ctx, id: &str) -> Option<String> {
+    if !crate::hook_due::queued_after(Path::new(&ctx.sessions), id)? {
+        return None;
+    }
+    let due = crate::queue_start::plan(call, ctx, id)?;
+    crate::queue_start::start(ctx, due).1
 }
 
 /// How a run ended: its result, the receipt its output landed with, and what could not be recorded.
