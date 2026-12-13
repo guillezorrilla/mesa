@@ -8,6 +8,7 @@ mod board;
 mod board_look;
 mod checks;
 mod child_reports;
+mod claude_background;
 mod cli;
 mod cli_state;
 mod codex_hooks;

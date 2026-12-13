@@ -284,7 +284,7 @@ fn start_session(
         crate::records::write(Path::new(&ctx.sessions), &record)?;
     }
     let text = |k: &str| record.get(k).and_then(Value::as_str);
-    let (id, agent, kind) = (text("id")?, text("agent")?, text("kind")?);
+    let kind = text("kind")?;
     let cwd = match folder_of(&record, start.project) {
         Ok(cwd) => cwd,
         Err(refusal) => return Some(Err(refusal)),
@@ -310,9 +310,47 @@ fn start_session(
         ),
         _ => {}
     }
+    // A native background start: the job first, its window attached to it; stopped again when the
+    // window does not open.
+    let mut job = None;
+    if record.get("background") == Some(&Value::Bool(true)) && !record.contains_key("backgroundId")
+    {
+        let id = match crate::claude_background::start(ctx, &record, &cwd)? {
+            Ok(id) => id,
+            Err(refusal) => return Some(Err(refusal)),
+        };
+        record.insert("backgroundId".into(), Value::String(id.clone()));
+        job = Some(id);
+        let kept = crate::records::parse_record(&Value::Object(record))
+            .and_then(|r| crate::records::write(Path::new(&ctx.sessions), &r).map(|_| r));
+        let Some(kept) = kept else {
+            crate::claude_background::stop(job.as_deref()?);
+            return None;
+        };
+        record = kept;
+    }
+    let opened = open_started(ctx, record, start, &cwd, warnings);
+    if let Some(id) = job.filter(|_| !matches!(opened, Some(Ok(_)))) {
+        crate::claude_background::stop(&id);
+    }
+    opened
+}
+
+/// The rest of startSession: the record kept, its window opened.
+fn open_started(
+    ctx: &Ctx,
+    record: Map<String, Value>,
+    start: &Start,
+    cwd: &str,
+    warnings: Vec<String>,
+) -> Option<Started> {
+    let text = |k: &str| record.get(k).and_then(Value::as_str);
+    let (id, agent, kind) = (text("id")?, text("agent")?, text("kind")?);
     let structured = text("view") == Some("structured");
     let command = if structured {
         format!("{} host {id}", words(&ctx.me))
+    } else if let Some(job) = text("backgroundId") {
+        crate::claude_background::attach(job)
     } else if agent == "claude"
         && kind == "interactive"
         && ctx.config["sessions"]["statusLineCost"] == true
@@ -346,7 +384,7 @@ fn start_session(
     let spec = crate::tmux::Spec {
         project: record["tmux"]["session"].as_str()?,
         window: record["tmux"]["window"].as_str()?,
-        cwd: &cwd,
+        cwd,
         command: &line,
         env: &env,
         log: log.as_deref(),

@@ -30,6 +30,8 @@ pub struct Open<'a> {
     /// Its own worktree on this branch (a named one is made in `open`).
     pub branch: Option<String>,
     pub base: Option<&'a str>,
+    /// Claude's native background mode.
+    pub background: bool,
 }
 
 type Record = Map<String, Value>;
@@ -427,6 +429,12 @@ pub fn open(call: &Call, config: Value, o: &Open) -> Option<ExitCode> {
             &format!("{agent} has no qualified plan startup mode"),
         );
     }
+    if o.background && !agents::supports(&agent, "background") {
+        return refuse(
+            "usage",
+            &format!("{agent} has no qualified native background mode"),
+        );
+    }
     let checks = agents::goal_command_refusal(goal.as_deref(), &agent)
         .or_else(|| agents::session_model_refusal(&agent, o.model, o.effort));
     if let Some(message) = checks {
@@ -434,14 +442,17 @@ pub fn open(call: &Call, config: Value, o: &Open) -> Option<ExitCode> {
     }
     let hosted = agent == "claude" || agent == "codex";
     let structured = o.view == Some("structured")
-        || (o.view.is_none() && hosted && ctx.config["terminal"]["sessionView"] == "structured");
+        || (o.view.is_none()
+            && !o.background
+            && hosted
+            && ctx.config["terminal"]["sessionView"] == "structured");
     if structured && !hosted {
         return refuse(
             "usage",
             &format!("{agent} has no Structured view yet; use --view terminal"),
         );
     }
-    let agent_session_id = if agent == "claude" {
+    let agent_session_id = if agent == "claude" && !o.background {
         Some(crate::state::uuid()?)
     } else {
         None
@@ -467,15 +478,18 @@ pub fn open(call: &Call, config: Value, o: &Open) -> Option<ExitCode> {
             },
         )
     };
-    let preparing = crate::launch::goal_preparing(&ctx, "interactive", goal.as_deref());
-    let line = crate::launch::window_command(
-        &agent,
-        "interactive",
-        &command("xxxxxxxx", goal.as_deref())?,
-        &preparing,
-    );
-    if let Some(message) = crate::launch::command_refusal(&line) {
-        return refuse("usage", &message);
+    // requireCommandFits, for a start whose window runs the agent (not a background job's attach).
+    if !o.background {
+        let preparing = crate::launch::goal_preparing(&ctx, "interactive", goal.as_deref());
+        let line = crate::launch::window_command(
+            &agent,
+            "interactive",
+            &command("xxxxxxxx", goal.as_deref())?,
+            &preparing,
+        );
+        if let Some(message) = crate::launch::command_refusal(&line) {
+            return refuse("usage", &message);
+        }
     }
     // Read before the record is written: what the start links in, and Codex's hooks.
     let project_name = o.project.filter(|_| selected.is_some());
@@ -496,6 +510,9 @@ pub fn open(call: &Call, config: Value, o: &Open) -> Option<ExitCode> {
         if let Some(v) = value.filter(|v| !v.is_empty()) {
             fields.insert(key.into(), json!(v));
         }
+    }
+    if o.background {
+        fields.insert("background".into(), json!(true));
     }
     if structured {
         fields.insert("view".into(), json!("structured"));
@@ -573,15 +590,16 @@ fn receipt(ctx: &Ctx, o: &Open, r: &Record) -> Option<(Value, Option<String>)> {
             inputs.insert("general".into(), json!(true));
         }
         inputs.insert("agent".into(), o.agent.map_or(Value::Null, |a| json!(a)));
-        for (key, value) in [
-            ("mode", o.mode),
-            ("model", o.model),
-            ("effort", o.effort),
-            ("view", o.view),
-        ] {
+        for (key, value) in [("mode", o.mode), ("model", o.model), ("effort", o.effort)] {
             if let Some(v) = value {
                 inputs.insert(key.into(), json!(v));
             }
+        }
+        if o.background {
+            inputs.insert("background".into(), json!(true));
+        }
+        if let Some(v) = o.view {
+            inputs.insert("view".into(), json!(v));
         }
         if let Some(s) = short {
             inputs.insert("goal".into(), json!(s));

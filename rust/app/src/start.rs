@@ -174,8 +174,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         Ok(config) => config,
         Err(code) => return Some(code),
     };
-    // Extra projects and a native background start are the original's.
-    if extra || given("background") {
+    // Extra projects are the original's.
+    if extra {
         return None;
     }
     // lifecycle's `named`: a worktree of its own on a branch Mesa names.
@@ -199,6 +199,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         after: value("after"),
         branch,
         base: value("base"),
+        background: given("background"),
     };
     if terminal {
         return crate::open_session::terminal(call, config, &open, value("run"));

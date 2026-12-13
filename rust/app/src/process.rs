@@ -27,8 +27,27 @@ impl Ran {
 }
 
 pub fn run(program: &str, args: &[&str], seconds: u64) -> Option<Ran> {
-    let mut child = Command::new(program)
-        .args(args)
+    spawn(Command::new(program).args(args), seconds)
+}
+
+/// `run` in folder `cwd`, with the variables `unset` left out of its environment.
+pub fn run_in(
+    program: &str,
+    args: &[String],
+    seconds: u64,
+    cwd: &str,
+    unset: &[String],
+) -> Option<Ran> {
+    let mut command = Command::new(program);
+    command.args(args).current_dir(cwd);
+    for name in unset {
+        command.env_remove(name);
+    }
+    spawn(&mut command, seconds)
+}
+
+fn spawn(command: &mut Command, seconds: u64) -> Option<Ran> {
+    let mut child = command
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
