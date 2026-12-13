@@ -281,6 +281,55 @@ pub fn start_command(agent: &str, launch: &Launch, s: &Start) -> Option<String> 
     })
 }
 
+/// What a resume's command (the adapters' `resume`) takes of the session: its conversation, the
+/// window's id (Antigravity's log) and folder (Codex's -C).
+pub struct Resume<'a> {
+    pub id: &'a str,
+    pub logs: &'a str,
+    pub conversation: &'a str,
+    pub folder: &'a str,
+    pub mode: Option<&'a str>,
+    pub dirs: &'a [String],
+}
+
+/// The adapters' `resume` with no deny rules: the command that reopens conversation `r`;
+/// `None` when Antigravity's log folder cannot be made (prepareAntigravityLog).
+pub fn resume_command(agent: &str, launch: &Launch, r: &Resume) -> Option<String> {
+    let plan = |words: &'static str| if r.mode.is_some() { words } else { "" };
+    Some(match agent {
+        "antigravity" => {
+            std::fs::DirBuilder::new()
+                .recursive(true)
+                .mode(0o700)
+                .create(Path::new(r.logs))
+                .ok()?;
+            format!(
+                "umask 077; exec agy --log-file {} --conversation {}{}{}{}",
+                shell_word(&format!("{}/{}.agy.log", r.logs, r.id)),
+                shell_word(r.conversation),
+                plan(" --mode=plan"),
+                flag_words(agent, launch, r.mode, &[]),
+                add_dirs(agent, r.dirs)
+            )
+        }
+        "codex" => format!(
+            "codex -c mesa.embedded=true{} resume {} -C {}{}",
+            flag_words(agent, launch, None, r.dirs),
+            shell_word(r.conversation),
+            shell_word(r.folder),
+            add_dirs(agent, r.dirs)
+        ),
+        _ => format!(
+            "claude --resume {}{}{} {}{}",
+            r.conversation,
+            plan(" --permission-mode plan"),
+            flag_words(agent, launch, r.mode, &[]),
+            shell_word(&claude_mesa_allow()),
+            add_dirs(agent, r.dirs)
+        ),
+    })
+}
+
 use std::os::unix::fs::DirBuilderExt;
 
 /// `requireSessionModel`: a model or effort the agent cannot start with, as core words it.

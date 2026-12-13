@@ -214,7 +214,15 @@ fn answer(call: &Call) -> Option<ExitCode> {
             Err(code) => Some(code),
             Ok(config) => crate::fork::answer(call, config),
         },
-        "handoff" | "swap" | "wake" => match crate::config::open(call)? {
+        "wake" => match crate::config::open(call)? {
+            Err(code) => Some(code),
+            Ok(config) => crate::wake::answer(call, config),
+        },
+        "swap" => match crate::config::open(call)? {
+            Err(code) => Some(code),
+            Ok(config) => crate::swap::answer(call, config),
+        },
+        "handoff" => match crate::config::open(call)? {
             Err(code) => Some(code),
             Ok(_) => crate::lookups::session(call, call.one("session")?),
         },

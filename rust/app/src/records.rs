@@ -501,6 +501,31 @@ pub fn write(dir: &Path, record: &Map<String, Value>) -> Option<()> {
     crate::state::write_atomic(&dir.join(format!("{id}.json")), text.as_bytes(), 0o666)
 }
 
+/// `store.update`: `change` edits the record under its lock (`<id>.json.lock`), which is then written
+/// in the schema's order when its text differs; the record as it now stands, `None` when it is
+/// gone or would not pass.
+pub fn update(
+    dir: &Path,
+    id: &str,
+    change: impl FnOnce(&mut Map<String, Value>),
+) -> Option<Map<String, Value>> {
+    let file = dir.join(format!("{id}.json"));
+    crate::state::change_json::<Map<String, Value>, ()>(&file, |current| {
+        let Some(mut record) = current.and_then(parse_record) else {
+            return crate::state::Change::Original;
+        };
+        if record.get("id").and_then(Value::as_str) != Some(id) {
+            return crate::state::Change::Original;
+        }
+        change(&mut record);
+        match parse_record(&Value::Object(record)) {
+            Some(next) => crate::state::Change::Next(Value::Object(next.clone()), next),
+            None => crate::state::Change::Original,
+        }
+    })?
+    .ok()
+}
+
 /// `store.remove`: the record's file gone.
 pub fn remove(dir: &Path, id: &str) {
     let _ = std::fs::remove_file(dir.join(format!("{id}.json")));

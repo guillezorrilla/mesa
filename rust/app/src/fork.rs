@@ -55,16 +55,9 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
     if branch.is_some() && project == GENERAL {
         return Some(usage_error(json, "General sessions cannot use a worktree"));
     }
-    let dir = if project == GENERAL {
-        None
-    } else {
-        let registry =
-            crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
-        let Some(entry) = registry.iter().find(|e| e["name"] == project.as_str()) else {
-            let message = format!("no project named {project}; see mesa projects");
-            return refuse("not_found", &message);
-        };
-        Some(entry["path"].as_str()?.to_owned())
+    let dir = match crate::launch::project_dir(call, &project)? {
+        Ok(dir) => dir,
+        Err((code, message)) => return refuse(code, &message),
     };
     let folder = match crate::launch::folder_of(&source, dir.as_deref()) {
         Ok(folder) => folder,

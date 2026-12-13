@@ -40,7 +40,7 @@ pub(crate) fn find(ctx: &Ctx, id: &str) -> Option<Option<Record>> {
 }
 
 /// `isOver`: stopped, or seen done or failed.
-fn is_over(r: &Record) -> bool {
+pub(crate) fn is_over(r: &Record) -> bool {
     r.get("endedAt")
         .and_then(Value::as_str)
         .is_some_and(|e| !e.is_empty())
