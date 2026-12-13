@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["wait", "b2c3d4e5", "--timeout", "0", "--json"]
+status.code = 3
+fs.sandbox = true
