@@ -81,7 +81,7 @@ fn host_repo(rest: &str) -> Option<(&str, String)> {
 }
 
 /// `resolveRemote`: the provider and repo of a remote on GitHub or Bitbucket, `Some(None)` for
-/// another host; an ssh host alias (`ssh -G`) is `None`, for the original.
+/// another host; an ssh host alias is read through `ssh -G`, the host git's ssh would reach.
 fn provider_of(remote: &str) -> Option<Option<(&'static str, String)>> {
     let url = remote.trim();
     let Some((host, repo)) = parts(url) else {
@@ -99,7 +99,22 @@ fn provider_of(remote: &str) -> Option<Option<(&'static str, String)>> {
         {
             return Some(None);
         }
-        _ => return None,
+        alias => {
+            // shortcut: an ssh past 5 s or not UTF-8 reads as no host, as a failed run does.
+            let config = crate::process::run("ssh", &["-G", "--", alias], 5).filter(|r| r.ok);
+            let host = config.and_then(|c| {
+                c.stdout
+                    .split('\n')
+                    .find_map(|l| l.strip_prefix("hostname "))
+                    .filter(|h| !h.is_empty() && !h.contains(char::is_whitespace))
+                    .map(str::to_lowercase)
+            });
+            match host.as_deref() {
+                Some("github.com") => "github",
+                Some("bitbucket.org" | "ssh.bitbucket.org") => "bitbucket",
+                _ => return Some(None),
+            }
+        }
     };
     Some(Some((provider, repo)))
 }
@@ -373,7 +388,6 @@ mod tests {
         );
         assert_eq!(repo("https://gitlab.com/a/b"), Some(None));
         assert_eq!(repo("/srv/repos/app.git"), Some(None));
-        assert_eq!(repo("git@github.com-work:acme/web.git"), None);
         assert_eq!(repo("git@github.com:acme/web/extra"), Some(None));
     }
 }

@@ -45,7 +45,10 @@ pub struct Pr {
 
 /// `readGithub`: who I am and the repo's PRs, or the failed read's `reason` and `detail`;
 /// `None` for a gh that does not answer in time or writes what is not UTF-8.
-pub fn read(repo: &str) -> Option<Result<(String, Vec<Pr>), (&'static str, Option<String>)>> {
+/// Who I am and the PRs, or why the read failed and what gh said.
+pub type Read = Result<(String, Vec<Pr>), (&'static str, Option<String>)>;
+
+pub fn read(repo: &str) -> Option<Read> {
     let (owner, name) = repo.split_once('/').unwrap_or((repo, ""));
     let name = name.split('/').next().unwrap_or_default();
     let (query, owner, name) = (
@@ -259,4 +262,31 @@ pub fn bucket(pr: &Pr, me: &str) -> Option<(&'static str, Value)> {
         return Some(("done", since));
     }
     Some((if news { "updated" } else { "waiting" }, since))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn urls_are_plain_https_links() {
+        assert!(https_url("https://github.com/a/b/pull/1"));
+        assert!(https_url("HTTPS://github.com/x"));
+        assert!(!https_url("http://github.com/x"));
+        assert!(!https_url("https:///x"));
+        assert!(!https_url("https://github.com/a b"));
+        assert!(!https_url("https://github.com/\u{200b}"));
+    }
+
+    #[test]
+    fn buckets_follow_my_last_word() {
+        let node = json!({"number": 1, "title": "t", "url": "https://x/1", "headRefName": "b", "updatedAt": "2026-01-01T00:00:00Z", "state": "OPEN", "author": {"login": "a"},
+            "reviewRequests": {"nodes": []}, "reviews": {"nodes": [{"author": {"login": "me"}, "state": "APPROVED", "submittedAt": "2026-01-02T00:00:00Z"}]},
+            "comments": {"nodes": [{"author": {"login": "a"}, "createdAt": "2026-01-03T00:00:00Z"}]}, "commits": {"nodes": []}, "reviewThreads": {"nodes": []}});
+        let pr = to_pr(&node, "me").unwrap();
+        let (bucket, since) = bucket(&pr, "me").unwrap();
+        assert_eq!(bucket, "updated");
+        assert_eq!(since["replies"], 1);
+        assert_eq!(since["lastWord"], "2026-01-02T00:00:00.000Z");
+    }
 }
