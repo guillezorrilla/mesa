@@ -1,8 +1,8 @@
 //! `mesa open` and `mesa worker` (sessions/service/lifecycle.ts `open`, then sessions/start/open.ts
 //! `openSession`): the refusals in core's order (validateOpenInput, readGoal, the profile), then
 //! the start itself (open_session.rs), a worker's planned task claimed first (task_start.rs). A
-//! start from an item (--from) checks the item first (imports.rs) and gives its refusals; its start,
-//! an item imported first, --attach and --checkout go to the original.
+//! start from an item (--from) builds its goal from the item (imports.rs) and keeps the item on the
+//! record; an item not imported yet, --attach and --checkout go to the original.
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -44,14 +44,14 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             return Some(usage_error(json, message));
         }
     }
-    // The goal a start from an imported item gets; one imported first is the original's.
-    let from_goal = if !worker && call.values.given("from") {
+    // The goal a start from an imported item gets, and the item; one imported first is the original's.
+    let (from_goal, from) = if !worker && call.values.given("from") {
         match crate::imports::open_goal(call)? {
-            Ok(goal) => Some(goal),
+            Ok((goal, item)) => (Some(goal), Some(item)),
             Err(code) => return Some(code),
         }
     } else {
-        None
+        (None, None)
     };
     // A planned task: the CLI's check, then tasks.start claims it, which needs it in tasks.json.
     if worker && call.values.given("task") && call.one("task").is_some() {
@@ -188,13 +188,23 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         Ok(config) => config,
         Err(code) => return Some(code),
     };
-    // lifecycle keeps the item on the record (`from`), which this port does not write yet.
-    if from_goal.is_some() {
-        return from_refusal(call, &config, project?, agent);
-    }
-    // lifecycle's `named`: a worktree of its own on a branch Mesa names.
+    // lifecycle's `named`: a worktree of its own on a branch Mesa names, a ticket's (ticketBranch)
+    // when it starts from one with a title.
+    let ticket = from.as_ref().and_then(|f| {
+        let (source, id, title) = (
+            f["source"].as_str()?,
+            f["id"].as_str()?,
+            f["title"].as_str(),
+        );
+        title
+            .filter(|t| !t.is_empty() && crate::imports::is_ticket(source, id))
+            .map(|t| (id, t))
+    });
     let branch = if worktree {
-        Some(crate::open_session::session_branch_name()?)
+        Some(match ticket {
+            Some((id, title)) => crate::ticket_start::ticket_branch(id, title)?,
+            None => crate::open_session::session_branch_name()?,
+        })
     } else {
         value("branch").map(str::to_owned)
     };
@@ -215,6 +225,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         base: value("base"),
         background: given("background"),
         with: call.values.values("with"),
+        from,
     };
     if terminal {
         return crate::open_session::terminal(call, config, &open, value("run"));
@@ -251,43 +262,6 @@ fn goal_file(file: &str) -> Result<String, (&'static str, String)> {
     let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes);
     String::from_utf8(bytes.to_vec())
         .map_err(|_| ("usage", format!("the goal file {shown} is not UTF-8 text")))
-}
-
-/// openSession's refusals for a start from an item, which goes on in the original: the session
-/// it waits on, the parent named, the project (launchProject), then its agent's binary.
-fn from_refusal(
-    call: &Call,
-    config: &serde_json::Value,
-    project: &str,
-    agent: Option<&str>,
-) -> Option<ExitCode> {
-    let waits = [
-        ("after", "to wait on; see mesa sessions"),
-        (
-            "parent",
-            "to be the parent; see mesa sessions, or pass --no-parent",
-        ),
-    ];
-    for (flag, what) in waits {
-        if let Some(id) = call.values.value(flag) {
-            if crate::profile::has_record(call, id)? {
-                return None;
-            }
-            let message = format!("no session {id} {what}");
-            return Some(fail(call.json, "not_found", &message));
-        }
-    }
-    if let Err(code) = crate::projects::registered(call, project)? {
-        return Some(code);
-    }
-    // A missing mesa.yaml (written back) or one Rust cannot read is the original's.
-    let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
-    let dir = registry.iter().find(|e| e["name"] == project)?["path"].as_str()?;
-    let read = crate::projects::project(dir)?;
-    let agent = agent
-        .or_else(|| read["agent"].as_str())
-        .or_else(|| config["defaultAgent"].as_str())?;
-    agent_refusal(call.json, agent)
 }
 
 /// `launchAgent` then `readyAgent` in sessions/start/launch.ts: an agent Mesa does not know, or

@@ -34,6 +34,8 @@ pub struct Open<'a> {
     pub background: bool,
     /// Its additional projects (--with).
     pub with: Vec<&'a str>,
+    /// The imported item it starts from (mesa open --from).
+    pub from: Option<Value>,
 }
 
 type Record = Map<String, Value>;
@@ -564,6 +566,9 @@ pub fn opened(call: &Call, config: Value, o: &Open) -> Option<Opened> {
     }
     if o.general {
         fields.insert("cwd".into(), json!(ctx.home));
+    }
+    if let Some(item) = &o.from {
+        fields.insert("from".into(), item.clone());
     }
     let queued = waited.as_ref().is_some_and(|w| !is_over(w));
     if let Some(w) = &waited {
