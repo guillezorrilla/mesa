@@ -158,10 +158,6 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     if let Some(message) = refused {
         return Some(usage_error(json, &message));
     }
-    // checkoutWorktree is the original's.
-    if given("checkout") {
-        return None;
-    }
     // readGoal: the goal file, read whole as UTF-8 and checked as --goal is.
     let goal = match value("goal-file") {
         None => goal.map(str::to_owned),
@@ -209,6 +205,17 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     } else {
         value("branch").map(str::to_owned)
     };
+    // checkoutWorktree: the linked worktree it runs in, before openSession's own refusals.
+    let worktree = match (value("checkout"), project) {
+        (Some(selected), Some(name)) => {
+            let selected = crate::opened::absolute(selected)?;
+            match crate::worktree_create::checkout(call, name, &selected)? {
+                Ok(worktree) => Some(worktree),
+                Err((code, message)) => return Some(fail(json, code, &message)),
+            }
+        }
+        _ => None,
+    };
     let open = crate::open_session::Open {
         worker,
         project,
@@ -228,6 +235,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         with: call.values.values("with"),
         from,
         attach: given("attach"),
+        checkout: value("checkout"),
+        worktree,
     };
     if terminal {
         return crate::open_session::terminal(call, config, &open, value("run"));
