@@ -40,26 +40,23 @@ fn answer(call: &Call) -> Option<ExitCode> {
     if crate::git_write::ANSWERED.contains(&call.name.as_str()) {
         return crate::git_write::answer(call);
     }
-    if call.name.starts_with("git stash ")
-        || [
-            "git discard",
-            "git push",
-            "git pull",
-            "git message",
-            "git resolve",
-        ]
-        .contains(&call.name.as_str())
-    {
+    if call.name == "git push" || call.name == "git pull" {
+        return crate::git_sync::answer(call);
+    }
+    if call.name.starts_with("git stash ") || call.name == "git discard" {
         return crate::opened::answer(call);
+    }
+    if call.name == "git resolve" {
+        return crate::git_resolve::answer(call);
+    }
+    if call.name == "git pr-text" || call.name == "git message" {
+        return crate::git_text::answer(call);
     }
     if !ANSWERED.contains(&call.name.as_str())
         || call.values.given("checkout")
         || (call.values.given("branch") && call.name != "git graph")
     {
         return None;
-    }
-    if call.name == "git pr-text" {
-        return crate::git_text::answer(call);
     }
     // ctx.open(): the profile's config loads first.
     if let Err(code) = crate::config::open(call)? {

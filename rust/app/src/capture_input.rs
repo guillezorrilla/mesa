@@ -7,6 +7,7 @@ use std::path::Path;
 use serde_json::Value;
 
 use crate::conversation_search::Message;
+use crate::map::clip;
 
 /// CONVERSATION_CHARS, in UTF-16 units as JS counts a string.
 const CONVERSATION_CHARS: usize = 100_000;
@@ -81,15 +82,6 @@ fn whole_lines(file: &Path) -> Option<Vec<String>> {
         lines.push(String::from_utf8_lossy(last).into_owned());
     }
     Some(lines)
-}
-
-/// `clip`: at most `max` code points, a cut one ending `...`.
-fn clip(text: &str, max: usize) -> String {
-    if text.chars().count() <= max {
-        return text.to_owned();
-    }
-    let cut: String = text.chars().take(max.saturating_sub(3)).collect();
-    format!("{}...", cut.trim_end_matches(crate::schema::is_js_space))
 }
 
 /// `captureInput` of session `about` past `through`: `Some(None)` when no message is newer or no

@@ -11,6 +11,7 @@ use sha2::{Digest, Sha256};
 
 use crate::dispatch::Call;
 use crate::js_json::{number, to_fixed};
+use crate::map::clip;
 use crate::output::{fail, say_data, usage_error};
 use crate::session_decisions::{EVALUATION, use_data, valid};
 use crate::state::Change;
@@ -243,16 +244,6 @@ fn flat(text: &str) -> String {
         }
     }
     out
-}
-
-/// lib/clip.ts `clip`: at most `max` code points, cut ones ending `...`.
-fn clip(text: &str, max: usize) -> String {
-    let chars: Vec<char> = text.chars().collect();
-    if chars.len() <= max {
-        return text.to_owned();
-    }
-    let kept: String = chars[..max.saturating_sub(3)].iter().collect();
-    format!("{}...", kept.trim_end_matches(crate::schema::is_js_space))
 }
 
 /// `fitted`: as many whole lines, in order, as fit in `room` after `head`.

@@ -258,25 +258,3 @@ fn goal_file(file: &str) -> Result<String, (&'static str, String)> {
     let path = crate::opened::absolute(file).ok_or(("usage", String::new()))?;
     crate::text_file::read(&path, "goal file")
 }
-
-/// `launchAgent` then `readyAgent` in sessions/start/launch.ts: an agent Mesa does not know, or
-/// one whose binary is not on PATH, is refused; `None` when it can start, for the original.
-pub fn agent_refusal(json: bool, agent: &str) -> Option<ExitCode> {
-    let (binary, install) = match agent {
-        "claude" => ("claude", "install with `brew install --cask claude-code`"),
-        "codex" => ("codex", "install with `brew install --cask codex`"),
-        "antigravity" => (
-            "agy",
-            "see https://antigravity.google/docs/cli/install/ to install",
-        ),
-        _ => {
-            let message = format!("unknown agent {agent}; agents are claude, codex, antigravity");
-            return Some(fail(json, "agent_unavailable", &message));
-        }
-    };
-    if crate::which::on_path(binary) {
-        return None;
-    }
-    let message = format!("{agent} not found on PATH; {install}");
-    Some(fail(json, "agent_unavailable", &message))
-}

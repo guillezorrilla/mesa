@@ -17,19 +17,6 @@ use crate::output::usage_error;
 pub(crate) const DEADLINE_S: u64 = 10;
 const KINDS: &str = "Invalid discriminator value. Expected 'Choice' | 'Score' | 'Noul'";
 
-/// zod's name for what it received.
-fn received(v: Option<&Value>) -> &'static str {
-    match v {
-        None => "undefined",
-        Some(Value::Null) => "null",
-        Some(Value::Bool(_)) => "boolean",
-        Some(Value::Number(_)) => "number",
-        Some(Value::String(_)) => "string",
-        Some(Value::Array(_)) => "array",
-        Some(Value::Object(_)) => "object",
-    }
-}
-
 type Issue = (String, String);
 
 fn at(path: &str, more: &str) -> String {
@@ -43,7 +30,10 @@ fn at(path: &str, more: &str) -> String {
 fn expected(path: &str, what: &str, v: Option<&Value>) -> Issue {
     (
         path.to_owned(),
-        format!("Invalid input: expected {what}, received {}", received(v)),
+        format!(
+            "Invalid input: expected {what}, received {}",
+            crate::schema::type_of(v)
+        ),
     )
 }
 

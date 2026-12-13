@@ -445,6 +445,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "obsidian manager" => crate::obsidian::manager(call),
         "prs" => crate::prs::list(call),
         "prs setup" => crate::prs::setup(call),
+        "prs merge" => crate::pr_merge::answer(call),
         "pr-events" => crate::pr_events::answer(call),
         "notifications"
         | "notifications read"

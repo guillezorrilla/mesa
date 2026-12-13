@@ -179,7 +179,7 @@ pub fn refuse(call: &Call) -> Option<ExitCode> {
             } else if !caller.is_empty() && !["cli", "app", "phone"].contains(&caller) {
                 "--caller must be one of cli, app, phone".into()
             } else if call.one("number").is_none() && call.one("pr")?.contains(':') {
-                // A pull request's URL (URL.canParse) is the original's to merge.
+                // A pull request's URL (URL.canParse) is pr_merge.rs's to read.
                 return None;
             } else {
                 pr_target(call.one("number"))?

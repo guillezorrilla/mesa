@@ -1,7 +1,6 @@
 //! `mesa prs` and `mesa prs setup` (prs/service.ts `list`, `setup`): each registered project's PR
 //! provider from its origin remote (prs/provider.ts `resolveRemote`) and its CLI's state. `setup`
-//! answers whole; `list` answers while no project's CLI is on PATH (each is blocked, missing),
-//! since a CLI that is there may be ready, and a ready one reads the network: the original.
+//! answers whole; `list` reads each ready project's PRs through gh or twg.
 
 use std::process::ExitCode;
 
@@ -11,7 +10,7 @@ use crate::dispatch::Call;
 use crate::output::{fail, say_data};
 
 /// PR_CLIS: the CLI, its auth check and how to install it and sign in, per provider.
-fn cli_of(
+pub fn cli_of(
     provider: &str,
 ) -> (
     &'static str,
@@ -81,7 +80,7 @@ fn host_repo(rest: &str) -> Option<(&str, String)> {
 }
 
 /// `resolveRemote`: the provider and repo of a remote on GitHub or Bitbucket, `Some(None)` for
-/// another host; an ssh host alias (`ssh -G`) is `None`, for the original.
+/// another host; an ssh host alias is read through `ssh -G`, the host git's ssh would reach.
 fn provider_of(remote: &str) -> Option<Option<(&'static str, String)>> {
     let url = remote.trim();
     let Some((host, repo)) = parts(url) else {
@@ -99,7 +98,22 @@ fn provider_of(remote: &str) -> Option<Option<(&'static str, String)>> {
         {
             return Some(None);
         }
-        _ => return None,
+        alias => {
+            // shortcut: an ssh past 5 s or not UTF-8 reads as no host, as a failed run does.
+            let config = crate::process::run("ssh", &["-G", "--", alias], 5).filter(|r| r.ok);
+            let host = config.and_then(|c| {
+                c.stdout
+                    .split('\n')
+                    .find_map(|l| l.strip_prefix("hostname "))
+                    .filter(|h| !h.is_empty() && !h.contains(char::is_whitespace))
+                    .map(str::to_lowercase)
+            });
+            match host.as_deref() {
+                Some("github.com") => "github",
+                Some("bitbucket.org" | "ssh.bitbucket.org") => "bitbucket",
+                _ => return Some(None),
+            }
+        }
     };
     Some(Some((provider, repo)))
 }
@@ -127,9 +141,9 @@ fn setup_row(project: &str, found: Option<(&str, &Value)>) -> Value {
 
 /// `projects`: the registered projects (or the one asked for), each with its provider if any.
 /// Each project's name, and its provider when its origin is on one.
-type Providers = Vec<(String, Option<&'static str>)>;
+pub type Providers = Vec<(String, Option<(&'static str, String)>)>;
 
-fn projects(call: &Call) -> Option<Result<Providers, ExitCode>> {
+pub fn projects(call: &Call, only: Option<&str>) -> Option<Result<Providers, ExitCode>> {
     let config = match crate::config::open(call)? {
         Ok(config) => config,
         Err(code) => return Some(Err(code)),
@@ -138,7 +152,6 @@ fn projects(call: &Call) -> Option<Result<Providers, ExitCode>> {
     let registry = crate::projects::registry(std::path::Path::new(&file))?;
     // listProjects reads every project's mesa.yaml; one it would refuse goes to the original.
     let registry = crate::projects::rows(&registry, &config)?;
-    let only = call.values.value("project");
     if let Some(only) = only
         && !registry.iter().any(|p| p["name"] == only)
     {
@@ -153,7 +166,7 @@ fn projects(call: &Call) -> Option<Result<Providers, ExitCode>> {
         }
         let remote = crate::git::git(entry["path"].as_str()?, &["remote", "get-url", "origin"])?;
         let provider = match remote {
-            Ok(url) => provider_of(&url)?.map(|(p, _)| p),
+            Ok(url) => provider_of(&url)?,
             Err(()) => None,
         };
         rows.push((name.to_owned(), provider));
@@ -162,7 +175,7 @@ fn projects(call: &Call) -> Option<Result<Providers, ExitCode>> {
 }
 
 pub fn setup(call: &Call) -> Option<ExitCode> {
-    let rows = match projects(call)? {
+    let rows = match projects(call, call.values.value("project"))? {
         Ok(rows) => rows,
         Err(code) => return Some(code),
     };
@@ -170,7 +183,7 @@ pub fn setup(call: &Call) -> Option<ExitCode> {
     let mut probes: Vec<(&str, Value)> = Vec::new();
     let mut data = Vec::new();
     for (name, provider) in &rows {
-        let found = match provider {
+        let found = match provider.as_ref().map(|(p, _)| p) {
             None => None,
             Some(p) => {
                 if !probes.iter().any(|(q, _)| q == p) {
@@ -207,39 +220,150 @@ pub fn setup(call: &Call) -> Option<ExitCode> {
     Some(say_data(call.json, &Value::Array(data), &text))
 }
 
+/// `list`: each project's PRs that need me, most urgent first; a CLI not ready is blocked, a read
+/// that fails a problem.
 pub fn list(call: &Call) -> Option<ExitCode> {
-    let rows = match projects(call)? {
+    let rows = match projects(call, call.values.value("project"))? {
         Ok(rows) => rows,
         Err(code) => return Some(code),
     };
-    let mut blocked = Vec::new();
-    for (name, provider) in &rows {
-        let Some(provider) = provider else { continue };
-        let (cli, ..) = cli_of(provider);
-        // shortcut: a CLI on PATH, signed in or not, goes to the original; probe it here if lists
-        // of signed-out CLIs turn out common.
-        if crate::which::on_path(cli) {
-            return None;
+    let all = call.values.given("all");
+    let mut probes: Vec<(&str, Value)> = Vec::new();
+    let (mut prs, mut blocked, mut problems, mut quiet) =
+        (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    for (name, found) in &rows {
+        let Some((provider, repo)) = found else {
+            continue;
+        };
+        if !probes.iter().any(|(q, _)| q == provider) {
+            let (cli, auth, _, _) = cli_of(provider);
+            probes.push((provider, crate::cli_state::cli_state(cli, auth)?));
         }
-        blocked.push(setup_row(
-            name,
-            Some((provider, &json!({"state": "missing"}))),
-        ));
+        let state = &probes.iter().find(|(q, _)| q == provider)?.1;
+        if state["state"] != "ready" {
+            blocked.push(setup_row(name, Some((provider, state))));
+            continue;
+        }
+        let read = if *provider == "github" {
+            crate::pr_list::read(repo)?
+        } else {
+            crate::pr_bitbucket::read(repo)?
+        };
+        let (me, read) = match read {
+            Ok(read) => read,
+            Err((reason, detail)) => {
+                let cli = cli_of(provider).0;
+                let reason = match detail.filter(|d| !d.is_empty()) {
+                    Some(d) => format!("{cli} {reason}: {d}"),
+                    None => format!("{cli} {reason}"),
+                };
+                problems.push(json!({"project": name, "reason": reason}));
+                continue;
+            }
+        };
+        let before = prs.len();
+        for pr in &read {
+            if pr.author == me {
+                continue;
+            }
+            let (bucket, since) = crate::pr_list::bucket(pr, &me)?;
+            if bucket == "done" || (bucket == "other" && !all) {
+                continue;
+            }
+            let row = json!({"project": name, "provider": provider, "number": pr.number, "title": pr.title, "url": pr.url, "branch": pr.branch, "updatedAt": pr.updated_at, "author": pr.author_name, "bucket": bucket, "since": since});
+            prs.push(row);
+        }
+        if prs.len() == before {
+            quiet.push(name.clone());
+        }
     }
-    let mut lines = vec!["No pull requests need you.".to_owned()];
+    quiet.sort_by(|a, b| crate::collate::js_cmp(a, b));
+    let rank = |b: &Value| BUCKETS.iter().position(|(k, _)| b["bucket"] == *k);
+    for p in &prs {
+        // localeCompare of each updatedAt, read here only in printable ASCII.
+        crate::collate::locale_cmp(p["updatedAt"].as_str()?, "")?;
+    }
+    prs.sort_by(|a, b| {
+        rank(a).cmp(&rank(b)).then_with(|| {
+            let (x, y) = (b["updatedAt"].as_str(), a["updatedAt"].as_str());
+            crate::collate::locale_cmp(x.unwrap_or_default(), y.unwrap_or_default())
+                .unwrap_or(std::cmp::Ordering::Equal)
+        })
+    });
+    let s = |v: &Value, k: &str| v[k].as_str().unwrap_or_default().to_owned();
+    let cells: Vec<Vec<String>> = prs
+        .iter()
+        .map(|p| {
+            let label = BUCKETS
+                .iter()
+                .find(|(k, _)| p["bucket"] == *k)
+                .map_or("", |(_, l)| l);
+            let since = &p["since"];
+            let n = |k: &str| since[k].as_u64().unwrap_or_default();
+            let evidence = if p["bucket"] == "updated" {
+                let commits = format!(
+                    "{} commit{}",
+                    n("commits"),
+                    if n("commits") == 1 { "" } else { "s" }
+                );
+                let replies = if n("replies") == 1 {
+                    "reply"
+                } else {
+                    "replies"
+                };
+                format!(
+                    "{commits}, {} {replies}, {}/{} resolved",
+                    n("replies"),
+                    n("resolved"),
+                    n("threads")
+                )
+            } else {
+                String::new()
+            };
+            vec![
+                s(p, "project"),
+                format!("#{}", p["number"]),
+                label.to_owned(),
+                s(p, "author"),
+                evidence,
+                s(p, "title"),
+            ]
+        })
+        .collect();
+    let refs: Vec<Vec<&str>> = cells
+        .iter()
+        .map(|r| r.iter().map(String::as_str).collect())
+        .collect();
+    let mut lines = crate::columns::columns(&refs);
+    if lines.is_empty() {
+        lines.push("No pull requests need you.".to_owned());
+    }
     for b in &blocked {
-        let s = |k: &str| b[k].as_str().unwrap_or_default();
+        let next = b["next"]
+            .as_str()
+            .map(|n| format!("; run {n}"))
+            .unwrap_or_default();
         lines.push(format!(
-            "{}: {} {}; run {}",
-            s("project"),
-            s("cli"),
-            s("state"),
-            s("next")
+            "{}: {} {}{next}",
+            s(b, "project"),
+            s(b, "cli"),
+            s(b, "state")
         ));
     }
-    let data = json!({"prs": [], "blocked": blocked, "problems": [], "quiet": []});
+    for p in &problems {
+        lines.push(format!("{}: {}", s(p, "project"), s(p, "reason")));
+    }
+    let data = json!({"prs": prs, "blocked": blocked, "problems": problems, "quiet": quiet});
     Some(say_data(call.json, &data, &lines.join("\n")))
 }
+
+/// BUCKET_LABELS: the listed buckets, most urgent first, with their headings.
+const BUCKETS: [(&str, &str); 4] = [
+    ("need", "Needs your review"),
+    ("updated", "Updated since your review"),
+    ("waiting", "Waiting on the author"),
+    ("other", "Not for you"),
+];
 
 #[cfg(test)]
 mod tests {
@@ -266,7 +390,6 @@ mod tests {
         );
         assert_eq!(repo("https://gitlab.com/a/b"), Some(None));
         assert_eq!(repo("/srv/repos/app.git"), Some(None));
-        assert_eq!(repo("git@github.com-work:acme/web.git"), None);
         assert_eq!(repo("git@github.com:acme/web/extra"), Some(None));
     }
 }

@@ -54,23 +54,10 @@ fn shape(tool: &str) -> Option<Vec<(&'static str, Kind, bool)>> {
     })
 }
 
-/// zod's name for the type of `v` (`undefined` for none).
-fn received(v: Option<&Value>) -> &'static str {
-    match v {
-        None => "undefined",
-        Some(Value::Null) => "null",
-        Some(Value::Bool(_)) => "boolean",
-        Some(Value::Number(_)) => "number",
-        Some(Value::String(_)) => "string",
-        Some(Value::Array(_)) => "array",
-        Some(Value::Object(_)) => "object",
-    }
-}
-
 fn wrong(expected: &str, v: Option<&Value>) -> String {
     format!(
         "Invalid input: expected {expected}, received {}",
-        received(v)
+        crate::schema::type_of(v)
     )
 }
 
@@ -153,11 +140,6 @@ fn misfit(fields: &[(&str, Kind, bool)], args: &Value) -> Option<String> {
     })
 }
 
-/// `toolText`.
-pub fn tool_text(text: &str, is_error: bool) -> Value {
-    json!({"content": [{"type": "text", "text": text}], "isError": is_error})
-}
-
 /// `callVaultTool` for `session`: the tool's result; `Some(None)` for no such tool, `None` where
 /// its owner leaves the call to the original.
 pub fn call_tool(
@@ -170,13 +152,16 @@ pub fn call_tool(
         return Some(None);
     };
     if let Some(why) = misfit(&fields, args) {
-        return Some(Some(tool_text(&format!("{name}: {why}"), true)));
+        return Some(Some(crate::mcp_server::tool_text(
+            &format!("{name}: {why}"),
+            true,
+        )));
     }
     let envelope = crate::output::captured(|| run(call, session, name, args))?;
     Some(Some(if envelope["ok"] == json!(true) {
-        tool_text(&crate::js_json::compact(&envelope["data"]), false)
+        crate::mcp_server::tool_text(&crate::js_json::compact(&envelope["data"]), false)
     } else {
-        tool_text(envelope["error"]["message"].as_str()?, true)
+        crate::mcp_server::tool_text(envelope["error"]["message"].as_str()?, true)
     }))
 }
 

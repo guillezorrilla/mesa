@@ -2,8 +2,7 @@
 //! (the timeout, the session it is about and its project, the skill the project sees and enables
 //! (`requireSkill`), its agent, the session's output for its input, a command too long for tmux),
 //! then the guardrail on its prompt, then its window running the agent headless, its stdout into
-//! the profile's runs/; then the wait for its end (run_end.rs). `git pr-text` shares the skill and
-//! agent refusals.
+//! the profile's runs/; then the wait for its end (run_end.rs).
 
 use std::os::unix::fs::DirBuilderExt;
 use std::path::Path;
@@ -104,6 +103,24 @@ pub fn run_text(
     on_start(started.record["id"].as_str()?)?;
     let runs = crate::profile::path(call, "runs")?;
     crate::run_end::wait(call, &ctx, &runs, started, RUN_TIMEOUT)
+}
+
+/// git/message.ts `GitTextRunInfo` of a run's outcome: its session, how long it took, and its
+/// cost when known.
+pub fn run_info(result: &Map<String, Value>) -> Map<String, Value> {
+    let mut info = Map::new();
+    info.insert(
+        "session".into(),
+        result.get("session").cloned().unwrap_or(Value::Null),
+    );
+    info.insert(
+        "durationMs".into(),
+        result.get("durationMs").cloned().unwrap_or(Value::Null),
+    );
+    if let Some(cost) = result.get("costUsd") {
+        info.insert("costUsd".into(), cost.clone());
+    }
+    info
 }
 
 /// startRun past the CLI's flags: every refusal, the guardrail (a person asked at the terminal
@@ -827,27 +844,6 @@ pub fn refused(
         return Some(Ok(()));
     };
     Some(Err(usage_error(call.json, &refused)))
-}
-
-/// `git pr-text`'s refusals before its run: `launchProject`, `requireSkill`, then
-/// `launchAgent`'s; `None` when it can start, for the original.
-pub fn refusal(
-    call: &Call,
-    config: &Value,
-    project: &str,
-    skill: &str,
-    asked: Option<&str>,
-) -> Option<ExitCode> {
-    let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
-    let dir = registry.iter().find(|e| e["name"] == project)?["path"].as_str()?;
-    let file = crate::projects::project(dir)?;
-    if let Err(code) = refused(call, config, project, Some(dir), skill)? {
-        return Some(code);
-    }
-    let agent = asked
-        .or_else(|| file["agent"].as_str())
-        .or_else(|| config["defaultAgent"].as_str())?;
-    crate::start::agent_refusal(call.json, agent)
 }
 
 /// Whether the project's own skill folders (`.claude/skills`, `.agents/skills`) hold an entry

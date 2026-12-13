@@ -6,7 +6,8 @@
 use serde_json::{Map, Value, json};
 
 use crate::cloud_query as q;
-use crate::log_normalize::{boundary, clip, normalized};
+use crate::log_normalize::{boundary, normalized};
+use crate::map::clip;
 use crate::schema::{is_js_space, js_trim};
 
 /// Severities a Logs panel level calls `error` (cloud-entry.ts `cloudLevel`).
@@ -143,7 +144,7 @@ fn elided(line: &str) -> bool {
 /// (`foldStack`): its exception lines, the project's own frames, each `Caused by:` with its first
 /// own frame, each run of dropped frames one `... N frames` line; a message with no frame is cut.
 pub fn folded_message(message: &str, head_limit: usize) -> String {
-    let clip = crate::log_normalize::clip;
+    let clip = crate::map::clip;
     let Some((head, stack)) = message.split_once('\n') else {
         return clip(message, head_limit);
     };

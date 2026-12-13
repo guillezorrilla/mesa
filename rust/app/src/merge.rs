@@ -53,19 +53,10 @@ fn changes(cwd: &str, untracked: bool) -> Result<bool, Failed> {
     Ok(!must(cwd, &["status", "--porcelain=v1", "-z", &files], &why, 10)?.is_empty())
 }
 
-/// `currentBranch`: the branch checked out at `cwd`, none when detached.
-fn current_branch(cwd: &str) -> Result<Option<String>, Failed> {
-    let ran = command(cwd, &["symbolic-ref", "--quiet", "--short", "HEAD"], 5)?;
-    Ok(ran
-        .ok
-        .then(|| crate::schema::js_trim(&ran.stdout).to_owned())
-        .filter(|b| !b.is_empty()))
-}
-
 /// `mergeBranch`: `branch`, checked out at `from`, merged into the checkout at `into`; its new
 /// head, or the conflicting files once the merge is aborted.
 fn merge_branch(into: &str, from: &str, branch: &str) -> Result<Map<String, Value>, Failed> {
-    if current_branch(into)?.is_none() {
+    if crate::git::current_branch(into)?.is_none() {
         return Err(usage(format!(
             "the checkout it merges into is on no branch ({into})"
         )));
@@ -177,7 +168,7 @@ fn merge(
                 "sessions {child} and {target} share one checkout; there is nothing to merge"
             )));
         }
-        let Some(branch) = current_branch(&source)? else {
+        let Some(branch) = crate::git::current_branch(&source)? else {
             return Err(usage(format!("session {child}'s checkout is on no branch")));
         };
         let mut merged = merge_branch(&dest, &source, &branch)?;

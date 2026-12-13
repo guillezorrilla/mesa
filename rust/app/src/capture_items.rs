@@ -19,20 +19,8 @@ pub struct Item {
     pub updates: Option<String>,
 }
 
-/// zod's name of a value's type in its messages.
-fn type_of(v: &Value) -> &'static str {
-    match v {
-        Value::Null => "null",
-        Value::Bool(_) => "boolean",
-        Value::Number(_) => "number",
-        Value::String(_) => "string",
-        Value::Array(_) => "array",
-        Value::Object(_) => "object",
-    }
-}
-
 fn expected(what: &str, v: Option<&Value>) -> String {
-    let got = v.map_or("undefined", type_of);
+    let got = crate::schema::type_of(v);
     format!("Invalid input: expected {what}, received {got}")
 }
 

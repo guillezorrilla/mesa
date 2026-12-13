@@ -67,13 +67,28 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             json!({"events": [], "total": 0, "limit": 100}),
             "no local hook events match".into(),
         ),
+        // prs/voice.ts `reviewVoice`: no file is no voice.
         "prs voice" => {
             let path = crate::profile::path(call, "prVoice")?;
-            if Path::new(&path).exists() {
-                return None;
+            let voice = match crate::text_file::read(&path, "review voice") {
+                Ok(text) => {
+                    Some(crate::schema::js_trim(&text).to_owned()).filter(|t| !t.is_empty())
+                }
+                Err(("not_found", _)) => None,
+                Err((code, message)) => {
+                    return Some(crate::output::fail(call.json, code, &message));
+                }
+            };
+            match voice {
+                Some(text) => (
+                    json!({"path": path, "text": text}),
+                    format!("{path}\n\n{text}"),
+                ),
+                None => {
+                    let text = format!("No review voice: create {path} to set one");
+                    (json!({"path": path, "text": Value::Null}), text)
+                }
             }
-            let text = format!("No review voice: create {path} to set one");
-            (json!({"path": path, "text": Value::Null}), text)
         }
         _ => return None,
     };

@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use crate::cloud_agent::mask_text;
 use crate::cloud_query::{self as q, Query};
 use crate::dispatch::Call;
-use crate::log_normalize::clip;
+use crate::map::clip;
 use crate::output::{fail, fail_with, say_data, usage_error};
 use crate::recipes::data_fence;
 use crate::schema::{Enum, Matches, Nullable, S, Strip, list, num, text};
@@ -166,23 +166,13 @@ type Test = fn(&str) -> bool;
 
 const NAME_PATTERN: &str = "Invalid string: must match pattern /^[\\w.:@/-]{1,200}$/";
 
-/// zod's name for what it received.
-fn received(v: Option<&Value>) -> &'static str {
-    match v {
-        None => "undefined",
-        Some(Value::Null) => "null",
-        Some(Value::Bool(_)) => "boolean",
-        Some(Value::Number(_)) => "number",
-        Some(Value::String(_)) => "string",
-        Some(Value::Array(_)) => "array",
-        Some(Value::Object(_)) => "object",
-    }
-}
-
 /// `parseWith(FixGroupSchema, group, 'group')`'s invalid_config: every issue, in the schema's order.
 fn group_refusal(json: bool, group: &Value) -> ExitCode {
     let expected = |what: &str, v: Option<&Value>| {
-        format!("Invalid input: expected {what}, received {}", received(v))
+        format!(
+            "Invalid input: expected {what}, received {}",
+            crate::schema::type_of(v)
+        )
     };
     let mut issues: Vec<(String, String)> = Vec::new();
     match group.as_object() {

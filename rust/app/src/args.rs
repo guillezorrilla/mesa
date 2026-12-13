@@ -22,11 +22,6 @@ impl Parsed {
         self.given.iter().any(|(g, _)| g == name)
     }
 
-    /// The name of every option given.
-    pub fn names(&self) -> Vec<&str> {
-        self.given.iter().map(|(g, _)| g.as_str()).collect()
-    }
-
     /// Every value a `multiple` string option was given, in order.
     pub fn values(&self, name: &str) -> Vec<&str> {
         self.given

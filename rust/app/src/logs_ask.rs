@@ -11,7 +11,7 @@ use crate::cloud_agent::{mask_entry, mask_text};
 use crate::cloud_query::{self as q, Query};
 use crate::dispatch::Call;
 use crate::error_groups::folded_message;
-use crate::log_normalize::clip;
+use crate::map::clip;
 use crate::output::{fail, fail_with, say_data, usage_error};
 use crate::recipes::data_fence;
 use crate::schema::js_trim;
@@ -54,17 +54,6 @@ fn run(
         detached: false,
     };
     crate::skill_run::run_text(call, config, &input, on_start)
-}
-
-/// `GitTextRunInfo`: the run's session, how long it took, what it cost.
-fn run_info(done: &Value) -> Record {
-    let mut info = Map::new();
-    info.insert("session".into(), done["session"].clone());
-    info.insert("durationMs".into(), done["durationMs"].clone());
-    if let Some(cost) = done.get("costUsd").filter(|c| !c.is_null()) {
-        info.insert("costUsd".into(), cost.clone());
-    }
-    info
 }
 
 /// answer.ts `answerParts`: an answer's suggested query, from its `query` fence; none when empty.
@@ -126,7 +115,7 @@ pub fn from_words(call: &Call, config: Value, gcp: &Value, query: &Query) -> Opt
         Err(code) => return Some(code),
     };
     let done = Value::Object(done);
-    let info = run_info(&done);
+    let info = crate::skill_run::run_info(done.as_object()?);
     let found = answer_query(done["output"].as_str().unwrap_or_default());
     let problem = match &found {
         Some(query) => crate::gcp_config::filter_problem(query),
@@ -295,7 +284,7 @@ pub fn ask(call: &Call) -> Option<ExitCode> {
     };
     let done = Value::Object(done);
     let session = done["session"].as_str().unwrap_or_default().to_owned();
-    let mut info = run_info(&done);
+    let mut info = crate::skill_run::run_info(done.as_object()?);
     if let Some(model) = &ask_model {
         info.insert("model".into(), json!(model));
     }

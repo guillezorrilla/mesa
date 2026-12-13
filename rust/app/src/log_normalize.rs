@@ -209,22 +209,6 @@ fn split_space(text: &str) -> Vec<&str> {
     out
 }
 
-/// lib/clip.ts `clip`: at most `max` code points, else cut, trimmed and ended `...`.
-pub fn clip(text: &str, max: usize) -> String {
-    if text.chars().count() <= max {
-        return text.to_owned();
-    }
-    // `slice(0, max - 3)`: below 3, its end counts back from the last character.
-    let n = text.chars().count();
-    let keep = if max >= 3 {
-        max - 3
-    } else {
-        n.saturating_sub(3 - max)
-    };
-    let cut: String = text.chars().take(keep).collect();
-    format!("{}...", cut.trim_end_matches(is_js_space))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -246,6 +230,6 @@ mod tests {
         assert_eq!(normalized("port 8080 v1.2 abcd ab12"), "port # v#.# abcd #");
         assert_eq!(strict(" LC-04 down  2 "), " # down # ");
         assert_eq!(split_space(" a  b "), ["", "a", "b", ""]);
-        assert_eq!(clip("abcdef", 5), "ab...");
+        assert_eq!(crate::map::clip("abcdef", 5), "ab...");
     }
 }
