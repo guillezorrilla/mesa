@@ -67,6 +67,7 @@ mod profiles;
 mod projects;
 mod prompts;
 mod prs;
+mod readings;
 mod receipt_list;
 mod receipt_write;
 mod receipts;

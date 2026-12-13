@@ -341,7 +341,7 @@ fn plan(
     match event {
         "Stop" => {
             if parent && let Some(r) = after {
-                plan.readings = readings(r)?;
+                plan.readings = crate::readings::changes(r)?;
             }
             if let Some(turned) = owner {
                 let config = config()?;
@@ -441,27 +441,6 @@ fn plan(
     }
     let _ = home;
     Some(plan)
-}
-
-/// refreshReadings' change, as it reads the session's agent: none for a terminal or a session not
-/// yet named, and with no transcript on this machine no context use. `None` when a transcript is
-/// there to read, for the original.
-fn readings(r: &Record) -> Option<crate::records::Patch> {
-    let agent = r["agent"].as_str()?;
-    let Some(asid) = r["agentSessionId"].as_str().filter(|s| !s.is_empty()) else {
-        return Some(Vec::new());
-    };
-    if agent == "terminal" || agent == "antigravity" {
-        return Some(Vec::new());
-    }
-    if crate::usage_readers::transcript(agent, asid)?.is_some() {
-        return None;
-    }
-    Some(if r.get("context").is_some() {
-        vec![("context", None)]
-    } else {
-        Vec::new()
-    })
 }
 
 /// vault/capture/trigger.ts `due`: capture on with a laid-out vault, an interactive Claude Code or
