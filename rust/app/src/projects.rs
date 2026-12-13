@@ -254,12 +254,6 @@ pub fn no_check(call: &Call, name: &str) -> Option<ExitCode> {
     Some(fail(call.json, "usage", &message))
 }
 
-/// logs' `projectEntry`: `given`, else the project the working folder is in (`projectOf`);
-/// usage when there is none. A Mesa window names its session's project: the original's.
-pub fn logs_project(call: &Call, given: Option<&str>) -> Option<Result<(), ExitCode>> {
-    Some(logs_entry(call, given)?.map(drop))
-}
-
 /// logs/service.ts `projectEntry`: `given`, else the project of the session whose window runs
 /// this mesa (`callerOf`), else the one the working folder is in (`projectOf`); its registry
 /// entry, or core's usage or not_found.

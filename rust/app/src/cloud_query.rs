@@ -249,7 +249,8 @@ pub fn date_parse(text: &str) -> Option<Option<i64>> {
     if b.len() == 10 {
         return Some(Some(days * 86_400_000));
     }
-    if b[10] != b'T' || b.get(13) != Some(&b':') {
+    // V8 reads a space for the T, and a time with no zone as local time.
+    if !matches!(b[10], b'T' | b' ') || b.get(13) != Some(&b':') {
         return None;
     }
     let (hour, minute) = (num(11..13)?, num(14..16)?);
@@ -270,9 +271,20 @@ pub fn date_parse(text: &str) -> Option<Option<i64>> {
     if hour > 23 || minute > 59 || second > 59 {
         return None;
     }
+    let ms = ((days * 24 + hour) * 60 + minute) * 60_000 + second * 1000 + millis;
     let offset = match &text[at..] {
         "Z" => 0,
-        zone if zone.len() == 6 && (zone.starts_with('+') || zone.starts_with('-')) => {
+        "" => return Some(Some(crate::local_time::utc_of_local(ms)?)),
+        // A comma before the fraction (Spring's) is NaN to V8.
+        rest if rest.len() > 1
+            && rest.starts_with(',')
+            && rest[1..].bytes().all(|c| c.is_ascii_digit()) =>
+        {
+            return Some(None);
+        }
+        zone if (zone.len() == 6 || zone.len() == 5)
+            && (zone.starts_with('+') || zone.starts_with('-')) =>
+        {
             let z = zone.as_bytes();
             let part = |r: std::ops::Range<usize>| {
                 z[r.clone()]
@@ -280,8 +292,9 @@ pub fn date_parse(text: &str) -> Option<Option<i64>> {
                     .all(u8::is_ascii_digit)
                     .then(|| zone[r].parse::<i64>().ok())?
             };
-            let (h, m) = (part(1..3)?, part(4..6)?);
-            if z[3] != b':' || h > 23 || m > 59 {
+            let colon = usize::from(z.len() == 6);
+            let (h, m) = (part(1..3)?, part(3 + colon..5 + colon)?);
+            if (colon == 1 && z[3] != b':') || h > 23 || m > 59 {
                 return None;
             }
             let sign = if z[0] == b'-' { -1 } else { 1 };
@@ -289,7 +302,6 @@ pub fn date_parse(text: &str) -> Option<Option<i64>> {
         }
         _ => return None,
     };
-    let ms = ((days * 24 + hour) * 60 + minute) * 60_000 + second * 1000 + millis;
     Some(Some(ms - offset))
 }
 
@@ -767,7 +779,11 @@ mod tests {
         );
         assert_eq!(date_parse("2026-12-12"), Some(Some(1_797_033_600_000)));
         assert_eq!(date_parse("2026-02-30"), None);
-        assert_eq!(date_parse("2026-12-12T10:00:00"), None);
+        assert_eq!(date_parse("2026-12-12T10:00:00,123"), Some(None));
+        assert_eq!(
+            date_parse("2026-12-12 10:00:00+0100"),
+            Some(Some(1_797_066_000_000))
+        );
         let now = 1_797_069_600_000;
         assert_eq!(
             since_time("1h", now).unwrap().unwrap(),

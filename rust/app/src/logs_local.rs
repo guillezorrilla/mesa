@@ -399,7 +399,7 @@ fn last_docker_line(name: &str) -> Value {
 }
 
 /// sources.ts `logSources`: containers, sessions, the project's log files, then the kept ones.
-fn sources(call: &Call, entry: &Value) -> Option<Vec<Value>> {
+pub fn sources(call: &Call, entry: &Value) -> Option<Vec<Value>> {
     let project = entry["name"].as_str()?;
     let now = crate::state::now_ms();
     let mut found = containers(now);

@@ -242,7 +242,9 @@ fn answer(call: &Call) -> Option<ExitCode> {
                 .or_else(|| crate::session_ops::answer(call)),
         },
         // --tail is read first, and a source with a colon is a log source, not a session.
-        "logs" => crate::lookups::answer(call).or_else(|| crate::session_ops::answer(call)),
+        "logs" => crate::lookups::answer(call)
+            .or_else(|| crate::session_ops::answer(call))
+            .or_else(|| crate::logs_read::answer(call)),
         "answer" => crate::answer::answer(call),
         "wait" => crate::wait::answer(call),
         "send" => crate::lookups::session(call, call.one("session")?)
@@ -322,7 +324,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         // logs reads the registry without opening the profile.
         "logs sources" | "logs files" | "logs modules" | "logs file" | "logs run" | "logs add"
         | "logs remove" => crate::logs_local::answer(call),
-        "logs request" => crate::projects::logs_project(call, call.values.value("project"))?.err(),
+        "logs request" => crate::logs_read::answer(call),
         // Cloud Logs reads logs.gcp first; a config that has it is one config.rs leaves to the
         // original, so an opened one has none. queryOf's own checks stay the original's.
         "logs gcp" => crate::logs_gcp::answer(call),
