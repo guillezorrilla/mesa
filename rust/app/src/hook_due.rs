@@ -1,5 +1,5 @@
 //! Work due at a turn's end that is the original's: a Vault capture (vault/capture/trigger.ts
-//! `due`), child reports held for a parent, and a session queued after this one.
+//! `due`) and a session queued after this one; and whether a reply calls the work done.
 
 use std::path::Path;
 
@@ -51,20 +51,6 @@ pub(crate) fn capture_due(config: &Option<Value>, s: &Record, events: &Path) -> 
         return Some(false);
     };
     Some(crate::usage_readers::transcript(s["agent"].as_str()?, asid)?.is_some())
-}
-
-/// Whether `parent` has children reporting to it now (reportingRecords): its reports are the
-/// original's to collect.
-pub(crate) fn reports_pending(dir: &Path, parent: &str) -> Option<bool> {
-    let records: Vec<Value> = crate::records::readable(dir)?
-        .into_iter()
-        .map(Value::Object)
-        .collect();
-    Some(
-        crate::board_look::parents_now(&records)
-            .iter()
-            .any(|(_, now)| now.as_deref() == Some(parent)),
-    )
 }
 
 /// done-check.ts `claimsDone`: whether a turn's last reply calls the work done (one of DONE's

@@ -223,9 +223,9 @@ pub fn has_children(records: &[Value], parent: &str) -> bool {
     records.iter().any(|r| r["parent"] == parent)
 }
 
-/// The ids `parent`'s turn end would claim now, read without writing: `Some(empty)` when none, or
-/// when the ledger does not read (reportsAtTurnEnd's failure is none).
-pub fn due_at_turn_end(file: &Path, events: &Path, records: &[Value], hold: f64, parent: &str) -> Option<Vec<String>> {
+/// The reports `parent`'s turn end would claim now, read without writing: none when nothing is
+/// due, or when the ledger does not read (reportsAtTurnEnd's failure is none).
+pub fn due_at_turn_end(file: &Path, events: &Path, records: &[Value], hold: f64, parent: &str) -> Option<Vec<Value>> {
     let state = match ledger::read(file)? {
         Err(_) => return Some(Vec::new()),
         Ok(state) => state,
@@ -240,12 +240,62 @@ pub fn due_at_turn_end(file: &Path, events: &Path, records: &[Value], hold: f64,
         .into_iter()
         .filter(|r| r["parent"] == parent)
         .collect();
-    Some(
-        due_now(&mine)
-            .iter()
-            .filter_map(|r| r["id"].as_str().map(str::to_owned))
-            .collect(),
-    )
+    Some(due_now(&mine))
+}
+
+/// `reportsAtTurnEnd` once its Stop is written: `parent`'s due reports claimed, as one prompt,
+/// with a decision receipt kept when it can be (one that cannot never keeps them from the parent).
+pub fn at_turn_end(
+    call: &crate::dispatch::Call,
+    dir: &Path,
+    parent: &str,
+    records: &[Value],
+    hold: f64,
+) -> Option<String> {
+    let file = crate::profile::path(call, "reports")?;
+    let events = crate::profile::path(call, "events")?;
+    let claimed = claim_at_turn_end(Path::new(&file), Path::new(&events), records, hold, parent)?;
+    if claimed.is_empty() {
+        return None;
+    }
+    let prompt = prompt(&claimed)?;
+    let record = crate::records::get(dir, parent).map(Value::Object);
+    let mut outputs = json!({
+        "via": "Stop hook",
+        "chars": prompt.encode_utf16().count(),
+        "confidence": 1,
+    });
+    if let Some(tokens) = record
+        .as_ref()
+        .and_then(|r| r.get("context").filter(|c| crate::js_json::truthy(c)))
+        .and_then(context_tokens)
+    {
+        outputs["contextTokens"] = tokens;
+    }
+    let ids: Vec<&Value> = claimed.iter().map(|r| &r["id"]).collect();
+    let action = crate::receipt_write::Action {
+        kind_type: "action",
+        kind: "decision",
+        summary: format!(
+            "Gave {} child reports to session {parent} as its turn ended",
+            claimed.len()
+        ),
+        project: record
+            .as_ref()
+            .and_then(|r| r["project"].as_str().map(str::to_owned)),
+        session: Some(parent.to_owned()),
+        inputs: json!({"session": parent, "reports": ids}),
+        outputs,
+        ..Default::default()
+    };
+    if let (Some(vault), Some(argv)) = (
+        crate::receipt_write::vault_for(call),
+        crate::dispatch::argv(),
+    ) {
+        let profile = crate::profile::name(call).unwrap_or_default();
+        let _ = crate::receipt_write::kept(vault, &profile, &argv, action);
+    }
+    Some(prompt)
 }
 
 /// `reportsAtTurnEnd`'s claim: `parent`'s due reports collected and claimed, written; none when

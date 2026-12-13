@@ -194,13 +194,16 @@ fn agent_hook(call: &Call, input: &str, fired: &str) -> Option<ExitCode> {
         .create(&events)
         .ok()?;
     let log = Path::new(&events).join(format!("{id}.jsonl"));
-    let mut file = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(log)
-        .ok()?;
-    file.write_all(format!("{}\n", crate::redact::json(&Value::Object(line))).as_bytes())
-        .ok()?;
+    let append = |line: &Map<String, Value>| -> Option<()> {
+        let mut file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&log)
+            .ok()?;
+        let text = format!("{}\n", crate::redact::json(&Value::Object(line.clone())));
+        file.write_all(text.as_bytes()).ok()
+    };
+    append(&line)?;
     if follows {
         let asid = json!(agent_session);
         if let Err(code) = changed(call, dir, &id, vec![("agentSessionId", Some(asid))]) {
@@ -212,8 +215,30 @@ fn agent_hook(call: &Call, input: &str, fired: &str) -> Option<ExitCode> {
     {
         return Some(code);
     }
-    Some(said(call, Some(&event), &plan.instruction))
+    let mut instruction = plan.instruction;
+    // A parent's turn ended with child reports due: its agent goes on with them (stopContinuation),
+    // StopContinued logged so the session reads working.
+    if let Some(turn) = plan.reports
+        && let Some(reason) =
+            crate::report_delivery::at_turn_end(call, dir, &turn.parent, &turn.records, turn.hold)
+    {
+        let mut payload = payload.clone();
+        payload["hook_event_name"] = json!(STOP_CONTINUED);
+        let mut next = line.clone();
+        next.insert("at".into(), json!(crate::state::now_iso()));
+        next.insert("event".into(), json!(STOP_CONTINUED));
+        next.insert(
+            "payload".into(),
+            crate::redact::payload(&payload, &home, &secrets, Some(200)),
+        );
+        let _ = append(&next);
+        instruction = crate::js_json::compact(&json!({"decision": "block", "reason": reason}));
+    }
+    Some(said(call, Some(&event), &instruction))
 }
+
+/// agents/hooks.ts `STOP_CONTINUED`.
+const STOP_CONTINUED: &str = "StopContinued";
 
 /// agents/claude/explore-model.ts `exploreOnHaiku`: an Explore subagent with no model runs on Haiku.
 pub(crate) fn explore_on_haiku(payload: &str) -> Option<String> {

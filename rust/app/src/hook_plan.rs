@@ -8,7 +8,7 @@ use serde_json::{Map, Value};
 
 use crate::dispatch::Call;
 use crate::hook::{Record, config_if_any, explore_on_haiku};
-use crate::hook_due::{capture_due, claims_done, queued_after, reports_pending};
+use crate::hook_due::{capture_due, claims_done, queued_after};
 use crate::hook_pointer::pointer;
 use crate::output::fail;
 
@@ -34,12 +34,58 @@ pub(crate) fn changed(
     }
 }
 
+/// reportsAtTurnEnd's first reads: none with reports off or no child reporting to `parent`;
+/// whether reports are due now, read without writing, their prompt one this port writes.
+fn turn_reports(
+    call: &Call,
+    config: &Option<Value>,
+    dir: &Path,
+    parent: &str,
+) -> Option<Option<TurnReports>> {
+    let Some(sessions) = config.as_ref().map(|c| &c["sessions"]) else {
+        return Some(None);
+    };
+    if sessions["childReports"] != true {
+        return Some(None);
+    }
+    let records = crate::report_ledger::reporting_records(dir)?;
+    if !crate::report_delivery::has_children(&records, parent) {
+        return Some(None);
+    }
+    let hold = sessions["reportHoldSeconds"].as_f64()?;
+    let file = crate::profile::path(call, "reports")?;
+    let events = crate::profile::path(call, "events")?;
+    let (file, events) = (Path::new(&file), Path::new(&events));
+    let due = crate::report_delivery::due_at_turn_end(file, events, &records, hold, parent)?;
+    // Its prompt is written once claimed: one this port cannot word is the original's.
+    if !due.is_empty() {
+        crate::report_delivery::prompt(&due)?;
+    }
+    Some(Some(TurnReports {
+        parent: parent.to_owned(),
+        records,
+        hold,
+        continues: !due.is_empty(),
+    }))
+}
+
 /// What follows the event, settled before it is written.
 pub(crate) struct Plan {
     /// refreshReadings' change to the record at a turn's end.
     pub(crate) readings: crate::records::Patch,
     /// The words the hook's stdout gives its agent.
     pub(crate) instruction: String,
+    /// reportsAtTurnEnd, run once the event is written: the parent, its family as it reports now,
+    /// the hold, and whether the turn goes on with its reports.
+    pub(crate) reports: Option<TurnReports>,
+}
+
+/// A parent's turn end with children reporting to it.
+pub(crate) struct TurnReports {
+    pub(crate) parent: String,
+    pub(crate) records: Vec<Value>,
+    pub(crate) hold: f64,
+    pub(crate) continues: bool,
 }
 
 /// Everything `hookEvent` does after the event, for a record as it will be (`after`); `None`
@@ -58,6 +104,7 @@ pub(crate) fn plan(
     let mut plan = Plan {
         readings: Vec::new(),
         instruction: String::new(),
+        reports: None,
     };
     // owner: the live record whose own native conversation sent the event.
     let owner = after.as_ref().filter(|r| {
@@ -90,16 +137,16 @@ pub(crate) fn plan(
                 let continues = call.values.given("continues");
                 let active = line["payload"]["stop_hook_active"] == true;
                 if continues && !active {
-                    // reportsAtTurnEnd, then checkDone: either asks what this port does not.
-                    let reports = config
-                        .as_ref()
-                        .is_some_and(|c| c["sessions"]["childReports"] == true);
-                    if reports && reports_pending(dir, turned["id"].as_str()?)? {
+                    // reportsAtTurnEnd, then checkDone when no report is due.
+                    plan.reports = turn_reports(call, &config, dir, turned["id"].as_str()?)?;
+                    let continued = plan.reports.as_ref().is_some_and(|r| r.continues);
+                    // StopContinued is logged from the payload as an object.
+                    if continued && !line["payload"].is_object() {
                         return None;
                     }
                     // checkDone asks the model only of a reply that calls the work done.
                     let reply = line["payload"]["last_assistant_message"].as_str();
-                    if reply.is_some_and(claims_done) && model(&config) != "none" {
+                    if !continued && reply.is_some_and(claims_done) && model(&config) != "none" {
                         return None;
                     }
                 }
