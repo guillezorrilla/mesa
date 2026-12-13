@@ -1,0 +1,298 @@
+//! Each source's API call (sources/notion.ts, github.ts, linear.ts, clickup.ts): its headers, its
+//! answer for a missing item, and its error words; and the signed-in account `sources list` shows.
+
+use serde_json::{Value, json};
+
+use crate::jira::{self, got, read_json};
+use crate::output::Failure;
+use crate::source_fetch::{Got, Request, Sources, scope};
+
+pub const GITHUB_API: &str = "https://api.github.com";
+pub const LINEAR_API: &str = "https://api.linear.app/graphql";
+pub const CLICKUP_API: &str = "https://api.clickup.com/api";
+const NOTION_API: &str = "https://api.notion.com/v1";
+const NOTION_VERSION: &str = "2026-03-11";
+
+fn text_of(v: &Value, k: &str) -> bool {
+    v.get(k).is_some_and(Value::is_string)
+}
+/// zod's `.nullish()` string.
+fn nullish(v: &Value, k: &str) -> bool {
+    v.get(k).is_none_or(|x| x.is_null() || x.is_string())
+}
+fn filled<'a>(v: &'a Value, k: &str) -> Option<&'a str> {
+    v[k].as_str().filter(|s| !s.is_empty())
+}
+
+/// `notionCall`: a GET, or a POST of `body`.
+pub fn notion(
+    s: &Sources,
+    path: &str,
+    what: &str,
+    body: Option<&str>,
+    shape: impl Fn(&Value) -> bool,
+) -> Got<Value> {
+    let url = format!("{NOTION_API}{path}");
+    let mut headers = vec![("notion-version", NOTION_VERSION)];
+    if body.is_some() {
+        headers.push(("content-type", "application/json"));
+    }
+    let method = if body.is_some() { "POST" } else { "GET" };
+    let response = got!(s.request(
+        "notion",
+        &Request {
+            method,
+            url: &url,
+            headers: &headers,
+            body
+        }
+    ));
+    if response.status == 404 {
+        let message = format!(
+            "{what} is missing, or not shared with Mesa: share it with Mesa in Notion's Connections menu"
+        );
+        return Some(Err(Failure::new("not_found", message)));
+    }
+    Some(read_json(response, what, shape))
+}
+
+/// `githubCall`: a GET, or a POST of `body`.
+pub fn github(
+    s: &Sources,
+    path: &str,
+    what: &str,
+    body: Option<&str>,
+    shape: impl Fn(&Value) -> bool,
+) -> Got<Value> {
+    let url = format!("{GITHUB_API}{path}");
+    let mut headers = vec![
+        ("accept", "application/vnd.github+json"),
+        ("x-github-api-version", "2022-11-28"),
+        ("user-agent", "Mesa"),
+    ];
+    if body.is_some() {
+        headers.push(("content-type", "application/json"));
+    }
+    let method = if body.is_some() { "POST" } else { "GET" };
+    let response = got!(s.request(
+        "github",
+        &Request {
+            method,
+            url: &url,
+            headers: &headers,
+            body
+        }
+    ));
+    if response.status == 404 {
+        let message = format!(
+            "{what} is missing, or in a repo Mesa cannot read: give Mesa access to it on GitHub"
+        );
+        return Some(Err(Failure::new("not_found", message)));
+    }
+    Some(read_json(response, what, shape))
+}
+
+/// `clickupCall`: a GET, or a PUT of `put`.
+pub fn clickup(
+    s: &Sources,
+    path: &str,
+    what: &str,
+    put: Option<&str>,
+    shape: impl Fn(&Value) -> bool,
+) -> Got<Value> {
+    let url = format!("{CLICKUP_API}{path}");
+    let method = if put.is_some() { "PUT" } else { "GET" };
+    let response = got!(s.fetch("clickup", method, &url, put));
+    if response.status == 404 || response.status == 401 {
+        let message = format!(
+            "{what} is missing, or in a Workspace Mesa was not given: reconnect ClickUp and pick that Workspace"
+        );
+        return Some(Err(Failure::new("not_found", message)));
+    }
+    Some(read_json(response, what, shape))
+}
+
+/// Linear's `missingScope`.
+fn missing_scope(message: &str, code: Option<&str>) -> bool {
+    let lower = message.to_lowercase();
+    let word = |w: &str| {
+        lower.match_indices(w).any(|(i, _)| {
+            let b = lower.as_bytes();
+            let edge =
+                |c: Option<&u8>| c.is_none_or(|c| !(c.is_ascii_alphanumeric() || *c == b'_'));
+            edge(i.checked_sub(1).and_then(|j| b.get(j))) && edge(b.get(i + w.len()))
+        })
+    };
+    let scope_then_required = lower.match_indices("scope").any(|(i, _)| {
+        let b = lower.as_bytes();
+        let edge = |c: Option<&u8>| c.is_none_or(|c| !(c.is_ascii_alphanumeric() || *c == b'_'));
+        edge(i.checked_sub(1).and_then(|j| b.get(j)))
+            && edge(b.get(i + 5))
+            && lower[i + 5..].match_indices("required").any(|(k, _)| {
+                let at = i + 5 + k;
+                edge(b.get(at - 1)) && edge(b.get(at + 8))
+            })
+    });
+    word("invalid scope")
+        || scope_then_required
+        || (code == Some("FORBIDDEN") && (word("scope") || word("scopes")))
+}
+
+/// `linearCall`: one GraphQL query, its `data` checked by `shape`.
+pub fn linear(
+    s: &Sources,
+    query: &str,
+    variables: Value,
+    what: &str,
+    shape: impl Fn(&Value) -> bool,
+) -> Got<Value> {
+    let body = crate::js_json::compact(&json!({"query": query, "variables": variables}));
+    let response = got!(s.fetch("linear", "POST", LINEAR_API, Some(&body)));
+    let parsed = response.json().flatten();
+    let error_ok = |e: &Value| {
+        e.is_object()
+            && text_of(e, "message")
+            && e.get("extensions")
+                .is_none_or(|x| x.is_null() || (x.is_object() && nullish(x, "code")))
+    };
+    let well = parsed.as_ref().filter(|b| {
+        b.is_object()
+            && b.get("errors")
+                .is_none_or(|e| e.is_null() || e.as_array().is_some_and(|a| a.iter().all(error_ok)))
+    });
+    let errors: Vec<(String, Option<String>)> = well
+        .and_then(|b| b["errors"].as_array())
+        .map(|a| {
+            a.iter()
+                .map(|e| {
+                    (
+                        e["message"].as_str().unwrap_or_default().to_owned(),
+                        e["extensions"]["code"].as_str().map(str::to_owned),
+                    )
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    if errors.iter().any(|(m, _)| {
+        m.get(..16)
+            .is_some_and(|p| p.eq_ignore_ascii_case("entity not found"))
+            && m[16..]
+                .chars()
+                .next()
+                .is_none_or(|c| !(c.is_alphanumeric() || c == '_'))
+    }) {
+        let message = format!(
+            "{what} is missing, or not in the connected Linear workspace: reconnect Linear and pick its workspace"
+        );
+        return Some(Err(Failure::new("not_found", message)));
+    }
+    if errors.iter().any(|(m, c)| missing_scope(m, c.as_deref())) {
+        return Some(Err(scope("linear")));
+    }
+    if errors
+        .iter()
+        .any(|(_, c)| c.as_deref() == Some("RATELIMITED"))
+    {
+        return Some(Err(Failure::internal(
+            "Linear is rate limiting Mesa: try again in a minute",
+        )));
+    }
+    let why = errors
+        .first()
+        .map(|(m, _)| m.clone())
+        .or_else(|| (!response.ok()).then(|| format!("HTTP {}", response.status)));
+    if let Some(why) = why {
+        return Some(Err(Failure::internal(format!("{what} answered {why}"))));
+    }
+    // Non-ASCII in a message is fine; anything zod would coerce is not here.
+    match well.map(|b| &b["data"]) {
+        Some(data) if shape(data) => Some(Ok(data.clone())),
+        _ => Some(Err(Failure::internal(format!(
+            "{what} answered an unexpected body"
+        )))),
+    }
+}
+
+/// `SOURCES[id].account`: the signed-in account.
+pub fn account(s: &Sources, source: &str) -> Got<Value> {
+    match source {
+        "atlassian" => jira::me(s),
+        "notion" => {
+            let me = got!(notion(s, "/users/me", "Notion /users/me", None, |b| {
+                let bot = &b["bot"];
+                text_of(b, "id")
+                    && nullish(b, "name")
+                    && bot.is_object()
+                    && text_of(bot, "workspace_id")
+                    && nullish(bot, "workspace_name")
+                    && bot.get("owner").is_none_or(|o| {
+                        o.is_object()
+                            && text_of(o, "type")
+                            && o.get("user")
+                                .is_none_or(|u| u.is_object() && nullish(u, "name"))
+                    })
+            }));
+            let name = me["bot"]["owner"]["user"]["name"]
+                .as_str()
+                .or(me["name"].as_str())
+                .unwrap_or("Notion");
+            Some(Ok(json!({"id": me["id"], "name": name})))
+        }
+        "github" => {
+            let user = got!(github(s, "/user", "GitHub /user", None, |b| {
+                b.is_object()
+                    && b["id"].is_number()
+                    && text_of(b, "login")
+                    && nullish(b, "name")
+                    && nullish(b, "email")
+            }));
+            let id = crate::js_json::number(user["id"].as_f64()?).to_string();
+            let mut out =
+                json!({"id": id, "name": filled(&user, "name").or(user["login"].as_str())});
+            if let Some(email) = filled(&user, "email") {
+                out["email"] = json!(email);
+            }
+            Some(Ok(out))
+        }
+        "linear" => {
+            let data = got!(linear(
+                s,
+                "query Viewer { viewer { id name email } }",
+                json!({}),
+                "Linear viewer",
+                |d| {
+                    let v = &d["viewer"];
+                    d.is_object()
+                        && v.is_object()
+                        && text_of(v, "id")
+                        && text_of(v, "name")
+                        && nullish(v, "email")
+                }
+            ));
+            let v = &data["viewer"];
+            let mut out = json!({"id": v["id"], "name": v["name"]});
+            if let Some(email) = filled(v, "email") {
+                out["email"] = json!(email);
+            }
+            Some(Ok(out))
+        }
+        "clickup" => {
+            let body = got!(clickup(s, "/v2/user", "ClickUp /v2/user", None, |b| {
+                let u = &b["user"];
+                b.is_object()
+                    && u.is_object()
+                    && u["id"].is_number()
+                    && nullish(u, "username")
+                    && nullish(u, "email")
+            }));
+            let u = &body["user"];
+            let id = crate::js_json::number(u["id"].as_f64()?).to_string();
+            let mut out = json!({"id": id, "name": filled(u, "username").or(filled(u, "email")).unwrap_or("ClickUp")});
+            if let Some(email) = filled(u, "email") {
+                out["email"] = json!(email);
+            }
+            Some(Ok(out))
+        }
+        _ => None,
+    }
+}

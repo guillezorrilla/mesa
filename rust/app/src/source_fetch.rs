@@ -10,6 +10,15 @@ use crate::http::Response;
 use crate::output::Failure;
 
 /** The broker's URL: MESA_BROKER_URL, else Mesa's, without trailing slashes. */
+/// One request to a source's API: its own headers, and a body as it is sent.
+#[derive(Clone, Copy)]
+pub struct Request<'a> {
+    pub method: &'a str,
+    pub url: &'a str,
+    pub headers: &'a [(&'a str, &'a str)],
+    pub body: Option<&'a str>,
+}
+
 pub fn broker() -> String {
     let url = std::env::var("MESA_BROKER_URL")
         .ok()
@@ -47,7 +56,7 @@ pub fn reconnect(source: &str) -> Failure {
     Failure::new("invalid_config", message).with(json!({"connect": source}))
 }
 
-fn scope(source: &str) -> Failure {
+pub fn scope(source: &str) -> Failure {
     let message = format!(
         "{} needs reconnecting to allow this: run mesa sources connect {source}",
         connection::label(source)
@@ -182,22 +191,23 @@ impl Sources {
     }
 
     /// `call`: the request with the token, sent again while the source rate-limits it.
-    fn send(
-        &self,
-        source: &str,
-        token: &str,
-        method: &str,
-        url: &str,
-        body: Option<&str>,
-    ) -> Got<Response> {
+    fn send(&self, source: &str, token: &str, request: &Request) -> Got<Response> {
+        let Request {
+            method,
+            url,
+            headers: own,
+            body,
+        } = *request;
         let bearer = format!("Bearer {token}");
-        let mut headers = vec![
+        let mut headers: Vec<(&str, &str)> = own
+            .iter()
+            .filter(|(name, _)| !["authorization", "accept"].contains(name))
+            .copied()
+            .collect();
+        headers.extend([
             ("authorization", bearer.as_str()),
             ("accept", "application/json"),
-        ];
-        if body.is_some() {
-            headers.push(("content-type", "application/json"));
-        }
+        ]);
         for tried in 1..=3 {
             let response = match crate::http::request(method, url, &headers, body)? {
                 Err(message) => return Some(Err(Failure::internal(message))),
@@ -227,6 +237,21 @@ impl Sources {
         url: &str,
         body: Option<&str>,
     ) -> Got<Response> {
+        let content = [("content-type", "application/json")];
+        let headers: &[(&str, &str)] = if body.is_some() { &content } else { &[] };
+        self.request(
+            source,
+            &Request {
+                method,
+                url,
+                headers,
+                body,
+            },
+        )
+    }
+
+    /// `authorizedFetch(deps, source)(url, init)` with the caller's own headers.
+    pub fn request(&self, source: &str, request: &Request) -> Got<Response> {
         let read = keychain(connection::read(&self.profile, source))?;
         let mut connection = match read {
             Err(f) => return Some(Err(f)),
@@ -248,7 +273,7 @@ impl Sources {
             refreshed = true;
         }
         let token = connection["accessToken"].as_str()?.to_owned();
-        let response = match self.send(source, &token, method, url, body)? {
+        let response = match self.send(source, &token, request)? {
             Err(f) => return Some(Err(f)),
             Ok(r) => r,
         };
@@ -268,7 +293,7 @@ impl Sources {
             Ok(c) => c,
         };
         let token = connection["accessToken"].as_str()?.to_owned();
-        let again = match self.send(source, &token, method, url, body)? {
+        let again = match self.send(source, &token, request)? {
             Err(f) => return Some(Err(f)),
             Ok(r) => r,
         };

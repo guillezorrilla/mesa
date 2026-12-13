@@ -79,6 +79,7 @@ mod search;
 mod sidebar;
 mod skill_run;
 mod skills;
+mod source_calls;
 mod source_fetch;
 mod start;
 mod state;

@@ -135,6 +135,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 .map(|(id, _)| connection::read(&profile, id))
                 .collect::<Option<_>>()?;
             let mut rows = Vec::new();
+            let src = crate::source_fetch::Sources::of(call)?;
+            let mut account: Option<Value>;
             for ((id, label), stored) in SOURCES.iter().zip(reads) {
                 let stored = match stored {
                     Err(message) => return Some(failed(json, &message)),
@@ -142,8 +144,13 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 };
                 rows.push(match stored {
                     None => json!({"id": id, "label": label, "connected": false, "status": "disconnected"}),
-                    // A connected one's account is read live from the source: the original's.
-                    Some(c) if c["status"] == "connected" => return None,
+                    // A connected one's account is read live from the source; a failed read leaves it out.
+                    Some(c) if c["status"] == "connected" && {
+                        account = crate::source_calls::account(&src, id)?.ok();
+                        account.is_some()
+                    } => {
+                        json!({"id": id, "label": label, "connected": true, "status": c["status"], "account": account.take(), "sites": c["sites"]})
+                    }
                     // With no account read, the item is read again, as the read may have marked it.
                     Some(c) => {
                         let again = match connection::read(&profile, id)? {
