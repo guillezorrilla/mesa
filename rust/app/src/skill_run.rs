@@ -245,6 +245,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     }
     let start_command = |r: &Map<String, Value>| Some(line(r.get("id")?.as_str()?));
     let start = crate::launch::Start {
+        additional: Vec::new(),
         worktree: None,
         project: dir,
         skills,

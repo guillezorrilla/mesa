@@ -174,10 +174,6 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         Ok(config) => config,
         Err(code) => return Some(code),
     };
-    // Extra projects are the original's.
-    if extra {
-        return None;
-    }
     // lifecycle's `named`: a worktree of its own on a branch Mesa names.
     let branch = if worktree {
         Some(crate::open_session::session_branch_name()?)
@@ -200,6 +196,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         branch,
         base: value("base"),
         background: given("background"),
+        with: call.values.values("with"),
     };
     if terminal {
         return crate::open_session::terminal(call, config, &open, value("run"));

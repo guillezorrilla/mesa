@@ -197,6 +197,7 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
     let start_command =
         |r: &Map<String, Value>| command(r.get("id")?.as_str()?, r.get("goal")?.as_str()?);
     let start = crate::launch::Start {
+        additional: Vec::new(),
         worktree: None,
         project: Some(&dir),
         skills: Some(crate::skills::linker(call, &project)?),

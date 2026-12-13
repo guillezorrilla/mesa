@@ -1,3 +1,4 @@
+mod additional;
 mod adopt;
 mod agent_command;
 mod agents;

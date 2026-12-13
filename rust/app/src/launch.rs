@@ -184,10 +184,25 @@ fn mesa_on_path(ctx: &Ctx) -> Option<String> {
     })
 }
 
+/// What a start made: its own worktree, and how many additional projects' worktrees.
+type Made = std::cell::Cell<(bool, usize)>;
+
+/// `launchWorktrees().undo`: what a failed start made removed, newest first.
+fn undo(start: &Start, (own, extras): (bool, usize)) {
+    for extra in start.additional[..extras].iter().rev() {
+        crate::worktree_create::discard(&extra.planned);
+    }
+    if let (true, Some(planned)) = (own, &start.worktree) {
+        crate::worktree_create::discard(planned);
+    }
+}
+
 /// What a start does besides the agent's command (launch.ts `Start`), settled before the record.
 pub struct Start<'a> {
     /// Its own worktree to make first (mesa open --branch, a worker's).
     pub worktree: Option<crate::worktree_create::Planned>,
+    /// Its additional projects' worktrees, made next, in order (mesa open --with).
+    pub additional: Vec<crate::additional::Extra>,
     /// The registered project's folder; none for General.
     pub project: Option<&'a str>,
     /// Its skills, linked into the folder before the agent starts (a project's session).
@@ -214,13 +229,11 @@ pub fn launch_prepared(
 ) -> Option<Started> {
     let created = create_record(ctx, fields)?;
     let id = created.get("id")?.as_str()?.to_owned();
-    let made = std::cell::Cell::new(false);
+    let made = std::cell::Cell::new((false, 0));
     let started = prepare(created).and_then(|r| start_session(ctx, r, start, &made));
     if !matches!(started, Some(Ok(_))) {
         // What the start made goes with the record, so a retry makes it again.
-        if let (true, Some(planned)) = (made.get(), &start.worktree) {
-            crate::worktree_create::discard(planned);
-        }
+        undo(start, made.get());
         crate::records::remove(Path::new(&ctx.sessions), &id);
     }
     // A step that cannot be done here after the write is said as core's internal error.
@@ -235,12 +248,10 @@ pub fn start(ctx: &Ctx, record: Map<String, Value>, start: &Start) -> Started {
         .and_then(Value::as_str)
         .unwrap_or_default()
         .to_owned();
-    let made = std::cell::Cell::new(false);
+    let made = std::cell::Cell::new((false, 0));
     let started = start_session(ctx, record, start, &made);
-    if !matches!(started, Some(Ok(_)))
-        && let (true, Some(planned)) = (made.get(), &start.worktree)
-    {
-        crate::worktree_create::discard(planned);
+    if !matches!(started, Some(Ok(_))) {
+        undo(start, made.get());
     }
     started.unwrap_or_else(|| Err(("internal", format!("could not start session {id}"))))
 }
@@ -270,7 +281,7 @@ fn start_session(
     ctx: &Ctx,
     mut record: Map<String, Value>,
     start: &Start,
-    made: &std::cell::Cell<bool>,
+    made: &Made,
 ) -> Option<Started> {
     // Its own worktree first, kept on the record at once.
     if let Some(planned) = &start.worktree {
@@ -278,8 +289,19 @@ fn start_session(
             Ok(worktree) => worktree,
             Err(message) => return Some(Err(("usage", message))),
         };
-        made.set(true);
+        made.set((true, 0));
         record.insert("worktree".into(), worktree);
+        record = crate::records::parse_record(&Value::Object(record))?;
+        crate::records::write(Path::new(&ctx.sessions), &record)?;
+    }
+    // createAdditional: each on the record as it is made.
+    for (i, extra) in start.additional.iter().enumerate() {
+        let worktree = match crate::worktree_create::make(&extra.planned)? {
+            Ok(worktree) => worktree,
+            Err(message) => return Some(Err(("usage", message))),
+        };
+        made.set((made.get().0, i + 1));
+        crate::additional::added(&mut record, &extra.project, worktree);
         record = crate::records::parse_record(&Value::Object(record))?;
         crate::records::write(Path::new(&ctx.sessions), &record)?;
     }
@@ -302,6 +324,14 @@ fn start_session(
     {
         warnings.push(format!("skills not synced into {cwd}"));
     }
+    for extra in &start.additional {
+        let folder = &extra.planned.path;
+        if let Some(linker) = &extra.skills
+            && linker.link(folder).is_none()
+        {
+            warnings.push(format!("skills not synced into {folder}"));
+        }
+    }
     match &start.codex_untrusted {
         Some(Err(message)) => return Some(Err(("invalid_config", message.clone()))),
         Some(Ok(true)) => warnings.push(
@@ -309,6 +339,12 @@ fn start_session(
                 .into(),
         ),
         _ => {}
+    }
+    let dirs = crate::additional::dirs(&record);
+    if text("agent")
+        .is_some_and(|a| crate::agent_command::sandbox_override(a, &ctx.config["agents"], &dirs))
+    {
+        warnings.push(crate::agent_command::SANDBOX_OVERRIDE_WARNING.into());
     }
     // A native background start: the job first, its window attached to it; stopped again when the
     // window does not open.

@@ -164,6 +164,7 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
         None => None,
     };
     let start = crate::launch::Start {
+        additional: Vec::new(),
         worktree,
         project: dir.as_deref(),
         skills,

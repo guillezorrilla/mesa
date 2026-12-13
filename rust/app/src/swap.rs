@@ -127,6 +127,7 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
         agents::start_command(to, &launch, &start)
     };
     let start = crate::launch::Start {
+        additional: Vec::new(),
         worktree: None,
         project: dir.as_deref(),
         skills,

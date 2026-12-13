@@ -108,6 +108,18 @@ fn codex_sandbox<'a>(codex: &'a Value, dirs: &[String]) -> Option<&'a str> {
     }
 }
 
+/// `sandboxOverride`'s warning, when Codex gets workspace-write for its extra folders.
+pub const SANDBOX_OVERRIDE_WARNING: &str = "Codex runs read-only in this profile; this session gets workspace-write so it can change the other projects";
+
+/// `sandboxOverride`: whether a read-only Codex profile's sandbox is widened for `dirs`.
+pub fn sandbox_override(agent: &str, defaults: &Value, dirs: &[String]) -> bool {
+    let codex = &defaults["codex"];
+    agent == "codex"
+        && codex["bypass"] != true
+        && codex["sandbox"] == "read-only"
+        && codex_sandbox(codex, dirs) != Some("read-only")
+}
+
 /// `launchFlags`: `defaultFlags` then `modelArgs`, one argument each.
 pub fn launch_flags(
     agent: &str,

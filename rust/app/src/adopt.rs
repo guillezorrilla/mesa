@@ -126,6 +126,7 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
         };
         let command = |_: &Map<String, Value>| Some(line.clone());
         let start = crate::launch::Start {
+            additional: Vec::new(),
             worktree: None,
             project: Some(&dir),
             skills: Some(crate::skills::linker(call, project)?),

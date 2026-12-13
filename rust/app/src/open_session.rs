@@ -32,6 +32,8 @@ pub struct Open<'a> {
     pub base: Option<&'a str>,
     /// Claude's native background mode.
     pub background: bool,
+    /// Its additional projects (--with).
+    pub with: Vec<&'a str>,
 }
 
 type Record = Map<String, Value>;
@@ -246,6 +248,7 @@ pub fn terminal(call: &Call, config: Value, o: &Open, run: Option<&str>) -> Opti
     fields.insert("name".into(), json!("Terminal"));
     let command = |_: &Record| Some(line.clone());
     let start = crate::launch::Start {
+        additional: Vec::new(),
         worktree,
         project: dir,
         skills: None,
@@ -269,12 +272,11 @@ pub(crate) fn said(
     warning: Option<String>,
 ) -> Option<ExitCode> {
     let id = record["id"].as_str()?.to_owned();
-    let mut data = record;
-    if agent_reads {
-        for key in ["goal", "events", "capture"] {
-            data.shift_remove(key);
-        }
-    }
+    let mut data = if agent_reads {
+        agent_record(record)
+    } else {
+        record
+    };
     data.insert("receipt".into(), receipt);
     let text = match &warning {
         Some(w) => {
@@ -284,6 +286,14 @@ pub(crate) fn said(
         None => id,
     };
     Some(say_data(json, &Value::Object(data), &text))
+}
+
+/// `agentRecord`: a record as an agent in a window reads it, without what it just gave.
+pub(crate) fn agent_record(mut record: Record) -> Record {
+    for key in ["goal", "events", "capture"] {
+        record.shift_remove(key);
+    }
+    record
 }
 
 /// BRIEF_START: how a worker's brief begins.
@@ -357,11 +367,31 @@ fn redact(text: &str, secrets: &[String]) -> String {
         .fold(text.to_owned(), |t, s| t.replace(s.as_str(), "***"))
 }
 
+/// What `lifecycle.open` came to: the session started (its record, receipt and warning, and
+/// whether an agent in a window asked), core's refusal, or a refusal already said.
+pub enum Opened {
+    Started(Record, Value, Option<String>, bool),
+    Refused(String, String),
+    Said(ExitCode),
+}
+
 /// `lifecycle.open` past the CLI's checks and readGoal: the answer, or `None` for the original.
 pub fn open(call: &Call, config: Value, o: &Open) -> Option<ExitCode> {
     let json = call.json;
+    Some(match opened(call, config, o)? {
+        Opened::Started(record, receipt, warning, agent_reads) => {
+            said(json, record, agent_reads, receipt, warning)?
+        }
+        Opened::Refused(code, message) => fail(json, &code, &message),
+        Opened::Said(code) => code,
+    })
+}
+
+/// `lifecycle.open`, its outcome for the caller to say.
+pub fn opened(call: &Call, config: Value, o: &Open) -> Option<Opened> {
     let ctx = Ctx::new(call, config)?;
-    let refuse = |code: &str, message: &str| Some(fail(json, code, message));
+    let refuse =
+        |code: &str, message: &str| Some(Opened::Refused(code.to_owned(), message.to_owned()));
     // openSession: the session it waits on, then its parent (parentOf).
     let waited = match o.after {
         None => None,
@@ -404,7 +434,7 @@ pub fn open(call: &Call, config: Value, o: &Open) -> Option<ExitCode> {
         None => None,
         Some(name) => match project(call, name)? {
             Ok(found) => Some(found),
-            Err(code) => return Some(code),
+            Err(code) => return Some(Opened::Said(code)),
         },
     };
     // launchAgent: asked, else the project's, else the profile's default; then its probe.
@@ -440,6 +470,32 @@ pub fn open(call: &Call, config: Value, o: &Open) -> Option<ExitCode> {
     if let Some(message) = checks {
         return refuse("usage", &message);
     }
+    if !o.with.is_empty() && !agents::supports(&agent, "addDir") {
+        let message = format!("{agent} has no qualified way to add a folder, so no --with");
+        return refuse("usage", &message);
+    }
+    // Every --with checked before the first git write.
+    if let (false, Some(primary)) = (o.with.is_empty(), o.project)
+        && let Err(code) = crate::additional::check(call, primary, &o.with)?
+    {
+        return Some(Opened::Said(code));
+    }
+    // plannedAdditional: where each will be, for the command's length; one that cannot be made is
+    // refused at its launch, as core refuses it.
+    let planned_dirs: Vec<String> = match (&o.branch, o.with.is_empty()) {
+        (Some(branch), false) => {
+            let mut dirs = Vec::new();
+            for name in &o.with {
+                if let Ok(planned) =
+                    crate::worktree_create::plan(call, &ctx.config, name, branch, o.base)?
+                {
+                    dirs.push(planned.path);
+                }
+            }
+            dirs
+        }
+        _ => Vec::new(),
+    };
     let hosted = agent == "claude" || agent == "codex";
     let structured = o.view == Some("structured")
         || (o.view.is_none()
@@ -463,7 +519,7 @@ pub fn open(call: &Call, config: Value, o: &Open) -> Option<ExitCode> {
         model: o.model,
         effort: o.effort,
     };
-    let command = |id: &str, goal: Option<&str>| {
+    let command = |id: &str, goal: Option<&str>, dirs: &[String]| {
         agents::start_command(
             &agent,
             &launch,
@@ -474,7 +530,7 @@ pub fn open(call: &Call, config: Value, o: &Open) -> Option<ExitCode> {
                 goal,
                 mode,
                 disallowed: &[],
-                dirs: &[],
+                dirs,
             },
         )
     };
@@ -484,7 +540,7 @@ pub fn open(call: &Call, config: Value, o: &Open) -> Option<ExitCode> {
         let line = crate::launch::window_command(
             &agent,
             "interactive",
-            &command("xxxxxxxx", goal.as_deref())?,
+            &command("xxxxxxxx", goal.as_deref(), &planned_dirs)?,
             &preparing,
         );
         if let Some(message) = crate::launch::command_refusal(&line) {
@@ -541,14 +597,23 @@ pub fn open(call: &Call, config: Value, o: &Open) -> Option<ExitCode> {
         if let Some(b) = o.base {
             pending.insert("base".into(), json!(b));
         }
+        if !o.with.is_empty() {
+            pending.insert("with".into(), json!(o.with));
+        }
         fields.insert("pending".into(), Value::Object(pending));
         (crate::launch::create_record(&ctx, fields)?, None)
     } else {
         if let Some(id) = &agent_session_id {
             fields.insert("agentSessionId".into(), json!(id));
         }
-        let start_command =
-            |r: &Record| command(r["id"].as_str()?, r.get("goal").and_then(Value::as_str));
+        let start_command = |r: &Record| {
+            let dirs = crate::additional::dirs(r);
+            command(
+                r["id"].as_str()?,
+                r.get("goal").and_then(Value::as_str),
+                &dirs,
+            )
+        };
         // startSession's worktree first: createWorktree's checks, before anything is written.
         let worktree = match (&o.branch, project_name) {
             (Some(branch), Some(name)) => {
@@ -559,7 +624,17 @@ pub fn open(call: &Call, config: Value, o: &Open) -> Option<ExitCode> {
             }
             _ => None,
         };
+        let additional = match (&o.branch, o.with.is_empty()) {
+            (Some(branch), false) => {
+                match crate::additional::plan(call, &ctx.config, &o.with, branch, o.base)? {
+                    Ok(extras) => extras,
+                    Err((code, message)) => return refuse(code, &message),
+                }
+            }
+            _ => Vec::new(),
+        };
         let start = crate::launch::Start {
+            additional,
             worktree,
             project: selected.as_ref().map(|(dir, _)| dir.as_str()),
             skills,
@@ -573,7 +648,12 @@ pub fn open(call: &Call, config: Value, o: &Open) -> Option<ExitCode> {
     };
     let receipt = receipt(&ctx, o, &record)?;
     let warning = crate::launch::join_warnings(warning, receipt.1);
-    said(json, record, session.is_some(), receipt.0, warning)
+    Some(Opened::Started(
+        record,
+        receipt.0,
+        warning,
+        session.is_some(),
+    ))
 }
 
 /// The start's guardrail receipt (session-receipt.ts `startedReceipt`, recorder.ts `succeeded`):
@@ -622,6 +702,9 @@ fn receipt(ctx: &Ctx, o: &Open, r: &Record) -> Option<(Value, Option<String>)> {
         if let Some(b) = o.base {
             inputs.insert("base".into(), json!(b));
         }
+        if !o.with.is_empty() {
+            inputs.insert("with".into(), json!(o.with));
+        }
         inputs
     };
     let mut outputs = Map::new();
@@ -636,6 +719,9 @@ fn receipt(ctx: &Ctx, o: &Open, r: &Record) -> Option<(Value, Option<String>)> {
     );
     if let Some(w) = r.get("worktree") {
         outputs.insert("worktree".into(), w.clone());
+    }
+    if let Some(a) = r.get("additional") {
+        outputs.insert("additional".into(), a.clone());
     }
     let project = r["project"].as_str()?;
     let summary = format!(
@@ -674,7 +760,9 @@ pub(crate) fn guardrail_receipt(
             r.get("mode").and_then(Value::as_str),
         )
     };
-    if flags.is_empty() {
+    let dirs = crate::additional::dirs(r);
+    let widened = !queued && agents::sandbox_override(agent, &ctx.config["agents"], &dirs);
+    if flags.is_empty() && !widened {
         return Some((Value::Null, None));
     }
     let Some(vault) = ctx.config["vault"].as_str().map(str::to_owned) else {
@@ -706,7 +794,15 @@ pub(crate) fn guardrail_receipt(
         })
         .map(|w| redact(&w, &secrets))
         .collect();
-    outputs.insert("dangerousFlags".into(), json!(flags.join(" ")));
+    if !flags.is_empty() {
+        outputs.insert("dangerousFlags".into(), json!(flags.join(" ")));
+    }
+    if widened {
+        outputs.insert(
+            "sandboxOverride".into(),
+            json!("read-only to workspace-write"),
+        );
+    }
     let project = r["project"].as_str()?;
     let action = crate::receipt_write::Action {
         kind_type: "session",
