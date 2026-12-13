@@ -9,6 +9,13 @@ use serde_json::{Map, Value};
 
 /// `readHookEvents(eventsDir, id)`: each line that parses with a text `event` and `at`.
 pub fn read(dir: &Path, id: &str) -> Option<Vec<Map<String, Value>>> {
+    read_tail(dir, id, None)
+}
+
+/// `readHookEvents(eventsDir, id, maxBytes)`: a log past `max` bytes read from its last `max`,
+/// from the first whole line in them.
+pub fn read_tail(dir: &Path, id: &str, max: Option<u64>) -> Option<Vec<Map<String, Value>>> {
+    use std::io::{Read, Seek, SeekFrom};
     if !crate::profile::is_session_id(id) {
         return Some(Vec::new());
     }
@@ -16,7 +23,21 @@ pub fn read(dir: &Path, id: &str) -> Option<Vec<Map<String, Value>>> {
     if !file.exists() {
         return Some(Vec::new());
     }
-    let text = String::from_utf8(std::fs::read(file).ok()?).ok()?;
+    let size = std::fs::metadata(&file).ok()?.len();
+    let text = match max {
+        Some(max) if size > max => {
+            let mut f = std::fs::File::open(&file).ok()?;
+            f.seek(SeekFrom::Start(size - max)).ok()?;
+            let mut bytes = Vec::new();
+            f.take(max).read_to_end(&mut bytes).ok()?;
+            let text = String::from_utf8_lossy(&bytes).into_owned();
+            match text.find('\n') {
+                Some(at) => text[at + 1..].to_owned(),
+                None => text,
+            }
+        }
+        _ => String::from_utf8(std::fs::read(file).ok()?).ok()?,
+    };
     let mut events = Vec::new();
     for line in text.split('\n') {
         if let Some(Value::Object(e)) = crate::js_json::parse(line)?
@@ -34,6 +55,32 @@ pub fn read(dir: &Path, id: &str) -> Option<Vec<Map<String, Value>>> {
         crate::collate::locale_cmp(&at(a), &at(b)).unwrap_or(std::cmp::Ordering::Equal)
     });
     Some(events)
+}
+
+/// `scanHookEvents` from `offset`: each complete line after it that is an event (from 0 when the
+/// log is now shorter), and the offset after the last; `offset` itself with no log. `None` when
+/// unsure.
+pub fn scan(dir: &Path, id: &str, offset: u64) -> Option<(Vec<Map<String, Value>>, u64)> {
+    let file = dir.join(format!("{id}.jsonl"));
+    if !crate::profile::is_session_id(id) || !file.exists() {
+        return Some((Vec::new(), offset));
+    }
+    let bytes = std::fs::read(&file).ok()?;
+    let size = bytes.len() as u64;
+    let start = if offset <= size { offset } else { 0 };
+    let tail = &bytes[usize::try_from(start).ok()?..];
+    let complete = tail.iter().rposition(|b| *b == b'\n').map_or(0, |i| i + 1);
+    let mut found = Vec::new();
+    for line in tail[..complete].split(|b| *b == b'\n') {
+        let line = String::from_utf8_lossy(line);
+        if let Some(event) = crate::native_history::parsed(&line)?
+            && event.get("event").is_some_and(Value::is_string)
+            && event.get("at").is_some_and(Value::is_string)
+        {
+            found.push(event);
+        }
+    }
+    Some((found, start + complete as u64))
 }
 
 /// `parentHook`: not fired inside a subagent (no `agent_id` in an object payload).

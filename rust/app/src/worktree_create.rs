@@ -22,17 +22,51 @@ pub fn create(call: &Call) -> Option<ExitCode> {
         Ok(config) => config,
         Err(code) => return Some(code),
     };
+    let planned = match plan(call, &config, project, branch, base)? {
+        Ok(planned) => planned,
+        Err((code, message)) => return Some(fail(json, code, &message)),
+    };
+    let mut data = match make(&planned)? {
+        Ok(worktree) => worktree,
+        Err(message) => return Some(usage_error(json, &message)),
+    };
+    data["receipt"] = json!(null);
+    let path = planned.path;
+    Some(say_data(json, &data, &format!("created {path}")))
+}
+
+/// A worktree `createWorktree` would add, every check made.
+pub struct Planned {
+    repo: String,
+    root: String,
+    pub path: String,
+    pub branch: String,
+    base: Option<String>,
+    start: Option<String>,
+    reused: bool,
+    nested: bool,
+}
+
+/// `createWorktree`'s checks before git adds anything: `Err` with core's refusal, `None` for
+/// the original (a path there already, a fetch, a setup or carry config.rs leaves to it).
+pub fn plan(
+    call: &Call,
+    config: &serde_json::Value,
+    project: &str,
+    branch: &str,
+    base: Option<&str>,
+) -> Option<Result<Planned, crate::launch::Refusal>> {
     let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
     let Some(entry) = registry.iter().find(|e| e["name"] == project) else {
         let message = format!("no project named {project}; see mesa projects");
-        return Some(fail(json, "not_found", &message));
+        return Some(Err(("not_found", message)));
     };
     let repo = entry["path"].as_str()?;
     // path.join and resolve normalise; a registered path they would change is the original's.
     if absolute(repo)? != repo || base == Some("") {
         return None;
     }
-    let root = root(call, &config, repo, project)?;
+    let root = root(call, config, repo, project)?;
     let name = branch.replace('/', "-");
     if [".", ".."].contains(&name.as_str()) {
         return None;
@@ -45,7 +79,7 @@ pub fn create(call: &Call) -> Option<ExitCode> {
     if !Path::new(repo).join("mesa.yaml").exists() {
         let message =
             format!("no mesa.yaml in {repo}; add one or run mesa register {repo} --create");
-        return Some(fail(json, "not_found", &message));
+        return Some(Err(("not_found", message)));
     }
     let own = crate::projects::project(repo)?;
     let mut settings = config["worktrees"].clone();
@@ -68,10 +102,10 @@ pub fn create(call: &Call) -> Option<ExitCode> {
         )
     };
     if ask(&["check-ref-format", "--branch", branch])?.as_deref() != Some(branch) {
-        return Some(usage_error(
-            json,
-            &format!("{branch} is not a valid branch name"),
-        ));
+        return Some(Err((
+            "usage",
+            format!("{branch} is not a valid branch name"),
+        )));
     }
     let local = ask(&["show-ref", "--verify", &format!("refs/heads/{branch}")])?;
     let reused = match (&local, base) {
@@ -90,7 +124,7 @@ pub fn create(call: &Call) -> Option<ExitCode> {
         let message = format!(
             "branch {branch} exists and is reused as it is: drop --base, or pick a new branch"
         );
-        return Some(usage_error(json, &message));
+        return Some(Err(("usage", message)));
     }
     let start = match local {
         Some(_) => None,
@@ -101,34 +135,63 @@ pub fn create(call: &Call) -> Option<ExitCode> {
                 None => {
                     let message =
                         format!("{repo} has no default branch to start from: pass --base");
-                    return Some(usage_error(json, &message));
+                    return Some(Err(("usage", message)));
                 }
             },
         },
     };
-    let lock = format!("{path}.lock");
     // withLock waits on a held lock: the original's.
-    if Path::new(&lock).symlink_metadata().is_ok() {
+    if Path::new(&format!("{path}.lock"))
+        .symlink_metadata()
+        .is_ok()
+    {
         return None;
     }
-    std::fs::create_dir_all(&root).ok()?;
+    Some(Ok(Planned {
+        repo: repo.to_owned(),
+        root,
+        path,
+        branch: branch.to_owned(),
+        base: base.map(str::to_owned),
+        start,
+        reused,
+        nested: config["worktrees"]["location"] == "nested",
+    }))
+}
+
+/// addWorktree under the path's lock, then `ignoreNestedWorktrees`: the worktree `{path,
+/// branch, base?}`, or core's usage message.
+pub fn make(p: &Planned) -> Option<Result<serde_json::Value, String>> {
+    std::fs::create_dir_all(&p.root).ok()?;
+    let lock = format!("{}.lock", p.path);
     let added = crate::state::locked_at(Path::new(&lock), || {
-        add(repo, &root, &path, branch, start.as_deref())
+        add(&p.repo, &p.root, &p.path, &p.branch, p.start.as_deref())
     })?;
     let made = match added? {
-        Ok(()) => start.as_deref().or(if reused { base } else { None }),
-        Err(message) => return Some(usage_error(json, &message)),
+        Ok(()) => p
+            .start
+            .as_deref()
+            .or(if p.reused { p.base.as_deref() } else { None }),
+        Err(message) => return Some(Err(message)),
     };
     // ignoreNestedWorktrees: nested worktrees are machine-local.
-    if config["worktrees"]["location"] == "nested" {
-        crate::exclude::exclude(repo, &[".mesa-worktrees".to_owned()])?;
+    if p.nested {
+        crate::exclude::exclude(&p.repo, &[".mesa-worktrees".to_owned()])?;
     }
-    let mut data = json!({"path": path, "branch": branch});
+    let mut data = json!({"path": p.path, "branch": p.branch});
     if let Some(made) = made {
         data["base"] = json!(made);
     }
-    data["receipt"] = json!(null);
-    Some(say_data(json, &data, &format!("created {path}")))
+    Some(Ok(data))
+}
+
+/// `removeWorktree` of a worktree a failed start made: best effort, its new branch with it.
+pub fn discard(p: &Planned) {
+    let _ = git_within(&p.repo, &["worktree", "remove", "--force", &p.path]);
+    let _ = std::fs::remove_dir_all(&p.path);
+    if p.start.is_some() || p.reused {
+        let _ = git_within(&p.repo, &["branch", "-D", &p.branch]);
+    }
 }
 
 /// `worktreeRoot` for the locations config.rs lets through.

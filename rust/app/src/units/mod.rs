@@ -8,7 +8,7 @@ mod cli_help;
 mod format;
 mod git_path;
 mod profile_paths;
-mod release_notes;
+pub(crate) mod release_notes;
 
 /// `RUST_ANYTHING_UNIT_<NAME>=original` sends that unit back to the original.
 fn sent_to_original(unit: &str) -> bool {
@@ -32,7 +32,7 @@ pub fn dispatch(command: &str, matches: &ArgMatches) -> Option<ExitCode> {
         | "discover" | "doctor" | "guardrail" | "hooks" | "impact" | "log" | "map" | "obsidian"
         | "open" | "phone" | "pr-events" | "register" | "reports" | "rewind" | "run" | "search"
         | "sidebar" | "statusline" | "type" | "update" | "usage" | "view" | "windows"
-        | "worker" | "chat"
+        | "worker" | "chat" | "awake" | "sleep" | "wait"
             if !sent_to_original("PROFILE_PATHS") =>
         {
             Some(profile_paths::run(command, matches))

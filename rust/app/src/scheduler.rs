@@ -100,16 +100,6 @@ fn default() -> Map<String, Value> {
     m
 }
 
-/// `launchAgent`'s label and plist for the scheduler.
-fn agent(call: &Call) -> Option<(String, PathBuf)> {
-    let home = std::env::var("HOME").ok().filter(|h| !h.is_empty())?;
-    let label = format!("com.mesa.automations.{}", crate::profile::name(call)?);
-    let plist = Path::new(&home)
-        .join("Library/LaunchAgents")
-        .join(format!("{label}.plist"));
-    Some((label, plist))
-}
-
 /// `status`: the ledger, then launchd's view of a plist that is not there.
 fn status(ledger: &Map<String, Value>, label: &str, plist: &Path) -> Option<Value> {
     let mut data = ledger.clone();
@@ -133,7 +123,7 @@ enum Outcome {
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
     let file = PathBuf::from(crate::profile::path(call, "automationState")?);
-    let (label, plist) = agent(call)?;
+    let (label, plist) = crate::launch_agent::place(call, "automations")?;
     if call.name == "automations status" {
         if plist.exists() {
             return None;

@@ -88,6 +88,16 @@ pub fn self_words() -> Option<Vec<String>> {
     Some(vec![node.to_str()?.to_owned(), script.to_str()?.to_owned()])
 }
 
+/// `MesaDeps.self` for what a session's window and tmux run back into this mesa: the original's
+/// words while it is there (self_words), else this binary.
+pub fn me() -> Option<Vec<String>> {
+    if let Some(words) = self_words() {
+        return Some(words);
+    }
+    let exe = std::env::current_exe().ok()?.canonicalize().ok()?;
+    Some(vec![exe.to_str()?.to_owned()])
+}
+
 /// Tells `rust-anything app replay` this build counts its fallbacks, even when it makes none.
 pub fn report_fallbacks() {
     let _ = log();

@@ -87,7 +87,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
 }
 
 /// `doctorService().doctor`: the report, recorded in the inbox when the profile has a config.
-fn report(call: &Call) -> Option<Value> {
+pub(crate) fn report(call: &Call) -> Option<Value> {
     let home = std::env::var("HOME").ok().filter(|h| !h.is_empty())?;
     let profile = crate::profile::name(call)?;
     let root = crate::profile::path(call, "root")?;
@@ -147,12 +147,19 @@ fn report(call: &Call) -> Option<Value> {
         rest.extend(decisions(config)?);
         rest.push(vault(config["vault"].as_str()?)?);
     }
-    // sessionRecordsCheck: one that does not read is named in the original's words.
+    // sessionRecordsCheck: each record that does not read, named in core's words.
     let sessions = crate::profile::path(call, "sessions")?;
-    if crate::records::scan(Path::new(&sessions))?.1 > 0 {
-        return None;
-    }
-    rest.push(json!({"name": "session records", "ok": true, "hint": ""}));
+    let reasons = crate::records::reasons(Path::new(&sessions))?;
+    rest.push(if reasons.is_empty() {
+        json!({"name": "session records", "ok": true, "hint": ""})
+    } else {
+        let hint = format!(
+            "Mesa cannot read {}, so they are left out of your sessions: {}",
+            reasons.len(),
+            reasons.join("; ")
+        );
+        json!({"name": "session records", "ok": false, "hint": hint})
+    });
     // Mesa's entries are compared with this mesa's words: with none known, only a file that holds
     // none of them answers.
     let words = me.unwrap_or_default();

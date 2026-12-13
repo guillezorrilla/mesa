@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["sleep", "--shown", "b2c3d4e5"]
+status.code = 0
+fs.sandbox = true

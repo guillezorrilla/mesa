@@ -420,6 +420,41 @@ pub fn scan(dir: &Path) -> Option<(Vec<Map<String, Value>>, usize)> {
     Some((records, unreadable))
 }
 
+/// `store.unreadable()`: why each record file that does not read fails, in listing order and
+/// core's words (readJson, parseWith, `own`); `None` for a schema issue inside an object, whose
+/// zod wording is the original's.
+pub fn reasons(dir: &Path) -> Option<Vec<String>> {
+    let mut reasons = Vec::new();
+    for id in ids(dir)? {
+        let file = dir.join(format!("{id}.json"));
+        if read(&file, &id)?.is_some() {
+            continue;
+        }
+        let shown = file.to_str()?;
+        let text = String::from_utf8(std::fs::read(&file).ok()?).ok()?;
+        let received = match crate::js_json::parse(&text)? {
+            None => {
+                reasons.push(format!("{shown}: not valid JSON"));
+                continue;
+            }
+            Some(Value::Object(o)) => {
+                let record = parse_record(&Value::Object(o))?;
+                reasons.push(format!("{shown}: id is {}", record["id"].as_str()?));
+                continue;
+            }
+            Some(Value::Array(_)) => "array",
+            Some(Value::Null) => "null",
+            Some(Value::String(_)) => "string",
+            Some(Value::Number(_)) => "number",
+            Some(Value::Bool(_)) => "boolean",
+        };
+        reasons.push(format!(
+            "{shown}: (root): Invalid input: expected object, received {received}"
+        ));
+    }
+    Some(reasons)
+}
+
 /// `store.readable()`: every record that reads, oldest first.
 pub fn readable(dir: &Path) -> Option<Vec<Map<String, Value>>> {
     Some(scan(dir)?.0)
@@ -444,6 +479,86 @@ pub fn find(dir: &Path, id: &str) -> Option<Result<Option<Map<String, Value>>, (
     Some(read(&file, id)?.map(Some).ok_or(()))
 }
 
+/// A record patch: each field set to a value, or `None` to drop it (an `undefined` in core's).
+pub type Patch = Vec<(&'static str, Option<Value>)>;
+
+/// `store.update(id, patch)`: under the record's lock (state.rs), `change` gets the record as it
+/// is now and gives the fields to set; the record is written back as StoredRecordSchema keeps it
+/// (known fields in the schema's order, a newer Mesa's fields after them) and given as written.
+/// `Err` is core's error message for a record gone (`not_found`); `None` when the record or its
+/// patched form does not read here, for the original.
+pub fn update(
+    dir: &Path,
+    id: &str,
+    change: impl FnOnce(&Map<String, Value>) -> Patch,
+) -> Option<Result<Map<String, Value>, String>> {
+    changed(dir, id, |record| {
+        for (k, v) in change(record) {
+            match v {
+                Some(v) => record.insert(k.to_owned(), v),
+                None => record.remove(k),
+            };
+        }
+        Ok(())
+    })
+}
+
+/// `store.update` with `change` editing the record in place: false is core's throw (nothing
+/// written). The record as written; `None` when it is gone, refused, or the original's.
+pub fn edit(
+    dir: &Path,
+    id: &str,
+    change: impl FnOnce(&mut Map<String, Value>) -> bool,
+) -> Option<Map<String, Value>> {
+    changed(dir, id, |record| {
+        change(record).then_some(()).ok_or_else(String::new)
+    })?
+    .ok()
+}
+
+/// What `update` and `edit` share: `change` on the record under its lock, `Err` its refusal.
+fn changed(
+    dir: &Path,
+    id: &str,
+    change: impl FnOnce(&mut Map<String, Value>) -> Result<(), String>,
+) -> Option<Result<Map<String, Value>, String>> {
+    let file = dir.join(format!("{id}.json"));
+    let mut read = None;
+    let changed = crate::state::change_json(&file, |current| {
+        use crate::state::Change;
+        let Some(current) = current else {
+            return Change::Fail(format!("no session {id}"));
+        };
+        let Some(mut next) = parse_record(current).filter(|r| r["id"] == id) else {
+            return Change::Original;
+        };
+        if let Err(e) = change(&mut next) {
+            return Change::Fail(e);
+        }
+        let names: Vec<&str> = fields().iter().map(|(n, _)| *n).collect();
+        let extra = |k: &str| !names.contains(&k) && k != "events" && k != "finalReply";
+        let Some(mut written) = parse_record(&Value::Object(next)) else {
+            return Change::Original;
+        };
+        for (k, v) in current.as_object().into_iter().flatten() {
+            if extra(k) {
+                written.insert(k.clone(), v.clone());
+            }
+        }
+        read = Some(written.clone());
+        Change::Next(Value::Object(written), ())
+    })?;
+    Some(changed.map(|()| read.unwrap_or_default()))
+}
+
+/// `store.remove(id)`: the record's file deleted under its lock; `None` when the lock is held.
+pub fn remove(dir: &Path, id: &str) -> Option<()> {
+    let file = dir.join(format!("{id}.json"));
+    crate::state::locked(&file, || {
+        let _ = std::fs::remove_file(&file);
+    })
+}
+
 /// labels.ts `sessionLabel`: its name, a review's `Review #12`, its agent's name, else its id.
 pub fn label(r: &Map<String, Value>) -> String {
     let text = |k: &str| r.get(k).and_then(Value::as_str).filter(|s| !s.is_empty());
@@ -459,6 +574,39 @@ pub fn label(r: &Map<String, Value>) -> String {
         .to_owned()
 }
 
+/// labels.ts `sessionTitle`: its name, a review's label, its agent's name, its goal's first line
+/// (format.ts `firstLine`), else `fallback`.
+pub fn title(r: &Value, fallback: &str) -> String {
+    let text = |k: &str| r.get(k).and_then(Value::as_str).filter(|s| !s.is_empty());
+    if let Some(name) = text("name") {
+        return name.to_owned();
+    }
+    if let Some(review) = r.get("review").filter(|v| v.is_object()) {
+        let n = |k: &str| {
+            let n = review[k].as_f64().unwrap_or(f64::NAN);
+            cli_help::js::number_to_string(n)
+        };
+        let mode = review["mode"].as_str().unwrap_or("undefined");
+        return format!(
+            "Review #{} \u{b7} round {} \u{b7} {mode}",
+            n("pr"),
+            n("round")
+        );
+    }
+    if let Some(agent) = text("agentName") {
+        return agent.to_owned();
+    }
+    let goal = text("goal").map(|g| {
+        let line = crate::schema::js_trim(g)
+            .split('\n')
+            .next()
+            .unwrap_or_default();
+        line.strip_suffix('\r').unwrap_or(line).to_owned()
+    });
+    goal.filter(|g| !g.is_empty())
+        .unwrap_or_else(|| fallback.to_owned())
+}
+
 /// general.ts `projectLabel`.
 pub fn project_label(project: &str) -> &str {
     if project == GENERAL_PROJECT {
@@ -466,6 +614,63 @@ pub fn project_label(project: &str) -> &str {
     } else {
         project
     }
+}
+
+/// `store.create`: a new record under a fresh short id (`shortId`, a ULID's last 8 characters),
+/// which `build` may use, written in the schema's order; `None` when the id is taken or the
+/// record would not pass.
+pub fn create(
+    dir: &Path,
+    build: impl FnOnce(&str) -> Map<String, Value>,
+) -> Option<Map<String, Value>> {
+    let ulid = crate::receipt_write::ulid(crate::state::now_ms())?;
+    let id = ulid[ulid.len() - 8..].to_ascii_lowercase();
+    std::os::unix::fs::DirBuilderExt::mode(std::fs::DirBuilder::new().recursive(true), 0o700)
+        .create(dir)
+        .ok()?;
+    if dir.join(format!("{id}.json")).exists() {
+        return None;
+    }
+    let mut record = build(&id);
+    record.insert("id".into(), Value::String(id));
+    record.insert("events".into(), Value::Array(Vec::new()));
+    let shaped = parse_record(&Value::Object(record))?;
+    write(dir, &shaped)?;
+    Some(shaped)
+}
+
+/// The store's `write`: `JSON.stringify(record, null, 2)` and a newline, atomically.
+pub fn write(dir: &Path, record: &Map<String, Value>) -> Option<()> {
+    let id = record.get("id")?.as_str()?;
+    let text = format!(
+        "{}\n",
+        crate::js_json::pretty(&Value::Object(record.clone()))
+    );
+    crate::state::write_atomic(&dir.join(format!("{id}.json")), text.as_bytes(), 0o666)
+}
+
+/// caller.ts `callerOf`: this profile's session whose window this runs in (`None` when its
+/// record does not read here), and whether it runs in any Mesa window.
+pub fn caller(profile: &str, dir: &Path) -> Option<(Option<Map<String, Value>>, bool)> {
+    let Some(id) = crate::profile::window_id() else {
+        return Some((None, false));
+    };
+    let window_profile = std::env::var("MESA_PROFILE").unwrap_or_else(|_| profile.to_owned());
+    if window_profile != profile {
+        return Some((None, true));
+    }
+    Some((find(dir, &id)?.ok()?, true))
+}
+
+/// record.ts `sessionEnded`: no live window, only a resume.
+pub fn session_ended(json: bool) -> std::process::ExitCode {
+    let details = serde_json::json!({"safeNoSend": true});
+    crate::output::fail_with(
+        json,
+        "not_found",
+        "session ended; use mesa resume",
+        Some(details),
+    )
 }
 
 #[cfg(test)]

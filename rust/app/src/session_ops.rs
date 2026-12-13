@@ -1,0 +1,252 @@
+//! The running-session operations past their refusals (lookups.rs): `mesa logs <session>`, and
+//! `archive` / `unarchive` of a session that is over (sessions/service/inspect.ts). A live
+//! session to stop first, a resume, or anything that does not read here is the original's.
+
+use std::fs;
+use std::io::{Read, Seek, SeekFrom};
+use std::path::Path;
+use std::process::ExitCode;
+
+use serde_json::{Map, Value, json};
+
+use crate::dispatch::Call;
+use crate::output::say_data;
+
+pub fn answer(call: &Call) -> Option<ExitCode> {
+    match call.name.as_str() {
+        "logs" => logs(call),
+        "archive" => archive(call),
+        "unarchive" if !call.values.given("resume") => unarchive(call),
+        "stop" if !call.values.given("descendants") => crate::stop::stop(call),
+        "interrupt" => interrupt(call),
+        "prompt" => crate::pending::answer(call),
+        "panel" => crate::panel::answer(call),
+        "awake" => awake(call),
+        "sleep" => crate::stop::sleep(call),
+        _ => None,
+    }
+}
+
+/// labels.ts NO_OUTPUT_LOG.
+const NO_OUTPUT_LOG: &str = "it has not started, or config sessions.log was off when it did, or it started before Mesa kept output logs";
+/// output-log.ts: a log past MAX_BYTES is cut when read (the original's to do); a tail reads
+/// TAIL_BYTES of its end first.
+const MAX_BYTES: u64 = 20 * 1024 * 1024;
+const TAIL_BYTES: u64 = 64 * 1024;
+
+/// The session's record as store.get reads it; `None` when it does not read here.
+fn record(call: &Call, id: &str) -> Option<(String, Map<String, Value>)> {
+    let dir = crate::profile::path(call, "sessions")?;
+    let found = crate::records::get(Path::new(&dir), id)?;
+    Some((dir, found))
+}
+
+/// `mesa logs <session>`: its journal for a Structured session, else its output log as plain text.
+fn logs(call: &Call) -> Option<ExitCode> {
+    let id = call.one("source")?;
+    if id.contains(':') {
+        return None;
+    }
+    let tail = match call.values.value("tail") {
+        Some(v) => Some(usize::try_from(crate::lookups::whole(v)?).ok()?),
+        None => None,
+    };
+    let (_, found) = record(call, id)?;
+    let (path, lines) = if found.get("view").and_then(Value::as_str) == Some("structured") {
+        let file = Path::new(&crate::profile::path(call, "journals")?).join(format!("{id}.jsonl"));
+        if file.exists() {
+            let text = String::from_utf8_lossy(&fs::read(&file).ok()?).into_owned();
+            let lines: Vec<String> = text
+                .split('\n')
+                .filter(|l| !l.is_empty())
+                .map(str::to_owned)
+                .collect();
+            (Some(file), Some(last(lines, tail)))
+        } else {
+            (None, None)
+        }
+    } else {
+        let file = Path::new(&crate::profile::path(call, "logs")?).join(format!("{id}.log"));
+        if file.exists() {
+            let lines = output_tail(&file, tail)?;
+            (Some(file), Some(lines))
+        } else {
+            (None, None)
+        }
+    };
+    let lines = lines.unwrap_or_default();
+    let text = match &path {
+        Some(_) => lines.join("\n"),
+        None => format!("session {id} has no output log: {NO_OUTPUT_LOG}"),
+    };
+    let path = path.map(|p| p.to_string_lossy().into_owned());
+    Some(say_data(
+        call.json,
+        &json!({"session": id, "path": path, "lines": lines}),
+        &text,
+    ))
+}
+
+/// The last `tail` of `lines`, every one without it.
+fn last(mut lines: Vec<String>, tail: Option<usize>) -> Vec<String> {
+    if let Some(n) = tail {
+        lines.drain(..lines.len().saturating_sub(n));
+    }
+    lines
+}
+
+/// output-log.ts `outputTail`: a log too big is cut first, which is left to the original.
+fn output_tail(file: &Path, tail: Option<usize>) -> Option<Vec<String>> {
+    let size = fs::metadata(file).ok()?.len();
+    if size > MAX_BYTES {
+        return None;
+    }
+    let Some(want) = tail else {
+        return Some(plain_lines(&String::from_utf8_lossy(&fs::read(file).ok()?)));
+    };
+    let mut chunk = TAIL_BYTES;
+    loop {
+        let start = size.saturating_sub(chunk);
+        let mut f = fs::File::open(file).ok()?;
+        f.seek(SeekFrom::Start(start)).ok()?;
+        let mut bytes = Vec::new();
+        f.take(size - start).read_to_end(&mut bytes).ok()?;
+        let text = String::from_utf8_lossy(&bytes);
+        let mut parts: Vec<&str> = text.split('\n').collect();
+        if start > 0 {
+            parts.remove(0);
+        }
+        let lines = plain_lines(&parts.join("\n"));
+        if start == 0 || lines.len() >= want {
+            return Some(last(lines, Some(want)));
+        }
+        chunk *= 2;
+    }
+}
+
+/// `plainLines`: plainText, then each line's trailing spaces and the blank lines dropped.
+fn plain_lines(raw: &str) -> Vec<String> {
+    crate::terminal_text::plain_text(raw)
+        .split('\n')
+        .map(|l| l.trim_end_matches(crate::schema::is_js_space))
+        .filter(|l| !l.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+/// `archive` of a session that is over: `archivedAt` set once, and no receipt (its spec has no
+/// kind). A live one is stopped first, which is the original's.
+fn archive(call: &Call) -> Option<ExitCode> {
+    if !call.rest("more").is_empty() {
+        return None;
+    }
+    let id = call.one("session")?;
+    let (dir, found) = record(call, id)?;
+    if found.get("archivedAt").is_none() && found.get("endedAt").is_none() {
+        let live = Value::Object(found);
+        if let Err(code) = crate::stop::stop_first(call, Path::new(&dir), &live)? {
+            return Some(code);
+        }
+    }
+    let now = crate::state::now_iso();
+    let written = crate::records::update(Path::new(&dir), id, |current| {
+        let at = current
+            .get("archivedAt")
+            .cloned()
+            .unwrap_or_else(|| json!(now));
+        vec![("archivedAt", Some(at))]
+    })?
+    .ok()?;
+    recorded(call, written, &format!("archived {id}"))
+}
+
+/// `unarchive` without --resume: `archivedAt` cleared, the session left as it is.
+fn unarchive(call: &Call) -> Option<ExitCode> {
+    let id = call.one("session")?;
+    let (dir, _) = record(call, id)?;
+    let written =
+        crate::records::update(Path::new(&dir), id, |_| vec![("archivedAt", None)])?.ok()?;
+    recorded(call, written, &format!("unarchived {id}"))
+}
+
+/// recordedOutput of an action with no receipt: its record, `receipt: null`.
+fn recorded(call: &Call, mut written: Map<String, Value>, text: &str) -> Option<ExitCode> {
+    written.insert("receipt".into(), Value::Null);
+    Some(say_data(call.json, &Value::Object(written), text))
+}
+
+/// sessions/host/interrupt.ts `interruptSession`: a Structured session's agent stopped mid-turn
+/// through its host's socket, `{"type":"interrupt"}` and one reply line back (socket.ts askHost).
+fn interrupt(call: &Call) -> Option<ExitCode> {
+    use crate::output::{fail, usage_error};
+    let id = call.one("session")?;
+    let (_, found) = record(call, id)?;
+    if found.get("view").and_then(Value::as_str) != Some("structured") {
+        let message = format!(
+            "session {id} is not in Structured view; in its terminal, Esc interrupts the agent"
+        );
+        return Some(usage_error(call.json, &message));
+    }
+    let socket = Path::new(&crate::profile::path(call, "hosts")?).join(format!("{id}.sock"));
+    let unavailable = |why: &str| {
+        Some(fail(
+            call.json,
+            "agent_unavailable",
+            &format!("session {id}: {why}"),
+        ))
+    };
+    let reply = match crate::host::ask(&socket, "{\"type\":\"interrupt\"}") {
+        None | Some(Value::Null) => return unavailable("its host does not answer"),
+        Some(reply) => reply,
+    };
+    if !crate::js_json::truthy(&reply["ok"]) {
+        return unavailable(&crate::host::js_string(&reply["error"]));
+    }
+    let data = json!({"session": id, "interrupted": true, "receipt": null});
+    Some(say_data(
+        call.json,
+        &data,
+        &format!("Interrupted {id}'s agent"),
+    ))
+}
+
+/// `mesa awake` with no mode: sessions.keepAwake, whether it wants the Mac awake, and how many of
+/// the board's Mesa sessions work now. A mode to set is config's write, the original's.
+fn awake(call: &Call) -> Option<ExitCode> {
+    const MODES: [&str; 3] = ["off", "on", "working"];
+    if let Some(mode) = call.one("mode")
+        && !MODES.contains(&mode)
+    {
+        let message = format!("mode must be {}", MODES.join(", "));
+        return Some(crate::output::usage_error(call.json, &message));
+    }
+    // config.set, config.get, then the board, as core runs them. A board look that is the
+    // original's after the set runs it again, which writes the same file: the set is idempotent.
+    if let Some(mode) = call.one("mode")
+        && let Err(code) = crate::config_set::set(call, "sessions.keepAwake", json!(mode))?
+    {
+        return Some(code);
+    }
+    let config = match crate::config::open(call)? {
+        Ok(config) => config,
+        Err(code) => return Some(code),
+    };
+    let mode = config["sessions"]["keepAwake"].as_str()?.to_owned();
+    let rows = match crate::board::empty(call) {
+        Some(()) => Vec::new(),
+        None => crate::board_look::rows(call, "board")?,
+    };
+    let working = rows
+        .iter()
+        .filter(|r| r["managed"] == true && r["lastState"]["state"] == "working")
+        .count();
+    let wanted = mode == "on" || (mode == "working" && working > 0);
+    let keeping = if wanted {
+        "keeping the Mac awake"
+    } else {
+        "not keeping the Mac awake"
+    };
+    let text = format!("keep awake: {mode}; {keeping} ({working} working)");
+    let data = json!({"mode": mode, "wanted": wanted, "working": working});
+    Some(say_data(call.json, &data, &text))
+}

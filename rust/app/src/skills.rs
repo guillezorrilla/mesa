@@ -299,53 +299,13 @@ fn sync(call: &Call) -> Option<ExitCode> {
     };
     let dir = dir?;
     let library = read_library(&library_dir)?;
-    let mut wanted: Vec<&Skill> = library
-        .iter()
-        .filter(|s| enabled.contains(&s.name))
-        .collect();
-    wanted.sort_by(|a, b| a.name.cmp(&b.name));
-    let mut unknown: Vec<String> = enabled
-        .iter()
-        .filter(|n| !library.iter().any(|s| &s.name == *n))
-        .cloned()
-        .collect();
-    // JS sorts by UTF-16 units.
-    unknown.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
-    let folders = skill_folders(&dir)?;
-    let (mut added, mut removed, mut kept, mut conflicts) = (vec![], vec![], vec![], vec![]);
-    for (name, folder) in &folders {
-        for skill in &wanted {
-            let entry = format!("{folder}/{}", skill.name);
-            let label = format!("{name}/{}", skill.name);
-            if is_mesa_link(&entry, &library_dir)? {
-                kept.push(label);
-            } else if is_stale_mesa_link(&entry)? || fs::symlink_metadata(&entry).is_err() {
-                // An earlier library's link goes, so the agent finds this one's skill.
-                if fs::symlink_metadata(&entry).is_ok() {
-                    fs::remove_file(&entry).ok()?;
-                }
-                fs::create_dir_all(folder).ok()?;
-                std::os::unix::fs::symlink(&skill.path, &entry).ok()?;
-                added.push(label);
-            } else {
-                conflicts.push(label);
-            }
-        }
-        if !Path::new(folder).exists() {
-            continue;
-        }
-        let names: Vec<String> = entries(folder)?.into_iter().map(|(n, _)| n).collect();
-        for entry_name in names {
-            let entry = format!("{folder}/{entry_name}");
-            let mesa = is_mesa_link(&entry, &library_dir)? || is_stale_mesa_link(&entry)?;
-            if !wanted.iter().any(|s| s.name == entry_name) && mesa {
-                fs::remove_file(&entry).ok()?;
-                removed.push(format!("{name}/{entry_name}"));
-            }
-        }
-    }
-    let links: Vec<String> = added.iter().chain(&kept).cloned().collect();
-    crate::exclude::exclude(&dir, &links)?;
+    let Linked {
+        added,
+        removed,
+        kept,
+        conflicts,
+        unknown,
+    } = link(&library_dir, &library, &enabled, &dir)?;
     let mut lines: Vec<String> = added.iter().map(|l| format!("+ {l}")).collect();
     lines.extend(removed.iter().map(|l| format!("- {l}")));
     lines.extend(
@@ -365,6 +325,111 @@ fn sync(call: &Call) -> Option<ExitCode> {
     };
     let data = json!({"added": added, "removed": removed, "kept": kept, "conflicts": conflicts, "unknown": unknown, "receipt": null});
     Some(say_data(call.json, &data, &text))
+}
+
+/// What `syncSkills` did in a folder.
+struct Linked {
+    added: Vec<String>,
+    removed: Vec<String>,
+    kept: Vec<String>,
+    conflicts: Vec<String>,
+    unknown: Vec<String>,
+}
+
+/// `syncSkills`: links the enabled library skills into `dir`'s skill folders, unlinks Mesa's
+/// others, and keeps the links out of git; `None` when a step fails.
+fn link(library_dir: &str, library: &[Skill], enabled: &[String], dir: &str) -> Option<Linked> {
+    let mut wanted: Vec<&Skill> = library
+        .iter()
+        .filter(|s| enabled.contains(&s.name))
+        .collect();
+    wanted.sort_by(|a, b| a.name.cmp(&b.name));
+    let mut unknown: Vec<String> = enabled
+        .iter()
+        .filter(|n| !library.iter().any(|s| &s.name == *n))
+        .cloned()
+        .collect();
+    // JS sorts by UTF-16 units.
+    unknown.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
+    let folders = skill_folders(dir)?;
+    let (mut added, mut removed, mut kept, mut conflicts) = (vec![], vec![], vec![], vec![]);
+    for (name, folder) in &folders {
+        for skill in &wanted {
+            let entry = format!("{folder}/{}", skill.name);
+            let label = format!("{name}/{}", skill.name);
+            if is_mesa_link(&entry, library_dir)? {
+                kept.push(label);
+            } else if is_stale_mesa_link(&entry)? || fs::symlink_metadata(&entry).is_err() {
+                // An earlier library's link goes, so the agent finds this one's skill.
+                if fs::symlink_metadata(&entry).is_ok() {
+                    fs::remove_file(&entry).ok()?;
+                }
+                fs::create_dir_all(folder).ok()?;
+                std::os::unix::fs::symlink(&skill.path, &entry).ok()?;
+                added.push(label);
+            } else {
+                conflicts.push(label);
+            }
+        }
+        if !Path::new(folder).exists() {
+            continue;
+        }
+        let names: Vec<String> = entries(folder)?.into_iter().map(|(n, _)| n).collect();
+        for entry_name in names {
+            let entry = format!("{folder}/{entry_name}");
+            let mesa = is_mesa_link(&entry, library_dir)? || is_stale_mesa_link(&entry)?;
+            if !wanted.iter().any(|s| s.name == entry_name) && mesa {
+                fs::remove_file(&entry).ok()?;
+                removed.push(format!("{name}/{entry_name}"));
+            }
+        }
+    }
+    let links: Vec<String> = added.iter().chain(&kept).cloned().collect();
+    crate::exclude::exclude(dir, &links)?;
+    Some(Linked {
+        added,
+        removed,
+        kept,
+        conflicts,
+        unknown,
+    })
+}
+
+/// `skills.linkInto(project, folder)` as a session's start runs it: Mesa's library and the
+/// skills the project enables, read before the session is written.
+pub struct Linker {
+    library_dir: String,
+    library: Vec<Skill>,
+    enabled: Vec<String>,
+}
+
+/// The project's Linker; `None` for the original to judge.
+pub fn linker(call: &Call, project: &str) -> Option<Linker> {
+    run_linker(call, Some(project), None)
+}
+
+/// `linkInto(project, folder, run)`: the Linker of a Skill run of `run` on `project` (General's
+/// with none), with its skill too when it is one of Mesa's pipeline skills.
+pub fn run_linker(call: &Call, project: Option<&str>, run: Option<&str>) -> Option<Linker> {
+    let library_dir = library_dir()?;
+    let (_, mut enabled) = scope(call, project)?.ok()?;
+    let pipeline = ["import-notes", "vault-capture", "git-text", "cloud-logs"];
+    if let Some(skill) = run.filter(|s| pipeline.contains(s) && !enabled.iter().any(|e| e == s)) {
+        enabled.push(skill.to_owned());
+    }
+    let library = read_library(&library_dir)?;
+    Some(Linker {
+        library_dir,
+        library,
+        enabled,
+    })
+}
+
+impl Linker {
+    /// Links them into `folder`; `None` when that fails (the start's warning).
+    pub fn link(&self, folder: &str) -> Option<()> {
+        link(&self.library_dir, &self.library, &self.enabled, folder).map(|_| ())
+    }
 }
 
 /// `supportFiles`: every file under a skill folder but its SKILL.md, links skipped, sorted.

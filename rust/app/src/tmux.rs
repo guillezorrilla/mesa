@@ -10,7 +10,7 @@ use crate::output::{fail, say_data};
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
-    let socket = format!("mesa-{}", crate::profile::name(call)?);
+    let socket = socket(call)?;
     let rows = match list_windows(&socket, call.one("project"))? {
         Listed::Rows(rows) => rows,
         Listed::Missing => {
@@ -44,6 +44,160 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         crate::columns::columns(&rows).join("\n")
     };
     Some(say_data(json, &Value::Array(rows), &text))
+}
+
+/// The profile's tmux socket name (`paths.tmuxSocket`).
+pub fn socket(call: &Call) -> Option<String> {
+    Some(format!("mesa-{}", crate::profile::name(call)?))
+}
+
+/// A tmux write that failed, as core's MesaError: its code and message.
+#[derive(Debug)]
+pub struct Failed {
+    pub code: &'static str,
+    pub message: String,
+}
+
+impl Failed {
+    pub fn new(code: &'static str, message: impl Into<String>) -> Self {
+        Self {
+            code,
+            message: message.into(),
+        }
+    }
+
+    /// The error as the CLI prints it.
+    pub fn print(&self, json: bool) -> ExitCode {
+        fail(json, self.code, &self.message)
+    }
+}
+
+/// backend.ts `tmux`: one call on Mesa's socket; a missing or hung tmux is tmux_unavailable, a
+/// failed command is returned.
+pub fn run(
+    socket: &str,
+    args: &[&str],
+    input: Option<&[u8]>,
+) -> Result<crate::process::Ran, Failed> {
+    let mut all = vec!["-u", "-L", socket, "-f", "/dev/null"];
+    all.extend_from_slice(args);
+    crate::process::run_input("tmux", &all, 5, input).ok_or_else(|| {
+        let message = if crate::which::on_path("tmux") {
+            "tmux did not answer within 5 s"
+        } else {
+            "tmux not found on PATH; install with `brew install tmux`"
+        };
+        Failed::new("tmux_unavailable", message)
+    })
+}
+
+/// `exact`: a window by exact name.
+pub fn exact(project: &str, window: &str) -> String {
+    format!("={project}:={window}")
+}
+
+/// backend.ts `onWindow`: `command` on one window, its stdout; a failure is not_found.
+pub fn on_window(
+    socket: &str,
+    target: (&str, &str),
+    command: &str,
+    rest: &[&str],
+) -> Result<String, Failed> {
+    let exact = exact(target.0, target.1);
+    let mut args = vec![command, "-t", exact.as_str()];
+    args.extend_from_slice(rest);
+    let ran = run(socket, &args, None)?;
+    if !ran.ok {
+        let message = format!(
+            "no window {}:{}: {}",
+            target.0,
+            target.1,
+            ran.detail().unwrap_or_default()
+        );
+        return Err(Failed::new("not_found", message));
+    }
+    Ok(ran.stdout)
+}
+
+/// format.ts `isShell`: a pane whose current command is a shell, its agent gone.
+pub fn is_shell(command: &str) -> bool {
+    let name = command.strip_prefix('-').unwrap_or(command);
+    ["sh", "bash", "zsh", "fish", "dash", "ksh", "tcsh", "csh"].contains(&name)
+}
+
+/// backend.ts `sendText`: `text` typed literally (pasted past PASTE_BYTES), then Enter,
+/// `delay_ms` later; a pane whose process exited, or one running a shell without `force`, is
+/// agent_unavailable.
+pub fn send_text(
+    socket: &str,
+    target: (&str, &str),
+    text: &str,
+    force: bool,
+    delay_ms: u64,
+) -> Result<(), Failed> {
+    let pane = on_window(
+        socket,
+        target,
+        "display-message",
+        &["-p", "#{pane_dead}\t#{pane_current_command}"],
+    )?;
+    let pane = crate::schema::js_trim(&pane);
+    let mut parts = pane.split('\t');
+    let dead = parts.next().unwrap_or_default();
+    let command = parts.next().unwrap_or_default();
+    if dead == "1" || (is_shell(command) && !force) {
+        let why = if dead == "1" {
+            "its process exited".to_owned()
+        } else {
+            format!("it runs {command}; force sends anyway")
+        };
+        let message = format!("no agent in {}:{}: {why}", target.0, target.1);
+        return Err(Failed::new("agent_unavailable", message));
+    }
+    if text.len() > 1024 {
+        let buffer = format!("mesa-send-{}", crate::state::uuid().unwrap_or_default());
+        let loaded = run(
+            socket,
+            &["load-buffer", "-b", &buffer, "-"],
+            Some(text.as_bytes()),
+        )?;
+        if !loaded.ok {
+            let message = format!(
+                "cannot load the text: {}",
+                loaded.detail().unwrap_or_default()
+            );
+            return Err(Failed::new("internal", message));
+        }
+        let pasted = on_window(socket, target, "paste-buffer", &["-p", "-r", "-b", &buffer]);
+        let deleted = run(socket, &["delete-buffer", "-b", &buffer], None);
+        // A failed delete-buffer throws from core's finally, over the paste's error.
+        deleted?;
+        pasted?;
+    } else {
+        let word = match text.strip_suffix(';') {
+            Some(head) => format!("{head}\\;"),
+            None => text.to_owned(),
+        };
+        on_window(socket, target, "send-keys", &["-l", "--", &word])?;
+    }
+    if delay_ms > 0 {
+        std::thread::sleep(std::time::Duration::from_millis(delay_ms));
+    }
+    on_window(socket, target, "send-keys", &["Enter"])?;
+    Ok(())
+}
+
+/// backend.ts `findWindow` of a record's window: `Some(None)` when it has none; `None` when
+/// tmux is not there to ask, or does not answer.
+pub fn find_window(call: &Call, r: &Value) -> Option<Option<Value>> {
+    let session = r["tmux"]["session"].as_str()?;
+    match list_windows(&socket(call)?, Some(session))? {
+        Listed::Missing => None,
+        Listed::Rows(rows) => Some(
+            rows.into_iter()
+                .find(|w| w["window"] == r["tmux"]["window"]),
+        ),
+    }
 }
 
 /// ADR-0001's list format, with the session name first for `-a`.
@@ -128,4 +282,265 @@ fn parse_window(line: &str) -> Option<Value> {
         row["deadSignal"] = json!(signal);
     }
     Some(row)
+}
+
+/// What a tmux call that must answer did: tmux missing or hung is core's tmux_unavailable.
+pub enum Called {
+    Unavailable(&'static str),
+    Ran(crate::process::Ran),
+}
+
+/// One call on the profile's server (backend.ts `tmux`): `-u -L <socket> -f /dev/null` first.
+pub fn call(socket: &str, args: &[&str]) -> Called {
+    if !crate::which::on_path("tmux") {
+        return Called::Unavailable("tmux not found on PATH; install with `brew install tmux`");
+    }
+    let mut all = vec!["-u", "-L", socket, "-f", "/dev/null"];
+    all.extend_from_slice(args);
+    match crate::process::run("tmux", &all, 5) {
+        Some(ran) => Called::Ran(ran),
+        None => Called::Unavailable("tmux did not answer within 5 s"),
+    }
+}
+
+/// A failed call's message, `<what>: <tmux's detail>`, as core's `must` words it.
+fn failed(what: &str, ran: &crate::process::Ran) -> String {
+    format!("{what}: {}", ran.detail().unwrap_or_default())
+}
+
+/// `mesaCommand`: this mesa's words and the profile single-quoted, each argument only when it
+/// needs it, `#` doubled for tmux's formats.
+pub fn mesa_command(me: &[String], profile: &str, args: &[&str]) -> String {
+    let word = |w: &str| {
+        if !w.is_empty()
+            && w.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+        {
+            w.to_owned()
+        } else {
+            crate::process::shell_word(w)
+        }
+    };
+    me.iter()
+        .map(|w| crate::process::shell_word(w))
+        .chain(["--profile".to_owned(), crate::process::shell_word(profile)])
+        .chain(args.iter().map(|a| word(a)))
+        .collect::<Vec<_>>()
+        .join(" ")
+        .replace('#', "##")
+}
+
+/// `paneDiedHook`: the run-shell tmux's pane-died hook runs, for tmux's double quotes.
+pub fn pane_died_hook(me: &[String], profile: &str) -> String {
+    let mesa = mesa_command(me, profile, &["hook", "tmux", "pane-died", "--"]);
+    let command = format!("{mesa} #{{q:session_name}} #{{q:window_name}} >/dev/null 2>&1 || :");
+    let mut escaped = String::new();
+    for c in command.chars() {
+        if matches!(c, '\\' | '"' | '$') {
+            escaped.push('\\');
+        }
+        escaped.push(c);
+    }
+    format!("run-shell -b \"{escaped}\"")
+}
+
+/// `SERVER_OPTIONS`, `COPY_BINDINGS` and `WHEEL_BINDINGS` (server-options.ts), each after a `;`.
+fn server_options() -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut add = |words: &[&str]| {
+        out.push(";".into());
+        out.extend(words.iter().map(|w| (*w).to_owned()));
+    };
+    for o in [
+        ["-s", "exit-empty", "off"],
+        ["-s", "focus-events", "on"],
+        ["-g", "remain-on-exit", "on"],
+        ["-g", "history-limit", "10000"],
+        ["-g", "default-terminal", "tmux-256color"],
+        ["-g", "mouse", "on"],
+        ["-g", "status", "off"],
+        ["-s", "set-clipboard", "external"],
+    ] {
+        add(&["set-option", o[0], o[1], o[2]]);
+    }
+    for table in ["copy-mode", "copy-mode-vi"] {
+        add(&[
+            "bind-key",
+            "-T",
+            table,
+            "MouseDragEnd1Pane",
+            "send-keys",
+            "-X",
+            "copy-pipe-and-cancel",
+            "LC_ALL=en_US.UTF-8 pbcopy",
+        ]);
+    }
+    let lines = "#{?@mesa-wheel-lines,#{@mesa-wheel-lines},5}";
+    for table in ["copy-mode", "copy-mode-vi"] {
+        for (way, scroll) in [
+            ("WheelUpPane", "scroll-up"),
+            ("WheelDownPane", "scroll-down"),
+        ] {
+            add(&[
+                "bind-key",
+                "-T",
+                table,
+                way,
+                "select-pane",
+                "\\;",
+                "send-keys",
+                "-X",
+                "-N",
+                lines,
+                scroll,
+            ]);
+        }
+    }
+    let up = format!("copy-mode -e ; send-keys -X -N '{lines}' scroll-up");
+    add(&[
+        "bind-key",
+        "-T",
+        "root",
+        "WheelUpPane",
+        "if-shell",
+        "-F",
+        "#{||:#{alternate_on},#{pane_in_mode},#{mouse_any_flag}}",
+        "send-keys -M",
+        &up,
+    ]);
+    out
+}
+
+/// `nestedAgentVars`: what a Claude Code parent leaves in this process's environment.
+pub fn nested_agent_vars() -> Vec<String> {
+    std::env::vars_os()
+        .filter_map(|(k, _)| k.into_string().ok())
+        .filter(|k| k == "CLAUDECODE" || k == "CLAUDE_PID" || k.starts_with("CLAUDE_CODE_"))
+        .collect()
+}
+
+/// `ensureServer`: starts the profile's server, or updates it, with Mesa's options and hook.
+fn ensure_server(socket: &str, me: &[String], profile: &str) -> Result<(), (&'static str, String)> {
+    let mut args: Vec<String> = vec!["start-server".into()];
+    args.extend(server_options());
+    for name in nested_agent_vars() {
+        args.extend([";".into(), "set-environment".into(), "-gu".into(), name]);
+    }
+    args.extend([
+        ";".into(),
+        "set-hook".into(),
+        "-g".into(),
+        "pane-died".into(),
+        pane_died_hook(me, profile),
+    ]);
+    let words: Vec<&str> = args.iter().map(String::as_str).collect();
+    match call(socket, &words) {
+        Called::Unavailable(m) => Err(("tmux_unavailable", m.to_owned())),
+        Called::Ran(ran) if ran.ok => Ok(()),
+        Called::Ran(ran) => Err(("internal", failed("could not start tmux", &ran))),
+    }
+}
+
+/// A window to open (backend.ts `WindowSpec`).
+pub struct Spec<'a> {
+    pub project: &'a str,
+    pub window: &'a str,
+    pub cwd: &'a str,
+    pub command: &'a str,
+    pub env: &'a [(String, String)],
+    pub log: Option<&'a str>,
+}
+
+/// `openWindow`: the window in the project's tmux session, made with it when missing, its output
+/// piped to `log`; `Err` with core's code and message.
+pub fn open_window(
+    socket: &str,
+    me: &[String],
+    profile: &str,
+    spec: &Spec,
+) -> Result<(), (&'static str, String)> {
+    ensure_server(socket, me, profile)?;
+    let session = format!("={}", spec.project);
+    let in_session_target = format!("={}:", spec.project);
+    let exact = format!("={}:={}", spec.project, spec.window);
+    let mut launch: Vec<String> = vec!["-c".into(), spec.cwd.into()];
+    for (k, v) in spec.env {
+        launch.extend(["-e".into(), format!("{k}={v}")]);
+    }
+    launch.extend(["/usr/bin/env".into(), "-C".into(), spec.cwd.into()]);
+    if let Some((_, path)) = spec.env.iter().find(|(k, _)| k == "PATH") {
+        launch.push(format!("PATH={path}"));
+    }
+    launch.extend(["/bin/sh".into(), "-c".into(), spec.command.into()]);
+    if let Some(log) = spec.log {
+        let pipe = format!("cat >> {}", crate::process::shell_word(log)).replace('#', "##");
+        launch.extend([
+            ";".into(),
+            "pipe-pane".into(),
+            "-o".into(),
+            "-t".into(),
+            exact.clone(),
+            pipe,
+        ]);
+    }
+    let open = |in_session: bool| {
+        let mut args: Vec<String> = if in_session {
+            vec![
+                "new-window".into(),
+                "-d".into(),
+                "-t".into(),
+                in_session_target.clone(),
+            ]
+        } else {
+            vec![
+                "new-session".into(),
+                "-d".into(),
+                "-s".into(),
+                spec.project.into(),
+            ]
+        };
+        args.extend(["-n".into(), spec.window.into()]);
+        args.extend(launch.iter().cloned());
+        if !in_session {
+            for (k, _) in spec.env {
+                args.extend([
+                    ";".into(),
+                    "set-environment".into(),
+                    "-t".into(),
+                    session.clone(),
+                    "-u".into(),
+                    k.clone(),
+                ]);
+            }
+        }
+        let words: Vec<&str> = args.iter().map(String::as_str).collect();
+        call(socket, &words)
+    };
+    let has = match call(socket, &["has-session", "-t", &session]) {
+        Called::Unavailable(m) => return Err(("tmux_unavailable", m.to_owned())),
+        Called::Ran(ran) => ran.ok,
+    };
+    let mut opened = open(has);
+    // Another mesa made the project's session since has-session asked: open in it instead.
+    if let Called::Ran(ran) = &opened
+        && !ran.ok
+        && !has
+        && ran
+            .detail()
+            .unwrap_or_default()
+            .contains("duplicate session")
+    {
+        opened = open(true);
+    }
+    match opened {
+        Called::Unavailable(m) => Err(("tmux_unavailable", m.to_owned())),
+        Called::Ran(ran) if ran.ok => Ok(()),
+        Called::Ran(ran) => Err((
+            "internal",
+            failed(
+                &format!("could not open {}:{}", spec.project, spec.window),
+                &ran,
+            ),
+        )),
+    }
 }

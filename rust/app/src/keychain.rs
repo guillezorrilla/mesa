@@ -1,6 +1,10 @@
-//! lib/secret-store.ts's `keychainStore` reads: the login Keychain's generic passwords through
-//! osascript, the binary every Mesa item trusts. Only whether an item is there is answered here: a
-//! value goes to the original, so no secret passes through the front door.
+//! lib/secret-store.ts's `keychainStore`: the login Keychain's generic passwords through osascript,
+//! the binary every Mesa item trusts. A value is read, written or deleted as core does it; the
+//! osascript that fails to start, or runs past its 60 s, is the original's to word.
+
+use std::process::ExitCode;
+
+const OSASCRIPT: &str = "/usr/bin/osascript";
 
 /// The same script core runs, word for word.
 const KEYCHAIN: &str = r#"ObjC.import('Foundation');
@@ -25,28 +29,62 @@ function run(argv) {
   return $.SecItemAdd(item, null);
 }"#;
 
-/// Whether the item is there: `Some(false)` for errSecItemNotFound, `Some(true)` for one found,
-/// `None` when osascript fails or answers anything else, for the original to report.
-pub fn has(service: &str, account: &str) -> Option<bool> {
-    let args = ["-l", "JavaScript", "-e", KEYCHAIN, "get", service, account];
-    let ran = crate::process::run("/usr/bin/osascript", &args, 60)?;
+/// One call: the value after a found item's `0` (`Ok(None)` for errSecItemNotFound, but on
+/// `set`), or core's internal error message.
+fn call(
+    op: &str,
+    service: &str,
+    account: &str,
+    input: Option<&str>,
+) -> Option<Result<Option<String>, String>> {
+    let args = ["-l", "JavaScript", "-e", KEYCHAIN, op, service, account];
+    let ran = crate::process::run_input(OSASCRIPT, &args, 60, input.map(str::as_bytes))?;
+    let doing = match op {
+        "get" => "read",
+        "set" => "write",
+        _ => op,
+    };
     if !ran.ok {
-        return None;
+        // execFile's own message when the run printed nothing.
+        let command = format!("Command failed: {OSASCRIPT} {}", args.join(" "));
+        let detail = ran.detail().map_or(command, str::to_owned);
+        return Some(Err(format!("cannot {doing} the Keychain item: {detail}")));
     }
     let out = ran.stdout.strip_suffix('\n').unwrap_or(&ran.stdout);
-    match out.split(' ').next()? {
-        "0" => Some(true),
-        "-25300" => Some(false),
-        _ => None,
-    }
+    let status = out.split(' ').next().unwrap_or_default();
+    Some(match status {
+        "0" => Ok(Some(out.get(2..).unwrap_or_default().to_owned())),
+        "-25300" if op != "set" => Ok(None),
+        _ => Err(format!(
+            "cannot {doing} the Keychain item: OSStatus {status}"
+        )),
+    })
 }
 
-/// None of `accounts` has an item in `service`; `None` when one does, or a read fails.
-pub fn none_of(service: &str, accounts: &[&str]) -> Option<()> {
-    for account in accounts {
-        if has(service, account)? {
-            return None;
-        }
+/// `get`: the item's value, `None` when there is none.
+pub fn get(service: &str, account: &str) -> Option<Result<Option<String>, String>> {
+    call("get", service, account, None)
+}
+
+/// `has`: whether the item is there; `None` when the Keychain does not say.
+pub fn has(service: &str, account: &str) -> Option<bool> {
+    Some(get(service, account)?.ok()?.is_some())
+}
+
+/// `set`: values are printable ASCII.
+pub fn set(service: &str, account: &str, value: &str) -> Option<Result<(), String>> {
+    if !value.bytes().all(|b| (0x20..=0x7e).contains(&b)) {
+        return Some(Err("a Keychain value must be printable ASCII".into()));
     }
-    Some(())
+    Some(call("set", service, account, Some(value))?.map(|_| ()))
+}
+
+/// `delete`: false when there was nothing to delete.
+pub fn delete(service: &str, account: &str) -> Option<Result<bool, String>> {
+    Some(call("delete", service, account, None)?.map(|found| found.is_some()))
+}
+
+/// A Keychain failure as the command's answer: core's MesaError('internal').
+pub fn failed(json: bool, message: &str) -> ExitCode {
+    crate::output::fail(json, "internal", message)
 }

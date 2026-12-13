@@ -31,6 +31,8 @@ pub enum S {
     Record(Box<S>),
     /// `z.strictObject(fields)`; a field that is not `Opt`, `Default` or `Prefault` is required.
     Object(Vec<(&'static str, S)>),
+    /// `z.object(fields)`: as `Object`, a key it does not know dropped.
+    Strip(Vec<(&'static str, S)>),
     /// `.optional()`: may be missing, and then stays missing.
     Opt(Box<S>),
     /// A missing field takes this value (`.default`), or `{}` parsed (`.prefault({})`).
@@ -38,6 +40,8 @@ pub enum S {
     Prefault(Box<S>),
     /// Only this exact value or none: a shape this port leaves to the original.
     Only(Value),
+    /// `z.union`: the first option that passes.
+    Union(Vec<S>),
 }
 
 pub use S::*;
@@ -137,11 +141,12 @@ pub fn parse(s: &S, value: Option<&Value>) -> Option<Option<Value>> {
             }
             Some(Value::Object(out))
         }
-        Object(fields) => {
+        Object(fields) | Strip(fields) => {
             let given = value.as_object()?;
-            if given
-                .keys()
-                .any(|k| !fields.iter().any(|(name, _)| name == k))
+            if matches!(s, Object(_))
+                && given
+                    .keys()
+                    .any(|k| !fields.iter().any(|(name, _)| name == k))
             {
                 return None;
             }
@@ -154,6 +159,7 @@ pub fn parse(s: &S, value: Option<&Value>) -> Option<Option<Value>> {
             Some(Value::Object(out))
         }
         Only(expected) => (value == expected).then(|| value.clone()),
+        Union(options) => options.iter().find_map(|o| parse(o, Some(value))?),
     };
     out.map(Some)
 }

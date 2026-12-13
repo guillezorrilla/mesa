@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["hook", "tmux", "pane-died", "lantern-cove", "claude-b2c3d4e5", "--json"]
+status.code = 0
+fs.sandbox = true

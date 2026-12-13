@@ -12,14 +12,25 @@ use serde_json::{Map, Value, json};
 const CROCKFORD: &[u8] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
 /// What a kept action's receipt says, past the profile, command and times the writer adds.
+#[derive(Default)]
 pub struct Action {
     /// `session`, `skill`, `decision` or `action`.
     pub kind_type: &'static str,
     pub kind: &'static str,
     pub summary: String,
     pub project: Option<String>,
+    pub session: Option<String>,
+    pub agent: Option<String>,
+    /// The session that acted (the window this runs in), when one did.
+    pub actor: Option<String>,
+    /// `blocked` or `failed` for a kept failure; `ok` when empty.
+    pub status: &'static str,
+    /// The receipt's `decisions`, each as `decision_entries` gives it.
+    pub decisions: Vec<Value>,
     pub inputs: Value,
     pub outputs: Value,
+    /// Its list price in US dollars.
+    pub cost: Option<Value>,
 }
 
 /// A new ULID at `ms` (ulidSource): 48 bits of time, then 80 random, in Crockford base32.
@@ -77,8 +88,30 @@ pub fn command(argv: &[String]) -> String {
     words.join(" ")
 }
 
+/// receipts/command.ts `receiptText`: `text` with key values redacted, cut to 80 characters,
+/// and the command line with that word shortened to it, each word's key values redacted as
+/// `redactCommand` does.
+pub fn receipt_text(text: &str, secrets: &[String]) -> Option<(String, Vec<String>)> {
+    let short: String = crate::redact::text(text, secrets)
+        .chars()
+        .take(80)
+        .collect();
+    let argv = crate::dispatch::argv()?
+        .into_iter()
+        .map(|word| {
+            if !text.is_empty() && (word == text || word.ends_with(&format!("={text}"))) {
+                format!("{}{short}", &word[..word.len() - text.len()])
+            } else {
+                word
+            }
+        })
+        .map(|word| crate::redact::text(&word, secrets))
+        .collect();
+    Some((short, argv))
+}
+
 /// `acceptsMesaWrites`: a vault folder Obsidian opened, or one `mesa vault init` made.
-fn accepts_mesa_writes(vault: &Path) -> Option<bool> {
+pub fn accepts_mesa_writes(vault: &Path) -> Option<bool> {
     let meta = fs::symlink_metadata(vault).ok()?;
     if !meta.is_dir() {
         return Some(false);
@@ -101,6 +134,38 @@ fn accepts_mesa_writes(vault: &Path) -> Option<bool> {
     let log = fs::read_to_string(vault.join("log.md")).ok()?;
     let first = log.split('\n').next().unwrap_or_default();
     Some(first.starts_with("- ") && first.ends_with(" vault initialised by mesa"))
+}
+
+/// Whether `record` will answer for `call`: a profile whose vault (or its want of one) this
+/// port can judge.
+pub fn ready(call: &crate::dispatch::Call) -> Option<()> {
+    vault_for(call).map(|_| ())
+}
+
+/// The recorder's `succeeded` for a kept action of `call`: `kept` in the vault `vault_for` finds.
+pub fn record(call: &crate::dispatch::Call, action: Action) -> Option<(Value, Option<String>)> {
+    let vault = vault_for(call)?;
+    let profile = crate::profile::name(call)?;
+    Some(kept(vault, &profile, &crate::dispatch::argv()?, action))
+}
+
+/// `recordedOutput`: `data` with its receipt, and the warning as a field and a last text line.
+pub fn recorded(
+    json: bool,
+    mut data: Value,
+    text: &str,
+    recorded: (Value, Option<String>),
+) -> std::process::ExitCode {
+    let (receipt, warning) = recorded;
+    data["receipt"] = receipt;
+    let text = match &warning {
+        Some(w) => {
+            data["warning"] = json!(w);
+            format!("{text}\nwarning: {w}")
+        }
+        None => text.to_owned(),
+    };
+    crate::output::say_data(json, &data, &text)
 }
 
 /// Writes the receipt of `action`, started at `ms`, and its log.md line: `{id, path}`.
@@ -139,17 +204,30 @@ pub fn write(
     if let Some(project) = &action.project {
         fields.insert("project".into(), json!(project));
     }
+    if let Some(session) = &action.session {
+        fields.insert("session".into(), json!(session));
+    }
+    if let Some(actor) = &action.actor {
+        fields.insert("actor".into(), json!(actor));
+    }
+    if let Some(agent) = &action.agent {
+        fields.insert("agent".into(), json!(agent));
+    }
     fields.insert("started".into(), json!(started));
-    fields.insert("status".into(), json!("ok"));
+    let status = if action.status.is_empty() {
+        "ok"
+    } else {
+        action.status
+    };
+    fields.insert("status".into(), json!(status));
     fields.insert("command".into(), json!(command(argv)));
-    fields.insert("decisions".into(), json!([]));
+    fields.insert("decisions".into(), Value::Array(action.decisions));
     fields.insert("inputs".into(), action.inputs);
     fields.insert("outputs".into(), action.outputs);
-    let frontmatter = crate::yaml_out::document(&Value::Object(fields), None)?;
-    let text = format!(
-        "---\n{frontmatter}---\n{}\n\n## Details\n\nNone.\n",
-        action.summary
-    );
+    if let Some(cost) = action.cost {
+        fields.insert("cost".into(), cost);
+    }
+    let text = note_text(&fields, &action.summary)?;
     let file = vault.join(&path);
     // Every folder on the way a plain one: a link there is the original's to follow.
     let mut at = vault.to_path_buf();
@@ -172,6 +250,84 @@ pub fn write(
         ms,
     )?;
     Some(json!({"id": id, "path": path}))
+}
+
+/// A receipt note's text (serializeNote): its frontmatter, its summary, no details.
+fn note_text(fields: &Map<String, Value>, summary: &str) -> Option<String> {
+    let frontmatter = crate::yaml_out::document(&Value::Object(fields.clone()), None)?;
+    Some(format!(
+        "---\n{frontmatter}---\n{summary}\n\n## Details\n\nNone.\n"
+    ))
+}
+
+/// Where a kept action's receipt goes (recorder.ts `write`'s first checks), settled before the
+/// action runs: the vault, or the warning that says none is written; `None` for the original.
+pub fn vault_for(call: &crate::dispatch::Call) -> Option<Result<std::path::PathBuf, String>> {
+    let config = crate::config::open(call)?.ok()?;
+    let Some(vault) = config["vault"].as_str().filter(|v| !v.is_empty()) else {
+        return Some(Err("no receipt: the profile has no vault yet".into()));
+    };
+    if !accepts_mesa_writes(Path::new(vault))? {
+        return Some(Err(format!(
+            "no receipt: {vault} is not a vault; run mesa vault init"
+        )));
+    }
+    Some(Ok(std::path::PathBuf::from(vault)))
+}
+
+/// recorder.ts `succeeded`'s write once the action is done: the receipt's `{id, path}` (or
+/// null) and the warning when there is none. It never fails the action.
+pub fn kept(
+    vault: Result<std::path::PathBuf, String>,
+    profile: &str,
+    argv: &[String],
+    action: Action,
+) -> (Value, Option<String>) {
+    match vault {
+        Err(warning) => (Value::Null, Some(warning)),
+        Ok(vault) => match write(&vault, profile, argv, action, crate::state::now_ms()) {
+            Some(receipt) => (receipt, None),
+            None => (
+                Value::Null,
+                Some("no receipt: the receipt could not be written".into()),
+            ),
+        },
+    }
+}
+
+/// schema.ts `decisionEntries` of a Decision with no key value in its labels: one entry per
+/// answer, its question's id as `question`, its numbers to 6 decimals (`sixDecimals`), with the
+/// backend, in ReceiptSchema's order.
+pub fn decision_entries(decision: &Value) -> Vec<Value> {
+    fn six(v: &Value) -> Value {
+        match v {
+            Value::Number(n) => {
+                crate::js_json::number((n.as_f64().unwrap_or(0.0) * 1e6 + 0.5).floor() / 1e6)
+            }
+            Value::Object(m) => Value::Object(m.iter().map(|(k, v)| (k.clone(), six(v))).collect()),
+            other => other.clone(),
+        }
+    }
+    let backend = &decision["backend"];
+    decision["answers"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|a| {
+            let mut entry = Map::new();
+            entry.insert("question".into(), a["id"].clone());
+            for (k, v) in a
+                .as_object()
+                .into_iter()
+                .flatten()
+                .filter(|(k, _)| *k != "id")
+            {
+                entry.insert(k.clone(), six(v));
+            }
+            entry.insert("backend".into(), backend.clone());
+            Value::Object(entry)
+        })
+        .collect()
 }
 
 /// `appendLog`: `- <ISO> <line>` added to log.md in one write, after a newline if it lacks one.

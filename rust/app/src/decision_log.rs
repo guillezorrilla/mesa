@@ -2,7 +2,7 @@
 //! `decision-log/<YYYY-MM>.jsonl` files from the filter's month on, each complete line that parses
 //! as one of its three entries (EntrySchema), newest first. A line JSON.parse and serde_json could
 //! read apart, a file that is not a file, or ties across files (whose order the directory decides)
-//! go to the original.
+//! go to the original. `append` adds one line, as `decisionLog(...).append` does.
 
 use std::path::Path;
 
@@ -48,6 +48,36 @@ pub struct Filter<'a> {
     pub since: Option<&'a str>,
     pub session: Option<&'a str>,
     pub project: Option<&'a str>,
+}
+
+/// `append(entry)`: `entry` stamped with a new id and the time, one line added to its month's
+/// file (the folder made 0700, a new file 0600). Best effort: a log that cannot be written never
+/// fails the decision.
+pub fn append(dir: &Path, entry: Map<String, Value>) {
+    use std::io::Write;
+    use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+    let ms = crate::state::now_ms();
+    let at = crate::state::iso(ms);
+    let Some(id) = crate::receipt_write::ulid(ms) else {
+        return;
+    };
+    let mut line = Map::new();
+    line.insert("id".into(), Value::String(id));
+    line.insert("at".into(), Value::String(at.clone()));
+    line.extend(entry);
+    let text = format!("{}\n", crate::js_json::compact(&Value::Object(line)));
+    let _ = std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(dir)
+        .and_then(|()| {
+            std::fs::OpenOptions::new()
+                .append(true)
+                .create(true)
+                .mode(0o600)
+                .open(dir.join(format!("{}.jsonl", &at[..7])))
+        })
+        .and_then(|mut file| file.write_all(text.as_bytes()));
 }
 
 /// `read(filter)`: the entries matching `filter`, newest first.

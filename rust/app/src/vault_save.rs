@@ -64,55 +64,16 @@ fn required(json: bool, value: Option<&str>, what: &str) -> Result<String, ExitC
 
 /// `redactWhole` with no key values: the home folder as `~`, also as Claude escapes it in names.
 fn redact(text: &str) -> String {
-    let Some(home) = std::env::var("HOME").ok().filter(|h| !h.is_empty()) else {
-        return text.to_string();
-    };
-    let dashed = home.replace('/', "-");
-    let mut out = String::new();
-    let mut rest = text;
-    while let Some(c) = rest.chars().next() {
-        let after = |n: usize| rest[n..].chars().next();
-        if rest.starts_with(&home) && matches!(after(home.len()), None | Some('/')) {
-            out.push('~');
-            rest = &rest[home.len()..];
-        } else if rest.starts_with(&dashed) && matches!(after(dashed.len()), None | Some('-')) {
-            out.push('~');
-            rest = &rest[dashed.len()..];
-        } else {
-            out.push(c);
-            rest = &rest[c.len_utf8()..];
-        }
+    match std::env::var("HOME").ok().filter(|h| !h.is_empty()) {
+        Some(home) => crate::redact::home(text, &home),
+        None => text.to_string(),
     }
-    out
-}
-
-/// `wordSlug(text, 80)` for ASCII text: its slug cut at a word within 80 characters.
-fn word_slug(text: &str) -> String {
-    let slug = slugify(text);
-    if slug.len() <= 80 {
-        return slug;
-    }
-    let at = slug[..81].rfind('-').filter(|at| *at > 0).unwrap_or(80);
-    slug[..at].to_string()
-}
-
-/// `slugify`: lowercase, each run of other characters one dash, none at either end.
-fn slugify(text: &str) -> String {
-    let mut slug = String::new();
-    for c in text.to_lowercase().chars() {
-        if c.is_ascii_lowercase() || c.is_ascii_digit() {
-            slug.push(c);
-        } else if !slug.ends_with('-') || slug.is_empty() {
-            slug.push('-');
-        }
-    }
-    let slug = slug.strip_prefix('-').unwrap_or(&slug);
-    slug.strip_suffix('-').unwrap_or(slug).to_string()
 }
 
 /// The note name of `title` (nameOf), or its usage error.
 fn name_of(json: bool, title: &str) -> Result<String, ExitCode> {
-    let name = word_slug(title);
+    // Callers read ASCII titles only.
+    let name = crate::slug::word_slug(title, 80).unwrap_or_default();
     if name.is_empty() {
         let message = format!("the title {title} has no letter or digit to name its note");
         return Err(usage_error(json, &message));
@@ -165,19 +126,7 @@ fn item_project(path: &str) -> Option<String> {
 
 /// The words of the command line, a long text cut to its first 80 characters (receiptText).
 fn shortened(text: &str) -> Option<Vec<String>> {
-    let short: String = text.chars().take(80).collect();
-    let argv = crate::dispatch::argv()?;
-    Some(
-        argv.into_iter()
-            .map(|word| {
-                if !text.is_empty() && (word == text || word.ends_with(&format!("={text}"))) {
-                    format!("{}{short}", &word[..word.len() - text.len()])
-                } else {
-                    word
-                }
-            })
-            .collect(),
-    )
+    Some(crate::receipt_write::receipt_text(text, &[])?.1)
 }
 
 /// `saveNote` up to the keep.
@@ -212,8 +161,7 @@ fn note(call: &Call, vault: &str) -> Option<Result<Save, ExitCode>> {
                 Err(code) => return Some(Err(code)),
             };
             // savedNoteName: an older Mesa's name for it, where only that note exists.
-            let legacy: String = slugify(&title).chars().take(80).collect();
-            let legacy = legacy.strip_suffix('-').unwrap_or(&legacy).to_string();
+            let legacy = crate::slug::truncated(&title, 80);
             let there = |n: &str| scope(vault, &format!("wiki/notes/{n}.md"));
             let pick = if legacy != name && !there(&name)?.ok()? && there(&legacy)?.ok()? {
                 legacy
@@ -428,8 +376,11 @@ fn keep(call: &Call, vault: &Path, save: Save) -> Option<ExitCode> {
             kind: save.kind,
             summary: format!("{} in {link}", save.said),
             project: save.project,
+            session: None,
+            agent: None,
             inputs: Value::Object(inputs),
             outputs: json!({"target": save.path, "link": link}),
+            ..Default::default()
         };
         let receipt = crate::receipt_write::write(vault, &profile, &save.argv, action, now)?;
         let data = json!({"path": save.path, "changed": true, "receipt": receipt});
@@ -470,9 +421,6 @@ mod tests {
 
     #[test]
     fn names_notes_as_word_slug_does() {
-        assert_eq!(slugify("  Tide -- table (Draft) "), "tide-table-draft");
-        let long = "word ".repeat(30);
-        assert_eq!(word_slug(&long).len(), 79);
         assert_eq!(
             item_project("projects/lantern-cove/x.md").as_deref(),
             Some("lantern-cove")

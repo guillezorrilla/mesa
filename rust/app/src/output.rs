@@ -84,3 +84,36 @@ pub fn fail_with(
 pub fn usage_error(json: bool, message: &str) -> ExitCode {
     fail(json, "usage", message)
 }
+
+/// A thrown `MesaError` (or another error, as `toFail` reads it: internal), carried up to the
+/// command that answers with it.
+#[derive(Debug, Clone)]
+pub struct Failure {
+    pub code: &'static str,
+    pub message: String,
+    pub details: Option<serde_json::Value>,
+}
+
+impl Failure {
+    pub fn new(code: &'static str, message: impl Into<String>) -> Failure {
+        Failure {
+            code,
+            message: message.into(),
+            details: None,
+        }
+    }
+
+    pub fn internal(message: impl Into<String>) -> Failure {
+        Failure::new("internal", message)
+    }
+
+    pub fn with(mut self, details: serde_json::Value) -> Failure {
+        self.details = Some(details);
+        self
+    }
+
+    /// The command's answer: `runCli`'s failure output.
+    pub fn answer(&self, json: bool) -> ExitCode {
+        fail_with(json, self.code, &self.message, self.details.clone())
+    }
+}

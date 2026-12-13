@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["open", "lantern-cove", "--with", "lantern-cove", "--json"]
+status.code = 7
+fs.sandbox = true

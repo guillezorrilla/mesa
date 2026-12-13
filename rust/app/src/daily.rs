@@ -141,7 +141,7 @@ pub(crate) fn require_log(json: bool, vault: &Path) -> Option<Result<PathBuf, Ex
 }
 
 /// `withVaultLock`: `f` holding `.mesa/lock`; a held lock is the original's to wait on.
-pub(crate) fn under_lock(vault: &Path, f: impl FnOnce() -> Option<ExitCode>) -> Option<ExitCode> {
+pub(crate) fn under_lock<R>(vault: &Path, f: impl FnOnce() -> Option<R>) -> Option<R> {
     let mesa = vault.join(".mesa");
     fs::create_dir_all(&mesa).ok()?;
     crate::state::locked_at(&mesa.join("lock"), f)?
