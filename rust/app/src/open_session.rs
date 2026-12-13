@@ -35,7 +35,7 @@ pub struct Open<'a> {
 type Record = Map<String, Value>;
 
 /// `store.find`: `Some(None)` when there is none, `None` when its file does not read here.
-fn find(ctx: &Ctx, id: &str) -> Option<Option<Record>> {
+pub(crate) fn find(ctx: &Ctx, id: &str) -> Option<Option<Record>> {
     crate::records::find(Path::new(&ctx.sessions), id)?.ok()
 }
 
@@ -284,10 +284,21 @@ pub(crate) fn said(
     Some(say_data(json, &Value::Object(data), &text))
 }
 
+/// BRIEF_START: how a worker's brief begins.
+const BRIEF_START: &str = "[mesa] You are a worker started by session";
+
+/// `withoutBrief`: a goal with the worker brief a fork's source carried cut off.
+pub(crate) fn without_brief(goal: &str) -> &str {
+    match goal.rfind(&format!("\n\n{BRIEF_START} ")) {
+        Some(at) => &goal[..at],
+        None => goal,
+    }
+}
+
 /// `workerBrief`: the paragraph a worker's goal ends with.
 pub fn worker_brief(parent: &str) -> String {
     format!(
-        "[mesa] You are a worker started by session {parent}. When your work is done, run mesa report done \"<what you did, found, and left>\" exactly once; mesa report failed \"<why>\" when it is not done, never hiding a failure in prose; mesa report blocked \"<what you need>\" when {parent} must act. Keep a report to about three sentences; put more in a file and pass it with --details <file>. Until then your last reply each turn reaches it. To ask it something, run mesa report question \"<question>\" and end your turn; its answer comes as your next prompt. Do not poll, sleep, or loop waiting for it. Start no workers of your own unless your task asks you to. Send your parent no progress messages; your report is the one message."
+        "{BRIEF_START} {parent}. When your work is done, run mesa report done \"<what you did, found, and left>\" exactly once; mesa report failed \"<why>\" when it is not done, never hiding a failure in prose; mesa report blocked \"<what you need>\" when {parent} must act. Keep a report to about three sentences; put more in a file and pass it with --details <file>. Until then your last reply each turn reaches it. To ask it something, run mesa report question \"<question>\" and end your turn; its answer comes as your next prompt. Do not poll, sleep, or loop waiting for it. Start no workers of your own unless your task asks you to. Send your parent no progress messages; your report is the one message."
     )
 }
 

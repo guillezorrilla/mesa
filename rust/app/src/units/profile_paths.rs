@@ -210,7 +210,11 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "browser select" => crate::lookups::session(call, call.one("session")?),
         "merge" => crate::lookups::session(call, call.one("child")?),
         // openDeps() runs ctx.open() first: the config loads before the record is read.
-        "fork" | "handoff" | "swap" | "wake" => match crate::config::open(call)? {
+        "fork" => match crate::config::open(call)? {
+            Err(code) => Some(code),
+            Ok(config) => crate::fork::answer(call, config),
+        },
+        "handoff" | "swap" | "wake" => match crate::config::open(call)? {
             Err(code) => Some(code),
             Ok(_) => crate::lookups::session(call, call.one("session")?),
         },
