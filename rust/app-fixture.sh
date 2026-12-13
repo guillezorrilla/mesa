@@ -12,6 +12,8 @@ case "$HOME" in "$RUNNER_TEMP"/*) ;; *) echo "app-fixture: HOME must be under RU
 for socket in "$TMUX_TMPDIR"/tmux-*/*; do
   [ -S "$socket" ] && tmux -S "$socket" kill-server 2>/dev/null || true
 done
+# A killed server's pane-died hooks run `mesa hook` in the background; let them write before the wipe.
+sleep 0.5
 # What a case may change, wiped before each; the home is built once per job and copied after.
 state=".mesa .claude .claude.json .codex .gemini vault code Library/LaunchAgents"
 for path in $state; do
@@ -24,12 +26,20 @@ for path in $state; do
 done
 template="$RUNNER_TEMP/fixture-home"
 if [ -d "$template" ]; then
-  for path in $state; do
-    [ -e "$template/$path" ] || continue
-    mkdir -p "$(dirname "$HOME/$path")"
-    cp -Rp "$template/$path" "$HOME/$path"
+  # A late writer from an earlier case can recreate a folder between the wipe and the copy, and cp
+  # then nests the template inside it: copy again until the profile's config is where it belongs.
+  for try in 1 2 3 4 5 6 7 8 9 10; do
+    for path in $state; do
+      [ -e "$template/$path" ] || continue
+      rm -rf "${HOME:?}/$path" 2>/dev/null || true
+      mkdir -p "$(dirname "$HOME/$path")"
+      cp -Rp "$template/$path" "$HOME/$path"
+    done
+    [ -f "$HOME/.mesa/default/config.yaml" ] && [ ! -e "$HOME/.mesa/.mesa" ] && exit 0
+    sleep 0.5
   done
-  exit 0
+  echo "app-fixture: the profile's config did not settle" >&2
+  exit 1
 fi
 # Fixed dates make the projects' commits, and so their hashes, the same on every runner.
 export GIT_AUTHOR_DATE=2026-01-01T00:00:00Z GIT_COMMITTER_DATE=2026-01-01T00:00:00Z
