@@ -111,7 +111,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
 
 pub(crate) struct Listed {
     pub path: String,
-    head: Option<String>,
+    pub head: Option<String>,
     pub branch: Option<String>,
     detached: bool,
     /// Why git locked it, empty for no reason given.

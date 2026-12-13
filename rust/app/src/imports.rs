@@ -157,7 +157,7 @@ fn find(call: &Call, project: &str, from: &str) -> Option<Result<Found, ExitCode
 }
 
 /// `isTicketItem`: an item of a ticket provider, and for ClickUp and Linear a task or an issue.
-fn is_ticket(source: &str, id: &str) -> bool {
+pub(crate) fn is_ticket(source: &str, id: &str) -> bool {
     match source {
         "jira" | "github" => true,
         "clickup" => crate::item_links::is_clickup_id(id),
@@ -261,7 +261,8 @@ fn goal_for(
 /// itemSessions.open's goal for `mesa open --from`, after the CLI's and its own flag checks: the
 /// item's goal (or `--goal` alone with `--exact-goal`), or a refusal; `None` when the item is
 /// imported first, the original's.
-pub fn open_goal(call: &Call) -> Option<Result<Option<String>, ExitCode>> {
+/// The goal a start from an imported item gets, and the item as the record keeps it (`from`).
+pub fn open_goal(call: &Call) -> Option<Result<(Option<String>, Value), ExitCode>> {
     let json = call.json;
     let project = call.one("project")?;
     let from = call.values.value("from")?;
@@ -281,9 +282,13 @@ pub fn open_goal(call: &Call) -> Option<Result<Option<String>, ExitCode>> {
             return None;
         }
     };
+    let mut item = json!({"source": found["source"], "id": found["id"]});
+    if let Some(title) = found["title"].as_str() {
+        item["title"] = json!(title);
+    }
     let goal = call.values.value("goal");
     if call.values.given("exact-goal") {
-        return Some(Ok(goal.map(str::to_owned)));
+        return Some(Ok((goal.map(str::to_owned), item)));
     }
-    Some(goal_for(call, project, &found, goal, None, kind)?.map(Some))
+    Some(goal_for(call, project, &found, goal, None, kind)?.map(|g| (Some(g), item)))
 }

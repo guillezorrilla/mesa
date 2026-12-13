@@ -16,7 +16,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     match call.name.as_str() {
         "logs" => logs(call),
         "archive" => archive(call),
-        "unarchive" if !call.values.given("resume") => unarchive(call),
+        "unarchive" => unarchive(call),
         "stop" if !call.values.given("descendants") => crate::stop::stop(call),
         "interrupt" => interrupt(call),
         "prompt" => crate::pending::answer(call),
@@ -160,13 +160,49 @@ fn archive(call: &Call) -> Option<ExitCode> {
     recorded(call, written, &format!("archived {id}"))
 }
 
-/// `unarchive` without --resume: `archivedAt` cleared, the session left as it is.
+/// `unarchive`: `archivedAt` cleared, the session left as it is; with --resume its conversation
+/// reopened as a new session too (resume.rs), or a warning saying why not.
 fn unarchive(call: &Call) -> Option<ExitCode> {
     let id = call.one("session")?;
-    let (dir, _) = record(call, id)?;
+    let (dir, found) = record(call, id)?;
+    // --resume: what decides the original's settled before archivedAt is cleared.
+    let resuming = if call.values.given("resume") {
+        let ctx = crate::launch::Ctx::new(call, crate::config::open(call)?.ok()?)?;
+        crate::resume::ours(&found)?;
+        Some(ctx)
+    } else {
+        None
+    };
     let written =
         crate::records::update(Path::new(&dir), id, |_| vec![("archivedAt", None)])?.ok()?;
-    recorded(call, written, &format!("unarchived {id}"))
+    let Some(ctx) = resuming else {
+        return recorded(call, written, &format!("unarchived {id}"));
+    };
+    let mut data = written;
+    let (said, warning) = match crate::resume::resume(call, &ctx, &found)? {
+        Ok((resumed, _, warning)) => {
+            let said = format!(
+                "unarchived {id}, resumed as {}",
+                resumed.get("id")?.as_str()?
+            );
+            data.insert("resumed".into(), Value::Object(resumed));
+            (said, warning)
+        }
+        Err((_, message)) => (
+            format!("unarchived {id}"),
+            Some(format!("unarchived, not resumed: {message}")),
+        ),
+    };
+    data.insert("receipt".into(), Value::Null);
+    let text = match warning {
+        Some(w) => {
+            let text = format!("{said}\nwarning: {w}");
+            data.insert("warning".into(), json!(w));
+            text
+        }
+        None => said,
+    };
+    Some(say_data(call.json, &Value::Object(data), &text))
 }
 
 /// recordedOutput of an action with no receipt: its record, `receipt: null`.

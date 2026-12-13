@@ -330,3 +330,68 @@ fn add(
 fn git_within(repo: &str, args: &[&str]) -> Option<Result<String, ()>> {
     crate::git::git_within(repo, args, 60)
 }
+
+/// worktrees/create.ts `checkoutWorktree` (mesa open --checkout): `selected`, an existing linked
+/// worktree of `project` that no unfinished session uses, on its branch, or on a new one Mesa
+/// names when it is detached (its head the base); core's refusal otherwise.
+pub fn checkout(
+    call: &Call,
+    project: &str,
+    selected: &str,
+) -> Option<Result<serde_json::Value, (&'static str, String)>> {
+    let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
+    let path = match crate::git::resolve_checkout(&registry, project, Some(selected)) {
+        Ok(path) => path,
+        Err(failed) => return Some(Err((failed.code, failed.message))),
+    };
+    let entry = registry.iter().find(|e| e["name"] == project)?;
+    let root = std::fs::canonicalize(entry["path"].as_str()?)
+        .ok()?
+        .into_os_string()
+        .into_string()
+        .ok()?;
+    if path == root {
+        let message = format!("{path} is the project's own checkout: drop --checkout");
+        return Some(Err(("usage", message)));
+    }
+    let sessions = crate::profile::path(call, "sessions")?;
+    let records: Vec<serde_json::Value> = crate::records::readable(Path::new(&sessions))?
+        .into_iter()
+        .map(serde_json::Value::Object)
+        .collect();
+    let running = crate::holders::checkout_holders(&records, project, &root, &path);
+    if !running.is_empty() {
+        let ids: Vec<&str> = running.iter().filter_map(|r| r["id"].as_str()).collect();
+        let message = format!(
+            "session {} runs in {path}: use it, or stop it first",
+            ids.join(", ")
+        );
+        return Some(Err(("usage", message)));
+    }
+    // Git may list a worktree by a linked path; the checkout is its real one.
+    let listed = match crate::worktrees::listing(&root) {
+        Ok(listed) => listed,
+        Err(failed) => return Some(Err((failed.code, failed.message))),
+    };
+    let linked = listed
+        .into_iter()
+        .find(|w| std::fs::canonicalize(&w.path).is_ok_and(|p| p.to_str() == Some(path.as_str())));
+    if let Some(branch) = linked.as_ref().and_then(|w| w.branch.clone()) {
+        return Some(Ok(json!({"path": path, "branch": branch})));
+    }
+    let branch = crate::open_session::session_branch_name()?;
+    let made = match crate::git::command(&path, &["switch", "--quiet", "-c", &branch], 5) {
+        Ok(made) => made,
+        Err(failed) => return Some(Err((failed.code, failed.message))),
+    };
+    if !made.ok {
+        let detail = made.detail().unwrap_or_default();
+        let message = format!("cannot start {branch} in {path}: {detail}");
+        return Some(Err(("usage", message)));
+    }
+    let mut worktree = json!({"path": path, "branch": branch});
+    if let Some(head) = linked.and_then(|w| w.head) {
+        worktree["base"] = json!(head);
+    }
+    Some(Ok(worktree))
+}

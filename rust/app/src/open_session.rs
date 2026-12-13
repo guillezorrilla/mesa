@@ -34,6 +34,13 @@ pub struct Open<'a> {
     pub background: bool,
     /// Its additional projects (--with).
     pub with: Vec<&'a str>,
+    /// The imported item it starts from (mesa open --from).
+    pub from: Option<Value>,
+    /// This terminal attached to its window once it starts (mesa open --attach).
+    pub attach: bool,
+    /// --checkout as given, and the linked worktree it resolved to (checkoutWorktree).
+    pub checkout: Option<&'a str>,
+    pub worktree: Option<Value>,
 }
 
 type Record = Map<String, Value>;
@@ -181,7 +188,10 @@ pub fn terminal(call: &Call, config: Value, o: &Open, run: Option<&str>) -> Opti
     };
     let name = o.project.filter(|_| selected.is_some()).unwrap_or(GENERAL);
     let dir = selected.as_ref().map(|(dir, _)| dir.as_str());
-    let inherited = match parent.as_deref().filter(|_| o.branch.is_none()) {
+    let inherited = match parent
+        .as_deref()
+        .filter(|_| o.branch.is_none() && o.worktree.is_none())
+    {
         None => None,
         Some(p) => {
             let from = find(&ctx, p)??;
@@ -233,6 +243,9 @@ pub fn terminal(call: &Call, config: Value, o: &Open, run: Option<&str>) -> Opti
     if let Some(cwd) = &cwd {
         fields.insert("cwd".into(), json!(cwd));
     }
+    if let Some(w) = &o.worktree {
+        fields.insert("worktree".into(), w.clone());
+    }
     fields.insert("name".into(), json!("Terminal"));
     let command = |_: &Record| Some(line.clone());
     let start = crate::launch::Start {
@@ -247,7 +260,51 @@ pub fn terminal(call: &Call, config: Value, o: &Open, run: Option<&str>) -> Opti
         Ok(done) => done,
         Err((code, message)) => return refuse(code, &message),
     };
-    said(json, record, session.is_some(), Value::Null, warning)
+    let natural = ctx.config["terminal"]["naturalSelection"] == true;
+    answered(
+        call,
+        natural,
+        o,
+        record,
+        session.is_some(),
+        Value::Null,
+        warning,
+    )
+}
+
+/// The start said, then with --attach this terminal replaced by an attach to its window
+/// (sessions.attach, attachSession); a window gone by then is core's refusal, said instead.
+fn answered(
+    call: &Call,
+    natural: bool,
+    o: &Open,
+    record: Record,
+    agent_reads: bool,
+    receipt: Value,
+    warning: Option<String>,
+) -> Option<ExitCode> {
+    if !o.attach {
+        return said(call.json, record, agent_reads, receipt, warning);
+    }
+    let argv = match crate::tmux::find_window(call, &Value::Object(record.clone())) {
+        None => {
+            let message = "tmux did not answer within 5 s";
+            return Some(fail(call.json, "tmux_unavailable", message));
+        }
+        Some(None) => return Some(crate::records::session_ended(call.json)),
+        // viewId: shortId(newId), as a record's id is made.
+        Some(Some(_)) => crate::tmux::attach_argv(
+            &crate::tmux::socket(call)?,
+            record["tmux"]["session"].as_str()?,
+            record["tmux"]["window"].as_str()?,
+            &crate::receipt_write::ulid(crate::state::now_ms())?[18..].to_ascii_lowercase(),
+            natural,
+        ),
+    };
+    said(call.json, record, agent_reads, receipt, warning)?;
+    let error = crate::process::replace_with(&argv);
+    eprintln!("{error}");
+    Some(ExitCode::from(1))
 }
 
 /// The CLI's answer for a started session (recordedOutput): the record, as an agent reads it when
@@ -358,9 +415,10 @@ pub enum Opened {
 /// `lifecycle.open` past the CLI's checks and readGoal: the answer, or `None` for the original.
 pub fn open(call: &Call, config: Value, o: &Open) -> Option<ExitCode> {
     let json = call.json;
+    let natural = config["terminal"]["naturalSelection"] == true;
     Some(match opened(call, config, o)? {
         Opened::Started(record, receipt, warning, agent_reads) => {
-            said(json, record, agent_reads, receipt, warning)?
+            answered(call, natural, o, record, agent_reads, receipt, warning)?
         }
         Opened::Refused(code, message) => fail(json, &code, &message),
         Opened::Said(code) => code,
@@ -565,6 +623,12 @@ pub fn opened(call: &Call, config: Value, o: &Open) -> Option<Opened> {
     if o.general {
         fields.insert("cwd".into(), json!(ctx.home));
     }
+    if let Some(item) = &o.from {
+        fields.insert("from".into(), item.clone());
+    }
+    if let Some(w) = &o.worktree {
+        fields.insert("worktree".into(), w.clone());
+    }
     let queued = waited.as_ref().is_some_and(|w| !is_over(w));
     if let Some(w) = &waited {
         fields.insert("after".into(), w["id"].clone());
@@ -681,6 +745,9 @@ fn receipt(ctx: &Ctx, o: &Open, r: &Record) -> Option<(Value, Option<String>)> {
         }
         if let Some(b) = o.base {
             inputs.insert("base".into(), json!(b));
+        }
+        if let Some(c) = o.checkout {
+            inputs.insert("checkout".into(), json!(c));
         }
         if !o.with.is_empty() {
             inputs.insert("with".into(), json!(o.with));
