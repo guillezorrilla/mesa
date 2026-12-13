@@ -97,7 +97,7 @@ fn key_of(model: &str) -> &'static str {
 }
 
 /// macPairingStore's read: whether a pairing parses (`macPairing`).
-fn pairing(profile: &str) -> Option<Result<Option<Value>, String>> {
+pub fn pairing(profile: &str) -> Option<Result<Option<Value>, String>> {
     let raw = match crate::keychain::get(&format!("mesa.{profile}.phone"), "pairing")? {
         Err(message) => return Some(Err(message)),
         Ok(None) => return Some(Ok(None)),
@@ -317,7 +317,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         // unpair finds no pairing: nothing changed, so no receipt. One kept goes to the broker.
         "phone unpair" | "phone status" => match pairing(&profile)? {
             Err(message) => Some(failed(json, &message)),
-            Ok(Some(_)) => None,
+            Ok(Some(kept)) if call.name == "phone unpair" => {
+                crate::phone_pair::unpair(call, &profile, &kept)
+            }
+            Ok(Some(kept)) => crate::phone_pair::status(call, &profile, &kept),
             Ok(None) if call.name == "phone unpair" => Some(say_data(
                 json,
                 &json!({"unpaired": false, "receipt": null}),
