@@ -87,7 +87,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
 }
 
 /// `doctorService().doctor`: the report, recorded in the inbox when the profile has a config.
-fn report(call: &Call) -> Option<Value> {
+pub(crate) fn report(call: &Call) -> Option<Value> {
     let home = std::env::var("HOME").ok().filter(|h| !h.is_empty())?;
     let profile = crate::profile::name(call)?;
     let root = crate::profile::path(call, "root")?;

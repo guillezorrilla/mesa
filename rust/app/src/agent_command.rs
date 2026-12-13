@@ -31,12 +31,26 @@ pub fn binary(agent: &str) -> Option<(&'static str, &'static str)> {
 
 /// `supportsAgentCapability` (AGENT_CAPABILITIES) for the capabilities a start reads.
 pub fn supports(agent: &str, capability: &str) -> bool {
-    match agent {
-        "claude" => true,
-        "codex" => !matches!(capability, "plan" | "background"),
-        "antigravity" => matches!(capability, "plan" | "addDir"),
-        _ => false,
-    }
+    capabilities(agent)[capability] == true
+}
+
+/// `AGENT_CAPABILITIES`: the native operations qualified on each agent's verified version.
+pub fn capabilities(agent: &str) -> serde_json::Value {
+    let (version, state) = match agent {
+        "claude" => ("2.1.284", "hook-and-listing"),
+        "codex" => ("0.157.1", "hook-or-screen"),
+        "antigravity" => ("1.2.12", "screen-only"),
+        _ => return serde_json::Value::Null,
+    };
+    let (claude, codex) = (agent == "claude", agent == "codex");
+    let both = claude || codex;
+    serde_json::json!({
+        "verifiedVersion": version,
+        "interactive": true, "headless": true, "nativeId": true, "resume": true,
+        "plan": !codex, "goal": both, "background": claude, "fork": both, "adopt": both,
+        "history": both, "search": both, "context": both, "addDir": true, "worker": both,
+        "nativeState": state,
+    })
 }
 
 /// `MESA_SESSION_COMMANDS`: the Mesa commands a session's agent runs unasked.

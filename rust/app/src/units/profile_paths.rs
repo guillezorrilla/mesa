@@ -580,6 +580,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
             crate::scheduler::answer(call)
         }
         "doctor" => crate::doctor::answer(call),
+        "agents" => crate::agents::answer(call),
         "discover" => crate::discover::answer(call),
         _ => crate::fresh::answer(call),
     }

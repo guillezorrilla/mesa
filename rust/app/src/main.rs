@@ -1,5 +1,6 @@
 mod adopt;
 mod agent_command;
+mod agents;
 mod antigravity;
 mod args;
 mod backup;
