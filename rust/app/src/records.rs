@@ -560,13 +560,20 @@ pub fn title(r: &Value, fallback: &str) -> String {
             cli_help::js::number_to_string(n)
         };
         let mode = review["mode"].as_str().unwrap_or("undefined");
-        return format!("Review #{} \u{b7} round {} \u{b7} {mode}", n("pr"), n("round"));
+        return format!(
+            "Review #{} \u{b7} round {} \u{b7} {mode}",
+            n("pr"),
+            n("round")
+        );
     }
     if let Some(agent) = text("agentName") {
         return agent.to_owned();
     }
     let goal = text("goal").map(|g| {
-        let line = crate::schema::js_trim(g).split('\n').next().unwrap_or_default();
+        let line = crate::schema::js_trim(g)
+            .split('\n')
+            .next()
+            .unwrap_or_default();
         line.strip_suffix('\r').unwrap_or(line).to_owned()
     });
     goal.filter(|g| !g.is_empty())

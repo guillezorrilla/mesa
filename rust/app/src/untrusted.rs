@@ -89,7 +89,10 @@ pub fn clean(text: &str) -> String {
     let mut space = false;
     for c in text.chars() {
         let n = c as u32;
-        let c = if CONTROL_OR_FORMAT.iter().any(|(lo, hi)| (*lo..=*hi).contains(&n)) {
+        let c = if CONTROL_OR_FORMAT
+            .iter()
+            .any(|(lo, hi)| (*lo..=*hi).contains(&n))
+        {
             ' '
         } else if c == '`' {
             '\''

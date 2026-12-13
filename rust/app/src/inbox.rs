@@ -90,7 +90,10 @@ fn state_schema() -> S {
         ("seenVersion", opt(text())),
         (
             "releases",
-            def(list(Strip(vec![("version", text()), ("at", Time)])), json!([])),
+            def(
+                list(Strip(vec![("version", text()), ("at", Time)])),
+                json!([]),
+            ),
         ),
     ])
 }
@@ -491,8 +494,8 @@ fn plan_delivery(
             continue;
         }
         let finished = kind == "finished";
-        let seen = finished
-            && js_cmp(&seen_at(item["session"].as_str()?).unwrap_or_default(), at).is_ge();
+        let seen =
+            finished && js_cmp(&seen_at(item["session"].as_str()?).unwrap_or_default(), at).is_ge();
         if item["read"] == true || mode(item)? == "off" || seen {
             skipped.push(id.to_owned());
         } else if finished && now_ms - iso_ms(at)? < FINISHED_HOLD_MS {
@@ -624,7 +627,8 @@ fn push_pending(store: &mut Store, phone: &Value, paired: &dyn Fn() -> Option<bo
     let taken = strings(&store.state["pushed"]);
     let due = store.all()?.into_iter().any(|item| {
         let kind = item["kind"].as_str().unwrap_or_default();
-        (kind == "input-required" || (kind == "finished" && crate::js_json::truthy(&phone["finished"])))
+        (kind == "input-required"
+            || (kind == "finished" && crate::js_json::truthy(&phone["finished"])))
             && item["read"] != true
             && js_cmp(item["at"].as_str().unwrap_or_default(), &since).is_ge()
             && !taken.iter().any(|t| item["id"] == t.as_str())
@@ -842,7 +846,13 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         version: &crate::table::table().version,
         now: &now,
     };
-    let (outcome, next) = run(&op, read_json(&file)?.as_ref(), &from, config.as_ref(), &paired)?;
+    let (outcome, next) = run(
+        &op,
+        read_json(&file)?.as_ref(),
+        &from,
+        config.as_ref(),
+        &paired,
+    )?;
     let outcome = if next.is_none() {
         outcome
     } else {

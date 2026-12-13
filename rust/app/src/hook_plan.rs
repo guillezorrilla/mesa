@@ -56,7 +56,7 @@ fn turn_reports(
     let file = crate::profile::path(call, "reports")?;
     let events = crate::profile::path(call, "events")?;
     let (file, events) = (Path::new(&file), Path::new(&events));
-    let due = crate::report_delivery::due_at_turn_end(file, events, &records, hold, parent)?;
+    let due = crate::report_delivery::due_dry(file, events, &records, hold, Some(parent))?;
     // Its prompt is written once claimed: one this port cannot word is the original's.
     if !due.is_empty() {
         crate::report_delivery::prompt(&due)?;

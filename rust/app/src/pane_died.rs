@@ -55,7 +55,11 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     // A skill run ends (endRun) and finishes its receipt; another session's receipt not yet ended
     // is marked (markExited).
     let run = match found["kind"] == "run" {
-        true => Some(crate::run_end::settle(call, &found, &pane_exit(pane.as_ref()))?),
+        true => Some(crate::run_end::settle(
+            call,
+            &found,
+            &pane_exit(pane.as_ref()),
+        )?),
         false => None,
     };
     let opening = crate::session_receipt::opening(call, id)?
@@ -153,10 +157,10 @@ fn exit(e: &Ending) -> Option<ExitCode> {
                 let _ = crate::session_receipt::update(o, at, status, None, outputs);
             }
             Some(say_data(
-            json,
-            &json!({"recorded": true, "session": id}),
-            "",
-        ))
+                json,
+                &json!({"recorded": true, "session": id}),
+                "",
+            ))
         }
         Some(Ok(_)) => none(),
         // Gone since it was read, or its lock held past the wait: core's error, the original's words.

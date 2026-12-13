@@ -50,7 +50,6 @@ pub fn has_record(call: &Call, id: &str) -> Option<bool> {
     )
 }
 
-
 /// The Mesa session id a window's environment names, if any (`windowId` in sessions/window/caller.ts).
 pub fn window_id() -> Option<String> {
     std::env::var("MESA_SESSION_ID")

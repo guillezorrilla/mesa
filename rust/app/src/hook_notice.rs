@@ -30,16 +30,14 @@ pub fn hook_item(session: &str, e: &Map<String, Value>) -> Option<Option<Value>>
     let child = !crate::hook_events::parent(e);
     let question = payload.get("tool_name") == Some(&json!("AskUserQuestion"));
     let setup_failed = event == SETUP_FAILED;
-    let kind = if setup_failed
-        || event == "PermissionRequest"
-        || (event == "PreToolUse" && question)
-    {
-        if child { "subagent" } else { "input-required" }
-    } else if event == "Stop" && !child {
-        "finished"
-    } else {
-        return Some(None);
-    };
+    let kind =
+        if setup_failed || event == "PermissionRequest" || (event == "PreToolUse" && question) {
+            if child { "subagent" } else { "input-required" }
+        } else if event == "Stop" && !child {
+            "finished"
+        } else {
+            return Some(None);
+        };
     let title = match kind {
         _ if setup_failed => "Worktree setup failed",
         "input-required" if question => "Question needs an answer",

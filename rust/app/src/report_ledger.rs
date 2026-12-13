@@ -254,7 +254,8 @@ pub fn add_report(pending: &[Value], report: Value) -> Vec<Value> {
                 || (is_explicit(&older["kind"]) && is_explicit(&newer["kind"])))
     };
     if pending.iter().any(|kept| {
-        kept["id"] == report["id"] || (js_cmp(at(kept), at(&report)).is_gt() && replaces(kept, &report))
+        kept["id"] == report["id"]
+            || (js_cmp(at(kept), at(&report)).is_gt() && replaces(kept, &report))
     }) {
         return pending.to_vec();
     }
@@ -306,7 +307,10 @@ pub fn collect(
             continue;
         }
         let id = child["id"].as_str()?;
-        if let Some(seen) = state["active"].get(id).filter(|s| crate::js_json::truthy(s)) {
+        if let Some(seen) = state["active"]
+            .get(id)
+            .filter(|s| crate::js_json::truthy(s))
+        {
             active.insert(id.into(), seen.clone());
         }
         let from = match state["offsets"].get(id) {
@@ -422,7 +426,11 @@ pub fn collect(
 /// `claim(ids)` over `state`: the next state, and the reports taken off the pending list.
 pub fn claim(mut state: Value, ids: &[String]) -> Option<(Value, Vec<Value>)> {
     let all = state["pending"].as_array()?.clone();
-    let taken = |r: &Value| r["id"].as_str().is_some_and(|id| ids.iter().any(|i| i == id));
+    let taken = |r: &Value| {
+        r["id"]
+            .as_str()
+            .is_some_and(|id| ids.iter().any(|i| i == id))
+    };
     let claimed: Vec<Value> = all.iter().filter(|r| taken(r)).cloned().collect();
     state["pending"] = Value::Array(all.into_iter().filter(|r| !taken(r)).collect());
     Some((state, claimed))

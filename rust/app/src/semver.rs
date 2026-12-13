@@ -64,30 +64,35 @@ pub fn parse(v: &str) -> Option<Version> {
             });
         }
     }
-    Some(Version { main: nums, pre: ids })
+    Some(Version {
+        main: nums,
+        pre: ids,
+    })
 }
 
 /// `compare(a, b)`: the main version, then a prerelease below none, identifier by identifier.
 pub fn compare(a: &Version, b: &Version) -> Ordering {
-    a.main.cmp(&b.main).then_with(|| match (a.pre.is_empty(), b.pre.is_empty()) {
-        (true, true) => Ordering::Equal,
-        (true, false) => Ordering::Greater,
-        (false, true) => Ordering::Less,
-        (false, false) => {
-            for (x, y) in a.pre.iter().zip(&b.pre) {
-                let order = match (x, y) {
-                    (Ident::Num(x), Ident::Num(y)) => x.cmp(y),
-                    (Ident::Num(_), Ident::Text(_)) => Ordering::Less,
-                    (Ident::Text(_), Ident::Num(_)) => Ordering::Greater,
-                    (Ident::Text(x), Ident::Text(y)) => x.cmp(y),
-                };
-                if order != Ordering::Equal {
-                    return order;
+    a.main
+        .cmp(&b.main)
+        .then_with(|| match (a.pre.is_empty(), b.pre.is_empty()) {
+            (true, true) => Ordering::Equal,
+            (true, false) => Ordering::Greater,
+            (false, true) => Ordering::Less,
+            (false, false) => {
+                for (x, y) in a.pre.iter().zip(&b.pre) {
+                    let order = match (x, y) {
+                        (Ident::Num(x), Ident::Num(y)) => x.cmp(y),
+                        (Ident::Num(_), Ident::Text(_)) => Ordering::Less,
+                        (Ident::Text(_), Ident::Num(_)) => Ordering::Greater,
+                        (Ident::Text(x), Ident::Text(y)) => x.cmp(y),
+                    };
+                    if order != Ordering::Equal {
+                        return order;
+                    }
                 }
+                a.pre.len().cmp(&b.pre.len())
             }
-            a.pre.len().cmp(&b.pre.len())
-        }
-    })
+        })
 }
 
 pub fn prerelease(v: &Version) -> bool {
@@ -131,7 +136,10 @@ mod tests {
         assert_eq!(versions_since(&notes, Some("0.9.0"), "0.8.1"), None);
         assert_eq!(versions_since(&notes, None, "0.9.0"), Some(vec![]));
         assert!(parse("v1.2.3-rc.1+b.5").is_some() && parse("01.2.3").is_none());
-        let (a, b) = (parse("1.0.0-alpha.1").unwrap(), parse("1.0.0-alpha.beta").unwrap());
+        let (a, b) = (
+            parse("1.0.0-alpha.1").unwrap(),
+            parse("1.0.0-alpha.beta").unwrap(),
+        );
         assert!(compare(&a, &b).is_lt());
     }
 }

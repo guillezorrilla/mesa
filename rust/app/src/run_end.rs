@@ -41,7 +41,11 @@ pub fn settle(call: &Call, run: &Value, exit: &Value) -> Option<Run> {
     let goal = run["goal"].as_str().unwrap_or_default();
     let skill = goal
         .strip_prefix(['/', '$'])
-        .map(|s| s.split(|c: char| c.is_whitespace()).next().unwrap_or_default())
+        .map(|s| {
+            s.split(|c: char| c.is_whitespace())
+                .next()
+                .unwrap_or_default()
+        })
         .filter(|s| !s.is_empty());
     let about = run["about"].as_str().is_some_and(|a| !a.is_empty());
     let project = run["project"].as_str().is_some_and(|p| !p.is_empty());
@@ -63,7 +67,9 @@ pub fn settle(call: &Call, run: &Value, exit: &Value) -> Option<Run> {
         output,
         input: runs.join(format!("{id}.input")),
         home: std::env::var("HOME").ok()?,
-        secrets: config.map(|c| crate::config::secrets(&c)).unwrap_or_default(),
+        secrets: config
+            .map(|c| crate::config::secrets(&c))
+            .unwrap_or_default(),
     })
 }
 
@@ -84,7 +90,7 @@ fn read_claude(stdout: &str) -> Option<Result<Map<String, Value>, String>> {
     }
     let Some(raw) = raw else {
         return Some(Err(
-            "claude printed something other than its JSON result".into(),
+            "claude printed something other than its JSON result".into()
         ));
     };
     let r = raw.as_object();
@@ -95,7 +101,8 @@ fn read_claude(stdout: &str) -> Option<Result<Map<String, Value>, String>> {
             && r.get("is_error").is_some_and(Value::is_boolean)
             && r.get("result").is_none_or(Value::is_string)
             && r.get("session_id").is_some_and(Value::is_string)
-            && r.get("total_cost_usd").is_none_or(|c| c.as_f64().is_some_and(|c| c >= 0.0))
+            && r.get("total_cost_usd")
+                .is_none_or(|c| c.as_f64().is_some_and(|c| c >= 0.0))
     }) && number("duration_ms").is_some();
     if !valid {
         return Some(Err("claude printed JSON that is not a result".into()));
@@ -130,7 +137,12 @@ fn failed(exit: &Value) -> bool {
 }
 
 /// `runResult` at `at`, for `run` as its record is now.
-fn result(said: &Result<Map<String, Value>, String>, run: &Value, exit: &Value, at: &str) -> Option<Map<String, Value>> {
+fn result(
+    said: &Result<Map<String, Value>, String>,
+    run: &Value,
+    exit: &Value,
+    at: &str,
+) -> Option<Map<String, Value>> {
     let agent = run["agent"].as_str()?;
     let how = match (exit.get("signal"), exit.get("status")) {
         (Some(signal), _) => format!("{agent} was killed by {}", signal.as_str()?),
@@ -206,7 +218,10 @@ pub fn finish(
             return Vec::new();
         }
         let mut patch: crate::records::Patch = vec![("endedAt", Some(json!(at)))];
-        if read["agentSessionId"].as_str().is_some_and(|s| !s.is_empty()) {
+        if read["agentSessionId"]
+            .as_str()
+            .is_some_and(|s| !s.is_empty())
+        {
             patch.push(("agentSessionId", Some(read["agentSessionId"].clone())));
         }
         if !ok {
@@ -232,9 +247,7 @@ pub fn finish(
     let Some(opening) = opening else {
         return Some(());
     };
-    let redact = |text: &str| {
-        crate::redact::payload(&json!(text), &run.home, &run.secrets, None)
-    };
+    let redact = |text: &str| crate::redact::payload(&json!(text), &run.home, &run.secrets, None);
     let (_, mut outputs) = crate::session_receipt::end_of(&ended);
     outputs.insert("agentSessionId".into(), read["agentSessionId"].clone());
     outputs.insert("durationMs".into(), read["durationMs"].clone());
@@ -244,7 +257,13 @@ pub fn finish(
     }
     let status = if ok { "ok" } else { "failed" };
     let ended_at = ended["endedAt"].as_str().unwrap_or(&at);
-    crate::session_receipt::update(opening, ended_at, status, read.get("costUsd").cloned(), outputs)
+    crate::session_receipt::update(
+        opening,
+        ended_at,
+        status,
+        read.get("costUsd").cloned(),
+        outputs,
+    )
 }
 
 /// `compactRunOutput`: a stream cut to its last result line.
@@ -252,7 +271,10 @@ fn compact(file: &Path) {
     let Ok(text) = std::fs::read_to_string(file) else {
         return;
     };
-    let lines: Vec<&str> = text.trim_matches(crate::schema::is_js_space).split('\n').collect();
+    let lines: Vec<&str> = text
+        .trim_matches(crate::schema::is_js_space)
+        .split('\n')
+        .collect();
     if lines.len() < 2 {
         return;
     }
