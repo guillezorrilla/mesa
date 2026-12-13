@@ -430,6 +430,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "phone serve" => crate::phone_pair::serve(call),
         "phone beta" => crate::phone_beta::answer(call),
         "phone push-test" => crate::phone_push::test(call),
+        "phone push" => crate::phone_push::push(call),
         "sources connect" => crate::source_connect::answer(call),
         "sources browse" => crate::browse::answer(call),
         "decisions key set" => crate::key_set::answer(call),

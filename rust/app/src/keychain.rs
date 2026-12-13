@@ -66,11 +66,6 @@ pub fn get(service: &str, account: &str) -> Option<Result<Option<String>, String
     call("get", service, account, None)
 }
 
-/// `has`: whether the item is there; `None` when the Keychain does not say.
-pub fn has(service: &str, account: &str) -> Option<bool> {
-    Some(get(service, account)?.ok()?.is_some())
-}
-
 /// `set`: values are printable ASCII.
 pub fn set(service: &str, account: &str, value: &str) -> Option<Result<(), String>> {
     if !value.bytes().all(|b| (0x20..=0x7e).contains(&b)) {
