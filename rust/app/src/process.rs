@@ -27,13 +27,30 @@ impl Ran {
 }
 
 pub fn run(program: &str, args: &[&str], seconds: u64) -> Option<Ran> {
+    run_input(program, args, seconds, None)
+}
+
+/// `run` with `input` on the program's stdin (the runner's `{ input }`).
+pub fn run_input(program: &str, args: &[&str], seconds: u64, input: Option<&[u8]>) -> Option<Ran> {
+    let stdin = if input.is_some() {
+        Stdio::piped()
+    } else {
+        Stdio::null()
+    };
     let mut child = Command::new(program)
         .args(args)
-        .stdin(Stdio::null())
+        .stdin(stdin)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .ok()?;
+    if let Some(input) = input {
+        use std::io::Write;
+        let mut pipe = child.stdin.take()?;
+        let input = input.to_vec();
+        // Written on its own thread, as a big text would fill the pipe before tmux reads it.
+        thread::spawn(move || pipe.write_all(&input));
+    }
     // Output past a pipe's buffer would stall the wait: each is read on its own thread.
     let read = |mut pipe: Box<dyn Read + Send>| {
         thread::spawn(move || {

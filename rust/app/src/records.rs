@@ -513,6 +513,17 @@ pub fn project_label(project: &str) -> &str {
     }
 }
 
+/// record.ts `sessionEnded`: no live window, only a resume.
+pub fn session_ended(json: bool) -> std::process::ExitCode {
+    let details = serde_json::json!({"safeNoSend": true});
+    crate::output::fail_with(
+        json,
+        "not_found",
+        "session ended; use mesa resume",
+        Some(details),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

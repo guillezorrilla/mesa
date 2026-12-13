@@ -48,7 +48,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     if found["kind"] == "run" {
         return None;
     }
-    let pane = crate::session_ops::pane(call, &found)?;
+    let pane = crate::tmux::find_window(call, &found)?;
     if pane.as_ref().is_some_and(|p| p["dead"] != true) {
         return none();
     }

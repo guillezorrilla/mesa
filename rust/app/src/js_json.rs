@@ -236,6 +236,22 @@ pub fn usd(x: f64, places: Option<usize>) -> String {
     format!("${shown}")
 }
 
+/// JavaScript's falsiness of a JSON value.
+pub fn falsy(v: &Value) -> bool {
+    !truthy(v)
+}
+
+/// JavaScript's truthiness of a JSON value.
+pub fn truthy(v: &Value) -> bool {
+    match v {
+        Value::Null => false,
+        Value::Bool(b) => *b,
+        Value::String(s) => !s.is_empty(),
+        Value::Number(n) => n.as_f64().is_some_and(|f| f != 0.0),
+        _ => true,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

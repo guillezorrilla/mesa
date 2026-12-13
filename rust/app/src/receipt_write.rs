@@ -18,6 +18,8 @@ pub struct Action {
     pub kind: &'static str,
     pub summary: String,
     pub project: Option<String>,
+    pub session: Option<String>,
+    pub agent: Option<String>,
     pub inputs: Value,
     pub outputs: Value,
 }
@@ -77,8 +79,29 @@ pub fn command(argv: &[String]) -> String {
     words.join(" ")
 }
 
+/// receipts/command.ts `receiptText`: `text` with key values redacted, cut to 80 characters,
+/// and the command line with that word shortened to it.
+pub fn receipt_text(text: &str, secrets: &[String]) -> Option<(String, Vec<String>)> {
+    let short: String = crate::redact::text(text, secrets)
+        .chars()
+        .take(80)
+        .collect();
+    let argv = crate::dispatch::argv()?;
+    let argv = argv
+        .into_iter()
+        .map(|word| {
+            if !text.is_empty() && (word == text || word.ends_with(&format!("={text}"))) {
+                format!("{}{short}", &word[..word.len() - text.len()])
+            } else {
+                word
+            }
+        })
+        .collect();
+    Some((short, argv))
+}
+
 /// `acceptsMesaWrites`: a vault folder Obsidian opened, or one `mesa vault init` made.
-fn accepts_mesa_writes(vault: &Path) -> Option<bool> {
+pub(crate) fn accepts_mesa_writes(vault: &Path) -> Option<bool> {
     let meta = fs::symlink_metadata(vault).ok()?;
     if !meta.is_dir() {
         return Some(false);
@@ -139,6 +162,12 @@ pub fn write(
     if let Some(project) = &action.project {
         fields.insert("project".into(), json!(project));
     }
+    if let Some(session) = &action.session {
+        fields.insert("session".into(), json!(session));
+    }
+    if let Some(agent) = &action.agent {
+        fields.insert("agent".into(), json!(agent));
+    }
     fields.insert("started".into(), json!(started));
     fields.insert("status".into(), json!("ok"));
     fields.insert("command".into(), json!(command(argv)));
@@ -172,6 +201,41 @@ pub fn write(
         ms,
     )?;
     Some(json!({"id": id, "path": path}))
+}
+
+/// Where a kept action's receipt goes (recorder.ts `write`'s first checks), settled before the
+/// action runs: the vault, or the warning that says none is written; `None` for the original.
+pub fn vault_for(call: &crate::dispatch::Call) -> Option<Result<std::path::PathBuf, String>> {
+    let config = crate::config::open(call)?.ok()?;
+    let Some(vault) = config["vault"].as_str().filter(|v| !v.is_empty()) else {
+        return Some(Err("no receipt: the profile has no vault yet".into()));
+    };
+    if !accepts_mesa_writes(Path::new(vault))? {
+        return Some(Err(format!(
+            "no receipt: {vault} is not a vault; run mesa vault init"
+        )));
+    }
+    Some(Ok(std::path::PathBuf::from(vault)))
+}
+
+/// recorder.ts `succeeded`'s write once the action is done: the receipt's `{id, path}` (or
+/// null) and the warning when there is none. It never fails the action.
+pub fn kept(
+    vault: Result<std::path::PathBuf, String>,
+    profile: &str,
+    argv: &[String],
+    action: Action,
+) -> (Value, Option<String>) {
+    match vault {
+        Err(warning) => (Value::Null, Some(warning)),
+        Ok(vault) => match write(&vault, profile, argv, action, crate::state::now_ms()) {
+            Some(receipt) => (receipt, None),
+            None => (
+                Value::Null,
+                Some("no receipt: the receipt could not be written".into()),
+            ),
+        },
+    }
 }
 
 /// `appendLog`: `- <ISO> <line>` added to log.md in one write, after a newline if it lacks one.

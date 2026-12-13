@@ -19,7 +19,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         "unarchive" if !call.values.given("resume") => unarchive(call),
         "stop" if !call.values.given("descendants") => stop(call),
         "interrupt" => interrupt(call),
-        "prompt" => prompt(call),
+        "prompt" => crate::pending::answer(call),
         "panel" => panel(call),
         "awake" => awake(call),
         "sleep" => sleep(call),
@@ -262,12 +262,12 @@ fn interrupt(call: &Call) -> Option<ExitCode> {
             &format!("session {id}: {why}"),
         ))
     };
-    let reply = match ask_host(&socket, "{\"type\":\"interrupt\"}") {
+    let reply = match crate::host::ask(&socket, "{\"type\":\"interrupt\"}") {
         None | Some(Value::Null) => return unavailable("its host does not answer"),
         Some(reply) => reply,
     };
-    if !truthy(&reply["ok"]) {
-        return unavailable(&js_string(&reply["error"]));
+    if !crate::js_json::truthy(&reply["ok"]) {
+        return unavailable(&crate::host::js_string(&reply["error"]));
     }
     let data = json!({"session": id, "interrupted": true, "receipt": null});
     Some(say_data(
@@ -277,128 +277,11 @@ fn interrupt(call: &Call) -> Option<ExitCode> {
     ))
 }
 
-/// socket.ts `askHost`: none when no host listens (nothing was sent), else its reply, or why it
-/// gave none (`unsure`: the request went out).
-fn ask_host(path: &Path, request: &str) -> Option<Value> {
-    use std::io::Write;
-    use std::time::{Duration, Instant};
-    const WAIT: Duration = Duration::from_millis(5000);
-    let mut socket = std::os::unix::net::UnixStream::connect(path).ok()?;
-    let lost = |error: &str| Some(json!({"ok": false, "error": error, "unsure": true}));
-    if socket.set_read_timeout(Some(WAIT)).is_err()
-        || socket.write_all(format!("{request}\n").as_bytes()).is_err()
-    {
-        return lost("the host connection broke");
-    }
-    let mut got: Vec<u8> = Vec::new();
-    let mut last = Instant::now();
-    let mut chunk = [0u8; 4096];
-    loop {
-        match socket.read(&mut chunk) {
-            Ok(0) => {
-                // Closed with no line: the idle timer still runs out.
-                std::thread::sleep(WAIT.saturating_sub(last.elapsed()));
-                return lost("the host did not answer");
-            }
-            Ok(n) => {
-                last = Instant::now();
-                got.extend_from_slice(&chunk[..n]);
-                if let Some(end) = got.iter().position(|b| *b == b'\n') {
-                    let line = String::from_utf8_lossy(&got[..end]).into_owned();
-                    return Some(match crate::js_json::parse(&line) {
-                        Some(Some(reply)) => reply,
-                        _ => {
-                            json!({"ok": false, "error": "the host replied with something other than JSON"})
-                        }
-                    });
-                }
-            }
-            Err(e)
-                if matches!(
-                    e.kind(),
-                    std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
-                ) =>
-            {
-                return lost("the host did not answer");
-            }
-            Err(_) => return lost("the host connection broke"),
-        }
-    }
-}
-
-/// A template literal's `${value}` of a JSON value.
-fn js_string(v: &Value) -> String {
-    match v {
-        Value::Null => "null".into(),
-        Value::String(s) => s.clone(),
-        Value::Bool(b) => b.to_string(),
-        Value::Number(_) => crate::js_json::compact(v),
-        Value::Array(items) => items
-            .iter()
-            .map(|i| {
-                if i.is_null() {
-                    String::new()
-                } else {
-                    js_string(i)
-                }
-            })
-            .collect::<Vec<_>>()
-            .join(","),
-        Value::Object(_) => "[object Object]".into(),
-    }
-}
-
-/// tmux.findWindow of record `r`'s window: `Some(None)` when it has none; `None` when tmux is not
-/// there to ask, or does not answer.
-pub(crate) fn pane(call: &Call, r: &Value) -> Option<Option<Value>> {
-    let socket = format!("mesa-{}", crate::profile::name(call)?);
-    let session = r["tmux"]["session"].as_str()?;
-    match crate::tmux::list_windows(&socket, Some(session))? {
-        crate::tmux::Listed::Missing => None,
-        crate::tmux::Listed::Rows(rows) => Some(
-            rows.into_iter()
-                .find(|w| w["window"] == r["tmux"]["window"]),
-        ),
-    }
-}
-
 /// Whether record `r` has no live window (`None` unsure), and core's `sessionEnded` to say so.
 fn ended_window(call: &Call, r: &Value) -> Option<Option<ExitCode>> {
-    let pane = pane(call, r)?;
+    let pane = crate::tmux::find_window(call, r)?;
     let gone = pane.is_none_or(|p| p["dead"] == true);
-    Some(gone.then(|| {
-        let details = json!({"safeNoSend": true});
-        crate::output::fail_with(
-            call.json,
-            "not_found",
-            "session ended; use mesa resume",
-            Some(details),
-        )
-    }))
-}
-
-/// pending.ts `pendingPrompt`'s refusals: a plain terminal, a skill run, a session with no live
-/// window. A live pane's prompt, read by its agent's reader, and a Structured session's are the
-/// original's.
-fn prompt(call: &Call) -> Option<ExitCode> {
-    use crate::output::usage_error;
-    let id = call.one("session")?;
-    let (_, found) = record(call, id)?;
-    let r = Value::Object(found);
-    if r["view"] == "structured" {
-        return None;
-    }
-    if r["agent"] == "terminal" {
-        let message = format!("session {id} is a plain terminal; it waits on no agent prompt");
-        return Some(usage_error(call.json, &message));
-    }
-    if r["kind"] == "run" {
-        let message = format!(
-            "session {id} is a skill run (mesa run), which waits on no prompt: its agent reads no input and ends by itself"
-        );
-        return Some(usage_error(call.json, &message));
-    }
-    ended_window(call, &r)?
+    Some(gone.then(|| crate::records::session_ended(call.json)))
 }
 
 /// window/panel.ts `sessionPanel` for a session that is over or has no live window.
@@ -506,17 +389,17 @@ fn sleep(call: &Call) -> Option<ExitCode> {
         let idle = now - crate::schema::iso_ms(r["lastState"]["at"].as_str()?)?;
         let may = r["kind"] == "interactive"
             && (r["agent"] == "claude" || r["agent"] == "codex")
-            && !truthy(&r["background"])
-            && truthy(&r["agentSessionId"])
-            && !truthy(&r["endedAt"])
-            && !truthy(&r["sleeping"])
+            && !crate::js_json::truthy(&r["background"])
+            && crate::js_json::truthy(&r["agentSessionId"])
+            && !crate::js_json::truthy(&r["endedAt"])
+            && !crate::js_json::truthy(&r["sleeping"])
             && running.contains(&label)
             && (r["lastState"]["state"] == "idle" || r["lastState"]["state"] == "done")
-            && !truthy(&r["unread"])
+            && !crate::js_json::truthy(&r["unread"])
             && shown != r["id"].as_str()
-            && !children
-                .iter()
-                .any(|c| !truthy(&c["endedAt"]) && !truthy(&c["sleeping"]))
+            && !children.iter().any(|c| {
+                !crate::js_json::truthy(&c["endedAt"]) && !crate::js_json::truthy(&c["sleeping"])
+            })
             && idle as f64 >= minutes * 60_000.0;
         if may {
             return None;
@@ -525,48 +408,9 @@ fn sleep(call: &Call) -> Option<ExitCode> {
     none()
 }
 
-/// JavaScript's truthiness of a record field.
-fn truthy(v: &Value) -> bool {
-    match v {
-        Value::Null => false,
-        Value::Bool(b) => *b,
-        Value::String(s) => !s.is_empty(),
-        Value::Number(n) => n.as_f64().is_some_and(|f| f != 0.0),
-        _ => true,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn asks_a_host_as_core_does() {
-        use std::io::{BufRead, Write};
-        let path = Path::new("target/ask-host-test.sock");
-        let _ = fs::remove_file(path);
-        let listener = std::os::unix::net::UnixListener::bind(path).unwrap();
-        let host = std::thread::spawn(move || {
-            for reply in ["{\"ok\":true}\n", "nope\n"] {
-                let (stream, _) = listener.accept().unwrap();
-                let mut line = String::new();
-                std::io::BufReader::new(&stream)
-                    .read_line(&mut line)
-                    .unwrap();
-                assert_eq!(line, "{\"type\":\"interrupt\"}\n");
-                (&stream).write_all(reply.as_bytes()).unwrap();
-            }
-        });
-        let ask = || ask_host(path, "{\"type\":\"interrupt\"}").unwrap();
-        assert_eq!(ask(), json!({"ok": true}));
-        assert_eq!(
-            ask()["error"],
-            "the host replied with something other than JSON"
-        );
-        host.join().unwrap();
-        let _ = fs::remove_file(path);
-        assert_eq!(ask_host(Path::new("target/no-host.sock"), "{}"), None);
-    }
 
     #[test]
     fn plain_text_drops_sequences_as_core_does() {

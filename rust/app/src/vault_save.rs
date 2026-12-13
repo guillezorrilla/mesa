@@ -149,19 +149,7 @@ fn item_project(path: &str) -> Option<String> {
 
 /// The words of the command line, a long text cut to its first 80 characters (receiptText).
 fn shortened(text: &str) -> Option<Vec<String>> {
-    let short: String = text.chars().take(80).collect();
-    let argv = crate::dispatch::argv()?;
-    Some(
-        argv.into_iter()
-            .map(|word| {
-                if !text.is_empty() && (word == text || word.ends_with(&format!("={text}"))) {
-                    format!("{}{short}", &word[..word.len() - text.len()])
-                } else {
-                    word
-                }
-            })
-            .collect(),
-    )
+    Some(crate::receipt_write::receipt_text(text, &[])?.1)
 }
 
 /// `saveNote` up to the keep.
@@ -412,6 +400,8 @@ fn keep(call: &Call, vault: &Path, save: Save) -> Option<ExitCode> {
             kind: save.kind,
             summary: format!("{} in {link}", save.said),
             project: save.project,
+            session: None,
+            agent: None,
             inputs: Value::Object(inputs),
             outputs: json!({"target": save.path, "link": link}),
         };

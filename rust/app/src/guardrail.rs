@@ -115,23 +115,22 @@ fn choice(id: &str, names: &[&str], weights: &[f64]) -> Value {
     json!({"id": id, "kind": "Choice", "answer": names[at], "probabilities": probabilities, "confidence": confidence})
 }
 
-pub fn answer(call: &Call) -> Option<ExitCode> {
-    let text = call.one("text")?;
+/// What guardRules weigh for `text` in `project`: the verdict's weights, the Noul's
+/// probability, and the reason (checkGuardrail's state); `None` for the original to judge.
+pub fn rules(call: &Call, text: &str, project: Option<&str>) -> Option<([f64; 3], f64, String)> {
     if could_match(text) {
         return None;
     }
-    let started = crate::state::now_ms();
     let config = crate::config::load(Path::new(&crate::profile::path(call, "config")?))?;
     let held = secrets(config.as_ref())?
         .iter()
         .any(|s| s.encode_utf16().count() >= 4 && text.contains(s.as_str()));
-    let project = call.values.value("project");
     let level = match project {
         None => Some("normal".to_owned()),
         Some(name) => level(call, name)?,
     };
     // guardRules: a key the text holds, then a level not `normal`, then the fallback.
-    let (weights, harmful, reason) = if held {
+    Some(if held {
         (
             [1.0, 4.0, 95.0],
             0.95,
@@ -156,7 +155,20 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 format!("project {}'s guardrail level cannot be read", project?),
             ),
         }
-    };
+    })
+}
+
+/// Whether the guardrail lets `text` through in `project` with no override, so nothing is
+/// logged or kept (passGuardrail's allow); `None` for the original to judge.
+pub fn allows(call: &Call, text: &str, project: Option<&str>) -> Option<bool> {
+    let (weights, _, _) = rules(call, text, project)?;
+    Some(choice("verdict", &["allow", "ask", "block"], &weights)["answer"] == "allow")
+}
+
+pub fn answer(call: &Call) -> Option<ExitCode> {
+    let text = call.one("text")?;
+    let started = crate::state::now_ms();
+    let (weights, harmful, reason) = rules(call, text, call.values.value("project"))?;
     let verdict = choice("verdict", &["allow", "ask", "block"], &weights);
     let decision = json!({
         "questions": [

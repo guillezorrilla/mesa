@@ -237,14 +237,9 @@ fn answer(call: &Call) -> Option<ExitCode> {
         }
         // --tail is read first, and a source with a colon is a log source, not a session.
         "logs" => crate::lookups::answer(call).or_else(|| crate::session_ops::answer(call)),
-        // --via is checked first; --text reads the config and checks the text before the record.
-        "answer" if !call.values.given("text") => match call.values.value("via") {
-            Some(via) if !["cli", "app", "phone"].contains(&via) => {
-                Some(usage_error(json, "--via must be one of cli, app, phone"))
-            }
-            _ => crate::lookups::session(call, call.one("session")?),
-        },
-        "send" if !call.values.given("from") => crate::lookups::session(call, call.one("session")?),
+        "answer" => crate::answer::answer(call),
+        "send" => crate::lookups::session(call, call.one("session")?)
+            .or_else(|| crate::send::answer(call)),
         // pressKeys checks the keys before the window: store.find of a missing record shows nothing.
         "keys" if crate::profile::has_record(call, call.one("session")?) == Some(false) => {
             let named = ["Escape", "Tab", "Enter", "Up", "Down", "Left", "Right"];
