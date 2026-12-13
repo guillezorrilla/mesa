@@ -380,8 +380,8 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "skills read"
         | "skills write"
         | "type"
-        | "automations add"
-        | "vault read" => crate::lookups::answer(call),
+        | "automations add" => crate::lookups::answer(call),
+        "vault read" => crate::vault_read::answer(call),
         "vault search" => crate::vault_search::answer(call),
         "vault goals" => crate::session_goals::answer(call),
         "vault context" => crate::project_context::answer(call),

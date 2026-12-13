@@ -34,16 +34,20 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         Ok(items) => items,
         Err(code) => return Some(code),
     };
+    let shown = |i: &Map<String, Value>| {
+        let path = i.get("path").and_then(Value::as_str).unwrap_or("-");
+        match i.get("unavailable").and_then(Value::as_str) {
+            Some(why) => format!("{path} ({why})"),
+            None => path.to_owned(),
+        }
+    };
+    let shown: Vec<String> = items.iter().map(shown).collect();
     let rows: Vec<Vec<&str>> = items
         .iter()
-        .map(|i| {
+        .zip(&shown)
+        .map(|(i, shown)| {
             let field = |k: &str| i.get(k).and_then(Value::as_str).unwrap_or("-");
-            vec![
-                field("kind"),
-                field("category"),
-                field("project"),
-                field("path"),
-            ]
+            vec![field("kind"), field("category"), field("project"), shown]
         })
         .collect();
     let total = items.len();
@@ -78,7 +82,7 @@ pub(crate) fn listed(
     if let Err(code) = crate::vault_scope::require_folder(json, vault) {
         return Some(Err(code));
     }
-    let mut items = inventory(vault)?;
+    let mut items = inventory_all(vault)?;
     let project = call.values.value("project");
     items.retain(|i: &Map<String, Value>| {
         project.is_none_or(|p| i.get("project").and_then(Value::as_str) == Some(p))
@@ -87,10 +91,18 @@ pub(crate) fn listed(
     Some(Ok(items))
 }
 
-/// `listVault` with no filter: every item, sorted by path as `<` orders them (UTF-16 units).
+/// `listVault` with no filter, for callers that read every item: `None` when one is unavailable.
 pub(crate) fn inventory(vault: &str) -> Option<Vec<Map<String, Value>>> {
+    let items = inventory_all(vault)?;
+    (!items.iter().any(|i| i.contains_key("unavailable"))).then_some(items)
+}
+
+/// `listVault` with no filter: every item, sorted by path as `<` orders them (UTF-16 units), an
+/// unavailable one (a link out of scope or to a folder, a folder or file that does not open) with
+/// why.
+pub(crate) fn inventory_all(vault: &str) -> Option<Vec<Map<String, Value>>> {
     let mut items = Vec::new();
-    walk(Path::new(vault), "", &mut items)?;
+    walk(vault, "", &mut items)?;
     items.sort_by(|a, b| {
         let key = |i: &Map<String, Value>| i["path"].as_str().unwrap_or_default().to_owned();
         key(a).encode_utf16().cmp(key(b).encode_utf16())
@@ -98,9 +110,20 @@ pub(crate) fn inventory(vault: &str) -> Option<Vec<Map<String, Value>>> {
     Some(items)
 }
 
-/// Every item under `folder`, its internals aside.
-fn walk(vault: &Path, folder: &str, items: &mut Vec<Map<String, Value>>) -> Option<()> {
-    for child in fs::read_dir(vault.join(folder)).ok()? {
+/// Every item under `folder`, its internals aside; a folder that does not open is one unreadable
+/// item, the vault's own root an error (`None`).
+fn walk(vault: &str, folder: &str, items: &mut Vec<Map<String, Value>>) -> Option<()> {
+    let root = Path::new(vault);
+    let children = match fs::read_dir(root.join(folder)) {
+        Ok(children) => children,
+        Err(_) if !folder.is_empty() => {
+            let own = fs::symlink_metadata(root.join(folder)).ok()?;
+            items.push(item(folder.to_owned(), &own, None, Some("unreadable"))?);
+            return Some(());
+        }
+        Err(_) => return None,
+    };
+    for child in children {
         let child = child.ok()?;
         let name = child.file_name().into_string().ok()?;
         if crate::vault_scope::is_internal(&name) {
@@ -114,25 +137,53 @@ fn walk(vault: &Path, folder: &str, items: &mut Vec<Map<String, Value>>) -> Opti
         let kind = child.file_type().ok()?;
         if kind.is_dir() {
             walk(vault, &path, items)?;
-        } else if kind.is_file() {
-            items.push(item(vault, path)?);
         } else {
-            return None;
+            items.push(entry(vault, path, kind.is_symlink())?);
         }
     }
     Some(())
 }
 
-/// One file as `entry` lists it: a note's project read from its frontmatter.
-fn item(vault: &Path, path: String) -> Option<Map<String, Value>> {
-    let file = vault.join(&path);
-    let meta = fs::symlink_metadata(&file).ok()?;
-    let kind = kind_of(&path);
-    let frontmatter = if kind == "markdown" {
-        project_of(&fs::read_to_string(&file).ok()?)?
+/// `entry`: one file (or link). Only a note in scope is read, for its frontmatter; a link is
+/// followed only when its target is in scope, and never into a folder.
+fn entry(vault: &str, path: String, link: bool) -> Option<Map<String, Value>> {
+    let file = Path::new(vault).join(&path);
+    let own = fs::symlink_metadata(&file).ok()?;
+    if link && let (Some(why), _) = crate::vault_scope::out_of_scope(vault, &path)? {
+        return item(path, &own, None, Some(why));
+    }
+    let stat = if link {
+        fs::metadata(&file).ok()?
     } else {
-        None
+        own.clone()
     };
+    if stat.is_dir() {
+        return item(path, &own, None, Some("a folder link"));
+    }
+    if !stat.is_file() {
+        return item(path, &own, None, Some("unreadable"));
+    }
+    if kind_of(&path) != "markdown" {
+        return item(path, &stat, None, None);
+    }
+    match fs::read(&file) {
+        Err(_) => item(path, &stat, None, Some("unreadable")),
+        Ok(bytes) => {
+            let project = project_of(&String::from_utf8_lossy(&bytes))?;
+            item(path, &stat, project, None)
+        }
+    }
+}
+
+/// `item`: one listed item from its stats, the project its frontmatter names, and why it is
+/// unavailable.
+fn item(
+    path: String,
+    meta: &fs::Metadata,
+    frontmatter: Option<String>,
+    unavailable: Option<&str>,
+) -> Option<Map<String, Value>> {
+    let kind = kind_of(&path);
     let mut listed = Map::new();
     listed.insert("path".into(), json!(path));
     listed.insert("kind".into(), json!(kind));
@@ -148,6 +199,9 @@ fn item(vault: &Path, path: String) -> Option<Map<String, Value>> {
         "modified".into(),
         json!(crate::state::iso((ms + 0.5).floor() as i64)),
     );
+    if let Some(why) = unavailable {
+        listed.insert("unavailable".into(), json!(why));
+    }
     Some(listed)
 }
 
@@ -231,10 +285,49 @@ pub fn note(text: &str) -> Option<(Value, &str)> {
     }
 }
 
-/// `parseNote`'s frontmatter `project:` when a non-empty string: `Some(None)` without one,
-/// `None` for a note the original reads.
+/// `parseNote` with CRLF fences too, as reader.ts `noteOf` reads a note: the frontmatter (any
+/// YAML value, `{}` for none or null) and the body. `None` for YAML yaml.rs leaves to the original,
+/// whose parse error would make it all body.
+pub fn parse_note(text: &str) -> Option<(Value, &str)> {
+    let open = if text.starts_with("---\n") {
+        4
+    } else if text.starts_with("---\r\n") {
+        5
+    } else {
+        return Some((json!({}), text));
+    };
+    // /\r?\n---\r?\n/ from the opening fence's end of line on: the first \n it can start at.
+    let rest = &text[3..];
+    let found = rest.match_indices('\n').find_map(|(at, _)| {
+        let after = rest[at + 1..].strip_prefix("---")?;
+        let close = if after.starts_with('\n') {
+            1
+        } else if after.starts_with("\r\n") {
+            2
+        } else {
+            return None;
+        };
+        Some((at, close))
+    });
+    let Some((at, close)) = found else {
+        return Some((json!({}), text));
+    };
+    // The YAML runs through the line break before the closing fence.
+    let yaml = &text[open..(3 + at + 1).max(open)];
+    let body = &text[3 + at + 4 + close..];
+    if yaml.chars().all(|c| matches!(c, ' ' | '\n' | '\r')) {
+        return Some((json!({}), body));
+    }
+    match crate::yaml::parse(yaml)? {
+        Value::Null => Some((json!({}), body)),
+        value => Some((crate::js_json::as_js(&value), body)),
+    }
+}
+
+/// `frontmatterOf`'s `project:` when a non-empty string: `Some(None)` without one, `None` for a
+/// note the original reads.
 fn project_of(text: &str) -> Option<Option<String>> {
-    let frontmatter = frontmatter(text)?;
+    let frontmatter = parse_note(text)?.0;
     Some(
         frontmatter
             .get("project")

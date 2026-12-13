@@ -144,18 +144,6 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 Some(details),
             ))
         }
-        "vault read" => {
-            let config = match crate::config::open(call)? {
-                Ok(config) => config,
-                Err(code) => return Some(code),
-            };
-            let vault = config["vault"].as_str()?;
-            let path = call.one("path")?;
-            Some(match vault_absent(vault, path)? {
-                Err(why) => usage_error(json, &format!("vault path {path} is {why}")),
-                Ok(()) => fail(json, "not_found", &format!("no item at {path} in {vault}")),
-            })
-        }
         // requireTty, before the command looks at anything.
         "view"
             if !call.values.given("app")
@@ -228,42 +216,6 @@ pub fn has_records(call: &Call) -> Option<bool> {
             .flatten()
             .any(|e| e.file_name().to_string_lossy().ends_with(".json")),
     )
-}
-
-/// outOfScope, then readVaultItem's listing, for a path with nothing there: `Err(why)` for one out
-/// of scope, `Ok` for one in scope that no item can be. `None` when something is there, or on the
-/// way through a link, which the original judges.
-fn vault_absent(vault: &str, path: &str) -> Option<Result<(), &'static str>> {
-    let parts: Vec<&str> = path.split('/').collect();
-    if path.starts_with('/') || parts.contains(&"..") {
-        return Some(Err("outside the vault"));
-    }
-    // resolve(vault, path) is the vault itself: an empty path, or only `.` parts.
-    if parts.iter().all(|p| p.is_empty() || *p == ".") {
-        return Some(Err("outside the vault"));
-    }
-    if crate::vault_scope::is_internal(path) {
-        return Some(Err("a vault internal"));
-    }
-    let root = Path::new(vault);
-    if !std::fs::symlink_metadata(root).ok()?.is_dir() {
-        return None;
-    }
-    // Every part that exists must be a plain folder, and the last must not exist.
-    let mut at = root.to_path_buf();
-    let named: Vec<&str> = parts
-        .into_iter()
-        .filter(|p| !p.is_empty() && *p != ".")
-        .collect();
-    for (i, part) in named.iter().enumerate() {
-        at.push(part);
-        match std::fs::symlink_metadata(&at) {
-            Err(_) => return Some(Ok(())),
-            Ok(meta) if meta.is_dir() && i + 1 < named.len() => {}
-            Ok(_) => return None,
-        }
-    }
-    None
 }
 
 /// A line `typeable` leaves only whitespace in (ASCII only; any other character is the original's).

@@ -5,14 +5,61 @@
 
 use std::collections::HashMap;
 
+use serde_json::{Map, Value, json};
+
 /// One link as the body writes it, with where it leads.
 pub struct Link {
     /// As written, from the body.
     pub text: String,
-    /// Its first byte in the body.
+    /// Its first byte in the body, and the byte after its last.
     pub start: usize,
+    pub end: usize,
+    /// `syntax`: a Markdown link, not a wikilink.
+    pub markdown: bool,
+    pub embed: bool,
     pub target: String,
+    pub subpath: Option<String>,
+    pub alias: Option<String>,
     pub resolution: Resolution,
+}
+
+impl Link {
+    /// `VaultLink` as core writes it: offsets in UTF-16 units of `body`, the link's own body.
+    pub fn json(&self, body: &str) -> Value {
+        let units = |b: usize| body[..b].encode_utf16().count();
+        let mut m = Map::new();
+        m.insert("text".into(), json!(self.text));
+        m.insert("start".into(), json!(units(self.start)));
+        m.insert("end".into(), json!(units(self.end)));
+        let syntax = if self.markdown {
+            "markdown"
+        } else {
+            "wikilink"
+        };
+        m.insert("syntax".into(), json!(syntax));
+        m.insert("embed".into(), json!(self.embed));
+        m.insert("target".into(), json!(self.target));
+        if let Some(subpath) = &self.subpath {
+            m.insert("subpath".into(), json!(subpath));
+        }
+        if let Some(alias) = &self.alias {
+            m.insert("alias".into(), json!(alias));
+        }
+        match &self.resolution {
+            Resolution::Resolved(path) => {
+                m.insert("status".into(), json!("resolved"));
+                m.insert("path".into(), json!(path));
+            }
+            Resolution::Broken => {
+                m.insert("status".into(), json!("broken"));
+            }
+            Resolution::Ambiguous(candidates) => {
+                m.insert("status".into(), json!("ambiguous"));
+                m.insert("candidates".into(), json!(candidates));
+            }
+        }
+        Value::Object(m)
+    }
 }
 
 pub enum Resolution {
@@ -232,10 +279,34 @@ fn decode(text: &str) -> String {
     String::from_utf8(out).unwrap_or_else(|_| text.to_owned())
 }
 
-/// `named`: the target before the first `#`, read and trimmed.
-fn target_of(name: &str, read: impl Fn(&str) -> String) -> String {
-    let before = name.split_once('#').map_or(name, |(t, _)| t);
-    js_trim(&read(before)).to_owned()
+/// `named`: the target before the first `#` and the subpath after it, each read and trimmed, and
+/// the alias trimmed; an empty subpath or alias is none.
+fn named(name: &str, alias: &str, read: impl Fn(&str) -> String) -> Named {
+    let (before, after) = name
+        .split_once('#')
+        .map_or((name, None), |(t, s)| (t, Some(s)));
+    let filled = |s: &str| Some(s.to_owned()).filter(|s| !s.is_empty());
+    Named {
+        target: js_trim(&read(before)).to_owned(),
+        subpath: after.and_then(|s| filled(js_trim(&read(s)))),
+        alias: filled(js_trim(alias)),
+    }
+}
+
+struct Named {
+    target: String,
+    subpath: Option<String>,
+    alias: Option<String>,
+}
+
+/// One link `parseLinks` found: its text, byte span, syntax (markdown or not), embed, and names.
+struct Parsed {
+    text: String,
+    start: usize,
+    end: usize,
+    markdown: bool,
+    embed: bool,
+    named: Named,
 }
 
 /// `URL`: a scheme (`https:`, `mailto:`) or a protocol-relative `//`.
@@ -251,8 +322,8 @@ fn is_url(path: &str) -> bool {
         && path.contains(':')
 }
 
-/// `parseLinks`: (text, start, syntax is markdown, target) for every link outside code, no URL.
-fn parse_links(body: &str) -> Option<Vec<(String, usize, bool, String)>> {
+/// `parseLinks`: every link outside code, no URL.
+fn parse_links(body: &str) -> Option<Vec<Parsed>> {
     let shown = outside_code(body)?;
     let s = shown.as_bytes();
     let class_end = |from: usize, stop: &[u8]| {
@@ -266,7 +337,7 @@ fn parse_links(body: &str) -> Option<Vec<(String, usize, bool, String)>> {
         if s[open..].starts_with(b"[[") {
             let end = class_end(open + 2, b"[]\n");
             if end > open + 2 && s[end..].starts_with(b"]]") {
-                found = Some((end + 2, None, &shown[open + 2..end]));
+                found = Some((end + 2, None, &shown[open + 2..end], ""));
             }
         }
         if found.is_none() && s.get(open) == Some(&b'[') {
@@ -274,20 +345,30 @@ fn parse_links(body: &str) -> Option<Vec<(String, usize, bool, String)>> {
             if s[words..].starts_with(b"](") {
                 let dest = class_end(words + 2, b"()\n");
                 if s.get(dest) == Some(&b')') {
-                    found = Some((dest + 1, Some(&shown[words + 2..dest]), ""));
+                    let shown_words = &shown[open + 1..words];
+                    found = Some((dest + 1, Some(&shown[words + 2..dest]), "", shown_words));
                 }
             }
         }
-        let Some((end, destination, inner)) = found else {
+        let Some((end, destination, inner, words)) = found else {
             i += 1;
             continue;
         };
         let text = body.get(i..end)?.to_owned();
+        let at = |markdown, named| Parsed {
+            text: text.clone(),
+            start: i,
+            end,
+            markdown,
+            embed: s[i] == b'!',
+            named,
+        };
         match destination {
             None => {
+                // A table cell escapes the alias bar as `\|`.
                 let inner = inner.replace("\\|", "|");
-                let name = inner.split('|').next().unwrap_or("");
-                links.push((text, i, false, target_of(name, str::to_owned)));
+                let (name, alias) = inner.split_once('|').unwrap_or((&inner, ""));
+                links.push(at(false, named(name, alias, str::to_owned)));
             }
             Some(destination) => {
                 let raw = js_trim(destination);
@@ -296,7 +377,7 @@ fn parse_links(body: &str) -> Option<Vec<(String, usize, bool, String)>> {
                     None => raw.split(js_space).next().unwrap_or(""),
                 };
                 if !is_url(path) {
-                    links.push((text, i, true, target_of(path, decode)));
+                    links.push(at(true, named(path, words, decode)));
                 }
             }
         }
@@ -390,11 +471,16 @@ pub fn resolve_links(index: &Index, from: &str, body: &str) -> Option<Vec<Link>>
     Some(
         parse_links(body)?
             .into_iter()
-            .map(|(text, start, markdown, target)| Link {
-                resolution: resolve(index, from, markdown, &target),
-                text,
-                start,
-                target,
+            .map(|p| Link {
+                resolution: resolve(index, from, p.markdown, &p.named.target),
+                text: p.text,
+                start: p.start,
+                end: p.end,
+                markdown: p.markdown,
+                embed: p.embed,
+                target: p.named.target,
+                subpath: p.named.subpath,
+                alias: p.named.alias,
             })
             .collect(),
     )
@@ -408,7 +494,7 @@ mod tests {
         parse_links(body)
             .unwrap()
             .into_iter()
-            .map(|l| l.3)
+            .map(|l| l.named.target)
             .collect()
     }
 
