@@ -14,7 +14,7 @@ use crate::js_json::{number, object_order, to_fixed};
 use crate::output::usage_error;
 
 /// ON_DEMAND_MS: a call a person waits on.
-const DEADLINE_S: u64 = 10;
+pub(crate) const DEADLINE_S: u64 = 10;
 const KINDS: &str = "Invalid discriminator value. Expected 'Choice' | 'Score' | 'Noul'";
 
 /// zod's name for what it received.
@@ -219,6 +219,7 @@ fn asked(
     model: &str,
     state: &Value,
     questions: &[Value],
+    seconds: u64,
 ) -> Option<Result<crate::systemone::Reply, String>> {
     let key_name = if model == "clef" {
         "cloudflare"
@@ -246,7 +247,7 @@ fn asked(
         Value::String(s) => s.clone(),
         other => crate::js_json::compact(other),
     };
-    let reply = crate::systemone::ask(model, &key, account, &text, questions, DEADLINE_S)?;
+    let reply = crate::systemone::ask(model, &key, account, &text, questions, seconds)?;
     Some(reply.map_err(|f| f.message))
 }
 
@@ -362,7 +363,7 @@ pub fn answer(call: &Call, text: &str) -> Option<ExitCode> {
         Ok(q) => q,
         Err(message) => return Some(usage_error(json, &message)),
     };
-    let decision = ask_unruled(call, config.as_ref(), &state, &questions)?;
+    let decision = ask_unruled(call, config.as_ref(), &state, &questions, DEADLINE_S)?;
     let kept = keep(
         call,
         config.as_ref(),
@@ -424,6 +425,7 @@ pub(crate) fn ask_unruled(
     config: Option<&Value>,
     state: &Value,
     questions: &[Value],
+    seconds: u64,
 ) -> Option<Value> {
     let started = crate::state::now_ms();
     let mut decision = json!({
@@ -439,7 +441,7 @@ pub(crate) fn ask_unruled(
     if model != "none" {
         let profile = crate::profile::name(call)?;
         let config = config?;
-        match asked(&profile, config, &model, state, questions)? {
+        match asked(&profile, config, &model, state, questions, seconds)? {
             Ok(reply) => {
                 decision["answers"] = json!(reply.answers);
                 decision["backend"] = json!(model);

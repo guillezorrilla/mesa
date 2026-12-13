@@ -296,13 +296,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
                 format!("{name}'s mesa.yaml has no setup, teardown or check waiting for approval");
             Some(say_data(json, &json!({"project": name}), &text))
         }
-        // placeUnsure: with no model (decisions.model none) nothing is asked or claimed.
-        "decisions place" => match crate::config::open(call)? {
-            Ok(config) if config["decisions"]["model"] == "none" => {
-                Some(say_data(json, &json!({"placed": []}), "nothing to place"))
-            }
-            _ => None,
-        },
+        "decisions place" => crate::decision_place::answer(call),
         // mesa.info(): the profile's name and folder, read from nothing.
         "profile" => {
             let name = crate::profile::name(call)?;

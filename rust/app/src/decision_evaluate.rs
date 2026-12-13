@@ -359,7 +359,7 @@ fn packet(
 }
 
 /// sites.ts `margin`: how decisively an answer leans, 0 to 1.
-fn margin(answer: &Value) -> f64 {
+pub(crate) fn margin(answer: &Value) -> f64 {
     let ps: Vec<f64> = match &answer["probabilities"] {
         Value::Number(p) => {
             let p = p.as_f64().unwrap_or(0.0);
@@ -607,9 +607,13 @@ pub fn evaluate(
                 let state_text = json!(text);
                 let questions = [question.clone()];
                 let decision = match rationale {
-                    None => {
-                        crate::decide::ask_unruled(call, config.as_ref(), &state_text, &questions)?
-                    }
+                    None => crate::decide::ask_unruled(
+                        call,
+                        config.as_ref(),
+                        &state_text,
+                        &questions,
+                        crate::decide::DEADLINE_S,
+                    )?,
                     Some(r) => {
                         let scope = match crate::decide::scope(call, None, Some(&id))? {
                             Ok(s) => s,
@@ -620,6 +624,7 @@ pub fn evaluate(
                             config.as_ref(),
                             &state_text,
                             &questions,
+                            crate::decide::DEADLINE_S,
                         )?;
                         let asked = json!([question]);
                         let r = crate::schema::js_trim(r);
