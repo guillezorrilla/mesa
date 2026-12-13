@@ -19,6 +19,9 @@ const POLL_MS: u64 = 1000;
 
 type Record = Map<String, Value>;
 
+/// A waited run's answer, not said: its data and text, or the refusal already said.
+pub type Waited = Result<(Map<String, Value>, String), ExitCode>;
+
 /// The record's window as tmux lists it: its row, or none when it is gone.
 fn pane(ctx: &Ctx, r: &Record) -> Option<Value> {
     let project = r["tmux"]["session"].as_str()?;
@@ -41,13 +44,20 @@ pub struct Started<'a> {
 
 /// `awaitRun` then runSkill's answer: the result, ok or not, with the receipt and warning;
 /// past the timeout the window is closed, the run failed, and the answer core's timeout error.
-pub fn wait_and_say(
-    call: &Call,
-    ctx: &Ctx,
-    runs: &str,
-    started: Started,
-    timeout: u64,
-) -> Option<ExitCode> {
+/// `mesa run`'s answer once waited for: the data and its text, exit 1 for a run that failed.
+pub fn say(json: bool, waited: Waited) -> ExitCode {
+    match waited {
+        Ok((data, text)) => {
+            let ok = data["ok"] == true;
+            let code = crate::output::say_data(json, &Value::Object(data), &text);
+            if ok { code } else { ExitCode::from(1) }
+        }
+        Err(code) => code,
+    }
+}
+
+/// runSkill's wait and its answer, not said: the data and its text, or the timeout's refusal.
+pub fn wait(call: &Call, ctx: &Ctx, runs: &str, started: Started, timeout: u64) -> Option<Waited> {
     let json = call.json;
     let Started {
         record: run,
@@ -92,12 +102,12 @@ pub fn wait_and_say(
                 let message = format!(
                     "session {id} ran {goal} past its {timeout} s timeout: its window was closed and the session marked failed"
                 );
-                return Some(crate::output::fail_with(
+                return Some(Err(crate::output::fail_with(
                     json,
                     "timeout",
                     &message,
                     Some(json!({"session": id})),
-                ));
+                )));
             }
             f
         }
@@ -142,8 +152,7 @@ pub fn wait_and_say(
         data.insert("warning".into(), json!(w));
         text = format!("{text}\nwarning: {w}");
     }
-    let code = crate::output::say_data(json, &Value::Object(data), &text);
-    Some(if ok { code } else { ExitCode::from(1) })
+    Some(Ok((data, text)))
 }
 
 /// runSkill's `stopped` once the run is over: what was queued after it started, its warning.

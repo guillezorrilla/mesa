@@ -44,6 +44,16 @@ pub fn say_data(json: bool, data: &serde_json::Value, text: &str) -> ExitCode {
     ExitCode::SUCCESS
 }
 
+thread_local! {
+    static LAST_FAILURE: std::cell::RefCell<Option<(String, String)>> = const { std::cell::RefCell::new(None) };
+}
+
+/// The code and message of the last failure this process said, for a caller that records why
+/// the command it ran failed (a capture's claim released).
+pub fn last_failure() -> Option<(String, String)> {
+    LAST_FAILURE.with(|last| last.borrow().clone())
+}
+
 /// A `MesaError(code, message)`, with its exit code from EXIT_CODES in core's lib/result.ts.
 pub fn fail(json: bool, code: &str, message: &str) -> ExitCode {
     fail_with(json, code, message, None)
@@ -68,6 +78,7 @@ pub fn fail_with(
         "needs_approval" => 10,
         _ => 1,
     };
+    LAST_FAILURE.with(|last| *last.borrow_mut() = Some((code.to_owned(), message.to_owned())));
     let mut failed = json!({"ok": false, "error": {"code": code, "message": message}});
     if let Some(details) = details {
         failed["error"]["details"] = details;

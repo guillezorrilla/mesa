@@ -202,7 +202,6 @@ fn plan(
             format!("# {title}\n\n{}\n", item.text)
         };
         let covering = covering(vault, project, &item, &title, session)?;
-        // shortcut: a title past ASCII (its slug folds accents) is not named here; port NFKD to name it.
         let slug = crate::slug::word_slug(&title, 80)?;
         if slug.is_empty() {
             let message = format!("the title {title} has no letter or digit to name its note");
@@ -317,6 +316,52 @@ fn write(vault: &Path, planned: &[Planned], ms: i64) -> Option<Result<Written, F
         items.push(Value::Object(item));
     }
     Some(Ok((notes, items)))
+}
+
+/// `captureFailed` of a claim whose run never started: the record `failed` with why, and a
+/// failed `capture` receipt.
+pub fn failed(dir: &str, config: &Value, profile: &str, about: &Record, code: &str, message: &str) {
+    let Some(id) = about["id"].as_str() else {
+        return;
+    };
+    let ms = crate::state::now_ms();
+    let capture = json!({"at": crate::state::iso(ms), "state": "failed", "reason": message});
+    let ctx_dir = Path::new(dir);
+    let _ = crate::records::edit(ctx_dir, id, |r| {
+        let current = r.get("capture").cloned().unwrap_or(Value::Null);
+        let mut capture = capture.as_object().cloned().unwrap_or_default();
+        if let Some(t) = current.get("through").filter(|t| *t != "") {
+            capture.insert("through".into(), t.clone());
+        }
+        r.insert("capture".into(), ordered(&capture));
+        true
+    });
+    let project = about["project"].as_str().unwrap_or_default();
+    let secrets = crate::guardrail::secrets(Some(config)).unwrap_or_default();
+    let home = std::env::var("HOME").unwrap_or_default();
+    let action = crate::receipt_write::Action {
+        kind_type: "action",
+        kind: "capture",
+        summary: format!("Could not capture session {id} on {project}"),
+        project: Some(project.to_string()),
+        session: Some(id.to_string()),
+        agent: about["agent"]
+            .as_str()
+            .filter(|a| *a != "terminal")
+            .map(String::from),
+        status: "failed",
+        inputs: json!({"session": id}),
+        outputs: json!({"error": {"code": code, "message": crate::redact::whole(message, &home, &secrets)}}),
+        ..Default::default()
+    };
+    let vault = crate::receipt_write::vault_of(config)
+        .unwrap_or_else(|| Err("no receipt: the receipt could not be written".into()));
+    let _ = crate::receipt_write::kept(
+        vault,
+        profile,
+        &crate::dispatch::argv().unwrap_or_default(),
+        action,
+    );
 }
 
 /// `landCapture` of vault-capture run `run` with its result `read`, under the vault lock unless

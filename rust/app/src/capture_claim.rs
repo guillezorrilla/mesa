@@ -1,0 +1,120 @@
+//! vault/capture/claim.ts `claimCapture`: a session's next Vault capture claimed on its record,
+//! under its lock, before its run starts, so one session has one capture run in flight; the claim
+//! keeps the mark its run reads past (`through`) and the one it leaves (`upTo`).
+
+use std::path::Path;
+
+use serde_json::{Map, Value, json};
+
+use crate::capture_input::Input;
+
+/// STALE_CLAIM_MS: a claim with no run this old may be claimed again.
+const STALE_CLAIM_MS: i64 = 10 * 60 * 1000;
+
+type Record = Map<String, Value>;
+
+/// `captureInFlight`: a claim with a run, or one with none younger than STALE_CLAIM_MS;
+/// `None` when its time does not read here.
+fn in_flight(s: &Record, now: i64) -> Option<bool> {
+    let c = &s.get("capture").cloned().unwrap_or(Value::Null);
+    if c["state"] != "running" {
+        return Some(false);
+    }
+    if c.get("run")
+        .is_some_and(|r| r.as_str().is_some_and(|r| !r.is_empty()))
+    {
+        return Some(true);
+    }
+    Some(now - crate::schema::iso_ms(c["at"].as_str()?)? <= STALE_CLAIM_MS)
+}
+
+/// `captureMark`: its own last capture's mark, else that of the session it resumed, and on back.
+fn mark(dir: &Path, s: &Record) -> Option<Option<String>> {
+    let mut seen: Vec<String> = Vec::new();
+    let mut at = Some(s.clone());
+    while let Some(r) = at {
+        let id = r["id"].as_str()?.to_string();
+        if seen.contains(&id) {
+            break;
+        }
+        let c = r.get("capture").cloned().unwrap_or(Value::Null);
+        if let Some(through) = c["through"].as_str() {
+            return Some(Some(through.to_string()));
+        }
+        if c["state"] == "done" {
+            return Some(Some(c["at"].as_str()?.to_string()));
+        }
+        seen.push(id);
+        at = match r.get("resumedFrom").and_then(Value::as_str) {
+            Some(from) => crate::records::find(dir, from)?.ok()?,
+            None => None,
+        };
+    }
+    Some(None)
+}
+
+/// `claimCapture` of `s` needing `min` newer messages: the claimed record and its run's input,
+/// or why it was refused; `None` when this port is unsure (before anything is written).
+pub fn claim(
+    dir: &Path,
+    home: &str,
+    secrets: &[String],
+    s: &Record,
+    min: usize,
+) -> Option<Result<(Record, Input), String>> {
+    let id = s["id"].as_str()?;
+    let running = format!("session {id}'s capture is running; wait for it to land");
+    if in_flight(s, crate::state::now_ms())? {
+        return Some(Err(running));
+    }
+    let through = mark(dir, s)?;
+    let input =
+        crate::capture_input::input(home, secrets, &Value::Object(s.clone()), through.as_deref())?;
+    let Some(input) = input else {
+        return Some(Err(match &through {
+            Some(t) => format!("session {id} has no message newer than its last capture ({t})"),
+            None => format!(
+                "session {id} has no conversation to capture: its agent's transcript is not on this machine"
+            ),
+        }));
+    };
+    if input.count < min {
+        return Some(Err(format!(
+            "session {id} has {} messages newer than its last capture, fewer than {min}",
+            input.count
+        )));
+    }
+    let before = s.get("capture").map(|c| c["at"].clone());
+    let mut claimed = false;
+    let mut unsure = false;
+    let record = crate::records::edit(dir, id, |r| {
+        let now = crate::state::now_ms();
+        let Some(flight) = in_flight(r, now) else {
+            unsure = true;
+            return true;
+        };
+        if flight || r.get("capture").map(|c| c["at"].clone()) != before {
+            return true;
+        }
+        claimed = true;
+        let mut capture = Map::new();
+        capture.insert("at".into(), json!(crate::state::iso(now)));
+        capture.insert("state".into(), json!("running"));
+        if let Some(t) = &through {
+            capture.insert("through".into(), json!(t));
+        }
+        if let Some(u) = &input.up_to {
+            capture.insert("upTo".into(), json!(u));
+        }
+        r.insert("capture".into(), crate::capture_land::ordered(&capture));
+        true
+    })?;
+    if unsure {
+        return None;
+    }
+    Some(if claimed {
+        Ok((record, input))
+    } else {
+        Err(running)
+    })
+}

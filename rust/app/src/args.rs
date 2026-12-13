@@ -10,6 +10,14 @@ pub struct Parsed {
 }
 
 impl Parsed {
+    /// Options given in code, as a command that runs another builds its call.
+    pub fn of(given: Vec<(String, Option<String>)>) -> Parsed {
+        Parsed {
+            positionals: Vec::new(),
+            given,
+        }
+    }
+
     pub fn given(&self, name: &str) -> bool {
         self.given.iter().any(|(g, _)| g == name)
     }

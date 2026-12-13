@@ -207,10 +207,11 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "sessions controls"
         | "sessions mode"
         | "sessions model"
-        | "vault capture"
         | "browser annotate-preview"
         | "browser annotate-send"
         | "browser select" => crate::lookups::session(call, call.one("session")?),
+        "vault capture" => crate::lookups::session(call, call.one("session")?)
+            .or_else(|| crate::vault_capture::answer(call)),
         "merge" => {
             crate::lookups::session(call, call.one("child")?).or_else(|| crate::merge::answer(call))
         }

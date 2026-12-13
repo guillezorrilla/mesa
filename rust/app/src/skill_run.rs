@@ -26,14 +26,20 @@ const RUN_TIMEOUT: u64 = 20 * 60;
 const INPUT_LINES: usize = 1000;
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
+    Some(crate::run_end::say(call.json, run(call, None)?))
+}
+
+/// runSkill, waited for, its answer not said: `input` given in place of the session's output
+/// (aboutInput), as a Vault capture gives its run the conversation.
+pub fn run(call: &Call, input: Option<String>) -> Option<crate::run_end::Waited> {
     let json = call.json;
     // The CLI's wholeNumber, before core.
     if let Some(refused) = crate::lookups::whole_flag(call, "timeout") {
-        return Some(refused);
+        return Some(Err(refused));
     }
     let config = match crate::config::open(call)? {
         Ok(config) => config,
-        Err(code) => return Some(code),
+        Err(code) => return Some(Err(code)),
     };
     let timeout = match call.values.value("timeout") {
         Some(seconds) => crate::schema::js_trim(seconds).parse::<u64>().ok()?,
@@ -41,7 +47,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     };
     if timeout == 0 {
         let message = "the timeout is whole seconds, 1 or more, not 0";
-        return Some(usage_error(json, message));
+        return Some(Err(usage_error(json, message)));
     }
     let ctx = Ctx::new(call, config)?;
     let skill = call.one("skill")?;
@@ -49,7 +55,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let about = match call.values.value("session") {
         Some(id) => {
             if let Some(code) = crate::lookups::session(call, id) {
-                return Some(code);
+                return Some(Err(code));
             }
             Some(crate::open_session::find(&ctx, id)??)
         }
@@ -65,7 +71,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             "session {} is General; skill runs require a project",
             text(a, "id")?
         );
-        return Some(usage_error(json, &message));
+        return Some(Err(usage_error(json, &message)));
     }
     let named = call
         .values
@@ -75,19 +81,19 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let general = named.as_deref() == Some(GENERAL);
     if general && !PIPELINE.contains(&skill) {
         let message = format!("only Mesa's own pipeline skills run in General, not {skill}");
-        return Some(usage_error(json, &message));
+        return Some(Err(usage_error(json, &message)));
     }
     let Some(named) = named else {
         let message =
             "pass --project <name>, or --session <id> to run it on that session's project";
-        return Some(usage_error(json, message));
+        return Some(Err(usage_error(json, message)));
     };
     let selected = if general {
         None
     } else {
         match crate::open_session::project(call, &named)? {
             Ok(found) => Some(found),
-            Err(code) => return Some(code),
+            Err(code) => return Some(Err(code)),
         }
     };
     if let Some(a) = &about
@@ -98,7 +104,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             text(a, "id")?,
             about_project?
         );
-        return Some(usage_error(json, &message));
+        return Some(Err(usage_error(json, &message)));
     }
     let dir = selected.as_ref().map(|(dir, _)| dir.as_str());
     let file = selected
@@ -106,7 +112,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         .map_or(Value::Null, |(_, file)| file.clone());
     let label = if general { "General" } else { named.as_str() };
     if let Err(code) = refused(call, &ctx.config, label, dir, skill)? {
-        return Some(code);
+        return Some(Err(code));
     }
     // launchAgent: asked, else the project's, else the profile's default; then readyAgent.
     let agent = call
@@ -117,17 +123,18 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         .to_owned();
     if crate::agent_command::binary(&agent).is_none() {
         let message = format!("unknown agent {agent}; agents are claude, codex, antigravity");
-        return Some(fail(json, "agent_unavailable", &message));
+        return Some(Err(fail(json, "agent_unavailable", &message)));
     }
     if let Some(why) = crate::open_session::probe(&agent) {
-        return Some(fail(json, "agent_unavailable", &why));
+        return Some(Err(fail(json, "agent_unavailable", &why)));
     }
     let secrets = crate::guardrail::secrets(Some(&ctx.config))?;
     let given = match &about {
         None => None,
+        Some(_) if input.is_some() => input,
         Some(a) => match about_input(&ctx, a, &secrets)? {
             Ok(input) => Some(input),
-            Err(message) => return Some(usage_error(json, &message)),
+            Err(message) => return Some(Err(usage_error(json, &message))),
         },
     };
     let args = call.rest("args");
@@ -170,7 +177,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         )
     };
     if let Some(message) = crate::launch::command_refusal(&line("xxxxxxxx")) {
-        return Some(usage_error(json, &message));
+        return Some(Err(usage_error(json, &message)));
     }
     // What the start links in and Codex's hooks, read before anything is written.
     let skills = match &selected {
@@ -208,12 +215,12 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         crate::guardrail_gate::Gate::Through(how) => how,
         crate::guardrail_gate::Gate::Blocked(message) => {
             run.blocked(&ctx, &check, &message);
-            return Some(fail_with(
+            return Some(Err(fail_with(
                 json,
                 "guardrail_blocked",
                 &message,
                 Some(check.value()),
-            ));
+            )));
         }
     };
     let made = |d: &str| {
@@ -275,7 +282,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             if let Some(file) = written.borrow().as_deref() {
                 let _ = std::fs::remove_file(file);
             }
-            return Some(fail(json, code, &message));
+            return Some(Err(fail(json, code, &message)));
         }
     };
     let (receipt, receipt_warning, opening) = run.started(&ctx, &record, &check, how);
@@ -287,7 +294,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         warning,
         opening,
     };
-    crate::run_end::wait_and_say(call, &ctx, &runs, started, timeout)
+    crate::run_end::wait(call, &ctx, &runs, started, timeout)
 }
 
 /// What a run's receipts say of it (runSkill's `recordStart` spec).
