@@ -234,23 +234,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
 fn goal_file(file: &str) -> Result<String, (&'static str, String)> {
     let cwd = std::env::current_dir().map_err(|_| ("usage", String::new()))?;
     let path = std::path::absolute(cwd.join(file)).map_err(|_| ("usage", String::new()))?;
-    let shown = path.to_string_lossy().into_owned();
-    if !std::fs::metadata(&path).is_ok_and(|m| m.is_file()) {
-        return Err(("not_found", format!("no goal file at {shown}")));
-    }
-    let bytes = std::fs::read(&path).map_err(|e| {
-        let code = match e.kind() {
-            std::io::ErrorKind::PermissionDenied => "EACCES",
-            _ => "EIO",
-        };
-        (
-            "usage",
-            format!("cannot read the goal file {shown}: {code}"),
-        )
-    })?;
-    let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes);
-    String::from_utf8(bytes.to_vec())
-        .map_err(|_| ("usage", format!("the goal file {shown} is not UTF-8 text")))
+    crate::text_file::read(&path, "goal file")
 }
 
 /// openSession's refusals for a start from an item, which goes on in the original: the session

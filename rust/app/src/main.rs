@@ -157,6 +157,7 @@ mod task_create;
 mod task_file;
 mod task_start;
 mod terminal_text;
+mod text_file;
 mod ticket_item;
 mod ticket_start;
 mod ticket_views;
