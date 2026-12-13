@@ -10,6 +10,7 @@ use crate::connection::{self, SOURCES};
 use crate::dispatch::Call;
 use crate::keychain::failed;
 use crate::output::say_data;
+use crate::source_fetch::Sources;
 
 /// decisions/keys.ts: the key each model answers with, and its service.
 const KEYS: [(&str, &str); 2] = [("typesafe", "jev"), ("cloudflare", "clef")];
@@ -93,6 +94,55 @@ fn pairing(profile: &str) -> Option<Result<Option<Value>, String>> {
     Some(Ok(valid.then_some(value)))
 }
 
+/// service.ts `row` past its read: a connected one's account read live from the source, left out
+/// when that read fails, and then the item read again, as the read may have marked it.
+fn row_of(src: &Sources, id: &str, stored: Option<Value>) -> Option<Result<Value, String>> {
+    let label = connection::label(id);
+    let Some(c) = stored else {
+        return Some(Ok(
+            json!({"id": id, "label": label, "connected": false, "status": "disconnected"}),
+        ));
+    };
+    if c["status"] == "connected"
+        && let Ok(account) = crate::source_calls::account(src, id)?
+    {
+        return Some(Ok(
+            json!({"id": id, "label": label, "connected": true, "status": c["status"], "account": account, "sites": c["sites"]}),
+        ));
+    }
+    let again = match connection::read(&src.profile, id)? {
+        Err(message) => return Some(Err(message)),
+        Ok(again) => again.unwrap_or(c),
+    };
+    Some(Ok(
+        json!({"id": id, "label": label, "connected": true, "status": again["status"], "sites": again["sites"]}),
+    ))
+}
+
+/// service.ts `row`: one source as `mesa sources list` shows it.
+pub fn row(src: &Sources, id: &str) -> Option<Result<Value, String>> {
+    match connection::read(&src.profile, id)? {
+        Err(message) => Some(Err(message)),
+        Ok(stored) => row_of(src, id, stored),
+    }
+}
+
+/// sources.ts' `line`: a row's id, status, account and sites (`siteNames`).
+pub fn line(r: &Value) -> Vec<String> {
+    let sites = r["sites"].as_array().map(|s| {
+        s.iter()
+            .filter_map(|x| x["name"].as_str())
+            .collect::<Vec<_>>()
+            .join(", ")
+    });
+    vec![
+        r["id"].as_str().unwrap_or_default().to_owned(),
+        r["status"].as_str().unwrap_or_default().to_owned(),
+        r["account"]["name"].as_str().unwrap_or_default().to_owned(),
+        sites.unwrap_or_default(),
+    ]
+}
+
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
     let profile = crate::profile::name(call)?;
@@ -109,49 +159,17 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 .collect::<Option<_>>()?;
             let mut rows = Vec::new();
             let src = crate::source_fetch::Sources::of(call)?;
-            let mut account: Option<Value>;
-            for ((id, label), stored) in SOURCES.iter().zip(reads) {
-                let stored = match stored {
+            for ((id, _), stored) in SOURCES.iter().zip(reads) {
+                let row = match stored {
                     Err(message) => return Some(failed(json, &message)),
-                    Ok(stored) => stored,
+                    Ok(stored) => row_of(&src, id, stored)?,
                 };
-                rows.push(match stored {
-                    None => json!({"id": id, "label": label, "connected": false, "status": "disconnected"}),
-                    // A connected one's account is read live from the source; a failed read leaves it out.
-                    Some(c) if c["status"] == "connected" && {
-                        account = crate::source_calls::account(&src, id)?.ok();
-                        account.is_some()
-                    } => {
-                        json!({"id": id, "label": label, "connected": true, "status": c["status"], "account": account.take(), "sites": c["sites"]})
-                    }
-                    // With no account read, the item is read again, as the read may have marked it.
-                    Some(c) => {
-                        let again = match connection::read(&profile, id)? {
-                            Err(message) => return Some(failed(json, &message)),
-                            Ok(again) => again.unwrap_or(c),
-                        };
-                        json!({"id": id, "label": label, "connected": true, "status": again["status"], "sites": again["sites"]})
-                    }
-                });
+                match row {
+                    Err(message) => return Some(failed(json, &message)),
+                    Ok(row) => rows.push(row),
+                }
             }
-            let cells: Vec<Vec<String>> = rows
-                .iter()
-                .map(|r| {
-                    let sites = r["sites"].as_array().map(|s| {
-                        s.iter()
-                            .filter_map(|x| x["name"].as_str())
-                            .collect::<Vec<_>>()
-                            .join(", ")
-                    });
-                    let account = r["account"]["name"].as_str().unwrap_or_default();
-                    vec![
-                        r["id"].as_str().unwrap_or_default().to_owned(),
-                        r["status"].as_str().unwrap_or_default().to_owned(),
-                        account.to_owned(),
-                        sites.unwrap_or_default(),
-                    ]
-                })
-                .collect();
+            let cells: Vec<Vec<String>> = rows.iter().map(line).collect();
             let refs: Vec<Vec<&str>> = cells
                 .iter()
                 .map(|r| r.iter().map(String::as_str).collect())

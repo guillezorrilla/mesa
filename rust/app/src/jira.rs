@@ -10,7 +10,7 @@ use crate::http::{Response, encode_uri_component as enc};
 use crate::output::Failure;
 use crate::source_fetch::{Got, Sources, not_connected};
 
-const API: &str = "https://api.atlassian.com";
+pub const API: &str = "https://api.atlassian.com";
 const PAGE: usize = 50;
 pub const TICKETS: usize = 100;
 

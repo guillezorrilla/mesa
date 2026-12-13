@@ -51,6 +51,47 @@ pub fn encode_uri_component(text: &str) -> String {
     out
 }
 
+/// URLSearchParams' serializer: all but letters, digits and `*-._` percent-encoded, a space `+`.
+pub fn form_encode(text: &str) -> String {
+    let mut out = String::new();
+    for b in text.bytes() {
+        match b {
+            b' ' => out.push('+'),
+            _ if b.is_ascii_alphanumeric() || b"*-._".contains(&b) => out.push(b as char),
+            _ => out.push_str(&format!("%{b:02X}")),
+        }
+    }
+    out
+}
+
+/// `application/x-www-form-urlencoded` percent-decoding, `+` a space, as URLSearchParams reads.
+fn form_decode(text: &str) -> String {
+    let b = text.as_bytes();
+    let hex = |c: u8| (c as char).to_digit(16);
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        match b[i] {
+            b'+' => out.push(b' '),
+            b'%' if i + 2 < b.len() && hex(b[i + 1]).is_some() && hex(b[i + 2]).is_some() => {
+                out.push((hex(b[i + 1]).unwrap_or(0) * 16 + hex(b[i + 2]).unwrap_or(0)) as u8);
+                i += 2;
+            }
+            c => out.push(c),
+        }
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// `new URLSearchParams(query).get(name)`: the first value of `name`.
+pub fn form_param(query: &str, name: &str) -> Option<String> {
+    query.split('&').filter(|p| !p.is_empty()).find_map(|pair| {
+        let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
+        (form_decode(k) == name).then(|| form_decode(v))
+    })
+}
+
 /// fetch's message for a request that never got an answer.
 pub const FETCH_FAILED: &str = "fetch failed";
 
@@ -151,5 +192,12 @@ mod tests {
         assert_eq!(r.header("x-a").as_deref(), Some("1, 2"));
         assert_eq!(r.body, "{\"a\":1}");
         assert_eq!(quoted("a\"b\\c\n"), "\"a\\\"b\\\\c\\n\"");
+        let q = "state=01A.5&code=a%2Bb+c&code=second&error=&x=%zz%41";
+        assert_eq!(form_param(q, "state").as_deref(), Some("01A.5"));
+        assert_eq!(form_param(q, "code").as_deref(), Some("a+b c"));
+        assert_eq!(form_param(q, "error").as_deref(), Some(""));
+        assert_eq!(form_param(q, "x").as_deref(), Some("%zzA"));
+        assert_eq!(form_param(q, "none"), None);
+        assert_eq!(form_encode("a b~*'"), "a+b%7E*%27");
     }
 }

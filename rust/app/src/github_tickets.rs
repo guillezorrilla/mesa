@@ -93,7 +93,7 @@ fn list(v: &Value, item: impl Fn(&Value) -> bool) -> bool {
 }
 
 /// `githubIssueSchema`.
-fn issue_ok(i: &Value) -> bool {
+pub(crate) fn issue_ok(i: &Value) -> bool {
     let label =
         |l: &Value| l.is_string() || (l.is_object() && is_str(l, "name") && nullish(l, "color"));
     i.is_object()
@@ -382,8 +382,8 @@ pub fn read(s: &Sources, view: &Value) -> Got<Value> {
     ))
 }
 
-/// `repos`: the repos Mesa can read, `project`'s origin remote's first.
-pub fn repos(s: &Sources, origin: Option<&str>) -> Got<Value> {
+/// github-repos.ts `githubRepos`: every repo Mesa's GitHub App reads, once each, by full name.
+pub fn github_repos(s: &Sources) -> Got<Vec<Value>> {
     let installations = got!(pages(
         s,
         "/user/installations",
@@ -428,6 +428,12 @@ pub fn repos(s: &Sources, origin: Option<&str>) -> Got<Value> {
     if unsure {
         return None;
     }
+    Some(Ok(repos))
+}
+
+/// `repos`: the repos Mesa can read, `project`'s origin remote's first.
+pub fn repos(s: &Sources, origin: Option<&str>) -> Got<Value> {
+    let mut repos = got!(github_repos(s));
     for r in &mut repos {
         r["origin"] = json!(origin.is_some_and(|o| r["fullName"] == o));
     }

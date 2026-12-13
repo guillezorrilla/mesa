@@ -9,7 +9,6 @@ use crate::connection;
 use crate::http::Response;
 use crate::output::Failure;
 
-/** The broker's URL: MESA_BROKER_URL, else Mesa's, without trailing slashes. */
 /// One request to a source's API: its own headers, and a body as it is sent.
 #[derive(Clone, Copy)]
 pub struct Request<'a> {
@@ -19,6 +18,7 @@ pub struct Request<'a> {
     pub body: Option<&'a str>,
 }
 
+/// `brokerUrl`: MESA_BROKER_URL, else Mesa's, without trailing slashes.
 pub fn broker() -> String {
     let url = std::env::var("MESA_BROKER_URL")
         .ok()
@@ -32,6 +32,9 @@ pub fn broker() -> String {
 pub struct Sources {
     pub profile: String,
     pub root: String,
+    /// A new sign-in's token (`withBearer`): each call goes once with it, no Keychain read,
+    /// refresh or rate-limit retry.
+    pub token: Option<String>,
 }
 
 pub type Got<T> = Option<Result<T, Failure>>;
@@ -121,6 +124,7 @@ impl Sources {
         Some(Sources {
             profile: crate::profile::name(call)?,
             root: crate::profile::path(call, "root")?,
+            token: None,
         })
     }
 
@@ -213,7 +217,7 @@ impl Sources {
                 Err(message) => return Some(Err(Failure::internal(message))),
                 Ok(r) => r,
             };
-            if !limited(&response) {
+            if self.token.is_some() || !limited(&response) {
                 return Some(Ok(response));
             }
             if tried == 3 {
@@ -252,6 +256,9 @@ impl Sources {
 
     /// `authorizedFetch(deps, source)(url, init)` with the caller's own headers.
     pub fn request(&self, source: &str, request: &Request) -> Got<Response> {
+        if let Some(token) = &self.token {
+            return self.send(source, token, request);
+        }
         let read = keychain(connection::read(&self.profile, source))?;
         let mut connection = match read {
             Err(f) => return Some(Err(f)),

@@ -64,7 +64,7 @@ pub fn refuse(call: &Call) -> Option<ExitCode> {
             }
             format!("unknown model {model}; one of jev, clef, none")
         }
-        "sources browse" | "sources disconnect" => {
+        "sources browse" | "sources connect" | "sources disconnect" => {
             let source = call.one("source")?;
             if ["atlassian", "notion", "clickup", "linear", "github"].contains(&source) {
                 return None;

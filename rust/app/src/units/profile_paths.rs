@@ -427,6 +427,8 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "decisions key remove"
         | "sources disconnect"
         | "phone unpair" => crate::keyed::answer(call),
+        "sources connect" => crate::source_connect::answer(call),
+        "sources browse" => crate::browse::answer(call),
         "tickets boards"
         | "tickets filters"
         | "tickets fields"

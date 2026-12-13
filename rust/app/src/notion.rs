@@ -156,7 +156,7 @@ fn string(v: &Value) -> Option<String> {
 }
 
 /// `plain`: rich text as one string, anything else as none.
-fn plain(text: &Value) -> Option<String> {
+pub(crate) fn plain(text: &Value) -> Option<String> {
     let Some(parts) = text.as_array() else {
         return Some(String::new());
     };
