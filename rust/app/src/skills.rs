@@ -405,8 +405,18 @@ pub struct Linker {
 
 /// The project's Linker; `None` for the original to judge.
 pub fn linker(call: &Call, project: &str) -> Option<Linker> {
+    run_linker(call, Some(project), None)
+}
+
+/// `linkInto(project, folder, run)`: the Linker of a Skill run of `run` on `project` (General's
+/// with none), with its skill too when it is one of Mesa's pipeline skills.
+pub fn run_linker(call: &Call, project: Option<&str>, run: Option<&str>) -> Option<Linker> {
     let library_dir = library_dir()?;
-    let (_, enabled) = scope(call, Some(project))?.ok()?;
+    let (_, mut enabled) = scope(call, project)?.ok()?;
+    let pipeline = ["import-notes", "vault-capture", "git-text", "cloud-logs"];
+    if let Some(skill) = run.filter(|s| pipeline.contains(s) && !enabled.iter().any(|e| e == s)) {
+        enabled.push(skill.to_owned());
+    }
     let library = read_library(&library_dir)?;
     Some(Linker {
         library_dir,

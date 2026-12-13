@@ -19,9 +19,17 @@ pub struct Action {
     pub summary: String,
     pub project: Option<String>,
     pub session: Option<String>,
+    /// The session whose window acted (`actor`).
+    pub actor: Option<String>,
     pub agent: Option<String>,
+    /// `ok`, `failed` or `blocked`.
+    pub status: &'static str,
+    /// The Decisions made while it ran, as decisionEntries keeps them.
+    pub decisions: Vec<Value>,
     pub inputs: Value,
     pub outputs: Value,
+    /// Its list price in US dollars.
+    pub cost: Option<Value>,
 }
 
 /// A new ULID at `ms` (ulidSource): 48 bits of time, then 80 random, in Crockford base32.
@@ -113,6 +121,17 @@ pub fn write(
     action: Action,
     ms: i64,
 ) -> Option<Value> {
+    Some(write_kept(vault, profile, argv, action, ms)?.0)
+}
+
+/// `write`, with the frontmatter and summary written, for a later `rewrite`.
+pub fn write_kept(
+    vault: &Path,
+    profile: &str,
+    argv: &[String],
+    action: Action,
+    ms: i64,
+) -> Option<(Value, Map<String, Value>, String)> {
     if !accepts_mesa_writes(vault)? {
         return None;
     }
@@ -144,20 +163,22 @@ pub fn write(
     if let Some(session) = &action.session {
         fields.insert("session".into(), json!(session));
     }
+    if let Some(actor) = &action.actor {
+        fields.insert("actor".into(), json!(actor));
+    }
     if let Some(agent) = &action.agent {
         fields.insert("agent".into(), json!(agent));
     }
     fields.insert("started".into(), json!(started));
-    fields.insert("status".into(), json!("ok"));
+    fields.insert("status".into(), json!(action.status));
     fields.insert("command".into(), json!(command(argv)));
-    fields.insert("decisions".into(), json!([]));
+    fields.insert("decisions".into(), Value::Array(action.decisions));
     fields.insert("inputs".into(), action.inputs);
     fields.insert("outputs".into(), action.outputs);
-    let frontmatter = crate::yaml_out::document(&Value::Object(fields), None)?;
-    let text = format!(
-        "---\n{frontmatter}---\n{}\n\n## Details\n\nNone.\n",
-        action.summary
-    );
+    if let Some(cost) = action.cost {
+        fields.insert("cost".into(), cost);
+    }
+    let text = note_text(&fields, &action.summary)?;
     let file = vault.join(&path);
     // Every folder on the way a plain one: a link there is the original's to follow.
     let mut at = vault.to_path_buf();
@@ -179,7 +200,55 @@ pub fn write(
         &crate::receipts::log_line(&action.summary, &path),
         ms,
     )?;
-    Some(json!({"id": id, "path": path}))
+    Some((json!({"id": id, "path": path}), fields, action.summary))
+}
+
+/// A receipt note's text (serializeNote): its frontmatter, its summary, no details.
+fn note_text(fields: &Map<String, Value>, summary: &str) -> Option<String> {
+    let frontmatter = crate::yaml_out::document(&Value::Object(fields.clone()), None)?;
+    Some(format!(
+        "---\n{frontmatter}---\n{summary}\n\n## Details\n\nNone.\n"
+    ))
+}
+
+/// `updateNote` of a receipt this mesa wrote (receipts/store.ts `updateSessionReceipt`), under the
+/// vault lock: `fields` rewritten in ReceiptSchema's order, `updated` stamped now.
+pub fn rewrite(
+    vault: &Path,
+    path: &str,
+    mut fields: Map<String, Value>,
+    summary: &str,
+) -> Option<()> {
+    const ORDER: [&str; 19] = [
+        "created",
+        "updated",
+        "source",
+        "type",
+        "kind",
+        "id",
+        "profile",
+        "project",
+        "session",
+        "actor",
+        "agent",
+        "started",
+        "ended",
+        "status",
+        "command",
+        "decisions",
+        "inputs",
+        "outputs",
+        "cost",
+    ];
+    fields.insert("updated".into(), json!(note_time(crate::state::now_ms())?));
+    let ordered: Map<String, Value> = ORDER
+        .iter()
+        .filter_map(|k| Some(((*k).to_owned(), fields.get(*k)?.clone())))
+        .collect();
+    let text = note_text(&ordered, summary)?;
+    crate::daily::under_lock(vault, || {
+        crate::state::write_atomic(&vault.join(path), text.as_bytes(), 0o666)
+    })
 }
 
 /// `appendLog`: `- <ISO> <line>` added to log.md in one write, after a newline if it lacks one.

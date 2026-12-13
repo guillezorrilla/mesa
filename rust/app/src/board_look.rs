@@ -1379,7 +1379,7 @@ fn js_round(x: f64) -> i64 {
 }
 
 /// duration: `42s`, `5m03s`, `2h07m`.
-fn duration(seconds: i64) -> String {
+pub(crate) fn duration(seconds: i64) -> String {
     let (h, m, s) = (seconds / 3600, (seconds / 60) % 60, seconds % 60);
     if h != 0 {
         format!("{h}h{m:02}m")

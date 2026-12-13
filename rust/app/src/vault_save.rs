@@ -429,9 +429,13 @@ fn keep(call: &Call, vault: &Path, save: Save) -> Option<ExitCode> {
             summary: format!("{} in {link}", save.said),
             project: save.project,
             session: None,
+            actor: None,
             agent: None,
+            status: "ok",
+            decisions: Vec::new(),
             inputs: Value::Object(inputs),
             outputs: json!({"target": save.path, "link": link}),
+            cost: None,
         };
         let receipt = crate::receipt_write::write(vault, &profile, &save.argv, action, now)?;
         let data = json!({"path": save.path, "changed": true, "receipt": receipt});

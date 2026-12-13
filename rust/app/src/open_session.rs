@@ -51,7 +51,7 @@ pub(crate) fn is_over(r: &Record) -> bool {
 }
 
 /// `callerOf`: this profile's session whose Mesa window this runs in, and whether it is in one.
-fn caller(ctx: &Ctx) -> Option<(Option<Record>, bool)> {
+pub(crate) fn caller(ctx: &Ctx) -> Option<(Option<Record>, bool)> {
     let Some(id) = std::env::var("MESA_SESSION_ID")
         .ok()
         .filter(|i| !i.is_empty())
@@ -696,9 +696,13 @@ pub(crate) fn guardrail_receipt(
         summary,
         project: (project != GENERAL).then(|| project.to_owned()),
         session: Some(session.unwrap_or(r["id"].as_str()?).to_owned()),
+        actor: None,
         agent: agent_named.map(str::to_owned),
+        status: "ok",
+        decisions: Vec::new(),
         inputs: Value::Object(inputs(short.as_deref())),
         outputs: Value::Object(outputs),
+        cost: None,
     };
     let ms = crate::state::now_ms();
     let written = crate::receipt_write::write(Path::new(&vault), &ctx.profile, &argv, action, ms)?;

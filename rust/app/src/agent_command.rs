@@ -66,11 +66,15 @@ const MESA_COMMANDS: [&str; 7] = [
 
 /// `CLAUDE_MESA_ALLOW`: one argv word, `--allowedTools=Bash(<command>:*),...`.
 pub fn claude_mesa_allow() -> String {
-    let rules: Vec<String> = MESA_COMMANDS
+    format!("--allowedTools={}", mesa_rules().join(","))
+}
+
+/// `CLAUDE_MESA_TOOLS`: Claude Code's allow rule for each Mesa command.
+pub fn mesa_rules() -> Vec<String> {
+    MESA_COMMANDS
         .iter()
         .map(|c| format!("Bash({c}:*)"))
-        .collect();
-    format!("--allowedTools={}", rules.join(","))
+        .collect()
 }
 
 /// `plainWord`: as is when it holds nothing the shell reads, else single-quoted.
