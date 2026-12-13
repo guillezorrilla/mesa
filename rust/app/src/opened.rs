@@ -126,15 +126,6 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             let message = format!("checkout {selected} is unavailable");
             Some(fail(json, "not_found", &message))
         }
-        // gitTracking, inside the recorded sync, before the guardrail: a branch with no upstream.
-        "git push" | "git pull" if !given("checkout") => {
-            let checkout = match crate::git::opened_checkout(call, call.one("project")?)? {
-                Ok(checkout) => checkout,
-                Err(code) => return Some(code),
-            };
-            let message = crate::git::tracking(checkout)?.err()?;
-            Some(usage_error(json, &message))
-        }
         // writeCommitMessage and resolveConflicts refuse before any agent runs.
         "git message" | "git resolve" => {
             let own = |f: &&str| ["json", "profile"].contains(f);

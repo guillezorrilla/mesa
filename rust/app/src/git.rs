@@ -132,6 +132,32 @@ pub fn opened_checkout(
     )
 }
 
+/// ctx.open(), the registry, then `resolveCheckout` of `--checkout` (`ctx.absolute`, an empty one
+/// is the root) or the project's root: the checkout as core gives it, or its refusal.
+pub fn selected_checkout(
+    call: &crate::dispatch::Call,
+    project: &str,
+) -> Option<Result<Value, std::process::ExitCode>> {
+    let Some(selected) = call.values.value("checkout").filter(|s| !s.is_empty()) else {
+        return opened_checkout(call, project);
+    };
+    if let Err(code) = crate::config::open(call)? {
+        return Some(Err(code));
+    }
+    let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
+    let selected = crate::opened::absolute(selected)?;
+    Some(
+        match resolve_checkout(&registry, project, Some(&selected)) {
+            Ok(path) => {
+                let entry = registry.iter().find(|e| e["name"] == project)?;
+                let registered = real(entry["path"].as_str()?).as_deref() == Some(path.as_str());
+                Ok(json!({"project": project, "path": path, "registered": registered}))
+            }
+            Err(failed) => Err(failed.print(call.json)),
+        },
+    )
+}
+
 /// `resolveCheckout` for a project's registered root (no `--checkout`): `Err` with core's
 /// message and code, `None` for the original.
 pub fn root_checkout(

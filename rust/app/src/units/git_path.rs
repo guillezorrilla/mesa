@@ -40,15 +40,11 @@ fn answer(call: &Call) -> Option<ExitCode> {
     if crate::git_write::ANSWERED.contains(&call.name.as_str()) {
         return crate::git_write::answer(call);
     }
+    if call.name == "git push" || call.name == "git pull" {
+        return crate::git_sync::answer(call);
+    }
     if call.name.starts_with("git stash ")
-        || [
-            "git discard",
-            "git push",
-            "git pull",
-            "git message",
-            "git resolve",
-        ]
-        .contains(&call.name.as_str())
+        || ["git discard", "git message", "git resolve"].contains(&call.name.as_str())
     {
         return crate::opened::answer(call);
     }
