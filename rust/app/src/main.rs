@@ -66,6 +66,7 @@ mod pr_events;
 mod process;
 mod profile;
 mod profiles;
+mod project_folder;
 mod projects;
 mod prompts;
 mod prs;

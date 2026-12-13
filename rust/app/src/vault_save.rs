@@ -97,7 +97,7 @@ fn word_slug(text: &str) -> String {
 }
 
 /// `slugify`: lowercase, each run of other characters one dash, none at either end.
-fn slugify(text: &str) -> String {
+pub(crate) fn slugify(text: &str) -> String {
     let mut slug = String::new();
     for c in text.to_lowercase().chars() {
         if c.is_ascii_lowercase() || c.is_ascii_digit() {

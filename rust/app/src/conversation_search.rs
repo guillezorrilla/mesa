@@ -33,7 +33,7 @@ pub fn search(rows: &[Row], total: usize, needle: &str) -> Option<Value> {
     let mut truncated = total > FILES;
     let home = home()?;
     for row in rows.iter().take(FILES) {
-        let Some(file) = file_of(&home, row)? else {
+        let Some(file) = transcript(&home, row.agent, &row.id)? else {
             continue;
         };
         let Ok(read) = tail_lines(&file) else {
@@ -96,7 +96,7 @@ fn data(hits: Vec<Value>, searched: usize, truncated: bool) -> Value {
 }
 
 /// `text.replace(/\s+/g, ' ')`.
-fn spaced(text: &str) -> String {
+pub(crate) fn spaced(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut space = false;
     for c in text.chars() {
@@ -122,13 +122,13 @@ fn find(hay: &[u16], needle: &[u16]) -> Option<usize> {
 
 /// The conversation's transcript as its agent's `file` finds it: Claude Code's in the first folder
 /// holding it, Codex's the first rollout named for it. `Some(None)` when none is.
-fn file_of(home: &str, row: &Row) -> Option<Option<PathBuf>> {
-    if row.agent == "claude" {
+pub(crate) fn transcript(home: &str, agent: &str, id: &str) -> Option<Option<PathBuf>> {
+    if agent == "claude" {
         let transcripts = env_dir("CLAUDE_CONFIG_DIR", home, ".claude").join("projects");
         if !transcripts.exists() {
             return Some(None);
         }
-        let name = format!("{}.jsonl", row.id);
+        let name = format!("{id}.jsonl");
         return Some(
             sorted(&transcripts)?
                 .into_iter()
@@ -136,7 +136,7 @@ fn file_of(home: &str, row: &Row) -> Option<Option<PathBuf>> {
                 .find(|f| f.exists()),
         );
     }
-    let suffix = format!("-{}.jsonl", row.id);
+    let suffix = format!("-{id}.jsonl");
     let files = rollout_files(&codex_home(home).join("sessions"))?;
     Some(files.into_iter().find(|f| {
         f.file_name()
