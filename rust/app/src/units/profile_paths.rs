@@ -384,6 +384,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "vault read" => crate::lookups::answer(call),
         "vault search" => crate::vault_search::answer(call),
         "vault goals" => crate::session_goals::answer(call),
+        "vault context" => crate::project_context::answer(call),
         "worktrees rerun" => crate::opened::answer(call),
         "logs projects" | "logs views import-metrics" => crate::gcloud::answer(call),
         // gcpSetup parses logs.gcp before it writes: no project fails its min(1).

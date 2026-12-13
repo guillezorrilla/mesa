@@ -119,6 +119,7 @@ mod pr_events;
 mod process;
 mod profile;
 mod profiles;
+mod project_context;
 mod project_folder;
 mod projects;
 mod prompt_readers;
