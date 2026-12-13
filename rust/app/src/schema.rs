@@ -38,6 +38,12 @@ pub enum S {
     Prefault(Box<S>),
     /// Only this exact value or none: a shape this port leaves to the original.
     Only(Value),
+    /// `z.object(fields)`: as `Object`, but a key it does not know is left out.
+    Loose(Vec<(&'static str, S)>),
+    /// `.nullable()`.
+    Nullable(Box<S>),
+    /// `z.string().trim()` then a test of the trimmed text, which is the output.
+    TrimMatches(fn(&str) -> bool),
 }
 
 pub use S::*;
@@ -137,11 +143,19 @@ pub fn parse(s: &S, value: Option<&Value>) -> Option<Option<Value>> {
             }
             Some(Value::Object(out))
         }
-        Object(fields) => {
+        Nullable(_) if value.is_null() => Some(Value::Null),
+        Nullable(inner) => return parse(inner, Some(value)),
+        TrimMatches(test) => value
+            .as_str()
+            .map(|t| t.trim_matches(is_js_space))
+            .filter(|t| test(t))
+            .map(|t| Value::String(t.to_owned())),
+        Object(fields) | Loose(fields) => {
             let given = value.as_object()?;
-            if given
-                .keys()
-                .any(|k| !fields.iter().any(|(name, _)| name == k))
+            if matches!(s, Object(_))
+                && given
+                    .keys()
+                    .any(|k| !fields.iter().any(|(name, _)| name == k))
             {
                 return None;
             }

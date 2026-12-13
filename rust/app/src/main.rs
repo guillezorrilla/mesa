@@ -46,6 +46,7 @@ mod keychain;
 mod keyed;
 mod local_time;
 mod locked;
+mod logs_asks;
 mod logs_local;
 mod logs_star;
 mod logs_views;
