@@ -636,6 +636,12 @@ pub fn command() -> Command {
                 .arg(rest()),
         )
         .subcommand(
+            Command::new("wait")
+                .disable_help_flag(true)
+                .arg(Arg::new("help").long("help").action(ArgAction::Count))
+                .arg(rest()),
+        )
+        .subcommand(
             Command::new("wake")
                 .disable_help_flag(true)
                 .arg(Arg::new("help").long("help").action(ArgAction::Count))

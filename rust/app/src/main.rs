@@ -108,6 +108,7 @@ mod vault_links;
 mod vault_list;
 mod vault_save;
 mod vault_scope;
+mod wait;
 mod which;
 mod worktree_create;
 mod worktrees;

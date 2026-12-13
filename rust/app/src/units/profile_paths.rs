@@ -238,6 +238,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         // --tail is read first, and a source with a colon is a log source, not a session.
         "logs" => crate::lookups::answer(call).or_else(|| crate::session_ops::answer(call)),
         "answer" => crate::answer::answer(call),
+        "wait" => crate::wait::answer(call),
         "send" => crate::lookups::session(call, call.one("session")?)
             .or_else(|| crate::send::answer(call)),
         // pressKeys checks the keys before the window: store.find of a missing record shows nothing.
