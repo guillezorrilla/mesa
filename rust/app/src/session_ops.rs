@@ -220,11 +220,8 @@ fn awake(call: &Call) -> Option<ExitCode> {
         let message = format!("mode must be {}", MODES.join(", "));
         return Some(crate::output::usage_error(call.json, &message));
     }
-    // The board first, which may be the original's; then the mode set (config.set) and read.
-    let rows = match crate::board::empty(call) {
-        Some(()) => Vec::new(),
-        None => crate::board_look::rows(call, "board")?,
-    };
+    // config.set, config.get, then the board, as core runs them. A board look that is the
+    // original's after the set runs it again, which writes the same file: the set is idempotent.
     if let Some(mode) = call.one("mode")
         && let Err(code) = crate::config_set::set(call, "sessions.keepAwake", json!(mode))?
     {
@@ -235,6 +232,10 @@ fn awake(call: &Call) -> Option<ExitCode> {
         Err(code) => return Some(code),
     };
     let mode = config["sessions"]["keepAwake"].as_str()?.to_owned();
+    let rows = match crate::board::empty(call) {
+        Some(()) => Vec::new(),
+        None => crate::board_look::rows(call, "board")?,
+    };
     let working = rows
         .iter()
         .filter(|r| r["managed"] == true && r["lastState"]["state"] == "working")

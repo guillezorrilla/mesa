@@ -52,7 +52,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     if pane.as_ref().is_some_and(|p| p["dead"] != true) {
         return none();
     }
-    if receipt_to_mark(call, id)? || crate::hook::queued_after(dir, id)? {
+    if receipt_to_mark(call, id)? || crate::hook_due::queued_after(dir, id)? {
         return None;
     }
     let at = crate::state::now_iso();

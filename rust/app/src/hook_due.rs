@@ -1,0 +1,90 @@
+//! Work due at a turn's end that is the original's: a Vault capture (vault/capture/trigger.ts
+//! `due`), child reports held for a parent, and a session queued after this one.
+
+use std::path::Path;
+
+use serde_json::Value;
+
+use crate::hook::Record;
+use crate::records::GENERAL_PROJECT;
+
+/// vault/capture/trigger.ts `due`: capture on with a laid-out vault, an interactive Claude Code or
+/// Codex session on a project, last captured (else started) at least 20 minutes ago, with a
+/// conversation (`hasConversation`). One whose agent's transcript is on this machine may start a
+/// capture run, which is the original's; with none, claimCapture refuses it and nothing is written.
+pub(crate) fn capture_due(config: &Option<Value>, s: &Record, events: &Path) -> Option<bool> {
+    let Some(config) = config else {
+        return Some(false);
+    };
+    if config["vaultCapture"] != true {
+        return Some(false);
+    }
+    let vault = config["vault"].as_str()?;
+    if !Path::new(vault).join("log.md").exists() {
+        return Some(false);
+    }
+    if s["kind"] != "interactive" || s["project"] == GENERAL_PROJECT {
+        return Some(false);
+    }
+    if s["agent"] != "claude" && s["agent"] != "codex" {
+        return Some(false);
+    }
+    let since = s["capture"]["at"].as_str().or(s["startedAt"].as_str())?;
+    let since = crate::schema::iso_ms(since)?;
+    if crate::state::now_ms() - since < 20 * 60 * 1000 {
+        return Some(false);
+    }
+    let goal = s["goal"]
+        .as_str()
+        .is_some_and(|g| !crate::schema::js_trim(g).is_empty());
+    let sent = s["events"]
+        .as_array()
+        .is_some_and(|e| e.iter().any(|e| e["type"] == "send"));
+    let prompted = || -> Option<bool> {
+        let logged = crate::hook_events::read(events, s["id"].as_str()?)?;
+        Some(logged.iter().any(|e| e["event"] == "UserPromptSubmit"))
+    };
+    if !goal && !sent && !prompted()? {
+        return Some(false);
+    }
+    let Some(asid) = s["agentSessionId"].as_str().filter(|a| !a.is_empty()) else {
+        return Some(false);
+    };
+    Some(crate::usage_readers::transcript(s["agent"].as_str()?, asid)?.is_some())
+}
+
+/// Whether `parent` has children reporting to it now (reportingRecords): its reports are the
+/// original's to collect.
+pub(crate) fn reports_pending(dir: &Path, parent: &str) -> Option<bool> {
+    let records: Vec<Value> = crate::records::readable(dir)?
+        .into_iter()
+        .map(Value::Object)
+        .collect();
+    Some(
+        crate::board_look::parents_now(&records)
+            .iter()
+            .any(|(_, now)| now.as_deref() == Some(parent)),
+    )
+}
+
+/// dueToStart over store.list(): a queued session waiting on `id`, unclaimed or its claim 30 s
+/// old, which startQueued starts (the original's); a record that does not read fails the list.
+pub(crate) fn queued_after(dir: &Path, id: &str) -> Option<bool> {
+    let (records, unreadable) = crate::records::scan(dir)?;
+    if unreadable > 0 {
+        return None;
+    }
+    let now = crate::state::now_ms();
+    for r in records.into_iter().map(Value::Object) {
+        let startable = r["lastState"]["state"] == "queued"
+            && r.get("pending").is_some()
+            && match r["pending"]["claimedAt"].as_str() {
+                None => true,
+                Some(at) => now - crate::schema::iso_ms(at)? >= 30_000,
+            };
+        if r["after"] == id && startable {
+            return Some(true);
+        }
+    }
+    Some(false)
+}

@@ -83,7 +83,7 @@ fn stoppable(call: &Call, dir: &Path, r: &Value) -> Option<()> {
     if r["kind"] == "run"
         || r["lastState"]["state"] == "queued"
         || truthy(&r["backgroundId"])
-        || crate::hook::queued_after(dir, id)?
+        || crate::hook_due::queued_after(dir, id)?
     {
         return None;
     }
