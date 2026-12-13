@@ -42,6 +42,40 @@ const BINARIES: [(&str, &str, &str, &str); 6] = [
     ),
 ];
 
+/// `doctor install` (doctor/install.ts `installRequirement`): an installable requirement's
+/// Homebrew command, run with 15 minutes for a cask download.
+pub fn install(call: &Call) -> Option<ExitCode> {
+    let json = call.json;
+    let name = call.one("name")?;
+    let installable: Vec<(&str, &str)> = BINARIES
+        .iter()
+        .filter(|b| b.3.starts_with("brew "))
+        .map(|b| (b.0, b.3))
+        .chain([("obsidian", OBSIDIAN_INSTALL)])
+        .collect();
+    let Some((_, command)) = installable.iter().find(|(n, _)| *n == name) else {
+        let names: Vec<&str> = installable.iter().map(|(n, _)| *n).collect();
+        let message = format!("cannot install {name}; one of: {}", names.join(", "));
+        return Some(crate::output::usage_error(json, &message));
+    };
+    let args: Vec<&str> = command.split(' ').skip(1).collect();
+    Some(match crate::process::exec("brew", &args, 15 * 60, None)? {
+        Ok(_) => crate::output::say_data(
+            json,
+            &json!({"name": name, "installed": true}),
+            &format!("installed {name}"),
+        ),
+        Err(detail) if detail == "spawn brew ENOENT" => crate::output::fail(
+            json,
+            "not_found",
+            &format!("Homebrew is not installed; see https://brew.sh, then run `{command}`"),
+        ),
+        Err(detail) => {
+            crate::output::fail(json, "internal", &format!("`{command}` failed: {detail}"))
+        }
+    })
+}
+
 pub fn answer(call: &Call) -> Option<ExitCode> {
     if call.values.given("fix") {
         return None;
