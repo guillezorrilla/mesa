@@ -15,7 +15,7 @@ use crate::source_fetch::Sources;
 /// decisions/keys.ts: the key each model answers with, and its service.
 const KEYS: [(&str, &str); 2] = [("typesafe", "jev"), ("cloudflare", "clef")];
 
-fn keys_service(profile: &str) -> String {
+pub fn keys_service(profile: &str) -> String {
     format!("mesa-{profile}-decisions")
 }
 
@@ -48,8 +48,45 @@ fn read_key(profile: &str, provider: &str) -> KeyRead {
     Some(Ok(Some((raw, None))))
 }
 
+/// `decisionKeys.list` with each row's line (keys.ts `line`): never the key, its last 4
+/// characters and the day it was added.
+#[allow(clippy::type_complexity)]
+pub fn key_rows(profile: &str) -> Option<Result<(Vec<Value>, Vec<Vec<String>>), String>> {
+    let mut keys = Vec::new();
+    let mut cells: Vec<Vec<String>> = Vec::new();
+    for (provider, _) in KEYS {
+        match read_key(profile, provider)? {
+            Err(message) => return Some(Err(message)),
+            Ok(None) => {
+                keys.push(json!({"provider": provider, "set": false}));
+                cells.push(vec![provider.into(), "not set".into()]);
+            }
+            Ok(Some((key, added))) => {
+                let units: Vec<u16> = key.encode_utf16().collect();
+                let last4 = String::from_utf16(&units[units.len().saturating_sub(4)..]).ok()?;
+                let mut row = json!({"provider": provider, "set": true});
+                let mut line = vec![provider.to_owned(), format!("set, ending in {last4}")];
+                if let Some(added) = added.filter(|a| !a.is_empty()) {
+                    let day = crate::local_time::at(crate::schema::iso_ms(&added)?)?.day();
+                    line.push(format!("added {day}"));
+                    row["addedAt"] = json!(added);
+                }
+                row["last4"] = json!(last4);
+                keys.push(row);
+                cells.push(line);
+            }
+        }
+    }
+    Some(Ok((keys, cells)))
+}
+
+/// `hasKey`: whether `model`'s key is in the Keychain.
+pub fn has_key(profile: &str, model: &str) -> Option<Result<bool, String>> {
+    Some(read_key(profile, key_of(model))?.map(|found| found.is_some()))
+}
+
 /// The other model's key, which a removal or a first key decides by.
-fn other(model: &str) -> &'static str {
+pub fn other(model: &str) -> &'static str {
     if model == "jev" { "clef" } else { "jev" }
 }
 
@@ -205,32 +242,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             Some(crate::receipt_write::recorded(json, data, &text, kept))
         }
         "decisions key list" => {
-            let mut keys = Vec::new();
-            let mut cells: Vec<Vec<String>> = Vec::new();
-            for (provider, _) in KEYS {
-                match read_key(&profile, provider)? {
-                    Err(message) => return Some(failed(json, &message)),
-                    Ok(None) => {
-                        keys.push(json!({"provider": provider, "set": false}));
-                        cells.push(vec![provider.into(), "not set".into()]);
-                    }
-                    Ok(Some((key, added))) => {
-                        let units: Vec<u16> = key.encode_utf16().collect();
-                        let last4 =
-                            String::from_utf16(&units[units.len().saturating_sub(4)..]).ok()?;
-                        let mut row = json!({"provider": provider, "set": true});
-                        let mut line = vec![provider.to_owned(), format!("set, ending in {last4}")];
-                        if let Some(added) = added.filter(|a| !a.is_empty()) {
-                            let day = crate::local_time::at(crate::schema::iso_ms(&added)?)?.day();
-                            line.push(format!("added {day}"));
-                            row["addedAt"] = json!(added);
-                        }
-                        row["last4"] = json!(last4);
-                        keys.push(row);
-                        cells.push(line);
-                    }
-                }
-            }
+            let (keys, cells) = match key_rows(&profile)? {
+                Err(message) => return Some(failed(json, &message)),
+                Ok(rows) => rows,
+            };
             let model = config["decisions"]["model"].as_str()?;
             let refs: Vec<Vec<&str>> = cells
                 .iter()

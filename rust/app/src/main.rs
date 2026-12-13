@@ -1,6 +1,7 @@
 mod adopt;
 mod antigravity;
 mod args;
+mod ask_secret;
 mod atlassian_tree;
 mod backup;
 mod base64url;
@@ -57,6 +58,7 @@ mod instructions;
 mod item_links;
 mod jira;
 mod js_json;
+mod key_set;
 mod keychain;
 mod keyed;
 mod linear;

@@ -94,6 +94,8 @@ pub fn form_param(query: &str, name: &str) -> Option<String> {
 
 /// fetch's message for a request that never got an answer.
 pub const FETCH_FAILED: &str = "fetch failed";
+/// A request `request_within` abandoned at its deadline (a TimeoutError).
+pub const TIMED_OUT: &str = "TimeoutError";
 
 /// The URL a request goes to: a debug build given `MESA_TEST_BASE_URL` sends `https://<host>/<path>`
 /// to `<base>/<host>/<path>`, a local mock server. Release builds ignore it.
@@ -132,6 +134,19 @@ pub fn request(
     headers: &[(&str, &str)],
     body: Option<&str>,
 ) -> Option<Result<Response, String>> {
+    request_within(method, url, headers, body, None)
+}
+
+/// `request`, abandoned after `seconds` (fetch's `AbortSignal.timeout`) when given: then `Err`
+/// with TIMED_OUT.
+pub fn request_within(
+    method: &str,
+    url: &str,
+    headers: &[(&str, &str)],
+    body: Option<&str>,
+    seconds: Option<u64>,
+) -> Option<Result<Response, String>> {
+    let started = std::time::Instant::now();
     let mut config = vec![
         format!("url = {}", quoted(&target(url))),
         format!("request = {}", quoted(method)),
@@ -146,10 +161,14 @@ pub fn request(
     if let Some(body) = body {
         config.push(format!("data-binary = {}", quoted(body)));
     }
+    if let Some(s) = seconds {
+        config.push(format!("max-time = {s}"));
+    }
     let input = config.join("\n") + "\n";
     let ran = crate::process::run_with(CURL, &["-K", "-"], 300, Some(&input))?;
     if !ran.ok {
-        return Some(Err(FETCH_FAILED.to_owned()));
+        let late = seconds.is_some_and(|s| started.elapsed().as_secs() >= s);
+        return Some(Err(if late { TIMED_OUT } else { FETCH_FAILED }.to_owned()));
     }
     Some(parse(&ran.stdout).ok_or_else(|| FETCH_FAILED.to_owned()))
 }
