@@ -84,12 +84,13 @@ pub fn end_of(record: &Map<String, Value>) -> (&'static str, Map<String, Value>)
 }
 
 /// `updateSessionReceipt` with the vault lock held: `ended` (an ISO time, written as the local
-/// minute), `status`, and `outputs` merged into the receipt's own. `None` when it does not
+/// minute), `status`, `cost` when given, and `outputs` merged into the receipt's own. `None` when it does not
 /// read or write here; core's callers only warn then, or say nothing.
 pub fn update(
     opening: &Opening,
     ended: &str,
     status: &str,
+    cost: Option<Value>,
     outputs: Map<String, Value>,
 ) -> Option<()> {
     let vault = &opening.vault;
@@ -104,6 +105,9 @@ pub fn update(
         json!(crate::local_time::at(crate::schema::iso_ms(ended)?)?.minute()),
     );
     own.insert("status".into(), json!(status));
+    if let Some(cost) = cost {
+        own.insert("cost".into(), cost);
+    }
     let mut merged = match own.get("outputs") {
         Some(Value::Object(before)) => before.clone(),
         _ => Map::new(),
