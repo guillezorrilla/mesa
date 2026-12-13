@@ -576,6 +576,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
             crate::scheduler::answer(call)
         }
         "doctor" => crate::doctor::answer(call),
+        "awake" | "sleep" => crate::session_ops::answer(call),
         "discover" => crate::discover::answer(call),
         _ => crate::fresh::answer(call),
     }

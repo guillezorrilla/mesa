@@ -17,6 +17,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         "logs" => logs(call),
         "archive" => archive(call),
         "unarchive" if !call.values.given("resume") => unarchive(call),
+        "awake" => awake(call),
+        "sleep" => sleep(call),
         _ => None,
     }
 }
@@ -221,6 +223,124 @@ fn unarchive(call: &Call) -> Option<ExitCode> {
 fn recorded(call: &Call, mut written: Map<String, Value>, text: &str) -> Option<ExitCode> {
     written.insert("receipt".into(), Value::Null);
     Some(say_data(call.json, &Value::Object(written), text))
+}
+
+/// `mesa awake` with no mode: sessions.keepAwake, whether it wants the Mac awake, and how many of
+/// the board's Mesa sessions work now. A mode to set is config's write, the original's.
+fn awake(call: &Call) -> Option<ExitCode> {
+    const MODES: [&str; 3] = ["off", "on", "working"];
+    if let Some(mode) = call.one("mode") {
+        if !MODES.contains(&mode) {
+            let message = format!("mode must be {}", MODES.join(", "));
+            return Some(crate::output::usage_error(call.json, &message));
+        }
+        return None;
+    }
+    let config = match crate::config::open(call)? {
+        Ok(config) => config,
+        Err(code) => return Some(code),
+    };
+    let mode = config["sessions"]["keepAwake"].as_str()?.to_owned();
+    let rows = match crate::board::empty(call) {
+        Some(()) => Vec::new(),
+        None => crate::board_look::rows(call, "board")?,
+    };
+    let working = rows
+        .iter()
+        .filter(|r| r["managed"] == true && r["lastState"]["state"] == "working")
+        .count();
+    let wanted = mode == "on" || (mode == "working" && working > 0);
+    let keeping = if wanted {
+        "keeping the Mac awake"
+    } else {
+        "not keeping the Mac awake"
+    };
+    let text = format!("keep awake: {mode}; {keeping} ({working} working)");
+    let data = json!({"mode": mode, "wanted": wanted, "working": working});
+    Some(say_data(call.json, &data, &text))
+}
+
+/// `mesa sleep` when no session may sleep (sessions/end/sleep.ts `sleepBlocker` on each): with
+/// sleep off, or none finished, read and idle long enough. Putting one to sleep quits its agent,
+/// which is the original's.
+fn sleep(call: &Call) -> Option<ExitCode> {
+    let config = crate::config::load(Path::new(&crate::profile::path(call, "config")?))?;
+    let minutes = config
+        .as_ref()
+        .map_or(Some(0.0), |c| c["sessions"]["sleepAfterMinutes"].as_f64())?;
+    let none = || {
+        let data = json!({"slept": []});
+        Some(say_data(call.json, &data, "no session to put to sleep"))
+    };
+    if minutes <= 0.0 {
+        return none();
+    }
+    let dir = crate::profile::path(call, "sessions")?;
+    let records: Vec<Value> = crate::records::readable(Path::new(&dir))?
+        .into_iter()
+        .map(Value::Object)
+        .collect();
+    let socket = format!("mesa-{}", crate::profile::name(call)?);
+    let crate::tmux::Listed::Rows(windows) = crate::tmux::list_windows(&socket, None)? else {
+        return None;
+    };
+    let running: Vec<String> = windows
+        .iter()
+        .filter(|w| w["dead"] != true)
+        .map(|w| {
+            format!(
+                "{}:{}",
+                w["project"].as_str().unwrap_or_default(),
+                w["window"].as_str().unwrap_or_default()
+            )
+        })
+        .collect();
+    let parents = crate::board_look::parents_now(&records);
+    let now = crate::state::now_ms();
+    let shown = call.values.value("shown").filter(|s| !s.is_empty());
+    for r in &records {
+        let label = format!(
+            "{}:{}",
+            r["tmux"]["session"].as_str()?,
+            r["tmux"]["window"].as_str()?
+        );
+        let children: Vec<&Value> = records
+            .iter()
+            .zip(&parents)
+            .filter(|(_, (_, parent))| parent.as_deref() == r["id"].as_str())
+            .map(|(c, _)| c)
+            .collect();
+        let idle = now - crate::schema::iso_ms(r["lastState"]["at"].as_str()?)?;
+        let may = r["kind"] == "interactive"
+            && (r["agent"] == "claude" || r["agent"] == "codex")
+            && !truthy(&r["background"])
+            && truthy(&r["agentSessionId"])
+            && !truthy(&r["endedAt"])
+            && !truthy(&r["sleeping"])
+            && running.contains(&label)
+            && (r["lastState"]["state"] == "idle" || r["lastState"]["state"] == "done")
+            && !truthy(&r["unread"])
+            && shown != r["id"].as_str()
+            && !children
+                .iter()
+                .any(|c| !truthy(&c["endedAt"]) && !truthy(&c["sleeping"]))
+            && idle as f64 >= minutes * 60_000.0;
+        if may {
+            return None;
+        }
+    }
+    none()
+}
+
+/// JavaScript's truthiness of a record field.
+fn truthy(v: &Value) -> bool {
+    match v {
+        Value::Null => false,
+        Value::Bool(b) => *b,
+        Value::String(s) => !s.is_empty(),
+        Value::Number(n) => n.as_f64().is_some_and(|f| f != 0.0),
+        _ => true,
+    }
 }
 
 #[cfg(test)]
