@@ -103,20 +103,6 @@ pub fn not_connected(json: bool, source: &str) -> ExitCode {
     )
 }
 
-/// `reconnectError`.
-pub fn reconnect(json: bool, source: &str) -> ExitCode {
-    let message = format!(
-        "{} needs reconnecting: run mesa sources connect {source}",
-        label(source)
-    );
-    crate::output::fail_with(
-        json,
-        "invalid_config",
-        &message,
-        Some(json!({"connect": source})),
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -149,10 +149,10 @@ fn view_schema(provider: &str) -> Option<S> {
 /// TicketViewSchema: one written before providers reads as Jira's; `None` when it does not pass.
 pub fn parse_view(input: &Value) -> Option<Value> {
     let mut input = input.clone();
-    if let Value::Object(map) = &mut input {
-        if !map.contains_key("provider") {
-            map.insert("provider".into(), json!("jira"));
-        }
+    if let Value::Object(map) = &mut input
+        && !map.contains_key("provider")
+    {
+        map.insert("provider".into(), json!("jira"));
     }
     let provider = input["provider"].as_str()?.to_owned();
     let view = schema::parse(&view_schema(&provider)?, Some(&input))??;
@@ -477,7 +477,6 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
     match call.name.as_str() {
         "tickets" => listed(call),
-        "tickets fields set" => set_shown_fields(call),
         "tickets views" => {
             let tickets = match read(call)? {
                 Ok(t) => t,
@@ -604,15 +603,15 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 let view = tickets["views"][at].clone();
                 let provider = view["provider"].as_str().ok_or(None)?;
                 let view_name = view["name"].as_str().ok_or(None)?;
-                if let Some(tracker) = tracker_of(tickets, key) {
-                    if tracker != provider {
-                        let message = format!(
-                            "{key} tracks work in {}, and {view_name} is a {} view; see mesa tickets tracker",
-                            provider_name(&tracker),
-                            provider_name(provider)
-                        );
-                        return Err(Some(usage_error(json, &message)));
-                    }
+                if let Some(tracker) = tracker_of(tickets, key)
+                    && tracker != provider
+                {
+                    let message = format!(
+                        "{key} tracks work in {}, and {view_name} is a {} view; see mesa tickets tracker",
+                        provider_name(&tracker),
+                        provider_name(provider)
+                    );
+                    return Err(Some(usage_error(json, &message)));
                 }
                 let follows = tickets["follows"].as_object_mut().ok_or(None)?;
                 let mut names = follows.get(key).cloned().unwrap_or(json!([]));
@@ -858,26 +857,8 @@ pub fn defaults_of(tickets: &Value, key: &str) -> Value {
     data
 }
 
-/// Fields set to ids every one of which panels already show (or none, with --clear): asks Jira
-/// nothing. `None` when one is new, which reads the site's list.
-pub fn set_shown_fields(call: &Call) -> Option<ExitCode> {
-    let json = call.json;
-    let ids = call.rest("ids");
-    let tickets = match read(call)? {
-        Ok(t) => t,
-        Err(code) => return Some(code),
-    };
-    let known = tickets["fields"].as_array()?.clone();
-    let mut unique: Vec<&str> = Vec::new();
-    for id in ids {
-        if !unique.contains(&id.as_str()) {
-            unique.push(id);
-        }
-    }
-    let chosen: Vec<Value> = unique
-        .iter()
-        .map(|id| known.iter().find(|f| f["id"] == *id).cloned())
-        .collect::<Option<_>>()?;
+/// `setFields`'s write: the fields every ticket panel shows, none for only its own.
+pub fn set_fields(call: &Call, chosen: Vec<Value>) -> Option<ExitCode> {
     let done = update(call, |tickets| {
         tickets["fields"] = Value::Array(chosen.clone());
         Ok::<_, Option<ExitCode>>(())
@@ -891,7 +872,30 @@ pub fn set_shown_fields(call: &Call) -> Option<ExitCode> {
     } else {
         format!("Ticket panels show {}", names.join(", "))
     };
-    Some(say_data(json, &Value::Array(chosen), &text))
+    Some(say_data(call.json, &Value::Array(chosen), &text))
+}
+
+/// `store.add`: a checked view added, unless its name is taken.
+pub fn add(call: &Call, view: &Value) -> Option<ExitCode> {
+    let json = call.json;
+    let added = parse_view(view)?;
+    let name = added["name"].as_str()?.to_owned();
+    let done = update(call, |tickets| {
+        if view_at(tickets, &name).is_some() {
+            let message = format!("ticket view {name} already exists");
+            return Err(Some(usage_error(json, &message)));
+        }
+        tickets["views"]
+            .as_array_mut()
+            .ok_or(None)?
+            .push(added.clone());
+        Ok(())
+    });
+    if let Err(code) = done? {
+        return Some(code);
+    }
+    let text = format!("Added {name}: {}", describe(&added)?);
+    Some(say_data(json, &described(&added)?, &text))
 }
 
 fn following(json: bool, key: &str, names: Value) -> Option<ExitCode> {

@@ -1,0 +1,155 @@
+//! lib/http.ts's `Http` for the front door: one fetch-shaped request through /usr/bin/curl (no TLS
+//! of its own), redirects followed and the body decoded as fetch does. Options and headers go to
+//! curl on stdin, never in argv, as they carry tokens. A request curl cannot send is fetch's
+//! `TypeError: fetch failed`.
+
+use serde_json::Value;
+
+const CURL: &str = "/usr/bin/curl";
+
+pub struct Response {
+    pub status: u16,
+    /// Names lowercased, as `Headers` reads them.
+    pub headers: Vec<(String, String)>,
+    pub body: String,
+}
+
+impl Response {
+    /// `response.ok`.
+    pub fn ok(&self) -> bool {
+        (200..300).contains(&self.status)
+    }
+
+    /// `headers.get(name)`: several of one name joined with `, `.
+    pub fn header(&self, name: &str) -> Option<String> {
+        let found: Vec<&str> = self
+            .headers
+            .iter()
+            .filter(|(n, _)| n == name)
+            .map(|(_, v)| v.as_str())
+            .collect();
+        (!found.is_empty()).then(|| found.join(", "))
+    }
+
+    /// `response.json()`: `Some(None)` when the body is not JSON; `None` when serde_json and
+    /// JSON.parse could read it apart.
+    pub fn json(&self) -> Option<Option<Value>> {
+        crate::js_json::parse(&self.body)
+    }
+}
+
+/// `encodeURIComponent`: all but letters, digits and `-_.!~*'()` percent-encoded as UTF-8.
+pub fn encode_uri_component(text: &str) -> String {
+    let mut out = String::new();
+    for b in text.bytes() {
+        if b.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&b) {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
+/// fetch's message for a request that never got an answer.
+pub const FETCH_FAILED: &str = "fetch failed";
+
+/// The URL a request goes to: a debug build given `MESA_TEST_BASE_URL` sends `https://<host>/<path>`
+/// to `<base>/<host>/<path>`, a local mock server. Release builds ignore it.
+fn target(url: &str) -> String {
+    #[cfg(debug_assertions)]
+    if let Some(base) = std::env::var_os("MESA_TEST_BASE_URL")
+        && let Some(rest) = url.strip_prefix("https://")
+    {
+        return format!("{}/{rest}", base.to_string_lossy());
+    }
+    url.to_owned()
+}
+
+/// A curl config string: quoted, with its escapes.
+fn quoted(text: &str) -> String {
+    let mut out = String::from("\"");
+    for c in text.chars() {
+        match c {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            _ => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+/// One request: `Ok` with any status, `Err` when there was no answer (fetch rejects). `None` when
+/// curl does not start, runs past its time, or answers a body that is not UTF-8.
+pub fn request(
+    method: &str,
+    url: &str,
+    headers: &[(&str, &str)],
+    body: Option<&str>,
+) -> Option<Result<Response, String>> {
+    let mut config = vec![
+        format!("url = {}", quoted(&target(url))),
+        format!("request = {}", quoted(method)),
+        "include".to_owned(),
+        "location".to_owned(),
+        "compressed".to_owned(),
+        "silent".to_owned(),
+    ];
+    for (name, value) in headers {
+        config.push(format!("header = {}", quoted(&format!("{name}: {value}"))));
+    }
+    if let Some(body) = body {
+        config.push(format!("data-binary = {}", quoted(body)));
+    }
+    let input = config.join("\n") + "\n";
+    let ran = crate::process::run_with(CURL, &["-K", "-"], 300, Some(&input))?;
+    if !ran.ok {
+        return Some(Err(FETCH_FAILED.to_owned()));
+    }
+    Some(parse(&ran.stdout).ok_or_else(|| FETCH_FAILED.to_owned()))
+}
+
+/// curl's `--include` output: each response's head (redirects' and interim ones' first), then
+/// the last one's body.
+fn parse(out: &str) -> Option<Response> {
+    let mut rest = out;
+    loop {
+        let (head, body) = rest.split_once("\r\n\r\n")?;
+        let mut lines = head.split("\r\n");
+        let status: u16 = lines.next()?.split(' ').nth(1)?.parse().ok()?;
+        let headers: Vec<(String, String)> = lines
+            .filter_map(|l| l.split_once(':'))
+            .map(|(n, v)| (n.trim().to_lowercase(), v.trim().to_owned()))
+            .collect();
+        let location = headers.iter().any(|(n, _)| n == "location");
+        let another = body.starts_with("HTTP/");
+        if another && ((100..200).contains(&status) || ((300..400).contains(&status) && location)) {
+            rest = body;
+            continue;
+        }
+        return Some(Response {
+            status,
+            headers,
+            body: body.to_owned(),
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_takes_the_last_head_and_its_body() {
+        let out = "HTTP/1.1 301 Moved\r\nLocation: /x\r\n\r\nHTTP/2 200\r\nContent-Type: a\r\nX-A: 1\r\nx-a: 2\r\n\r\n{\"a\":1}";
+        let r = parse(out).unwrap();
+        assert_eq!(r.status, 200);
+        assert_eq!(r.header("x-a").as_deref(), Some("1, 2"));
+        assert_eq!(r.body, "{\"a\":1}");
+        assert_eq!(quoted("a\"b\\c\n"), "\"a\\\"b\\\\c\\n\"");
+    }
+}

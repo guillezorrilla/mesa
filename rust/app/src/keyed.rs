@@ -23,10 +23,6 @@ fn ticket_source(call: &Call) -> Option<&'static str> {
             .all(|n| ["json", "profile"].contains(n) || allowed.contains(n))
     };
     match call.name.as_str() {
-        "tickets boards" | "tickets filters" | "tickets fields" if only(&["search", "site"]) => {
-            Some("atlassian")
-        }
-        "tickets views add" | "tickets preview" if only(&[]) => Some("atlassian"),
         "tickets locations" | "tickets saved-views" => Some("clickup"),
         "tickets repos" if only(&[]) => Some("github"),
         "tickets teams" | "tickets team" => Some("linear"),
@@ -41,12 +37,12 @@ fn keys_service(profile: &str) -> String {
     format!("mesa-{profile}-decisions")
 }
 
+/// A stored key and when it was added, `None` for none, or the Keychain's error.
+type KeyRead = Option<Result<Option<(String, Option<String>)>, String>>;
+
 /// `decisionKeys.read`: the stored key and when it was added; an item that is not Mesa's JSON is
 /// the bare key. `Ok(None)` for none (or an empty item).
-fn read_key(
-    profile: &str,
-    provider: &str,
-) -> Option<Result<Option<(String, Option<String>)>, String>> {
+fn read_key(profile: &str, provider: &str) -> KeyRead {
     let raw = match crate::keychain::get(&keys_service(profile), provider)? {
         Err(message) => return Some(Err(message)),
         Ok(None) => return Some(Ok(None)),
@@ -265,12 +261,11 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             } else {
                 "none".to_owned()
             };
-            if next != before {
-                if let Err(code) =
+            if next != before
+                && let Err(code) =
                     crate::config_set::set_value(call, "decisions.model", json!(next))?
-                {
-                    return Some(code);
-                }
+            {
+                return Some(code);
             }
             let done = if removed {
                 format!("removed {provider}")

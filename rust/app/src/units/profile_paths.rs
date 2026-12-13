@@ -428,11 +428,6 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "sources list"
         | "decisions key list"
         | "phone status"
-        | "tickets boards"
-        | "tickets filters"
-        | "tickets fields"
-        | "tickets views add"
-        | "tickets preview"
         | "tickets locations"
         | "tickets saved-views"
         | "tickets repos"
@@ -442,16 +437,17 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "decisions key remove"
         | "sources disconnect"
         | "phone unpair" => crate::keyed::answer(call),
-        "tickets"
-        | "tickets views"
+        "tickets boards" | "tickets filters" | "tickets fields" | "tickets fields set"
+        | "tickets views add" | "tickets preview" => crate::tickets::answer(call),
+        "tickets" => crate::ticket_views::answer(call).or_else(|| crate::tickets::answer(call)),
+        "tickets views"
         | "tickets views rename"
         | "tickets views remove"
         | "tickets follow"
         | "tickets unfollow"
         | "tickets tracker"
         | "tickets defaults"
-        | "tickets prompt"
-        | "tickets fields set" => crate::ticket_views::answer(call),
+        | "tickets prompt" => crate::ticket_views::answer(call),
         "obsidian vaults" => crate::obsidian::answer(call),
         "receipts" | "receipts show" => crate::receipt_list::answer(call),
         "config set" => crate::config_set::answer(call),
