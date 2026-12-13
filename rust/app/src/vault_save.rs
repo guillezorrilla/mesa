@@ -469,7 +469,7 @@ pub(crate) fn refuse_foreign(file: &Path, fields: &Map<String, Value>) -> Result
 }
 
 /// `ownFields`: the frontmatter writeNote does not manage.
-fn own_fields(fields: &Map<String, Value>) -> Map<String, Value> {
+pub(crate) fn own_fields(fields: &Map<String, Value>) -> Map<String, Value> {
     fields
         .iter()
         .filter(|(k, _)| !["created", "updated", "source"].contains(&k.as_str()))
@@ -478,7 +478,7 @@ fn own_fields(fields: &Map<String, Value>) -> Map<String, Value> {
 }
 
 /// `addToIndex`: `- <link>: <summary>` appended to index.md unless it links the note already.
-fn add_to_index(vault: &Path, link: &str, summary: &str) -> Option<()> {
+pub(crate) fn add_to_index(vault: &Path, link: &str, summary: &str) -> Option<()> {
     use std::io::Write;
     let index = vault.join("index.md");
     let text = match fs::read_to_string(&index) {

@@ -114,7 +114,7 @@ fn settle(call: &Call, run: &Value, pane: Option<&Value>) -> Option<Run> {
     let skill = crate::run_land::skill_of(run);
     let text = |k: &str| run.get(k).and_then(Value::as_str);
     if skill == Some("vault-capture") && text("about").is_some_and(|a| !a.is_empty()) {
-        return None;
+        crate::capture_land::ready(ctx.config["vault"].as_str()?)?;
     }
     if read["ok"] == true
         && let Some((_, path)) =

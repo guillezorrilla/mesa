@@ -1,6 +1,5 @@
 //! What a run's end records (sessions/run/land.ts `finishRun`): its output as the vault note its
-//! skill lands (landing.rs; a vault-capture run's landing is the original's from its start,
-//! skill_run.rs), then the receipt its start wrote, finished (session-receipt.ts `markRunEnded`,
+//! skill lands (landing.rs), or a vault-capture run's as its session's capture (capture_land.rs), then the receipt its start wrote, finished (session-receipt.ts `markRunEnded`,
 //! session_receipt.rs).
 
 use serde_json::{Map, Value, json};
@@ -71,6 +70,10 @@ fn land(
     else {
         return (read, none.0, none.1);
     };
+    if skill == "vault-capture" && text("about").is_some() {
+        let (receipt, warning) = crate::capture_land::land(ctx, run, &read, locked);
+        return (read, receipt, (None, warning));
+    }
     if read["ok"] != true
         || crate::landing::landing_of(skill, text("about"), text("project")).is_none()
     {

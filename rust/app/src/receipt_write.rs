@@ -264,6 +264,11 @@ fn note_text(fields: &Map<String, Value>, summary: &str) -> Option<String> {
 /// action runs: the vault, or the warning that says none is written; `None` for the original.
 pub fn vault_for(call: &crate::dispatch::Call) -> Option<Result<std::path::PathBuf, String>> {
     let config = crate::config::open(call)?.ok()?;
+    vault_of(&config)
+}
+
+/// `vault_for` of a profile's loaded `config`.
+pub fn vault_of(config: &Value) -> Option<Result<std::path::PathBuf, String>> {
     let Some(vault) = config["vault"].as_str().filter(|v| !v.is_empty()) else {
         return Some(Err("no receipt: the profile has no vault yet".into()));
     };

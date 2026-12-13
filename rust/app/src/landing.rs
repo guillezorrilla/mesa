@@ -36,11 +36,16 @@ pub fn landing_of(
 /// Whether the landing at `path` in `vault` is this port's to write: a laid-out vault taking
 /// Mesa's writes, a path with no link on the way, a note there and receipts yaml.rs reads.
 pub fn ready(vault: &str, path: &str) -> Option<()> {
+    vault_ready(vault)?;
+    crate::vault_save::scope(vault, path)?.ok()?;
+    crate::vault_save::existing(Path::new(vault), path).map(|_| ())
+}
+
+/// A laid-out vault that takes Mesa's writes, its receipts read here.
+pub fn vault_ready(vault: &str) -> Option<()> {
     let root = Path::new(vault);
     (root.join("log.md").is_file() && crate::receipt_write::accepts_mesa_writes(root)?)
         .then_some(())?;
-    crate::vault_save::scope(vault, path)?.ok()?;
-    crate::vault_save::existing(root, path)?;
     crate::receipts::list(root).map(|_| ())
 }
 

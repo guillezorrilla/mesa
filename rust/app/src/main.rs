@@ -14,6 +14,8 @@ mod board;
 mod board_look;
 mod browse;
 mod browser_open;
+mod capture_items;
+mod capture_land;
 mod checks;
 mod child_reports;
 mod claude_background;

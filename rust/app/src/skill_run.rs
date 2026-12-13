@@ -191,10 +191,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         args,
         secrets: &secrets,
     };
-    // A vault-capture run about a session (landCapture) is the original's, before anything is
-    // written; a note's landing (landing.rs) is this port's when it reads the vault it lands in.
+    // A landing (landing.rs, capture_land.rs) is this port's when it reads the vault it lands in.
     if run.about.is_some() && skill == "vault-capture" {
-        return None;
+        crate::capture_land::ready(ctx.config["vault"].as_str()?)?;
     }
     let landing_project = (!general).then_some(named.as_str());
     if let Some((_, path)) =
