@@ -363,7 +363,7 @@ fn jira_read(s: &Sources, view: &Value) -> Got<Value> {
 }
 
 /// `liveSessions`: the live sessions started from each ticket, by its provider and item id.
-fn live_sessions(call: &Call) -> Option<Vec<(String, Value)>> {
+pub(crate) fn live_sessions(call: &Call) -> Option<Vec<(String, Value)>> {
     let dir = crate::profile::path(call, "sessions")?;
     let mut out = Vec::new();
     for record in crate::records::readable(std::path::Path::new(&dir))? {
@@ -465,6 +465,7 @@ macro_rules! or_code {
         }
     };
 }
+pub(crate) use {or_code, or_fail};
 
 /// `text.slice(0, n)` in UTF-16 units; `None` when it would cut a character in two.
 fn utf16_head(text: &str, n: usize) -> Option<&str> {

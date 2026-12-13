@@ -1,7 +1,8 @@
 //! The Atlassian connection as the Tickets tab reads Jira (tickets/jira-access.ts,
 //! tickets/jira-provider.ts, sources/jira-tickets.ts, sources/atlassian.ts): the site a call
 //! names, the signed-in account, boards and their sprints, saved filters, fields, and the tickets
-//! a view's JQL finds. Reads only.
+//! a view's JQL finds; one issue whole for its panel (sources/jira.ts `readJiraIssue`), and Mesa's
+//! two writes to Jira, an issue's assignee and its move to in progress.
 
 use serde_json::{Value, json};
 
@@ -425,4 +426,285 @@ pub fn search(s: &Sources, site: &Value, jql: &str) -> Got<Vec<Value>> {
             t
         })
         .collect()))
+}
+
+/// `readItem`: a 404 or 403 is missing or not shared, else `readJson`.
+fn read_item(s: &Sources, url: &str, what: &str, shape: impl Fn(&Value) -> bool) -> Got<Value> {
+    let response = got!(s.get("atlassian", url));
+    if response.status == 404 || response.status == 403 {
+        let message = format!("{what} is missing, or not shared with you");
+        return Some(Err(Failure::new("not_found", message)));
+    }
+    Some(read_json(response, what, shape))
+}
+
+/// zod's `.nullish()` of `item` at `k`.
+fn nullish_of(v: &Value, k: &str, item: impl Fn(&Value) -> bool) -> bool {
+    v.get(k).is_none_or(|x| x.is_null() || item(x))
+}
+fn named(v: &Value) -> bool {
+    v.is_object() && is_str(v, "name")
+}
+fn person(p: &Value) -> bool {
+    p.is_object() && is_str(p, "displayName") && opt_str(p, "accountId")
+}
+fn status(st: &Value) -> bool {
+    named(st)
+        && st
+            .get("statusCategory")
+            .is_none_or(|c| c.is_object() && is_str(c, "key"))
+}
+
+/// The issue schema's `fields`: what `raw[id]` reads after zod kept only its own keys.
+fn parsed_field(raw: &Value, id: &str) -> Value {
+    let v = &raw[id];
+    if !v.is_object() {
+        return v.clone();
+    }
+    let mut out = serde_json::Map::new();
+    let keys: &[&str] = match id {
+        "issuetype" | "priority" => &["name"],
+        "status" => &["name", "statusCategory"],
+        "assignee" | "reporter" => &["displayName", "accountId"],
+        _ => return v.clone(),
+    };
+    for k in keys {
+        if let Some(x) = v.get(*k) {
+            let x = if *k == "statusCategory" {
+                json!({"key": x["key"]})
+            } else {
+                x.clone()
+            };
+            out.insert((*k).to_owned(), x);
+        }
+    }
+    Value::Object(out)
+}
+
+/// `fieldText`: a Jira field's value as text; `None` for none.
+fn field_text(value: &Value) -> Option<String> {
+    match value {
+        Value::Null => None,
+        Value::String(s) if s.is_empty() => None,
+        Value::String(s) => Some(s.clone()),
+        Value::Number(n) => Some(crate::js_json::number(n.as_f64()?).to_string()),
+        Value::Bool(b) => Some(b.to_string()),
+        Value::Array(a) => joined_text(a, ", "),
+        Value::Object(o) => {
+            // `v.value ?? v.name ?? v.displayName ?? v.text ?? null`
+            let first = ["value", "name", "displayName", "text"]
+                .iter()
+                .find_map(|k| o.get(*k).filter(|x| !x.is_null()));
+            let own = first.and_then(field_text);
+            let child = o.get("child").and_then(field_text);
+            match (own, child) {
+                (Some(own), Some(child)) => Some(format!("{own} / {child}")),
+                (Some(own), None) => Some(own),
+                // A rich text field (Atlassian Document Format): its text nodes' words.
+                _ => o
+                    .get("content")
+                    .and_then(Value::as_array)
+                    .and_then(|c| joined_text(c, " ")),
+            }
+        }
+    }
+}
+
+/// `joinedText`.
+fn joined_text(values: &[Value], separator: &str) -> Option<String> {
+    let texts: Vec<String> = values.iter().filter_map(field_text).collect();
+    (!texts.is_empty()).then(|| texts.join(separator))
+}
+
+/// `htmlToMarkdown` of blank HTML: `None` for any other, which Defuddle converts in the original.
+fn blank_html(html: &Value) -> Option<String> {
+    html.as_str()
+        .is_none_or(|h| crate::schema::js_trim(h).is_empty())
+        .then(String::new)
+}
+
+/// `readJiraIssue`: issue `key` on `site`, every page of its comments followed, and the
+/// values of `fields`. `None` when its description or a comment holds HTML.
+fn read_issue(s: &Sources, site: &Value, key: &str, fields: &[Value]) -> Got<Value> {
+    let base = format!("{}/issue/{}", jira_api(site["id"].as_str()?), enc(key));
+    let what = format!("Jira issue {key}");
+    let body = got!(read_item(
+        s,
+        &format!("{base}?expand=renderedFields"),
+        &what,
+        |b| {
+            let f = &b["fields"];
+            let text = |k: &str| nullish_of(f, k, Value::is_string);
+            b.is_object()
+                && opt_str(b, "key")
+                && f.is_object()
+                && is_str(f, "summary")
+                && nullish_of(f, "issuetype", named)
+                && nullish_of(f, "status", status)
+                && nullish_of(f, "priority", named)
+                && nullish_of(f, "assignee", person)
+                && nullish_of(f, "reporter", person)
+                && nullish_of(f, "labels", |l| {
+                    l.as_array().is_some_and(|a| a.iter().all(Value::is_string))
+                })
+                && text("created")
+                && text("updated")
+                && nullish_of(b, "renderedFields", |r| {
+                    r.is_object() && nullish_of(r, "description", Value::is_string)
+                })
+        }
+    ));
+    let mut comments: Vec<Value> = Vec::new();
+    let mut total = 1.0;
+    while (comments.len() as f64) < total {
+        let url = format!(
+            "{base}/comment?expand=renderedBody&startAt={}&maxResults=100",
+            comments.len()
+        );
+        let page = got!(read_item(s, &url, &format!("{what}'s comments"), |b| {
+            is_num(b, "total")
+                && list_of(b, "comments", |c| {
+                    nullish_of(c, "author", person)
+                        && is_str(c, "created")
+                        && nullish_of(c, "renderedBody", Value::is_string)
+                })
+        }));
+        let found = page["comments"].as_array()?;
+        if found.is_empty() {
+            break;
+        }
+        comments.extend(found.iter().cloned());
+        total = page["total"].as_f64()?;
+    }
+    let raw = &body["fields"];
+    let mut out = json!({"key": key, "summary": raw["summary"]});
+    let optional = |out: &mut Value, name: &str, v: &Value| {
+        if !v.is_null() {
+            out[name] = v.clone();
+        }
+    };
+    optional(&mut out, "type", &raw["issuetype"]["name"]);
+    optional(&mut out, "status", &raw["status"]["name"]);
+    optional(
+        &mut out,
+        "category",
+        &raw["status"]["statusCategory"]["key"],
+    );
+    optional(&mut out, "priority", &raw["priority"]["name"]);
+    if raw["assignee"].is_object() {
+        let mut a = json!({"name": raw["assignee"]["displayName"]});
+        if let Some(id) = raw["assignee"].get("accountId") {
+            a["accountId"] = id.clone();
+        }
+        out["assignee"] = a;
+    }
+    optional(&mut out, "reporter", &raw["reporter"]["displayName"]);
+    out["labels"] = raw["labels"]
+        .as_array()
+        .cloned()
+        .map_or(json!([]), Value::Array);
+    optional(&mut out, "created", &raw["created"]);
+    optional(&mut out, "updated", &raw["updated"]);
+    out["description"] = json!(blank_html(&body["renderedFields"]["description"])?);
+    let mut said = Vec::new();
+    for c in &comments {
+        said.push(json!({
+            "author": c["author"]["displayName"].as_str().unwrap_or("Someone"),
+            "created": c["created"],
+            "markdown": blank_html(&c["renderedBody"])?,
+        }));
+    }
+    out["comments"] = json!(said);
+    let mut shown = Vec::new();
+    for f in fields {
+        let id = f["id"].as_str()?;
+        if crate::js_json::PROTO.contains(&id) {
+            return None;
+        }
+        let value = field_text(&parsed_field(raw, id));
+        shown.push(json!({"id": id, "name": f["name"], "value": value}));
+    }
+    out["fields"] = json!(shown);
+    Some(Ok(out))
+}
+
+/// The row's `show` on `site`: issue `key` whole, with whether it is the person's.
+pub fn show(s: &Sources, site: &Value, key: &str, fields: &[Value]) -> Got<Value> {
+    let url = issue_url(site, key);
+    // Read together, as Promise.all does: both are asked whatever the other answers.
+    let issue = read_issue(s, site, key, fields);
+    let me = me(s);
+    let mut issue = got!(issue);
+    let me = got!(me);
+    issue["url"] = json!(url);
+    issue["site"] = site["id"].clone();
+    issue["mine"] = json!(issue["assignee"].get("accountId") == Some(&me["id"]));
+    Some(Ok(issue))
+}
+
+/// The row's `assign` (`assignIssue`): issue `key` assigned to the signed-in person, whose
+/// name it answers. One of Mesa's two writes to Jira.
+pub fn assign(s: &Sources, site_name: Option<&str>, key: &str) -> Got<String> {
+    let site = got!(site_of(s, site_name));
+    let me = got!(me(s));
+    let url = format!(
+        "{}/issue/{}/assignee",
+        jira_api(site["id"].as_str()?),
+        enc(key)
+    );
+    let body = crate::js_json::compact(&json!({"accountId": me["id"]}));
+    let response = got!(s.fetch("atlassian", "PUT", &url, Some(&body)));
+    if !response.ok() {
+        got!(Some(jira_json(
+            response,
+            &format!("Assigning {key}"),
+            |_| true
+        )));
+    }
+    Some(Ok(me["name"].as_str()?.to_owned()))
+}
+
+/// The row's `progress` (`startIssue`): issue `key`, while to do, moved through its first
+/// transition to an in-progress status; one already started or done stays.
+pub fn start(s: &Sources, site_name: Option<&str>, key: &str) -> Got<Value> {
+    let site = got!(site_of(s, site_name));
+    let path = format!("{}/issue/{}", jira_api(site["id"].as_str()?), enc(key));
+    let response = got!(s.get("atlassian", &format!("{path}?fields=status")));
+    let body = got!(Some(jira_json(
+        response,
+        &format!("Jira issue {key}"),
+        |b| { b["fields"].is_object() && b["fields"].get("status").is_some_and(status) }
+    )));
+    let now = &body["fields"]["status"];
+    let stays = Some(Ok(json!({"moved": false, "status": now["name"]})));
+    // A status with no category is not known to be To Do, so it stays.
+    if now["statusCategory"]["key"] != "new" {
+        return stays;
+    }
+    let response = got!(s.get("atlassian", &format!("{path}/transitions")));
+    let body = got!(Some(jira_json(
+        response,
+        &format!("Transitions of {key}"),
+        |b| list_of(b, "transitions", |t| is_str(t, "id")
+            && t.get("to").is_some_and(status))
+    )));
+    let Some(next) = body["transitions"]
+        .as_array()?
+        .iter()
+        .find(|t| t["to"]["statusCategory"]["key"] == "indeterminate")
+    else {
+        return stays;
+    };
+    let to = next["to"]["name"].as_str()?;
+    let sent = crate::js_json::compact(&json!({"transition": {"id": next["id"]}}));
+    let url = format!("{path}/transitions");
+    let response = got!(s.fetch("atlassian", "POST", &url, Some(&sent)));
+    if !response.ok() {
+        got!(Some(jira_json(
+            response,
+            &format!("Moving {key} to {to}"),
+            |_| true
+        )));
+    }
+    Some(Ok(json!({"moved": true, "status": to})))
 }

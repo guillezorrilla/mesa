@@ -103,6 +103,12 @@ fn accepts_mesa_writes(vault: &Path) -> Option<bool> {
     Some(first.starts_with("- ") && first.ends_with(" vault initialised by mesa"))
 }
 
+/// Whether `record` will answer for `call`: a profile with a vault whose writes it can judge.
+pub fn ready(call: &crate::dispatch::Call) -> Option<()> {
+    let config = crate::config::open(call)?.ok()?;
+    accepts_mesa_writes(Path::new(config["vault"].as_str()?)).map(|_| ())
+}
+
 /// The recorder's `succeeded` for a kept action: its receipt (`{id, path}`), or null and core's
 /// warning when the vault does not take Mesa's writes.
 pub fn record(call: &crate::dispatch::Call, action: Action) -> Option<(Value, Option<String>)> {

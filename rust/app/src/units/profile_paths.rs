@@ -445,6 +445,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "tickets locations"
         | "tickets saved-views" => crate::tickets::answer(call),
         "tickets" => crate::ticket_views::answer(call).or_else(|| crate::tickets::answer(call)),
+        "tickets show" | "tickets assign" | "tickets progress" => crate::ticket_item::answer(call),
         "tickets views"
         | "tickets views rename"
         | "tickets views remove"

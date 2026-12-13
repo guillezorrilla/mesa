@@ -8,6 +8,22 @@
 use cli_help::js::number_to_string;
 use serde_json::Value;
 
+/// Object.prototype's names, which a lookup in a plain object finds too.
+pub const PROTO: [&str; 12] = [
+    "constructor",
+    "__proto__",
+    "hasOwnProperty",
+    "isPrototypeOf",
+    "propertyIsEnumerable",
+    "toLocaleString",
+    "toString",
+    "valueOf",
+    "__defineGetter__",
+    "__defineSetter__",
+    "__lookupGetter__",
+    "__lookupSetter__",
+];
+
 /// `JSON.parse(text)`: `Some(None)` where it throws, `None` where serde_json and JSON.parse could
 /// read it apart: a surrogate's escape (serde_json refuses a lone one), a number past f64's range
 /// (JS reads Infinity), nesting near serde_json's limit.

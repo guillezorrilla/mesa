@@ -1,7 +1,8 @@
 //! Linear's row of the ticket providers (tickets/linear-provider.ts over sources/linear-teams.ts
 //! and sources/linear-tickets.ts): a view over a team's cycle, a project or a custom view, what it
 //! lists now, the signed-in account, and the teams, cycles, projects and custom views a view
-//! picks from. Reads only.
+//! picks from; one issue whole for its panel, and Mesa's two writes to Linear, an issue's assignee
+//! and its state.
 
 use serde_json::{Map, Value, json};
 
@@ -553,6 +554,257 @@ pub fn team_info(s: &Sources, input: &str) -> Got<Value> {
     Some(Ok(
         json!({"team": found, "cycles": work["cycles"], "projects": work["projects"], "views": views}),
     ))
+}
+
+/// An issue's first page of comments, in a query that takes `$after: String` (linear-item.ts).
+const COMMENTS: &str = "comments(first: 50, after: $after) { nodes { body createdAt user { name } } pageInfo { hasNextPage endCursor } }";
+
+fn comments_ok(p: &Value) -> bool {
+    let info = &p["pageInfo"];
+    p.is_object()
+        && list_of(&p["nodes"], |c| {
+            c.is_object()
+                && text_of(c, "body")
+                && text_of(c, "createdAt")
+                && maybe(c, "user", |u| u.is_object() && text_of(u, "name"))
+        })
+        && info.is_object()
+        && info["hasNextPage"].is_boolean()
+        && nullish(info, "endCursor")
+}
+
+/// `allComments`: every comment of issue `id`, its first page `first` read with the issue,
+/// oldest first; `None` for an order collation cannot vouch for.
+fn all_comments(s: &Sources, id: &str, first: &Value, what: &str) -> Got<Vec<Value>> {
+    let mut comments = first["nodes"].as_array()?.clone();
+    let mut page = first["pageInfo"].clone();
+    while page["hasNextPage"] == true
+        && let Some(after) = page["endCursor"].as_str().filter(|c| !c.is_empty())
+    {
+        let query = format!(
+            "query IssueComments($id: String!, $after: String) {{ issue(id: $id) {{ {COMMENTS} }} }}"
+        );
+        let next = got!(linear(
+            s,
+            &query,
+            json!({"id": id, "after": after}),
+            &format!("{what}'s comments"),
+            |d| d["issue"].is_object() && comments_ok(&d["issue"]["comments"])
+        ));
+        comments.extend(
+            next["issue"]["comments"]["nodes"]
+                .as_array()?
+                .iter()
+                .cloned(),
+        );
+        page = next["issue"]["comments"]["pageInfo"].clone();
+    }
+    let mut unsure = false;
+    comments.sort_by(|a, b| {
+        let (a, b) = (s_of(&a["createdAt"]), s_of(&b["createdAt"]));
+        crate::collate::locale_cmp(a, b).unwrap_or_else(|| {
+            unsure = true;
+            std::cmp::Ordering::Equal
+        })
+    });
+    (!unsure).then_some(Ok(comments))
+}
+
+fn s_of(v: &Value) -> &str {
+    v.as_str().unwrap_or_default()
+}
+
+/// `isLinearIdentifier`: ENG-123.
+fn is_identifier(text: &str) -> bool {
+    text.split_once('-').is_some_and(|(team, n)| {
+        !team.is_empty()
+            && team.bytes().all(|b| b.is_ascii_alphanumeric())
+            && !n.is_empty()
+            && n.bytes().all(|b| b.is_ascii_digit())
+    })
+}
+
+/// The row's `key`: `input` as an issue identifier, upper-cased.
+pub fn key(input: &str) -> Result<String, Failure> {
+    let text = crate::schema::js_trim(input);
+    if !is_identifier(text) {
+        let message = format!("{input} is not a Linear issue identifier, such as ENG-123");
+        return Err(Failure::new("usage", message));
+    }
+    Ok(text.to_ascii_uppercase())
+}
+
+/// The row's `show` (`linearIssue`): issue `key` whole, every comment oldest first, and
+/// whether it is the person's.
+pub fn show(s: &Sources, key: &str) -> Got<Value> {
+    let what = format!("Linear issue {key}");
+    let query = format!(
+        "query TicketIssue($id: String!, $after: String) {{ issue(id: $id) {{ {LISTED}\n      description estimate labels {{ nodes {{ name color }} }} cycle {{ {CYCLE} }} project {{ name }}\n      team {{ key name }} {COMMENTS} }} }}"
+    );
+    // Read together, as Promise.all does: both are asked whatever the other answers.
+    let issue = linear(s, &query, json!({"id": key}), &what, |d| {
+        let i = &d["issue"];
+        issue_ok(i)
+            && nullish(i, "description")
+            && maybe(i, "estimate", Value::is_number)
+            && i["labels"].is_object()
+            && list_of(&i["labels"]["nodes"], |l| {
+                l.is_object() && text_of(l, "name") && nullish(l, "color")
+            })
+            && maybe(i, "cycle", cycle_ok)
+            && maybe(i, "project", |p| p.is_object() && text_of(p, "name"))
+            && i["team"].is_object()
+            && text_of(&i["team"], "key")
+            && text_of(&i["team"], "name")
+            && comments_ok(&i["comments"])
+    });
+    let issue = match issue {
+        Some(Ok(data)) => {
+            all_comments(s, key, &data["issue"]["comments"], &what).map(|c| c.map(|c| (data, c)))
+        }
+        other => other.map(|r| r.map(|d| (d, Vec::new()))),
+    };
+    let me = me(s);
+    let (data, comments) = got!(issue);
+    let me = got!(me);
+    let i = &data["issue"];
+    let mut out = json!({
+        "key": i["identifier"],
+        "summary": i["title"],
+        "status": i["state"]["name"],
+        "category": category(s_of(&i["state"]["type"])),
+    });
+    if i["assignee"].is_object() {
+        out["assignee"] = json!({"name": i["assignee"]["name"], "accountId": i["assignee"]["id"]});
+    }
+    out["priority"] = i["priorityLabel"].clone();
+    out["priorityLevel"] = i["priority"].clone();
+    let labels: Vec<Value> = i["labels"]["nodes"]
+        .as_array()?
+        .iter()
+        .map(|l| {
+            let mut out = json!({"name": l["name"]});
+            if let Some(c) = l["color"].as_str().filter(|c| !c.is_empty()) {
+                out["color"] = json!(c);
+            }
+            out
+        })
+        .collect();
+    out["labels"] = json!(labels);
+    if i["cycle"].is_object() {
+        out["cycle"] = to_cycle(&i["cycle"]);
+    }
+    if i["estimate"].is_number() {
+        out["estimate"] = i["estimate"].clone();
+    }
+    if i["project"].is_object() {
+        out["project"] = i["project"]["name"].clone();
+    }
+    out["team"] = i["team"]["name"].clone();
+    out["description"] = json!(s_of(&i["description"]));
+    let said: Vec<Value> = comments
+        .iter()
+        .map(|c| {
+            json!({
+                "author": c["user"]["name"].as_str().unwrap_or("Someone"),
+                "created": c["createdAt"],
+                "markdown": c["body"],
+            })
+        })
+        .collect();
+    out["comments"] = json!(said);
+    out["url"] = i["url"].clone();
+    out["mine"] = json!(i["assignee"].is_object() && i["assignee"]["id"] == me["id"]);
+    Some(Ok(out))
+}
+
+/// The row's `assign` (`assignLinearIssue`): issue `key`'s assignee becomes the person,
+/// whose name it answers.
+pub fn assign(s: &Sources, key: &str) -> Got<String> {
+    let me = got!(me(s));
+    let id = me["id"].as_str()?;
+    let data = got!(linear(
+        s,
+        "mutation TicketAssign($id: String!, $assignee: String!) { issueUpdate(id: $id, input: { assigneeId: $assignee }) { success issue { assignee { id name } } } }",
+        json!({"id": key, "assignee": id}),
+        &format!("Assigning {key}"),
+        |d| {
+            let u = &d["issueUpdate"];
+            u.is_object()
+                && u["success"].is_boolean()
+                && maybe(u, "issue", |i| {
+                    i.is_object()
+                        && maybe(i, "assignee", |a| {
+                            a.is_object() && text_of(a, "id") && text_of(a, "name")
+                        })
+                })
+        }
+    ));
+    let u = &data["issueUpdate"];
+    let assignee = &u["issue"]["assignee"];
+    if u["success"] != true || assignee["id"] != id {
+        let message = format!("Linear did not assign {key} to you");
+        return Some(Err(Failure::internal(message)));
+    }
+    Some(Ok(s_of(&assignee["name"]).to_owned()))
+}
+
+/// The row's `progress` (`startLinearIssue`): issue `key`, while to do, moved to its team's
+/// first workflow state of type started, by position; one already started or done stays.
+pub fn start(s: &Sources, key: &str) -> Got<Value> {
+    let data = got!(linear(
+        s,
+        "query TicketWorkflow($id: String!) { issue(id: $id) { state { name type } team { states { nodes { id name type position } } } } }",
+        json!({"id": key}),
+        &format!("Linear issue {key}"),
+        |d| {
+            let i = &d["issue"];
+            let state = &i["state"];
+            i.is_object()
+                && state.is_object()
+                && text_of(state, "name")
+                && text_of(state, "type")
+                && nullish(state, "color")
+                && i["team"].is_object()
+                && i["team"]["states"].is_object()
+                && list_of(&i["team"]["states"]["nodes"], |n| {
+                    n.is_object()
+                        && text_of(n, "id")
+                        && text_of(n, "name")
+                        && text_of(n, "type")
+                        && n["position"].is_number()
+                })
+        }
+    ));
+    let issue = &data["issue"];
+    let mut started: Vec<&Value> = issue["team"]["states"]["nodes"]
+        .as_array()?
+        .iter()
+        .filter(|n| n["type"] == "started")
+        .collect();
+    started.sort_by(|a, b| {
+        let (a, b) = (a["position"].as_f64(), b["position"].as_f64());
+        a.partial_cmp(&b).unwrap_or(std::cmp::Ordering::Equal)
+    });
+    let to_do = ["triage", "backlog", "unstarted"].contains(&s_of(&issue["state"]["type"]));
+    let Some(next) = started.first().filter(|_| to_do) else {
+        return Some(Ok(
+            json!({"moved": false, "status": issue["state"]["name"]}),
+        ));
+    };
+    let name = s_of(&next["name"]);
+    let data = got!(linear(
+        s,
+        "mutation TicketProgress($id: String!, $state: String!) { issueUpdate(id: $id, input: { stateId: $state }) { success } }",
+        json!({"id": key, "state": next["id"]}),
+        &format!("Moving {key} to {name}"),
+        |d| d["issueUpdate"].is_object() && d["issueUpdate"]["success"].is_boolean()
+    ));
+    if data["issueUpdate"]["success"] != true {
+        let message = format!("Linear did not move {key} to {name}");
+        return Some(Err(Failure::internal(message)));
+    }
+    Some(Ok(json!({"moved": true, "status": name})))
 }
 
 #[cfg(test)]

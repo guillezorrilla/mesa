@@ -231,7 +231,7 @@ pub fn refuse(call: &Call) -> Option<ExitCode> {
 }
 
 /// `KEY` in core's tickets/jira-provider.ts: `/^[A-Za-z][A-Za-z0-9_]*-\d+$/`.
-fn jira_key(key: &str) -> bool {
+pub(crate) fn jira_key(key: &str) -> bool {
     let Some((project, number)) = key.rsplit_once('-') else {
         return false;
     };

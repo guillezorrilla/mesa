@@ -1,6 +1,7 @@
 //! GitHub's row of the ticket providers (tickets/github-provider.ts, sources/github-repos.ts): a
 //! view over one repo's issues, what it lists now, the signed-in user, and the repos, labels and
-//! milestones a view picks from. Reads only.
+//! milestones a view picks from; one issue whole for its panel, and the person added to its
+//! assignees.
 
 use std::sync::Mutex;
 
@@ -467,6 +468,148 @@ pub fn repo(s: &Sources, repo: &str) -> Got<Value> {
     ))
 }
 
+/// `parseGithubKey`: the owner, repo and number a ticket key (owner/repo#123) names.
+fn issue_of(key: &str) -> Option<(&str, &str, f64)> {
+    let (owner, rest) = crate::schema::js_trim(key).split_once('/')?;
+    let (repo, number) = rest.split_once('#')?;
+    let digits = !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit());
+    (owner_ok(owner) && repo_ok(repo) && digits)
+        .then(|| (owner, repo, number.parse().unwrap_or_default()))
+}
+
+/// The row's `key`: `input` as owner/repo#123, its number as JS prints it.
+pub fn key(input: &str) -> Result<String, Failure> {
+    let Some((owner, repo, number)) = issue_of(input) else {
+        let message = format!("{input} is not a GitHub issue key, owner/repo#123");
+        return Err(Failure::new("usage", message));
+    };
+    Ok(format!("{owner}/{repo}#{}", crate::js_json::number(number)))
+}
+
+/// `issuePath`: a key's issue in the API.
+fn issue_path(key: &str) -> Option<String> {
+    let (owner, repo, number) = issue_of(key)?;
+    Some(format!(
+        "/repos/{owner}/{repo}/issues/{}",
+        crate::js_json::number(number)
+    ))
+}
+
+/// `people`: an issue's assignees by login and account id.
+fn people(issue: &Value) -> Vec<Value> {
+    issue["assignees"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|a| json!({"name": a["login"], "accountId": id_text(&a["id"])}))
+        .collect()
+}
+
+/// The row's `show`: issue `key` whole, its comments (`githubComments`) and whether it is the
+/// person's.
+pub fn show(s: &Sources, key: &str) -> Got<Value> {
+    let path = issue_path(key)?;
+    // Read together, as Promise.all does: each is asked whatever the others answer.
+    let raw = github(s, &path, &format!("GitHub issue {key}"), None, issue_ok);
+    let comments = pages(
+        s,
+        &format!("{path}/comments"),
+        &format!("GitHub issue {key}'s comments"),
+        "",
+        |c| {
+            c.is_object()
+                && c.get("user").is_none_or(|u| u.is_null() || person(u))
+                && is_str(c, "created_at")
+                && nullish(c, "body")
+        },
+    );
+    let me = user(s);
+    let (raw, comments, me) = (got!(raw), got!(comments), got!(me));
+    let open = raw["state"] == "open";
+    let assignees = people(&raw);
+    let mut out = json!({
+        "key": key,
+        "summary": raw["title"],
+        "status": if open { "Open" } else { "Closed" },
+        "category": if open { "new" } else { "done" },
+    });
+    if let Some(first) = assignees.first() {
+        out["assignee"] = first.clone();
+    }
+    out["assignees"] = json!(assignees);
+    // `labelsOf`
+    let labels: Vec<Value> = raw["labels"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|l| match l.as_str() {
+            Some(name) => json!({"name": name}),
+            None => {
+                let mut out = json!({"name": l["name"]});
+                if let Some(c) = l["color"].as_str().filter(|c| !c.is_empty()) {
+                    out["color"] = json!(c);
+                }
+                out
+            }
+        })
+        .collect();
+    out["labels"] = json!(labels);
+    if raw["milestone"].is_object() {
+        out["milestone"] = raw["milestone"]["title"].clone();
+    }
+    let (owner, repo, _) = issue_of(key)?;
+    out["repository"] = json!(format!("{owner}/{repo}"));
+    out["description"] = json!(raw["body"].as_str().unwrap_or_default());
+    let said: Vec<Value> = comments
+        .iter()
+        .map(|c| {
+            json!({
+                "author": c["user"]["login"].as_str().unwrap_or("Someone"),
+                "created": c["created_at"],
+                "markdown": c["body"].as_str().unwrap_or_default(),
+            })
+        })
+        .collect();
+    out["comments"] = json!(said);
+    out["url"] = raw["html_url"].clone();
+    let mine = id_text(&me["id"]);
+    out["mine"] = json!(assignees.iter().any(|a| a["accountId"] == mine.as_str()));
+    Some(Ok(out))
+}
+
+/// The row's `assign`, Mesa's one write to GitHub: the person added beside the issue's other
+/// assignees, by the name the answer gives.
+pub fn assign(s: &Sources, key: &str) -> Got<String> {
+    let path = issue_path(key)?;
+    let me = got!(user(s));
+    let login = me["login"].as_str()?;
+    let body = crate::js_json::compact(&json!({"assignees": [login]}));
+    let what = format!("Assigning {key}");
+    let after = got!(github(
+        s,
+        &format!("{path}/assignees"),
+        &what,
+        Some(&body),
+        issue_ok
+    ));
+    // GitHub drops, without an error, an assignee who cannot be assigned in the repo.
+    let added = after["assignees"]
+        .as_array()
+        .is_some_and(|a| a.iter().any(|x| x["login"] == login));
+    if !added {
+        let (owner, repo, _) = issue_of(key)?;
+        let message = format!(
+            "GitHub did not add you to {key}: only people with access to {owner}/{repo} can be assigned"
+        );
+        return Some(Err(Failure::new("usage", message)));
+    }
+    let name = me["name"]
+        .as_str()
+        .filter(|n| !n.is_empty())
+        .unwrap_or(login);
+    Some(Ok(name.to_owned()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -483,5 +626,7 @@ mod tests {
         );
         assert_eq!(repo_of_remote("https://gitlab.com/harbor-co/tide"), None);
         assert!(is_repo_name("a-b/c.d") && !is_repo_name("-a/b") && !is_repo_name("a/b/c"));
+        assert_eq!(key(" a-b/c.d#007 ").ok().as_deref(), Some("a-b/c.d#7"));
+        assert!(key("a/b#").is_err() && key("a/b/c#1").is_err() && key("-a/b#1").is_err());
     }
 }

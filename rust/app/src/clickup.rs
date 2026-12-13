@@ -1,8 +1,9 @@
 //! ClickUp's row of the ticket providers (tickets/clickup-provider.ts over clickup-view.ts,
 //! clickup-tasks.ts and sources/clickup-locations.ts): a view over a List, every List in a
 //! Folder or Space, or a saved view, what it lists now, the signed-in account, and the Spaces,
-//! Folders, Lists and saved views a view picks from. Reads only; the fan-outs core sends a few at
-//! a time are sent one after another here.
+//! Folders, Lists and saved views a view picks from; one task whole for its panel, and Mesa's
+//! writes to ClickUp, a task's assignees and its status. The fan-outs core sends a few at a time
+//! are sent one after another here.
 
 use std::sync::OnceLock;
 
@@ -21,21 +22,6 @@ const PAGES: usize = 3;
 const TASK_VIEWS: [&str; 11] = [
     "list", "board", "calendar", "gantt", "table", "timeline", "workload", "box", "map",
     "mind_map", "team",
-];
-/// Object.prototype's names, which a lookup in a plain object finds too.
-const PROTO: [&str; 12] = [
-    "constructor",
-    "__proto__",
-    "hasOwnProperty",
-    "isPrototypeOf",
-    "propertyIsEnumerable",
-    "toLocaleString",
-    "toString",
-    "valueOf",
-    "__defineGetter__",
-    "__defineSetter__",
-    "__lookupGetter__",
-    "__lookupSetter__",
 ];
 
 /// ClickupViewSchema's ID: `^[\w-]+$`.
@@ -87,7 +73,7 @@ fn location_link(url: &crate::web_url::WebUrl) -> Option<Option<(String, &'stati
     if workspace.is_empty() || v != Some("v") || first.is_empty() || code == "dc" {
         return Some(None);
     }
-    if PROTO.contains(&code) || PROTO.contains(&first) {
+    if crate::js_json::PROTO.contains(&code) || crate::js_json::PROTO.contains(&first) {
         return None;
     }
     let code_of = |c: &str| match c {
@@ -590,6 +576,380 @@ pub fn saved_views(src: &Sources) -> Got<Value> {
         }
     }
     Some(Ok(json!({"views": views})))
+}
+
+/// `clickupIso`: a ClickUp time (Unix ms, text or number) as ISO 8601, `Some(None)` for none;
+/// `None` for a time this reading does not vouch for (JS would throw or read it its own way).
+fn iso(ms: &Value) -> Option<Option<String>> {
+    let n = match ms {
+        Value::Null => return Some(None),
+        Value::String(t) if t.is_empty() => return Some(None),
+        Value::String(t) => {
+            let t = js_trim(t);
+            if t.is_empty() {
+                0.0
+            } else if t.bytes().all(|b| b.is_ascii_digit()) {
+                t.parse().ok()?
+            } else {
+                return None;
+            }
+        }
+        Value::Number(n) => n.as_f64()?,
+        _ => return None,
+    };
+    if n == 0.0 && ms.is_number() {
+        return Some(None);
+    }
+    (n.fract() == 0.0 && (0.0..253_402_300_800_000.0).contains(&n))
+        .then(|| Some(crate::state::iso(n as i64)))
+}
+
+/// The row's `key`: a task id or custom id, or the one a task link names.
+pub fn key(input: &str) -> Option<Result<String, Failure>> {
+    let text = js_trim(input);
+    let mut key = text;
+    if text.starts_with("https:") || text.starts_with("http:") {
+        // `clickupLink(new URL(text))`; a link URL refuses is the original's TypeError.
+        let url = crate::web_url::parse(text)?.ok()?;
+        if let Some(rest) = url.path.strip_prefix("/t/") {
+            let rest = rest.strip_suffix('/').unwrap_or(rest);
+            let parts: Vec<&str> = rest.split('/').collect();
+            if parts.len() <= 2 && parts.iter().all(|p| is_id(p)) {
+                key = parts[parts.len() - 1];
+            }
+        }
+    }
+    if !is_id(key) {
+        let message = format!("{input} is not a ClickUp task id or custom id");
+        return Some(Err(Failure::new("usage", message)));
+    }
+    Some(Ok(key.to_owned()))
+}
+
+/// `linksOf`: the task links `key` may name, its id, or its custom id in `at` or in each
+/// connected Workspace (the Workspace, empty for a plain id).
+fn links_of(src: &Sources, key: &str, at: Option<&str>) -> Got<Vec<String>> {
+    if !key.contains('-') {
+        return Some(Ok(vec![String::new()]));
+    }
+    if let Some(at) = at.filter(|a| !a.is_empty()) {
+        return Some(Ok(vec![at.to_owned()]));
+    }
+    let sites = got!(workspaces(src));
+    Some(Ok(sites
+        .iter()
+        .map(|s| s["id"].as_str().unwrap_or_default().to_owned())
+        .collect()))
+}
+
+/// `customQuery`: what names a task by its custom id in its Workspace.
+fn custom(workspace: &str) -> String {
+    if workspace.is_empty() {
+        String::new()
+    } else {
+        format!("custom_task_ids=true&team_id={workspace}")
+    }
+}
+
+/// `taskPath`.
+fn task_path(key: &str, workspace: &str, query: &[&str]) -> String {
+    let custom = custom(workspace);
+    let all: Vec<&str> = query
+        .iter()
+        .copied()
+        .chain([custom.as_str()])
+        .filter(|q| !q.is_empty())
+        .collect();
+    if all.is_empty() {
+        format!("/v2/task/{key}")
+    } else {
+        format!("/v2/task/{key}?{}", all.join("&"))
+    }
+}
+
+/// `task`: task `key` whole from the first Workspace that has it, and that Workspace.
+fn task(src: &Sources, key: &str, at: Option<&str>) -> Got<(Value, String)> {
+    let mut missing = None;
+    for workspace in got!(links_of(src, key, at)) {
+        let path = task_path(key, &workspace, &["include_markdown_description=true"]);
+        match clickup(src, &path, &format!("ClickUp task {key}"), None, task_ok)? {
+            Ok(task) => return Some(Ok((task, workspace))),
+            Err(f) if f.code == "not_found" => missing = Some(f),
+            Err(f) => return Some(Err(f)),
+        }
+    }
+    Some(Err(missing?))
+}
+
+/// `clickupComments`: every comment on a task, oldest first, ClickUp answering 25 at a time,
+/// newest first.
+fn comments(src: &Sources, key: &str, workspace: &str, what: &str) -> Got<Vec<Value>> {
+    let mut all: Vec<Value> = Vec::new();
+    loop {
+        let from = all
+            .last()
+            .map(|l| format!("start={}&start_id={}", s(&l["date"]), s(&l["id"])));
+        let query: Vec<String> = [Some(custom(workspace)), from]
+            .into_iter()
+            .flatten()
+            .filter(|q| !q.is_empty())
+            .collect();
+        let path = if query.is_empty() {
+            format!("/v2/task/{key}/comment")
+        } else {
+            format!("/v2/task/{key}/comment?{}", query.join("&"))
+        };
+        let page = got!(clickup(
+            src,
+            &path,
+            &format!("{what}'s comments"),
+            None,
+            |b| {
+                list_of(&b["comments"], |c| {
+                    c.is_object()
+                        && text_of(c, "id")
+                        && text_of(c, "comment_text")
+                        && maybe(c, "user", |u| u.is_object() && nullish(u, "username"))
+                        && text_of(c, "date")
+                })
+            }
+        ));
+        let found = page["comments"].as_array()?;
+        let fresh: Vec<Value> = found
+            .iter()
+            .filter(|c| !all.iter().any(|seen| seen["id"] == c["id"]))
+            .cloned()
+            .collect();
+        let stop = found.len() < 25 || fresh.is_empty();
+        all.extend(fresh);
+        if stop {
+            all.reverse();
+            return Some(Ok(all));
+        }
+    }
+}
+
+/// `maybe` of a read: its value, or none when it failed.
+fn or_none(read: Got<Value>) -> Option<Option<Value>> {
+    Some(read?.ok())
+}
+
+/// `peopleOf`: a task's assignees by name and account id.
+fn people(task: &Value) -> Vec<Value> {
+    task["assignees"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|a| {
+            let name = [&a["username"], &a["email"]]
+                .into_iter()
+                .find_map(|n| n.as_str().filter(|n| !n.is_empty()))
+                .unwrap_or("Someone");
+            json!({"name": name, "accountId": account_id(a)})
+        })
+        .collect()
+}
+
+/// The row's `show`: task `key` whole, its comments, Space, Folder, List and parent, and whether
+/// it is the person's.
+pub fn show(src: &Sources, key: &str, at: Option<&str>) -> Got<Value> {
+    let (raw, workspace) = got!(task(src, key, at));
+    // Read together, as Promise.all does; a Space or parent that fails leaves its name out.
+    let said = comments(src, key, &workspace, &format!("ClickUp task {key}"));
+    let user = me(src);
+    let space = match raw["space"]["id"].as_str() {
+        Some(id) if raw["space"].is_object() => or_none(clickup(
+            src,
+            &format!("/v2/space/{id}"),
+            "its Space",
+            None,
+            |b| text_of(b, "name"),
+        ))?,
+        _ => None,
+    };
+    let parent = match raw["parent"].as_str().filter(|p| !p.is_empty()) {
+        Some(p) => or_none(clickup(
+            src,
+            &format!("/v2/task/{p}"),
+            "its parent task",
+            None,
+            task_ok,
+        ))?,
+        None => None,
+    };
+    let (said, user) = (got!(said), got!(user));
+    let assignees = people(&raw);
+    let status = &raw["status"];
+    let mut out = json!({
+        "key": key_of(&raw),
+        "summary": raw["name"],
+        "status": status["status"],
+        "category": category(&status["type"]),
+    });
+    if let Some(c) = status["color"].as_str().filter(|c| !c.is_empty()) {
+        out["color"] = json!(c);
+    }
+    if let Some(first) = assignees.first() {
+        out["assignee"] = first.clone();
+    }
+    out["assignees"] = json!(assignees);
+    if raw["priority"].is_object() {
+        out["priority"] = json!(priority_name(s(&raw["priority"]["priority"])));
+        if let Some(c) = raw["priority"]["color"].as_str().filter(|c| !c.is_empty()) {
+            out["priorityColor"] = json!(c);
+        }
+    }
+    let labels: Vec<Value> = raw["tags"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|t| {
+            let mut out = json!({"name": t["name"]});
+            if let Some(c) = t["tag_bg"].as_str().filter(|c| !c.is_empty()) {
+                out["color"] = json!(c);
+            }
+            out
+        })
+        .collect();
+    out["labels"] = json!(labels);
+    if let Some(due) = iso(&raw["due_date"])? {
+        out["due"] = json!(due);
+    }
+    let folder = if raw["folder"]["hidden"] == true {
+        &Value::Null
+    } else {
+        &raw["folder"]["name"]
+    };
+    let space_name = space.as_ref().map_or(&Value::Null, |x| &x["name"]);
+    let path: Vec<&str> = [space_name, folder, &raw["list"]["name"]]
+        .into_iter()
+        .filter_map(|p| p.as_str().filter(|p| !p.is_empty()))
+        .collect();
+    out["path"] = json!(path);
+    if let Some(p) = &parent {
+        out["parent"] = json!({"key": key_of(p), "summary": p["name"]});
+    }
+    out["description"] = json!(s(&raw["markdown_description"]));
+    let mut listed = Vec::new();
+    for c in &said {
+        listed.push(json!({
+            "author": c["user"]["username"].as_str().unwrap_or("Someone"),
+            "created": iso(&c["date"])?.unwrap_or_default(),
+            "markdown": c["comment_text"],
+        }));
+    }
+    out["comments"] = json!(listed);
+    out["url"] = json!(url_of(&raw, &workspace));
+    out["mine"] = json!(assignees.iter().any(|a| a["accountId"] == user["id"]));
+    Some(Ok(out))
+}
+
+/// The row's `place`: the Workspace `at` names, or the first connected.
+pub fn place(src: &Sources, at: Option<&str>) -> Got<String> {
+    let sites = got!(workspaces(src));
+    let site = sites
+        .iter()
+        .find(|x| at.is_some_and(|a| x["id"] == a))
+        .or(sites.first());
+    Some(Ok(site
+        .and_then(|x| x["name"].as_str())
+        .unwrap_or("ClickUp")
+        .to_owned()))
+}
+
+/// The row's `assign`: the person added beside the task's other assignees, by their name.
+pub fn assign(src: &Sources, key: &str, at: Option<&str>) -> Got<String> {
+    let links = got!(links_of(src, key, at));
+    let workspace = match links.as_slice() {
+        [one] => one.clone(),
+        _ => got!(task(src, key, at)).1,
+    };
+    let user = got!(me(src));
+    let id: f64 = user["id"].as_str()?.parse().ok()?;
+    let body = crate::js_json::compact(
+        &json!({"assignees": {"add": [crate::js_json::number(id)], "rem": []}}),
+    );
+    let path = task_path(key, &workspace, &[]);
+    let after = got!(clickup(
+        src,
+        &path,
+        &format!("Assigning {key}"),
+        Some(&body),
+        task_ok
+    ));
+    if !people(&after).iter().any(|a| a["accountId"] == user["id"]) {
+        return Some(Err(Failure::new(
+            "usage",
+            format!("ClickUp did not add you to {key}"),
+        )));
+    }
+    Some(Ok(s(&user["name"]).to_owned()))
+}
+
+/// `z.coerce.number()` of a List status's `orderindex`; `None` past what this reading vouches for.
+fn order(v: &Value) -> Option<f64> {
+    match v {
+        Value::Number(n) => n.as_f64(),
+        Value::String(t) => {
+            let t = js_trim(t);
+            let plain = !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit() || b == b'.');
+            plain
+                .then(|| t.parse().ok())
+                .flatten()
+                .filter(|n: &f64| n.is_finite())
+        }
+        _ => None,
+    }
+}
+
+/// The row's `progress`: a task still open moved to its List's first custom status, in
+/// ClickUp's order.
+pub fn progress(src: &Sources, key: &str, at: Option<&str>) -> Got<Value> {
+    let (found, workspace) = got!(task(src, key, at));
+    let now = &found["status"];
+    let stays = Some(Ok(json!({"moved": false, "status": now["status"]})));
+    let list = found["list"]["id"].as_str().filter(|l| !l.is_empty());
+    let Some(list) = list.filter(|_| category(&now["type"]) == "new") else {
+        return stays;
+    };
+    let statuses = got!(clickup(
+        src,
+        &format!("/v2/list/{list}"),
+        &format!("The List of {key}"),
+        None,
+        |b| {
+            list_of(&b["statuses"], |x| {
+                x.is_object()
+                    && text_of(x, "status")
+                    && text_of(x, "type")
+                    && x.get("orderindex").is_some()
+            })
+        }
+    ));
+    let mut custom: Vec<(f64, &Value)> = Vec::new();
+    for x in statuses["statuses"].as_array()? {
+        let at = order(&x["orderindex"])?;
+        if x["type"] == "custom" {
+            custom.push((at, x));
+        }
+    }
+    custom.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+    let Some((_, next)) = custom.first() else {
+        return stays;
+    };
+    let name = s(&next["status"]);
+    let body = crate::js_json::compact(&json!({"status": name}));
+    let path = task_path(key, &workspace, &[]);
+    let after = got!(clickup(
+        src,
+        &path,
+        &format!("Moving {key} to {name}"),
+        Some(&body),
+        task_ok
+    ));
+    Some(Ok(
+        json!({"moved": true, "status": after["status"]["status"]}),
+    ))
 }
 
 #[cfg(test)]
