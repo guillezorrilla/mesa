@@ -160,6 +160,7 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
         let (receipt, unkept) = crate::open_session::guardrail_receipt(
             &ctx,
             &record,
+            None,
             record["agent"].as_str(),
             None,
             &inputs,

@@ -224,7 +224,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         },
         "handoff" => match crate::config::open(call)? {
             Err(code) => Some(code),
-            Ok(_) => crate::lookups::session(call, call.one("session")?),
+            Ok(config) => crate::handoff::answer(call, config),
         },
         "rm" | "stop" => {
             let expect = call.values.value("expect").is_some_and(|v| !v.is_empty());

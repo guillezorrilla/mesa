@@ -209,7 +209,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     }
     let summary = format!("Started queued session {id} now");
     let (receipt, unkept) = crate::open_session::guardrail_receipt(
-        &ctx, &record, None, None, &inputs, outputs, summary,
+        &ctx, &record, None, None, None, &inputs, outputs, summary,
     )?;
     let warning = crate::launch::join_warnings(warning, unkept);
     let mut data = record;

@@ -84,7 +84,7 @@ fn main_checkout(dir: &str) -> Option<String> {
 }
 
 /// path.resolve's normalising of an absolute path.
-fn normalize(path: &str) -> String {
+pub(crate) fn normalize(path: &str) -> String {
     let mut parts: Vec<&str> = Vec::new();
     for part in path.split('/') {
         match part {

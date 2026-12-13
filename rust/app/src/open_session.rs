@@ -626,16 +626,19 @@ fn receipt(ctx: &Ctx, o: &Open, r: &Record) -> Option<(Value, Option<String>)> {
         crate::records::project_label(project)
     );
     let agent = r["agent"].as_str();
-    guardrail_receipt(ctx, r, agent, given, &inputs, outputs, summary)
+    guardrail_receipt(ctx, r, None, agent, given, &inputs, outputs, summary)
 }
 
 /// A started session's receipt (session-receipt.ts `recordStart`, recorder.ts `succeeded`), kept
 /// as a guardrail receipt only when its launch turns the agent's checks off (launchGuardrail):
 /// `inputs` given the goal as receiptText cuts it, `outputs` before the dangerous flags; `agent`
-/// the receipt names (the started session's, unless the action names none).
+/// the receipt names (the started session's, unless the action names none), and its `session`
+/// (the started one's, unless the action names another).
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn guardrail_receipt(
     ctx: &Ctx,
     r: &Record,
+    session: Option<&str>,
     agent_named: Option<&str>,
     given: Option<&str>,
     inputs: &dyn Fn(Option<&str>) -> Map<String, Value>,
@@ -692,7 +695,7 @@ pub(crate) fn guardrail_receipt(
         kind: "guardrail",
         summary,
         project: (project != GENERAL).then(|| project.to_owned()),
-        session: Some(r["id"].as_str()?.to_owned()),
+        session: Some(session.unwrap_or(r["id"].as_str()?).to_owned()),
         agent: agent_named.map(str::to_owned),
         inputs: Value::Object(inputs(short.as_deref())),
         outputs: Value::Object(outputs),

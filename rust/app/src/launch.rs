@@ -201,10 +201,21 @@ pub struct Start<'a> {
 /// `launchSession`: the record written, then started; when the start fails the record goes again
 /// and core's refusal is returned.
 pub fn launch(ctx: &Ctx, fields: Map<String, Value>, start: &Start) -> Option<Started> {
+    launch_prepared(ctx, fields, start, &|r| Some(r))
+}
+
+/// `launchSession` with its `prepare`: the written record changed before it starts (a handoff's
+/// goal and note); `None` from it is a step this port cannot do, said as core's internal error.
+pub fn launch_prepared(
+    ctx: &Ctx,
+    fields: Map<String, Value>,
+    start: &Start,
+    prepare: &dyn Fn(Map<String, Value>) -> Option<Map<String, Value>>,
+) -> Option<Started> {
     let created = create_record(ctx, fields)?;
     let id = created.get("id")?.as_str()?.to_owned();
     let made = std::cell::Cell::new(false);
-    let started = start_session(ctx, created, start, &made);
+    let started = prepare(created).and_then(|r| start_session(ctx, r, start, &made));
     if !matches!(started, Some(Ok(_))) {
         // What the start made goes with the record, so a retry makes it again.
         if let (true, Some(planned)) = (made.get(), &start.worktree) {

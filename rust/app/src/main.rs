@@ -34,6 +34,7 @@ mod git_insight;
 mod git_text;
 mod git_write;
 mod guardrail;
+mod handoff;
 mod help;
 mod hook_events;
 mod hook_file;
