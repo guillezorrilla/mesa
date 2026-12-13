@@ -174,26 +174,6 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         Ok(config) => config,
         Err(code) => return Some(code),
     };
-    // openSession: a terminal's project first (launchProject), then its parent.
-    if terminal {
-        if let Some(p) = project {
-            if let Err(code) = crate::projects::registered(call, p)? {
-                return Some(code);
-            }
-            project_file(call, p)?;
-        }
-        if let Some(parent) = value("parent") {
-            if crate::profile::has_record(call, parent)? {
-                return None;
-            }
-            let message = format!(
-                "no session {parent} to be the parent; see mesa sessions, or pass --no-parent"
-            );
-            return Some(fail(json, "not_found", &message));
-        }
-        // A terminal's command and window are the original's.
-        return None;
-    }
     // Extra projects and a native background start are the original's.
     if extra || given("background") {
         return None;
@@ -220,6 +200,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         branch,
         base: value("base"),
     };
+    if terminal {
+        return crate::open_session::terminal(call, config, &open, value("run"));
+    }
     crate::open_session::open(call, config, &open)
 }
 
@@ -244,14 +227,6 @@ fn goal_file(file: &str) -> Result<String, (&'static str, String)> {
     let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes);
     String::from_utf8(bytes.to_vec())
         .map_err(|_| ("usage", format!("the goal file {shown} is not UTF-8 text")))
-}
-
-/// The registered project's mesa.yaml as `launchProject` reads it; a missing one (it is written
-/// back) or one Rust cannot read is `None`, the original's.
-fn project_file(call: &Call, project: &str) -> Option<serde_json::Value> {
-    let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
-    let dir = registry.iter().find(|e| e["name"] == project)?["path"].as_str()?;
-    crate::projects::project(dir)
 }
 
 /// `launchAgent` then `readyAgent` in sessions/start/launch.ts: an agent Mesa does not know, or

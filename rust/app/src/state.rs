@@ -118,12 +118,20 @@ impl Lock {
     fn take_at(path: PathBuf) -> Option<Lock> {
         let token = uuid()?;
         let holder = json!({"pid": std::process::id(), "startedAt": now_iso(), "token": token});
-        // createFileAtomic: a hard link, unlike a rename, never replaces a file.
-        let temp = write_temp(&path, holder.to_string().as_bytes(), 0o666)?;
-        let linked = fs::hard_link(&temp, &path);
-        let _ = fs::remove_file(&temp);
-        linked.ok()?;
-        Some(Lock { path, token })
+        create_atomic(&path, holder.to_string().as_bytes(), 0o666)?.then_some(Lock { path, token })
+    }
+}
+
+/// `createFileAtomic`: `text` at `path` unless a file is there (`false`); a hard link, unlike a
+/// rename, never replaces a file. `None` when it cannot write.
+pub fn create_atomic(path: &Path, text: &[u8], mode: u32) -> Option<bool> {
+    let temp = write_temp(path, text, mode)?;
+    let linked = fs::hard_link(&temp, path);
+    let _ = fs::remove_file(&temp);
+    match linked {
+        Ok(()) => Some(true),
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Some(false),
+        Err(_) => None,
     }
 }
 

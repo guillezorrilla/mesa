@@ -119,6 +119,159 @@ pub fn session_branch_name() -> Option<String> {
     ))
 }
 
+/// `parentOf`: `--parent` (a session here; a worker's alive), a worker's caller, else the
+/// caller or the session it waits on unless `--no-parent`.
+fn parent_of(
+    ctx: &Ctx,
+    o: &Open,
+    session: Option<&Record>,
+    in_window: bool,
+) -> Option<Result<Option<String>, crate::launch::Refusal>> {
+    if let Some(p) = o.parent {
+        let Some(found) = find(ctx, p)? else {
+            let message =
+                format!("no session {p} to be the parent; see mesa sessions, or pass --no-parent");
+            return Some(Err(("not_found", message)));
+        };
+        if o.worker && is_over(&found) {
+            let message = format!("session {p} has ended; a worker needs a live parent");
+            return Some(Err(("usage", message)));
+        }
+        return Some(Ok(Some(p.to_owned())));
+    }
+    if o.worker {
+        let Some(s) = session else {
+            let message = if in_window {
+                "this Mesa window's session is not in this profile; pass --parent <id>"
+            } else {
+                "mesa worker runs inside a Mesa window; outside one pass --parent <id>"
+            };
+            return Some(Err(("usage", message.into())));
+        };
+        return Some(Ok(Some(s["id"].as_str()?.to_owned())));
+    }
+    if o.no_parent {
+        return Some(Ok(None));
+    }
+    let caller = session.and_then(|s| s["id"].as_str());
+    Some(Ok(caller.or(o.after).map(str::to_owned)))
+}
+
+/// openSession's terminal: a plain login shell (after `--run`'s line) in the parent's folder for
+/// the project, else the project's or General's home; no agent, so no receipt.
+pub fn terminal(call: &Call, config: Value, o: &Open, run: Option<&str>) -> Option<ExitCode> {
+    let json = call.json;
+    let ctx = Ctx::new(call, config)?;
+    let refuse = |code: &str, message: &str| Some(fail(json, code, message));
+    let selected = match o.project {
+        None => None,
+        Some(name) => match project(call, name)? {
+            Ok(found) => Some(found),
+            Err(code) => return Some(code),
+        },
+    };
+    let (session, in_window) = caller(&ctx)?;
+    let parent = match parent_of(&ctx, o, session.as_ref(), in_window)? {
+        Ok(parent) => parent,
+        Err((code, message)) => return refuse(code, &message),
+    };
+    let name = o.project.filter(|_| selected.is_some()).unwrap_or(GENERAL);
+    let dir = selected.as_ref().map(|(dir, _)| dir.as_str());
+    let inherited = match parent.as_deref().filter(|_| o.branch.is_none()) {
+        None => None,
+        Some(p) => {
+            let from = find(&ctx, p)??;
+            if from["project"] == name {
+                match crate::launch::folder_of(&from, dir) {
+                    Ok(folder) => Some(folder),
+                    Err((code, message)) => return refuse(code, &message),
+                }
+            } else {
+                from.get("additional")
+                    .and_then(Value::as_array)
+                    .and_then(|a| a.iter().find(|a| a["project"] == name))
+                    .and_then(|a| a["worktree"]["path"].as_str())
+                    .map(str::to_owned)
+            }
+        }
+    };
+    let cwd = inherited.or_else(|| o.general.then(|| ctx.home.clone()));
+    let shell = std::env::var("SHELL").ok().filter(|s| !s.is_empty());
+    let shell = format!(
+        "exec {} -l",
+        crate::process::shell_word(shell.as_deref().unwrap_or("/bin/zsh"))
+    );
+    let line = match run.map(crate::schema::js_trim).filter(|r| !r.is_empty()) {
+        Some(first) => format!("{first}; {shell}"),
+        None => shell,
+    };
+    if let Some(message) = crate::launch::command_refusal(&line) {
+        return refuse("usage", &message);
+    }
+    let worktree = match (&o.branch, o.project.filter(|_| selected.is_some())) {
+        (Some(branch), Some(name)) => {
+            match crate::worktree_create::plan(call, &ctx.config, name, branch, o.base)? {
+                Ok(planned) => Some(planned),
+                Err((code, message)) => return refuse(code, &message),
+            }
+        }
+        _ => None,
+    };
+    let mut fields = Map::new();
+    fields.insert("kind".into(), json!("terminal"));
+    if selected.is_some() {
+        fields.insert("project".into(), json!(name));
+    }
+    fields.insert("agent".into(), json!("terminal"));
+    if let Some(p) = &parent {
+        fields.insert("parent".into(), json!(p));
+    }
+    if let Some(cwd) = &cwd {
+        fields.insert("cwd".into(), json!(cwd));
+    }
+    fields.insert("name".into(), json!("Terminal"));
+    let command = |_: &Record| Some(line.clone());
+    let start = crate::launch::Start {
+        worktree,
+        project: dir,
+        skills: None,
+        codex_untrusted: None,
+        command: &command,
+    };
+    let (record, warning) = match crate::launch::launch(&ctx, fields, &start)? {
+        Ok(done) => done,
+        Err((code, message)) => return refuse(code, &message),
+    };
+    said(json, record, session.is_some(), Value::Null, warning)
+}
+
+/// The CLI's answer for a started session (recordedOutput): the record, as an agent reads it when
+/// one in a window asked (agentRecord), with its receipt and warning; its id as text.
+fn said(
+    json: bool,
+    record: Record,
+    agent_reads: bool,
+    receipt: Value,
+    warning: Option<String>,
+) -> Option<ExitCode> {
+    let id = record["id"].as_str()?.to_owned();
+    let mut data = record;
+    if agent_reads {
+        for key in ["goal", "events", "capture"] {
+            data.shift_remove(key);
+        }
+    }
+    data.insert("receipt".into(), receipt);
+    let text = match &warning {
+        Some(w) => {
+            data.insert("warning".into(), json!(w));
+            format!("{id}\nwarning: {w}")
+        }
+        None => id,
+    };
+    Some(say_data(json, &Value::Object(data), &text))
+}
+
 /// `workerBrief`: the paragraph a worker's goal ends with.
 pub fn worker_brief(parent: &str) -> String {
     format!(
@@ -159,6 +312,14 @@ fn project(call: &Call, name: &str) -> Option<Result<(String, Value), ExitCode>>
     let dir = registry.iter().find(|e| e["name"] == name)?["path"]
         .as_str()?
         .to_owned();
+    if !Path::new(&dir).join("mesa.yaml").exists() {
+        crate::projects::restore(&dir, name)?;
+        if !Path::new(&dir).join("mesa.yaml").exists() {
+            let message =
+                format!("no mesa.yaml in {dir}; add one or run mesa register {dir} --create");
+            return Some(Err(fail(call.json, "not_found", &message)));
+        }
+    }
     let file = crate::projects::project(&dir)?;
     Some(Ok((dir, file)))
 }
@@ -190,38 +351,9 @@ pub fn open(call: &Call, config: Value, o: &Open) -> Option<ExitCode> {
         },
     };
     let (session, in_window) = caller(&ctx)?;
-    let parent: Option<String> = if let Some(p) = o.parent {
-        let Some(found) = find(&ctx, p)? else {
-            return refuse(
-                "not_found",
-                &format!("no session {p} to be the parent; see mesa sessions, or pass --no-parent"),
-            );
-        };
-        if o.worker && is_over(&found) {
-            return refuse(
-                "usage",
-                &format!("session {p} has ended; a worker needs a live parent"),
-            );
-        }
-        Some(p.to_owned())
-    } else if o.worker {
-        let Some(s) = &session else {
-            let message = if in_window {
-                "this Mesa window's session is not in this profile; pass --parent <id>"
-            } else {
-                "mesa worker runs inside a Mesa window; outside one pass --parent <id>"
-            };
-            return refuse("usage", message);
-        };
-        Some(s["id"].as_str()?.to_owned())
-    } else if o.no_parent {
-        None
-    } else {
-        session
-            .as_ref()
-            .and_then(|s| s["id"].as_str())
-            .or(o.after)
-            .map(str::to_owned)
+    let parent = match parent_of(&ctx, o, session.as_ref(), in_window)? {
+        Ok(parent) => parent,
+        Err((code, message)) => return refuse(code, &message),
     };
     let started = o.parent.is_some() || parent.as_deref() != o.after;
     if let Some(p) = parent.as_deref().filter(|_| started) {
@@ -409,23 +541,7 @@ pub fn open(call: &Call, config: Value, o: &Open) -> Option<ExitCode> {
     };
     let receipt = receipt(&ctx, o, &record)?;
     let warning = crate::launch::join_warnings(warning, receipt.1);
-    let mut data = record.clone();
-    // An agent reads the record without the goal it typed, the events and the capture.
-    if session.is_some() {
-        for key in ["goal", "events", "capture"] {
-            data.shift_remove(key);
-        }
-    }
-    data.insert("receipt".into(), receipt.0);
-    let id = record["id"].as_str()?;
-    let text = match &warning {
-        Some(w) => {
-            data.insert("warning".into(), json!(w));
-            format!("{id}\nwarning: {w}")
-        }
-        None => id.to_owned(),
-    };
-    Some(say_data(json, &Value::Object(data), &text))
+    said(json, record, session.is_some(), receipt.0, warning)
 }
 
 /// The start's guardrail receipt (session-receipt.ts `startedReceipt`, recorder.ts `succeeded`):
