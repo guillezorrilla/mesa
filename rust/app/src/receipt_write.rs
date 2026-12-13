@@ -18,6 +18,8 @@ pub struct Action {
     pub kind: &'static str,
     pub summary: String,
     pub project: Option<String>,
+    pub session: Option<String>,
+    pub agent: Option<String>,
     pub inputs: Value,
     pub outputs: Value,
 }
@@ -78,7 +80,7 @@ pub fn command(argv: &[String]) -> String {
 }
 
 /// `acceptsMesaWrites`: a vault folder Obsidian opened, or one `mesa vault init` made.
-fn accepts_mesa_writes(vault: &Path) -> Option<bool> {
+pub fn accepts_mesa_writes(vault: &Path) -> Option<bool> {
     let meta = fs::symlink_metadata(vault).ok()?;
     if !meta.is_dir() {
         return Some(false);
@@ -138,6 +140,12 @@ pub fn write(
     fields.insert("profile".into(), json!(profile));
     if let Some(project) = &action.project {
         fields.insert("project".into(), json!(project));
+    }
+    if let Some(session) = &action.session {
+        fields.insert("session".into(), json!(session));
+    }
+    if let Some(agent) = &action.agent {
+        fields.insert("agent".into(), json!(agent));
     }
     fields.insert("started".into(), json!(started));
     fields.insert("status".into(), json!("ok"));

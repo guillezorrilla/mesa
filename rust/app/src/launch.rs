@@ -1,0 +1,313 @@
+//! A session's launch (sessions/start/launch.ts `launchSession` and `startSession`, new-record.ts
+//! `createRecord`, window-command.ts): its record written, its folder checked, the project's
+//! skills linked in, the window's `mesa` and output log, then its window on the profile's tmux
+//! server; the record removed again when the window cannot open.
+
+use std::os::unix::fs::DirBuilderExt;
+use std::path::Path;
+
+use serde_json::{Map, Value, json};
+
+use crate::process::shell_word;
+
+/// `GENERAL_PROJECT`: the reserved project of a session with none.
+pub const GENERAL: &str = "__mesa_general__";
+
+/// What every launch reads of the profile and this mesa.
+pub struct Ctx {
+    pub profile: String,
+    pub me: Vec<String>,
+    pub config: Value,
+    pub home: String,
+    pub sessions: String,
+    pub logs: String,
+    pub bin: String,
+    pub socket: String,
+}
+
+impl Ctx {
+    pub fn new(call: &crate::dispatch::Call, config: Value) -> Option<Ctx> {
+        let path = |k: &str| crate::profile::path(call, k);
+        Some(Ctx {
+            profile: crate::profile::name(call)?,
+            me: crate::original::me()?,
+            config,
+            home: std::env::var("HOME").ok()?,
+            sessions: path("sessions")?,
+            logs: path("logs")?,
+            bin: path("bin")?,
+            socket: path("tmuxSocket")?,
+        })
+    }
+}
+
+/// A failure as core throws it: its code and message.
+pub type Refusal = (&'static str, String);
+
+/// A started session's record and its warning, or core's refusal.
+pub type Started = Result<(Map<String, Value>, Option<String>), Refusal>;
+
+/// `launched` and `createRecord`: the record of a new session named for its window, `queued`
+/// when it waits (`pending`), else in the state a fresh window starts in.
+pub fn create_record(ctx: &Ctx, fields: Map<String, Value>) -> Option<Map<String, Value>> {
+    let now = crate::state::now_iso();
+    let kind = fields
+        .get("kind")
+        .and_then(Value::as_str)
+        .unwrap_or("interactive")
+        .to_owned();
+    let project = fields
+        .get("project")
+        .and_then(Value::as_str)
+        .unwrap_or(GENERAL)
+        .to_owned();
+    let agent = fields.get("agent")?.as_str()?.to_owned();
+    let state = if fields.contains_key("pending") {
+        json!({"state": "queued", "confidence": 1, "at": now, "source": "mesa"})
+    } else if kind == "interactive" {
+        json!({"state": "idle", "confidence": 0.6, "at": now, "source": "mesa"})
+    } else {
+        json!({"state": "working", "confidence": 0.85, "at": now, "source": "mesa"})
+    };
+    crate::records::create(Path::new(&ctx.sessions), |id| {
+        let mut r = fields;
+        r.insert("kind".into(), json!(kind));
+        r.insert("project".into(), json!(project));
+        r.insert(
+            "tmux".into(),
+            json!({"socket": ctx.socket, "session": project, "window": format!("{agent}-{id}")}),
+        );
+        r.insert("startedAt".into(), json!(now));
+        r.insert("lastState".into(), state);
+        r
+    })
+}
+
+/// `folderOf`: its own folder, else its worktree, else the project's.
+pub fn folder_of(r: &Map<String, Value>, project: Option<&str>) -> Result<String, Refusal> {
+    let own = r
+        .get("cwd")
+        .or_else(|| r.get("worktree").map(|w| &w["path"]));
+    own.and_then(Value::as_str)
+        .or(project)
+        .map(str::to_owned)
+        .ok_or(("usage", "General session has no working folder".into()))
+}
+
+/// `joinWarnings`: the warnings that say something, joined with `; `.
+pub fn join_warnings(a: Option<String>, b: Option<String>) -> Option<String> {
+    let parts: Vec<String> = [a, b]
+        .into_iter()
+        .flatten()
+        .filter(|w| !w.is_empty())
+        .collect();
+    (!parts.is_empty()).then(|| parts.join("; "))
+}
+
+/// `goalPreparing`: the background ask for an interactive session's goal while the profile has a
+/// Decision model.
+pub fn goal_preparing(ctx: &Ctx, kind: &str, goal: Option<&str>) -> String {
+    if ctx.config["decisions"]["model"] != "none"
+        && goal.is_some_and(|g| !g.is_empty())
+        && kind == "interactive"
+    {
+        format!("({} decisions prepare >/dev/null 2>&1 &); ", words(&ctx.me))
+    } else {
+        String::new()
+    }
+}
+
+fn words(me: &[String]) -> String {
+    me.iter()
+        .map(|w| shell_word(w))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// `sessionWindowCommand`: the line tmux runs, claude's colour and exec set up.
+pub fn window_command(agent: &str, kind: &str, command: &str, preparing: &str) -> String {
+    if agent == "claude" && kind == "interactive" {
+        return format!(
+            "{preparing}unset NO_COLOR; exec {}",
+            command.strip_prefix("exec ").unwrap_or(command)
+        );
+    }
+    let execs = command.starts_with("exec ") || command.contains("; exec ");
+    if !preparing.is_empty() && !execs {
+        format!("{preparing}exec {command}")
+    } else {
+        format!("{preparing}{command}")
+    }
+}
+
+/// `requireCommandFits`: an agent command too long for one tmux command.
+pub fn command_refusal(command: &str) -> Option<String> {
+    let bytes = command.len();
+    (bytes > 12_000).then(|| format!(
+        "the goal makes a {bytes}-byte command, over the 12000 Mesa passes to tmux: shorten it, or keep the long part in a file the goal names"
+    ))
+}
+
+/// `withMesaStatusLine`: this mesa's status line in a per-launch `--settings` after `claude`.
+fn with_status_line(command: &str, me: &[String]) -> String {
+    let settings =
+        json!({"statusLine": {"type": "command", "command": format!("{} statusline", words(me))}});
+    match command.strip_prefix("claude ") {
+        Some(rest) => format!(
+            "claude {} {rest}",
+            shell_word(&format!(
+                "--settings={}",
+                crate::js_json::compact(&settings)
+            ))
+        ),
+        None => command.to_owned(),
+    }
+}
+
+/// `mesaOnPath`: the window's PATH, `bin` first, holding a `mesa` that runs this one, written
+/// only when it changes.
+fn mesa_on_path(ctx: &Ctx) -> Option<String> {
+    let script = format!("#!/bin/sh\nexec {} \"$@\"\n", words(&ctx.me));
+    let file = Path::new(&ctx.bin).join("mesa");
+    if std::fs::read(&file).ok().as_deref() != Some(script.as_bytes()) {
+        std::fs::DirBuilder::new()
+            .recursive(true)
+            .create(&ctx.bin)
+            .ok()?;
+        crate::state::write_atomic(&file, script.as_bytes(), 0o755)?;
+    }
+    let path = std::env::var("PATH").unwrap_or_default();
+    Some(if path.is_empty() {
+        ctx.bin.clone()
+    } else {
+        format!("{}:{path}", ctx.bin)
+    })
+}
+
+/// What a start does besides the agent's command (launch.ts `Start`), settled before the record.
+pub struct Start<'a> {
+    /// The registered project's folder; none for General.
+    pub project: Option<&'a str>,
+    /// Its skills, linked into the folder before the agent starts (a project's session).
+    pub skills: Option<crate::skills::Linker>,
+    /// Codex's hooks: whether Mesa's SessionStart is there but not trusted, else core's refusal.
+    pub codex_untrusted: Option<Result<bool, String>>,
+    /// The agent's command line for the record as it stands.
+    pub command: &'a dyn Fn(&Map<String, Value>) -> Option<String>,
+}
+
+/// `launchSession`: the record written, then started; when the start fails the record goes again
+/// and core's refusal is returned.
+pub fn launch(ctx: &Ctx, fields: Map<String, Value>, start: &Start) -> Option<Started> {
+    let created = create_record(ctx, fields)?;
+    let id = created.get("id")?.as_str()?.to_owned();
+    let started = start_session(ctx, created, start);
+    if !matches!(started, Some(Ok(_))) {
+        crate::records::remove(Path::new(&ctx.sessions), &id);
+    }
+    // A step that cannot be done here after the write is said as core's internal error.
+    Some(started.unwrap_or_else(|| Err(("internal", format!("could not start session {id}")))))
+}
+
+/// `startSession` for a session with no worktree to make: its folder, skills and warnings, then
+/// its window.
+fn start_session(ctx: &Ctx, record: Map<String, Value>, start: &Start) -> Option<Started> {
+    let text = |k: &str| record.get(k).and_then(Value::as_str);
+    let (id, agent, kind) = (text("id")?, text("agent")?, text("kind")?);
+    let cwd = match folder_of(&record, start.project) {
+        Ok(cwd) => cwd,
+        Err(refusal) => return Some(Err(refusal)),
+    };
+    if !Path::new(&cwd).exists() {
+        return Some(Err((
+            "not_found",
+            format!("{cwd} is gone: its agent has nowhere to run"),
+        )));
+    }
+    let mut warnings: Vec<String> = Vec::new();
+    if kind != "terminal"
+        && let Some(linker) = &start.skills
+        && linker.link(&cwd).is_none()
+    {
+        warnings.push(format!("skills not synced into {cwd}"));
+    }
+    match &start.codex_untrusted {
+        Some(Err(message)) => return Some(Err(("invalid_config", message.clone()))),
+        Some(Ok(true)) => warnings.push(
+            "Review and trust Mesa's hooks in Codex; this session starts without the Mesa pointer"
+                .into(),
+        ),
+        _ => {}
+    }
+    let structured = text("view") == Some("structured");
+    let command = if structured {
+        format!("{} host {id}", words(&ctx.me))
+    } else if agent == "claude"
+        && kind == "interactive"
+        && ctx.config["sessions"]["statusLineCost"] == true
+    {
+        with_status_line(&(start.command)(&record)?, &ctx.me)
+    } else {
+        (start.command)(&record)?
+    };
+    let path = mesa_on_path(ctx)?;
+    let env = vec![
+        ("MESA_SESSION_ID".to_owned(), id.to_owned()),
+        ("MESA_PROFILE".to_owned(), ctx.profile.clone()),
+        ("PATH".to_owned(), path),
+    ];
+    let log = if ctx.config["sessions"]["log"] == true {
+        std::fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(&ctx.logs)
+            .ok()?;
+        Some(format!("{}/{id}.log", ctx.logs))
+    } else {
+        None
+    };
+    let line = window_command(
+        agent,
+        kind,
+        &command,
+        &goal_preparing(ctx, kind, text("goal")),
+    );
+    let spec = crate::tmux::Spec {
+        project: record["tmux"]["session"].as_str()?,
+        window: record["tmux"]["window"].as_str()?,
+        cwd: &cwd,
+        command: &line,
+        env: &env,
+        log: log.as_deref(),
+    };
+    if let Err(refusal) = crate::tmux::open_window(&ctx.socket, &ctx.me, &ctx.profile, &spec) {
+        return Some(Err(refusal));
+    }
+    let warning = (!warnings.is_empty()).then(|| warnings.join("; "));
+    Some(Ok((record, warning)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn window_commands_exec_the_agent() {
+        assert_eq!(
+            window_command("claude", "interactive", "exec claude x", "p; "),
+            "p; unset NO_COLOR; exec claude x"
+        );
+        assert_eq!(
+            window_command("codex", "interactive", "codex x", "p; "),
+            "p; exec codex x"
+        );
+        assert_eq!(
+            window_command("antigravity", "interactive", "umask 077; exec agy", "p; "),
+            "p; umask 077; exec agy"
+        );
+        assert_eq!(
+            window_command("codex", "interactive", "codex x", ""),
+            "codex x"
+        );
+    }
+}

@@ -1,0 +1,383 @@
+//! The agents Mesa starts in a window, as agents/agents.ts `AGENTS[agent].start` and
+//! `startCommand` write their command lines, over launch-flags.ts (the profile's `agents` defaults
+//! and the session's own model and effort), names.ts (labels, binaries, capabilities) and
+//! mesa-commands.ts (Claude Code's allow rules for Mesa's commands).
+
+use std::path::Path;
+
+use serde_json::Value;
+
+use crate::process::shell_word;
+
+/// `AGENT_LABELS`.
+pub fn label(agent: &str) -> &str {
+    match agent {
+        "claude" => "Claude Code",
+        "codex" => "Codex",
+        "antigravity" => "Antigravity CLI",
+        other => other,
+    }
+}
+
+/// `AGENT_EXECUTABLES` and each agent's `install`; `None` for a name Mesa does not know.
+pub fn binary(agent: &str) -> Option<(&'static str, &'static str)> {
+    match agent {
+        "claude" => Some(("claude", "brew install --cask claude-code")),
+        "codex" => Some(("codex", "brew install --cask codex")),
+        "antigravity" => Some(("agy", "https://antigravity.google/docs/cli/install/")),
+        _ => None,
+    }
+}
+
+/// `supportsAgentCapability` (AGENT_CAPABILITIES) for the capabilities a start reads.
+pub fn supports(agent: &str, capability: &str) -> bool {
+    match agent {
+        "claude" => true,
+        "codex" => !matches!(capability, "plan" | "background"),
+        "antigravity" => matches!(capability, "plan" | "addDir"),
+        _ => false,
+    }
+}
+
+/// `MESA_SESSION_COMMANDS`: the Mesa commands a session's agent runs unasked.
+const MESA_COMMANDS: [&str; 7] = [
+    "mesa vault context",
+    "mesa vault search",
+    "mesa vault read",
+    "mesa vault goals",
+    "mesa decisions evaluate",
+    "mesa decisions advise",
+    "mesa vault save",
+];
+
+/// `CLAUDE_MESA_ALLOW`: one argv word, `--allowedTools=Bash(<command>:*),...`.
+pub fn claude_mesa_allow() -> String {
+    let rules: Vec<String> = MESA_COMMANDS
+        .iter()
+        .map(|c| format!("Bash({c}:*)"))
+        .collect();
+    format!("--allowedTools={}", rules.join(","))
+}
+
+/// `plainWord`: as is when it holds nothing the shell reads, else single-quoted.
+pub fn plain_word(word: &str) -> String {
+    let plain = !word.is_empty()
+        && word
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"_@%+=:,./-".contains(&b));
+    if plain {
+        word.to_owned()
+    } else {
+        shell_word(word)
+    }
+}
+
+/// What a session starts with besides its agent: the profile's `agents` (LaunchDefaults) and its
+/// own model and effort (SessionModel).
+pub struct Launch<'a> {
+    pub defaults: &'a Value,
+    pub model: Option<&'a str>,
+    pub effort: Option<&'a str>,
+}
+
+/// `codexSandbox`: workspace-write for extra folders unless danger-full-access is configured.
+fn codex_sandbox<'a>(codex: &'a Value, dirs: &[String]) -> Option<&'a str> {
+    let sandbox = codex["sandbox"].as_str();
+    if !dirs.is_empty() && sandbox != Some("danger-full-access") {
+        Some("workspace-write")
+    } else {
+        sandbox
+    }
+}
+
+/// `launchFlags`: `defaultFlags` then `modelArgs`, one argument each.
+pub fn launch_flags(
+    agent: &str,
+    launch: &Launch,
+    mode: Option<&str>,
+    dirs: &[String],
+) -> Vec<String> {
+    let d = launch.defaults;
+    let mut flags: Vec<String> = Vec::new();
+    match agent {
+        "claude" => {
+            if d["claude"]["skipPermissions"] == true && mode.is_none() {
+                flags.push("--dangerously-skip-permissions".into());
+            }
+        }
+        "codex" => {
+            let codex = &d["codex"];
+            if codex["bypass"] == true {
+                flags.push("--dangerously-bypass-approvals-and-sandbox".into());
+            } else {
+                if let Some(policy) = codex["approvalPolicy"].as_str() {
+                    flags.push(format!("--ask-for-approval={policy}"));
+                }
+                if let Some(sandbox) = codex_sandbox(codex, dirs) {
+                    flags.push(format!("--sandbox={sandbox}"));
+                }
+            }
+        }
+        _ => {
+            let agy = &d["antigravity"];
+            if agy["skipPermissions"] == true {
+                flags.push("--dangerously-skip-permissions".into());
+            }
+            if let Some(configured) = agy["mode"].as_str().filter(|_| mode.is_none()) {
+                flags.push(format!("--mode={configured}"));
+            }
+            if agy["sandbox"] == true {
+                flags.push("--sandbox".into());
+            }
+        }
+    }
+    let model = launch.model.filter(|m| !m.is_empty());
+    let effort = launch.effort.filter(|e| !e.is_empty());
+    match agent {
+        "claude" => {
+            if let Some(m) = model {
+                flags.extend(["--model".into(), m.to_owned()]);
+            }
+            if let Some(e) = effort {
+                flags.extend(["--effort".into(), e.to_owned()]);
+            }
+        }
+        "codex" => {
+            if let Some(m) = model {
+                flags.extend(["-m".into(), m.to_owned()]);
+            }
+            if let Some(e) = effort {
+                flags.extend(["-c".into(), format!("model_reasoning_effort={e}")]);
+            }
+        }
+        _ => {}
+    }
+    flags
+}
+
+/// `dangerousFlags`: the launch flags that turn off the agent's permission checks or sandbox.
+pub fn dangerous_flags(agent: &str, defaults: &Value, mode: Option<&str>) -> Vec<String> {
+    let launch = Launch {
+        defaults,
+        model: None,
+        effort: None,
+    };
+    launch_flags(agent, &launch, mode, &[])
+        .into_iter()
+        .filter(|f| {
+            matches!(
+                f.as_str(),
+                "--dangerously-skip-permissions"
+                    | "--dangerously-bypass-approvals-and-sandbox"
+                    | "--sandbox=danger-full-access"
+            )
+        })
+        .collect()
+}
+
+/// `addDirArgs`: `--add-dir=<path>` (Claude Code, Antigravity CLI) or `--add-dir <path>` (Codex).
+fn add_dirs(agent: &str, dirs: &[String]) -> String {
+    let args: Vec<String> = if agent == "codex" {
+        dirs.iter()
+            .flat_map(|d| ["--add-dir".to_owned(), d.clone()])
+            .collect()
+    } else {
+        dirs.iter().map(|d| format!("--add-dir={d}")).collect()
+    };
+    args.iter().map(|a| format!(" {}", shell_word(a))).collect()
+}
+
+fn flag_words(agent: &str, launch: &Launch, mode: Option<&str>, dirs: &[String]) -> String {
+    launch_flags(agent, launch, mode, dirs)
+        .iter()
+        .map(|f| format!(" {}", plain_word(f)))
+        .collect()
+}
+
+/// `goalWord`: the goal as one shell word after a space, or nothing.
+fn goal_word(goal: Option<&str>) -> String {
+    goal.map_or(String::new(), |g| format!(" {}", shell_word(g)))
+}
+
+/// What `startCommand` takes of the session.
+pub struct Start<'a> {
+    pub id: &'a str,
+    pub logs: &'a str,
+    pub agent_session_id: Option<&'a str>,
+    pub goal: Option<&'a str>,
+    pub mode: Option<&'a str>,
+    /// Claude Code's deny rules (reviewDeny).
+    pub disallowed: &'a [String],
+    pub dirs: &'a [String],
+}
+
+/// `startCommand`: the command a session's window runs. Antigravity's log folder is made here
+/// (prepareAntigravityLog), as core makes it; `None` when it cannot be.
+pub fn start_command(agent: &str, launch: &Launch, s: &Start) -> Option<String> {
+    let flags = |mode| flag_words(agent, launch, mode, s.dirs);
+    Some(match agent {
+        "antigravity" => {
+            let log = format!("{}/{}.agy.log", s.logs, s.id);
+            std::fs::DirBuilder::new()
+                .recursive(true)
+                .mode(0o700)
+                .create(Path::new(s.logs))
+                .ok()?;
+            let goal = s.goal.map_or(String::new(), |g| {
+                format!(" --prompt-interactive {}", shell_word(g))
+            });
+            format!(
+                "umask 077; exec agy --log-file {}{}{}{}{goal}",
+                shell_word(&log),
+                if s.mode.is_some() { " --mode=plan" } else { "" },
+                flags(s.mode),
+                add_dirs(agent, s.dirs)
+            )
+        }
+        "codex" => format!(
+            "codex -c mesa.embedded=true{}{}{}",
+            flags(None),
+            add_dirs(agent, s.dirs),
+            s.goal
+                .map_or(String::new(), |g| format!(" --{}", goal_word(Some(g))))
+        ),
+        _ => {
+            let deny = if s.disallowed.is_empty() {
+                String::new()
+            } else {
+                format!(
+                    " {}",
+                    shell_word(&format!("--disallowedTools={}", s.disallowed.join(",")))
+                )
+            };
+            format!(
+                "claude --session-id {}{}{}{deny} {}{}{}",
+                s.agent_session_id?,
+                if s.mode.is_some() {
+                    " --permission-mode plan"
+                } else {
+                    ""
+                },
+                flags(s.mode),
+                shell_word(&claude_mesa_allow()),
+                add_dirs(agent, s.dirs),
+                goal_word(s.goal)
+            )
+        }
+    })
+}
+
+use std::os::unix::fs::DirBuilderExt;
+
+/// `requireSessionModel`: a model or effort the agent cannot start with, as core words it.
+pub fn session_model_refusal(
+    agent: &str,
+    model: Option<&str>,
+    effort: Option<&str>,
+) -> Option<String> {
+    if model.is_none() && effort.is_none() {
+        return None;
+    }
+    if agent != "claude" && agent != "codex" {
+        return Some(format!("{agent} takes no --model or --effort"));
+    }
+    let word = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
+    if let Some(m) = model {
+        let ok = m.bytes().next().is_some_and(word)
+            && m.bytes().all(|b| word(b) || b".:/@[]-".contains(&b));
+        if !ok {
+            return Some(format!(
+                "--model is one model name, not {}",
+                serde_json::to_string(m).ok()?
+            ));
+        }
+        // CLAUDE_MODEL: /^(claude|opus|sonnet|haiku|fable)\b/
+        let claude = ["claude", "opus", "sonnet", "haiku", "fable"]
+            .iter()
+            .any(|p| m.starts_with(p) && !m.as_bytes().get(p.len()).is_some_and(|b| word(*b)));
+        if agent == "codex" && claude {
+            return Some(format!(
+                "codex runs no Claude model such as {m}; pick a Codex model"
+            ));
+        }
+    }
+    let levels: &[&str] = if agent == "claude" {
+        &["low", "medium", "high", "xhigh", "max"]
+    } else {
+        &["minimal", "low", "medium", "high", "xhigh"]
+    };
+    match effort {
+        Some(e) if !levels.contains(&e) => Some(format!(
+            "{agent} --effort is one of {}, not {e}",
+            levels.join(", ")
+        )),
+        _ => None,
+    }
+}
+
+/// `requireGoalCommandRuns`: a goal opening `/goal` where it would not run.
+pub fn goal_command_refusal(goal: Option<&str>, agent: &str) -> Option<String> {
+    // goalCondition: /^\/goal(?:\s([\s\S]*))?$/, every line after it, trimmed.
+    let rest = goal?.strip_prefix("/goal")?;
+    let condition = match rest.chars().next() {
+        None => "",
+        Some(c) if crate::schema::is_js_space(c) => &rest[c.len_utf8()..],
+        Some(_) => return None,
+    };
+    if !supports(agent, "goal") {
+        return Some(format!(
+            "{agent} has no /goal command and would take the goal as plain text: start it with claude or codex, or drop /goal"
+        ));
+    }
+    let length = crate::schema::js_trim(condition).encode_utf16().count();
+    (length > 4000).then(|| {
+        format!(
+            "the /goal condition is {length} characters, over the 4000 {} takes: shorten it, or keep the long part in a file the goal names",
+            label(agent)
+        )
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn claude_command_quotes_the_goal() {
+        let defaults = json!({"claude": {"skipPermissions": true}, "codex": {}, "antigravity": {}});
+        let launch = Launch {
+            defaults: &defaults,
+            model: Some("opus"),
+            effort: None,
+        };
+        let s = Start {
+            id: "x",
+            logs: "/l",
+            agent_session_id: Some("u"),
+            goal: Some("it's"),
+            mode: None,
+            disallowed: &[],
+            dirs: &[],
+        };
+        let c = start_command("claude", &launch, &s).unwrap();
+        assert!(c.starts_with("claude --session-id u --dangerously-skip-permissions --model opus '--allowedTools=Bash(mesa vault context:*),"));
+        assert!(c.ends_with(" 'it'\\''s'"));
+    }
+
+    #[test]
+    fn models_are_checked() {
+        assert_eq!(
+            session_model_refusal("codex", Some("opus-4"), None).unwrap(),
+            "codex runs no Claude model such as opus-4; pick a Codex model"
+        );
+        assert!(session_model_refusal("codex", Some("opusx"), None).is_none());
+        assert!(
+            session_model_refusal("claude", Some("-x"), None)
+                .unwrap()
+                .contains("\"-x\"")
+        );
+        assert!(goal_command_refusal(Some("/goal x"), "antigravity").is_some());
+        assert!(goal_command_refusal(Some("/goalx"), "antigravity").is_none());
+    }
+}

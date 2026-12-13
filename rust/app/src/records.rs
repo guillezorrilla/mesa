@@ -468,6 +468,44 @@ pub fn project_label(project: &str) -> &str {
     }
 }
 
+/// `store.create`: a new record under a fresh short id (`shortId`, a ULID's last 8 characters),
+/// which `build` may use, written in the schema's order; `None` when the id is taken or the
+/// record would not pass.
+pub fn create(
+    dir: &Path,
+    build: impl FnOnce(&str) -> Map<String, Value>,
+) -> Option<Map<String, Value>> {
+    let ulid = crate::receipt_write::ulid(crate::state::now_ms())?;
+    let id = ulid[ulid.len() - 8..].to_ascii_lowercase();
+    std::os::unix::fs::DirBuilderExt::mode(std::fs::DirBuilder::new().recursive(true), 0o700)
+        .create(dir)
+        .ok()?;
+    if dir.join(format!("{id}.json")).exists() {
+        return None;
+    }
+    let mut record = build(&id);
+    record.insert("id".into(), Value::String(id));
+    record.insert("events".into(), Value::Array(Vec::new()));
+    let shaped = parse_record(&Value::Object(record))?;
+    write(dir, &shaped)?;
+    Some(shaped)
+}
+
+/// The store's `write`: `JSON.stringify(record, null, 2)` and a newline, atomically.
+pub fn write(dir: &Path, record: &Map<String, Value>) -> Option<()> {
+    let id = record.get("id")?.as_str()?;
+    let text = format!(
+        "{}\n",
+        crate::js_json::pretty(&Value::Object(record.clone()))
+    );
+    crate::state::write_atomic(&dir.join(format!("{id}.json")), text.as_bytes(), 0o666)
+}
+
+/// `store.remove`: the record's file gone.
+pub fn remove(dir: &Path, id: &str) {
+    let _ = std::fs::remove_file(dir.join(format!("{id}.json")));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -55,7 +55,7 @@ fn could_match(text: &str) -> bool {
 
 /// `secrets` in context.ts: each key's stored value and what its `env:` reference resolves to
 /// (`resolveKey`); none without a config.
-fn secrets(config: Option<&Value>) -> Option<Vec<String>> {
+pub(crate) fn secrets(config: Option<&Value>) -> Option<Vec<String>> {
     let Some(keys) = config.map(|c| c["keys"].as_object()) else {
         return Some(Vec::new());
     };

@@ -1,0 +1,494 @@
+//! A session's start (sessions/service/lifecycle.ts `open` and `worker`, sessions/start/open.ts
+//! `openSession`): its parent, the project and agent it starts with and their checks, the goal
+//! fitted to one tmux command, then its launch (launch.rs) or, while the session it waits on runs,
+//! its queued record; and its receipt, kept when the agent starts with its checks off.
+
+use std::path::Path;
+use std::process::ExitCode;
+
+use serde_json::{Map, Value, json};
+
+use crate::agent_command::{self as agents, Launch};
+use crate::dispatch::Call;
+use crate::launch::{Ctx, GENERAL};
+use crate::output::{fail, say_data};
+
+/// What `open` takes (OpenInput), as the CLI and workerOpen give it.
+pub struct Open<'a> {
+    pub worker: bool,
+    pub project: Option<&'a str>,
+    pub general: bool,
+    pub agent: Option<&'a str>,
+    pub mode: Option<&'a str>,
+    pub model: Option<&'a str>,
+    pub effort: Option<&'a str>,
+    pub view: Option<&'a str>,
+    pub goal: Option<String>,
+    pub parent: Option<&'a str>,
+    pub no_parent: bool,
+    pub after: Option<&'a str>,
+}
+
+type Record = Map<String, Value>;
+
+/// `store.find`: `Some(None)` when there is none, `None` when its file does not read here.
+fn find(ctx: &Ctx, id: &str) -> Option<Option<Record>> {
+    crate::records::find(Path::new(&ctx.sessions), id)?.ok()
+}
+
+/// `isOver`: stopped, or seen done or failed.
+fn is_over(r: &Record) -> bool {
+    r.get("endedAt")
+        .and_then(Value::as_str)
+        .is_some_and(|e| !e.is_empty())
+        || matches!(
+            r["lastState"]["state"].as_str(),
+            Some("done" | "failed" | "stopped")
+        )
+}
+
+/// `callerOf`: this profile's session whose Mesa window this runs in, and whether it is in one.
+fn caller(ctx: &Ctx) -> Option<(Option<Record>, bool)> {
+    let Some(id) = std::env::var("MESA_SESSION_ID")
+        .ok()
+        .filter(|i| !i.is_empty())
+    else {
+        return Some((None, false));
+    };
+    let profile = std::env::var("MESA_PROFILE").unwrap_or_else(|_| ctx.profile.clone());
+    let session = if profile == ctx.profile {
+        find(ctx, &id)?
+    } else {
+        None
+    };
+    Some((session, true))
+}
+
+/// `depthOf` among every readable record: how many parents are above `id`, followed where each
+/// reports now.
+fn depth(ctx: &Ctx, id: &str) -> Option<usize> {
+    let records: Vec<Value> = crate::records::readable(Path::new(&ctx.sessions))?
+        .into_iter()
+        .map(Value::Object)
+        .collect();
+    if !records.iter().any(|r| r["id"] == id) {
+        return Some(0);
+    }
+    let now: std::collections::HashMap<String, Option<String>> =
+        crate::board_look::parents_now(&records)
+            .into_iter()
+            .collect();
+    let up_of = |id: &str| now.get(id).cloned().flatten();
+    let mut seen = std::collections::HashSet::from([id.to_owned()]);
+    let mut depth = 0;
+    let mut up = up_of(id);
+    while let Some(p) = up.filter(|p| !seen.contains(p)) {
+        depth += 1;
+        seen.insert(p.clone());
+        up = up_of(&p);
+    }
+    Some(depth)
+}
+
+/// `workerBrief`: the paragraph a worker's goal ends with.
+pub fn worker_brief(parent: &str) -> String {
+    format!(
+        "[mesa] You are a worker started by session {parent}. When your work is done, run mesa report done \"<what you did, found, and left>\" exactly once; mesa report failed \"<why>\" when it is not done, never hiding a failure in prose; mesa report blocked \"<what you need>\" when {parent} must act. Keep a report to about three sentences; put more in a file and pass it with --details <file>. Until then your last reply each turn reaches it. To ask it something, run mesa report question \"<question>\" and end your turn; its answer comes as your next prompt. Do not poll, sleep, or loop waiting for it. Start no workers of your own unless your task asks you to. Send your parent no progress messages; your report is the one message."
+    )
+}
+
+/// `readyAgent`'s probe: `<binary> --version` within 2 s; the refusal when it does not answer.
+fn probe(agent: &str) -> Option<String> {
+    let (binary, install) = agents::binary(agent)?;
+    let install = if install.starts_with("https://") {
+        format!("see {install} to install")
+    } else {
+        format!("install with `{install}`")
+    };
+    let why = if !crate::which::on_path(binary) {
+        "not found on PATH".to_owned()
+    } else {
+        match crate::process::run(binary, &["--version"], 2) {
+            Some(ran) if ran.ok => return None,
+            Some(ran) => format!(
+                "`{binary} --version` failed: {}",
+                ran.detail().unwrap_or_default()
+            ),
+            None => format!("`{binary} --version` did not answer within 2 s"),
+        }
+    };
+    Some(format!("{agent} {why}; {install}"))
+}
+
+/// `launchProject`: the registered project's folder and its mesa.yaml; `None` for the original
+/// (a mesa.yaml to restore, or one this port does not read).
+fn project(call: &Call, name: &str) -> Option<Result<(String, Value), ExitCode>> {
+    if let Err(code) = crate::projects::registered(call, name)? {
+        return Some(Err(code));
+    }
+    let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
+    let dir = registry.iter().find(|e| e["name"] == name)?["path"]
+        .as_str()?
+        .to_owned();
+    let file = crate::projects::project(&dir)?;
+    Some(Ok((dir, file)))
+}
+
+/// `redactText`: each secret of 4 characters or more as `***`.
+fn redact(text: &str, secrets: &[String]) -> String {
+    secrets
+        .iter()
+        .filter(|s| s.encode_utf16().count() >= 4)
+        .fold(text.to_owned(), |t, s| t.replace(s.as_str(), "***"))
+}
+
+/// `lifecycle.open` past the CLI's checks and readGoal: the answer, or `None` for the original.
+pub fn open(call: &Call, config: Value, o: &Open) -> Option<ExitCode> {
+    let json = call.json;
+    let ctx = Ctx::new(call, config)?;
+    let refuse = |code: &str, message: &str| Some(fail(json, code, message));
+    // openSession: the session it waits on, then its parent (parentOf).
+    let waited = match o.after {
+        None => None,
+        Some(after) => match find(&ctx, after)? {
+            Some(r) => Some(r),
+            None => {
+                return refuse(
+                    "not_found",
+                    &format!("no session {after} to wait on; see mesa sessions"),
+                );
+            }
+        },
+    };
+    let (session, in_window) = caller(&ctx)?;
+    let parent: Option<String> = if let Some(p) = o.parent {
+        let Some(found) = find(&ctx, p)? else {
+            return refuse(
+                "not_found",
+                &format!("no session {p} to be the parent; see mesa sessions, or pass --no-parent"),
+            );
+        };
+        if o.worker && is_over(&found) {
+            return refuse(
+                "usage",
+                &format!("session {p} has ended; a worker needs a live parent"),
+            );
+        }
+        Some(p.to_owned())
+    } else if o.worker {
+        let Some(s) = &session else {
+            let message = if in_window {
+                "this Mesa window's session is not in this profile; pass --parent <id>"
+            } else {
+                "mesa worker runs inside a Mesa window; outside one pass --parent <id>"
+            };
+            return refuse("usage", message);
+        };
+        Some(s["id"].as_str()?.to_owned())
+    } else if o.no_parent {
+        None
+    } else {
+        session
+            .as_ref()
+            .and_then(|s| s["id"].as_str())
+            .or(o.after)
+            .map(str::to_owned)
+    };
+    let started = o.parent.is_some() || parent.as_deref() != o.after;
+    if let Some(p) = parent.as_deref().filter(|_| started) {
+        let deep = depth(&ctx, p)?;
+        if deep >= 4 {
+            return refuse(
+                "usage",
+                &format!("{p} nests workers {deep} deep; the limit is 4"),
+            );
+        }
+    }
+    // briefedGoal: a slash command or a skill gets none.
+    let mut goal = o.goal.clone();
+    let mut brief = false;
+    if let (Some(g), Some(p)) = (&goal, &parent)
+        && started
+        && !g.starts_with(['/', '$'])
+    {
+        goal = Some(format!("{g}\n\n{}", worker_brief(p)));
+        brief = true;
+    }
+    let selected = match o.project {
+        None => None,
+        Some(name) => match project(call, name)? {
+            Ok(found) => Some(found),
+            Err(code) => return Some(code),
+        },
+    };
+    // launchAgent: asked, else the project's, else the profile's default; then its probe.
+    let agent = o
+        .agent
+        .or_else(|| selected.as_ref().and_then(|(_, p)| p["agent"].as_str()))
+        .or_else(|| ctx.config["defaultAgent"].as_str())?
+        .to_owned();
+    if agents::binary(&agent).is_none() {
+        return refuse(
+            "agent_unavailable",
+            &format!("unknown agent {agent}; agents are claude, codex, antigravity"),
+        );
+    }
+    if let Some(why) = probe(&agent) {
+        return refuse("agent_unavailable", &why);
+    }
+    let plan = o.mode == Some("plan");
+    if plan && !agents::supports(&agent, "plan") {
+        return refuse(
+            "usage",
+            &format!("{agent} has no qualified plan startup mode"),
+        );
+    }
+    let checks = agents::goal_command_refusal(goal.as_deref(), &agent)
+        .or_else(|| agents::session_model_refusal(&agent, o.model, o.effort));
+    if let Some(message) = checks {
+        return refuse("usage", &message);
+    }
+    let hosted = agent == "claude" || agent == "codex";
+    let structured = o.view == Some("structured")
+        || (o.view.is_none() && hosted && ctx.config["terminal"]["sessionView"] == "structured");
+    if structured && !hosted {
+        return refuse(
+            "usage",
+            &format!("{agent} has no Structured view yet; use --view terminal"),
+        );
+    }
+    let agent_session_id = if agent == "claude" {
+        Some(crate::state::uuid()?)
+    } else {
+        None
+    };
+    let mode = plan.then_some("plan");
+    let launch = Launch {
+        defaults: &ctx.config["agents"],
+        model: o.model,
+        effort: o.effort,
+    };
+    let command = |id: &str, goal: Option<&str>| {
+        agents::start_command(
+            &agent,
+            &launch,
+            &agents::Start {
+                id,
+                logs: &ctx.logs,
+                agent_session_id: agent_session_id.as_deref(),
+                goal,
+                mode,
+                disallowed: &[],
+                dirs: &[],
+            },
+        )
+    };
+    let preparing = crate::launch::goal_preparing(&ctx, "interactive", goal.as_deref());
+    let line = crate::launch::window_command(
+        &agent,
+        "interactive",
+        &command("xxxxxxxx", goal.as_deref())?,
+        &preparing,
+    );
+    if let Some(message) = crate::launch::command_refusal(&line) {
+        return refuse("usage", &message);
+    }
+    // Read before the record is written: what the start links in, and Codex's hooks.
+    let project_name = o.project.filter(|_| selected.is_some());
+    let skills = match project_name {
+        Some(name) => Some(crate::skills::linker(call, name)?),
+        None => None,
+    };
+    let codex_untrusted =
+        if agent == "codex" {
+            let home = crate::codex_hooks::home(Path::new(&ctx.home));
+            Some(crate::codex_hooks::status(&home, &ctx.me)?.map(|s| {
+                s["events"]["SessionStart"] == true && s["trusted"]["SessionStart"] != true
+            }))
+        } else {
+            None
+        };
+    let mut fields = Map::new();
+    if let Some(name) = project_name {
+        fields.insert("project".into(), json!(name));
+    }
+    fields.insert("agent".into(), json!(agent));
+    if let Some(m) = mode {
+        fields.insert("mode".into(), json!(m));
+    }
+    for (key, value) in [("model", o.model), ("effort", o.effort)] {
+        if let Some(v) = value.filter(|v| !v.is_empty()) {
+            fields.insert(key.into(), json!(v));
+        }
+    }
+    if structured {
+        fields.insert("view".into(), json!("structured"));
+    }
+    if let Some(g) = &goal {
+        fields.insert("goal".into(), json!(g));
+    }
+    if brief {
+        fields.insert("brief".into(), json!(true));
+    }
+    if let Some(p) = &parent {
+        fields.insert("parent".into(), json!(p));
+    }
+    if o.general {
+        fields.insert("cwd".into(), json!(ctx.home));
+    }
+    let queued = waited.as_ref().is_some_and(|w| !is_over(w));
+    if let Some(w) = &waited {
+        fields.insert("after".into(), w["id"].clone());
+    }
+    let (record, warning) = if queued {
+        fields.insert("pending".into(), json!({}));
+        (crate::launch::create_record(&ctx, fields)?, None)
+    } else {
+        if let Some(id) = &agent_session_id {
+            fields.insert("agentSessionId".into(), json!(id));
+        }
+        let start_command =
+            |r: &Record| command(r["id"].as_str()?, r.get("goal").and_then(Value::as_str));
+        let start = crate::launch::Start {
+            project: selected.as_ref().map(|(dir, _)| dir.as_str()),
+            skills,
+            codex_untrusted,
+            command: &start_command,
+        };
+        match crate::launch::launch(&ctx, fields, &start)? {
+            Ok(done) => done,
+            Err((code, message)) => return refuse(code, &message),
+        }
+    };
+    let receipt = receipt(&ctx, o, &record)?;
+    let warning = crate::launch::join_warnings(warning, receipt.1);
+    let mut data = record.clone();
+    // An agent reads the record without the goal it typed, the events and the capture.
+    if session.is_some() {
+        for key in ["goal", "events", "capture"] {
+            data.shift_remove(key);
+        }
+    }
+    data.insert("receipt".into(), receipt.0);
+    let id = record["id"].as_str()?;
+    let text = match &warning {
+        Some(w) => {
+            data.insert("warning".into(), json!(w));
+            format!("{id}\nwarning: {w}")
+        }
+        None => id.to_owned(),
+    };
+    Some(say_data(json, &Value::Object(data), &text))
+}
+
+/// The start's guardrail receipt (session-receipt.ts `startedReceipt`, recorder.ts `succeeded`):
+/// kept when the agent starts with flags that turn off its checks (launchGuardrail); its
+/// `{id, path}` or null, and the warning when it cannot be written.
+fn receipt(ctx: &Ctx, o: &Open, r: &Record) -> Option<(Value, Option<String>)> {
+    let agent = r["agent"].as_str()?;
+    let queued = r["lastState"]["state"] == "queued";
+    let flags = if queued {
+        Vec::new()
+    } else {
+        agents::dangerous_flags(
+            agent,
+            &ctx.config["agents"],
+            r.get("mode").and_then(Value::as_str),
+        )
+    };
+    if flags.is_empty() {
+        return Some((Value::Null, None));
+    }
+    let Some(vault) = ctx.config["vault"].as_str().map(str::to_owned) else {
+        return Some((
+            Value::Null,
+            Some("no receipt: the profile has no vault yet".into()),
+        ));
+    };
+    if !crate::receipt_write::accepts_mesa_writes(Path::new(&vault))? {
+        return Some((
+            Value::Null,
+            Some(format!(
+                "no receipt: {vault} is not a vault; run mesa vault init"
+            )),
+        ));
+    }
+    let secrets = crate::guardrail::secrets(Some(&ctx.config))?;
+    // receiptText: the goal the person gave, redacted and cut to 80 characters, in inputs and argv.
+    let given = o.goal.as_deref();
+    let short = given.map(|g| redact(g, &secrets).chars().take(80).collect::<String>());
+    let argv: Vec<String> = crate::dispatch::argv()?
+        .into_iter()
+        .map(|word| match (given, &short) {
+            (Some(text), Some(short))
+                if !text.is_empty() && (word == text || word.ends_with(&format!("={text}"))) =>
+            {
+                format!("{}{short}", &word[..word.len() - text.len()])
+            }
+            _ => word,
+        })
+        .map(|w| redact(&w, &secrets))
+        .collect();
+    let mut inputs = Map::new();
+    if let Some(p) = o.project {
+        inputs.insert("project".into(), json!(p));
+    }
+    if o.general {
+        inputs.insert("general".into(), json!(true));
+    }
+    inputs.insert("agent".into(), o.agent.map_or(Value::Null, |a| json!(a)));
+    for (key, value) in [
+        ("mode", o.mode),
+        ("model", o.model),
+        ("effort", o.effort),
+        ("view", o.view),
+    ] {
+        if let Some(v) = value {
+            inputs.insert(key.into(), json!(v));
+        }
+    }
+    if let Some(s) = &short {
+        inputs.insert("goal".into(), json!(s));
+    }
+    if let Some(p) = o.parent {
+        inputs.insert("parent".into(), json!(p));
+    }
+    if o.no_parent {
+        inputs.insert("noParent".into(), json!(true));
+    }
+    if o.worker {
+        inputs.insert("worker".into(), json!(true));
+    }
+    if let Some(a) = o.after {
+        inputs.insert("after".into(), json!(a));
+    }
+    let mut outputs = Map::new();
+    outputs.insert("window".into(), r["tmux"]["window"].clone());
+    if let Some(id) = r.get("agentSessionId") {
+        outputs.insert("agentSessionId".into(), id.clone());
+    }
+    outputs.insert("lastState".into(), r["lastState"].clone());
+    outputs.insert(
+        "parent".into(),
+        r.get("parent").cloned().unwrap_or(Value::Null),
+    );
+    outputs.insert("dangerousFlags".into(), json!(flags.join(" ")));
+    let project = r["project"].as_str()?;
+    let action = crate::receipt_write::Action {
+        kind_type: "session",
+        kind: "guardrail",
+        summary: format!(
+            "Opened session {} on {}",
+            r["id"].as_str()?,
+            crate::records::project_label(project)
+        ),
+        project: (project != GENERAL).then(|| project.to_owned()),
+        session: Some(r["id"].as_str()?.to_owned()),
+        agent: Some(agent.to_owned()),
+        inputs: Value::Object(inputs),
+        outputs: Value::Object(outputs),
+    };
+    let ms = crate::state::now_ms();
+    let written = crate::receipt_write::write(Path::new(&vault), &ctx.profile, &argv, action, ms)?;
+    Some((written, None))
+}

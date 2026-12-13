@@ -59,9 +59,6 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         let file = crate::profile::path(call, "tasks")?;
         return crate::task_file::unknown(call, Path::new(&file), call.values.value("task")?);
     }
-    if crate::profile::window_id().is_some() {
-        return None;
-    }
     let given = |flag: &str| call.values.given(flag);
     let value = |flag: &str| call.values.value(flag);
     // Truthy as JS reads a string flag: given and not empty.
@@ -146,9 +143,31 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     if let Some(message) = refused {
         return Some(usage_error(json, &message));
     }
-    // readTextFile's checks, and checkoutWorktree, are the original's.
-    if given("goal-file") || given("checkout") {
+    // checkoutWorktree is the original's.
+    if given("checkout") {
         return None;
+    }
+    // readGoal: the goal file, read whole as UTF-8 and checked as --goal is.
+    let goal = match value("goal-file") {
+        None => goal.map(str::to_owned),
+        Some(file) => match goal_file(file) {
+            Ok(text) => Some(text),
+            Err((code, message)) => return Some(fail(json, code, &message)),
+        },
+    };
+    if let Some(g) = &goal {
+        let refused = if crate::schema::js_trim(g).is_empty() {
+            Some("the goal is empty")
+        } else if g.starts_with('-') {
+            Some("a goal cannot start with -: claude would read it as a flag")
+        } else if g.contains('\0') {
+            Some("the goal holds a NUL byte")
+        } else {
+            None
+        };
+        if let Some(message) = refused {
+            return Some(usage_error(json, message));
+        }
     }
     // The recorded action: openDeps() opens the profile first.
     let config = match crate::config::open(call)? {
@@ -156,51 +175,67 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         Err(code) => return Some(code),
     };
     // openSession: a terminal's project first (launchProject), then its parent.
-    if terminal && let Some(p) = project {
-        if let Err(code) = crate::projects::registered(call, p)? {
-            return Some(code);
-        }
-        project_file(call, p)?;
-    }
-    if !terminal && let Some(after) = value("after") {
-        if crate::profile::has_record(call, after)? {
-            return None;
-        }
-        let message = format!("no session {after} to wait on; see mesa sessions");
-        return Some(fail(json, "not_found", &message));
-    }
-    // parentOf: a parent named must be a session here; a worker's must be alive and a nesting
-    // check reads every record, so one that is there is the original's.
-    if let Some(parent) = value("parent") {
-        if crate::profile::has_record(call, parent)? {
-            return None;
-        }
-        let message =
-            format!("no session {parent} to be the parent; see mesa sessions, or pass --no-parent");
-        return Some(fail(json, "not_found", &message));
-    }
-    if worker {
-        let message = "mesa worker runs inside a Mesa window; outside one pass --parent <id>";
-        return Some(usage_error(json, message));
-    }
-    // A terminal's command and window are the original's.
     if terminal {
-        return None;
-    }
-    // launchProject (General has none), then launchAgent.
-    let read = match project {
-        None => serde_json::Value::Null,
-        Some(p) => {
+        if let Some(p) = project {
             if let Err(code) = crate::projects::registered(call, p)? {
                 return Some(code);
             }
-            project_file(call, p)?
+            project_file(call, p)?;
         }
+        if let Some(parent) = value("parent") {
+            if crate::profile::has_record(call, parent)? {
+                return None;
+            }
+            let message = format!(
+                "no session {parent} to be the parent; see mesa sessions, or pass --no-parent"
+            );
+            return Some(fail(json, "not_found", &message));
+        }
+        // A terminal's command and window are the original's.
+        return None;
+    }
+    // A worktree to make, extra projects, and a native background start are the original's.
+    if worktree || given("branch") || extra || given("background") {
+        return None;
+    }
+    let open = crate::open_session::Open {
+        worker,
+        project,
+        general,
+        agent,
+        mode: value("mode"),
+        model: value("model"),
+        effort: value("effort"),
+        view,
+        goal,
+        parent: value("parent"),
+        no_parent: given("no-parent"),
+        after: value("after"),
     };
-    let agent = agent
-        .or_else(|| read["agent"].as_str())
-        .or_else(|| config["defaultAgent"].as_str())?;
-    agent_refusal(json, agent)
+    crate::open_session::open(call, config, &open)
+}
+
+/// `readTextFile(absolute(file), 'goal file')`: the file's text, or core's refusal.
+fn goal_file(file: &str) -> Result<String, (&'static str, String)> {
+    let cwd = std::env::current_dir().map_err(|_| ("usage", String::new()))?;
+    let path = std::path::absolute(cwd.join(file)).map_err(|_| ("usage", String::new()))?;
+    let shown = path.to_string_lossy().into_owned();
+    if !std::fs::metadata(&path).is_ok_and(|m| m.is_file()) {
+        return Err(("not_found", format!("no goal file at {shown}")));
+    }
+    let bytes = std::fs::read(&path).map_err(|e| {
+        let code = match e.kind() {
+            std::io::ErrorKind::PermissionDenied => "EACCES",
+            _ => "EIO",
+        };
+        (
+            "usage",
+            format!("cannot read the goal file {shown}: {code}"),
+        )
+    })?;
+    let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes);
+    String::from_utf8(bytes.to_vec())
+        .map_err(|_| ("usage", format!("the goal file {shown} is not UTF-8 text")))
 }
 
 /// The registered project's mesa.yaml as `launchProject` reads it; a missing one (it is written

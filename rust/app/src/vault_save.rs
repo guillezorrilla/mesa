@@ -428,6 +428,8 @@ fn keep(call: &Call, vault: &Path, save: Save) -> Option<ExitCode> {
             kind: save.kind,
             summary: format!("{} in {link}", save.said),
             project: save.project,
+            session: None,
+            agent: None,
             inputs: Value::Object(inputs),
             outputs: json!({"target": save.path, "link": link}),
         };
