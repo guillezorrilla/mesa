@@ -436,7 +436,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "files read" | "files open" | "files tree" | "files search" | "files write"
         | "files create" | "files rename" | "files delete" => crate::files::answer(call),
         "profile create" | "profile rename" | "projects update" | "adopt" | "grid save"
-        | "grid remove" | "projects discover" | "logs views import" => crate::opened::answer(call),
+        | "grid remove" | "projects discover" => crate::opened::answer(call),
         "browser clear"
         | "commands"
         | "logs"
@@ -462,7 +462,6 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "vault read"
         | "vault search" => crate::lookups::answer(call),
         "worktrees rerun" => crate::opened::answer(call),
-        "logs views import-metrics" => crate::gcloud::answer(call),
         "logs projects" | "logs envs" | "logs setup" | "logs login" | "logs enable" => {
             crate::logs_cloud::answer(call)
         }
@@ -526,7 +525,9 @@ fn answer(call: &Call) -> Option<ExitCode> {
         }
         "logs star" => crate::logs_star::answer(call),
         "logs asks" | "logs asking" => crate::logs_asks::answer(call),
-        "logs views export" => crate::logs_views::answer(call),
+        "logs views export" | "logs views import" | "logs views import-metrics" => {
+            crate::logs_views::answer(call)
+        }
         "vault bases" => crate::vault_bases::answer(call),
         "vault list" => crate::vault_list::answer(call),
         "vault health" => crate::vault_health::answer(call),

@@ -175,18 +175,6 @@ pub fn fail(call: &Call, (code, message, details): Error) -> ExitCode {
     crate::output::fail_with(call.json, code, &message, details)
 }
 
-/// Commands whose first step runs gcloud, with none on PATH: core's `gcloudError` for a missing one.
-pub fn answer(call: &Call) -> Option<ExitCode> {
-    match call.name.as_str() {
-        "logs views import-metrics" if call.values.value("project").is_some() => {}
-        _ => return None,
-    }
-    if crate::which::on_path("gcloud") {
-        return None;
-    }
-    Some(fail(call, error(&Fail::Missing, "")))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
