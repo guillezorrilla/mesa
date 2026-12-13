@@ -134,17 +134,10 @@ fn login(call: &Call) -> Option<ExitCode> {
 
 /// `gcpSetup` after the CLI's `pairsOf`: logs.gcp written, then the switcher's Recent.
 fn setup(call: &Call) -> Option<ExitCode> {
-    let mut pairs = Vec::new();
-    for pair in call.values.values("env") {
-        let Some(at) = pair.find('=').filter(|&at| at > 0) else {
-            return Some(usage_error(
-                call.json,
-                &format!("--env must be name=value, not {pair}"),
-            ));
-        };
-        pairs.push((pair[..at].to_owned(), json!(pair[at + 1..])));
-    }
-    let envs = crate::gcp_config::js_object(pairs);
+    let envs = match crate::cloud_query::pairs(call, "env") {
+        Ok(envs) => envs.unwrap_or_default(),
+        Err(code) => return Some(code),
+    };
     let projects: Vec<String> = call
         .values
         .values("project")
@@ -400,11 +393,6 @@ fn project_groups(projects: &[Value], orgs: &[Value]) -> Option<Map<String, Valu
     Some(groups)
 }
 
-/// filter-text.ts `quoted`.
-fn quoted(value: &str) -> String {
-    format!("\"{}\"", value.replace('\\', "\\\\").replace('"', "\\\""))
-}
-
 /// `envSuggestions`: one env per GKE cluster, named from it, and one per Cloud Run suffix plus prod.
 fn envs(call: &Call) -> Option<ExitCode> {
     let projects = call.values.values("project");
@@ -472,7 +460,7 @@ fn envs(call: &Call) -> Option<ExitCode> {
         .map(|c| {
             let low = c.to_lowercase();
             let name = ENV_WORDS.iter().find(|w| low.contains(*w)).map_or(c.as_str(), |w| w);
-            json!({"name": name, "filter": format!("resource.labels.cluster_name={}", quoted(c)), "from": format!("GKE cluster {c}")})
+            json!({"name": name, "filter": format!("resource.labels.cluster_name={}", crate::cloud_query::quoted(c)), "from": format!("GKE cluster {c}")})
         })
         .collect();
     for s in &suffixes {

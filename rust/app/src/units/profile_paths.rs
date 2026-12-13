@@ -420,12 +420,8 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "logs request" => crate::projects::logs_project(call, call.values.value("project"))?.err(),
         // Cloud Logs reads logs.gcp first; a config that has it is one config.rs leaves to the
         // original, so an opened one has none. queryOf's own checks stay the original's.
-        "logs errors"
-        | "logs volume"
-        | "logs deploys"
-        | "logs gcp"
-        | "logs query"
-        | "logs errors samples"
+        "logs gcp" => crate::logs_gcp::answer(call),
+        "logs errors" | "logs volume" | "logs deploys" | "logs query" | "logs errors samples"
             if !["field", "severity", "limit"]
                 .iter()
                 .any(|f| call.values.given(f)) =>
