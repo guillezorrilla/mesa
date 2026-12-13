@@ -95,8 +95,13 @@ pub fn rows(call: &Call, scope: &str) -> Option<Vec<Value>> {
     }
     // The tmux look: the pane-died hook as this mesa sets it, then the windows.
     let socket = format!("mesa-{profile}");
-    if !crate::which::on_path("tmux") || !hook_set(&socket, &profile)? {
+    if !crate::which::on_path("tmux") {
         return None;
+    }
+    if !hook_set(&socket, &profile)? {
+        // setPaneDiedHook: a running server gets this mesa's hook, as the original sets it.
+        let hook = pane_died_hook(&profile)?;
+        crate::tmux::run(&socket, &["set-hook", "-g", "pane-died", &hook], None).ok()?;
     }
     let windows = if in_scope.is_empty() {
         Vec::new()

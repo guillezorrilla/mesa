@@ -20,7 +20,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         "stop" if !call.values.given("descendants") => crate::stop::stop(call),
         "interrupt" => interrupt(call),
         "prompt" => crate::pending::answer(call),
-        "panel" => panel(call),
+        "panel" => crate::panel::answer(call),
         "awake" => awake(call),
         "sleep" => crate::stop::sleep(call),
         _ => None,
@@ -126,69 +126,12 @@ fn output_tail(file: &Path, tail: Option<usize>) -> Option<Vec<String>> {
 
 /// `plainLines`: plainText, then each line's trailing spaces and the blank lines dropped.
 fn plain_lines(raw: &str) -> Vec<String> {
-    plain_text(raw)
+    crate::terminal_text::plain_text(raw)
         .split('\n')
         .map(|l| l.trim_end_matches(crate::schema::is_js_space))
         .filter(|l| !l.is_empty())
         .map(str::to_owned)
         .collect()
-}
-
-/// terminal-text.ts `plainText`: ECMA-48 escape sequences dropped, a carriage return (and the
-/// newline after it) one line break, and the control characters but tab and newline dropped.
-fn plain_text(raw: &str) -> String {
-    let chars: Vec<char> = raw.chars().collect();
-    let mut kept = String::with_capacity(raw.len());
-    let mut i = 0;
-    while i < chars.len() {
-        if chars[i] == '\u{1b}'
-            && let Some(end) = sequence(&chars, i)
-        {
-            i = end;
-            continue;
-        }
-        kept.push(chars[i]);
-        i += 1;
-    }
-    kept.replace("\r\n", "\n")
-        .replace('\r', "\n")
-        .chars()
-        .filter(|c| !matches!(*c, '\0'..='\u{8}' | '\u{b}'..='\u{1f}' | '\u{7f}'))
-        .collect()
-}
-
-/// Where SEQUENCE's match at `at` (an escape) ends: a CSI, then a string sequence up to its
-/// terminator, then a short escape; none when no alternative matches.
-fn sequence(c: &[char], at: usize) -> Option<usize> {
-    let within = |i: usize, lo: char, hi: char| c.get(i).is_some_and(|x| (lo..=hi).contains(x));
-    let run = |mut i: usize, lo: char, hi: char| {
-        while within(i, lo, hi) {
-            i += 1;
-        }
-        i
-    };
-    if c.get(at + 1) == Some(&'[') {
-        let i = run(run(at + 2, '0', '?'), ' ', '/');
-        if within(i, '@', '~') {
-            return Some(i + 1);
-        }
-    }
-    if c.get(at + 1).is_some_and(|x| "]PX^_".contains(*x)) {
-        let mut i = at + 2;
-        while c
-            .get(i)
-            .is_some_and(|x| !matches!(*x, '\u{7}' | '\u{1b}' | '\n'))
-        {
-            i += 1;
-        }
-        return Some(match (c.get(i), c.get(i + 1)) {
-            (Some('\u{7}'), _) => i + 1,
-            (Some('\u{1b}'), Some('\\')) => i + 2,
-            _ => i,
-        });
-    }
-    let i = run(at + 1, ' ', '/');
-    within(i, '0', '~').then_some(i + 1)
 }
 
 /// `archive` of a session that is over: `archivedAt` set once, and no receipt (its spec has no
@@ -267,50 +210,31 @@ fn interrupt(call: &Call) -> Option<ExitCode> {
     ))
 }
 
-/// Whether record `r` has no live window (`None` unsure), and core's `sessionEnded` to say so.
-fn ended_window(call: &Call, r: &Value) -> Option<Option<ExitCode>> {
-    let pane = crate::tmux::find_window(call, r)?;
-    let gone = pane.is_none_or(|p| p["dead"] == true);
-    Some(gone.then(|| crate::records::session_ended(call.json)))
-}
-
-/// window/panel.ts `sessionPanel` for a session that is over or has no live window.
-fn panel(call: &Call) -> Option<ExitCode> {
-    let id = call.one("session")?;
-    let (_, found) = record(call, id)?;
-    let r = Value::Object(found);
-    if r.get("endedAt").is_some() {
-        let details = json!({"safeNoSend": true});
-        return Some(crate::output::fail_with(
-            call.json,
-            "not_found",
-            "session ended; use mesa resume",
-            Some(details),
-        ));
-    }
-    ended_window(call, &r)?
-}
-
 /// `mesa awake` with no mode: sessions.keepAwake, whether it wants the Mac awake, and how many of
 /// the board's Mesa sessions work now. A mode to set is config's write, the original's.
 fn awake(call: &Call) -> Option<ExitCode> {
     const MODES: [&str; 3] = ["off", "on", "working"];
-    if let Some(mode) = call.one("mode") {
-        if !MODES.contains(&mode) {
-            let message = format!("mode must be {}", MODES.join(", "));
-            return Some(crate::output::usage_error(call.json, &message));
-        }
-        return None;
+    if let Some(mode) = call.one("mode")
+        && !MODES.contains(&mode)
+    {
+        let message = format!("mode must be {}", MODES.join(", "));
+        return Some(crate::output::usage_error(call.json, &message));
+    }
+    // The board first, which may be the original's; then the mode set (config.set) and read.
+    let rows = match crate::board::empty(call) {
+        Some(()) => Vec::new(),
+        None => crate::board_look::rows(call, "board")?,
+    };
+    if let Some(mode) = call.one("mode")
+        && let Err(code) = crate::config_set::set(call, "sessions.keepAwake", json!(mode))?
+    {
+        return Some(code);
     }
     let config = match crate::config::open(call)? {
         Ok(config) => config,
         Err(code) => return Some(code),
     };
     let mode = config["sessions"]["keepAwake"].as_str()?.to_owned();
-    let rows = match crate::board::empty(call) {
-        Some(()) => Vec::new(),
-        None => crate::board_look::rows(call, "board")?,
-    };
     let working = rows
         .iter()
         .filter(|r| r["managed"] == true && r["lastState"]["state"] == "working")
@@ -324,16 +248,4 @@ fn awake(call: &Call) -> Option<ExitCode> {
     let text = format!("keep awake: {mode}; {keeping} ({working} working)");
     let data = json!({"mode": mode, "wanted": wanted, "working": working});
     Some(say_data(call.json, &data, &text))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn plain_text_drops_sequences_as_core_does() {
-        let raw = "\u{1b}[1;31mred\u{1b}[0m x\r\ny\rz\u{1b}]0;title\u{7}t\u{1b}(Bq\u{1b}[?zw\u{1b}Pdcs\u{1b}\\e\u{1}";
-        assert_eq!(plain_text(raw), "red x\ny\nztqwe");
-        assert_eq!(plain_lines("a  \n\n b \t\n"), vec!["a", " b"]);
-    }
 }
