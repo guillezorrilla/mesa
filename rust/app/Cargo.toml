@@ -18,6 +18,7 @@ release-notes = { path = "../../packages/core/rust/release-notes" }
 format = { path = "../../packages/core/rust/format" }
 yaml-rust2 = "0.13.2"
 sha2 = "0.10"
+url = "=2.5.8"
 git-path = { path = "../../packages/core/rust/git-path" }
 diff-lines = { path = "../../packages/core/rust/diff-lines" }
 claude-stream-events = { path = "../../packages/core/rust/claude-stream-events" }

@@ -45,15 +45,24 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             .and_then(Value::as_str)
     };
     let (pr, number) = (call.one("pr")?, call.one("number"));
-    // prTarget: a number alone names the caller session's project (callerProject).
-    let url = number.is_none() && pr.contains(':');
+    // prOrUrl: a URL alone (URL.canParse, WHATWG); else prTarget, where a number alone names the
+    // caller session's project (callerProject), then wholeNumber.
+    let url = number.is_none() && url::Url::parse(pr).is_ok();
     let named = match number {
-        Some(n) => Some((pr.to_owned(), n.to_owned())),
+        Some(n) => Some((pr.to_owned(), n)),
         None if url => None,
         None => match text("project").filter(|p| *p != crate::launch::GENERAL) {
-            Some(p) => Some((p.to_owned(), pr.to_owned())),
+            Some(p) => Some((p.to_owned(), pr)),
             None => return Some(usage_error(json, "pass the project: <project> <number>")),
         },
+    };
+    let named = match named.map(|(p, n)| (p, whole_number(n), n)) {
+        Some((p, Some(x), _)) => Some((p, x)),
+        Some((_, None, n)) => {
+            let message = format!("number must be a whole number, not {n}");
+            return Some(usage_error(json, &message));
+        }
+        None => None,
     };
     if session
         .as_ref()
@@ -73,7 +82,6 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             Err(code) => return Some(code),
         },
     };
-    let number: u64 = crate::schema::js_trim(&number).parse().ok()?;
     let (provider, repo) = match reach(call, &project)? {
         Ok(found) => found,
         Err(code) => return Some(code),
@@ -93,7 +101,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         "-f".into(),
         format!("name={name}"),
         "-F".into(),
-        format!("number={number}"),
+        format!("number={}", crate::js_json::number_text(number)),
     ];
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     // shortcut: a read past its 30 s goes to the original (nothing is written yet).
@@ -118,7 +126,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             &format!("{why}; see mesa prs setup"),
         ));
     };
-    let pr_name = format!("{project} #{number}");
+    let pr_name = format!("{project} #{}", crate::js_json::number_text(number));
     if state != "open" {
         return Some(usage_error(json, &format!("{pr_name} is {state}")));
     }
@@ -148,7 +156,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let vault = crate::receipt_write::vault_for(call)?;
     let profile = crate::profile::name(call)?;
     let argv = crate::dispatch::argv()?;
-    let n = number.to_string();
+    let n = crate::js_json::number_text(number);
     let mut merge = vec!["pr", "merge", &n, "--repo", &repo];
     let (flag, head_flag) = (format!("--{method}"), "--match-head-commit");
     match auto {
@@ -180,6 +188,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     } else {
         Value::Null
     };
+    let number = crate::js_json::number(number);
     let data = json!({"project": project, "number": number, "method": method, "head": head, "checks": checks, "autoMerge": auto_merge});
     let mut inputs = Map::new();
     inputs.insert("project".into(), json!(project));
@@ -292,44 +301,26 @@ fn reach(call: &Call, project: &str) -> Option<Result<(&'static str, String), Ex
     }
 }
 
-/// `targetOf` a URL: a github.com pull request's project and number. shortcut: only the plain
-/// `https://github.com/<owner>/<repo>/pull/<n>` shape is read here; another URL (WHATWG's
-/// parse) goes to the original.
-fn url_target(call: &Call, url: &str) -> Option<Result<(String, String), ExitCode>> {
-    let url = crate::schema::js_trim(url);
-    let rest = url
-        .get(..19)
-        .filter(|p| p.eq_ignore_ascii_case("https://github.com/"))
-        .map(|_| &url[19..])?;
-    let path = rest.split(['?', '#']).next()?;
-    if path.contains('%') || path.contains('\\') {
-        return None;
-    }
-    let parts: Vec<&str> = path.strip_suffix('/').unwrap_or(path).split('/').collect();
-    let owner_ok = |o: &str| {
-        let b = o.as_bytes();
-        !b.is_empty()
-            && b.iter().all(|c| c.is_ascii_alphanumeric() || *c == b'-')
-            && b[0] != b'-'
-            && b[b.len() - 1] != b'-'
+/// `wholeNumber` (cli input/flags.ts): digits alone, trimmed, a safe integer.
+fn whole_number(value: &str) -> Option<f64> {
+    let t = crate::schema::js_trim(value);
+    let n: f64 = t.parse().ok()?;
+    (!t.is_empty() && t.bytes().all(|b| b.is_ascii_digit()) && n <= 9_007_199_254_740_991.0)
+        .then_some(n)
+}
+
+/// `targetOf` a URL: WHATWG's parse (the url crate), a github.com host, and a path
+/// `githubPullLink` reads (PULL_PATH); then the project whose origin is its repo.
+fn url_target(call: &Call, url: &str) -> Option<Result<(String, f64), ExitCode>> {
+    let parsed = url::Url::parse(crate::schema::js_trim(url)).ok();
+    let link = parsed
+        .as_ref()
+        .filter(|u| u.host_str() == Some("github.com"))
+        .and_then(|u| pull_link(u.path()));
+    let Some((owner, repo, number)) = link else {
+        let message = format!("{url} is not a GitHub pull request URL");
+        return Some(Err(usage_error(call.json, &message)));
     };
-    let repo_ok = |r: &str| {
-        !r.is_empty()
-            && r != "."
-            && r != ".."
-            && r.bytes()
-                .all(|c| c.is_ascii_alphanumeric() || b"._-".contains(&c))
-    };
-    let [owner, repo, "pull", number] = parts[..] else {
-        return None;
-    };
-    if !owner_ok(owner)
-        || !repo_ok(repo)
-        || number.is_empty()
-        || !number.bytes().all(|c| c.is_ascii_digit())
-    {
-        return None;
-    }
     let rows = match crate::prs::projects(call, None)? {
         Ok(rows) => rows,
         Err(code) => return Some(Err(code)),
@@ -349,14 +340,32 @@ fn url_target(call: &Call, url: &str) -> Option<Result<(String, String), ExitCod
     let project = rows
         .iter()
         .find(|(_, f)| f.as_ref().is_some_and(|(_, r)| r.to_lowercase() == wanted));
-    let number = number.trim_start_matches('0');
-    let number = if number.is_empty() { "0" } else { number };
     Some(match project {
-        Some((name, _)) => Ok((name.clone(), number.to_owned())),
+        Some((name, _)) => Ok((name.clone(), number)),
         None => Err(fail(
             call.json,
             "not_found",
             &format!("no registered project is {owner}/{repo}"),
         )),
     })
+}
+
+/// PULL_PATH: `^/(OWNER)/(REPO)/pull/(\d+)/?$` on a pathname; the number as `Number` reads it.
+fn pull_link(path: &str) -> Option<(&str, &str, f64)> {
+    let path = path.strip_prefix('/')?;
+    let path = path.strip_suffix('/').unwrap_or(path);
+    let [owner, repo, "pull", number] = path.split('/').collect::<Vec<_>>()[..] else {
+        return None;
+    };
+    let b = owner.as_bytes();
+    let owner_ok = !b.is_empty()
+        && b.iter().all(|c| c.is_ascii_alphanumeric() || *c == b'-')
+        && b[0] != b'-'
+        && b[b.len() - 1] != b'-';
+    let repo_ok = !repo.is_empty()
+        && repo
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || b"._-".contains(&c));
+    let digits = !number.is_empty() && number.bytes().all(|c| c.is_ascii_digit());
+    (owner_ok && repo_ok && digits).then(|| (owner, repo, number.parse().unwrap_or(f64::INFINITY)))
 }
