@@ -449,8 +449,7 @@ pub type Patch = Vec<(&'static str, Option<Value>)>;
 
 /// `store.update(id, patch)`: under the record's lock (state.rs), `change` gets the record as it
 /// is now and gives the fields to set; the record is written back as StoredRecordSchema keeps it
-/// (known fields in the schema's order, a newer Mesa's fields after them) and given as the store
-/// reads it. `Err` is core's error message for a record gone (`not_found`); `None` when the
+/// (known fields in the schema's order, a newer Mesa's fields after them) and given as written. `Err` is core's error message for a record gone (`not_found`); `None` when the
 /// record or its patched form does not read here, for the original.
 pub fn update(
     dir: &Path,
@@ -479,12 +478,12 @@ pub fn update(
         let Some(mut written) = parse_record(&Value::Object(next)) else {
             return Change::Original;
         };
-        read = Some(written.clone());
         for (k, v) in current.as_object().into_iter().flatten() {
             if extra(k) {
                 written.insert(k.clone(), v.clone());
             }
         }
+        read = Some(written.clone());
         Change::Next(Value::Object(written), ())
     })?;
     Some(changed.map(|()| read.unwrap_or_default()))

@@ -109,11 +109,14 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "rewind" => crate::rewind::rewind(call),
         "history" => crate::native_history::history(call),
         "history search" => crate::native_history::search(call),
-        "show" | "unarchive" | "goal" | "diff" | "interrupt" => {
+        "show" | "goal" | "diff" | "interrupt" => {
             crate::lookups::session(call, call.one("session")?)
         }
+        "unarchive" => crate::lookups::session(call, call.one("session")?)
+            .or_else(|| crate::session_ops::answer(call)),
         "archive" if call.rest("more").is_empty() => {
             crate::lookups::session(call, call.one("session")?)
+                .or_else(|| crate::session_ops::answer(call))
         }
         "read" | "unread" => {
             // markEach: `store.find` on each id, an unknown one refusing them all.
@@ -232,13 +235,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
             crate::lookups::session(call, call.one("session")?)
         }
         // --tail is read first, and a source with a colon is a log source, not a session.
-        "logs" if !call.values.given("tail") => {
-            let source = call.one("source")?;
-            if source.contains(':') {
-                return None;
-            }
-            crate::lookups::session(call, source)
-        }
+        "logs" => crate::lookups::answer(call).or_else(|| crate::session_ops::answer(call)),
         // --via is checked first; --text reads the config and checks the text before the record.
         "answer" if !call.values.given("text") => match call.values.value("via") {
             Some(via) if !["cli", "app", "phone"].contains(&via) => {
@@ -458,7 +455,6 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "logs remove" => crate::opened::answer(call),
         "browser clear"
         | "commands"
-        | "logs"
         | "chat"
         | "view"
         | "vault save summary"

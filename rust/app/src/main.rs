@@ -78,6 +78,7 @@ mod scheduler;
 mod schema;
 mod screen;
 mod search;
+mod session_ops;
 mod sidebar;
 mod skill_run;
 mod skills;

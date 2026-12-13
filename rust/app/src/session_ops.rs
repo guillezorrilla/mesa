@@ -1,0 +1,236 @@
+//! The running-session operations past their refusals (lookups.rs): `mesa logs <session>`, and
+//! `archive` / `unarchive` of a session that is over (sessions/service/inspect.ts). A live
+//! session to stop first, a resume, or anything that does not read here is the original's.
+
+use std::fs;
+use std::io::{Read, Seek, SeekFrom};
+use std::path::Path;
+use std::process::ExitCode;
+
+use serde_json::{Map, Value, json};
+
+use crate::dispatch::Call;
+use crate::output::say_data;
+
+pub fn answer(call: &Call) -> Option<ExitCode> {
+    match call.name.as_str() {
+        "logs" => logs(call),
+        "archive" => archive(call),
+        "unarchive" if !call.values.given("resume") => unarchive(call),
+        _ => None,
+    }
+}
+
+/// labels.ts NO_OUTPUT_LOG.
+const NO_OUTPUT_LOG: &str = "it has not started, or config sessions.log was off when it did, or it started before Mesa kept output logs";
+/// output-log.ts: a log past MAX_BYTES is cut when read (the original's to do); a tail reads
+/// TAIL_BYTES of its end first.
+const MAX_BYTES: u64 = 20 * 1024 * 1024;
+const TAIL_BYTES: u64 = 64 * 1024;
+
+/// The session's record as store.get reads it; `None` when it does not read here.
+fn record(call: &Call, id: &str) -> Option<(String, Map<String, Value>)> {
+    let dir = crate::profile::path(call, "sessions")?;
+    let found = crate::records::get(Path::new(&dir), id)?;
+    Some((dir, found))
+}
+
+/// `mesa logs <session>`: its journal for a Structured session, else its output log as plain text.
+fn logs(call: &Call) -> Option<ExitCode> {
+    let id = call.one("source")?;
+    if id.contains(':') {
+        return None;
+    }
+    let tail = match call.values.value("tail") {
+        Some(v) => Some(usize::try_from(crate::lookups::whole(v)?).ok()?),
+        None => None,
+    };
+    let (_, found) = record(call, id)?;
+    let (path, lines) = if found.get("view").and_then(Value::as_str) == Some("structured") {
+        let file = Path::new(&crate::profile::path(call, "journals")?).join(format!("{id}.jsonl"));
+        if file.exists() {
+            let text = String::from_utf8_lossy(&fs::read(&file).ok()?).into_owned();
+            let lines: Vec<String> = text
+                .split('\n')
+                .filter(|l| !l.is_empty())
+                .map(str::to_owned)
+                .collect();
+            (Some(file), Some(last(lines, tail)))
+        } else {
+            (None, None)
+        }
+    } else {
+        let file = Path::new(&crate::profile::path(call, "logs")?).join(format!("{id}.log"));
+        if file.exists() {
+            let lines = output_tail(&file, tail)?;
+            (Some(file), Some(lines))
+        } else {
+            (None, None)
+        }
+    };
+    let lines = lines.unwrap_or_default();
+    let text = match &path {
+        Some(_) => lines.join("\n"),
+        None => format!("session {id} has no output log: {NO_OUTPUT_LOG}"),
+    };
+    let path = path.map(|p| p.to_string_lossy().into_owned());
+    Some(say_data(
+        call.json,
+        &json!({"session": id, "path": path, "lines": lines}),
+        &text,
+    ))
+}
+
+/// The last `tail` of `lines`, every one without it.
+fn last(mut lines: Vec<String>, tail: Option<usize>) -> Vec<String> {
+    if let Some(n) = tail {
+        lines.drain(..lines.len().saturating_sub(n));
+    }
+    lines
+}
+
+/// output-log.ts `outputTail`: a log too big is cut first, which is left to the original.
+fn output_tail(file: &Path, tail: Option<usize>) -> Option<Vec<String>> {
+    let size = fs::metadata(file).ok()?.len();
+    if size > MAX_BYTES {
+        return None;
+    }
+    let Some(want) = tail else {
+        return Some(plain_lines(&String::from_utf8_lossy(&fs::read(file).ok()?)));
+    };
+    let mut chunk = TAIL_BYTES;
+    loop {
+        let start = size.saturating_sub(chunk);
+        let mut f = fs::File::open(file).ok()?;
+        f.seek(SeekFrom::Start(start)).ok()?;
+        let mut bytes = Vec::new();
+        f.take(size - start).read_to_end(&mut bytes).ok()?;
+        let text = String::from_utf8_lossy(&bytes);
+        let mut parts: Vec<&str> = text.split('\n').collect();
+        if start > 0 {
+            parts.remove(0);
+        }
+        let lines = plain_lines(&parts.join("\n"));
+        if start == 0 || lines.len() >= want {
+            return Some(last(lines, Some(want)));
+        }
+        chunk *= 2;
+    }
+}
+
+/// `plainLines`: plainText, then each line's trailing spaces and the blank lines dropped.
+fn plain_lines(raw: &str) -> Vec<String> {
+    plain_text(raw)
+        .split('\n')
+        .map(|l| l.trim_end_matches(crate::schema::is_js_space))
+        .filter(|l| !l.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+/// terminal-text.ts `plainText`: ECMA-48 escape sequences dropped, a carriage return (and the
+/// newline after it) one line break, and the control characters but tab and newline dropped.
+fn plain_text(raw: &str) -> String {
+    let chars: Vec<char> = raw.chars().collect();
+    let mut kept = String::with_capacity(raw.len());
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i] == '\u{1b}'
+            && let Some(end) = sequence(&chars, i)
+        {
+            i = end;
+            continue;
+        }
+        kept.push(chars[i]);
+        i += 1;
+    }
+    kept.replace("\r\n", "\n")
+        .replace('\r', "\n")
+        .chars()
+        .filter(|c| !matches!(*c, '\0'..='\u{8}' | '\u{b}'..='\u{1f}' | '\u{7f}'))
+        .collect()
+}
+
+/// Where SEQUENCE's match at `at` (an escape) ends: a CSI, then a string sequence up to its
+/// terminator, then a short escape; none when no alternative matches.
+fn sequence(c: &[char], at: usize) -> Option<usize> {
+    let within = |i: usize, lo: char, hi: char| c.get(i).is_some_and(|x| (lo..=hi).contains(x));
+    let run = |mut i: usize, lo: char, hi: char| {
+        while within(i, lo, hi) {
+            i += 1;
+        }
+        i
+    };
+    if c.get(at + 1) == Some(&'[') {
+        let i = run(run(at + 2, '0', '?'), ' ', '/');
+        if within(i, '@', '~') {
+            return Some(i + 1);
+        }
+    }
+    if c.get(at + 1).is_some_and(|x| "]PX^_".contains(*x)) {
+        let mut i = at + 2;
+        while c
+            .get(i)
+            .is_some_and(|x| !matches!(*x, '\u{7}' | '\u{1b}' | '\n'))
+        {
+            i += 1;
+        }
+        return Some(match (c.get(i), c.get(i + 1)) {
+            (Some('\u{7}'), _) => i + 1,
+            (Some('\u{1b}'), Some('\\')) => i + 2,
+            _ => i,
+        });
+    }
+    let i = run(at + 1, ' ', '/');
+    within(i, '0', '~').then_some(i + 1)
+}
+
+/// `archive` of a session that is over: `archivedAt` set once, and no receipt (its spec has no
+/// kind). A live one is stopped first, which is the original's.
+fn archive(call: &Call) -> Option<ExitCode> {
+    if !call.rest("more").is_empty() {
+        return None;
+    }
+    let id = call.one("session")?;
+    let (dir, found) = record(call, id)?;
+    if found.get("archivedAt").is_none() && found.get("endedAt").is_none() {
+        return None;
+    }
+    let now = crate::state::now_iso();
+    let written = crate::records::update(Path::new(&dir), id, |current| {
+        let at = current
+            .get("archivedAt")
+            .cloned()
+            .unwrap_or_else(|| json!(now));
+        vec![("archivedAt", Some(at))]
+    })?
+    .ok()?;
+    recorded(call, written, &format!("archived {id}"))
+}
+
+/// `unarchive` without --resume: `archivedAt` cleared, the session left as it is.
+fn unarchive(call: &Call) -> Option<ExitCode> {
+    let id = call.one("session")?;
+    let (dir, _) = record(call, id)?;
+    let written =
+        crate::records::update(Path::new(&dir), id, |_| vec![("archivedAt", None)])?.ok()?;
+    recorded(call, written, &format!("unarchived {id}"))
+}
+
+/// recordedOutput of an action with no receipt: its record, `receipt: null`.
+fn recorded(call: &Call, mut written: Map<String, Value>, text: &str) -> Option<ExitCode> {
+    written.insert("receipt".into(), Value::Null);
+    Some(say_data(call.json, &Value::Object(written), text))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn plain_text_drops_sequences_as_core_does() {
+        let raw = "\u{1b}[1;31mred\u{1b}[0m x\r\ny\rz\u{1b}]0;title\u{7}t\u{1b}(Bq\u{1b}[?zw\u{1b}Pdcs\u{1b}\\e\u{1}";
+        assert_eq!(plain_text(raw), "red x\ny\nztqwe");
+        assert_eq!(plain_lines("a  \n\n b \t\n"), vec!["a", " b"]);
+    }
+}

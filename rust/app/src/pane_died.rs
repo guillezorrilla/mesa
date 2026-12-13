@@ -146,15 +146,12 @@ fn receipt_to_mark(call: &Call, id: &str) -> Option<bool> {
     };
     let vault = Path::new(config["vault"].as_str()?);
     let receipts = crate::receipts::list(vault)?;
-    let oldest = receipts
-        .iter()
-        .filter(|r| {
-            r.fields.get("session").and_then(Value::as_str) == Some(id)
-                && matches!(
-                    r.fields.get("type").and_then(Value::as_str),
-                    Some("session" | "skill")
-                )
-        })
-        .next_back();
+    let oldest = receipts.iter().rfind(|r| {
+        r.fields.get("session").and_then(Value::as_str) == Some(id)
+            && matches!(
+                r.fields.get("type").and_then(Value::as_str),
+                Some("session" | "skill")
+            )
+    });
     Some(oldest.is_some_and(|r| r.fields.get("ended").is_none()))
 }
