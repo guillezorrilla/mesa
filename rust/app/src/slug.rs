@@ -22,13 +22,17 @@ pub fn truncated(text: &str, max: usize) -> String {
     cut.strip_suffix('-').unwrap_or(cut).to_string()
 }
 
-/// `wordSlug` for ASCII text (NFKD folding is the original's): its slug cut at a word within
-/// `max`, or within its one word when that alone is longer. `None` for other text.
+/// `wordSlug`: accents folded to their letters (NFKD, then every `\p{M}` dropped), its slug cut
+/// at a word within `max`, or within its one word when that alone is longer.
 pub fn word_slug(text: &str, max: usize) -> Option<String> {
-    if !text.is_ascii() {
-        return None;
-    }
-    let slug = slugify(text);
+    use icu_properties::props::{GeneralCategory, GeneralCategoryGroup};
+    let marks = icu_properties::CodePointMapData::<GeneralCategory>::new();
+    let folded: String = icu_normalizer::DecomposingNormalizerBorrowed::new_nfkd()
+        .normalize(text)
+        .chars()
+        .filter(|c| !GeneralCategoryGroup::Mark.contains(marks.get(*c)))
+        .collect();
+    let slug = slugify(&folded);
     if slug.len() <= max {
         return Some(slug);
     }
@@ -45,6 +49,30 @@ mod tests {
         assert_eq!(slugify("  Tide -- table (Draft) "), "tide-table-draft");
         assert_eq!(word_slug(&"word ".repeat(30), 80).unwrap().len(), 79);
         assert_eq!(truncated("ab-cd", 3), "ab");
-        assert_eq!(word_slug("caf\u{e9}", 9), None);
+        assert_eq!(
+            word_slug("Caf\u{e9} \u{130}stanbul \u{fb01}", 30).unwrap(),
+            "cafe-istanbul-fi"
+        );
+    }
+
+    /// The fuzz twin: `SLUG_TWIN=<cases.jsonl>`, each `[text, max, core's wordSlug]`.
+    #[test]
+    #[ignore]
+    fn twin_against_core() {
+        let path = std::env::var("SLUG_TWIN").unwrap();
+        let (mut ok, mut bad) = (0, Vec::new());
+        for line in std::fs::read_to_string(path).unwrap().lines() {
+            let (text, max, slug): (String, usize, String) = serde_json::from_str(line).unwrap();
+            if word_slug(&text, max).as_deref() == Some(slug.as_str()) {
+                ok += 1;
+            } else {
+                bad.push(format!(
+                    "{text:?} {max}: rust {:?} core {slug:?}",
+                    word_slug(&text, max)
+                ));
+            }
+        }
+        eprintln!("{}", serde_json::json!({"ok": ok, "bad": bad.len()}));
+        assert!(bad.is_empty(), "{:#?}", &bad[..bad.len().min(20)]);
     }
 }

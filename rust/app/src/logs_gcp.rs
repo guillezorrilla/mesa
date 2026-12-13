@@ -173,13 +173,8 @@ fn services(call: &Call) -> Option<ExitCode> {
     };
     let mut all: Vec<Value> = done.into_iter().flat_map(|(_, v)| v).collect();
     let key = |v: &Value, k: &str| v[k].as_str().unwrap_or_default().to_owned();
-    for s in &all {
-        crate::collate::locale_cmp(&key(s, "project"), &key(s, "name"))?;
-    }
     all.sort_by(|a, b| {
-        let by = |k| {
-            crate::collate::locale_cmp(&key(a, k), &key(b, k)).unwrap_or(std::cmp::Ordering::Equal)
-        };
+        let by = |k| crate::collate::locale_cmp(&key(a, k), &key(b, k));
         by("project").then_with(|| by("name"))
     });
     let rows: Vec<Vec<String>> = all

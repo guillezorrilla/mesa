@@ -127,15 +127,12 @@ fn build(
             .copied()
             .filter(|r| text(r, "project").as_ref() == Some(project))
             .collect();
-        for s in &sessions {
-            crate::collate::locale_cmp(&id(s), "")?;
-        }
         sessions.sort_by(|a, b| {
             let at =
                 |r: &Record| crate::schema::iso_ms(r["startedAt"].as_str().unwrap_or_default());
-            at(a).cmp(&at(b)).then(
-                crate::collate::locale_cmp(&id(a), &id(b)).unwrap_or(std::cmp::Ordering::Equal),
-            )
+            at(a)
+                .cmp(&at(b))
+                .then(crate::collate::locale_cmp(&id(a), &id(b)))
         });
         let height = sessions.len().div_ceil(3) * 240 + 80;
         let label = projects
@@ -183,9 +180,7 @@ fn build(
         y += height + 80;
     }
     let mut ordered = included.clone();
-    ordered.sort_by(|a, b| {
-        crate::collate::locale_cmp(&id(a), &id(b)).unwrap_or(std::cmp::Ordering::Equal)
-    });
+    ordered.sort_by(|a, b| crate::collate::locale_cmp(&id(a), &id(b)));
     let edges: Vec<Value> = ordered
         .iter()
         .filter_map(|r| {

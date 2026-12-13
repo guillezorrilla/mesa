@@ -1,9 +1,7 @@
 //! `instructions list`: `instructionInventory`, the provider instruction files already on disk:
 //! each provider's home (Claude's and Codex's where the environment puts them), the project's
-//! folder when one is given, and Antigravity's plugins. A name outside printable ASCII, whose
-//! order is ICU's, goes to the original.
+//! folder when one is given, and Antigravity's plugins.
 
-use std::cmp::Ordering;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -168,19 +166,11 @@ fn inventory(home: &Path, project: Option<&Path>) -> Option<Vec<Value>> {
         }
         rows.push(row);
     }
-    // Array.prototype.sort is stable; an order ICU decides beyond ASCII goes to the original.
-    let mut failed = false;
+    // Array.prototype.sort is stable.
     rows.sort_by(|a, b| {
         let key = |r: &Value, k: &str| r[k].as_str().unwrap_or_default().to_string();
         let by = |k: &str| locale_cmp(&key(a, k), &key(b, k));
-        match (by("scope"), by("name")) {
-            (Some(Ordering::Equal), Some(name)) => name,
-            (Some(scope), Some(_)) => scope,
-            _ => {
-                failed = true;
-                Ordering::Equal
-            }
-        }
+        by("scope").then_with(|| by("name"))
     });
-    (!failed).then_some(rows)
+    Some(rows)
 }

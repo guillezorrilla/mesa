@@ -243,18 +243,11 @@ fn walk(root: &str, skip: &HashSet<String>, visit: &mut dyn FnMut(Value) -> bool
             let kind = child.file_type().ok()?;
             children.push((name, kind));
         }
-        let mut failed = false;
         children.sort_by(|(a, ka), (b, kb)| {
-            kb.is_dir().cmp(&ka.is_dir()).then_with(|| {
-                crate::collate::locale_cmp(a, b).unwrap_or_else(|| {
-                    failed = true;
-                    std::cmp::Ordering::Equal
-                })
-            })
+            kb.is_dir()
+                .cmp(&ka.is_dir())
+                .then_with(|| crate::collate::locale_cmp(a, b))
         });
-        if failed {
-            return None;
-        }
         for (name, kind) in children {
             if name == ".git" || kind.is_symlink() || (!kind.is_file() && !kind.is_dir()) {
                 continue;

@@ -48,12 +48,7 @@ pub fn read_tail(dir: &Path, id: &str, max: Option<u64>) -> Option<Vec<Map<Strin
         }
     }
     let at = |e: &Map<String, Value>| e["at"].as_str().unwrap_or_default().to_owned();
-    for e in &events {
-        crate::collate::locale_cmp(&at(e), "")?;
-    }
-    events.sort_by(|a, b| {
-        crate::collate::locale_cmp(&at(a), &at(b)).unwrap_or(std::cmp::Ordering::Equal)
-    });
+    events.sort_by(|a, b| crate::collate::locale_cmp(&at(a), &at(b)));
     Some(events)
 }
 

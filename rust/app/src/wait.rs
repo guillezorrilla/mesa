@@ -137,7 +137,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 offsets[i] = scan(&log(id), offsets[i], &mut seen[i]);
                 seen[i].sort_by(|a, b| {
                     let at = |e: &Value| e["at"].as_str().unwrap_or_default().to_owned();
-                    crate::collate::locale_cmp(&at(a), &at(b)).unwrap_or(std::cmp::Ordering::Equal)
+                    crate::collate::locale_cmp(&at(a), &at(b))
                 });
                 let latest = crate::hook_signals::state_event(agent, &seen[i]).flatten();
                 match latest.and_then(|e| crate::hook_signals::hook_state(agent, e).flatten()) {

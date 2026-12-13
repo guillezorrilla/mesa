@@ -350,11 +350,6 @@ fn receipts(
     Some(found)
 }
 
-/// `localeCompare` where collate.rs is sure of it.
-fn ordered(a: &str, b: &str) -> Option<std::cmp::Ordering> {
-    crate::collate::locale_cmp(a, b)
-}
-
 pub fn report(call: &Call) -> Option<ExitCode> {
     let json = call.json;
     let days = match call.values.value("days") {
@@ -521,14 +516,8 @@ pub fn report(call: &Call) -> Option<ExitCode> {
             .moments
             .push(moment);
     }
-    // Every time compared below must collate; then the sorts are sure.
     let at = |m: &Map<String, Value>| m["at"].as_str().unwrap_or_default().to_owned();
-    for g in &groups {
-        for m in &g.moments {
-            ordered(&at(m), "")?;
-        }
-    }
-    let cmp = |a: &str, b: &str| ordered(a, b).unwrap_or(std::cmp::Ordering::Equal);
+    let cmp = crate::collate::locale_cmp;
     for g in &mut groups {
         g.moments.sort_by(|a, b| cmp(&at(a), &at(b)));
     }

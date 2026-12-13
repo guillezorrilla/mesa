@@ -1,7 +1,7 @@
 //! `vault save note` and `vault save decision` (vault/mount/session-writes.ts `saveNote` and
 //! `saveDecision`): a new note kept in the vault under its lock, its index line, and its one
 //! receipt (receipt_write.rs). A note already at the path (an update, the same save again, a
-//! person's note), a title past ASCII (its slug folds accents), text from stdin or a file, a
+//! person's note), text from stdin or a file, a
 //! session or a Mesa window, a read-only run, and a profile with keys (redaction) go to the
 //! original.
 
@@ -72,7 +72,6 @@ fn redact(text: &str) -> String {
 
 /// The note name of `title` (nameOf), or its usage error.
 fn name_of(json: bool, title: &str) -> Result<String, ExitCode> {
-    // Callers read ASCII titles only.
     let name = crate::slug::word_slug(title, 80).unwrap_or_default();
     if name.is_empty() {
         let message = format!("the title {title} has no letter or digit to name its note");
@@ -150,9 +149,6 @@ fn note(call: &Call, vault: &str) -> Option<Result<Save, ExitCode>> {
         Ok(t) => redact(&crate::daily::one_line(&t)),
         Err(code) => return Some(Err(code)),
     };
-    if !title.is_ascii() {
-        return None;
-    }
     let given = match call.values.value("path") {
         Some(path) => path.to_string(),
         None => {
@@ -261,9 +257,6 @@ fn decision(call: &Call, vault: &str) -> Option<Result<Save, ExitCode>> {
     }
     let title = redact(&crate::daily::one_line(&texts[0]));
     let (decision, rationale) = (redact(&texts[1]), redact(&texts[2]));
-    if !title.is_ascii() {
-        return None;
-    }
     // probabilitiesOf, then unit(): plain numbers (lookups.rs) from 0 to 1, options as given.
     let mut odds = Map::new();
     let mut probabilities = Map::new();

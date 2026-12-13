@@ -104,21 +104,12 @@ pub fn teams(s: &Sources) -> Got<Vec<Value>> {
         .iter()
         .map(to_team)
         .collect();
-    let mut unsure = false;
     teams.sort_by(|a, b| {
         crate::collate::locale_cmp(
             a["name"].as_str().unwrap_or_default(),
             b["name"].as_str().unwrap_or_default(),
         )
-        .unwrap_or_else(|| {
-            unsure = true;
-            std::cmp::Ordering::Equal
-        })
     });
-    // shortcut: a name outside printable ASCII sorts in the original, until collate.rs covers ICU.
-    if unsure {
-        return None;
-    }
     Some(Ok(teams))
 }
 
@@ -588,15 +579,9 @@ fn all_comments(s: &Sources, id: &str, first: &Value, what: &str) -> Got<Vec<Val
         );
         page = next["issue"]["comments"]["pageInfo"].clone();
     }
-    let mut unsure = false;
-    comments.sort_by(|a, b| {
-        let (a, b) = (s_of(&a["createdAt"]), s_of(&b["createdAt"]));
-        crate::collate::locale_cmp(a, b).unwrap_or_else(|| {
-            unsure = true;
-            std::cmp::Ordering::Equal
-        })
-    });
-    (!unsure).then_some(Ok(comments))
+    comments
+        .sort_by(|a, b| crate::collate::locale_cmp(s_of(&a["createdAt"]), s_of(&b["createdAt"])));
+    Some(Ok(comments))
 }
 
 fn s_of(v: &Value) -> &str {

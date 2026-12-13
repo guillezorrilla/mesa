@@ -485,17 +485,8 @@ fn merge(
             }
         }
     }
-    let collatable = |s: &str| crate::collate::locale_cmp(s, s).is_some();
-    if !rows
-        .iter()
-        .all(|r| collatable(text(r, "at")) && collatable(text(r, "id")))
-    {
-        return None;
-    }
     rows.sort_by(|a, b| {
-        let by = |k: &str| {
-            crate::collate::locale_cmp(text(a, k), text(b, k)).unwrap_or(std::cmp::Ordering::Equal)
-        };
+        let by = |k: &str| crate::collate::locale_cmp(text(a, k), text(b, k));
         by("at").then_with(|| by("id"))
     });
     let mut sources = old.sources.clone();

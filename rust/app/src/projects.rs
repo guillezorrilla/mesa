@@ -195,23 +195,17 @@ pub fn rows(registry: &[Value], config: &Value) -> Option<Vec<Value>> {
 }
 
 /// `sortProjects` by name: pinned first, then by label as `localeCompare` with base
-/// sensitivity orders them. Labels other than ASCII letters, digits, spaces and hyphens, where
-/// ICU's order and a byte order part, are `None`.
+/// sensitivity orders them; `None` for a label that is not a string.
 pub fn by_name(mut rows: Vec<Value>) -> Option<Vec<Value>> {
-    let key = |row: &Value| row["label"].as_str().map(str::to_ascii_lowercase);
-    if !rows.iter().all(|r| {
-        key(r).is_some_and(|l| {
-            l.bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b == b' ' || b == b'-')
-        })
-    }) {
+    let key = |row: &Value| row["label"].as_str().unwrap_or_default().to_owned();
+    if !rows.iter().all(|r| r["label"].is_string()) {
         return None;
     }
     rows.sort_by(|a, b| {
         b["pinned"]
             .as_bool()
             .cmp(&a["pinned"].as_bool())
-            .then_with(|| key(a).cmp(&key(b)))
+            .then_with(|| crate::collate::locale_cmp_base(&key(a), &key(b)))
     });
     Some(rows)
 }
@@ -341,6 +335,15 @@ mod tests {
             .map(|r| r["label"].as_str().unwrap_or_default().to_owned())
             .collect();
         assert_eq!(labels, ["z", "a", "A-z", "b"]);
-        assert!(by_name(vec![json!({"label": "caf\u{e9}", "pinned": false})]).is_none());
+        let labels: Vec<Value> = by_name(vec![
+            json!({"label": "\u{c9}cole"}),
+            json!({"label": "eclair"}),
+        ])
+        .unwrap_or_default()
+        .iter()
+        .map(|r| r["label"].clone())
+        .collect();
+        assert_eq!(labels, ["eclair", "\u{c9}cole"]);
+        assert!(by_name(vec![json!({"pinned": false})]).is_none());
     }
 }

@@ -199,15 +199,13 @@ fn strings(v: &Value) -> Vec<String> {
 /// one collate.rs orders.
 fn by_time(mut entries: Vec<Value>) -> Option<Vec<Value>> {
     for e in &entries {
-        let at = e["at"].as_str()?;
-        locale_cmp(at, at)?;
+        e["at"].as_str()?;
     }
     entries.sort_by(|a, b| {
         locale_cmp(
             a["at"].as_str().unwrap_or_default(),
             b["at"].as_str().unwrap_or_default(),
         )
-        .unwrap_or(std::cmp::Ordering::Equal)
     });
     Some(entries)
 }
