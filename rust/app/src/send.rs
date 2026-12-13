@@ -2,8 +2,8 @@
 //! prompt typed into a live session's agent, or handed to a Structured session's host, then its
 //! `send` event (and the sender's `sent`). Every refusal is settled before anything is typed; the
 //! guardrail's stop or override keeps a receipt and a Decision log line. A sleeping session is
-//! woken first (wake.rs) and given up to 30 s to take input; a background session's view to open is
-//! the original's.
+//! woken first (wake.rs) and given up to 30 s to take input; a background session with no live
+//! view gets one first (claude_background.rs).
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -64,17 +64,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let dir = crate::profile::path(call, "sessions")?;
     let dir = Path::new(&dir);
     let mut r = Value::Object(crate::records::get(dir, id)?);
-    // ensureBackgroundView: a background session with no live view gets one, the original's.
-    let over = crate::js_json::truthy(&r["endedAt"])
-        || matches!(
-            r["lastState"]["state"].as_str(),
-            Some("done" | "failed" | "stopped")
-        );
-    if crate::js_json::truthy(&r["backgroundId"]) && !over {
-        let pane = crate::tmux::find_window(call, &r)?;
-        if !pane.is_some_and(|p| p["dead"] != true) {
-            return None;
-        }
+    // ensureBackgroundView: a background session with no live view gets one.
+    if let Err(code) = crate::claude_background::ensure_view(call, r.as_object()?)? {
+        return Some(code);
     }
     let typed = crate::untrusted::typeable(prompt);
     let empty = crate::schema::js_trim(&typed).is_empty();
