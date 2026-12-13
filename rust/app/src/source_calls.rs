@@ -13,11 +13,11 @@ pub const CLICKUP_API: &str = "https://api.clickup.com/api";
 const NOTION_API: &str = "https://api.notion.com/v1";
 const NOTION_VERSION: &str = "2026-03-11";
 
-fn text_of(v: &Value, k: &str) -> bool {
+pub fn text_of(v: &Value, k: &str) -> bool {
     v.get(k).is_some_and(Value::is_string)
 }
 /// zod's `.nullish()` string.
-fn nullish(v: &Value, k: &str) -> bool {
+pub fn nullish(v: &Value, k: &str) -> bool {
     v.get(k).is_none_or(|x| x.is_null() || x.is_string())
 }
 fn filled<'a>(v: &'a Value, k: &str) -> Option<&'a str> {

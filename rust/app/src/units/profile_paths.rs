@@ -430,16 +430,13 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "phone status"
         | "tickets locations"
         | "tickets saved-views"
-        | "tickets teams"
-        | "tickets team"
         | "decisions use"
         | "decisions key remove"
         | "sources disconnect"
         | "phone unpair" => crate::keyed::answer(call),
         "tickets boards" | "tickets filters" | "tickets fields" | "tickets fields set"
-        | "tickets views add" | "tickets preview" | "tickets repos" | "tickets repo" => {
-            crate::tickets::answer(call)
-        }
+        | "tickets views add" | "tickets preview" | "tickets repos" | "tickets repo"
+        | "tickets teams" | "tickets team" => crate::tickets::answer(call),
         "tickets" => crate::ticket_views::answer(call).or_else(|| crate::tickets::answer(call)),
         "tickets views"
         | "tickets views rename"

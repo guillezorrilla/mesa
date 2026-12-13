@@ -146,6 +146,18 @@ fn view_schema(provider: &str) -> Option<S> {
     Some(obj(fields))
 }
 
+/// The issue zod finds in a view's name, as parseWith words it.
+pub fn name_issue(view: &Value) -> Option<&'static str> {
+    let units = view["name"]
+        .as_str()
+        .map(|n| schema::js_trim(n).encode_utf16().count());
+    match units {
+        Some(0) => Some("Too small: expected string to have >=1 characters"),
+        Some(61..) => Some("Too big: expected string to have <=60 characters"),
+        _ => None,
+    }
+}
+
 /// TicketViewSchema: one written before providers reads as Jira's; `None` when it does not pass.
 pub fn parse_view(input: &Value) -> Option<Value> {
     let mut input = input.clone();

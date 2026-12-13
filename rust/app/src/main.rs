@@ -48,6 +48,7 @@ mod jira;
 mod js_json;
 mod keychain;
 mod keyed;
+mod linear;
 mod local_time;
 mod locked;
 mod logs_star;

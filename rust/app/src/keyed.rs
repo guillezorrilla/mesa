@@ -12,11 +12,10 @@ use crate::dispatch::Call;
 use crate::keychain::failed;
 use crate::output::say_data;
 
-/// The source a tickets command reads first: ClickUp's Workspaces, Linear's teams.
+/// The source a tickets command reads first: ClickUp's Workspaces.
 fn ticket_source(call: &Call) -> Option<&'static str> {
     match call.name.as_str() {
         "tickets locations" | "tickets saved-views" => Some("clickup"),
-        "tickets teams" | "tickets team" => Some("linear"),
         _ => None,
     }
 }

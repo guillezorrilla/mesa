@@ -1,7 +1,7 @@
 //! tickets/service.ts over the ticket providers (tickets/providers.ts): a project's tickets read
 //! live through its tracker's followed views, a view checked and added or counted, and the Jira
-//! reads a view or panel names (boards, filters, fields). Jira is read here (jira.rs); a view of
-//! another provider, so far, goes to the original.
+//! reads a view or panel names (boards, filters, fields). Each provider's row is its own module
+//! (jira.rs, github_tickets.rs, linear.rs); ClickUp, so far, goes to the original.
 
 use std::process::ExitCode;
 
@@ -115,7 +115,26 @@ fn view_query(call: &Call) -> Option<Result<Query, ExitCode>> {
                 query.insert("milestone".into(), json!(v));
             }
         }
-        // ClickUp and Linear views are read by the original so far.
+        "linear" => {
+            if let Some(cycle) = text("cycle")
+                && cycle != "current"
+                && cycle != "next"
+            {
+                return Some(Err(usage_error(json, "--cycle is current or next")));
+            }
+            query.insert("provider".into(), json!("linear"));
+            for (flag, key) in [
+                ("team", "team"),
+                ("cycle", "cycle"),
+                ("linear-project", "project"),
+                ("view", "view"),
+            ] {
+                if let Some(v) = filled(flag) {
+                    query.insert(key.into(), json!(v));
+                }
+            }
+        }
+        // ClickUp views are read by the original so far.
         _ => return None,
     }
     if call.values.given("everyone") {
@@ -139,10 +158,8 @@ fn jira_issue(view: &Value) -> Option<&'static str> {
             .as_str()
             .map(|s| crate::schema::js_trim(s).encode_utf16().count())
     };
-    match units("name") {
-        Some(0) => return Some("Too small: expected string to have >=1 characters"),
-        Some(61..) => return Some("Too big: expected string to have <=60 characters"),
-        _ => {}
+    if let Some(message) = ticket_views::name_issue(view) {
+        return Some(message);
     }
     if view["filter"]
         .as_str()
@@ -384,21 +401,15 @@ fn provider_view(
             Ok(Ok(v)) => v,
             other => return Some(other),
         },
+        "linear" => match crate::linear::view(s, input)? {
+            Ok(v) => v,
+            Err(f) => return Some(Err(f)),
+        },
         _ => return None,
     };
     match ticket_views::parse_view(&view) {
         Some(parsed) => Some(Ok(Ok(parsed))),
-        None => {
-            let name = view["name"]
-                .as_str()
-                .map(|n| crate::schema::js_trim(n).encode_utf16().count())?;
-            let message = match name {
-                0 => "Too small: expected string to have >=1 characters",
-                61.. => "Too big: expected string to have <=60 characters",
-                _ => return None,
-            };
-            Some(Err(Failure::new("usage", message)))
-        }
+        None => Some(Err(Failure::new("usage", ticket_views::name_issue(&view)?))),
     }
 }
 
@@ -407,6 +418,7 @@ fn provider_read(s: &Sources, view: &Value) -> Got<Value> {
     match view["provider"].as_str() {
         Some("jira") | None => jira_read(s, view),
         Some("github") => crate::github_tickets::read(s, view),
+        Some("linear") => crate::linear::read(s, view),
         _ => None,
     }
 }
@@ -416,6 +428,7 @@ fn provider_me(s: &Sources, provider: &str) -> Got<Value> {
     match provider {
         "jira" => jira::me(s),
         "github" => crate::github_tickets::me(s),
+        "linear" => crate::linear::me(s),
         _ => None,
     }
 }
@@ -438,6 +451,21 @@ macro_rules! or_code {
             Err(code) => return Some(code),
         }
     };
+}
+
+/// `text.slice(0, n)` in UTF-16 units; `None` when it would cut a character in two.
+fn utf16_head(text: &str, n: usize) -> Option<&str> {
+    let mut units = 0;
+    for (at, c) in text.char_indices() {
+        if units == n {
+            return Some(&text[..at]);
+        }
+        units += c.len_utf16();
+        if units > n {
+            return None;
+        }
+    }
+    Some(text)
 }
 
 fn lines_or(lines: Vec<String>, none: &str) -> String {
@@ -560,7 +588,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             }
             let read = or_fail!(json, provider_read(&src, &view));
             let count = read["tickets"].as_array()?.len();
-            let mut data = json!({"describe": describe(&view)?, "jql": read.get("query").cloned().unwrap_or(Value::Null), "count": count, "more": read["more"]});
+            let more = read.get("more").cloned().unwrap_or(json!(false));
+            let mut data = json!({"describe": describe(&view)?, "jql": read.get("query").cloned().unwrap_or(Value::Null), "count": count, "more": more});
             for k in ["sprints", "note"] {
                 if let Some(v) = read.get(k) {
                     data[k] = v.clone();
@@ -574,6 +603,49 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             Some(say_data(json, &data, &text))
         }
         "tickets" => list(call, &src),
+        "tickets teams" => {
+            let teams = or_fail!(json, crate::linear::teams(&src));
+            let lines = teams
+                .iter()
+                .map(|t| format!("{}  {}", s(&t["key"]), s(&t["name"])));
+            let text = lines_or(lines.collect(), "No Linear teams.");
+            Some(say_data(json, &json!(teams), &text))
+        }
+        "tickets team" => {
+            let data = or_fail!(json, crate::linear::team_info(&src, call.one("team")?));
+            let cycle = |c: &Value| -> Option<String> {
+                if !c.is_object() {
+                    return Some("none".into());
+                }
+                Some(format!(
+                    "{}, {} to {}",
+                    s(&c["name"]),
+                    utf16_head(s(&c["startsAt"]), 10)?,
+                    utf16_head(s(&c["endsAt"]), 10)?
+                ))
+            };
+            let named = |k: &str| {
+                let list: Vec<String> = data[k]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|x| format!("{} ({})", s(&x["name"]), s(&x["id"])))
+                    .collect();
+                if list.is_empty() {
+                    "none".to_owned()
+                } else {
+                    list.join(", ")
+                }
+            };
+            let text = [
+                format!("Current cycle: {}", cycle(&data["cycles"]["current"])?),
+                format!("Next cycle: {}", cycle(&data["cycles"]["next"])?),
+                format!("Projects: {}", named("projects")),
+                format!("Custom views: {}", named("views")),
+            ]
+            .join("\n");
+            Some(say_data(json, &data, &text))
+        }
         "tickets repos" => {
             let origin = match call.values.value("project") {
                 Some(p) => or_code!(crate::github_tickets::origin(call, p)),
@@ -638,7 +710,8 @@ fn list(call: &Call, src: &Sources) -> Option<ExitCode> {
     let tracker: &str = match tracker.as_str() {
         "jira" => "jira",
         "github" => "github",
-        // ClickUp and Linear are read by the original so far.
+        "linear" => "linear",
+        // ClickUp is read by the original so far.
         _ => return None,
     };
     let source = source_of(tracker);
