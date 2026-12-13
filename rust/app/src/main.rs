@@ -186,6 +186,7 @@ mod vault_capture;
 mod vault_health;
 mod vault_links;
 mod vault_list;
+mod vault_mcp;
 mod vault_save;
 mod vault_scope;
 mod vault_search;
