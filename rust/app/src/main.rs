@@ -18,6 +18,7 @@ mod capture_claim;
 mod capture_input;
 mod capture_items;
 mod capture_land;
+mod capture_start;
 mod checks;
 mod child_reports;
 mod claude_background;

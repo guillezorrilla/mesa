@@ -48,6 +48,19 @@ thread_local! {
     static LAST_FAILURE: std::cell::RefCell<Option<(String, String)>> = const { std::cell::RefCell::new(None) };
 }
 
+thread_local! {
+    static QUIET: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// `f` with its failures kept (last_failure) but not said: a command run inside another's
+/// answer, as a hook starts a capture run, whose refusal is a warning nobody prints.
+pub fn quietly<R>(f: impl FnOnce() -> R) -> R {
+    QUIET.with(|q| q.set(true));
+    let out = f();
+    QUIET.with(|q| q.set(false));
+    out
+}
+
 /// The code and message of the last failure this process said, for a caller that records why
 /// the command it ran failed (a capture's claim released).
 pub fn last_failure() -> Option<(String, String)> {
@@ -79,6 +92,9 @@ pub fn fail_with(
         _ => 1,
     };
     LAST_FAILURE.with(|last| *last.borrow_mut() = Some((code.to_owned(), message.to_owned())));
+    if QUIET.with(|q| q.get()) {
+        return ExitCode::from(exit);
+    }
     let mut failed = json!({"ok": false, "error": {"code": code, "message": message}});
     if let Some(details) = details {
         failed["error"]["details"] = details;

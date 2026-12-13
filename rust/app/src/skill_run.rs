@@ -26,12 +26,14 @@ const RUN_TIMEOUT: u64 = 20 * 60;
 const INPUT_LINES: usize = 1000;
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
-    Some(crate::run_end::say(call.json, run(call, None)?))
+    Some(crate::run_end::say(call.json, run(call, None, false)?))
 }
 
 /// runSkill, waited for, its answer not said: `input` given in place of the session's output
-/// (aboutInput), as a Vault capture gives its run the conversation.
-pub fn run(call: &Call, input: Option<String>) -> Option<crate::run_end::Waited> {
+/// (aboutInput), as a Vault capture gives its run the conversation. `detached` is startRun alone
+/// past the guardrail as Mesa's own prompt (a capture at a turn's end): no receipt, no Decision
+/// log, not waited for; its data then holds only the run's `session`.
+pub fn run(call: &Call, input: Option<String>, detached: bool) -> Option<crate::run_end::Waited> {
     let json = call.json;
     // The CLI's wholeNumber, before core.
     if let Some(refused) = crate::lookups::whole_flag(call, "timeout") {
@@ -210,11 +212,17 @@ pub fn run(call: &Call, input: Option<String>) -> Option<crate::run_end::Waited>
     }
     // Last, so a person is never asked about a run that would be refused anyway.
     let project = (!general).then_some(named.as_str());
-    let (check, gate) = crate::guardrail_gate::pass(call, "run", skill, &prompt, project)?;
+    let (check, gate) = if detached {
+        crate::guardrail_gate::pass_as_mesa(call, "run", &prompt, project)?
+    } else {
+        crate::guardrail_gate::pass(call, "run", skill, &prompt, project)?
+    };
     let how = match gate {
         crate::guardrail_gate::Gate::Through(how) => how,
         crate::guardrail_gate::Gate::Blocked(message) => {
-            run.blocked(&ctx, &check, &message);
+            if !detached {
+                run.blocked(&ctx, &check, &message);
+            }
             return Some(Err(fail_with(
                 json,
                 "guardrail_blocked",
@@ -285,6 +293,12 @@ pub fn run(call: &Call, input: Option<String>) -> Option<crate::run_end::Waited>
             return Some(Err(fail(json, code, &message)));
         }
     };
+    // startRun alone (a capture at a turn's end): no receipt, and no wait.
+    if detached {
+        let mut data = Map::new();
+        data.insert("session".into(), record.get("id")?.clone());
+        return Some(Ok((data, String::new())));
+    }
     let (receipt, receipt_warning, opening) = run.started(&ctx, &record, &check, how);
     let warning = crate::launch::join_warnings(warning, receipt_warning);
     let started = crate::run_end::Started {

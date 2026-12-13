@@ -349,7 +349,11 @@ pub fn failed(dir: &str, config: &Value, profile: &str, about: &Record, code: &s
             .as_str()
             .filter(|a| *a != "terminal")
             .map(String::from),
-        status: "failed",
+        status: if code == "guardrail_blocked" {
+            "blocked"
+        } else {
+            "failed"
+        },
         inputs: json!({"session": id}),
         outputs: json!({"error": {"code": code, "message": crate::redact::whole(message, &home, &secrets)}}),
         ..Default::default()

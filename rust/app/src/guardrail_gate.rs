@@ -20,6 +20,26 @@ pub enum Gate {
     Blocked(String),
 }
 
+/// `guardrail.gate(action, { yes: true })` with no recorder, as Mesa's own prompt goes: an ask
+/// passes as `yes`, a block refuses; nothing goes to the Decision log.
+pub fn pass_as_mesa(
+    call: &Call,
+    action: &str,
+    text: &str,
+    project: Option<&str>,
+) -> Option<(Check, Gate)> {
+    let check = crate::guardrail::check(call, text, project)?;
+    let gate = match check.verdict.as_str() {
+        "allow" => Gate::Through(None),
+        "block" => Gate::Blocked(format!(
+            "blocked: {}; pass --force to {action} it anyway",
+            check.reason
+        )),
+        _ => Gate::Through(Some("yes")),
+    };
+    Some((check, gate))
+}
+
 /// `passGuardrail` for `action` on `target` with `text` in `project`: the check and how it went;
 /// `None` when the check is the original's (before anything is written).
 pub fn pass(

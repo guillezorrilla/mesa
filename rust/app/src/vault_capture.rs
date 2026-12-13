@@ -56,7 +56,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         let c = &r["capture"];
         c["state"] == "running" && c.get("run").is_none() && c["at"] == claimed_at
     };
-    let waited = crate::skill_run::run(&run_call, Some(input.text));
+    let waited = crate::skill_run::run(&run_call, Some(input.text), false);
     let (data, _) = match waited {
         Some(Ok(done)) => done,
         Some(Err(code)) => {
