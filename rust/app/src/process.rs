@@ -26,6 +26,19 @@ impl Ran {
     }
 }
 
+/// A tool core calls by absolute path (`/usr/bin/osascript`), or in a debug build its scripted
+/// stand-in `$MESA_TEST_BIN/<name>` when that is set; a release build always runs the tool.
+fn stand_in(program: &str) -> std::ffi::OsString {
+    #[cfg(debug_assertions)]
+    if program.starts_with('/')
+        && let Some(dir) = std::env::var_os("MESA_TEST_BIN")
+        && let Some(name) = std::path::Path::new(program).file_name()
+    {
+        return std::path::Path::new(&dir).join(name).into_os_string();
+    }
+    program.into()
+}
+
 pub fn run(program: &str, args: &[&str], seconds: u64) -> Option<Ran> {
     run_input(program, args, seconds, None)
 }
@@ -37,7 +50,7 @@ pub fn run_input(program: &str, args: &[&str], seconds: u64, input: Option<&[u8]
     } else {
         Stdio::null()
     };
-    let mut child = Command::new(program)
+    let mut child = Command::new(stand_in(program))
         .args(args)
         .stdin(stdin)
         .stdout(Stdio::piped())

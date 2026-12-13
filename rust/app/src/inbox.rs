@@ -1,24 +1,71 @@
-//! The Inbox (notifications/inbox.ts over inbox-store.ts, inbox-items.ts and delivery-plan.ts)
-//! of a profile with no session records: `notifications`, `read`, `clear`, `delivery`,
-//! `deliver` and `delivered`. Its notices are then Doctor's findings and the open gates of
-//! tasks.json. Hook notices, automation runs, release notices and a version change go to the
-//! original, as does every read of a state file that does not validate here.
+//! The Inbox (notifications/inbox.ts over inbox-store.ts, inbox-items.ts and delivery-plan.ts):
+//! `notifications`, `read`, `clear`, `delivery`, `deliver` and `delivered`. Its notices are the
+//! sessions' hook notices (named by their records' titles), Doctor's findings, release notices
+//! from the changelog this Mesa ships, and the open gates of tasks.json. Failed automation runs, a
+//! phone push to a paired phone, a notification helper to run, and a state file that does not
+//! validate here go to the original.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
+use serde_json::{Map, Value, json};
 
+use crate::collate::{js_cmp, locale_cmp};
 use crate::dispatch::Call;
+use crate::hook_notice::hash20;
 use crate::output::{fail, say_data};
 use crate::schema::*;
 use crate::state::{Change, change_json, read_json};
 
 const FIXES: &[&str] = &["hooks install", "hooks update", "vault init"];
+/// finished-hold.ts `FINISHED_HOLD_MS`.
+const FINISHED_HOLD_MS: i64 = 5_000;
 
-/// `InboxStateSchema` in inbox-store.ts, as far as this port reads it.
+/// `CandidateSchema`, its `target` read apart (targetOk).
+fn candidate_schema() -> S {
+    let gate = obj(vec![
+        ("id", text()),
+        ("options", list(text())),
+        ("question", text()),
+    ]);
+    let kinds = &[
+        "input-required",
+        "finished",
+        "subagent",
+        "doctor",
+        "automation",
+        "release",
+        "gate",
+    ];
+    obj(vec![
+        ("session", text()),
+        ("at", Time),
+        ("kind", Enum(kinds)),
+        ("title", text()),
+        ("detail", opt(text())),
+        ("fix", opt(Enum(FIXES))),
+        ("gate", opt(gate)),
+        ("fingerprint", text()),
+        ("target", record(text())),
+    ])
+}
+
+/// The target's discriminated union: each kind with only its own fields.
+fn target_ok(target: &Value) -> bool {
+    let Some(t) = target.as_object() else {
+        return false;
+    };
+    let has = |keys: &[&str]| t.keys().all(|k| keys.contains(&k.as_str()));
+    match t.get("kind").and_then(Value::as_str) {
+        Some("session") => t.contains_key("id") && has(&["kind", "id", "window"]),
+        Some("release") => t.contains_key("version") && has(&["kind", "version"]),
+        Some("doctor" | "automations" | "inbox") => has(&["kind"]),
+        _ => false,
+    }
+}
+
+/// `InboxStateSchema` in inbox-store.ts.
 fn state_schema() -> S {
     let finding = obj(vec![
         ("at", Time),
@@ -33,8 +80,7 @@ fn state_schema() -> S {
         ("cleared", list(text())),
         ("delivered", def(list(text()), json!([]))),
         ("pushed", def(list(text()), json!([]))),
-        // Hook notices come from session records; a state holding one is the original's.
-        ("items", empty_list()),
+        ("items", def(list(candidate_schema()), json!([]))),
         (
             "offsets",
             def(record(int(0.0, 9_007_199_254_740_991.0)), json!({})),
@@ -42,18 +88,21 @@ fn state_schema() -> S {
         ("doctor", def(list(finding), json!([]))),
         ("startedAt", opt(Time)),
         ("seenVersion", opt(text())),
-        // Release notices carry the changelog's notes: the original joins them.
-        ("releases", empty_list()),
+        (
+            "releases",
+            def(list(Strip(vec![("version", text()), ("at", Time)])), json!([])),
+        ),
     ])
 }
 
-/// The first 20 hex digits of `text`'s SHA-256.
-fn hash20(text: &str) -> String {
-    Sha256::digest(text.as_bytes())
+/// The state parsed: `None` for one zod would refuse, in the original's words.
+fn parsed_state(value: &Value) -> Option<Value> {
+    let state = parse(&state_schema(), Some(value))??;
+    state["items"]
+        .as_array()?
         .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect::<String>()[..20]
-        .to_owned()
+        .all(|i| target_ok(&i["target"]))
+        .then_some(state)
 }
 
 /// `doctorItem` in inbox-items.ts.
@@ -78,6 +127,19 @@ fn doctor_item(f: &Value) -> Option<Value> {
     };
     item["target"] = json!({"kind": "doctor"});
     Some(item)
+}
+
+/// `releaseItem`: a version's What's new notice.
+fn release_item(r: &Value) -> Option<Value> {
+    let version = r["version"].as_str()?;
+    Some(json!({
+        "session": "",
+        "at": r["at"],
+        "kind": "release",
+        "title": format!("What's new in v{version}"),
+        "fingerprint": format!("release:{version}"),
+        "target": {"kind": "release", "version": version},
+    }))
 }
 
 /// `gatesService.open` then `gateItems`: one notice per open gate on a live task.
@@ -130,37 +192,108 @@ fn strings(v: &Value) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// `entries` sorted by `at` as `localeCompare` orders them, stably; `None` when a time is not
+/// one collate.rs orders.
+fn by_time(mut entries: Vec<Value>) -> Option<Vec<Value>> {
+    for e in &entries {
+        let at = e["at"].as_str()?;
+        locale_cmp(at, at)?;
+    }
+    entries.sort_by(|a, b| {
+        locale_cmp(
+            a["at"].as_str().unwrap_or_default(),
+            b["at"].as_str().unwrap_or_default(),
+        )
+        .unwrap_or(std::cmp::Ordering::Equal)
+    });
+    Some(entries)
+}
+
 /// What one `store.write` adds.
 #[derive(Default)]
 struct Delta {
     read: Vec<String>,
     cleared: Vec<String>,
     delivered: Vec<String>,
+    pushed: Vec<String>,
+    items: Vec<Value>,
+    offsets: Map<String, Value>,
     started_at: Option<String>,
     seen_version: Option<String>,
+    releases: Vec<Value>,
 }
 
-/// The state as core's calls leave it: `write` is `merge` in inbox-store.ts, with no new hook
-/// notices or releases; `wrote` says whether any was made.
+/// What the Inbox reads beside its state: the records, their hook logs, the open gates, the
+/// changelog's notes, and this Mesa's version.
+struct Sources<'a> {
+    records: &'a [Value],
+    events: &'a Path,
+    gates: &'a [Value],
+    notes: &'a [Value],
+    version: &'a str,
+    now: &'a str,
+}
+
+/// The state as core's calls leave it; `wrote` says whether any write was made.
 struct Store<'a> {
     state: Value,
     exists: bool,
     wrote: bool,
-    gates: &'a [Value],
-    version: &'a str,
+    from: &'a Sources<'a>,
 }
 
 impl Store<'_> {
-    fn write(&mut self, delta: Delta) {
+    /// `merge` in inbox-store.ts.
+    fn write(&mut self, delta: Delta) -> Option<()> {
         let s = &self.state;
-        let retained: HashSet<String> = s["doctor"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(doctor_item)
-            .chain(self.gates.iter().cloned())
-            .map(|c| id_of(&c))
+        let mut entries = s["items"].as_array()?.clone();
+        entries.extend(delta.items);
+        let mut distinct: Vec<Value> = Vec::new();
+        let mut last: HashMap<String, i64> = HashMap::new();
+        for entry in by_time(entries)? {
+            let at = iso_ms(entry["at"].as_str()?)?;
+            let fingerprint = entry["fingerprint"].as_str()?.to_owned();
+            if last.get(&fingerprint).is_some_and(|l| at - l < 2_000) {
+                continue;
+            }
+            last.insert(fingerprint, at);
+            distinct.push(entry);
+        }
+        let mut newest: HashMap<String, usize> = HashMap::new();
+        for (i, e) in distinct.iter().enumerate() {
+            newest.insert(e["session"].as_str()?.to_owned(), i);
+        }
+        let mut items: Vec<Value> = distinct
+            .iter()
+            .enumerate()
+            .filter(|(i, e)| newest.get(e["session"].as_str().unwrap_or_default()) == Some(i))
+            .map(|(_, e)| e.clone())
             .collect();
+        if items.len() > 500 {
+            items.drain(..items.len() - 500);
+        }
+        let mut offsets = s["offsets"].as_object()?.clone();
+        for (id, after) in delta.offsets {
+            let before = offsets.get(&id).and_then(Value::as_u64).unwrap_or(0);
+            offsets.insert(id, json!(before.max(after.as_u64()?)));
+        }
+        let mut releases = s["releases"].as_array()?.clone();
+        releases.extend(delta.releases);
+        if releases.len() > 5 {
+            releases.drain(..releases.len() - 5);
+        }
+        let doctor = s["doctor"].as_array()?.clone();
+        let mut retained: HashSet<String> = HashSet::new();
+        let doctor_items: Vec<Value> = doctor.iter().map(doctor_item).collect::<Option<_>>()?;
+        let release_items: Vec<Value> = releases.iter().map(release_item).collect::<Option<_>>()?;
+        for c in items
+            .iter()
+            .chain(&doctor_items)
+            .chain(&release_items)
+            .chain(self.from.gates)
+        {
+            retained.insert(id_of(c));
+        }
         let joined = |key: &str, more: Vec<String>| {
             let mut seen = HashSet::new();
             let all: Vec<String> = strings(&s[key])
@@ -174,10 +307,10 @@ impl Store<'_> {
             "read": joined("read", delta.read),
             "cleared": joined("cleared", delta.cleared),
             "delivered": joined("delivered", delta.delivered),
-            "pushed": joined("pushed", Vec::new()),
-            "items": [],
-            "offsets": s["offsets"],
-            "doctor": s["doctor"],
+            "pushed": joined("pushed", delta.pushed),
+            "items": items,
+            "offsets": offsets,
+            "doctor": doctor,
         });
         if let Some(at) = s
             .get("startedAt")
@@ -193,65 +326,127 @@ impl Store<'_> {
         {
             next["seenVersion"] = v;
         }
-        next["releases"] = json!([]);
-        self.state = next;
+        next["releases"] = json!(releases);
+        self.state = crate::js_json::as_js(&next);
         self.wrote = true;
         self.exists = true;
+        Some(())
     }
 
-    /// `read`: `seeVersion` over the state; `None` when it would add release notices.
+    /// `read`: `seeVersion` over the state, a release notice per version since the last one seen.
     fn read(&mut self) -> Option<()> {
-        let version = self.version.to_owned();
-        match self.state.get("seenVersion").and_then(Value::as_str) {
-            Some(seen) if seen == version => Some(()),
-            // A fresh profile: no release notice, the version recorded.
-            None if !self.exists => {
-                self.write(Delta {
-                    seen_version: Some(version),
-                    ..Delta::default()
-                });
-                Some(())
-            }
-            _ => None,
+        let running = self.from.version;
+        let seen = self.state.get("seenVersion").and_then(Value::as_str);
+        if seen == Some(running) {
+            return Some(());
         }
+        let versions: Vec<String> = self
+            .from
+            .notes
+            .iter()
+            .filter_map(|n| n["version"].as_str().map(str::to_owned))
+            .collect();
+        let since = if seen.is_some_and(|s| !s.is_empty()) || !self.exists {
+            crate::semver::versions_since(&versions, seen, running)
+        } else {
+            Some(versions.into_iter().filter(|v| v == running).collect())
+        };
+        let Some(since) = since else {
+            return Some(());
+        };
+        let at = self.from.now;
+        self.write(Delta {
+            seen_version: Some(running.to_owned()),
+            releases: since
+                .into_iter()
+                .map(|version| json!({"version": version, "at": at}))
+                .collect(),
+            ..Delta::default()
+        })
     }
 
-    /// `all`: every notice, newest first, as `inboxItems` lists them.
+    /// `all`: every notice, newest first, the hook logs read since their offsets first.
     fn all(&mut self) -> Option<Vec<Value>> {
         self.read()?;
-        let s = &self.state;
-        let mut entries: Vec<Value> = s["doctor"]
-            .as_array()?
-            .iter()
-            .map(doctor_item)
-            .collect::<Option<_>>()?;
-        entries.extend(self.gates.iter().cloned());
-        // Stable on equal times, as `Array.prototype.sort` is; each time's `localeCompare` known.
-        for e in &entries {
-            let at = e["at"].as_str()?;
-            crate::collate::locale_cmp(at, at)?;
+        let current = self.state.clone();
+        let mut fresh = Vec::new();
+        let mut offsets = Map::new();
+        for record in self.from.records {
+            let id = record["id"].as_str()?;
+            let before = match current["offsets"].get(id) {
+                None => 0,
+                Some(n) => n.as_u64()?,
+            };
+            let (found, after) = crate::hook_events::scan(self.from.events, id, before)?;
+            for e in &found {
+                if let Some(item) = crate::hook_notice::hook_item(id, e)? {
+                    // CandidateSchema's `at` is an ISO time in UTC: any other the original refuses.
+                    if !iso_datetime(item["at"].as_str()?) {
+                        return None;
+                    }
+                    fresh.push(item);
+                }
+            }
+            if after != before {
+                offsets.insert(id.to_owned(), json!(after));
+            }
         }
-        entries.sort_by(|a, b| {
-            crate::collate::locale_cmp(
-                a["at"].as_str().unwrap_or_default(),
-                b["at"].as_str().unwrap_or_default(),
-            )
-            .unwrap_or(std::cmp::Ordering::Equal)
-        });
+        let items = current["items"].as_array()?;
+        let sessions: HashSet<&str> = items.iter().filter_map(|i| i["session"].as_str()).collect();
+        let stale = sessions.len() < items.len();
+        if !fresh.is_empty() || !offsets.is_empty() || stale {
+            self.write(Delta {
+                items: fresh,
+                offsets,
+                ..Delta::default()
+            })?;
+        }
+        let s = &self.state;
+        let mut entries: Vec<Value> = s["items"].as_array()?.clone();
+        for f in s["doctor"].as_array()? {
+            entries.push(doctor_item(f)?);
+        }
+        for r in s["releases"].as_array()? {
+            entries.push(release_item(r)?);
+        }
+        entries.extend(self.from.gates.iter().cloned());
         let cleared: HashSet<String> = strings(&s["cleared"]).into_iter().collect();
         let read: HashSet<String> = strings(&s["read"]).into_iter().collect();
-        let mut items: Vec<Value> = entries
+        let titles: HashMap<&str, String> = self
+            .from
+            .records
+            .iter()
+            .filter_map(|r| {
+                let id = r["id"].as_str()?;
+                Some((id, crate::records::title(r, &format!("Session {id}"))))
+            })
+            .collect();
+        let mut items: Vec<Value> = by_time(entries)?
             .into_iter()
             .filter(|e| !cleared.contains(&id_of(e)))
             .map(|mut e| {
                 let id = id_of(&e);
+                let release = match e["target"]["kind"].as_str() {
+                    Some("release") => self
+                        .from
+                        .notes
+                        .iter()
+                        .find(|n| n["version"] == e["target"]["version"])
+                        .cloned(),
+                    _ => None,
+                };
                 let map = e.as_object_mut()?;
                 map.shift_remove("fingerprint");
+                if let Some(notes) = release {
+                    map.insert("notes".into(), notes);
+                }
                 map.insert("id".into(), json!(id));
                 map.insert("read".into(), json!(read.contains(&id)));
-                // No record: a session's notice is named by its id.
                 if let Some(session) = map["session"].as_str().filter(|s| !s.is_empty()) {
-                    let title = format!("Session {session}");
+                    let title = titles
+                        .get(session)
+                        .cloned()
+                        .unwrap_or_else(|| format!("Session {session}"));
                     map.insert("sessionTitle".into(), json!(title));
                 }
                 Some(e)
@@ -262,13 +457,14 @@ impl Store<'_> {
     }
 }
 
-/// `planDelivery` in delivery-plan.ts over `items` (newest first), for no finished turns: the
-/// plan, and the ids skipped.
+/// `planDelivery` in delivery-plan.ts over `items` (newest first): the plan, and the ids skipped.
 fn plan_delivery(
     items: &[Value],
     settings: &Value,
     started_at: &str,
     delivered: &[String],
+    now: &str,
+    seen_at: &dyn Fn(&str) -> Option<String>,
 ) -> Option<(Value, Vec<String>)> {
     let mode = |item: &Value| -> Option<String> {
         let kind = item["kind"].as_str()?;
@@ -279,25 +475,28 @@ fn plan_delivery(
         };
         Some(settings[key].as_str()?.to_owned())
     };
+    let now_ms = iso_ms(now)?;
     let mut skipped = Vec::new();
     let mut pending = Vec::new();
     for item in items {
         let kind = item["kind"].as_str()?;
         let id = item["id"].as_str()?;
-        if kind == "release" || kind == "finished" {
-            // A finished turn needs a record; none is here. A release never is delivered.
-            if kind == "finished" {
-                return None;
-            }
+        let at = item["at"].as_str()?;
+        if kind == "release" {
             continue;
         }
-        let fresh = (kind == "automation" || item["at"].as_str()? >= started_at)
+        let fresh = (kind == "automation" || js_cmp(at, started_at).is_ge())
             && !delivered.iter().any(|d| d == id);
         if !fresh {
             continue;
         }
-        if item["read"] == true || mode(item)? == "off" {
+        let finished = kind == "finished";
+        let seen = finished
+            && js_cmp(&seen_at(item["session"].as_str()?).unwrap_or_default(), at).is_ge();
+        if item["read"] == true || mode(item)? == "off" || seen {
             skipped.push(id.to_owned());
+        } else if finished && now_ms - iso_ms(at)? < FINISHED_HOLD_MS {
+            continue;
         } else if pending.len() < 500 {
             pending.push(item);
         }
@@ -374,7 +573,7 @@ fn mark_delivered(
     store.write(Delta {
         delivered: ids,
         ..Delta::default()
-    });
+    })?;
     Some(Ok(()))
 }
 
@@ -382,49 +581,76 @@ fn mark_delivered(
 fn delivery(store: &mut Store, settings: &Value) -> Option<Value> {
     store.read()?;
     let state = store.state.clone();
+    let now = store.from.now;
     let started_at = match state["startedAt"].as_str() {
         Some(at) => at.to_owned(),
         None => {
-            let now = crate::state::now_iso();
             store.write(Delta {
-                started_at: Some(now.clone()),
+                started_at: Some(now.to_owned()),
                 ..Delta::default()
-            });
-            now
+            })?;
+            now.to_owned()
         }
     };
+    let records = store.from.records;
+    let seen_at = |session: &str| {
+        records
+            .iter()
+            .find(|r| r["id"] == session)
+            .and_then(|r| r["seenAt"].as_str().map(str::to_owned))
+    };
     let items = store.all()?;
-    let (plan, skipped) =
-        plan_delivery(&items, settings, &started_at, &strings(&state["delivered"]))?;
+    let delivered = strings(&state["delivered"]);
+    let (plan, skipped) = plan_delivery(&items, settings, &started_at, &delivered, now, &seen_at)?;
     if !skipped.is_empty() {
         store.write(Delta {
             delivered: skipped,
             ..Delta::default()
-        });
+        })?;
     }
     Some(plan)
+}
+
+/// pushPending's reads before a push (phone/push.ts): `Some(())` when nothing is pushed (off,
+/// nothing new, or no pairing in the Keychain); a pairing to push to is the original's.
+fn push_pending(store: &mut Store, phone: &Value, paired: &dyn Fn() -> Option<bool>) -> Option<()> {
+    if phone["push"] == "never" {
+        return Some(());
+    }
+    let window = phone["awayAfter"].as_f64()? * 60_000.0 + 600_000.0;
+    let now = iso_ms(store.from.now)? as f64;
+    let since = crate::state::iso((now - window).trunc() as i64);
+    store.read()?;
+    let taken = strings(&store.state["pushed"]);
+    let due = store.all()?.into_iter().any(|item| {
+        let kind = item["kind"].as_str().unwrap_or_default();
+        (kind == "input-required" || (kind == "finished" && crate::js_json::truthy(&phone["finished"])))
+            && item["read"] != true
+            && js_cmp(item["at"].as_str().unwrap_or_default(), &since).is_ge()
+            && !taken.iter().any(|t| item["id"] == t.as_str())
+    });
+    (!due || !paired()?).then_some(())
 }
 
 /// `op` over the state file's value `current`: the outcome, and the next state when core writes.
 fn run(
     op: &Op,
     current: Option<&Value>,
-    gates: &[Value],
+    from: &Sources,
     config: Option<&Value>,
+    paired: &dyn Fn() -> Option<bool>,
 ) -> Option<(Outcome, Option<Value>)> {
     let state = match current {
-        Some(value) => parse(&state_schema(), Some(value))??,
+        Some(value) => parsed_state(value)?,
         None => {
             json!({"read": [], "cleared": [], "delivered": [], "pushed": [], "items": [], "offsets": {}, "doctor": [], "releases": []})
         }
     };
-    let version = &crate::table::table().version;
     let mut store = Store {
         state,
         exists: current.is_some(),
         wrote: false,
-        gates,
-        version,
+        from,
     };
     let shown = |items: Vec<Value>| -> Vec<Value> {
         items
@@ -469,11 +695,11 @@ fn run(
                 let mut delta = Delta::default();
                 if *field == "read" {
                     delta.read = vec![id.clone()];
-                    store.write(delta);
+                    store.write(delta)?;
                     Ok((json!({"id": id, "read": true}), format!("Marked {id} read")))
                 } else {
                     delta.cleared = vec![id.clone()];
-                    store.write(delta);
+                    store.write(delta)?;
                     Ok((json!({"id": id, "cleared": true}), format!("Cleared {id}")))
                 }
             }
@@ -489,7 +715,7 @@ fn run(
                 store.write(Delta {
                     read: unread,
                     ..Delta::default()
-                });
+                })?;
             }
             Ok((
                 json!({"count": count}),
@@ -506,7 +732,7 @@ fn run(
                 store.write(Delta {
                     cleared: ids,
                     ..Delta::default()
-                });
+                })?;
             }
             let count = shown(items).len();
             Ok((
@@ -537,11 +763,7 @@ fn run(
         }
         Op::Deliver => {
             let config = config?;
-            // phone.push: with no hook notices nothing is due; it reads the state first.
-            if config["phone"]["push"] != "never" {
-                store.read()?;
-                store.all()?;
-            }
+            push_pending(&mut store, &config["phone"], paired)?;
             let plan = delivery(&mut store, &config["notifications"])?;
             if plan["kind"] == "none" {
                 Ok((json!({"status": "none"}), "none".to_owned()))
@@ -586,9 +808,6 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         "notifications deliver" => Op::Deliver,
         _ => return None,
     };
-    if !crate::profile::no_records(call)? {
-        return None;
-    }
     // shortcut: failed automation runs need the run ledger; a profile with one goes to the original.
     if Path::new(&crate::profile::path(call, "automationState")?).exists() {
         return None;
@@ -599,14 +818,35 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         ))??),
         _ => None,
     };
+    let sessions = crate::profile::path(call, "sessions")?;
+    let records: Vec<Value> = crate::records::readable(Path::new(&sessions))?
+        .into_iter()
+        .map(Value::Object)
+        .collect();
+    let events = PathBuf::from(crate::profile::path(call, "events")?);
+    let notes = crate::units::release_notes::notes()?;
+    let now = crate::state::now_iso();
     let file = PathBuf::from(crate::profile::path(call, "notifications")?);
     let tasks = PathBuf::from(crate::profile::path(call, "tasks")?);
     let gates = gate_items(read_json(&tasks)?.as_ref())?;
-    let (outcome, next) = run(&op, read_json(&file)?.as_ref(), &gates, config.as_ref())?;
+    let profile = crate::profile::name(call)?;
+    let pairing = std::cell::OnceCell::new();
+    let paired = || {
+        *pairing.get_or_init(|| crate::keychain::has(&format!("mesa.{profile}.phone"), "pairing"))
+    };
+    let from = Sources {
+        records: &records,
+        events: &events,
+        gates: &gates,
+        notes: &notes,
+        version: &crate::table::table().version,
+        now: &now,
+    };
+    let (outcome, next) = run(&op, read_json(&file)?.as_ref(), &from, config.as_ref(), &paired)?;
     let outcome = if next.is_none() {
         outcome
     } else {
-        write(&file, &tasks, &op, config.as_ref())?
+        write(&file, &tasks, &op, &from, config.as_ref(), &paired)?
     };
     Some(match outcome {
         Ok((data, text)) => say_data(call.json, &data, &text),
@@ -616,13 +856,24 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
 
 /// The run again under the state file's lock, its next state written as `changeJson` writes it;
 /// a claim under the delivery lock too.
-fn write(file: &Path, tasks: &Path, op: &Op, config: Option<&Value>) -> Option<Outcome> {
+fn write(
+    file: &Path,
+    tasks: &Path,
+    op: &Op,
+    from: &Sources,
+    config: Option<&Value>,
+    paired: &dyn Fn() -> Option<bool>,
+) -> Option<Outcome> {
     let change = || {
         change_json::<Outcome, ()>(file, |current| {
             let Some(gates) = read_json(tasks).and_then(|t| gate_items(t.as_ref())) else {
                 return Change::Original;
             };
-            match run(op, current, &gates, config) {
+            let from = Sources {
+                gates: &gates,
+                ..*from
+            };
+            match run(op, current, &from, config, paired) {
                 None => Change::Original,
                 Some((outcome, Some(next))) => Change::Next(next, outcome),
                 Some((outcome, None)) => match current {
@@ -651,8 +902,15 @@ mod tests {
         let item = |id: &str, read: bool| json!({"id": id, "at": "2026-11-02T00:00:00.000Z", "kind": "doctor", "read": read, "title": "t", "target": {"kind": "doctor"}});
         let settings = json!({"quiet": false, "doctor": "sound", "inputRequired": "off"});
         let items = [item("a", false), item("b", false), item("c", true)];
-        let (plan, skipped) =
-            plan_delivery(&items, &settings, "2026-11-01T00:00:00.000Z", &[]).unwrap_or_default();
+        let (plan, skipped) = plan_delivery(
+            &items,
+            &settings,
+            "2026-11-01T00:00:00.000Z",
+            &[],
+            "2026-11-03T00:00:00.000Z",
+            &|_| None,
+        )
+        .unwrap_or_default();
         assert_eq!(plan["kind"], "digest");
         assert_eq!(plan["title"], "2 Mesa notices");
         assert_eq!(plan["sound"], true);

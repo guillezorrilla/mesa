@@ -8,7 +8,7 @@ mod cli_help;
 mod format;
 mod git_path;
 mod profile_paths;
-mod release_notes;
+pub(crate) mod release_notes;
 
 /// `RUST_ANYTHING_UNIT_<NAME>=original` sends that unit back to the original.
 fn sent_to_original(unit: &str) -> bool {

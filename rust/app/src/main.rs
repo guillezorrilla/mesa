@@ -94,6 +94,7 @@ mod scheduler;
 mod schema;
 mod screen;
 mod search;
+mod semver;
 mod send;
 mod session_ops;
 mod sidebar;
