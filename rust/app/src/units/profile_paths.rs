@@ -221,7 +221,9 @@ fn answer(call: &Call) -> Option<ExitCode> {
             Err(code) => Some(code),
             // descendantOrder finds the session among every record itself.
             Ok(Some(expected)) if call.name == "stop" => crate::stop::descendants(call, &expected),
-            Ok(Some(_)) => None,
+            Ok(Some(expected)) => crate::remove::descendants(call, &expected),
+            Ok(None) if call.name == "rm" => crate::lookups::session(call, call.one("session")?)
+                .or_else(|| crate::remove::answer(call)),
             Ok(None) => crate::lookups::session(call, call.one("session")?)
                 .or_else(|| crate::session_ops::answer(call)),
         },

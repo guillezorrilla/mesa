@@ -489,6 +489,14 @@ pub fn update(
     Some(changed.map(|()| read.unwrap_or_default()))
 }
 
+/// `store.remove(id)`: the record's file deleted under its lock; `None` when the lock is held.
+pub fn remove(dir: &Path, id: &str) -> Option<()> {
+    let file = dir.join(format!("{id}.json"));
+    crate::state::locked(&file, || {
+        let _ = std::fs::remove_file(&file);
+    })
+}
+
 /// labels.ts `sessionLabel`: its name, a review's `Review #12`, its agent's name, else its id.
 pub fn label(r: &Map<String, Value>) -> String {
     let text = |k: &str| r.get(k).and_then(Value::as_str).filter(|s| !s.is_empty());

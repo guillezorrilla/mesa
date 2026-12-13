@@ -184,7 +184,7 @@ pub fn rows(call: &Call, scope: &str) -> Option<Vec<Value>> {
         }
     }
     let priority = Priority::new(&registry, config.as_ref());
-    let holders = worktree_holders(&every);
+    let holders = crate::holders::worktree_holders(&every);
     let mut managed = Vec::new();
     for found in &in_scope {
         let id = found["id"].as_str()?.to_owned();
@@ -218,7 +218,7 @@ pub fn rows(call: &Call, scope: &str) -> Option<Vec<Value>> {
                 parent.as_ref().map_or(Value::Null, |p| json!(p)),
             );
         }
-        let taken = taken_over(found, &holders);
+        let taken = crate::holders::taken_over(found, &holders);
         if !taken.is_empty() {
             row_map.insert("takenOver".into(), Value::Array(taken));
         }
@@ -513,32 +513,6 @@ pub fn parents_now(records: &[Value]) -> Vec<(String, Option<String>)> {
             (id, now.filter(|n| !seen.contains(n)))
         })
         .collect()
-}
-
-/// worktreeHolders: each worktree path's newest holder (records oldest first).
-fn worktree_holders(records: &[Value]) -> HashMap<String, String> {
-    records
-        .iter()
-        .filter_map(|r| {
-            Some((
-                r["worktree"]["path"].as_str()?.to_owned(),
-                r["id"].as_str()?.to_owned(),
-            ))
-        })
-        .collect()
-}
-
-/// takenOver: its worktree, when a newer session holds it.
-fn taken_over(r: &Value, holders: &HashMap<String, String>) -> Vec<Value> {
-    let Some(path) = r["worktree"]["path"].as_str() else {
-        return Vec::new();
-    };
-    match holders.get(path) {
-        Some(holder) if r["id"] != holder.as_str() => {
-            vec![json!({"project": r["project"], "worktree": path, "holder": holder})]
-        }
-        _ => Vec::new(),
-    }
 }
 
 /// projectPriorities: each project's mesa.yaml priority, 0.5 when unknown; asked only for the

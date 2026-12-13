@@ -47,7 +47,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         };
         let state = if !available || listed.prunable {
             "stale"
-        } else if listed.locked {
+        } else if listed.locked.is_some() {
             "locked"
         } else if path.starts_with(&recycle) {
             "recycled"
@@ -109,18 +109,38 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     Some(say_data(json, &Value::Array(rows), &text))
 }
 
-struct Listed {
-    path: String,
+pub(crate) struct Listed {
+    pub path: String,
     head: Option<String>,
-    branch: Option<String>,
+    pub branch: Option<String>,
     detached: bool,
-    locked: bool,
+    /// Why git locked it, empty for no reason given.
+    pub locked: Option<String>,
     prunable: bool,
 }
 
 /// `gitWorktrees`: git's NUL-delimited inventory; a failed listing (core's usage error) is `None`.
 fn list(root: &str) -> Option<Vec<Listed>> {
-    let listed = git(root, &["worktree", "list", "--porcelain", "-z"])?.ok()?;
+    listing(root).ok()
+}
+
+/// `gitWorktrees` with core's errors: a failed listing's usage error, a git that does not answer.
+pub(crate) fn listing(root: &str) -> Result<Vec<Listed>, crate::tmux::Failed> {
+    use crate::tmux::Failed;
+    let ran = crate::process::run(
+        "git",
+        &["-C", root, "worktree", "list", "--porcelain", "-z"],
+        5,
+    )
+    .ok_or_else(|| Failed::new("internal", "git did not answer within 5 s"))?;
+    if !ran.ok {
+        let detail = ran.detail().unwrap_or_default();
+        return Err(Failed::new(
+            "usage",
+            format!("cannot list worktrees: {detail}"),
+        ));
+    }
+    let listed = ran.stdout;
     let mut rows = Vec::new();
     let mut row: Option<Listed> = None;
     for field in listed.split('\0') {
@@ -132,7 +152,7 @@ fn list(root: &str) -> Option<Vec<Listed>> {
                 head: None,
                 branch: None,
                 detached: false,
-                locked: false,
+                locked: None,
                 prunable: false,
             });
         } else if let Some(r) = row.as_mut() {
@@ -142,15 +162,15 @@ fn list(root: &str) -> Option<Vec<Listed>> {
                 r.branch = Some(branch.to_owned());
             } else if field == "detached" {
                 r.detached = true;
-            } else if field.starts_with("locked") {
-                r.locked = true;
+            } else if let Some(rest) = field.strip_prefix("locked") {
+                r.locked = Some(rest.get(1..).unwrap_or_default().to_owned());
             } else if field.starts_with("prunable") {
                 r.prunable = true;
             }
         }
     }
     rows.extend(row);
-    Some(rows)
+    Ok(rows)
 }
 
 /// `defaultBranchRef`: mesa.yaml's worktrees.base over the profile's, else origin's default
