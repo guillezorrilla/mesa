@@ -184,6 +184,7 @@ mod usage_readers;
 mod vault_bases;
 mod vault_capture;
 mod vault_health;
+mod vault_layout;
 mod vault_links;
 mod vault_list;
 mod vault_mcp;

@@ -463,6 +463,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "logs star" => crate::logs_star::answer(call),
         "logs views export" => crate::logs_views::answer(call),
         "vault bases" => crate::vault_bases::answer(call),
+        "vault status" | "vault init" => crate::vault_layout::answer(call),
         "vault list" => crate::vault_list::answer(call),
         "vault health" => crate::vault_health::answer(call),
         "impact" => crate::impact::report(call),

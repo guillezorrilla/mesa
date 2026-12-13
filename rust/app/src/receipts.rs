@@ -110,7 +110,7 @@ fn walk(dir: &Path, prefix: &str, found: &mut Vec<(String, String)>) -> Option<(
 }
 
 /// `receiptName`: `<YYYYMMDDTHHMMSSZ>-<type>-<ULID>.md` gives the key `<stamp>-<ULID>`.
-fn key(file: &str) -> Option<String> {
+pub(crate) fn key(file: &str) -> Option<String> {
     let stem = file.strip_suffix(".md")?;
     let (stamp, rest) = stem.split_at_checked(16)?;
     let s = stamp.as_bytes();

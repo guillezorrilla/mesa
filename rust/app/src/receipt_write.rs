@@ -128,12 +128,35 @@ pub fn accepts_mesa_writes(vault: &Path) -> Option<bool> {
         return Some(true);
     }
     if !entries.iter().any(|n| n == "log.md") {
-        // A folder of receipts only is the original's to judge.
-        return (entries != ["receipts"]).then_some(false);
+        // A vault Mesa started, holding nothing but receipts.
+        return if entries == ["receipts"] {
+            receipts_only(&vault.join("receipts"))
+        } else {
+            Some(false)
+        };
     }
     let log = fs::read_to_string(vault.join("log.md")).ok()?;
     let first = log.split('\n').next().unwrap_or_default();
     Some(first.starts_with("- ") && first.ends_with(" vault initialised by mesa"))
+}
+
+/// `receiptsOnly`: every file at any depth named as a receipt is; `None` for a folder that does
+/// not open.
+fn receipts_only(dir: &Path) -> Option<bool> {
+    for entry in fs::read_dir(dir).ok()? {
+        let entry = entry.ok()?;
+        let kind = entry.file_type().ok()?;
+        let name = entry.file_name().into_string().ok()?;
+        let fits = if kind.is_dir() {
+            receipts_only(&entry.path())?
+        } else {
+            !kind.is_file() || crate::receipts::key(&name).is_some()
+        };
+        if !fits {
+            return Some(false);
+        }
+    }
+    Some(true)
 }
 
 /// Whether `record` will answer for `call`: a profile whose vault (or its want of one) this
