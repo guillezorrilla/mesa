@@ -163,7 +163,7 @@ fn read_cache(file: &Path) -> Option<Map<String, Value>> {
 
 /// `cloudDeploys` with deploy-cache.ts `cachedDeploys`: `query`'s range from the cache while fresh,
 /// else `read`'s, kept with only the ranges still fresh.
-fn cached(
+pub(crate) fn cached(
     file: &Path,
     query: &Query,
     read: impl FnOnce() -> Option<Result<Value, Error>>,
@@ -220,7 +220,7 @@ fn cached(
 }
 
 /// `readDeploys`: each project's listings and the range's entries at once, those in range and shown.
-fn read(gcp: &Value, query: &Query) -> Option<Result<Value, Error>> {
+pub(crate) fn read(gcp: &Value, query: &Query) -> Option<Result<Value, Error>> {
     let now = crate::state::now_ms();
     let from = match q::since_time(query.since.as_deref().unwrap_or("1h"), now)? {
         Ok(at) => q::date_parse(&at)??,

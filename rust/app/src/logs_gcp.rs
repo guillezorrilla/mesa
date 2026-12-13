@@ -103,14 +103,14 @@ pub fn agent_gate(
     Some(cloud_agent::prod_gate(call, config, &filters, prod))
 }
 
-/// `logs query` (cloud-service.ts `query`): its checks before the read. The read and the query the model
-/// writes from it (`queryFromWords` over `runText`, a headless Ask run) are the original's.
+/// `logs query` (cloud-service.ts `query`): the entries read, then the query a `cloud-logs` run
+/// writes from them (logs_ask.rs).
 pub fn query(call: &Call) -> Option<ExitCode> {
     let mut query = match q::from_call(call) {
         Ok(query) => query,
         Err(code) => return Some(code),
     };
-    let (_, gcp) = match crate::logs_cloud::gcp_config(call)? {
+    let (config, gcp) = match crate::logs_cloud::gcp_config(call)? {
         Ok(found) => found,
         Err(code) => return Some(code),
     };
@@ -120,10 +120,7 @@ pub fn query(call: &Call) -> Option<ExitCode> {
     };
     query.env = Some(env.unwrap_or_else(|| q::ALL_ENVS.into()));
     query.limit = Some(200);
-    if let Err(e) = q::cloud_filters(&gcp, &query, crate::state::now_ms())? {
-        return Some(q::fail(call, e));
-    }
-    None
+    crate::logs_ask::from_words(call, config, &gcp, &query)
 }
 
 /// `gcpServices`: the services `--env` logged in the last hour in every project, with their kind.

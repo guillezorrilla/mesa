@@ -187,7 +187,7 @@ fn needs_sign_in((_, _, details): &Error) -> bool {
 /// errors.ts `cloudErrors`: each project's errors grouped from a Logging read, merged with Error
 /// Reporting's groups (its badges with an env picked; its groups, labelled, for every env), most
 /// first, with their incidents and a warning for each project or source that failed.
-fn cloud_errors(gcp: &Value, query: &Query, now: i64) -> Option<Result<Value, Error>> {
+pub(crate) fn cloud_errors(gcp: &Value, query: &Query, now: i64) -> Option<Result<Value, Error>> {
     let since = query.since.clone().unwrap_or_else(|| "1h".into());
     let from = match q::since_time(&since, now)? {
         Ok(at) => q::date_parse(&at)??,
@@ -457,7 +457,7 @@ fn reporting_note(project: &str, (_, message, details): &Error) -> Value {
 }
 
 /// mask.ts `maskErrors`: every group and incident with what it carries from the logs masked.
-fn mask_errors(mut found: Value) -> Option<Value> {
+pub(crate) fn mask_errors(mut found: Value) -> Option<Value> {
     let mask = |v: &mut Value| -> Option<()> {
         *v = json!(cloud_agent::mask_text(v.as_str()?));
         Some(())

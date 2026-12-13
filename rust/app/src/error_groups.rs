@@ -110,17 +110,82 @@ fn location(text: &str) -> Option<String> {
         .then(|| format!("{file}:{line}"))
 }
 
+/// stack.ts `isFramework`: a frame in a framework's or the runtime's code.
+fn framework(t: &str) -> bool {
+    FRAMEWORK
+        .iter()
+        .any(|p| t.starts_with(p) || t.contains(&format!("({p}")) || t.contains(&format!("/{p}")))
+}
+
 /// stack.ts `ownFrame`: where the first frame of the project's own code is.
 fn own_frame(stack: Option<&str>) -> Option<String> {
-    let framework = |t: &str| {
-        FRAMEWORK.iter().any(|p| {
-            t.starts_with(p) || t.contains(&format!("({p}")) || t.contains(&format!("/{p}"))
-        })
-    };
     let own = stack?
         .split('\n')
         .find(|line| frame_target(line).is_some_and(|t| !framework(t)))?;
     location(own)
+}
+
+/// stack.ts `ELIDED`: Java's `... 23 more` and `... 5 common frames omitted`.
+fn elided(line: &str) -> bool {
+    let rest = line.trim_start_matches(is_js_space);
+    let Some(rest) = rest.strip_prefix("... ") else {
+        return false;
+    };
+    let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+    let tail = rest[digits..].strip_prefix(' ').unwrap_or("");
+    let tail = tail
+        .strip_prefix("more")
+        .or_else(|| tail.strip_prefix("common frames omitted"));
+    digits > 0 && tail.is_some_and(|t| t.chars().all(is_js_space))
+}
+
+/// stack.ts `foldedMessage`: the first line cut at `head_limit` and a stack it carries folded
+/// (`foldStack`): its exception lines, the project's own frames, each `Caused by:` with its first
+/// own frame, each run of dropped frames one `... N frames` line; a message with no frame is cut.
+pub fn folded_message(message: &str, head_limit: usize) -> String {
+    let clip = crate::log_normalize::clip;
+    let Some((head, stack)) = message.split_once('\n') else {
+        return clip(message, head_limit);
+    };
+    if !stack.split('\n').any(|l| frame_target(l).is_some()) {
+        return clip(message, head_limit);
+    }
+    let (mut cause, mut cause_frame) = (false, false);
+    let mut out: Vec<String> = Vec::new();
+    let mut dropped = 0;
+    let flush = |out: &mut Vec<String>, dropped: &mut usize| {
+        if *dropped > 0 {
+            let s = if *dropped == 1 { "" } else { "s" };
+            out.push(format!("    ... {dropped} frame{s}"));
+        }
+        *dropped = 0;
+    };
+    for line in stack.split('\n').filter(|l| !elided(l)) {
+        let keep = match frame_target(line) {
+            None => {
+                cause = line
+                    .trim_start_matches(is_js_space)
+                    .starts_with("Caused by:");
+                cause_frame = false;
+                true
+            }
+            Some(target) => {
+                let keep = !framework(target) && !(cause && cause_frame);
+                if keep {
+                    cause_frame = cause;
+                }
+                keep
+            }
+        };
+        if keep {
+            flush(&mut out, &mut dropped);
+            out.push(line.to_owned());
+        } else {
+            dropped += 1;
+        }
+    }
+    flush(&mut out, &mut dropped);
+    format!("{}\n{}", clip(head, head_limit), out.join("\n"))
 }
 
 /// json-message.ts `jsonObject`: `Some(None)` when the message is no JSON object, `None` when unsure.

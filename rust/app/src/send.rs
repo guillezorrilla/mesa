@@ -169,7 +169,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         Some((short, argv, vault, secrets, crate::profile::name(call)?))
     };
     // Gated from here: nothing below goes to the original.
-    let (check, gate) = crate::guardrail_gate::pass(call, "send", id, &typed, scope)?;
+    let (check, gate) = crate::guardrail_gate::pass(call, "send", id, &typed, scope, true)?;
     // The send's receipt (input.ts `send`'s record): its inputs, and who it is about.
     let action = |summary: String, status: &'static str, outputs: Value| {
         let (short, ..) = receipt.as_ref()?;

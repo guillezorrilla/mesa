@@ -214,7 +214,14 @@ pub fn clip(text: &str, max: usize) -> String {
     if text.chars().count() <= max {
         return text.to_owned();
     }
-    let cut: String = text.chars().take(max - 3).collect();
+    // `slice(0, max - 3)`: below 3, its end counts back from the last character.
+    let n = text.chars().count();
+    let keep = if max >= 3 {
+        max - 3
+    } else {
+        n.saturating_sub(3 - max)
+    };
+    let cut: String = text.chars().take(keep).collect();
     format!("{}...", cut.trim_end_matches(is_js_space))
 }
 

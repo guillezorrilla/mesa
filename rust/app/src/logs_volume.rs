@@ -146,7 +146,7 @@ fn filter_for(
 }
 
 /// `cloudVolume`.
-fn volume(gcp: &Value, query: &Query) -> Option<Result<Value, Error>> {
+pub(crate) fn volume(gcp: &Value, query: &Query) -> Option<Result<Value, Error>> {
     let now = crate::state::now_ms();
     let start = match q::since_time(query.since.as_deref().unwrap_or("1h"), now)? {
         Ok(start) => start,

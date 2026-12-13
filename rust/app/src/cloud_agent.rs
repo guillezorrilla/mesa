@@ -77,6 +77,21 @@ pub fn prod_gate(
     filters: &Map<String, Value>,
     prod_env: bool,
 ) -> Result<(), ExitCode> {
+    match prod_gate_allowing(call, config, filters, prod_env, false) {
+        Some(Err(code)) => Err(code),
+        _ => Ok(()),
+    }
+}
+
+/// `prodGate` with `allowProd` (`allow`, a person's: never one from a Mesa window): the projects
+/// not confirmed yet are kept in logs.prodAsk through config set.
+pub fn prod_gate_allowing(
+    call: &Call,
+    config: &Value,
+    filters: &Map<String, Value>,
+    prod_env: bool,
+    allow: bool,
+) -> Option<Result<(), ExitCode>> {
     let asked: Vec<&str> = config["logs"]["prodAsk"]
         .as_array()
         .map(|a| a.iter().filter_map(Value::as_str).collect())
@@ -88,19 +103,24 @@ pub fn prod_gate(
         .filter(|p| !asked.contains(p))
         .collect();
     if !prod || unasked.is_empty() {
-        return Ok(());
+        return Some(Ok(()));
+    }
+    if allow {
+        let mut kept: Vec<Value> = asked.iter().map(|p| json!(p)).collect();
+        kept.extend(unasked.iter().map(|p| json!(p)));
+        return Some(crate::config_set::set(call, "logs.prodAsk", json!(kept))?.map(drop));
     }
     let message = format!(
         "{PROD_ASK}: confirm once for {} with --allow-prod",
         unasked.join(", ")
     );
     let details = json!({"reason": "prod_ask", "projects": unasked});
-    Err(crate::output::fail_with(
+    Some(Err(crate::output::fail_with(
         call.json,
         "needs_approval",
         &message,
         Some(details),
-    ))
+    )))
 }
 
 /// `forAgent`: what an agent reads is masked unless logs.mask is off.

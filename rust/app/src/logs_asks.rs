@@ -40,11 +40,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         }
         "logs asking" => {
             let token = call.one("token")?;
-            if !stream_token(token) {
-                let message = "a token of 8 to 64 letters, digits, _ or -";
-                let details = json!({"issues": [{"path": "", "message": message}]});
-                let full = format!("--stream: (root): {message}");
-                return Some(fail_with(call.json, "invalid_config", &full, Some(details)));
+            if let Some(refused) = token_refusal(call, token) {
+                return Some(refused);
             }
             let runs = crate::profile::path(call, "runs")?;
             let file = Path::new(&runs).join(format!("{token}.ask"));
@@ -75,6 +72,17 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         }
         _ => None,
     }
+}
+
+/// `parseWith(STREAM_TOKEN, token, '--stream')`'s refusal of a token that is no stream token.
+pub fn token_refusal(call: &Call, token: &str) -> Option<ExitCode> {
+    if stream_token(token) {
+        return None;
+    }
+    let message = "a token of 8 to 64 letters, digits, _ or -";
+    let details = json!({"issues": [{"path": "", "message": message}]});
+    let full = format!("--stream: (root): {message}");
+    Some(fail_with(call.json, "invalid_config", &full, Some(details)))
 }
 
 /// ask-stream.ts `STREAM_TOKEN`: `/^[\w-]{8,64}$/`.
@@ -115,7 +123,7 @@ pub fn claude_stream(stdout: &str) -> Option<String> {
 }
 
 /// ask-history.ts `AsksSchema` (turns checked non-empty by `read_asks`).
-fn asks_schema() -> S {
+pub(crate) fn asks_schema() -> S {
     let filters = || {
         let mut f = view_fields(false);
         f.extend([

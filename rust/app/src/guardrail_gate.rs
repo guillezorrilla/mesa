@@ -20,7 +20,8 @@ pub enum Gate {
     Blocked(String),
 }
 
-/// `passGuardrail` for `action` on `target` with `text` in `project`: the check and how it went;
+/// `passGuardrail` for `action` on `target` with `text` in `project` (a person `asks`ed at the
+/// terminal when one runs this): the check and how it went;
 /// `None` when the check is the original's (before anything is written).
 pub fn pass(
     call: &Call,
@@ -28,6 +29,7 @@ pub fn pass(
     target: &str,
     text: &str,
     project: Option<&str>,
+    asks: bool,
 ) -> Option<(Check, Gate)> {
     let check = crate::guardrail::check(call, text, project)?;
     if check.verdict == "allow" {
@@ -47,7 +49,7 @@ pub fn pass(
     } else if given("yes") {
         log(Some("yes"));
         Gate::Through(Some("yes"))
-    } else if call.json || !std::io::stdin().is_terminal() {
+    } else if !asks || call.json || !std::io::stdin().is_terminal() {
         log(None);
         Gate::Blocked(format!(
             "the guardrail asks first: {reason}; pass --yes to {action} it"
