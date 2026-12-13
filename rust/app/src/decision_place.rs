@@ -387,6 +387,14 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let logs = crate::profile::path(call, "decisionLog")?;
     let config_file = crate::profile::path(call, "config")?;
     let config = crate::config::load(Path::new(&config_file))?;
+    if let Ok(text) = std::fs::read_to_string(&file)
+        && crate::js_json::parse(&text)?.is_none()
+    {
+        let message = format!("{}: placements is not valid JSON", file.display());
+        return Some(fail(json, "invalid_config", &message));
+    }
+    // shortcut: a placements.json that parses but fails PlacementsSchema goes to the original,
+    // which names every zod issue in the error's details.
     let claims = claim(&file, model_id(&provider))?;
     let asked: Vec<Option<Value>> = std::thread::scope(|s| {
         let handles: Vec<_> = claims
