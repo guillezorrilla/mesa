@@ -459,6 +459,40 @@ pub fn label(r: &Map<String, Value>) -> String {
         .to_owned()
 }
 
+/// labels.ts `sessionTitle`: a managed session's name, review label, agent name or goal's first
+/// line, else its id.
+pub fn title(r: &Map<String, Value>) -> String {
+    let text = |k: &str| r.get(k).and_then(Value::as_str).filter(|s| !s.is_empty());
+    if r.get("managed") != Some(&Value::Bool(false)) {
+        if let Some(name) = text("name") {
+            return name.to_owned();
+        }
+        if let Some(review) = r.get("review").filter(|v| v.is_object()) {
+            return format!(
+                "Review #{} · round {} · {}",
+                review["pr"],
+                review["round"],
+                review["mode"].as_str().unwrap_or_default()
+            );
+        }
+        if let Some(agent) = text("agentName") {
+            return agent.to_owned();
+        }
+        let first = text("goal").map(|g| {
+            let g = crate::schema::js_trim(g);
+            g.split('\n')
+                .next()
+                .unwrap_or_default()
+                .trim_end_matches('\r')
+                .to_owned()
+        });
+        if let Some(first) = first.filter(|f| !f.is_empty()) {
+            return first;
+        }
+    }
+    text("id").unwrap_or_default().to_owned()
+}
+
 /// general.ts `projectLabel`.
 pub fn project_label(project: &str) -> &str {
     if project == GENERAL_PROJECT {

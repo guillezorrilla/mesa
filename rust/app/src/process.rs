@@ -27,9 +27,30 @@ impl Ran {
 }
 
 pub fn run(program: &str, args: &[&str], seconds: u64) -> Option<Ran> {
-    let mut child = Command::new(program)
+    run_with(program, args, seconds, None)
+}
+
+/// The program a call names: a debug build given `MESA_TEST_BIN=<dir>` runs `<dir>/<name>` for an
+/// absolute path, so a twin test never reaches /usr/bin/osascript and the like. Release builds
+/// ignore it.
+pub fn program(path: &str) -> String {
+    #[cfg(debug_assertions)]
+    if let (Some(dir), Some(name)) = (std::env::var_os("MESA_TEST_BIN"), path.strip_prefix('/')) {
+        let name = name.rsplit('/').next().unwrap_or(name);
+        return format!("{}/{name}", dir.to_string_lossy());
+    }
+    path.to_owned()
+}
+
+/// `run`, with `input` written to its stdin (closed at once without it).
+pub fn run_with(program: &str, args: &[&str], seconds: u64, input: Option<&str>) -> Option<Ran> {
+    let mut child = Command::new(self::program(program))
         .args(args)
-        .stdin(Stdio::null())
+        .stdin(if input.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
@@ -41,6 +62,15 @@ pub fn run(program: &str, args: &[&str], seconds: u64) -> Option<Ran> {
             pipe.read_to_end(&mut out).map(|_| out)
         })
     };
+    if let Some(text) = input {
+        use std::io::Write;
+        let mut stdin = child.stdin.take()?;
+        let text = text.to_owned();
+        // A child that exits without reading its input is no error of the run's (EPIPE).
+        thread::spawn(move || {
+            let _ = stdin.write_all(text.as_bytes());
+        });
+    }
     let stdout = read(Box::new(child.stdout.take()?));
     let stderr = read(Box::new(child.stderr.take()?));
     let start = Instant::now();

@@ -234,29 +234,76 @@ pub fn no_check(call: &Call, name: &str) -> Option<ExitCode> {
 /// logs' `projectEntry`: `given`, else the project the working folder is in (`projectOf`);
 /// usage when there is none. A Mesa window names its session's project: the original's.
 pub fn logs_project(call: &Call, given: Option<&str>) -> Option<Result<(), ExitCode>> {
-    if let Some(name) = given {
-        return registered(call, name);
-    }
-    if std::env::var_os("MESA_SESSION_ID").is_some_and(|id| !id.is_empty()) {
-        return None;
-    }
+    Some(logs_entry(call, given)?.map(drop))
+}
+
+/// logs/service.ts `projectEntry`: `given`, else the project of the session whose window runs
+/// this mesa (`callerOf`), else the one the working folder is in (`projectOf`); its registry
+/// entry, or core's usage or not_found.
+pub fn logs_entry(call: &Call, given: Option<&str>) -> Option<Result<Value, ExitCode>> {
     let registry = registry(Path::new(&crate::profile::path(call, "registry")?))?;
-    let cwd = std::env::current_dir().ok()?.to_str()?.to_owned();
-    let base = Path::new(&cwd)
+    let name = match given {
+        Some(name) => Some(name.to_owned()),
+        None => match caller_project(call)? {
+            Some(project) => Some(project),
+            None => project_of(std::env::current_dir().ok()?.to_str()?, &registry),
+        },
+    };
+    let Some(name) = name else {
+        let message = "name a project: mesa logs sources <project>";
+        return Some(Err(fail(call.json, "usage", message)));
+    };
+    match registry.into_iter().find(|e| e["name"] == name.as_str()) {
+        Some(entry) => Some(Ok(entry)),
+        None => {
+            let message = format!("no project named {name}; see mesa projects");
+            Some(Err(fail(call.json, "not_found", &message)))
+        }
+    }
+}
+
+/// `callerOf(...).session?.project`: the window's session of this profile, read with store.find;
+/// `None` when its record does not read.
+fn caller_project(call: &Call) -> Option<Option<String>> {
+    let Some(id) = crate::profile::window_id() else {
+        return Some(None);
+    };
+    let profile = crate::profile::name(call)?;
+    let window_profile = match std::env::var("MESA_PROFILE") {
+        Ok(p) => p,
+        Err(std::env::VarError::NotPresent) => profile.clone(),
+        Err(_) => return None,
+    };
+    if window_profile != profile {
+        return Some(None);
+    }
+    let dir = crate::profile::path(call, "sessions")?;
+    let record = crate::records::find(Path::new(&dir), &id)?.ok()?;
+    Some(record.and_then(|r| r.get("project")?.as_str().map(str::to_owned)))
+}
+
+/// projects.ts `projectOf`: the registered project `cwd` is in (the innermost), else the one
+/// named like its folder.
+pub fn project_of(cwd: &str, registry: &[Value]) -> Option<String> {
+    let path = |e: &Value| e["path"].as_str().unwrap_or_default().to_owned();
+    let inside = registry
+        .iter()
+        .filter(|e| {
+            let p = path(e);
+            cwd == p || cwd.starts_with(&format!("{p}/"))
+        })
+        // sort by path length, longest first; a stable sort keeps the first of equals.
+        .fold(None::<&Value>, |best, e| match best {
+            Some(b) if path(b).encode_utf16().count() >= path(e).encode_utf16().count() => Some(b),
+            _ => Some(e),
+        });
+    let base = Path::new(cwd)
         .file_name()
         .and_then(|n| n.to_str())
         .unwrap_or_default();
-    let inside = registry.iter().any(|e| {
-        e["path"]
-            .as_str()
-            .is_some_and(|p| cwd == p || cwd.starts_with(&format!("{p}/")))
-            || e["name"] == base
-    });
-    if inside {
-        return Some(Ok(()));
-    }
-    let message = "name a project: mesa logs sources <project>";
-    Some(Err(fail(call.json, "usage", message)))
+    inside
+        .or_else(|| registry.iter().find(|e| e["name"] == base))
+        .and_then(|e| e["name"].as_str().map(str::to_owned))
 }
 
 #[cfg(test)]

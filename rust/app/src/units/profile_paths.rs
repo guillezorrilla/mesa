@@ -415,12 +415,9 @@ fn answer(call: &Call) -> Option<ExitCode> {
             crate::projects::opened(call, call.values.value("project")?)?.err()
         }
         // logs reads the registry without opening the profile.
-        "logs sources" | "logs files" | "logs modules" => {
-            crate::projects::logs_project(call, call.one("project"))?.err()
-        }
-        "logs request" | "logs file" => {
-            crate::projects::logs_project(call, call.values.value("project"))?.err()
-        }
+        "logs sources" | "logs files" | "logs modules" | "logs file" | "logs run" | "logs add"
+        | "logs remove" => crate::logs_local::answer(call),
+        "logs request" => crate::projects::logs_project(call, call.values.value("project"))?.err(),
         // Cloud Logs reads logs.gcp first; a config that has it is one config.rs leaves to the
         // original, so an opened one has none. queryOf's own checks stay the original's.
         "logs errors"
@@ -454,8 +451,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "files read" | "files open" | "files tree" | "files search" | "files write"
         | "files create" | "files rename" | "files delete" => crate::files::answer(call),
         "profile create" | "profile rename" | "projects update" | "adopt" | "grid save"
-        | "grid remove" | "projects discover" | "logs views import" | "logs add"
-        | "logs remove" => crate::opened::answer(call),
+        | "grid remove" | "projects discover" | "logs views import" => crate::opened::answer(call),
         "browser clear"
         | "commands"
         | "logs"
