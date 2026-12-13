@@ -27,6 +27,27 @@ pub const SERVICE_LABELS: [(&str, &str, &str); 3] = [
     ),
     ("resource.labels.module_id", "gae_app", "App Engine"),
 ];
+/// cloud-entry.ts `SEVERITIES`: Cloud Logging's severities, the worst first.
+pub const SEVERITIES: [&str; 9] = [
+    "EMERGENCY",
+    "ALERT",
+    "CRITICAL",
+    "ERROR",
+    "WARNING",
+    "NOTICE",
+    "INFO",
+    "DEBUG",
+    "DEFAULT",
+];
+
+/// cloud-entry.ts `severityRank`: where `severity` sorts, the worst first; an unknown one last.
+pub fn severity_rank(severity: &str) -> usize {
+    SEVERITIES
+        .iter()
+        .position(|s| *s == severity)
+        .unwrap_or(SEVERITIES.len())
+}
+
 /// gcp.ts `NOT_FIELDS`: payload keys that are the entry itself, not context.
 const NOT_FIELDS: [&str; 9] = [
     "message",

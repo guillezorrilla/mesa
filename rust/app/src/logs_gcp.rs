@@ -35,7 +35,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     if let Err(code) = agent_gate(call, &caller, &config, &gcp, &read_query, env.as_deref())? {
         return Some(code);
     }
-    if let Err(e) = signed_in()? {
+    if let Err(e) = crate::google::access_token()? {
         return Some(q::fail(call, e));
     }
     let read = match q::cloud_logs(&gcp, &read_query, crate::state::now_ms())? {
@@ -103,12 +103,6 @@ pub fn agent_gate(
     Some(cloud_agent::prod_gate(call, config, &filters, prod))
 }
 
-/// gcloud.ts `accessToken`: a short-lived token for Google's REST APIs, trimmed.
-pub fn signed_in() -> Option<Result<String, Error>> {
-    let out = crate::gcloud::gcloud("any project", &["auth", "print-access-token"])?;
-    Some(out.map(|t| crate::schema::js_trim(&t).to_owned()))
-}
-
 /// `gcpServices`: the services `--env` logged in the last hour in every project, with their kind.
 fn services(call: &Call) -> Option<ExitCode> {
     let (_, gcp) = match crate::logs_cloud::gcp_config(call)? {
@@ -119,7 +113,7 @@ fn services(call: &Call) -> Option<ExitCode> {
         Ok(name) => name,
         Err(e) => return Some(q::fail(call, e)),
     };
-    if let Err(e) = signed_in()? {
+    if let Err(e) = crate::google::access_token()? {
         return Some(q::fail(call, e));
     }
     let query = Query {
