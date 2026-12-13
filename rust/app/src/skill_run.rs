@@ -191,12 +191,16 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         args,
         secrets: &secrets,
     };
-    // landingOf: a run whose output becomes a vault note (session-summary or vault-capture about a
-    // session, project-brief) is the original's, before anything is written.
-    if skill == "project-brief"
-        || (run.about.is_some() && ["session-summary", "vault-capture"].contains(&skill))
-    {
+    // A vault-capture run about a session (landCapture) is the original's, before anything is
+    // written; a note's landing (landing.rs) is this port's when it reads the vault it lands in.
+    if run.about.is_some() && skill == "vault-capture" {
         return None;
+    }
+    let landing_project = (!general).then_some(named.as_str());
+    if let Some((_, path)) =
+        crate::landing::landing_of(skill, run.about.as_deref(), landing_project)
+    {
+        crate::landing::ready(ctx.config["vault"].as_str()?, &path)?;
     }
     // Last, so a person is never asked about a run that would be refused anyway.
     let project = (!general).then_some(named.as_str());

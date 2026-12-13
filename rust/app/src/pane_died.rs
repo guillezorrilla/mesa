@@ -109,23 +109,20 @@ fn settle(call: &Call, run: &Value, pane: Option<&Value>) -> Option<Run> {
         exit.as_ref(),
         &crate::state::now_iso(),
     );
-    // skillOfRun, then finishRun's landings.
-    let ok = read["ok"] == true;
-    let skill = run["goal"]
-        .as_str()
-        .unwrap_or_default()
-        .strip_prefix(['/', '$'])
-        .and_then(|s| s.split(char::is_whitespace).next())
-        .filter(|s| !s.is_empty());
-    let about = run["about"].as_str().is_some_and(|a| !a.is_empty());
-    let project = run["project"].as_str().is_some_and(|p| !p.is_empty());
-    let lands = match skill {
-        Some("vault-capture") => about,
-        Some("session-summary") => ok && about,
-        Some("project-brief") => ok && project,
-        _ => false,
-    };
-    (!lands).then_some(Run { ctx, runs })
+    // skillOfRun, then finishRun's landings: a note (landing.rs) when this port reads its vault.
+    let run = run.as_object()?;
+    let skill = crate::run_land::skill_of(run);
+    let text = |k: &str| run.get(k).and_then(Value::as_str);
+    if skill == Some("vault-capture") && text("about").is_some_and(|a| !a.is_empty()) {
+        return None;
+    }
+    if read["ok"] == true
+        && let Some((_, path)) =
+            skill.and_then(|s| crate::landing::landing_of(s, text("about"), text("project")))
+    {
+        crate::landing::ready(ctx.config["vault"].as_str()?, &path)?;
+    }
+    Some(Run { ctx, runs })
 }
 
 /// What an exit writes, settled.

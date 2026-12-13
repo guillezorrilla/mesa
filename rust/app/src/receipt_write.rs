@@ -330,6 +330,19 @@ pub fn decision_entries(decision: &Value) -> Vec<Value> {
         .collect()
 }
 
+/// `restoreLogLine`: the log.md line of the receipt at `path` saying `summary`, appended at `ms`
+/// unless log.md has it already.
+pub fn restore_log_line(vault: &Path, summary: &str, path: &str, ms: i64) -> Option<()> {
+    let line = crate::daily::one_line(&crate::receipts::log_line(summary, path));
+    if fs::read_to_string(vault.join("log.md"))
+        .ok()?
+        .contains(&line)
+    {
+        return Some(());
+    }
+    append_log(vault, &line, ms)
+}
+
 /// `appendLog`: `- <ISO> <line>` added to log.md in one write, after a newline if it lacks one.
 pub fn append_log(vault: &Path, line: &str, ms: i64) -> Option<()> {
     use std::io::Write;

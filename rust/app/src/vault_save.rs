@@ -83,7 +83,7 @@ fn name_of(json: bool, title: &str) -> Result<String, ExitCode> {
 
 /// `outOfScope` for a path whose every part that exists is a plain folder (the last a file or
 /// nothing): `Err(why)`, `Ok(true)` when a file is there; `None` for a link on the way.
-fn scope(vault: &str, path: &str) -> Option<Result<bool, &'static str>> {
+pub(crate) fn scope(vault: &str, path: &str) -> Option<Result<bool, &'static str>> {
     let parts: Vec<&str> = path.split('/').collect();
     if path.starts_with('/') || parts.contains(&"..") {
         return Some(Err("outside the vault"));
@@ -386,12 +386,7 @@ fn keep(call: &Call, vault: &Path, save: Save) -> Option<ExitCode> {
                 .into_iter()
                 .find(|r| r.outputs.get("target") == Some(&json!(save.path)))
             {
-                let line = crate::receipts::log_line(&latest.summary, &latest.path);
-                let line = crate::daily::one_line(&line);
-                let log = fs::read_to_string(vault.join("log.md")).ok()?;
-                if !log.contains(&line) {
-                    crate::receipt_write::append_log(vault, &line, now)?;
-                }
+                crate::receipt_write::restore_log_line(vault, &latest.summary, &latest.path, now)?;
                 let data = json!({"path": save.path, "changed": false, "receipt": null});
                 return Some(say_data(json, &data, &format!("{} unchanged", save.path)));
             }
@@ -400,20 +395,8 @@ fn keep(call: &Call, vault: &Path, save: Save) -> Option<ExitCode> {
             let data = json!({"path": save.path, "changed": true, "receipt": receipt});
             return Some(say_data(json, &data, &format!("saved {}", save.path)));
         }
-        // writeNote: `created` kept from the note it replaces.
-        let time = crate::receipt_write::note_time(now)?;
-        let created = previous
-            .as_ref()
-            .and_then(|(f, _)| f.get("created").filter(|c| !c.is_null()).cloned())
-            .unwrap_or_else(|| json!(time));
-        let mut frontmatter = Map::new();
-        frontmatter.insert("created".into(), created);
-        frontmatter.insert("updated".into(), json!(time));
-        frontmatter.insert("source".into(), json!("mesa"));
-        frontmatter.extend(save.frontmatter);
-        let yaml = crate::yaml_out::document(&Value::Object(frontmatter), None)?;
-        fs::create_dir_all(file.parent()?).ok()?;
-        crate::state::write_atomic(&file, format!("---\n{yaml}---\n{body}").as_bytes(), 0o666)?;
+        let before = previous.as_ref().map(|(f, _)| f);
+        write_note(vault, &save.path, before, save.frontmatter, &body, now)?;
         if previous.is_none() {
             add_to_index(vault, &link, &save.title)?;
         }
@@ -423,9 +406,34 @@ fn keep(call: &Call, vault: &Path, save: Save) -> Option<ExitCode> {
     })
 }
 
+/// `writeNote` of a note whose `previous` frontmatter was read and checked: `created` kept from
+/// it, `updated` now, `source: mesa`, then its own `fields`.
+pub(crate) fn write_note(
+    vault: &Path,
+    path: &str,
+    previous: Option<&Map<String, Value>>,
+    fields: Map<String, Value>,
+    body: &str,
+    now: i64,
+) -> Option<()> {
+    let file = vault.join(path);
+    let time = crate::receipt_write::note_time(now)?;
+    let created = previous
+        .and_then(|f| f.get("created").filter(|c| !c.is_null()).cloned())
+        .unwrap_or_else(|| json!(time));
+    let mut frontmatter = Map::new();
+    frontmatter.insert("created".into(), created);
+    frontmatter.insert("updated".into(), json!(time));
+    frontmatter.insert("source".into(), json!("mesa"));
+    frontmatter.extend(own_fields(&fields));
+    let yaml = crate::yaml_out::document(&Value::Object(frontmatter), None)?;
+    fs::create_dir_all(file.parent()?).ok()?;
+    crate::state::write_atomic(&file, format!("---\n{yaml}---\n{body}").as_bytes(), 0o666)
+}
+
 /// `existingNote`: the note at `path`, its frontmatter (an object) and body; `Some(None)` when
 /// nothing is there, `None` for one the original reads (a link, CRs, YAML yaml.rs leaves).
-fn existing(vault: &Path, path: &str) -> Option<Option<(Map<String, Value>, String)>> {
+pub(crate) fn existing(vault: &Path, path: &str) -> Option<Option<(Map<String, Value>, String)>> {
     let file = vault.join(path);
     match fs::symlink_metadata(&file) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some(None),
@@ -437,13 +445,22 @@ fn existing(vault: &Path, path: &str) -> Option<Option<(Map<String, Value>, Stri
     Some(Some((fields.as_object()?.clone(), body.to_string())))
 }
 
-/// `refuseForeign`: a locked note, or one Mesa did not write, is the person's.
-fn refuse_foreign(file: &Path, fields: &Map<String, Value>) -> Result<(), Failure> {
-    let file = file.display();
+/// `refuseLocked`: a note whose frontmatter says `locked: true` is the person's.
+pub(crate) fn refuse_locked(file: &Path, fields: &Map<String, Value>) -> Result<(), Failure> {
     if fields.get("locked") == Some(&Value::Bool(true)) {
-        let message = format!("{file} is locked (locked: true in its frontmatter)");
+        let message = format!(
+            "{} is locked (locked: true in its frontmatter)",
+            file.display()
+        );
         return Err(Failure::new("locked", message).with(json!({"reason": "note"})));
     }
+    Ok(())
+}
+
+/// `refuseForeign`: a locked note, or one Mesa did not write, is the person's.
+pub(crate) fn refuse_foreign(file: &Path, fields: &Map<String, Value>) -> Result<(), Failure> {
+    refuse_locked(file, fields)?;
+    let file = file.display();
     if fields.get("source") != Some(&json!("mesa")) {
         let message = format!("{file} is not a note Mesa wrote (no source: mesa)");
         return Err(Failure::new("locked", message).with(json!({"reason": "not-mesa"})));

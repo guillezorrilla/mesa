@@ -1,6 +1,7 @@
 //! What a run's end records (sessions/run/land.ts `finishRun`): its output as the vault note its
-//! skill lands (none here: those runs are the original's from their start, skill_run.rs), then the
-//! receipt its start wrote, finished (session-receipt.ts `markRunEnded`, session_receipt.rs).
+//! skill lands (landing.rs; a vault-capture run's landing is the original's from its start,
+//! skill_run.rs), then the receipt its start wrote, finished (session-receipt.ts `markRunEnded`,
+//! session_receipt.rs).
 
 use serde_json::{Map, Value, json};
 
@@ -18,6 +19,10 @@ pub fn finish(
     opening: Option<&Opening>,
     locked: bool,
 ) -> Ended {
+    let (mut read, receipt, unlanded) = land(ctx, run, read, locked);
+    if let Some(note) = &unlanded.0 {
+        read.insert("note".into(), json!(note));
+    }
     let warning = opening.and_then(|o| {
         let mark = || mark_ended(ctx, runs, run, &read, o);
         let marked = if locked {
@@ -32,8 +37,89 @@ pub fn finish(
     });
     Ended {
         result: read,
-        receipt: None,
-        warning,
+        receipt,
+        warning: crate::launch::join_warnings(unlanded.1, warning),
+    }
+}
+
+/// `skillOfRun`: the skill a run's goal (`/<skill>` or `$<skill>`) names.
+pub fn skill_of(run: &Map<String, Value>) -> Option<&str> {
+    run.get("goal")?
+        .as_str()?
+        .strip_prefix(['/', '$'])
+        .and_then(|s| s.split(char::is_whitespace).next())
+        .filter(|s| !s.is_empty())
+}
+
+/// finishRun's landing of an ok run's redacted output (landOutput): the result, the landing's
+/// receipt, then the note's path and the warning when it was not written.
+#[allow(clippy::type_complexity)]
+fn land(
+    ctx: &Ctx,
+    run: &Map<String, Value>,
+    read: Map<String, Value>,
+    locked: bool,
+) -> (
+    Map<String, Value>,
+    Option<Value>,
+    (Option<String>, Option<String>),
+) {
+    let none = (None, (None, None));
+    let text = |k: &str| run.get(k).and_then(Value::as_str);
+    let (Some(skill), Some(id), Some(vault)) =
+        (skill_of(run), text("id"), ctx.config["vault"].as_str())
+    else {
+        return (read, none.0, none.1);
+    };
+    if read["ok"] != true
+        || crate::landing::landing_of(skill, text("about"), text("project")).is_none()
+    {
+        return (read, none.0, none.1);
+    }
+    let repo = || {
+        let project = text("project")?;
+        crate::projects::registry(std::path::Path::new(&ctx.registry))?
+            .into_iter()
+            .find(|p| p["name"] == project)
+            .and_then(|p| p["path"].as_str().map(String::from))
+    };
+    let landed = crate::landing::Landed {
+        run: id,
+        project: text("project"),
+        about: text("about"),
+        agent: text("agent").filter(|a| *a != "terminal"),
+        ended_at: text("endedAt").or(text("startedAt")).unwrap_or_default(),
+        repo: (skill == "project-brief").then(repo).flatten(),
+    };
+    let secrets = crate::guardrail::secrets(Some(&ctx.config)).unwrap_or_default();
+    let output = crate::redact::whole(
+        read["output"].as_str().unwrap_or_default(),
+        &ctx.home,
+        &secrets,
+    );
+    let vault = std::path::Path::new(vault);
+    let write = || {
+        let argv = crate::dispatch::argv()?;
+        let now = crate::state::now_ms();
+        crate::landing::land_output(vault, &ctx.profile, &argv, skill, &landed, &output, now)
+    };
+    let landed = if locked {
+        write()
+    } else {
+        crate::daily::under_lock(vault, write)
+    };
+    let not_written = |why: &str| format!("run {id}'s output not written to the vault: {why}");
+    match landed {
+        Some(Ok(note)) => {
+            let receipt = (!note.receipt.is_null()).then_some(note.receipt);
+            (read, receipt, (Some(note.path), note.warning))
+        }
+        Some(Err(failure)) => (read, None, (None, Some(not_written(&failure.message)))),
+        None => (
+            read,
+            None,
+            (None, Some(not_written("the vault could not be read"))),
+        ),
     }
 }
 
@@ -62,6 +148,9 @@ fn mark_ended(
     );
     if let Some(reason) = r.get("reason").and_then(Value::as_str) {
         outputs.insert("reason".into(), redact(reason));
+    }
+    if let Some(note) = r.get("note") {
+        outputs.insert("note".into(), note.clone());
     }
     let status = if r["ok"] == true { "ok" } else { "failed" };
     let ended = run.get("endedAt")?.as_str()?;

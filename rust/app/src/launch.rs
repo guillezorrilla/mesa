@@ -23,6 +23,7 @@ pub struct Ctx {
     pub logs: String,
     pub bin: String,
     pub socket: String,
+    pub registry: String,
 }
 
 impl Ctx {
@@ -37,6 +38,7 @@ impl Ctx {
             logs: path("logs")?,
             bin: path("bin")?,
             socket: path("tmuxSocket")?,
+            registry: path("registry")?,
         })
     }
 }
