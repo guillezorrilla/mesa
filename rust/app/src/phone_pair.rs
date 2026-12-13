@@ -34,16 +34,9 @@ impl Broke {
     }
 }
 
-/// `String(v)` in a template; `None` for an object or array, whose text only JS knows.
+/// `String(v)` in a template: `undefined` for an absent field.
 pub(crate) fn js_text(v: Option<&Value>) -> Option<String> {
-    Some(match v {
-        None => "undefined".into(),
-        Some(Value::String(s)) => s.clone(),
-        Some(Value::Number(n)) => crate::js_json::number_text(n.as_f64()?),
-        Some(Value::Bool(b)) => b.to_string(),
-        Some(Value::Null) => "null".into(),
-        Some(_) => return None,
-    })
+    Some(v.map_or_else(|| "undefined".into(), crate::host::js_string))
 }
 
 pub(crate) fn at(pairing_id: &str) -> String {
@@ -269,22 +262,31 @@ pub fn start(call_: &Call) -> Option<ExitCode> {
         Err(e) => return Some(fail(json, "internal", &broker_error(&e, &broker))),
         Ok(created) => created,
     };
-    // shortcut: a broker that answers without these three as text leaves core writing what
-    // JSON.stringify makes of it; that answer goes to the original.
-    let field = |k: &str| created.get(k).and_then(Value::as_str);
-    let (id, token, expires) = (field("pairingId")?, field("macToken")?, field("expiresAt")?);
-    let pairing = json!({
-        "broker": broker,
-        "pairingId": id,
-        "macToken": token,
-        "privateKey": private_key,
-        "publicKey": public_key,
-        "createdAt": crate::state::now_iso(),
-        "expiresAt": expires,
-        "secret": secret,
-        "sentSeq": 0,
-        "takenSeq": 0,
-    });
+    // The broker's answer is taken as it is: an absent field is left out of the kept JSON and the
+    // answer, and reads `undefined` in the link and the text.
+    if created.is_null() {
+        let message = "Cannot read properties of null (reading 'pairingId')";
+        return Some(fail(json, "internal", message));
+    }
+    let field = |k: &str| created.as_object().and_then(|o| o.get(k)).cloned();
+    let (id, token, expires) = (field("pairingId"), field("macToken"), field("expiresAt"));
+    let mut pairing = Map::new();
+    let mut put = |k: &str, v: Option<Value>| {
+        if let Some(v) = v {
+            pairing.insert(k.to_owned(), v);
+        }
+    };
+    put("broker", Some(json!(broker)));
+    put("pairingId", id.clone());
+    put("macToken", token);
+    put("privateKey", Some(json!(private_key)));
+    put("publicKey", Some(json!(public_key)));
+    put("createdAt", Some(json!(crate::state::now_iso())));
+    put("expiresAt", expires.clone());
+    put("secret", Some(json!(secret)));
+    put("sentSeq", Some(json!(0)));
+    put("takenSeq", Some(json!(0)));
+    let pairing = Value::Object(pairing);
     let kept = crate::js_json::compact(&pairing);
     if let Err(message) = crate::keychain::set(&service(&profile), "pairing", &kept)? {
         return Some(fail(json, "internal", &message));
@@ -294,21 +296,34 @@ pub fn start(call_: &Call) -> Option<ExitCode> {
         .map(|ran| ran.stdout.trim().to_owned())
         .filter(|name| !name.is_empty());
     let name = mac_name(computer.as_deref(), &profile);
-    let qr = pairing_link(&broker, id, &secret, &public_key, &name);
+    let id_text = js_text(id.as_ref())?;
+    let qr = pairing_link(&broker, &id_text, &secret, &public_key, &name);
     let (svg, text) = crate::qr::link_qr(&qr)?;
     let action = crate::receipt_write::Action {
         kind_type: "action",
         kind: "phone",
         summary: "Started pairing a phone".into(),
         inputs: json!({}),
-        outputs: json!({"phone": id}),
+        outputs: id
+            .clone()
+            .map_or_else(|| json!({}), |id| json!({"phone": id})),
         ..Default::default()
     };
     let recorded = crate::receipt_write::record(call_, action)?;
-    let data = json!({"pairingId": id, "qr": qr, "expiresAt": expires, "svg": svg});
+    let mut data = Map::new();
+    if let Some(id) = id {
+        data.insert("pairingId".into(), id);
+    }
+    data.insert("qr".into(), json!(qr));
+    if let Some(expires) = &expires {
+        data.insert("expiresAt".into(), expires.clone());
+    }
+    data.insert("svg".into(), json!(svg));
+    let until = js_text(expires.as_ref())?;
     let text = format!(
-        "{text}\nScan it with the Mesa app on your phone before {expires}, then run mesa phone status."
+        "{text}\nScan it with the Mesa app on your phone before {until}, then run mesa phone status."
     );
+    let data = Value::Object(data);
     Some(crate::receipt_write::recorded(json, data, &text, recorded))
 }
 

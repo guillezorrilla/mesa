@@ -64,12 +64,28 @@ pub fn test(call_: &Call) -> Option<ExitCode> {
         Err(e) => return Some(fail(json, "internal", &broker_error(&e, broker))),
         Ok(answer) => answer,
     };
-    // `{ pairingId, ...answer }`: a string's or an array's spread makes index keys only JS orders.
+    // `{ pairingId, ...answer }`: a string spreads its UTF-16 units and an array its items, under
+    // index keys, which JavaScript orders first.
     let mut data = Map::new();
     data.insert("pairingId".into(), json!(id));
     match answer {
         Value::Object(fields) => data.extend(fields),
-        Value::String(_) | Value::Array(_) => return None,
+        Value::String(text) => {
+            // A character past the BMP spreads into two lone surrogates, which JSON.stringify
+            // escapes and serde_json cannot hold: that answer goes to the original.
+            if text.chars().any(|c| c.len_utf16() == 2) {
+                return None;
+            }
+            let units: Vec<u16> = text.encode_utf16().collect();
+            for (i, unit) in units.iter().enumerate() {
+                data.insert(i.to_string(), json!(String::from_utf16_lossy(&[*unit])));
+            }
+        }
+        Value::Array(items) => {
+            for (i, item) in items.into_iter().enumerate() {
+                data.insert(i.to_string(), item);
+            }
+        }
         _ => {}
     }
     let data = Value::Object(crate::js_json::object_order(data));
