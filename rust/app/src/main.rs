@@ -29,6 +29,7 @@ mod git;
 mod git_insight;
 mod git_text;
 mod git_write;
+mod github_tickets;
 mod guardrail;
 mod help;
 mod hook_events;

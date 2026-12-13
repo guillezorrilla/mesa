@@ -1,0 +1,487 @@
+//! GitHub's row of the ticket providers (tickets/github-provider.ts, sources/github-repos.ts): a
+//! view over one repo's issues, what it lists now, the signed-in user, and the repos, labels and
+//! milestones a view picks from. Reads only.
+
+use std::sync::Mutex;
+
+use serde_json::{Map, Value, json};
+
+use crate::jira::got;
+use crate::output::Failure;
+use crate::source_calls::github;
+use crate::source_fetch::{Got, Sources};
+
+const ISSUES: usize = 100;
+const PAGES: usize = 3;
+const PAGE: usize = 100;
+pub const INSTALL: &str = "https://github.com/apps/mesa-for-tickets/installations/new";
+
+fn owner_ok(s: &str) -> bool {
+    let b = s.as_bytes();
+    !b.is_empty()
+        && b[0].is_ascii_alphanumeric()
+        && b[b.len() - 1].is_ascii_alphanumeric()
+        && b.iter().all(|c| c.is_ascii_alphanumeric() || *c == b'-')
+}
+fn repo_ok(s: &str) -> bool {
+    !s.is_empty()
+        && s.bytes()
+            .all(|c| c.is_ascii_alphanumeric() || b"._-".contains(&c))
+}
+
+/// `isRepoName`: owner/repo.
+pub fn is_repo_name(name: &str) -> bool {
+    name.split_once('/')
+        .is_some_and(|(o, r)| owner_ok(o) && repo_ok(r))
+}
+
+/// `repoOfRemote`: the owner/repo a git remote on github.com names.
+pub fn repo_of_remote(url: &str) -> Option<String> {
+    let url = crate::schema::js_trim(url);
+    for (at, _) in url.match_indices("github.com") {
+        let rest = &url[at + 10..];
+        let Some(rest) = rest.strip_prefix(':').or_else(|| rest.strip_prefix('/')) else {
+            continue;
+        };
+        let bare = rest.strip_suffix('/').unwrap_or(rest);
+        let short = bare.strip_suffix(".git").filter(|s| !s.ends_with('/'));
+        for candidate in [short, Some(bare)].into_iter().flatten() {
+            if let Some((o, r)) = candidate.split_once('/')
+                && owner_ok(o)
+                && repo_ok(r)
+            {
+                return Some(format!("{o}/{r}"));
+            }
+        }
+    }
+    None
+}
+
+/// `originRepo`: the repo of `project`'s origin remote; the project must be registered.
+pub fn origin(
+    call: &crate::dispatch::Call,
+    project: &str,
+) -> Option<Result<Option<String>, std::process::ExitCode>> {
+    if let Err(code) = crate::projects::opened(call, project)? {
+        return Some(Err(code));
+    }
+    let file = crate::profile::path(call, "registry")?;
+    let registry = crate::projects::registry(std::path::Path::new(&file))?;
+    let path = registry.iter().find(|e| e["name"] == project)?["path"]
+        .as_str()?
+        .to_owned();
+    Some(Ok(
+        match crate::git::git(&path, &["remote", "get-url", "origin"])? {
+            Ok(url) => repo_of_remote(&url),
+            Err(()) => None,
+        },
+    ))
+}
+
+fn is_str(v: &Value, k: &str) -> bool {
+    v.get(k).is_some_and(Value::is_string)
+}
+fn nullish(v: &Value, k: &str) -> bool {
+    v.get(k).is_none_or(|x| x.is_null() || x.is_string())
+}
+fn person(p: &Value) -> bool {
+    p.is_object() && p["id"].is_number() && is_str(p, "login")
+}
+fn list(v: &Value, item: impl Fn(&Value) -> bool) -> bool {
+    v.as_array().is_some_and(|a| a.iter().all(item))
+}
+
+/// `githubIssueSchema`.
+fn issue_ok(i: &Value) -> bool {
+    let label =
+        |l: &Value| l.is_string() || (l.is_object() && is_str(l, "name") && nullish(l, "color"));
+    i.is_object()
+        && i["number"].is_number()
+        && is_str(i, "title")
+        && nullish(i, "body")
+        && (i["state"] == "open" || i["state"] == "closed")
+        && is_str(i, "html_url")
+        && i.get("user").is_none_or(|u| u.is_null() || person(u))
+        && i.get("assignees")
+            .is_none_or(|a| a.is_null() || list(a, person))
+        && i.get("labels")
+            .is_none_or(|l| l.is_null() || list(l, label))
+        && i.get("milestone").is_none_or(|m| {
+            m.is_null() || (m.is_object() && m["number"].is_number() && is_str(m, "title"))
+        })
+        && nullish(i, "created_at")
+        && nullish(i, "updated_at")
+}
+
+/// `githubPages`: every page of the list at `path`, `rows` of each, up to 1000.
+fn pages(
+    s: &Sources,
+    path: &str,
+    what: &str,
+    rows: &str,
+    item: impl Fn(&Value) -> bool,
+) -> Got<Vec<Value>> {
+    let mut all = Vec::new();
+    let mut page = 1;
+    while all.len() < 1000 {
+        let join = if path.contains('?') { '&' } else { '?' };
+        let at = format!("{path}{join}per_page={PAGE}&page={page}");
+        let body = got!(github(s, &at, what, None, |b| {
+            let found = if rows.is_empty() { b } else { &b[rows] };
+            (rows.is_empty() || b.is_object()) && list(found, &item)
+        }));
+        let found = if rows.is_empty() {
+            body
+        } else {
+            body[rows].clone()
+        };
+        let found = found.as_array()?.clone();
+        let n = found.len();
+        all.extend(found);
+        if n < PAGE {
+            break;
+        }
+        page += 1;
+    }
+    all.truncate(1000);
+    Some(Ok(all))
+}
+
+fn milestone_ok(m: &Value) -> bool {
+    m.is_object() && m["number"].is_number() && is_str(m, "title")
+}
+
+fn milestones(s: &Sources, repo: &str, state: &str) -> Got<Vec<Value>> {
+    let found = got!(pages(
+        s,
+        &format!("/repos/{repo}/milestones?state={state}"),
+        &format!("GitHub {repo}'s milestones"),
+        "",
+        milestone_ok
+    ));
+    Some(Ok(found
+        .iter()
+        .map(|m| json!({"number": m["number"], "title": m["title"]}))
+        .collect()))
+}
+
+static VIEWER: Mutex<Option<Value>> = Mutex::new(None);
+
+/// `me`: the signed-in user, read once a run; a failed read is not kept.
+fn user(s: &Sources) -> Got<Value> {
+    if let Some(user) = VIEWER.lock().ok()?.clone() {
+        return Some(Ok(user));
+    }
+    let user = got!(github(s, "/user", "GitHub /user", None, |b| {
+        b.is_object()
+            && b["id"].is_number()
+            && is_str(b, "login")
+            && nullish(b, "name")
+            && nullish(b, "email")
+    }));
+    *VIEWER.lock().ok()? = Some(user.clone());
+    Some(Ok(user))
+}
+
+fn id_text(v: &Value) -> String {
+    crate::js_json::number(v.as_f64().unwrap_or_default()).to_string()
+}
+
+/// The row's `me`.
+pub fn me(s: &Sources) -> Got<Value> {
+    let u = got!(user(s));
+    let name = u["name"]
+        .as_str()
+        .filter(|n| !n.is_empty())
+        .or(u["login"].as_str());
+    Some(Ok(json!({"id": id_text(&u["id"]), "name": name})))
+}
+
+/// The row's `view`: `input` on its repo, checked against GitHub when `check`.
+pub fn view(
+    call: &crate::dispatch::Call,
+    s: &Sources,
+    input: Map<String, Value>,
+    check: bool,
+) -> Got<Result<Value, std::process::ExitCode>> {
+    let text = |k: &str| input.get(k).and_then(Value::as_str);
+    let named = text("repo")
+        .map(crate::schema::js_trim)
+        .filter(|r| !r.is_empty())
+        .map(str::to_owned);
+    let project = text("project");
+    let repo = match (named, project) {
+        (Some(r), _) => Some(r),
+        (None, Some(p)) => match origin(call, p)? {
+            Err(code) => return Some(Ok(Err(code))),
+            Ok(r) => r,
+        },
+        (None, None) => None,
+    };
+    let Some(repo) = repo else {
+        let tail = project
+            .map(|p| format!(": {p} has no origin remote on github.com"))
+            .unwrap_or_default();
+        return Some(Err(Failure::new(
+            "usage",
+            format!("pass --repo owner/repo{tail}"),
+        )));
+    };
+    if !is_repo_name(&repo) {
+        return Some(Err(Failure::new(
+            "usage",
+            format!("{repo} is not a repo: owner/repo"),
+        )));
+    }
+    if check {
+        got!(github(
+            s,
+            &format!("/repos/{repo}"),
+            &format!("GitHub repo {repo}"),
+            None,
+            Value::is_object
+        ));
+    }
+    let mut out = Map::new();
+    for (k, v) in &input {
+        if !["project", "repo", "milestone", "provider"].contains(&k.as_str()) {
+            out.insert(k.clone(), v.clone());
+        }
+    }
+    out.insert("provider".into(), json!("github"));
+    out.insert("repo".into(), json!(repo));
+    if let Some(given) = text("milestone") {
+        let wanted = crate::schema::js_trim(given).to_lowercase();
+        if wanted == "none" {
+            out.insert("milestone".into(), json!("none"));
+        } else {
+            let digits = !wanted.is_empty() && wanted.bytes().all(|b| b.is_ascii_digit());
+            // Number(input) of the untrimmed text, as core reads it.
+            let number = digits
+                .then(|| crate::schema::js_trim(given).parse::<f64>().ok())
+                .flatten();
+            if let (Some(n), false) = (number, check) {
+                out.insert("milestone".into(), crate::js_json::number(n));
+            } else {
+                let found = got!(milestones(s, &repo, "all"));
+                let hit = found.into_iter().find(|m| {
+                    number.is_some_and(|n| m["number"].as_f64() == Some(n))
+                        || m["title"]
+                            .as_str()
+                            .is_some_and(|t| t.to_lowercase() == wanted)
+                });
+                let Some(hit) = hit else {
+                    return Some(Err(Failure::new(
+                        "usage",
+                        format!("{repo} has no milestone {given}"),
+                    )));
+                };
+                out.insert("milestone".into(), hit["number"].clone());
+                out.insert("milestoneTitle".into(), hit["title"].clone());
+            }
+        }
+    }
+    Some(Ok(Ok(Value::Object(out))))
+}
+
+/// `URLSearchParams`'s encoding of one value.
+fn form(text: &str) -> String {
+    let mut out = String::new();
+    for b in text.bytes() {
+        match b {
+            b' ' => out.push('+'),
+            b'*' | b'-' | b'.' | b'_' => out.push(b as char),
+            _ if b.is_ascii_alphanumeric() => out.push(b as char),
+            _ => out.push_str(&format!("%{b:02X}")),
+        }
+    }
+    out
+}
+
+/// The row's `read`: the repo's issues the view lists now.
+pub fn read(s: &Sources, view: &Value) -> Got<Value> {
+    let repo = view["repo"].as_str()?;
+    let mut query = vec![format!(
+        "state={}",
+        if view["showDone"] == true {
+            "all"
+        } else {
+            "open"
+        }
+    )];
+    if view["everyone"] != true {
+        let u = got!(user(s));
+        query.push(format!("assignee={}", form(u["login"].as_str()?)));
+    }
+    if let Some(labels) = view["labels"].as_array() {
+        let names: Vec<&str> = labels.iter().filter_map(Value::as_str).collect();
+        query.push(format!("labels={}", form(&names.join(","))));
+    }
+    match &view["milestone"] {
+        Value::Null => {}
+        Value::String(m) => query.push(format!("milestone={}", form(m))),
+        m => query.push(format!("milestone={}", id_text(m))),
+    }
+    let path = format!("/repos/{repo}/issues?{}", query.join("&"));
+    let mut issues = Vec::new();
+    let mut full = false;
+    for page in 1..=PAGES {
+        if issues.len() >= ISSUES {
+            break;
+        }
+        let at = format!("{path}&per_page={ISSUES}&page={page}");
+        let found = got!(github(
+            s,
+            &at,
+            &format!("GitHub {repo}'s issues"),
+            None,
+            |b| list(b, issue_ok)
+        ));
+        let found = found.as_array()?;
+        issues.extend(
+            found
+                .iter()
+                .filter(|i| i.get("pull_request").is_none())
+                .cloned(),
+        );
+        full = found.len() == ISSUES;
+        if !full {
+            break;
+        }
+    }
+    let (owner, name) = repo.split_once('/')?;
+    let tickets: Vec<Value> = issues
+        .iter()
+        .take(ISSUES)
+        .map(|i| {
+            let open = i["state"] == "open";
+            let assignees: Vec<Value> = i["assignees"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|a| json!({"id": id_text(&a["id"]), "name": a["login"]}))
+                .collect();
+            let mut t = json!({
+                "key": format!("{owner}/{name}#{}", id_text(&i["number"])),
+                "summary": i["title"],
+                "status": if open { "Open" } else { "Closed" },
+                "category": if open { "new" } else { "done" },
+            });
+            if let Some(first) = assignees.first() {
+                t["assignee"] = first["name"].clone();
+                t["assigneeId"] = first["id"].clone();
+            }
+            t["assignees"] = json!(assignees);
+            t["url"] = i["html_url"].clone();
+            t
+        })
+        .collect();
+    Some(Ok(
+        json!({"tickets": tickets, "query": format!("GET {path}"), "more": full}),
+    ))
+}
+
+/// `repos`: the repos Mesa can read, `project`'s origin remote's first.
+pub fn repos(s: &Sources, origin: Option<&str>) -> Got<Value> {
+    let installations = got!(pages(
+        s,
+        "/user/installations",
+        "GitHub installations",
+        "installations",
+        |i| {
+            i.is_object()
+                && i["id"].is_number()
+                && i["account"].is_object()
+                && is_str(&i["account"], "login")
+        }
+    ));
+    let mut found: Vec<Value> = Vec::new();
+    for inst in &installations {
+        let path = format!("/user/installations/{}/repositories", id_text(&inst["id"]));
+        let what = format!("GitHub installation {}", inst["account"]["login"].as_str()?);
+        let rows = got!(pages(s, &path, &what, "repositories", |r| {
+            r.is_object()
+                && is_str(r, "full_name")
+                && r.get("private").is_none_or(Value::is_boolean)
+                && is_str(r, "html_url")
+        }));
+        found.extend(rows);
+    }
+    let mut repos: Vec<Value> = Vec::new();
+    for r in found {
+        if !repos.iter().any(|o| o["fullName"] == r["full_name"]) {
+            repos.push(json!({"fullName": r["full_name"], "private": r["private"].as_bool().unwrap_or(false), "url": r["html_url"]}));
+        }
+    }
+    let mut unsure = false;
+    repos.sort_by(|a, b| {
+        crate::collate::locale_cmp(
+            a["fullName"].as_str().unwrap_or_default(),
+            b["fullName"].as_str().unwrap_or_default(),
+        )
+        .unwrap_or_else(|| {
+            unsure = true;
+            std::cmp::Ordering::Equal
+        })
+    });
+    if unsure {
+        return None;
+    }
+    for r in &mut repos {
+        r["origin"] = json!(origin.is_some_and(|o| r["fullName"] == o));
+    }
+    let (first, rest): (Vec<Value>, Vec<Value>) =
+        repos.into_iter().partition(|r| r["origin"] == true);
+    let repos = [first, rest].concat();
+    Some(Ok(json!({"repos": repos, "install": INSTALL})))
+}
+
+/// `repo`: `repo`'s labels and open milestones.
+pub fn repo(s: &Sources, repo: &str) -> Got<Value> {
+    if !is_repo_name(repo) {
+        return Some(Err(Failure::new(
+            "usage",
+            format!("{repo} is not a repo: owner/repo"),
+        )));
+    }
+    let labels = got!(pages(
+        s,
+        &format!("/repos/{repo}/labels"),
+        &format!("GitHub {repo}'s labels"),
+        "",
+        |l| { l.is_object() && is_str(l, "name") && nullish(l, "color") }
+    ));
+    let open = got!(milestones(s, repo, "open"));
+    let labels: Vec<Value> = labels
+        .iter()
+        .map(|l| {
+            let mut out = json!({"name": l["name"]});
+            if let Some(c) = l["color"].as_str().filter(|c| !c.is_empty()) {
+                out["color"] = json!(c);
+            }
+            out
+        })
+        .collect();
+    Some(Ok(
+        json!({"repo": repo, "labels": labels, "milestones": open}),
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn remotes_name_their_repo() {
+        assert_eq!(
+            repo_of_remote("git@github.com:harbor-co/tide.git\n").as_deref(),
+            Some("harbor-co/tide")
+        );
+        assert_eq!(
+            repo_of_remote("https://github.com/harbor-co/tide/").as_deref(),
+            Some("harbor-co/tide")
+        );
+        assert_eq!(repo_of_remote("https://gitlab.com/harbor-co/tide"), None);
+        assert!(is_repo_name("a-b/c.d") && !is_repo_name("-a/b") && !is_repo_name("a/b/c"));
+    }
+}

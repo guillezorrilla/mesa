@@ -12,19 +12,10 @@ use crate::dispatch::Call;
 use crate::keychain::failed;
 use crate::output::say_data;
 
-/// The source a tickets command reads first: Jira's site, ClickUp's Workspaces, GitHub's repos,
-/// Linear's teams. A view given flags, or repos for a project (its origin read beside), go to the
-/// original.
+/// The source a tickets command reads first: ClickUp's Workspaces, Linear's teams.
 fn ticket_source(call: &Call) -> Option<&'static str> {
-    let only = |allowed: &[&str]| {
-        call.values
-            .names()
-            .iter()
-            .all(|n| ["json", "profile"].contains(n) || allowed.contains(n))
-    };
     match call.name.as_str() {
         "tickets locations" | "tickets saved-views" => Some("clickup"),
-        "tickets repos" if only(&[]) => Some("github"),
         "tickets teams" | "tickets team" => Some("linear"),
         _ => None,
     }

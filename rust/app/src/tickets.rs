@@ -13,63 +13,110 @@ use crate::output::{Failure, say_data, usage_error};
 use crate::source_fetch::{Got, Sources};
 use crate::ticket_views::{self, describe};
 
-/// `viewOf`'s Jira query from VIEW_FLAGS, checked as the CLI checks it; `None` for another
-/// provider's.
-fn jira_query(call: &Call) -> Option<Result<Map<String, Value>, ExitCode>> {
+/// A view query and its provider.
+type Query = (&'static str, Map<String, Value>);
+
+/// `viewOf`: the view query VIEW_FLAGS name, checked as the CLI checks it, and its provider.
+fn view_query(call: &Call) -> Option<Result<Query, ExitCode>> {
     let json = call.json;
     let text = |name: &str| call.values.value(name);
-    let provider = text("provider").unwrap_or("jira");
-    let wanted = crate::schema::js_trim(provider).to_lowercase();
-    if !["jira", "github", "clickup", "linear"].contains(&wanted.as_str()) {
-        let message =
-            format!("no ticket provider {provider}; one of jira, github, clickup, linear");
-        return Some(Err(usage_error(json, &message)));
-    }
-    if wanted != "jira" {
-        return None;
-    }
-    let others: [(&str, &[&str]); 3] = [
-        ("GitHub Issues", &["repo", "project", "label", "milestone"]),
-        ("ClickUp", &["list", "folder", "space", "view", "workspace"]),
-        ("Linear", &["team", "cycle", "linear-project", "view"]),
+    let given = text("provider").unwrap_or("jira");
+    let wanted = crate::schema::js_trim(given).to_lowercase();
+    let own: [(&str, &str, &[&str]); 4] = [
+        (
+            "jira",
+            "Jira",
+            &["board", "sprint", "filter", "jql", "site"],
+        ),
+        (
+            "github",
+            "GitHub Issues",
+            &["repo", "project", "label", "milestone"],
+        ),
+        (
+            "clickup",
+            "ClickUp",
+            &["list", "folder", "space", "view", "workspace"],
+        ),
+        (
+            "linear",
+            "Linear",
+            &["team", "cycle", "linear-project", "view"],
+        ),
     ];
-    for (name, own) in others {
-        let given: Vec<String> = own
+    let Some(&(provider, _, mine)) = own.iter().find(|(id, _, _)| *id == wanted) else {
+        let message = format!("no ticket provider {given}; one of jira, github, clickup, linear");
+        return Some(Err(usage_error(json, &message)));
+    };
+    for (other, name, flags) in own {
+        let named: Vec<String> = flags
             .iter()
-            .filter(|f| text(f).is_some())
+            .filter(|f| other != provider && !mine.contains(f) && text(f).is_some())
             .map(|f| format!("--{f}"))
             .collect();
-        if !given.is_empty() {
-            let message = format!("{}: for {name} views only", given.join(", "));
+        if !named.is_empty() {
+            let message = format!("{}: for {name} views only", named.join(", "));
             return Some(Err(usage_error(json, &message)));
         }
     }
     let mut query = Map::new();
-    if let Some(board) = text("board") {
-        let t = board.trim();
-        let n: f64 = if t.is_empty() {
-            0.0
-        } else {
-            t.parse().unwrap_or(f64::NAN)
-        };
-        if !(n.is_finite() && n.fract() == 0.0 && n > 0.0) {
-            return Some(Err(usage_error(
-                json,
-                "--board takes a board id; see mesa tickets boards",
-            )));
+    let filled = |k: &str| text(k).filter(|v| !v.is_empty());
+    match provider {
+        "jira" => {
+            if let Some(board) = text("board") {
+                let t = crate::schema::js_trim(board);
+                // Number() reads 0x, 0o and 0b too: the original's.
+                if t.len() > 1 && t.as_bytes()[0] == b'0' && t.as_bytes()[1].is_ascii_alphabetic() {
+                    return None;
+                }
+                let n: f64 = if t.is_empty() {
+                    0.0
+                } else {
+                    t.parse().unwrap_or(f64::NAN)
+                };
+                if !(n.is_finite() && n.fract() == 0.0 && n > 0.0) {
+                    return Some(Err(usage_error(
+                        json,
+                        "--board takes a board id; see mesa tickets boards",
+                    )));
+                }
+                query.insert("board".into(), crate::js_json::number(n));
+            }
+            if let Some(sprint) = text("sprint") {
+                if sprint != "current" && sprint != "next" {
+                    return Some(Err(usage_error(json, "--sprint is current or next")));
+                }
+                query.insert("sprint".into(), json!(sprint));
+            }
+            for key in ["filter", "jql"] {
+                if let Some(v) = text(key) {
+                    query.insert(key.into(), json!(v));
+                }
+            }
         }
-        query.insert("board".into(), crate::js_json::number(n));
-    }
-    if let Some(sprint) = text("sprint") {
-        if sprint != "current" && sprint != "next" {
-            return Some(Err(usage_error(json, "--sprint is current or next")));
+        "github" => {
+            query.insert("provider".into(), json!("github"));
+            for key in ["repo", "project"] {
+                if let Some(v) = filled(key) {
+                    query.insert(key.into(), json!(v));
+                }
+            }
+            if let Some(label) = text("label") {
+                let labels: Vec<&str> = label
+                    .split(',')
+                    .map(crate::schema::js_trim)
+                    .filter(|l| !l.is_empty())
+                    .collect();
+                if !labels.is_empty() {
+                    query.insert("labels".into(), json!(labels));
+                }
+            }
+            if let Some(v) = filled("milestone") {
+                query.insert("milestone".into(), json!(v));
+            }
         }
-        query.insert("sprint".into(), json!(sprint));
-    }
-    for key in ["filter", "jql"] {
-        if let Some(v) = text(key) {
-            query.insert(key.into(), json!(v));
-        }
+        // ClickUp and Linear views are read by the original so far.
+        _ => return None,
     }
     if call.values.given("everyone") {
         query.insert("everyone".into(), json!(true));
@@ -77,10 +124,12 @@ fn jira_query(call: &Call) -> Option<Result<Map<String, Value>, ExitCode>> {
     if call.values.given("show-done") {
         query.insert("showDone".into(), json!(true));
     }
-    if let Some(site) = text("site").filter(|s| !s.is_empty()) {
+    if provider == "jira"
+        && let Some(site) = filled("site")
+    {
         query.insert("site".into(), json!(site));
     }
-    Some(Ok(query))
+    Some(Ok((provider, query)))
 }
 
 /// The first issue JiraViewSchema finds in `view`, in its order.
@@ -311,6 +360,66 @@ fn live_sessions(call: &Call) -> Option<Vec<(String, Value)>> {
     Some(out)
 }
 
+/// The source a provider's connection is.
+fn source_of(provider: &str) -> &'static str {
+    match provider {
+        "jira" => "atlassian",
+        "github" => "github",
+        "clickup" => "clickup",
+        _ => "linear",
+    }
+}
+
+/// The row's `view`; `Ok(Err(code))` when the input answers itself (a project not found).
+fn provider_view(
+    call: &Call,
+    s: &Sources,
+    provider: &str,
+    input: Map<String, Value>,
+    check: bool,
+) -> Got<Result<Value, ExitCode>> {
+    let view = match provider {
+        "jira" => return Some(jira_view(s, input, check)?.map(Ok)),
+        "github" => match crate::github_tickets::view(call, s, input, check)? {
+            Ok(Ok(v)) => v,
+            other => return Some(other),
+        },
+        _ => return None,
+    };
+    match ticket_views::parse_view(&view) {
+        Some(parsed) => Some(Ok(Ok(parsed))),
+        None => {
+            let name = view["name"]
+                .as_str()
+                .map(|n| crate::schema::js_trim(n).encode_utf16().count())?;
+            let message = match name {
+                0 => "Too small: expected string to have >=1 characters",
+                61.. => "Too big: expected string to have <=60 characters",
+                _ => return None,
+            };
+            Some(Err(Failure::new("usage", message)))
+        }
+    }
+}
+
+/// The row's `read`.
+fn provider_read(s: &Sources, view: &Value) -> Got<Value> {
+    match view["provider"].as_str() {
+        Some("jira") | None => jira_read(s, view),
+        Some("github") => crate::github_tickets::read(s, view),
+        _ => None,
+    }
+}
+
+/// The row's `me`.
+fn provider_me(s: &Sources, provider: &str) -> Got<Value> {
+    match provider {
+        "jira" => jira::me(s),
+        "github" => crate::github_tickets::me(s),
+        _ => None,
+    }
+}
+
 /// `$e`'s value, or the command answering with its failure.
 macro_rules! or_fail {
     ($json:expr, $e:expr) => {
@@ -429,7 +538,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             ticket_views::set_fields(call, chosen)
         }
         "tickets preview" | "tickets views add" => {
-            let mut query = match jira_query(call)? {
+            let (provider, mut query) = match view_query(call)? {
                 Ok(q) => q,
                 Err(code) => return Some(code),
             };
@@ -442,11 +551,14 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             } else {
                 query.insert("name".into(), json!("preview"));
             }
-            let view = or_fail!(json, jira_view(&src, query, adding));
+            let view = or_code!(Some(or_fail!(
+                json,
+                provider_view(call, &src, provider, query, adding)
+            )));
             if adding {
                 return ticket_views::add(call, &view);
             }
-            let read = or_fail!(json, jira_read(&src, &view));
+            let read = or_fail!(json, provider_read(&src, &view));
             let count = read["tickets"].as_array()?.len();
             let mut data = json!({"describe": describe(&view)?, "jql": read.get("query").cloned().unwrap_or(Value::Null), "count": count, "more": read["more"]});
             for k in ["sprints", "note"] {
@@ -462,6 +574,50 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             Some(say_data(json, &data, &text))
         }
         "tickets" => list(call, &src),
+        "tickets repos" => {
+            let origin = match call.values.value("project") {
+                Some(p) => or_code!(crate::github_tickets::origin(call, p)),
+                None => None,
+            };
+            let data = or_fail!(json, crate::github_tickets::repos(&src, origin.as_deref()));
+            let mut lines: Vec<String> = data["repos"]
+                .as_array()?
+                .iter()
+                .map(|r| {
+                    let mark = if r["origin"] == true {
+                        "  (this project's remote)"
+                    } else {
+                        ""
+                    };
+                    format!("{}{mark}", s(&r["fullName"]))
+                })
+                .collect();
+            if lines.is_empty() {
+                lines.push("Mesa can read no repos yet.".into());
+            }
+            lines.push(format!("More: {}", s(&data["install"])));
+            Some(say_data(json, &data, &lines.join("\n")))
+        }
+        "tickets repo" => {
+            let data = or_fail!(json, crate::github_tickets::repo(&src, call.one("repo")?));
+            let labels: Vec<&str> = data["labels"]
+                .as_array()?
+                .iter()
+                .map(|l| s(&l["name"]))
+                .collect();
+            let miles: Vec<String> = data["milestones"]
+                .as_array()?
+                .iter()
+                .map(|m| format!("{} ({})", s(&m["title"]), m["number"]))
+                .collect();
+            let or_none = |t: String| if t.is_empty() { "none".to_owned() } else { t };
+            let text = format!(
+                "Labels: {}\nMilestones: {}",
+                or_none(labels.join(", ")),
+                or_none(miles.join(", "))
+            );
+            Some(say_data(json, &data, &text))
+        }
         _ => None,
     }
 }
@@ -479,10 +635,13 @@ fn list(call: &Call, src: &Sources) -> Option<ExitCode> {
         .into_iter()
         .filter(|v| v["provider"] == tracker.as_str())
         .collect();
-    // Only Jira is read here so far.
-    if tracker != "jira" {
-        return None;
-    }
+    let tracker: &str = match tracker.as_str() {
+        "jira" => "jira",
+        "github" => "github",
+        // ClickUp and Linear are read by the original so far.
+        _ => return None,
+    };
+    let source = source_of(tracker);
     let mut data = json!({
         "project": key,
         "tracker": tracker,
@@ -490,25 +649,25 @@ fn list(call: &Call, src: &Sources) -> Option<ExitCode> {
         "projectPrompt": file["prompts"].get(key),
         "defaults": ticket_views::defaults_of(&file, key),
     });
-    let sites = or_fail!(json, src.sites("atlassian"));
+    let sites = or_fail!(json, src.sites(source));
     let mut lines = Vec::new();
     let mut views = Vec::new();
     let mut tickets: Vec<(String, Value)> = Vec::new();
     if sites.is_none_or(|s| s.is_empty()) {
-        let error = crate::source_fetch::not_connected("atlassian").message;
+        let error = crate::source_fetch::not_connected(source).message;
         for view in &followed {
             let line = format!("{}: {} - {error}", s(&view["name"]), describe(view)?);
             lines.push(line);
-            views.push(json!({"name": view["name"], "describe": describe(view)?, "error": error, "connect": "atlassian"}));
+            views.push(json!({"name": view["name"], "describe": describe(view)?, "error": error, "connect": source}));
         }
-        data["connect"] = json!("atlassian");
+        data["connect"] = json!(source);
     } else {
         // Without the account, no ticket reads as the person's; the list still shows.
-        let my_id = jira::me(src)?.ok().map(|me| me["id"].clone());
+        let my_id = provider_me(src, tracker)?.ok().map(|me| me["id"].clone());
         let live = live_sessions(call)?;
         for view in &followed {
             let mut shown = json!({"name": view["name"], "describe": describe(view)?});
-            let read = match jira_read(src, view)? {
+            let read = match provider_read(src, view)? {
                 Err(f) => {
                     shown["error"] = json!(f.message);
                     if let Some(c) = f.details.as_ref().and_then(|d| d.get("connect")) {
@@ -526,7 +685,7 @@ fn list(call: &Call, src: &Sources) -> Option<ExitCode> {
                 Ok(read) => read,
             };
             for ticket in read["tickets"].as_array()? {
-                let id = format!("jira:{}", s(&ticket["key"]));
+                let id = format!("{tracker}:{}", s(&ticket["key"]));
                 let at = format!("{}:{id}", s(&ticket["site"]));
                 if let Some((_, listed)) = tickets.iter_mut().find(|(w, _)| *w == at) {
                     listed["views"].as_array_mut()?.push(view["name"].clone());
@@ -534,14 +693,15 @@ fn list(call: &Call, src: &Sources) -> Option<ExitCode> {
                 }
                 let mut t = ticket.clone();
                 t["id"] = json!(id);
-                t["provider"] = json!("jira");
-                t["mine"] = json!(
-                    my_id
-                        .as_ref()
-                        .is_some_and(|me| ticket.get("assigneeId") == Some(me))
-                );
+                t["provider"] = json!(tracker);
+                t["mine"] = json!(my_id.as_ref().is_some_and(|me| {
+                    ticket.get("assigneeId") == Some(me)
+                        || ticket["assignees"]
+                            .as_array()
+                            .is_some_and(|a| a.iter().any(|x| x["id"] == *me))
+                }));
                 t["views"] = json!([view["name"]]);
-                let item = format!("jira:{}", s(&ticket["key"]).replacen('#', "/", 1));
+                let item = format!("{tracker}:{}", s(&ticket["key"]).replacen('#', "/", 1));
                 let sessions: Vec<Value> = live
                     .iter()
                     .filter(|(i, _)| *i == item)
