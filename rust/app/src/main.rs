@@ -106,6 +106,7 @@ mod logs_local;
 mod logs_metrics;
 mod logs_noise;
 mod logs_read;
+mod logs_session;
 mod logs_star;
 mod logs_views;
 mod logs_volume;

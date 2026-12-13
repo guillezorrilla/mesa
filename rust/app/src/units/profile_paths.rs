@@ -426,6 +426,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "logs star" => crate::logs_star::answer(call),
         "logs asks" | "logs asking" => crate::logs_asks::answer(call),
         "logs ask" => crate::logs_ask::ask(call),
+        "logs session" => crate::logs_session::answer(call),
         "logs views export" | "logs views import" | "logs views import-metrics" => {
             crate::logs_views::answer(call)
         }

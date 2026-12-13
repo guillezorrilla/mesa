@@ -215,6 +215,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         base: value("base"),
         background: given("background"),
         with: call.values.values("with"),
+        decided: None,
     };
     if terminal {
         return crate::open_session::terminal(call, config, &open, value("run"));
