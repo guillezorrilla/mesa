@@ -17,6 +17,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         "logs" => logs(call),
         "archive" => archive(call),
         "unarchive" if !call.values.given("resume") => unarchive(call),
+        "stop" if !call.values.given("descendants") => stop(call),
+        "interrupt" => interrupt(call),
         "awake" => awake(call),
         "sleep" => sleep(call),
         _ => None,
@@ -225,6 +227,125 @@ fn recorded(call: &Call, mut written: Map<String, Value>, text: &str) -> Option<
     Some(say_data(call.json, &Value::Object(written), text))
 }
 
+/// `stop` of a session already over: nothing changes, so no receipt. One a session's agent asks
+/// about (agentReads) is shown in the agent's view, which the original gives.
+fn stop(call: &Call) -> Option<ExitCode> {
+    if crate::profile::window_id().is_some() {
+        return None;
+    }
+    let id = call.one("session")?;
+    let (_, mut found) = record(call, id)?;
+    found.get("endedAt")?;
+    found.insert("outcome".into(), json!("already-ended"));
+    recorded(call, found, &format!("session {id} had already ended"))
+}
+
+/// sessions/host/interrupt.ts `interruptSession`: a Structured session's agent stopped mid-turn
+/// through its host's socket, `{"type":"interrupt"}` and one reply line back (socket.ts askHost).
+fn interrupt(call: &Call) -> Option<ExitCode> {
+    use crate::output::{fail, usage_error};
+    let id = call.one("session")?;
+    let (_, found) = record(call, id)?;
+    if found.get("view").and_then(Value::as_str) != Some("structured") {
+        let message = format!(
+            "session {id} is not in Structured view; in its terminal, Esc interrupts the agent"
+        );
+        return Some(usage_error(call.json, &message));
+    }
+    let socket = Path::new(&crate::profile::path(call, "hosts")?).join(format!("{id}.sock"));
+    let unavailable = |why: &str| {
+        Some(fail(
+            call.json,
+            "agent_unavailable",
+            &format!("session {id}: {why}"),
+        ))
+    };
+    let reply = match ask_host(&socket, "{\"type\":\"interrupt\"}") {
+        None | Some(Value::Null) => return unavailable("its host does not answer"),
+        Some(reply) => reply,
+    };
+    if !truthy(&reply["ok"]) {
+        return unavailable(&js_string(&reply["error"]));
+    }
+    let data = json!({"session": id, "interrupted": true, "receipt": null});
+    Some(say_data(
+        call.json,
+        &data,
+        &format!("Interrupted {id}'s agent"),
+    ))
+}
+
+/// socket.ts `askHost`: none when no host listens (nothing was sent), else its reply, or why it
+/// gave none (`unsure`: the request went out).
+fn ask_host(path: &Path, request: &str) -> Option<Value> {
+    use std::io::Write;
+    use std::time::{Duration, Instant};
+    const WAIT: Duration = Duration::from_millis(5000);
+    let mut socket = std::os::unix::net::UnixStream::connect(path).ok()?;
+    let lost = |error: &str| Some(json!({"ok": false, "error": error, "unsure": true}));
+    if socket.set_read_timeout(Some(WAIT)).is_err()
+        || socket.write_all(format!("{request}\n").as_bytes()).is_err()
+    {
+        return lost("the host connection broke");
+    }
+    let mut got: Vec<u8> = Vec::new();
+    let mut last = Instant::now();
+    let mut chunk = [0u8; 4096];
+    loop {
+        match socket.read(&mut chunk) {
+            Ok(0) => {
+                // Closed with no line: the idle timer still runs out.
+                std::thread::sleep(WAIT.saturating_sub(last.elapsed()));
+                return lost("the host did not answer");
+            }
+            Ok(n) => {
+                last = Instant::now();
+                got.extend_from_slice(&chunk[..n]);
+                if let Some(end) = got.iter().position(|b| *b == b'\n') {
+                    let line = String::from_utf8_lossy(&got[..end]).into_owned();
+                    return Some(match crate::js_json::parse(&line) {
+                        Some(Some(reply)) => reply,
+                        _ => {
+                            json!({"ok": false, "error": "the host replied with something other than JSON"})
+                        }
+                    });
+                }
+            }
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                ) =>
+            {
+                return lost("the host did not answer");
+            }
+            Err(_) => return lost("the host connection broke"),
+        }
+    }
+}
+
+/// A template literal's `${value}` of a JSON value.
+fn js_string(v: &Value) -> String {
+    match v {
+        Value::Null => "null".into(),
+        Value::String(s) => s.clone(),
+        Value::Bool(b) => b.to_string(),
+        Value::Number(_) => crate::js_json::compact(v),
+        Value::Array(items) => items
+            .iter()
+            .map(|i| {
+                if i.is_null() {
+                    String::new()
+                } else {
+                    js_string(i)
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(","),
+        Value::Object(_) => "[object Object]".into(),
+    }
+}
+
 /// `mesa awake` with no mode: sessions.keepAwake, whether it wants the Mac awake, and how many of
 /// the board's Mesa sessions work now. A mode to set is config's write, the original's.
 fn awake(call: &Call) -> Option<ExitCode> {
@@ -346,6 +467,34 @@ fn truthy(v: &Value) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn asks_a_host_as_core_does() {
+        use std::io::{BufRead, Write};
+        let path = Path::new("target/ask-host-test.sock");
+        let _ = fs::remove_file(path);
+        let listener = std::os::unix::net::UnixListener::bind(path).unwrap();
+        let host = std::thread::spawn(move || {
+            for reply in ["{\"ok\":true}\n", "nope\n"] {
+                let (stream, _) = listener.accept().unwrap();
+                let mut line = String::new();
+                std::io::BufReader::new(&stream)
+                    .read_line(&mut line)
+                    .unwrap();
+                assert_eq!(line, "{\"type\":\"interrupt\"}\n");
+                (&stream).write_all(reply.as_bytes()).unwrap();
+            }
+        });
+        let ask = || ask_host(path, "{\"type\":\"interrupt\"}").unwrap();
+        assert_eq!(ask(), json!({"ok": true}));
+        assert_eq!(
+            ask()["error"],
+            "the host replied with something other than JSON"
+        );
+        host.join().unwrap();
+        let _ = fs::remove_file(path);
+        assert_eq!(ask_host(Path::new("target/no-host.sock"), "{}"), None);
+    }
 
     #[test]
     fn plain_text_drops_sequences_as_core_does() {

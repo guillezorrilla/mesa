@@ -109,9 +109,9 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "rewind" => crate::rewind::rewind(call),
         "history" => crate::native_history::history(call),
         "history search" => crate::native_history::search(call),
-        "show" | "goal" | "diff" | "interrupt" => {
-            crate::lookups::session(call, call.one("session")?)
-        }
+        "show" | "goal" | "diff" => crate::lookups::session(call, call.one("session")?),
+        "interrupt" => crate::lookups::session(call, call.one("session")?)
+            .or_else(|| crate::session_ops::answer(call)),
         "unarchive" => crate::lookups::session(call, call.one("session")?)
             .or_else(|| crate::session_ops::answer(call)),
         "archive" if call.rest("more").is_empty() => {
@@ -233,6 +233,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
                 return None;
             }
             crate::lookups::session(call, call.one("session")?)
+                .or_else(|| crate::session_ops::answer(call))
         }
         // --tail is read first, and a source with a colon is a log source, not a session.
         "logs" => crate::lookups::answer(call).or_else(|| crate::session_ops::answer(call)),
