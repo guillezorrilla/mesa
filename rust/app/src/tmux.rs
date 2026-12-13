@@ -96,6 +96,44 @@ pub fn exact(project: &str, window: &str) -> String {
     format!("={project}:={window}")
 }
 
+/// backend.ts `attachArgv`: a view session (`_view-<view>`) grouped with the window's tmux session,
+/// that window selected, the mouse off under `naturalSelection`, gone once detached.
+pub fn attach_argv(
+    socket: &str,
+    project: &str,
+    window: &str,
+    view: &str,
+    natural: bool,
+) -> Vec<String> {
+    let session = format!("_view-{view}");
+    let mut argv = vec![
+        "tmux",
+        "-u",
+        "-L",
+        socket,
+        "-f",
+        "/dev/null",
+        "new-session",
+        "-t",
+    ]
+    .into_iter()
+    .map(str::to_owned)
+    .collect::<Vec<_>>();
+    argv.extend([format!("={project}"), "-s".into(), session.clone()]);
+    argv.extend([
+        ";".into(),
+        "select-window".into(),
+        "-t".into(),
+        exact(&session, window),
+    ]);
+    if natural {
+        argv.extend([";", "set-option", "-t"].map(str::to_owned));
+        argv.extend([format!("={session}:"), "mouse".into(), "off".into()]);
+    }
+    argv.extend([";", "set-option", "destroy-unattached", "on"].map(str::to_owned));
+    argv
+}
+
 /// backend.ts `onWindow`: `command` on one window, its stdout; a failure is not_found.
 pub fn on_window(
     socket: &str,

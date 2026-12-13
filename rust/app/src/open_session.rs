@@ -36,6 +36,8 @@ pub struct Open<'a> {
     pub with: Vec<&'a str>,
     /// The imported item it starts from (mesa open --from).
     pub from: Option<Value>,
+    /// This terminal attached to its window once it starts (mesa open --attach).
+    pub attach: bool,
 }
 
 type Record = Map<String, Value>;
@@ -249,7 +251,51 @@ pub fn terminal(call: &Call, config: Value, o: &Open, run: Option<&str>) -> Opti
         Ok(done) => done,
         Err((code, message)) => return refuse(code, &message),
     };
-    said(json, record, session.is_some(), Value::Null, warning)
+    let natural = ctx.config["terminal"]["naturalSelection"] == true;
+    answered(
+        call,
+        natural,
+        o,
+        record,
+        session.is_some(),
+        Value::Null,
+        warning,
+    )
+}
+
+/// The start said, then with --attach this terminal replaced by an attach to its window
+/// (sessions.attach, attachSession); a window gone by then is core's refusal, said instead.
+fn answered(
+    call: &Call,
+    natural: bool,
+    o: &Open,
+    record: Record,
+    agent_reads: bool,
+    receipt: Value,
+    warning: Option<String>,
+) -> Option<ExitCode> {
+    if !o.attach {
+        return said(call.json, record, agent_reads, receipt, warning);
+    }
+    let argv = match crate::tmux::find_window(call, &Value::Object(record.clone())) {
+        None => {
+            let message = "tmux did not answer within 5 s";
+            return Some(fail(call.json, "tmux_unavailable", message));
+        }
+        Some(None) => return Some(crate::records::session_ended(call.json)),
+        // viewId: shortId(newId), as a record's id is made.
+        Some(Some(_)) => crate::tmux::attach_argv(
+            &crate::tmux::socket(call)?,
+            record["tmux"]["session"].as_str()?,
+            record["tmux"]["window"].as_str()?,
+            &crate::receipt_write::ulid(crate::state::now_ms())?[18..].to_ascii_lowercase(),
+            natural,
+        ),
+    };
+    said(call.json, record, agent_reads, receipt, warning)?;
+    let error = crate::process::exec(&argv);
+    eprintln!("{error}");
+    Some(ExitCode::from(1))
 }
 
 /// The CLI's answer for a started session (recordedOutput): the record, as an agent reads it when
@@ -360,9 +406,10 @@ pub enum Opened {
 /// `lifecycle.open` past the CLI's checks and readGoal: the answer, or `None` for the original.
 pub fn open(call: &Call, config: Value, o: &Open) -> Option<ExitCode> {
     let json = call.json;
+    let natural = config["terminal"]["naturalSelection"] == true;
     Some(match opened(call, config, o)? {
         Opened::Started(record, receipt, warning, agent_reads) => {
-            said(json, record, agent_reads, receipt, warning)?
+            answered(call, natural, o, record, agent_reads, receipt, warning)?
         }
         Opened::Refused(code, message) => fail(json, &code, &message),
         Opened::Said(code) => code,

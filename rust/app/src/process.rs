@@ -137,3 +137,12 @@ pub fn alive(pid: f64) -> bool {
     }
     std::io::Error::last_os_error().raw_os_error() == Some(1)
 }
+
+/// mesa.ts's `exec`: what was said flushed, then this process replaced by `argv` through
+/// /usr/bin/env, which finds it on PATH; back only when that cannot start.
+pub fn exec(argv: &[String]) -> std::io::Error {
+    use std::io::Write;
+    use std::os::unix::process::CommandExt;
+    let _ = std::io::stdout().flush();
+    Command::new("/usr/bin/env").arg0("env").args(argv).exec()
+}

@@ -17,8 +17,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         // --attach (requireTty) and --as (ticketStartOf) in the CLI, then itemSessions.open's
         // checks, all before the profile opens; a start from an item is the original's.
         let given = |flag: &str| call.values.given(flag);
-        if given("attach") {
-            return None;
+        if given("attach") && !std::io::IsTerminal::is_terminal(&std::io::stdin()) {
+            let message = "not a terminal: run this in one, or use mesa attach --app";
+            return Some(usage_error(json, message));
         }
         if call
             .values
@@ -226,6 +227,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         background: given("background"),
         with: call.values.values("with"),
         from,
+        attach: given("attach"),
     };
     if terminal {
         return crate::open_session::terminal(call, config, &open, value("run"));
