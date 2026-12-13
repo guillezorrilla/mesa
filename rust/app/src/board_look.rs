@@ -458,8 +458,8 @@ fn kept_listing(file: &Path, now_ms: i64) -> Option<Option<bool>> {
     Some(Some(processes.iter().any(|p| p["agent"] == "claude")))
 }
 
-/// withParentsNow over every record: each child's id and where it reports now.
-pub fn parents_now(records: &[Value]) -> Vec<(String, Option<String>)> {
+/// familyOf's `next`: the session that continues each one, a resume or a handoff.
+fn continuations(records: &[Value]) -> HashMap<String, String> {
     let s = |r: &Value, k: &str| r.get(k).and_then(Value::as_str).map(str::to_owned);
     let mut next: HashMap<String, String> = HashMap::new();
     for r in records {
@@ -476,22 +476,39 @@ pub fn parents_now(records: &[Value]) -> Vec<(String, Option<String>)> {
             next.insert(s(r, "id").unwrap_or_default(), by);
         }
     }
+    next
+}
+
+/// familyOf's `newest`: the newest session continuing `id`, `id` itself when none does.
+fn newest(next: &HashMap<String, String>, id: &str) -> String {
+    let mut seen = HashSet::new();
+    let mut at = id.to_owned();
+    while let Some(to) = next.get(&at) {
+        if seen.contains(to) {
+            break;
+        }
+        seen.insert(at.clone());
+        at = to.clone();
+    }
+    at
+}
+
+/// `familyOf(records)({id, parent})` for a link that is no record (a gate report's): the newest
+/// session continuing `parent`, unless that is `id`.
+pub fn successor(records: &[Value], id: &str, parent: &str) -> Option<String> {
+    let now = newest(&continuations(records), parent);
+    (!parent.is_empty() && now != id).then_some(now)
+}
+
+/// withParentsNow over every record: each child's id and where it reports now.
+pub fn parents_now(records: &[Value]) -> Vec<(String, Option<String>)> {
+    let s = |r: &Value, k: &str| r.get(k).and_then(Value::as_str).map(str::to_owned);
+    let next = continuations(records);
     let by_id: HashMap<String, &Value> = records
         .iter()
         .map(|r| (s(r, "id").unwrap_or_default(), r))
         .collect();
-    let newest = |id: &str| {
-        let mut seen = HashSet::new();
-        let mut at = id.to_owned();
-        while let Some(to) = next.get(&at) {
-            if seen.contains(to) {
-                break;
-            }
-            seen.insert(at.clone());
-            at = to.clone();
-        }
-        at
-    };
+    let newest = |id: &str| newest(&next, id);
     records
         .iter()
         .filter(|r| r.get("parent").is_some())

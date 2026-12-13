@@ -101,6 +101,17 @@ pub fn object_order(map: serde_json::Map<String, Value>) -> serde_json::Map<Stri
     entries.into_iter().collect()
 }
 
+/// `value` as `JSON.parse` builds it: every object's keys in JavaScript's order (object_order).
+pub fn as_js(value: &Value) -> Value {
+    match value {
+        Value::Array(items) => Value::Array(items.iter().map(as_js).collect()),
+        Value::Object(map) => Value::Object(object_order(
+            map.iter().map(|(k, v)| (k.clone(), as_js(v))).collect(),
+        )),
+        other => other.clone(),
+    }
+}
+
 /// JSON.stringify(value).
 pub fn compact(value: &Value) -> String {
     stringify(value, "")

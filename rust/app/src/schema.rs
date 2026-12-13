@@ -31,6 +31,8 @@ pub enum S {
     Record(Box<S>),
     /// `z.strictObject(fields)`; a field that is not `Opt`, `Default` or `Prefault` is required.
     Object(Vec<(&'static str, S)>),
+    /// `z.object(fields)`: as `Object`, a key it does not know dropped.
+    Strip(Vec<(&'static str, S)>),
     /// `.optional()`: may be missing, and then stays missing.
     Opt(Box<S>),
     /// A missing field takes this value (`.default`), or `{}` parsed (`.prefault({})`).
@@ -137,11 +139,12 @@ pub fn parse(s: &S, value: Option<&Value>) -> Option<Option<Value>> {
             }
             Some(Value::Object(out))
         }
-        Object(fields) => {
+        Object(fields) | Strip(fields) => {
             let given = value.as_object()?;
-            if given
-                .keys()
-                .any(|k| !fields.iter().any(|(name, _)| name == k))
+            if matches!(s, Object(_))
+                && given
+                    .keys()
+                    .any(|k| !fields.iter().any(|(name, _)| name == k))
             {
                 return None;
             }

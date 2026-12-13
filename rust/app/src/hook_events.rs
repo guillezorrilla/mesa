@@ -57,6 +57,32 @@ pub fn read_tail(dir: &Path, id: &str, max: Option<u64>) -> Option<Vec<Map<Strin
     Some(events)
 }
 
+/// `scanHookEvents` from `offset`: each complete line after it that is an event (from 0 when the
+/// log is now shorter), and the offset after the last; `offset` itself with no log. `None` when
+/// unsure.
+pub fn scan(dir: &Path, id: &str, offset: u64) -> Option<(Vec<Map<String, Value>>, u64)> {
+    let file = dir.join(format!("{id}.jsonl"));
+    if !crate::profile::is_session_id(id) || !file.exists() {
+        return Some((Vec::new(), offset));
+    }
+    let bytes = std::fs::read(&file).ok()?;
+    let size = bytes.len() as u64;
+    let start = if offset <= size { offset } else { 0 };
+    let tail = &bytes[usize::try_from(start).ok()?..];
+    let complete = tail.iter().rposition(|b| *b == b'\n').map_or(0, |i| i + 1);
+    let mut found = Vec::new();
+    for line in tail[..complete].split(|b| *b == b'\n') {
+        let line = String::from_utf8_lossy(line);
+        if let Some(event) = crate::native_history::parsed(&line)?
+            && event.get("event").is_some_and(Value::is_string)
+            && event.get("at").is_some_and(Value::is_string)
+        {
+            found.push(event);
+        }
+    }
+    Some((found, start + complete as u64))
+}
+
 /// `parentHook`: not fired inside a subagent (no `agent_id` in an object payload).
 pub fn parent(e: &Map<String, Value>) -> bool {
     match e.get("payload") {

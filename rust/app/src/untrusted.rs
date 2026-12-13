@@ -51,9 +51,87 @@ pub fn typeable(text: &str) -> String {
         .collect()
 }
 
+/// \p{Cc} and \p{Cf} as node 26's ICU lists them.
+const CONTROL_OR_FORMAT: [(u32, u32); 23] = [
+    (0x0, 0x1f),
+    (0x7f, 0x9f),
+    (0xad, 0xad),
+    (0x600, 0x605),
+    (0x61c, 0x61c),
+    (0x6dd, 0x6dd),
+    (0x70f, 0x70f),
+    (0x890, 0x891),
+    (0x8e2, 0x8e2),
+    (0x180e, 0x180e),
+    (0x200b, 0x200f),
+    (0x202a, 0x202e),
+    (0x2060, 0x2064),
+    (0x2066, 0x206f),
+    (0xfeff, 0xfeff),
+    (0xfff9, 0xfffb),
+    (0x110bd, 0x110bd),
+    (0x110cd, 0x110cd),
+    (0x13430, 0x1343f),
+    (0x1bca0, 0x1bca3),
+    (0x1d173, 0x1d17a),
+    (0xe0001, 0xe0001),
+    (0xe0020, 0xe007f),
+];
+
+/// JavaScript's \s, which `trim` also strips.
+fn js_space(c: char) -> bool {
+    crate::schema::is_js_space(c)
+}
+
+/// `clean`: no control or format character and no backtick, whitespace runs one space, trimmed.
+pub fn clean(text: &str) -> String {
+    let mut out = String::new();
+    let mut space = false;
+    for c in text.chars() {
+        let n = c as u32;
+        let c = if CONTROL_OR_FORMAT.iter().any(|(lo, hi)| (*lo..=*hi).contains(&n)) {
+            ' '
+        } else if c == '`' {
+            '\''
+        } else {
+            c
+        };
+        if js_space(c) {
+            space = true;
+            continue;
+        }
+        if space && !out.is_empty() {
+            out.push(' ');
+        }
+        space = false;
+        out.push(c);
+    }
+    out
+}
+
+/// `short(text, max)`: up to `max` UTF-16 units of `clean(text)`, cut with `...`; `None` when
+/// the cut would split a surrogate pair (JS keeps half of it).
+pub fn short(text: &str, max: usize) -> Option<String> {
+    let line = clean(text);
+    let units: Vec<u16> = line.encode_utf16().collect();
+    if units.len() <= max {
+        return Some(line);
+    }
+    let cut = String::from_utf16(&units[..max - 3]).ok()?;
+    Some(format!("{cut}..."))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn clean_and_short_make_one_plain_line() {
+        assert_eq!(clean("  a\u{1b}[31m\n\tb`c\u{200b}d  "), "a [31m b'c d");
+        assert_eq!(short("abcdef", 5).as_deref(), Some("ab..."));
+        assert_eq!(short("abc", 3).as_deref(), Some("abc"));
+        assert_eq!(short("a\u{1f600}cdef", 5), None);
+    }
 
     #[test]
     fn typeable_keeps_what_an_agent_reads() {

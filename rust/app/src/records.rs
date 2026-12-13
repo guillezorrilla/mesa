@@ -547,6 +547,32 @@ pub fn label(r: &Map<String, Value>) -> String {
         .to_owned()
 }
 
+/// labels.ts `sessionTitle`: its name, a review's label, its agent's name, its goal's first line
+/// (format.ts `firstLine`), else `fallback`.
+pub fn title(r: &Value, fallback: &str) -> String {
+    let text = |k: &str| r.get(k).and_then(Value::as_str).filter(|s| !s.is_empty());
+    if let Some(name) = text("name") {
+        return name.to_owned();
+    }
+    if let Some(review) = r.get("review").filter(|v| v.is_object()) {
+        let n = |k: &str| {
+            let n = review[k].as_f64().unwrap_or(f64::NAN);
+            cli_help::js::number_to_string(n)
+        };
+        let mode = review["mode"].as_str().unwrap_or("undefined");
+        return format!("Review #{} \u{b7} round {} \u{b7} {mode}", n("pr"), n("round"));
+    }
+    if let Some(agent) = text("agentName") {
+        return agent.to_owned();
+    }
+    let goal = text("goal").map(|g| {
+        let line = crate::schema::js_trim(g).split('\n').next().unwrap_or_default();
+        line.strip_suffix('\r').unwrap_or(line).to_owned()
+    });
+    goal.filter(|g| !g.is_empty())
+        .unwrap_or_else(|| fallback.to_owned())
+}
+
 /// general.ts `projectLabel`.
 pub fn project_label(project: &str) -> &str {
     if project == GENERAL_PROJECT {

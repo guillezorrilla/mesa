@@ -191,31 +191,6 @@ fn hook_of(v: &Value) -> Option<Value> {
     )
 }
 
-/// `scanHookEvents` from `offset`: each complete line after it (from 0 when the log is now
-/// shorter), and the offset after the last; `None` when unsure.
-fn hook_lines(events: &Path, id: &str, offset: u64) -> Option<(Vec<Map<String, Value>>, u64)> {
-    let file = events.join(format!("{id}.jsonl"));
-    if !file.exists() {
-        return Some((Vec::new(), offset));
-    }
-    let bytes = std::fs::read(&file).ok()?;
-    let size = bytes.len() as u64;
-    let start = if offset <= size { offset } else { 0 };
-    let tail = &bytes[usize::try_from(start).ok()?..];
-    let complete = tail.iter().rposition(|b| *b == b'\n').map_or(0, |i| i + 1);
-    let mut found = Vec::new();
-    for line in tail[..complete].split(|b| *b == b'\n') {
-        let line = String::from_utf8_lossy(line);
-        if let Some(event) = crate::native_history::parsed(&line)?
-            && event.get("event").is_some_and(Value::is_string)
-            && event.get("at").is_some_and(Value::is_string)
-        {
-            found.push(event);
-        }
-    }
-    Some((found, start + complete as u64))
-}
-
 /// Pushes `id` when it is new: a JS Set's insertion order.
 fn add(set: &mut Vec<String>, id: &str) {
     if !set.iter().any(|x| x == id) {
@@ -275,7 +250,7 @@ pub fn list(call: &Call, session: Option<&str>) -> Option<Listed> {
         };
         let (mut discovered, mut changed) = (list("nativeIds"), list("changedIds"));
         let offset = prior_hook.and_then(|h| h["offset"].as_f64()).unwrap_or(0.0) as u64;
-        let (found, offset) = hook_lines(&events, id, offset)?;
+        let (found, offset) = crate::hook_events::scan(&events, id, offset)?;
         for event in found {
             if event.get("agent").and_then(Value::as_str) != Some(agent) {
                 continue;
