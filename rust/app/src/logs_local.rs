@@ -113,7 +113,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         }
         "logs sources" => {
             let entry = entry!(call.one("project"));
-            let sources = sources(call, &entry)?;
+            let sources = match sources(call, &entry)? {
+                Ok(sources) => sources,
+                Err(code) => return Some(code),
+            };
             let rows: Vec<Vec<&str>> = sources
                 .iter()
                 .map(|s| {
@@ -399,15 +402,22 @@ fn last_docker_line(name: &str) -> Value {
 }
 
 /// sources.ts `logSources`: containers, sessions, the project's log files, then the kept ones.
-pub fn sources(call: &Call, entry: &Value) -> Option<Vec<Value>> {
+pub fn sources(call: &Call, entry: &Value) -> Option<Result<Vec<Value>, ExitCode>> {
     let project = entry["name"].as_str()?;
     let now = crate::state::now_ms();
     let mut found = containers(now);
     let sessions = crate::profile::path(call, "sessions")?;
     let (records, unreadable) = crate::records::scan(Path::new(&sessions))?;
-    // store.list throws the first unreadable record's reason: the original words it.
+    // store.list throws the first unreadable record's reason.
     if unreadable > 0 {
-        return None;
+        let reason = crate::records::reasons(Path::new(&sessions))?
+            .into_iter()
+            .next()?;
+        return Some(Err(crate::output::fail(
+            call.json,
+            "invalid_config",
+            &reason,
+        )));
     }
     let logs = crate::profile::path(call, "logs")?;
     for r in &records {
@@ -473,7 +483,7 @@ pub fn sources(call: &Call, entry: &Value) -> Option<Vec<Value>> {
             last,
         ));
     }
-    Some(found)
+    Some(Ok(found))
 }
 
 #[cfg(test)]

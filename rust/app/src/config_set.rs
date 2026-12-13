@@ -56,9 +56,8 @@ fn at<'a>(value: &'a Value, path: &[String]) -> Option<&'a Value> {
 /// `setConfigValue(file, given, value)` with its guards: the config after, as the schema parses
 /// it, or core's error as the answer.
 pub fn set(call: &Call, given: &str, value: Value) -> Option<Result<Value, ExitCode>> {
-    if crate::profile::window_id().is_some() {
-        return None;
-    }
+    // callerOf: a window's session record that does not read throws; the original words it.
+    crate::cloud_agent::caller(call)?;
     set_path(call, given, value, true)
 }
 
