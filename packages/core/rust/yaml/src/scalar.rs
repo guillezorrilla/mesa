@@ -232,11 +232,12 @@ fn days_from_civil(year: i64, month: i64) -> i64 {
 }
 
 /// `Buffer.from(src, 'base64')`: the base64 and base64url letters read, anything else skipped,
-/// the first `=` ending it. `None` for text past ASCII, which this port does not decode.
-pub(crate) fn base64(src: &[u16]) -> Option<Vec<u8>> {
+/// the first `=` ending it.
+pub(crate) fn base64(src: &[u16]) -> Vec<u8> {
     let mut bits: Vec<u8> = Vec::new();
     for &c in src {
-        let v = match u8::try_from(c).ok().filter(u8::is_ascii)? {
+        // Node's base64 decoder reads each UTF-16 unit by its low byte.
+        let v = match (c & 0xff) as u8 {
             b'=' => break,
             c @ b'A'..=b'Z' => c - b'A',
             c @ b'a'..=b'z' => c - b'a' + 26,
@@ -256,7 +257,7 @@ pub(crate) fn base64(src: &[u16]) -> Option<Vec<u8>> {
         let bytes = n.to_be_bytes();
         out.extend_from_slice(&bytes[1..g.len()]);
     }
-    Some(out)
+    out
 }
 
 /// The yaml-1.1 timestamp test: `yyyy-m-d`, then optionally a time and a zone.
@@ -406,15 +407,11 @@ impl Composer<'_> {
         let plain = matches!(token, Token::FlowScalar { ty: Ty::Scalar, .. });
         // timestamp.js and binary.js, known in either schema: a Date, a Buffer.
         let special = match tag_name.as_deref() {
-            Some(TIMESTAMP) => timestamp(&text).map(Value::Date).map(Some),
-            Some(BINARY) => Some(base64(&r.value).map(Value::Bytes)),
+            Some(TIMESTAMP) => timestamp(&text).map(Value::Date),
+            Some(BINARY) => Some(Value::Bytes(base64(&r.value))),
             _ => None,
         };
         if let Some(value) = special {
-            let Some(value) = value else {
-                self.unsupported("a !!binary scalar past ASCII".into());
-                return Node::scalar(Value::Null);
-            };
             let mut node = Node::new(crate::nodes::Kind::Scalar(Scalar {
                 value,
                 source: Some(r.value),
