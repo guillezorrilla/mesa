@@ -17,23 +17,21 @@ pub struct MetaTag {
     pub content: String,
 }
 
-/// `_collectMetaTags`; `Err` for content holding `&`, which Defuddle decodes a second time.
-pub fn collect_meta_tags(d: &Dom) -> Result<Vec<MetaTag>, &'static str> {
+/// `_collectMetaTags`. Its `_decodeHTMLEntities` is linkedom's textarea round trip, which keeps
+/// the text as it is.
+pub fn collect_meta_tags(d: &Dom) -> Vec<MetaTag> {
     let mut out = Vec::new();
     for m in sel!("meta").all(d, 0) {
         let Some(content) = d.attr(m, "content").filter(|c| !c.is_empty()) else {
             continue;
         };
-        if content.contains('&') {
-            return Err("a meta tag whose content Defuddle decodes again");
-        }
         out.push(MetaTag {
             name: d.attr(m, "name").map(str::to_owned),
             property: d.attr(m, "property").map(str::to_owned),
             content: content.to_owned(),
         });
     }
-    Ok(out)
+    out
 }
 
 pub struct Metadata {

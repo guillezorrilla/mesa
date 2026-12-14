@@ -1,7 +1,8 @@
 //! defuddle.ts `_extractSchemaOrgData` and metadata.ts `getSchemaProperty`: a page's schema.org
-//! JSON-LD, read as Defuddle reads it. `Err` names data whose reading this port does not settle:
-//! a script JSON.parse and serde_json could read apart, strings Defuddle decodes as HTML (with
-//! `&` or `<`), numbers it would format, and objects whose key order JavaScript reorders.
+//! JSON-LD, read as Defuddle reads it (its `_decodeHTMLEntities` of each string is linkedom's
+//! textarea round trip, which keeps the text as it is). `Err` names data whose reading this port
+//! does not settle: a script JSON.parse and serde_json could read apart, numbers it would format,
+//! and objects whose key order JavaScript reorders.
 
 use html_markdown::dom::Dom;
 use serde_json::Value;
@@ -33,12 +34,9 @@ pub fn extract(d: &Dom) -> Result<Vec<Value>, &'static str> {
     Ok(items)
 }
 
-/// Every string plain text, and no key JavaScript orders apart from the source.
+/// No key JavaScript orders apart from the source.
 fn vouch(v: &Value) -> Result<(), &'static str> {
     match v {
-        Value::String(s) if s.contains(['&', '<']) => {
-            Err("schema.org text Defuddle decodes as HTML")
-        }
         Value::Array(items) => items.iter().try_for_each(vouch),
         Value::Object(map) => {
             for (k, x) in map {

@@ -40,7 +40,7 @@ impl Defuddle {
         {
             return Err("streamed React content, which Defuddle swaps in");
         }
-        let meta_tags = crate::metadata::collect_meta_tags(&doc)?;
+        let meta_tags = crate::metadata::collect_meta_tags(&doc);
         let metadata = crate::metadata::extract(&doc, &schema, &meta_tags, url)?;
         Ok(Defuddle {
             doc,
