@@ -243,7 +243,9 @@ pub fn session(call: &Call, id: &str) -> Option<ExitCode> {
     } else if !crate::profile::has_record(call, id)? {
         format!("no session {id}")
     } else {
-        return None;
+        let dir = crate::profile::path(call, "sessions")?;
+        let refused = crate::records::rules_refusal(Path::new(&dir), id)?;
+        return Some(refused.answer(call.json));
     };
     Some(fail(call.json, "not_found", &message))
 }

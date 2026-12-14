@@ -65,12 +65,23 @@ pub fn parse(
             let mut value = None;
             match option(name) {
                 Some(true) => {
-                    // Node takes the next word even when it starts with "-"; strict mode then calls
-                    // it ambiguous. Either way the original says what happens.
+                    // Node takes the next word even when it starts with "-" (isOptionLikeValue);
+                    // strict mode then calls it ambiguous, or the value missing.
+                    let like = |v: &str| v.len() > 1 && v.starts_with('-');
                     value = match inline {
                         Some(v) => Some(v.to_owned()),
                         None => match rest.next() {
-                            Some(v) if !v.starts_with('-') => Some(v.clone()),
+                            Some(v) if !like(v) => Some(v.clone()),
+                            Some(_) if strict => {
+                                return Err(Some(format!(
+                                    "Option '--{name}' argument is ambiguous.\nDid you forget to specify the option argument for '--{name}'?\nTo specify an option argument starting with a dash use '--{name}=-XYZ'."
+                                )));
+                            }
+                            None if strict => {
+                                return Err(Some(format!(
+                                    "Option '--{name} <value>' argument missing"
+                                )));
+                            }
                             _ => return Err(None),
                         },
                     };
