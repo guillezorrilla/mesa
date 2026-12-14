@@ -1,7 +1,7 @@
-//! `git insight` (git/insight.ts `readRepositoryInsight`) of a project's root checkout when no
-//! session holds a branch of it, or gh is missing or fails, so gh is only asked its version. A
-//! branch to match with a working gh (its pull request list), an unreadable record, a git read
-//! that fails, or a gh that does not answer in time go to the original.
+//! `git insight` (git/insight.ts `readRepositoryInsight`) of a project's root checkout: its git
+//! facts, and the pull requests gh lists whose head branch a session of the project works on
+//! (pull_requests.rs). An unreadable record, a git read that fails, or a gh that does not answer
+//! in time go to the original.
 
 use std::process::ExitCode;
 
@@ -18,11 +18,23 @@ pub fn answer(call: &Call, project: &str, checkout: Value) -> Option<ExitCode> {
     if unreadable > 0 {
         return None;
     }
-    let branched = records.into_iter().any(|r| {
-        crate::holders::held(&Value::Object(r))
-            .iter()
-            .any(|(p, w)| p == project && w["branch"].as_str().is_some_and(|b| !b.is_empty()))
-    });
+    let mut branches: Vec<(String, Vec<String>)> = Vec::new();
+    for r in records {
+        let r = Value::Object(r);
+        for (p, w) in crate::holders::held(&r) {
+            let Some(branch) = w["branch"]
+                .as_str()
+                .filter(|b| p == project && !b.is_empty())
+            else {
+                continue;
+            };
+            let id = r["id"].as_str()?.to_owned();
+            match branches.iter_mut().find(|(b, _)| b == branch) {
+                Some((_, ids)) => ids.push(id),
+                None => branches.push((branch.to_owned(), vec![id])),
+            }
+        }
+    }
     let root = checkout["path"].as_str()?.to_owned();
     let status = crate::git::status(checkout)?;
     let head = crate::git::git(&root, &["rev-parse", "HEAD"])?.ok()?;
@@ -53,10 +65,6 @@ pub fn answer(call: &Call, project: &str, checkout: Value) -> Option<ExitCode> {
     } else {
         None
     };
-    // A branch to match and a gh that answers: the pull request list is the original's.
-    if branched && matches!(version, Some(Some(_))) {
-        return None;
-    }
     let mut prs = json!({
         "source": "gh",
         "observedAt": observed,
@@ -74,6 +82,38 @@ pub fn answer(call: &Call, project: &str, checkout: Value) -> Option<ExitCode> {
         Some(Some(v)) => prs["version"] = json!(v),
         None => {}
     }
+    // A branch to match and a gh that answers: its pull requests, matched by branch name.
+    if !branches.is_empty() && matches!(version, Some(Some(_))) {
+        prs["availability"] = json!("unavailable");
+        prs["searched"] = json!(true);
+        match crate::pull_requests::list(&root)? {
+            Err(reason) => prs["unavailableReason"] = json!(reason),
+            Ok((listed, limited)) => {
+                prs["availability"] = json!("available");
+                prs["observedAt"] = json!(crate::state::now_iso());
+                prs["limited"] = json!(limited);
+                let matches: Vec<Value> = crate::pull_requests::match_branches(&listed, &branches)
+                    .into_iter()
+                    .map(|(pr, ids)| {
+                        json!({
+                            "number": pr["number"],
+                            "title": pr["title"],
+                            "url": pr["url"],
+                            "state": pr["state"],
+                            "isDraft": pr["isDraft"],
+                            "branch": pr["headRefName"],
+                            "updatedAt": pr["updatedAt"],
+                            "mergedAt": pr["mergedAt"],
+                            "closedAt": pr["closedAt"],
+                            "sessionIds": ids,
+                            "linkedBy": "branch-name",
+                        })
+                    })
+                    .collect();
+                prs["matches"] = Value::Array(matches);
+            }
+        }
+    }
     let data = json!({
         "project": project,
         "local": {
@@ -88,13 +128,38 @@ pub fn answer(call: &Call, project: &str, checkout: Value) -> Option<ExitCode> {
         },
         "pullRequests": prs,
     });
-    let text = format!(
-        "{} {}; {} changed; {} worktrees (git at {observed})\nPRs: {} (gh at {observed})",
-        status["branch"].as_str().unwrap_or("(detached)"),
-        head.chars().take(7).collect::<String>(),
-        data["local"]["changedFiles"],
-        worktrees,
-        data["pullRequests"]["availability"].as_str()?,
-    );
+    let mut lines = vec![
+        format!(
+            "{} {}; {} changed; {} worktrees (git at {observed})",
+            status["branch"].as_str().unwrap_or("(detached)"),
+            head.chars().take(7).collect::<String>(),
+            data["local"]["changedFiles"],
+            worktrees,
+        ),
+        format!(
+            "PRs: {} (gh at {})",
+            data["pullRequests"]["availability"].as_str()?,
+            data["pullRequests"]["observedAt"].as_str()?
+        ),
+    ];
+    for pr in data["pullRequests"]["matches"].as_array()? {
+        let ids: Vec<&str> = pr["sessionIds"]
+            .as_array()?
+            .iter()
+            .filter_map(Value::as_str)
+            .collect();
+        lines.push(format!(
+            "#{} {} {} [{}] {}",
+            pr["number"],
+            pr["state"].as_str()?,
+            pr["branch"].as_str()?,
+            ids.join(", "),
+            pr["url"].as_str()?
+        ));
+    }
+    if data["pullRequests"]["limited"] == true {
+        lines.push("Only the latest 100 PRs were checked.".into());
+    }
+    let text = lines.join("\n");
     Some(say_data(call.json, &data, &text))
 }
