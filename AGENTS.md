@@ -4,9 +4,9 @@ A macOS app plus a `mesa` CLI that runs many Claude Code and Codex sessions acro
 
 ## Working here
 
-- Every capability lands three times in one PR: core logic in Rust under `rust/`, a `mesa` subcommand with `--json` in the Rust binary (`rust/app`), and a screen or element in `apps/desktop`. Core holds the logic; the CLI and the app are thin callers. `mesa` is the Rust binary, and no Node runs anywhere in the CLI (ADR-0035); `@mesa/core/browser` and `@mesa/core/phone` stay TypeScript in `packages/core`, for the app's webview and the phone app.
-- Dependencies are injected: core modules take them as parameters and `createMesa(profile, deps)` wires them; only the entrypoints (`rust/app/src/main.rs`, `apps/desktop/src/main.tsx`) touch process globals or pick real implementations, and tests use the ones in `@mesa/core/testing`. See ADR-0008.
-- A command's behaviour is pinned by its app cases, `rust/app/tests/app_<family>.rs`, run in a fixture home whose fakes refuse the network, Keychain, launchd and the real tmux server (`rust/app/tests/common`). A change in behaviour edits its case in the same PR; there is no recording to refresh.
+- Every capability lands three times in one PR: core logic in Rust under `rust/`, a `mesa` subcommand with `--json` in the Rust binary (`rust/mesa-cli` over `rust/mesa-core`, ADR-0036), and a screen or element in `apps/desktop`. Core holds the logic; the CLI and the app are thin callers. `mesa` is the Rust binary, and no Node runs anywhere in the CLI (ADR-0035); `@mesa/core/browser` and `@mesa/core/phone` stay TypeScript in `packages/core`, for the app's webview and the phone app.
+- Dependencies are injected: core modules take them as parameters and `createMesa(profile, deps)` wires them; only the entrypoints (`rust/mesa-cli/src/main.rs`, `apps/desktop/src/main.tsx`) touch process globals or pick real implementations, and tests use the ones in `@mesa/core/testing`. See ADR-0008.
+- A command's behaviour is pinned by its app cases, `rust/mesa-cli/tests/app_<family>.rs`, run in a fixture home whose fakes refuse the network, Keychain, launchd and the real tmux server (`rust/mesa-cli/tests/common`). A change in behaviour edits its case in the same PR; there is no recording to refresh.
 - This file is the only instruction file. Codex reads it natively and Claude Code reads it when no `CLAUDE.md` exists, so a `CLAUDE.md` must never be created.
 - pnpm is the only package tool for the TypeScript, and cargo for the Rust: `pnpm add`, `pnpm dlx`, `pnpm view`, `pnpm exec`. npm and npx are never used, in scripts, docs, or issues.
 - Punctuation is ASCII: commas, periods, colons, or hyphens where an em dash would go. `pnpm check:dashes` fails CI on U+2014.
@@ -24,7 +24,7 @@ A macOS app plus a `mesa` CLI that runs many Claude Code and Codex sessions acro
 The code stays reusable and easy to maintain; every PR is reviewed against these rules.
 
 - Every concept has one owner: a module, helper, path, lookup, or guard. Before writing one, `git grep` for its owner and extend it, so no second copy appears.
-- One job per module and one concept per file, in the folder of its domain (`packages/core/src/<domain>/`, `rust/app/src/<command>.rs` for a command, `apps/desktop/src/features/<domain>/`). When a module's summary needs "and", split it.
+- One job per module and one concept per file, in the folder of its domain (`packages/core/src/<domain>/`, `rust/mesa-core/src/<domain>/` for Rust, `rust/crates/<name>/` for a standalone library, `apps/desktop/src/features/<domain>/`). When a module's summary needs "and", split it.
 - Modules are deep: a small interface over real behaviour. A seam exists where two implementations do (ADR-0008); a pass-through layer or an option nobody asked for does not.
 - Tests cross the interface callers use, over the seams and fixtures in `@mesa/core/testing`; a helper two test files need moves there.
 - The app builds screens from shared components in `apps/desktop/src/components/`: shadcn/ui on Tailwind, with lucide-react icons.

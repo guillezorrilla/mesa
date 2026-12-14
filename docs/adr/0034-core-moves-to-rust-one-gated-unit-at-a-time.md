@@ -1,6 +1,7 @@
 # ADR-0034: Core moves to Rust one gated unit at a time, through rust-anything
 
 Status: accepted
+Layout: the paths below are as of this decision; ADR-0036 moved them (rust/app is rust/mesa-cli over rust/mesa-core, packages/core/rust/<unit> is rust/crates/<unit>), and each port is now checked by its own `tests/cases.rs` over its recording, without rust-anything.
 Date: 2026-12-07
 
 ## Context

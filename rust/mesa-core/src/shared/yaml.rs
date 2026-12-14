@@ -1,4 +1,4 @@
-//! YAML as core reads and writes it, over packages/core/rust/yaml (the `yaml` package's port, 2.9.1):
+//! YAML as core reads and writes it, over rust/crates/yaml (the `yaml` package's port, 2.9.1):
 //! lib/yaml-file.ts's readDocument, readYaml and setPath, writeYaml's text, the package's `parse`
 //! and `stringify` for frontmatter, all with the package's core schema, errors and output. A
 //! document the port declines (a YAML 1.1 tag past !!str, !!timestamp and !!binary, a cyclic

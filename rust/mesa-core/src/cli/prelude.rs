@@ -1,4 +1,4 @@
-//! Glue from the front door to `cli-help` (rust/cli-help): what the CLI answers before a command runs.
+//! Glue from the front door to `cli-help` (rust/crates/cli-help): what the CLI answers before a command runs.
 //! `mesa hook` outside a Mesa session exits at once, as the entrypoint (mesa.ts) does; then
 //! `--version`, the command list, an unknown command, any command's `--help`, and a usage error
 //! in its arguments (cli/dispatch.rs); `mesa help` itself (cli/help.rs). Everything else goes on to the

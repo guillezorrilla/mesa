@@ -2,7 +2,7 @@
 
 Done 2026-12-14 on rust/final-cutover: main.rs hands nothing to Node (src/unanswered.rs), the app cases run as tests, and the release ships only the Rust binary (ADR-0035, accepted). Finished on rust/final: `mesa phone serve` answers in Rust, the sweeps ported the remaining fallbacks, and packages/cli is gone (step 7 below), so no Node runs anywhere in the CLI. `mesa about`'s licences are build.rs's (the binary's crates and the skills) plus licenses.mjs's (the app's npm packages and Tauri crates). What follows is the plan as written. Since rust/final-handoffs, original.rs and every `crate::original` call are gone and every command in `mesa help` answers in Rust. The sweep list of every fallback and its generator, rust/cutover-inventory.mjs, were removed with the port scaffolding (ADR-0036).
 
-The cutover makes `rust/app`'s binary the only `mesa` (ADR draft: docs/adr/0035-mesa-is-the-rust-binary.md). This file holds what it needed that did not wait on the last ports: the exact flip.
+The cutover makes `rust/app`'s binary the only `mesa` (ADR draft: docs/adr/0035-mesa-is-the-rust-binary.md). Paths here are as of the cutover; since ADR-0036 `rust/app` is `rust/mesa-cli` (the binary) over `rust/mesa-core` (the logic). This file holds what it needed that did not wait on the last ports: the exact flip.
 
 ## App cases as Rust tests
 

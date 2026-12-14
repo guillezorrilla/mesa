@@ -1,6 +1,7 @@
 # ADR-0035: mesa is the Rust binary, with no Node fallback
 
 Status: accepted
+Layout: the paths below are as of this decision; ADR-0036 moved them (rust/app is rust/mesa-cli over rust/mesa-core, packages/core/rust/<unit> is rust/crates/<unit>).
 Date: 2026-12-14 (drafted 2026-12-13)
 
 ## Context

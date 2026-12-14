@@ -645,7 +645,7 @@ Not: review, receipt, annotation, telemetry.
 
 ## Composition root
 
-`createMesa(profile, deps)` in `packages/core/src/mesa.ts`: composes every Mesa service for one profile, each domain's built by its own service factory over one shared context (`createContext`, ADR-0008 amendment), from `MesaDeps` (home, cwd, clock, id source, UUID source (the agent session ids Mesa hands to claude), `self` (the argv that runs this mesa, for the hooks and for tmux), sleep, environment, process runner, HTTP, the sign-in listener, the secret store, Obsidian paths, the invocation's argv for receipts, and `skillsDir`, the skill library). The Rust mesa's entrypoint (`rust/app/src/main.rs`) picks the real implementations; tests build core's with `testDeps`. The app never builds them: it reaches Mesa through the bridge, and its entrypoint `main.tsx` only picks the real bridge and platform (dialogs, terminals, the pasteboard). ADR-0008.
+`createMesa(profile, deps)` in `packages/core/src/mesa.ts`: composes every Mesa service for one profile, each domain's built by its own service factory over one shared context (`createContext`, ADR-0008 amendment), from `MesaDeps` (home, cwd, clock, id source, UUID source (the agent session ids Mesa hands to claude), `self` (the argv that runs this mesa, for the hooks and for tmux), sleep, environment, process runner, HTTP, the sign-in listener, the secret store, Obsidian paths, the invocation's argv for receipts, and `skillsDir`, the skill library). The Rust mesa's entrypoint (`rust/mesa-cli/src/main.rs`) picks the real implementations; tests build core's with `testDeps`. The app never builds them: it reaches Mesa through the bridge, and its entrypoint `main.tsx` only picks the real bridge and platform (dialogs, terminals, the pasteboard). ADR-0008.
 Not: container, context, app.
 
 ## Seam
@@ -796,5 +796,5 @@ What a person types at the start of a prompt to an agent: a Claude Code or Codex
 
 ## Rust port
 
-The Rust version of one core unit, in `packages/core/rust/<unit>/`, made and checked with rust-anything (ADR-0034): its recording (`cases.jsonl`, what the TypeScript returned and threw), its napi bindings, and `src/port.rs`. A port is done when `rust-anything gate` passes, and switched on only when `rust-anything enable` rebinds the TypeScript to it; until then the TypeScript runs and stays the source of truth.
+The Rust version of one core unit, a crate in `rust/crates/<unit>/` (ADR-0034, ADR-0036): `src/port.rs` and its recording (`cases.jsonl`, what the TypeScript returned and threw), which `tests/cases.rs` holds the port to. Since ADR-0035 the Rust is what runs; the recording pins the behaviour it took over.
 Not: rewrite, migration (a migration is the whole move, made of ports).

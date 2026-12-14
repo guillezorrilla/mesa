@@ -1,5 +1,5 @@
 //! sources/web.ts `webPage`: a public web page as an item, fetched with no sign-in, cleaned by
-//! the Defuddle port (packages/core/rust/defuddle), as Markdown. A page that does not answer 2xx,
+//! the Defuddle port (rust/crates/defuddle), as Markdown. A page that does not answer 2xx,
 //! or answers with something other than HTML, is refused.
 
 use sha2::{Digest, Sha256};
