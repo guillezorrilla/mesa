@@ -274,6 +274,8 @@ pub fn read_json(file: &Path) -> Option<Option<Value>> {
 /// writing, or the original's to do.
 pub enum Change<R, E> {
     Next(Value, R),
+    /// The file removed (a change that returns undefined).
+    Remove(R),
     Fail(E),
     Original,
 }
@@ -294,6 +296,12 @@ pub fn change_json<R, E>(
     let current = read_json(file)?;
     let (next, result) = match change(current.as_ref()) {
         Change::Next(next, result) => (next, result),
+        Change::Remove(result) => {
+            if file.exists() {
+                fs::remove_file(file).ok()?;
+            }
+            return Some(Ok(result));
+        }
         Change::Fail(error) => return Some(Err(error)),
         Change::Original => return None,
     };

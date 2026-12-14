@@ -18,6 +18,13 @@ impl Parsed {
         }
     }
 
+    /// The options with `name` given as `value` too: one a caller in this process sets that no flag
+    /// carries (a phone send's `via`).
+    pub fn with(mut self, name: &str, value: &str) -> Parsed {
+        self.given.push((name.into(), Some(value.into())));
+        self
+    }
+
     pub fn given(&self, name: &str) -> bool {
         self.given.iter().any(|(g, _)| g == name)
     }

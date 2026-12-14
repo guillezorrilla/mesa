@@ -61,6 +61,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let force = call.values.given("force");
     let from = call.values.value("from");
     let no_from = call.values.given("no-from");
+    // The surface a person sent it from, set by a caller in this process (the phone's listener).
+    let via = call.values.value("via");
     let dir = crate::profile::path(call, "sessions")?;
     let dir = Path::new(&dir);
     let mut r = Value::Object(crate::records::get(dir, id)?);
@@ -176,16 +178,18 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         r["tmux"]["window"].as_str()?,
     );
     let delay = submit_delay(r["agent"].as_str()?);
-    // A stop or an override keeps a receipt: what it needs is settled before the gate logs.
-    let receipt = if crate::guardrail::check(call, &typed, scope)?.verdict == "allow" {
-        None
-    } else {
-        let config = crate::config::open(call)?.ok()?;
-        let secrets = crate::config::secrets(&config);
-        let (short, argv) = crate::receipt_write::receipt_text(prompt, &secrets)?;
-        let vault = crate::receipt_write::vault_for(call)?;
-        Some((short, argv, vault, secrets, crate::profile::name(call)?))
-    };
+    // A stop, an override or another surface keeps a receipt: what it needs is settled before the
+    // gate logs.
+    let receipt =
+        if crate::guardrail::check(call, &typed, scope)?.verdict == "allow" && via.is_none() {
+            None
+        } else {
+            let config = crate::config::open(call)?.ok()?;
+            let secrets = crate::config::secrets(&config);
+            let (short, argv) = crate::receipt_write::receipt_text(prompt, &secrets)?;
+            let vault = crate::receipt_write::vault_for(call)?;
+            Some((short, argv, vault, secrets, crate::profile::name(call)?))
+        };
     // Gated from here: nothing below goes to the original.
     let (check, gate) = crate::guardrail_gate::pass(call, "send", id, &typed, scope, true)?;
     // The send's receipt (input.ts `send`'s record): its inputs, and who it is about.
@@ -203,6 +207,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         }
         if no_from {
             inputs.insert("noFrom".into(), json!(true));
+        }
+        if let Some(via) = via {
+            inputs.insert("via".into(), json!(via));
         }
         Some(crate::receipt_write::Action {
             kind_type: "action",
@@ -308,10 +315,14 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     if queued {
         data.insert("queued".into(), json!(true));
     }
-    // recorder.ts `succeeded`: an override keeps the send's receipt (keepSuccess).
+    // recorder.ts `succeeded`: an override, or a send from another surface, keeps the send's
+    // receipt (keepSuccess).
     let mut kept = Value::Null;
     let mut receipt_warning = None;
-    if let (Some(o), Some((_, argv, vault, _, profile))) = (override_, receipt.clone()) {
+    if let Some((_, argv, vault, _, profile)) = receipt
+        .clone()
+        .filter(|_| override_.is_some() || via.is_some())
+    {
         let mut summary = format!("Sent {chars} characters to session {id}");
         if let Some(from) = from_id.as_str() {
             summary.push_str(&format!(" from {from}"));
@@ -323,7 +334,12 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         if queued {
             outputs["queued"] = json!(true);
         }
-        outputs["override"] = json!(o);
+        if let Some(o) = override_ {
+            outputs["override"] = json!(o);
+        }
+        if let Some(via) = via {
+            outputs["via"] = json!(via);
+        }
         if let Some(a) = action(summary, "", outputs) {
             (kept, receipt_warning) = crate::receipt_write::kept(vault, &profile, &argv, a);
         }

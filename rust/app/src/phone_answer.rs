@@ -21,6 +21,19 @@ pub fn answer(call: &Call, kept: &Kept, asked: &Value) -> Result<Value, String> 
         "inbox" => inbox(call),
         "prompt" => prompt(call, text("id")),
         "prompts" => prompts(call),
+        "send" => reply(call, kept, asked),
+        "unqueue" => {
+            crate::phone_queue::remove(&queue_file(call)?, text("message")).map(|_| json!({}))
+        }
+        "keys" => {
+            let keys: Vec<&str> = asked["keys"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .collect();
+            command(call, &["keys"], &[&[text("id")], keys.as_slice()].concat()).map(|_| json!({}))
+        }
         "noticesRead" => command(call, &["notifications", "read", "--all"], &[]),
         // The command refuses an empty id as usage; markRead finds no such item.
         "noticeRead" if text("id").is_empty() => Err("no inbox item ".into()),
@@ -44,9 +57,98 @@ pub fn answer(call: &Call, kept: &Kept, asked: &Value) -> Result<Value, String> 
 pub fn board_rows(call: &Call, kept: &Kept) -> Result<Vec<Value>, String> {
     let rows = crate::phone_rows::phone_rows(&kept.board(call)?);
     let rows = kept.asked(call, rows);
-    let root = crate::profile::path(call, "root").ok_or("no profile")?;
-    let held = crate::phone_queue::all(&std::path::Path::new(&root).join("phone-queue.json"))?;
+    let held = crate::phone_queue::all(&queue_file(call)?)?;
     Ok(crate::phone_rows::queued_rows(rows, &held))
+}
+
+/// The profile's phone-queue.json (service.ts `queueFile`).
+pub fn queue_file(call: &Call) -> Result<std::path::PathBuf, String> {
+    let root = crate::profile::path(call, "root").ok_or("no profile")?;
+    Ok(std::path::Path::new(&root).join("phone-queue.json"))
+}
+
+/// session-steer.ts `send`: `mesa send` as a person, its receipt naming the phone; `yes` past a
+/// guardrail ask. The command's error whole; `unanswered` set where Rust does not answer it.
+pub fn send(call: &Call, id: &str, text: &str, yes: bool) -> Result<Value, Value> {
+    let words: &[&str] = if yes {
+        &["send", "--no-from", "--yes"]
+    } else {
+        &["send", "--no-from"]
+    };
+    run(call, words, &[id, text], &[("via", "phone")])
+}
+
+/// deliver.ts `waitsForTurn` (BUSY_STATES) or waiting on a person (WAITING_STATES).
+pub fn busy(state: &Value) -> bool {
+    matches!(state.as_str(), Some("working" | "queued"))
+}
+
+/// answer.ts `managed`: the session the call names, as the board has it now or archived, as the
+/// phone shows it; not_found for one that is no Mesa session's.
+fn managed(call: &Call, kept: &Kept, id: &str) -> Result<Value, String> {
+    let find = |rows: Vec<Value>| rows.into_iter().find(|r| r["id"] == id);
+    let found = match find(kept.board(call)?) {
+        Some(row) => Some(row),
+        None if crate::board::empty(call).is_some() => None,
+        None => find(
+            crate::board_look::rows(call, "archived")
+                .ok_or("mesa phone serve does not answer this board in Rust yet")?,
+        ),
+    };
+    match found {
+        Some(row) if row["managed"] == true => Ok(crate::phone_rows::to_phone_row(&row)),
+        _ => Err(format!("no session {id}")),
+    }
+}
+
+/// answer-steer.ts `reply`: typed now through `mesa send` (`mesa type` for a plain terminal), or,
+/// to a session at work the guardrail lets through, queued for when its turn ends; a stop the
+/// guardrail makes is the phone's ask or block.
+fn reply(call: &Call, kept: &Kept, asked: &Value) -> Result<Value, String> {
+    let id = asked["id"].as_str().unwrap_or_default();
+    let row = managed(call, kept, id)?;
+    let terminal = row["terminal"] == true;
+    if crate::js_json::truthy(&asked["image"]) {
+        return Err(match terminal {
+            true => format!("session {id} is a terminal; it takes no photo"),
+            false => "mesa phone serve does not take photos in Rust yet".into(),
+        });
+    }
+    let text = asked["text"].as_str().unwrap_or_default();
+    let yes = asked["yes"] == true;
+    if !terminal && busy(&row["state"]) {
+        let dir = crate::profile::path(call, "sessions").ok_or("no profile")?;
+        let record = crate::records::get(std::path::Path::new(&dir), id)
+            .ok_or_else(|| format!("mesa phone serve does not read session {id} in Rust yet"))?;
+        let project = record.get("project").and_then(Value::as_str);
+        let scope = project.filter(|p| *p != crate::records::GENERAL_PROJECT);
+        let typed = crate::untrusted::typeable(text);
+        let check = crate::guardrail::check(call, &typed, scope)
+            .ok_or("mesa phone serve does not check this reply in Rust yet")?;
+        if check.verdict == "allow" || (check.verdict == "ask" && yes) {
+            crate::phone_queue::add(&queue_file(call)?, id, text, yes)?;
+            return Ok(json!({"status": "queued"}));
+        }
+    }
+    let sent = if terminal {
+        let words: &[&str] = if yes { &["type", "--yes"] } else { &["type"] };
+        run(call, words, &[id, text], &[("via", "phone")])
+    } else {
+        send(call, id, text, yes)
+    };
+    match sent {
+        Ok(_) => Ok(json!({"status": "sent"})),
+        Err(e) if e["code"] == "guardrail_blocked" => {
+            let check = &e["details"];
+            let status = if check["verdict"] == "block" {
+                "blocked"
+            } else {
+                "ask"
+            };
+            Ok(json!({"status": status, "reason": check["reason"]}))
+        }
+        Err(e) => Err(crate::host::js_string(&e["message"])),
+    }
 }
 
 /// store.ts `get`'s refusal of an id that names no readable record; `Err` when this port is
@@ -89,24 +191,32 @@ fn prompts(call: &Call) -> Result<Value, String> {
 /// data, or its error's message, which is the message the function throws.
 /// `words` name the command; the phone's `values` come after `--`, so none reads as a flag.
 fn command(call: &Call, words: &[&str], values: &[&str]) -> Result<Value, String> {
-    let profile = crate::profile::name(call).ok_or("no profile")?;
+    run(call, words, values, &[]).map_err(|e| crate::host::js_string(&e["message"]))
+}
+
+/// `command` with `extra` options no flag carries; its error whole (code, message, details).
+fn run(
+    call: &Call,
+    words: &[&str],
+    values: &[&str],
+    extra: &[(&str, &str)],
+) -> Result<Value, Value> {
+    let profile = crate::profile::name(call).ok_or(json!({"message": "no profile"}))?;
     let args: Vec<String> = words
         .iter()
         .chain(&["--profile", &profile, "--json", "--"])
         .chain(values)
         .map(|w| (*w).to_owned())
         .collect();
-    let envelope = crate::units::profile_paths::captured(&args).ok_or_else(|| {
-        format!(
-            "mesa phone serve does not answer {} in Rust yet",
-            words.join(" ")
-        )
+    let envelope = crate::units::profile_paths::captured(&args, extra).ok_or_else(|| {
+        let message = format!("mesa phone serve does not answer {} in Rust yet", words[0]);
+        json!({"message": message, "unanswered": true})
     })?;
     match envelope {
         Value::Object(mut out) if out.get("ok") == Some(&Value::Bool(true)) => {
             Ok(out.remove("data").unwrap_or(Value::Null))
         }
-        out => Err(crate::host::js_string(&out["error"]["message"])),
+        mut out => Err(out["error"].take()),
     }
 }
 
