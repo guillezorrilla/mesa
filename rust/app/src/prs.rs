@@ -201,15 +201,15 @@ pub fn setup(call: &Call) -> Option<ExitCode> {
     let mut probes: Vec<(&str, Value)> = Vec::new();
     let mut data = Vec::new();
     for (name, provider) in &rows {
-        let found = match provider.as_ref().map(|(p, _)| p) {
-            None => None,
-            Some(p) => {
-                if !probes.iter().any(|(q, _)| q == p) {
-                    probes.push((p, probe(p)));
-                }
-                probes.iter().find(|(q, _)| q == p).map(|(q, s)| (*q, s))
-            }
-        };
+        if let Some((p, _)) = provider
+            && !probes.iter().any(|(q, _)| q == p)
+        {
+            probes.push((p, probe(p)));
+        }
+        let found = provider
+            .as_ref()
+            .and_then(|(p, _)| probes.iter().find(|(q, _)| q == p))
+            .map(|(q, s)| (*q, s));
         data.push(setup_row(name, found));
     }
     let cells: Vec<Vec<String>> = data

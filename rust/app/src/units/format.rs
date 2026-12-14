@@ -45,11 +45,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
             Err(failure) => Some(failure.answer(json)),
         },
         // gates resolve, the unit's one other command.
-        _ => match resolve_gate(call, file) {
-            Ok(Some(code)) => Some(code),
-            Ok(None) => None,
-            Err(failure) => Some(failure.answer(json)),
-        },
+        _ => done(resolve_gate(call, file)),
     }
 }
 
@@ -425,7 +421,7 @@ fn advise(call: &Call, file: &Path) -> Result<Option<ExitCode>, Failure> {
 
 /// gates.ts `resolve`: open gate `id` resolved with one of its options, outside a Mesa window,
 /// and its task's coordinator told through a `gate` report (reports.ts `gateReport`).
-fn resolve_gate(call: &Call, file: &Path) -> Result<Option<ExitCode>, Failure> {
+fn resolve_gate(call: &Call, file: &Path) -> Result<ExitCode, Failure> {
     let (id, option) = (call.arg("id"), call.arg("option"));
     let profile = crate::profile::current(call);
     let sessions = crate::profile::path_of(call, "sessions");
@@ -484,7 +480,7 @@ fn resolve_gate(call: &Call, file: &Path) -> Result<Option<ExitCode>, Failure> {
         report_gate(call, &gate, &coordinator)?;
     }
     let text = format!("{} resolved: {}", s(&gate["id"]), s(&gate["option"]));
-    Ok(Some(say_data(call.json, &gate, &text)))
+    Ok(say_data(call.json, &gate, &text))
 }
 
 /// reports-service `gate`: a pending `gate` report to `coordinator`, or the session that
