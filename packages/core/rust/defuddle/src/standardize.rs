@@ -5,6 +5,8 @@
 //! custom elements, data-as and block spans, permalinks, obsolete elements) would change.
 
 use html_markdown::dom::{BODY, Dom};
+
+use crate::constants::sel;
 use html_markdown::js;
 
 /// Tags no unported step reads.
@@ -62,6 +64,8 @@ const TAGS: &[&str] = &[
     "img",
     "figure",
     "figcaption",
+    "picture",
+    "source",
 ];
 
 /// Class names checked against every selector of standardize, footnotes, callouts, code, math,
@@ -83,6 +87,9 @@ const CLASSES: &[&str] = &[
     "callout-title",
     "callout-title-inner",
     "callout-content",
+    // The figure rule's caption search reads these, as image_rules.rs ports it.
+    "caption",
+    "img-wrap",
 ];
 
 const HEADINGS: &[&str] = &["h1", "h2", "h3", "h4", "h5", "h6"];
@@ -122,6 +129,7 @@ fn attribute_ok(d: &Dom, el: usize, name: &str, value: &str) -> bool {
             .filter(|c| !c.is_empty())
             .all(|c| {
                 CLASSES.contains(&c)
+                    || (tag == "img" && ["lazy", "lazyload"].contains(&c))
                     // WordPress captions: only `p:has([class*="caption"])` and a figure's
                     // caption search read the word, and neither reaches one outside p and figure.
                     || (["wp-caption", "wp-caption-text"].contains(&c)
@@ -170,7 +178,11 @@ fn attribute_ok(d: &Dom, el: usize, name: &str, value: &str) -> bool {
                 && !value.contains('\u{a0}')
                 && (!value.contains('\\') || html_markdown::math::frac(value).is_some())
         }
-        "width" | "height" | "srcset" => tag == "img" && !value.contains("data:"),
+        "width" | "height" => tag == "img" && !value.contains("data:"),
+        "srcset" => matches!(tag, "img" | "source") && !value.contains("data:"),
+        // The lazy-image rule's, which it reads and drops.
+        "data-src" | "data-srcset" | "loading" | "sizes" => tag == "img",
+        "type" | "media" => tag == "source",
         "title" | "lang" | "dir" => true,
         // Event handlers: stripUnwantedAttributes drops them, and no step reads one.
         _ if name.to_ascii_lowercase().starts_with("on") => true,
@@ -348,6 +360,10 @@ fn vouch(d: &Dom, main: usize) -> Result<(), &'static str> {
                 return Err("a LaTeX image outside a paragraph");
             }
             "figure" => vouch_figure(d, el)?,
+            "p" if sel!(r#"[class*="caption"]"#).first(d, el).is_some() => vouch_figure(d, el)?,
+            "source" if d.parent(el).is_none_or(|p| d.tag(p) != "picture") => {
+                return Err("a source outside a picture");
+            }
             _ => {}
         }
     }
@@ -371,67 +387,26 @@ fn convert_latex_images(d: &mut Dom, main: usize) {
     }
 }
 
-/// imageRules' figure rule reads a figure's images and its figcaption, or the first image's alt:
-/// one level deep, nothing it would take for a caption by class or position, and caption text
-/// that its parseHTML of the unique text gives back as text.
+/// image_rules.rs runs before standardizeSpaces and the heading steps, which Defuddle runs first:
+/// a figure, or a paragraph the figure rule reads, holds no no-break space and no heading for
+/// them to change.
 fn vouch_figure(d: &Dom, fig: usize) -> Result<(), &'static str> {
-    if d.parent(fig)
-        .and_then(|p| d.closest(p, |x| d.tag(x) == "figure"))
-        .is_some()
-    {
-        return Err("a figure inside a figure");
-    }
     for x in d.descendants(fig) {
-        if d.is_text(x) {
-            if d.data(x).contains(['<', '&', '\u{a0}']) {
-                return Err("figure text the caption rule would reparse");
-            }
-            continue;
+        if HEADINGS.contains(&d.tag(x))
+            || d.children(x)
+                .into_iter()
+                .any(|t| d.is_text(t) && d.data(t).contains('\u{a0}'))
+        {
+            return Err("a heading or a no-break space in a figure");
         }
-        let ok = d.is_element(x)
-            && d.parent(x) == Some(fig)
-            && matches!(d.tag(x), "img" | "figcaption")
-            && (d.tag(x) == "img" || d.attrs(x).is_empty());
-        if !ok {
-            return Err("markup in a figure the image rules read apart");
-        }
+    }
+    if d.children(fig)
+        .into_iter()
+        .any(|t| d.is_text(t) && d.data(t).contains('\u{a0}'))
+    {
+        return Err("a heading or a no-break space in a figure");
     }
     Ok(())
-}
-
-/// imageRules' `figure` rule on `main` (vouch_figure let each figure through): a figure with a
-/// meaningful caption becomes its main image and that caption as text.
-fn figure_rule(d: &mut Dom, main: usize) {
-    for fig in d.select(main, &["figure"]) {
-        let imgs = d.select(fig, &["img"]);
-        let Some(&first) = imgs.first() else {
-            continue;
-        };
-        // findMainImage: an image with no alt is skipped while there are others.
-        let image = imgs
-            .iter()
-            .copied()
-            .find(|&i| {
-                imgs.len() == 1 || !js::trim(d.attr(i, "alt").unwrap_or_default()).is_empty()
-            })
-            .unwrap_or(first);
-        // findCaption: the figcaption, or else the first image's alt.
-        let caption = match d.select(fig, &["figcaption"]).first() {
-            Some(&c) => js::trim(&d.text_content(c)).to_owned(),
-            None => js::trim(d.attr(first, "alt").unwrap_or_default()).to_owned(),
-        };
-        if caption.is_empty() || !html_markdown::standardize::meaningful_caption(&caption) {
-            continue;
-        }
-        let new = d.element("figure");
-        let copy = d.clone_node(image);
-        d.append(new, copy);
-        let figcaption = d.element("figcaption");
-        let text = d.text(&caption);
-        d.append(figcaption, text);
-        d.append(new, figcaption);
-        d.replace_with(fig, &[new]);
-    }
 }
 
 /// standardizeFootnotes and standardizeCallouts on `main`: `vouch_footnotes` lets through no
@@ -446,10 +421,8 @@ pub fn footnotes_and_callouts(d: &mut Dom, main: usize) -> Result<(), &'static s
 /// standardizeContent on `main`.
 pub fn standardize_content(d: &mut Dom, main: usize, title: &str) -> Result<(), &'static str> {
     vouch(d, main)?;
-    // standardizeSpaces and the heading steps before it touch no figure: vouch_figure keeps out
-    // the no-break spaces the first would change.
     convert_latex_images(d, main);
-    figure_rule(d, main);
+    crate::image_rules::image_rules(d, main)?;
     html_markdown::standardize::standardize(d, main, title);
     Ok(())
 }
@@ -506,7 +479,7 @@ mod tests {
             "<h2>Notes</h2><p>x</p>",
             "<p><span class=\"katex\">x</span></p>",
             "<p><span><img src=\"/a.png\" alt=\"a\"></span></p>",
-            "<figure><img src=\"/a.png\"><p>x</p></figure>",
+            "<p><video src=\"/a.mp4\"></video></p>",
         ] {
             assert!(page(&format!("<p>{words}</p>{extra}")).is_err(), "{extra}");
         }

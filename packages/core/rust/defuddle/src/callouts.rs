@@ -5,22 +5,7 @@
 use html_markdown::dom::Dom;
 
 use crate::constants::sel;
-use crate::utils::{re, replace_all, trimmed_text};
-
-/// `classList` tokens.
-fn classes(d: &Dom, el: usize) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    for t in d
-        .attr(el, "class")
-        .unwrap_or_default()
-        .split_ascii_whitespace()
-    {
-        if !out.iter().any(|o| o == t) {
-            out.push(t.to_owned());
-        }
-    }
-    out
-}
+use crate::utils::{class_list, re, remove_classes, replace_all, trimmed_text};
 
 /// `type.charAt(0).toUpperCase() + type.slice(1)`: a character outside the BMP is half of one
 /// for charAt, which toUpperCase leaves as it is.
@@ -62,14 +47,8 @@ fn create_callout(d: &mut Dom, kind: &str, title: &str, source: usize) -> usize 
 pub fn standardize_callouts(d: &mut Dom, element: usize) {
     // Obsidian's collapsed callouts, opened, their fold kept as data-callout-fold.
     for el in sel!(".callout.is-collapsed, .callout.is-collapsible").all(d, element) {
-        let tokens = classes(d, el);
-        let collapsed = tokens.iter().any(|t| t == "is-collapsed");
-        let kept: Vec<&str> = tokens
-            .iter()
-            .map(String::as_str)
-            .filter(|t| !["is-collapsed", "is-collapsible"].contains(t))
-            .collect();
-        d.set_attr(el, "class", &kept.join(" "));
+        let collapsed = class_list(d, el).iter().any(|t| t == "is-collapsed");
+        remove_classes(d, el, &["is-collapsed", "is-collapsible"]);
         if d.attr(el, "data-callout-fold").is_none() {
             d.set_attr(el, "data-callout-fold", if collapsed { "-" } else { "+" });
         }
@@ -91,7 +70,7 @@ pub fn standardize_callouts(d: &mut Dom, element: usize) {
     }
     // GitHub's markdown alerts.
     for el in sel!(".markdown-alert").all(d, element) {
-        let kind = classes(d, el)
+        let kind = class_list(d, el)
             .into_iter()
             .find(|c| c.starts_with("markdown-alert-") && c != "markdown-alert")
             .map_or("note".to_owned(), |c| {
@@ -105,7 +84,7 @@ pub fn standardize_callouts(d: &mut Dom, element: usize) {
     }
     // Callout asides.
     for el in sel!(r#"aside[class*="callout"]"#).all(d, element) {
-        let kind = classes(d, el)
+        let kind = class_list(d, el)
             .into_iter()
             .find(|c| c.starts_with("callout-"))
             .map_or("note".to_owned(), |c| c["callout-".len()..].to_owned());
@@ -134,7 +113,7 @@ pub fn standardize_callouts(d: &mut Dom, element: usize) {
         if d.attr(el, "data-callout").is_some_and(|v| !v.is_empty()) {
             continue;
         }
-        let kind = classes(d, el)
+        let kind = class_list(d, el)
             .into_iter()
             .find(|c| TYPES.contains(&c.as_str()))
             .unwrap_or_else(|| "note".to_owned());
@@ -155,7 +134,7 @@ pub fn standardize_callouts(d: &mut Dom, element: usize) {
     }
     // Bootstrap alerts.
     for el in sel!(r#".alert[class*="alert-"]"#).all(d, element) {
-        let kind = classes(d, el)
+        let kind = class_list(d, el)
             .into_iter()
             .find(|c| c.starts_with("alert-") && c != "alert-dismissible")
             .map_or("note".to_owned(), |c| c["alert-".len()..].to_owned());

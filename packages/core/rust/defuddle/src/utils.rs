@@ -50,6 +50,31 @@ pub fn class_name(d: &Dom, el: usize) -> &str {
     d.attr(el, "class").unwrap_or_default()
 }
 
+/// `classList`: the class attribute's tokens, split on JavaScript's whitespace, each once.
+pub fn class_list(d: &Dom, el: usize) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for t in d
+        .attr(el, "class")
+        .unwrap_or_default()
+        .split(html_markdown::js::is_space)
+    {
+        if !t.is_empty() && !out.iter().any(|o| o == t) {
+            out.push(t.to_owned());
+        }
+    }
+    out
+}
+
+/// `classList.remove(...tokens)`: the attribute rewritten from the rest, written (first, as a
+/// new attribute) even where there was none.
+pub fn remove_classes(d: &mut Dom, el: usize, tokens: &[&str]) {
+    let kept: Vec<String> = class_list(d, el)
+        .into_iter()
+        .filter(|t| !tokens.contains(&t.as_str()))
+        .collect();
+    d.set_attr(el, "class", &kept.join(" "));
+}
+
 /// `el.id`.
 pub fn id(d: &Dom, el: usize) -> &str {
     d.attr(el, "id").unwrap_or_default()
