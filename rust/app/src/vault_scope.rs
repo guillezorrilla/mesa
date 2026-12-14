@@ -2,8 +2,6 @@
 
 use std::process::ExitCode;
 
-use crate::output::fail;
-
 /// vault/layout.ts `INTERNALS`, lowercase.
 const INTERNALS: [&str; 5] = [".obsidian", ".mesa", ".trash", ".git", ".ds_store"];
 
@@ -62,15 +60,20 @@ pub fn out_of_scope(vault: &str, path: &str) -> Option<(Option<&'static str>, St
 
 /// `requireVaultFolder`: a configured vault must exist as a folder before a read.
 pub fn require_folder(json: bool, vault: &str) -> Result<(), ExitCode> {
+    folder_failure(vault).map_err(|f| f.answer(json))
+}
+
+/// `require_folder`'s refusal, for the caller to say.
+pub fn folder_failure(vault: &str) -> Result<(), crate::output::Failure> {
+    use crate::output::Failure;
     match std::fs::metadata(vault) {
         Err(_) => {
             let message = format!("vault {vault} does not exist; run mesa vault init");
-            Err(fail(json, "not_found", &message))
+            Err(Failure::new("not_found", message))
         }
-        Ok(meta) if !meta.is_dir() => Err(fail(
-            json,
+        Ok(meta) if !meta.is_dir() => Err(Failure::new(
             "invalid_config",
-            &format!("vault {vault} is not a folder"),
+            format!("vault {vault} is not a folder"),
         )),
         Ok(_) => Ok(()),
     }

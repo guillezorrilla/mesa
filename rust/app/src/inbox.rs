@@ -590,7 +590,6 @@ enum Op {
     Delivery {
         claim: bool,
     },
-    Deliver,
     /// `pendingPushes` since a time, finished turns or not.
     Pending {
         since: String,
@@ -823,24 +822,6 @@ fn run(
             }
             Ok((json!(fresh), String::new()))
         }
-        Op::Deliver => {
-            // `answer` has pushed to the phone first, as `deliver` does.
-            let plan = delivery(&mut store, &config?["notifications"])?;
-            if plan["kind"] == "none" {
-                Ok((json!({"status": "none"}), "none".to_owned()))
-            } else {
-                // backgroundDelivery: a helper to run is the original's.
-                match std::env::var_os("MESA_NOTIFICATION_HELPER") {
-                    Some(helper) if helper.to_str()?.starts_with('/') => return None,
-                    _ => {}
-                }
-                let detail = "Install from bundled Mesa, or set MESA_NOTIFICATION_HELPER to its absolute Contents/MacOS executable. The notice is in the Inbox.";
-                Ok((
-                    json!({"status": "unavailable", "detail": detail}),
-                    detail.to_owned(),
-                ))
-            }
-        }
     };
     let next = store.wrote.then_some(store.state);
     Some((outcome, next))
@@ -867,9 +848,12 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             claim: call.values.given("claim"),
         },
         "notifications deliver" => {
-            // `deliver` pushes to the phone first; a failed push is the Inbox's to show.
-            let _ = crate::phone_push::pushed(call)?;
-            Op::Deliver
+            let data = deliver(call)?;
+            let text = data["detail"]
+                .as_str()
+                .or(data["status"].as_str())?
+                .to_owned();
+            return Some(say_data(call.json, &data, &text));
         }
         _ => return None,
     };
@@ -896,16 +880,76 @@ pub fn claim_pushes(call: &Call, ids: Vec<String>) -> Option<Vec<String>> {
 
 /// `notifications.deliver()`: the phone push, then the banner's delivery; `None` for the original.
 pub fn deliver(call: &Call) -> Option<Value> {
+    // A failed push is the Inbox's to show.
     let _ = crate::phone_push::pushed(call)?;
-    Some(outcome(call, &Op::Deliver)?.ok()?.0)
+    background(call)
+}
+
+/// notifications/background.ts `backgroundDelivery`: the pending notices through the bundled
+/// app's notification-only entrypoint (MESA_NOTIFICATION_HELPER), asked for its permission, then
+/// the delivery claimed and sent once; what happened, its detail redacted.
+fn background(call: &Call) -> Option<Value> {
+    let config = crate::config::load(Path::new(&crate::profile::path(call, "config")?))??;
+    let home = std::env::var("HOME").unwrap_or_default();
+    let redact = |text: &str| crate::redact::whole(text, &home, &crate::config::secrets(&config));
+    let failed = |m: &str| json!({"status": "failed", "detail": redact(m)});
+    let plan = match outcome(call, &Op::Delivery { claim: false })? {
+        Ok((plan, _)) => plan,
+        Err((_, message)) => return Some(failed(&message)),
+    };
+    if plan["kind"] == "none" {
+        return Some(json!({"status": "none"}));
+    }
+    let Some(helper) = std::env::var("MESA_NOTIFICATION_HELPER")
+        .ok()
+        .filter(|h| h.starts_with('/'))
+    else {
+        let detail = "Install from bundled Mesa, or set MESA_NOTIFICATION_HELPER to its absolute Contents/MacOS executable. The notice is in the Inbox.";
+        return Some(json!({"status": "unavailable", "detail": detail}));
+    };
+    let status = match crate::process::exec(&helper, &["--mesa-notification", "status"], 10, None)?
+    {
+        Ok(stdout) => stdout,
+        Err(detail) => return Some(json!({"status": "unavailable", "detail": redact(&detail)})),
+    };
+    let Some(authorization) = crate::js_json::parse(&status)
+        .flatten()
+        .and_then(|s| s["authorization"].as_str().map(str::to_owned))
+    else {
+        return Some(failed("the notification helper's status does not read"));
+    };
+    if !["authorized", "provisional", "ephemeral"].contains(&authorization.as_str()) {
+        let detail = "Enable notifications in bundled Mesa. The notice is in the Inbox.";
+        return Some(json!({"status": "denied", "detail": detail}));
+    }
+    let plan = match outcome(call, &Op::Delivery { claim: true })? {
+        Ok((plan, _)) => plan,
+        Err((_, message)) => return Some(failed(&message)),
+    };
+    if plan["kind"] == "none" {
+        return Some(json!({"status": "none"}));
+    }
+    // At most one attempt: an OS failure loses only the banner, never the Inbox.
+    let mut input = json!({"profile": crate::profile::name(call)?});
+    input.as_object_mut()?.extend(plan.as_object()?.clone());
+    let sent = crate::process::exec(
+        &helper,
+        &["--mesa-notification", "send"],
+        10,
+        Some(&input.to_string()),
+    )?;
+    Some(match sent {
+        Ok(_) => json!({"status": "delivered", "ids": plan["ids"]}),
+        Err(detail) => json!({"status": "failed", "detail": redact(&detail), "ids": plan["ids"]}),
+    })
 }
 
 /// `op` over the profile's Inbox, its state written under its lock when the op changes it.
 fn outcome(call: &Call, op: &Op) -> Option<Outcome> {
     let config = match op {
-        Op::Delivery { .. } | Op::Deliver => Some(crate::config::load(Path::new(
-            &crate::profile::path(call, "config")?,
-        ))??),
+        Op::Delivery { .. } => Some(crate::config::load(Path::new(&crate::profile::path(
+            call, "config",
+        )?))??),
         _ => None,
     };
     let sessions = crate::profile::path(call, "sessions")?;

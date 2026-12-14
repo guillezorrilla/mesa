@@ -40,7 +40,7 @@ const FIELDS: [&str; 16] = [
     "cost",
 ];
 /// vault/notes.ts NOTE_FIELDS: what writeNote manages, left out of a receipt's own fields.
-const NOTE_FIELDS: [&str; 3] = ["created", "updated", "source"];
+pub(crate) const NOTE_FIELDS: [&str; 3] = ["created", "updated", "source"];
 const CROCKFORD: &str = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
 /// One receipt as the daily note reads it.

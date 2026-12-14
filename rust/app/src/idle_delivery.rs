@@ -119,9 +119,6 @@ pub fn deliver_idle(
                 out.insert("warning".into(), json!(w));
             }
         }
-        // A view that could not open has answered already: the original's, which is never reached
-        // for a session in a live window (the caller sends only to those).
-        Err(Refused::Printed(_)) => return None,
         Err(Refused::Failed(f)) => {
             let typed_nothing = f.code == "usage"
                 || (f.code == "not_found"

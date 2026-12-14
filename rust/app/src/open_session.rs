@@ -402,22 +402,29 @@ pub(crate) fn probe(agent: &str) -> Option<String> {
     Some(format!("{agent} {why}; {install}"))
 }
 
-/// `launchProject`: the registered project's folder and its mesa.yaml; `None` for the original
-/// (a mesa.yaml to restore, or one this port does not read).
+/// `launchProject`: the registered project's folder and its mesa.yaml, or core's refusal said;
+/// `None` for the original (a mesa.yaml to restore, or one this port does not read).
 pub(crate) fn project(call: &Call, name: &str) -> Option<Result<(String, Value), ExitCode>> {
-    if let Err(code) = crate::projects::registered(call, name)? {
-        return Some(Err(code));
-    }
+    Some(project_failure(call, name)?.map_err(|f| f.answer(call.json)))
+}
+
+/// `launchProject`, its refusal for the caller to say.
+pub(crate) fn project_failure(
+    call: &Call,
+    name: &str,
+) -> Option<Result<(String, Value), crate::output::Failure>> {
     let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
-    let dir = registry.iter().find(|e| e["name"] == name)?["path"]
-        .as_str()?
-        .to_owned();
+    let Some(entry) = registry.iter().find(|e| e["name"] == name) else {
+        let message = format!("no project named {name}; see mesa projects");
+        return Some(Err(crate::output::Failure::new("not_found", message)));
+    };
+    let dir = entry["path"].as_str()?.to_owned();
     if !Path::new(&dir).join("mesa.yaml").exists() {
         crate::projects::restore(&dir, name)?;
         if !Path::new(&dir).join("mesa.yaml").exists() {
             let message =
                 format!("no mesa.yaml in {dir}; add one or run mesa register {dir} --create");
-            return Some(Err(fail(call.json, "not_found", &message)));
+            return Some(Err(crate::output::Failure::new("not_found", message)));
         }
     }
     let file = crate::projects::project_full(&dir)?.ok()?;
@@ -491,9 +498,9 @@ pub fn opened(call: &Call, config: Value, o: &Open) -> Option<Opened> {
     }
     let selected = match o.project {
         None => None,
-        Some(name) => match project(call, name)? {
+        Some(name) => match project_failure(call, name)? {
             Ok(found) => Some(found),
-            Err(code) => return Some(Opened::Said(code)),
+            Err(failure) => return Some(Opened::Refused(failure)),
         },
     };
     // launchAgent: asked, else the project's, else the profile's default; then its probe.

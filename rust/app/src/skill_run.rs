@@ -12,7 +12,7 @@ use serde_json::{Map, Value, json};
 
 use crate::dispatch::Call;
 use crate::launch::{Ctx, GENERAL};
-use crate::output::{fail, fail_with, usage_error};
+use crate::output::{Failure, usage_error};
 use crate::process::shell_word;
 
 /// Mesa's own pipeline skills (`PIPELINE_SKILLS` in skills/library.ts).
@@ -53,11 +53,13 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         model: None,
         flags: true,
         detached: false,
+        yes: false,
+        automation: None,
     };
     let ctx = Ctx::new(call, config)?;
     let started = match start(call, &ctx, &input, true)? {
         Ok(started) => started,
-        Err(code) => return Some(code),
+        Err(failure) => return Some(failure.answer(json)),
     };
     let runs = crate::profile::path(call, "runs")?;
     crate::run_end::wait_and_say(call, &ctx, &runs, started, timeout)
@@ -79,21 +81,25 @@ pub struct RunInput<'a> {
     /// startRun alone past the guardrail as Mesa's own prompt (a capture at a turn's end): no
     /// receipt, no Decision log, not waited for; its outcome then holds only the run's `session`.
     pub detached: bool,
+    /// An automation's approval, past a guardrail ask (runSkill's `yes`).
+    pub yes: bool,
+    /// The automation rule and run that start it (startRun's `automation`), kept on its record.
+    pub automation: Option<Value>,
 }
 
-/// `runSkill` as a caller uses it (the GitTextRunner): the run started with `input`, `on_start`
-/// told its session id, then waited on for up to RUN_TIMEOUT; its outcome (`result`), or the
-/// refusal already said.
+/// `runSkill` as a caller uses it (the GitTextRunner, an automation): the run started with
+/// `input`, `on_start` told its session id, then waited on for up to RUN_TIMEOUT; its outcome
+/// (`result`), or core's refusal.
 pub fn run_text(
     call: &Call,
     config: Value,
     input: &RunInput,
     on_start: &dyn Fn(&str) -> Option<()>,
-) -> Option<Result<Map<String, Value>, ExitCode>> {
+) -> Option<Result<Map<String, Value>, Failure>> {
     let ctx = Ctx::new(call, config)?;
     let started = match start(call, &ctx, input, false)? {
         Ok(started) => started,
-        Err(code) => return Some(Err(code)),
+        Err(failure) => return Some(Err(failure)),
     };
     if input.detached {
         let mut data = Map::new();
@@ -130,14 +136,13 @@ fn start(
     ctx: &Ctx,
     input: &RunInput,
     confirm: bool,
-) -> Option<Result<crate::run_end::Started<'static>, ExitCode>> {
-    let json = call.json;
+) -> Option<Result<crate::run_end::Started<'static>, Failure>> {
     let skill = input.skill;
     // startRun: the session it is about, then its project.
     let about = match input.session {
         Some(id) => {
-            if let Some(code) = crate::lookups::session(call, id) {
-                return Some(Err(code));
+            if let Some(failure) = crate::lookups::session_failure(call, id) {
+                return Some(Err(failure));
             }
             Some(crate::open_session::find(ctx, id)??)
         }
@@ -153,23 +158,23 @@ fn start(
             "session {} is General; skill runs require a project",
             text(a, "id")?
         );
-        return Some(Err(usage_error(json, &message)));
+        return Some(Err(Failure::new("usage", &message)));
     }
     let named = input.project.map(str::to_owned).or(about_project.clone());
     let general = named.as_deref() == Some(GENERAL);
     if general && !PIPELINE.contains(&skill) {
         let message = format!("only Mesa's own pipeline skills run in General, not {skill}");
-        return Some(Err(usage_error(json, &message)));
+        return Some(Err(Failure::new("usage", &message)));
     }
     let Some(named) = named else {
         let message =
             "pass --project <name>, or --session <id> to run it on that session's project";
-        return Some(Err(usage_error(json, message)));
+        return Some(Err(Failure::new("usage", message)));
     };
     let selected = if general {
         None
     } else {
-        match crate::open_session::project(call, &named)? {
+        match crate::open_session::project_failure(call, &named)? {
             Ok(found) => Some(found),
             Err(code) => return Some(Err(code)),
         }
@@ -182,14 +187,14 @@ fn start(
             text(a, "id")?,
             about_project?
         );
-        return Some(Err(usage_error(json, &message)));
+        return Some(Err(Failure::new("usage", &message)));
     }
     let dir = selected.as_ref().map(|(dir, _)| dir.as_str());
     let file = selected
         .as_ref()
         .map_or(Value::Null, |(_, file)| file.clone());
     let label = if general { "General" } else { named.as_str() };
-    if let Err(code) = refused(call, &ctx.config, label, dir, skill)? {
+    if let Err(code) = refused(&ctx.config, label, dir, skill)? {
         return Some(Err(code));
     }
     // launchAgent: asked, else the project's, else the profile's default; then readyAgent.
@@ -200,10 +205,10 @@ fn start(
         .to_owned();
     if crate::agent_command::binary(&agent).is_none() {
         let message = format!("unknown agent {agent}; agents are claude, codex, antigravity");
-        return Some(Err(fail(json, "agent_unavailable", &message)));
+        return Some(Err(Failure::new("agent_unavailable", message)));
     }
     if let Some(why) = crate::open_session::probe(&agent) {
-        return Some(Err(fail(json, "agent_unavailable", &why)));
+        return Some(Err(Failure::new("agent_unavailable", why)));
     }
     let secrets = crate::guardrail::secrets(Some(&ctx.config))?;
     let given = match &about {
@@ -211,7 +216,7 @@ fn start(
         None => None,
         Some(a) => match about_input(ctx, a, &secrets)? {
             Ok(input) => Some(input),
-            Err(message) => return Some(Err(usage_error(json, &message))),
+            Err(message) => return Some(Err(Failure::new("usage", message))),
         },
     };
     let args = input.args;
@@ -223,11 +228,11 @@ fn start(
     // startRun: a model only for one of Mesa's own Claude runs, code only for a read-only one.
     if input.model.is_some() && lean_profile(skill).is_none() {
         let message = format!("only one of Mesa's own Claude runs takes a model, not {skill}");
-        return Some(Err(usage_error(json, &message)));
+        return Some(Err(Failure::new("usage", &message)));
     }
     if input.code.is_some() && skill != "cloud-logs" {
         let message = format!("only a read-only run reads a project's code, not {skill}");
-        return Some(Err(usage_error(json, &message)));
+        return Some(Err(Failure::new("usage", &message)));
     }
     let agent_session_id = if agent == "claude" {
         Some(crate::state::uuid()?)
@@ -263,7 +268,7 @@ fn start(
         )
     };
     if let Some(message) = crate::launch::command_refusal(&line("xxxxxxxx")) {
-        return Some(Err(usage_error(json, &message)));
+        return Some(Err(Failure::new("usage", &message)));
     }
     // What the start links in and Codex's hooks, read before anything is written.
     let skills = match &selected {
@@ -280,6 +285,7 @@ fn start(
         session: input.session,
         agent: input.agent,
         flags: input.flags,
+        yes: input.yes,
         scope_project: (!general).then(|| named.clone()).or(about_project),
         about: about.as_ref().and_then(|a| text(a, "id")),
         actor: actor.clone(),
@@ -298,10 +304,15 @@ fn start(
     }
     // Last, so a person is never asked about a run that would be refused anyway.
     let project = (!general).then_some(named.as_str());
+    let overrides = [
+        call.values.given("force"),
+        call.values.given("yes") || input.yes,
+        confirm,
+    ];
     let (check, gate) = if input.detached {
         crate::guardrail_gate::pass_as_mesa(call, "run", &prompt, project)?
     } else {
-        crate::guardrail_gate::pass(call, "run", skill, &prompt, project, confirm)?
+        crate::guardrail_gate::pass_with(call, "run", skill, &prompt, project, overrides)?
     };
     let how = match gate {
         crate::guardrail_gate::Gate::Through(how) => how,
@@ -309,12 +320,9 @@ fn start(
             if !input.detached {
                 run.blocked(ctx, &check, &message);
             }
-            return Some(Err(fail_with(
-                json,
-                "guardrail_blocked",
-                &message,
-                Some(check.value()),
-            )));
+            return Some(Err(
+                Failure::new("guardrail_blocked", message).with(check.value())
+            ));
         }
     };
     let made = |d: &str| {
@@ -338,6 +346,9 @@ fn start(
         fields.insert("agentSessionId".into(), json!(id));
     }
     fields.insert("goal".into(), json!(prompt));
+    if let Some(automation) = &input.automation {
+        fields.insert("automation".into(), automation.clone());
+    }
     if let Some(p) = &actor {
         fields.insert("parent".into(), json!(p));
     }
@@ -376,7 +387,7 @@ fn start(
             if let Some(file) = written.borrow().as_deref() {
                 let _ = std::fs::remove_file(file);
             }
-            return Some(Err(fail(json, code, &message)));
+            return Some(Err(Failure::new(code, message)));
         }
     };
     if input.detached {
@@ -409,6 +420,8 @@ struct Run<'a> {
     agent: Option<&'a str>,
     /// Whether the call's --force and --yes are the run's.
     flags: bool,
+    /// An automation's approval (`yes`).
+    yes: bool,
     /// `scope.project`: the project given, else the session's.
     scope_project: Option<String>,
     about: Option<String>,
@@ -435,7 +448,7 @@ impl Run<'_> {
             .collect();
         inputs.insert("args".into(), json!(args));
         for flag in ["force", "yes"] {
-            if self.flags && self.call.values.given(flag) {
+            if self.flags && self.call.values.given(flag) || flag == "yes" && self.yes {
                 inputs.insert(flag.into(), json!(true));
             }
         }
@@ -804,12 +817,11 @@ fn about_input(
 /// `requireSkill` over the skills a run of `skill` sees in `project` (its own folder `dir`;
 /// none for General): the refusal, or `Ok` to go on; `None` for the original.
 pub fn refused(
-    call: &Call,
     config: &Value,
     project: &str,
     dir: Option<&str>,
     skill: &str,
-) -> Option<Result<(), ExitCode>> {
+) -> Option<Result<(), Failure>> {
     let library = crate::skills::in_library(skill)?;
     let own = match dir {
         Some(dir) => own_entry(dir, skill)?,
@@ -843,7 +855,7 @@ pub fn refused(
     } else {
         return Some(Ok(()));
     };
-    Some(Err(usage_error(call.json, &refused)))
+    Some(Err(Failure::new("usage", refused)))
 }
 
 /// Whether the project's own skill folders (`.claude/skills`, `.agents/skills`) hold an entry

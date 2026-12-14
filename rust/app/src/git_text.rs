@@ -54,10 +54,12 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         model: None,
         flags: false,
         detached: false,
+        yes: false,
+        automation: None,
     };
     let result = match crate::skill_run::run_text(call, config, &run, &|_| Some(()))? {
         Ok(result) => result,
-        Err(code) => return Some(code),
+        Err(failure) => return Some(failure.answer(json)),
     };
     let (message, run) = match text_of(&result) {
         Ok(found) => found,

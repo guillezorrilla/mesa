@@ -128,12 +128,16 @@ pub(crate) fn vault(call: &Call) -> Option<Result<PathBuf, ExitCode>> {
 
 /// `requireLog`: the vault's log.md, a plain file.
 pub(crate) fn require_log(json: bool, vault: &Path) -> Option<Result<PathBuf, ExitCode>> {
+    Some(log_failure(vault)?.map_err(|f| f.answer(json)))
+}
+
+/// `require_log`'s refusal, for the caller to say.
+pub(crate) fn log_failure(vault: &Path) -> Option<Result<PathBuf, crate::output::Failure>> {
     let log = vault.join("log.md");
     match fs::symlink_metadata(&log) {
-        Err(_) if !log.exists() => Some(Err(fail(
-            json,
+        Err(_) if !log.exists() => Some(Err(crate::output::Failure::new(
             "not_found",
-            &format!("{} not found; run mesa vault init", log.display()),
+            format!("{} not found; run mesa vault init", log.display()),
         ))),
         Ok(meta) if meta.is_file() => Some(Ok(log)),
         _ => None,

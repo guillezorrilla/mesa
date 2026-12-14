@@ -289,9 +289,11 @@ pub fn open_goal(call: &Call) -> Option<Result<(Option<String>, Value), ExitCode
                 return Some(Err(code));
             }
             let urls = [item.url.clone()];
-            if let Err(code) = crate::import_refresh::tracked(call, &vault, project, &urls, false)?
-            {
-                return Some(Err(code));
+            let options = crate::import_refresh::Options::default();
+            let imported =
+                crate::import_refresh::tracked(call, &vault, project, &urls, false, &options)?;
+            if let Err(failure) = imported {
+                return Some(Err(failure.answer(json)));
             }
             let listed = crate::snapshots::list(&vault, project)?;
             let found = listed

@@ -50,7 +50,7 @@ pub fn wait_and_say(
 ) -> Option<ExitCode> {
     let data = match wait(call, ctx, runs, started, timeout)? {
         Ok(data) => data,
-        Err(code) => return Some(code),
+        Err(failure) => return Some(failure.answer(call.json)),
     };
     let r = &data;
     let ok = r["ok"] == true;
@@ -92,15 +92,14 @@ pub fn wait_and_say(
 }
 
 /// `awaitRun` and runSkill's outcome: the session, its result and override, receipt and warning;
-/// past the timeout the window is closed, the run failed, and core's timeout error said.
+/// past the timeout the window is closed, the run failed, and core's timeout error.
 pub fn wait(
     call: &Call,
     ctx: &Ctx,
     runs: &str,
     started: Started,
     timeout: u64,
-) -> Option<Result<Map<String, Value>, ExitCode>> {
-    let json = call.json;
+) -> Option<Result<Map<String, Value>, crate::output::Failure>> {
     let Started {
         record: run,
         how,
@@ -144,12 +143,8 @@ pub fn wait(
                 let message = format!(
                     "session {id} ran {goal} past its {timeout} s timeout: its window was closed and the session marked failed"
                 );
-                return Some(Err(crate::output::fail_with(
-                    json,
-                    "timeout",
-                    &message,
-                    Some(json!({"session": id})),
-                )));
+                let failure = crate::output::Failure::new("timeout", message);
+                return Some(Err(failure.with(json!({"session": id}))));
             }
             f
         }

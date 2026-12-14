@@ -133,7 +133,6 @@ pub fn delivery(
     let notes = checked.get("notes").filter(|n| !n.is_null());
     let done = match crate::send::sent(call, id, checked["prompt"].as_str()?, notes)? {
         Ok(done) => done,
-        Err(Refused::Printed(code)) => return Some(Err(code)),
         Err(Refused::Failed(failure)) => {
             let blocked = failure.code == "guardrail_blocked";
             let safe_no_send = failure

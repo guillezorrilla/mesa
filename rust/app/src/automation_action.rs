@@ -1,6 +1,6 @@
 //! automations/actions.ts `automationAction`: a queued run's action through its owner, behind the
 //! guardrail with the run's approval and no force, kept in an `automation` receipt with the
-//! trigger's Decision and the guardrail's. The actions this port runs: `send` and `open`.
+//! trigger's Decision and the guardrail's: `send`, `open`, `skill` and `refresh`.
 
 use std::path::Path;
 
@@ -8,31 +8,6 @@ use serde_json::{Value, json};
 
 use crate::dispatch::Call;
 use crate::output::Failure;
-
-/// Whether `run` is one this port runs (`automation` answers it), settled before the tick writes.
-pub fn ready(call: &Call, run: &Value) -> bool {
-    let rule = &run["rule"];
-    match rule["run"].as_str() {
-        // An unregistered project is said by `launchProject` as the session opens.
-        Some("open") => (|| {
-            let registry = crate::profile::path(call, "registry")?;
-            let registry = crate::projects::registry(Path::new(&registry))?;
-            Some(registry.iter().any(|e| e["name"] == rule["project"]))
-        })()
-        .unwrap_or(false),
-        Some("send") => (|| {
-            let dir = crate::profile::path(call, "sessions")?;
-            let id = rule["session"].as_str()?;
-            let found = crate::records::find(Path::new(&dir), id)?.ok()?;
-            // A background session with no view gets one first, which says its own failures.
-            Some(found.is_none_or(|r| {
-                !crate::js_json::truthy(r.get("backgroundId").unwrap_or(&Value::Null))
-            }))
-        })()
-        .unwrap_or(false),
-        _ => false,
-    }
-}
 
 /// `automationAction` for `run`: what the ledger keeps as its result, or the failure's message
 /// redacted and whether the guardrail asked; `None` before anything is done for the original's.
@@ -84,6 +59,8 @@ pub fn automation(call: &Call, run: &Value) -> Option<Result<Value, (bool, Strin
     let done = match action {
         "send" => send(call, rule, approved, &text, target, &mut decisions)?,
         "open" => open(call, run, approved, &text, target, &mut decisions)?,
+        "skill" => skill(call, run, approved, &text, target, &mut decisions)?,
+        "refresh" => refresh(call, run, approved, &text, target, &mut decisions)?,
         _ => return None,
     };
     match done {
@@ -204,8 +181,8 @@ fn open(
             warning,
         )),
         crate::open_session::Opened::Refused(failure) => Err(failure),
-        // `ready` leaves a project that would be said on the way to the original.
-        crate::open_session::Opened::Said(_) => return None,
+        // Said only for --with, which an automation never gives.
+        crate::open_session::Opened::Said(_) => Err(Failure::internal("the session did not open")),
     })
 }
 
@@ -224,8 +201,10 @@ fn send(
     let id = rule["session"].as_str()?;
     let dir = crate::profile::path(call, "sessions")?;
     // store.get
-    let Some(session) = crate::records::find(Path::new(&dir), id)?.ok()? else {
-        return Some(Err(Failure::new("not_found", format!("no session {id}"))));
+    let session = match crate::records::find(Path::new(&dir), id)? {
+        Ok(Some(session)) => session,
+        Ok(None) => return Some(Err(Failure::new("not_found", format!("no session {id}")))),
+        Err(()) => return Some(Err(crate::lookups::session_failure(call, id)?)),
     };
     if session.get("project") != Some(&rule["project"]) {
         let message = "automation target belongs to another project";
@@ -245,8 +224,108 @@ fn send(
                 done.warning,
             )),
             Err(crate::send::Refused::Failed(failure)) => Err(failure),
-            // `ready` leaves a session that would print its own refusal to the original.
-            Err(crate::send::Refused::Printed(_)) => return None,
+        },
+    )
+}
+
+/// The `refresh` action: the rule's project's imports refreshed changed-only, with notes unless the
+/// rule turns them off; a notes run that failed fails it.
+fn refresh(
+    call: &Call,
+    run: &Value,
+    approved: bool,
+    text: &str,
+    target: &str,
+    decisions: &mut Vec<Value>,
+) -> Option<Done> {
+    let rule = &run["rule"];
+    if let Err(failure) = gate(call, rule, approved, text, target, decisions)? {
+        return Some(Err(failure));
+    }
+    let options = crate::import_refresh::Options {
+        changed_only: true,
+        agent: Some(rule["agent"].as_str().unwrap_or("claude").to_owned()),
+        yes: Some(approved),
+        automation: Some(json!({"rule": rule["name"], "run": run["id"]})),
+    };
+    let notes = rule["notes"].as_bool().unwrap_or(true);
+    let project = rule["project"].as_str()?;
+    let done = match crate::import_refresh::run(call, project, &[], notes, &options)? {
+        Ok(done) => done,
+        Err(failure) => return Some(Err(failure)),
+    };
+    let r = &done.result;
+    let failed = |n: &Value| n["ok"] == false;
+    if failed(&r["notes"])
+        || r["notesRuns"]
+            .as_array()
+            .is_some_and(|runs| runs.iter().any(failed))
+    {
+        let reason = r["notes"]["reason"]
+            .as_str()
+            .unwrap_or("refresh notes failed");
+        return Some(Err(Failure::internal(reason)));
+    }
+    let mut result =
+        json!({"checked": r["checked"], "skipped": r["skipped"], "refreshed": r["refreshed"]});
+    if let Some(retried) = r.get("notesRetried") {
+        result["notesRetried"] = retried.clone();
+    }
+    let (receipt, warning) = done.recorded;
+    result["receipt"] = receipt;
+    Some(Ok((result, warning)))
+}
+
+/// The `skill` action: the rule's skill run headless on its project with its args, waited on;
+/// a run that is not ok fails with its reason.
+fn skill(
+    call: &Call,
+    run: &Value,
+    approved: bool,
+    text: &str,
+    target: &str,
+    decisions: &mut Vec<Value>,
+) -> Option<Done> {
+    let rule = &run["rule"];
+    if let Err(failure) = gate(call, rule, approved, text, target, decisions)? {
+        return Some(Err(failure));
+    }
+    let config = crate::config::open(call)?.ok()?;
+    let args: Vec<String> = rule["args"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|s| s.as_str().map(str::to_owned))
+                .collect()
+        })
+        .unwrap_or_default();
+    let input = crate::skill_run::RunInput {
+        skill: rule["skill"].as_str()?,
+        project: Some(rule["project"].as_str()?),
+        session: None,
+        agent: Some(rule["agent"].as_str().unwrap_or("claude")),
+        args: &args,
+        input: None,
+        code: None,
+        model: None,
+        flags: false,
+        yes: approved,
+        automation: Some(json!({"rule": rule["name"], "run": run["id"]})),
+        detached: false,
+    };
+    Some(
+        match crate::skill_run::run_text(call, config, &input, &|_| Some(()))? {
+            Ok(done) if done.get("ok") == Some(&json!(true)) => Ok((
+                json!({"session": done["session"], "receipt": done["receipt"]}),
+                done.get("warning")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned),
+            )),
+            Ok(done) => {
+                let reason = done.get("reason").and_then(Value::as_str);
+                Err(Failure::internal(reason.unwrap_or("skill run failed")))
+            }
+            Err(failure) => Err(failure),
         },
     )
 }

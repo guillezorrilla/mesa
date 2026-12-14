@@ -31,8 +31,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let dir = crate::profile::path(call, "sessions")?;
     // ensureBackgroundView, then the config the attach reads, then the record again.
     let found = crate::records::get(Path::new(&dir), id)?;
-    if let Err(code) = crate::claude_background::ensure_view(call, &found)? {
-        return Some(code);
+    if let Err(failure) = crate::claude_background::ensure_view(call, &found)? {
+        return Some(failure.answer(json));
     }
     let config = match crate::config::open(call)? {
         Ok(config) => config,

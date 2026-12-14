@@ -27,7 +27,11 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             Err(message) => fail(json, "not_found", &message),
         });
     }
-    let record = crate::records::find(dir, id)?.ok()??;
+    let record = match crate::records::find(dir, id)? {
+        Ok(Some(record)) => record,
+        Ok(None) => return Some(fail(json, "not_found", &format!("no session {id}"))),
+        Err(()) => return Some(crate::records::unreadable(dir, id).answer(json)),
+    };
     let (source, revision, url) = match selection(call, &record)? {
         Ok(selected) => selected,
         Err(message) => return Some(usage_error(json, &message)),
