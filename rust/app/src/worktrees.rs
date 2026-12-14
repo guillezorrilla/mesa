@@ -1,7 +1,6 @@
 //! `worktrees list` (listWorktrees, withDetails): Git's inventory of a project's checkouts, each
 //! with its state, uncommitted changes, commits ahead of the default branch, when it was made, and
-//! the operation it is stopped in. Sessions hold checkouts: with any session record, the original
-//! joins them.
+//! the operation it is stopped in, and the unfinished sessions holding it (checkoutHolders).
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -15,7 +14,9 @@ use crate::output::{say_data, usage_error};
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
-    let state = call.values.value("state");
+    // The CLI's filters: an empty one filters nothing.
+    let flag = |name: &str| call.values.value(name).filter(|v| !v.is_empty());
+    let state = flag("state");
     if state.is_some_and(|s| !["ready", "locked", "stale", "detached", "recycled"].contains(&s)) {
         let message = "state must be ready, locked, stale, detached, or recycled";
         return Some(usage_error(json, message));
@@ -32,9 +33,11 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         Err(code) => return Some(code),
     };
     let root = checkout["path"].as_str()?.to_owned();
-    if crate::lookups::has_records(call)? {
-        return None;
-    }
+    let sessions = crate::profile::path(call, "sessions")?;
+    let records: Vec<Value> = match crate::session_goals::list(Path::new(&sessions))? {
+        Ok(records) => records.into_iter().map(Value::Object).collect(),
+        Err(failed) => return Some(failed.answer(json)),
+    };
     let recycle = format!("{}/recycle/", crate::profile::path(call, "root")?);
     let mut rows = Vec::new();
     for listed in list(&root)? {
@@ -65,14 +68,29 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         }
         row["main"] = json!(path == root);
         row["state"] = json!(state);
-        row["holders"] = json!([]);
+        let holders: Vec<Value> = crate::holders::checkout_holders(&records, project, &root, &path)
+            .into_iter()
+            .map(|r| {
+                let mut holder = json!({"id": r["id"]});
+                if crate::js_json::truthy(&r["name"]) {
+                    holder["name"] = r["name"].clone();
+                }
+                holder["state"] = r["lastState"]["state"].clone();
+                holder["at"] = r["lastState"]["at"].clone();
+                holder
+            })
+            .collect();
+        row["holders"] = Value::Array(holders);
         rows.push(row);
     }
-    // The filters; no session holds a checkout here, so --holder keeps none.
-    let branch = call.values.value("branch");
+    let (branch, holder) = (flag("branch"), flag("holder"));
     rows.retain(|r| {
         branch.is_none_or(|b| r["branch"].as_str().is_some_and(|x| x.contains(b)))
-            && !call.values.given("holder")
+            && holder.is_none_or(|h| {
+                r["holders"]
+                    .as_array()
+                    .is_some_and(|hs| hs.iter().any(|x| x["id"] == h))
+            })
             && state.is_none_or(|s| r["state"] == s)
     });
     let base = match rows.iter().find(|r| r["main"] == true) {
@@ -93,10 +111,15 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             } else {
                 r["branch"].as_str().unwrap_or("detached")
             };
+            let holders: Vec<&str> = r["holders"]
+                .as_array()
+                .map(|hs| hs.iter().filter_map(|h| h["id"].as_str()).collect())
+                .unwrap_or_default();
             format!(
-                "{label}  {}  {}  ",
+                "{label}  {}  {}  {}",
                 r["path"].as_str().unwrap_or_default(),
-                r["state"].as_str().unwrap_or_default()
+                r["state"].as_str().unwrap_or_default(),
+                holders.join(",")
             )
         })
         .collect::<Vec<_>>()

@@ -28,14 +28,14 @@ fn answer(call: &Call) -> Option<ExitCode> {
     }
     let json = call.json;
     match call.name.as_str() {
-        "config" => {
-            // Printed as YAML (the `yaml` package's stringify) only by the original.
-            match crate::config::open(call)? {
-                Err(code) => Some(code),
-                Ok(config) if json => Some(say_data(json, &crate::config::redacted(config), "")),
-                Ok(_) => None,
+        "config" => match crate::config::open(call)? {
+            Err(code) => Some(code),
+            Ok(config) => {
+                let data = crate::config::redacted(config);
+                let text = crate::yaml::stringify(&data)?;
+                Some(say_data(json, &data, text.trim_end()))
             }
-        }
+        },
         "projects" => {
             let config = match crate::config::open(call)? {
                 Ok(config) => config,
@@ -49,12 +49,11 @@ fn answer(call: &Call) -> Option<ExitCode> {
                     .to_owned()
             });
             let file = crate::profile::path(call, "registry")?;
-            let read = crate::projects::registry_read(Path::new(&file))?;
-            let rows = match read.map(|registry| crate::projects::rows_read(&registry, &config)) {
-                Ok(rows) => rows?,
-                Err(failure) => Err(failure),
+            let registry = match crate::projects::registry_read(Path::new(&file))? {
+                Ok(registry) => registry,
+                Err(failure) => return Some(failure.answer(json)),
             };
-            let rows = match rows {
+            let rows = match crate::projects::rows_read(&registry, &config)? {
                 Ok(rows) => rows,
                 Err(failure) => return Some(failure.answer(json)),
             };
@@ -65,16 +64,23 @@ fn answer(call: &Call) -> Option<ExitCode> {
                 "active-sessions",
                 "most-visited",
             ];
-            if !SORTS.contains(&sort.as_str()) {
+            // `list(sort)` keeps the registry's order for an empty --sort.
+            if !sort.is_empty() && !SORTS.contains(&sort.as_str()) {
                 return Some(usage_error(
                     json,
                     &format!("--sort must be {}", SORTS.join(", ")),
                 ));
             }
-            let rows = if sort == "name" {
-                crate::projects::by_name(rows)?
+            let sessions = if sort == "last-session" || sort == "active-sessions" {
+                let dir = crate::profile::path(call, "sessions")?;
+                crate::records::readable(Path::new(&dir))?
             } else {
-                return None;
+                Vec::new()
+            };
+            let rows = if sort.is_empty() {
+                rows
+            } else {
+                crate::projects::sorted(rows, &registry, &sessions, &sort)?
             };
             let text = if rows.is_empty() {
                 "no projects registered; run mesa register <path>".to_owned()
@@ -118,7 +124,10 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "history search" => crate::native_history::search(call),
         "panel" | "prompt" => crate::lookups::session(call, call.one("session")?)
             .or_else(|| crate::session_ops::answer(call)),
-        "show" | "goal" | "diff" => crate::lookups::session(call, call.one("session")?),
+        "show" => crate::lookups::session(call, call.one("session")?)
+            .or_else(|| crate::show::answer(call)),
+        "goal" | "diff" => crate::lookups::session(call, call.one("session")?)
+            .or_else(|| crate::session_ops::answer(call)),
         "interrupt" => crate::lookups::session(call, call.one("session")?)
             .or_else(|| crate::session_ops::answer(call)),
         "unarchive" => crate::lookups::session(call, call.one("session")?)
@@ -128,21 +137,54 @@ fn answer(call: &Call) -> Option<ExitCode> {
                 .or_else(|| crate::session_ops::answer(call))
         }
         "read" | "unread" => {
-            // markEach: `store.find` on each id, an unknown one refusing them all.
+            // markEach: `store.find` on each id, an unknown one refusing them all, then each
+            // id once marked; markedOutput prints the one mark, or each one's when several.
             let ids: Vec<&str> = std::iter::once(call.one("session")?)
                 .chain(call.rest("more").iter().map(String::as_str))
                 .collect();
-            if ids
-                .iter()
-                .any(|id| crate::profile::has_record(call, id) != Some(false))
-            {
-                return None;
+            let dir = crate::profile::path(call, "sessions")?;
+            let dir = Path::new(&dir);
+            let mut unknown = Vec::new();
+            for id in &ids {
+                if crate::records::find(dir, id)?.ok()?.is_none() {
+                    unknown.push(*id);
+                }
             }
-            Some(fail(
-                json,
-                "not_found",
-                &format!("no session {}", ids.join(", ")),
-            ))
+            if !unknown.is_empty() {
+                let message = format!("no session {}", unknown.join(", "));
+                return Some(fail(json, "not_found", &message));
+            }
+            let unread = call.name == "unread";
+            let now = crate::state::now_iso();
+            let mut marks = Vec::new();
+            for (i, id) in ids.iter().enumerate() {
+                if ids[..i].contains(id) {
+                    continue;
+                }
+                let written = crate::records::update(dir, id, |_| {
+                    if unread {
+                        vec![("unread", Some(json!(true)))]
+                    } else {
+                        vec![("unread", None), ("seenAt", Some(json!(now)))]
+                    }
+                })?
+                .ok()?;
+                marks.push(json!({"id": written["id"], "unread": unread}));
+            }
+            let shown: Vec<&str> = marks.iter().filter_map(|m| m["id"].as_str()).collect();
+            let several = marks.len() > 1;
+            let text = format!(
+                "{} {} {}",
+                shown.join(", "),
+                if several { "are" } else { "is" },
+                if unread { "unread" } else { "read" }
+            );
+            let data = if several {
+                json!(marks)
+            } else {
+                marks[0].clone()
+            };
+            Some(say_data(json, &data, &text))
         }
         "search" => crate::search::answer(call),
         "sessions" => {

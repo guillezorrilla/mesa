@@ -1,6 +1,6 @@
 //! `logs star` (logs/cloud-service.ts `star`): a GCP project starred in the Logs tab's switcher, or
-//! its star taken off with `--off`, the list set through config_set.rs. A project id that does not
-//! pass `GCP_PROJECT` is the original's to word.
+//! its star taken off with `--off`, the list set through config_set.rs, once the id passes
+//! `GCP_PROJECT`.
 
 use std::process::ExitCode;
 
@@ -11,8 +11,17 @@ use crate::output::say_data;
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let project = call.one("project")?;
+    // parseWith(GCP_PROJECT, project, 'project').
     if !crate::gcp_config::gcp_project(project) {
-        return None;
+        let message = "must be a GCP project id";
+        let details = json!({"issues": [{"path": "", "message": message}]});
+        let full = format!("project: (root): {message}");
+        return Some(crate::output::fail_with(
+            call.json,
+            "invalid_config",
+            &full,
+            Some(details),
+        ));
     }
     let config = match crate::config::open(call)? {
         Ok(config) => config,

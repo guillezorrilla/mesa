@@ -1,5 +1,5 @@
-//! `mesa worktrees rerun` (worktrees/service.ts `rerun`): the configured setup run again in one
-//! of a project's linked worktrees (worktree_create.rs runs it).
+//! `mesa worktrees rerun` (worktrees/service.ts `rerun`): the configured setup run again in a
+//! linked worktree of the project (worktree_create.rs `script`, `run_script`).
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -7,7 +7,7 @@ use std::process::ExitCode;
 use serde_json::json;
 
 use crate::dispatch::Call;
-use crate::output::{Failure, fail, say_data, usage_error};
+use crate::output::{say_data, usage_error};
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
@@ -17,36 +17,27 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         Err(code) => return Some(code),
     };
     let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
+    // The CLI hands the folder on as typed: realpath reads it from the working folder.
     let path = match crate::git::resolve_checkout(&registry, project, Some(selected)) {
         Ok(path) => path,
-        Err(failed) => return Some(fail(json, failed.code, &failed.message)),
+        Err(failed) => return Some(failed.print(json)),
     };
     let entry = registry.iter().find(|e| e["name"] == project)?;
-    let root = std::fs::canonicalize(entry["path"].as_str()?).ok()?;
-    if Path::new(&path) == root {
-        return Some(usage_error(
-            json,
-            "worktree setup can only rerun in a linked worktree",
-        ));
+    let repo = entry["path"].as_str()?;
+    if std::fs::canonicalize(repo).ok()? == Path::new(&path) {
+        let message = "worktree setup can only rerun in a linked worktree";
+        return Some(usage_error(json, message));
     }
-    // readProjectFile of a project whose mesa.yaml is gone restores it: the original's.
-    let dir = entry["path"].as_str()?;
-    if !Path::new(dir).join("mesa.yaml").exists() {
-        return None;
-    }
-    let own = match crate::projects::project_full(dir)? {
+    // worktreeScript reads the project's mesa.yaml.
+    let own = match crate::projects::project_full(repo)? {
         Ok(own) => own,
         Err(failure) => return Some(failure.answer(json)),
     };
-    let setup = match crate::worktree_create::setup_argv(&config, &own, entry) {
+    let setup = match crate::worktree_create::script(&config, &own, entry, "setup") {
         Ok(setup) => setup,
         Err(failure) => return Some(failure.answer(json)),
     };
-    if setup.is_empty() {
-        let failure = Failure::new("usage", "no worktree setup command is configured");
-        return Some(failure.answer(json));
-    }
-    if let Err(message) = crate::worktree_create::run_setup(&path, &setup)? {
+    if let Err(message) = crate::worktree_create::run_script(&path, &setup, "setup")? {
         return Some(usage_error(json, &message));
     }
     let data = json!({"path": path, "ran": true, "receipt": null});

@@ -244,25 +244,32 @@ pub fn input_file(runs: &str, id: &str) -> String {
 const MAX_BYTES: u64 = 20 * 1024 * 1024;
 const KEEP_BYTES: u64 = 5 * 1024 * 1024;
 
+/// output-log.ts `cut`: a log past 20 MB cut in place to its last 5 MB, from the first whole line,
+/// under the lock beside it; `None` when it cannot be cut.
+pub fn cut(file: &str) -> Option<()> {
+    if std::fs::metadata(file).ok()?.len() <= MAX_BYTES {
+        return Some(());
+    }
+    let lock = std::path::PathBuf::from(format!("{file}.lock"));
+    crate::state::locked_at(&lock, || {
+        let bytes = std::fs::read(file).ok()?;
+        if (bytes.len() as u64) <= MAX_BYTES {
+            return Some(());
+        }
+        let kept = &bytes[bytes.len() - KEEP_BYTES as usize..];
+        let from = kept.iter().position(|b| *b == b'\n').map_or(0, |at| at + 1);
+        std::fs::write(file, &kept[from..]).ok()
+    })?
+}
+
 /// `outputTail`: the last `lines` plain lines of session `id`'s output log, every one without
 /// `lines`; none when it has no log. A log past 20 MB is cut first, under its lock.
 /// shortcut: reads the whole log (20 MB at most) where core reads its end in doubling chunks; a
 /// sequence cut by core's chunk edge reads whole here. Read the end only if a run's log grows.
 pub fn output_tail(logs: &str, id: &str, lines: Option<usize>) -> Option<Vec<String>> {
     let file = format!("{logs}/{id}.log");
-    let size = std::fs::metadata(&file).ok()?.len();
-    if size > MAX_BYTES {
-        let lock = std::path::PathBuf::from(format!("{file}.lock"));
-        crate::state::locked_at(&lock, || {
-            let bytes = std::fs::read(&file).ok()?;
-            if (bytes.len() as u64) <= MAX_BYTES {
-                return Some(());
-            }
-            let kept = &bytes[bytes.len() - KEEP_BYTES as usize..];
-            let from = kept.iter().position(|b| *b == b'\n').map_or(0, |at| at + 1);
-            std::fs::write(&file, &kept[from..]).ok()
-        });
-    }
+    std::fs::metadata(&file).ok()?;
+    let _ = cut(&file);
     let text = String::from_utf8_lossy(&std::fs::read(&file).ok()?).into_owned();
     let mut plain: Vec<String> = crate::terminal_text::plain_text(&text)
         .split('\n')

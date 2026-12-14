@@ -1,9 +1,11 @@
 //! The git commands that change a project's root checkout and keep no receipt (git/changes.ts,
 //! git/branches.ts, git/stash.ts): stage, unstage, commit, branch create|checkout|delete and stash
-//! create, each the same git calls core makes, in its order. A selected worktree (`--checkout`),
-//! a hunk, a branch checkout while any session record exists (a session may hold the checkout),
-//! and anything git.rs leaves go to the original.
+//! create, each the same git calls core makes, in its order, in the root or a selected worktree
+//! (`--checkout`); a branch checkout is refused while a session holds the checkout; one hunk of
+//! a path staged or unstaged alone (git/hunk.ts `changeGitHunk`). Anything git.rs leaves goes to
+//! the original.
 
+use std::path::Path;
 use std::process::ExitCode;
 
 use serde_json::{Value, json};
@@ -25,10 +27,11 @@ pub const ANSWERED: [&str; 7] = [
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
     let given = |flag: &str| call.values.given(flag);
-    if given("checkout") || given("hunk") {
-        return None;
-    }
-    if given("expect") {
+    if given("hunk") {
+        if let Some(code) = crate::lookups::whole_flag(call, "hunk") {
+            return Some(code);
+        }
+    } else if given("expect") {
         return Some(usage_error(json, "--expect needs --hunk"));
     }
     let project = call.one("project")?;
@@ -36,7 +39,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     if let Err(code) = crate::config::open(call)? {
         return Some(code);
     }
+    let hunk = call.values.value("hunk").and_then(crate::lookups::whole);
     let path = match call.name.as_str() {
+        // changeGitHunk checks the path after it resolves the checkout.
+        "git stage" | "git unstage" if hunk.is_some() => call.one("path"),
         "git stage" | "git unstage" => {
             let path = call.one("path")?;
             if !relative_file(path) {
@@ -57,13 +63,27 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     if call.name == "git stash create" && message.is_some_and(|m| m.contains('\0')) {
         return Some(usage_error(json, "stash message cannot contain NUL"));
     }
-    let checkout = match crate::git::opened_checkout(call, project)? {
+    let checkout = match crate::git::selected_checkout(call, project)? {
         Ok(checkout) => checkout,
         Err(code) => return Some(code),
     };
     let root = checkout["path"].as_str()?.to_owned();
     let refuse = |message: String| Some(usage_error(json, &message));
     match call.name.as_str() {
+        "git stage" | "git unstage" if hunk.is_some() => {
+            let path = path?;
+            if !relative_file(path) {
+                return Some(usage_error(json, "path must be a repository-relative file"));
+            }
+            change_hunk(
+                json,
+                checkout,
+                path,
+                hunk?,
+                call.values.value("expect"),
+                call.name == "git unstage",
+            )
+        }
         "git stage" | "git unstage" => {
             let path = path?;
             let spec = format!(":(literal){path}");
@@ -181,9 +201,27 @@ fn branch(call: &Call, checkout: Value, root: &str) -> Option<ExitCode> {
             oid = crate::schema::js_trim(&found.stdout).to_owned();
             vec!["branch", "--no-track", "--", name, &oid]
         }
-        // checkoutHolder reads the session records: with any, the original decides.
-        "checkout" if crate::lookups::has_records(call)? => return None,
-        "checkout" => vec!["switch", "--", name],
+        "checkout" => {
+            // checkoutHolder: the newest unfinished session using the checkout (store.list()).
+            let sessions = crate::profile::path(call, "sessions")?;
+            let records: Vec<Value> = match crate::session_goals::list(Path::new(&sessions))? {
+                Ok(records) => records.into_iter().map(Value::Object).collect(),
+                Err(failed) => return Some(failed.answer(json)),
+            };
+            let project = checkout["project"].as_str()?;
+            let registry =
+                crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
+            let entry = registry.iter().find(|e| e["name"] == project)?;
+            let holders =
+                crate::holders::checkout_holders(&records, project, entry["path"].as_str()?, root);
+            if let Some(holder) = holders.last() {
+                let id = holder["id"].as_str()?;
+                let why =
+                    format!("session {id} still uses {root}; stop it before switching branches");
+                return Some(usage_error(json, &why));
+            }
+            vec!["switch", "--", name]
+        }
         _ => vec!["branch", "-d", "--", name],
     };
     let ran = match write(json, root, &args, 30) {
@@ -201,6 +239,153 @@ fn branch(call: &Call, checkout: Value, root: &str) -> Option<ExitCode> {
     };
     let data = json!({"checkout": checkout, "name": name, "action": action, "receipt": null});
     Some(say_data(json, &data, &format!("{done} branch {name}")))
+}
+
+/// `patchHunks`: a file's patch split at its `@@` lines, the header before the first (without
+/// a mode change, its own change) and each hunk.
+fn patch_hunks(patch: &str) -> (Vec<&str>, Vec<Vec<&str>>) {
+    let lines: Vec<&str> = patch
+        .strip_suffix('\n')
+        .unwrap_or(patch)
+        .split('\n')
+        .collect();
+    let Some(first) = lines.iter().position(|l| l.starts_with("@@")) else {
+        return (lines, Vec::new());
+    };
+    let mut hunks: Vec<Vec<&str>> = Vec::new();
+    for line in &lines[first..] {
+        if line.starts_with("@@") {
+            hunks.push(vec![line]);
+        } else if let Some(last) = hunks.last_mut() {
+            last.push(line);
+        }
+    }
+    let header = lines[..first]
+        .iter()
+        .filter(|l| !l.starts_with("old mode ") && !l.starts_with("new mode "))
+        .copied()
+        .collect();
+    (header, hunks)
+}
+
+/// `rangeOf` (diffLines read from the start, then hunkRange): `-<first old>,<count> +<first new>,<count>`,
+/// a side with no lines starting at 0.
+fn range_of(hunk: &[&str]) -> String {
+    let (mut old, mut new, mut in_hunk) = (0u64, 0u64, false);
+    let (mut olds, mut news) = (Vec::new(), Vec::new());
+    for line in hunk {
+        match line.as_bytes().first() {
+            Some(b'+') if in_hunk => {
+                news.push(new);
+                new += 1;
+            }
+            Some(b'-') if in_hunk => {
+                olds.push(old);
+                old += 1;
+            }
+            Some(b' ') if in_hunk => {
+                olds.push(old);
+                news.push(new);
+                old += 1;
+                new += 1;
+            }
+            _ => {
+                if let Some((o, n)) = hunk_start(line) {
+                    (in_hunk, old, new) = (true, o, n);
+                } else if line.starts_with("diff ") {
+                    in_hunk = false;
+                }
+            }
+        }
+    }
+    let side = |l: &[u64]| format!("{},{}", l.first().copied().unwrap_or(0), l.len());
+    format!("-{} +{}", side(&olds), side(&news))
+}
+
+/// `/^@@ -(\d+)(?:,\d+)? \+(\d+)/`: a hunk header's first old and new line.
+fn hunk_start(line: &str) -> Option<(u64, u64)> {
+    let digits = |s: &str| -> Option<(u64, usize)> {
+        let n = s.bytes().take_while(u8::is_ascii_digit).count();
+        (n > 0).then_some(())?;
+        Some((s[..n].parse().ok()?, n))
+    };
+    let rest = line.strip_prefix("@@ -")?;
+    let (old, n) = digits(rest)?;
+    let mut rest = &rest[n..];
+    if let Some(r) = rest.strip_prefix(',') {
+        let (_, m) = digits(r)?;
+        rest = &r[m..];
+    }
+    let (new, _) = digits(rest.strip_prefix(" +")?)?;
+    Some((old, new))
+}
+
+/// `changeGitHunk`: hunk `index` of the path's unstaged diff (staged, to unstage) applied alone
+/// to the index, refused before anything is applied when it is gone or not the range expected.
+fn change_hunk(
+    json: bool,
+    checkout: Value,
+    path: &str,
+    index: u64,
+    expect: Option<&str>,
+    staged: bool,
+) -> Option<ExitCode> {
+    let root = checkout["path"].as_str()?.to_owned();
+    let spec = format!(":(literal){path}");
+    let mut args = vec![
+        "diff",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--no-color",
+        "--find-renames",
+        "--src-prefix=a/",
+        "--dst-prefix=b/",
+    ];
+    if staged {
+        args.push("--cached");
+    }
+    args.extend(["--", &spec]);
+    let read = git(&root, &args, 15)?;
+    if !read.ok {
+        let why = format!("cannot read Git diff: {}", read.detail()?);
+        return Some(usage_error(json, &why));
+    }
+    let (header, hunks) = patch_hunks(&read.stdout);
+    let side = if staged { "staged" } else { "unstaged" };
+    let Some(hunk) = usize::try_from(index).ok().and_then(|i| hunks.get(i)) else {
+        let why = format!(
+            "{path} has no hunk {index} in its {side} diff, which has {}; read the diff again",
+            hunks.len()
+        );
+        return Some(usage_error(json, &why));
+    };
+    let range = range_of(hunk);
+    if let Some(expect) = expect.filter(|e| *e != range) {
+        let why =
+            format!("hunk {index} of {path} is now {range}, not {expect}; read the diff again");
+        return Some(usage_error(json, &why));
+    }
+    let patch = format!("{}\n", [header, hunk.clone()].concat().join("\n"));
+    let mut apply = vec!["-C", root.as_str(), "apply", "--cached"];
+    if staged {
+        apply.push("--reverse");
+    }
+    apply.push("-");
+    let Some(ran) = crate::process::run_input("git", &apply, 15, Some(patch.as_bytes())) else {
+        return Some(fail(json, "internal", "git did not answer within 15 s"));
+    };
+    let action = if staged { "unstage" } else { "stage" };
+    if !ran.ok {
+        let why = format!("cannot {action} hunk {index} of {path}: {}", ran.detail()?);
+        return Some(usage_error(json, &why));
+    }
+    let done = if staged { "unstaged" } else { "staged" };
+    let data = json!({"checkout": checkout, "path": path, "action": action, "hunk": index, "receipt": null});
+    Some(say_data(
+        json,
+        &data,
+        &format!("{done} hunk {index} of {path}"),
+    ))
 }
 
 /// `relativeFilePath`: no absolute path, empty part, `.`, `..` or `.git`.
@@ -237,7 +422,20 @@ fn write(json: bool, cwd: &str, args: &[&str], seconds: u64) -> Result<Ran, Exit
 
 #[cfg(test)]
 mod tests {
-    use super::relative_file;
+    use super::{range_of, relative_file};
+
+    #[test]
+    fn names_a_hunk_by_its_lines() {
+        assert_eq!(
+            range_of(&["@@ -3,2 +3,3 @@", " a", "-b", "+c", "+d"]),
+            "-3,2 +3,3"
+        );
+        assert_eq!(range_of(&["@@ -0,0 +1,2 @@", "+a", "+b"]), "-0,0 +1,2");
+        assert_eq!(
+            range_of(&["@@ -1 +1 @@", "-a", "+b", "\\ No newline at end of file"]),
+            "-1,1 +1,1"
+        );
+    }
 
     #[test]
     fn refuses_paths_out_of_the_repository() {

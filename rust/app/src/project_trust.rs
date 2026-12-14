@@ -19,7 +19,7 @@ const SCRIPTS: [&str; 3] = ["setup", "teardown", "check"];
 const FROM_SESSION: &str = "worktree scripts and checks can only be approved from the Mesa app or a terminal outside a Mesa session";
 
 /// `scriptArgv`: a worktree script's own argv, the check as the shell line it runs in.
-fn argv(project: &Value, script: &str) -> Option<Vec<String>> {
+pub fn argv(project: &Value, script: &str) -> Option<Vec<String>> {
     let words = |v: &Value| -> Option<Vec<String>> {
         v.as_array()?
             .iter()
@@ -52,6 +52,29 @@ fn pending(project: &Value, entry: &Value) -> Vec<(&'static str, Vec<String>, St
             (entry["approved"][*script] != print.as_str()).then_some((*script, argv, print))
         })
         .collect()
+}
+
+/// `approveScripts` of one script: its fingerprint approved in the project's registry entry, or
+/// any approval dropped when `argv` runs nothing (or is not given); `approved` then goes last,
+/// or goes when empty. A project the registry does not hold is left as it is.
+pub fn approve(call: &Call, name: &str, script: &str, argv: Option<Vec<String>>) -> Option<()> {
+    let registry = crate::profile::path(call, "registry")?;
+    crate::projects::change_registry(Path::new(&registry), |entries| {
+        for entry in entries.iter_mut().filter(|e| e["name"] == name) {
+            let mut approved = entry["approved"].as_object().cloned().unwrap_or_default();
+            match argv.as_ref().filter(|a| !a.is_empty()) {
+                Some(argv) => approved.insert(script.to_owned(), json!(fingerprint(argv))),
+                None => approved.shift_remove(script),
+            };
+            let map = entry.as_object_mut()?;
+            map.shift_remove("approved");
+            if !approved.is_empty() {
+                map.insert("approved".into(), Value::Object(approved));
+            }
+        }
+        Some(Ok::<(), ()>(()))
+    })?
+    .ok()
 }
 
 /// `describePending`.
@@ -121,7 +144,7 @@ pub fn unapproved(project: &Value, entry: &Value, script: &str) -> Option<crate:
 }
 
 /// script-hint.ts `scriptHints`: a setup or teardown whose program is a whole command line.
-fn hints(scripts: &Map<String, Value>) -> Option<String> {
+pub fn hints(scripts: &Map<String, Value>) -> Option<String> {
     let found: Vec<String> = ["setup", "teardown"]
         .iter()
         .filter_map(|kind| {

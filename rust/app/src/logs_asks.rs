@@ -188,10 +188,8 @@ pub fn read_asks(file: &Path) -> Option<Vec<Value>> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some(Vec::new()),
         Err(_) => return None,
     };
-    let parsed = match String::from_utf8(bytes) {
-        Ok(text) => crate::js_json::parse_strings(&text)?,
-        Err(_) => return None,
-    };
+    // readFileSync(file, 'utf8'): bytes that are not UTF-8 read as U+FFFD.
+    let parsed = crate::js_json::parse_strings(&String::from_utf8_lossy(&bytes))?;
     if parsed.as_ref().is_some_and(|v| !crate::js_json::ordered(v)) {
         return None;
     }

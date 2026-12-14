@@ -49,12 +49,38 @@ pub fn setup(p: &Planned) -> Option<Result<(), String>> {
     if p.setup.is_empty() || p.beside {
         return Some(Ok(()));
     }
-    run_setup(&p.path, &p.setup)
+    run_script(&p.path, &p.setup, "setup")
 }
 
-/// `worktreeCommand(run, path, argv, 'setup')` of a configured, non-empty argv.
-pub fn run_setup(path: &str, argv: &[String]) -> Option<Result<(), String>> {
-    let (program, args) = argv.split_first()?;
+/// settings.ts `worktreeScript`: the project's own `kind` script once approved, else the profile's.
+pub fn script(
+    config: &serde_json::Value,
+    own: &serde_json::Value,
+    entry: &serde_json::Value,
+    kind: &str,
+) -> Result<Vec<String>, Failure> {
+    let words = |v: &serde_json::Value| -> Vec<String> {
+        v.as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|w| w.as_str().map(str::to_owned))
+            .collect()
+    };
+    if own["worktrees"].get(kind).is_none() {
+        return Ok(words(&config["worktrees"][kind]));
+    }
+    match crate::project_trust::unapproved(own, entry, kind) {
+        Some(failure) => Err(failure),
+        None => Ok(words(&own["worktrees"][kind])),
+    }
+}
+
+/// create.ts `worktreeCommand`: `argv` run in the checkout at `path` (two minutes at most), or
+/// core's usage message when it fails or none is configured.
+pub fn run_script(path: &str, argv: &[String], kind: &str) -> Option<Result<(), String>> {
+    let Some((program, args)) = argv.split_first() else {
+        return Some(Err(format!("no worktree {kind} command is configured")));
+    };
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let (detail, missing) = match crate::process::exec_at(program, &args, 120, None, Some(path))? {
         crate::process::Outcome::Done(_) => return Some(Ok(())),
@@ -73,7 +99,7 @@ pub fn run_setup(path: &str, argv: &[String]) -> Option<Result<(), String>> {
         "is missing"
     };
     Some(Err(format!(
-        "setup failed in {path}: {detail}{hint}; checkout {left}"
+        "{kind} failed in {path}: {detail}{hint}; checkout {left}"
     )))
 }
 
@@ -159,25 +185,6 @@ pub fn planned(
     prepare(call, config, project, branch, base)
 }
 
-/// `worktreeScript(profile, project, 'setup')`: the project's own setup once approved, else the
-/// profile's; core's needs_approval otherwise.
-pub fn setup_argv(
-    config: &serde_json::Value,
-    own: &serde_json::Value,
-    entry: &serde_json::Value,
-) -> Result<Vec<String>, Failure> {
-    let script = match own["worktrees"].get("setup") {
-        Some(script) => {
-            if let Some(failure) = crate::project_trust::unapproved(own, entry, "setup") {
-                return Err(failure);
-            }
-            script
-        }
-        None => &config["worktrees"]["setup"],
-    };
-    Ok(words(script))
-}
-
 fn words(v: &serde_json::Value) -> Vec<String> {
     v.as_array()
         .into_iter()
@@ -227,9 +234,25 @@ fn prepare(
         return None;
     }
     let path = format!("{root}/{name}");
-    // refuseHeld reads the session store first.
+    // refuseHeld reads the session store first: the newest session holding a worktree there.
     if Path::new(&path).symlink_metadata().is_ok() && crate::lookups::has_records(call)? {
-        return None;
+        let sessions = crate::profile::path(call, "sessions")?;
+        let records: Vec<serde_json::Value> =
+            match crate::session_goals::list(Path::new(&sessions))? {
+                Ok(records) => records.into_iter().map(serde_json::Value::Object).collect(),
+                Err(failure) => return Some(Err(failure)),
+            };
+        if let Some(id) = crate::holders::worktree_holders(&records).get(&path) {
+            let holder = records.iter().find(|r| r["id"] == id.as_str())?;
+            let held = crate::holders::held(holder)
+                .into_iter()
+                .find(|(_, w)| w["path"] == path.as_str())?;
+            let message = format!(
+                "session {id} has {}'s worktree at {path}: use that session, or pick another branch",
+                held.1["branch"].as_str()?
+            );
+            return refuse("usage", message);
+        }
     }
     if !Path::new(repo).join("mesa.yaml").exists() {
         let message =
@@ -244,7 +267,7 @@ fn prepare(
     for (key, value) in own["worktrees"].as_object().into_iter().flatten() {
         settings[key] = value.clone();
     }
-    let setup = match setup_argv(config, &own, entry) {
+    let setup = match script(config, &own, entry, "setup") {
         Ok(setup) => setup,
         Err(failure) => return Some(Err(failure)),
     };

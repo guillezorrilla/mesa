@@ -256,7 +256,7 @@ fn path_project(path: &str) -> Option<String> {
 }
 
 /// `parseNote`'s frontmatter: the YAML between the fences, `{}` with none (or an empty one);
-/// `None` for a note with CRs or YAML yaml.rs leaves to the original.
+/// `None` for YAML yaml.rs leaves to the original.
 pub fn frontmatter(text: &str) -> Option<Value> {
     let (yaml, _) = fenced(text)?;
     // inventory.ts: frontmatter that does not parse reads as none.
@@ -276,43 +276,29 @@ pub fn note(text: &str) -> Option<(Value, &str)> {
     }
 }
 
-/// A note's frontmatter YAML (empty for none) and its body; `None` for a note with CRs.
+/// A note's frontmatter YAML (empty for none, or only blank lines) and its body.
 fn fenced(text: &str) -> Option<(&str, &str)> {
-    if text.contains('\r') {
-        return None;
-    }
-    if !text.starts_with("---\n") {
-        return Some(("", text));
-    }
-    // The closing fence is looked for from the opening one's newline on.
-    let Some(at) = text[3..].find("\n---\n") else {
-        return Some(("", text));
-    };
-    let body = &text[3 + at + 5..];
-    let yaml = &text[4..(3 + at + 1).max(4)];
-    // An empty one parses to null.
-    let yaml = if yaml.chars().all(|c| c == ' ' || c == '\n') {
-        ""
-    } else {
-        yaml
-    };
-    Some((yaml, body))
+    Some(match fences(text) {
+        None => ("", text),
+        Some((yaml, body)) if yaml.chars().all(|c| matches!(c, ' ' | '\n' | '\r')) => ("", body),
+        Some(found) => found,
+    })
 }
 
-/// `parseNote` with CRLF fences too, as reader.ts `noteOf` reads a note: the frontmatter (any
-/// YAML value, `{}` for none, null or YAML that throws) and the body. `None` for YAML yaml.rs
-/// leaves to the original.
-pub fn parse_note(text: &str) -> Option<(Value, &str)> {
+/// frontmatter.ts `parseNote`'s fences: the YAML between a `---` line (LF or CRLF) and the next
+/// `\r?\n---\r?\n`, through the line break before it, and the body after; `None` without both
+/// fences (the whole text is then the body).
+pub(crate) fn fences(text: &str) -> Option<(&str, &str)> {
     let open = if text.starts_with("---\n") {
         4
     } else if text.starts_with("---\r\n") {
         5
     } else {
-        return Some((json!({}), text));
+        return None;
     };
     // /\r?\n---\r?\n/ from the opening fence's end of line on: the first \n it can start at.
     let rest = &text[3..];
-    let found = rest.match_indices('\n').find_map(|(at, _)| {
+    let (at, close) = rest.match_indices('\n').find_map(|(at, _)| {
         let after = rest[at + 1..].strip_prefix("---")?;
         let close = if after.starts_with('\n') {
             1
@@ -322,13 +308,20 @@ pub fn parse_note(text: &str) -> Option<(Value, &str)> {
             return None;
         };
         Some((at, close))
-    });
-    let Some((at, close)) = found else {
+    })?;
+    Some((
+        &text[open..(3 + at + 1).max(open)],
+        &text[3 + at + 4 + close..],
+    ))
+}
+
+/// `parseNote` with CRLF fences too, as reader.ts `noteOf` reads a note: the frontmatter (any
+/// YAML value, `{}` for none, null or YAML that throws) and the body. `None` for YAML yaml.rs
+/// leaves to the original.
+pub fn parse_note(text: &str) -> Option<(Value, &str)> {
+    let Some((yaml, body)) = fences(text) else {
         return Some((json!({}), text));
     };
-    // The YAML runs through the line break before the closing fence.
-    let yaml = &text[open..(3 + at + 1).max(open)];
-    let body = &text[3 + at + 4 + close..];
     if yaml.chars().all(|c| matches!(c, ' ' | '\n' | '\r')) {
         return Some((json!({}), body));
     }

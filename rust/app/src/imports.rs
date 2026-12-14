@@ -1,6 +1,6 @@
 //! sources/import-service.ts and item-session.ts over a project's imported items: `mesa import
 //! list`, `import status` and `import goal`, and the goal `mesa open --from` starts with for an
-//! item imported already. An item not imported yet is imported first: the original's.
+//! item, imported first with `--no-notes` when it is not yet (import_refresh.rs `tracked`).
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -259,9 +259,9 @@ fn goal_for(
 }
 
 /// itemSessions.open's goal for `mesa open --from`, after the CLI's and its own flag checks: the
-/// item's goal (or `--goal` alone with `--exact-goal`), or a refusal; `None` when the item is
-/// imported first, the original's.
-/// The goal a start from an imported item gets, and the item as the record keeps it (`from`).
+/// item's goal (or `--goal` alone with `--exact-goal`), or a refusal. An item not imported yet is
+/// imported first with `--no-notes`; with Write notes, the original's.
+/// The goal a start from an item gets, and the item as the record keeps it (`from`).
 pub fn open_goal(call: &Call) -> Option<Result<(Option<String>, Value), ExitCode>> {
     let json = call.json;
     let project = call.one("project")?;
@@ -279,7 +279,31 @@ pub fn open_goal(call: &Call) -> Option<Result<(Option<String>, Value), ExitCode
                 );
                 return Some(Err(usage_error(json, &message)));
             }
-            return None;
+            // Write notes is a headless import-notes run: the original's.
+            if !call.values.given("no-notes") {
+                return None;
+            }
+            // prepare: the project, then log.md; then the recorded import of the item alone.
+            let vault = vault_of(call)?;
+            if let Err(code) = crate::daily::require_log(json, Path::new(&vault))? {
+                return Some(Err(code));
+            }
+            let urls = [item.url.clone()];
+            if let Err(code) = crate::import_refresh::tracked(call, &vault, project, &urls, false)?
+            {
+                return Some(Err(code));
+            }
+            let listed = crate::snapshots::list(&vault, project)?;
+            let found = listed
+                .into_iter()
+                .find(|r| r["source"] == item.source && r["id"] == item.id.as_str());
+            match found {
+                Some(row) => row,
+                None => {
+                    let message = format!("{from} was imported but is not listed");
+                    return Some(Err(fail(json, "internal", &message)));
+                }
+            }
         }
     };
     let mut item = json!({"source": found["source"], "id": found["id"]});
