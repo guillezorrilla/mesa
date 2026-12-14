@@ -71,8 +71,7 @@ pub fn search(rows: &[Row], total: usize, needle: &str) -> Option<Value> {
                 spaced(&body),
                 if end < text.len() { "\u{2026}" } else { "" }
             );
-            let mut hit =
-                json!({"agent": row.agent, "id": row.id, "cwd": row.cwd, "role": message.role});
+            let mut hit = json!({"agent": row.agent, "id": row.id, "cwd": crate::js_json::held_text(&row.cwd), "role": message.role});
             if let Some(at) = &message.at {
                 hit["at"] = json!(at);
             }

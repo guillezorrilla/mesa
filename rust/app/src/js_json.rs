@@ -167,6 +167,11 @@ pub fn held_text(text: &str) -> Value {
     string(&key_units(text))
 }
 
+/// The JS string `text_of` held, as a Rust string; none when it holds a lone surrogate.
+pub fn held_plain(text: &str) -> Option<String> {
+    String::from_utf16(&key_units(text)).ok()
+}
+
 /// The JS string `text_of` held, as Node writes it to a terminal: a lone surrogate as U+FFFD.
 pub fn held_lossy(text: &str) -> String {
     String::from_utf16_lossy(&key_units(text))

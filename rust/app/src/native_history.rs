@@ -3,7 +3,8 @@
 //! agents/codex/rollouts.ts and transcripts.ts), and `mesa history search`'s refusals and its
 //! answer where there is nothing to search (sessions/native/search.ts). Only for a home where no
 //! profile has a session record: with one, the original says which are imported or held elsewhere.
-//! A line serde_json cannot read where JSON.parse might (`parsed`) goes to the original.
+//! A line serde_json cannot read where JSON.parse might (`parsed`) goes to the original. A cwd or
+//! name is held as js_json::key_of holds a JS string, so one with a lone surrogate answers too.
 
 use std::fs;
 use std::io::{Read, Seek, SeekFrom};
@@ -23,6 +24,7 @@ const UNSUPPORTED: &str = "No qualified native CLI history source";
 pub(crate) struct Row {
     pub agent: &'static str,
     pub id: String,
+    /// Held as js_json::key_of holds it (`plain` for a Rust string).
     pub cwd: String,
     pub updated_at: String,
     pub file: PathBuf,
@@ -41,13 +43,15 @@ pub fn history(call: &Call) -> Option<ExitCode> {
         .iter()
         .take(LIMIT)
         .map(|row| {
-            let mut out = json!({"agent": row.agent, "id": row.id, "cwd": row.cwd, "updatedAt": row.updated_at});
+            let cwd = crate::js_json::held_text(&row.cwd);
+            let mut out =
+                json!({"agent": row.agent, "id": row.id, "cwd": cwd, "updatedAt": row.updated_at});
             let name = match row.agent {
                 "claude" => claude_name(&row.file),
                 _ => codex_name(&codex_home(&home).join("session_index.jsonl"), &row.id),
             }?;
             if let Some(name) = name {
-                out["name"] = json!(name);
+                out["name"] = crate::js_json::held_text(&name);
             }
             if let Some(id) = &row.imported_as {
                 out["importedAs"] = json!(id);
@@ -67,10 +71,16 @@ pub fn history(call: &Call) -> Option<ExitCode> {
             (None, false) => String::new(),
         })
         .collect();
+    // stdout writes a lone surrogate as U+FFFD, one UTF-16 unit as it was.
+    let cwds: Vec<String> = rows
+        .iter()
+        .map(|r| crate::js_json::held_lossy(&r.cwd))
+        .collect();
     let cells: Vec<Vec<&str>> = rows
         .iter()
         .zip(&marks)
-        .map(|(r, mark)| vec![r.id.as_str(), r.agent, r.cwd.as_str(), mark.as_str()])
+        .zip(&cwds)
+        .map(|((r, mark), cwd)| vec![r.id.as_str(), r.agent, cwd.as_str(), mark.as_str()])
         .collect();
     let mut text = crate::columns::columns(&cells);
     if text.is_empty() {
@@ -157,9 +167,8 @@ fn listed(call: &Call) -> Option<Result<Vec<Row>, ExitCode>> {
         return Some(Err(code));
     }
     let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
-    let root = registry.iter().find(|e| e["name"] == name)?["path"]
-        .as_str()?
-        .to_owned();
+    let root = registry.iter().find(|e| e["name"] == name)?["path"].as_str()?;
+    let root = crate::js_json::key_of(&root.encode_utf16().collect::<Vec<_>>());
     let sessions = crate::profile::path(call, "sessions")?;
     let (records, unreadable) = crate::records::scan(Path::new(&sessions))?;
     if unreadable > 0 {
@@ -381,7 +390,8 @@ fn claude_history(transcripts: &Path, since: Option<i64>) -> Option<Vec<Row>> {
             let Ok(head) = file_head(&file, 1 << 20, |h| cwd_of(h) != Some(None)) else {
                 continue;
             };
-            if let Some(cwd) = cwd_of(&head)? {
+            // `if (cwd)`: an empty cwd makes no row.
+            if let Some(cwd) = cwd_of(&head)?.filter(|c| !c.is_empty()) {
                 let id = name[..name.len() - 6].to_owned();
                 rows.push(Row {
                     agent: "claude",
@@ -419,9 +429,9 @@ fn transcript_name(name: &str) -> bool {
 pub(crate) fn cwd_of(head: &str) -> Option<Option<String>> {
     for line in head.split('\n') {
         if let Some(entry) = line_entry(line)
-            && let Some(cwd) = held_str(entry.get("cwd"))?
+            && let Some(cwd) = held_str(entry.get("cwd"))
         {
-            return Some(Some(cwd.to_owned()));
+            return Some(Some(cwd));
         }
     }
     Some(None)
@@ -433,13 +443,17 @@ fn line_entry(line: &str) -> Option<serde_json::Map<String, Value>> {
     crate::js_json::entries(&crate::js_json::parse_js(line)?).cloned()
 }
 
-/// `typeof value === 'string'`: the string, none for another type; None (unsure) for a string
-/// with a lone surrogate, a path or name no Rust string holds as JS does.
-fn held_str(value: Option<&Value>) -> Option<Option<&str>> {
-    match value {
-        Some(Value::String(s)) => Some(Some(s)),
-        Some(v) if crate::js_json::units(v).is_some() => None,
-        _ => Some(None),
+/// `typeof value === 'string'`: the string held as js_json::key_of holds it, none for another type.
+fn held_str(value: Option<&Value>) -> Option<String> {
+    value.and_then(crate::js_json::text_of)
+}
+
+/// A held cwd or name as a Rust string for readers that need one; None (unsure) for one with a
+/// lone surrogate.
+pub(crate) fn plain(held: Option<String>) -> Option<Option<String>> {
+    match held {
+        None => Some(None),
+        Some(text) => crate::js_json::held_plain(&text).map(Some),
     }
 }
 
@@ -512,9 +526,10 @@ pub(crate) fn last_matching_line<T>(
     Ok(Some(None))
 }
 
-/// transcripts.ts named: a string trimmed, none when blank; None when unsure (held_str).
+/// transcripts.ts named: a string trimmed (held as held_str holds it), none when blank.
 fn named(value: Option<&Value>) -> Option<Option<String>> {
-    let text = crate::schema::js_trim(held_str(value)?.unwrap_or_default());
+    let text = held_str(value).unwrap_or_default();
+    let text = crate::schema::js_trim(&text);
     Some((!text.is_empty()).then(|| text.to_owned()))
 }
 
@@ -649,8 +664,8 @@ pub(crate) fn thread_of(first: &str) -> Option<Option<(String, String)>> {
     if !valid {
         return Some(None);
     }
-    let cwd = held_str(payload.and_then(|p| p.get("cwd")))?;
-    Some(cwd.map(|cwd| (field("id").unwrap_or_default().to_owned(), cwd.to_owned())))
+    let cwd = held_str(payload.and_then(|p| p.get("cwd")));
+    Some(cwd.map(|cwd| (field("id").unwrap_or_default().to_owned(), cwd)))
 }
 
 /// zod's z.uuid(): RFC 9562 versions 1-8 and variant, or the nil and max UUIDs.
@@ -690,15 +705,16 @@ mod tests {
             let dir = Path::new(&dir);
             let file = dir.join("transcripts/p/0a1b2c3d-0000-4000-8000-00000000000f.jsonl");
             let got = (|| {
-                let cwds: Vec<String> = claude_history(&dir.join("transcripts"), None)?
+                let held = |t: &str| crate::js_json::held_text(t);
+                let cwds: Vec<Value> = claude_history(&dir.join("transcripts"), None)?
                     .into_iter()
-                    .map(|r| r.cwd)
+                    .map(|r| held(&r.cwd))
                     .collect();
-                let name = claude_name(&file)?;
-                let codex: Vec<(String, String)> =
+                let name = claude_name(&file)?.map(|n| held(&n));
+                let codex: Vec<(String, Value)> =
                     codex_history(&dir.join("home/.codex/sessions"), None)?
                         .into_iter()
-                        .map(|r| (r.id, r.cwd))
+                        .map(|r| (r.id, held(&r.cwd)))
                         .collect();
                 Some(crate::js_json::compact(
                     &serde_json::json!({"cwds": cwds, "name": name, "codex": codex}),
@@ -733,7 +749,10 @@ mod tests {
         );
         assert_eq!(cwd_of("{\"cwd\":\"/a"), Some(None));
         // A lone surrogate JSON.parse reads and serde_json refuses.
-        assert_eq!(cwd_of(&format!("{{\"cwd\":\"{}ud800\"}}", '\\')), None);
+        assert_eq!(
+            cwd_of(&format!("{{\"cwd\":\"{}ud800\"}}", '\\')),
+            Some(Some(crate::js_json::key_of(&[0xd800])))
+        );
         let meta = r#"{"type":"session_meta","payload":{"id":"0a1b2c3d-0000-4000-8000-00000000000f","cwd":"/a","timestamp":"2026-01-02T03:04:05.678Z","originator":"codex-tui"}}"#;
         let thread = Some(Some((
             "0a1b2c3d-0000-4000-8000-00000000000f".into(),
