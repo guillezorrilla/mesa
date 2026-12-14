@@ -43,6 +43,8 @@ pub fn answer(call: &Call, kept: &Kept, asked: &Value) -> Result<Value, String> 
         "output" => command(call, &["logs", "--tail=120"], &[text("id")])
             .map(|log| json!({"lines": log["lines"]})),
         "screen" => screen(call, text("id"), &asked["cols"], &asked["rows"]),
+        "usage" => usage(call, kept),
+        "pushes" => pushes(call, &asked["set"]),
         "noticesRead" => command(call, &["notifications", "read", "--all"], &[]),
         // The command refuses an empty id as usage; markRead finds no such item.
         "noticeRead" if text("id").is_empty() => Err("no inbox item ".into()),
@@ -240,6 +242,38 @@ fn screen(call: &Call, id: &str, cols: &Value, rows: &Value) -> Result<Value, St
         .replace('\n', "\r\n");
     let screen = format!("{lines}\x1b[{};{}H", cy + 1, cx + 1);
     Ok(json!({"text": screen, "at": at}))
+}
+
+/// answer.ts `usage`: `mesa usage`'s report (usage.rs list), then the board's Mesa sessions.
+fn usage(call: &Call, kept: &Kept) -> Result<Value, String> {
+    let unsure = || "mesa phone serve does not answer usage in Rust yet".to_owned();
+    let listed = crate::output::quietly(|| crate::usage::list(call, None)).ok_or_else(unsure)?;
+    let board = kept.board(call)?;
+    let rows: Vec<Value> = crate::phone_rows::managed(&board)
+        .map(crate::phone_rows::to_phone_row)
+        .collect();
+    crate::phone_usage::phone_usage(&listed.report, &rows).ok_or_else(unsure)
+}
+
+/// pushes.ts `answerPushes`: each of `set` as `mesa config set phone.<key>` sets it, in the
+/// schema's order, then the phone settings read back.
+fn pushes(call: &Call, set: &Value) -> Result<Value, String> {
+    for (key, value) in set.as_object().into_iter().flatten() {
+        let text = match value {
+            Value::String(s) => s.clone(),
+            Value::Number(_) => crate::js_json::number_text(value.as_f64().unwrap_or_default()),
+            other => other.to_string(),
+        };
+        command(call, &["config", "set"], &[&format!("phone.{key}"), &text])?;
+    }
+    let unsure = || "mesa phone serve does not read these settings in Rust yet".to_owned();
+    let config = crate::output::quietly(|| crate::config::open(call))
+        .ok_or_else(unsure)?
+        .map_err(|_| unsure())?;
+    let phone = &config["phone"];
+    Ok(
+        json!({"push": phone["push"], "awayAfter": phone["awayAfter"], "finished": phone["finished"]}),
+    )
 }
 
 /// answer.ts `answer`: `mesa answer` as a person on the phone; `stale` when the prompt answered

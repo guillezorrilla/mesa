@@ -157,6 +157,7 @@ mod phone_rows;
 mod phone_rpc;
 mod phone_seal;
 mod phone_serve;
+mod phone_usage;
 mod piped;
 mod pr_bitbucket;
 mod pr_events;

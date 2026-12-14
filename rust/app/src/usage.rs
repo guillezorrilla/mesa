@@ -680,6 +680,18 @@ pub fn summarize(
 }
 
 /// `mesa usage [--session]`.
+/// alert.ts `costAlertText`: the sentence a reached cost alert reads as.
+pub fn alert_text(alert: &Value) -> Option<String> {
+    let period = match text(alert, "period") {
+        "month" => "calendar month",
+        p => p,
+    };
+    let usd = crate::js_json::usd(alert["thresholdUsd"].as_f64()?, Some(2));
+    Some(format!(
+        "Known estimated {period} cost reached your {usd} alert. Agents keep running."
+    ))
+}
+
 pub fn usage(call: &Call) -> Option<ExitCode> {
     let session = call.values.value("session");
     let listed = list(call, session)?;
@@ -714,14 +726,7 @@ pub fn usage(call: &Call) -> Option<ExitCode> {
     let mut lines = crate::columns::columns(&refs);
     lines.extend(listed.unknown.iter().map(|(s, r)| format!("{s}: {r}")));
     for alert in listed.report["alerts"].as_array()? {
-        let period = match text(alert, "period") {
-            "month" => "calendar month",
-            p => p,
-        };
-        let usd = crate::js_json::usd(alert["thresholdUsd"].as_f64()?, Some(2));
-        lines.push(format!(
-            "Known estimated {period} cost reached your {usd} alert. Agents keep running."
-        ));
+        lines.push(alert_text(alert)?);
     }
     let text = if lines.is_empty() {
         "no qualified native usage yet".to_owned()
