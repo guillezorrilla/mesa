@@ -353,7 +353,7 @@ fn scan(call: &Call, home: &str, now: i64, start: i64, days: u64) -> Option<Valu
         let row = match projects.iter_mut().position(|p| p["path"] == at.as_str()) {
             Some(i) => &mut projects[i],
             None => {
-                let Some(mut candidate) = crate::project_folder::candidate(&at)? else {
+                let Some(mut candidate) = crate::project_folder::candidate(&at) else {
                     return Some(());
                 };
                 candidate["registered"] = json!(registered.contains(at.as_str()));

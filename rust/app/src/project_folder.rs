@@ -10,21 +10,27 @@ fn holds_project(path: &str) -> bool {
     Path::new(path).join("mesa.yaml").exists() || Path::new(path).join(".git").exists()
 }
 
-/// `projectCandidate`: `{path, name, configured}`, named by its mesa.yaml, else its folder;
-/// `Some(None)` for a folder that is none. A mesa.yaml that does not read is the original's.
-pub fn candidate(path: &str) -> Option<Option<Value>> {
+/// `projectCandidate`: `{path, name, configured, error?}` for a folder holding mesa.yaml or
+/// `.git`, named by its mesa.yaml (`Invalid mesa.yaml` when it does not read), else its folder;
+/// `None` for a folder that is none.
+pub fn candidate(path: &str) -> Option<Value> {
     let configured = Path::new(path).join("mesa.yaml").exists();
     if !configured && !Path::new(path).join(".git").exists() {
-        return Some(None);
+        return None;
     }
-    let name = if configured {
-        crate::projects::project(path)?["name"].as_str()?.to_owned()
-    } else {
-        crate::slug::slugify(basename(path))
-    };
-    Some(Some(
-        json!({"path": path, "name": name, "configured": configured}),
-    ))
+    let mut name = crate::slug::slugify(basename(path));
+    let mut error = None;
+    if configured {
+        match crate::projects::project_full(path) {
+            Some(Ok(project)) => name = project["name"].as_str().unwrap_or_default().to_owned(),
+            _ => error = Some("Invalid mesa.yaml"),
+        }
+    }
+    let mut row = json!({"path": path, "name": name, "configured": configured});
+    if let Some(error) = error {
+        row["error"] = json!(error);
+    }
+    Some(row)
 }
 
 /// path.basename: the last part, trailing slashes aside.

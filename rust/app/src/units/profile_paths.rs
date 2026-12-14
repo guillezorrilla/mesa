@@ -362,7 +362,10 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "files create" | "files rename" | "files delete" => crate::files::answer(call),
         "init" => crate::profile_init::init(call),
         "profile create" => crate::profile_init::profile_create(call),
-        "projects update" | "adopt" | "grid save" | "grid remove" | "projects discover" => {
+        "projects update" => crate::project_update::update(call),
+        "projects visit" => crate::project_update::visit(call),
+        "register" => crate::project_register::answer(call),
+        "adopt" | "grid" | "grid save" | "grid remove" | "projects discover" => {
             crate::opened::answer(call)
         }
         "commands"
@@ -373,8 +376,6 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "review change-preview"
         | "review change-send"
         | "reports reply"
-        | "projects visit"
-        | "register"
         | "discover adopt"
         | "backup restore"
         | "instructions read"

@@ -204,26 +204,17 @@ fn project_schema(full: bool) -> S {
 }
 
 /// `restoreProjectFile`: a registered folder's missing `mesa.yaml` written back as the minimal
-/// project (its name and the schema's defaults), never over one. `None` for a name YAML would quote (the original's).
+/// project (its name and the schema's defaults) as writeYaml writes it, never over one.
 pub fn restore(dir: &str, name: &str) -> Option<()> {
     if !Path::new(dir).exists() {
         return Some(());
     }
-    let plain = name.starts_with(|c: char| c.is_ascii_lowercase())
-        && name
-            .chars()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
-        && !["true", "false", "null"].contains(&name);
-    if !plain {
-        return None;
-    }
     let file = Path::new(dir).join("mesa.yaml");
-    crate::state::create_atomic(
-        &file,
-        format!("name: {name}\npriority: 0.5\nguardrail: normal\n").as_bytes(),
-        0o666,
-    )
-    .map(|_| ())
+    let text = crate::yaml::write(
+        &json!({"name": name, "priority": 0.5, "guardrail": "normal"}),
+        None,
+    )?;
+    crate::state::create_atomic(&file, text.as_bytes(), 0o666).map(|_| ())
 }
 
 /// A project's `mesa.yaml` as `load` reads it, `None` when it does not load: one with

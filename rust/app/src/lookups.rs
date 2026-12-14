@@ -125,21 +125,6 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 "not a terminal: run this in one, or use mesa view --app",
             ))
         }
-        "projects visit" => crate::projects::opened(call, call.one("name")?)?.err(),
-        "register" => {
-            // validatedLabel comes first.
-            if call.values.value("label").is_some() {
-                return None;
-            }
-            if let Err(code) = crate::config::open(call)? {
-                return Some(code);
-            }
-            let dir = crate::opened::absolute(call.one("path")?)?;
-            if Path::new(&dir).exists() {
-                return None;
-            }
-            Some(fail(json, "not_found", &format!("{dir} does not exist")))
-        }
         "discover adopt" => {
             let more = !call.rest("more").is_empty();
             if more || call.values.given("ids") || call.values.given("days") {
