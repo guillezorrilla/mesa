@@ -265,9 +265,65 @@ impl Defuddle {
         }
         let text = crate::schema::text(&serde_json::Value::Array(self.schema.clone()), 0);
         if !text.is_empty() && count_html_words(&text) as f64 > result.word_count as f64 * 1.5 {
-            return Err("schema.org text longer than the content, which Defuddle swaps in");
+            // A sanitized clone, so the element found is read without what _stripUnsafeElements
+            // takes out.
+            let mut safe = self.doc.clone();
+            strip_unsafe_elements(&mut safe, BODY);
+            match Self::find_element_by_schema_text(&safe, &text) {
+                Some(best) => {
+                    let selector = element_selector(&safe, best);
+                    let live = std::mem::replace(&mut self.doc, safe);
+                    let retry = self.parse_internal(&Options {
+                        content_selector: Some(selector),
+                        ..base.clone()
+                    });
+                    self.doc = live;
+                    result = retry?;
+                }
+                None => {
+                    // _sanitizeExtractorHtml of plain text: the text as it is.
+                    if text.contains(['<', '>', '&']) {
+                        return Err("schema.org markup Defuddle uses as the content");
+                    }
+                    result.word_count = count_html_words(&text);
+                    result.content = text;
+                }
+            }
         }
         Ok(result)
+    }
+
+    /// `_findElementBySchemaText`: the smallest element holding the text's first 100 characters with
+    /// at least 80% of its words.
+    fn find_element_by_schema_text(d: &Dom, schema_text: &str) -> Option<usize> {
+        let first = split(re!(r"\n\s*\n"), schema_text)
+            .first()
+            .map(|p| html_markdown::js::trim(p).to_owned())
+            .unwrap_or_default();
+        let units = html_markdown::utf16::units(&first);
+        let phrase = html_markdown::utf16::slice(&units, 0, units.len().min(100));
+        let phrase = html_markdown::js::trim(&phrase).to_owned();
+        if phrase.is_empty() {
+            return None;
+        }
+        let wanted = count_words(schema_text) as f64 * 0.8;
+        let mut best = None;
+        let mut best_size = usize::MAX;
+        for el in d.descendants(BODY) {
+            if !d.is_element(el) {
+                continue;
+            }
+            let t = d.text_content(el);
+            if !t.contains(&phrase) {
+                continue;
+            }
+            let words = count_words(&t);
+            if words as f64 >= wanted && words < best_size {
+                best_size = words;
+                best = Some(el);
+            }
+        }
+        best
     }
 
     /// `findLargestHiddenContentSelector`.
@@ -309,6 +365,16 @@ impl Defuddle {
         };
         if let Some(a) = sel!("[data-defuddle]").closest(&d, main) {
             main = a;
+        }
+        // Fallen back to the body: the element the schema.org text names, when there is one.
+        if d.tag(main) == "body" {
+            let schema_text =
+                crate::schema::text(&serde_json::Value::Array(self.schema.clone()), 0);
+            if !schema_text.is_empty()
+                && let Some(found) = Self::find_element_by_schema_text(&d, &schema_text)
+            {
+                main = found;
+            }
         }
         if !self.metadata.published.is_empty() || !self.metadata.author.is_empty() {
             metadata_block::remove_metadata_block(&mut d, main);
@@ -531,4 +597,32 @@ pub fn count_html_words(content: &str) -> usize {
     let t = replace_all(re!(r"&#\d+;"), &t, " ");
     let t = replace_all(re!(r"&\w+;"), &t, " ");
     count_words(&t)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Defuddle;
+
+    fn content(ld_text: &str, body: &str) -> String {
+        let ld = serde_json::json!({"@type": "Article", "articleBody": ld_text}).to_string();
+        let html = format!(
+            "<!DOCTYPE html><html><head><title>T</title><script type=\"application/ld+json\">{ld}</script></head><body>{body}</body></html>"
+        );
+        let mut p = Defuddle::new(&html, "https://example.org/a").unwrap();
+        p.parse(false).unwrap().content
+    }
+
+    #[test]
+    fn swaps_in_longer_schema_text() {
+        let long = "cedar lantern orbit maple quartz ".repeat(60);
+        let long = long.trim();
+        // Not in the page: the text itself.
+        assert_eq!(content(long, "<article><p>tiny</p></article>"), long);
+        // In the page: that element, through the pipeline again.
+        let got = content(
+            long,
+            &format!("<article><p>tiny</p></article><div><div><p>{long}</p></div></div>"),
+        );
+        assert_eq!(got, format!("<div><div><p>{long}</p></div></div>"));
+    }
 }
