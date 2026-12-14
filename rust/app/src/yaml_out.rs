@@ -1,8 +1,8 @@
 //! YAML as core writes it: the `yaml` package's (2.9.1) `stringify` with its default options,
 //! for JSON values (lib/yaml-file.ts `writeYaml`, vault notes' frontmatter). Block maps and lists,
 //! empty ones as `{}` and `[]`, strings plain where they read back as text, else quoted or a block
-//! scalar, lines folded at 80 columns. A key over 1024 characters, a character past U+FFFF (where
-//! JS counts two) or a number JS writes with an exponent is `None`, for the original.
+//! scalar, lines folded at 80 columns, a character past U+FFFF counted as JS counts it (two). A
+//! key over 1024 characters or a number JS writes with an exponent is `None`, for the original.
 
 use serde_json::Value;
 
@@ -211,9 +211,6 @@ fn indent_of(value: &str, ctx: &Ctx) -> String {
 
 /// stringifyString, with a node's kept `style`.
 fn string(value: &str, ctx: &Ctx, style: Option<Style>) -> Option<String> {
-    if value.chars().any(|c| c as u32 > 0xFFFF) {
-        return None;
-    }
     let mut style = style;
     if style != Some(Style::Double)
         && value
@@ -627,7 +624,13 @@ fn fold(
     indent_at_start: Option<i64>,
     overflowed: &mut bool,
 ) -> String {
-    let t: Vec<char> = text.chars().collect();
+    // One slot per UTF-16 unit: a character past U+FFFF takes two, its second a NUL (which never
+    // reaches a fold raw: a control character makes the scalar double-quoted, escaped).
+    let t: Vec<char> = text
+        .chars()
+        .flat_map(|c| [Some(c), (c as u32 > 0xFFFF).then_some('\0')])
+        .flatten()
+        .collect();
     let at = |i: i64| usize::try_from(i).ok().and_then(|i| t.get(i).copied());
     let ind = units(indent);
     let end_step = (1 + MIN_CONTENT).max(1 + WIDTH - ind);
@@ -723,7 +726,10 @@ fn fold(
     }
     let slice = |a: i64, b: i64| {
         let (a, b) = (a.clamp(0, len) as usize, b.clamp(0, len) as usize);
-        t[a..b.max(a)].iter().collect::<String>()
+        t[a..b.max(a)]
+            .iter()
+            .filter(|c| **c != '\0')
+            .collect::<String>()
     };
     let mut res = slice(0, folds[0]);
     for (k, &f) in folds.iter().enumerate() {
@@ -735,7 +741,7 @@ fn fold(
             res = format!("\n{indent}{}", slice(0, e));
         } else {
             if mode == Fold::Quoted && escaped.contains(&f) {
-                res.push(t[f as usize]);
+                res.extend(Some(t[f as usize]).filter(|c| *c != '\0'));
                 res.push('\\');
             }
             res += &format!("\n{indent}{}", slice(f + 1, e));
@@ -768,6 +774,25 @@ fn more_indented_lines(t: &[char], mut i: i64, indent: i64) -> i64 {
         }
     }
     end
+}
+
+#[cfg(test)]
+mod astral {
+    #[test]
+    fn a_character_past_u_ffff_folds_as_two_units() {
+        let s = format!(
+            "{} word {} tail end of it and more words to fold over the line",
+            "\u{1F600}".repeat(30),
+            "\u{1F600}".repeat(50)
+        );
+        let value = serde_json::json!({"a": s, "b": "x\u{1F600}y"});
+        assert_eq!(
+            super::document(&value, None).as_deref(),
+            Some(
+                "a: \u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600} word\n  \u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\n  tail end of it and more words to fold over the line\nb: x\u{1F600}y\n"
+            )
+        );
+    }
 }
 
 #[cfg(test)]
