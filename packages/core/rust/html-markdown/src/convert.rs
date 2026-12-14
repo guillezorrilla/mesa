@@ -44,6 +44,37 @@ pub fn unclaimed(html: &str, url: &str) -> Result<String, &'static str> {
     Ok(task_boxes(js::trim(&clean(&markdown))))
 }
 
+/// markdown.ts `createMarkdownContent` of Defuddle's content, then htmlToMarkdown's task boxes:
+/// the tree Turndown's domino parse builds from it, when that is the tree linkedom's gives and
+/// every element one the converter's rules are ported for.
+pub fn content_markdown(content: &str) -> Result<String, &'static str> {
+    if content.contains(['\u{2028}', '\u{2029}']) {
+        return Err(
+            "a line or paragraph separator, which JavaScript's regular expressions read as a line end",
+        );
+    }
+    if content.to_ascii_lowercase().contains("<wbr") {
+        return Err("a wbr tag, which the converter strips from the HTML");
+    }
+    let page = format!("<!doctype html><html><head></head><body>{content}</body></html>");
+    let mut d =
+        crate::parse::parse_document(&page).ok_or("content linkedom's parse was not ported for")?;
+    d.normalize(BODY);
+    for el in d.descendants(BODY) {
+        if !crate::parse::vouched_tag(d.tag(el)) && d.tag(el) != "picture" {
+            return Err("an element the converter's ported rules do not cover");
+        }
+        if d.tag(el) == "math" && !crate::math::is_frac_element(&d, el) {
+            return Err("math other than the vouched fraction");
+        }
+    }
+    crate::vouch::stable(&d)?;
+    let children = d.children(BODY);
+    let markdown =
+        crate::turndown::turndown(&mut d, &children).ok_or("a nested table or a spanning cell")?;
+    Ok(task_boxes(js::trim(&clean(&markdown))))
+}
+
 /// keepTaskBoxes: Atlassian's task items and HTML checkboxes as `[x] ` and `[ ] `.
 fn keep_task_boxes(d: &mut Dom) {
     for li in d.select(BODY, &["li"]) {

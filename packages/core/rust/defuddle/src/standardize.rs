@@ -11,6 +11,8 @@ use html_markdown::js;
 
 /// Tags no unported step reads.
 const TAGS: &[&str] = &[
+    // A first pass's content held as a page: linkedom nests the content's own body.
+    "body",
     "p",
     "h1",
     "h2",
@@ -163,15 +165,12 @@ fn attribute_ok(d: &Dom, el: usize, name: &str, value: &str) -> bool {
                         .starts_with("javascript:"))
         }
         "datetime" => tag == "time",
+        // codeBlockRules' own mark, on a second pass.
+        "data-lang" => tag == "code",
         "data-callout" | "data-callout-fold" => tag == "div",
-        // convertLatexImages reads a backslash, raw or encoded, in a src or alt; data: URLs are
-        // placeholders the image rules swap.
+        // convertLatexImages reads a backslash, raw or encoded, in a src or alt.
         "src" => {
-            tag == "img"
-                && !value.is_empty()
-                && !value.starts_with("data:")
-                && !value.contains('\\')
-                && !value.to_ascii_lowercase().contains("%5c")
+            tag == "img" && !value.contains('\\') && !value.to_ascii_lowercase().contains("%5c")
         }
         "alt" => {
             tag == "img"
@@ -298,6 +297,22 @@ fn vouch(d: &Dom, main: usize) -> Result<(), &'static str> {
             continue;
         }
         let tag = d.tag(el);
+        // A second pass meets the fraction convertLatexImages made; the math rule rebuilds it the
+        // same, and in a paragraph no p before it makes inline math block.
+        if d.closest(el, |x| x != el && d.tag(x) == "math").is_some() {
+            continue;
+        }
+        if tag == "math" {
+            if !html_markdown::math::is_frac_element(d, el) {
+                return Err("math other than the vouched fraction");
+            }
+            if d.attr(el, "display") == Some("inline")
+                && d.parent(el).is_none_or(|p| d.tag(p) != "p")
+            {
+                return Err("inline math outside a paragraph, which the math rule may make block");
+            }
+            continue;
+        }
         if el != main && !TAGS.contains(&tag) {
             return Err(
                 "an element outside the vouched set (images, media, sup, aside, figure, svg, math, forms, custom elements)",
@@ -338,7 +353,12 @@ fn vouch(d: &Dom, main: usize) -> Result<(), &'static str> {
                     let ok = !d.is_element(x)
                         || match d.tag(x) {
                             "br" => true,
-                            "span" | "code" => d.attrs(x).iter().all(|(n, _)| n == "class"),
+                            "span" => d.attrs(x).iter().all(|(n, _)| n == "class"),
+                            // codeBlockRules' own mark, on a second pass.
+                            "code" => d
+                                .attrs(x)
+                                .iter()
+                                .all(|(n, _)| n == "class" || n == "data-lang"),
                             _ => false,
                         };
                     if !ok {

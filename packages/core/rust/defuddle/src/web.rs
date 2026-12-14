@@ -1,6 +1,6 @@
 //! web.ts `readablePage`: a whole web page's main content, cleaned by Defuddle, as Markdown.
 
-use crate::defuddle::Defuddle;
+use crate::defuddle::{Defuddle, Options};
 
 /// `{ title, markdown }` of `html` fetched from `url`: Defuddle's first pass (standardize on), then
 /// its content through htmlToMarkdown. `Err` names what is not vouched for.
@@ -8,9 +8,20 @@ pub fn readable_page(html: &str, url: &str) -> Result<(String, String), &'static
     let mut page = Defuddle::new(html, url)?;
     let content = page.parse(true)?.content;
     let title = html_markdown::js::trim(&page.metadata.title).to_owned();
-    // Defuddle::new settled that no site extractor claims the URL.
-    let markdown = html_markdown::convert::unclaimed(&content, url)?;
-    Ok((title, markdown))
+    Ok((title, html_to_markdown(&content, url)?))
+}
+
+/// html-markdown.ts `htmlToMarkdown` of a first pass's content: the same Defuddle, FAITHFUL, on a
+/// page holding it, then its Markdown. keepTaskBoxes has nothing to do: the first pass keeps no
+/// task item marks and no inputs.
+fn html_to_markdown(content: &str, url: &str) -> Result<String, &'static str> {
+    if html_markdown::js::trim(content).is_empty() {
+        return Ok(String::new());
+    }
+    let page = format!("<!doctype html><html><head></head><body>{content}</body></html>");
+    let mut second = Defuddle::new(&page, url)?;
+    let html = second.parse_with(Options::faithful())?.content;
+    html_markdown::convert::content_markdown(&html)
 }
 
 #[cfg(test)]

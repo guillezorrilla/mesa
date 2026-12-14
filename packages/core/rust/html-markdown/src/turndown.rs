@@ -420,7 +420,17 @@ fn rule(d: &mut Dom, node: usize, content: String) -> Option<String> {
         }
         // Defuddle's figure rule: the first image, then the figcaption's own Markdown.
         "figure" => {
-            let img = *d.select(node, &["img"]).first()?;
+            let Some(&img) = d.select(node, &["img"]).first() else {
+                return Some(content);
+            };
+            // A figure holding paragraphs outside its caption is a content wrapper.
+            let wrapper = d.select(node, &["p"]).into_iter().any(|p| {
+                d.closest(p, |x| x == node || d.tag(x) == "figcaption")
+                    .is_some_and(|x| x == node)
+            });
+            if wrapper {
+                return Some(content);
+            }
             let alt = d.attr(img, "alt").unwrap_or_default().to_owned();
             let src = best_image_src(d, img);
             let caption = match d.select(node, &["figcaption"]).first() {

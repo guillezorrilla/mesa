@@ -61,6 +61,11 @@ const TAGS: &[&str] = &[
     "ul",
 ];
 
+/// A tag the converter vouches for.
+pub fn vouched_tag(tag: &str) -> bool {
+    TAGS.contains(&tag)
+}
+
 /// htmlparser2's `voidElements`.
 pub const VOID: &[&str] = &[
     "area", "base", "basefont", "br", "col", "command", "embed", "frame", "hr", "image", "img",

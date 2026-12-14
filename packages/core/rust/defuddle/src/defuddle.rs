@@ -221,6 +221,20 @@ impl Options {
             content_selector: None,
         }
     }
+
+    /// html-markdown.ts `FAITHFUL`: every part kept, only the standardizing on.
+    pub fn faithful() -> Options {
+        Options {
+            remove_exact_selectors: false,
+            remove_partial_selectors: false,
+            remove_hidden_elements: false,
+            remove_low_scoring: false,
+            remove_small_images: false,
+            remove_content_patterns: false,
+            standardize: true,
+            content_selector: Some("body".into()),
+        }
+    }
 }
 
 /// The two fields of Defuddle's response this port fills: `content` and `wordCount`.
@@ -230,9 +244,14 @@ pub struct Parsed {
 }
 
 impl Defuddle {
-    /// `parse()`: parseInternal, then its retries when the content is thin.
+    /// `parse()` with Defuddle's default options, standardize as given.
     pub fn parse(&mut self, standardize: bool) -> Result<Parsed, &'static str> {
-        let base = Options::new(standardize);
+        self.parse_with(Options::new(standardize))
+    }
+
+    /// `parse()` with `base` as the instance's options: parseInternal, then its retries when the
+    /// content is thin, each overriding some of them.
+    pub fn parse_with(&mut self, base: Options) -> Result<Parsed, &'static str> {
         let mut result = self.parse_internal(&base)?;
         if result.word_count < 200 {
             let retry = self.parse_internal(&Options {
