@@ -22,6 +22,8 @@ pub fn answer(call: &Call, kept: &Kept, asked: &Value) -> Result<Value, String> 
         "prompt" => prompt(call, text("id")),
         "prompts" => prompts(call),
         "send" => reply(call, kept, asked),
+        "answer" => answer_prompt(call, asked),
+        "act" => act(call, asked),
         "unqueue" => {
             crate::phone_queue::remove(&queue_file(call)?, text("message")).map(|_| json!({}))
         }
@@ -148,6 +150,44 @@ fn reply(call: &Call, kept: &Kept, asked: &Value) -> Result<Value, String> {
             Ok(json!({"status": status, "reason": check["reason"]}))
         }
         Err(e) => Err(crate::host::js_string(&e["message"])),
+    }
+}
+
+/// answer.ts `answer`: `mesa answer` as a person on the phone; `stale` when the prompt answered
+/// is no longer the one waiting (isStale).
+fn answer_prompt(call: &Call, asked: &Value) -> Result<Value, String> {
+    let id = asked["id"].as_str().unwrap_or_default();
+    let prompt = format!("--prompt={}", asked["prompt"].as_str().unwrap_or_default());
+    let mut words = vec!["answer".to_owned(), prompt];
+    if let Some(text) = asked["text"].as_str() {
+        words.push(format!("--text={text}"));
+    }
+    let words: Vec<&str> = words.iter().map(String::as_str).collect();
+    let mut values = vec![id];
+    values.extend(asked["option"].as_str());
+    match run(call, &words, &values, &[("via", "phone")]) {
+        Ok(_) => Ok(json!({"status": "answered"})),
+        Err(e) if e["details"]["stale"] == true => Ok(json!({"status": "stale"})),
+        Err(e) => Err(crate::host::js_string(&e["message"])),
+    }
+}
+
+/// session-steer.ts `act`: the action on the session through its command; the session a resume
+/// or fork started.
+/// shortcut: stop (core's sessions.stop, not the command's descendants) and handoff (its note) are
+/// not answered here yet.
+fn act(call: &Call, asked: &Value) -> Result<Value, String> {
+    let id = asked["id"].as_str().unwrap_or_default();
+    let action = asked["action"].as_str().unwrap_or_default();
+    let text = asked["text"].as_str().unwrap_or_default();
+    let started = |data: Value| json!({"session": data["id"]});
+    match action {
+        "resume" | "fork" => command(call, &[action], &[id]).map(started),
+        "rename" => command(call, &["rename"], &[id, text]).map(|_| json!({})),
+        "archive" | "unarchive" => command(call, &[action], &[id]).map(|_| json!({})),
+        _ => Err(format!(
+            "mesa phone serve does not {action} sessions in Rust yet"
+        )),
     }
 }
 
