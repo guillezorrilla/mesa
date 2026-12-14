@@ -41,31 +41,10 @@ pub fn create(call: &Call) -> Option<ExitCode> {
     };
     let path = &planned.path;
     // Setup may write user data: a failure leaves the checkout for a rerun.
-    if let Some((program, args)) = planned.setup.split_first() {
-        let args: Vec<&str> = args.iter().map(String::as_str).collect();
-        let (detail, missing) =
-            match crate::process::exec_at(program, &args, 120, None, Some(path))? {
-                crate::process::Outcome::Done(_) => (None, false),
-                crate::process::Outcome::Missing(d) => (Some(d), true),
-                crate::process::Outcome::TimedOut(d) | crate::process::Outcome::Failed(d) => {
-                    (Some(d), false)
-                }
-            };
-        if let Some(detail) = detail {
-            let words: Vec<&str> = planned.setup.iter().map(String::as_str).collect();
-            let hint = missing
-                .then(|| crate::project_trust::one_string_hint(&words))
-                .flatten()
-                .map(|h| format!(" ({h})"))
-                .unwrap_or_default();
-            let left = if Path::new(path).symlink_metadata().is_ok() {
-                "remains"
-            } else {
-                "is missing"
-            };
-            let message = format!("setup failed in {path}: {detail}{hint}; checkout {left}");
-            return Some(usage_error(json, &message));
-        }
+    if !planned.setup.is_empty()
+        && let Err(message) = run_script(path, &planned.setup, "setup")?
+    {
+        return Some(usage_error(json, &message));
     }
     let warning: Vec<String> = planned.fetched.iter().cloned().chain(stopped).collect();
     let mut text = format!("created {path}");
@@ -76,6 +55,57 @@ pub fn create(call: &Call) -> Option<ExitCode> {
     }
     data["receipt"] = json!(null);
     Some(say_data(json, &data, &text))
+}
+
+/// settings.ts `worktreeScript`: the project's own `kind` script once approved, else the profile's.
+pub fn script(
+    config: &serde_json::Value,
+    own: &serde_json::Value,
+    entry: &serde_json::Value,
+    kind: &str,
+) -> Result<Vec<String>, Failure> {
+    let words = |v: &serde_json::Value| -> Vec<String> {
+        v.as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|w| w.as_str().map(str::to_owned))
+            .collect()
+    };
+    if own["worktrees"].get(kind).is_none() {
+        return Ok(words(&config["worktrees"][kind]));
+    }
+    match crate::project_trust::unapproved(own, entry, kind) {
+        Some(failure) => Err(failure),
+        None => Ok(words(&own["worktrees"][kind])),
+    }
+}
+
+/// create.ts `worktreeCommand`: `argv` run in the checkout at `path` (two minutes at most), or
+/// core's usage message when it fails or none is configured.
+pub fn run_script(path: &str, argv: &[String], kind: &str) -> Option<Result<(), String>> {
+    let Some((program, args)) = argv.split_first() else {
+        return Some(Err(format!("no worktree {kind} command is configured")));
+    };
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let (detail, missing) = match crate::process::exec_at(program, &args, 120, None, Some(path))? {
+        crate::process::Outcome::Done(_) => return Some(Ok(())),
+        crate::process::Outcome::Missing(d) => (d, true),
+        crate::process::Outcome::TimedOut(d) | crate::process::Outcome::Failed(d) => (d, false),
+    };
+    let words: Vec<&str> = argv.iter().map(String::as_str).collect();
+    let hint = missing
+        .then(|| crate::project_trust::one_string_hint(&words))
+        .flatten()
+        .map(|h| format!(" ({h})"))
+        .unwrap_or_default();
+    let left = if Path::new(path).symlink_metadata().is_ok() {
+        "remains"
+    } else {
+        "is missing"
+    };
+    Some(Err(format!(
+        "{kind} failed in {path}: {detail}{hint}; checkout {left}"
+    )))
 }
 
 /// createWorktree after the add: the sparse checkout, then the carry; its warning, or the failure
@@ -200,16 +230,13 @@ fn prepare(
             .filter_map(|w| w.as_str().map(str::to_owned))
             .collect()
     };
-    // worktreeScript: the project's own setup once approved, else the profile's.
     let setup = if !full {
         Vec::new()
-    } else if own["worktrees"].get("setup").is_some() {
-        if let Some(failure) = crate::project_trust::unapproved(&own, entry, "setup") {
-            return Some(Err(failure));
-        }
-        words(&own["worktrees"]["setup"])
     } else {
-        words(&config["worktrees"]["setup"])
+        match script(config, &own, entry, "setup") {
+            Ok(setup) => setup,
+            Err(failure) => return Some(Err(failure)),
+        }
     };
     let default_base = settings["base"].as_str();
     // requireGitTop.

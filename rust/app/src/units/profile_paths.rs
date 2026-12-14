@@ -390,7 +390,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "vault goals" => crate::session_goals::answer(call),
         "vault context" => crate::project_context::answer(call),
         "vault mcp" => crate::vault_mcp::answer(call),
-        "worktrees rerun" => crate::opened::answer(call),
+        "worktrees rerun" => crate::worktree_rerun::answer(call),
         "logs projects" | "logs envs" | "logs setup" | "logs login" | "logs enable" => {
             crate::logs_cloud::answer(call)
         }

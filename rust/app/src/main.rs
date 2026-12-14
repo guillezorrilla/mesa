@@ -259,6 +259,7 @@ mod web_url;
 mod which;
 mod worktree_create;
 mod worktree_fetch;
+mod worktree_rerun;
 mod worktrees;
 mod yaml;
 
