@@ -258,11 +258,14 @@ fn goal_for(
     }))
 }
 
+/// A start from an item: its goal, the item as its record keeps it, and a notes run's warning.
+pub type FromItem = (Option<String>, Value, Option<String>);
+
 /// itemSessions.open's goal for `mesa open --from`, after the CLI's and its own flag checks: the
 /// item's goal (or `--goal` alone with `--exact-goal`), the item as the record keeps it (`from`),
 /// and the warning a failed Write notes run gives when the item was imported first (with notes
 /// unless `--no-notes`); or a refusal.
-pub fn open_goal(call: &Call) -> Option<Result<(Option<String>, Value, Option<String>), ExitCode>> {
+pub fn open_goal(call: &Call) -> Option<Result<FromItem, ExitCode>> {
     let json = call.json;
     let project = call.one("project")?;
     let from = call.values.value("from")?;
