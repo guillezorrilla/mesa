@@ -1,5 +1,7 @@
 # Cutover: the Rust `mesa` with no Node fallback
 
+Done 2026-12-14 on rust/final-cutover: main.rs hands nothing to Node (src/unanswered.rs), the app cases run as tests, and the release ships only the Rust binary (ADR-0035, accepted). What follows is the plan as written; the sweep list below is rust/final-sweep's.
+
 The cutover makes `rust/app`'s binary the only `mesa` (ADR draft: docs/adr/0035-mesa-is-the-rust-binary.md). This file holds what it needs that does not wait on the last ports: the sweep list of every fallback left, and the exact flip.
 
 ## App cases as Rust tests
@@ -12,7 +14,7 @@ The cutover makes `rust/app`'s binary the only `mesa` (ADR draft: docs/adr/0035-
 
 Nothing real is reached: node is off PATH, so a fallback fails the test (`fallback <case>`); PATH is the case's fakes, then /usr/bin:/bin; curl, security, launchctl, open, caffeinate, brew, pbcopy, afplay and say refuse (exit 97); gh answers as an installed, signed-out gh and osascript as an empty Keychain (keychain.rs's get and delete find nothing), and refuse anything else; MESA_TEST_BIN sends the binary's absolute paths (/bin/launchctl, /usr/bin/curl, /usr/bin/osascript, /usr/bin/open) to those fakes, which only a debug build honours, so the generated files are `#![cfg(debug_assertions)]` and compile to nothing under `--release`; tmux runs only through a guard pinned to the case's own TMUX_TMPDIR, and each server a case started is killed by its socket. Tools the recorder lacked (claude, codex, agy, gcloud, twg) stay absent. Not compared: `.effects` (the HTTP CONNECT lines of update check, update revoked and example-008-phone; the network is refused here) and removed-file lists (no case has one).
 
-Switched off: every test is `#[ignore]` (`ON = false` in rust/app-tests.mjs), so `cargo test` stays as it was. Run them with `cargo test --manifest-path rust/app/Cargo.toml --tests -- --ignored`.
+On since the cutover (2026-12-14): the cases live in rust/app/tests/cases, the fixture's files in tests/common/home, and `cargo test --manifest-path rust/app/Cargo.toml` runs them, in CI too (`pnpm verify native`).
 
 Local run, 2026-12-13, on feat/rust-port at 28e83281 (macOS, debug build, about 70 s): 1067 of 1080 pass.
 
