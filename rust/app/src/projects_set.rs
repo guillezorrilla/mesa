@@ -2,8 +2,8 @@
 //! lib/yaml-file.ts `setYamlPath`): one override in a project's mesa.yaml set to its value read as
 //! YAML (a git recipe as written), or removed, under `mesa.yaml.lock`, the file written back as
 //! the `yaml` package's Document writes it (yaml.rs), comments kept. A setup, teardown or check
-//! (the profile approves it as written, trust.ts) and what projects.rs's ProjectSchema leaves out
-//! go to the original.
+//! written outside a Mesa window is approved as written (trust.ts `approveScripts`); one written
+//! inside loses its approval.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -11,7 +11,7 @@ use std::process::ExitCode;
 use serde_json::{Value, json};
 
 use crate::dispatch::Call;
-use crate::output::{Failure, fail, say_data, usage_error};
+use crate::output::{Failure, fail, usage_error};
 
 /// project-file.ts `PROJECT_OVERRIDES`.
 const OVERRIDES: [&str; 11] = [
@@ -34,7 +34,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let name = call.one("project")?;
     let dotted = call.one("path")?;
     // outsideSession(): a window's session record that does not read throws; the original words it.
-    crate::cloud_agent::caller(call)?;
+    let approve = !crate::cloud_agent::caller(call)?.in_window;
     if let Err(code) = crate::projects::opened(call, name)? {
         return Some(code);
     }
@@ -46,7 +46,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         let message = format!("no mesa.yaml in {dir}; add one or run mesa register {dir} --create");
         return Some(fail(json, "not_found", &message));
     }
-    if let Err(failure) = crate::projects::load(&file, false)? {
+    if let Err(failure) = crate::projects::load(&file, true)? {
         return Some(failure.answer(json));
     }
     if !OVERRIDES.contains(&dotted) {
@@ -55,9 +55,6 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             OVERRIDES.join(", ")
         );
         return Some(usage_error(json, &message));
-    }
-    if ["worktrees.setup", "worktrees.teardown", "check"].contains(&dotted) {
-        return None;
     }
     let value = match call.one("value") {
         Some(text) => Some(override_value(dotted, text)?),
@@ -85,8 +82,27 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     } else {
         format!("{dotted} = {} in {name}", crate::js_json::compact(&shown))
     };
-    let data = json!({"project": name, "path": dotted, "value": shown, "receipt": null});
-    Some(say_data(json, &data, &text))
+    let script = dotted.strip_prefix("worktrees.").unwrap_or(dotted);
+    if ["setup", "teardown", "check"].contains(&script) {
+        let argv = crate::project_trust::argv(&next, script).filter(|_| approve);
+        crate::project_trust::approve(call, name, script, argv)?;
+    }
+    // A setup or teardown written as one command string (#1033).
+    let warning = match script {
+        "setup" | "teardown" if shown.is_array() => {
+            let mut scripts = serde_json::Map::new();
+            scripts.insert(script.to_owned(), shown.clone());
+            crate::project_trust::hints(&scripts)
+        }
+        _ => None,
+    };
+    let data = json!({"project": name, "path": dotted, "value": shown});
+    Some(crate::receipt_write::recorded(
+        json,
+        data,
+        &text,
+        (Value::Null, warning),
+    ))
 }
 
 /// projects.ts `overrideValue`: YAML, except a git recipe, kept as written unless it is a JSON
@@ -112,7 +128,7 @@ fn set(file: &Path, keys: &[String], value: Option<&Value>) -> Option<Result<Val
             Err(failure) => return Some(Err(failure)),
         };
         doc.set(keys, value)?;
-        let next = match crate::projects::parsed(file, doc.value()?, false)? {
+        let next = match crate::projects::parsed(file, doc.value()?, true)? {
             Ok(next) => next,
             Err(failure) => return Some(Err(failure)),
         };
