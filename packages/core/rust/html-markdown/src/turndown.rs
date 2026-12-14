@@ -367,6 +367,9 @@ fn replacement_for(d: &mut Dom, node: usize, parent_code: bool) -> Option<String
 /// Turndown's own, then keep, then the default.
 fn rule(d: &mut Dom, node: usize, content: String) -> Option<String> {
     let block = is_block(d, node);
+    if d.attr(node, "data-callout").is_some_and(|t| !t.is_empty()) && d.has_class(node, "callout") {
+        return callout(d, node);
+    }
     Some(match d.tag(node) {
         "pre" => pre(d, node).unwrap_or(content),
         "a" => match d.attr(node, "href").filter(|h| !h.is_empty()) {
@@ -377,9 +380,72 @@ fn rule(d: &mut Dom, node: usize, content: String) -> Option<String> {
             }
         },
         "del" | "s" | "strike" => format!("~~{content}~~"),
+        // Defuddle's math rule, for the vouched fraction: its data-latex as block or inline math.
+        "math" => {
+            let latex = js::trim(d.attr(node, "data-latex").unwrap_or_default()).to_owned();
+            let in_table = d.closest(node, |x| d.tag(x) == "table").is_some();
+            let only_in_p = d.parent(node).is_some_and(|p| {
+                d.tag(p) == "p"
+                    && d.element_children(p) == [node]
+                    && d.children(p)
+                        .into_iter()
+                        .all(|c| c == node || (d.is_text(c) && js::trim(d.data(c)).is_empty()))
+            });
+            if !in_table && (d.attr(node, "display") == Some("block") || only_in_p) {
+                format!("\n$$\n{latex}\n$$\n")
+            } else {
+                let prev = d.prev_sibling(node);
+                let next = d.next_sibling(node);
+                let prev_char = prev
+                    .filter(|&p| d.is_element(p))
+                    .and_then(|p| d.text_content(p).chars().last());
+                let next_char = next
+                    .filter(|&n| d.is_element(n))
+                    .and_then(|n| d.text_content(n).chars().next());
+                let start = prev.is_none_or(|p| d.is_text(p) && js::trim(d.data(p)).is_empty());
+                let end = next.is_none_or(|n| d.is_text(n) && js::trim(d.data(n)).is_empty());
+                let spaced = |c: Option<char>, edge: bool| {
+                    if !edge && c.is_some_and(|c| !js::is_space(c) && c != '$') {
+                        " "
+                    } else {
+                        ""
+                    }
+                };
+                format!(
+                    "{}${latex}${}",
+                    spaced(prev_char, start),
+                    spaced(next_char, end)
+                )
+            }
+        }
+        // Defuddle's figure rule: the first image, then the figcaption's own Markdown.
+        "figure" => {
+            let Some(&img) = d.select(node, &["img"]).first() else {
+                return Some(content);
+            };
+            // A figure holding paragraphs outside its caption is a content wrapper.
+            let wrapper = d.select(node, &["p"]).into_iter().any(|p| {
+                d.closest(p, |x| x == node || d.tag(x) == "figcaption")
+                    .is_some_and(|x| x == node)
+            });
+            if wrapper {
+                return Some(content);
+            }
+            let alt = d.attr(img, "alt").unwrap_or_default().to_owned();
+            let src = best_image_src(d, img);
+            let caption = match d.select(node, &["figcaption"]).first() {
+                Some(&cap) => {
+                    let kids = d.children(cap);
+                    js::trim(&format!(" {}", turndown(d, &kids)?)).to_owned()
+                }
+                None => String::new(),
+            };
+            format!("![{alt}]({src})\n\n{caption}\n\n")
+        }
         "img" => {
             let alt = d.attr(node, "alt").unwrap_or_default();
-            let src = d.attr(node, "src").unwrap_or_default();
+            let src = best_image_src(d, node);
+            let src = src.as_str();
             let title = d.attr(node, "title").unwrap_or_default();
             let title = if title.is_empty() {
                 String::new()
@@ -419,6 +485,86 @@ fn rule(d: &mut Dom, node: usize, content: String) -> Option<String> {
         _ if block => format!("\n\n{content}\n\n"),
         _ => content,
     })
+}
+
+/// Defuddle's callout rule: `> [!type]fold title`, then the content, converted again without
+/// the title, each line quoted.
+fn callout(d: &mut Dom, node: usize) -> Option<String> {
+    let kind = d.attr(node, "data-callout").unwrap_or_default().to_owned();
+    let fold = match d.attr(node, "data-callout-fold") {
+        Some(f @ ("-" | "+")) => f.to_owned(),
+        _ => String::new(),
+    };
+    let find = |d: &Dom, class: &str| {
+        d.descendants(node)
+            .into_iter()
+            .find(|&x| d.has_class(x, class))
+    };
+    let mut title = find(d, "callout-title-inner")
+        .map(|t| js::trim(&d.text_content(t)).to_owned())
+        .unwrap_or_default();
+    if title.is_empty() {
+        let mut chars = kind.chars();
+        title = match chars.next() {
+            Some(c) if (c as u32) < 0x10000 => c.to_uppercase().chain(chars).collect(),
+            _ => kind.clone(),
+        };
+    }
+    if let Some(t) = find(d, "callout-title") {
+        d.remove(t);
+    }
+    let kids = d.children(find(d, "callout-content").unwrap_or(node));
+    let inner = turndown(d, &kids)?;
+    let quoted: Vec<String> = js::trim(&inner)
+        .split('\n')
+        .map(|l| format!("> {l}"))
+        .collect();
+    Some(format!(
+        "\n\n> [!{kind}]{fold} {title}\n{}\n\n",
+        quoted.join("\n")
+    ))
+}
+
+/// markdown.ts `getBestImageSrc`: the widest `Nw` entry of the srcset, or else the src.
+fn best_image_src(d: &Dom, img: usize) -> String {
+    let srcset = d.attr(img, "srcset").unwrap_or_default();
+    if !srcset.is_empty() {
+        let (mut best, mut width) = (String::new(), 0u64);
+        let mut parts: Vec<&str> = Vec::new();
+        let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+        for token in js::trim(srcset)
+            .split(js::is_space)
+            .filter(|t| !t.is_empty())
+        {
+            let bare = token.strip_suffix(',').unwrap_or(token);
+            if let Some(n) = bare.strip_suffix('w').filter(|n| digits(n)) {
+                let w: u64 = n.parse().unwrap_or(u64::MAX);
+                if !parts.is_empty() && w > width {
+                    let url = parts.join(" ");
+                    let url = url
+                        .strip_prefix(',')
+                        .map_or(url.as_str(), |u| u.trim_start_matches(js::is_space))
+                        .to_owned();
+                    if !url.is_empty() {
+                        width = w;
+                        best = url;
+                    }
+                }
+                parts.clear();
+            } else if bare.strip_suffix('x').is_some_and(|n| {
+                let mut it = n.splitn(2, '.');
+                it.next().is_some_and(digits) && it.next().is_none_or(digits)
+            }) {
+                parts.clear();
+            } else {
+                parts.push(token);
+            }
+        }
+        if !best.is_empty() {
+            return best;
+        }
+    }
+    d.attr(img, "src").unwrap_or_default().to_owned()
 }
 
 fn wrap(content: &str, delimiter: &str) -> String {

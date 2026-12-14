@@ -150,17 +150,29 @@ impl Base {
                 .all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c))
         {
             let scheme = s[..colon].to_ascii_lowercase();
-            if scheme == "mailto" {
-                let rest = &s[colon + 1..];
+            let rest = &s[colon + 1..];
+            // An opaque URL (mailto:, javascript:, ...): `href` is the scheme lowercased and the rest as written.
+            if !matches!(
+                scheme.as_str(),
+                "http" | "https" | "ftp" | "file" | "ws" | "wss"
+            ) && !rest.starts_with('/')
+            {
                 let ok = rest
                     .chars()
                     .all(|c| c.is_ascii_graphic() && !"\"<>`#?".contains(c));
-                return ok.then(|| format!("mailto:{rest}"));
+                return ok.then(|| format!("{scheme}:{rest}"));
             }
             let (origin, path, more) = absolute(s)?;
             return Some(format!("{origin}{}", tail(path, more)));
         }
-        if s.starts_with("//") || s.starts_with('?') {
+        if s.starts_with("//") {
+            // Scheme-relative: the base's scheme, then the href read as absolute.
+            let scheme = self.origin.split_once("://")?.0;
+            let full = format!("{scheme}:{s}");
+            let (origin, path, more) = absolute(&full)?;
+            return Some(format!("{origin}{}", tail(path, more)));
+        }
+        if s.starts_with('?') {
             return None;
         }
         let (path, more) = split_rest(s);
@@ -171,5 +183,25 @@ impl Base {
             format!("{dir}{path}")
         };
         Some(format!("{}{}", self.origin, tail(&full, more)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Base;
+
+    #[test]
+    fn opaque_and_scheme_relative_hrefs_resolve_as_new_url_does() {
+        let b = Base::parse("https://example.com/a/b").unwrap();
+        assert_eq!(
+            b.resolve("javascript:void(0)").as_deref(),
+            Some("javascript:void(0)")
+        );
+        assert_eq!(b.resolve("JavaScript:;").as_deref(), Some("javascript:;"));
+        assert_eq!(
+            b.resolve("//cdn.example.com/x/?q#f").as_deref(),
+            Some("https://cdn.example.com/x/?q#f")
+        );
+        assert_eq!(b.resolve("data:/x"), None);
     }
 }

@@ -9,6 +9,16 @@ pub fn html_to_markdown(html: &str, url: &str) -> Result<String, &'static str> {
     if js::trim(html).is_empty() {
         return Ok(String::new());
     }
+    crate::vouch::extractor_free(url)?;
+    unclaimed(html, url)
+}
+
+/// `html_to_markdown` for a page URL the caller has settled no site extractor claims (the
+/// Defuddle port's extractor registry, for a web page's second pass).
+pub fn unclaimed(html: &str, url: &str) -> Result<String, &'static str> {
+    if js::trim(html).is_empty() {
+        return Ok(String::new());
+    }
     // Line terminators JavaScript's `^` and `.` read apart from \n.
     if html.contains(['\u{2028}', '\u{2029}']) {
         return Err(
@@ -19,7 +29,7 @@ pub fn html_to_markdown(html: &str, url: &str) -> Result<String, &'static str> {
     let mut d = crate::parse::parse(html).ok_or(
         "markup linkedom's parse was not ported for (a tag, attribute name, entity or character)",
     )?;
-    let title = crate::vouch::input(&d, url, &base)?;
+    let title = crate::vouch::input(&d, &base)?;
     keep_task_boxes(&mut d);
     // Defuddle's clone, normalized.
     d.normalize(BODY);
@@ -27,6 +37,37 @@ pub fn html_to_markdown(html: &str, url: &str) -> Result<String, &'static str> {
     resolve_urls(&mut d, &base).ok_or("an href or src the URL subset cannot resolve")?;
     // Its HTML, reparsed, holds adjacent text as one node.
     d.normalize(BODY);
+    crate::vouch::stable(&d)?;
+    let children = d.children(BODY);
+    let markdown =
+        crate::turndown::turndown(&mut d, &children).ok_or("a nested table or a spanning cell")?;
+    Ok(task_boxes(js::trim(&clean(&markdown))))
+}
+
+/// markdown.ts `createMarkdownContent` of Defuddle's content, then htmlToMarkdown's task boxes:
+/// the tree Turndown's domino parse builds from it, when that is the tree linkedom's gives and
+/// every element one the converter's rules are ported for.
+pub fn content_markdown(content: &str) -> Result<String, &'static str> {
+    if content.contains(['\u{2028}', '\u{2029}']) {
+        return Err(
+            "a line or paragraph separator, which JavaScript's regular expressions read as a line end",
+        );
+    }
+    if content.to_ascii_lowercase().contains("<wbr") {
+        return Err("a wbr tag, which the converter strips from the HTML");
+    }
+    let page = format!("<!doctype html><html><head></head><body>{content}</body></html>");
+    let mut d =
+        crate::parse::parse_document(&page).ok_or("content linkedom's parse was not ported for")?;
+    d.normalize(BODY);
+    for el in d.descendants(BODY) {
+        if !crate::parse::vouched_tag(d.tag(el)) && d.tag(el) != "picture" {
+            return Err("an element the converter's ported rules do not cover");
+        }
+        if d.tag(el) == "math" && !crate::math::is_frac_element(&d, el) {
+            return Err("math other than the vouched fraction");
+        }
+    }
     crate::vouch::stable(&d)?;
     let children = d.children(BODY);
     let markdown =
@@ -210,6 +251,37 @@ mod tests {
             Ok("- [x] Done\n- [ ] Todo".into())
         );
         assert_eq!(md(" \n "), Ok(String::new()));
+    }
+
+    #[test]
+    fn converts_a_figure() {
+        let md = |html| html_to_markdown(html, PAGE);
+        assert_eq!(
+            md(
+                r#"<figure><img src="/a.png" srcset="https://acme.atlassian.net/a-1.png 400w, https://acme.atlassian.net/a-2.png 800w" alt="x"> <figcaption>A *copper* lantern</figcaption></figure>"#
+            ),
+            Ok("![x](https://acme.atlassian.net/a-2.png)\n\nA \\*copper\\* lantern".into())
+        );
+        assert!(md(r#"<figure><img src="/a.png" alt="a long enough alt"></figure>"#).is_err());
+        assert!(md(r#"<p><img src="/a.png" srcset="/a-1.png 400w" alt="x"></p>"#).is_err());
+    }
+
+    #[test]
+    fn converts_a_vouched_fraction() {
+        let md = |html: &str| html_to_markdown(html, PAGE);
+        let math = r#"<math data-latex="\frac{a}{b}" display="DISPLAY" xmlns="http://www.w3.org/1998/Math/MathML"><mfrac><mi>a</mi> <mi>b</mi></mfrac></math>"#;
+        assert_eq!(
+            md(&format!("<p>{}</p>", math.replace("DISPLAY", "block"))),
+            Ok("$$\n\\frac{a}{b}\n$$".into())
+        );
+        assert_eq!(
+            md(&format!(
+                "<p>Lead {} tail</p>",
+                math.replace("DISPLAY", "inline")
+            )),
+            Ok("Lead $\\frac{a}{b}$ tail".into())
+        );
+        assert!(md(&format!("<div>{}</div>", math.replace("DISPLAY", "inline"))).is_err());
     }
 
     #[test]

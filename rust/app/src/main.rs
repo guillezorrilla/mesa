@@ -291,6 +291,7 @@ mod vault_summary;
 mod vault_tools;
 mod wait;
 mod wake;
+mod web_page;
 mod web_url;
 mod which;
 mod worktree_create;

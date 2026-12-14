@@ -194,6 +194,14 @@ pub fn standardize(d: &mut Dom, el: usize, title: &str) {
             d.unwrap(a);
         }
     }
+    // javascript: links keep their text only.
+    for a in d.select(el, &["a"]) {
+        if d.attr(a, "href")
+            .is_some_and(|h| h.starts_with("javascript:"))
+        {
+            d.unwrap(a);
+        }
+    }
     remove_empty_elements(d, el);
     remove_trailing_headings(d, el);
     remove_orphaned_dividers(d, el);
@@ -667,7 +675,7 @@ fn unwrap_bare_spans(d: &mut Dom, el: usize) {
 }
 
 /// removeEmptyElements.
-fn remove_empty_elements(d: &mut Dom, el: usize) {
+pub fn remove_empty_elements(d: &mut Dom, el: usize) {
     let empty = |d: &Dom, n: usize| {
         if ALLOWED_EMPTY.contains(&d.tag(n)) {
             return false;
@@ -793,7 +801,7 @@ fn skip_ws(d: &Dom, n: usize, forward: bool) -> Option<usize> {
 }
 
 /// stripExtraBrElements.
-fn strip_extra_br_elements(d: &mut Dom, el: usize) {
+pub fn strip_extra_br_elements(d: &mut Dom, el: usize) {
     let brs = d.select(el, &["br"]);
     let mut run: Vec<usize> = Vec::new();
     let flush = |d: &mut Dom, run: &mut Vec<usize>| {

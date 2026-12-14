@@ -32,6 +32,7 @@ yaml = { path = "../../packages/core/rust/yaml" }
 tungstenite = { version = "=0.30.0", features = ["rustls-tls-webpki-roots"] }
 rustls = { version = "=0.23.45", default-features = false, features = ["ring", "std", "tls12"] }
 notify = "=8.2.2"
+defuddle = { path = "../../packages/core/rust/defuddle" }
 
 [build-dependencies]
 # build.rs reads cargo metadata for the attributions; already in the lock.
