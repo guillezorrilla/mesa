@@ -7,6 +7,7 @@
 #![forbid(unsafe_code)]
 
 mod constants;
+mod content_boundary;
 pub mod defuddle;
 mod extractor_registry;
 pub mod metadata;

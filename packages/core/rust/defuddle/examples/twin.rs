@@ -49,32 +49,7 @@ fn main() {
                     Err(e) => json!({"name": v["name"], "fallback": e}),
                 }
             }
-            "steps" => {
-                let (html, url) = (v["html"].as_str().unwrap(), v["url"].as_str().unwrap());
-                match defuddle::defuddle::Defuddle::new(html, url) {
-                    Ok(p) => {
-                        let mut d = p.doc.clone();
-                        d.normalize(html_markdown::dom::BODY);
-                        let small = defuddle::removals::small_images::find_small_images(&p.doc);
-                        let main = defuddle::defuddle::find_main_content(&d).unwrap();
-                        if !p.metadata.published.is_empty() || !p.metadata.author.is_empty() {
-                            defuddle::removals::metadata_block::remove_metadata_block(&mut d, main);
-                        }
-                        for w in html_markdown::css::parse("wbr").unwrap().all(&d, main) {
-                            d.remove(w);
-                        }
-                        defuddle::removals::small_images::remove_small_images(&mut d, &small);
-                        defuddle::removals::hidden::remove_hidden_elements(&mut d);
-                        defuddle::removals::content_patterns::remove_eyebrow_label(&mut d, main);
-                        defuddle::removals::selectors::remove_by_selector(
-                            &mut d, true, true, main, false,
-                        );
-                        defuddle::removals::scoring::score_and_remove(&mut d, 0, main);
-                        json!({"name": v["name"], "body": html_markdown::serialize::outer_html(&d, html_markdown::dom::BODY)})
-                    }
-                    Err(e) => json!({"name": v["name"], "fallback": e}),
-                }
-            }
+            "steps" => steps(&v),
             _ => {
                 let (html, url) = (v["html"].as_str().unwrap(), v["url"].as_str().unwrap());
                 match defuddle::web::readable_page(html, url) {
@@ -87,4 +62,38 @@ fn main() {
         };
         println!("{out}");
     }
+}
+
+/// Defuddle's parseInternal steps on the clone up to removeByContentPattern; the body after them.
+fn steps(v: &Value) -> Value {
+    let (html, url) = (v["html"].as_str().unwrap(), v["url"].as_str().unwrap());
+    let p = match defuddle::defuddle::Defuddle::new(html, url) {
+        Ok(p) => p,
+        Err(e) => return json!({"name": v["name"], "fallback": e}),
+    };
+    let mut d = p.doc.clone();
+    d.normalize(html_markdown::dom::BODY);
+    let small = defuddle::removals::small_images::find_small_images(&p.doc);
+    let main = defuddle::defuddle::find_main_content(&d).unwrap();
+    if !p.metadata.published.is_empty() || !p.metadata.author.is_empty() {
+        defuddle::removals::metadata_block::remove_metadata_block(&mut d, main);
+    }
+    for w in html_markdown::css::parse("wbr").unwrap().all(&d, main) {
+        d.remove(w);
+    }
+    defuddle::removals::small_images::remove_small_images(&mut d, &small);
+    defuddle::removals::hidden::remove_hidden_elements(&mut d);
+    defuddle::removals::content_patterns::remove_eyebrow_label(&mut d, main);
+    defuddle::removals::selectors::remove_by_selector(&mut d, true, true, main, false);
+    defuddle::removals::scoring::score_and_remove(&mut d, 0, main);
+    if let Err(e) = defuddle::removals::content_patterns::remove_by_content_pattern(
+        &mut d,
+        main,
+        url,
+        &p.metadata.title,
+        &p.metadata.description,
+    ) {
+        return json!({"name": v["name"], "fallback": e});
+    }
+    json!({"name": v["name"], "body": html_markdown::serialize::outer_html(&d, html_markdown::dom::BODY)})
 }

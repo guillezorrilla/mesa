@@ -62,7 +62,46 @@ const clutter = () => pick([
   '<p><img src="/media/' + word() + '.png" alt="\\frac{a}{b}" width="20" height="10"></p>',
   '<p>It&#39;s ' + word() + ' &mdash; ' + word() + '&nbsp;' + word() + ' &copy; ' + word() + '</p>',
 ]);
-const blocks = (a, b) => Array.from({ length: int(a, b) }, () => (chance(0.15) ? clutter() : block())).join('\n');
+const preItem = () => pick([
+  '<ul><li><a href="/">Home</a></li><li><a href="/' + word() + '/">' + title() + '</a></li><li>' + word() + '</li></ul>',
+  '<p>' + int(2, 12) + ' min read</p>',
+  '<div>Reading time: ' + int(2, 9) + ' minutes</div>',
+  '<p>By ' + title() + '</p>',
+  '<span>Posted by ' + title() + '</span>',
+  '<div>' + title() + ' · March ' + int(1, 28) + ', 2024</div>',
+  '<p>March ' + int(1, 28) + ', 2024</p>',
+  '<p><time datetime="2024-03-03">Mar ' + int(1, 28) + ', 2024</time></p>',
+  '<div>' + int(2, 9) + ' days ago</div>',
+  '<h2>Contents</h2><ul><li><a href="#a">' + word() + '</a></li><li><a href="#b">' + word() + '</a></li><li><a href="#c">' + word() + '</a></li></ul>',
+  '<ul><li>' + word() + '</li><li>' + word() + '</li></ul>',
+  '<p>Pinned</p>',
+  '<div><a href="/posts/">Posts</a></div>',
+  '<p>Current time in</p>',
+  '<a href="/promo"><div>' + words(4) + '</div></a>',
+  '<div><img src="/b/' + word() + '.png" alt=""><a href="/cat/' + word() + '">' + word() + '</a></div>',
+]);
+const postItem = () => pick([
+  '<h2>Related posts</h2><ul><li><a href="/x1">' + title() + '</a></li><li><a href="/x2">' + title() + '</a></li></ul>',
+  '<h3>Further reading</h3><ul><li><a href="https://other.example/a">' + title() + '</a></li><li><a href="https://other.example/b">' + title() + '</a></li></ul>',
+  '<p>Originally published on ' + title() + '.</p>',
+  '<p>Leave a comment</p>',
+  '<div><p>Subscribe to our newsletter for ' + words(3) + '</p></div>',
+  '<ul><li>Sign up for the newsletter</li><li>' + word() + '</li></ul>',
+  '<div><span>Share</span> <a href="/s/' + word() + '">' + word() + '</a></div>',
+  '<span>' + int(2, 99) + ' Likes</span>',
+  '<div><a href="/tag/' + word() + '">' + word() + '</a> <a href="/tag/' + word() + '">' + word() + '</a></div>',
+  '<div><p>Written by</p><p>' + title() + ', ' + word() + '@example.com</p></div>',
+  '<p>For more on ' + word() + ', see our guide.</p>',
+  '<div><div><img src="/c/' + word() + '.jpg" alt=""><h3>' + title() + '</h3></div><div><img src="/c/' + word() + '.jpg" alt=""><h3>' + title() + '</h3></div></div>',
+  '<hr><section><p><a href="/p1">' + title() + '</a></p><p><a href="/p2">' + title() + '</a></p></section>',
+  '<h3>Subscribe</h3><p>' + esc(sentence()) + '</p>',
+  '<div><p>About the author</p><p>' + esc(sentence()) + '</p></div>',
+  '<p>© 2024 ' + title() + '</p>',
+  '<audio src="/a/' + word() + '.mp3"></audio><p>Listen to this article</p>',
+]);
+const blocks0 = (a, b) => (chance(0.5) ? preItem() + '\n' : '') + (chance(0.3) ? preItem() + '\n' : '') + blocks1(a, b) + (chance(0.5) ? '\n' + postItem() : '') + (chance(0.3) ? '\n' + postItem() : '');
+const blocks = (a, b) => blocks0(a, b);
+const blocks1 = (a, b) => Array.from({ length: int(a, b) }, () => (chance(0.15) ? clutter() : block())).join('\n');
 const nav = () => '<nav' + (chance(0.5) ? ' class="site-nav"' : '') + '><ul>' + Array.from({ length: int(3, 6) }, () => '<li><a href="/' + slug(word()) + '">' + title() + '</a></li>').join('') + '</ul></nav>';
 const footer = () => '<footer' + (chance(0.5) ? ' class="site-footer"' : '') + '><p>' + esc(sentence()) + '</p><p><a href="/privacy">Privacy</a> <a href="/terms">Terms</a></p></footer>';
 const head = (t, extra) => '<head><meta charset="utf-8"><title>' + esc(t) + '</title>' + (chance(0.6) ? '<meta name="description" content="' + esc(sentence()) + '">' : '') + (chance(0.4) ? '<meta property="og:title" content="' + esc(t) + '">' : '') + (chance(0.3) ? '<link rel="stylesheet" href="/site.css">' : '') + (chance(0.3) ? '<script>window.x = 1;</script>' : '') + (extra || '') + '</head>';

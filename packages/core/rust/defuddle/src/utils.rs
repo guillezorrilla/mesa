@@ -127,3 +127,93 @@ pub fn split<'a>(re: &regress::Regex, s: &'a str) -> Vec<&'a str> {
     out.push(&s[at..]);
     out
 }
+
+/// `text.replace(re, '')` for a global pattern that never matches empty.
+pub fn strip_all(re: &regress::Regex, text: &str) -> String {
+    let mut out = String::new();
+    let mut at = 0;
+    for m in re.find_iter(text) {
+        out.push_str(&text[at..m.start()]);
+        at = m.end();
+    }
+    out.push_str(&text[at..]);
+    out
+}
+
+/// utils.ts `normalizeText`.
+pub fn normalize_text(text: &str) -> String {
+    let mapped: String = text
+        .chars()
+        .map(|c| match c {
+            '\u{a0}' => " ".to_owned(),
+            '\u{2018}' | '\u{2019}' | '\u{201a}' | '\u{201b}' => "'".to_owned(),
+            '\u{2012}' | '\u{2013}' | '\u{2014}' | '\u{2015}' => "-".to_owned(),
+            '\u{201c}' | '\u{201d}' | '\u{201e}' | '\u{201f}' => "\"".to_owned(),
+            '\u{2026}' => "...".to_owned(),
+            c => c.to_string(),
+        })
+        .collect();
+    trim(&html_markdown::js::collapse_spaces(&mapped)).to_lowercase()
+}
+
+/// `haystack.indexOf(needle)` over UTF-16 units, -1 when absent.
+pub fn index_of(haystack: &[u16], needle: &str) -> i64 {
+    let needle = html_markdown::utf16::units(needle);
+    html_markdown::utf16::index_of(haystack, &needle, 0).map_or(-1, |i| i as i64)
+}
+
+/// `s.substring(0, n)`; `Err` when the cut would split a surrogate pair.
+pub fn js_prefix(s: &str, n: usize) -> Result<&str, &'static str> {
+    let mut units = 0;
+    for (i, c) in s.char_indices() {
+        if units == n {
+            return Ok(&s[..i]);
+        }
+        units += c.len_utf16();
+        if units > n {
+            return Err("a text cut inside a surrogate pair");
+        }
+    }
+    Ok(s)
+}
+
+/// `s.split(/\s+/).filter(Boolean)`.
+pub fn words_of(s: &str) -> Vec<&str> {
+    s.split(html_markdown::js::is_space)
+        .filter(|w| !w.is_empty())
+        .collect()
+}
+
+/// utils/dom.ts `isNodeBefore`: `node` strictly before `other` in document order.
+pub fn is_node_before(d: &Dom, node: usize, other: usize) -> bool {
+    if node == other {
+        return false;
+    }
+    let path = |mut n: usize| {
+        let mut p = vec![n];
+        while let Some(up) = d.parent(n) {
+            p.push(up);
+            n = up;
+        }
+        p
+    };
+    let (mut left, mut right) = (path(node), path(other));
+    if left.last() != right.last() {
+        return false;
+    }
+    while !left.is_empty() && !right.is_empty() && left.last() == right.last() {
+        left.pop();
+        right.pop();
+    }
+    let (Some(&l), Some(&r)) = (left.last(), right.last()) else {
+        return left.is_empty();
+    };
+    let mut s = d.next_sibling(l);
+    while let Some(x) = s {
+        if x == r {
+            return true;
+        }
+        s = d.next_sibling(x);
+    }
+    false
+}
