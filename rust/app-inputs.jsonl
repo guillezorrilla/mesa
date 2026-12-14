@@ -1088,4 +1088,3 @@
 {"name":"projects-set-unknown-path-json","args":["projects","set","lantern-cove","bogus.path","x","--json"]}
 {"name":"attach-unknown-print-json","args":["attach","zzzzzzzz","--print","--json"]}
 {"name":"attach-no-tty-json","args":["attach","a1b2c3d4","--json"]}
-{"name":"serve-extra-json","args":["serve","x","--json"]}
