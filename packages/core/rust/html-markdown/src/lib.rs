@@ -9,6 +9,7 @@ pub mod css;
 pub mod dom;
 mod entities;
 pub mod js;
+pub mod math;
 pub mod parse;
 pub mod port;
 pub mod serialize;

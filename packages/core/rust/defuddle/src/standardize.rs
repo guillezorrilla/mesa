@@ -153,7 +153,11 @@ fn attribute_ok(d: &Dom, el: usize, name: &str, value: &str) -> bool {
                 && !value.contains('\\')
                 && !value.to_ascii_lowercase().contains("%5c")
         }
-        "alt" => tag == "img" && !value.contains(['\\', '\u{a0}']),
+        "alt" => {
+            tag == "img"
+                && !value.contains('\u{a0}')
+                && (!value.contains('\\') || html_markdown::math::frac(value).is_some())
+        }
         "width" | "height" | "srcset" => tag == "img" && !value.contains("data:"),
         "title" | "lang" | "dir" => true,
         "start" => {
@@ -327,11 +331,36 @@ fn vouch(d: &Dom, main: usize) -> Result<(), &'static str> {
             "img" if inside(&["span"]) => {
                 return Err("an image in a span, which imageRules rebuild");
             }
+            // The math rule reads a p before the math it makes as block display; in a paragraph
+            // no p comes before it.
+            "img"
+                if d.attr(el, "alt").is_some_and(|a| a.contains('\\'))
+                    && d.parent(el).is_none_or(|p| d.tag(p) != "p") =>
+            {
+                return Err("a LaTeX image outside a paragraph");
+            }
             "figure" => vouch_figure(d, el)?,
             _ => {}
         }
     }
     Ok(())
+}
+
+/// standardizeElements' convertLatexImages for the alts vouch lets through (`\frac` of two
+/// letters): the image becomes the math element temml's MathML gives, as the math rule then
+/// rewrites it; block when it is its paragraph's only node.
+fn convert_latex_images(d: &mut Dom, main: usize) {
+    for img in d.select(main, &["img"]) {
+        let alt = d.attr(img, "alt").unwrap_or_default().to_owned();
+        if !alt.contains('\\') {
+            continue;
+        }
+        let block = d
+            .parent(img)
+            .is_some_and(|p| d.tag(p) == "p" && d.children(p).len() == 1);
+        let math = html_markdown::math::frac_element(d, &alt, block);
+        d.replace_with(img, &[math]);
+    }
 }
 
 /// imageRules' figure rule reads a figure's images and its figcaption, or the first image's alt:
@@ -410,6 +439,7 @@ pub fn standardize_content(d: &mut Dom, main: usize, title: &str) -> Result<(), 
     vouch(d, main)?;
     // standardizeSpaces and the heading steps before it touch no figure: vouch_figure keeps out
     // the no-break spaces the first would change.
+    convert_latex_images(d, main);
     figure_rule(d, main);
     html_markdown::standardize::standardize(d, main, title);
     Ok(())

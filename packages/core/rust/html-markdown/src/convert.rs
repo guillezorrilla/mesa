@@ -236,6 +236,24 @@ mod tests {
     }
 
     #[test]
+    fn converts_a_vouched_fraction() {
+        let md = |html: &str| html_to_markdown(html, PAGE);
+        let math = r#"<math data-latex="\frac{a}{b}" display="DISPLAY" xmlns="http://www.w3.org/1998/Math/MathML"><mfrac><mi>a</mi> <mi>b</mi></mfrac></math>"#;
+        assert_eq!(
+            md(&format!("<p>{}</p>", math.replace("DISPLAY", "block"))),
+            Ok("$$\n\\frac{a}{b}\n$$".into())
+        );
+        assert_eq!(
+            md(&format!(
+                "<p>Lead {} tail</p>",
+                math.replace("DISPLAY", "inline")
+            )),
+            Ok("Lead $\\frac{a}{b}$ tail".into())
+        );
+        assert!(md(&format!("<div>{}</div>", math.replace("DISPLAY", "inline"))).is_err());
+    }
+
+    #[test]
     fn names_what_it_does_not() {
         assert!(html_to_markdown(r##"<p><a href="#x">x</a></p>"##, PAGE).is_err());
         assert!(html_to_markdown("<p>x</p>", "https://example.com/a").is_err());

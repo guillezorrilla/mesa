@@ -122,6 +122,7 @@ fn attribute_ok(d: &Dom, el: usize, name: &str, value: &str) -> bool {
         }
         "title" | "dir" | "lang" => true,
         "draggable" | "srcset" => tag == "img",
+        "data-latex" | "display" | "xmlns" => tag == "math",
         // codeBlockRules' own mark on a web page's first pass.
         "data-lang" => tag == "code",
         _ if DATA.contains(&name) => true,
@@ -224,6 +225,17 @@ pub fn input(d: &Dom, base: &crate::url::Base) -> Result<String, &'static str> {
                 }
             }
             "figure" => figure(d, el)?,
+            "math" if !crate::math::is_frac_element(d, el) => {
+                return Err("math other than the vouched fraction");
+            }
+            // The math rule runs again and reads a p before inline math as block display; in a
+            // paragraph no p comes before it.
+            "math"
+                if d.attr(el, "display") == Some("inline")
+                    && d.parent(el).is_none_or(|p| d.tag(p) != "p") =>
+            {
+                return Err("inline math outside a paragraph, which the math rule may make block");
+            }
             "input" if d.attr(el, "type") != Some("checkbox") => return Err("input"),
             "pre" => {
                 if inside(&["pre", "code"]) {

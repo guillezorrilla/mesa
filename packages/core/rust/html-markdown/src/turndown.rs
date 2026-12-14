@@ -377,6 +377,44 @@ fn rule(d: &mut Dom, node: usize, content: String) -> Option<String> {
             }
         },
         "del" | "s" | "strike" => format!("~~{content}~~"),
+        // Defuddle's math rule, for the vouched fraction: its data-latex as block or inline math.
+        "math" => {
+            let latex = js::trim(d.attr(node, "data-latex").unwrap_or_default()).to_owned();
+            let in_table = d.closest(node, |x| d.tag(x) == "table").is_some();
+            let only_in_p = d.parent(node).is_some_and(|p| {
+                d.tag(p) == "p"
+                    && d.element_children(p) == [node]
+                    && d.children(p)
+                        .into_iter()
+                        .all(|c| c == node || (d.is_text(c) && js::trim(d.data(c)).is_empty()))
+            });
+            if !in_table && (d.attr(node, "display") == Some("block") || only_in_p) {
+                format!("\n$$\n{latex}\n$$\n")
+            } else {
+                let prev = d.prev_sibling(node);
+                let next = d.next_sibling(node);
+                let prev_char = prev
+                    .filter(|&p| d.is_element(p))
+                    .and_then(|p| d.text_content(p).chars().last());
+                let next_char = next
+                    .filter(|&n| d.is_element(n))
+                    .and_then(|n| d.text_content(n).chars().next());
+                let start = prev.is_none_or(|p| d.is_text(p) && js::trim(d.data(p)).is_empty());
+                let end = next.is_none_or(|n| d.is_text(n) && js::trim(d.data(n)).is_empty());
+                let spaced = |c: Option<char>, edge: bool| {
+                    if !edge && c.is_some_and(|c| !js::is_space(c) && c != '$') {
+                        " "
+                    } else {
+                        ""
+                    }
+                };
+                format!(
+                    "{}${latex}${}",
+                    spaced(prev_char, start),
+                    spaced(next_char, end)
+                )
+            }
+        }
         // Defuddle's figure rule: the first image, then the figcaption's own Markdown.
         "figure" => {
             let img = *d.select(node, &["img"]).first()?;

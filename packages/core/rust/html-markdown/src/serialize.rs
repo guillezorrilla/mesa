@@ -87,7 +87,9 @@ fn write(d: &Dom, node: usize, out: &mut String) -> Option<()> {
         return Some(());
     }
     let tag = d.tag(node);
-    if matches!(tag, "svg" | "math") {
+    // linkedom writes math and svg as XML: the vouched fraction (every element with children,
+    // nothing to escape) reads the same either way.
+    if tag == "svg" || (tag == "math" && !crate::math::is_frac_element(d, node)) {
         return None;
     }
     out.push('<');
