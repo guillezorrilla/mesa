@@ -3,6 +3,7 @@
 // cases whose index modulo the job count is its own. Node builtins only: it reads and copies files
 // and runs nothing.
 //   node rust/app-shard.mjs inputs <job> <jobs> <in.jsonl> <out.jsonl>
+//   node rust/app-shard.mjs new <in.jsonl> <cases dir> <out.jsonl>   the inputs no case in the dir has
 //   node rust/app-shard.mjs keep <job> <jobs> <cases dir>
 //   node rust/app-shard.mjs merge <out dir> <cases dir>...
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -29,6 +30,11 @@ if (command === 'inputs') {
   const [job, jobs, from, to] = rest;
   const lines = readFileSync(from, 'utf8').split('\n').filter((line) => line.trim());
   writeFileSync(to, lines.filter((_, i) => i % Number(jobs) === Number(job)).map((l) => `${l}\n`).join(''));
+} else if (command === 'new') {
+  const [from, dir, to] = rest;
+  const have = new Set(Object.keys(read(join(dir, META)).cases));
+  const lines = readFileSync(from, 'utf8').split('\n').filter((line) => line.trim());
+  writeFileSync(to, lines.filter((l) => !have.has(JSON.parse(l).name)).map((l) => `${l}\n`).join(''));
 } else if (command === 'keep') {
   const [job, jobs, dir] = rest;
   const all = casesIn(dir);
@@ -68,6 +74,7 @@ if (command === 'inputs') {
     if (config[key]) config[key] = Object.fromEntries(Object.entries(config[key]).filter(([n]) => owned.has(n)).sort());
   }
   meta.cases = Object.fromEntries(Object.entries(meta.cases).sort());
+  config.recorded.sort();
   write(join(out, CONFIG), config);
   write(join(out, META), meta);
 } else {
