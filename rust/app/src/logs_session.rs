@@ -22,21 +22,19 @@ const VERIFY: &str = "After the fix is deployed, you may check it with the read-
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
     let conversation = call.values.value("conversation").filter(|c| !c.is_empty());
-    // The CLI's read: the group on stdin, before anything else.
-    let group = match conversation {
-        Some(_) => None,
-        None => {
-            // A terminal on stdin pipes nothing; what JSON.parse throws on is the same usage error.
-            let input = crate::piped::read_stdin().unwrap_or_default();
-            match crate::js_json::parse(&String::from_utf8_lossy(&input)) {
-                Some(Some(group)) => Some(group),
-                _ => {
-                    let message = "pipe an error group as JSON on stdin, or pass --conversation";
-                    return Some(usage_error(json, message));
-                }
+    // The CLI's read: the group on stdin, before anything else; none with a conversation.
+    let mut group = Value::Null;
+    if conversation.is_none() {
+        // A terminal on stdin pipes nothing; what JSON.parse throws on is the same usage error.
+        let input = crate::piped::read_stdin().unwrap_or_default();
+        match crate::js_json::parse(&String::from_utf8_lossy(&input)) {
+            Some(Some(read)) => group = read,
+            _ => {
+                let message = "pipe an error group as JSON on stdin, or pass --conversation";
+                return Some(usage_error(json, message));
             }
         }
-    };
+    }
     let (config, gcp) = match crate::logs_cloud::gcp_config(call) {
         Ok(found) => found,
         Err(code) => return Some(code),
@@ -44,10 +42,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let masks = crate::js_json::truthy(&config["logs"]["mask"]);
     let goal = match (conversation, group) {
         (Some(id), _) => {
-            let asks = crate::logs_asks::read_asks(Path::new(&crate::profile::path_of(
-                call,
-                "cloudAsks",
-            )))?;
+            let asks =
+                crate::logs_asks::read_asks(Path::new(&crate::profile::path_of(call, "cloudAsks")));
             let Some(ask) = asks.into_iter().find(|a| a["id"] == id) else {
                 return Some(fail(
                     json,
@@ -55,14 +51,20 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                     &format!("no Ask conversation {id}"),
                 ));
             };
-            ask_session_goal(ask["turns"].as_array()?, masks)
+            // read_asks keeps only conversations with turns.
+            let turns = ask["turns"]
+                .as_array()
+                .map(Vec::as_slice)
+                .unwrap_or_default();
+            ask_session_goal(turns, masks)
         }
         (None, group) => {
             // parseWith's words for a group that does not read are the original's.
-            let Some(Some(group)) = crate::schema::parse(&fix_group(), group.as_ref()) else {
-                return Some(group_refusal(json, group.as_ref()?));
+            let Some(Some(group)) = crate::schema::parse(&fix_group(), Some(&group)) else {
+                return Some(group_refusal(json, &group));
             };
-            let project = group["project"].as_str()?;
+            // FixGroupSchema keeps project a string.
+            let project = group["project"].as_str().unwrap_or_default();
             if let Err(code) = crate::logs_cloud::configured(call, &[project]) {
                 return Some(code);
             }
@@ -90,7 +92,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             error_fix_goal(&group, masks)
         }
     };
-    let target = call.one("project")?;
+    let target = call.arg("project");
     let general = target == "general";
     let project = (!general).then_some(target);
     // lifecycle.ts `open` with `guardrail: { yes }`: the goal passes it first; no one is asked.

@@ -6,6 +6,7 @@
 
 use std::path::Path;
 
+use crate::output::Failure;
 use serde_json::{Map, Value};
 
 use crate::profile::is_session_id;
@@ -481,6 +482,46 @@ pub fn readable(dir: &Path) -> Option<Vec<Map<String, Value>>> {
 /// read here (core then throws, which is the original's to say).
 pub fn get(dir: &Path, id: &str) -> Option<Map<String, Value>> {
     read(&dir.join(format!("{id}.json")), id)?
+}
+
+/// `store.get(id)`: the record, or core's error in its words (fileOf, readJson, parseWith, `own`).
+pub fn record(dir: &Path, id: &str) -> Result<Map<String, Value>, Failure> {
+    if crate::profile::is_foreign_id(id) {
+        return Err(Failure::new(
+            "not_found",
+            format!("{id}: session not managed by mesa"),
+        ));
+    }
+    let file = dir.join(format!("{id}.json"));
+    if !is_session_id(id) || !file.exists() {
+        return Err(Failure::new("not_found", format!("no session {id}")));
+    }
+    let shown = file.display().to_string();
+    let text = crate::state::read_text(&file)?;
+    let invalid = |why: String| Failure::new("invalid_config", format!("{shown}: {why}"));
+    let value = match crate::js_json::parse(&text) {
+        Some(Some(value)) => value,
+        _ => return Err(invalid("not valid JSON".into())),
+    };
+    let received = match &value {
+        Value::Object(_) => None,
+        Value::Array(_) => Some("array"),
+        Value::Null => Some("null"),
+        Value::String(_) => Some("string"),
+        Value::Number(_) => Some("number"),
+        Value::Bool(_) => Some("boolean"),
+    };
+    if let Some(received) = received {
+        return Err(invalid(format!(
+            "(root): Invalid input: expected object, received {received}"
+        )));
+    }
+    // A field the schema refuses: zod names the field; the record is one Mesa did not write.
+    let record = parse_record(&value).ok_or_else(|| invalid("not a session record".into()))?;
+    match record["id"].as_str() {
+        Some(own) if own == id => Ok(record),
+        own => Err(invalid(format!("id is {}", own.unwrap_or_default()))),
+    }
 }
 
 /// `store.find(id)`: the record, `Ok(None)` for none (not an id, no file), `Err` when its file

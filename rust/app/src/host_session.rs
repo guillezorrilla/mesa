@@ -113,7 +113,7 @@ fn noted_goal(goal: Option<&str>, setup: Option<&str>) -> Option<String> {
 /// conversation; a conversation that has started is resumed, a new one gets its goal first.
 pub fn host(call: &Call) -> Option<ExitCode> {
     let json = call.json;
-    let id = call.one("session")?;
+    let id = call.arg("session");
     let config = match crate::config::loaded(call) {
         Ok(config) => config,
         Err(code) => return Some(code),
@@ -122,7 +122,10 @@ pub fn host(call: &Call) -> Option<ExitCode> {
         return Some(code);
     }
     let sessions = PathBuf::from(crate::profile::path_of(call, "sessions"));
-    let record = crate::records::get(&sessions, id)?;
+    let record = match crate::records::record(&sessions, id) {
+        Ok(record) => record,
+        Err(failure) => return Some(failure.answer(json)),
+    };
     let text = |k: &str| record.get(k).and_then(Value::as_str);
     let agent = text("agent").unwrap_or_default().to_owned();
     if text("view") != Some("structured") || !matches!(agent.as_str(), "claude" | "codex") {
@@ -172,11 +175,7 @@ pub fn host(call: &Call) -> Option<ExitCode> {
         journal: journal_file(call, id)?,
         sessions,
     });
-    let goal = if resume {
-        None
-    } else {
-        noted_goal(text("goal"), text("setupSession"))
-    };
+    let goal = noted_goal(text("goal"), text("setupSession")).filter(|_| !resume);
     // The socket first: a second host is refused before it starts an agent on the conversation.
     let listener = match crate::host::serve(&socket) {
         Ok(listener) => listener,

@@ -134,19 +134,20 @@ pub fn read(
     if agent == Some("antigravity") {
         return none("Antigravity response transcripts are not qualified");
     }
-    let agent = match agent {
-        Some("claude") => "claude",
-        Some("codex") => "codex",
-        _ => return None,
-    };
-    let native = match r.get("agentSessionId") {
-        None | Some(Value::Null) => "",
-        Some(Value::String(s)) => s.as_str(),
-        _ => return None,
-    };
+    // The record schema keeps agentSessionId a string.
+    let native = r
+        .get("agentSessionId")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
     if native.is_empty() {
         return none("Native conversation ID is not available yet");
     }
+    let agent = match agent {
+        Some("claude") => "claude",
+        Some("codex") => "codex",
+        // An agent with no transcripts here has none to show.
+        _ => return none("Native transcript is not available"),
+    };
     let home = crate::native_history::home()?;
     let Some(file) = crate::conversation_search::transcript(&home, agent, native)? else {
         return none("Native transcript is not available");
@@ -354,17 +355,21 @@ fn reviews(r: &Map<String, Value>) -> Vec<Value> {
         .collect()
 }
 
-/// The record of the session the call names, whose file lookups found.
-fn record(call: &Call) -> Option<Map<String, Value>> {
+/// The record of the session the call names, or core's error printed.
+fn record(call: &Call) -> Result<Map<String, Value>, ExitCode> {
     let sessions = crate::profile::path_of(call, "sessions");
-    crate::records::get(Path::new(&sessions), call.one("session")?)
+    crate::records::record(Path::new(&sessions), call.arg("session"))
+        .map_err(|f| f.answer(call.json))
 }
 
 /// `mesa review responses <session>`.
 pub fn list(call: &Call) -> Option<ExitCode> {
     let json = call.json;
-    let id = call.one("session")?;
-    let r = record(call)?;
+    let id = call.arg("session");
+    let r = match record(call) {
+        Ok(r) => r,
+        Err(code) => return Some(code),
+    };
     let read = match read(&r, id, MAX_RESPONSES, json)? {
         Ok(read) => read,
         Err(code) => return Some(code),
@@ -435,9 +440,12 @@ pub fn list(call: &Call) -> Option<ExitCode> {
     Some(say_data(json, &data, &text))
 }
 
-/// `Number(flag)` for a flag of plain digits; `None` for any other, which the original reads.
+/// `Number(flag)` when it is a whole number of at least 0.
 fn number(call: &Call, flag: &str) -> Option<usize> {
-    let value = call.values.value(flag)?;
+    let value = call.flag(flag);
+    if crate::schema::js_trim(value).is_empty() {
+        return Some(0);
+    }
     usize::try_from(crate::lookups::whole(value)?).ok()
 }
 
@@ -449,21 +457,25 @@ pub fn preview(call: &Call) -> Option<ExitCode> {
         Err(code) => return Some(code),
     };
     if call.name == "review send" {
-        let id = call.one("session")?;
+        let id = call.arg("session");
         return crate::review_send::send(call, id, "response", &checked, "response review");
     }
-    Some(say_data(call.json, &checked, checked["prompt"].as_str()?))
+    // INFALLIBLE: checked's prompt is a string it formats.
+    let prompt = checked["prompt"].as_str().expect("prompt is a string");
+    Some(say_data(call.json, &checked, prompt))
 }
 
 /// previewResponseReview's checked preview, or its refusal printed.
 fn checked(call: &Call) -> Option<Result<Value, ExitCode>> {
     let json = call.json;
-    let id = call.one("session")?;
-    let (start, end) = (number(call, "start")?, number(call, "end")?);
-    let source = call.values.value("source")?;
-    let revision = call.values.value("revision")?;
-    let comment = call.values.value("comment")?;
-    let r = record(call)?;
+    let id = call.arg("session");
+    let (start, end) = (number(call, "start"), number(call, "end"));
+    let (source, revision) = (call.flag("source"), call.flag("revision"));
+    let comment = call.flag("comment");
+    let r = match record(call) {
+        Ok(r) => r,
+        Err(code) => return Some(Err(code)),
+    };
     let read = match read(&r, id, MAX_RESPONSES, json)? {
         Ok(read) => read,
         Err(code) => return Some(Err(code)),
@@ -477,6 +489,13 @@ fn checked(call: &Call) -> Option<Result<Value, ExitCode>> {
         return Some(Err(fail(json, "locked", message)));
     };
     let units: Vec<u16> = row.text.encode_utf16().collect();
+    // Number(flag) that is no whole number is no passage.
+    let (Some(start), Some(end)) = (start, end) else {
+        return Some(Err(usage_error(
+            json,
+            "select a passage from this response",
+        )));
+    };
     if end <= start || end > units.len() {
         return Some(Err(usage_error(
             json,

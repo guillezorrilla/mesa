@@ -183,7 +183,7 @@ pub fn ask(call: &Call) -> Option<ExitCode> {
     let runs = crate::profile::path_of(call, "runs");
     let stream = call.values.value("stream");
     if let Some(token) = stream {
-        if let Some(refused) = crate::logs_asks::token_refusal(call, token) {
+        if let Err(refused) = crate::logs_asks::token_refusal(call, token) {
             return Some(refused);
         }
         if Path::new(&format!("{runs}/{token}.ask")).exists() {
@@ -198,7 +198,7 @@ pub fn ask(call: &Call) -> Option<ExitCode> {
     }
     let asks_file = crate::profile::path_of(call, "cloudAsks");
     let conversation = call.values.value("conversation");
-    let earlier: Vec<Value> = crate::logs_asks::read_asks(Path::new(&asks_file))?
+    let earlier: Vec<Value> = crate::logs_asks::read_asks(Path::new(&asks_file))
         .into_iter()
         .find(|a| conversation.is_some() && a["id"].as_str() == conversation)
         .and_then(|a| a["turns"].as_array().cloned())
@@ -466,7 +466,7 @@ fn keep_turn(file: &Path, id: &str, turn: Value) -> Option<String> {
             .ok()?;
     }
     crate::state::locked(file, || {
-        let kept = crate::logs_asks::read_asks(file)?;
+        let kept = crate::logs_asks::read_asks(file);
         let mut turns: Vec<Value> = kept
             .iter()
             .find(|a| a["id"] == id)
