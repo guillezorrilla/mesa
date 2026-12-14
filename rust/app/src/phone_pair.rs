@@ -352,7 +352,7 @@ pub fn status(call_: &Call, profile: &str, pairing: &Value) -> Option<ExitCode> 
     let id = pairing["pairingId"].as_str()?;
     let broker = pairing["broker"].as_str()?;
     let agent = Agent::phone(call_)?;
-    let me = crate::original::self_words();
+    let me = crate::self_path::me();
     let paired = pairing.get("phoneKey").is_some_and(crate::js_json::truthy);
     let not_paired = || Some(say_data(json, &json!({"paired": false}), "not paired"));
     let state = match call(broker, "GET", &at(id), pairing["macToken"].as_str()?, None)? {

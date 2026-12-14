@@ -106,7 +106,8 @@ rust_cli=${MESA_RUST_CLI:-0}
 case $rust_cli in 0 | 1) ;; *) echo "release: MESA_RUST_CLI is 0 or 1, not $rust_cli" >&2; exit 1 ;; esac
 if [ "$rust_cli" = 1 ]; then
   for target in aarch64-apple-darwin x86_64-apple-darwin; do
-    cargo build --release --locked --quiet --manifest-path rust/app/Cargo.toml --target "$target"
+    # MESA_BUILD makes it a release: `mesa about` gives this build number and its attributions.
+    MESA_BUILD=$build_number cargo build --release --locked --quiet --manifest-path rust/app/Cargo.toml --target "$target"
     cp "rust/app/target/$target/release/mesa" "$bin-rs-$target"
   done
   lipo -create "$bin-rs-aarch64-apple-darwin" "$bin-rs-x86_64-apple-darwin" \

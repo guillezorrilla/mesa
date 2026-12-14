@@ -22,7 +22,7 @@ Local run, 2026-12-13, on feat/rust-port at 28e83281 (macOS, debug build, about 
 | Falls back: not ported | update-check-json, update-revoked-json, example-010-profile | `update check` and `update revoked` read the update host; example-010 is `--profile work automations add` on a profile that does not exist. |
 | Host: tmux version | doctor-json, doctor-other-profile-json, example-001-doctor | this machine has tmux 3.7c, the runner 3.8; the recording keeps the version. |
 | Host: Obsidian and `open` | obsidian-manager-json, obsidian-manager-text, vault-open-json | Obsidian is installed here (`installed: true`), and `open` is a fake that refuses, where the runner's real `open` failed with LaunchServices' error. |
-| Host: repo checkout path | skills-list-json, skills-list-project-json | the bundled skills' `id` and `path` are the checkout (`/Users/runner/work/mesa/mesa/skills/...`), which no normalizer folds; at the cutover the skills come from the install, not `original::ROOT`. |
+| Host: repo checkout path | skills-list-json, skills-list-project-json | the bundled skills' `id` and `path` are the recording's checkout (`/Users/runner/work/mesa/mesa/skills/...`); the Rust binary unpacks its own copy to `~/.mesa/.skills` as the release's Node did, so at the cutover the expected files name `[HOME]/.mesa/.skills/...`. |
 
 At the cutover: set `ON = true`, regenerate, and replace rust-app-replay.yml's replay step with `cargo test --manifest-path rust/app/Cargo.toml --tests` (debug) on the same macOS runner with tmux; rust-app-record.yml, rust/app-fixture.sh and rust/app-shard.mjs go, and the heredocs move into tests/common. A new case is then a `.toml` and its expected files written by hand and reviewed, as there is no original to record.
 
@@ -43,9 +43,31 @@ The flip, once the sweep list is empty and `serve` is ported:
 3. scripts/release/sign.sh:24-27: back to `for binary in "$app" "$app/Contents/MacOS/mesa"; do`.
 4. apps/desktop/src-tauri/src/bridge.rs:20-26: the debug branch runs `repo.join("rust/app/target/debug/mesa")` in place of `node packages/cli/dist/mesa.js` (and lines 10-12's comment; the test asserting the script path follows). Lines 16-18 and server.rs:169-170 stay: Contents/MacOS/mesa is now Rust, so `mesa serve` must answer in Rust (it is `unrouted` today).
 5. scripts/dev-link.sh:6-11: the shim execs `$PWD/rust/app/target/release/mesa`, with no node.
-6. rust/app/src/original.rs goes with the sweep list: `me()` (lines 93-99) is `current_exe()` alone, and the files it found through the checkout (skills.rs:42's skills, units/release_notes.rs:76's CHANGELOG.md, board_look.rs:408's script) are embedded in the binary, as build.sh embeds them in the SEA today.
+6. rust/app/src/original.rs goes with the sweep list (`me()`, `current_exe()` alone, already lives in self_path.rs). The files the binary once read from the checkout are embedded already (below).
 7. packages/cli goes, with mesa.ts's socket fast path; packages/core keeps what @mesa/core/browser and /phone export; ci.yml and `pnpm verify` stop building the CLI; rust-app-record.yml goes and rust-app-replay.yml runs the app cases (above).
 8. Nothing is reinstalled on a released Mac: hooks, tmux hooks, the status line and launchd jobs name /Applications/Mesa.app/Contents/MacOS/mesa, which the update replaces with the Rust binary. A development install whose hooks name `node .../mesa.js` runs `mesa hooks install` again.
+
+## What the binary carries, and what it writes for later
+
+The Rust binary needs no checkout. rust/app/build.rs embeds, and src/assets.rs owns:
+
+- skills/: every file (dotfiles aside) as bytes, unpacked to `~/.mesa/.skills` as bundled-skills.ts unpacks the SEA's (renames only), keyed `<version>+<content hash>` so a development build's edited skills reach it without a version bump (skills.rs `library_dir`);
+- CHANGELOG.md (`whats-new`, units/release_notes.rs `notes`);
+- the attributions: `cargo metadata` for both Mac targets, normal dependencies from the root, registry crates only (the path crates are Mesa's own), each with its licence files as licenses.mjs reads them, plus every skill with a LICENSE or NOTICE; `{name, version, license, source, text}`, sorted by name and version, the build failing on one with no licence. `mesa about` gives them, and the build number, when build.sh sets `MESA_BUILD` (it does for the Rust slices); a development build answers as Node's does, with none and the note.
+
+Every place that writes a command line to run later names `self_path::me()`, this binary's own path with its links resolved (`MesaDeps.self`), never node and mesa.js:
+
+| What | Written by | Through |
+| --- | --- | --- |
+| tmux's pane-died hook | tmux.rs `ensure_server` (each window opened), board_look.rs (a look that finds it unset); doctor.rs and hooks.rs compare it | `tmux::pane_died_hook`, the one copy (doctor and hooks had their own) |
+| the `mesa` shim in sessions' PATH (`<profile>/bin/mesa`) | launch.rs `exec <me> "$@"` | `launch::Ctx.me` |
+| a session's host, status line and `decisions prepare` | launch.rs | `Ctx.me` |
+| a handoff's delayed `mesa stop` | handoff.rs | `tmux::mesa_command(Ctx.me)` |
+| a skill run's `hook ask-guard` | skill_run.rs | `Ctx.me` |
+| hooks installed into Claude Code, Codex and Antigravity | hooks.rs (`hooks install`), open_session.rs (Codex's on start) | `hook_file::hook_command` |
+| the phone listener's LaunchAgent | phone_pair.rs, launch_agent.rs `program_arguments` | `self_path::me()` |
+| the automations scheduler's LaunchAgent | not written in Rust yet: scheduler.rs hands `automations install` to the original | (port pending) |
+| attach | `attach` is unrouted; the terminal it opens runs tmux's attach argv, which names no mesa | - |
 
 ## Sweep list
 
@@ -56,18 +78,18 @@ How to read it:
 - `hand-off` rows are the calls into `crate::original`: one per unit's glue (the answer said None), the stdin hand-backs (`hook`, `piped.rs`, `logs session`, `vault save`), and main.rs for argv clap rejects or a first word no unit takes.
 - `None` and `?` rows are where a command gives up. A `?` on a value clap already guarantees (`call.one("session")?` of a required argument) cannot fire, but stays listed: at the cutover each becomes an answer or an `expect` with the reason it cannot be missing.
 - `unrouted` rows are whole commands no unit takes yet: `attach`, `feedback`, `host`, `init`, `serve` today.
-- `needs-original` rows answer in Rust but read where the Node install is: `self_words` and `me` decide what tmux, hooks and the phone run back into (today `node .../mesa.js` while Node is there), `script` and `ROOT` find the repo's files (CHANGELOG.md, the bundled skills). At the cutover `me()` is `current_exe()` alone, and installed hooks that name `node .../mesa.js` must be read as Mesa's own (doctor and hooks status compare the command).
+- `needs-original` rows answer in Rust but read where the Node install is. None is left: `self_path::me()` is `current_exe()` alone, and skills/, CHANGELOG.md and the attributions are embedded (below). Installed hooks that name `node .../mesa.js` read as Mesa's own but stale (`isMesaHook` ignores the path), so doctor and `hooks status` say `needs an update: run mesa hooks install`.
 
 The read is static (Node builtins, nothing run): a function's None counts only when its return type carries an `ExitCode` (or is the prelude's `Option<Step>`), and a command is labelled by the match arm that enters a file, else every command whose modules reach it. A closure's `?` inside such a function is listed too, so a few `?` rows are not fallbacks.
 
 <!-- inventory:start -->
 
-Generated by `node rust/cutover-inventory.mjs` (7 needs-original, 228 ?, 258 None, 5 unrouted, 17 hand-off). Paths are under rust/app/src. `hand-off` runs the original; `needs-original` answers in Rust but reads where the original is installed (its mesa.js, node, the repo root), which the cutover must repoint at the Rust binary; `None` and `?` give up inside a function whose None becomes a fallback (one `?` row per function, its lines listed); `unrouted` is a first word no unit takes. Command is the arm that enters the file, else every command that reaches it, else `shared (N commands)`.
+Generated by `node rust/cutover-inventory.mjs` (229 ?, 258 None, 5 unrouted, 17 hand-off). Paths are under rust/app/src. `hand-off` runs the original; `needs-original` answers in Rust but reads where the original is installed (its mesa.js, node, the repo root), which the cutover must repoint at the Rust binary; `None` and `?` give up inside a function whose None becomes a fallback (one `?` row per function, its lines listed); `unrouted` is a first word no unit takes. Command is the arm that enters the file, else every command that reaches it, else `shared (N commands)`.
 
 | Command | File:line | Kind | Reason |
 | --- | --- | --- | --- |
-| about, about licenses, whats-new | units/release_notes.rs:76 | needs-original | reads the original install (ROOT): match std::fs::read(std::path::Path::new(crate::original::ROOT).join("CHANGELOG.md")) { |
-| about, about licenses, whats-new | units/release_notes.rs:85,96,106,107 | ? | whats_new: ? on a missing value (4 sites) |
+| about licenses | units/release_notes.rs:54 | ? | answer: ? on a missing value (1 site) |
+| about, about licenses, whats-new | units/release_notes.rs:114,125,135,136 | ? | whats_new: ? on a missing value (4 sites) |
 | agents | agents.rs:17,22,29 | ? | answer: ? on a missing value (3 sites) |
 | answer | answer.rs:127,128,137,138,145,150 | ? | structured: ? on a missing value (6 sites) |
 | answer | answer.rs:160,182,183,195,240,242,244,258,259 | ? | answer: ? on a missing value (9 sites) |
@@ -111,7 +133,6 @@ Generated by `node rust/cutover-inventory.mjs` (7 needs-original, 228 ?, 258 Non
 | discover | discover.rs:43,51,58,61,62 | ? | answer: ? on a missing value (5 sites) |
 | doctor | doctor.rs:47 | None | answer: return None; |
 | doctor | doctor.rs:49,56 | ? | answer: ? on a missing value (2 sites) |
-| doctor | doctor.rs:104 | needs-original | reads the original install (self_words): let me = crate::original::self_words(); |
 | feedback | units/mod.rs | unrouted | no unit routes this command, so main.rs runs the original |
 | files link, image preview, image send, review changes, review notes, review notes clear, review notes edit, review notes remove, review notes resolve, review notes send, review responses, sessions config, sessions controls, sessions mode, sessions model, vault capture, browser annotate-preview, browser annotate-send, browser select | units/profile_paths.rs:213 | ? | answer: ? on a missing value (1 site) |
 | files read, files open, files tree, files search, files write and 3 more | files.rs:25 | None | answer: return None; |
@@ -179,11 +200,10 @@ Generated by `node rust/cutover-inventory.mjs` (7 needs-original, 228 ?, 258 Non
 | hook, hook tmux, hook ask-guard | hook.rs:85 | None | agent_hook: Err(()) => return None, |
 | hook, hook tmux, hook ask-guard | hook.rs:96 | None | agent_hook: return None; |
 | hooks status, hooks install, hooks uninstall | hooks.rs:45,50 | ? | answer: ? on a missing value (2 sites) |
-| hooks status, hooks install, hooks uninstall | hooks.rs:46 | needs-original | reads the original install (self_words): let found = crate::original::self_words(); |
 | hooks status, hooks install, hooks uninstall | hooks.rs:59 | None | answer: _ => None, |
 | hooks status, hooks install, hooks uninstall | hooks.rs:97,98,100,128 | ? | status: ? on a missing value (4 sites) |
 | hooks status, hooks install, hooks uninstall | hooks.rs:106 | None | status: return None; |
-| hooks status, hooks install, hooks uninstall | hooks.rs:234,237,240,241,242,246,247,248,251,255 | ? | change: ? on a missing value (10 sites) |
+| hooks status, hooks install, hooks uninstall | hooks.rs:216,219,222,223,224,228,229,230,233,237 | ? | change: ? on a missing value (10 sites) |
 | host | units/mod.rs | unrouted | no unit routes this command, so main.rs runs the original |
 | impact | impact.rs:363,375,379,385,387,392,398,400,402,405,419,421,432,448,482,483,492,528,553,561 | ? | report: ? on a missing value (20 sites) |
 | impact | impact.rs:389 | None | report: return None; |
@@ -325,7 +345,6 @@ Generated by `node rust/cutover-inventory.mjs` (7 needs-original, 228 ?, 258 Non
 | phone pair, phone serve | phone_pair.rs:334,335,338 | ? | serve: ? on a missing value (3 sites) |
 | phone pair, phone serve | phone_pair.rs:340 | None | serve: Ok(Some(kept)) if kept.get("phoneKey").is_some_and(crate::js_json::truthy) => None, |
 | phone pair, phone serve | phone_pair.rs:352,353,354,358,361,376,377,382,390,401,403,412,413,414,421,426 | ? | status: ? on a missing value (16 sites) |
-| phone pair, phone serve | phone_pair.rs:355 | needs-original | reads the original install (self_words): let me = crate::original::self_words(); |
 | phone pair, phone serve | phone_pair.rs:436,437,438,443,445,449,462 | ? | unpair: ? on a missing value (7 sites) |
 | phone pair, phone serve | phone_pair.rs:444 | None | unpair: None, |
 | phone push-test, phone push | phone_push.rs:39,43,50,57,59,93 | ? | test: ? on a missing value (6 sites) |
@@ -412,22 +431,20 @@ Generated by `node rust/cutover-inventory.mjs` (7 needs-original, 228 ?, 258 Non
 | send | send.rs:181 | None | answer: None |
 | send | units/profile_paths.rs:250 | ? | answer: ? on a missing value (1 site) |
 | serve | units/mod.rs | unrouted | no unit routes this command, so main.rs runs the original |
-| sessions | board_look.rs:408 | needs-original | reads the original install (script): let script = PathBuf::from(crate::original::script()) |
 | sessions | units/profile_paths.rs:144 | None | answer: return None; |
 | sessions | units/profile_paths.rs:163,171 | ? | answer: ? on a missing value (2 sites) |
 | show, goal, diff | units/profile_paths.rs:114 | ? | answer: ? on a missing value (1 site) |
 | sidebar tabs | sidebar.rs:33 | None | answer: return None; |
 | sidebar tabs | sidebar.rs:35,39,40 | ? | answer: ? on a missing value (3 sites) |
 | skills list, skills sync | skills.rs:28 | None | answer: _ => None, |
-| skills list, skills sync | skills.rs:42 | needs-original | reads the original install (ROOT): let root = crate::original::ROOT; |
-| skills list, skills sync | skills.rs:148,156,161,162,170,183,188 | ? | scope: ? on a missing value (7 sites) |
-| skills list, skills sync | skills.rs:163 | None | scope: return None; |
-| skills list, skills sync | skills.rs:294,295,296,300,301,308 | ? | sync: ? on a missing value (6 sites) |
-| skills list, skills sync | skills.rs:601,602,604,608,609,610,611,612,622,634,642,652,653,679,716,751,760,763,772 | ? | list: ? on a missing value (19 sites) |
-| skills list, skills sync | skills.rs:615 | None | list: Some(Value::Array(_)) => return None, |
-| skills list, skills sync | skills.rs:681 | None | list: None |
-| skills list, skills sync | skills.rs:688 | None | list: None |
-| skills list, skills sync | skills.rs:797 | None | list: return None; |
+| skills list, skills sync | skills.rs:142,150,155,156,164,177,182 | ? | scope: ? on a missing value (7 sites) |
+| skills list, skills sync | skills.rs:157 | None | scope: return None; |
+| skills list, skills sync | skills.rs:288,289,290,294,295,302 | ? | sync: ? on a missing value (6 sites) |
+| skills list, skills sync | skills.rs:595,596,598,602,603,604,605,606,616,628,636,646,647,673,710,745,754,757,766 | ? | list: ? on a missing value (19 sites) |
+| skills list, skills sync | skills.rs:609 | None | list: Some(Value::Array(_)) => return None, |
+| skills list, skills sync | skills.rs:675 | None | list: None |
+| skills list, skills sync | skills.rs:682 | None | list: None |
+| skills list, skills sync | skills.rs:791 | None | list: return None; |
 | sources browse | browse.rs:137,141,144,145,156,165,175 | ? | answer: ? on a missing value (7 sites) |
 | sources connect | source_connect.rs:140,141,144,145,148,160,166 | ? | answer: ? on a missing value (7 sites) |
 | sources list, decisions key list, phone status, decisions use, decisions key remove and 2 more | keyed.rs:247,248,258,260,264,280,281,295,308,312,322,323,324,325,329,342,355,358,369,380 | ? | answer: ? on a missing value (20 sites) |
@@ -511,7 +528,7 @@ Generated by `node rust/cutover-inventory.mjs` (7 needs-original, 228 ?, 258 Non
 | worktrees list | worktrees.rs:29,30,34,35,38,40,44,80,86 | ? | answer: ? on a missing value (9 sites) |
 | worktrees list | worktrees.rs:36 | None | answer: return None; |
 | worktrees list | worktrees.rs:79 | None | answer: None => None, |
-| (any command clap or no unit takes) | main.rs:229 | hand-off | runs the original: original::run(&argv[1..]) |
+| (any command clap or no unit takes) | main.rs:231 | hand-off | runs the original: original::run(&argv[1..]) |
 | every command of units/cli_help.rs | units/cli_help.rs:22 | hand-off | runs the original: crate::help::answer(&call).unwrap_or_else(\|\| crate::original::run(&argv)) |
 | every command of units/cli_help.rs | units/cli_help.rs:27 | hand-off | runs the original: _ => crate::original::run(&argv), |
 | every command of units/format.rs | units/format.rs:23 | hand-off | runs the original: Some(Step::Run(call)) => answer(&call).unwrap_or_else(\|\| crate::original::run(&argv)), |
@@ -525,10 +542,10 @@ Generated by `node rust/cutover-inventory.mjs` (7 needs-original, 228 ?, 258 Non
 | every command of units/mod.rs | units/mod.rs:45 | None | dispatch: _ => None, |
 | every command of units/profile_paths.rs | units/profile_paths.rs:20 | hand-off | runs the original: Some(Step::Run(call)) => answer(&call).unwrap_or_else(\|\| crate::original::run(&argv)), |
 | every command of units/profile_paths.rs | units/profile_paths.rs:21 | hand-off | runs the original: None => crate::original::run(&argv), |
-| every command of units/release_notes.rs | units/release_notes.rs:23 | hand-off | runs the original: Some(Step::Run(call)) => answer(&call).unwrap_or_else(\|\| crate::original::run(&argv)), |
-| every command of units/release_notes.rs | units/release_notes.rs:24 | hand-off | runs the original: None => crate::original::run(&argv), |
+| every command of units/release_notes.rs | units/release_notes.rs:22 | hand-off | runs the original: Some(Step::Run(call)) => answer(&call).unwrap_or_else(\|\| crate::original::run(&argv)), |
+| every command of units/release_notes.rs | units/release_notes.rs:23 | hand-off | runs the original: None => crate::original::run(&argv), |
 | every other command of units/format.rs | units/format.rs:64 | None | answer: _ => None, |
-| every other command of units/release_notes.rs | units/release_notes.rs:51 | None | answer: _ => None, |
+| every other command of units/release_notes.rs | units/release_notes.rs:73 | None | answer: _ => None, |
 | shared (10 commands) | panel.rs:93,94,95,96,97,101,103,104 | ? | answer: ? on a missing value (8 sites) |
 | shared (11 commands) | pending.rs:48,49,60,63,64,68,69,71,76,82 | ? | read: ? on a missing value (10 sites) |
 | shared (11 commands) | pending.rs:80 | None | read: _ => None, |
@@ -541,7 +558,6 @@ Generated by `node rust/cutover-inventory.mjs` (7 needs-original, 228 ?, 258 Non
 | shared (200 commands) | adopt.rs:166 | None | answer: None, |
 | shared (200 commands) | claude_background.rs:110,114,115,116,120,121,125,129,130 | ? | ensure_view: ? on a missing value (9 sites) |
 | shared (200 commands) | git.rs:125,128,130 | ? | opened_checkout: ? on a missing value (3 sites) |
-| shared (200 commands) | launch.rs:33 | needs-original | reads the original install (me): me: crate::original::me()?, |
 | shared (200 commands) | open_session.rs:178,182,187,188,200,230,262 | ? | terminal: ? on a missing value (7 sites) |
 | shared (200 commands) | open_session.rs:181 | None | terminal: None => None, |
 | shared (200 commands) | open_session.rs:198 | None | terminal: None => None, |

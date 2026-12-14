@@ -30,7 +30,7 @@ impl Ctx {
         let path = |k: &str| crate::profile::path(call, k);
         Some(Ctx {
             profile: crate::profile::name(call)?,
-            me: crate::original::me()?,
+            me: crate::self_path::me()?,
             config,
             home: std::env::var("HOME").ok()?,
             sessions: path("sessions")?,
