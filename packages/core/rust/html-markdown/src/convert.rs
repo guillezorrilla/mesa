@@ -9,6 +9,16 @@ pub fn html_to_markdown(html: &str, url: &str) -> Result<String, &'static str> {
     if js::trim(html).is_empty() {
         return Ok(String::new());
     }
+    crate::vouch::extractor_free(url)?;
+    unclaimed(html, url)
+}
+
+/// `html_to_markdown` for a page URL the caller has settled no site extractor claims (the
+/// Defuddle port's extractor registry, for a web page's second pass).
+pub fn unclaimed(html: &str, url: &str) -> Result<String, &'static str> {
+    if js::trim(html).is_empty() {
+        return Ok(String::new());
+    }
     // Line terminators JavaScript's `^` and `.` read apart from \n.
     if html.contains(['\u{2028}', '\u{2029}']) {
         return Err(
@@ -19,7 +29,7 @@ pub fn html_to_markdown(html: &str, url: &str) -> Result<String, &'static str> {
     let mut d = crate::parse::parse(html).ok_or(
         "markup linkedom's parse was not ported for (a tag, attribute name, entity or character)",
     )?;
-    let title = crate::vouch::input(&d, url, &base)?;
+    let title = crate::vouch::input(&d, &base)?;
     keep_task_boxes(&mut d);
     // Defuddle's clone, normalized.
     d.normalize(BODY);

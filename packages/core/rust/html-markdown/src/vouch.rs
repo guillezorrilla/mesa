@@ -122,6 +122,8 @@ fn attribute_ok(d: &Dom, el: usize, name: &str, value: &str) -> bool {
         }
         "title" | "dir" | "lang" => true,
         "draggable" => tag == "img",
+        // codeBlockRules' own mark on a web page's first pass.
+        "data-lang" => tag == "code",
         _ if DATA.contains(&name) => true,
         "href" | "rel" | "target" | "name" => tag == "a" && !(name == "rel" && value.contains("author")),
         "src" | "alt" | "width" | "height" | "border" | "align" | "hspace" | "vspace" => {
@@ -161,8 +163,7 @@ const MONTHS: &[&str] = &[
 
 /// The input: `Ok(title)` (getBestTitle's first h1, cleanTitle having nothing to cut) when every
 /// node is one this port vouches for.
-pub fn input(d: &Dom, url: &str, base: &crate::url::Base) -> Result<String, &'static str> {
-    extractor_free(url)?;
+pub fn input(d: &Dom, base: &crate::url::Base) -> Result<String, &'static str> {
     let all = d.descendants(BODY);
     // _deduplicateImages: images sharing an alt but not a src, or one beside a linked image.
     let mut alts: Vec<(String, String)> = Vec::new();
@@ -229,7 +230,10 @@ pub fn input(d: &Dom, url: &str, base: &crate::url::Base) -> Result<String, &'st
                     let ok = match d.tag(x) {
                         "br" => true,
                         "span" => d.attrs(x).iter().all(|(n, _)| n == "class"),
-                        "code" => d.attrs(x).iter().all(|(n, _)| n == "class"),
+                        "code" => d
+                            .attrs(x)
+                            .iter()
+                            .all(|(n, _)| n == "class" || n == "data-lang"),
                         _ => false,
                     };
                     if !ok {
@@ -329,7 +333,7 @@ fn embed(src: &str) -> bool {
 
 /// No site extractor of the registry claims the page: an Atlassian host, and none of the URL
 /// patterns that match on the path.
-fn extractor_free(url: &str) -> Result<(), &'static str> {
+pub fn extractor_free(url: &str) -> Result<(), &'static str> {
     let host = url
         .split("://")
         .nth(1)

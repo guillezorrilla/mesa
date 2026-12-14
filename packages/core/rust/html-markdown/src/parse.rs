@@ -11,8 +11,10 @@ use crate::entities::{LEGACY, NAMED};
 /// The tags the converter vouches for.
 const TAGS: &[&str] = &[
     "a",
+    "article",
     "b",
     "blockquote",
+    "body",
     "br",
     "code",
     "col",
@@ -33,10 +35,12 @@ const TAGS: &[&str] = &[
     "input",
     "ins",
     "li",
+    "main",
     "ol",
     "p",
     "pre",
     "s",
+    "section",
     "span",
     "strong",
     "sub",
