@@ -111,7 +111,7 @@ fn status(ledger: &Map<String, Value>, label: &str, plist: &Path) -> Option<Valu
 
 /// The ledger written as `changeYaml` writes it: the schema's order, 0600.
 fn save(file: &Path, ledger: &Map<String, Value>) -> Option<()> {
-    let text = crate::yaml_out::document(&Value::Object(ledger.clone()), None)?;
+    let text = crate::yaml::write(&Value::Object(ledger.clone()), None)?;
     crate::state::write_atomic(file, text.as_bytes(), 0o600)
 }
 
@@ -129,7 +129,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             return None;
         }
         let data = status(&ledger(&file)?, &label, &plist)?;
-        let text = crate::yaml_out::document(&data, None)?;
+        let text = crate::yaml::write(&data, None)?;
         return Some(say_data(json, &data, text.trim_end()));
     }
     if let Some(code) = crate::locked::no_folder(json, &file)? {

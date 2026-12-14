@@ -279,7 +279,7 @@ fn change_log_files(call: &Call, name: &str, path: &str, add: bool) -> Option<Ve
             }
             files = kept;
         }
-        let text = crate::yaml_out::document(&json!({"projects": entries}), Some(HEADER))?;
+        let text = crate::yaml::write(&json!({"projects": entries}), Some(HEADER))?;
         crate::state::write_atomic(registry, text.as_bytes(), 0o600)?;
         Some(files)
     })?

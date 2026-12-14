@@ -171,7 +171,7 @@ pub fn write(
     if let Some(revision) = item.revision.as_deref().filter(|r| !r.is_empty()) {
         fields.insert("revision".into(), json!(revision));
     }
-    let yaml = crate::yaml_out::document(&Value::Object(fields), None)?;
+    let yaml = crate::yaml::write(&Value::Object(fields), None)?;
     let markdown = crate::schema::js_trim(&item.markdown);
     let body = format!("# {title}\n\n{markdown}\n");
     crate::state::write_atomic(

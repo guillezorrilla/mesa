@@ -108,7 +108,7 @@ fn export(call: &Call) -> Option<ExitCode> {
         return None;
     }
     let views = config["logs"]["views"].as_array()?;
-    let text = crate::yaml_out::document(&json!({"views": views}), None)?;
+    let text = crate::yaml::write(&json!({"views": views}), None)?;
     crate::state::write_atomic(path, text.as_bytes(), 0o666)?;
     let data = json!({"file": file, "views": views.len()});
     let text = format!("wrote {} views to {file}", views.len());

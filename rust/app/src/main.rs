@@ -211,7 +211,6 @@ mod which;
 mod worktree_create;
 mod worktrees;
 mod yaml;
-mod yaml_out;
 
 use std::ffi::OsString;
 use std::process::ExitCode;
