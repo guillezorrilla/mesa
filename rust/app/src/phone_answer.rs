@@ -7,13 +7,14 @@
 use serde_json::{Value, json};
 
 use crate::dispatch::Call;
+use crate::phone_rows::Kept;
 
 /// `answerCall(deps, call)` for a call phone_rpc.rs checked.
-pub fn answer(call: &Call, asked: &Value) -> Result<Value, String> {
+pub fn answer(call: &Call, kept: &Kept, asked: &Value) -> Result<Value, String> {
     let method = asked["method"].as_str().unwrap_or_default();
     let text = |k: &str| asked[k].as_str().unwrap_or_default();
     match method {
-        "sessions" => sessions(call),
+        "sessions" => Ok(json!({"rows": board_rows(call, kept)?})),
         "worktrees" => worktrees(call, text("project")),
         "inbox" => inbox(call),
         "noticesRead" => command(call, &["notifications", "read", "--all"], &[]),
@@ -34,11 +35,14 @@ pub fn answer(call: &Call, asked: &Value) -> Result<Value, String> {
     }
 }
 
-/// `sessions`: the phone's rows (boardRows). shortcut: an empty board only (board.rs `empty`).
-fn sessions(call: &Call) -> Result<Value, String> {
-    crate::board::empty(call)
-        .ok_or("mesa phone serve does not answer sessions over records in Rust yet")?;
-    Ok(json!({"rows": []}))
+/// answer.ts `boardRows`: the phone's rows as the kept look has them, each waiting one with its
+/// `ask`, each with how many replies it has queued.
+pub fn board_rows(call: &Call, kept: &Kept) -> Result<Vec<Value>, String> {
+    let rows = crate::phone_rows::phone_rows(&kept.board(call)?);
+    let rows = kept.asked(call, rows);
+    let root = crate::profile::path(call, "root").ok_or("no profile")?;
+    let held = crate::phone_queue::all(&std::path::Path::new(&root).join("phone-queue.json"))?;
+    Ok(crate::phone_rows::queued_rows(rows, &held))
 }
 
 /// A call answered by the `mesa` command over the same core function, run as its own process:

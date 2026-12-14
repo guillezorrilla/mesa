@@ -10,8 +10,6 @@ use notify::{Event, RecursiveMode, Watcher};
 /// What changed: a session's hook event log, a session's output log, or another row file.
 #[derive(Default)]
 pub struct Change {
-    // shortcut: read once the asks and session watches are ported (rows.ts keptAsks, watches.ts).
-    #[allow(dead_code)]
     pub hooked: Option<String>,
     pub logged: Option<String>,
 }

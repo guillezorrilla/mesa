@@ -46,6 +46,15 @@ struct Live {
     watch_until: AtomicI64,
     /// The rows the phone last listed, while it watches.
     listed: Mutex<Option<Vec<Value>>>,
+    /// The look and asks every call shares (listen.ts `board`, `keptAsks`).
+    kept: crate::phone_rows::Kept,
+}
+
+impl Live {
+    /// What the rest compares: changes heard, and prompts not read yet.
+    fn heard(&self) -> u64 {
+        self.heard.load(SeqCst) + self.kept.nudges.load(SeqCst)
+    }
 }
 
 fn now() -> i64 {
@@ -215,6 +224,10 @@ fn listen(call: &Call, profile: &str, end: End, paths: &Paths) -> Result<(), Str
                 if change.logged.is_some() {
                     return;
                 }
+                if let Some(id) = &change.hooked {
+                    live.kept.forget(id);
+                }
+                live.kept.stale();
                 live.heard.fetch_add(1, SeqCst);
             },
         )
@@ -223,7 +236,7 @@ fn listen(call: &Call, profile: &str, end: End, paths: &Paths) -> Result<(), Str
     let rest = |ms: i64, on_change: bool, seen: u64| {
         let mut waited = 0;
         while waited < ms {
-            if on_change && live.heard.load(SeqCst) != seen {
+            if on_change && live.heard() != seen {
                 return;
             }
             std::thread::sleep(Duration::from_millis(WAIT_MS as u64));
@@ -262,7 +275,7 @@ fn listen(call: &Call, profile: &str, end: End, paths: &Paths) -> Result<(), Str
             dialed_at = now();
             mailbox.connect();
         }
-        let seen = live.heard.load(SeqCst);
+        let seen = live.heard();
         watch(call, &live, &mailbox);
         let rest_at = now();
         let misses = live.misses.load(SeqCst);
@@ -276,7 +289,7 @@ fn listen(call: &Call, profile: &str, end: End, paths: &Paths) -> Result<(), Str
         } else {
             rest(GAP_MS, false, seen);
             rest(FALLBACK_MS - GAP_MS, true, seen);
-            if live.heard.load(SeqCst) != seen {
+            if live.heard() != seen {
                 rest(DEBOUNCE_MS, false, seen);
             }
         }
@@ -289,17 +302,6 @@ fn listen(call: &Call, profile: &str, end: End, paths: &Paths) -> Result<(), Str
     // The socket thread's handler holds the last sender: the saver ends once it is let go.
     let _ = saver.join();
     ended
-}
-
-/// The rows the `sessions` call answers and the watch compares, or why not.
-fn board_rows(call: &Call) -> Result<Vec<Value>, String> {
-    match crate::phone_answer::answer(call, &json!({"method": "sessions"}))? {
-        Value::Object(mut map) => match map.remove("rows") {
-            Some(Value::Array(rows)) => Ok(rows),
-            _ => Err("no rows".into()),
-        },
-        _ => Err("no rows".into()),
-    }
 }
 
 /// rows.ts `rowChanges`: rows new or different, ids gone, and the order now; none when none.
@@ -331,7 +333,9 @@ fn watch(call: &Call, live: &Live, mailbox: &Mailbox) {
     if now() > live.watch_until.load(SeqCst) {
         return;
     }
-    let Ok(rows) = board_rows(call) else { return };
+    let Ok(rows) = crate::phone_answer::board_rows(call, &live.kept) else {
+        return;
+    };
     let changes = row_changes(before, &rows);
     *listed = Some(rows);
     drop(listed);
@@ -344,10 +348,15 @@ fn watch(call: &Call, live: &Live, mailbox: &Mailbox) {
 fn respond(call: &Call, live: &Live, mailbox: &Mailbox, request: &Value) {
     let id = request["id"].clone();
     let asked = &request["call"];
-    let reply = match crate::phone_answer::answer(call, asked) {
+    let reply = match crate::phone_answer::answer(call, &live.kept, asked) {
         Ok(result) => json!({"kind": "response", "id": id, "result": result}),
         Err(message) => json!({"kind": "response", "id": id, "error": message}),
     };
+    // listen.ts READS: any other call may change a row, so the next read looks again.
+    let reads = ["sessions", "session", "usage", "prompt", "watch", "unwatch"];
+    if !reads.iter().any(|m| asked["method"] == *m) {
+        live.kept.stale();
+    }
     let sent = mailbox.send_after_frame(&reply);
     if let Err(message) = sent {
         let _ = mailbox.send_after_frame(&json!({"kind": "response", "id": id, "error": message}));

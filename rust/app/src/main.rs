@@ -151,6 +151,8 @@ mod phone_mailbox;
 mod phone_message;
 mod phone_pair;
 mod phone_push;
+mod phone_queue;
+mod phone_rows;
 mod phone_rpc;
 mod phone_seal;
 mod phone_serve;
