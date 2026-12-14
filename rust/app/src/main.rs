@@ -207,6 +207,7 @@ mod session_diff;
 mod session_goals;
 mod session_ops;
 mod session_receipt;
+mod show;
 mod sidebar;
 mod skill_run;
 mod skills;
