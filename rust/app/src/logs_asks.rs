@@ -189,7 +189,7 @@ pub fn read_asks(file: &Path) -> Option<Vec<Value>> {
         Err(_) => return None,
     };
     let parsed = match String::from_utf8(bytes) {
-        Ok(text) => crate::js_json::parse(&text)?,
+        Ok(text) => crate::js_json::parse_strings(&text)?,
         Err(_) => return None,
     };
     if parsed.as_ref().is_some_and(|v| !crate::js_json::ordered(v)) {

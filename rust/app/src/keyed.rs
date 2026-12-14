@@ -20,7 +20,10 @@ pub fn keys_service(profile: &str) -> String {
 }
 
 /// A stored key and when it was added, `None` for none, or the Keychain's error.
-pub type KeyRead = Option<Result<Option<(String, Option<String>)>, String>>;
+type KeyRead = Option<Result<Option<Stored>, String>>;
+
+/// A stored key and when it was added, each a JS string (crate::js_json::units).
+pub type Stored = (Value, Option<Value>);
 
 /// `decisionKeys.read`: the stored key and when it was added; an item that is not Mesa's JSON is
 /// the bare key. `Ok(None)` for none (or an empty item).
@@ -32,26 +35,26 @@ pub(crate) fn read_key(profile: &str, provider: &str) -> KeyRead {
     }
 }
 
-/// StoredSchema's reading of an item's text: `None` inside for an empty one, and `None` for a text
-/// JSON.parse reads as other than serde_json would.
-pub fn stored_of(raw: String) -> Option<Option<(String, Option<String>)>> {
+/// StoredSchema's reading of an item's text: `None` inside for an empty one, and `None` for one
+/// nested past the js-json unit's depth.
+pub fn stored_of(raw: String) -> Option<Option<Stored>> {
+    use crate::js_json::units;
     if raw.is_empty() {
         return Some(None);
     }
-    if let Some(Some(stored)) = crate::js_json::parse(&raw) {
+    if let Some(stored) = crate::js_json::parse_js(&raw) {
         let key = stored
             .get("key")
-            .and_then(Value::as_str)
-            .filter(|k| !k.is_empty());
-        let added = stored.get("addedAt").map(|a| a.as_str().map(str::to_owned));
+            .filter(|k| units(k).is_some_and(|u| !u.is_empty()));
+        let added = stored.get("addedAt").map(|a| units(a).map(|_| a.clone()));
         // StoredSchema passes: a key, and addedAt a string or absent.
         if let (Some(key), None | Some(Some(_))) = (key, &added) {
-            return Some(Some((key.to_owned(), added.flatten())));
+            return Some(Some((key.clone(), added.flatten())));
         }
     } else {
         crate::js_json::parse(&raw)?;
     }
-    Some(Some((raw, None)))
+    Some(Some((Value::String(raw), None)))
 }
 
 /// `decisionKeys.list` with each row's line (keys.ts `line`): never the key, its last 4
@@ -89,24 +92,24 @@ pub fn read_both(profile: &str) -> Option<Result<(), String>> {
 }
 
 /// One provider's row of `decisionKeys.list` and its line.
-pub fn key_row(
-    provider: &str,
-    stored: Option<(String, Option<String>)>,
-) -> Option<(Value, Vec<String>)> {
+pub fn key_row(provider: &str, stored: Option<Stored>) -> Option<(Value, Vec<String>)> {
+    use crate::js_json::{lossy, units};
     let Some((key, added)) = stored else {
         return Some((
             json!({"provider": provider, "set": false}),
             vec![provider.into(), "not set".into()],
         ));
     };
-    let units: Vec<u16> = key.encode_utf16().collect();
-    // shortcut: a last 4 that splits a surrogate pair is JSON that serde cannot hold; the original's.
-    let last4 = String::from_utf16(&units[units.len().saturating_sub(4)..]).ok()?;
+    let units = units(&key)?;
+    // `key.slice(-4)`: half a surrogate pair stays in the row and prints as U+FFFD in the line.
+    let last4 = ::js_json::string(&units[units.len().saturating_sub(4)..]);
     let mut row = json!({"provider": provider, "set": true});
-    let mut line = vec![provider.to_owned(), format!("set, ending in {last4}")];
-    if let Some(added) = added.filter(|a| !a.is_empty()) {
-        line.push(format!("added {}", added_day(&added)?));
-        row["addedAt"] = json!(added);
+    let shown = lossy(&last4).unwrap_or_default();
+    let mut line = vec![provider.to_owned(), format!("set, ending in {shown}")];
+    // A lone surrogate is no date's (added_day), as U+FFFD is not.
+    if let Some(added) = added.filter(|a| a.as_str() != Some("")) {
+        line.push(format!("added {}", added_day(&lossy(&added)?)?));
+        row["addedAt"] = added;
     }
     row["last4"] = json!(last4);
     Some((row, line))
@@ -391,5 +394,27 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             Ok(None) => Some(say_data(json, &json!({"paired": false}), "not paired")),
         },
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn last4_keeps_half_a_pair_as_js_does() {
+        // '\u{1F600}abc'.slice(-4) is the low half and abc.
+        let (row, line) = key_row("typesafe", Some((json!("\u{1F600}abc"), None))).unwrap();
+        assert_eq!(
+            crate::js_json::compact(&row),
+            format!(
+                "{{\"provider\":\"typesafe\",\"set\":true,\"last4\":\"{}ude00abc\"}}",
+                '\\'
+            )
+        );
+        assert_eq!(line[1], "set, ending in \u{fffd}abc");
+        let raw = format!("{{\"key\":\"x{}ud800\"}}", '\\');
+        let (key, _) = stored_of(raw).unwrap().unwrap();
+        assert_eq!(crate::js_json::units(&key), Some(vec![0x78, 0xd800]));
     }
 }

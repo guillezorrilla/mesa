@@ -24,7 +24,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let entries = crate::decision_log::read(Path::new(&dir), &none)?;
     let line = entries.iter().find(|e| {
         e.is_decision()
-            && e.text("id") == Some(moment)
+            && e.text("id") == Some(&crate::js_json::hold(moment))
             && e.fields.get("changed") == Some(&Value::Bool(true))
     });
     let (session, project) = match line {

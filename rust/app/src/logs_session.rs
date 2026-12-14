@@ -338,7 +338,8 @@ const ENTRY: usize = 500;
 /// fix-goal.ts `askSessionGoal`: the investigation's newest turns that fit, the queries it ran and
 /// the entries it cited, each fenced as data, masked and bounded; then how to verify a fix.
 fn ask_session_goal(turns: &[Value], masks: bool) -> String {
-    let s = |v: &Value| v.as_str().unwrap_or_default().to_owned();
+    // shortcut: an answer's lone surrogate reads as U+FFFD, as Node writes the goal to a file; a --json goal would escape it.
+    let s = |v: &Value| crate::js_json::lossy(v).unwrap_or_default();
     let said: Vec<String> = turns
         .iter()
         .map(|t| {

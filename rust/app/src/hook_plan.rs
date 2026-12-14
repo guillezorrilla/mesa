@@ -153,8 +153,11 @@ pub(crate) fn plan(
                         return None;
                     }
                     // checkDone asks the model only of a reply that calls the work done.
-                    let reply = line["payload"]["last_assistant_message"].as_str();
-                    if !continued && reply.is_some_and(claims_done) && model(&config) != "none" {
+                    let reply = crate::js_json::lossy(&line["payload"]["last_assistant_message"]);
+                    if !continued
+                        && reply.as_deref().is_some_and(claims_done)
+                        && model(&config) != "none"
+                    {
                         return None;
                     }
                 }

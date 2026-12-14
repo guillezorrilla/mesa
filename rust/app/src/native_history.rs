@@ -3,7 +3,8 @@
 //! agents/codex/rollouts.ts and transcripts.ts), and `mesa history search`'s refusals and its
 //! answer where there is nothing to search (sessions/native/search.ts). Only for a home where no
 //! profile has a session record: with one, the original says which are imported or held elsewhere.
-//! A line serde_json cannot read where JSON.parse might (`parsed`) goes to the original.
+//! A line serde_json cannot read where JSON.parse might (`parsed`) goes to the original. A cwd or
+//! name is held as js_json::key_of holds a JS string, so one with a lone surrogate answers too.
 
 use std::fs;
 use std::io::{Read, Seek, SeekFrom};
@@ -23,6 +24,7 @@ const UNSUPPORTED: &str = "No qualified native CLI history source";
 pub(crate) struct Row {
     pub agent: &'static str,
     pub id: String,
+    /// Held as js_json::key_of holds it (`plain` for a Rust string).
     pub cwd: String,
     pub updated_at: String,
     pub file: PathBuf,
@@ -41,13 +43,15 @@ pub fn history(call: &Call) -> Option<ExitCode> {
         .iter()
         .take(LIMIT)
         .map(|row| {
-            let mut out = json!({"agent": row.agent, "id": row.id, "cwd": row.cwd, "updatedAt": row.updated_at});
+            let cwd = crate::js_json::held_text(&row.cwd);
+            let mut out =
+                json!({"agent": row.agent, "id": row.id, "cwd": cwd, "updatedAt": row.updated_at});
             let name = match row.agent {
                 "claude" => claude_name(&row.file),
                 _ => codex_name(&codex_home(&home).join("session_index.jsonl"), &row.id),
             }?;
             if let Some(name) = name {
-                out["name"] = json!(name);
+                out["name"] = crate::js_json::held_text(&name);
             }
             if let Some(id) = &row.imported_as {
                 out["importedAs"] = json!(id);
@@ -67,10 +71,16 @@ pub fn history(call: &Call) -> Option<ExitCode> {
             (None, false) => String::new(),
         })
         .collect();
+    // stdout writes a lone surrogate as U+FFFD, one UTF-16 unit as it was.
+    let cwds: Vec<String> = rows
+        .iter()
+        .map(|r| crate::js_json::held_lossy(&r.cwd))
+        .collect();
     let cells: Vec<Vec<&str>> = rows
         .iter()
         .zip(&marks)
-        .map(|(r, mark)| vec![r.id.as_str(), r.agent, r.cwd.as_str(), mark.as_str()])
+        .zip(&cwds)
+        .map(|((r, mark), cwd)| vec![r.id.as_str(), r.agent, cwd.as_str(), mark.as_str()])
         .collect();
     let mut text = crate::columns::columns(&cells);
     if text.is_empty() {
@@ -106,14 +116,19 @@ pub fn search(call: &Call) -> Option<ExitCode> {
     };
     let data = crate::conversation_search::search(&rows, rows.len(), needle)?;
     let hits = data["hits"].as_array()?;
-    let cells: Vec<Vec<&str>> = hits
+    // An excerpt holding half a pair is written with U+FFFD, as Node writes it.
+    let cells: Vec<Vec<String>> = hits
         .iter()
         .map(|h| {
             ["id", "agent", "role", "excerpt"]
                 .iter()
-                .map(|k| h[*k].as_str().unwrap_or_default())
+                .map(|k| crate::js_json::lossy(&h[*k]).unwrap_or_default())
                 .collect()
         })
+        .collect();
+    let cells: Vec<Vec<&str>> = cells
+        .iter()
+        .map(|r| r.iter().map(String::as_str).collect())
         .collect();
     let mut lines = vec![if hits.is_empty() {
         "no matching conversation text".to_owned()
@@ -157,9 +172,8 @@ fn listed(call: &Call) -> Option<Result<Vec<Row>, ExitCode>> {
         return Some(Err(code));
     }
     let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
-    let root = registry.iter().find(|e| e["name"] == name)?["path"]
-        .as_str()?
-        .to_owned();
+    let root = registry.iter().find(|e| e["name"] == name)?["path"].as_str()?;
+    let root = crate::js_json::hold(root);
     let sessions = crate::profile::path(call, "sessions")?;
     let (records, unreadable) = crate::records::scan(Path::new(&sessions))?;
     if unreadable > 0 {
@@ -381,7 +395,8 @@ fn claude_history(transcripts: &Path, since: Option<i64>) -> Option<Vec<Row>> {
             let Ok(head) = file_head(&file, 1 << 20, |h| cwd_of(h) != Some(None)) else {
                 continue;
             };
-            if let Some(cwd) = cwd_of(&head)? {
+            // `if (cwd)`: an empty cwd makes no row.
+            if let Some(cwd) = cwd_of(&head)?.filter(|c| !c.is_empty()) {
                 let id = name[..name.len() - 6].to_owned();
                 rows.push(Row {
                     agent: "claude",
@@ -418,13 +433,33 @@ fn transcript_name(name: &str) -> bool {
 /// cwdOf: the first line of head naming a cwd; None when unsure.
 pub(crate) fn cwd_of(head: &str) -> Option<Option<String>> {
     for line in head.split('\n') {
-        if let Some(entry) = parsed(line)?
-            && let Some(cwd) = entry.get("cwd").and_then(Value::as_str)
+        if let Some(entry) = line_entry(line)
+            && let Some(cwd) = held_str(entry.get("cwd"))
         {
-            return Some(Some(cwd.to_owned()));
+            return Some(Some(cwd));
         }
     }
     Some(None)
+}
+
+/// JSON.parse of a transcript line as an object, every value JS reads held (js_json::parse_js);
+/// none when it is no object or does not parse.
+fn line_entry(line: &str) -> Option<serde_json::Map<String, Value>> {
+    crate::js_json::entries(&crate::js_json::parse_js(line)?).cloned()
+}
+
+/// `typeof value === 'string'`: the string held as js_json::key_of holds it, none for another type.
+fn held_str(value: Option<&Value>) -> Option<String> {
+    value.and_then(crate::js_json::text_of)
+}
+
+/// A held cwd or name as a Rust string for readers that need one; None (unsure) for one with a
+/// lone surrogate.
+pub(crate) fn plain(held: Option<String>) -> Option<Option<String>> {
+    match held {
+        None => Some(None),
+        Some(text) => crate::js_json::held_plain(&text).map(Some),
+    }
 }
 
 /// JSON.parse of a line (js_json.rs), `Some(None)` when it is no object or does not parse.
@@ -496,10 +531,11 @@ pub(crate) fn last_matching_line<T>(
     Ok(Some(None))
 }
 
-/// transcripts.ts named: a string trimmed, none when blank.
-fn named(value: Option<&Value>) -> Option<String> {
-    let text = crate::schema::js_trim(value?.as_str()?);
-    (!text.is_empty()).then(|| text.to_owned())
+/// transcripts.ts named: a string trimmed (held as held_str holds it), none when blank.
+fn named(value: Option<&Value>) -> Option<Option<String>> {
+    let text = held_str(value).unwrap_or_default();
+    let text = crate::schema::js_trim(&text);
+    Some((!text.is_empty()).then(|| text.to_owned()))
 }
 
 /// claudeName: the latest custom-title in the last MiB, else its latest ai-title; none when the
@@ -510,14 +546,14 @@ pub(crate) fn claude_name(file: &Path) -> Option<Option<String>> {
         if !line.contains("-title\"") {
             return Some(None);
         }
-        let Some(entry) = parsed(line)? else {
+        let Some(entry) = line_entry(line) else {
             return Some(None);
         };
         match entry.get("type").and_then(Value::as_str) {
-            Some("custom-title") => Some(named(entry.get("customTitle"))),
+            Some("custom-title") => Some(named(entry.get("customTitle"))?),
             Some("ai-title") => {
                 if ai.is_none() {
-                    ai = named(entry.get("aiTitle"));
+                    ai = named(entry.get("aiTitle"))?;
                 }
                 Some(None)
             }
@@ -540,13 +576,13 @@ pub(crate) fn codex_name(index: &Path, id: &str) -> Option<Option<String>> {
         if !line.contains(id) {
             return Some(None);
         }
-        let Some(entry) = parsed(line)? else {
+        let Some(entry) = line_entry(line) else {
             return Some(None);
         };
-        Some(
-            (entry.get("id").and_then(Value::as_str) == Some(id))
-                .then(|| named(entry.get("thread_name")).unwrap_or_default()),
-        )
+        if entry.get("id").and_then(Value::as_str) != Some(id) {
+            return Some(None);
+        }
+        Some(Some(named(entry.get("thread_name"))?.unwrap_or_default()))
     });
     match found {
         Err(_) => Some(None),
@@ -621,20 +657,20 @@ pub(crate) fn rollout_files(sessions: &Path) -> Option<Vec<PathBuf>> {
 /// threadOf's MetaSchema on a rollout's first line: an interactive (codex-tui) thread's id and
 /// cwd. None when unsure.
 pub(crate) fn thread_of(first: &str) -> Option<Option<(String, String)>> {
-    let Some(meta) = parsed(first)? else {
+    let Some(meta) = line_entry(first) else {
         return Some(None);
     };
-    let payload = meta.get("payload").and_then(Value::as_object);
+    let payload = meta.get("payload").and_then(crate::js_json::entries);
     let field = |k: &str| payload.and_then(|p| p.get(k)).and_then(Value::as_str);
     let valid = meta.get("type").and_then(Value::as_str) == Some("session_meta")
         && field("id").is_some_and(uuid)
-        && field("cwd").is_some()
         && field("timestamp").is_some_and(crate::schema::iso_datetime)
         && field("originator") == Some("codex-tui");
-    Some(valid.then(|| {
-        let text = |k: &str| field(k).unwrap_or_default().to_owned();
-        (text("id"), text("cwd"))
-    }))
+    if !valid {
+        return Some(None);
+    }
+    let cwd = held_str(payload.and_then(|p| p.get("cwd")));
+    Some(cwd.map(|cwd| (field("id").unwrap_or_default().to_owned(), cwd)))
 }
 
 /// zod's z.uuid(): RFC 9562 versions 1-8 and variant, or the nil and max UUIDs.
@@ -661,6 +697,47 @@ fn uuid(id: &str) -> bool {
 mod tests {
     use super::*;
 
+    /// The fuzz twin against core's claudeHistory, claudeName and codexHistory on generated
+    /// transcripts: `HISTORY_TWIN=<cases.jsonl>`, each `[case folder, JSON of what node read]`.
+    /// A reader unsure of a value (None) counts apart, never as an answer.
+    #[test]
+    #[ignore]
+    fn twin_against_core() {
+        let path = std::env::var("HISTORY_TWIN").unwrap();
+        let (mut ok, mut unsure, mut bad) = (0, 0, Vec::new());
+        for line in std::fs::read_to_string(path).unwrap().lines() {
+            let (dir, node): (String, String) = serde_json::from_str(line).unwrap();
+            let dir = Path::new(&dir);
+            let file = dir.join("transcripts/p/0a1b2c3d-0000-4000-8000-00000000000f.jsonl");
+            let got = (|| {
+                let held = |t: &str| crate::js_json::held_text(t);
+                let cwds: Vec<Value> = claude_history(&dir.join("transcripts"), None)?
+                    .into_iter()
+                    .map(|r| held(&r.cwd))
+                    .collect();
+                let name = claude_name(&file)?.map(|n| held(&n));
+                let codex: Vec<(String, Value)> =
+                    codex_history(&dir.join("home/.codex/sessions"), None)?
+                        .into_iter()
+                        .map(|r| (r.id, held(&r.cwd)))
+                        .collect();
+                Some(crate::js_json::compact(
+                    &serde_json::json!({"cwds": cwds, "name": name, "codex": codex}),
+                ))
+            })();
+            match got {
+                None => unsure += 1,
+                Some(got) if got == node => ok += 1,
+                Some(got) => bad.push(format!("{dir:?}: rust {got} node {node}")),
+            }
+        }
+        eprintln!(
+            "{}",
+            serde_json::json!({"ok": ok, "unsure": unsure, "bad": bad.len()})
+        );
+        assert!(bad.is_empty(), "{:#?}", &bad[..bad.len().min(12)]);
+    }
+
     #[test]
     fn names_and_lines() {
         assert!(transcript_name(
@@ -677,7 +754,10 @@ mod tests {
         );
         assert_eq!(cwd_of("{\"cwd\":\"/a"), Some(None));
         // A lone surrogate JSON.parse reads and serde_json refuses.
-        assert_eq!(cwd_of(&format!("{{\"cwd\":\"{}ud800\"}}", '\\')), None);
+        assert_eq!(
+            cwd_of(&format!("{{\"cwd\":\"{}ud800\"}}", '\\')),
+            Some(Some(crate::js_json::key_of(&[0xd800])))
+        );
         let meta = r#"{"type":"session_meta","payload":{"id":"0a1b2c3d-0000-4000-8000-00000000000f","cwd":"/a","timestamp":"2026-01-02T03:04:05.678Z","originator":"codex-tui"}}"#;
         let thread = Some(Some((
             "0a1b2c3d-0000-4000-8000-00000000000f".into(),

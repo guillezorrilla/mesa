@@ -1,9 +1,10 @@
 //! The Decision log as decisions/log.ts `decisionLog(...).read` reads it: the profile's
 //! `decision-log/<YYYY-MM>.jsonl` files from the filter's month on, each complete line that parses
-//! as one of its three entries (EntrySchema), newest first. A line JSON.parse and serde_json could
-//! read apart, a file that is not a file, or ties across files (whose order the directory decides)
-//! go to the original. `append` adds one line, as `decisionLog(...).append` does.
+//! as one of its three entries (EntrySchema), newest first, every value held as JS holds it. A
+//! file that is not a file, or ties across files (whose order the directory decides) go to the
+//! original. `append` adds one line, as `decisionLog(...).append` does.
 
+use std::collections::HashMap;
 use std::path::Path;
 
 use serde_json::{Map, Value};
@@ -19,15 +20,19 @@ const STATUSES: [&str; 6] = [
 ];
 const BY: [&str; 3] = ["rules", "jev", "clef"];
 
-/// One entry as EntrySchema reads it: a decision, an `opened` line or a `marked` one.
+/// One entry as EntrySchema reads it: a decision, an `opened` line or a `marked` one. `fields`
+/// hold JS values as js_json::parse_js does, a string with a lone surrogate as its marker.
 pub struct Entry {
     pub fields: Map<String, Value>,
+    texts: HashMap<String, String>,
     file: usize,
 }
 
 impl Entry {
+    /// A string field as js_json::text_of holds it: compare it with js_json::hold, write it with
+    /// js_json::held_text (JSON) or held_lossy (a terminal).
     pub fn text(&self, name: &str) -> Option<&str> {
-        self.fields.get(name).and_then(Value::as_str)
+        self.texts.get(name).map(String::as_str)
     }
 
     pub fn at(&self) -> &str {
@@ -149,14 +154,26 @@ pub fn read(dir: &Path, filter: &Filter) -> Option<Vec<Entry>> {
             if filter.session.is_some_and(|s| !line.contains(s)) {
                 continue;
             }
-            let Some(fields) = parse(line)? else {
+            let Some(fields) = parse(line) else {
                 continue;
             };
-            let entry = Entry { fields, file };
-            let field = |name: &str| entry.fields.get(name).and_then(Value::as_str);
+            let texts = fields
+                .iter()
+                .filter_map(|(k, v)| Some((k.clone(), crate::js_json::text_of(v)?)))
+                .collect();
+            let entry = Entry {
+                fields,
+                texts,
+                file,
+            };
+            let field = |name: &str| entry.text(name);
             if filter.since.is_none_or(|from| entry.at() >= from)
-                && filter.session.is_none_or(|s| field("session") == Some(s))
-                && filter.project.is_none_or(|p| field("project") == Some(p))
+                && filter
+                    .session
+                    .is_none_or(|s| field("session") == Some(&crate::js_json::hold(s)))
+                && filter
+                    .project
+                    .is_none_or(|p| field("project") == Some(&crate::js_json::hold(p)))
             {
                 entries.push(entry);
             }
@@ -285,19 +302,58 @@ fn month(name: &str) -> bool {
             .all(|(i, c)| i == 4 || c.is_ascii_digit())
 }
 
-/// `parse`: `Some(Some(entry))`, `Some(None)` for a line core skips, `None` for a value
-/// serde_json cannot hold (js_json::parse).
-fn parse(line: &str) -> Option<Option<Map<String, Value>>> {
-    let Some(Value::Object(fields)) = crate::js_json::parse(line)? else {
-        return Some(None);
+/// The keys DecisionSchema, OpenedSchema and MarkedSchema keep; zod's objects leave the rest aside.
+const DECISION: [&str; 18] = [
+    "id",
+    "at",
+    "site",
+    "session",
+    "project",
+    "question",
+    "rules",
+    "answer",
+    "by",
+    "status",
+    "changed",
+    "margin",
+    "probabilities",
+    "latencyMs",
+    "note",
+    "repeat",
+    "reason",
+    "override",
+];
+const OPENED: [&str; 6] = ["id", "at", "session", "project", "status", "note"];
+const MARKED: [&str; 7] = ["id", "at", "session", "project", "status", "moment", "mark"];
+
+/// `parse`: the entry with the keys EntrySchema keeps, every value held as js_json::parse_js
+/// holds it; none for a line core skips.
+fn parse(line: &str) -> Option<Map<String, Value>> {
+    let value = crate::js_json::parse_js(line)?;
+    let all = crate::js_json::entries(&value)?;
+    if !valid(all) {
+        return None;
+    }
+    let keys: &[&str] = match all.get("status").and_then(Value::as_str) {
+        Some("opened") => &OPENED,
+        Some("marked") => &MARKED,
+        _ => &DECISION,
     };
-    Some(valid(&fields).then_some(fields))
+    Some(
+        all.iter()
+            .filter(|(k, _)| keys.contains(&k.as_str()))
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect(),
+    )
 }
 
 /// EntrySchema: DecisionSchema, OpenedSchema or MarkedSchema; unknown keys are left aside.
 fn valid(f: &Map<String, Value>) -> bool {
-    let text = |k: &str| f.get(k).is_some_and(Value::is_string);
-    let nullable = |k: &str| f.get(k).is_some_and(|v| v.is_string() || v.is_null());
+    let string = |v: &Value| crate::js_json::units(v).is_some();
+    // z.number(): a finite number, -0 too.
+    let number = |v: &Value| crate::js_json::num(v).is_some_and(f64::is_finite);
+    let text = |k: &str| f.get(k).is_some_and(string);
+    let nullable = |k: &str| f.get(k).is_some_and(|v| string(v) || v.is_null());
     let optional = |k: &str, ok: &dyn Fn(&Value) -> bool| f.get(k).is_none_or(ok);
     let one_of = |k: &str, set: &[&str]| {
         f.get(k)
@@ -328,15 +384,14 @@ fn valid(f: &Map<String, Value>) -> bool {
                 && one_of("by", &BY)
                 && one_of("status", &STATUSES)
                 && f.get("changed").is_some_and(Value::is_boolean)
-                && optional("margin", &Value::is_number)
+                && optional("margin", &number)
                 && optional("probabilities", &|p| {
-                    p.as_object()
-                        .is_some_and(|m| m.values().all(Value::is_number))
+                    crate::js_json::entries(p).is_some_and(|m| m.values().all(number))
                 })
-                && optional("latencyMs", &Value::is_number)
-                && optional("note", &Value::is_string)
+                && optional("latencyMs", &number)
+                && optional("note", &string)
                 && optional("repeat", &|r| r == true)
-                && optional("reason", &Value::is_string)
+                && optional("reason", &string)
                 && optional("override", &|o| {
                     o.as_str()
                         .is_some_and(|o| ["yes", "confirmed", "force"].contains(&o))
@@ -349,9 +404,65 @@ fn valid(f: &Map<String, Value>) -> bool {
 mod tests {
     use super::*;
 
+    fn canon(v: &Value) -> Value {
+        match v {
+            Value::Array(items) => Value::Array(items.iter().map(canon).collect()),
+            Value::Object(map) => {
+                let mut keys: Vec<&String> = map.keys().collect();
+                keys.sort();
+                Value::Object(
+                    keys.into_iter()
+                        .map(|k| (k.clone(), canon(&map[k])))
+                        .collect(),
+                )
+            }
+            other => other.clone(),
+        }
+    }
+
+    /// The fuzz twin against core's decisionLog read: `DECLOG_TWIN=<cases.jsonl>`, each
+    /// `[log folder, session filter, project filter, JSON of the entries, keys sorted]`. A read
+    /// unsure of a line (None) counts apart, never as an answer.
+    #[test]
+    #[ignore]
+    fn twin_against_core() {
+        let path = std::env::var("DECLOG_TWIN").unwrap();
+        let (mut ok, mut unsure, mut bad) = (0, 0, Vec::new());
+        for line in std::fs::read_to_string(path).unwrap().lines() {
+            let (dir, session, project, node): (String, Option<String>, Option<String>, String) =
+                serde_json::from_str(line).unwrap();
+            let filter = Filter {
+                since: None,
+                session: session.as_deref(),
+                project: project.as_deref(),
+            };
+            match read(Path::new(&dir), &filter) {
+                None => unsure += 1,
+                Some(entries) => {
+                    let got = crate::js_json::compact(&canon(&Value::Array(
+                        entries
+                            .into_iter()
+                            .map(|e| Value::Object(e.fields))
+                            .collect(),
+                    )));
+                    if got == node {
+                        ok += 1;
+                    } else {
+                        bad.push(format!("{dir}: rust {got} node {node}"));
+                    }
+                }
+            }
+        }
+        eprintln!(
+            "{}",
+            serde_json::json!({"ok": ok, "unsure": unsure, "bad": bad.len()})
+        );
+        assert!(bad.is_empty(), "{:#?}", &bad[..bad.len().min(12)]);
+    }
+
     #[test]
     fn lines_as_entry_schema_reads_them() {
-        let ok = |l: &str| parse(l).unwrap().is_some();
+        let ok = |l: &str| parse(l).is_some();
         assert!(ok(
             r#"{"id":"a","at":"2026-12-01T10:00:00.000Z","session":null,"project":null,"status":"marked","moment":"m","mark":null}"#
         ));
@@ -367,7 +478,12 @@ mod tests {
         assert!(!ok(
             r#"{"id":"a","at":"2026-12-01","session":null,"project":null,"status":"marked","moment":"m","mark":null}"#
         ));
-        assert!(parse("{nope").unwrap().is_none());
+        assert!(parse("{nope").is_none());
+        let lone = r#"{"id":"a","at":"2026-12-01T10:00:00.000Z","session":"s","project":null,"status":"opened","note":"n\ud800"}"#;
+        assert_eq!(
+            crate::js_json::compact(&parse(lone).unwrap()["note"]),
+            r#""n\ud800""#
+        );
         assert!(month("2026-12.jsonl") && !month("2026-1.jsonl"));
     }
 }

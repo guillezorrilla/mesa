@@ -203,7 +203,7 @@ fn conversation(home: &str, id: &str) -> Option<Option<(&'static str, String)>> 
         if let Ok(head) = head
             && let Some(cwd) = crate::native_history::cwd_of(&head)?
         {
-            return Some(Some(("claude", cwd)));
+            return Some(Some(("claude", crate::native_history::plain(Some(cwd))??)));
         }
     }
     let Some(file) = crate::conversation_search::transcript(home, "codex", id)? else {
@@ -213,22 +213,24 @@ fn conversation(home: &str, id: &str) -> Option<Option<(&'static str, String)>> 
         return Some(None);
     };
     let first = head.split('\n').next().unwrap_or_default();
-    Some(
-        crate::native_history::thread_of(first)?
-            .filter(|(thread, _)| thread == id)
-            .map(|(_, cwd)| ("codex", cwd)),
-    )
+    match crate::native_history::thread_of(first)?.filter(|(thread, _)| thread == id) {
+        Some((_, cwd)) => Some(Some(("codex", crate::native_history::plain(Some(cwd))??))),
+        None => Some(None),
+    }
 }
 
 /// nativeName: the conversation's name as its agent shows it; `None` when unsure.
 fn native_name(home: &str, agent: &str, id: &str) -> Option<Option<String>> {
     if agent == "claude" {
         return match crate::conversation_search::transcript(home, "claude", id)? {
-            Some(file) => crate::native_history::claude_name(&file),
+            Some(file) => crate::native_history::plain(crate::native_history::claude_name(&file)?),
             None => Some(None),
         };
     }
-    crate::native_history::codex_name(&codex_home(home).join("session_index.jsonl"), id)
+    crate::native_history::plain(crate::native_history::codex_name(
+        &codex_home(home).join("session_index.jsonl"),
+        id,
+    )?)
 }
 
 /// projectOf: the innermost registered project holding `cwd`, else the one named like its folder.

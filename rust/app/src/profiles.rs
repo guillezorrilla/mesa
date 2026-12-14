@@ -295,7 +295,7 @@ fn copy_secrets(from: &str, to: &str) -> Option<Result<(), String>> {
             Err(message) => return Some(Err(message)),
             Ok(None) => {}
             Ok(Some((key, added))) => {
-                let added = added.unwrap_or_else(crate::state::now_iso);
+                let added = added.unwrap_or_else(|| json!(crate::state::now_iso()));
                 let text = crate::js_json::compact(&json!({"key": key, "addedAt": added}));
                 if let Err(message) =
                     crate::keychain::set(&crate::keyed::keys_service(to), provider, &text)?

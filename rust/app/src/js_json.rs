@@ -45,13 +45,216 @@ fn value_of(js: &::js_json::Js) -> Option<Value> {
         Js::Num(_) => return None,
         Js::Str(units) => Value::String(String::from_utf16(units).ok()?),
         Js::Arr(items) => Value::Array(items.iter().map(value_of).collect::<Option<_>>()?),
+        // JSON.parse makes none of these.
+        Js::Undefined | Js::Date(_) | Js::Buffer(_) | Js::Map(_) | Js::Set(_) => return None,
+        // A bridge-marker-shaped object would print as the marker (`marker`): JSON.parse_js's.
+        Js::Obj(entries)
+            if entries.len() == 1
+                && ::js_json::MARKER_KEYS
+                    .iter()
+                    .any(|m| entries[0].0.iter().copied().eq(m.encode_utf16())) =>
+        {
+            return None;
+        }
         Js::Obj(entries) => Value::Object(
             entries
                 .iter()
-                .map(|(k, v)| Some((String::from_utf16(k).ok()?, value_of(v)?)))
+                .map(|(k, v)| {
+                    let k = String::from_utf16(k)
+                        .ok()
+                        .filter(|k| !k.contains(KEY_ESC))?;
+                    Some((k, value_of(v)?))
+                })
                 .collect::<Option<_>>()?,
         ),
     })
+}
+
+/// `parse`, and where it cannot hold the value, `parse_js`'s when its only markers are strings
+/// with a lone surrogate (`text_of` reads them); `None` past that.
+pub fn parse_strings(text: &str) -> Option<Option<Value>> {
+    fn strings_only(v: &Value) -> bool {
+        match (v, marker(v)) {
+            (_, Some(Marker::Utf16(_))) => true,
+            (_, Some(_)) => false,
+            (Value::Array(items), _) => items.iter().all(strings_only),
+            (Value::Object(map), _) => map.values().all(strings_only),
+            _ => true,
+        }
+    }
+    match parse(text) {
+        Some(parsed) => Some(parsed),
+        None => parse_js(text).filter(strings_only).map(Some),
+    }
+}
+
+/// `JSON.parse(text)` holding every value JS reads: a lone surrogate, a number past f64
+/// (Infinity) and a marker-shaped object as the js-json unit's bridge markers (`marker`), a key
+/// with a lone surrogate as `key_of` holds it, all of which the writers here and in yaml.rs print
+/// as JS does. `None` where it throws.
+pub fn parse_js(text: &str) -> Option<Value> {
+    ::js_json::parse(text).map(|js| held(&js))
+}
+
+fn held(js: &::js_json::Js) -> Value {
+    use ::js_json::Js;
+    match js {
+        Js::Null => Value::Null,
+        Js::Bool(b) => Value::Bool(*b),
+        Js::Num(n) => ::js_json::number(*n),
+        Js::Str(units) => ::js_json::string(units),
+        Js::Arr(items) => Value::Array(items.iter().map(held).collect()),
+        // JSON.parse makes none of these; the bridge's markers stand for them.
+        Js::Undefined | Js::Date(_) | Js::Buffer(_) | Js::Map(_) | Js::Set(_) => js.to_value(),
+        Js::Obj(entries) => {
+            let map = object_order(entries.iter().map(|(k, v)| (key_of(k), held(v))).collect());
+            let shaped = map.len() == 1
+                && map
+                    .keys()
+                    .all(|k| ::js_json::MARKER_KEYS.contains(&k.as_str()));
+            if shaped {
+                serde_json::json!({ "$object": map })
+            } else {
+                Value::Object(map)
+            }
+        }
+    }
+}
+
+/// What stands for a lone surrogate in an object key (`key_of`): a noncharacter.
+const KEY_ESC: char = '\u{10FFFE}';
+
+/// An object key of UTF-16 units as a Rust string: a lone surrogate as `KEY_ESC` and its four hex
+/// digits, `KEY_ESC` itself as `KEY_ESC` and `0000` (no surrogate's digits), the rest as it is.
+pub fn key_of(units: &[u16]) -> String {
+    let mut out = String::new();
+    for c in char::decode_utf16(units.iter().copied()) {
+        match c {
+            Ok(KEY_ESC) => out.push_str(&format!("{KEY_ESC}0000")),
+            Ok(c) => out.push(c),
+            Err(e) => out.push_str(&format!("{KEY_ESC}{:04x}", e.unpaired_surrogate())),
+        }
+    }
+    out
+}
+
+/// The UTF-16 units of a key `key_of` made.
+pub fn key_units(key: &str) -> Vec<u16> {
+    let mut out = Vec::new();
+    let mut rest = key;
+    while let Some(at) = rest.find(KEY_ESC) {
+        out.extend(rest[..at].encode_utf16());
+        let hex = &rest[at + KEY_ESC.len_utf8()..];
+        match u16::from_str_radix(hex.get(..4).unwrap_or_default(), 16) {
+            Ok(0) => out.extend(KEY_ESC.encode_utf16(&mut [0; 2]).iter()),
+            Ok(unit) => out.push(unit),
+            Err(_) => out.extend(KEY_ESC.encode_utf16(&mut [0; 2]).iter()),
+        }
+        rest = hex.get(4..).unwrap_or_default();
+    }
+    out.extend(rest.encode_utf16());
+    out
+}
+
+/// A JS string `units` reads, held as `key_of` holds it, so Rust's string search and trim act on it as
+/// JS's do (the escape is neither space nor a word character).
+pub fn text_of(v: &Value) -> Option<String> {
+    units(v).map(|u| key_of(&u))
+}
+
+/// A Rust string as `text_of` holds a JS string.
+pub fn hold(text: &str) -> String {
+    key_of(&text.encode_utf16().collect::<Vec<_>>())
+}
+
+/// The JS string `text_of` held, as a value the writers here print as JS does.
+pub fn held_text(text: &str) -> Value {
+    string(&key_units(text))
+}
+
+/// The JS string `text_of` held, as a Rust string; none when it holds a lone surrogate.
+pub fn held_plain(text: &str) -> Option<String> {
+    String::from_utf16(&key_units(text)).ok()
+}
+
+/// The JS string `text_of` held, as Node writes it to a terminal: a lone surrogate as U+FFFD.
+pub fn held_lossy(text: &str) -> String {
+    String::from_utf16_lossy(&key_units(text))
+}
+
+/// A value JSON cannot write as it is, as the js-json unit's `to_value` marks it.
+pub enum Marker<'a> {
+    /// A string holding a lone surrogate, as UTF-16.
+    Utf16(Vec<u16>),
+    /// NaN, Infinity, -Infinity or -0.
+    Num(f64),
+    Undefined,
+    /// An object shaped like a marker, as it is.
+    Object(&'a serde_json::Map<String, Value>),
+}
+
+/// The marker `value` is, if it is one.
+pub fn marker(value: &Value) -> Option<Marker<'_>> {
+    let map = value.as_object().filter(|m| m.len() == 1)?;
+    let (key, v) = map.iter().next()?;
+    Some(match (key.as_str(), v) {
+        ("$utf16", Value::Array(units)) => Marker::Utf16(
+            units
+                .iter()
+                .map(|u| u.as_u64().and_then(|u| u16::try_from(u).ok()))
+                .collect::<Option<_>>()?,
+        ),
+        ("$num", Value::String(n)) => Marker::Num(match n.as_str() {
+            "NaN" => f64::NAN,
+            "Infinity" => f64::INFINITY,
+            "-Infinity" => f64::NEG_INFINITY,
+            "-0" => -0.0,
+            _ => return None,
+        }),
+        ("$undefined", Value::Bool(true)) => Marker::Undefined,
+        ("$object", Value::Object(inner)) => Marker::Object(inner),
+        _ => return None,
+    })
+}
+
+/// `typeof v === 'string'`: its UTF-16 units, a lone surrogate's marker too.
+pub fn units(v: &Value) -> Option<Vec<u16>> {
+    match (v, marker(v)) {
+        (Value::String(s), _) => Some(s.encode_utf16().collect()),
+        (_, Some(Marker::Utf16(units))) => Some(units),
+        _ => None,
+    }
+}
+
+/// `typeof v === 'number'`: its value, a `$num` marker's too.
+pub fn num(v: &Value) -> Option<f64> {
+    match (v, marker(v)) {
+        (Value::Number(n), _) => n.as_f64(),
+        (_, Some(Marker::Num(n))) => Some(n),
+        _ => None,
+    }
+}
+
+/// A plain object's entries, a marker-shaped one's (`$object`) too; `None` for anything else.
+pub fn entries(v: &Value) -> Option<&serde_json::Map<String, Value>> {
+    match marker(v) {
+        Some(Marker::Object(map)) => Some(map),
+        Some(_) => None,
+        None => v.as_object(),
+    }
+}
+
+/// A JS string of UTF-16 units: a plain string, or its marker with a lone surrogate.
+pub fn string(units: &[u16]) -> Value {
+    ::js_json::string(units)
+}
+
+/// A JS string as Node writes it to a terminal or a file: a lone surrogate as U+FFFD.
+pub fn lossy(v: &Value) -> Option<String> {
+    match v {
+        Value::String(s) => Some(s.clone()),
+        _ => units(v).map(|u| String::from_utf16_lossy(&u)),
+    }
 }
 
 /// Whether every number and key of `value` round-trips through JavaScript unchanged.
@@ -259,10 +462,31 @@ pub fn stringify(value: &Value, gap: &str) -> String {
 }
 
 fn write(value: &Value, gap: &str, indent: &str, out: &mut String) {
+    match marker(value) {
+        Some(Marker::Utf16(units)) => quote_units(&units, out),
+        // JSON.stringify writes -0 as 0, the others as null.
+        Some(Marker::Num(n)) => out.push_str(if n == 0.0 { "0" } else { "null" }),
+        Some(Marker::Undefined) => out.push_str("null"),
+        Some(Marker::Object(map)) => write_plain(&Value::Object(map.clone()), gap, indent, out),
+        None => write_plain(value, gap, indent, out),
+    }
+}
+
+/// `write` of a value that is no marker, its items as `write` writes them.
+fn write_plain(value: &Value, gap: &str, indent: &str, out: &mut String) {
+    let undefined = |v: &Value| matches!(marker(v), Some(Marker::Undefined));
     let inner = format!("{indent}{gap}");
     let (open, close, items): (char, char, Vec<(Option<&String>, &Value)>) = match value {
         Value::Array(items) => ('[', ']', items.iter().map(|v| (None, v)).collect()),
-        Value::Object(map) => ('{', '}', map.iter().map(|(k, v)| (Some(k), v)).collect()),
+        // An undefined property is left out.
+        Value::Object(map) => (
+            '{',
+            '}',
+            map.iter()
+                .filter(|(_, v)| !undefined(v))
+                .map(|(k, v)| (Some(k), v))
+                .collect(),
+        ),
         Value::String(s) => return quote(s, out),
         Value::Number(n) => return out.push_str(&number_to_string(n.as_f64().unwrap_or(f64::NAN))),
         other => return out.push_str(&other.to_string()),
@@ -280,7 +504,11 @@ fn write(value: &Value, gap: &str, indent: &str, out: &mut String) {
             out.push_str(&inner);
         }
         if let Some(key) = key {
-            quote(key, out);
+            if key.contains(KEY_ESC) {
+                quote_units(&key_units(key), out);
+            } else {
+                quote(key, out);
+            }
             out.push_str(if gap.is_empty() { ":" } else { ": " });
         }
         write(item, gap, &inner, out);
@@ -295,24 +523,41 @@ fn write(value: &Value, gap: &str, indent: &str, out: &mut String) {
 /// QuoteJSONString: `"` and the backslash escaped, the short escapes, other controls as `\u00xx`.
 fn quote(text: &str, out: &mut String) {
     out.push('"');
-    for c in text.chars() {
+    text.chars().for_each(|c| quote_char(c, out));
+    out.push('"');
+}
+
+/// QuoteJSONString of UTF-16 units: a lone surrogate as its `\udxxx` escape.
+fn quote_units(units: &[u16], out: &mut String) {
+    out.push('"');
+    for c in char::decode_utf16(units.iter().copied()) {
         match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\u{8}' => out.push_str("\\b"),
-            '\u{c}' => out.push_str("\\f"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c if u32::from(c) < 0x20 => out.push_str(&format!("\\u{:04x}", u32::from(c))),
-            c => out.push(c),
+            Ok(c) => quote_char(c, out),
+            Err(e) => out.push_str(&format!("\\u{:04x}", e.unpaired_surrogate())),
         }
     }
     out.push('"');
 }
 
-/// x.toFixed(places) for a finite x below 1e21: the exact decimal value, rounded half up.
+fn quote_char(c: char, out: &mut String) {
+    match c {
+        '"' => out.push_str("\\\""),
+        '\\' => out.push_str("\\\\"),
+        '\u{8}' => out.push_str("\\b"),
+        '\u{c}' => out.push_str("\\f"),
+        '\n' => out.push_str("\\n"),
+        '\r' => out.push_str("\\r"),
+        '\t' => out.push_str("\\t"),
+        c if u32::from(c) < 0x20 => out.push_str(&format!("\\u{:04x}", u32::from(c))),
+        c => out.push(c),
+    }
+}
+
+/// x.toFixed(places): the exact decimal value, rounded half up; `String(x)` past 1e21 or not finite.
 pub fn to_fixed(x: f64, places: usize) -> String {
+    if !x.is_finite() || x.abs() >= 1e21 {
+        return number_text(x);
+    }
     // Rust prints a double's exact decimal expansion given enough places.
     let exact = format!("{:.1100}", x.abs());
     let (whole, fraction) = exact.split_once('.').unwrap_or((&exact, ""));
@@ -365,6 +610,58 @@ pub fn truthy(v: &Value) -> bool {
         Value::String(s) => !s.is_empty(),
         Value::Number(n) => n.as_f64().is_some_and(|f| f != 0.0),
         _ => true,
+    }
+}
+
+#[cfg(test)]
+mod markers {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn writes_what_parse_js_holds_as_js_does() {
+        let text = r#"{"a":"\ud800x","n":1e400,"m":{"$num":"NaN"},"l":[-0]}"#;
+        let v = parse_js(text).unwrap();
+        assert_eq!(units(&v["a"]), Some(vec![0xd800, 0x78]));
+        assert_eq!(lossy(&v["a"]).unwrap(), "\u{fffd}x");
+        assert_eq!(
+            compact(&v),
+            r#"{"a":"\ud800x","n":null,"m":{"$num":"NaN"},"l":[0]}"#
+        );
+        let mut o = v.as_object().unwrap().clone();
+        o.insert("u".into(), ::js_json::undefined());
+        o.insert("w".into(), json!([::js_json::undefined()]));
+        assert!(compact(&Value::Object(o)).ends_with(r#""l":[0],"w":[null]}"#));
+        assert_eq!(parse(r#"{"$num":"NaN"}"#), None);
+    }
+}
+
+#[cfg(test)]
+mod twin_js {
+    /// The fuzz twin of `parse_js` and the writers: `JS_TWIN=<cases.jsonl>`, each
+    /// `[text, JSON.stringify(JSON.parse(text)), JSON.stringify(.., null, 2)]`, nulls where it throws.
+    #[test]
+    #[ignore]
+    fn twin_js_against_node() {
+        let path = std::env::var("JS_TWIN").unwrap();
+        let (mut ok, mut bad) = (0, Vec::new());
+        for line in std::fs::read_to_string(path).unwrap().lines() {
+            let (text, want, pretty): (String, Option<String>, Option<String>) =
+                serde_json::from_str(line).unwrap();
+            let got = super::parse_js(&text);
+            let deep =
+                got.is_none() && text.bytes().filter(|c| matches!(c, b'[' | b'{')).count() >= 2000;
+            if deep
+                || (got.as_ref().map(super::compact) == want
+                    && got.as_ref().map(super::pretty) == pretty)
+            {
+                ok += 1;
+            } else {
+                bad.push(format!("{text:?}: rust {got:?} node {want:?}"));
+            }
+        }
+        eprintln!("{}", serde_json::json!({"ok": ok, "bad": bad.len()}));
+        assert!(bad.is_empty(), "{:#?}", &bad[..bad.len().min(20)]);
     }
 }
 

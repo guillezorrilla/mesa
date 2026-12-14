@@ -1,8 +1,9 @@
 //! `mesa history search` over conversations (sessions/native/search.ts `searchConversations`): the
 //! messages in the last 2 MiB of each of a project's 100 newest native conversations, read as each
 //! agent's transcripts read them (agents/claude/transcripts.ts, agents/codex/transcripts.ts
-//! `messages`), newest message first, at most 30 hits. A line JSON.parse and serde_json might
-//! read apart, and an excerpt that would cut a surrogate pair, are the original's.
+//! `messages`), newest message first, at most 30 hits, an excerpt that cuts a surrogate pair
+//! holding its half as JS does. A line JSON.parse and serde_json might read apart is the
+//! original's.
 
 use std::path::PathBuf;
 
@@ -41,26 +42,19 @@ pub fn search(rows: &[Row], total: usize, needle: &str) -> Option<Value> {
             if start > end {
                 return None;
             }
-            let cut = &text[start..end];
-            let split = |u: u16| (0xDC00..=0xDFFF).contains(&u);
-            if cut.first().is_some_and(|u| split(*u))
-                || cut.last().is_some_and(|u| (0xD800..=0xDBFF).contains(u))
-            {
-                return None;
-            }
-            let body = String::from_utf16(cut).ok()?;
+            // Held as js_json::text_of holds a JS string: the cut may leave half a pair.
+            let body = crate::js_json::key_of(&text[start..end]);
             let excerpt = format!(
                 "{}{}{}",
                 if start > 0 { "\u{2026}" } else { "" },
                 spaced(&body),
                 if end < text.len() { "\u{2026}" } else { "" }
             );
-            let mut hit =
-                json!({"agent": row.agent, "id": row.id, "cwd": row.cwd, "role": message.role});
+            let mut hit = json!({"agent": row.agent, "id": row.id, "cwd": crate::js_json::held_text(&row.cwd), "role": message.role});
             if let Some(at) = &message.at {
                 hit["at"] = json!(at);
             }
-            hit["excerpt"] = json!(excerpt);
+            hit["excerpt"] = crate::js_json::held_text(&excerpt);
             hits.push(hit);
             if hits.len() == HITS {
                 return Some(data(hits, searched, true));

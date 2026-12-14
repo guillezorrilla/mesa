@@ -419,6 +419,14 @@ fn run(s: &S, value: Option<&Value>) -> Run {
                     r.value = Some(Value::String(js_trim(t).to_owned()));
                 }
                 Some(Value::String(_)) => {}
+                // A string with a lone surrogate (js_json::parse_js), where nothing reads its length.
+                Some(v)
+                    if !*trim
+                        && (*min, *max) == (0, usize::MAX)
+                        && matches!(
+                            crate::js_json::marker(v),
+                            Some(crate::js_json::Marker::Utf16(_))
+                        ) => {}
                 _ => r.push(invalid_type("string", value)),
             }
             lengths(&mut r, *min, *max);
@@ -647,7 +655,12 @@ impl Run {
         };
         let mut out = Vec::new();
         for (i, v) in input.iter().enumerate() {
-            let got = run(item, Some(v));
+            // A sparse array's empty slot (yaml::Doc::value) is undefined.
+            let undefined = matches!(
+                crate::js_json::marker(v),
+                Some(crate::js_json::Marker::Undefined)
+            );
+            let got = run(item, (!undefined).then_some(v));
             self.issues.extend(prefixed(got.issues, &i.to_string()));
             out.push(got.value.unwrap_or(Value::Null));
         }

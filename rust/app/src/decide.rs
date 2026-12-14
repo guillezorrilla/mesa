@@ -223,7 +223,8 @@ fn asked(
                 "no {key_name} key: run mesa decisions key set {key_name}"
             )));
         }
-        Ok(Some((key, _))) => key,
+        // A key Node holds with a lone surrogate goes out as fetch sends it: U+FFFD.
+        Ok(Some((key, _))) => String::from_utf16_lossy(&crate::js_json::units(&key)?),
     };
     let account = config["decisions"]["cloudflareAccount"]
         .as_str()

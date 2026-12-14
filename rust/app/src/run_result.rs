@@ -8,17 +8,33 @@ use std::path::Path;
 
 use serde_json::{Map, Value, json};
 
+use crate::js_json::{entries, num, string, units};
+
 /// `AgentResult`: read, with the fields in core's order, or why not.
 pub type Said = Result<Map<String, Value>, String>;
 
-/// `JSON.parse`, or none where it throws. shortcut: a value serde_json cannot hold (a lone
-/// surrogate, a number past f64) reads as not JSON here; a JS-string value would answer it.
+/// `JSON.parse`, or none where it throws: every value JS reads (js_json::parse_js).
 fn parse(text: &str) -> Option<Value> {
-    crate::js_json::parse(text).flatten()
+    crate::js_json::parse_js(text)
 }
 
+/// `z.number().nonnegative()`: finite, -0 too.
 fn nonneg(v: &Value) -> Option<f64> {
-    v.as_f64().filter(|n| *n >= 0.0)
+    num(v).filter(|n| n.is_finite() && *n >= 0.0)
+}
+
+/// `z.string()`.
+fn is_text(v: &Value) -> bool {
+    units(v).is_some()
+}
+
+/// A JS string of `parts` joined.
+fn joined(parts: &[&[u16]]) -> Value {
+    string(&parts.concat())
+}
+
+fn utf16(s: &str) -> Vec<u16> {
+    s.encode_utf16().collect()
 }
 
 /// `readClaudeResult`: one result object, or a stream's last result line.
@@ -31,56 +47,53 @@ pub fn claude(stdout: &str) -> Said {
         text.split('\n')
             .rev()
             .filter_map(parse)
-            .find(|v| v.is_object() && v["type"] == "result")
+            .find(|v| entries(v).is_some() && v["type"] == "result")
     });
     let Some(raw) = raw else {
         return Err("claude printed something other than its JSON result".into());
     };
     let not = || "claude printed JSON that is not a result".to_owned();
-    let obj = raw.as_object().ok_or_else(not)?;
-    let subtype = obj.get("subtype").and_then(Value::as_str).ok_or_else(not)?;
-    let is_error = obj
-        .get("is_error")
-        .and_then(Value::as_bool)
-        .ok_or_else(not)?;
-    let result = match obj.get("result") {
+    let obj = entries(&raw).ok_or_else(not)?;
+    let field = |k: &str| obj.get(k);
+    let subtype = field("subtype").and_then(units).ok_or_else(not)?;
+    let is_error = field("is_error").and_then(Value::as_bool).ok_or_else(not)?;
+    let result = match field("result") {
         None => None,
-        Some(Value::String(s)) => Some(s.as_str()),
-        Some(_) => return Err(not()),
+        Some(v) => Some(units(v).ok_or_else(not)?),
     };
-    let session = obj
-        .get("session_id")
-        .and_then(Value::as_str)
+    let session = field("session_id").filter(|v| is_text(v)).ok_or_else(not)?;
+    if let Some(cost) = field("total_cost_usd") {
+        nonneg(cost).ok_or_else(not)?;
+    }
+    let duration = field("duration_ms")
+        .filter(|v| nonneg(v).is_some())
         .ok_or_else(not)?;
-    let cost = match obj.get("total_cost_usd") {
-        None => None,
-        Some(v) => Some(nonneg(v).ok_or_else(not)?),
-    };
-    let duration = obj.get("duration_ms").and_then(nonneg).ok_or_else(not)?;
-    if obj.get("type") != Some(&json!("result")) {
+    if field("type") != Some(&json!("result")) {
         return Err(not());
     }
-    let ok = subtype == "success" && !is_error;
+    let ok = subtype == utf16("success") && !is_error;
     let mut r = Map::new();
     r.insert("ok".into(), json!(ok));
-    r.insert("output".into(), json!(result.unwrap_or_default()));
-    r.insert("agentSessionId".into(), json!(session));
-    if let Some(cost) = cost {
-        r.insert("costUsd".into(), obj["total_cost_usd"].clone());
-        let _ = cost;
+    r.insert(
+        "output".into(),
+        string(result.as_deref().unwrap_or_default()),
+    );
+    r.insert("agentSessionId".into(), session.clone());
+    if let Some(cost) = field("total_cost_usd") {
+        r.insert("costUsd".into(), cost.clone());
     }
-    r.insert("durationMs".into(), obj["duration_ms"].clone());
-    let _ = duration;
+    r.insert("durationMs".into(), duration.clone());
     if !ok {
-        let reason = if is_error {
-            result
-                .filter(|r| !r.is_empty())
-                .map(str::to_owned)
-                .unwrap_or_else(|| format!("claude reported an error ({subtype})"))
-        } else {
-            format!("claude stopped before it finished ({subtype})")
+        let reason = match result.filter(|r| !r.is_empty()) {
+            Some(result) if is_error => string(&result),
+            _ if is_error => joined(&[&utf16("claude reported an error ("), &subtype, &utf16(")")]),
+            _ => joined(&[
+                &utf16("claude stopped before it finished ("),
+                &subtype,
+                &utf16(")"),
+            ]),
         };
-        r.insert("reason".into(), json!(reason));
+        r.insert("reason".into(), reason);
     }
     Ok(r)
 }
@@ -88,57 +101,65 @@ pub fn claude(stdout: &str) -> Said {
 /// `readCodexResult`: codex exec's JSONL, only a completed turn a success.
 pub fn codex(stdout: &str) -> Said {
     let invalid = || "codex printed an invalid exec stream".to_owned();
-    let (mut session, mut output, mut answered) = (String::new(), String::new(), false);
-    let (mut usage, mut reason, mut completed) = (None::<Value>, None::<String>, false);
-    let event = |v: &Value| v.is_object() && v["type"].is_string();
+    let (mut session, mut output, mut answered) = (Vec::new(), Vec::new(), false);
+    let (mut usage, mut reason, mut completed) = (None::<Value>, None::<Value>, false);
+    // `z.object({ type: z.string() }).passthrough()`.
+    let event = |v: &Value| entries(v).is_some_and(|o| o.get("type").is_some_and(is_text));
+    let text = |v: &Value| units(v).ok_or_else(invalid);
     for line in stdout
         .split('\n')
         .filter(|l| !crate::schema::js_trim(l).is_empty())
     {
         let e = parse(line).filter(event).ok_or_else(invalid)?;
+        let e = entries(&e).ok_or_else(invalid)?;
+        let at = |k: &str| e.get(k).unwrap_or(&Value::Null);
         match e["type"].as_str() {
-            Some("thread.started") => session = e["thread_id"].as_str().ok_or_else(invalid)?.into(),
+            Some("thread.started") => session = text(at("thread_id"))?,
             Some("item.completed") => {
-                let item = Some(e["item"].clone()).filter(event).ok_or_else(invalid)?;
+                let item = Some(at("item")).filter(|v| event(v)).ok_or_else(invalid)?;
+                let item = entries(item).ok_or_else(invalid)?;
                 if item["type"] == "agent_message" {
-                    output = item["text"].as_str().ok_or_else(invalid)?.into();
+                    output = text(item.get("text").unwrap_or(&Value::Null))?;
                     answered = true;
                 }
             }
             Some("turn.completed") => {
-                let u = e["usage"].as_object().ok_or_else(invalid)?;
+                let u = entries(at("usage")).ok_or_else(invalid)?;
                 if !u.values().all(|v| nonneg(v).is_some()) {
                     return Err(invalid());
                 }
-                usage = Some(e["usage"].clone());
+                usage = Some(Value::Object(u.clone()));
                 completed = true;
             }
-            Some("error") => reason = Some(e["message"].as_str().ok_or_else(invalid)?.into()),
+            Some("error") => reason = Some(string(&text(at("message"))?)),
             Some("turn.failed") => {
-                let error = e["error"].as_object().ok_or_else(invalid)?;
-                let message = error.get("message").and_then(Value::as_str);
-                reason = Some(message.ok_or_else(invalid)?.into());
+                let error = entries(at("error")).ok_or_else(invalid)?;
+                let message = error.get("message").and_then(units);
+                reason = Some(string(&message.ok_or_else(invalid)?));
             }
             _ => {}
         }
     }
-    if session.is_empty() && reason.is_none() {
+    // `!reason`: an empty one is none, though `??=` keeps it.
+    let said = |r: &Option<Value>| r.as_ref().and_then(units).is_some_and(|u| !u.is_empty());
+    if session.is_empty() && !said(&reason) {
         return Err("codex printed no thread result".into());
     }
     if !completed {
-        reason.get_or_insert_with(|| "codex stopped before its turn completed".into());
+        reason.get_or_insert_with(|| json!("codex stopped before its turn completed"));
     } else if !answered {
-        reason.get_or_insert_with(|| "codex printed no agent message".into());
+        reason.get_or_insert_with(|| json!("codex printed no agent message"));
     }
+    let reason = Some(reason).filter(said).flatten();
     let mut r = Map::new();
     r.insert("ok".into(), json!(reason.is_none()));
-    r.insert("output".into(), json!(output));
-    r.insert("agentSessionId".into(), json!(session));
+    r.insert("output".into(), string(&output));
+    r.insert("agentSessionId".into(), string(&session));
     if let Some(usage) = usage {
         r.insert("usage".into(), usage);
     }
     if let Some(reason) = reason {
-        r.insert("reason".into(), json!(reason));
+        r.insert("reason".into(), reason);
     }
     Ok(r)
 }
@@ -147,55 +168,55 @@ pub fn codex(stdout: &str) -> Said {
 pub fn antigravity(stdout: &str) -> Said {
     let invalid = || "agy printed an invalid result".to_owned();
     let v = parse(stdout).ok_or_else(invalid)?;
-    let o = v.as_object().ok_or_else(invalid)?;
+    let o = entries(&v).ok_or_else(invalid)?;
     let id = o
         .get("conversation_id")
-        .and_then(Value::as_str)
+        .and_then(units)
+        .and_then(|u| String::from_utf16(&u).ok())
         .filter(|s| crate::schema::uuid(s));
-    let status = o.get("status").and_then(Value::as_str);
-    let response = o.get("response").and_then(Value::as_str);
+    let status = o.get("status").and_then(units);
+    let response = o.get("response").and_then(units);
     let error = match o.get("error") {
         None => None,
-        Some(Value::String(s)) => Some(s.as_str()),
-        Some(_) => return Err(invalid()),
+        Some(e) => Some(units(e).ok_or_else(invalid)?),
     };
     let seconds = o.get("duration_seconds").and_then(nonneg);
     let usage = match o.get("usage") {
         None => None,
-        Some(u)
-            if u.as_object()
-                .is_some_and(|m| m.values().all(|v| nonneg(v).is_some())) =>
-        {
-            Some(u.clone())
-        }
-        Some(_) => return Err(invalid()),
+        Some(u) => match entries(u) {
+            Some(m) if m.values().all(|v| nonneg(v).is_some()) => Some(Value::Object(m.clone())),
+            _ => return Err(invalid()),
+        },
     };
     let (Some(id), Some(status), Some(response), Some(seconds)) = (id, status, response, seconds)
     else {
         return Err(invalid());
     };
-    let ok = status == "SUCCESS" && !crate::schema::js_trim(response).is_empty();
+    let success = status == utf16("SUCCESS");
+    let trimmed = crate::schema::js_trim(&String::from_utf16_lossy(&response)).to_owned();
+    let ok = success && !trimmed.is_empty();
     let mut r = Map::new();
     r.insert("ok".into(), json!(ok));
-    r.insert("output".into(), json!(response));
+    r.insert("output".into(), string(&response));
     r.insert("agentSessionId".into(), json!(id));
-    // Math.round: half up.
-    r.insert(
-        "durationMs".into(),
-        json!((seconds * 1000.0 + 0.5).floor() as i64),
-    );
+    // Math.round: half up; a whole number (past 2^52 every one is) as it is.
+    let ms = seconds * 1000.0;
+    let ms = if ms.fract() == 0.0 {
+        ms
+    } else {
+        (ms + 0.5).floor()
+    };
+    r.insert("durationMs".into(), ::js_json::number(ms));
     if let Some(usage) = usage {
         r.insert("usage".into(), usage);
     }
     if !ok {
-        let reason = error.map(str::to_owned).unwrap_or_else(|| {
-            if status == "SUCCESS" {
-                "agy returned no response; check its stderr for denied tools".into()
-            } else {
-                format!("agy ended with {status}")
-            }
-        });
-        r.insert("reason".into(), json!(reason));
+        let reason = match error {
+            Some(e) => string(&e),
+            None if success => json!("agy returned no response; check its stderr for denied tools"),
+            None => joined(&[&utf16("agy ended with "), &status]),
+        };
+        r.insert("reason".into(), reason);
     }
     Ok(r)
 }
@@ -365,6 +386,40 @@ pub fn compact(runs: &str, id: &str) {
         .find(|l| parse(l).is_some_and(|v| v.is_object() && v["type"] == "result"));
     if let Some(line) = result {
         crate::state::write_atomic(Path::new(&file), format!("{line}\n").as_bytes(), 0o600);
+    }
+}
+
+#[cfg(test)]
+mod twin {
+    /// The fuzz twin against core's readers: `RESULT_TWIN=<cases.jsonl>`, each
+    /// `[agent, stdout, JSON.stringify(result less read) or null, reason or null]`.
+    #[test]
+    #[ignore]
+    fn twin_against_core() {
+        let path = std::env::var("RESULT_TWIN").unwrap();
+        let (mut ok, mut bad) = (0, Vec::new());
+        for line in std::fs::read_to_string(path).unwrap().lines() {
+            let (agent, stdout, read, reason): (String, String, Option<String>, Option<String>) =
+                serde_json::from_str(line).unwrap();
+            let got = super::read(&agent, &stdout);
+            let same = match &got {
+                Ok(map) => {
+                    Some(crate::js_json::compact(&serde_json::Value::Object(
+                        map.clone(),
+                    ))) == read
+                }
+                Err(why) => Some(why) == reason.as_ref(),
+            };
+            if same {
+                ok += 1;
+            } else {
+                bad.push(format!(
+                    "{agent} {stdout:?}: rust {got:?} node {read:?} {reason:?}"
+                ));
+            }
+        }
+        eprintln!("{}", serde_json::json!({"ok": ok, "bad": bad.len()}));
+        assert!(bad.is_empty(), "{:#?}", &bad[..bad.len().min(12)]);
     }
 }
 

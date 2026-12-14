@@ -21,7 +21,7 @@ mod stringify;
 mod yaml11;
 
 pub use document::{Document, ToJsError, js_number, parse_document};
-pub use edit::{create_node, stringify, write_text};
+pub use edit::{create_node, stringify, write_text, write_units};
 pub use errors::{LinePos, YamlError};
 pub use js_json::Js;
 pub use nodes::{Kind, Node, Pair, Scalar, ScalarType, Value as YamlValue};

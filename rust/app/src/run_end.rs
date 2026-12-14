@@ -54,24 +54,31 @@ pub fn wait_and_say(
     };
     let r = &data;
     let ok = r["ok"] == true;
+    let shown = |k: &str| crate::js_json::lossy(&r[k]);
     let said = if ok {
         "done".to_owned()
     } else {
-        format!("failed ({})", r["reason"].as_str().unwrap_or("undefined"))
+        format!("failed ({})", shown("reason").unwrap_or("undefined".into()))
     };
-    let seconds = (r["durationMs"].as_f64().unwrap_or(0.0) / 1000.0 + 0.5).floor() as i64;
+    // Math.round: half up, a whole number as it is.
+    let ms = crate::js_json::num(&r["durationMs"]).unwrap_or(0.0) / 1000.0;
+    let seconds = if ms.fract() == 0.0 {
+        ms
+    } else {
+        (ms + 0.5).floor()
+    };
     let price = r
         .get("costUsd")
-        .and_then(Value::as_f64)
+        .and_then(crate::js_json::num)
         .map(|c| format!(" (list price {})", crate::js_json::usd(c, Some(4))))
         .unwrap_or_default();
     let about = format!(
         "{said}: session {}, agent session {}, {}{price}",
         r["session"].as_str().unwrap_or_default(),
-        r["agentSessionId"].as_str().unwrap_or_default(),
+        shown("agentSessionId").unwrap_or_default(),
         crate::board_look::duration(seconds)
     );
-    let output = r["output"].as_str().unwrap_or_default();
+    let output = shown("output").unwrap_or_default();
     let mut text = if output.is_empty() {
         about
     } else {
@@ -226,12 +233,16 @@ pub fn end(
         }
         let ok = result["ok"] == true;
         r.insert("endedAt".into(), json!(at));
-        if let Some(a) = result["agentSessionId"].as_str().filter(|a| !a.is_empty()) {
-            r.insert("agentSessionId".into(), json!(a));
+        let asid = &result["agentSessionId"];
+        if crate::js_json::units(asid).is_some_and(|a| !a.is_empty()) {
+            r.insert("agentSessionId".into(), asid.clone());
         }
         if !ok {
-            let reason = result["reason"].as_str().unwrap_or("run failed");
-            r.insert("runFailure".into(), json!(reason));
+            let reason = Some(&result["reason"]).filter(|v| crate::js_json::units(v).is_some());
+            r.insert(
+                "runFailure".into(),
+                reason.cloned().unwrap_or(json!("run failed")),
+            );
         }
         let state = if ok { "done" } else { "failed" };
         r.insert(

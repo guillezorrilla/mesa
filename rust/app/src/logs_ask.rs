@@ -11,8 +11,9 @@ use crate::cloud_agent::{mask_entry, mask_text};
 use crate::cloud_query::{self as q, Query};
 use crate::dispatch::Call;
 use crate::error_groups::folded_message;
+use crate::js_json::{held_lossy, held_text, text_of};
 use crate::map::clip;
-use crate::output::{fail, fail_with, say_data, usage_error};
+use crate::output::{fail, fail_held, say_data, usage_error};
 use crate::recipes::data_fence;
 use crate::schema::js_trim;
 
@@ -116,7 +117,8 @@ pub fn from_words(call: &Call, config: Value, gcp: &Value, query: &Query) -> Opt
     };
     let done = Value::Object(done);
     let info = crate::skill_run::run_info(done.as_object()?);
-    let found = answer_query(done["output"].as_str().unwrap_or_default());
+    let output = text_of(&done["output"]).unwrap_or_default();
+    let found = answer_query(&output);
     let problem = match &found {
         Some(query) => crate::gcp_config::filter_problem(query),
         None => Some("is missing"),
@@ -124,18 +126,19 @@ pub fn from_words(call: &Call, config: Value, gcp: &Value, query: &Query) -> Opt
     match found {
         Some(query) if done["ok"] == true && problem.is_none() => Some(say_data(
             json,
-            &json!({"query": query, "run": info}),
-            &query,
+            &json!({"query": held_text(&query), "run": info}),
+            &held_lossy(&query),
         )),
         _ => {
             let why = problem
-                .or_else(|| done["reason"].as_str())
-                .unwrap_or("undefined");
+                .map(str::to_owned)
+                .or_else(|| text_of(&done["reason"]))
+                .unwrap_or("undefined".into());
             let message = format!(
                 "the {SKILL} run {} gave no usable query: it {why}",
                 done["session"].as_str().unwrap_or_default()
             );
-            Some(fail_with(
+            Some(fail_held(
                 json,
                 "internal",
                 &message,
@@ -288,11 +291,12 @@ pub fn ask(call: &Call) -> Option<ExitCode> {
     if let Some(model) = &ask_model {
         info.insert("model".into(), json!(model));
     }
-    let answer = js_trim(done["output"].as_str().unwrap_or_default()).to_owned();
+    let output = text_of(&done["output"]).unwrap_or_default();
+    let answer = js_trim(&output).to_owned();
     if done["ok"] != true || answer.is_empty() {
-        let why = done["reason"].as_str().unwrap_or("its answer was empty");
+        let why = text_of(&done["reason"]).unwrap_or("its answer was empty".into());
         let message = format!("the {SKILL} run {session} gave no answer: {why}");
-        return Some(fail_with(
+        return Some(fail_held(
             json,
             "internal",
             &message,
@@ -310,7 +314,7 @@ pub fn ask(call: &Call) -> Option<ExitCode> {
         "at": crate::state::now_iso(),
         "question": question,
         "query": turn_query(&query, env.as_deref()),
-        "answer": answer,
+        "answer": held_text(&answer),
         "cited": cited,
         "queries": queries,
         "session": session,
@@ -344,7 +348,7 @@ pub fn ask(call: &Call) -> Option<ExitCode> {
         "filters": read.filters,
         "entries": shown,
         "warnings": read.warnings,
-        "answer": answer,
+        "answer": held_text(&answer),
         "cited": cited,
         "run": info,
         "queries": queries,
@@ -352,7 +356,7 @@ pub fn ask(call: &Call) -> Option<ExitCode> {
     if let Some(code) = &code {
         data["code"] = json!(code);
     }
-    Some(say_data(json, &data, &answer))
+    Some(say_data(json, &data, &held_lossy(&answer)))
 }
 
 /// ask.ts `codeProject`: the project named (general for none), else the one most of `refs` map
@@ -767,8 +771,8 @@ fn ask_input(
             .map(|t| {
                 format!(
                     "Q: {}\nA: {}",
-                    t["question"].as_str().unwrap_or_default(),
-                    t["answer"].as_str().unwrap_or_default()
+                    crate::js_json::lossy(&t["question"]).unwrap_or_default(),
+                    crate::js_json::lossy(&t["answer"]).unwrap_or_default()
                 )
             })
             .collect();
@@ -813,6 +817,40 @@ fn ask_input(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The fuzz twin against core's answerParts, filterProblem and ask's trim and citations:
+    /// `ANSWER_TWIN=<cases.jsonl>`, each `[JSON of the run's output, JSON of what node read]`.
+    #[test]
+    #[ignore]
+    fn twin_against_core() {
+        let path = std::env::var("ANSWER_TWIN").unwrap();
+        let (mut ok, mut bad) = (0, Vec::new());
+        for line in std::fs::read_to_string(path).unwrap().lines() {
+            let (output, node): (String, String) = serde_json::from_str(line).unwrap();
+            let output = text_of(&crate::js_json::parse_js(&output).unwrap()).unwrap();
+            let answer = js_trim(&output).to_owned();
+            let query = answer_query(&output);
+            let problem = match &query {
+                Some(q) => crate::gcp_config::filter_problem(q),
+                None => Some("is missing"),
+            };
+            let got = crate::js_json::compact(&json!({
+                "answer": held_text(&answer),
+                "cited": cited(&answer),
+                "query": query.as_deref().map(held_text),
+                "problem": problem,
+                "shown": held_lossy(&answer),
+                "shownQuery": held_lossy(query.as_deref().unwrap_or_default()),
+            }));
+            if got == node {
+                ok += 1;
+            } else {
+                bad.push(format!("{output:?}: rust {got} node {node}"));
+            }
+        }
+        eprintln!("{}", json!({"ok": ok, "bad": bad.len()}));
+        assert!(bad.is_empty(), "{:#?}", &bad[..bad.len().min(12)]);
+    }
 
     #[test]
     fn citations_and_queries() {

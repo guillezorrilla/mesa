@@ -152,7 +152,7 @@ pub(crate) fn listing(home: &str, now: i64) -> Option<Vec<Listed>> {
         rows.push(Listed {
             agent: "codex",
             id: row.id,
-            cwd: row.cwd,
+            cwd: crate::native_history::plain(Some(row.cwd))??,
             status: None,
             stopped: false,
             pid: None,
@@ -231,7 +231,10 @@ fn scan(call: &Call, home: &str, now: i64, start: i64, days: u64) -> Option<Valu
     let mut listed = listing(home, now)?;
     listed.retain(|l| !l.stopped);
     let running: HashSet<&str> = listed.iter().map(|l| l.id.as_str()).collect();
-    let history = crate::native_history::conversations(home, Some(start))?;
+    let mut history = crate::native_history::conversations(home, Some(start))?;
+    for row in &mut history {
+        row.cwd = crate::native_history::plain(Some(std::mem::take(&mut row.cwd)))??;
+    }
     let files: HashMap<&str, &PathBuf> = history.iter().map(|r| (r.id.as_str(), &r.file)).collect();
     let mut placed: HashMap<String, Option<String>> = HashMap::new();
     let mut folder_of = |cwd: &str| -> Option<String> {
@@ -254,6 +257,7 @@ fn scan(call: &Call, home: &str, now: i64, start: i64, days: u64) -> Option<Valu
                 id,
             ),
         }
+        .and_then(crate::native_history::plain)
     };
     let mut recent: Vec<&crate::native_history::Row> = history
         .iter()

@@ -92,7 +92,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     // Everything that could hand the call to the original is settled before the Keychain write:
     // the saved key's row and the config writes (the model's with the only value it can take).
     // Reads after it are core's own, in its order, and answer whatever the items hold.
-    let (row, cells) = crate::keyed::key_row(provider, Some((key.to_owned(), Some(added_at))))?;
+    let (row, cells) = crate::keyed::key_row(provider, Some((json!(key), Some(json!(added_at)))))?;
     let active = before["model"].as_str()?;
     let account = account.filter(|a| Some(*a) != kept);
     if let Some(a) = account {

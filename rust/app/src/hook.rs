@@ -200,7 +200,10 @@ fn agent_hook(call: &Call, input: &str, fired: &str) -> Option<ExitCode> {
             .append(true)
             .open(&log)
             .ok()?;
-        let text = format!("{}\n", crate::redact::json(&Value::Object(line.clone())));
+        let text = format!(
+            "{}\n",
+            crate::js_json::compact(&Value::Object(line.clone()))
+        );
         file.write_all(text.as_bytes()).ok()
     };
     append(&line)?;

@@ -43,6 +43,10 @@ fn property_key(v: Option<&Js>) -> String {
             .collect::<Vec<_>>()
             .join(","),
         Some(Js::Obj(_)) => "[object Object]".into(),
+        // INFALLIBLE: the line is JSON.parse's, which makes none of these.
+        Some(Js::Undefined | Js::Date(_) | Js::Buffer(_) | Js::Map(_) | Js::Set(_)) => {
+            unreachable!()
+        }
     }
 }
 
