@@ -27,7 +27,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 return Some(code);
             }
             if call.values.given("follow") {
-                return None;
+                return crate::chat_follow::answer(call);
             }
             // sessionChat checks the count before it reads the record.
             if call.values.value("count").and_then(whole) == Some(0) {

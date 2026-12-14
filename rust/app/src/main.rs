@@ -19,6 +19,7 @@ mod browser_open;
 mod carry;
 mod change_review;
 mod chat;
+mod chat_follow;
 mod checks;
 mod child_reports;
 mod claude_background;

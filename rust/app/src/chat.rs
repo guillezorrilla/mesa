@@ -7,7 +7,7 @@ use std::cmp::Ordering;
 use std::path::Path;
 use std::process::ExitCode;
 
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use crate::dispatch::Call;
 use crate::output::say_data;
@@ -214,8 +214,17 @@ fn chat_messages(read: &Responses, count: usize) -> Option<(Vec<Value>, bool)> {
     Some((items, read.rows.len() > count))
 }
 
-/// `mesa chat <session>` for a session whose record exists; `None` when unsure.
-pub fn answer(call: &Call) -> Option<ExitCode> {
+/// What `mesa chat` read: the session's record, its transcript's chat (oldest first, before any
+/// journal) and the chat as liveChat gives it.
+pub struct Read {
+    pub record: Map<String, Value>,
+    pub history: Vec<Value>,
+    pub data: Value,
+}
+
+/// The chat of the session `mesa chat` names, for a session whose record exists; `Err` when
+/// refused, printed, or `None` for a `quiet` caller (a follow) that cannot print one.
+pub fn read(call: &Call, quiet: bool) -> Option<Result<Read, ExitCode>> {
     let json = call.json;
     let id = call.one("session")?;
     let count = match call.values.value("count") {
@@ -224,17 +233,23 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     };
     let sessions = crate::profile::path(call, "sessions")?;
     let record = crate::records::get(Path::new(&sessions), id)?;
+    let interactive = record.get("kind") == Some(&json!("interactive"))
+        && record.get("agent") != Some(&json!("terminal"));
+    if quiet && !interactive {
+        return None;
+    }
     let read = match crate::responses::read(&record, id, count.checked_add(1)?, json)? {
         Ok(read) => read,
-        Err(code) => return Some(code),
+        Err(code) => return Some(Err(code)),
     };
     let (mut messages, more) = chat_messages(&read, count)?;
     messages.reverse();
+    let history = messages.clone();
     let mut suggestion = None;
     if record.get("view") == Some(&json!("structured")) {
-        (messages, suggestion) = match crate::live_chat::fold(call, &record, id, messages)? {
+        (messages, suggestion) = match crate::live_chat::fold(call, &record, id, messages, quiet)? {
             Ok(folded) => folded,
-            Err(code) => return Some(code),
+            Err(code) => return Some(Err(code)),
         };
     }
     let mut data = json!({"messages": messages, "count": messages.len(), "more": more});
@@ -244,9 +259,25 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     if let Some(suggestion) = suggestion {
         data["suggestion"] = json!(suggestion);
     }
-    if let Some(why) = read.unavailable {
+    Some(Ok(Read {
+        record,
+        history,
+        data,
+    }))
+}
+
+/// `mesa chat <session>` for a session whose record exists; `None` when unsure.
+pub fn answer(call: &Call) -> Option<ExitCode> {
+    let json = call.json;
+    let data = match read(call, false)? {
+        Ok(read) => read.data,
+        Err(code) => return Some(code),
+    };
+    if let Some(why) = data["unavailable"].as_str() {
         return Some(say_data(json, &data, why));
     }
+    let messages = data["messages"].as_array()?;
+    let more = data["more"] == json!(true);
     let said: Vec<String> = messages
         .iter()
         .map(|m| {

@@ -335,7 +335,7 @@ fn change_edit(id: String, change: &Value) -> Option<Step> {
 type Entry = (String, Option<Value>, Option<String>);
 
 /// The chat merged with its journal, and the suggestion.
-type Folded = (Vec<Value>, Option<String>);
+pub type Folded = (Vec<Value>, Option<String>);
 
 /// journalEntries: each line's time and what Mesa sent or the event the agent printed (as
 /// JSON.stringify gives it back); a line that is not JSON is skipped.
@@ -517,41 +517,82 @@ fn merge(history: Vec<Value>, live: Vec<Value>) -> Option<Vec<Value>> {
     Some(history.into_iter().chain(kept).collect())
 }
 
+/// LiveChatDeps.folder of record `r`: the folder its steps name files against; `Err` when
+/// refused, printed, or `None` for a `quiet` caller that cannot print one.
+pub fn folder(
+    call: &Call,
+    r: &Map<String, Value>,
+    quiet: bool,
+) -> Option<Result<String, ExitCode>> {
+    let refused = |(code, message): crate::launch::Refusal| {
+        (!quiet).then(|| Err(fail(call.json, code, &message)))
+    };
+    let project = r.get("project")?.as_str()?;
+    let dir = if project == crate::records::GENERAL_PROJECT {
+        None
+    } else {
+        if quiet {
+            crate::config::load(Path::new(&crate::profile::path(call, "config")?))??;
+        } else if let Err(code) = crate::config::open(call)? {
+            return Some(Err(code));
+        }
+        match crate::launch::project_dir(call, project)? {
+            Ok(dir) => dir,
+            Err(refusal) => return refused(refusal),
+        }
+    };
+    match crate::launch::folder_of(r, dir.as_deref()) {
+        Ok(folder) => Some(Ok(folder)),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+/// The journal file of session `id`.
+pub fn journal_file(call: &Call, id: &str) -> Option<std::path::PathBuf> {
+    Some(Path::new(&crate::profile::path(call, "journals")?).join(format!("{id}.jsonl")))
+}
+
+/// readJournal's text, empty when there is none.
+pub fn journal(file: &Path) -> Option<String> {
+    match std::fs::read(file) {
+        Ok(bytes) => Some(String::from_utf8_lossy(&bytes).into_owned()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some(String::new()),
+        Err(_) => None,
+    }
+}
+
+/// readJournal's lines of journal `text`.
+pub fn lines(text: &str) -> Vec<&str> {
+    text.split('\n').filter(|l| !l.is_empty()).collect()
+}
+
+/// `history` (oldest first) with journal `lines` of `agent`'s session merged in, and the
+/// suggestion.
+pub fn folded(lines: &[&str], folder: &str, agent: &str, history: Vec<Value>) -> Option<Folded> {
+    let items = journal_items(lines, folder, agent)?;
+    Some((merge(history, items)?, suggestion(lines, agent)?))
+}
+
 /// liveChat for Structured record `r`: `history` (oldest first) with its journal merged in, and
-/// the suggestion; `Err` when its folder is refused.
+/// the suggestion; `Err` when its folder is refused (as `folder`).
 pub fn fold(
     call: &Call,
     r: &Map<String, Value>,
     id: &str,
     history: Vec<Value>,
+    quiet: bool,
 ) -> Option<Result<Folded, ExitCode>> {
-    let json = call.json;
-    let project = r.get("project")?.as_str()?;
-    let dir = if project == crate::records::GENERAL_PROJECT {
-        None
-    } else {
-        if let Err(code) = crate::config::open(call)? {
-            return Some(Err(code));
-        }
-        match crate::launch::project_dir(call, project)? {
-            Ok(dir) => dir,
-            Err((code, message)) => return Some(Err(fail(json, code, &message))),
-        }
-    };
-    let folder = match crate::launch::folder_of(r, dir.as_deref()) {
+    let folder = match folder(call, r, quiet)? {
         Ok(folder) => folder,
-        Err((code, message)) => return Some(Err(fail(json, code, &message))),
+        Err(code) => return Some(Err(code)),
     };
-    let file = Path::new(&crate::profile::path(call, "journals")?).join(format!("{id}.jsonl"));
-    let text = match std::fs::read(&file) {
-        Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
-        Err(_) => return None,
-    };
-    let lines: Vec<&str> = text.split('\n').filter(|l| !l.is_empty()).collect();
-    let agent = r.get("agent")?.as_str()?;
-    let items = journal_items(&lines, &folder, agent)?;
-    Some(Ok((merge(history, items)?, suggestion(&lines, agent)?)))
+    let text = journal(&journal_file(call, id)?)?;
+    Some(Ok(folded(
+        &lines(&text),
+        &folder,
+        r.get("agent")?.as_str()?,
+        history,
+    )?))
 }
 
 #[cfg(test)]
