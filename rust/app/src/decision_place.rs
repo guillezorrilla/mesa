@@ -67,7 +67,7 @@ fn question() -> Value {
 }
 
 /// `supervisingModel`: the chosen model when it runs supervision automatically.
-fn supervising(call: &Call) -> Option<Option<String>> {
+pub(crate) fn supervising(call: &Call) -> Option<Option<String>> {
     let (model, experimental) = crate::decision_status::model_of(call)?;
     let on = model != "none"
         && crate::decision_status::site_mode(&model, "supervision", experimental).0 == "automatic";
@@ -222,6 +222,74 @@ fn change<R>(file: &Path, f: impl FnOnce(&mut Map<String, Value>) -> R) -> Optio
         Change::Next(Value::Object(out), result)
     })?
     .ok()
+}
+
+/// placementStore's `look` of session `id`: records what it wants placed (`want`), or that it
+/// wants nothing, and gives the reply saved for that key, if any. Read without the lock when
+/// nothing changes; a file that does not read, or a held lock, leaves the look with the rules.
+pub(crate) fn look(file: &Path, id: &str, want: Option<&Value>) -> Option<Value> {
+    let all = match crate::state::read_json(file)? {
+        Some(all) if !valid(&all) => return None,
+        all => all,
+    };
+    let entry = all.as_ref().and_then(|a| a.get(id));
+    let key = want.map(|w| &w["key"]);
+    let ready = entry
+        .and_then(|e| e.get("reply"))
+        .filter(|r| key.is_some_and(|k| r["key"] == *k))
+        .cloned();
+    if entry.and_then(|e| e.get("want")).map(|w| &w["key"]) == key {
+        return ready;
+    }
+    change(file, |all| {
+        let current = all.get(id).cloned().unwrap_or_else(|| json!({"asks": []}));
+        let mut next = match want {
+            Some(want) => {
+                let mut next = current;
+                next["want"] = want.clone();
+                next
+            }
+            None => {
+                let mut next = json!({"asks": current["asks"]});
+                if let Some(pending) = current.get("pending") {
+                    next["pending"] = pending.clone();
+                }
+                next
+            }
+        };
+        let asks = recent(&next["asks"], now_ms());
+        if next.get("want").is_some() || next.get("pending").is_some() || !asks.is_empty() {
+            next["asks"] = Value::Array(asks);
+            all.insert(id.to_owned(), next);
+        } else {
+            all.shift_remove(id);
+        }
+    })?;
+    ready
+}
+
+/// What a look wants the model to place (supervision.ts `wantOf`): the bounded screen, under its
+/// cache key (the session, a hash of the screen sent, the model id and the policy), with the
+/// session's project and the state the rules read from that screen, else the one it keeps.
+pub(crate) fn want_of(found: &Value, agent: &str, tail: &str, provider: &str) -> Option<Value> {
+    use sha2::{Digest, Sha256};
+    let screen: Vec<char> = tail.trim_end().chars().collect();
+    let screen: String = screen[screen.len().saturating_sub(1_400)..]
+        .iter()
+        .collect();
+    let state = format!("Agent: {agent}\nScreen tail:\n{screen}");
+    let hash: String = Sha256::digest(state.as_bytes())
+        .iter()
+        .take(8)
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    let key = format!(
+        "{}:{hash}:{}:supervision-1",
+        found["id"].as_str()?,
+        model_id(provider)
+    );
+    let rules = crate::screen::state(agent, tail).or(found["lastState"]["state"].as_str())?;
+    Some(json!({"key": key, "state": state, "project": found["project"], "rules": rules}))
 }
 
 /// `claim`: every wanted key with no reply and no live ask, as (id, want, budget reply).
@@ -484,6 +552,37 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_look_saves_its_want_and_takes_the_reply_for_that_screen() {
+        let dir = std::env::temp_dir().join(format!("mesa-placements-{}", std::process::id()));
+        let file = dir.join("placements.json");
+        let found = json!({"id": "abcd1234", "project": "demo", "lastState": {"state": "working"}});
+        let want = want_of(&found, "claude", "some screen\n\n", "jev").unwrap();
+        assert_eq!(want["state"], "Agent: claude\nScreen tail:\nsome screen");
+        assert!(
+            want["key"]
+                .as_str()
+                .unwrap()
+                .ends_with(":jev-1.13.0:supervision-1")
+        );
+        assert_eq!(look(&file, "abcd1234", Some(&want)), None);
+        let saved = crate::state::read_json(&file).unwrap().unwrap();
+        assert_eq!(saved["abcd1234"]["want"]["key"], want["key"]);
+        // A reply for that key comes back; a look that wants nothing drops the want.
+        let mut all = saved.clone();
+        all["abcd1234"]["reply"] = json!({"key": want["key"], "at": "2026-01-01T00:00:00.000Z",
+            "placed": {"state": "idle", "confidence": 0.9, "source": "jev"}, "ask": {"model": "jev-1.13.0"}});
+        std::fs::write(&file, all.to_string()).unwrap();
+        assert_eq!(
+            look(&file, "abcd1234", Some(&want)).unwrap()["placed"]["state"],
+            "idle"
+        );
+        assert_eq!(look(&file, "abcd1234", None), None);
+        let after = crate::state::read_json(&file).unwrap().unwrap();
+        assert!(after.get("abcd1234").is_none());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn placements_pass_the_schema_as_zod_passes_them() {

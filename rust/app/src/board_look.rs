@@ -43,26 +43,17 @@ fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Vec<Value>> {
         .into_iter()
         .map(Value::Object)
         .collect();
-    if every.is_empty() || every.iter().any(|r| r["agent"] == "antigravity") {
-        return None;
-    }
     // A record file the store cannot read fails the queue's store.list(): the original says so.
     if record_files(&sessions)? != every.len() || !every.iter().all(canonical) {
         return None;
     }
-    // Supervision runs only with a model; a config the port does not read is the original's.
     let config = crate::config::load(&root.join("config.yaml"))?;
-    if config
-        .as_ref()
-        .is_some_and(|c| c["decisions"]["model"] != "none")
-    {
-        return None;
-    }
+    // The chosen model, if it runs supervision automatically, places unsure rows beside the look.
+    let placements = PathBuf::from(crate::profile::path(call, "placements")?);
+    let supervisor = crate::decision_place::supervising(call)?;
+    let supervise = supervisor.as_deref().map(|p| (p, placements.as_path()));
     let tasks =
         crate::task_file::valid(crate::state::read_json(&root.join("tasks.json"))?.as_ref())?.0;
-    if root.join("reports.json").exists() {
-        return None;
-    }
     let now_ms = crate::state::now_ms();
     let now = crate::state::iso(now_ms);
     let mut in_scope = Vec::new();
@@ -82,13 +73,6 @@ fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Vec<Value>> {
             in_scope.push(r.clone());
         }
     }
-    // Codex picks its own id, read from its files (ownSessionIds): left to the original.
-    if in_scope
-        .iter()
-        .any(|r| r["agent"] == "codex" && r.get("agentSessionId").is_none())
-    {
-        return None;
-    }
     let parents = parents_now(&every);
     let mut children: Vec<(String, Vec<String>)> = Vec::new();
     for (id, parent) in &parents {
@@ -103,7 +87,8 @@ fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Vec<Value>> {
     if !crate::which::on_path("tmux") {
         return None;
     }
-    if !hook_set(&socket, &profile)? {
+    // Any record at all, so a stale hook heals even when only old sessions are left.
+    if !every.is_empty() && !hook_set(&socket, &profile)? {
         // setPaneDiedHook: a running server gets this mesa's hook, as the original sets it.
         let hook = crate::tmux::pane_died_hook(&crate::self_path::me()?, &profile);
         crate::tmux::run(&socket, &["set-hook", "-g", "pane-died", &hook], None).ok()?;
@@ -168,26 +153,58 @@ fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Vec<Value>> {
         }
     }
     let listing_file = sessions.join("listing.json");
+    let home = crate::native_history::home()?;
     let kept = if reuse {
         kept_listing(&listing_file, now_ms)?
     } else {
         None
     };
-    match kept {
-        Some(claude_listed) => {
-            if claude_listed || crate::board::codex_wrote_lately()? {
-                return None;
-            }
+    let listed: Vec<Value> = match kept {
+        Some(kept) => {
+            let mut listed: Vec<Value> = crate::discover::codex_listed(&home, now_ms)?
+                .into_iter()
+                .map(|l| l.process)
+                .collect();
+            listed.extend(kept.into_iter().filter(|p| p["agent"] == "claude"));
+            listed
         }
         None => {
-            if !crate::board::nothing_listed()? {
-                return None;
-            }
+            let listed: Vec<Value> = crate::discover::listing(&home, now_ms)?
+                .into_iter()
+                .map(|l| l.process)
+                .collect();
+            let kept = json!({"at": now, "processes": listed});
             writes.push(Write::Listing(format!(
-                "{{\"at\":\"{now}\",\"processes\":[]}}\n"
+                "{}\n",
+                crate::js_json::compact(&kept)
             )));
+            listed
         }
-    }
+    };
+    let elsewhere: HashSet<String> = crate::native_history::elsewhere(call)?
+        .into_iter()
+        .collect();
+    let mut held: HashSet<String> = every
+        .iter()
+        .filter_map(|r| r["agentSessionId"].as_str().map(str::to_owned))
+        .collect();
+    held.extend(elsewhere.iter().cloned());
+    let logs = PathBuf::from(crate::profile::path(call, "logs")?);
+    let read = own_session_ids(&home, &logs, &registry, &in_scope, held)?;
+    // Matched with the ids read now, so a session's own thread is never listed as foreign.
+    let looked: Vec<Value> = in_scope
+        .iter()
+        .map(|r| {
+            let mut r = r.clone();
+            if r.get("agentSessionId").is_none()
+                && let Some(id) = r["id"].as_str().and_then(|id| read.get(id))
+            {
+                r["agentSessionId"] = json!(id);
+            }
+            r
+        })
+        .collect();
+    let (runs, listed_as) = match_listed(&looked, &windows, &listed);
     let priority = Priority::new(&registry, config.as_ref());
     let holders = crate::holders::worktree_holders(&every);
     let mut managed = Vec::new();
@@ -202,6 +219,11 @@ fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Vec<Value>> {
         let (mut row, saved) = if found["agent"] == "terminal" {
             terminal_row(found, window, &kids, &now, now_ms, &socket, &mut events)?
         } else {
+            let seen = Seen {
+                listed_as: listed_as.get(&id),
+                read: read.get(&id).map(String::as_str),
+                supervise,
+            };
             agent_row(
                 found,
                 window,
@@ -211,6 +233,7 @@ fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Vec<Value>> {
                 &socket,
                 &mut events,
                 &priority,
+                seen,
             )?
         };
         if let Some(record) = saved {
@@ -318,6 +341,23 @@ fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Vec<Value>> {
             due_after.push(after.to_owned());
         }
     }
+    // The listed sessions none of this profile's runs, as foreign rows; an archived look lists none.
+    if scope != "archived" {
+        let mut foreign: Vec<&Value> = listed
+            .iter()
+            .zip(&runs)
+            .filter(|(p, runs)| {
+                p["nativeState"] != "stopped"
+                    && runs.is_none()
+                    && !elsewhere.contains(p["agentSessionId"].as_str().unwrap_or_default())
+            })
+            .map(|(p, _)| p)
+            .collect();
+        foreign.sort_by(|a, b| a["startedAt"].as_str().cmp(&b["startedAt"].as_str()));
+        for p in foreign {
+            managed.push(foreign_row(p, &registry, &priority, &now, now_ms)?);
+        }
+    }
     if scope == "archived" {
         managed.sort_by(|a, b| {
             b["archivedAt"]
@@ -341,13 +381,16 @@ fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Vec<Value>> {
     if let Some(prs) = prs {
         writes.push(Write::Prs(prs));
     }
-    let rows = crew_news(rows, &tasks);
+    let (latest, asking) = crew_reports(call)?;
+    let rows = crew_news(rows, &tasks, &latest, &asking);
     let logs_dir = sessions.join("logs");
     let mut rows: Vec<Value> = rows
         .into_iter()
         .map(|mut row| {
-            let log = logs_dir.join(format!("{}.log", row["id"].as_str().unwrap_or_default()));
-            row["hasOutputLog"] = json!(log.exists());
+            if row["managed"] == true {
+                let log = logs_dir.join(format!("{}.log", row["id"].as_str().unwrap_or_default()));
+                row["hasOutputLog"] = json!(log.exists());
+            }
             row
         })
         .collect();
@@ -457,7 +500,7 @@ fn hook_set(socket: &str, profile: &str) -> Option<bool> {
 
 /// The kept listing (keptListing): `Some(Some(listed))` when it stands in, saying whether it
 /// lists a Claude session; `Some(None)` when it does not read or is stale.
-fn kept_listing(file: &Path, now_ms: i64) -> Option<Option<bool>> {
+fn kept_listing(file: &Path, now_ms: i64) -> Option<Option<Vec<Value>>> {
     let Ok(bytes) = std::fs::read(file) else {
         return file.exists().then_some(None).or(Some(None));
     };
@@ -478,7 +521,7 @@ fn kept_listing(file: &Path, now_ms: i64) -> Option<Option<bool>> {
     if now_ms - ms(at)? >= FRESH_MS {
         return Some(None);
     }
-    Some(Some(processes.iter().any(|p| p["agent"] == "claude")))
+    Some(Some(processes.clone()))
 }
 
 /// familyOf's `next`: the session that continues each one, a resume or a handoff.
@@ -618,8 +661,30 @@ fn seconds_between(from: &str, until: i64) -> Option<i64> {
 }
 
 /// saveLook's write of a new lastState: the record as the update leaves it.
-fn save_look(found: &Value, next: &Value) -> Option<Value> {
+fn save_look(found: &Value, learned: Learned) -> Option<Value> {
     let mut record = found.clone();
+    // A stopped session keeps the stop's state, and takes only a name, and an id it has none of.
+    if found.get("endedAt").is_some() {
+        if let Some(id) = learned
+            .agent_session_id
+            .filter(|_| found.get("agentSessionId").is_none())
+        {
+            record["agentSessionId"] = json!(id);
+        }
+        if let Some(name) = learned.agent_name {
+            record["agentName"] = json!(name);
+        }
+        return stored(&record);
+    }
+    if let Some(id) = learned.agent_session_id {
+        record["agentSessionId"] = json!(id);
+    }
+    if let Some(name) = learned.agent_name {
+        record["agentName"] = json!(name);
+    }
+    let Some(next) = learned.state else {
+        return stored(&record);
+    };
     let at_work = ["working", "waiting-permission", "waiting-question"];
     let finished = ["idle", "done", "failed"];
     let last = &found["lastState"];
@@ -644,6 +709,217 @@ fn save_look(found: &Value, next: &Value) -> Option<Value> {
         record["unread"] = json!(true);
     }
     stored(&record)
+}
+
+/// What a look learned of a session, for saveLook: a new state, an agent session id, a name.
+struct Learned<'a> {
+    state: Option<&'a Value>,
+    agent_session_id: Option<&'a str>,
+    agent_name: Option<&'a str>,
+}
+
+/// What one look saw of a session beside its window: the process the listing names for it, and
+/// the agent session id read for an agent that picks its own.
+struct Seen<'a> {
+    listed_as: Option<&'a Value>,
+    read: Option<&'a str>,
+    /// The supervising model and the placements file, when a model places unsure rows.
+    supervise: Option<(&'a str, &'a Path)>,
+}
+
+/// match.ts `matchListed`: for each listed process the record it runs as (a background handle by
+/// its id; else by its pane's pid, then by agent session id, the newest open record holding it),
+/// and each record's listed process. Only an open record runs anywhere.
+fn match_listed(
+    records: &[Value],
+    windows: &[Value],
+    listed: &[Value],
+) -> (Vec<Option<String>>, HashMap<String, Value>) {
+    let open: Vec<&Value> = records
+        .iter()
+        .filter(|r| r.get("endedAt").is_none())
+        .collect();
+    let id = |r: &Value| r["id"].as_str().unwrap_or_default().to_owned();
+    let by_window: HashMap<String, String> = open
+        .iter()
+        .filter(|r| r["agent"] != "terminal")
+        .map(|r| (target(r), id(r)))
+        .collect();
+    let label = |w: &Value| {
+        format!(
+            "{}:{}",
+            w["project"].as_str().unwrap_or_default(),
+            w["window"].as_str().unwrap_or_default()
+        )
+    };
+    let by_pane: HashMap<i64, Option<String>> = windows
+        .iter()
+        .filter_map(|w| {
+            Some((
+                w["panePid"].as_f64()? as i64,
+                by_window.get(&label(w)).cloned(),
+            ))
+        })
+        .collect();
+    let keyed = |key: &str| -> HashMap<String, String> {
+        open.iter()
+            .filter_map(|r| Some((r[key].as_str().filter(|k| !k.is_empty())?.to_owned(), id(r))))
+            .collect()
+    };
+    let (by_session, by_background) = (keyed("agentSessionId"), keyed("backgroundId"));
+    let runs: Vec<Option<String>> = listed
+        .iter()
+        .map(
+            |p| match p["backgroundId"].as_str().filter(|b| !b.is_empty()) {
+                Some(handle) => by_background.get(handle).cloned(),
+                None => p["pid"]
+                    .as_f64()
+                    .and_then(|pid| by_pane.get(&(pid as i64)).cloned().flatten())
+                    .or_else(|| by_session.get(p["agentSessionId"].as_str()?).cloned()),
+            },
+        )
+        .collect();
+    let mut listed_as = HashMap::new();
+    for (p, runs) in listed.iter().zip(&runs) {
+        if let Some(id) = runs {
+            listed_as.insert(id.clone(), p.clone());
+        }
+    }
+    (runs, listed_as)
+}
+
+/// agent-ids.ts `ownSessionIds`, for the agents that pick their own id: each session that ran and
+/// has none yet gets, newest session first and each taking one no session holds, Codex's newest
+/// interactive thread started in its folder between its window opening and its stop, or the first
+/// conversation Antigravity's log for its window names.
+fn own_session_ids(
+    home: &str,
+    logs: &Path,
+    registry: &[Value],
+    records: &[Value],
+    mut held: HashSet<String>,
+) -> Option<HashMap<String, String>> {
+    let mut unread: Vec<&Value> = records
+        .iter()
+        .filter(|r| {
+            (r["agent"] == "codex" || r["agent"] == "antigravity")
+                && r.get("agentSessionId").is_none()
+                && faro::AGENT_STATES
+                    .contains(&r["lastState"]["state"].as_str().unwrap_or_default())
+        })
+        .collect();
+    let mut read = HashMap::new();
+    if unread.is_empty() {
+        return Some(read);
+    }
+    unread.sort_by(|a, b| b["startedAt"].as_str().cmp(&a["startedAt"].as_str()));
+    for r in unread {
+        let project = registry.iter().find(|e| e["name"] == r["project"]);
+        if project.is_none() && r["project"] != GENERAL {
+            continue;
+        }
+        let path = project.and_then(|p| p["path"].as_str());
+        let Ok(folder) = crate::launch::folder_of(r.as_object()?, path) else {
+            continue;
+        };
+        if r["agent"] == "antigravity" {
+            let log = logs.join(format!("{}.agy.log", r["id"].as_str()?));
+            let found = crate::antigravity_hook::first_conversation(log.to_str()?)
+                .filter(|id| !held.contains(id));
+            if let Some(id) = found {
+                held.insert(id.clone());
+                read.insert(r["id"].as_str()?.to_owned(), id);
+            }
+            continue;
+        }
+        let since = ms(r["startedAt"].as_str()?)?;
+        let until = match r["endedAt"].as_str() {
+            Some(at) => ms(at)?,
+            None => i64::MAX,
+        };
+        let mut best: Option<(i64, String)> = None;
+        for t in crate::native_history::conversations_codex(home, since)? {
+            let (Some(start), Some(Some(cwd))) =
+                (ms(&t.started_at), crate::native_history::plain(Some(t.cwd)))
+            else {
+                continue;
+            };
+            let within = start >= since && start < until;
+            if cwd == folder
+                && within
+                && !held.contains(&t.id)
+                && best.as_ref().is_none_or(|(b, _)| start > *b)
+            {
+                best = Some((start, t.id));
+            }
+        }
+        if let Some((_, id)) = best {
+            held.insert(id.clone());
+            read.insert(r["id"].as_str()?.to_owned(), id);
+        }
+    }
+    Some(read)
+}
+
+/// foreign.ts `foreignRow`: a listed session no record runs, its project from its folder and its
+/// state from the listing alone (a guess at working, 0.5, from one that says none).
+fn foreign_row(
+    p: &Value,
+    registry: &[Value],
+    priority: &Priority,
+    now: &str,
+    now_ms: i64,
+) -> Option<Value> {
+    let project = crate::projects::project_of(p["cwd"].as_str()?, registry);
+    let listed = faro::listed_state(p);
+    let (state, confidence) = listed.unwrap_or(("working", 0.5));
+    let last = json!({"state": state, "confidence": confidence, "at": now, "source": "listing"});
+    let signals = Signals {
+        now_ms,
+        now: now.to_owned(),
+        agent: p["agent"].as_str()?,
+        background: false,
+        last: &last,
+        ended: false,
+        event: None,
+        window: Window {
+            exists: true,
+            dead: false,
+            dead_status: None,
+            dead_signal: None,
+        },
+        tail: None,
+        listed,
+        placed: None,
+        priority: project.as_deref().map_or(Some(0.5), |p| priority.of(p))?,
+    };
+    let (classified, attention, decision) = faro::place(&signals, now)?;
+    let mut row = p.as_object()?.clone();
+    let status = row.shift_remove("status");
+    row.shift_remove("waitingFor");
+    row.insert("lastState".into(), classified);
+    row.insert(
+        "attention".into(),
+        attention
+            .is_finite()
+            .then(|| crate::js_json::number(attention))?,
+    );
+    row.insert("decision".into(), decision);
+    let own = p
+        .get("pid")
+        .cloned()
+        .unwrap_or_else(|| p["agentSessionId"].clone());
+    let own = own.as_str().map_or_else(|| own.to_string(), str::to_owned);
+    row.insert("id".into(), json!(format!("ext-{own}")));
+    row.insert("managed".into(), json!(false));
+    row.insert("project".into(), json!(project));
+    row.insert("alive".into(), json!(true));
+    if let Some(status) = status {
+        row.insert("agentStatus".into(), status);
+    }
+    let running = seconds_between(p["startedAt"].as_str()?, now_ms)?;
+    row.insert("runningSeconds".into(), json!(running));
+    Some(Value::Object(row))
 }
 
 type Events<'a> = dyn FnMut(&str) -> Option<Vec<Event>> + 'a;
@@ -680,7 +956,12 @@ fn terminal_row(
         let at = setup.as_ref().map_or(json!(now), |(_, at)| at.clone());
         let source = if setup.is_some() { "hook" } else { "tmux" };
         let next = json!({"state": state, "confidence": 1, "at": at, "source": source});
-        let saved = save_look(found, &next)?;
+        let learned = Learned {
+            state: Some(&next),
+            agent_session_id: None,
+            agent_name: None,
+        };
+        let saved = save_look(found, learned)?;
         (next, Some(saved))
     };
     let tail = if window.is_some() && !ended {
@@ -729,9 +1010,13 @@ fn agent_row(
     socket: &str,
     events: &mut Events,
     priority: &Priority,
+    seen: Seen,
 ) -> Option<(Value, Option<Value>)> {
     let id = found["id"].as_str()?;
     let agent = found["agent"].as_str()?;
+    // A listing row that gives no state (Codex's) says nothing: not the state, nor that it lives.
+    let listed = seen.listed_as.filter(|p| faro::listed_state(p).is_some());
+    let listing = listed.and_then(faro::listed_state);
     let woke = found["events"]
         .as_array()?
         .iter()
@@ -760,6 +1045,28 @@ fn agent_row(
         .filter(|l| !l.is_empty());
     let ran = faro::AGENT_STATES.contains(&found["lastState"]["state"].as_str()?);
     let last = &found["lastState"];
+    // The screen the model may place: a live pane no hook or listing speaks for (wantOf); the look
+    // only says it wants it placed, and takes a reply already saved for this very screen.
+    let shown = tail
+        .as_deref()
+        .filter(|_| window.is_some() && !dead && event.is_none() && listing.is_none());
+    let want = match (seen.supervise, shown) {
+        (Some((provider, _)), Some(tail)) if ran && agent != "antigravity" => {
+            crate::decision_place::want_of(found, agent, tail, provider)
+        }
+        _ => None,
+    };
+    let reply = seen
+        .supervise
+        .and_then(|(_, file)| crate::decision_place::look(file, id, want.as_ref()));
+    let placed = reply.as_ref().and_then(|r| {
+        let p = &r["placed"];
+        Some((
+            p["state"].as_str()?.to_owned(),
+            p["confidence"].as_f64()?,
+            p["source"].as_str()?.to_owned(),
+        ))
+    });
     let (classified, attention, decision) = if ran {
         let state_now = {
             // Priority matters only to the states that weigh it.
@@ -773,6 +1080,8 @@ fn agent_row(
                 ended || quitting,
                 now,
                 now_ms,
+                listing,
+                placed.clone(),
                 0.5,
             );
             faro::classify(&signals)?
@@ -792,6 +1101,8 @@ fn agent_row(
             ended || quitting,
             now,
             now_ms,
+            listing,
+            placed,
             p,
         );
         let (c, a, d) = faro::place(&signals, now)?;
@@ -804,9 +1115,22 @@ fn agent_row(
         || (classified["state"] == "idle"
             && classified["at"] != last["at"]
             && event.is_none_or(|e| e["event"] != "SessionStart"));
-    // saveLook: a stopped session keeps its state.
-    let saved = if changed && !ended {
-        Some(save_look(found, &classified)?)
+    // Listed by its pane's pid under another id: a /clear started a new conversation there; else
+    // the id read for an agent that picks its own (Codex). A /rename, as the listing names it now.
+    let moved = listed
+        .and_then(|l| l["agentSessionId"].as_str())
+        .filter(|m| Some(*m) != found["agentSessionId"].as_str());
+    let agent_session_id = moved.or(seen.read);
+    let agent_name = listed
+        .and_then(|l| l["name"].as_str())
+        .filter(|n| !n.is_empty() && Some(*n) != found["agentName"].as_str());
+    let saved = if changed || agent_session_id.is_some() || agent_name.is_some() {
+        let learned = Learned {
+            state: changed.then_some(&classified),
+            agent_session_id,
+            agent_name,
+        };
+        Some(save_look(found, learned)?).filter(|s| s != found)
     } else {
         None
     };
@@ -861,8 +1185,17 @@ fn agent_row(
     }
     map.insert("managed".into(), json!(true));
     map.insert("children".into(), json!(kids));
-    map.insert("alive".into(), json!(window.is_some()));
+    let stopped = listed.is_some_and(|l| l["nativeState"] == "stopped");
+    map.insert(
+        "alive".into(),
+        json!(!stopped && (window.is_some() || listed.is_some())),
+    );
     map.insert("runningSeconds".into(), json!(running));
+    for (from, to) in [("status", "agentStatus"), ("nativeState", "nativeState")] {
+        if let Some(v) = listed.and_then(|l| l.get(from)) {
+            map.insert(to.into(), v.clone());
+        }
+    }
     if let Some(line) = last_output {
         map.insert("lastOutput".into(), json!(line));
     }
@@ -878,7 +1211,20 @@ fn agent_row(
     if !subagents.is_empty() {
         map.insert("subagents".into(), Value::Array(subagents));
     }
-    map.insert("supervision".into(), json!({"source": supervision}));
+    // supervisionOf: the model whose answer stands, its reply's ask, and pending while one is wanted.
+    let mut shown = json!({"source": supervision});
+    for (k, v) in reply
+        .as_ref()
+        .and_then(|r| r["ask"].as_object())
+        .into_iter()
+        .flatten()
+    {
+        shown[k] = v.clone();
+    }
+    if want.is_some() && reply.is_none() {
+        shown["pending"] = json!(true);
+    }
+    map.insert("supervision".into(), shown);
     Some((row, saved))
 }
 
@@ -893,6 +1239,8 @@ fn signals_for<'a>(
     ended: bool,
     now: &str,
     now_ms: i64,
+    listed: Option<(&'static str, f64)>,
+    placed: Option<(String, f64, String)>,
     priority: f64,
 ) -> Signals<'a> {
     Signals {
@@ -910,7 +1258,9 @@ fn signals_for<'a>(
             dead_signal: window.and_then(|w| w["deadSignal"].as_str().map(str::to_owned)),
         },
         // The screen speaks for state only from a live pane no hook speaks for.
-        tail: tail.filter(|_| window.is_some() && !dead && event.is_none()),
+        tail: tail.filter(|_| window.is_some() && !dead && event.is_none() && listed.is_none()),
+        listed,
+        placed,
         priority,
     }
 }
@@ -954,6 +1304,10 @@ fn line_counts(
     let mut fresh = Map::new();
     let mut out = Vec::new();
     for mut row in rows {
+        if row["managed"] != true {
+            out.push(row);
+            continue;
+        }
         let project = row["project"].as_str()?;
         if project == GENERAL || row["agent"] == "terminal" {
             out.push(row);
@@ -1123,7 +1477,7 @@ fn pull_requests(
     now_ms: i64,
 ) -> Option<(Vec<Value>, Option<Value>)> {
     let mut branches: Vec<(String, Branches)> = Vec::new();
-    for row in &rows {
+    for row in rows.iter().filter(|r| r["managed"] == true) {
         let (Some(branch), Some(project)) = (
             branch_of(row),
             row["project"].as_str().filter(|p| *p != GENERAL),
@@ -1305,7 +1659,34 @@ fn pr_cache() -> crate::schema::S {
 }
 
 /// withCrewNews with no reports ledger: a coordinator's settled progress hidden, a child's task title.
-fn crew_news(rows: Vec<Value>, tasks: &[Value]) -> Vec<Value> {
+/// reports/report-delivery.ts `latestReports(ctx, false)` and `askingChildren`: each child's newest
+/// report as last written (an explicit one from before `latest` was kept still counts), and the
+/// children with a question no one answered; `None` when the ledger does not read.
+pub(crate) fn crew_reports(call: &Call) -> Option<(Map<String, Value>, Vec<String>)> {
+    let file = crate::profile::path(call, "reports")?;
+    let Some(state) = crate::report_ledger::read(Path::new(&file))?.ok()? else {
+        return Some((Map::new(), Vec::new()));
+    };
+    let mut latest = state["explicit"].as_object().cloned().unwrap_or_default();
+    for (child, report) in state["latest"].as_object().into_iter().flatten() {
+        latest.insert(child.clone(), report.clone());
+    }
+    let asking = state["questions"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|q| q.get("answeredAt").is_none())
+        .filter_map(|q| q["child"].as_str().map(str::to_owned))
+        .collect();
+    Some((latest, asking))
+}
+
+fn crew_news(
+    rows: Vec<Value>,
+    tasks: &[Value],
+    latest: &Map<String, Value>,
+    asking: &[String],
+) -> Vec<Value> {
     let first_line = |t: &str| {
         crate::schema::js_trim(t)
             .split('\n')
@@ -1319,9 +1700,13 @@ fn crew_news(rows: Vec<Value>, tasks: &[Value]) -> Vec<Value> {
         let Some(coordinator) = task["coordinator"].as_str() else {
             continue;
         };
-        let at = task["startedAt"]
+        let reported = task["worker"]
             .as_str()
+            .filter(|w| !w.is_empty())
+            .and_then(|w| latest.get(w)?["at"].as_str());
+        let at = reported
             .filter(|s| !s.is_empty())
+            .or(task["startedAt"].as_str().filter(|s| !s.is_empty()))
             .or(task["createdAt"].as_str())
             .unwrap_or_default()
             .to_owned();
@@ -1366,6 +1751,26 @@ fn crew_news(rows: Vec<Value>, tasks: &[Value]) -> Vec<Value> {
                 if !title.is_empty() {
                     row["taskTitle"] = json!(title);
                 }
+            }
+            // crewReport: the child's newest report that says something.
+            if reports
+                && let Some(said) = latest
+                    .get(&id)
+                    .filter(|r| crate::js_json::truthy(&r["message"]))
+            {
+                let mut report = Map::new();
+                for key in ["kind", "at", "message"] {
+                    report.insert(key.into(), said[key].clone());
+                }
+                for key in ["outcome", "question", "details"] {
+                    if said.get(key).is_some_and(crate::js_json::truthy) {
+                        report.insert(key.into(), said[key].clone());
+                    }
+                }
+                row["report"] = Value::Object(report);
+            }
+            if reports && asking.contains(&id) {
+                row["asking"] = json!(true);
             }
             row
         })
@@ -1477,9 +1882,14 @@ pub fn tree(rows: Vec<Value>) -> Vec<Value> {
 pub fn text(rows: &[Value], archived: bool) -> Option<String> {
     let mut cells: Vec<Vec<String>> = Vec::new();
     for s in rows {
-        let name = crate::records::label(s.as_object()?);
+        let name = if s["managed"] == false {
+            s["id"].as_str()?.to_owned()
+        } else {
+            crate::records::label(s.as_object()?)
+        };
         let indent = "  ".repeat(s["depth"].as_u64().unwrap_or(0) as usize);
-        let project = s["project"].as_str()?;
+        // A foreign row's folder may be in no project.
+        let project = s["project"].as_str().unwrap_or_default();
         let project_label = crate::records::project_label(project);
         let place = match branch_of(s) {
             Some(branch) => format!("{project_label} ({branch})"),
@@ -1504,7 +1914,9 @@ pub fn text(rows: &[Value], archived: bool) -> Option<String> {
             None => "ctx -".into(),
         };
         let seconds = s["runningSeconds"].as_i64()?;
-        let last = if archived && s["archivedAt"].is_string() {
+        let last = if s["managed"] != true {
+            "not managed by mesa".to_owned()
+        } else if archived && s["archivedAt"].is_string() {
             format!("archived {}", s["archivedAt"].as_str()?)
         } else if state == "queued" {
             format!("waiting on {}", s["after"].as_str().unwrap_or("undefined"))

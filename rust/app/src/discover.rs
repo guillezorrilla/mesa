@@ -141,6 +141,8 @@ pub(crate) struct Listed {
     pub stopped: bool,
     /// The live process, when the listing names one (Claude Code's).
     pub pid: Option<f64>,
+    /// The whole AgentProcess, keys in the listing's order, as a board look keeps and shows it.
+    pub process: Value,
 }
 
 /// The running Claude Code and Codex sessions: `claude agents --json --all` (2 s; a run that fails or
@@ -148,14 +150,25 @@ pub(crate) struct Listed {
 /// written in the last 10 minutes. `None` when unsure.
 pub(crate) fn listing(home: &str, now: i64) -> Option<Vec<Listed>> {
     let mut rows = claude_listed()?;
+    rows.extend(codex_listed(home, now)?);
+    Some(rows)
+}
+
+/// listCodexSessions: the interactive Codex threads whose rollout was written in the last 10
+/// minutes, with no status. `None` when unsure.
+pub(crate) fn codex_listed(home: &str, now: i64) -> Option<Vec<Listed>> {
+    let mut rows = Vec::new();
     for row in crate::native_history::conversations_codex(home, now - 10 * 60 * 1000)? {
+        let cwd = crate::native_history::plain(Some(row.cwd))??;
+        let process = json!({"agent": "codex", "cwd": cwd, "agentSessionId": row.id, "startedAt": row.started_at});
         rows.push(Listed {
             agent: "codex",
             id: row.id,
-            cwd: crate::native_history::plain(Some(row.cwd))??,
+            cwd,
             status: None,
             stopped: false,
             pid: None,
+            process,
         });
     }
     Some(rows)
@@ -201,16 +214,57 @@ fn claude_listing(list: &[Value]) -> Option<Vec<Listed>> {
             return Some(Vec::new());
         }
         let text = |k: &str| e.get(k).and_then(Value::as_str).map(str::to_owned);
+        let truthy = |k: &str| text(k).filter(|s| !s.is_empty());
+        let pid = e.get("pid").and_then(Value::as_f64);
+        let mut process = Map::new();
+        process.insert("agent".into(), json!("claude"));
+        if let Some(pid) = pid {
+            process.insert("pid".into(), json!(pid as i64));
+        }
+        process.insert("cwd".into(), json!(text("cwd")?));
+        process.insert("agentSessionId".into(), json!(text("sessionId")?));
+        if let Some(name) = renamed(pid, &text("sessionId")?) {
+            process.insert("name".into(), json!(name));
+        }
+        if let Some(id) = truthy("id") {
+            process.insert("backgroundId".into(), json!(id));
+        }
+        if let Some(state) = truthy("state") {
+            process.insert("nativeState".into(), json!(state));
+        }
+        let started = crate::state::iso(started?.trunc() as i64);
+        process.insert("startedAt".into(), json!(started));
+        if let Some(status) = truthy("status") {
+            process.insert("status".into(), json!(status));
+        }
+        if let Some(waiting) = text("waitingFor") {
+            process.insert("waitingFor".into(), json!(waiting));
+        }
         rows.push(Listed {
             agent: "claude",
             id: text("sessionId")?,
             cwd: text("cwd")?,
-            status: text("status").filter(|s| !s.is_empty()),
+            status: truthy("status"),
             stopped: text("state").as_deref() == Some("stopped"),
-            pid: e.get("pid").and_then(Value::as_f64),
+            pid,
+            process: Value::Object(process),
         });
     }
     Some(rows)
+}
+
+/// `renamed`: the name a person gave session `id`'s live process `pid` with /rename, from its
+/// state file under Claude Code's sessions folder; none for a derived name, another session's
+/// file, or one that does not read.
+fn renamed(pid: Option<f64>, id: &str) -> Option<String> {
+    let home = crate::native_history::home()?;
+    let dir =
+        crate::native_history::env_dir("CLAUDE_CONFIG_DIR", &home, ".claude").join("sessions");
+    let text = std::fs::read_to_string(dir.join(format!("{}.json", pid? as i64))).ok()?;
+    let state: Value = serde_json::from_str(&text).ok()?;
+    let name = crate::schema::js_trim(state["name"].as_str()?);
+    (state["nameSource"] == "user" && state["sessionId"] == id && !name.is_empty())
+        .then(|| name.to_owned())
 }
 
 /// discoverNative over every folder: the scan's data, or `None` for the original.

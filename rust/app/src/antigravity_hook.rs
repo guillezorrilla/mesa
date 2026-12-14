@@ -84,7 +84,7 @@ fn instruction(call: &Call, payload: &str) -> Option<Option<String>> {
 
 /// antigravity/log.ts `antigravitySessionId`: the first conversation the window's log says it
 /// created, within its first MiB.
-fn first_conversation(log: &str) -> Option<String> {
+pub(crate) fn first_conversation(log: &str) -> Option<String> {
     let mut bytes = Vec::new();
     std::fs::File::open(log)
         .ok()?

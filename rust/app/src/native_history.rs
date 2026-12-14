@@ -27,6 +27,8 @@ pub(crate) struct Row {
     /// Held as js_json::key_of holds it (`plain` for a Rust string).
     pub cwd: String,
     pub updated_at: String,
+    /// When its thread started (a Codex rollout's `timestamp`); empty for Claude Code's.
+    pub started_at: String,
     pub file: PathBuf,
     imported_as: Option<String>,
     held_elsewhere: bool,
@@ -403,6 +405,7 @@ fn claude_history(transcripts: &Path, since: Option<i64>) -> Option<Vec<Row>> {
                     id,
                     cwd,
                     updated_at,
+                    started_at: String::new(),
                     file,
                     imported_as: None,
                     held_elsewhere: false,
@@ -606,11 +609,20 @@ fn codex_history(sessions: &Path, since: Option<i64>) -> Option<Vec<Row>> {
         };
         let first = head.split('\n').next().unwrap_or_default();
         if let Some((id, cwd)) = thread_of(first)? {
+            let started_at = line_entry(first)
+                .and_then(|m| {
+                    m.get("payload")?
+                        .get("timestamp")?
+                        .as_str()
+                        .map(str::to_owned)
+                })
+                .unwrap_or_default();
             rows.push(Row {
                 agent: "codex",
                 id,
                 cwd,
                 updated_at,
+                started_at,
                 file,
                 imported_as: None,
                 held_elsewhere: false,
