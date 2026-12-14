@@ -98,6 +98,9 @@ fn user_line_files(text: &str) -> Option<Vec<PathBuf>> {
 }
 
 pub(crate) fn read_stdin() -> Option<Vec<u8>> {
+    if let Some(asked) = crate::served::stdin() {
+        return asked;
+    }
     let mut stdin = std::io::stdin();
     if stdin.is_terminal() {
         return None;

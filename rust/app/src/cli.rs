@@ -508,6 +508,13 @@ pub fn command() -> Command {
                 .arg(rest()),
         )
         .subcommand(
+            Command::new("serve")
+                .disable_help_flag(true)
+                .arg(Arg::new("help").long("help").action(ArgAction::Count))
+                .arg(Arg::new("json").long("json").action(ArgAction::Count))
+                .arg(rest()),
+        )
+        .subcommand(
             Command::new("sessions")
                 .disable_help_flag(true)
                 .arg(Arg::new("help").long("help").action(ArgAction::Count))

@@ -23,7 +23,7 @@ pub(crate) type Record = Value;
 
 pub fn run(call: &Call, argv: &[OsString]) -> ExitCode {
     // When the hook fired: an event's `at` (processStartedAt).
-    let fired = crate::state::now_iso();
+    let fired = crate::served::started_iso().unwrap_or_else(crate::state::now_iso);
     if call.name == "hook tmux" {
         return crate::pane_died::answer(call).unwrap_or_else(|| crate::original::run(argv));
     }

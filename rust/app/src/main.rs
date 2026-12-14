@@ -34,6 +34,7 @@ mod codex_hooks;
 mod codex_trust;
 mod collate;
 mod columns;
+mod command_socket;
 mod config;
 mod config_set;
 mod confluence;
@@ -188,6 +189,9 @@ mod screen;
 mod search;
 mod semver;
 mod send;
+mod serve;
+mod serve_call;
+mod served;
 mod session_decisions;
 mod session_goals;
 mod session_ops;
@@ -251,6 +255,7 @@ use std::ffi::OsString;
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
+    served::take();
     original::report_fallbacks();
     let argv: Vec<OsString> = std::env::args_os().collect();
     if std::env::var_os("RUST_ANYTHING_MODE").is_none_or(|mode| mode != "old")

@@ -249,6 +249,10 @@ pub fn alive(pid: f64) -> bool {
 /// A command's `exec` (mesa.ts): this process becomes `argv`; exit 1 with the reason when it
 /// cannot start.
 pub fn become_argv(argv: &[String]) -> std::process::ExitCode {
+    // Under `mesa serve`, the caller becomes it (the reply's exec).
+    if crate::served::exec(argv) {
+        return std::process::ExitCode::SUCCESS;
+    }
     eprintln!("{}", replace_with(argv));
     std::process::ExitCode::from(1)
 }

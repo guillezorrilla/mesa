@@ -13,7 +13,8 @@ use crate::dispatch::{self, Step};
 
 pub fn run(_command: &str, _matches: &ArgMatches) -> ExitCode {
     let argv: Vec<OsString> = std::env::args_os().skip(1).collect();
-    if hook_outside_session(&argv) {
+    // runCli has no such exit: only the entrypoint's start does.
+    if hook_outside_session(&argv) && !crate::served::active() {
         return ExitCode::SUCCESS;
     }
     match dispatch::argv().and_then(|args| dispatch::prelude(&args)) {

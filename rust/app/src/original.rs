@@ -98,6 +98,52 @@ pub fn me() -> Option<Vec<String>> {
     Some(vec![exe.to_str()?.to_owned()])
 }
 
+/// The original with `args` (`mesa serve`'s own, for the requests this port leaves to it),
+/// its stdio left to the caller; each start is one fallback.
+pub fn command(args: &[String]) -> Option<Command> {
+    if let Some(mut file) = log() {
+        let _ = writeln!(file, "{}", args.join(" "));
+    }
+    let (program, rest) = RUN.split_first()?;
+    let mut command = Command::new(resolve(program));
+    command
+        .args(rest.iter().map(|w| resolve(w)))
+        .args(args)
+        .env_remove(journal::ENV);
+    Some(command)
+}
+
+/// version.ts `VERSION` and `currentBuild()` of the original this front door runs, as it is on
+/// disk now: package.json's version, and when tsc last wrote its version.js and core's index.js
+/// (`mtimeMs` each, empty when unread), so a `mesa` start of that build forwards its call here
+/// (ADR-0032).
+pub fn identity() -> (String, String) {
+    let script = Path::new(ROOT).join(script());
+    let script = script.canonicalize().unwrap_or(script);
+    let dist = script.parent().unwrap_or(Path::new(""));
+    let stamp = |path: &Path| {
+        std::fs::metadata(path).map_or_else(
+            |_| String::new(),
+            |m| {
+                use std::os::unix::fs::MetadataExt;
+                let ms = m.mtime() as f64 * 1000.0 + m.mtime_nsec() as f64 / 1e6;
+                crate::js_json::number_text(ms)
+            },
+        )
+    };
+    let version = std::fs::read_to_string(dist.join("../package.json"))
+        .ok()
+        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+        .and_then(|p| p["version"].as_str().map(str::to_owned))
+        .unwrap_or_else(|| crate::table::table().version.clone());
+    let build = format!(
+        "{}:{}",
+        stamp(&dist.join("version.js")),
+        stamp(&dist.join("../../core/dist/index.js"))
+    );
+    (version, build)
+}
+
 /// Tells `rust-anything app replay` this build counts its fallbacks, even when it makes none.
 pub fn report_fallbacks() {
     let _ = log();
@@ -144,6 +190,10 @@ pub fn capture_with_stdin(args: &[OsString], input: &[u8]) -> Option<(u8, Vec<u8
 }
 
 fn run_with(args: &[OsString], input: Option<&[u8]>) -> ExitCode {
+    // Under `mesa serve`, the server's original or the call's caller runs it.
+    if crate::served::hand_back() {
+        return ExitCode::SUCCESS;
+    }
     if let Some(mut file) = log() {
         let line: Vec<String> = args
             .iter()
@@ -201,7 +251,7 @@ fn run_original(args: &[OsString], input: Option<&[u8]>) -> u8 {
     }
 }
 
-fn exit_code(status: ExitStatus) -> u8 {
+pub(crate) fn exit_code(status: ExitStatus) -> u8 {
     if let Some(code) = status.code() {
         return (code & 0xff) as u8;
     }

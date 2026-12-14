@@ -121,6 +121,9 @@ pub fn prelude(args: &[String]) -> Option<Step> {
         let message = format!("--{missing} is required. {}", usage.as_str()?);
         return Some(Step::Answered(usage_error(json, &message)));
     }
+    if let Some(code) = crate::served::refusal(name, |f| values.given(f), json) {
+        return Some(Step::Answered(code));
+    }
     Some(Step::Run(Call {
         name: name.to_owned(),
         args,
