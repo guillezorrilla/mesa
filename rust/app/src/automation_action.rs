@@ -12,10 +12,6 @@ use crate::output::Failure;
 /// Whether `run` is one this port runs (`automation` answers it), settled before the tick writes.
 pub fn ready(call: &Call, run: &Value) -> bool {
     let rule = &run["rule"];
-    // A trigger with a Decision is a ledger the scheduler's reader leaves to the original.
-    if run["trigger"].get("decision").is_some() {
-        return false;
-    }
     match rule["run"].as_str() {
         // An unregistered project is said by `launchProject` as the session opens.
         Some("open") => (|| {
