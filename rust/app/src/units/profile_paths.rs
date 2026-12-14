@@ -134,21 +134,54 @@ fn answer(call: &Call) -> Option<ExitCode> {
                 .or_else(|| crate::session_ops::answer(call))
         }
         "read" | "unread" => {
-            // markEach: `store.find` on each id, an unknown one refusing them all.
+            // markEach: `store.find` on each id, an unknown one refusing them all, then each
+            // id once marked; markedOutput prints the one mark, or each one's when several.
             let ids: Vec<&str> = std::iter::once(call.one("session")?)
                 .chain(call.rest("more").iter().map(String::as_str))
                 .collect();
-            if ids
-                .iter()
-                .any(|id| crate::profile::has_record(call, id) != Some(false))
-            {
-                return None;
+            let dir = crate::profile::path(call, "sessions")?;
+            let dir = Path::new(&dir);
+            let mut unknown = Vec::new();
+            for id in &ids {
+                if crate::records::find(dir, id)?.ok()?.is_none() {
+                    unknown.push(*id);
+                }
             }
-            Some(fail(
-                json,
-                "not_found",
-                &format!("no session {}", ids.join(", ")),
-            ))
+            if !unknown.is_empty() {
+                let message = format!("no session {}", unknown.join(", "));
+                return Some(fail(json, "not_found", &message));
+            }
+            let unread = call.name == "unread";
+            let now = crate::state::now_iso();
+            let mut marks = Vec::new();
+            for (i, id) in ids.iter().enumerate() {
+                if ids[..i].contains(id) {
+                    continue;
+                }
+                let written = crate::records::update(dir, id, |_| {
+                    if unread {
+                        vec![("unread", Some(json!(true)))]
+                    } else {
+                        vec![("unread", None), ("seenAt", Some(json!(now)))]
+                    }
+                })?
+                .ok()?;
+                marks.push(json!({"id": written["id"], "unread": unread}));
+            }
+            let shown: Vec<&str> = marks.iter().filter_map(|m| m["id"].as_str()).collect();
+            let several = marks.len() > 1;
+            let text = format!(
+                "{} {} {}",
+                shown.join(", "),
+                if several { "are" } else { "is" },
+                if unread { "unread" } else { "read" }
+            );
+            let data = if several {
+                json!(marks)
+            } else {
+                marks[0].clone()
+            };
+            Some(say_data(json, &data, &text))
         }
         "search" => crate::search::answer(call),
         "sessions" => {
