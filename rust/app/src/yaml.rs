@@ -79,18 +79,9 @@ impl Doc {
         self.0.to_string().ok()
     }
 
-    /// setPath's set: `setIn`, then the parent map written as a block, as a map written `{}`
-    /// would otherwise stay a flow map as it gains entries.
+    /// setPath's set (yaml-text.ts `setYamlText`).
     pub fn set(&mut self, keys: &[String], value: &Value) -> Option<()> {
-        let keys = refs(keys);
-        self.0.set_in(&keys, &js_of(value)).ok()?;
-        if let Some(parent) = self.0.get_in_mut(&keys[..keys.len().saturating_sub(1)])
-            && !parent.raw
-            && matches!(parent.kind, ::yaml::Kind::Map(_))
-        {
-            parent.flow = Some(false);
-        }
-        Some(())
+        self.0.set_path(&refs(keys), Some(&js_of(value))).ok()
     }
 }
 
