@@ -150,11 +150,22 @@ fn clone_and_register(
     registry: &str,
     json: bool,
 ) -> Option<Result<(Value, String, bool), ExitCode>> {
-    // A git missing or past two minutes: the original words it.
-    let cloned = crate::process::run("git", &["clone", "--", url, path], 120)?;
-    if !cloned.ok {
-        let message = format!("git clone failed: {}", cloned.detail()?);
-        return Some(Err(usage_error(json, &message)));
+    let failed = match crate::process::exec_at("git", &["clone", "--", url, path], 120, None, None)?
+    {
+        crate::process::Outcome::Done(_) => None,
+        crate::process::Outcome::Missing(_) => {
+            Some(("internal", "git not found on PATH".to_owned()))
+        }
+        crate::process::Outcome::TimedOut(_) => Some((
+            "internal",
+            "git clone timed out after two minutes".to_owned(),
+        )),
+        crate::process::Outcome::Failed(detail) => {
+            Some(("usage", format!("git clone failed: {detail}")))
+        }
+    };
+    if let Some((code, message)) = failed {
+        return Some(Err(fail(json, code, &message)));
     }
     let real = std::fs::canonicalize(path).ok()?.to_str()?.to_owned();
     let created = !Path::new(&real).join("mesa.yaml").exists();
