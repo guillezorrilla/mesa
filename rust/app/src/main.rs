@@ -12,6 +12,7 @@ mod backup;
 mod base64url;
 mod board;
 mod board_look;
+mod branch_diff;
 mod browse;
 mod browser_open;
 mod capture_claim;

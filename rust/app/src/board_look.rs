@@ -100,7 +100,7 @@ pub fn rows(call: &Call, scope: &str) -> Option<Vec<Value>> {
     }
     if !hook_set(&socket, &profile)? {
         // setPaneDiedHook: a running server gets this mesa's hook, as the original sets it.
-        let hook = pane_died_hook(&profile)?;
+        let hook = crate::tmux::pane_died_hook(&crate::original::me()?, &profile);
         crate::tmux::run(&socket, &["set-hook", "-g", "pane-died", &hook], None).ok()?;
     }
     let windows = if in_scope.is_empty() {
@@ -303,7 +303,7 @@ pub fn rows(call: &Call, scope: &str) -> Option<Vec<Value>> {
                 .then_with(|| a["startedAt"].as_str().cmp(&b["startedAt"].as_str()))
         });
     }
-    let rows = line_counts(&root, &registry, config.is_some(), managed)?;
+    let (rows, counted) = line_counts(call, &root, &registry, config.is_some(), managed)?;
     let (rows, prs) = pull_requests(&root, &registry, rows, now_ms)?;
     if let Some(prs) = prs {
         writes.push(Write::Prs(prs));
@@ -355,6 +355,18 @@ pub fn rows(call: &Call, scope: &str) -> Option<Vec<Value>> {
             }
         }
     }
+    // A count never fails the board: one not kept (a busy lock) is measured again next look.
+    if !counted.is_empty() {
+        let file = sessions.join("line-counts.json");
+        let _ = crate::state::change_json::<(), ()>(&file, |current| {
+            let mut next = current
+                .and_then(Value::as_object)
+                .cloned()
+                .unwrap_or_default();
+            next.extend(counted);
+            crate::state::Change::Next(Value::Object(next), ())
+        });
+    }
     Some(rows)
 }
 
@@ -387,49 +399,16 @@ fn hook_set(socket: &str, profile: &str) -> Option<bool> {
     if !shown.ok {
         return Some(crate::tmux::nothing_there(shown.detail()?));
     }
-    let expected = format!("pane-died[0] {}", pane_died_hook(profile)?);
+    let expected = format!(
+        "pane-died[0] {}",
+        crate::tmux::pane_died_hook(&crate::original::me()?, profile)
+    );
     let set: Vec<&str> = shown
         .stdout
         .split('\n')
         .filter(|l| l.starts_with("pane-died["))
         .collect();
     Some(set.len() == 1 && set[0] == expected)
-}
-
-/// `paneDiedHook(self, profile)` for the original this binary runs: node and its mesa.js, resolved.
-fn pane_died_hook(profile: &str) -> Option<String> {
-    let path = std::env::var("PATH").ok()?;
-    let node = path
-        .split(':')
-        .map(|dir| Path::new(if dir.is_empty() { "." } else { dir }).join("node"))
-        .find(|p| p.exists())?
-        .canonicalize()
-        .ok()?;
-    let script = PathBuf::from(crate::original::script())
-        .canonicalize()
-        .ok()?;
-    let word = |w: &str| format!("'{}'", w.replace('\'', "'\\''"));
-    let mesa = [
-        word(node.to_str()?),
-        word(script.to_str()?),
-        "--profile".into(),
-        word(profile),
-        "hook tmux pane-died --".into(),
-    ]
-    .join(" ")
-    .replace('#', "##");
-    let command = format!("{mesa} #{{q:session_name}} #{{q:window_name}} >/dev/null 2>&1 || :");
-    let escaped: String = command
-        .chars()
-        .flat_map(|c| {
-            if matches!(c, '\\' | '"' | '$') {
-                vec!['\\', c]
-            } else {
-                vec![c]
-            }
-        })
-        .collect();
-    Some(format!("run-shell -b \"{escaped}\""))
 }
 
 /// The kept listing (keptListing): `Some(Some(listed))` when it stands in, saying whether it
@@ -892,14 +871,16 @@ fn signals_for<'a>(
     }
 }
 
-/// withLineCounts, where it needs no git: a General or terminal session has none; an ended or
-/// resting one keeps its cached count. Any other is the original's.
+/// withLineCounts: a General or terminal session has none; an ended or resting one keeps its
+/// cached count; any other is measured (readSessionDiff) when its checkout's state key changed.
+/// The rows, and the fresh counts to keep.
 fn line_counts(
+    call: &Call,
     root: &Path,
     registry: &[Value],
     config: bool,
     rows: Vec<Value>,
-) -> Option<Vec<Value>> {
+) -> Option<(Vec<Value>, Map<String, Value>)> {
     let file = root.join("sessions").join("line-counts.json");
     let cache = match crate::state::read_json(&file)? {
         None => Value::Object(Map::new()),
@@ -920,6 +901,7 @@ fn line_counts(
         }
     };
     let mut out = Vec::new();
+    let mut fresh = Map::new();
     for mut row in rows {
         let project = row["project"].as_str()?;
         if project == GENERAL || row["agent"] == "terminal" {
@@ -932,9 +914,11 @@ fn line_counts(
             out.push(row);
             continue;
         }
-        let kept = cache.get(row["id"].as_str()?);
+        let mut kept = cache.get(row["id"].as_str()?).cloned();
         let resting = row["lastState"]["state"] != "working"
-            && kept.is_some_and(|k| k["at"] == row["lastState"]["at"]);
+            && kept
+                .as_ref()
+                .is_some_and(|k| k["at"] == row["lastState"]["at"]);
         if row.get("endedAt").is_none() && !resting {
             let folder = match folder {
                 Some(folder) => folder.to_owned(),
@@ -967,8 +951,18 @@ fn line_counts(
                 cli_help::js::number_to_string(mtime),
                 row["lastState"]["at"].as_str()?
             );
-            if kept.is_none_or(|k| k["key"] != key.as_str()) {
-                return None;
+            if kept.as_ref().is_none_or(|k| k["key"] != key.as_str()) {
+                // measure: a diff that cannot be read leaves the row without a count.
+                let measured = crate::branch_diff::session(call, registry, &row, project, &folder)?;
+                let Ok(diff) = measured else {
+                    out.push(row);
+                    continue;
+                };
+                let (added, removed) = crate::branch_diff::counts(&diff.patch)?;
+                let entry = json!({"key": key, "at": row["lastState"]["at"], "added": added,
+                    "removed": removed});
+                fresh.insert(row["id"].as_str()?.to_owned(), entry.clone());
+                kept = Some(entry);
             }
         }
         if let Some(kept) = kept {
@@ -976,7 +970,7 @@ fn line_counts(
         }
         out.push(row);
     }
-    Some(out)
+    Some((out, fresh))
 }
 
 /// sessionBranch: the branch a Mesa session works on.

@@ -13,9 +13,6 @@ use crate::git::git;
 use crate::output::{fail, fail_with, say_data, usage_error};
 use crate::schema::js_trim;
 
-/// MAX_UNTRACKED: untracked files past this many are left out of a branch's patch.
-const MAX_UNTRACKED: usize = 200;
-
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
     let config = match crate::config::open(call)? {
@@ -183,51 +180,16 @@ fn pr_input(
     let Some(base) = base.filter(|b| !b.is_empty()) else {
         return usage(format!("{project} has no default branch to compare with"));
     };
-    // commitOid, every failure caught as this one.
-    let Ok(base_oid) = crate::git::commit_oid(cwd, &base)? else {
-        return usage(format!("base branch {base} is not in this checkout"));
-    };
-    let Ok(merge_base) = git(cwd, &["merge-base", &base_oid, "HEAD"])? else {
-        return usage(format!("{base} shares no history with this checkout"));
-    };
-    let merge_base = js_trim(&merge_base).to_owned();
-    let branch = crate::git::current_branch(cwd).ok()?;
-    let range = format!("{merge_base}..HEAD");
-    let ahead = match git(cwd, &["rev-list", "--count", &range])? {
-        Ok(count) => crate::js_json::number_of(js_trim(&count)),
-        Err(()) => 0.0,
-    };
-    let diff = [
-        "diff",
-        "--no-ext-diff",
-        "--no-textconv",
-        "--no-color",
-        "--find-renames",
-        &merge_base,
-        "--",
-    ];
-    let tracked = match crate::git::command(cwd, &diff, 30) {
-        Ok(ran) if ran.ok => ran.stdout,
-        Ok(ran) => {
-            return usage(format!(
-                "cannot read changes: {}",
-                ran.detail().unwrap_or_default()
-            ));
-        }
+    let crate::branch_diff::Diff {
+        branch,
+        merge_base,
+        ahead,
+        patch,
+    } = match crate::branch_diff::read(cwd, &base)? {
+        Ok(diff) => diff,
         Err(failed) => return Some(Err(failed.print(json))),
     };
-    let untracked = match git(cwd, &["ls-files", "--others", "--exclude-standard", "-z"])? {
-        Ok(listed) => listed
-            .split('\0')
-            .filter(|p| !p.is_empty())
-            .map(str::to_owned)
-            .collect(),
-        Err(()) => Vec::new(),
-    };
-    let mut patch = tracked;
-    for path in untracked.iter().take(MAX_UNTRACKED) {
-        patch.push_str(&untracked_patch(cwd, path));
-    }
+    let range = format!("{merge_base}..HEAD");
     if ahead == 0.0 && js_trim(&patch).is_empty() {
         let on = branch.as_deref().unwrap_or("HEAD");
         return usage(format!(
@@ -254,32 +216,4 @@ fn pr_input(
         ("base", fence("text", &base)),
     ];
     Some(Ok(crate::recipes::fill(&recipe, &values)))
-}
-
-/// `untrackedPatch`: an untracked file as Git would print it once added, every line new; one
-/// that cannot be shown (binary, too big, behind a symlink) is listed with why.
-fn untracked_patch(cwd: &str, path: &str) -> String {
-    let header = format!(
-        "diff --git a/{path} b/{path}\nnew file mode 100644\n--- /dev/null\n+++ b/{path}\n"
-    );
-    let read = crate::files::read(json!({"path": cwd}), path, None);
-    let text = match read {
-        Some(Ok(file)) => file["text"].as_str().unwrap_or_default().to_owned(),
-        Some(Err((_, why))) => return format!("{header}{why}\n"),
-        None => return format!("{header}{path} cannot be read\n"),
-    };
-    if text.is_empty() {
-        return header;
-    }
-    let lines: Vec<String> = text
-        .strip_suffix('\n')
-        .unwrap_or(&text)
-        .split('\n')
-        .map(|l| format!("+{l}"))
-        .collect();
-    format!(
-        "{header}@@ -0,0 +1,{} @@\n{}\n",
-        lines.len(),
-        lines.join("\n")
-    )
 }

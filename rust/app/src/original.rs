@@ -35,11 +35,6 @@ fn installed(word: &str) -> Option<OsString> {
         .map(PathBuf::into_os_string)
 }
 
-/// The mesa.js the original runs, as `run` resolves it.
-pub fn script() -> OsString {
-    resolve(RUN[1])
-}
-
 fn resolve(word: &str) -> OsString {
     if word.starts_with('-') {
         return word.into();
