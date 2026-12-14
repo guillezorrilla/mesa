@@ -400,7 +400,28 @@ fn author(d: &Dom, schema: &[Value], tags: &[MetaTag]) -> Result<String, &'stati
             .iter()
             .any(|&k| !parse_date_text(&trimmed_text(d, k)).is_empty());
         if !parse_date_text(&text).is_empty() || date_child {
-            return Err("a date beside the heading, which Defuddle reads for an author");
+            // Exactly one link: its text; more mark a category or tag list.
+            let links = sel!("a").all(d, s);
+            if let [link] = links.as_slice() {
+                let t = trimmed_text(d, *link).replace('\u{a0}', " ");
+                let n = js_len(&t);
+                if n > 0 && n < 100 && parse_date_text(&t).is_empty() {
+                    return Ok(t);
+                }
+            }
+            // A plain-text author in a non-date p of a short metadata block.
+            if date_child && js_len(&text) < 300 {
+                for p in sel!("p, time").all(d, s) {
+                    if d.tag(p) != "p" {
+                        continue;
+                    }
+                    let t = trimmed_text(d, p).replace('\u{a0}', " ");
+                    let n = js_len(&t);
+                    if n > 0 && n < 150 && parse_date_text(&t).is_empty() {
+                        return Ok(t);
+                    }
+                }
+            }
         }
         sibling = next_element(d, s);
     }
@@ -559,4 +580,35 @@ fn time_element(d: &Dom) -> Result<String, &'static str> {
         }
     }
     Ok(String::new())
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::defuddle::Defuddle;
+
+    fn author(body: &str) -> String {
+        let html = format!(
+            "<!DOCTYPE html><html><head><title>Copper</title></head><body><article><h1>Copper</h1>{body}<p>words</p></article></body></html>"
+        );
+        Defuddle::new(&html, "https://example.org/a")
+            .unwrap()
+            .metadata
+            .author
+    }
+
+    #[test]
+    fn reads_the_author_beside_a_dated_heading() {
+        assert_eq!(
+            author("<div><a href=\"/u\">Ada Quartz</a> March 3, 2024</div>"),
+            "Ada Quartz"
+        );
+        assert_eq!(
+            author("<div><p>Ada Quartz</p><p>March 3, 2024</p></div>"),
+            "Ada Quartz"
+        );
+        assert_eq!(
+            author("<div><a href=\"/a\">x</a><a href=\"/b\">y</a> March 3, 2024</div>"),
+            ""
+        );
+    }
 }
