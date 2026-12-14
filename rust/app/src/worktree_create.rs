@@ -395,7 +395,7 @@ fn root(
 }
 
 /// posix `path.relative` of two normalised absolute paths.
-fn relative(from: &str, to: &str) -> String {
+pub(crate) fn relative(from: &str, to: &str) -> String {
     let parts = |p: &str| {
         p.split('/')
             .filter(|s| !s.is_empty())
