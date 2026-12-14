@@ -434,7 +434,8 @@ pub(crate) fn key_string(dirs: &Directives, key: &Node, anchors: Vec<String>) ->
     Ok(w.stringify(&bare, &mut ctx)?.0)
 }
 
-pub fn stringify_document(doc: &Document) -> Result<String, String> {
+/// `doc.toString()` as the UTF-16 units JS holds, a lone surrogate (half a pair a fold cut) kept.
+pub fn stringify_units(doc: &Document) -> Result<Vec<u16>, String> {
     let mut lines: Vec<S> = Vec::new();
     let mut has_directives = false;
     let dir = directives_string(&doc.directives, doc.contents.as_ref());
@@ -523,7 +524,7 @@ pub fn stringify_document(doc: &Document) -> Result<String, String> {
     }
     let mut out = lines.join(&NL);
     out.push(NL);
-    String::from_utf16(&out).map_err(|_| "a lone surrogate in a comment or tag".to_string())
+    Ok(out)
 }
 
 enum Item<'a> {

@@ -129,13 +129,15 @@ pub fn read(file: &Path, text: &str) -> Option<Result<Value, Failure>> {
     })
 }
 
-/// writeYaml's text: `stringify(data)`, with `header` as the comment before it.
+/// writeYaml's text: `stringify(data)`, with `header` as the comment before it, as the
+/// UTF-8 writeFile and stdout give it (a lone surrogate as U+FFFD).
 pub fn write(data: &Value, header: Option<&str>) -> Option<String> {
-    let mut doc = ::yaml::parse_document(&::yaml::stringify(&js_of(data)).ok()?);
-    if let Some(h) = header {
-        doc.comment_before = Some(format!(" {h}"));
-    }
-    doc.to_string().ok()
+    write_units(data, header).map(|u| String::from_utf16_lossy(&u))
+}
+
+/// `write`'s text as the UTF-16 units JS holds.
+pub fn write_units(data: &Value, header: Option<&str>) -> Option<Vec<u16>> {
+    ::yaml::write_units(&js_of(data), header).ok()
 }
 
 impl Doc {
@@ -264,7 +266,7 @@ mod twin {
             let data = crate::js_json::parse_js(&data).unwrap();
             let node = node
                 .map(|t| crate::js_json::units(&crate::js_json::parse_js(&t).unwrap()).unwrap());
-            let written = super::write(&data, None).map(|t| t.encode_utf16().collect::<Vec<u16>>());
+            let written = super::write_units(&data, None);
             match (written, node) {
                 (None, _) => unsure += 1,
                 (got, node) if got == node => ok += 1,

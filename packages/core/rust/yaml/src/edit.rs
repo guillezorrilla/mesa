@@ -319,6 +319,11 @@ impl Document {
 
     /// `doc.toString()`.
     pub fn to_string(&self) -> Result<String, String> {
+        String::from_utf16(&self.to_units()?).map_err(|_| "a lone surrogate in the text".into())
+    }
+
+    /// `doc.toString()` as UTF-16 units, where a fold can leave half a surrogate pair.
+    pub fn to_units(&self) -> Result<Vec<u16>, String> {
         if !self.errors.is_empty() {
             return Err("Document with errors cannot be stringified".into());
         }
@@ -328,7 +333,7 @@ impl Document {
         if self.yaml11 {
             return Err("unsupported: the text of a YAML 1.1 document".into());
         }
-        crate::stringify::stringify_document(self)
+        crate::stringify::stringify_units(self)
     }
 }
 
@@ -339,11 +344,55 @@ pub fn stringify(value: &Js) -> Result<String, String> {
 
 /// yaml-text.ts `yamlText` (writeYaml's text): `data` as YAML under an optional header comment.
 pub fn write_text(data: &Js, header: Option<&str>) -> Result<String, String> {
-    let mut doc = crate::parse_document(&stringify(data)?);
+    String::from_utf16(&write_units(data, header)?)
+        .map_err(|_| "a lone surrogate in the text".into())
+}
+
+/// `write_text` as UTF-16 units. A fold of a double-quoted line can cut a surrogate pair, which
+/// stringify leaves as two raw halves and parseDocument joins again over the escaped break; the
+/// parser reads Rust text, so each half stands in as a private-use character the text lacks
+/// (one unit wide, printable, as the half is) and goes back after.
+pub fn write_units(data: &Js, header: Option<&str>) -> Result<Vec<u16>, String> {
+    let units = Document::from_value(data).to_units()?;
+    let mut stand: Vec<(u16, u16)> = Vec::new();
+    let text: Vec<u16> = {
+        let mut unused = (0xe000u16..0xf900).filter(|c| !units.contains(c));
+        let mut out = units.clone();
+        let mut i = 0;
+        while i < out.len() {
+            let pair = (0xd800..0xdc00).contains(&out[i])
+                && out.get(i + 1).is_some_and(|d| (0xdc00..0xe000).contains(d));
+            if pair {
+                i += 2;
+                continue;
+            }
+            if (0xd800..0xe000).contains(&out[i]) {
+                let half = out[i];
+                out[i] = match stand.iter().find(|(h, _)| *h == half) {
+                    Some(&(_, s)) => s,
+                    None => {
+                        let s = unused.next().ok_or("no private-use character left")?;
+                        stand.push((half, s));
+                        s
+                    }
+                };
+            }
+            i += 1;
+        }
+        out
+    };
+    let text = String::from_utf16(&text).map_err(|e| e.to_string())?;
+    let mut doc = crate::parse_document(&text);
     if let Some(h) = header.filter(|h| !h.is_empty()) {
         doc.comment_before = Some(format!(" {h}"));
     }
-    doc.to_string()
+    let mut out = doc.to_units()?;
+    for u in &mut out {
+        if let Some(&(half, _)) = stand.iter().find(|(_, s)| s == u) {
+            *u = half;
+        }
+    }
+    Ok(out)
 }
 
 impl Document {
