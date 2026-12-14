@@ -94,3 +94,21 @@ fn phone_serve(argv: &[OsString], json: bool) -> ExitCode {
         &format!("mesa: cannot run the Node CLI for phone serve: {error}"),
     )
 }
+
+#[cfg(test)]
+mod tests {
+    use super::command_name;
+
+    #[test]
+    fn the_command_is_named_as_the_table_names_it() {
+        let words = |w: &[&str]| w.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let name = |w: &[&str]| command_name(&words(w));
+        assert_eq!(
+            name(&["--profile", "work", "phone", "serve", "--json"]),
+            "phone serve"
+        );
+        assert_eq!(name(&["send", "s1", "hello"]), "send");
+        assert_eq!(name(&["nope", "more"]), "nope");
+        assert_eq!(name(&[]), "mesa");
+    }
+}

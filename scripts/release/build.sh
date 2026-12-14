@@ -1,8 +1,9 @@
 #!/bin/sh
-# Builds a release into release/dist (ADR-0017, docs/release.md): the mesa CLI as one universal
-# executable (a Node single executable application), the universal Mesa.app with it inside as
-# Contents/MacOS/mesa, signed, notarised and stapled by Tauri, its DMG and update archive, and
-# then sign.sh notarises and checks the DMG.
+# Builds a release into release/dist (ADR-0017, docs/release.md): the Rust mesa (rust/app) as one
+# universal executable, the Node CLI beside it as a Node single executable application for
+# `mesa phone serve` alone (ADR-0035), the universal Mesa.app with them inside as Contents/MacOS/mesa
+# and Contents/MacOS/mesa-node, signed, notarised and stapled by Tauri, its DMG and update archive,
+# and then sign.sh notarises and checks the DMG.
 #
 # APPLE_SIGNING_IDENTITY=- pnpm release:build makes an ad-hoc signed test build with no secrets.
 set -eu
@@ -35,7 +36,7 @@ if [ $adhoc = 0 ]; then
   signing_identity
 fi
 
-# --- The CLI as one universal executable --------------------------------------------------
+# --- The Node CLI as one universal executable, for phone serve ----------------------------
 work=release/sea
 rm -rf "$work" "$DIST"
 mkdir -p "$work" "$DIST" release/node
@@ -93,32 +94,23 @@ done
 # externalBin wants one per target: each slice for its arch's compile, the universal one to ship.
 bin=apps/desktop/src-tauri/binaries/mesa
 mkdir -p "$(dirname "$bin")"
-cp "$work/mesa-arm64" "$bin-aarch64-apple-darwin"
-cp "$work/mesa-x64" "$bin-x86_64-apple-darwin"
-lipo -create "$work/mesa-arm64" "$work/mesa-x64" -output "$bin-universal-apple-darwin"
+cp "$work/mesa-arm64" "$bin-node-aarch64-apple-darwin"
+cp "$work/mesa-x64" "$bin-node-x86_64-apple-darwin"
+lipo -create "$work/mesa-arm64" "$work/mesa-x64" -output "$bin-node-universal-apple-darwin"
 
-# --- The Rust mesa beside it, with MESA_RUST_CLI=1 (rust/CUTOVER.md) -------------------------
-# Contents/MacOS/mesa-rs, the binary the cutover names mesa. The app still runs the Node one, and
-# mesa-rs has no original to fall back to inside the bundle: it answers what is ported and fails
-# on the rest.
+# --- The Rust mesa, Contents/MacOS/mesa (ADR-0035) -------------------------------------------
 rustup target add aarch64-apple-darwin x86_64-apple-darwin >/dev/null
-rust_cli=${MESA_RUST_CLI:-0}
-case $rust_cli in 0 | 1) ;; *) echo "release: MESA_RUST_CLI is 0 or 1, not $rust_cli" >&2; exit 1 ;; esac
-if [ "$rust_cli" = 1 ]; then
-  for target in aarch64-apple-darwin x86_64-apple-darwin; do
-    # MESA_BUILD makes it a release: `mesa about` gives this build number and its attributions.
-    MESA_BUILD=$build_number cargo build --release --locked --quiet --manifest-path rust/app/Cargo.toml --target "$target"
-    cp "rust/app/target/$target/release/mesa" "$bin-rs-$target"
-  done
-  lipo -create "$bin-rs-aarch64-apple-darwin" "$bin-rs-x86_64-apple-darwin" \
-    -output "$bin-rs-universal-apple-darwin"
-fi
+for target in aarch64-apple-darwin x86_64-apple-darwin; do
+  # MESA_BUILD makes it a release: `mesa about` gives this build number and its attributions.
+  MESA_BUILD=$build_number cargo build --release --locked --quiet --manifest-path rust/app/Cargo.toml --target "$target"
+  cp "rust/app/target/$target/release/mesa" "$bin-$target"
+done
+lipo -create "$bin-aarch64-apple-darwin" "$bin-x86_64-apple-darwin" -output "$bin-universal-apple-darwin"
 
 # --- The app, its DMG and its update archive -----------------------------------------------
 overrides="\"macOS\":{\"bundleVersion\":\"$build_number\"}"
 # An ad-hoc build without the updater key makes no update archive.
 [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ] || overrides="$overrides,\"createUpdaterArtifacts\":false"
-[ "$rust_cli" = 0 ] || overrides="$overrides,\"externalBin\":[\"binaries/mesa\",\"binaries/mesa-rs\"]"
 # Tauri would import APPLE_CERTIFICATE into a keychain of its own; the one above is used instead.
 (cd apps/desktop && env -u APPLE_CERTIFICATE -u APPLE_CERTIFICATE_PASSWORD \
   pnpm exec tauri build --target universal-apple-darwin --ci \
@@ -129,23 +121,17 @@ cp "$BUNDLE/dmg/$dmg" "$DIST/"
 [ -z "${TAURI_SIGNING_PRIVATE_KEY:-}" ] ||
   cp "$BUNDLE/macos/Mesa.app.tar.gz" "$BUNDLE/macos/Mesa.app.tar.gz.sig" "$DIST/"
 
-# --- Smoke checks: both slices of the bundled mesa run and report this version --------------
-mesa="$BUNDLE/macos/Mesa.app/Contents/MacOS/mesa"
-[ "$(lipo -archs "$mesa")" = "x86_64 arm64" ] || { echo "release: $mesa is not universal" >&2; exit 1; }
-for arch in arm64 x86_64; do
-  got=$(arch -"$arch" "$mesa" --version 2>"$work/smoke-$arch.err")
-  [ "$got" = "$version" ] || { echo "release: $arch mesa --version says $got, not $version" >&2; exit 1; }
-  # A start must say nothing on stderr: a rejected code cache warns there.
-  [ ! -s "$work/smoke-$arch.err" ] || { echo "release: $arch mesa warned: $(cat "$work/smoke-$arch.err")" >&2; exit 1; }
-done
-if [ "$rust_cli" = 1 ]; then
-  rs="$BUNDLE/macos/Mesa.app/Contents/MacOS/mesa-rs"
-  [ "$(lipo -archs "$rs")" = "x86_64 arm64" ] || { echo "release: $rs is not universal" >&2; exit 1; }
+# --- Smoke checks: both slices of both bundled CLIs run and report this version -------------
+for cli in mesa mesa-node; do
+  mesa="$BUNDLE/macos/Mesa.app/Contents/MacOS/$cli"
+  [ "$(lipo -archs "$mesa")" = "x86_64 arm64" ] || { echo "release: $mesa is not universal" >&2; exit 1; }
   for arch in arm64 x86_64; do
-    got=$(arch -"$arch" "$rs" --version)
-    [ "$got" = "$version" ] || { echo "release: $arch mesa-rs --version says $got, not $version" >&2; exit 1; }
+    got=$(arch -"$arch" "$mesa" --version 2>"$work/smoke-$arch.err")
+    [ "$got" = "$version" ] || { echo "release: $arch $cli --version says $got, not $version" >&2; exit 1; }
+    # A start must say nothing on stderr: a rejected code cache warns there.
+    [ ! -s "$work/smoke-$arch.err" ] || { echo "release: $arch $cli warned: $(cat "$work/smoke-$arch.err")" >&2; exit 1; }
   done
-fi
+done
 echo "release: built Mesa $version (build $build_number) into $DIST"
 
 [ $adhoc = 1 ] || sh scripts/release/sign.sh

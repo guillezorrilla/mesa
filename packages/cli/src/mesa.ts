@@ -138,8 +138,12 @@ async function runHere() {
         await sleep(ms);
       },
       // This node and this script (or the one executable), so hooks run the same mesa whatever the
-      // hook's PATH holds.
-      self: bundled ? [process.execPath] : [process.execPath, fileURLToPath(import.meta.url)],
+      // hook's PATH holds; MESA_SELF when the Rust mesa runs this one for phone serve (ADR-0035).
+      self: process.env.MESA_SELF
+        ? [process.env.MESA_SELF]
+        : bundled
+          ? [process.execPath]
+          : [process.execPath, fileURLToPath(import.meta.url)],
       env: process.env,
       run,
       spawn: envSpawner(process.env),

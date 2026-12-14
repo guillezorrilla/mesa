@@ -3,6 +3,6 @@
   "bundle": {
     "targets": ["app", "dmg"],
     "createUpdaterArtifacts": true,
-    "externalBin": ["binaries/mesa"]
+    "externalBin": ["binaries/mesa", "binaries/mesa-node"]
   }
 }
