@@ -46,6 +46,7 @@ mod codex_trust;
 mod collate;
 mod columns;
 mod command_socket;
+mod commands;
 mod config;
 mod config_set;
 mod confluence;

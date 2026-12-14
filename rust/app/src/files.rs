@@ -172,16 +172,12 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 "files rename" => format!("renamed {} to {path}", call.one("from")?),
                 _ => format!("deleted {path}"),
             };
-            Some(match change(call, checkout, path) {
-                Ok(data) => crate::receipt_write::recorded(json, data, &text, (Value::Null, None)),
-                Err(Changed::Refused((code, message))) => fail(json, code, &message),
-                Err(Changed::Stale(message, revision)) => crate::output::fail_with(
-                    json,
-                    "locked",
-                    &message,
-                    Some(json!({"revision": revision})),
-                ),
-            })
+            let action = call.name.trim_start_matches("files ");
+            let text_flag = call.values.value("text").unwrap_or_default();
+            let revision = call.values.value("revision").unwrap_or_default();
+            let from = call.one("from").unwrap_or_default();
+            let changed = change(action, checkout, path, from, text_flag, revision);
+            Some(changed_answer(json, changed, &text))
         }
         _ => None,
     }
@@ -329,7 +325,7 @@ type Refusal = (&'static str, String);
 
 /// Why an editor change did not happen: a refusal, or a file changed since it was read
 /// (`locked`, with its revision now).
-enum Changed {
+pub(crate) enum Changed {
     Refused(Refusal),
     Stale(String, String),
 }
@@ -340,12 +336,32 @@ impl From<Refusal> for Changed {
     }
 }
 
+/// A change's answer: the FileChange with no receipt, a refusal, or `locked` with the revision.
+pub(crate) fn changed_answer(json: bool, changed: Result<Value, Changed>, text: &str) -> ExitCode {
+    match changed {
+        Ok(data) => crate::receipt_write::recorded(json, data, text, (Value::Null, None)),
+        Err(Changed::Refused((code, message))) => fail(json, code, &message),
+        Err(Changed::Stale(message, revision)) => crate::output::fail_with(
+            json,
+            "locked",
+            &message,
+            Some(json!({"revision": revision})),
+        ),
+    }
+}
+
 /// editor.ts `writeWorkspaceFile`, `createWorkspaceFile`, `renameWorkspaceFile` and
-/// `deleteWorkspaceFile` on `path` in `checkout`: the FileChange.
-fn change(call: &Call, checkout: Value, path: &str) -> Result<Value, Changed> {
+/// `deleteWorkspaceFile` (`action` write, create, rename or delete) on `path` in `checkout`:
+/// the FileChange.
+pub(crate) fn change(
+    action: &str,
+    checkout: Value,
+    path: &str,
+    from: &str,
+    text: &str,
+    revision: &str,
+) -> Result<Value, Changed> {
     let root = checkout["path"].as_str().unwrap_or_default().to_owned();
-    let revision = call.values.value("revision").unwrap_or_default();
-    let text = call.values.value("text").unwrap_or_default();
     let usage = |m: &str| Changed::Refused(("usage", m.to_owned()));
     // checkedText
     let checked_text = || {
@@ -384,8 +400,8 @@ fn change(call: &Call, checkout: Value, path: &str) -> Result<Value, Changed> {
         Ok(file["revision"].clone())
     };
     let io = |e: std::io::Error, at: &str| Changed::Refused(io_failure(&e, Path::new(at)));
-    match call.name.as_str() {
-        "files write" => {
+    match action {
+        "write" => {
             checked_text()?;
             check_revision(path)?;
             let target = target_of(path, false)?;
@@ -399,7 +415,7 @@ fn change(call: &Call, checkout: Value, path: &str) -> Result<Value, Changed> {
             let revision = revision_of(path)?;
             Ok(json!({"checkout": checkout, "path": path, "revision": revision, "action": "write"}))
         }
-        "files create" => {
+        "create" => {
             checked_text()?;
             let target = target_of(path, true)?;
             let created = crate::state::create_atomic(Path::new(&target), text.as_bytes(), 0o666)
@@ -414,8 +430,7 @@ fn change(call: &Call, checkout: Value, path: &str) -> Result<Value, Changed> {
                 json!({"checkout": checkout, "path": path, "revision": revision, "action": "create"}),
             )
         }
-        "files rename" => {
-            let from = call.one("from").unwrap_or_default();
+        "rename" => {
             check_revision(from)?;
             let source = target_of(from, false)?;
             let target = target_of(path, true)?;

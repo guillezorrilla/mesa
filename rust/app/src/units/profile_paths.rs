@@ -342,7 +342,9 @@ fn answer(call: &Call) -> Option<ExitCode> {
                 Ok(()) => crate::projects::no_check(call, project),
             }
         }
-        "instructions list" => crate::instructions::answer(call),
+        "instructions list" | "instructions read" | "instructions write" => {
+            crate::instructions::answer(call)
+        }
         "import list" | "import status" | "import goal" => crate::imports::answer(call),
         "import refresh" => crate::import_refresh::answer(call),
         // logs reads the registry without opening the profile.
@@ -377,11 +379,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "review change-send"
         | "reports reply"
         | "discover adopt"
-        | "backup restore"
-        | "instructions read"
-        | "instructions write"
-        | "skills read"
-        | "skills write" => crate::lookups::answer(call),
+        | "backup restore" => crate::lookups::answer(call),
         "vault read" => crate::vault_read::answer(call),
         "vault search" => crate::vault_search::answer(call),
         "vault goals" => crate::session_goals::answer(call),
@@ -418,7 +416,9 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "worktrees list" => crate::worktrees::answer(call),
         "backup create" => crate::backup::create(call),
         "worktrees create" => crate::worktree_create::create(call),
-        "skills list" | "skills sync" => crate::skills::answer(call),
+        "skills list" | "skills sync" | "skills read" | "skills write" => {
+            crate::skills::answer(call)
+        }
         "sources list"
         | "decisions key list"
         | "phone status"

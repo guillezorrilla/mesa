@@ -82,38 +82,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             let message = format!("no Moment with id {moment}; see mesa impact --json");
             Some(fail(json, "not_found", &message))
         }
-        "commands" => {
-            if let Some(agent) = call.values.value("agent")
-                && !["claude", "codex", "antigravity"].contains(&agent)
-            {
-                let message = format!("unknown agent {agent}; use claude, codex or antigravity");
-                return Some(usage_error(json, &message));
-            }
-            // store.list() reads every record, and one that does not read fails the call.
-            if has_records(call)? {
-                return None;
-            }
-            crate::projects::opened(call, call.one("target")?)?.err()
-        }
-        // Every inventory id is a file's absolute path: a relative one names nothing there.
-        "instructions read" | "instructions write" | "skills read" | "skills write"
-            if !call.values.given("project") && !call.values.given("file") =>
-        {
-            let id = call.one("id")?;
-            if id.starts_with('/') {
-                return None;
-            }
-            let message = if call.name.starts_with("skills") {
-                // The skills service opens the profile before its inventory.
-                if let Err(code) = crate::config::open(call)? {
-                    return Some(code);
-                }
-                format!("skill {id} is unavailable")
-            } else {
-                format!("instruction file {id} is unavailable")
-            };
-            Some(fail(json, "not_found", &message))
-        }
+        "commands" => crate::commands::answer(call),
         // startRun, after runDeps opened the profile: no project to run on.
         // requireTty, before the command looks at anything.
         "view"
