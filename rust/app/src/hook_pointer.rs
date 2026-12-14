@@ -27,8 +27,7 @@ pub(crate) fn cwd_of(call: &crate::dispatch::Call, started: &Record) -> Option<O
     )
 }
 
-/// `mesaPointer(started, profile, cwd, pointerLines(started))` under the profile's config; `None`
-/// when the session's decisions file says how it reaches the Decision model (the original's).
+/// `mesaPointer(started, profile, cwd, pointerLines(started))` under the profile's config.
 pub(crate) fn started_pointer(
     call: &crate::dispatch::Call,
     started: &Record,
@@ -40,14 +39,21 @@ pub(crate) fn started_pointer(
         .and_then(|c| c["decisions"]["model"].as_str())
         .unwrap_or("none");
     // decisionsReach: the decision command is configured while a model is and the person has not
-    // turned it off, which a session's decisions file says.
-    let decisions = model != "none" && {
+    // turned it off, which a session's decisions file says; a file that does not read is no line.
+    let decisions = model != "none" && started["agent"] != "terminal" && {
         let file = crate::profile::path(call, "decisions")?;
         let file = std::path::Path::new(&file).join(format!("{}.json", started["id"].as_str()?));
-        if file.exists() {
-            return None;
+        match std::fs::read(&file) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => true,
+            Err(_) => false,
+            Ok(bytes) => serde_json::from_slice::<Value>(&bytes)
+                .ok()
+                .and_then(|d| {
+                    d.as_object()
+                        .map(|d| d.get("off") != Some(&Value::Bool(true)))
+                })
+                .unwrap_or(false),
         }
-        true
     };
     let guidelines = config
         .as_ref()
