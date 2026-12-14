@@ -27,6 +27,6 @@ mod tests {
         assert_eq!(title, "Copper notes");
         assert!(md.starts_with("river lantern"), "{md}");
         assert!(md.ends_with("[link](https://example.org/x)"), "{md}");
-        assert!(readable_page(&html, "https://github.com/a/b").is_err());
+        assert!(readable_page(&html, "https://www.reddit.com/r/b").is_err());
     }
 }

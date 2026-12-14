@@ -1,6 +1,7 @@
-//! extractor-registry.ts `findExtractor`: a site extractor claims the page by its URL. Only the
-//! catch-all BbcodeDataExtractor is ported (it claims nothing without its config element); a URL
-//! another extractor's pattern matches is not vouched for.
+//! extractor-registry.ts `findExtractor`: a site extractor claims the page by its URL and its
+//! `canExtract`. GitHubExtractor's and the catch-all BbcodeDataExtractor's checks are ported (each
+//! claims nothing without its markers); a URL another extractor's pattern matches is not vouched
+//! for.
 
 use html_markdown::dom::Dom;
 
@@ -19,7 +20,6 @@ pub fn unclaimed(d: &Dom, url: &str, domain: &str) -> Result<(), &'static str> {
         "bilibili.com",
         "news.ycombinator.com",
         "claude.ai",
-        "github.com",
         "linkedin.com",
         "threads.net",
         "threads.com",
@@ -42,7 +42,6 @@ pub fn unclaimed(d: &Dom, url: &str, domain: &str) -> Result<(), &'static str> {
         re!(r"^https?:\/\/claude\.ai\/(chat|share)\/.*"),
         re!(r"^https?:\/\/grok\.com\/(chat|share)(\/.*)?$"),
         re!(r"^https?:\/\/gemini\.google\.com\/app\/.*"),
-        re!(r"^https?:\/\/github\.com\/.*"),
         re!(r"\.medium\.com"),
         re!(r"^https?:\/\/substack\.com\/@[^/]+\/note\/.+"),
         re!(r"^https?:\/\/substack\.com\/home\/post\/p-\d+"),
@@ -53,6 +52,11 @@ pub fn unclaimed(d: &Dom, url: &str, domain: &str) -> Result<(), &'static str> {
     {
         return Err("a page URL a site extractor claims");
     }
+    let github =
+        domain.contains("github.com") || re!(r"^https?:\/\/github\.com\/.*").find(url).is_some();
+    if github && github_can_extract(d, url) {
+        return Err("a GitHub issue or pull request page GitHubExtractor may take");
+    }
     // BbcodeDataExtractor.canExtract reads #application_config's data-partnereventstore.
     if sel!("#application_config")
         .first(d, 0)
@@ -61,4 +65,36 @@ pub fn unclaimed(d: &Dom, url: &str, domain: &str) -> Result<(), &'static str> {
         return Err("a Steam-style event page BbcodeDataExtractor may take");
     }
     Ok(())
+}
+
+/// GitHubExtractor.canExtract, read wide: a GitHub page marker and an issue or pull request URL
+/// (its issue and pull request markers left to the original).
+fn github_can_extract(d: &Dom, url: &str) -> bool {
+    let marked = sel!(
+        r#"meta[name="expected-hostname"][content="github.com"], meta[name="octolytics-url"], meta[name="github-keyboard-shortcuts"], .js-header-wrapper, #js-repo-pjax-container"#
+    )
+    .first(d, 0)
+    .is_some();
+    marked && (re!(r"\/issues\/\d+").find(url).is_some() || re!(r"\/pull\/\d+").find(url).is_some())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::unclaimed;
+
+    fn page(head: &str) -> html_markdown::dom::Dom {
+        let html = format!("<!DOCTYPE html><html><head>{head}</head><body><p>x</p></body></html>");
+        html_markdown::parse::parse_document(&html).unwrap()
+    }
+
+    #[test]
+    fn github_claims_only_its_marked_issue_pages() {
+        let url = "https://github.com/a/b/issues/3";
+        assert!(unclaimed(&page(""), url, "github.com").is_ok());
+        assert!(unclaimed(&page(""), "https://github.com/a/b", "github.com").is_ok());
+        let marked = page(r#"<meta name="octolytics-url" content="x">"#);
+        assert!(unclaimed(&marked, url, "github.com").is_err());
+        assert!(unclaimed(&marked, "https://github.com/a/b", "github.com").is_ok());
+        assert!(unclaimed(&page(""), "https://github.com/@a/12", "github.com").is_err());
+    }
 }
