@@ -158,7 +158,7 @@ fn crates(manifest: &Path) -> Vec<Value> {
         .args(["--filter-platform", "x86_64-apple-darwin"])
         .arg("--manifest-path")
         // The binary's manifest: it links this crate and clap beside it.
-        .arg(manifest.join("../app/Cargo.toml"))
+        .arg(manifest.join("../mesa-cli/Cargo.toml"))
         .output()
         .expect("cargo metadata");
     assert!(

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds a release into release/dist (ADR-0017, docs/release.md): the Rust mesa (rust/app) as one
+# Builds a release into release/dist (ADR-0017, docs/release.md): the Rust mesa (rust/mesa-cli) as one
 # universal executable, the universal Mesa.app with it inside as Contents/MacOS/mesa (ADR-0035),
 # signed, notarised and stapled by Tauri, its DMG and update archive, and then sign.sh notarises
 # and checks the DMG.
@@ -46,7 +46,7 @@ rustup target add aarch64-apple-darwin x86_64-apple-darwin >/dev/null
 node scripts/release/licenses.mjs "$work/app-attributions.json"
 for target in aarch64-apple-darwin x86_64-apple-darwin; do
   # MESA_BUILD makes it a release: `mesa about` gives this build number and its attributions.
-  MESA_BUILD=$build_number MESA_APP_ATTRIBUTIONS="$PWD/$work/app-attributions.json" cargo build --release --locked --quiet --manifest-path rust/app/Cargo.toml --target "$target"
+  MESA_BUILD=$build_number MESA_APP_ATTRIBUTIONS="$PWD/$work/app-attributions.json" cargo build --release --locked --quiet --manifest-path rust/mesa-cli/Cargo.toml --target "$target"
   cp "rust/target/$target/release/mesa" "$bin-$target"
 done
 lipo -create "$bin-aarch64-apple-darwin" "$bin-x86_64-apple-darwin" -output "$bin-universal-apple-darwin"

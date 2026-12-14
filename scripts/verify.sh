@@ -26,7 +26,7 @@ if run mobile; then
 fi
 if run native; then
   cargo test --quiet --manifest-path apps/desktop/src-tauri/Cargo.toml
-  # The Rust mesa (ADR-0035) and its crates, one workspace (ADR-0036); its app cases (rust/app/tests)
+  # The Rust mesa (ADR-0035) and its crates, one workspace (ADR-0036); its app cases (rust/mesa-cli/tests)
   # among its tests need tmux.
   cargo fmt --all --check --manifest-path rust/Cargo.toml
   cargo clippy --quiet --workspace --all-targets --manifest-path rust/Cargo.toml -- -D warnings

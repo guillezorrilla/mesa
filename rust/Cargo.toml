@@ -1,5 +1,5 @@
 # One workspace for mesa's Rust (ADR-0036): the binary, its core and the standalone crates, one
 # Cargo.lock.
 [workspace]
-members = ["app", "mesa-core", "crates/*"]
+members = ["mesa-cli", "mesa-core", "crates/*"]
 resolver = "3"

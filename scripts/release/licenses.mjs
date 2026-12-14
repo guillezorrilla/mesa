@@ -1,7 +1,7 @@
 // Writes the app's own third-party attributions (#478) to one JSON file: [{ name, version,
 // license, source, text }] for the production npm packages bundled into the app's frontend and
 // the Rust crates of the macOS app shell (apps/desktop/src-tauri). build.sh hands the file to
-// rust/app's build.rs as MESA_APP_ATTRIBUTIONS, which embeds it in the mesa binary beside the
+// rust/mesa-core's build.rs as MESA_APP_ATTRIBUTIONS, which embeds it in the mesa binary beside the
 // crates mesa links and the skills it ships, so `mesa about` lists everything a release ships.
 //
 //   node scripts/release/licenses.mjs <out.json>

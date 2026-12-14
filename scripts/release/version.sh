@@ -1,6 +1,6 @@
 #!/bin/sh
 # One version for the app, the CLI and core (ADR-0017), held in every package.json, Cargo.toml and
-# Cargo.lock, and the Rust mesa's command table (rust/app/commands.json, its --version);
+# Cargo.lock, and the Rust mesa's command table (rust/mesa-core/commands.json, its --version);
 # tauri.conf.json reads apps/desktop/package.json's. The phone app keeps its own
 # (ADR-0027): a phone build follows native changes, not desktop releases.
 #
@@ -22,7 +22,7 @@ const want = JSON.parse(readFileSync('apps/desktop/package.json', 'utf8')).versi
 const cargo = 'apps/desktop/src-tauri/Cargo.toml';
 const lock = 'apps/desktop/src-tauri/Cargo.lock';
 const CARGO_RE = /^(\[package\][^[]*?\nversion = ")([^"]*)"/;
-const table = 'rust/app/commands.json';
+const table = 'rust/mesa-core/commands.json';
 const LOCK_RE = /(\nname = "mesa-desktop"\nversion = ")([^"]*)"/;
 const read = (file) => readFileSync(file, 'utf8');
 
