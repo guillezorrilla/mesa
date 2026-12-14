@@ -137,8 +137,12 @@ pub fn write(data: &Value, header: Option<&str>) -> Option<String> {
 }
 
 impl Doc {
-    /// `doc.toJS()`.
+    /// `doc.toJS()`; `None` once an edit left an empty list slot, which JS reads as undefined
+    /// (zod says "received undefined") and serde_json can only hold as null.
     pub fn value(&self) -> Option<Value> {
+        if self.0.contents.as_ref().is_some_and(holed) {
+            return None;
+        }
         value_of(&self.0.to_js().ok()?, false)
     }
 
@@ -152,6 +156,19 @@ impl Doc {
     pub fn set(&mut self, keys: &[String], value: Option<&Value>) -> Option<()> {
         self.0.set_path(&refs(keys), value.map(js_of).as_ref()).ok()
     }
+}
+
+/// Whether `node` holds a slot `seq.set` skipped past.
+fn holed(node: &::yaml::Node) -> bool {
+    use ::yaml::Kind;
+    node.hole
+        || match &node.kind {
+            Kind::Seq(items) => items.iter().any(holed),
+            Kind::Map(pairs) => pairs
+                .iter()
+                .any(|p| holed(&p.key) || p.value.as_ref().is_some_and(holed)),
+            _ => false,
+        }
 }
 
 fn refs(keys: &[String]) -> Vec<&str> {
@@ -317,6 +334,17 @@ mod tests {
             doc.text().unwrap(),
             "# Mesa config\n\nvault: ~/w # notes\nlogs:\n  panel: true\n"
         );
+    }
+
+    #[test]
+    fn leaves_an_empty_list_slot_to_the_original() {
+        let Some(Ok(mut doc)) = document(Path::new("c.yaml"), "a: [p]\n") else {
+            panic!()
+        };
+        doc.set(&["a".into(), "2".into()], Some(&json!("v")))
+            .unwrap();
+        assert_eq!(doc.text().unwrap(), "a: [ p, null, v ]\n");
+        assert_eq!(doc.value(), None);
     }
 
     #[test]
