@@ -223,6 +223,7 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
         skills: Some(crate::skills::linker(call, &project)?),
         codex_untrusted: crate::open_session::codex_untrusted(&ctx, &agent)?,
         command: &start_command,
+        in_place: false,
     };
     let started = crate::launch::launch_prepared(&ctx, fields, &start, &prepare)?;
     let path = copied.borrow().clone();

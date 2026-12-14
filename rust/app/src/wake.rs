@@ -176,6 +176,7 @@ pub fn wake(call: &Call, ctx: &Ctx, found: Map<String, Value>) -> Option<Result<
         skills,
         codex_untrusted,
         command: &command,
+        in_place: false,
     };
     let started = crate::launch::start(ctx, record, &start);
     Some(match started {

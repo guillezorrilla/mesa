@@ -172,6 +172,7 @@ pub fn ensure_view(
         skills,
         codex_untrusted,
         command: &command,
+        in_place: false,
     };
     match crate::launch::start(&ctx, r.clone(), &start) {
         Ok(_) => Ok(()),

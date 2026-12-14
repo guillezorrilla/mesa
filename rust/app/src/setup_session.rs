@@ -90,6 +90,7 @@ pub fn open(
         skills: None,
         codex_untrusted: None,
         command: &command,
+        in_place: false,
     };
     Some(
         crate::launch::launch(ctx, fields, &start)?
