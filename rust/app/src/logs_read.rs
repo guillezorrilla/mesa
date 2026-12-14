@@ -29,7 +29,13 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         "logs" => {
             let source = call.arg("source");
             let tail = match call.values.value("tail") {
-                Some(v) => usize::try_from(crate::lookups::whole(v)?).ok()?,
+                Some(v) => match crate::lookups::whole(v) {
+                    Some(n) => usize::try_from(n).unwrap_or(usize::MAX),
+                    None => {
+                        let message = format!("--tail must be a whole number, not {v}");
+                        return Some(fail(json, "usage", &message));
+                    }
+                },
                 None => DEFAULT_TAIL,
             };
             let level = call.values.value("level");
@@ -57,8 +63,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 &text,
             ))
         }
-        "logs request" => request(call),
-        _ => None,
+        // "logs request", the other name dispatch.rs routes here.
+        _ => request(call),
     }
 }
 

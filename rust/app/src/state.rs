@@ -47,8 +47,14 @@ pub fn now_ms() -> i64 {
 /// `new Date(ms).toISOString()`, for a time from 1970 on.
 pub fn iso(ms: i64) -> String {
     let (year, month, day, rest) = civil(ms);
+    // toISOString: a year past 0000-9999 is signed and six digits.
+    let year = match year {
+        0..=9999 => format!("{year:04}"),
+        y if y < 0 => format!("-{:06}", -y),
+        y => format!("+{y:06}"),
+    };
     format!(
-        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}.{:03}Z",
+        "{year}-{month:02}-{day:02}T{:02}:{:02}:{:02}.{:03}Z",
         rest / 3_600_000,
         rest / 60_000 % 60,
         rest / 1000 % 60,

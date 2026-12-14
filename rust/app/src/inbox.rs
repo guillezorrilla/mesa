@@ -866,12 +866,12 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         "notifications delivery" => Op::Delivery {
             claim: call.values.given("claim"),
         },
-        "notifications deliver" => {
-            // `deliver` pushes to the phone first; a failed push is the Inbox's to show.
+        // "notifications deliver", the last name dispatch.rs routes here: it pushes to the phone
+        // first; a failed push is the Inbox's to show.
+        _ => {
             let _ = crate::phone_push::pushed(call)?;
             Op::Deliver
         }
-        _ => return None,
     };
     Some(match outcome(call, &op)? {
         Ok((data, text)) => say_data(call.json, &data, &text),

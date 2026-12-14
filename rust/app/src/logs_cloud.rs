@@ -51,8 +51,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             ))
         }
         "logs projects" => projects(call),
-        "logs envs" => envs(call),
-        _ => None,
+        // "logs envs", the last name dispatch.rs routes here.
+        _ => envs(call),
     }
 }
 

@@ -42,7 +42,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             // The schema passed: `views` is a list.
             save(call, read["views"].as_array().cloned().unwrap_or_default())
         }
-        "logs views import-metrics" => {
+        // "logs views import-metrics", the last name dispatch.rs routes here.
+        _ => {
             // --project is required: the prelude refused the call without it.
             let project = call.values.value("project").unwrap_or_default();
             let args = [
@@ -78,7 +79,6 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             }
             save(call, views)
         }
-        _ => None,
     }
 }
 

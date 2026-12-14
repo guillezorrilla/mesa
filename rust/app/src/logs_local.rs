@@ -108,7 +108,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             };
             Some(say_data(json, &json!({"files": files}), &text))
         }
-        "logs sources" => {
+        // "logs sources", the last name dispatch.rs routes here.
+        _ => {
             let entry = entry!(call.one("project"));
             let sources = match sources(call, &entry)? {
                 Ok(sources) => sources,
@@ -130,7 +131,6 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             };
             Some(say_data(json, &json!({"sources": sources}), &text))
         }
-        _ => None,
     }
 }
 
