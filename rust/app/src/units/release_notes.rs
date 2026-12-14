@@ -16,15 +16,13 @@ use crate::table::table;
 const REPOSITORY: &str = "https://github.com/guillezorrilla/mesa";
 
 pub fn run(_command: &str, _matches: &ArgMatches) -> ExitCode {
-    let argv: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
-    match dispatch::argv().and_then(|args| dispatch::prelude(&args)) {
-        Some(Step::Answered(code)) => code,
-        Some(Step::Run(call)) => answer(&call).unwrap_or_else(|| crate::original::run(&argv)),
-        None => crate::original::run(&argv),
+    match dispatch::step(&dispatch::args()) {
+        Step::Answered(code) => code,
+        Step::Run(call) => answer(&call),
     }
 }
 
-fn answer(call: &Call) -> Option<ExitCode> {
+fn answer(call: &Call) -> ExitCode {
     match call.name.as_str() {
         "about" => {
             let data = about();
@@ -47,11 +45,14 @@ fn answer(call: &Call) -> Option<ExitCode> {
                 "{count} third-party attribution{s}: mesa about licenses"
             ));
             lines.extend(data["note"].as_str().map(str::to_owned));
-            Some(say_data(call.json, &data, &lines.join("\n")))
+            say_data(call.json, &data, &lines.join("\n"))
         }
         "about licenses" => {
             let data = about();
-            let all = data["attributions"].as_array()?;
+            let all = data["attributions"]
+                .as_array()
+                .map(Vec::as_slice)
+                .unwrap_or_default();
             let field = |a: &'_ Value, k: &str| a[k].as_str().unwrap_or_default().to_owned();
             let rows: Vec<Vec<String>> = all
                 .iter()
@@ -67,10 +68,10 @@ fn answer(call: &Call) -> Option<ExitCode> {
             } else {
                 lines.join("\n")
             };
-            Some(say_data(call.json, &data["attributions"], &text))
+            say_data(call.json, &data["attributions"], &text)
         }
-        "whats-new" => whats_new(call),
-        _ => None,
+        // whats-new, the unit's one other command.
+        _ => whats_new(call),
     }
 }
 
@@ -105,19 +106,27 @@ fn about() -> Value {
 
 /// `changelogNotes` of the CHANGELOG.md this binary carries.
 pub fn notes() -> Option<Vec<Value>> {
-    port::parse_changelog(crate::assets::CHANGELOG.to_owned()).ok()
+    changelog().ok()
+}
+
+/// `changelogNotes`, or why the carried CHANGELOG.md does not parse.
+fn changelog() -> Result<Vec<Value>, String> {
+    port::parse_changelog(crate::assets::CHANGELOG.to_owned())
 }
 
 /// `whatsNew`: the named version's notes, the running one's by default; `not_found` naming it.
-fn whats_new(call: &Call) -> Option<ExitCode> {
+fn whats_new(call: &Call) -> ExitCode {
     let version = call.one("version").unwrap_or(&table().version).to_owned();
-    let notes = notes()?;
+    let notes = match changelog() {
+        Ok(notes) => notes,
+        Err(e) => return fail(call.json, "internal", &e),
+    };
     let Some(data) = notes.into_iter().find(|n| n["version"] == version.as_str()) else {
-        return Some(fail(
+        return fail(
             call.json,
             "not_found",
             &format!("no release notes for {version}"),
-        ));
+        );
     };
     let groups: Vec<String> = [("added", "New"), ("changed", "Changed"), ("fixed", "Fixed")]
         .iter()
@@ -132,8 +141,8 @@ fn whats_new(call: &Call) -> Option<ExitCode> {
         .collect();
     let heading = format!(
         "What's new in {} ({})",
-        data["version"].as_str()?,
-        data["date"].as_str()?
+        data["version"].as_str().unwrap_or_default(),
+        data["date"].as_str().unwrap_or_default()
     );
     let text = if groups.is_empty() {
         format!("{heading}\n\nNo notes for this version.")
@@ -143,5 +152,5 @@ fn whats_new(call: &Call) -> Option<ExitCode> {
             .collect::<Vec<_>>()
             .join("\n\n")
     };
-    Some(say_data(call.json, &data, &text))
+    say_data(call.json, &data, &text)
 }

@@ -62,31 +62,42 @@ impl Call {
     }
 }
 
-/// The arguments of the process, as UTF-8; `None` sends a non-UTF-8 argv to the original.
+/// The arguments of the process, as UTF-8 (`args`).
 pub fn argv() -> Option<Vec<String>> {
+    Some(args())
+}
+
+/// The arguments of the process as process.argv holds them: bytes that are not UTF-8 as U+FFFD.
+pub fn args() -> Vec<String> {
     std::env::args_os()
         .skip(1)
-        .map(|a| a.into_string().ok())
+        .map(|a| a.to_string_lossy().into_owned())
         .collect()
 }
 
+/// `prelude` for callers that still take an Option.
 pub fn prelude(args: &[String]) -> Option<Step> {
+    Some(step(args))
+}
+
+/// What the prelude does with argv: an answer, or the command to run.
+pub fn step(args: &[String]) -> Step {
     let table = table();
     let global = |name: &str| takes_string(Some(&table.globals), name);
     let json = json_requested(args);
     // A first, loose pass finds the command wherever the global flags sit.
     let loose = match args::parse(args, &global, false) {
         Ok(loose) => loose,
-        Err(message) => return Some(Step::Answered(unparsed(json, message))),
+        Err(message) => return Step::Answered(unparsed(json, message)),
     };
     let words = &loose.positionals;
     // renamedUsage, before the strict parse; --version wins.
     if let Some(now) = words.first().and_then(|w| table.renamed.get(w)) {
         if loose.given("version") {
-            return Some(Step::Answered(say(json, &table.version)));
+            return Step::Answered(say(json, &table.version));
         }
         let message = renamed_usage(args, &global, now.as_str().unwrap_or_default());
-        return Some(Step::Answered(usage_error(json, &message)));
+        return Step::Answered(usage_error(json, &message));
     }
     let command = table.find(words);
     let flags = command.and_then(|c| c.get("flags"));
@@ -96,18 +107,18 @@ pub fn prelude(args: &[String]) -> Option<Step> {
         true,
     ) {
         Ok(values) => values,
-        Err(message) => return Some(Step::Answered(unparsed(json, message))),
+        Err(message) => return Step::Answered(unparsed(json, message)),
     };
     if values.given("version") {
-        return Some(Step::Answered(say(json, &table.version)));
+        return Step::Answered(say(json, &table.version));
     }
     if words.is_empty() {
         let text = port::main_help(table.commands.clone(), table.globals.clone());
-        return Some(Step::Answered(said(json, text)));
+        return Step::Answered(said(json, text));
     }
     let Some(command) = command else {
         let message = port::group_usage(words[0].clone(), table.commands.clone());
-        return Some(Step::Answered(refused(json, message)));
+        return Step::Answered(refused(json, message));
     };
     if values.given("help") {
         let text = port::command_help(
@@ -115,7 +126,7 @@ pub fn prelude(args: &[String]) -> Option<Step> {
             table.commands.clone(),
             table.globals.clone(),
         );
-        return Some(Step::Answered(said(json, text)));
+        return Step::Answered(said(json, text));
     }
     // INFALLIBLE: every command in commands.json has a string name.
     let name = command["name"].as_str().expect("a command's name");
@@ -127,7 +138,7 @@ pub fn prelude(args: &[String]) -> Option<Step> {
         Ok(args) => args,
         Err(()) => {
             let message = port::usage_with_subcommands(command.clone(), table.commands.clone());
-            return Some(Step::Answered(refused(json, message)));
+            return Step::Answered(refused(json, message));
         }
     };
     if let Some(missing) = missing_flag(command, &values) {
@@ -137,17 +148,17 @@ pub fn prelude(args: &[String]) -> Option<Step> {
                 usage.as_str().unwrap_or_default()
             )
         });
-        return Some(Step::Answered(refused(json, message)));
+        return Step::Answered(refused(json, message));
     }
     if let Some(code) = crate::served::refusal(name, |f| values.given(f), json) {
-        return Some(Step::Answered(code));
+        return Step::Answered(code);
     }
-    Some(Step::Run(Call {
+    Step::Run(Call {
         name: name.to_owned(),
         args,
         values,
         json,
-    }))
+    })
 }
 
 /// cli-help's text, said; its error is a table it cannot read, an internal one.
