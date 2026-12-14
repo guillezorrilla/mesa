@@ -55,7 +55,7 @@ pub fn unreadable(dir: &Path, id: &str) -> crate::output::Failure {
 
 /// Why `store.readable()` failed on the sessions folder: readdirSync's error in Node's words,
 /// else a record file that does not read.
-fn unlisted(dir: &str) -> String {
+pub fn unlisted(dir: &str) -> String {
     match std::fs::read_dir(dir) {
         Err(e) => crate::state::node_error(&e, "scandir", dir),
         Ok(_) => format!("{dir}: a session record does not read"),

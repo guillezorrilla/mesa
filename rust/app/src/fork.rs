@@ -1,7 +1,6 @@
 //! `mesa fork` (sessions/start/fork.ts `forkSession`, the service's `fork`, the CLI's
 //! commands/fork.ts): a new session on a native conversation forked from a session's, in its folder
-//! or a worktree on `--branch`, the source left as it is. A source across several projects with a
-//! branch, and a review's fork (its guard and draft), go to the original.
+//! or worktrees on `--branch`, the source left as it is.
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -11,106 +10,168 @@ use serde_json::{Map, Value, json};
 use crate::agent_command as agents;
 use crate::dispatch::Call;
 use crate::launch::{Ctx, GENERAL};
-use crate::output::{fail, usage_error};
+use crate::output::Failure;
 use crate::process::shell_word;
 
 pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
-    let json = call.json;
-    let id = call.one("session")?;
+    let id = call.arg("session");
     if let Some(code) = crate::lookups::session(call, id) {
         return Some(code);
     }
+    Some(forked(call, config, id).unwrap_or_else(|f| f.answer(call.json)))
+}
+
+/// A launch helper that could not settle what it read (a record, a file or git that does not
+/// answer as core expects).
+fn unsure(what: &str) -> Failure {
+    Failure::internal(format!("mesa fork could not read {what}"))
+}
+
+/// A refusal as core's error.
+fn refused((code, message): crate::launch::Refusal) -> Failure {
+    Failure::new(code, message)
+}
+
+/// `headBase`: where a fork's new branch in `repo` starts: `folder`'s HEAD, the source's
+/// checkout there, or none when `repo` has the branch already, which is reused as it is.
+fn head_base(repo: &str, folder: &str, branch: &str) -> Result<Option<String>, Failure> {
+    let reference = format!("refs/heads/{branch}");
+    let exists = crate::git::git(repo, &["show-ref", "--verify", "--quiet", &reference])
+        .ok_or_else(|| unsure(&format!("git in {repo}")))?;
+    if exists.ok().is_some() {
+        return Ok(None);
+    }
+    let head = crate::process::run("git", &["-C", folder, "rev-parse", "HEAD"], 5)
+        .ok_or_else(|| unsure(&format!("git in {folder}")))?;
+    if !head.ok {
+        let detail = head.detail().unwrap_or_default();
+        let message = format!("cannot fork from {folder}: {detail}");
+        return Err(Failure::new("usage", message));
+    }
+    Ok(Some(head.stdout.trim().to_owned()))
+}
+
+/// `forkSession` and the CLI's answer.
+fn forked(call: &Call, config: Value, id: &str) -> Result<ExitCode, Failure> {
+    let json = call.json;
     let branch = call.values.value("branch");
     let base = call.values.value("base");
-    let ctx = Ctx::new(call, config)?;
-    let source = crate::open_session::find(&ctx, id)??;
+    let ctx = Ctx::new(call, config).ok_or_else(|| unsure("the profile"))?;
+    let source = match crate::open_session::find(&ctx, id) {
+        Some(Some(source)) => source,
+        Some(None) => return Err(Failure::new("not_found", format!("no session {id}"))),
+        None => {
+            let dir = std::path::PathBuf::from(&ctx.sessions);
+            return Err(crate::units::profile_paths::unreadable(&dir, id));
+        }
+    };
     let text = |k: &str| source.get(k).and_then(Value::as_str);
-    let agent = text("agent")?.to_owned();
-    let refuse = |code: &str, message: &str| Some(fail(json, code, message));
+    // RecordSchema gives every record an agent and a project.
+    let agent = text("agent").unwrap_or_default().to_owned();
     if text("kind") != Some("interactive")
         || source.get("background").is_some_and(|b| b == true)
         || agent == "terminal"
         || !agents::supports(&agent, "fork")
     {
-        return refuse(
-            "usage",
-            &format!("session {id} has no qualified native fork"),
-        );
+        let message = format!("session {id} has no qualified native fork");
+        return Err(Failure::new("usage", message));
     }
     let Some(native) = text("agentSessionId").map(str::to_owned) else {
         let message = format!("session {id} has no native conversation ID to fork");
-        return refuse("not_found", &message);
+        return Err(Failure::new("not_found", message));
     };
-    let additional = source.get("additional").is_some();
-    if additional && branch.is_none() {
+    let others: Vec<Value> = source
+        .get("additional")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    if source.get("additional").is_some() && branch.is_none() {
         let message = format!(
             "session {id} works in several projects: pass --branch so its fork gets worktrees of its own"
         );
-        return refuse("usage", &message);
+        return Err(Failure::new("usage", message));
     }
     if base.is_some() && branch.is_none() {
-        return Some(usage_error(json, "--base needs --branch"));
+        return Err(Failure::new("usage", "--base needs --branch"));
     }
-    let project = text("project")?.to_owned();
+    let project = text("project").unwrap_or(GENERAL).to_owned();
     if branch.is_some() && project == GENERAL {
-        return Some(usage_error(json, "General sessions cannot use a worktree"));
+        let message = "General sessions cannot use a worktree";
+        return Err(Failure::new("usage", message));
     }
-    let dir = match crate::launch::project_dir(call, &project)? {
-        Ok(dir) => dir,
-        Err((code, message)) => return refuse(code, &message),
-    };
-    let folder = match crate::launch::folder_of(&source, dir.as_deref()) {
-        Ok(folder) => folder,
-        Err((code, message)) => return refuse(code, &message),
-    };
+    let dir = crate::launch::project_dir(call, &project)
+        .ok_or_else(|| unsure(&format!("project {project}")))?
+        .map_err(refused)?;
+    let folder = crate::launch::folder_of(&source, dir.as_deref()).map_err(refused)?;
     if !Path::new(&folder).exists() {
-        return refuse(
-            "not_found",
-            &format!("session {id}'s folder {folder} is gone"),
-        );
+        let message = format!("session {id}'s folder {folder} is gone");
+        return Err(Failure::new("not_found", message));
     }
     if let Some(why) = crate::open_session::probe(&agent) {
-        return refuse("agent_unavailable", &why);
-    }
-    // carriedReview keeps a review's guard and drafts it; several projects' worktrees: the original's.
-    if source.get("review").is_some() || additional {
-        return None;
+        return Err(Failure::new("agent_unavailable", why));
     }
     let mode = text("mode").map(str::to_owned);
-    // headBase: the source checkout's HEAD, unless the project has the branch, reused as it is.
-    let start = match (branch, base, &dir) {
-        (Some(branch), None, Some(repo)) => {
-            let reference = format!("refs/heads/{branch}");
-            let exists =
-                crate::git::git(repo, &["show-ref", "--verify", "--quiet", &reference])?.ok();
-            if exists.is_some() {
-                None
-            } else {
-                let head = crate::process::run("git", &["-C", &folder, "rev-parse", "HEAD"], 5)?;
-                if !head.ok {
-                    let message = format!("cannot fork from {folder}: {}", head.detail()?);
-                    return Some(usage_error(json, &message));
-                }
-                Some(head.stdout.trim().to_owned())
-            }
+    // A fork of a review keeps its guard; it drafts, as a resume does (carriedReview).
+    let review = source
+        .get("review")
+        .filter(|r| crate::js_json::truthy(r))
+        .map(|r| {
+            let mut review = r.clone();
+            review["mode"] = json!("drafts");
+            review
+        });
+    // startOf: --base, else the source checkout's HEAD, unless the project has the branch.
+    let start_of = |repo: &str, from: &str| -> Result<Option<String>, Failure> {
+        match (branch, base) {
+            (Some(branch), None) => head_base(repo, from, branch),
+            _ => Ok(base.map(str::to_owned)),
         }
-        _ => base.map(str::to_owned),
+    };
+    let start = match &dir {
+        Some(repo) => start_of(repo, &folder)?,
+        None => base.map(str::to_owned),
     };
     let worktree = match branch {
-        Some(branch) => {
-            match crate::worktree_create::plan(
-                call,
-                &ctx.config,
-                &project,
-                branch,
-                start.as_deref(),
-            )? {
-                Ok(planned) => Some(planned),
-                Err((code, message)) => return refuse(code, &message),
-            }
-        }
+        Some(branch) => Some(
+            crate::worktree_create::planned(call, &ctx.config, &project, branch, start.as_deref())
+                .ok_or_else(|| unsure(&format!("project {project}'s worktree")))??,
+        ),
         None => None,
     };
+    // additionalProjects: every other project checked before any git write, then each worktree
+    // on the branch from that project's source worktree HEAD.
+    let mut additional = Vec::new();
+    if let (Some(branch), false) = (branch, others.is_empty()) {
+        let names: Vec<&str> = others
+            .iter()
+            .map(|a| a["project"].as_str().unwrap_or_default())
+            .collect();
+        if let Err(code) = crate::additional::check(call, &project, &names)
+            .ok_or_else(|| unsure("the additional projects"))?
+        {
+            return Ok(code);
+        }
+        for (other, name) in others.iter().zip(&names) {
+            let (repo, _) = match crate::open_session::project(call, name)
+                .ok_or_else(|| unsure(&format!("project {name}")))?
+            {
+                Ok(found) => found,
+                Err(code) => return Ok(code),
+            };
+            let from = other["worktree"]["path"].as_str().unwrap_or_default();
+            let base = start_of(&repo, from)?;
+            let planned =
+                crate::worktree_create::planned(call, &ctx.config, name, branch, base.as_deref())
+                    .ok_or_else(|| unsure(&format!("project {name}'s worktree")))??;
+            let skills = crate::skills::linker(call, name)
+                .ok_or_else(|| unsure(&format!("project {name}'s skills")))?;
+            additional.push(crate::additional::Extra {
+                project: (*name).to_owned(),
+                planned,
+                skills: Some(skills),
+            });
+        }
+    }
     let mut fields = Map::new();
     if project != GENERAL {
         fields.insert("project".into(), json!(project));
@@ -129,15 +190,28 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
     if branch.is_none() {
         fields.insert("cwd".into(), json!(folder));
     }
+    if let Some(review) = review {
+        fields.insert("review".into(), review);
+    }
     let launch = agents::Launch {
         defaults: &ctx.config["agents"],
         model: None,
         effort: None,
     };
     let command = |r: &Map<String, Value>| -> Option<String> {
-        let flags: String = agents::launch_flags(&agent, &launch, mode.as_deref(), &[])
+        let dirs = crate::additional::dirs(r);
+        let flags: String = agents::launch_flags(&agent, &launch, mode.as_deref(), &dirs)
             .iter()
             .map(|f| format!(" {}", agents::plain_word(f)))
+            .collect();
+        // agents.ts addDirArgs, each a shell word after a space.
+        let add_dirs: String = dirs
+            .iter()
+            .flat_map(|d| match agent.as_str() {
+                "codex" => vec!["--add-dir".to_owned(), d.clone()],
+                _ => vec![format!("--add-dir={d}")],
+            })
+            .map(|a| format!(" {}", shell_word(&a)))
             .collect();
         Some(if agent == "claude" {
             let plan = if mode.is_some() {
@@ -145,36 +219,49 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
             } else {
                 ""
             };
+            // claudeDeny: a review's deny rules (reviewDeny).
+            let deny = agents::review_deny(&agent, r.get("review"));
+            let deny = if deny.is_empty() {
+                String::new()
+            } else {
+                format!(
+                    " {}",
+                    shell_word(&format!("--disallowedTools={}", deny.join(",")))
+                )
+            };
             let allow = shell_word(&agents::claude_mesa_allow());
             format!(
-                "claude --resume {} --fork-session{plan}{flags} {allow}",
+                "claude --resume {} --fork-session{plan}{flags}{deny} {allow}{add_dirs}",
                 shell_word(&native)
             )
         } else {
             let at = crate::launch::folder_of(r, dir.as_deref()).ok()?;
             format!(
-                "codex -c mesa.embedded=true{flags} fork {} -C {}",
+                "codex -c mesa.embedded=true{flags} fork {} -C {}{add_dirs}",
                 shell_word(&native),
                 shell_word(&at)
             )
         })
     };
     let skills = match &dir {
-        Some(_) => Some(crate::skills::linker(call, &project)?),
+        Some(_) => Some(
+            crate::skills::linker(call, &project)
+                .ok_or_else(|| unsure(&format!("project {project}'s skills")))?,
+        ),
         None => None,
     };
     let start = crate::launch::Start {
-        additional: Vec::new(),
+        additional,
         worktree,
         project: dir.as_deref(),
         skills,
-        codex_untrusted: crate::open_session::codex_untrusted(&ctx, &agent)?,
+        codex_untrusted: crate::open_session::codex_untrusted(&ctx, &agent)
+            .ok_or_else(|| unsure("Codex's hooks"))?,
         command: &command,
     };
-    let (record, warning) = match crate::launch::launch(&ctx, fields, &start)? {
-        Ok(done) => done,
-        Err((code, message)) => return refuse(code, &message),
-    };
+    let (record, warning) = crate::launch::launch(&ctx, fields, &start)
+        .ok_or_else(|| unsure("the new session's start"))?
+        .map_err(refused)?;
     let inputs = |_: Option<&str>| {
         let mut inputs = Map::new();
         inputs.insert("id".into(), json!(id));
@@ -189,7 +276,7 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
     let mut outputs = Map::new();
     outputs.insert("window".into(), record["tmux"]["window"].clone());
     outputs.insert("parent".into(), json!(id));
-    let new = record["id"].as_str()?.to_owned();
+    let new = record["id"].as_str().unwrap_or_default().to_owned();
     let summary = format!("Forked session {id} as {new}");
     let (receipt, unkept) = crate::open_session::guardrail_receipt(
         &ctx,
@@ -200,7 +287,11 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
         &inputs,
         outputs,
         summary,
-    )?;
+    )
+    .unwrap_or((
+        Value::Null,
+        Some("no receipt: the receipt could not be written".into()),
+    ));
     let warning = crate::launch::join_warnings(warning, unkept);
     let mut data = record;
     data.insert("receipt".into(), receipt);
@@ -211,5 +302,5 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
         }
         None => new,
     };
-    Some(crate::output::say_data(json, &Value::Object(data), &text))
+    Ok(crate::output::say_data(json, &Value::Object(data), &text))
 }

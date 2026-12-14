@@ -25,16 +25,22 @@ fn deliver(call: &Call, dir: &Path) -> Option<ExitCode> {
     }
     let file = PathBuf::from(crate::profile::path_of(call, "reports"));
     let events = PathBuf::from(crate::profile::path_of(call, "events"));
-    let records = ledger::reporting_records(dir)?;
-    let hold = config["sessions"]["reportHoldSeconds"].as_f64()?;
+    let Some(records) = ledger::reporting_records(dir) else {
+        return Some(fail(call.json, "internal", &unlisted(dir)));
+    };
+    // ConfigSchema gives reportHoldSeconds a number.
+    let hold = config["sessions"]["reportHoldSeconds"]
+        .as_f64()
+        .unwrap_or_default();
     // shortcut: a due report needs the board's Faro placement of its parent and a typed send;
     // that pass is the original's until idle delivery (sessions/input/idle-delivery.ts) is ported.
-    if !crate::report_delivery::due_dry(&file, &events, &records, hold, None)?.is_empty() {
+    let due = crate::report_delivery::due_dry(&file, &events, &records, hold, None);
+    if due.is_some_and(|due| !due.is_empty()) {
         return None;
     }
-    let held = match crate::report_delivery::collect_all(&file, &events, &records, hold)? {
+    let held = match collected(&file, &events, &records, hold) {
         Ok((collected, _)) => collected,
-        Err(message) => return Some(fail(call.json, "invalid_config", &message)),
+        Err(failure) => return Some(failure.answer(call.json)),
     };
     // Reports that came due since the look above: the original's pass collects again and types them.
     if !crate::report_delivery::due_now(&held).is_empty() {
@@ -43,6 +49,36 @@ fn deliver(call: &Call, dir: &Path) -> Option<ExitCode> {
     let text: Vec<String> = held.iter().map(line).collect();
     let data = json!({"deliveries": [], "held": held});
     Some(say_data(call.json, &data, &text.join("\n")))
+}
+
+/// `collectAll`, or core's error for a ledger that is not JSON or does not read.
+fn collected(
+    file: &Path,
+    events: &Path,
+    records: &[Value],
+    hold: f64,
+) -> Result<(Vec<Value>, Value), crate::output::Failure> {
+    match crate::report_delivery::collect_all(file, events, records, hold) {
+        Some(Ok(read)) => Ok(read),
+        Some(Err(message)) => Err(crate::output::Failure::new("invalid_config", message)),
+        None => Err(unread(file)),
+    }
+}
+
+/// The reports ledger that did not read or change: readFileSync's error, else its schema's.
+fn unread(file: &Path) -> crate::output::Failure {
+    let shown = file.display().to_string();
+    match crate::state::read_text(file) {
+        Err(failure) => failure,
+        Ok(_) => {
+            crate::output::Failure::new("invalid_config", format!("{shown}: (root): Invalid input"))
+        }
+    }
+}
+
+/// `unlisted` for the sessions folder.
+fn unlisted(dir: &Path) -> String {
+    crate::units::profile_paths::unlisted(&dir.display().to_string())
 }
 
 /// The CLI's `line`: one pending report.
@@ -79,51 +115,61 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     }
     let parent = call.one("session");
     if let Some(parent) = parent {
-        match crate::records::find(&dir, parent)? {
-            Ok(Some(_)) => {}
-            Ok(None) => {
+        match crate::records::find(&dir, parent) {
+            Some(Ok(Some(_))) => {}
+            Some(Ok(None)) => {
                 let message = format!("no session {parent}; see mesa sessions");
                 return Some(fail(call.json, "not_found", &message));
             }
-            Err(()) => return None,
+            _ => {
+                let failure = crate::units::profile_paths::unreadable(&dir, parent);
+                return Some(failure.answer(call.json));
+            }
         }
     }
     let config = match crate::config::loaded(call) {
         Ok(config) => config,
         Err(code) => return Some(code),
     };
-    let enabled = config["sessions"]["childReports"].as_bool()?;
+    // ConfigSchema gives both settings their defaults.
+    let enabled = config["sessions"]["childReports"] == true;
     let file = PathBuf::from(crate::profile::path_of(call, "reports"));
     let read = if enabled {
-        let records = ledger::reporting_records(&dir)?;
+        let Some(records) = ledger::reporting_records(&dir) else {
+            return Some(fail(call.json, "internal", &unlisted(&dir)));
+        };
         let events = crate::profile::path_of(call, "events");
-        let hold = config["sessions"]["reportHoldSeconds"].as_f64()?;
-        crate::report_delivery::collect_all(&file, Path::new(&events), &records, hold)?
+        let hold = config["sessions"]["reportHoldSeconds"]
+            .as_f64()
+            .unwrap_or_default();
+        collected(&file, Path::new(&events), &records, hold)
     } else {
-        ledger::read(&file)?.map(|state| {
-            let state = state.or_else(ledger::empty).unwrap_or_default();
-            (
-                state["pending"].as_array().cloned().unwrap_or_default(),
-                state,
-            )
-        })
+        match ledger::read(&file) {
+            Some(Ok(state)) => {
+                let state = state.or_else(ledger::empty).unwrap_or_default();
+                Ok((
+                    state["pending"].as_array().cloned().unwrap_or_default(),
+                    state,
+                ))
+            }
+            Some(Err(message)) => Err(crate::output::Failure::new("invalid_config", message)),
+            None => Err(unread(&file)),
+        }
     };
     let (reports, state) = match read {
         Ok(read) => read,
-        Err(message) => return Some(fail(call.json, "invalid_config", &message)),
+        Err(failure) => return Some(failure.answer(call.json)),
     };
     let mine = |r: &&Value| parent.is_none_or(|p| r["parent"] == p);
     let reports: Vec<Value> = reports.iter().filter(mine).cloned().collect();
     let mut questions: Vec<Value> = state["questions"]
-        .as_array()?
-        .iter()
+        .as_array()
+        .into_iter()
+        .flatten()
         .filter(|q| !crate::js_json::truthy(&q["answeredAt"]))
         .filter(mine)
         .cloned()
         .collect();
-    for q in &questions {
-        q["at"].as_str()?;
-    }
     questions.sort_by(|a, b| {
         let at = |q: &Value| q["at"].as_str().unwrap_or_default().to_owned();
         crate::collate::locale_cmp(&at(a), &at(b))
