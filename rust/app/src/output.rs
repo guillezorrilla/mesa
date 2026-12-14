@@ -56,7 +56,22 @@ pub fn fail_with(
     message: &str,
     details: Option<serde_json::Value>,
 ) -> ExitCode {
-    let exit = match code {
+    let exit = exit_of(code);
+    let mut failed = json!({"ok": false, "error": {"code": code, "message": message}});
+    if let Some(details) = details {
+        failed["error"]["details"] = details;
+    }
+    if json {
+        print(std::io::stdout().lock(), &failed.to_string());
+    } else {
+        print(std::io::stderr().lock(), message);
+    }
+    exit
+}
+
+/// EXIT_CODES in core's lib/result.ts.
+fn exit_of(code: &str) -> ExitCode {
+    ExitCode::from(match code {
         "usage" => 2,
         "not_found" => 3,
         "invalid_config" => 4,
@@ -67,17 +82,34 @@ pub fn fail_with(
         "timeout" => 9,
         "needs_approval" => 10,
         _ => 1,
-    };
-    let mut failed = json!({"ok": false, "error": {"code": code, "message": message}});
+    })
+}
+
+/// `fail_with` for a message held as js_json::text_of holds a JS string: JSON escapes its lone
+/// surrogates, stderr has U+FFFD for them.
+pub fn fail_held(
+    json: bool,
+    code: &str,
+    message: &str,
+    details: Option<serde_json::Value>,
+) -> ExitCode {
+    let held = crate::js_json::held_text(message);
+    if held.is_string() {
+        return fail_with(json, code, held.as_str().unwrap_or_default(), details);
+    }
+    let mut failed = json!({"ok": false, "error": {"code": code, "message": held}});
     if let Some(details) = details {
         failed["error"]["details"] = details;
     }
     if json {
-        print(std::io::stdout().lock(), &failed.to_string());
+        print(std::io::stdout().lock(), &crate::js_json::compact(&failed));
     } else {
-        print(std::io::stderr().lock(), message);
+        print(
+            std::io::stderr().lock(),
+            &crate::js_json::held_lossy(message),
+        );
     }
-    ExitCode::from(exit)
+    exit_of(code)
 }
 
 /// A `MesaError('usage', message)`: exit code 2.

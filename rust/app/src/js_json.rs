@@ -68,6 +68,24 @@ fn value_of(js: &::js_json::Js) -> Option<Value> {
     })
 }
 
+/// `parse`, and where it cannot hold the value, `parse_js`'s when its only markers are strings
+/// with a lone surrogate (`text_of` reads them); `None` past that.
+pub fn parse_strings(text: &str) -> Option<Option<Value>> {
+    fn strings_only(v: &Value) -> bool {
+        match (v, marker(v)) {
+            (_, Some(Marker::Utf16(_))) => true,
+            (_, Some(_)) => false,
+            (Value::Array(items), _) => items.iter().all(strings_only),
+            (Value::Object(map), _) => map.values().all(strings_only),
+            _ => true,
+        }
+    }
+    match parse(text) {
+        Some(parsed) => Some(parsed),
+        None => parse_js(text).filter(strings_only).map(Some),
+    }
+}
+
 /// `JSON.parse(text)` holding every value JS reads: a lone surrogate, a number past f64
 /// (Infinity) and a marker-shaped object as the js-json unit's bridge markers (`marker`), a key
 /// with a lone surrogate as `key_of` holds it, all of which the writers here and in yaml.rs print
@@ -132,6 +150,22 @@ pub fn key_units(key: &str) -> Vec<u16> {
     }
     out.extend(rest.encode_utf16());
     out
+}
+
+/// A JS string `units` reads, held as `key_of` holds it, so Rust's string search and trim act on it as
+/// JS's do (the escape is neither space nor a word character).
+pub fn text_of(v: &Value) -> Option<String> {
+    units(v).map(|u| key_of(&u))
+}
+
+/// The JS string `text_of` held, as a value the writers here print as JS does.
+pub fn held_text(text: &str) -> Value {
+    string(&key_units(text))
+}
+
+/// The JS string `text_of` held, as Node writes it to a terminal: a lone surrogate as U+FFFD.
+pub fn held_lossy(text: &str) -> String {
+    String::from_utf16_lossy(&key_units(text))
 }
 
 /// A value JSON cannot write as it is, as the js-json unit's `to_value` marks it.
