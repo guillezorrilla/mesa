@@ -50,12 +50,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         let message = format!("days must be a whole number from 1 to 365, not {days}");
         return Some(usage_error(json, &message));
     }
-    // node's homedir(): HOME, else the account's home.
-    let home = std::env::var("HOME")
-        .ok()
-        .filter(|h| !h.is_empty())
-        .or_else(|| std::env::home_dir().map(|h| h.to_string_lossy().into_owned()))
-        .unwrap_or_default();
+    let home = crate::profiles::home();
     let now = crate::state::now_ms();
     let start = now - days as i64 * DAY_MS;
     let Some(data) = scan(call, &home, now, start, days) else {

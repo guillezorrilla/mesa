@@ -9,48 +9,76 @@ use std::time::UNIX_EPOCH;
 use serde_json::{Value, json};
 
 use crate::dispatch::Call;
-use crate::output::{fail, say_data, usage_error};
+use crate::output::{Failure, fail, say_data, usage_error};
+
+/// node's `homedir()`: HOME, else the account's home.
+pub(crate) fn home() -> String {
+    std::env::var("HOME")
+        .ok()
+        .filter(|h| !h.is_empty())
+        .or_else(|| std::env::home_dir().map(|h| h.to_string_lossy().into_owned()))
+        .unwrap_or_default()
+}
+
+/// A path of `paths` by its key.
+fn at<'a>(paths: &'a Value, key: &str) -> &'a str {
+    paths[key].as_str().unwrap_or_default()
+}
+
+/// A Node fs error in core's words, as the answer.
+fn fs_failed(json: bool, e: &std::io::Error, syscall: &str, path: &str) -> ExitCode {
+    Failure::internal(crate::state::node_error(e, syscall, path)).answer(json)
+}
+
+/// `appProfile`: the app's profile file trimmed, when there is one.
+fn app_profile(json: bool, app_file: &Path) -> Result<Option<String>, ExitCode> {
+    if !app_file.exists() {
+        return Ok(None);
+    }
+    let text = crate::state::read_text(app_file).map_err(|f| f.answer(json))?;
+    Ok(Some(crate::schema::js_trim(&text).to_string()))
+}
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
-    let home = std::env::var("HOME").ok().filter(|h| !h.is_empty())?;
+    Some(list(call).unwrap_or_else(|code| code))
+}
+
+/// `list`.
+fn list(call: &Call) -> Result<ExitCode, ExitCode> {
+    let json = call.json;
+    let home = home();
     let dir = Path::new(&home).join(".mesa");
     let current = crate::profile::current(call);
-    // appProfile: the file's text trimmed, when there is one.
-    let app_file = dir.join(".app-profile");
-    let app = if app_file.exists() {
-        crate::schema::js_trim(&String::from_utf8(std::fs::read(&app_file).ok()?).ok()?).to_string()
-    } else {
-        "default".to_string()
-    };
+    let app = app_profile(json, &dir.join(".app-profile"))?.unwrap_or_else(|| "default".into());
     let mut rows = Vec::new();
-    for name in names(&home)? {
-        let paths = paths(&home, &name)?;
-        let file = |key: &str| paths[key].as_str().map(Path::new);
-        let vault = match crate::config::load(file("config")?)? {
-            Some(config) => config["vault"].clone(),
-            None => Value::Null,
-        };
-        let projects = crate::projects::registry(file("registry")?)?.len();
+    for name in names(json, &home)? {
+        let paths = paths(&home, &name);
+        let file = |key: &str| Path::new(at(&paths, key));
+        let vault = vault_of(&paths);
+        let registry = file("registry");
+        let projects = crate::projects::registry(registry)
+            .ok_or_else(|| {
+                let message = format!("{} does not read", registry.display());
+                fail(json, "invalid_config", &message)
+            })?
+            .len();
         let changed = ["sessions", "config"]
             .iter()
             .map(|key| {
-                let meta = std::fs::metadata(file(key)?).ok()?;
-                Some(
-                    meta.modified()
-                        .ok()?
-                        .duration_since(UNIX_EPOCH)
-                        .ok()?
-                        .as_millis() as i64,
-                )
+                let modified = std::fs::metadata(file(key))
+                    .and_then(|m| m.modified())
+                    .ok()?;
+                Some(modified.duration_since(UNIX_EPOCH).ok()?.as_millis() as i64)
             })
             .map(|ms| ms.unwrap_or(0))
-            .max()?;
+            .max()
+            .unwrap_or(0);
         rows.push(json!({
             "name": name,
             "dir": paths["root"],
             "vault": vault,
             "projects": projects,
-            "liveSessions": live_sessions(&name)?,
+            "liveSessions": live_sessions(&name),
             "lastUsed": crate::state::iso(changed),
             "current": name == current,
             "app": name == app,
@@ -79,23 +107,29 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         })
         .collect::<Vec<_>>()
         .join("\n");
-    Some(say_data(call.json, &Value::Array(rows), &text))
+    Ok(say_data(json, &Value::Array(rows), &text))
 }
 
 /// `names`: the initialised profiles, sorted.
-fn names(home: &str) -> Option<Vec<String>> {
+fn names(json: bool, home: &str) -> Result<Vec<String>, ExitCode> {
     let dir = Path::new(home).join(".mesa");
     let mut names = Vec::new();
     if dir.exists() {
-        for entry in std::fs::read_dir(&dir).ok()? {
-            let name = entry.ok()?.file_name().into_string().ok()?;
-            if valid(&name) && Path::new(paths(home, &name)?["config"].as_str()?).exists() {
+        let shown = dir.display().to_string();
+        let entries =
+            std::fs::read_dir(&dir).map_err(|e| fs_failed(json, &e, "scandir", &shown))?;
+        // A name that is not UTF-8 is no profile name.
+        for name in entries
+            .flatten()
+            .filter_map(|e| e.file_name().into_string().ok())
+        {
+            if valid(&name) && Path::new(at(&paths(home, &name), "config")).exists() {
                 names.push(name);
             }
         }
     }
     names.sort();
-    Some(names)
+    Ok(names)
 }
 
 /// `PROFILE_NAME`: 1 to 64 letters, digits, - or _.
@@ -106,44 +140,44 @@ pub fn valid(name: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
+/// `profileName`: the name, or its usage error.
+fn named(json: bool, name: &str) -> Result<(), ExitCode> {
+    if valid(name) {
+        return Ok(());
+    }
+    let quoted = serde_json::to_string(name).unwrap_or_default();
+    let message = format!("{quoted} is not a profile name: use 1 to 64 letters, digits, - or _");
+    Err(usage_error(json, &message))
+}
+
 /// `existing`: an initialised profile's paths; `profileName`'s usage error, or not_found.
-fn existing(json: bool, home: &str, name: &str) -> Option<Result<Value, ExitCode>> {
-    if !valid(name) {
-        let quoted = serde_json::to_string(name).ok()?;
-        let message =
-            format!("{quoted} is not a profile name: use 1 to 64 letters, digits, - or _");
-        return Some(Err(usage_error(json, &message)));
+fn existing(json: bool, home: &str, name: &str) -> Result<Value, ExitCode> {
+    named(json, name)?;
+    let paths = paths(home, name);
+    if !Path::new(at(&paths, "config")).exists() {
+        return Err(fail(json, "not_found", &format!("no profile {name}")));
     }
-    let paths = paths(home, name)?;
-    if !Path::new(paths["config"].as_str()?).exists() {
-        return Some(Err(fail(json, "not_found", &format!("no profile {name}"))));
-    }
-    Some(Ok(paths))
+    Ok(paths)
 }
 
 /// `vaultOf`: the config's vault, null when it does not read.
-fn vault_of(paths: &Value) -> Option<Value> {
-    Some(
-        match crate::config::read(Path::new(paths["config"].as_str()?)) {
-            Ok(Some(config)) => config["vault"].clone(),
-            _ => Value::Null,
-        },
-    )
+fn vault_of(paths: &Value) -> Value {
+    match crate::config::read(Path::new(at(paths, "config"))) {
+        Ok(Some(config)) => config["vault"].clone(),
+        _ => Value::Null,
+    }
 }
 
 /// `profile use|open|remove`.
 pub fn admin(call: &Call) -> Option<ExitCode> {
+    Some(admin_in(call).unwrap_or_else(|code| code))
+}
+
+fn admin_in(call: &Call) -> Result<ExitCode, ExitCode> {
     let json = call.json;
-    let home = std::env::var("HOME").ok().filter(|h| !h.is_empty())?;
-    let name = call.one("name")?;
+    let home = home();
+    let name = call.arg("name");
     let app_file = Path::new(&home).join(".mesa/.app-profile");
-    let app_profile = || -> Option<Option<String>> {
-        if !app_file.exists() {
-            return Some(None);
-        }
-        let text = String::from_utf8(std::fs::read(&app_file).ok()?).ok()?;
-        Some(Some(crate::schema::js_trim(&text).to_string()))
-    };
     if call.name == "profile remove" && !call.values.given("yes") {
         // The CLI's terminal confirm, before core runs; checks.rs refuses without a terminal.
         let vault = if call.values.given("delete-vault") {
@@ -155,111 +189,110 @@ pub fn admin(call: &Call) -> Option<ExitCode> {
             "Remove profile {name}? This stops its sessions' server, forgets its projects and keys, {vault}."
         );
         if !crate::guardrail_gate::confirm(&question) {
-            return Some(usage_error(json, "nothing was removed"));
+            return Err(usage_error(json, "nothing was removed"));
         }
     }
-    let paths = match existing(json, &home, name)? {
-        Ok(paths) => paths,
-        Err(code) => return Some(code),
-    };
-    let root = paths["root"].as_str()?;
+    let paths = existing(json, &home, name)?;
+    let root = at(&paths, "root");
     match call.name.as_str() {
         "profile use" => {
-            crate::state::write_atomic(&app_file, format!("{name}\n").as_bytes(), 0o600)?;
+            crate::state::written(&app_file, format!("{name}\n").as_bytes(), 0o600)
+                .map_err(|f| f.answer(json))?;
             let text = format!("the app opens profile {name}");
-            Some(say_data(json, &json!({"profile": name}), &text))
+            Ok(say_data(json, &json!({"profile": name}), &text))
         }
-        "profile open" => match crate::process::exec("/usr/bin/open", &[root], 5, None)? {
-            Err(detail) => Some(fail(
-                json,
-                "internal",
-                &format!("cannot open {root}: {detail}"),
-            )),
-            Ok(_) => Some(say_data(
+        "profile open" => match crate::process::exec("/usr/bin/open", &[root], 5, None) {
+            Some(Ok(_)) => Ok(say_data(
                 json,
                 &json!({"profile": name, "dir": root}),
                 &format!("opened {root}"),
             )),
+            failed => {
+                let detail = failed
+                    .and_then(Result::err)
+                    .unwrap_or_else(|| "open did not answer".into());
+                Err(fail(
+                    json,
+                    "internal",
+                    &format!("cannot open {root}: {detail}"),
+                ))
+            }
         },
-        "profile remove" => {
+        // "profile remove", the last the unit routes here.
+        _ => {
             if name == crate::profile::current(call) {
                 let message = format!(
                     "cannot remove profile {name} while using it; switch to another profile first"
                 );
-                return Some(usage_error(json, &message));
+                return Err(usage_error(json, &message));
             }
-            if let Some(message) = running(&home, name, "remove")? {
-                return Some(usage_error(json, &message));
+            if let Some(message) = running(&home, name, "remove") {
+                return Err(usage_error(json, &message));
             }
             let delete_vault = call.values.given("delete-vault");
-            let vault = vault_of(&paths)?;
-            if delete_vault && !vault.is_null() {
-                for other in names(&home)?.iter().filter(|o| *o != name) {
-                    if vault_of(&self::paths(&home, other)?)? == vault {
+            let vault = vault_of(&paths);
+            if let Some(shown) = vault.as_str().filter(|_| delete_vault) {
+                for other in names(json, &home)?.iter().filter(|o| *o != name) {
+                    if vault_of(&self::paths(&home, other)) == vault {
                         let message = format!(
-                            "cannot delete {}: profile {other} uses it too; remove without deleting the vault",
-                            vault.as_str()?
+                            "cannot delete {shown}: profile {other} uses it too; remove without deleting the vault"
                         );
-                        return Some(usage_error(json, &message));
+                        return Err(usage_error(json, &message));
                     }
                 }
             }
-            if let Err(code) = kill_server(json, name)? {
-                return Some(code);
-            }
-            if let Err(message) = delete_secrets(name)? {
-                return Some(crate::keychain::failed(json, &message));
-            }
+            kill_server(json, name)?;
+            delete_secrets(name).map_err(|message| crate::keychain::failed(json, &message))?;
             let _ = std::fs::remove_dir_all(root);
-            let vault_deleted =
-                delete_vault && vault.as_str().is_some_and(|v| Path::new(v).exists());
-            if vault_deleted {
-                let _ = std::fs::remove_dir_all(vault.as_str()?);
+            let deleted = vault
+                .as_str()
+                .filter(|v| delete_vault && Path::new(v).exists());
+            if let Some(v) = deleted {
+                let _ = std::fs::remove_dir_all(v);
             }
-            if app_profile()?.as_deref() == Some(name) {
+            if app_profile(json, &app_file)?.as_deref() == Some(name) {
                 let _ = std::fs::remove_file(&app_file);
             }
             let shown = vault.as_str().unwrap_or("null");
-            let text = if vault_deleted {
+            let text = if deleted.is_some() {
                 format!("removed profile {name}; deleted {shown}")
             } else {
                 format!("removed profile {name}; kept {shown}")
             };
-            let data = json!({"profile": name, "vault": vault, "vaultDeleted": vault_deleted});
-            Some(say_data(json, &data, &text))
+            let data = json!({"profile": name, "vault": vault, "vaultDeleted": deleted.is_some()});
+            Ok(say_data(json, &data, &text))
         }
-        _ => None,
     }
 }
 
 /// `refuseWhileRunning`: why `doing` must wait, while windows run or the scheduler is installed.
-fn running(home: &str, name: &str, doing: &str) -> Option<Option<String>> {
-    let live = live_sessions(name)?;
+fn running(home: &str, name: &str, doing: &str) -> Option<String> {
+    let live = live_sessions(name);
     if live > 0 {
         let (s, them) = if live == 1 { ("", "it") } else { ("s", "them") };
-        return Some(Some(format!(
+        return Some(format!(
             "cannot {doing} profile {name}: {live} session{s} still running; stop {them} first"
-        )));
+        ));
     }
     let plist = format!("{home}/Library/LaunchAgents/com.mesa.automations.{name}.plist");
-    Some(Path::new(&plist).exists().then(|| {
+    Path::new(&plist).exists().then(|| {
         format!(
             "cannot {doing} profile {name}: its automation scheduler is installed; run mesa --profile {name} automations uninstall first"
         )
-    }))
+    })
 }
 
 /// tmux `killServer` of the profile's socket: nothing there is no failure.
-fn kill_server(json: bool, name: &str) -> Option<Result<(), ExitCode>> {
+fn kill_server(json: bool, name: &str) -> Result<(), ExitCode> {
     let socket = format!("mesa-{name}");
-    Some(match crate::tmux::run(&socket, &["kill-server"], None) {
+    match crate::tmux::run(&socket, &["kill-server"], None) {
         Err(failed) => Err(failed.print(json)),
         Ok(ran) if !ran.ok && !crate::tmux::nothing_there(ran.detail().unwrap_or("")) => {
             let message = format!("could not stop tmux: {}", ran.detail().unwrap_or(""));
             Err(fail(json, "internal", &message))
         }
         Ok(_) => Ok(()),
-    })
+    }
 }
 
 /// `KEY_PROVIDERS` then `SOURCE_IDS`: every Keychain item a profile's name is in.
@@ -277,139 +310,126 @@ fn items(name: &str) -> Vec<(String, &'static str)> {
         .collect()
 }
 
+/// The Keychain's answer, `None` (one keychain.rs did not read) as its error.
+fn keychain<T>(read: Option<Result<T, String>>) -> Result<T, String> {
+    read.unwrap_or_else(|| Err("the Keychain's answer could not be read".into()))
+}
+
 /// `deleteSecrets`: the model keys, then every source's connection.
-fn delete_secrets(name: &str) -> Option<Result<(), String>> {
+fn delete_secrets(name: &str) -> Result<(), String> {
     for (service, account) in items(name) {
-        if let Err(message) = crate::keychain::delete(&service, account)? {
-            return Some(Err(message));
-        }
+        keychain(crate::keychain::delete(&service, account))?;
     }
-    Some(Ok(()))
+    Ok(())
 }
 
 /// `copySecrets`: each model key (its addedAt, else now) and each connection that reads, written
 /// under `to`.
-fn copy_secrets(from: &str, to: &str) -> Option<Result<(), String>> {
+fn copy_secrets(from: &str, to: &str) -> Result<(), String> {
     for provider in ["typesafe", "cloudflare"] {
-        match crate::keyed::read_key(from, provider)? {
-            Err(message) => return Some(Err(message)),
-            Ok(None) => {}
-            Ok(Some((key, added))) => {
-                let added = added.unwrap_or_else(|| json!(crate::state::now_iso()));
-                let text = crate::js_json::compact(&json!({"key": key, "addedAt": added}));
-                if let Err(message) =
-                    crate::keychain::set(&crate::keyed::keys_service(to), provider, &text)?
-                {
-                    return Some(Err(message));
-                }
-            }
+        if let Some((key, added)) = keychain(crate::keyed::read_key(from, provider))? {
+            let added = added.unwrap_or_else(|| json!(crate::state::now_iso()));
+            let text = crate::js_json::compact(&json!({"key": key, "addedAt": added}));
+            keychain(crate::keychain::set(
+                &crate::keyed::keys_service(to),
+                provider,
+                &text,
+            ))?;
         }
     }
     for (source, _) in crate::connection::SOURCES {
-        match crate::connection::read(from, source)? {
-            Err(message) => return Some(Err(message)),
-            Ok(None) => {}
-            Ok(Some(connection)) => {
-                if let Err(message) = crate::connection::write(to, source, &connection)? {
-                    return Some(Err(message));
-                }
-            }
+        if let Some(connection) = keychain(crate::connection::read(from, source))? {
+            keychain(crate::connection::write(to, source, &connection))?;
         }
     }
-    Some(Ok(()))
+    Ok(())
 }
 
 /// `profile rename`: the folder, its tmux server and its Keychain items moved to the new name,
 /// absolute paths under the old folder rewritten in the registry and session records.
 pub fn rename(call: &Call) -> Option<ExitCode> {
+    Some(rename_in(call).unwrap_or_else(|code| code))
+}
+
+fn rename_in(call: &Call) -> Result<ExitCode, ExitCode> {
     let json = call.json;
-    let home = std::env::var("HOME").ok().filter(|h| !h.is_empty())?;
+    let home = home();
     let (from, to) = (call.arg("old"), call.arg("new"));
-    let old = match existing(json, &home, from)? {
-        Ok(paths) => paths,
-        Err(code) => return Some(code),
-    };
-    if !valid(to) {
-        let quoted = serde_json::to_string(to).ok()?;
-        let message =
-            format!("{quoted} is not a profile name: use 1 to 64 letters, digits, - or _");
-        return Some(usage_error(json, &message));
-    }
-    let next = paths(&home, to)?;
-    let (old_root, next_root) = (old["root"].as_str()?, next["root"].as_str()?);
+    let old = existing(json, &home, from)?;
+    named(json, to)?;
+    let next = paths(&home, to);
+    let (old_root, next_root) = (at(&old, "root"), at(&next, "root"));
     if Path::new(next_root).exists() {
-        return Some(usage_error(json, &format!("profile {to} already exists")));
+        return Err(usage_error(json, &format!("profile {to} already exists")));
     }
-    if let Some(message) = running(&home, from, "rename")? {
-        return Some(usage_error(json, &message));
+    if let Some(message) = running(&home, from, "rename") {
+        return Err(usage_error(json, &message));
     }
     // Project folders only: Finder leaves a .DS_Store beside them.
-    let worktrees = Path::new(old["worktrees"].as_str()?);
+    let worktrees = Path::new(at(&old, "worktrees"));
+    let scandir = |dir: &Path| {
+        std::fs::read_dir(dir)
+            .map_err(|e| fs_failed(json, &e, "scandir", &dir.display().to_string()))
+    };
     if worktrees.exists() {
-        for entry in std::fs::read_dir(worktrees).ok()? {
-            let entry = entry.ok()?;
-            if entry.file_type().ok()?.is_dir()
-                && std::fs::read_dir(entry.path()).ok()?.next().is_some()
+        for entry in scandir(worktrees)?.flatten() {
+            if entry.file_type().is_ok_and(|t| t.is_dir())
+                && scandir(&entry.path())?.next().is_some()
             {
                 let message = format!(
                     "cannot rename profile {from}: it has worktrees, which git knows by their folder; remove them first"
                 );
-                return Some(usage_error(json, &message));
+                return Err(usage_error(json, &message));
             }
         }
     }
-    if let Err(code) = kill_server(json, from)? {
-        return Some(code);
-    }
+    kill_server(json, from)?;
     // Copied before the move and deleted after it, so a failure loses no key.
-    if let Err(message) = copy_secrets(from, to)? {
-        return Some(crate::keychain::failed(json, &message));
-    }
-    std::fs::rename(old_root, next_root).ok()?;
-    let sessions = Path::new(next["sessions"].as_str()?);
-    let mut files = vec![std::path::PathBuf::from(next["registry"].as_str()?)];
+    copy_secrets(from, to).map_err(|message| crate::keychain::failed(json, &message))?;
+    std::fs::rename(old_root, next_root)
+        .map_err(|e| fs_failed(json, &e, "rename", &format!("{old_root}' -> '{next_root}")))?;
+    let sessions = Path::new(at(&next, "sessions"));
+    let mut files = vec![std::path::PathBuf::from(at(&next, "registry"))];
     if sessions.exists() {
-        for entry in std::fs::read_dir(sessions).ok()? {
-            let path = entry.ok()?.path();
-            if path.to_str()?.ends_with(".json") {
+        for entry in scandir(sessions)?.flatten() {
+            let path = entry.path();
+            if path.to_string_lossy().ends_with(".json") {
                 files.push(path);
             }
         }
     }
     for file in files.iter().filter(|f| f.exists()) {
-        let text = String::from_utf8(std::fs::read(file).ok()?).ok()?;
+        let text = crate::state::read_text(file).map_err(|f| f.answer(json))?;
         let moved = text.replace(&format!("{old_root}/"), &format!("{next_root}/"));
         if moved != text {
-            crate::state::write_atomic(file, moved.as_bytes(), 0o600)?;
+            crate::state::written(file, moved.as_bytes(), 0o600).map_err(|f| f.answer(json))?;
         }
     }
-    if let Err(message) = delete_secrets(from)? {
-        return Some(crate::keychain::failed(json, &message));
-    }
+    delete_secrets(from).map_err(|message| crate::keychain::failed(json, &message))?;
     let app_file = Path::new(&home).join(".mesa/.app-profile");
-    if app_file.exists() {
-        let text = String::from_utf8(std::fs::read(&app_file).ok()?).ok()?;
-        if crate::schema::js_trim(&text) == from {
-            crate::state::write_atomic(&app_file, format!("{to}\n").as_bytes(), 0o600)?;
-        }
+    if app_profile(json, &app_file)?.as_deref() == Some(from) {
+        crate::state::written(&app_file, format!("{to}\n").as_bytes(), 0o600)
+            .map_err(|f| f.answer(json))?;
     }
     let data = json!({"from": from, "to": to, "dir": next_root});
-    Some(say_data(
+    Ok(say_data(
         json,
         &data,
         &format!("renamed profile {from} to {to}"),
     ))
 }
 
-fn paths(home: &str, name: &str) -> Option<Value> {
-    profile_paths::port::profile_paths(home.to_string(), name.to_string()).ok()
+/// `profilePaths(home, name)`; every name this module passes is one `valid` took.
+fn paths(home: &str, name: &str) -> Value {
+    profile_paths::port::profile_paths(home.to_string(), name.to_string()).unwrap_or_default()
 }
 
-/// Its windows still running; no tmux, no sessions. A listing Rust cannot read goes to the original.
-fn live_sessions(name: &str) -> Option<usize> {
+/// Its windows still running; no tmux, no sessions (a listing that does not read is none, as
+/// core's catch reads it).
+fn live_sessions(name: &str) -> usize {
     let socket = format!("mesa-{name}");
-    Some(match crate::tmux::list_windows(&socket, None)? {
-        crate::tmux::Listed::Missing => 0,
-        crate::tmux::Listed::Rows(rows) => rows.iter().filter(|w| w["dead"] != true).count(),
-    })
+    match crate::tmux::list_windows(&socket, None) {
+        Some(crate::tmux::Listed::Rows(rows)) => rows.iter().filter(|w| w["dead"] != true).count(),
+        _ => 0,
+    }
 }

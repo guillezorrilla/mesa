@@ -87,7 +87,7 @@ pub fn install(call: &Call) -> Option<ExitCode> {
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
     let stopped = if call.values.given("fix") {
-        let Some(stopped) = crate::leftovers::stop(&home()) else {
+        let Some(stopped) = crate::leftovers::stop(&crate::profiles::home()) else {
             let message = "the tmux servers of deleted profiles could not be listed";
             return Some(crate::output::fail(json, "internal", message));
         };
@@ -148,18 +148,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     })
 }
 
-/// node's `homedir()`: HOME, else the account's home.
-fn home() -> String {
-    std::env::var("HOME")
-        .ok()
-        .filter(|h| !h.is_empty())
-        .or_else(|| std::env::home_dir().map(|h| h.to_string_lossy().into_owned()))
-        .unwrap_or_default()
-}
-
 /// `doctorService().doctor`: the report, recorded in the inbox when the profile has a config.
 pub(crate) fn report(call: &Call) -> Option<Value> {
-    let home = home();
+    let home = crate::profiles::home();
     let profile = crate::profile::current(call);
     let root = crate::profile::path_of(call, "root");
     let config_file = crate::profile::path_of(call, "config");
