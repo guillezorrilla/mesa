@@ -507,7 +507,7 @@ impl Parser<'_> {
             }
         };
         for (n, v) in attrs {
-            self.dom.set_attr(el, &n, &v);
+            self.dom.parsed_attr(el, &n, &v);
         }
         if !VOID.contains(&name) {
             self.stack.push((name.to_owned(), el));

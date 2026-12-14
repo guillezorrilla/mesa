@@ -1,0 +1,362 @@
+//! standardize.ts `standardizeContent` and the footnote and callout passes before it
+//! (elements/footnotes.ts, elements/callouts.ts), for the shapes this port vouches for. Content
+//! no step beyond html-markdown's ported ones would act on runs through them; `vouch` names, as
+//! `Err`, every shape that an unported step (footnotes found, callouts, images, math, drop caps,
+//! custom elements, data-as and block spans, permalinks, obsolete elements) would change.
+
+use html_markdown::dom::{BODY, Dom};
+use html_markdown::js;
+
+/// Tags no unported step reads.
+const TAGS: &[&str] = &[
+    "p",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "ul",
+    "ol",
+    "li",
+    "pre",
+    "code",
+    "blockquote",
+    "strong",
+    "em",
+    "b",
+    "i",
+    "u",
+    "s",
+    "a",
+    "br",
+    "hr",
+    "table",
+    "thead",
+    "tbody",
+    "tr",
+    "th",
+    "td",
+    "div",
+    "section",
+    "article",
+    "main",
+    "header",
+    "footer",
+    "nav",
+    "span",
+    "small",
+    "mark",
+    "del",
+    "ins",
+    "q",
+    "abbr",
+    "time",
+    "kbd",
+    "var",
+    "samp",
+    "dl",
+    "dt",
+    "dd",
+    "sub",
+];
+
+/// Class names checked against every selector of standardize, footnotes, callouts, code, math,
+/// images and headings: none of them is one those steps act on.
+const CLASSES: &[&str] = &[
+    "note", "tip", "warning", "callout", "byline", "eyebrow", "content",
+];
+
+const HEADINGS: &[&str] = &["h1", "h2", "h3", "h4", "h5", "h6"];
+
+/// Ids or classes the footnote collectors look for, here or around the main content.
+fn footnote_like(s: &str) -> bool {
+    let l = s.to_ascii_lowercase();
+    [
+        "foot", "note", "ref", "cite", "fn", "bib", "ftn", "sidenote",
+    ]
+    .iter()
+    .any(|k| l.contains(k))
+}
+
+/// FOOTNOTE_SECTION_RE.
+fn footnote_heading(text: &str) -> bool {
+    let words: Vec<&str> = text.split(js::is_space).filter(|w| !w.is_empty()).collect();
+    let t = words.concat().to_lowercase();
+    [
+        "footnote",
+        "footnotes",
+        "endnote",
+        "endnotes",
+        "note",
+        "notes",
+        "reference",
+        "references",
+    ]
+    .contains(&t.as_str())
+}
+
+fn attribute_ok(d: &Dom, el: usize, name: &str, value: &str) -> bool {
+    let tag = d.tag(el);
+    match name {
+        "class" => value
+            .split(js::is_space)
+            .filter(|c| !c.is_empty())
+            .all(|c| {
+                CLASSES.contains(&c)
+                    || (matches!(tag, "pre" | "code")
+                        && c.strip_prefix("language-").is_some_and(|l| {
+                            !l.is_empty()
+                                && l.chars()
+                                    .all(|x| x.is_ascii_lowercase() || x.is_ascii_digit())
+                        }))
+            }),
+        "id" => {
+            HEADINGS.contains(&tag)
+                && !value.is_empty()
+                && value
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+                && !footnote_like(value)
+        }
+        "href" => {
+            tag == "a"
+                && !value.is_empty()
+                && !value.contains(['#', '\\'])
+                && !value.contains("cite_")
+                && !value.contains("_ftn")
+                && !js::trim(value)
+                    .to_ascii_lowercase()
+                    .starts_with("javascript:")
+        }
+        "datetime" => tag == "time",
+        "title" | "lang" | "dir" => true,
+        "start" => {
+            tag == "ol"
+                && !value.is_empty()
+                && value.len() <= 9
+                && value.chars().all(|c| c.is_ascii_digit())
+        }
+        _ => false,
+    }
+}
+
+/// FOOTNOTE_MARKER_RE: `/^\[?\(?(\d{1,4})\)?\]?$/`.
+fn footnote_marker(t: &str) -> bool {
+    let t = t.strip_prefix('[').unwrap_or(t);
+    let t = t.strip_prefix('(').unwrap_or(t);
+    let t = t.strip_suffix(']').unwrap_or(t);
+    let t = t.strip_suffix(')').unwrap_or(t);
+    (1..=4).contains(&t.len()) && t.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// Before the removals: nothing in or around `main` that standardizeFootnotes collects as a
+/// footnote, removes as a footnote list, or standardizeCallouts rewrites.
+fn vouch_footnotes(d: &Dom, main: usize) -> Result<(), &'static str> {
+    // adoptExternalFootnotes and the sidenote column look outside the main content.
+    for el in d.descendants(BODY) {
+        if d.is_element(el)
+            && (d
+                .attr(el, "id")
+                .is_some_and(|v| v.to_ascii_lowercase().contains("footnote"))
+                || d.attr(el, "class").is_some_and(|v| {
+                    let l = v.to_ascii_lowercase();
+                    l.contains("footnote") || l.contains("sidenote")
+                }))
+        {
+            return Err("a footnote or sidenote section, which Defuddle's footnote pass reads");
+        }
+    }
+    let mut all = vec![main];
+    all.extend(d.descendants(main));
+    for el in all {
+        if !d.is_element(el) {
+            continue;
+        }
+        let tag = d.tag(el);
+        for (n, v) in d.attrs(el) {
+            let l = v.to_ascii_lowercase();
+            let bad = match n.as_str() {
+                "id" => footnote_like(v),
+                "class" => {
+                    let tokens: Vec<&str> = l.split(js::is_space).collect();
+                    [
+                        "foot",
+                        "reference",
+                        "ltx_",
+                        "citation",
+                        "sidenote",
+                        "markdown-alert",
+                        "admonition",
+                    ]
+                    .iter()
+                    .any(|k| l.contains(k))
+                        || tokens.contains(&"alert")
+                        || (tokens.contains(&"callout")
+                            && (tokens.contains(&"is-collapsed")
+                                || tokens.contains(&"is-collapsible")))
+                }
+                "role" => l.contains("doc-"),
+                "data-definition" | "data-type" | "data-fn" | "data-component-name" => true,
+                "href" => l.contains("_ftn") || l.contains("cite_"),
+                _ => false,
+            };
+            if bad {
+                return Err("an id, class or attribute Defuddle's footnote or callout pass reads");
+            }
+        }
+        match tag {
+            "sup" | "aside" | "label" | "cite" => {
+                return Err(
+                    "sup, aside, label or cite, which Defuddle's footnote or callout pass reads",
+                );
+            }
+            "a" if d.attr(el, "href").is_some_and(|h| h.contains('#'))
+                && footnote_marker(js::trim(&d.text_content(el))) =>
+            {
+                return Err("a numbered fragment link, which Defuddle may read as a footnote");
+            }
+            "strong" | "b" => {
+                let t = js::trim(&d.text_content(el)).to_owned();
+                if !t.is_empty() && t.chars().all(|c| c.is_ascii_digit()) {
+                    return Err("a bold number, which Defuddle may read as a footnote marker");
+                }
+            }
+            "h1" | "h2" | "h3" | "h4" | "h5" | "h6"
+                if footnote_heading(js::trim(&d.text_content(el))) =>
+            {
+                return Err("a heading Defuddle's footnote pass reads as a notes section");
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+/// Before standardizeContent: every node of `main` one the ported steps handle as Defuddle does.
+fn vouch(d: &Dom, main: usize) -> Result<(), &'static str> {
+    let mut all = vec![main];
+    all.extend(d.descendants(main));
+    for el in all {
+        if d.is_text(el) {
+            let t = d.data(el);
+            if t.contains('$') || t.contains("\\(") || t.contains("\\[") {
+                return Err("text a math step may read as LaTeX");
+            }
+            continue;
+        }
+        if !d.is_element(el) {
+            continue;
+        }
+        let tag = d.tag(el);
+        if el != main && !TAGS.contains(&tag) {
+            return Err(
+                "an element outside the vouched set (images, media, sup, aside, figure, svg, math, forms, custom elements)",
+            );
+        }
+        if el != main {
+            for (n, v) in d.attrs(el) {
+                if !attribute_ok(d, el, n, v) {
+                    return Err("an attribute or class outside the vouched set");
+                }
+            }
+        }
+        let inside = |t: &[&str]| {
+            d.parent(el)
+                .and_then(|p| d.closest(p, |x| t.contains(&d.tag(x))))
+                .is_some()
+        };
+        match tag {
+            "a" if inside(HEADINGS) || inside(&["a"]) || !d.select(el, HEADINGS).is_empty() => {
+                return Err("a link in a heading, a link or around a heading");
+            }
+            "h1" | "h2" | "h3" | "h4" | "h5" | "h6"
+                if footnote_heading(js::trim(&d.text_content(el))) =>
+            {
+                return Err("a heading Defuddle's footnote pass reads as a notes section");
+            }
+            "strong" | "b" => {
+                let t = js::trim(&d.text_content(el)).to_owned();
+                if !t.is_empty() && t.chars().all(|c| c.is_ascii_digit()) {
+                    return Err("a bold number, which Defuddle may read as a footnote marker");
+                }
+            }
+            "pre" => {
+                if inside(&["pre", "code"]) {
+                    return Err("pre inside pre or code");
+                }
+                for x in d.descendants(el) {
+                    let ok = !d.is_element(x)
+                        || match d.tag(x) {
+                            "br" => true,
+                            "span" | "code" => d.attrs(x).iter().all(|(n, _)| n == "class"),
+                            _ => false,
+                        };
+                    if !ok {
+                        return Err("markup inside pre other than br, spans and code");
+                    }
+                }
+            }
+            "code" if !d.select(el, &["pre"]).is_empty() => return Err("pre in code"),
+            "sub" if inside(&["pre"]) => return Err("sub in pre"),
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+/// standardizeFootnotes and standardizeCallouts on `main` that `vouch` let through: no footnote
+/// is found and no callout matches, so only the footnote pass's removeOrphanedDividers acts.
+pub fn footnotes_and_callouts(d: &mut Dom, main: usize) -> Result<(), &'static str> {
+    vouch_footnotes(d, main)?;
+    html_markdown::standardize::remove_orphaned_dividers(d, main);
+    Ok(())
+}
+
+/// standardizeContent on `main`.
+pub fn standardize_content(d: &mut Dom, main: usize, title: &str) -> Result<(), &'static str> {
+    vouch(d, main)?;
+    html_markdown::standardize::standardize(d, main, title);
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::defuddle::Defuddle;
+
+    fn page(body: &str) -> Result<String, &'static str> {
+        let html = format!(
+            "<!DOCTYPE html><html><head><title>Copper notes</title></head><body><article><h1>Copper notes</h1>{body}</article></body></html>"
+        );
+        let mut p = Defuddle::new(&html, "https://example.org/a")?;
+        p.parse(true).map(|r| r.content)
+    }
+
+    #[test]
+    fn standardizes_what_it_vouches_for() {
+        let words = "river lantern orbit cedar maple ".repeat(50);
+        let got = page(&format!(
+            "<hr><div><p>{words}</p></div><h1>Next</h1><pre><code class=\"language-js\">x()</code></pre>"
+        ))
+        .unwrap();
+        assert!(got.starts_with("<article><p>river"), "{got}");
+        assert!(got.contains("<h2>Next</h2>"), "{got}");
+        assert!(
+            got.contains(r#"<code class="language-js" data-lang="js">"#),
+            "{got}"
+        );
+    }
+
+    #[test]
+    fn names_what_it_does_not() {
+        let words = "river lantern orbit cedar maple ".repeat(50);
+        for extra in [
+            "<p>See<sup>1</sup></p>",
+            "<h2>Notes</h2><p>x</p>",
+            "<div class=\"admonition tip\"><p>x</p></div>",
+            "<p><img src=\"/a.png\" alt=\"a\"></p>",
+        ] {
+            assert!(page(&format!("<p>{words}</p>{extra}")).is_err(), "{extra}");
+        }
+    }
+}

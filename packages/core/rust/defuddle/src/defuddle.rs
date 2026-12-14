@@ -315,9 +315,7 @@ impl Defuddle {
             d.remove(w);
         }
         if o.standardize {
-            return Err(
-                "footnotes, callouts and standardizeContent, not ported for the first pass yet",
-            );
+            crate::standardize::footnotes_and_callouts(&mut d, main)?;
         }
         if o.remove_small_images {
             small_images::remove_small_images(&mut d, &small);
@@ -348,6 +346,9 @@ impl Defuddle {
                 &self.metadata.title,
                 &self.metadata.description,
             )?;
+        }
+        if o.standardize {
+            crate::standardize::standardize_content(&mut d, main, &self.metadata.title)?;
         }
         resolve_relative_urls(&mut d, main, &self.url)?;
         images::deduplicate_images(&mut d, main);
