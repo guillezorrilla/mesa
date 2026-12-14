@@ -11,8 +11,23 @@ use crate::dispatch::Call;
 /// `answerCall(deps, call)` for a call phone_rpc.rs checked.
 pub fn answer(call: &Call, asked: &Value) -> Result<Value, String> {
     let method = asked["method"].as_str().unwrap_or_default();
+    let text = |k: &str| asked[k].as_str().unwrap_or_default();
     match method {
         "sessions" => sessions(call),
+        "worktrees" => worktrees(call, text("project")),
+        "inbox" => inbox(call),
+        "noticesRead" => command(call, &["notifications", "read", "--all"], &[]),
+        // The command refuses an empty id as usage; markRead finds no such item.
+        "noticeRead" if text("id").is_empty() => Err("no inbox item ".into()),
+        "noticeRead" => command(call, &["notifications", "read"], &[text("id")]).map(|_| json!({})),
+        "mark" => {
+            let how = if asked["unread"] == true {
+                "unread"
+            } else {
+                "read"
+            };
+            command(call, &[how], &[text("id")]).map(|_| json!({}))
+        }
         _ => Err(format!(
             "mesa phone serve does not answer {method} in Rust yet"
         )),
@@ -24,4 +39,81 @@ fn sessions(call: &Call) -> Result<Value, String> {
     crate::board::empty(call)
         .ok_or("mesa phone serve does not answer sessions over records in Rust yet")?;
     Ok(json!({"rows": []}))
+}
+
+/// A call answered by the `mesa` command over the same core function, run as its own process:
+/// its data, or its error's message, which is the message the function throws. The front door
+/// answers it, in Rust or through the original where Rust does not yet.
+/// shortcut: a command's own argument checks come first; each call routed here is twin-tested
+/// with empty and flag-like values (an empty notice id is the one that differs, answered above).
+/// Call each owner as a function instead once it answers every input in Rust.
+/// `words` name the command; the phone's `values` come after `--`, so none reads as a flag.
+fn command(call: &Call, words: &[&str], values: &[&str]) -> Result<Value, String> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let profile = crate::profile::name(call).ok_or("no profile")?;
+    let ran = std::process::Command::new(exe)
+        .args(words)
+        .args(["--profile", &profile, "--json", "--"])
+        .args(values)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .map_err(|e| e.to_string())?;
+    let read = crate::js_json::parse(&String::from_utf8_lossy(&ran.stdout)).flatten();
+    match read {
+        Some(Value::Object(mut out)) if out.get("ok") == Some(&Value::Bool(true)) => {
+            Ok(out.remove("data").unwrap_or(Value::Null))
+        }
+        Some(out) if out["error"]["message"].is_string() => {
+            Err(crate::host::js_string(&out["error"]["message"]))
+        }
+        _ => Err(String::from_utf8_lossy(&ran.stderr).trim().to_owned()),
+    }
+}
+
+/// start.ts `worktrees`: a project's linked worktrees on a branch (`mesa worktrees list`).
+fn worktrees(call: &Call, project: &str) -> Result<Value, String> {
+    let rows = command(call, &["worktrees", "list"], &[project])?;
+    let linked: Vec<Value> = rows
+        .as_array()
+        .ok_or("worktrees list gave no rows")?
+        .iter()
+        .filter(|w| !crate::js_json::truthy(&w["main"]) && crate::js_json::truthy(&w["branch"]))
+        .map(|w| json!({"path": w["path"], "branch": w["branch"]}))
+        .collect();
+    Ok(json!({"worktrees": linked}))
+}
+
+/// inbox.ts `inbox`: the newest 50 notices (`mesa notifications`), cut to what the phone shows.
+fn inbox(call: &Call) -> Result<Value, String> {
+    let items = command(call, &["notifications"], &[])?;
+    let notices: Vec<Value> = items
+        .as_array()
+        .ok_or("notifications gave no items")?
+        .iter()
+        .take(50)
+        .map(phone_notice)
+        .collect();
+    Ok(json!({"notices": notices}))
+}
+
+/// inbox.ts `toPhoneNotice`.
+fn phone_notice(item: &Value) -> Value {
+    let mut notice = json!({"id": item["id"], "kind": item["kind"], "at": item["at"],
+        "title": item["title"]});
+    if crate::js_json::truthy(&item["detail"]) {
+        notice["detail"] = item["detail"].clone();
+    }
+    notice["read"] = item["read"].clone();
+    let target = &item["target"];
+    if target["kind"] == "session" {
+        let title = match &item["sessionTitle"] {
+            Value::Null => target["id"].clone(),
+            title => title.clone(),
+        };
+        notice["session"] = json!({"id": target["id"], "title": title});
+    }
+    if crate::js_json::truthy(&item["gate"]) {
+        notice["gate"] = item["gate"]["id"].clone();
+    }
+    notice
 }
