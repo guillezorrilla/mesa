@@ -28,7 +28,7 @@ and `/phone` stay TypeScript (ADR-0034, PR #1277). Measured state: `rust-anythin
 | Format | packages/core/rust/format | `tasks` (list, show, an unknown id for retry and cancel), `gates` (list, an unknown or resolved gate for advise and resolve); `tasks.json` through rust/app/src/state.rs | wired |
 | Git path | packages/core/rust/git-path | `git stage|unstage|commit`, `git branch create|checkout|delete` and `git stash create` of a project's root (git_write.rs: no receipt, the same git calls), `files tree`, `files read`, `files search` by name of a project's root (rust/app/src/files.rs; collate.rs orders names as ICU's localeCompare); `git status`, `git diff`, `git tracking`, `git branches`, `git stashes` and `git graph` (every branch) of a project's root, `git insight`'s unknown project, and `git stash apply|pop|drop`, `git discard`, `git push|pull`, `git message` and `git resolve` refusals (opened.rs) (rust/app/src/git.rs runs git as core does) | wired |
 | Sessions board | packages/core/rust/profile-paths | `sessions` (list, --json, --all, --archived, --tree) and `search` with sessions over a board with records, tmux windows read and placed by Faro's rules (board.rs, board_look.rs, faro.rs, hook_signals.rs, screen.rs, search.rs, match_sorter.rs) | wired |
-| Doctor and discover | packages/core/rust/profile-paths | `doctor` (every check, hooks compared with the original's own command, findings written to a new or merged inbox) and `discover` with nothing to find (doctor.rs, inbox_doctor.rs, discover.rs; self_words in original.rs) | wired |
+| Doctor and discover | packages/core/rust/profile-paths | `doctor` (every check, hooks compared with the original's own command, findings written to a new or merged inbox) and `discover` with nothing to find (doctor.rs, inbox_doctor.rs, discover.rs) | wired |
 | Usage, rewind, history | packages/core/rust/profile-paths | `usage`, `rewind`, `history` and `history search` over records and native Claude and Codex logs (usage.rs, usage_readers.rs, usage_pricing.rs, rewind.rs, native_history.rs) | wired |
 | Impact, map, vault health | packages/core/rust/profile-paths | `impact`, `impact mark`, `map`, `vault health` (impact.rs, impact_mark.rs, impact_records.rs, decision_log.rs, map.rs, vault_health.rs, vault_links.rs) | wired |
 | Hooks and scheduler | packages/core/rust/profile-paths | `hooks status|install|uninstall`, `automations status|install|uninstall` up to launchd (hooks.rs, hook_file.rs, codex_hooks.rs, codex_trust.rs, antigravity.rs, scheduler.rs) | wired |
@@ -58,9 +58,8 @@ and `/phone` stay TypeScript (ADR-0034, PR #1277). Measured state: `rust-anythin
 
 ## Next
 
-Nothing hands off to Node. What the binary still declines (a `None` or `?` that answers as an
-unanswered command, src/unanswered.rs) is rust/CUTOVER.md's sweep list, regenerated with
-`node rust/cutover-inventory.mjs`.
+Nothing hands off to Node, and original.rs is gone: every command in `mesa help` answers in
+Rust. What the binary still declines answers as an unanswered command (src/unanswered.rs).
 
 ## Front door notes
 
