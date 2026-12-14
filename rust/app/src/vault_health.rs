@@ -1,8 +1,8 @@
 //! `vault health` (vault/health.ts `vaultHealth`): the knowledge notes and index.md of the
 //! inventory, each read for its frontmatter and its links (vault_links.rs), with what is broken,
 //! ambiguous, orphaned or missing its project. An item the inventory leaves to the original (a
-//! link, frontmatter yaml.rs does not read, a carriage return), a note that is not UTF-8, or paths
-//! the findings' order would compare outside printable ASCII go to the original.
+//! link, frontmatter yaml.rs does not read, a carriage return) or a note that is not UTF-8 goes to
+//! the original.
 
 use std::collections::HashSet;
 use std::process::ExitCode;
@@ -161,17 +161,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             "No incoming link from another knowledge note or index. This may be intentional.",
         ));
     }
-    // localeCompare on paths: printable ASCII only (collate.rs), checked before sorting.
-    if findings.len() > 1 {
-        for f in &findings {
-            crate::collate::locale_cmp(&f.path, &f.path)?;
-        }
-    }
     findings.sort_by(|a, b| {
         crate::collate::locale_cmp(&a.path, &b.path)
-            .unwrap_or(std::cmp::Ordering::Equal)
             .then(a.line.unwrap_or(0).cmp(&b.line.unwrap_or(0)))
-            .then(crate::collate::locale_cmp(a.kind, b.kind).unwrap_or(std::cmp::Ordering::Equal))
+            .then(crate::collate::locale_cmp(a.kind, b.kind))
     });
     let mut lines = vec![format!(
         "{} findings in {checked} checked Markdown files",
@@ -207,7 +200,10 @@ fn note(text: &str) -> Option<Option<(&str, usize)>> {
     };
     let yaml = &text[4..3 + at + 1];
     let mapping = yaml.chars().all(|c| c == ' ' || c == '\n')
-        || matches!(crate::yaml::parse(yaml)?, Value::Object(_) | Value::Null);
+        || matches!(
+            crate::yaml::caught(yaml, false)?,
+            Ok(Value::Object(_) | Value::Null)
+        );
     let body = &text[3 + at + 5..];
     let offset = text[..text.len() - body.len()].matches('\n').count();
     Some(mapping.then_some((body, offset)))

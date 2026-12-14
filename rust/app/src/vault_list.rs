@@ -258,36 +258,50 @@ fn path_project(path: &str) -> Option<String> {
 /// `parseNote`'s frontmatter: the YAML between the fences, `{}` with none (or an empty one);
 /// `None` for a note with CRs or YAML yaml.rs leaves to the original.
 pub fn frontmatter(text: &str) -> Option<Value> {
-    Some(note(text)?.0)
+    let (yaml, _) = fenced(text)?;
+    // inventory.ts: frontmatter that does not parse reads as none.
+    match crate::yaml::caught(yaml, false)? {
+        Ok(Value::Null) | Err(_) => Some(json!({})),
+        Ok(value) => Some(value),
+    }
 }
 
-/// `parseNote`: the frontmatter as `frontmatter` reads it, and the body after the fences.
+/// `parseNote`: the frontmatter (`{}` for none or null) and the body after the fences; `None`
+/// where its YAML throws, which is the original's to word.
 pub fn note(text: &str) -> Option<(Value, &str)> {
-    if text.contains('\r') {
-        return None;
-    }
-    if !text.starts_with("---\n") {
-        return Some((json!({}), text));
-    }
-    // The closing fence is looked for from the opening one's newline on.
-    let Some(at) = text[3..].find("\n---\n") else {
-        return Some((json!({}), text));
-    };
-    let body = &text[3 + at + 5..];
-    let yaml = &text[4..(3 + at + 1).max(4)];
-    // An empty one parses to null.
-    if yaml.chars().all(|c| c == ' ' || c == '\n') {
-        return Some((json!({}), body));
-    }
+    let (yaml, body) = fenced(text)?;
     match crate::yaml::parse(yaml)? {
         Value::Null => Some((json!({}), body)),
         value => Some((value, body)),
     }
 }
 
+/// A note's frontmatter YAML (empty for none) and its body; `None` for a note with CRs.
+fn fenced(text: &str) -> Option<(&str, &str)> {
+    if text.contains('\r') {
+        return None;
+    }
+    if !text.starts_with("---\n") {
+        return Some(("", text));
+    }
+    // The closing fence is looked for from the opening one's newline on.
+    let Some(at) = text[3..].find("\n---\n") else {
+        return Some(("", text));
+    };
+    let body = &text[3 + at + 5..];
+    let yaml = &text[4..(3 + at + 1).max(4)];
+    // An empty one parses to null.
+    let yaml = if yaml.chars().all(|c| c == ' ' || c == '\n') {
+        ""
+    } else {
+        yaml
+    };
+    Some((yaml, body))
+}
+
 /// `parseNote` with CRLF fences too, as reader.ts `noteOf` reads a note: the frontmatter (any
-/// YAML value, `{}` for none or null) and the body. `None` for YAML yaml.rs leaves to the original,
-/// whose parse error would make it all body.
+/// YAML value, `{}` for none, null or YAML that throws) and the body. `None` for YAML yaml.rs
+/// leaves to the original.
 pub fn parse_note(text: &str) -> Option<(Value, &str)> {
     let open = if text.starts_with("---\n") {
         4
@@ -318,9 +332,11 @@ pub fn parse_note(text: &str) -> Option<(Value, &str)> {
     if yaml.chars().all(|c| matches!(c, ' ' | '\n' | '\r')) {
         return Some((json!({}), body));
     }
-    match crate::yaml::parse(yaml)? {
-        Value::Null => Some((json!({}), body)),
-        value => Some((crate::js_json::as_js(&value), body)),
+    // noteOf: YAML that throws makes the whole note its body.
+    match crate::yaml::caught(yaml, false)? {
+        Ok(Value::Null) => Some((json!({}), body)),
+        Ok(value) => Some((crate::js_json::as_js(&value), body)),
+        Err(_) => Some((json!({}), text)),
     }
 }
 

@@ -411,12 +411,7 @@ pub fn scan(dir: &Path) -> Option<(Vec<Map<String, Value>>, usize)> {
         }
     }
     let at = |r: &Map<String, Value>| r["startedAt"].as_str().unwrap_or_default().to_owned();
-    for r in &records {
-        crate::collate::locale_cmp(&at(r), "")?;
-    }
-    records.sort_by(|a, b| {
-        crate::collate::locale_cmp(&at(a), &at(b)).unwrap_or(std::cmp::Ordering::Equal)
-    });
+    records.sort_by(|a, b| crate::collate::locale_cmp(&at(a), &at(b)));
     Some((records, unreadable))
 }
 

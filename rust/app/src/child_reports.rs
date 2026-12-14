@@ -122,11 +122,11 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         .cloned()
         .collect();
     for q in &questions {
-        crate::collate::locale_cmp(q["at"].as_str()?, "")?;
+        q["at"].as_str()?;
     }
     questions.sort_by(|a, b| {
         let at = |q: &Value| q["at"].as_str().unwrap_or_default().to_owned();
-        crate::collate::locale_cmp(&at(a), &at(b)).unwrap_or(std::cmp::Ordering::Equal)
+        crate::collate::locale_cmp(&at(a), &at(b))
     });
     let mut lines = vec![if enabled {
         "child reports: on".to_owned()

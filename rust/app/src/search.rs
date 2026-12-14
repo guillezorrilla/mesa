@@ -94,12 +94,7 @@ impl SessionHits {
             .filter(|r| !text.is_empty() || !over(r))
             .collect();
         let at = |r: &Value| r["lastState"]["at"].as_str().unwrap_or_default().to_owned();
-        for r in &open {
-            crate::collate::locale_cmp(&at(r), "")?;
-        }
-        let newest = |a: &&Value, b: &&Value| {
-            crate::collate::locale_cmp(&at(b), &at(a)).unwrap_or(std::cmp::Ordering::Equal)
-        };
+        let newest = |a: &&Value, b: &&Value| crate::collate::locale_cmp(&at(b), &at(a));
         if switcher && text.is_empty() {
             open.sort_by(|a, b| need(a).cmp(&need(b)).then_with(|| newest(a, b)));
         } else {

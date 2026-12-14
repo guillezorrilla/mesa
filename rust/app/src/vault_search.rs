@@ -196,18 +196,12 @@ pub fn search(
         });
     }
     let modified = |f: &Found| f.item["modified"].as_str().unwrap_or_default().to_owned();
-    for f in &found {
-        crate::collate::locale_cmp(&modified(f), "")?;
-    }
     found.sort_by(|a, b| {
         b.every
             .cmp(&a.every)
             .then(b.named.cmp(&a.named))
             .then(b.held.cmp(&a.held))
-            .then_with(|| {
-                crate::collate::locale_cmp(&modified(b), &modified(a))
-                    .unwrap_or(std::cmp::Ordering::Equal)
-            })
+            .then_with(|| crate::collate::locale_cmp(&modified(b), &modified(a)))
     });
     let total = found.len();
     let hits: Vec<Value> = found

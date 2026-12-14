@@ -54,4 +54,25 @@ mod tests {
             "cafe-istanbul-fi"
         );
     }
+
+    /// The fuzz twin: `SLUG_TWIN=<cases.jsonl>`, each `[text, max, core's wordSlug]`.
+    #[test]
+    #[ignore]
+    fn twin_against_core() {
+        let path = std::env::var("SLUG_TWIN").unwrap();
+        let (mut ok, mut bad) = (0, Vec::new());
+        for line in std::fs::read_to_string(path).unwrap().lines() {
+            let (text, max, slug): (String, usize, String) = serde_json::from_str(line).unwrap();
+            if word_slug(&text, max).as_deref() == Some(slug.as_str()) {
+                ok += 1;
+            } else {
+                bad.push(format!(
+                    "{text:?} {max}: rust {:?} core {slug:?}",
+                    word_slug(&text, max)
+                ));
+            }
+        }
+        eprintln!("{}", serde_json::json!({"ok": ok, "bad": bad.len()}));
+        assert!(bad.is_empty(), "{:#?}", &bad[..bad.len().min(20)]);
+    }
 }

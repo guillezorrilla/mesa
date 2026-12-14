@@ -11,8 +11,8 @@ use serde_json::{Map, Value, json};
 /// `AgentResult`: read, with the fields in core's order, or why not.
 pub type Said = Result<Map<String, Value>, String>;
 
-/// `JSON.parse`, or none where it throws. shortcut: a text serde_json and JSON.parse read apart
-/// (a lone surrogate escape) reads as not JSON; port js_json's doubt here if an agent prints one.
+/// `JSON.parse`, or none where it throws. shortcut: a value serde_json cannot hold (a lone
+/// surrogate, a number past f64) reads as not JSON here; a JS-string value would answer it.
 fn parse(text: &str) -> Option<Value> {
     crate::js_json::parse(text).flatten()
 }
@@ -143,23 +143,6 @@ pub fn codex(stdout: &str) -> Said {
     Ok(r)
 }
 
-/// zod's `z.uuid()`: an RFC 9562 UUID, or the nil or max one.
-fn uuid(s: &str) -> bool {
-    let b = s.as_bytes();
-    let hex = |r: std::ops::Range<usize>| b[r].iter().all(u8::is_ascii_hexdigit);
-    let shaped = b.len() == 36
-        && [8, 13, 18, 23].iter().all(|i| b[*i] == b'-')
-        && hex(0..8)
-        && hex(9..13)
-        && hex(14..18)
-        && hex(19..23)
-        && hex(24..36);
-    shaped
-        && ((b'1'..=b'8').contains(&b[14]) && b"89abAB".contains(&b[19])
-            || s == "00000000-0000-0000-0000-000000000000"
-            || s.eq_ignore_ascii_case("ffffffff-ffff-ffff-ffff-ffffffffffff"))
-}
-
 /// `readAntigravityResult`: agy's one JSON result.
 pub fn antigravity(stdout: &str) -> Said {
     let invalid = || "agy printed an invalid result".to_owned();
@@ -168,7 +151,7 @@ pub fn antigravity(stdout: &str) -> Said {
     let id = o
         .get("conversation_id")
         .and_then(Value::as_str)
-        .filter(|s| uuid(s));
+        .filter(|s| crate::schema::uuid(s));
     let status = o.get("status").and_then(Value::as_str);
     let response = o.get("response").and_then(Value::as_str);
     let error = match o.get("error") {

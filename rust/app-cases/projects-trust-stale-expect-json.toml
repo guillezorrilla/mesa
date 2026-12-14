@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["projects", "trust", "lantern-cove", "--expect", "0000000000000000000000000000000000000000000000000000000000000000", "--json"]
+status.code = 2
+fs.sandbox = true

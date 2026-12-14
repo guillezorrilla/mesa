@@ -44,18 +44,6 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 _ => return None,
             }
         }
-        // ~/.mesa/install.json, every profile's: none yet means the count is on, never sent.
-        "installs" if call.one("state").is_none() => {
-            let home = std::env::var("HOME").ok().filter(|h| !h.is_empty())?;
-            if Path::new(&home).join(".mesa/install.json").exists() {
-                return None;
-            }
-            let text = "The anonymous install count is on. Turn it off with: mesa installs off";
-            (
-                json!({"id": null, "enabled": true, "lastSentAt": null}),
-                text.into(),
-            )
-        }
         "decisions log" if !flagged(&["session", "days"]) && absent("decisionLog")? => {
             (json!([]), "no decisions logged in this period".into())
         }

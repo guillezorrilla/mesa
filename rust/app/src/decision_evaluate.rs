@@ -638,12 +638,6 @@ pub fn evaluate(
                         crate::decide::DEADLINE_S,
                     )?,
                     Some(r) => {
-                        // shortcut: a receipt's YAML past U+FFFF is the original's (yaml_out.rs),
-                        // so such a kept decision goes there before the model is asked.
-                        let held = format!("{state_text}{question}{r}");
-                        if held.chars().any(|c| c as u32 > 0xFFFF) {
-                            return None;
-                        }
                         let scope = match crate::decide::scope(call, None, Some(&id))? {
                             Ok(s) => s,
                             Err(code) => return Some(Done::Printed(code)),

@@ -1,10 +1,9 @@
 //! `config set` (profile/service.ts `config.set`, profile/config.ts `setConfigValue`, lib/yaml-file.ts
 //! `setYamlPath`): one dotted path set to its value read as YAML, under `config.yaml.lock`, the file
-//! written back as the `yaml` package's Document writes it (yaml_out.rs). Rust answers where the
-//! config loads, its file is as Mesa writes it (the init header aside, no comment or style of a
-//! person's, which only the Document would keep) and the new config validates; the vault (a
-//! receipt), worktrees (its script hints), a path through a list, a Mesa window's guards and an
-//! issue other than an unknown field go to the original.
+//! written back as the `yaml` package's Document writes it (yaml.rs), comments and styles kept. Rust
+//! answers where the config loads and the new config validates; the vault (a receipt), worktrees
+//! (its script hints), a path through a list or a scalar, a Mesa window's guards and an issue other
+//! than an unknown field go to the original.
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -18,17 +17,10 @@ use crate::output::{Failure, fail, say_data};
 const PERSON_ONLY_LOGS: [&str; 5] = ["gcp", "mask", "prodAsk", "fixProjects", "askModel"];
 const CLOUD_LOGS_FROM_SESSION: &str = "Cloud Logs' projects, masking, prod confirmation, the code each service's Ask reads and Ask's model can only be changed from the Mesa app or a terminal outside a Mesa session";
 
-/// createProfile's header.
-const HEADER: &str = "Mesa profile config. Edit with `mesa config set <path> <value>`.";
-
 /// `config set <path> <value>`.
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let given = call.one("path")?;
     let text = call.one("value")?;
-    // `parse` of nothing but a comment or space is null, which yaml.rs does not say.
-    if text.trim().is_empty() || text.trim_start().starts_with('#') {
-        return None;
-    }
     let next = match set(call, given, crate::yaml::parse(text)?)? {
         Ok(next) => next,
         Err(code) => return Some(code),
@@ -138,23 +130,18 @@ fn write(
     Some(Ok(config))
 }
 
-/// setPath's change worked out, nothing written: the config it parses to and the file's new text,
-/// or parseWith's invalid_config. `None` for a file the original must change.
+/// setPath's change worked out, nothing written: the config it parses to and the file's new text
+/// (the Document's, comments and styles kept), or readDocument's or parseWith's invalid_config.
+/// `None` for a document the original must change (an edit through a list or a scalar throws).
 fn change(file: &Path, keys: &[String], value: Value) -> Option<Result<(Value, String), Failure>> {
     let text = String::from_utf8(std::fs::read(file).ok()?).ok()?;
-    let headed = format!("# {HEADER}\n\n");
-    let header = text.starts_with(&headed).then_some(HEADER);
-    let (raw, mut styles) = crate::yaml::parse_styled(&text)?;
-    if crate::yaml_out::document_with(&raw, header, &styles)? != text {
-        return None;
-    }
-    let (kept, next) = set_in(&raw, keys, value)?;
-    styles.retain(|(path, _)| !path.starts_with(keys) || (kept && path == keys));
-    Some(match crate::config::checked(&next) {
-        Ok(config) => Ok((
-            config,
-            crate::yaml_out::document_with(&next, header, &styles)?,
-        )),
+    let mut doc = match crate::yaml::document(file, &text)? {
+        Ok(doc) => doc,
+        Err(failure) => return Some(Err(failure)),
+    };
+    doc.set(keys, Some(&value))?;
+    Some(match crate::config::checked(&doc.value()?) {
+        Ok(config) => Ok((config, doc.text()?)),
         Err(issues) => Err(crate::schema::invalid_config(
             &file.display().to_string(),
             &issues,
@@ -167,38 +154,4 @@ fn change(file: &Path, keys: &[String], value: Value) -> Option<Result<(Value, S
 pub fn settles(call: &Call, given: &str, value: Value) -> Option<()> {
     let file = crate::profile::path(call, "config")?;
     change(Path::new(&file), &path(given), value).map(drop)
-}
-
-/// `doc.setIn(keys, value)`: maps made along the way, a key set where it was or added last; true
-/// when a scalar is set over a scalar, whose node (and so its style) stays.
-fn set_in(raw: &Value, keys: &[String], value: Value) -> Option<(bool, Value)> {
-    let mut next = raw.clone();
-    let (last, parents) = keys.split_last()?;
-    let mut node = &mut next;
-    for key in parents {
-        let map = node.as_object_mut()?;
-        node = map.entry(key.clone()).or_insert_with(|| json!({}));
-        // A list or a scalar on the way: `setIn` throws, or indexes a list; the original's.
-        if !node.is_object() {
-            return None;
-        }
-    }
-    let scalar = |v: &Value| !(v.is_object() || v.is_array());
-    let kept = match node.as_object()?.get(last) {
-        // A node keeps its source, which a null or a boolean set over it writes where it reads as
-        // one (`~`, `True`).
-        Some(Value::String(old)) if !value.is_string() && scalar(&value) => {
-            let reads_as = [
-                "", "~", "null", "Null", "NULL", "true", "True", "TRUE", "false", "False", "FALSE",
-            ];
-            if reads_as.contains(&old.as_str()) {
-                return None;
-            }
-            true
-        }
-        Some(old) => scalar(old) && scalar(&value),
-        None => false,
-    };
-    node.as_object_mut()?.insert(last.clone(), value);
-    Some((kept, next))
 }

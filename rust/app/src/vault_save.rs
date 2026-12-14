@@ -625,7 +625,7 @@ pub(crate) fn write_note(
     frontmatter.insert("updated".into(), json!(time));
     frontmatter.insert("source".into(), json!("mesa"));
     frontmatter.extend(own_fields(&fields));
-    let yaml = crate::yaml_out::document(&Value::Object(frontmatter), None)?;
+    let yaml = crate::yaml::write(&Value::Object(frontmatter), None)?;
     fs::create_dir_all(file.parent()?).ok()?;
     crate::state::write_atomic(&file, format!("---\n{yaml}---\n{body}").as_bytes(), 0o666)
 }

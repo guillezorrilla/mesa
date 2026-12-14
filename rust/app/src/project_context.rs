@@ -276,15 +276,15 @@ pub fn project_context(
                     && field(i, "path").as_deref() != Some(hub_path.as_str()))
         })
         .collect();
+    // `modified.localeCompare` throws on an item without one.
     for i in &own {
-        crate::collate::locale_cmp(&field(i, "modified")?, "")?;
+        field(i, "modified")?;
     }
     own.sort_by(|a, b| {
         crate::collate::locale_cmp(
             &field(b, "modified").unwrap_or_default(),
             &field(a, "modified").unwrap_or_default(),
         )
-        .unwrap_or(std::cmp::Ordering::Equal)
         .then_with(|| {
             crate::collate::js_cmp(
                 &field(a, "path").unwrap_or_default(),
@@ -322,9 +322,7 @@ pub fn project_context(
             )
         })
         .collect();
-    decisions.sort_by(|a, b| {
-        crate::collate::locale_cmp(&b.1, &a.1).unwrap_or(std::cmp::Ordering::Equal)
-    });
+    decisions.sort_by(|a, b| crate::collate::locale_cmp(&b.1, &a.1));
 
     let goals = match crate::session_goals::session_goals(dir, vault, project, usize::MAX, exclude)?
     {

@@ -56,7 +56,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             }
         }
     }
-    by_start(&mut sums)?;
+    by_start(&mut sums);
     let counts: Vec<Value> = sums
         .iter()
         .map(|(start, count)| json!({"start": start, "count": crate::js_json::number(*count)}))
@@ -75,15 +75,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     Some(crate::output::say_data(call.json, &data, &text.join("\n")))
 }
 
-/// `sort((a, b) => a.start.localeCompare(b.start))`; `None` past printable ASCII.
-fn by_start(points: &mut [(String, f64)]) -> Option<()> {
-    for (s, _) in points.iter() {
-        crate::collate::locale_cmp(s, "")?;
-    }
-    points.sort_by(|a, b| {
-        crate::collate::locale_cmp(&a.0, &b.0).unwrap_or(std::cmp::Ordering::Equal)
-    });
-    Some(())
+/// `sort((a, b) => a.start.localeCompare(b.start))`.
+fn by_start(points: &mut [(String, f64)]) {
+    points.sort_by(|a, b| crate::collate::locale_cmp(&a.0, &b.0));
 }
 
 /// `projectCounts`: one project's counts of `metric` per 5 minutes since `since`.
@@ -141,6 +135,6 @@ fn project_counts(
         let count = crate::google::count(pick("int64Value").or_else(|| pick("doubleValue")))?;
         out.push((start, count));
     }
-    by_start(&mut out)?;
+    by_start(&mut out);
     Some(Ok(out))
 }

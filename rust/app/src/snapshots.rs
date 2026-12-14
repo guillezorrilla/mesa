@@ -108,20 +108,12 @@ pub fn rows(vault: &str, project: &str) -> Option<Vec<Value>> {
         }
     }
     let mut rows: Vec<Value> = latest.into_iter().map(|(_, r)| r).collect();
-    let mut unsure = false;
     rows.sort_by(|a, b| {
-        let by = |x: &Value, y: &Value| crate::collate::locale_cmp(&order(y), &order(x));
         let path = |v: &Value| v["snapshot"].as_str().unwrap_or_default().to_owned();
-        match by(a, b) {
-            Some(Ordering::Equal) => crate::collate::locale_cmp(&path(a), &path(b)),
-            other => other,
-        }
-        .unwrap_or_else(|| {
-            unsure = true;
-            Ordering::Equal
-        })
+        crate::collate::locale_cmp(&order(b), &order(a))
+            .then_with(|| crate::collate::locale_cmp(&path(a), &path(b)))
     });
-    (!unsure).then_some(rows)
+    Some(rows)
 }
 
 /// import-service.ts `list`: `rows`, each with its note when it has one.
@@ -179,7 +171,7 @@ pub fn write(
     if let Some(revision) = item.revision.as_deref().filter(|r| !r.is_empty()) {
         fields.insert("revision".into(), json!(revision));
     }
-    let yaml = crate::yaml_out::document(&Value::Object(fields), None)?;
+    let yaml = crate::yaml::write(&Value::Object(fields), None)?;
     let markdown = crate::schema::js_trim(&item.markdown);
     let body = format!("# {title}\n\n{markdown}\n");
     crate::state::write_atomic(

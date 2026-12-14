@@ -92,14 +92,11 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         // Content search reads every file; only the search by name is answered here.
         "files search" if !call.values.given("content") => {
             let query = call.one("query")?;
-            if !query.is_ascii() {
-                return None;
-            }
             let checkout = match crate::git::opened_checkout(call, call.one("project")?)? {
                 Ok(checkout) => checkout,
                 Err(code) => return Some(code),
             };
-            let term = crate::schema::js_trim(query).to_ascii_lowercase();
+            let term = crate::schema::js_trim(query).to_lowercase();
             if term.is_empty() {
                 return Some(usage_error(json, "search query is required"));
             }
@@ -108,7 +105,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             let mut hits = Vec::new();
             let truncated = walk(&root, &skip, &mut |entry| {
                 let path = entry["path"].as_str().unwrap_or_default();
-                if entry["kind"] == "file" && path.to_ascii_lowercase().contains(&term) {
+                if entry["kind"] == "file" && path.to_lowercase().contains(&term) {
                     hits.push(json!({"path": path, "line": 1, "preview": path}));
                 }
                 hits.len() >= MAX_RESULTS
@@ -243,18 +240,11 @@ fn walk(root: &str, skip: &HashSet<String>, visit: &mut dyn FnMut(Value) -> bool
             let kind = child.file_type().ok()?;
             children.push((name, kind));
         }
-        let mut failed = false;
         children.sort_by(|(a, ka), (b, kb)| {
-            kb.is_dir().cmp(&ka.is_dir()).then_with(|| {
-                crate::collate::locale_cmp(a, b).unwrap_or_else(|| {
-                    failed = true;
-                    std::cmp::Ordering::Equal
-                })
-            })
+            kb.is_dir()
+                .cmp(&ka.is_dir())
+                .then_with(|| crate::collate::locale_cmp(a, b))
         });
-        if failed {
-            return None;
-        }
         for (name, kind) in children {
             if name == ".git" || kind.is_symlink() || (!kind.is_file() && !kind.is_dir()) {
                 continue;
@@ -337,6 +327,35 @@ pub fn read(checkout: Value, path: &str, line: Option<u64>) -> Option<Result<Val
         data["targetLine"] = json!(line);
     }
     Some(Ok(data))
+}
+
+/// `createCheckedFilePath`: the missing parent folders made, each a plain folder inside the
+/// checkout, then `checkedFilePath` of a file to create.
+pub fn create_checked(root: &str, path: &str) -> Option<Result<String, Refusal>> {
+    let parts = match git_path::port::relative_file_path(path.to_owned()) {
+        Ok(p) => p,
+        Err(message) => return Some(Err(("usage", message))),
+    };
+    let parts: Vec<&str> = parts.split('/').collect();
+    let canonical = fs::canonicalize(root).ok()?;
+    let mut parent = canonical.clone();
+    for part in &parts[..parts.len() - 1] {
+        let target = parent.join(part);
+        match fs::create_dir(&target) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(_) => return None,
+        }
+        let stat = fs::symlink_metadata(&target).ok()?;
+        if !stat.is_dir() || stat.file_type().is_symlink() {
+            return Some(Err(("usage", format!("{path} has an unsafe parent"))));
+        }
+        parent = fs::canonicalize(&target).ok()?;
+        if !parent.starts_with(&canonical) {
+            return Some(Err(("usage", format!("{path} leaves the checkout"))));
+        }
+    }
+    checked(root, path, true)
 }
 
 /// `checkedFilePath`: each part below the checkout must exist, cross no symlink and stay inside.

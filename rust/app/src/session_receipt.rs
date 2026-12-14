@@ -130,8 +130,7 @@ pub fn update(
             fields.insert(key.into(), value.clone());
         }
     }
-    let frontmatter =
-        crate::yaml_out::document(&crate::js_json::as_js(&Value::Object(fields)), None)?;
+    let frontmatter = crate::yaml::write(&crate::js_json::as_js(&Value::Object(fields)), None)?;
     let next = format!("---\n{frontmatter}---\n{}", receipt.body);
     crate::state::write_atomic(&file, next.as_bytes(), 0o666)
 }

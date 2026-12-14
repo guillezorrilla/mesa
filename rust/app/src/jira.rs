@@ -353,19 +353,13 @@ pub fn fields(s: &Sources, site: &Value, search: Option<&str>) -> Got<Vec<Value>
         })
         .map(|f| json!({"id": f["id"], "name": f["name"]}))
         .collect();
-    let mut unsure = false;
     found.sort_by(|a, b| {
-        let (a, b) = (
+        crate::collate::locale_cmp(
             a["name"].as_str().unwrap_or_default(),
             b["name"].as_str().unwrap_or_default(),
-        );
-        crate::collate::locale_cmp(a, b).unwrap_or_else(|| {
-            unsure = true;
-            std::cmp::Ordering::Equal
-        })
+        )
     });
-    // An order collate.rs cannot vouch for is the original's.
-    (!unsure).then_some(Ok(found))
+    Some(Ok(found))
 }
 
 /// `searchTickets`: the first TICKETS tickets `jql` finds.

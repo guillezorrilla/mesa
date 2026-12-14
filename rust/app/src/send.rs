@@ -11,7 +11,7 @@ use std::process::ExitCode;
 use serde_json::{Map, Value, json};
 
 use crate::dispatch::Call;
-use crate::output::{fail, fail_with, say_data, usage_error};
+use crate::output::{Failure, say_data};
 use crate::records::GENERAL_PROJECT;
 
 /// states.ts WAITING_STATES.
@@ -56,17 +56,58 @@ pub fn submit_delay(agent: &str) -> u64 {
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
-    let id = call.one("session")?;
-    let prompt = call.one("prompt")?;
-    let force = call.values.given("force");
-    let from = call.values.value("from");
-    let no_from = call.values.given("no-from");
+    let opts = Opts {
+        force: call.values.given("force"),
+        yes: call.values.given("yes"),
+        from: call.values.value("from"),
+        no_from: call.values.given("no-from"),
+    };
+    let data = match send(call, call.one("session")?, call.one("prompt")?, &opts)? {
+        Ok(data) => data,
+        Err(Refused::Failed(failed)) => return Some(failed.answer(json)),
+        Err(Refused::Answered(code)) => return Some(code),
+    };
+    let (id, chars) = (data["session"].as_str()?, &data["chars"]);
+    let mut text = match data.get("woke") {
+        Some(_) => format!("woke {id}, then sent {chars} characters to {id}"),
+        None => format!("sent {chars} characters to {id}"),
+    };
+    if let Some(from) = data["from"].as_str() {
+        text.push_str(&format!(" from {from}"));
+    }
+    if data.get("queued").is_some() {
+        text.push_str(", queued until its turn ends");
+    }
+    if let Some(warning) = data["warning"].as_str() {
+        text.push_str(&format!("\nwarning: {warning}"));
+    }
+    Some(say_data(json, &data, &text))
+}
+
+/// How a prompt is sent: `--force`, `--yes`, `--from`, `--no-from`.
+#[derive(Default)]
+pub struct Opts<'a> {
+    pub force: bool,
+    pub yes: bool,
+    pub from: Option<&'a str>,
+    pub no_from: bool,
+}
+
+/// The service's `send` (input.ts): the guardrail, then `prompt` typed into session `id`; the
+/// send's data (its receipt and warning in it), or the error it throws.
+pub fn send(call: &Call, id: &str, prompt: &str, opts: &Opts) -> Option<Result<Value, Refused>> {
+    let Opts {
+        force,
+        yes,
+        from,
+        no_from,
+    } = *opts;
     let dir = crate::profile::path(call, "sessions")?;
     let dir = Path::new(&dir);
     let mut r = Value::Object(crate::records::get(dir, id)?);
     // ensureBackgroundView: a background session with no live view gets one.
     if let Err(code) = crate::claude_background::ensure_view(call, r.as_object()?)? {
-        return Some(code);
+        return Some(Err(Refused::Answered(code)));
     }
     let typed = crate::untrusted::typeable(prompt);
     let empty = crate::schema::js_trim(&typed).is_empty();
@@ -80,7 +121,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             // Another send or the app woke it first: wait for its agent all the same.
             Err((code, message)) => {
                 if crate::records::get(dir, id).is_none_or(|n| n.contains_key("sleeping")) {
-                    return Some(fail(json, code, &message));
+                    return Some(Err(Refused::Failed(Failure::new(code, message))));
                 }
             }
         }
@@ -100,36 +141,45 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         None
     };
     if empty {
-        return Some(usage_error(json, "nothing to send: the prompt is empty"));
+        return Some(Err(Refused::Failed(Failure::new(
+            "usage",
+            "nothing to send: the prompt is empty",
+        ))));
     }
     if r["agent"] == "terminal" {
         let message = format!("session {id} is a plain terminal; type into it directly");
-        return Some(usage_error(json, &message));
+        return Some(Err(Refused::Failed(Failure::new("usage", message))));
     }
     if r["kind"] == "run" {
         let message = format!(
             "session {id} is a skill run (mesa run), which takes no prompt: its agent reads no input and ends by itself"
         );
-        return Some(usage_error(json, &message));
+        return Some(Err(Refused::Failed(Failure::new("usage", message))));
     }
     // senderOf
     if no_from && from.is_some() {
-        return Some(usage_error(json, "pass --from or --no-from, not both"));
+        return Some(Err(Refused::Failed(Failure::new(
+            "usage",
+            "pass --from or --no-from, not both",
+        ))));
     }
     if from == Some("") {
-        return Some(usage_error(json, "--from needs a session id"));
+        return Some(Err(Refused::Failed(Failure::new(
+            "usage",
+            "--from needs a session id",
+        ))));
     }
     let (window, in_window) = caller(call, dir)?;
     let sender = match from {
         Some(from) => {
             let Some(found) = find(dir, from)? else {
                 let message = format!("no session {from} to send from; see mesa sessions");
-                return Some(fail(json, "not_found", &message));
+                return Some(Err(Refused::Failed(Failure::new("not_found", message))));
             };
             if crate::js_json::truthy(&found["endedAt"]) {
                 let message =
                     format!("session {from} has ended, so a reply to it would go nowhere");
-                return Some(usage_error(json, &message));
+                return Some(Err(Refused::Failed(Failure::new("usage", message))));
             }
             Some(found)
         }
@@ -143,18 +193,18 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         None => None,
     };
     if sender.as_ref().is_some_and(|s| s["id"] == id) {
-        return Some(usage_error(
-            json,
-            &format!("session {id} cannot send to itself"),
-        ));
+        return Some(Err(Refused::Failed(Failure::new(
+            "usage",
+            format!("session {id} cannot send to itself"),
+        ))));
     }
     let Some(pane) = crate::tmux::find_window(call, &r)?.filter(|p| p["dead"] != true) else {
-        return Some(crate::records::session_ended(json));
+        return Some(Err(Refused::Failed(ended())));
     };
     let command = pane["command"].as_str().unwrap_or_default();
     if !force && crate::tmux::is_shell(command) {
         let message = format!("session {id} runs {command}, not its agent; --force sends anyway");
-        return Some(usage_error(json, &message));
+        return Some(Err(Refused::Failed(Failure::new("usage", message))));
     }
     let agent = sender.is_some() || window.is_some() || in_window;
     if waiting(&r) && (agent || !force) {
@@ -164,7 +214,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         } else {
             format!("session {id} is {state}; answer it there (mesa attach {id}), or --force")
         };
-        return Some(usage_error(json, &message));
+        return Some(Err(Refused::Failed(Failure::new("usage", message))));
     }
     let project = r["project"].as_str()?;
     let scope = (project != GENERAL_PROJECT).then_some(project);
@@ -195,7 +245,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         inputs.insert("session".into(), json!(id));
         inputs.insert("prompt".into(), json!(short));
         inputs.insert("force".into(), json!(force));
-        if call.values.given("yes") {
+        if yes {
             inputs.insert("yes".into(), json!(true));
         }
         if let Some(from) = from {
@@ -234,12 +284,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                     crate::receipt_write::write(vault, profile, argv, a, crate::state::now_ms());
                 }
             }
-            return Some(fail_with(
-                json,
-                "guardrail_blocked",
-                &message,
-                Some(check.value()),
-            ));
+            let blocked = Failure::new("guardrail_blocked", message).with(check.value());
+            return Some(Err(Refused::Failed(blocked)));
         }
     };
     let text = match &sender {
@@ -251,24 +297,32 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         let socket = Path::new(&hosts).join(format!("{id}.sock"));
         let request = crate::js_json::compact(&json!({"type": "send", "text": text}));
         let Some(reply) = crate::host::ask(&socket, &request).filter(|r| !r.is_null()) else {
-            return Some(crate::records::session_ended(json));
+            return Some(Err(Refused::Failed(ended())));
         };
         if !crate::js_json::truthy(&reply["ok"]) {
             let error = crate::host::js_string(&reply["error"]);
             if !crate::js_json::truthy(&reply["unsure"]) {
                 let details = json!({"safeNoSend": true});
                 let message = format!("session {id}: {error}; send again");
-                return Some(fail_with(json, "not_found", &message, Some(details)));
+                return Some(Err(Refused::Failed(
+                    Failure::new("not_found", message).with(details),
+                )));
             }
             let message = format!("session {id}: {error}; it may have been sent");
-            return Some(fail(json, "agent_unavailable", &message));
+            return Some(Err(Refused::Failed(Failure::new(
+                "agent_unavailable",
+                message,
+            ))));
         }
         queued = reply["queued"] == true;
     } else if let Err(failed) = crate::tmux::send_text(&socket, target, &text, true, delay) {
         if failed.code == "agent_unavailable" {
-            return Some(crate::records::session_ended(json));
+            return Some(Err(Refused::Failed(ended())));
         }
-        return Some(failed.print(json));
+        return Some(Err(Refused::Failed(Failure::new(
+            failed.code,
+            failed.message,
+        ))));
     }
     let chars = typed.chars().count();
     let at = crate::state::now_iso();
@@ -329,16 +383,6 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         }
     }
     data.insert("receipt".into(), kept);
-    let mut text = match woke {
-        Some(_) => format!("woke {id}, then sent {chars} characters to {id}"),
-        None => format!("sent {chars} characters to {id}"),
-    };
-    if let Some(from) = from_id.as_str() {
-        text.push_str(&format!(" from {from}"));
-    }
-    if queued {
-        text.push_str(", queued until its turn ends");
-    }
     let typed_warning = (!problems.is_empty()).then(|| {
         format!(
             "the prompt was typed, but {}; do not send it again",
@@ -351,11 +395,21 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         .chain(receipt_warning)
         .collect();
     if !warnings.is_empty() {
-        let warning = warnings.join("; ");
-        text.push_str(&format!("\nwarning: {warning}"));
-        data.insert("warning".into(), json!(warning));
+        data.insert("warning".into(), json!(warnings.join("; ")));
     }
-    Some(say_data(json, &Value::Object(data), &text))
+    Some(Ok(Value::Object(data)))
+}
+
+/// Why a send typed nothing: the error it throws, or an answer already given (a background view
+/// that could not open).
+pub enum Refused {
+    Failed(Failure),
+    Answered(ExitCode),
+}
+
+/// `sessionEnded`: the window is gone, so nothing was typed.
+fn ended() -> Failure {
+    Failure::new("not_found", "session ended; use mesa resume").with(json!({"safeNoSend": true}))
 }
 
 /// send.ts `addEvent`: one event onto record `id` under its lock, or why not as a problem.

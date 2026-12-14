@@ -24,24 +24,34 @@ pub const PROTO: [&str; 12] = [
     "__lookupSetter__",
 ];
 
-/// `JSON.parse(text)`: `Some(None)` where it throws, `None` where serde_json and JSON.parse could
-/// read it apart: a surrogate's escape (serde_json refuses a lone one), a number past f64's range
-/// (JS reads Infinity), nesting near serde_json's limit.
+/// `JSON.parse(text)`, read by the js-json unit as V8 reads it: `Some(None)` where it throws;
+/// `None` for a value a serde_json `Value` cannot hold (a lone surrogate in a string or key, a
+/// number past f64's range, which JS reads as Infinity), or nesting past the unit's depth.
 pub fn parse(text: &str) -> Option<Option<Value>> {
-    match serde_json::from_str(text) {
-        Ok(value) => Some(Some(value)),
-        Err(_) => {
-            let b = text.as_bytes();
-            let surrogate = b
-                .windows(3)
-                .any(|w| w[0] == b'\\' && w[1] == b'u' && matches!(w[2], b'd' | b'D'));
-            let exponent = b
-                .windows(2)
-                .any(|w| w[0].is_ascii_digit() && matches!(w[1], b'e' | b'E'));
-            let deep = b.iter().filter(|c| matches!(c, b'[' | b'{')).count() >= 100;
-            (!surrogate && !exponent && !deep).then_some(None)
-        }
+    match ::js_json::parse(text) {
+        Some(js) => value_of(&js).map(Some),
+        None => (text.bytes().filter(|c| matches!(c, b'[' | b'{')).count() < 2000).then_some(None),
     }
+}
+
+/// A JS value as serde_json holds it, numbers as JS holds them (`number`); `None` for one it
+/// cannot hold.
+fn value_of(js: &::js_json::Js) -> Option<Value> {
+    use ::js_json::Js;
+    Some(match js {
+        Js::Null => Value::Null,
+        Js::Bool(b) => Value::Bool(*b),
+        Js::Num(n) if n.is_finite() => number(*n),
+        Js::Num(_) => return None,
+        Js::Str(units) => Value::String(String::from_utf16(units).ok()?),
+        Js::Arr(items) => Value::Array(items.iter().map(value_of).collect::<Option<_>>()?),
+        Js::Obj(entries) => Value::Object(
+            entries
+                .iter()
+                .map(|(k, v)| Some((String::from_utf16(k).ok()?, value_of(v)?)))
+                .collect::<Option<_>>()?,
+        ),
+    })
 }
 
 /// Whether every number and key of `value` round-trips through JavaScript unchanged.
@@ -359,6 +369,30 @@ pub fn truthy(v: &Value) -> bool {
 }
 
 #[cfg(test)]
+mod twin {
+    /// The fuzz twin: `JSON_TWIN=<cases.jsonl>`, each `[text, JSON.stringify(JSON.parse(text)) or null]`.
+    #[test]
+    #[ignore]
+    fn twin_against_node() {
+        let path = std::env::var("JSON_TWIN").unwrap();
+        let (mut ok, mut doubt, mut bad) = (0, 0, Vec::new());
+        for line in std::fs::read_to_string(path).unwrap().lines() {
+            let (text, want): (String, Option<String>) = serde_json::from_str(line).unwrap();
+            match (super::parse(&text), &want) {
+                (None, _) => doubt += 1,
+                (Some(got), want) if got.as_ref().map(super::compact) == *want => ok += 1,
+                (Some(got), want) => bad.push(format!("{text:?}: rust {got:?} node {want:?}")),
+            }
+        }
+        eprintln!(
+            "{}",
+            serde_json::json!({"ok": ok, "doubt": doubt, "bad": bad.len()})
+        );
+        assert!(bad.is_empty(), "{:#?}", &bad[..bad.len().min(20)]);
+    }
+}
+
+#[cfg(test)]
 mod tests {
     #[test]
     fn number_reads_radix_literals_as_js_does() {
@@ -397,7 +431,11 @@ mod tests {
         assert_eq!(parse("[1,"), Some(None));
         assert_eq!(parse("[1e400]"), None);
         assert_eq!(parse("[\"\\ud800\"]"), None);
-        assert_eq!(parse("[\"\\ud\u{e9}\""), None);
+        assert_eq!(parse("[\"\\ud\u{e9}\""), Some(None));
+        assert_eq!(
+            parse("{\"__proto__\":1.0,\"n\":12345678901234567890}"),
+            Some(Some(json!({"__proto__": 1, "n": 1.2345678901234567e19})))
+        );
     }
 
     #[test]
