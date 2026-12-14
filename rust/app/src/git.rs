@@ -433,6 +433,17 @@ pub fn diff_rows(patch: &str) -> Option<Vec<Value>> {
     Some(rows)
 }
 
+/// `diffCounts(diffRows(patch))`: how many lines the patch adds and removes.
+pub fn diff_counts(patch: &str) -> Option<Value> {
+    let rows = diff_rows(patch)?;
+    let count = |side: &str| {
+        rows.iter()
+            .filter(|r| r["kind"] == "change" && r.get(side).is_some())
+            .count()
+    };
+    Some(json!({"added": count("newLine"), "removed": count("oldLine")}))
+}
+
 /// `PATCH_FLAGS` in git/diff.ts: no external or textconv drivers, no colour, renames found.
 const PATCH_FLAGS: [&str; 4] = [
     "--no-ext-diff",
