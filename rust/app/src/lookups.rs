@@ -239,16 +239,20 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
 
 /// `store.get(id)` on an id with no record: core's `not_found`, or `None` when a file is there.
 pub fn session(call: &Call, id: &str) -> Option<ExitCode> {
+    Some(session_failure(call, id)?.answer(call.json))
+}
+
+/// `session`'s refusal, for the caller to say.
+pub fn session_failure(call: &Call, id: &str) -> Option<crate::output::Failure> {
     let message = if crate::profile::is_foreign_id(id) {
         format!("{id}: session not managed by mesa")
     } else if !crate::profile::has_record(call, id)? {
         format!("no session {id}")
     } else {
         let dir = crate::profile::path(call, "sessions")?;
-        let refused = crate::records::rules_refusal(Path::new(&dir), id)?;
-        return Some(refused.answer(call.json));
+        return crate::records::rules_refusal(Path::new(&dir), id);
     };
-    Some(fail(call.json, "not_found", &message))
+    Some(crate::output::Failure::new("not_found", message))
 }
 
 /// Whether the profile's sessions folder holds any record file.

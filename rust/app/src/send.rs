@@ -66,10 +66,9 @@ pub struct Delivered {
     pub warning: Option<String>,
 }
 
-/// Why a send did not go: a failure to answer with, or one already printed.
+/// Why a send did not go: a failure to answer with.
 pub enum Refused {
     Failed(Failure),
-    Printed(ExitCode),
 }
 
 /// `mesa send`'s refusal of a session whose agent is gone.
@@ -84,7 +83,6 @@ pub fn deliver(call: &Call, id: &str, prompt: &str, plain: bool) -> Option<ExitC
     let done = match sent(call, id, prompt, None)? {
         Ok(done) => done,
         Err(Refused::Failed(failure)) => return Some(failure.answer(json)),
-        Err(Refused::Printed(code)) => return Some(code),
     };
     let r = &done.result;
     let mut data = if plain {
@@ -167,8 +165,8 @@ pub fn sent_with(
     let dir = Path::new(&dir);
     let mut r = Value::Object(crate::records::get(dir, id)?);
     // ensureBackgroundView: a background session with no live view gets one.
-    if let Err(code) = crate::claude_background::ensure_view(call, r.as_object()?)? {
-        return Some(Err(Refused::Printed(code)));
+    if let Err(failure) = crate::claude_background::ensure_view(call, r.as_object()?)? {
+        return Some(Err(Refused::Failed(failure)));
     }
     let typed = crate::untrusted::typeable(prompt);
     let empty = crate::schema::js_trim(&typed).is_empty();

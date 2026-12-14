@@ -92,12 +92,12 @@ fn short_id(out: &str) -> Option<String> {
 
 /// background-view.ts `backgroundView`: a session kept running as a background job whose view is
 /// closed (or dead) gets a new window attached to the job, its start's warning dropped; core's
-/// refusal said. `None` before anything is done for the original's.
+/// refusal. `None` before anything is done for the original's.
 pub fn ensure_view(
     call: &crate::dispatch::Call,
     r: &Map<String, Value>,
-) -> Option<Result<(), std::process::ExitCode>> {
-    let json = call.json;
+) -> Option<Result<(), crate::output::Failure>> {
+    use crate::output::Failure;
     let over = crate::js_json::truthy(r.get("endedAt").unwrap_or(&Value::Null))
         || matches!(
             r.get("lastState").and_then(|s| s["state"].as_str()),
@@ -117,9 +117,9 @@ pub fn ensure_view(
     let (dir, skills) = if project == crate::launch::GENERAL {
         (None, None)
     } else {
-        match crate::open_session::project(call, project)? {
+        match crate::open_session::project_failure(call, project)? {
             Ok((dir, _)) => (Some(dir), Some(crate::skills::linker(call, project)?)),
-            Err(code) => return Some(Err(code)),
+            Err(failure) => return Some(Err(failure)),
         }
     };
     let codex_untrusted = crate::open_session::codex_untrusted(&ctx, agent)?;
@@ -130,7 +130,13 @@ pub fn ensure_view(
             record["tmux"]["window"].as_str()?,
         );
         match crate::tmux::on_window(&ctx.socket, target, "kill-window", &[]) {
-            Err(failed) if failed.code != "not_found" => return Some(Err(failed.print(json))),
+            Err(failed) if failed.code != "not_found" => {
+                let failure = Failure::new(failed.code, failed.message);
+                return Some(Err(match failed.details {
+                    Some(details) => failure.with(details),
+                    None => failure,
+                }));
+            }
             _ => {}
         }
     }
@@ -146,7 +152,7 @@ pub fn ensure_view(
     };
     Some(match crate::launch::start(&ctx, r.clone(), &start) {
         Ok(_) => Ok(()),
-        Err((code, message)) => Err(crate::output::fail(json, code, &message)),
+        Err((code, message)) => Err(Failure::new(code, message)),
     })
 }
 

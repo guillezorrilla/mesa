@@ -273,20 +273,13 @@ pub fn answer(call: &Call, rules: &[Value]) -> Option<ExitCode> {
         let mut after = before.clone();
         settle(&mut after, rules)?;
         let runs = after["runs"].as_array()?;
-        let queued: Vec<&Value> = runs.iter().filter(|r| r["status"] == "queued").collect();
-        if !queued
-            .iter()
-            .all(|r| crate::automation_action::ready(call, r))
-        {
-            return None;
-        }
-        !queued.is_empty()
+        runs.iter().any(|r| r["status"] == "queued")
     } else {
         false
     };
     let stops = to_stop(call, &interrupted)?;
-    // A ledger yaml_out cannot write (a character past U+FFFF) is the original's, found before the
-    // notices are sent; a failed run's notice says no more than the ledger does.
+    // A ledger yaml_out cannot write (a number JS writes with an exponent) is the original's, found
+    // before the notices are sent; a failed run's notice says no more than the ledger does.
     crate::yaml_out::document(&Value::Object(before.clone()), None)?;
     // The notices as `notifications deliver` sends them (a busy tick sends none): before the
     // claim when it fails no run, after the failures otherwise, when a helper to run is the
@@ -364,11 +357,6 @@ pub fn answer(call: &Call, rules: &[Value]) -> Option<ExitCode> {
                 else {
                     return Some(None);
                 };
-                // shortcut: a run another tick queued since the trial, of an action this port
-                // does not run, stays queued for the next tick; rare, as both ticks race the minute.
-                if !crate::automation_action::ready(call, next) {
-                    return Some(None);
-                }
                 next["status"] = json!("running");
                 next["startedAt"] = json!(at);
                 Some(Some(next.clone()))

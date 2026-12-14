@@ -51,8 +51,11 @@ fn run(
         code,
         model,
         flags: false,
+        yes: false,
+        automation: None,
     };
-    crate::skill_run::run_text(call, config, &input, on_start)
+    let done = crate::skill_run::run_text(call, config, &input, on_start)?;
+    Some(done.map_err(|failure| failure.answer(call.json)))
 }
 
 /// `GitTextRunInfo`: the run's session, how long it took, what it cost.
