@@ -1,11 +1,11 @@
-//! The recorded app cases (rust/app-cases) as tests of the built binary, generated into
-//! tests/app_<family>.rs by rust/app-tests.mjs. Each case runs in a fresh copy of the invented home
-//! rust/app-fixture.sh builds on the recorder, with its argv and stdin, and its stdout, stderr, exit
+//! The app cases (tests/cases, first recorded from the Node CLI) as tests of the built binary,
+//! generated into tests/app_<family>.rs by rust/app-tests.mjs. Each case runs in a fresh copy of the
+//! invented home the recorder had, with its argv and stdin, and its stdout, stderr, exit
 //! code and the files it writes in its folder are compared as `rust-anything app replay` compares
 //! them: the recording's normalizers on both sides, `[..]` and `...` read as wildcards only in the
 //! fields the recording marks wild, and the case's folder shown as [CWD].
 //!
-//! Nothing real outside the case's folder: no node on PATH (a fallback fails), refusing fakes for
+//! Nothing real outside the case's folder: no node on PATH, refusing fakes for
 //! the tools that act on the machine or the network, MESA_TEST_BIN pointing the absolute paths the
 //! binary calls (/bin/launchctl, /usr/bin/curl, ...) into that folder (a debug build only, so the
 //! generated files compile to nothing in a release build), a proxy that refuses, and tmux only
@@ -21,8 +21,9 @@ use std::time::{Duration, Instant};
 use regex::Regex;
 use serde_json::Value;
 
-const CASES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../app-cases");
-const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../app-fixture.sh");
+const CASES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/cases");
+// Files every case's home starts with, by their path under the home.
+const HOME_FILES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/common/home");
 const VAULT_AGENTS: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../packages/core/templates/vault-AGENTS.md"
@@ -76,10 +77,10 @@ const READERS: [&str; 7] = [
     "/usr/libexec/PlistBuddy",
 ];
 const TIMEOUT: Duration = Duration::from_secs(60);
-const FALLBACK: &str = "front door: cannot run the original";
+// What the binary says of a call no unit answers (unanswered.rs).
+const UNANSWERED: &str = "is not available in this build";
 
-/// Runs one recorded case and panics with what differs: `fallback` when the binary handed the
-/// call to the original, else `differs` and the parts (status, stdout, stderr, file <path>).
+/// Runs one case and panics with what differs: `unanswered` when no unit answered the call, else `differs` and the parts (status, stdout, stderr, file <path>).
 pub fn case(name: &str, args: &[&str], code: i32) {
     let root = base().join(format!("c{}", NEXT.fetch_add(1, Ordering::SeqCst)));
     let (home, cwd, bin, tmux) = (
@@ -117,8 +118,8 @@ pub fn case(name: &str, args: &[&str], code: i32) {
         |text: &[u8]| home_as_recorded(&redact_cwd(&String::from_utf8_lossy(text), &cwd), &home);
     let (stdout, stderr) = (shown(&stdout), shown(&stderr));
     assert!(
-        !stderr.contains(FALLBACK),
-        "fallback {name}: the binary handed the call to the original"
+        !stderr.contains(UNANSWERED) && !stdout.contains(UNANSWERED),
+        "unanswered {name}: no unit answered the call"
     );
     let mut problems = Vec::new();
     if status != Some(code) {
@@ -193,7 +194,7 @@ fn base() -> &'static Path {
     })
 }
 
-/// What rust/app-fixture.sh builds once per job, without the original: `mesa init --vault` (the
+/// What the recorder's fixture built once per job: `mesa init --vault` (the
 /// profile and the vault as initProfile and initVault lay them out), `mesa register --create` of
 /// two git projects, and the files its heredocs write. The files that name the home are per case.
 fn template() -> &'static Path {
@@ -240,44 +241,22 @@ fn template() -> &'static Path {
             // minimalProject, written after the commit as register does.
             write(&dir.join("mesa.yaml"), &format!("name: {project}\n"));
         }
-        for (path, text) in heredocs() {
-            write(&home.join(path), &text);
-        }
+        write_tree(Path::new(HOME_FILES), &home);
         home
     })
 }
 
-/// The files app-fixture.sh writes with `cat >"$VAR/path" <<'EOF'`, by path under the home.
-fn heredocs() -> Vec<(String, String)> {
-    let script = std::fs::read_to_string(FIXTURE).unwrap();
-    let mut vars = BTreeMap::from([("HOME".to_owned(), String::new())]);
-    let mut found = Vec::new();
-    let mut lines = script.lines();
-    while let Some(line) = lines.next() {
-        if let Some((name, value)) = line.split_once("=\"$HOME/")
-            && name.chars().all(|c| c.is_ascii_lowercase())
-        {
-            vars.insert(name.to_owned(), value.trim_end_matches('"').to_owned());
+/// `from`'s files written under `to`, at the same paths.
+fn write_tree(from: &Path, to: &Path) {
+    for entry in std::fs::read_dir(from).unwrap().map(Result::unwrap) {
+        let path = entry.path();
+        let target = to.join(entry.file_name());
+        if path.is_dir() {
+            write_tree(&path, &target);
+        } else {
+            write(&target, &std::fs::read_to_string(&path).unwrap());
         }
-        let Some(target) = line
-            .strip_prefix("cat >\"$")
-            .and_then(|t| t.strip_suffix("\" <<'EOF'"))
-        else {
-            continue;
-        };
-        let (var, rest) = target.split_once('/').unwrap();
-        let path = match vars[var].as_str() {
-            "" => rest.to_owned(),
-            dir => format!("{dir}/{rest}"),
-        };
-        let body: Vec<&str> = lines.by_ref().take_while(|l| *l != "EOF").collect();
-        found.push((path, body.join("\n") + "\n"));
     }
-    assert!(
-        found.len() >= 4,
-        "app-fixture.sh: its receipts and tasks.json heredocs are gone"
-    );
-    found
 }
 
 /// The template's files that name the home: the profile's config and its registry.
