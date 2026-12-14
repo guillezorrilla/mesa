@@ -121,7 +121,7 @@ fn attribute_ok(d: &Dom, el: usize, name: &str, value: &str) -> bool {
             tag != "code" && !(tag == "span" && v.contains("block"))
         }
         "title" | "dir" | "lang" => true,
-        "draggable" => tag == "img",
+        "draggable" | "srcset" => tag == "img",
         // codeBlockRules' own mark on a web page's first pass.
         "data-lang" => tag == "code",
         _ if DATA.contains(&name) => true,
@@ -220,7 +220,13 @@ pub fn input(d: &Dom, base: &crate::url::Base) -> Result<String, &'static str> {
                     );
                 }
                 alts.push((alt.to_owned(), src.to_owned()));
+                if d.attr(el, "srcset")
+                    .is_some_and(|s| !resolved_srcset(s, base))
+                {
+                    return Err("a srcset other than absolute entries, each with its descriptor");
+                }
             }
+            "figure" => figure(d, el)?,
             "input" if d.attr(el, "type") != Some("checkbox") => return Err("input"),
             "pre" => {
                 if inside(&["pre", "code"]) {
@@ -300,6 +306,64 @@ fn lone_in_span(d: &Dom, img: usize) -> bool {
         && above.is_none()
         && d.element_children(parent) == [img]
         && !crate::standardize::meaningful_caption(d.attr(img, "alt").unwrap_or_default())
+}
+
+/// A srcset as Defuddle's resolveRelativeUrls writes it: `url descriptor` entries joined by
+/// `, `, each URL one resolving to itself, so a second resolve leaves it as it is.
+fn resolved_srcset(srcset: &str, base: &crate::url::Base) -> bool {
+    srcset.split(", ").all(|entry| {
+        let mut parts = entry.split(' ');
+        let (Some(url), Some(descriptor), None) = (parts.next(), parts.next(), parts.next()) else {
+            return false;
+        };
+        let number = descriptor.strip_suffix(['w', 'x']).is_some_and(|n| {
+            !n.is_empty()
+                && n.split('.').count() <= 2
+                && n.split('.')
+                    .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
+        });
+        number
+            && !url.is_empty()
+            && !url.contains([',', '\t', '\n'])
+            && base.resolve(url).as_deref() == Some(url)
+    })
+}
+
+/// A figure imageRules' figure rule leaves as it is and Defuddle's Turndown figure rule reads:
+/// one image, then at most a figcaption of plain text, trimmed, whose caption is rebuilt the
+/// same; with no figcaption, an alt the rule would not take for one.
+fn figure(d: &Dom, fig: usize) -> Result<(), &'static str> {
+    // Blank text between them: the rule drops it, and the Turndown rule never reads it.
+    let kids: Vec<usize> = d
+        .children(fig)
+        .into_iter()
+        .filter(|&k| !(d.is_text(k) && js::trim(d.data(k)).is_empty()))
+        .collect();
+    let shape = match kids.as_slice() {
+        [img] => {
+            d.tag(*img) == "img"
+                && !crate::standardize::meaningful_caption(d.attr(*img, "alt").unwrap_or_default())
+        }
+        [img, cap] => {
+            let text = d.children(*cap);
+            d.tag(*img) == "img"
+                && d.tag(*cap) == "figcaption"
+                && d.attrs(*cap).is_empty()
+                && match text.as_slice() {
+                    [] => true,
+                    [t] => {
+                        let s = d.data(*t);
+                        d.is_text(*t) && js::trim(s) == s && !s.contains(['<', '&'])
+                    }
+                    _ => false,
+                }
+        }
+        _ => false,
+    };
+    if !shape {
+        return Err("a figure other than one image and a plain-text figcaption");
+    }
+    Ok(())
 }
 
 /// isPlaceholderValue.

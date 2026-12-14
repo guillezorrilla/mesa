@@ -377,9 +377,24 @@ fn rule(d: &mut Dom, node: usize, content: String) -> Option<String> {
             }
         },
         "del" | "s" | "strike" => format!("~~{content}~~"),
+        // Defuddle's figure rule: the first image, then the figcaption's own Markdown.
+        "figure" => {
+            let img = *d.select(node, &["img"]).first()?;
+            let alt = d.attr(img, "alt").unwrap_or_default().to_owned();
+            let src = best_image_src(d, img);
+            let caption = match d.select(node, &["figcaption"]).first() {
+                Some(&cap) => {
+                    let kids = d.children(cap);
+                    js::trim(&format!(" {}", turndown(d, &kids)?)).to_owned()
+                }
+                None => String::new(),
+            };
+            format!("![{alt}]({src})\n\n{caption}\n\n")
+        }
         "img" => {
             let alt = d.attr(node, "alt").unwrap_or_default();
-            let src = d.attr(node, "src").unwrap_or_default();
+            let src = best_image_src(d, node);
+            let src = src.as_str();
             let title = d.attr(node, "title").unwrap_or_default();
             let title = if title.is_empty() {
                 String::new()
@@ -419,6 +434,48 @@ fn rule(d: &mut Dom, node: usize, content: String) -> Option<String> {
         _ if block => format!("\n\n{content}\n\n"),
         _ => content,
     })
+}
+
+/// markdown.ts `getBestImageSrc`: the widest `Nw` entry of the srcset, or else the src.
+fn best_image_src(d: &Dom, img: usize) -> String {
+    let srcset = d.attr(img, "srcset").unwrap_or_default();
+    if !srcset.is_empty() {
+        let (mut best, mut width) = (String::new(), 0u64);
+        let mut parts: Vec<&str> = Vec::new();
+        let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+        for token in js::trim(srcset)
+            .split(js::is_space)
+            .filter(|t| !t.is_empty())
+        {
+            let bare = token.strip_suffix(',').unwrap_or(token);
+            if let Some(n) = bare.strip_suffix('w').filter(|n| digits(n)) {
+                let w: u64 = n.parse().unwrap_or(u64::MAX);
+                if !parts.is_empty() && w > width {
+                    let url = parts.join(" ");
+                    let url = url
+                        .strip_prefix(',')
+                        .map_or(url.as_str(), |u| u.trim_start_matches(js::is_space))
+                        .to_owned();
+                    if !url.is_empty() {
+                        width = w;
+                        best = url;
+                    }
+                }
+                parts.clear();
+            } else if bare.strip_suffix('x').is_some_and(|n| {
+                let mut it = n.splitn(2, '.');
+                it.next().is_some_and(digits) && it.next().is_none_or(digits)
+            }) {
+                parts.clear();
+            } else {
+                parts.push(token);
+            }
+        }
+        if !best.is_empty() {
+            return best;
+        }
+    }
+    d.attr(img, "src").unwrap_or_default().to_owned()
 }
 
 fn wrap(content: &str, delimiter: &str) -> String {

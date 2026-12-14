@@ -223,6 +223,19 @@ mod tests {
     }
 
     #[test]
+    fn converts_a_figure() {
+        let md = |html| html_to_markdown(html, PAGE);
+        assert_eq!(
+            md(
+                r#"<figure><img src="/a.png" srcset="https://acme.atlassian.net/a-1.png 400w, https://acme.atlassian.net/a-2.png 800w" alt="x"> <figcaption>A *copper* lantern</figcaption></figure>"#
+            ),
+            Ok("![x](https://acme.atlassian.net/a-2.png)\n\nA \\*copper\\* lantern".into())
+        );
+        assert!(md(r#"<figure><img src="/a.png" alt="a long enough alt"></figure>"#).is_err());
+        assert!(md(r#"<p><img src="/a.png" srcset="/a-1.png 400w" alt="x"></p>"#).is_err());
+    }
+
+    #[test]
     fn names_what_it_does_not() {
         assert!(html_to_markdown(r##"<p><a href="#x">x</a></p>"##, PAGE).is_err());
         assert!(html_to_markdown("<p>x</p>", "https://example.com/a").is_err());

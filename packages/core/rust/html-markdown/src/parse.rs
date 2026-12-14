@@ -22,6 +22,8 @@ const TAGS: &[&str] = &[
     "del",
     "div",
     "em",
+    "figcaption",
+    "figure",
     "font",
     "h1",
     "h2",
