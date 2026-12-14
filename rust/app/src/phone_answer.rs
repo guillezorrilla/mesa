@@ -39,6 +39,10 @@ pub fn answer(call: &Call, kept: &Kept, asked: &Value) -> Result<Value, String> 
                 .map(|_| json!({}))
                 .map_err(|e| crate::host::js_string(&e["message"]))
         }
+        // answer.ts OUTPUT: a few screens of a phone, as `mesa logs --tail` reads them.
+        "output" => command(call, &["logs", "--tail=120"], &[text("id")])
+            .map(|log| json!({"lines": log["lines"]})),
+        "screen" => screen(call, text("id"), &asked["cols"], &asked["rows"]),
         "noticesRead" => command(call, &["notifications", "read", "--all"], &[]),
         // The command refuses an empty id as usage; markRead finds no such item.
         "noticeRead" if text("id").is_empty() => Err("no inbox item ".into()),
@@ -200,6 +204,42 @@ fn photo(call: &Call, id: &str, image: &str, note: &str) -> Result<String, Strin
     };
     let quoted = crate::js_json::compact(&json!(path));
     Ok(format!("{head}Read this image as visual input: {quoted}"))
+}
+
+/// screen.ts `sessionScreen`: the window held at the phone's size (resizeSession, hold), where
+/// its output log ends (outputSince's `to` with no `from`), then backend.ts `captureScreen`:
+/// its history and screen with colours, lines ended CRLF, the cursor placed after.
+fn screen(call: &Call, id: &str, cols: &Value, rows: &Value) -> Result<Value, String> {
+    known(call, id)?;
+    let dir = crate::profile::path(call, "sessions").ok_or("no profile")?;
+    let record = crate::records::get(std::path::Path::new(&dir), id)
+        .ok_or_else(|| format!("mesa phone serve does not read session {id} in Rust yet"))?;
+    let tmux = &record["tmux"];
+    let target = (
+        tmux["session"].as_str().unwrap_or_default(),
+        tmux["window"].as_str().unwrap_or_default(),
+    );
+    let socket = crate::tmux::socket(call).ok_or("no profile")?;
+    let on = |command: &str, rest: &[&str]| {
+        crate::tmux::on_window(&socket, target, command, rest).map_err(|failed| failed.message)
+    };
+    let (x, y) = (cols.to_string(), rows.to_string());
+    on("resize-window", &["-x", &x, "-y", &y])?;
+    let logs = crate::profile::path(call, "logs").ok_or("no profile")?;
+    let at = std::fs::metadata(format!("{logs}/{id}.log")).map_or(0, |m| m.len());
+    let cursor = on("display-message", &["-p", "#{cursor_x} #{cursor_y}"])?;
+    let text = on("capture-pane", &["-p", "-e", "-S", "-"])?;
+    // Number() of each word, 0 when missing; tmux prints two whole numbers, never NaN's words.
+    let mut words = crate::schema::js_trim(&cursor)
+        .split(' ')
+        .map(|n| n.parse::<i64>().unwrap_or(0));
+    let (cx, cy) = (words.next().unwrap_or(0), words.next().unwrap_or(0));
+    let lines = text
+        .strip_suffix('\n')
+        .unwrap_or(&text)
+        .replace('\n', "\r\n");
+    let screen = format!("{lines}\x1b[{};{}H", cy + 1, cx + 1);
+    Ok(json!({"text": screen, "at": at}))
 }
 
 /// answer.ts `answer`: `mesa answer` as a person on the phone; `stale` when the prompt answered
