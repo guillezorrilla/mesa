@@ -29,7 +29,7 @@ if run native; then
   # The Rust mesa (ADR-0035), its app cases (rust/app/tests) among its tests; they need tmux.
   cargo fmt --check --manifest-path rust/app/Cargo.toml
   cargo clippy --quiet --all-targets --manifest-path rust/app/Cargo.toml -- -D warnings
-  cargo test --quiet --manifest-path rust/app/Cargo.toml
+  cargo test --quiet --no-fail-fast --manifest-path rust/app/Cargo.toml
   # The Rust ports against their recordings (ADR-0034); no held-out inputs, so a run repeats.
   command -v rust-anything >/dev/null || {
     echo "verify: needs rust-anything 5.2.0: cargo install rust-anything --locked --version 5.2.0" >&2

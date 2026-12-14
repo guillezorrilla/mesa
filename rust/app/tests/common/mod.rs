@@ -47,7 +47,8 @@ const REFUSED: [&str; 8] = [
     "afplay",
     "say",
 ];
-// Tools scripted to answer as the recorder's did: gh installed and signed out, an empty
+// Tools scripted to answer as the recorder's did: gh installed (a seven-character version, as the
+// recorder's gh was: doctor's version column is as wide as its longest version) and signed out, an empty
 // Keychain (keychain.rs's JXA get and delete find no item, errSecItemNotFound), and a launchd
 // that holds no Mesa agent yet and takes bootstrap and bootout (the runner's real one did);
 // anything else they are asked is refused.
@@ -62,7 +63,7 @@ const SCRIPTED: [(&str, &str); 3] = [
     (
         "gh",
         "case \"$1 $2\" in\n\
-         \x20 '--version ') printf 'gh version 2.83.0 (2025-11-04)\\nhttps://github.com/cli/cli/releases/tag/v2.83.0\\n'; exit 0 ;;\n\
+         \x20 '--version ') printf 'gh version 2.83.10 (2025-11-04)\\nhttps://github.com/cli/cli/releases/tag/v2.83.10\\n'; exit 0 ;;\n\
          \x20 'auth status') echo 'You are not logged into any GitHub hosts. To log in, run: gh auth login' >&2; exit 1 ;;\n\
          esac\n",
     ),
