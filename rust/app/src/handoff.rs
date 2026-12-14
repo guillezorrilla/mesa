@@ -69,11 +69,8 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
         ));
     }
     let agent = requested.unwrap_or(&own).to_owned();
-    let mode = if requested.is_none() {
-        text("mode")
-    } else {
-        None
-    };
+    // The session's mode goes over only with its own agent.
+    let mode = requested.is_none().then(|| text("mode")).flatten();
     if requested.is_none() && from.get("background").is_some_and(|b| b == true) {
         return None;
     }
