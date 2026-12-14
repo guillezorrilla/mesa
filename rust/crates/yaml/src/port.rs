@@ -1,7 +1,6 @@
 //! The Rust port of `src/lib/yaml-text.ts`, over the unit's Document.
 //!
-//! Return `Err` where the source throws: the caller gets an error there too. After changing a
-//! signature, run `rust-anything refresh` to regenerate the bindings. `rust-anything diff` checks
+//! Return `Err` where the source throws: the caller gets an error there too. tests/cases.rs checks
 //! behavior against what the source recorded.
 
 #![forbid(unsafe_code)]

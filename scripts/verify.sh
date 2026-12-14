@@ -26,27 +26,11 @@ if run mobile; then
 fi
 if run native; then
   cargo test --quiet --manifest-path apps/desktop/src-tauri/Cargo.toml
-  # The Rust mesa (ADR-0035) and its crates, one workspace (ADR-0036); its app cases (rust/mesa-cli/tests)
-  # among its tests need tmux.
+  # The Rust mesa (ADR-0035) and its crates, one workspace (ADR-0036). Its tests hold the app cases
+  # (rust/mesa-cli/tests, which need tmux) and each ported crate's recorded cases (tests/cases.rs).
   cargo fmt --all --check --manifest-path rust/Cargo.toml
   cargo clippy --quiet --workspace --all-targets --manifest-path rust/Cargo.toml -- -D warnings
   cargo test --quiet --workspace --no-fail-fast --manifest-path rust/Cargo.toml
-  # The Rust ports against their recordings (ADR-0034); no held-out inputs, so a run repeats.
-  command -v rust-anything >/dev/null || {
-    echo "verify: needs rust-anything 5.2.0: cargo install rust-anything --locked --version 5.2.0" >&2
-    exit 1
-  }
-  for unit in rust/crates/*/rust-anything.json; do
-    crate=$(dirname "$unit")
-    dir=rust
-    if [ "$(basename "$crate")" = html-markdown ]; then
-      # Owner-approved exception: its TypeScript is a 34-line wrapper over the Defuddle library, so
-      # gate's size limit (200x the original) cannot fit the Defuddle port; its cases still must match.
-      (cd "$dir" && rust-anything build crates/html-markdown && rust-anything diff crates/html-markdown)
-    else
-      (cd "$dir" && rust-anything gate "crates/$(basename "$crate")" --held-out-cases 0)
-    fi
-  done
   # The push extension's decrypt logic against core's vectors.json (#1016); CryptoKit is Apple's.
   if [ "$(uname)" = Darwin ]; then
     swift test --quiet --package-path apps/mobile/targets/notifications

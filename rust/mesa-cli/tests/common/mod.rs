@@ -1,5 +1,5 @@
-//! The app cases (tests/cases, first recorded from the Node CLI) as tests of the built binary,
-//! generated into tests/app_<family>.rs by rust/app-tests.mjs. Each case runs in a fresh copy of the
+//! The app cases (tests/cases, first recorded from the Node CLI, now kept by hand) as tests of the
+//! built binary, one file per first word (tests/app_<family>.rs). Each case runs in a fresh copy of the
 //! invented home the recorder had, with its argv and stdin, and its stdout, stderr, exit
 //! code and the files it writes in its folder are compared as `rust-anything app replay` compares
 //! them: the recording's normalizers on both sides, `[..]` and `...` read as wildcards only in the
@@ -436,7 +436,7 @@ fn home_as_recorded(text: &str, home: &Path) -> String {
 }
 
 /// What the recording says: the recorder's home, the normalizers in the order rust-anything
-/// applies them (rust-anything.json), and each case's wild fields (rust-anything.cases.json).
+/// applies them (cases/recording.json), and each case's wild fields (cases/wild.json).
 struct Recording {
     home: String,
     normalizers: Vec<Regex>,
@@ -450,7 +450,7 @@ fn recording() -> &'static Recording {
             let text = std::fs::read_to_string(Path::new(CASES).join(file)).unwrap();
             serde_json::from_str(&text).unwrap()
         };
-        let config = read("rust-anything.json");
+        let config = read("recording.json");
         let mut patterns: Vec<&str> = config["normalize"]
             .as_array()
             .unwrap()
@@ -470,7 +470,7 @@ fn recording() -> &'static Recording {
                 .map(|f| f.as_str().unwrap().to_owned())
                 .collect()
         };
-        let cases = read("rust-anything.cases.json");
+        let cases = read("wild.json");
         Recording {
             home: named["home"].as_str().unwrap().to_owned(),
             normalizers: patterns

@@ -1,8 +1,7 @@
 //! The Rust port of `src/sources/html-markdown.ts`.
 //!
 //! Replace each `unimplemented!` with the port of the source function. Return `Err` where
-//! the source throws or raises: the caller gets an error there too. After changing a
-//! signature, run `rust-anything refresh` to regenerate the bindings. `rust-anything diff` checks
+//! the source throws or raises: the caller gets an error there too. tests/cases.rs checks
 //! behavior against what the source recorded.
 
 #![forbid(unsafe_code)]

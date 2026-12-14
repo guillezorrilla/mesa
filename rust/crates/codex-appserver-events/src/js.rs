@@ -227,7 +227,7 @@ fn escape_json_markers(text: &str) -> String {
     wrapped
 }
 
-/// Reads a structured argument sent by `index.cjs`.
+/// Reads a structured argument sent by the JS bridge.
 pub fn from_json<T: serde::de::DeserializeOwned>(text: &str) -> Result<T, String> {
     if text == "{\"$undefined\":true}" {
         if let Ok(value) = serde_json::from_str::<T>(text) {
@@ -243,7 +243,7 @@ pub fn from_json<T: serde::de::DeserializeOwned>(text: &str) -> Result<T, String
     Ok(value)
 }
 
-/// Reads a typed structured argument sent by `index.cjs`, unwrapping `$object` marker escapes.
+/// Reads a typed structured argument sent by the JS bridge, unwrapping `$object` marker escapes.
 pub fn from_plain_json<T: serde::de::DeserializeOwned>(text: &str) -> Result<T, String> {
     if text == "{\"$undefined\":true}" {
         return serde_json::from_str::<T>("null").map_err(|e| format!("TypeError: {e}"));
@@ -255,12 +255,12 @@ pub fn from_plain_json<T: serde::de::DeserializeOwned>(text: &str) -> Result<T, 
     serde_json::from_value(value).map_err(|e| format!("TypeError: {e}"))
 }
 
-/// Writes a structured result for `index.cjs`.
+/// Writes a structured result for the JS bridge.
 pub fn to_json<T: serde::Serialize>(value: &T) -> Result<String, String> {
     serde_json::to_string(value).map_err(|e| e.to_string())
 }
 
-/// Writes a typed structured result for `index.cjs`, escaping marker-shaped objects under `$object`.
+/// Writes a typed structured result for the JS bridge, escaping marker-shaped objects under `$object`.
 pub fn to_plain_json<T: serde::Serialize>(value: &T) -> Result<String, String> {
     let text = serde_json::to_string(value).map_err(|e| e.to_string())?;
     if !text.contains("\"$") && !text.contains("\\u0024") {
@@ -282,7 +282,7 @@ pub fn is_undefined(value: &serde_json::Value) -> bool {
 }
 
 /// A JS string from UTF-16 code units: a plain string when well-formed, else a marker that
-/// `index.cjs` turns into the exact JS string, lone surrogates included.
+/// the JS bridge turns into the exact JS string, lone surrogates included.
 pub fn utf16_string(units: &[u16]) -> serde_json::Value {
     match String::from_utf16(units) {
         Ok(s) => serde_json::Value::String(s),
@@ -305,7 +305,7 @@ pub fn string_units(value: &serde_json::Value) -> Option<Vec<u16>> {
 }
 
 /// A JS number inside a structured value. JSON has no NaN, Infinity or -0: those cross as
-/// `{"$num": "NaN"}` and friends, which `index.cjs` turns back into numbers.
+/// `{"$num": "NaN"}` and friends, which the JS bridge turns back into numbers.
 pub fn number(n: f64) -> serde_json::Value {
     if n.is_nan() {
         serde_json::json!({ "$num": "NaN" })

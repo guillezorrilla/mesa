@@ -1,7 +1,7 @@
-//! JS bindings for `src/sources/html-markdown.ts`: generated from the signatures in `port.rs` by rust-anything.
-//! Regenerate with `rust-anything refresh` after changing them.
-
-use napi_derive::napi;
+//! Rust port of core's `src/sources/html-markdown.ts`: HTML parsed as linkedom does and turned into
+//! Markdown by Defuddle 0.19.4's keep-everything conversion, which the 34-line wrapper calls (so the
+//! port carries the parser and the conversion, not only the wrapper). tests/cases.rs holds it to the
+//! TypeScript's recorded answers.
 
 mod code;
 pub mod convert;
@@ -18,28 +18,3 @@ mod turndown;
 pub mod url;
 pub mod utf16;
 mod vouch;
-
-fn panic_message(payload: &(dyn std::any::Any + Send)) -> String {
-    payload
-        .downcast_ref::<&str>()
-        .map(|s| (*s).to_string())
-        .or_else(|| payload.downcast_ref::<String>().cloned())
-        .unwrap_or_else(|| "unknown panic".into())
-}
-
-#[allow(dead_code)]
-fn run<T>(f: impl FnOnce() -> Result<T, String>) -> napi::Result<T> {
-    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
-        Ok(result) => result.map_err(napi::Error::from_reason),
-        Err(payload) => Err(napi::Error::from_reason(format!(
-            "Rust panic: {}",
-            panic_message(&*payload)
-        ))),
-    }
-}
-
-/// `htmlToMarkdown`.
-#[napi(js_name = "htmlToMarkdown")]
-pub fn html_to_markdown(html: String, url: String) -> napi::Result<String> {
-    run(|| port::html_to_markdown(html, url))
-}
