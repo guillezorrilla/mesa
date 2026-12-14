@@ -19,6 +19,8 @@ pub struct Defuddle {
     /// `getSchemaOrgData()`.
     pub schema: Vec<serde_json::Value>,
     small_images: Option<std::collections::HashSet<String>>,
+    /// GitHubExtractor takes the page (extractor-registry.ts `findExtractor`).
+    github: bool,
 }
 
 impl Defuddle {
@@ -29,7 +31,7 @@ impl Defuddle {
             .ok_or("markup linkedom's parse was not ported for")?;
         let domain = crate::url::hostname(url).ok_or("a page URL whose host is not read")?;
         let schema = crate::schema::extract(&doc)?;
-        crate::extractor_registry::unclaimed(&doc, url, &domain)?;
+        let github = crate::extractor_registry::unclaimed(&doc, url, &domain)?;
         if sel!("body base").first(&doc, 0).is_some() {
             return Err("a <base> in the body, which Defuddle reads before its steps");
         }
@@ -58,6 +60,7 @@ impl Defuddle {
             meta_tags,
             metadata,
             small_images: None,
+            github,
         })
     }
 }
@@ -417,6 +420,9 @@ impl Defuddle {
 
     /// `parseInternal` past the extractor and metadata, which `new` settled.
     pub fn parse_internal(&mut self, o: &Options) -> Result<Parsed, &'static str> {
+        if self.github {
+            return self.github_response();
+        }
         let small = self
             .small_images
             .get_or_insert_with(|| small_images::find_small_images(&self.doc))
@@ -511,6 +517,27 @@ impl Defuddle {
     }
 }
 
+impl Defuddle {
+    /// The site extractor's branch of parseInternal: `buildExtractorResponse` of
+    /// GitHubExtractor's `extract()`, its title taking the metadata's place when it has one.
+    fn github_response(&mut self) -> Result<Parsed, &'static str> {
+        // The schema.org retry runs this on a sanitized copy, where Defuddle asks again.
+        if !crate::github::can_extract(&self.doc, &self.url) {
+            return Err("a GitHub page whose sanitized copy GitHubExtractor no longer takes");
+        }
+        let (html, title) = crate::github::extract(&self.doc, &self.url)?;
+        let content = crate::extractor_output::sanitize(&html, &base_url(&self.doc, &self.url)?)?;
+        if !title.is_empty() {
+            self.metadata.title = title;
+        }
+        let word_count = count_html_words(&content);
+        Ok(Parsed {
+            content,
+            word_count,
+        })
+    }
+}
+
 /// `resolveRelativeUrls`' base: the first `base[href]` resolved against the page URL, or the page URL.
 fn base_url(doc: &Dom, url: &str) -> Result<String, &'static str> {
     let href = sel!("base[href]")
@@ -526,7 +553,7 @@ fn base_url(doc: &Dom, url: &str) -> Result<String, &'static str> {
 }
 
 /// `resolveRelativeUrls` against `base_url`.
-fn resolve_relative_urls(d: &mut Dom, el: usize, url: &str) -> Result<(), &'static str> {
+pub(crate) fn resolve_relative_urls(d: &mut Dom, el: usize, url: &str) -> Result<(), &'static str> {
     let base = Base::parse(url).ok_or("a page URL the resolver does not read")?;
     let resolve = |u: &str| -> Result<String, &'static str> {
         let t = html_markdown::js::trim(u);
@@ -597,7 +624,7 @@ fn resolve_relative_urls(d: &mut Dom, el: usize, url: &str) -> Result<(), &'stat
 }
 
 /// `_stripUnsafeElements`: whether `el` itself was unsafe (and emptied).
-fn strip_unsafe_elements(d: &mut Dom, el: usize) -> bool {
+pub(crate) fn strip_unsafe_elements(d: &mut Dom, el: usize) -> bool {
     let tag = d.tag(el);
     let unsafe_root = if tag == "script" {
         !d.attr(el, "type")
