@@ -150,7 +150,7 @@ fn agent_hook(call: &Call, input: &str, fired: &str) -> Result<ExitCode, Failure
     if let Some(name) = identity {
         event = name.to_owned();
     }
-    let home = crate::units::profile_paths::homedir();
+    let home = crate::profile::home();
     let mut line = Map::new();
     line.insert("at".into(), json!(fired));
     line.insert("agent".into(), json!(agent));

@@ -25,7 +25,7 @@ pub fn working_folder(dir: &Path, id: &str) -> Option<Result<Working, Failed>> {
     if !crate::profile::is_session_id(id) || !path.exists() {
         return Some(Err(Failed::new("not_found", format!("no session {id}"))));
     }
-    let mut r = match crate::record_scope::record(dir, id) {
+    let mut r = match crate::records::record(dir, id) {
         Ok(r) => Value::Object(r),
         Err(failure) => return Some(Err(failure.into())),
     };
@@ -193,7 +193,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let child = call.arg("child");
     let dir = crate::profile::path_of(call, "sessions");
     let dir = Path::new(&dir);
-    let worker = match crate::record_scope::record(dir, child) {
+    let worker = match crate::records::record(dir, child) {
         Ok(worker) => Value::Object(worker),
         Err(failure) => return Some(failure.answer(json)),
     };

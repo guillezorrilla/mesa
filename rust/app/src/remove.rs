@@ -200,7 +200,7 @@ fn stop_background(id: &str) -> Result<(), Failed> {
 /// `removeSession`: what went, or the refusal or failure, in core's words.
 fn remove(call: &Call, ctx: &Ctx, id: &str, flags: Flags) -> Result<Value, Failed> {
     let dir = &ctx.dir;
-    let r = Value::Object(crate::record_scope::record(dir, id)?);
+    let r = Value::Object(crate::records::record(dir, id)?);
     let usage = |m: String| Err(Failed::new("usage", m));
     let needs = truthy(&r["review"]) || flags.worktree || flags.branch;
     let records = if needs { ctx.list()? } else { Vec::new() };

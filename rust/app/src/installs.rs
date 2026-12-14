@@ -45,7 +45,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
 
 fn answered(call: &Call) -> Result<ExitCode, Failure> {
     let json = call.json;
-    let home = crate::units::profile_paths::homedir();
+    let home = crate::profile::home();
     let dir = Path::new(&home).join(".mesa");
     let file = dir.join("install.json");
     let found = read(&file);

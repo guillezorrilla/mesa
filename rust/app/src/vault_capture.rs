@@ -20,7 +20,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         Err(code) => return Some(code),
     };
     let dir = crate::profile::path_of(call, "sessions");
-    let about = match crate::record_scope::record(Path::new(&dir), id) {
+    let about = match crate::records::record(Path::new(&dir), id) {
         Ok(about) => about,
         Err(failure) => return Some(failure.answer(json)),
     };
@@ -109,7 +109,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         }
     };
     let run = data["session"].as_str().unwrap_or_default().to_string();
-    let capture = match crate::record_scope::record(Path::new(&dir), id) {
+    let capture = match crate::records::record(Path::new(&dir), id) {
         Ok(now) => now.get("capture").cloned().unwrap_or(Value::Null),
         Err(failure) => return Some(failure.answer(json)),
     };

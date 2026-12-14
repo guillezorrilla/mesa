@@ -58,38 +58,11 @@ pub fn caller_found(call: &Call) -> Result<Option<Record>, Failure> {
     }
 }
 
-/// store.ts `get(id)`: the record, or what it throws: not_found for an id that names no
-/// session here, invalid_config for a file that does not read (in records.rs `reasons`' words,
-/// else `not valid JSON`).
-pub fn record(dir: &Path, id: &str) -> Result<Record, Failure> {
-    if crate::profile::is_foreign_id(id) {
-        let message = format!("{id}: session not managed by mesa");
-        return Err(Failure::new("not_found", message));
-    }
-    if let Some(found) = crate::profile::is_session_id(id)
-        .then(|| crate::records::get(dir, id))
-        .flatten()
-    {
-        return Ok(found);
-    }
-    let file = dir.join(format!("{id}.json"));
-    if !crate::profile::is_session_id(id) || !file.exists() {
-        return Err(Failure::new("not_found", format!("no session {id}")));
-    }
-    let shown = file.display().to_string();
-    let reason = crate::records::reasons(dir)
-        .unwrap_or_default()
-        .into_iter()
-        .find(|r| r.starts_with(&format!("{shown}:")));
-    let reason = reason.unwrap_or_else(|| format!("{shown}: not valid JSON"));
-    Err(Failure::new("invalid_config", reason))
-}
-
 /// store.ts `find(id)`: the record, none for no session, or `get`'s throw.
 pub fn find(dir: &Path, id: &str) -> Result<Option<Record>, Failure> {
     match crate::records::find(dir, id) {
         Some(Ok(found)) => Ok(found),
-        _ => record(dir, id).map(Some),
+        _ => crate::records::record(dir, id).map(Some),
     }
 }
 
@@ -176,7 +149,7 @@ fn scope(call: &Call, project: Option<&str>, session: Option<&str>) -> Result<Sc
             if let Some(code) = crate::lookups::session(call, id) {
                 return Err(code);
             }
-            Some(record(&sessions(call), id).map_err(|f| f.answer(json))?)
+            Some(crate::records::record(&sessions(call), id).map_err(|f| f.answer(json))?)
         }
         None => on(actor.as_ref(), project).then(|| actor.clone()).flatten(),
     };

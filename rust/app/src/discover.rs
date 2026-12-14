@@ -50,7 +50,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         let message = format!("days must be a whole number from 1 to 365, not {days}");
         return Some(usage_error(json, &message));
     }
-    let home = crate::profiles::home();
+    let home = crate::profile::home();
     let now = crate::state::now_ms();
     let start = now - days as i64 * DAY_MS;
     let Some(data) = scan(call, &home, now, start, days) else {

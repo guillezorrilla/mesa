@@ -24,7 +24,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         return Some(code);
     }
     let sessions = crate::profile::path_of(call, "sessions");
-    let queued = match crate::record_scope::record(Path::new(&sessions), id) {
+    let queued = match crate::records::record(Path::new(&sessions), id) {
         Ok(queued) => queued,
         Err(failure) => return Some(failure.answer(json)),
     };

@@ -40,7 +40,7 @@ struct Skill {
 
 /// The library folder: the skills this binary carries, unpacked as the release's mesa.ts does.
 fn library_dir() -> Result<String, Failure> {
-    let home = crate::units::profile_paths::homedir();
+    let home = crate::profile::home();
     crate::assets::skills_dir(&home).ok_or_else(|| {
         Failure::internal(format!(
             "{home}/.mesa/.skills: Mesa's skills could not be unpacked"
@@ -613,7 +613,7 @@ fn list(call: &Call) -> Result<ExitCode, Failure> {
     let library = read_library(&library_dir)?;
     let project = call.one("project");
     let (dir, enabled) = scope(call, project)?;
-    let home = crate::units::profile_paths::homedir();
+    let home = crate::profile::home();
     let codex = env_or("CODEX_HOME", format!("{home}/.codex"));
     let disabled = codex_disabled(&format!("{codex}/config.toml"))?;
     let claude = env_or("CLAUDE_CONFIG_DIR", format!("{home}/.claude"));

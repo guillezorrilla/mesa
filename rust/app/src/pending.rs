@@ -45,7 +45,7 @@ pub struct Read {
 /// the original.
 pub fn read(call: &Call, id: &str) -> Option<Result<Read, Failure>> {
     let dir = crate::profile::path_of(call, "sessions");
-    let r = match crate::record_scope::record(Path::new(&dir), id) {
+    let r = match crate::records::record(Path::new(&dir), id) {
         Ok(r) => Value::Object(r),
         Err(failure) => return Some(Err(failure)),
     };
@@ -152,7 +152,7 @@ fn said(data: &Value) -> String {
 /// on one its agent's reader does not qualify, or the refusal core throws; `None` for the original.
 pub fn prompt(call: &Call, id: &str) -> Option<Result<Value, Failure>> {
     let dir = crate::profile::path_of(call, "sessions");
-    let r = match crate::record_scope::record(Path::new(&dir), id) {
+    let r = match crate::records::record(Path::new(&dir), id) {
         Ok(r) => Value::Object(r),
         Err(failure) => return Some(Err(failure)),
     };

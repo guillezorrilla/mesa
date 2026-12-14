@@ -251,7 +251,7 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
     let warning = match marked {
         Some(_) => warning,
         None => {
-            let why = crate::record_scope::record(Path::new(&ctx.sessions), id)
+            let why = crate::records::record(Path::new(&ctx.sessions), id)
                 .err()
                 .map_or_else(
                     || "the record could not be written".to_owned(),

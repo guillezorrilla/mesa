@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use crate::dispatch::Call;
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
-    let home = crate::units::profile_paths::homedir();
+    let home = crate::profile::home();
     let list = Path::new(&home).join("Library/Application Support/obsidian/obsidian.json");
     let vaults: Vec<Value> = known(&list)
         .into_iter()
@@ -139,7 +139,7 @@ pub fn open(call: &Call) -> Option<ExitCode> {
             },
         }
     }
-    let list = Path::new(&crate::units::profile_paths::homedir())
+    let list = Path::new(&crate::profile::home())
         .join("Library/Application Support/obsidian/obsidian.json");
     let resolved = crate::opened::absolute(vault).unwrap_or_else(|| vault.to_owned());
     let known = known(&list);

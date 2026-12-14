@@ -19,14 +19,18 @@ pub fn current(call: &Call) -> String {
 /// One of `profilePaths`' paths, by its key (`sessions`, `tasks`), under node's `homedir()`:
 /// HOME, else the account's home.
 pub fn path_of(call: &Call, key: &str) -> String {
-    let home = std::env::var("HOME")
+    let paths = port::profile_paths(home(), current(call)).unwrap_or_default();
+    // Every key profilePaths has is a string; a key it lacks is this binary's bug.
+    paths[key].as_str().unwrap_or_default().to_owned()
+}
+
+/// `os.homedir()`: HOME when set, else the account's home folder.
+pub fn home() -> String {
+    std::env::var("HOME")
         .ok()
         .filter(|h| !h.is_empty())
         .or_else(|| std::env::home_dir().map(|h| h.to_string_lossy().into_owned()))
-        .unwrap_or_default();
-    let paths = port::profile_paths(home, current(call)).unwrap_or_default();
-    // Every key profilePaths has is a string; a key it lacks is this binary's bug.
-    paths[key].as_str().unwrap_or_default().to_owned()
+        .unwrap_or_default()
 }
 
 /// `current` for callers that still take an Option.

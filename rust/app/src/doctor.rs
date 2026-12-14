@@ -89,7 +89,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let fixed = call
         .values
         .given("fix")
-        .then(|| crate::leftovers::stop(&crate::profiles::home()));
+        .then(|| crate::leftovers::stop(&crate::profile::home()));
     if fixed.as_ref().is_some_and(Option::is_none) {
         let message = "the tmux servers of deleted profiles could not be listed";
         return Some(crate::output::fail(json, "internal", message));
@@ -150,7 +150,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
 
 /// `doctorService().doctor`: the report, recorded in the inbox when the profile has a config.
 pub(crate) fn report(call: &Call) -> Option<Value> {
-    let home = crate::profiles::home();
+    let home = crate::profile::home();
     let profile = crate::profile::current(call);
     let root = crate::profile::path_of(call, "root");
     let config_file = crate::profile::path_of(call, "config");

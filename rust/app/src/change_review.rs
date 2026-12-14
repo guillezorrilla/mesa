@@ -61,7 +61,7 @@ fn read(call: &Call, id: &str, path: &str, staged: bool) -> Result<Value, ExitCo
     let json = call.json;
     let dir = crate::profile::path_of(call, "sessions");
     let record =
-        crate::record_scope::record(std::path::Path::new(&dir), id).map_err(|f| f.answer(json))?;
+        crate::records::record(std::path::Path::new(&dir), id).map_err(|f| f.answer(json))?;
     let project = record
         .get("project")
         .and_then(Value::as_str)

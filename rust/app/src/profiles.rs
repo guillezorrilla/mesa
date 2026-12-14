@@ -11,15 +11,6 @@ use serde_json::{Value, json};
 use crate::dispatch::Call;
 use crate::output::{Failure, fail, say_data, usage_error};
 
-/// node's `homedir()`: HOME, else the account's home.
-pub(crate) fn home() -> String {
-    std::env::var("HOME")
-        .ok()
-        .filter(|h| !h.is_empty())
-        .or_else(|| std::env::home_dir().map(|h| h.to_string_lossy().into_owned()))
-        .unwrap_or_default()
-}
-
 /// A path of `paths` by its key.
 fn at<'a>(paths: &'a Value, key: &str) -> &'a str {
     paths[key].as_str().unwrap_or_default()
@@ -46,7 +37,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
 /// `list`.
 fn list(call: &Call) -> Result<ExitCode, ExitCode> {
     let json = call.json;
-    let home = home();
+    let home = crate::profile::home();
     let dir = Path::new(&home).join(".mesa");
     let current = crate::profile::current(call);
     let app = app_profile(json, &dir.join(".app-profile"))?.unwrap_or_else(|| "default".into());
@@ -175,7 +166,7 @@ pub fn admin(call: &Call) -> Option<ExitCode> {
 
 fn admin_in(call: &Call) -> Result<ExitCode, ExitCode> {
     let json = call.json;
-    let home = home();
+    let home = crate::profile::home();
     let name = call.arg("name");
     let app_file = Path::new(&home).join(".mesa/.app-profile");
     if call.name == "profile remove" && !call.values.given("yes") {
@@ -353,7 +344,7 @@ pub fn rename(call: &Call) -> Option<ExitCode> {
 
 fn rename_in(call: &Call) -> Result<ExitCode, ExitCode> {
     let json = call.json;
-    let home = home();
+    let home = crate::profile::home();
     let (from, to) = (call.arg("old"), call.arg("new"));
     let old = existing(json, &home, from)?;
     named(json, to)?;
