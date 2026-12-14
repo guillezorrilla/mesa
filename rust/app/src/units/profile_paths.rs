@@ -439,13 +439,9 @@ fn answer(call: &Call) -> Option<ExitCode> {
             let dir = crate::profile::path_of(call, "root");
             Some(say_data(json, &json!({"profile": name, "dir": dir}), &name))
         }
-        "check" if !call.values.given("checkout") && !call.values.given("timeout") => {
-            let project = call.arg("project");
-            match crate::projects::open_project(call, project) {
-                Err(code) => Some(code),
-                Ok(()) => crate::projects::no_check(call, project),
-            }
-        }
+        "check" => crate::check_run::answer(call),
+        "worktrees preview" => crate::worktree_preview::answer(call),
+        "worktrees apply" => crate::worktree_apply::answer(call),
         "instructions list" | "instructions read" | "instructions write" => {
             crate::instructions::answer(call)
         }

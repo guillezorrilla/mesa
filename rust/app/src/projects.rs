@@ -427,28 +427,6 @@ pub fn registered_failure(call: &Call, name: &str) -> Result<(), Failure> {
     Err(Failure::new("not_found", message))
 }
 
-/// `runCheck` after `findProject`: a project whose `mesa.yaml` is missing or sets no check is
-/// refused before anything runs; one with a check (a script to approve) goes to the original.
-pub fn no_check(call: &Call, name: &str) -> Option<ExitCode> {
-    let registry = match registry_read(Path::new(&crate::profile::path_of(call, "registry"))) {
-        Ok(registry) => registry,
-        Err(failure) => return Some(failure.answer(call.json)),
-    };
-    let Some(entry) = registry.iter().find(|e| e["name"] == name) else {
-        let message = format!("no project named {name}; see mesa projects");
-        return Some(fail(call.json, "not_found", &message));
-    };
-    let dir = entry["path"].as_str().unwrap_or_default();
-    // project_schema refuses a check, so a file that loads has none.
-    if let Err(failure) = load(&Path::new(dir).join("mesa.yaml"), false) {
-        return Some(failure.answer(call.json));
-    }
-    let message = format!(
-        "project {name} has no check: set one with mesa projects set {name} check \"<command>\""
-    );
-    Some(fail(call.json, "usage", &message))
-}
-
 /// logs/service.ts `projectEntry`: `given`, else the project of the session whose window runs
 /// this mesa (`callerOf`), else the one the working folder is in (`projectOf`); its registry
 /// entry, or core's usage or not_found.
