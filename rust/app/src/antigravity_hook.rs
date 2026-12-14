@@ -1,6 +1,6 @@
 //! `mesa hook antigravity`: its PreInvocation hook's transient instruction (end-signals.ts
 //! `antigravityInstruction`), printed as hook JSON: for the native conversation this window owns,
-//! the Mesa pointer; the Decision model's ready advice after it is the original's.
+//! the Mesa pointer; the Decision model's ready advice for a saved goal after it is the original's.
 
 use std::io::Read;
 use std::path::Path;
@@ -57,11 +57,14 @@ fn instruction(call: &Call, payload: &str) -> Option<Option<String>> {
         return Some(None);
     };
     let config = crate::hook::config_if_any(call)?;
-    // advise(held, undefined, {readyOnly}): with a model, a ready answer may be waiting.
-    if config
-        .as_ref()
-        .and_then(|c| c["decisions"]["model"].as_str())
-        .is_some_and(|m| m != "none")
+    // advise(held, undefined, {readyOnly}): with a model, a ready answer for the saved goal may be
+    // waiting; with no goal it asks nothing.
+    let goal = started["goal"].as_str().map(crate::schema::js_trim);
+    if goal.is_some_and(|g| !g.is_empty())
+        && config
+            .as_ref()
+            .and_then(|c| c["decisions"]["model"].as_str())
+            .is_some_and(|m| m != "none")
     {
         return None;
     }
