@@ -167,6 +167,7 @@ mod schema;
 mod screen;
 mod search;
 mod semver;
+mod semver_range;
 mod send;
 mod session_ops;
 mod session_receipt;

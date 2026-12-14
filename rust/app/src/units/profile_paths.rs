@@ -376,7 +376,9 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "automations disable"
         | "queue remove" => crate::locked::answer(call),
         "prompts save" | "prompts remove" => crate::prompts::answer(call),
-        "update channel" => crate::update::answer(call),
+        "update channel" | "update check" | "update revoked" | "update install" => {
+            crate::update::answer(call)
+        }
         "windows" => crate::tmux::answer(call),
         "profile list" => crate::profiles::answer(call),
         "profile use" | "profile open" | "profile remove" => crate::profiles::admin(call),

@@ -23,5 +23,7 @@ diff-lines = { path = "../../packages/core/rust/diff-lines" }
 claude-stream-events = { path = "../../packages/core/rust/claude-stream-events" }
 codex-appserver-events = { path = "../../packages/core/rust/codex-appserver-events" }
 html-markdown = { path = "../../packages/core/rust/html-markdown" }
+regress = "=0.12.0"
+url = "=2.5.8"
 
 [workspace]
