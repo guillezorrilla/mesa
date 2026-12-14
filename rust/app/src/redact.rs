@@ -6,12 +6,6 @@ use serde_json::{Map, Value};
 /// What a redacted value becomes.
 pub const REDACTED: &str = "***";
 
-/// A string's cut end that splits a surrogate pair: this marker and the high surrogate's four hex
-/// digits, which `json` writes as JSON.stringify does (a backslash, u, and the digits).
-/// shortcut: a payload holding U+10FFFE itself would print as an escape, upgrade to UTF-16 strings
-/// if that ever shows up.
-const LONE: char = '\u{10FFFE}';
-
 /// `redactText`: every secret of 4 characters or more replaced by `***`.
 pub fn text(text: &str, secrets: &[String]) -> String {
     secrets
@@ -51,25 +45,16 @@ pub fn whole(text: &str, home_dir: &str, secrets: &[String]) -> String {
     self::text(&home(text, home_dir), secrets)
 }
 
-/// `text.slice(0, max)` in UTF-16 units, `...` after it when it was longer.
-fn cut(text: String, max: usize) -> String {
-    let units: Vec<u16> = text.encode_utf16().collect();
+/// `text.slice(0, max)` in UTF-16 units, `...` after it when it was longer: a JS string, its
+/// bridge marker when the cut splits a surrogate pair.
+fn cut(text: String, max: usize) -> Value {
+    let mut units: Vec<u16> = text.encode_utf16().collect();
     if units.len() <= max {
-        return text;
+        return Value::String(text);
     }
-    let mut kept = &units[..max];
-    let mut lone = None;
-    if kept.last().is_some_and(|u| (0xd800..0xdc00).contains(u)) {
-        lone = kept.last().copied();
-        kept = &kept[..max - 1];
-    }
-    let mut out = String::from_utf16_lossy(kept);
-    if let Some(unit) = lone {
-        out.push(LONE);
-        out.push_str(&format!("{unit:04x}"));
-    }
-    out.push_str("...");
-    out
+    units.truncate(max);
+    units.extend("...".encode_utf16());
+    ::js_json::string(&units)
 }
 
 /// `/token|key|secret|password/i`.
@@ -88,11 +73,11 @@ pub fn payload(value: &Value, home_dir: &str, secrets: &[String], max: Option<us
         let t = text(&home(s, home_dir), secrets);
         match max {
             Some(max) => cut(t, max),
-            None => t,
+            None => Value::String(t),
         }
     };
     match value {
-        Value::String(s) => Value::String(text_of(s)),
+        Value::String(s) => text_of(s),
         Value::Array(items) => Value::Array(
             items
                 .iter()
@@ -107,33 +92,14 @@ pub fn payload(value: &Value, home_dir: &str, secrets: &[String], max: Option<us
                 } else {
                     payload(&v, home_dir, secrets, max)
                 };
-                out.insert(text_of(&k), v);
+                // shortcut: a key past max units whose cut splits a surrogate pair keeps U+FFFD
+                // where JS keeps the half (a serde key is UTF-8); no hook payload has such a key.
+                out.insert(crate::js_json::lossy(&text_of(&k)).unwrap_or_default(), v);
             }
             Value::Object(crate::js_json::object_order(out))
         }
         other => other.clone(),
     }
-}
-
-/// JSON.stringify of a value `payload` redacted: a cut that split a surrogate pair is the lone
-/// surrogate's escape.
-pub fn json(value: &Value) -> String {
-    let text = crate::js_json::compact(value);
-    if !text.contains(LONE) {
-        return text;
-    }
-    let mut out = String::new();
-    let mut rest = text.as_str();
-    while let Some(at) = rest.find(LONE) {
-        out.push_str(&rest[..at]);
-        out.push('\\');
-        out.push('u');
-        let hex = &rest[at + LONE.len_utf8()..];
-        out.push_str(&hex[..4]);
-        rest = &hex[4..];
-    }
-    out.push_str(rest);
-    out
 }
 
 #[cfg(test)]
@@ -161,7 +127,10 @@ mod tests {
         let long = "a".repeat(199) + "\u{1F600}";
         let out = payload(&json!(long), "", &[], Some(200));
         let escape = format!("{}u{}", '\\', "d83d");
-        assert_eq!(json(&out), format!("\"{}{escape}...\"", "a".repeat(199)));
+        assert_eq!(
+            crate::js_json::compact(&out),
+            format!("\"{}{escape}...\"", "a".repeat(199))
+        );
         assert_eq!(cut("abc".into(), 2), "ab...");
     }
 }

@@ -203,6 +203,21 @@ fn value_of(js: &::yaml::Js, lenient: bool) -> Option<Value> {
 
 /// `value` as JS holds it, its objects' keys in JS's order.
 fn js_of(value: &Value) -> ::yaml::Js {
+    use crate::js_json::{Marker, marker};
+    use ::yaml::Js;
+    match marker(value) {
+        Some(Marker::Utf16(units)) => Js::Str(units),
+        Some(Marker::Num(n)) => Js::Num(n),
+        // stringify leaves an undefined property out (js_plain) and writes it in a list as null.
+        Some(Marker::Undefined) => Js::Null,
+        Some(Marker::Object(map)) => js_plain(&Value::Object(map.clone())),
+        None => js_plain(value),
+    }
+}
+
+/// `js_of` of a value that is no marker.
+fn js_plain(value: &Value) -> ::yaml::Js {
+    use crate::js_json::{Marker, marker};
     use ::yaml::Js;
     match value {
         Value::Null => Js::Null,
@@ -213,6 +228,7 @@ fn js_of(value: &Value) -> ::yaml::Js {
         Value::Object(map) => Js::Obj(
             crate::js_json::object_order(map.clone())
                 .iter()
+                .filter(|(_, v)| !matches!(marker(v), Some(Marker::Undefined)))
                 .map(|(k, v)| (k.encode_utf16().collect(), js_of(v)))
                 .collect(),
         ),

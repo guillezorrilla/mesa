@@ -22,7 +22,7 @@ pub enum Js {
 const MAX_DEPTH: usize = 2000;
 
 /// The bridge's marker keys: an object holding one of these alone crosses wrapped under `$object`.
-const MARKER_KEYS: [&str; 10] = [
+pub const MARKER_KEYS: [&str; 10] = [
     "$undefined",
     "$utf16",
     "$num",
