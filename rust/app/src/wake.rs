@@ -38,13 +38,8 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
     let (record, warning) = match wake(call, &ctx, found) {
         Some(Ok(done)) => done,
         Some(Err((code, message))) => return Some(fail(json, code, &message)),
-        None => {
-            return Some(fail(
-                json,
-                "internal",
-                &format!("could not wake session {id}"),
-            ));
-        }
+        // A background job, a review or additional projects: the original's.
+        None => return None,
     };
     let mut data = record;
     data.insert("receipt".into(), Value::Null);
