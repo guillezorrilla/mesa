@@ -246,6 +246,7 @@ pub(crate) fn adopt_session(call: &Call, ctx: &Ctx, a: Adopt) -> Result<Adopted,
         codex_untrusted: crate::open_session::codex_untrusted(ctx, agent)
             .ok_or_else(|| unsure("Codex's hooks"))?,
         command: &command,
+        in_place: false,
     };
     let (record, warning) = crate::launch::launch(ctx, fields, &start)
         .ok_or_else(|| unsure("the new session's start"))?

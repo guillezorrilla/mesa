@@ -361,9 +361,16 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "review notes resolve"
         | "review notes send" => crate::lookups::session(call, call.arg("session"))
             .or_else(|| crate::review_notes::answer(call)),
-        "sessions config" | "sessions controls" | "sessions mode" | "sessions model" => {
-            crate::lookups::session(call, call.arg("session"))
-        }
+        "sessions config" => crate::lookups::session(call, call.arg("session"))
+            .or_else(|| crate::config_values::answer(call)),
+        "sessions controls" => crate::lookups::session(call, call.arg("session"))
+            .or_else(|| Some(crate::session_controls::controls(call))),
+        "sessions mode" | "sessions model" => crate::lookups::session(call, call.arg("session"))
+            .or_else(|| Some(crate::session_controls::set(call))),
+        "sessions view" => match crate::config::loaded(call) {
+            Err(code) => Some(code),
+            Ok(config) => crate::switch_view::answer(call, config),
+        },
         "vault capture" => crate::lookups::session(call, call.arg("session"))
             .or_else(|| crate::vault_capture::answer(call)),
         "browser external" => Some(match crate::browser_open::open_external(call.arg("url")) {

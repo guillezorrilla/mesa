@@ -229,6 +229,7 @@ pub fn start_queued(
             skills: prepared.skills,
             codex_untrusted: prepared.codex_untrusted,
             command: &command,
+            in_place: false,
         };
         match crate::launch::start(ctx, claimed, &start) {
             Ok((_, warning)) => warning,

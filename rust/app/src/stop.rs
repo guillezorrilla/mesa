@@ -39,8 +39,14 @@ fn until_dead(call: &Call, r: &Value) -> Result<(), Failed> {
     Ok(())
 }
 
-/// `quitAgent` of a session with no background process: `exited`, `killed` or `gone`.
-pub fn quit_agent(call: &Call, r: &Value, force: bool) -> Result<&'static str, Failed> {
+/// `quitAgent` of a session with no background process: `exited`, `killed` or `gone`. With
+/// `keep_window` the window stays, its pane dead, for the next process (a view switch).
+pub fn quit_agent(
+    call: &Call,
+    r: &Value,
+    force: bool,
+    keep_window: bool,
+) -> Result<&'static str, Failed> {
     let socket = crate::tmux::socket(call).ok_or_else(|| Failed::new("internal", "no profile"))?;
     let target = (
         r["tmux"]["session"].as_str().unwrap_or_default(),
@@ -71,6 +77,21 @@ pub fn quit_agent(call: &Call, r: &Value, force: bool) -> Result<&'static str, F
             Err(failed) if failed.code == "agent_unavailable" => {}
             Err(failed) => return Err(failed),
         }
+    }
+    if keep_window {
+        // Forced, its process was asked another way (a host's stop): it has the wait to go.
+        if force {
+            until_dead(call, r)?;
+        }
+        let left = pane(call, r)?;
+        if left.as_ref().is_some_and(|p| p["dead"] != true) {
+            crate::tmux::end_pane(&socket, target)?;
+        }
+        return Ok(if left.is_none_or(|p| p["dead"] == true) {
+            "exited"
+        } else {
+            "killed"
+        });
     }
     let last = pane(call, r)?;
     if last.is_some() {
@@ -226,7 +247,7 @@ pub fn stop_live(
     r: &Value,
     force: bool,
 ) -> Result<(Map<String, Value>, &'static str), Failed> {
-    let outcome = quit_agent(call, r, force)?;
+    let outcome = quit_agent(call, r, force, false)?;
     let at = crate::state::now_iso();
     let id = r["id"].as_str().unwrap_or_default();
     let written = crate::records::update(dir, id, |current| {
@@ -493,7 +514,7 @@ pub fn sleep(call: &Call) -> Option<ExitCode> {
                 continue;
             }
         };
-        match quit_agent(call, &record, false) {
+        match quit_agent(call, &record, false, false) {
             Ok(_) => slept.push(id),
             Err(error) => {
                 let _ = crate::records::update(dir, &id, |current| {

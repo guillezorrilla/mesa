@@ -282,6 +282,7 @@ fn terminal_in(
         skills: None,
         codex_untrusted: None,
         command: &command,
+        in_place: false,
     };
     let launched = crate::launch::launch(&ctx, fields, &start)
         .ok_or_else(|| unread(json, "the terminal's window"))?;
@@ -779,6 +780,7 @@ pub fn opened(call: &Call, config: Value, o: &Open) -> Option<Opened> {
             skills,
             codex_untrusted,
             command: &start_command,
+            in_place: false,
         };
         match crate::launch::launch(&ctx, fields, &start)? {
             Ok(done) => done,

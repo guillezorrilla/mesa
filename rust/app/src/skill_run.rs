@@ -385,6 +385,7 @@ fn start(
         skills,
         codex_untrusted,
         command: &start_command,
+        in_place: false,
     };
     let written = std::cell::RefCell::new(None::<String>);
     let prepare = |r: Map<String, Value>| {
