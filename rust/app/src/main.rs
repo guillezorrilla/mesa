@@ -43,6 +43,7 @@ mod doctor;
 mod error_groups;
 mod exclude;
 mod faro;
+mod feedback;
 mod files;
 mod force_start;
 mod fork;
