@@ -55,9 +55,13 @@ pub fn submit_delay(agent: &str) -> u64 {
 }
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
+    deliver(call, call.one("session")?, call.one("prompt")?, false)
+}
+
+/// input.ts `send` of `prompt` to session `id`, with the call's flags; `plain` words it as a
+/// command that sends something else does (`sent N characters to <id>`, as `image send`).
+pub fn deliver(call: &Call, id: &str, prompt: &str, plain: bool) -> Option<ExitCode> {
     let json = call.json;
-    let id = call.one("session")?;
-    let prompt = call.one("prompt")?;
     let force = call.values.given("force");
     let from = call.values.value("from");
     let no_from = call.values.given("no-from");
@@ -297,16 +301,36 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let mut data = Map::new();
     data.insert("sent".into(), json!(true));
     data.insert("session".into(), json!(id));
+    if plain {
+        // The result as sendPrompt and input.ts `send` give it, which `mesa send` picks from.
+        data.insert("project".into(), json!(project));
+    }
     data.insert("from".into(), from_id.clone());
     data.insert("chars".into(), json!(chars));
     if let Some(o) = override_ {
         data.insert("override".into(), json!(o));
     }
-    if woke.is_some() {
-        data.insert("woke".into(), json!(true));
-    }
-    if queued {
-        data.insert("queued".into(), json!(true));
+    if plain {
+        if queued {
+            data.insert("queued".into(), json!(true));
+        }
+        // The warning's place: sendPrompt's own, then the wake's after `woke`.
+        if !problems.is_empty() {
+            data.insert("warning".into(), Value::Null);
+        }
+        if woke.is_some() {
+            data.insert("woke".into(), json!(true));
+        }
+        if woke.as_ref().is_some_and(Option::is_some) && !data.contains_key("warning") {
+            data.insert("warning".into(), Value::Null);
+        }
+    } else {
+        if woke.is_some() {
+            data.insert("woke".into(), json!(true));
+        }
+        if queued {
+            data.insert("queued".into(), json!(true));
+        }
     }
     // recorder.ts `succeeded`: an override keeps the send's receipt (keepSuccess).
     let mut kept = Value::Null;
@@ -330,13 +354,13 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     }
     data.insert("receipt".into(), kept);
     let mut text = match woke {
-        Some(_) => format!("woke {id}, then sent {chars} characters to {id}"),
-        None => format!("sent {chars} characters to {id}"),
+        Some(_) if !plain => format!("woke {id}, then sent {chars} characters to {id}"),
+        _ => format!("sent {chars} characters to {id}"),
     };
-    if let Some(from) = from_id.as_str() {
+    if let Some(from) = from_id.as_str().filter(|_| !plain) {
         text.push_str(&format!(" from {from}"));
     }
-    if queued {
+    if queued && !plain {
         text.push_str(", queued until its turn ends");
     }
     let typed_warning = (!problems.is_empty()).then(|| {

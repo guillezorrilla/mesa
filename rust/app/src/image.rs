@@ -1,6 +1,7 @@
 //! `mesa image preview` (sessions/input/images.ts `previewSessionImage`): a PNG, JPEG or WebP of
 //! at most 5 MiB, never through a symlink, checked for a live Claude Code session, with its type,
-//! revision and data URL. `image send`, which types it through the guarded send, is the original's.
+//! revision and data URL; `image send` checks it again (`sessionImagePrompt`) and types its path
+//! through the guarded send (send.rs).
 
 use std::io::Read;
 use std::path::Path;
@@ -17,6 +18,12 @@ const MAX_IMAGE_BYTES: u64 = 5 * 1024 * 1024;
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
     let id = call.one("session")?;
+    let send = call.name == "image send";
+    // sessionImagePrompt checks the profile before it reads the record.
+    if send && call.values.value("profile")? != crate::profile::name(call)? {
+        let message = "the selected image belongs to another Mesa profile";
+        return Some(usage_error(json, message));
+    }
     if let Some(code) = crate::lookups::session(call, id) {
         return Some(code);
     }
@@ -43,6 +50,20 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect();
+    if send {
+        if call.values.value("revision")? != revision {
+            let message = "the selected image changed; preview it again";
+            return Some(fail(json, "locked", message));
+        }
+        let note = crate::schema::js_trim(call.values.value("note").unwrap_or(""));
+        let note = if note.is_empty() {
+            String::new()
+        } else {
+            format!("{note}\n\n")
+        };
+        let prompt = format!("{note}Read this image as visual input: {}", json!(path));
+        return crate::send::deliver(call, id, &prompt, true);
+    }
     let data_url = format!("data:{mime};base64,{}", crate::base64url::standard(&bytes));
     let data = json!({
         "profile": crate::profile::name(call)?,
