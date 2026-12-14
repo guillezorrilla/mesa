@@ -204,10 +204,48 @@ fn read(file: &Path, with_runs: bool) -> Option<Map<String, Value>> {
     Some(out)
 }
 
-/// `state.read().installed`, runs and all; `None` for a ledger only the original reads.
-pub fn installed(call: &Call) -> Option<bool> {
-    let file = crate::profile::path(call, "automationState")?;
-    Some(run_ledger(Path::new(&file))?["installed"] == true)
+/// `readYaml(file, StateSchema)`'s refusal of a ledger `read` does not take: core's
+/// invalid_config naming the file and the first key at fault. shortcut: a fault inside a run or a
+/// value is named by its key, with zod's general words.
+pub fn refusal(file: &Path) -> crate::output::Failure {
+    let shown = file.display();
+    let parsed = std::fs::read(file)
+        .ok()
+        .and_then(|raw| String::from_utf8(raw).ok())
+        .and_then(|text| crate::yaml::parse(&text));
+    let message = match &parsed {
+        None => format!("{shown}: not valid YAML"),
+        Some(Value::Object(read)) => match read.keys().find(|k| !KEYS.contains(&k.as_str())) {
+            Some(key) => format!("{shown}: {key}: Unrecognized key: \"{key}\""),
+            None => {
+                let key = ["installed", "observations", "runs"]
+                    .into_iter()
+                    .find(|k| !read.contains_key(*k))
+                    .unwrap_or("runs");
+                format!("{shown}: {key}: Invalid input")
+            }
+        },
+        Some(other) => {
+            let kind = match other {
+                Value::Array(_) => "array",
+                Value::Null => "null",
+                Value::String(_) => "string",
+                Value::Number(_) => "number",
+                _ => "boolean",
+            };
+            format!("{shown}: (root): Invalid input: expected object, received {kind}")
+        }
+    };
+    crate::output::Failure::new("invalid_config", message)
+}
+
+/// `state.read().installed`, runs and all; a ledger it does not take is `refusal`.
+pub fn installed(call: &Call) -> Option<Result<bool, crate::output::Failure>> {
+    let file = PathBuf::from(crate::profile::path(call, "automationState")?);
+    Some(match run_ledger(&file) {
+        Some(ledger) => Ok(ledger["installed"] == true),
+        None => Err(refusal(&file)),
+    })
 }
 
 fn default() -> Map<String, Value> {
@@ -427,4 +465,36 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             say_data(json, &data, text)
         }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn refuses_a_ledger_in_cores_words() {
+        let dir = std::env::temp_dir().join(format!("scheduler-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("automation-state.yaml");
+        let said = |text: &str| {
+            std::fs::write(&file, text).unwrap();
+            assert!(run_ledger(&file).is_none());
+            let f = refusal(&file);
+            assert_eq!(f.code, "invalid_config");
+            f.message.replacen(&file.display().to_string(), "F", 1)
+        };
+        assert_eq!(
+            said("- 1\n"),
+            "F: (root): Invalid input: expected object, received array"
+        );
+        assert_eq!(
+            said("installed: true\nodd: 1\nobservations: {}\nruns: []\n"),
+            "F: odd: Unrecognized key: \"odd\""
+        );
+        assert_eq!(
+            said("installed: true\nruns: []\n"),
+            "F: observations: Invalid input"
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

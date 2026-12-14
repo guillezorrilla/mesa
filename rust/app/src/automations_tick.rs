@@ -2,8 +2,7 @@
 //! (automations/service.ts `tick`, triggers.ts `observeRules`): the cron, file and state rules
 //! observed into the run ledger, runs queued (pending when their guardrail asks), the worker
 //! claimed, the runs it interrupts failed and their sessions stopped, waiting runs whose rule is
-//! gone cancelled, the worker let go, and the notices delivered. A tick that would run a refresh
-//! is the original's.
+//! gone cancelled, the worker let go, and the notices delivered.
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -252,7 +251,9 @@ pub fn answer(call: &Call, rules: &[Value]) -> Option<ExitCode> {
     let file = Path::new(&file);
     let now = crate::state::now_ms();
     let token = crate::receipt_write::ulid(now)?;
-    let mut before = crate::scheduler::run_ledger(file)?;
+    let Some(mut before) = crate::scheduler::run_ledger(file) else {
+        return Some(crate::scheduler::refusal(file).answer(call.json));
+    };
     if before["installed"] != true {
         return None;
     }
@@ -273,12 +274,7 @@ pub fn answer(call: &Call, rules: &[Value]) -> Option<ExitCode> {
         let mut after = before.clone();
         settle(&mut after, rules)?;
         let runs = after["runs"].as_array()?;
-        let queued = runs.iter().filter(|r| r["status"] == "queued");
-        // A refresh (import-notes runs and landed notes) is the original's, before anything is written.
-        if queued.clone().any(|r| r["rule"]["run"] == "refresh") {
-            return None;
-        }
-        queued.count() > 0
+        runs.iter().any(|r| r["status"] == "queued")
     } else {
         false
     };
@@ -287,17 +283,10 @@ pub fn answer(call: &Call, rules: &[Value]) -> Option<ExitCode> {
     // before the notices are sent; a failed run's notice says no more than the ledger does.
     crate::yaml_out::document(&Value::Object(before.clone()), None)?;
     // The notices as `notifications deliver` sends them (a busy tick sends none): before the
-    // claim when it fails no run, after the failures otherwise, when a helper to run is the
-    // original's.
+    // claim when it fails no run, after the failures otherwise.
     let notification = match &trial {
-        None => Value::Null,
         Some(i) if i.is_empty() && !queued => crate::inbox::deliver(call)?,
-        Some(_) => {
-            if std::env::var_os("MESA_NOTIFICATION_HELPER").is_some() {
-                return None;
-            }
-            Value::Null
-        }
+        _ => Value::Null,
     };
     let claimed = crate::state::locked(file, || -> Option<Option<Vec<Value>>> {
         let mut ledger = crate::scheduler::run_ledger(file)?;
