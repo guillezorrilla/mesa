@@ -127,7 +127,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let dir = crate::profile::path(call, "sessions")?;
     let dir = Path::new(&dir);
     crate::records::get(dir, id)?;
-    let rows = crate::board_look::rows(call, "all")?;
+    let rows = match crate::board_look::rows(call, "all")? {
+        Ok(rows) => rows,
+        Err(failed) => return Some(failed.print(call.json)),
+    };
     let row = rows.iter().find(|r| r["id"] == id);
     // refreshReadings: a record it cannot write keeps its last reading.
     let found = Value::Object(crate::records::get(dir, id)?);

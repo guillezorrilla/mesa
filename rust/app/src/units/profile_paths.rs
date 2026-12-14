@@ -224,7 +224,10 @@ fn answer(call: &Call) -> Option<ExitCode> {
                 // An empty board (board.rs), else a look over the records (board_look.rs).
                 let rows = match crate::board::empty(call) {
                     Some(()) => Vec::new(),
-                    None => crate::board_look::rows(call, scope)?,
+                    None => match crate::board_look::rows(call, scope)? {
+                        Ok(rows) => rows,
+                        Err(failed) => return Some(failed.print(call.json)),
+                    },
                 };
                 let rows = if call.values.given("tree") {
                     crate::board_look::tree(rows)

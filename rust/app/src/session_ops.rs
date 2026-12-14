@@ -314,7 +314,10 @@ fn awake(call: &Call) -> Option<ExitCode> {
     let mode = config["sessions"]["keepAwake"].as_str()?.to_owned();
     let rows = match crate::board::empty(call) {
         Some(()) => Vec::new(),
-        None => crate::board_look::rows(call, "board")?,
+        None => match crate::board_look::rows(call, "board")? {
+            Ok(rows) => rows,
+            Err(failed) => return Some(failed.print(call.json)),
+        },
     };
     let working = rows
         .iter()

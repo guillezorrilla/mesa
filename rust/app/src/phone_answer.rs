@@ -123,6 +123,7 @@ fn managed(call: &Call, kept: &Kept, id: &str) -> Result<Value, String> {
         None if crate::board::empty(call).is_some() => None,
         None => find(
             crate::board_look::rows(call, "archived")
+                .and_then(Result::ok)
                 .ok_or("mesa phone serve does not answer this board in Rust yet")?,
         ),
     };

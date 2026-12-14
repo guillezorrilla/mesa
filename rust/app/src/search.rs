@@ -26,7 +26,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     // mesa.sessions.tree(): the board as `mesa sessions --tree` reads it.
     let sessions = match crate::board::empty(call) {
         Some(()) => Vec::new(),
-        None => crate::board_look::tree(crate::board_look::rows(call, "board")?),
+        None => crate::board_look::tree(match crate::board_look::rows(call, "board")? {
+            Ok(rows) => rows,
+            Err(failed) => return Some(failed.print(call.json)),
+        }),
     };
     let text = call.rest("words").join(" ").trim().to_owned();
     let sessions = SessionHits::new(&sessions, &text, call.values.given("sessions"))?;

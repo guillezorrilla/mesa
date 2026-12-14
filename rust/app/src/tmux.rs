@@ -275,31 +275,50 @@ pub enum Listed {
 }
 
 /// `listWindows` on server `socket`: every window, or one project's; none when the server or
-/// project is absent. A timeout or any other failure is `None`, for the original.
+/// project is absent. tmux missing is `Missing`; a timeout or any other failure is `None`.
 pub fn list_windows(socket: &str, project: Option<&str>) -> Option<Listed> {
     if !crate::which::on_path("tmux") {
         return Some(Listed::Missing);
     }
+    windows(socket, project).ok().map(Listed::Rows)
+}
+
+/// `listWindows` with core's errors: tmux missing or hung is tmux_unavailable, any other failure
+/// `internal`.
+pub fn windows(socket: &str, project: Option<&str>) -> Result<Vec<Value>, Failed> {
     let target = project.map(|p| format!("={p}"));
-    let mut args = vec!["-u", "-L", socket, "-f", "/dev/null", "list-windows"];
+    let mut args = vec!["list-windows"];
     match &target {
         Some(target) => args.extend(["-t", target.as_str()]),
         None => args.push("-a"),
     }
     args.extend(["-F", FORMAT]);
-    let ran = crate::process::run("tmux", &args, 5)?;
+    let ran = match call(socket, &args) {
+        Called::Unavailable(message) => return Err(Failed::new("tmux_unavailable", message)),
+        Called::Ran(ran) => ran,
+    };
     if !ran.ok {
-        return nothing_there(ran.detail()?).then_some(Listed::Rows(Vec::new()));
+        let detail = ran.detail().unwrap_or_default();
+        if nothing_there(detail) {
+            return Ok(Vec::new());
+        }
+        let message = format!("could not list tmux windows: {detail}");
+        return Err(Failed::new("internal", message));
     }
     let mut rows = Vec::new();
     for line in ran.stdout.split('\n').filter(|l| !l.is_empty()) {
-        let row = parse_window(line)?;
+        let row = parse_window(line)
+            .ok_or_else(|| Failed::new("internal", "could not read a tmux window"))?;
         // A terminal's view session repeats its project's windows: they are listed once.
-        if !row["project"].as_str()?.starts_with("_view-") {
+        if !row["project"]
+            .as_str()
+            .unwrap_or_default()
+            .starts_with("_view-")
+        {
             rows.push(row);
         }
     }
-    Some(Listed::Rows(rows))
+    Ok(rows)
 }
 
 /// NOTHING_THERE: tmux's answers when there is nothing to list.

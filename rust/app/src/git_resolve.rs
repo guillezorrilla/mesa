@@ -57,7 +57,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     } else {
         Some(match crate::board::empty(call) {
             Some(()) => Vec::new(),
-            None => crate::board_look::rows(call, "board")?,
+            None => match crate::board_look::rows(call, "board")? {
+                Ok(rows) => rows,
+                Err(failed) => return Some(failed.print(call.json)),
+            },
         })
     };
     let mut diff = vec!["--literal-pathspecs", "diff", "--no-color", "--"];
