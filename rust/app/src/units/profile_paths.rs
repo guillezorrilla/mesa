@@ -1,8 +1,8 @@
 //! Glue from the front door to `profile-paths`: the profile's config and projects (config.rs,
 //! projects.rs), and a session command (show, send, stop, fork and the rest) given an id no session
 //! record has. Each command here reads the record first (`store.get`, or `store.find` for read and
-//! unread) and does nothing before it that shows, so the answer is core's `not_found`; an id
-//! whose record file exists, and every other call, goes to the original.
+//! unread) and does nothing before it that shows, so the answer is core's `not_found`. A call no
+//! module answers is unanswered.rs's error.
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -17,13 +17,13 @@ pub fn run(_command: &str, _matches: &ArgMatches) -> ExitCode {
     let argv: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
     match dispatch::argv().and_then(|args| dispatch::prelude(&args)) {
         Some(Step::Answered(code)) => code,
-        Some(Step::Run(call)) => answer(&call).unwrap_or_else(|| crate::original::run(&argv)),
-        None => crate::original::run(&argv),
+        Some(Step::Run(call)) => answer(&call).unwrap_or_else(|| crate::unanswered::run(&argv)),
+        None => crate::unanswered::run(&argv),
     }
 }
 
 /// `mesa <args>` answered in this process with its JSON envelope kept, not printed (a phone call
-/// answered through a command's owner); `None` where the answer is the original's.
+/// answered through a command's owner); `None` where no module answers it.
 /// `extra` options are set beside the parsed ones (Parsed::with).
 pub fn captured(args: &[String], extra: &[(&str, &str)]) -> Option<Value> {
     crate::output::captured(|| match dispatch::prelude(args)? {
@@ -368,6 +368,18 @@ fn answer(call: &Call) -> Option<ExitCode> {
         }
         "vault capture" => crate::lookups::session(call, call.arg("session"))
             .or_else(|| crate::vault_capture::answer(call)),
+        "browser external" => Some(match crate::browser_open::open_external(call.arg("url")) {
+            Some(Ok(url)) => {
+                let text = format!("opened {url}");
+                say_data(json, &json!({"url": url, "opened": true}), &text)
+            }
+            Some(Err(failure)) => failure.answer(json),
+            None => fail(
+                json,
+                "usage",
+                "default browser did not open: /usr/bin/open did not answer within 5 s",
+            ),
+        }),
         "browser select"
         | "browser clear"
         | "browser annotate-preview"
@@ -444,8 +456,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "logs sources" | "logs files" | "logs modules" | "logs file" | "logs run" | "logs add"
         | "logs remove" => crate::logs_local::answer(call),
         "logs request" => crate::logs_read::answer(call),
-        // Cloud Logs reads logs.gcp first; a config that has it is one config.rs leaves to the
-        // original, so an opened one has none. queryOf's own checks stay the original's.
+        // Cloud Logs reads logs.gcp first.
         "logs gcp" => crate::logs_gcp::answer(call),
         "logs volume" => crate::logs_volume::answer(call),
         "logs deploys" => crate::logs_deploys::answer(call),
@@ -509,7 +520,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "worktrees list" => crate::worktrees::answer(call),
         "backup create" => crate::backup::create(call),
         "worktrees create" => crate::worktree_create::create(call),
-        "skills list" | "skills sync" | "skills read" | "skills write" => {
+        "skills list" | "skills sync" | "skills read" | "skills write" | "skills set" => {
             crate::skills::answer(call)
         }
         "sources list"
@@ -582,6 +593,8 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "prs discard" => crate::pr_drafts::discard(call),
         "prs resolve" => crate::pr_resolve::answer(call),
         "prs start" => crate::pr_review_start::answer(call),
+        "prs publish" => crate::pr_publish::publish(call),
+        "prs verdict" => crate::pr_publish::verdict(call),
         "pr-events" => crate::pr_events::answer(call),
         "notifications"
         | "notifications read"
@@ -590,6 +603,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "notifications deliver"
         | "notifications delivered" => crate::inbox::answer(call),
         "reports" => crate::child_reports::answer(call),
+        "report" => crate::report::answer(call),
         "guardrail check" => crate::guardrail::answer(call),
         "hooks status" | "hooks install" | "hooks uninstall" => crate::hooks::answer(call),
         "automations status" | "automations install" | "automations uninstall" => {
@@ -602,7 +616,12 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "host" => crate::host_session::host(call),
         "agents" => crate::agents::answer(call),
         "awake" | "sleep" => crate::session_ops::answer(call),
+        "resize" => crate::lookups::session(call, call.arg("session"))
+            .or_else(|| crate::session_ops::answer(call)),
         "discover" => crate::discover::answer(call),
+        "resume" => crate::session_resume::resume(call),
+        "dependency" => crate::dependency::answer(call),
+        "workflow" => crate::session_resume::workflow(call),
         _ => crate::fresh::answer(call),
     }
 }

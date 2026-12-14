@@ -25,6 +25,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         "sleep" => crate::stop::sleep(call),
         "goal" => goal(call),
         "diff" => crate::session_diff::answer(call),
+        "resize" => resize(call),
         _ => None,
     }
 }
@@ -314,6 +315,57 @@ pub fn rename(call: &Call) -> Option<ExitCode> {
 fn recorded(call: &Call, mut written: Map<String, Value>, text: &str) -> Option<ExitCode> {
     written.insert("receipt".into(), Value::Null);
     Some(say_data(call.json, &Value::Object(written), text))
+}
+
+/// window/resize.ts `resizeSession`: the session's tmux window sized to `cols` x `rows`, then
+/// its `window-size` handed back to tmux (backend.ts `resizeWindow`).
+fn resize(call: &Call) -> Option<ExitCode> {
+    const MAX_CELLS: f64 = 10_000.0;
+    let id = call.arg("session");
+    let (cols, rows) = (call.arg("cols"), call.arg("rows"));
+    for (name, n) in [("cols", cols), ("rows", rows)] {
+        let n: f64 = crate::schema::js_trim(n).parse().unwrap_or(f64::NAN);
+        if !(n.fract() == 0.0 && (1.0..=MAX_CELLS).contains(&n)) {
+            let message = format!("{name} must be a whole number from 1 to 10000");
+            return Some(crate::output::usage_error(call.json, &message));
+        }
+    }
+    let found = match record(call, id) {
+        Ok((_, found)) => found,
+        Err(code) => return Some(code),
+    };
+    let target = (
+        found["tmux"]["session"].as_str().unwrap_or_default(),
+        found["tmux"]["window"].as_str().unwrap_or_default(),
+    );
+    let cols = crate::pr_reach::number(cols);
+    let rows = crate::pr_reach::number(rows);
+    let (x, y) = (
+        crate::js_json::number_text(cols),
+        crate::js_json::number_text(rows),
+    );
+    let exact = crate::tmux::exact(target.0, target.1);
+    let socket = crate::tmux::socket(call).unwrap_or_default();
+    let rest = [
+        "-x",
+        &x,
+        "-y",
+        &y,
+        ";",
+        "set-option",
+        "-w",
+        "-t",
+        &exact,
+        "-u",
+        "window-size",
+    ];
+    if let Err(failed) = crate::tmux::on_window(&socket, target, "resize-window", &rest) {
+        return Some(failed.print(call.json));
+    }
+    let label = format!("{}:{}", target.0, target.1);
+    let data = json!({"session": id, "target": label, "cols": crate::js_json::number(cols), "rows": crate::js_json::number(rows)});
+    let text = format!("resized {label} to {x}x{y}");
+    Some(say_data(call.json, &data, &text))
 }
 
 /// sessions/host/interrupt.ts `interruptSession`: a Structured session's agent stopped mid-turn

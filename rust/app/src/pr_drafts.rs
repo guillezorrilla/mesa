@@ -200,7 +200,7 @@ fn text<'a>(v: &'a Value, k: &str) -> Result<&'a str, ReadFailure> {
 }
 
 /// `pendingOf`: the PR's id and my pending review on it, if I have one (id, body, comment ids).
-fn pending_of(repo: &str, number: f64) -> Result<(String, Option<Value>), ReadFailure> {
+pub(crate) fn pending_of(repo: &str, number: f64) -> Result<(String, Option<Value>), ReadFailure> {
     let (owner, name) = repo_vars(repo);
     let raw = gh_graphql(
         PENDING,
@@ -295,6 +295,16 @@ fn draft_github(repo: &str, number: f64, input: &DraftInput) -> Result<Value, Re
 /// `draftBitbucket`: one comment, `--pending`; values as `--flag=value`, so a body or path
 /// starting with `-` stays a value.
 fn draft_bitbucket(repo: &str, number: f64, input: &DraftInput) -> Result<Value, ReadFailure> {
+    create_comment(repo, number, input, true)
+}
+
+/// bitbucket-drafts.ts `createComment`: one comment, pending or posted.
+pub(crate) fn create_comment(
+    repo: &str,
+    number: f64,
+    input: &DraftInput,
+    pending: bool,
+) -> Result<Value, ReadFailure> {
     let n = crate::js_json::number_text(number);
     let mut args = vec![
         "bitbucket".to_owned(),
@@ -304,8 +314,10 @@ fn draft_bitbucket(repo: &str, number: f64, input: &DraftInput) -> Result<Value,
         format!("--pull-request={n}"),
         format!("--repo={repo}"),
         format!("--text={}", input.text),
-        "--pending".into(),
     ];
+    if pending {
+        args.push("--pending".into());
+    }
     if let Some(to) = input.reply_to {
         args.push(format!("--reply-to={to}"));
     } else if let Some(path) = input.path {
@@ -420,7 +432,17 @@ fn discard_bitbucket(repo: &str, number: f64, id: &str) -> Result<(), ReadFailur
         Some(false) => return Err(("failed", Some("not a pending draft".into()))),
         Some(true) => {}
     }
-    let pr = format!("--pull-request={n}");
+    delete_comment(repo, number, id)
+}
+
+/// bitbucket-drafts.ts `deleteComment`: the comment deleted.
+pub(crate) fn delete_comment(repo: &str, number: f64, id: &str) -> Result<(), ReadFailure> {
+    let n = crate::js_json::number_text(number);
+    let (pr, comment, repo_flag) = (
+        format!("--pull-request={n}"),
+        format!("--comment={id}"),
+        format!("--repo={repo}"),
+    );
     let gone = twg(&[
         "bitbucket",
         "pull-requests",

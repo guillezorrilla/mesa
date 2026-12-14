@@ -20,8 +20,7 @@ pub fn run(_command: &str, _matches: &ArgMatches) -> ExitCode {
     let argv: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
     match dispatch::step(&dispatch::args()) {
         Step::Answered(code) => code,
-        // A task store change this port does not make yet is the original's.
-        Step::Run(call) => answer(&call).unwrap_or_else(|| crate::original::run(&argv)),
+        Step::Run(call) => answer(&call).unwrap_or_else(|| crate::unanswered::run(&argv)),
     }
 }
 

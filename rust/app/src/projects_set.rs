@@ -127,7 +127,7 @@ fn override_value(dotted: &str, text: &str) -> Result<Value, Failure> {
 
 /// `setYamlPath(file, ProjectSchema, keys, value)`: under the lock, the file read, changed,
 /// checked and written; the project after, or core's error.
-fn set(file: &Path, keys: &[String], value: Option<&Value>) -> Result<Value, Failure> {
+pub(crate) fn set(file: &Path, keys: &[String], value: Option<&Value>) -> Result<Value, Failure> {
     let lock = PathBuf::from(format!("{}.lock", file.display()));
     let shown = file.display().to_string();
     let unset = || Failure::internal(format!("{shown}: could not set {}", keys.join(".")));
