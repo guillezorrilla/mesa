@@ -277,27 +277,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         }
         // ctx.open(), then findProject: the first thing each does with the name.
         "unregister" => crate::projects::opened(call, call.one("name")?)?.err(),
-        // pendingScripts: a mesa.yaml naming no setup, teardown or check has none to approve.
-        "projects trust" if !call.values.given("expect") => {
-            let name = call.one("project")?;
-            if let Err(code) = crate::projects::opened(call, name)? {
-                return Some(code);
-            }
-            let registry =
-                crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
-            let dir = registry.iter().find(|e| e["name"] == name)?["path"].as_str()?;
-            let file = crate::projects::project(dir)?;
-            let worktrees = &file["worktrees"];
-            if !file["check"].is_null()
-                || !worktrees["setup"].is_null()
-                || !worktrees["teardown"].is_null()
-            {
-                return None;
-            }
-            let text =
-                format!("{name}'s mesa.yaml has no setup, teardown or check waiting for approval");
-            Some(say_data(json, &json!({"project": name}), &text))
-        }
+        "projects trust" => crate::project_trust::answer(call),
         // placeUnsure: with no model (decisions.model none) nothing is asked or claimed.
         "decisions place" => match crate::config::open(call)? {
             Ok(config) if config["decisions"]["model"] == "none" => {

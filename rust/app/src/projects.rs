@@ -13,11 +13,37 @@ use crate::dispatch::Call;
 use crate::output::fail;
 use crate::schema::*;
 
+/// registry.ts `HEADER`, the comment atop registry.yaml.
+pub const HEADER: &str = "Projects registered with this profile. Managed by mesa register.";
+
 /// `RegistrySchema` in projects/registry.ts: the entries, `[]` with no file.
 pub fn registry(file: &Path) -> Option<Vec<Value>> {
     if !file.exists() {
         return Some(Vec::new());
     }
+    let text = String::from_utf8(std::fs::read(file).ok()?).ok()?;
+    parse_registry(&crate::yaml::parse(&text)?)
+}
+
+/// `updateRegistry` (changeYaml under `registry.yaml.lock`): `change` on the entries, which are
+/// parsed again and written only when it is `Ok`.
+pub fn change_registry<R, E>(
+    file: &Path,
+    change: impl FnOnce(&mut Vec<Value>) -> Option<Result<R, E>>,
+) -> Option<Result<R, E>> {
+    crate::state::locked(file, || {
+        let mut entries = registry(file)?;
+        let changed = change(&mut entries)?;
+        if changed.is_ok() {
+            let entries = parse_registry(&json!({"projects": entries}))?;
+            let text = crate::yaml_out::document(&json!({"projects": entries}), Some(HEADER))?;
+            crate::state::write_atomic(file, text.as_bytes(), 0o600)?;
+        }
+        Some(changed)
+    })?
+}
+
+fn parse_registry(input: &Value) -> Option<Vec<Value>> {
     let hash = || {
         opt(Matches(|h| {
             h.len() == 64
@@ -44,18 +70,36 @@ pub fn registry(file: &Path) -> Option<Vec<Value>> {
         ),
         ("logFiles", opt(list(text()))),
     ]);
-    let text = String::from_utf8(std::fs::read(file).ok()?).ok()?;
-    let parsed = parse(
-        &obj(vec![("projects", list(entry))]),
-        Some(&crate::yaml::parse(&text)?),
-    )??;
+    let parsed = parse(&obj(vec![("projects", list(entry))]), Some(input))??;
     parsed["projects"].as_array().cloned()
 }
 
-/// `ProjectSchema` in projects/project-file.ts, less what this port leaves to the original.
-fn project_schema() -> S {
+/// `ProjectSchema` in projects/project-file.ts; unless `full`, less the scripts and paths this
+/// port's readers leave to the original.
+fn project_schema(full: bool) -> S {
     let never = || opt(Matches(|_| false));
     let only_empty = || opt(Only(json!([])));
+    // overrides.ts: `relativePath` and `argv`.
+    let paths = || {
+        let relative = |p: &str| git_path::port::relative_file_path(p.to_owned()).is_ok();
+        if full {
+            opt(list(Matches(relative)))
+        } else {
+            only_empty()
+        }
+    };
+    let argv = || {
+        let word = Text {
+            trim: false,
+            min: 1,
+            max: usize::MAX,
+        };
+        if full {
+            opt(Items(Box::new(word), 0, 32))
+        } else {
+            only_empty()
+        }
+    };
     let recipe = || {
         opt(Text {
             trim: true,
@@ -96,10 +140,10 @@ fn project_schema() -> S {
                     }),
                 ),
                 ("fetch", opt(Bool)),
-                ("sparseDirectories", only_empty()),
-                ("carry", only_empty()),
-                ("setup", only_empty()),
-                ("teardown", only_empty()),
+                ("sparseDirectories", paths()),
+                ("carry", paths()),
+                ("setup", argv()),
+                ("teardown", argv()),
             ])),
         ),
         (
@@ -112,7 +156,18 @@ fn project_schema() -> S {
         ("terminal", opt(obj(vec![("theme", opt(Enum(themes)))]))),
         ("logs", opt(obj(vec![("panel", opt(Bool))]))),
         // A check is a script to approve.
-        ("check", never()),
+        (
+            "check",
+            if full {
+                opt(Text {
+                    trim: true,
+                    min: 1,
+                    max: usize::MAX,
+                })
+            } else {
+                never()
+            },
+        ),
     ])
 }
 
@@ -139,8 +194,18 @@ pub fn restore(dir: &str, name: &str) -> Option<()> {
     .map(|_| ())
 }
 
-/// A project's `mesa.yaml`, with the old name of worktrees.carry read as carry.
+/// A project's `mesa.yaml`, with the old name of worktrees.carry read as carry; one with scripts,
+/// carried files or a sparse checkout is `None`.
 pub fn project(dir: &str) -> Option<Value> {
+    read_project(dir, false)
+}
+
+/// `readProjectFile`'s project, scripts and paths included.
+pub fn project_full(dir: &str) -> Option<Value> {
+    read_project(dir, true)
+}
+
+fn read_project(dir: &str, full: bool) -> Option<Value> {
     let text = String::from_utf8(std::fs::read(Path::new(dir).join("mesa.yaml")).ok()?).ok()?;
     let mut input = crate::yaml::parse(&text)?;
     if let Some(Value::Object(worktrees)) = input.get_mut("worktrees")
@@ -149,7 +214,7 @@ pub fn project(dir: &str) -> Option<Value> {
     {
         worktrees.insert("carry".into(), old);
     }
-    parse(&project_schema(), Some(&input))?
+    parse(&project_schema(full), Some(&input))?
 }
 
 /// `listProjects`: each entry's row, in registry order.

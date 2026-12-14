@@ -1,0 +1,288 @@
+//! `mesa projects trust` (projects/trust.ts, `trustProject` in projects/projects.ts): approval of
+//! the exact setup, teardown and check a project's mesa.yaml names, by their fingerprints, kept in
+//! the profile's registry with a guardrail receipt.
+
+use std::io::IsTerminal;
+use std::path::Path;
+use std::process::ExitCode;
+
+use serde_json::{Map, Value, json};
+use sha2::{Digest, Sha256};
+
+use crate::dispatch::Call;
+use crate::output::{fail, say_data, usage_error};
+
+/// `TRUSTED_SCRIPTS`.
+const SCRIPTS: [&str; 3] = ["setup", "teardown", "check"];
+
+/// trust.ts `APPROVAL_FROM_SESSION`.
+const FROM_SESSION: &str = "worktree scripts and checks can only be approved from the Mesa app or a terminal outside a Mesa session";
+
+/// `scriptArgv`: a worktree script's own argv, the check as the shell line it runs in.
+fn argv(project: &Value, script: &str) -> Option<Vec<String>> {
+    let words = |v: &Value| -> Option<Vec<String>> {
+        v.as_array()?
+            .iter()
+            .map(|w| w.as_str().map(str::to_owned))
+            .collect()
+    };
+    if script == "check" {
+        let check = project["check"].as_str().filter(|c| !c.is_empty())?;
+        return Some(vec!["/bin/sh".into(), "-c".into(), check.into()]);
+    }
+    words(&project["worktrees"][script])
+}
+
+/// `scriptFingerprint`: the sha256 of the argv as JSON.
+pub fn fingerprint(argv: &[String]) -> String {
+    let text = serde_json::to_string(argv).unwrap_or_default();
+    Sha256::digest(text.as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+/// `unapprovedScripts`: each script with an argv whose fingerprint the entry has not approved.
+fn pending(project: &Value, entry: &Value) -> Vec<(&'static str, Vec<String>, String)> {
+    SCRIPTS
+        .iter()
+        .filter_map(|script| {
+            let argv = argv(project, script).filter(|a| !a.is_empty())?;
+            let print = fingerprint(&argv);
+            (entry["approved"][*script] != print.as_str()).then_some((*script, argv, print))
+        })
+        .collect()
+}
+
+/// `describePending`.
+fn describe(pending: &[(&str, Vec<String>, String)]) -> String {
+    let each = pending.iter().map(|(script, argv, print)| {
+        format!(
+            "{script} {} ({print})",
+            serde_json::to_string(argv).unwrap_or_default()
+        )
+    });
+    each.collect::<Vec<_>>().join(", ")
+}
+
+/// `trustCommand`.
+fn command(name: &str, pending: &[(&str, Vec<String>, String)]) -> String {
+    let expects: Vec<String> = pending
+        .iter()
+        .map(|p| format!("--expect {}", p.2))
+        .collect();
+    format!("mesa projects trust {name} {}", expects.join(" "))
+}
+
+/// The scripts as the receipt and `--json` show them: `{setup?: argv, teardown?: argv, check?: argv}`.
+fn scripts_of(pending: &[(&str, Vec<String>, String)]) -> Map<String, Value> {
+    pending
+        .iter()
+        .map(|(s, argv, _)| ((*s).to_owned(), json!(argv)))
+        .collect()
+}
+
+/// script-hint.ts `scriptHints`: a setup or teardown whose program is a whole command line.
+fn hints(scripts: &Map<String, Value>) -> Option<String> {
+    let found: Vec<String> = ["setup", "teardown"]
+        .iter()
+        .filter_map(|kind| {
+            let argv: Vec<&str> = scripts.get(*kind)?.as_array()?.iter().filter_map(Value::as_str).collect();
+            let program = crate::schema::js_trim(argv.first()?);
+            if !program.chars().any(crate::schema::is_js_space) {
+                return None;
+            }
+            let mut split: Vec<&str> =
+                program.split(crate::schema::is_js_space).filter(|w| !w.is_empty()).collect();
+            split.extend(&argv[1..]);
+            let quoted = serde_json::to_string(program).ok()?;
+            Some(format!(
+                "worktrees.{kind}: the list is argv, run without a shell, so {quoted} is one program name; write it as [{}]",
+                split.join(", ")
+            ))
+        })
+        .collect();
+    (!found.is_empty()).then(|| found.join("; "))
+}
+
+pub fn answer(call: &Call) -> Option<ExitCode> {
+    let json = call.json;
+    let name = call.one("project")?;
+    let mut expected: Vec<String> = call
+        .values
+        .values("expect")
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+    if let Err(code) = crate::config::open(call)? {
+        return Some(code);
+    }
+    // trustProject: a person approves, never an agent inside a Mesa window.
+    let in_window = crate::profile::window_id().is_some();
+    if in_window && !expected.is_empty() {
+        return Some(usage_error(json, FROM_SESSION));
+    }
+    if let Err(code) = crate::projects::registered(call, name)? {
+        return Some(code);
+    }
+    let registry_file = crate::profile::path(call, "registry")?;
+    let registry = crate::projects::registry(Path::new(&registry_file))?;
+    let entry = registry.iter().find(|e| e["name"] == name)?.clone();
+    let dir = entry["path"].as_str()?.to_owned();
+    let read = || -> Option<Result<Value, ExitCode>> {
+        if !Path::new(&dir).join("mesa.yaml").exists() {
+            let message =
+                format!("no mesa.yaml in {dir}; add one or run mesa register {dir} --create");
+            return Some(Err(fail(json, "not_found", &message)));
+        }
+        Some(Ok(crate::projects::project_full(&dir)?))
+    };
+    if expected.is_empty() {
+        let project = match read()? {
+            Ok(project) => project,
+            Err(code) => return Some(code),
+        };
+        let waiting = pending(&project, &entry);
+        if waiting.is_empty() {
+            let text =
+                format!("{name}'s mesa.yaml has no setup, teardown or check waiting for approval");
+            return Some(say_data(json, &json!({"project": name}), &text));
+        }
+        let described = describe(&waiting);
+        // Only a terminal has a person to ask (mesa.ts), and never with --json (cli.ts).
+        if json || !std::io::stdin().is_terminal() {
+            let message = format!(
+                "review {name}'s {described}, then run {}, or run mesa projects trust {name} in a terminal to confirm",
+                command(name, &waiting)
+            );
+            return Some(usage_error(json, &message));
+        }
+        let question = format!(
+            "{name}'s mesa.yaml runs {described} on this machine, a setup or teardown without a shell. Approve?"
+        );
+        if !crate::guardrail_gate::confirm(&question) {
+            return Some(usage_error(json, "nothing was approved"));
+        }
+        expected = waiting.into_iter().map(|p| p.2).collect();
+    }
+    if in_window {
+        return Some(usage_error(json, FROM_SESSION));
+    }
+    crate::receipt_write::ready(call)?;
+    let changed = crate::projects::change_registry(Path::new(&registry_file), |entries| {
+        let Some(entry) = entries.iter_mut().find(|e| e["name"] == name) else {
+            let message = format!("no project named {name}; see mesa projects");
+            return Some(Err(fail(json, "not_found", &message)));
+        };
+        let project = match read()? {
+            Ok(project) => project,
+            Err(code) => return Some(Err(code)),
+        };
+        let chosen: Vec<(&str, Vec<String>, String)> = SCRIPTS
+            .iter()
+            .filter_map(|s| {
+                let argv = argv(&project, s).filter(|a| !a.is_empty())?;
+                let print = fingerprint(&argv);
+                expected.contains(&print).then_some((*s, argv, print))
+            })
+            .collect();
+        if !expected.iter().all(|e| chosen.iter().any(|c| &c.2 == e)) {
+            let waiting = pending(&project, entry);
+            let described = describe(&waiting);
+            let now = if described.is_empty() {
+                "nothing that waits for approval".to_owned()
+            } else {
+                described
+            };
+            let message = format!(
+                "{name}'s mesa.yaml changed since its scripts were reviewed; nothing was approved. It now runs {now}"
+            );
+            let data = json!({"project": name, "scripts": pending_data(&waiting)});
+            let failure = crate::output::Failure::new("usage", message).with(data);
+            return Some(Err(failure.answer(json)));
+        }
+        // approveScripts: each approved fingerprint set, after those already there.
+        let mut approved = entry["approved"].as_object().cloned().unwrap_or_default();
+        for (script, _, print) in &chosen {
+            approved.insert((*script).to_owned(), json!(print));
+        }
+        let map = entry.as_object_mut()?;
+        map.shift_remove("approved");
+        map.insert("approved".into(), Value::Object(approved));
+        Some(Ok(scripts_of(&chosen)))
+    })?;
+    let scripts = match changed {
+        Ok(scripts) => scripts,
+        Err(code) => return Some(code),
+    };
+    let mut outputs = json!({"override": "trusted"});
+    outputs.as_object_mut()?.extend(scripts.clone());
+    let action = crate::receipt_write::Action {
+        kind_type: "action",
+        kind: "guardrail",
+        summary: format!("Approved scripts in {name}"),
+        project: Some(name.to_owned()),
+        inputs: json!({"name": name, "expected": expected}),
+        outputs,
+        ..Default::default()
+    };
+    let (receipt, warning) = crate::receipt_write::record(call, action)?;
+    // joinWarnings: the action's own hint first, then the receipt's.
+    let warning = [hints(&scripts), warning]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join("; ");
+    let approved: Vec<String> = scripts
+        .iter()
+        .map(|(s, argv)| format!("{s} {}", serde_json::to_string(argv).unwrap_or_default()))
+        .collect();
+    let text = format!("approved {} for {name}", approved.join(" and "));
+    let mut data = json!({"project": name});
+    data.as_object_mut()?.extend(scripts);
+    Some(crate::receipt_write::recorded(
+        json,
+        data,
+        &text,
+        (receipt, (!warning.is_empty()).then_some(warning)),
+    ))
+}
+
+/// `PendingScripts` as needs_approval's details hold it: `{script: {argv, fingerprint}}`.
+fn pending_data(pending: &[(&str, Vec<String>, String)]) -> Value {
+    let map: Map<String, Value> = pending
+        .iter()
+        .map(|(s, argv, print)| ((*s).to_owned(), json!({"argv": argv, "fingerprint": print})))
+        .collect();
+    Value::Object(map)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fingerprints_and_hints_as_core_words_them() {
+        let argv = vec!["pnpm".to_owned(), "install".to_owned()];
+        // sha256 of ["pnpm","install"]
+        assert_eq!(fingerprint(&argv).len(), 64);
+        let scripts: Map<String, Value> = [("setup".to_owned(), json!(["pnpm  install", "-x"]))]
+            .into_iter()
+            .collect();
+        assert_eq!(
+            hints(&scripts).as_deref(),
+            Some(
+                "worktrees.setup: the list is argv, run without a shell, so \"pnpm  install\" is one program name; write it as [pnpm, install, -x]"
+            )
+        );
+        assert!(
+            hints(
+                &json!({"setup": argv})
+                    .as_object()
+                    .cloned()
+                    .unwrap_or_default()
+            )
+            .is_none()
+        );
+    }
+}

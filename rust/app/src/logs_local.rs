@@ -18,7 +18,6 @@ const MODULE_FILES: [&str; 4] = [
     "pom.xml",
     "package.json",
 ];
-const HEADER: &str = "Projects registered with this profile. Managed by mesa register.";
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
@@ -262,10 +261,8 @@ fn suggested(dir: &str, known: &[String]) -> Vec<String> {
 /// log-files.ts `changeLogFiles` through `updateRegistry`: the list the project has after.
 fn change_log_files(call: &Call, name: &str, path: &str, add: bool) -> Option<Vec<String>> {
     let registry = crate::profile::path(call, "registry")?;
-    let registry = Path::new(&registry);
-    crate::state::locked(registry, || {
+    crate::projects::change_registry(Path::new(&registry), |entries| {
         let mut files = Vec::new();
-        let mut entries = crate::projects::registry(registry)?;
         for entry in entries.iter_mut().filter(|e| e["name"] == name) {
             let mut kept: Vec<String> = strings(&entry["logFiles"]);
             kept.retain(|f| f != path);
@@ -279,10 +276,9 @@ fn change_log_files(call: &Call, name: &str, path: &str, add: bool) -> Option<Ve
             }
             files = kept;
         }
-        let text = crate::yaml_out::document(&json!({"projects": entries}), Some(HEADER))?;
-        crate::state::write_atomic(registry, text.as_bytes(), 0o600)?;
-        Some(files)
+        Some(Ok::<_, ()>(files))
     })?
+    .ok()
 }
 
 /// log-files.ts `changedAt`: when a file last changed, as an ISO time; null when it is gone.

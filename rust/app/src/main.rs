@@ -141,6 +141,7 @@ mod profile;
 mod profile_init;
 mod profiles;
 mod project_folder;
+mod project_trust;
 mod projects;
 mod prompt_readers;
 mod prompts;
