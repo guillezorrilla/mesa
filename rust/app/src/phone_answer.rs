@@ -17,6 +17,8 @@ pub fn answer(call: &Call, kept: &Kept, asked: &Value) -> Result<Value, String> 
         "sessions" => Ok(json!({"rows": board_rows(call, kept)?})),
         "worktrees" => worktrees(call, text("project")),
         "inbox" => inbox(call),
+        "prompt" => prompt(call, text("id")),
+        "prompts" => prompts(call),
         "noticesRead" => command(call, &["notifications", "read", "--all"], &[]),
         // The command refuses an empty id as usage; markRead finds no such item.
         "noticeRead" if text("id").is_empty() => Err("no inbox item ".into()),
@@ -43,6 +45,42 @@ pub fn board_rows(call: &Call, kept: &Kept) -> Result<Vec<Value>, String> {
     let root = crate::profile::path(call, "root").ok_or("no profile")?;
     let held = crate::phone_queue::all(&std::path::Path::new(&root).join("phone-queue.json"))?;
     Ok(crate::phone_rows::queued_rows(rows, &held))
+}
+
+/// store.ts `get`'s refusal of an id that names no readable record; `Err` when this port is
+/// not sure of the record.
+fn known(call: &Call, id: &str) -> Result<(), String> {
+    let dir = crate::profile::path(call, "sessions").ok_or("no profile")?;
+    let unsure = || format!("mesa phone serve does not read session {id} in Rust yet");
+    if !crate::profile::is_session_id(id) {
+        return Err(format!("no session {id}"));
+    }
+    match crate::records::find(std::path::Path::new(&dir), id) {
+        Some(Ok(Some(_))) => Ok(()),
+        Some(Ok(None)) => Err(format!("no session {id}")),
+        _ => Err(unsure()),
+    }
+}
+
+/// answer.ts `prompt`: session `id`'s pending prompt (pendingPrompt), without its session.
+fn prompt(call: &Call, id: &str) -> Result<Value, String> {
+    known(call, id)?;
+    let read = crate::output::quietly(|| crate::pending::prompt(call, id));
+    let mut prompt = read
+        .ok_or_else(|| format!("mesa phone serve does not read session {id}'s prompt in Rust yet"))?
+        .map_err(|failed| failed.message)?;
+    if let Some(map) = prompt.as_object_mut() {
+        map.remove("session");
+    }
+    Ok(prompt)
+}
+
+/// answer-steer.ts `prompts`: the saved prompts, each its name and text.
+fn prompts(call: &Call) -> Result<Value, String> {
+    let file = crate::profile::path(call, "prompts").ok_or("no profile")?;
+    let list = crate::prompts::list(std::path::Path::new(&file))
+        .ok_or("mesa phone serve does not read these saved prompts in Rust yet")?;
+    Ok(json!({"prompts": list}))
 }
 
 /// A call answered by the `mesa` command over the same core function, run as its own process:
