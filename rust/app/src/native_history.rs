@@ -116,14 +116,19 @@ pub fn search(call: &Call) -> Option<ExitCode> {
     };
     let data = crate::conversation_search::search(&rows, rows.len(), needle)?;
     let hits = data["hits"].as_array()?;
-    let cells: Vec<Vec<&str>> = hits
+    // An excerpt holding half a pair is written with U+FFFD, as Node writes it.
+    let cells: Vec<Vec<String>> = hits
         .iter()
         .map(|h| {
             ["id", "agent", "role", "excerpt"]
                 .iter()
-                .map(|k| h[*k].as_str().unwrap_or_default())
+                .map(|k| crate::js_json::lossy(&h[*k]).unwrap_or_default())
                 .collect()
         })
+        .collect();
+    let cells: Vec<Vec<&str>> = cells
+        .iter()
+        .map(|r| r.iter().map(String::as_str).collect())
         .collect();
     let mut lines = vec![if hits.is_empty() {
         "no matching conversation text".to_owned()
