@@ -44,15 +44,27 @@ fn set_status(dir: &Path, id: &str, key: &str, status: &str, reason: Option<&str
 /// sendReview of `checked` (a ReviewPreview) to session `id` as a `kind` review, printed with
 /// `noun` (`response review`, `browser annotation`).
 pub fn send(call: &Call, id: &str, kind: &str, checked: &Value, noun: &str) -> Option<ExitCode> {
+    let data = match delivery(call, id, kind, checked)? {
+        Ok(data) => data,
+        Err(code) => return Some(code),
+    };
+    let status = data["status"].as_str().unwrap_or_default();
+    let text = format!("{status} {noun} {} to {id}", &checked["id"].as_str()?[..12]);
+    Some(say_data(call.json, &data, &text))
+}
+
+/// sendReview's ReviewDelivery, or the refusal it throws printed.
+pub fn delivery(
+    call: &Call,
+    id: &str,
+    kind: &str,
+    checked: &Value,
+) -> Option<Result<Value, ExitCode>> {
     let json = call.json;
     let key = checked["id"].as_str()?;
     let dir = crate::profile::path(call, "sessions")?;
     let dir = Path::new(&dir);
-    let answer = |data: Value| {
-        let status = data["status"].as_str().unwrap_or_default().to_owned();
-        let text = format!("{status} {noun} {} to {id}", &key[..12]);
-        Some(say_data(json, &data, &text))
-    };
+    let answer = |data: Value| Some(Ok(data));
     let uncertain =
         |reason: &str| json!({"id": key, "target": id, "status": "uncertain", "reason": reason});
     let record = crate::records::get(dir, id)?;
@@ -118,9 +130,10 @@ pub fn send(call: &Call, id: &str, kind: &str, checked: &Value, noun: &str) -> O
         }
         return answer(uncertain(INSPECT));
     }
-    let done = match crate::send::sent(call, id, checked["prompt"].as_str()?)? {
+    let notes = checked.get("notes").filter(|n| !n.is_null());
+    let done = match crate::send::sent(call, id, checked["prompt"].as_str()?, notes)? {
         Ok(done) => done,
-        Err(Refused::Printed(code)) => return Some(code),
+        Err(Refused::Printed(code)) => return Some(Err(code)),
         Err(Refused::Failed(failure)) => {
             let blocked = failure.code == "guardrail_blocked";
             let safe_no_send = failure
@@ -136,7 +149,7 @@ pub fn send(call: &Call, id: &str, kind: &str, checked: &Value, noun: &str) -> O
                 return None;
             }
             if blocked {
-                return Some(failure.answer(json));
+                return Some(Err(failure.answer(json)));
             }
             return answer(
                 json!({"id": key, "target": id, "status": status, "reason": failure.message}),

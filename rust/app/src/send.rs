@@ -81,7 +81,7 @@ fn ended() -> Failure {
 /// sends something else does (recordedOutput over the result, `sent N characters to <id>`).
 pub fn deliver(call: &Call, id: &str, prompt: &str, plain: bool) -> Option<ExitCode> {
     let json = call.json;
-    let done = match sent(call, id, prompt)? {
+    let done = match sent(call, id, prompt, None)? {
         Ok(done) => done,
         Err(Refused::Failed(failure)) => return Some(failure.answer(json)),
         Err(Refused::Printed(code)) => return Some(code),
@@ -120,8 +120,14 @@ pub fn deliver(call: &Call, id: &str, prompt: &str, plain: bool) -> Option<ExitC
     Some(say_data(json, &Value::Object(data), &text))
 }
 
-/// input.ts `send` of `prompt` to session `id`, with the call's flags.
-pub fn sent(call: &Call, id: &str, prompt: &str) -> Option<Result<Delivered, Refused>> {
+/// input.ts `send` of `prompt` to session `id`, with the call's flags and the review notes it
+/// carries (kept in its receipt).
+pub fn sent(
+    call: &Call,
+    id: &str,
+    prompt: &str,
+    notes: Option<&Value>,
+) -> Option<Result<Delivered, Refused>> {
     let force = call.values.given("force");
     let from = call.values.value("from");
     let no_from = call.values.given("no-from");
@@ -276,6 +282,9 @@ pub fn sent(call: &Call, id: &str, prompt: &str) -> Option<Result<Delivered, Ref
         }
         if no_from {
             inputs.insert("noFrom".into(), json!(true));
+        }
+        if let Some(notes) = notes {
+            inputs.insert("notes".into(), notes.clone());
         }
         Some(crate::receipt_write::Action {
             kind_type: "action",

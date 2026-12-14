@@ -22,7 +22,7 @@ const WRITE_KINDS: [&str; 3] = ["capture", "vault-change", "decision"];
 const FOLDED: [&str; 5] = ["agreed", "unsure", "failed", "skipped", "repeated"];
 
 /// lib/format.ts `counted`.
-fn counted(n: usize, noun: &str) -> String {
+pub fn counted(n: usize, noun: &str) -> String {
     format!("{n} {noun}{}", if n == 1 { "" } else { "s" })
 }
 

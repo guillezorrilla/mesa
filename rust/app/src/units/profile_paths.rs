@@ -197,15 +197,14 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "review changes" => crate::lookups::session(call, call.one("session")?)
             .or_else(|| crate::change_review::changes(call)),
         "review notes"
+        | "review notes add"
         | "review notes clear"
         | "review notes edit"
         | "review notes remove"
         | "review notes resolve"
-        | "review notes send"
-        | "sessions config"
-        | "sessions controls"
-        | "sessions mode"
-        | "sessions model"
+        | "review notes send" => crate::lookups::session(call, call.one("session")?)
+            .or_else(|| crate::review_notes::answer(call)),
+        "sessions config" | "sessions controls" | "sessions mode" | "sessions model"
         | "vault capture" => crate::lookups::session(call, call.one("session")?),
         "browser select"
         | "browser clear"

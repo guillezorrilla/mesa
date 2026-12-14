@@ -20,7 +20,7 @@ type Working = (Value, String, Option<String>);
 
 /// readings.ts `workingFolder`: the record with its readings refreshed, its project and the
 /// folder its agent works in; `None` when the record or its readings do not read here.
-fn working_folder(dir: &Path, id: &str) -> Option<Result<Working, Failed>> {
+pub fn working_folder(dir: &Path, id: &str) -> Option<Result<Working, Failed>> {
     let path = dir.join(format!("{id}.json"));
     if !crate::profile::is_session_id(id) || !path.exists() {
         return Some(Err(Failed::new("not_found", format!("no session {id}"))));
@@ -54,7 +54,7 @@ fn changes(cwd: &str, untracked: bool) -> Result<bool, Failed> {
 }
 
 /// `currentBranch`: the branch checked out at `cwd`, none when detached.
-fn current_branch(cwd: &str) -> Result<Option<String>, Failed> {
+pub fn current_branch(cwd: &str) -> Result<Option<String>, Failed> {
     let ran = command(cwd, &["symbolic-ref", "--quiet", "--short", "HEAD"], 5)?;
     Ok(ran
         .ok
