@@ -140,7 +140,7 @@ function arms(unit) {
   return routed;
 }
 const unitWords = {};
-for (const m of parsed['units/mod.rs'].text.matchAll(/((?:"[\w-]+"\s*\|?\s*)+)if !sent_to_original\("(\w+)"\)/g)) {
+for (const m of parsed['units/mod.rs'].text.matchAll(/((?:"[\w-]+"[\s|]*)+)if !sent_to_original\("(\w+)"\)/g)) {
   unitWords[m[2]] = [...m[1].matchAll(/"([\w-]+)"/g)].map((x) => x[1]);
 }
 const byUnit = { PROFILE_PATHS: 'units/profile_paths.rs', FORMAT: 'units/format.rs', RELEASE_NOTES: 'units/release_notes.rs' };
@@ -180,7 +180,7 @@ const label = (f, l, fn) => {
   return via.length ? 'shared (' + via.length + ' commands)' : 'not reached from a command';
 };
 
-const cell = (s) => s.replace(/\|/g, '\\|').replace(/\s+/g, ' ').trim();
+const cell = (s) => s.replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\s+/g, ' ').trim();
 const cut = (s, n = 160) => (s.length > n ? s.slice(0, n - 3) + '...' : s);
 const said = (f, l) => {
   const { lines, comments } = parsed[f];

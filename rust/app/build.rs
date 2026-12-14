@@ -141,7 +141,8 @@ fn license_text(dir: &Path) -> String {
 fn crates(manifest: &Path) -> Vec<Value> {
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
     let output = Command::new(cargo)
-        .args(["metadata", "--format-version", "1", "--offline", "--locked"])
+        // Not --offline: a build fetches only its host's crates, and the list needs both Macs'.
+        .args(["metadata", "--format-version", "1", "--locked"])
         .args(["--filter-platform", "aarch64-apple-darwin"])
         .args(["--filter-platform", "x86_64-apple-darwin"])
         .arg("--manifest-path")
