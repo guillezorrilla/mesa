@@ -128,12 +128,35 @@ pub fn accepts_mesa_writes(vault: &Path) -> Option<bool> {
         return Some(true);
     }
     if !entries.iter().any(|n| n == "log.md") {
-        // A folder of receipts only is the original's to judge.
-        return (entries != ["receipts"]).then_some(false);
+        // A vault Mesa started, holding nothing but receipts.
+        return if entries == ["receipts"] {
+            receipts_only(&vault.join("receipts"))
+        } else {
+            Some(false)
+        };
     }
     let log = fs::read_to_string(vault.join("log.md")).ok()?;
     let first = log.split('\n').next().unwrap_or_default();
     Some(first.starts_with("- ") && first.ends_with(" vault initialised by mesa"))
+}
+
+/// `receiptsOnly`: every file at any depth named as a receipt is; `None` for a folder that does
+/// not open.
+fn receipts_only(dir: &Path) -> Option<bool> {
+    for entry in fs::read_dir(dir).ok()? {
+        let entry = entry.ok()?;
+        let kind = entry.file_type().ok()?;
+        let name = entry.file_name().into_string().ok()?;
+        let fits = if kind.is_dir() {
+            receipts_only(&entry.path())?
+        } else {
+            !kind.is_file() || crate::receipts::key(&name).is_some()
+        };
+        if !fits {
+            return Some(false);
+        }
+    }
+    Some(true)
 }
 
 /// Whether `record` will answer for `call`: a profile whose vault (or its want of one) this
@@ -264,7 +287,15 @@ fn note_text(fields: &Map<String, Value>, summary: &str) -> Option<String> {
 /// action runs: the vault, or the warning that says none is written; `None` for the original.
 pub fn vault_for(call: &crate::dispatch::Call) -> Option<Result<std::path::PathBuf, String>> {
     let config = crate::config::open(call)?.ok()?;
-    let Some(vault) = config["vault"].as_str().filter(|v| !v.is_empty()) else {
+    vault_of(Some(&config))
+}
+
+/// `vault_for` over a config that may be missing (configIfAny): none, no vault.
+pub fn vault_of(config: Option<&Value>) -> Option<Result<std::path::PathBuf, String>> {
+    let vault = config
+        .and_then(|c| c["vault"].as_str())
+        .filter(|v| !v.is_empty());
+    let Some(vault) = vault else {
         return Some(Err("no receipt: the profile has no vault yet".into()));
     };
     if !accepts_mesa_writes(Path::new(vault))? {
@@ -295,10 +326,35 @@ pub fn kept(
     }
 }
 
-/// schema.ts `decisionEntries` of a Decision with no key value in its labels: one entry per
-/// answer, its question's id as `question`, its numbers to 6 decimals (`sixDecimals`), with the
-/// backend, in ReceiptSchema's order.
+/// schema.ts `decisionEntries` of a Decision with no key value in its labels.
 pub fn decision_entries(decision: &Value) -> Vec<Value> {
+    decision_entries_with(decision, &|t: &str| t.to_owned())
+}
+
+/// `redactedLabels`: each label redacted, kept distinct with ` (2)`, ` (3)`...
+fn redacted_labels(labels: &[&str], redact: &dyn Fn(&str) -> String) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    for label in labels {
+        let clean = redact(label);
+        let mut unique = clean.clone();
+        let mut n = 2;
+        while out.iter().any(|(_, u)| *u == unique) {
+            unique = format!("{clean} ({n})");
+            n += 1;
+        }
+        // A Map keeps a repeated label's first place and its last value.
+        match out.iter_mut().find(|(l, _)| l == label) {
+            Some(slot) => slot.1 = unique,
+            None => out.push(((*label).to_owned(), unique)),
+        }
+    }
+    out
+}
+
+/// schema.ts `decisionEntries(decision, redact)`: one entry per answer, its question's id as
+/// `question`, its numbers to 6 decimals (`sixDecimals`), its labels redacted and kept distinct,
+/// with the backend, in ReceiptSchema's order.
+pub fn decision_entries_with(decision: &Value, redact: &dyn Fn(&str) -> String) -> Vec<Value> {
     fn six(v: &Value) -> Value {
         match v {
             Value::Number(n) => {
@@ -308,26 +364,70 @@ pub fn decision_entries(decision: &Value) -> Vec<Value> {
             other => other.clone(),
         }
     }
+    let find = |labels: &[(String, String)], l: &str| {
+        labels
+            .iter()
+            .find(|(k, _)| k == l)
+            .map_or_else(|| redact(l), |(_, v)| v.clone())
+    };
     let backend = &decision["backend"];
-    decision["answers"]
+    let answers: Vec<&Value> = decision["answers"]
         .as_array()
         .into_iter()
         .flatten()
+        .collect();
+    let ids: Vec<&str> = answers
+        .iter()
+        .map(|a| a["id"].as_str().unwrap_or_default())
+        .collect();
+    let questions = redacted_labels(&ids, redact);
+    answers
+        .iter()
         .map(|a| {
+            let names: Vec<&str> = a["probabilities"]
+                .as_object()
+                .map(|m| m.keys().map(String::as_str).collect())
+                .unwrap_or_default();
+            let labels = redacted_labels(&names, redact);
             let mut entry = Map::new();
-            entry.insert("question".into(), a["id"].clone());
+            entry.insert(
+                "question".into(),
+                json!(find(&questions, a["id"].as_str().unwrap_or_default())),
+            );
             for (k, v) in a
                 .as_object()
                 .into_iter()
                 .flatten()
                 .filter(|(k, _)| *k != "id")
             {
-                entry.insert(k.clone(), six(v));
+                let v = match (k.as_str(), v) {
+                    ("probabilities", Value::Object(m)) => {
+                        Value::Object(m.iter().map(|(l, p)| (find(&labels, l), six(p))).collect())
+                    }
+                    ("answer", Value::String(s)) if a["kind"] == "Choice" => {
+                        json!(find(&labels, s))
+                    }
+                    _ => six(v),
+                };
+                entry.insert(k.clone(), v);
             }
             entry.insert("backend".into(), backend.clone());
             Value::Object(entry)
         })
         .collect()
+}
+
+/// `restoreLogLine`: the log.md line of the receipt at `path` saying `summary`, appended at `ms`
+/// unless log.md has it already.
+pub fn restore_log_line(vault: &Path, summary: &str, path: &str, ms: i64) -> Option<()> {
+    let line = crate::daily::one_line(&crate::receipts::log_line(summary, path));
+    if fs::read_to_string(vault.join("log.md"))
+        .ok()?
+        .contains(&line)
+    {
+        return Some(());
+    }
+    append_log(vault, &line, ms)
 }
 
 /// `appendLog`: `- <ISO> <line>` added to log.md in one write, after a newline if it lacks one.

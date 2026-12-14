@@ -1,0 +1,42 @@
+//! Whose context a decision call may use (decisions/scope.ts `decisionBinding` over
+//! vault/mount/binding.ts `vaultBinding`): inside a Mesa window its own session only, outside one
+//! the session named, bound as the vault server binds (vault_binding.rs); a stopped, removed or
+//! foreign session is refused.
+
+use serde_json::{Map, Value};
+
+use crate::dispatch::Call;
+
+type Record = Map<String, Value>;
+
+/// `decisionBinding(ctx, given)`: the live session, or why none (a usage refusal). `None` for
+/// a record this port cannot read.
+pub fn binding(call: &Call, given: Option<&str>) -> Option<Result<Record, String>> {
+    let profile = crate::profile::name(call)?;
+    let given = given.filter(|g| !g.is_empty());
+    let caller = crate::profile::window_id();
+    if let (Some(c), Some(g)) = (&caller, given)
+        && g != c
+    {
+        return Some(Err(format!(
+            "session {c} uses only its own context, not session {g}'s"
+        )));
+    }
+    let Some(id) = caller.clone().or(given.map(str::to_owned)) else {
+        return Some(Err(
+            "not in a Mesa session: name one with --session <id>".into()
+        ));
+    };
+    // Outside a window the session named, as this profile's.
+    let window_profile = match caller {
+        Some(_) => std::env::var("MESA_PROFILE").ok(),
+        None => Some(profile),
+    };
+    match crate::vault_binding::binding(call, &id, window_profile.as_deref())? {
+        Ok(session) => Some(Ok(session)),
+        Err(crate::vault_binding::Unbound::Refused(why)) => Some(Err(why)),
+        Err(crate::vault_binding::Unbound::Threw(message)) => {
+            Some(Err(format!("session binding failed: {message}")))
+        }
+    }
+}

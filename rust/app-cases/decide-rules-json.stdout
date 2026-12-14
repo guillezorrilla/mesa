@@ -1,0 +1,1 @@
+{"ok":true,"data":{"questions":[{"kind":"Noul","id":"ok","statement":"it works"}],"answers":[{"id":"ok","kind":"Noul","answer":false,"probabilities":0.5}],"backend":"rules","at":"[..]",[..],"receipt":{"id":"[..]","path":"receipts/2026/12/[..]-decision-[..].md"}}}

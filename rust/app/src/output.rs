@@ -18,8 +18,37 @@ fn print(mut out: impl Write, text: &str) {
     let _ = writeln!(out, "{text}");
 }
 
+thread_local! {
+    static CAPTURE: std::cell::RefCell<Option<Option<serde_json::Value>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// `f`, a command answered with --json inside another's (a vault server's tool), its envelope
+/// kept instead of printed: `None` when `f` leaves the case to the original.
+pub fn captured(f: impl FnOnce() -> Option<ExitCode>) -> Option<serde_json::Value> {
+    CAPTURE.with(|c| *c.borrow_mut() = Some(None));
+    let answered = f();
+    let envelope = CAPTURE.with(|c| c.borrow_mut().take()).flatten();
+    let _ = answered?;
+    envelope
+}
+
+/// Whether `envelope` was kept by `captured` instead of printed.
+fn kept(envelope: &serde_json::Value) -> bool {
+    CAPTURE.with(|c| {
+        let mut c = c.borrow_mut();
+        let keeping = c.is_some();
+        if keeping {
+            *c = Some(Some(envelope.clone()));
+        }
+        keeping
+    })
+}
+
 /// A command's text, its data the same text.
 pub fn say(json: bool, text: &str) -> ExitCode {
+    if json && kept(&json!({"ok": true, "data": text})) {
+        return ExitCode::SUCCESS;
+    }
     if json {
         print(
             std::io::stdout().lock(),
@@ -33,6 +62,9 @@ pub fn say(json: bool, text: &str) -> ExitCode {
 
 /// A command's data with `--json` (its numbers as JSON.stringify prints them), else its text.
 pub fn say_data(json: bool, data: &serde_json::Value, text: &str) -> ExitCode {
+    if json && kept(&json!({"ok": true, "data": data})) {
+        return ExitCode::SUCCESS;
+    }
     if json {
         print(
             std::io::stdout().lock(),
@@ -42,6 +74,29 @@ pub fn say_data(json: bool, data: &serde_json::Value, text: &str) -> ExitCode {
         print(std::io::stdout().lock(), text);
     }
     ExitCode::SUCCESS
+}
+
+thread_local! {
+    static LAST_FAILURE: std::cell::RefCell<Option<(String, String)>> = const { std::cell::RefCell::new(None) };
+}
+
+thread_local! {
+    static QUIET: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// `f` with its failures kept (last_failure) but not said: a command run inside another's
+/// answer, as a hook starts a capture run, whose refusal is a warning nobody prints.
+pub fn quietly<R>(f: impl FnOnce() -> R) -> R {
+    QUIET.with(|q| q.set(true));
+    let out = f();
+    QUIET.with(|q| q.set(false));
+    out
+}
+
+/// The code and message of the last failure this process said, for a caller that records why
+/// the command it ran failed (a capture's claim released).
+pub fn last_failure() -> Option<(String, String)> {
+    LAST_FAILURE.with(|last| last.borrow().clone())
 }
 
 /// A `MesaError(code, message)`, with its exit code from EXIT_CODES in core's lib/result.ts.
@@ -68,9 +123,16 @@ pub fn fail_with(
         "needs_approval" => 10,
         _ => 1,
     };
+    LAST_FAILURE.with(|last| *last.borrow_mut() = Some((code.to_owned(), message.to_owned())));
+    if QUIET.with(|q| q.get()) {
+        return ExitCode::from(exit);
+    }
     let mut failed = json!({"ok": false, "error": {"code": code, "message": message}});
     if let Some(details) = details {
         failed["error"]["details"] = details;
+    }
+    if json && kept(&failed) {
+        return ExitCode::from(exit);
     }
     if json {
         print(std::io::stdout().lock(), &failed.to_string());

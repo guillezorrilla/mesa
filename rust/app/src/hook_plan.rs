@@ -36,7 +36,7 @@ pub(crate) fn changed(
 
 /// reportsAtTurnEnd's first reads: none with reports off or no child reporting to `parent`;
 /// whether reports are due now, read without writing, their prompt one this port writes.
-fn turn_reports(
+pub(crate) fn turn_reports(
     call: &Call,
     config: &Option<Value>,
     dir: &Path,
@@ -78,6 +78,9 @@ pub(crate) struct Plan {
     /// reportsAtTurnEnd, run once the event is written: the parent, its family as it reports now,
     /// the hold, and whether the turn goes on with its reports.
     pub(crate) reports: Option<TurnReports>,
+    /// startCapture's session, when a Vault capture is due at this turn's end, and whether its
+    /// reports are read again after it (its run is a child the reports then see).
+    pub(crate) capture: Option<(String, bool)>,
 }
 
 /// A parent's turn end with children reporting to it.
@@ -105,6 +108,7 @@ pub(crate) fn plan(
         readings: Vec::new(),
         instruction: String::new(),
         reports: None,
+        capture: None,
     };
     // owner: the live record whose own native conversation sent the event.
     let owner = after.as_ref().filter(|r| {
@@ -132,7 +136,11 @@ pub(crate) fn plan(
                 let config = config()?;
                 let events = crate::profile::path(call, "events")?;
                 if capture_due(&config, turned, Path::new(&events))? {
-                    return None;
+                    // startCapture, after the event and its readings are written.
+                    crate::capture_land::ready(config.as_ref()?["vault"].as_str()?)?;
+                    let reports = call.values.given("continues")
+                        && line["payload"]["stop_hook_active"] != true;
+                    plan.capture = Some((turned["id"].as_str()?.to_owned(), reports));
                 }
                 let continues = call.values.given("continues");
                 let active = line["payload"]["stop_hook_active"] == true;

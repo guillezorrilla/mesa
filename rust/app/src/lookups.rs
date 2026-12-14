@@ -144,28 +144,6 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 Some(details),
             ))
         }
-        "vault read" => {
-            let config = match crate::config::open(call)? {
-                Ok(config) => config,
-                Err(code) => return Some(code),
-            };
-            let vault = config["vault"].as_str()?;
-            let path = call.one("path")?;
-            Some(match vault_absent(vault, path)? {
-                Err(why) => usage_error(json, &format!("vault path {path} is {why}")),
-                Ok(()) => fail(json, "not_found", &format!("no item at {path} in {vault}")),
-            })
-        }
-        "vault search" if !call.values.given("limit") => {
-            if let Err(code) = crate::config::open(call)? {
-                return Some(code);
-            }
-            let words = call.rest("words");
-            if !words.iter().all(|w| crate::schema::js_trim(w).is_empty()) {
-                return None;
-            }
-            Some(usage_error(json, "search the vault for at least one word"))
-        }
         // requireTty, before the command looks at anything.
         "view"
             if !call.values.given("app")
@@ -174,18 +152,6 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             Some(usage_error(
                 json,
                 "not a terminal: run this in one, or use mesa view --app",
-            ))
-        }
-        // saveSummary: a read-only run, then whom it is for; outside a window, with no --session,
-        // nobody.
-        "vault save summary"
-            if !call.values.given("session")
-                && crate::profile::window_id().is_none()
-                && std::env::var_os("MESA_VAULT_READ_ONLY").is_none_or(|v| v.is_empty()) =>
-        {
-            Some(usage_error(
-                json,
-                "pass --session, or save it from that session",
             ))
         }
         "projects visit" => crate::projects::opened(call, call.one("name")?)?.err(),
@@ -223,32 +189,6 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             let message = format!("profile {name} already exists; choose a new profile");
             Some(usage_error(json, &message))
         }
-        "vault save decision" => {
-            // The flags are read before the save: --probability, then --confidence.
-            let plain = call.values.values("probability").iter().all(|word| {
-                word.rfind('=')
-                    .is_some_and(|at| at > 0 && plain_number(&word[at + 1..]))
-            });
-            let options: Vec<&str> = call
-                .values
-                .values("probability")
-                .iter()
-                .filter_map(|w| w.rfind('=').map(|at| &w[..at]))
-                .collect();
-            let twice = (1..options.len()).any(|i| options[..i].contains(&options[i]));
-            if !plain || twice || !call.values.value("confidence").is_none_or(plain_number) {
-                return None;
-            }
-            let read_only = std::env::var_os("MESA_VAULT_READ_ONLY").is_some_and(|v| !v.is_empty());
-            let given = call.values.given("project") || call.values.given("session");
-            if read_only || given || crate::profile::window_id().is_some() {
-                return None;
-            }
-            Some(usage_error(
-                json,
-                "pass --project, or save it from a session on a project; General has none",
-            ))
-        }
         _ => None,
     }
 }
@@ -276,42 +216,6 @@ pub fn has_records(call: &Call) -> Option<bool> {
             .flatten()
             .any(|e| e.file_name().to_string_lossy().ends_with(".json")),
     )
-}
-
-/// outOfScope, then readVaultItem's listing, for a path with nothing there: `Err(why)` for one out
-/// of scope, `Ok` for one in scope that no item can be. `None` when something is there, or on the
-/// way through a link, which the original judges.
-fn vault_absent(vault: &str, path: &str) -> Option<Result<(), &'static str>> {
-    let parts: Vec<&str> = path.split('/').collect();
-    if path.starts_with('/') || parts.contains(&"..") {
-        return Some(Err("outside the vault"));
-    }
-    // resolve(vault, path) is the vault itself: an empty path, or only `.` parts.
-    if parts.iter().all(|p| p.is_empty() || *p == ".") {
-        return Some(Err("outside the vault"));
-    }
-    if crate::vault_scope::is_internal(path) {
-        return Some(Err("a vault internal"));
-    }
-    let root = Path::new(vault);
-    if !std::fs::symlink_metadata(root).ok()?.is_dir() {
-        return None;
-    }
-    // Every part that exists must be a plain folder, and the last must not exist.
-    let mut at = root.to_path_buf();
-    let named: Vec<&str> = parts
-        .into_iter()
-        .filter(|p| !p.is_empty() && *p != ".")
-        .collect();
-    for (i, part) in named.iter().enumerate() {
-        at.push(part);
-        match std::fs::symlink_metadata(&at) {
-            Err(_) => return Some(Ok(())),
-            Ok(meta) if meta.is_dir() && i + 1 < named.len() => {}
-            Ok(_) => return None,
-        }
-    }
-    None
 }
 
 /// A line `typeable` leaves only whitespace in (ASCII only; any other character is the original's).
@@ -347,28 +251,4 @@ fn plain_word(text: &str) -> bool {
     bytes.next().is_some_and(|b| b.is_ascii_alphabetic())
         && bytes.all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
         && !["null", "true", "false"].contains(&text.to_lowercase().as_str())
-}
-
-/// A decimal `Number()` reads as itself and finite: digits with an optional sign and fraction.
-/// Anything else (hex, exponents, blanks) is left to the original.
-pub(crate) fn plain_number(value: &str) -> bool {
-    let digits = value.strip_prefix('-').unwrap_or(value);
-    let mut parts = digits.splitn(2, '.');
-    let whole = parts.next().unwrap_or_default();
-    let fraction = parts.next();
-    !whole.is_empty()
-        && whole.bytes().all(|b| b.is_ascii_digit())
-        && fraction.is_none_or(|f| !f.is_empty() && f.bytes().all(|b| b.is_ascii_digit()))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::plain_number;
-
-    #[test]
-    fn plain_numbers_only() {
-        assert!(plain_number("0.8") && plain_number("-1") && plain_number("10"));
-        assert!(!plain_number("") && !plain_number("0x1") && !plain_number("1e3"));
-        assert!(!plain_number(".5") && !plain_number("1.") && !plain_number(" 1"));
-    }
 }

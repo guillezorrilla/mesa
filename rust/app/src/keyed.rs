@@ -24,7 +24,7 @@ type KeyRead = Option<Result<Option<(String, Option<String>)>, String>>;
 
 /// `decisionKeys.read`: the stored key and when it was added; an item that is not Mesa's JSON is
 /// the bare key. `Ok(None)` for none (or an empty item).
-fn read_key(profile: &str, provider: &str) -> KeyRead {
+pub(crate) fn read_key(profile: &str, provider: &str) -> KeyRead {
     match crate::keychain::get(&keys_service(profile), provider)? {
         Err(message) => Some(Err(message)),
         Ok(None) => Some(Ok(None)),

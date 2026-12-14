@@ -255,45 +255,6 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
 
 /// `readTextFile(absolute(file), 'goal file')`: the file's text, or core's refusal.
 fn goal_file(file: &str) -> Result<String, (&'static str, String)> {
-    let cwd = std::env::current_dir().map_err(|_| ("usage", String::new()))?;
-    let path = std::path::absolute(cwd.join(file)).map_err(|_| ("usage", String::new()))?;
-    let shown = path.to_string_lossy().into_owned();
-    if !std::fs::metadata(&path).is_ok_and(|m| m.is_file()) {
-        return Err(("not_found", format!("no goal file at {shown}")));
-    }
-    let bytes = std::fs::read(&path).map_err(|e| {
-        let code = match e.kind() {
-            std::io::ErrorKind::PermissionDenied => "EACCES",
-            _ => "EIO",
-        };
-        (
-            "usage",
-            format!("cannot read the goal file {shown}: {code}"),
-        )
-    })?;
-    let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes);
-    String::from_utf8(bytes.to_vec())
-        .map_err(|_| ("usage", format!("the goal file {shown} is not UTF-8 text")))
-}
-
-/// `launchAgent` then `readyAgent` in sessions/start/launch.ts: an agent Mesa does not know, or
-/// one whose binary is not on PATH, is refused; `None` when it can start, for the original.
-pub fn agent_refusal(json: bool, agent: &str) -> Option<ExitCode> {
-    let (binary, install) = match agent {
-        "claude" => ("claude", "install with `brew install --cask claude-code`"),
-        "codex" => ("codex", "install with `brew install --cask codex`"),
-        "antigravity" => (
-            "agy",
-            "see https://antigravity.google/docs/cli/install/ to install",
-        ),
-        _ => {
-            let message = format!("unknown agent {agent}; agents are claude, codex, antigravity");
-            return Some(fail(json, "agent_unavailable", &message));
-        }
-    };
-    if crate::which::on_path(binary) {
-        return None;
-    }
-    let message = format!("{agent} not found on PATH; {install}");
-    Some(fail(json, "agent_unavailable", &message))
+    let path = crate::opened::absolute(file).ok_or(("usage", String::new()))?;
+    crate::text_file::read(&path, "goal file")
 }

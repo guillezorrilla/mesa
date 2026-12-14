@@ -207,10 +207,11 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "sessions controls"
         | "sessions mode"
         | "sessions model"
-        | "vault capture"
         | "browser annotate-preview"
         | "browser annotate-send"
         | "browser select" => crate::lookups::session(call, call.one("session")?),
+        "vault capture" => crate::lookups::session(call, call.one("session")?)
+            .or_else(|| crate::vault_capture::answer(call)),
         "merge" => {
             crate::lookups::session(call, call.one("child")?).or_else(|| crate::merge::answer(call))
         }
@@ -298,13 +299,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
                 format!("{name}'s mesa.yaml has no setup, teardown or check waiting for approval");
             Some(say_data(json, &json!({"project": name}), &text))
         }
-        // placeUnsure: with no model (decisions.model none) nothing is asked or claimed.
-        "decisions place" => match crate::config::open(call)? {
-            Ok(config) if config["decisions"]["model"] == "none" => {
-                Some(say_data(json, &json!({"placed": []}), "nothing to place"))
-            }
-            _ => None,
-        },
+        "decisions place" => crate::decision_place::answer(call),
         // mesa.info(): the profile's name and folder, read from nothing.
         "profile" => {
             let name = crate::profile::name(call)?;
@@ -342,7 +337,6 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "commands"
         | "chat"
         | "view"
-        | "vault save summary"
         | "review preview"
         | "review send"
         | "review change-preview"
@@ -357,9 +351,12 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "skills read"
         | "skills write"
         | "type"
-        | "automations add"
-        | "vault read"
-        | "vault search" => crate::lookups::answer(call),
+        | "automations add" => crate::lookups::answer(call),
+        "vault read" => crate::vault_read::answer(call),
+        "vault search" => crate::vault_search::answer(call),
+        "vault goals" => crate::session_goals::answer(call),
+        "vault context" => crate::project_context::answer(call),
+        "vault mcp" => crate::vault_mcp::answer(call),
         "worktrees rerun" => crate::opened::answer(call),
         "logs projects" | "logs envs" | "logs setup" | "logs login" | "logs enable" => {
             crate::logs_cloud::answer(call)
@@ -378,6 +375,9 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "windows" => crate::tmux::answer(call),
         "profile list" => crate::profiles::answer(call),
         "statusline" | "decide" | "decisions evaluate" => crate::piped::answer(call),
+        "decisions log" => crate::decision_log::answer(call),
+        "decisions mcp" => crate::decision_mcp::answer_call(call),
+        "decisions status" => crate::decision_status::answer(call),
         "log" => crate::daily::log(call),
         "daily" => crate::daily::daily(call),
         "worktrees list" => crate::worktrees::answer(call),
@@ -425,9 +425,8 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "receipts" | "receipts show" => crate::receipt_list::answer(call),
         "config set" => crate::config_set::answer(call),
         "vault save note" => crate::vault_save::answer(call),
-        "vault save decision" => {
-            crate::lookups::answer(call).or_else(|| crate::vault_save::answer(call))
-        }
+        "vault save decision" => crate::vault_save::answer(call),
+        "vault save summary" => crate::vault_summary::answer(call),
         "logs star" => crate::logs_star::answer(call),
         "logs asks" | "logs asking" => crate::logs_asks::answer(call),
         "logs ask" => crate::logs_ask::ask(call),
@@ -436,6 +435,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
             crate::logs_views::answer(call)
         }
         "vault bases" => crate::vault_bases::answer(call),
+        "vault status" | "vault init" => crate::vault_layout::answer(call),
         "vault list" => crate::vault_list::answer(call),
         "vault health" => crate::vault_health::answer(call),
         "impact" => crate::impact::report(call),
@@ -445,6 +445,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "obsidian manager" => crate::obsidian::manager(call),
         "prs" => crate::prs::list(call),
         "prs setup" => crate::prs::setup(call),
+        "prs merge" => crate::pr_merge::answer(call),
         "pr-events" => crate::pr_events::answer(call),
         "notifications"
         | "notifications read"

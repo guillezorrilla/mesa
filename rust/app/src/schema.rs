@@ -186,8 +186,8 @@ impl Run {
     }
 }
 
-/// `util.parsedType` of a JSON value or undefined.
-fn type_of(value: Option<&Value>) -> &'static str {
+/// `util.parsedType` of a JSON value or undefined: zod's name for what it received.
+pub(crate) fn type_of(value: Option<&Value>) -> &'static str {
     match value {
         None => "undefined",
         Some(Value::Null) => "null",
@@ -740,6 +740,21 @@ pub fn iso_ms(s: &str) -> Option<i64> {
         .parse::<i64>()
         .ok()?;
     Some(((days * 24 + n(11..13)?) * 60 + n(14..16)?) * 60_000 + n(17..19)? * 1000 + millis)
+}
+
+/// `Date.parse` of an ISO time with Z or a `+HH:MM` offset, any fraction digits (V8 keeps three);
+/// `None` for another form.
+pub fn iso_offset_ms(s: &str) -> Option<i64> {
+    if let Some(ms) = iso_ms(s) {
+        return Some(ms);
+    }
+    if !iso_offset(s) {
+        return None;
+    }
+    let (head, zone) = s.split_at(s.len() - 6);
+    let minutes = zone[1..3].parse::<i64>().ok()? * 60 + zone[4..6].parse::<i64>().ok()?;
+    let sign = if zone.starts_with('-') { -1 } else { 1 };
+    Some(iso_ms(&format!("{head}Z"))? - sign * minutes * 60_000)
 }
 
 /// `z.iso.datetime({ offset: true })`: Z or `+HH:MM` after the seconds.

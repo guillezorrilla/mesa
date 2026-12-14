@@ -297,7 +297,7 @@ fn walk(root: &str, skip: &HashSet<String>, visit: &mut dyn FnMut(Value) -> bool
 type Refusal = (&'static str, String);
 
 /// `readWorkspaceFile`: the file at `path`, checked part by part, as UTF-8 text with its sha256.
-fn read(checkout: Value, path: &str, line: Option<u64>) -> Option<Result<Value, Refusal>> {
+pub fn read(checkout: Value, path: &str, line: Option<u64>) -> Option<Result<Value, Refusal>> {
     let root = checkout["path"].as_str()?.to_owned();
     let target = match checked(&root, path, false)? {
         Ok(target) => target,

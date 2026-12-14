@@ -1,7 +1,7 @@
 //! `mesa hook`: what an agent's hooks run, Claude Code's on every tool use (commands/hook.ts over
 //! sessions/end/end-signals.ts `hookEvent` and `tmuxEvent`, sessions/signals/hook-events.ts
 //! `recordHookEvent`, and logs/ask-guard.ts). Every case is settled before its event is written:
-//! one this port does not finish (a Vault capture or child reports due at a turn's end, a Decision
+//! one this port does not finish (child reports due at a turn's end, a Decision
 //! model to ask, a queued session to start, readings from a transcript) goes to the original with
 //! the same stdin, so the event is written once.
 
@@ -215,10 +215,20 @@ fn agent_hook(call: &Call, input: &str, fired: &str) -> Option<ExitCode> {
     {
         return Some(code);
     }
+    let mut reports = plan.reports;
+    if let Some((turned, again)) = &plan.capture
+        && let Some(config) = config_if_any(call)
+        && let Some(found) = &config
+    {
+        crate::capture_start::start(call, found, dir, turned);
+        if *again {
+            reports = crate::hook_plan::turn_reports(call, &config, dir, turned).flatten();
+        }
+    }
     let mut instruction = plan.instruction;
     // A parent's turn ended with child reports due: its agent goes on with them (stopContinuation),
     // StopContinued logged so the session reads working.
-    if let Some(turn) = plan.reports
+    if let Some(turn) = reports
         && let Some(reason) =
             crate::report_delivery::at_turn_end(call, dir, &turn.parent, &turn.records, turn.hold)
     {

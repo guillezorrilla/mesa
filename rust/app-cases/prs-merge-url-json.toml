@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["prs", "merge", "https://github.com/acme/x/pull/5", "--json"]
+status.code = 3
+fs.sandbox = true

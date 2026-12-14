@@ -216,12 +216,18 @@ fn encode(text: &str) -> String {
         .collect()
 }
 
-/// lib/clip.ts `clip`: at most `max` code points, else cut, trimmed at its end, and `...`.
+/// lib/clip.ts `clip`: at most `max` code points, else cut, trimmed and ended `...`.
 pub(crate) fn clip(text: &str, max: usize) -> String {
-    let chars: Vec<char> = text.chars().collect();
-    if chars.len() <= max {
+    if text.chars().count() <= max {
         return text.to_owned();
     }
-    let cut: String = chars[..max - 3].iter().collect();
+    // `slice(0, max - 3)`: below 3, its end counts back from the last character.
+    let n = text.chars().count();
+    let keep = if max >= 3 {
+        max - 3
+    } else {
+        n.saturating_sub(3 - max)
+    };
+    let cut: String = text.chars().take(keep).collect();
     format!("{}...", cut.trim_end_matches(crate::schema::is_js_space))
 }

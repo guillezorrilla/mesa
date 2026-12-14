@@ -1,0 +1,9 @@
+index.md (markdown)
+
+# Index
+
+One line per note in `wiki/` and `projects/`: a link and a summary.
+
+links: none
+backlinks: none
+open: obsidian://open?vault=vault&file=index.md

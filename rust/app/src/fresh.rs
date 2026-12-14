@@ -10,22 +10,17 @@ use serde_json::{Value, json};
 use crate::dispatch::Call;
 use crate::output::say_data;
 
-/// The vault's layout in core's vault/layout.ts: its files, then its folders.
-const VAULT_FILES: [&str; 3] = ["log.md", "AGENTS.md", "index.md"];
-const VAULT_FOLDERS: [&str; 5] = ["raw", "wiki", "projects", "receipts", "daily"];
-
 /// The answer for `call` when what it reads is absent, or `None`.
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let flagged = |names: &[&str]| names.iter().any(|n| call.values.given(n));
     let absent = |key: &str| Some(!Path::new(&crate::profile::path(call, key)?).exists());
     let (data, text) = match call.name.as_str() {
         // These open the profile (ctx.open()) first.
-        "prompts" | "queue list" | "grid" | "tickets views" | "vault status" | "vault init"
-        | "automations list" | "automations tick" => {
-            let config = match crate::config::open(call)? {
-                Ok(config) => config,
-                Err(code) => return Some(code),
-            };
+        "prompts" | "queue list" | "grid" | "tickets views" | "automations list"
+        | "automations tick" => {
+            if let Err(code) = crate::config::open(call)? {
+                return Some(code);
+            }
             match call.name.as_str() {
                 "prompts" if absent("prompts")? => (json!([]), String::new()),
                 "queue list" if call.one("session").is_none() => {
@@ -46,26 +41,6 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                     json!({"inert": true, "runs": []}),
                     "inert: true\nruns: []".into(),
                 ),
-                "vault status" | "vault init" => {
-                    let vault = Path::new(config["vault"].as_str()?);
-                    let laid_out = VAULT_FILES.iter().all(|f| vault.join(f).is_file())
-                        && VAULT_FOLDERS.iter().all(|d| vault.join(d).is_dir());
-                    // A vault missing part of its layout exits not_found, or init lays it out.
-                    if !laid_out {
-                        return None;
-                    }
-                    let path = vault.to_str()?;
-                    if call.name == "vault init" {
-                        // initVault with nothing missing creates nothing, so records no receipt.
-                        let data = json!({"path": path, "created": [], "receipt": null});
-                        (data, "vault already initialised".into())
-                    } else {
-                        (
-                            json!({"path": path, "ok": true, "missing": []}),
-                            format!("vault ok: {path}"),
-                        )
-                    }
-                }
                 _ => return None,
             }
         }
@@ -92,13 +67,28 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             json!({"events": [], "total": 0, "limit": 100}),
             "no local hook events match".into(),
         ),
+        // prs/voice.ts `reviewVoice`: no file is no voice.
         "prs voice" => {
             let path = crate::profile::path(call, "prVoice")?;
-            if Path::new(&path).exists() {
-                return None;
+            let voice = match crate::text_file::read(&path, "review voice") {
+                Ok(text) => {
+                    Some(crate::schema::js_trim(&text).to_owned()).filter(|t| !t.is_empty())
+                }
+                Err(("not_found", _)) => None,
+                Err((code, message)) => {
+                    return Some(crate::output::fail(call.json, code, &message));
+                }
+            };
+            match voice {
+                Some(text) => (
+                    json!({"path": path, "text": text}),
+                    format!("{path}\n\n{text}"),
+                ),
+                None => {
+                    let text = format!("No review voice: create {path} to set one");
+                    (json!({"path": path, "text": Value::Null}), text)
+                }
             }
-            let text = format!("No review voice: create {path} to set one");
-            (json!({"path": path, "text": Value::Null}), text)
         }
         _ => return None,
     };

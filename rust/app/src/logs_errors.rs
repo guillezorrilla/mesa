@@ -404,7 +404,7 @@ fn reported_groups(
             "project": project,
             "id": text(group.get("groupId"))?,
             "message": message.split('\n').next().unwrap_or_default(),
-            "sample": crate::log_normalize::clip(&message, 4000),
+            "sample": crate::map::clip(&message, 4000),
             "count": crate::js_json::number(crate::google::count(stat.get("count"))?),
             "firstSeen": first_seen,
             "lastSeen": text(stat.get("lastSeenTime"))?,

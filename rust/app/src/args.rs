@@ -10,13 +10,16 @@ pub struct Parsed {
 }
 
 impl Parsed {
-    pub fn given(&self, name: &str) -> bool {
-        self.given.iter().any(|(g, _)| g == name)
+    /// Options given in code, as a command that runs another builds its call.
+    pub fn of(given: Vec<(String, Option<String>)>) -> Parsed {
+        Parsed {
+            positionals: Vec::new(),
+            given,
+        }
     }
 
-    /// The name of every option given.
-    pub fn names(&self) -> Vec<&str> {
-        self.given.iter().map(|(g, _)| g.as_str()).collect()
+    pub fn given(&self, name: &str) -> bool {
+        self.given.iter().any(|(g, _)| g == name)
     }
 
     /// Every value a `multiple` string option was given, in order.

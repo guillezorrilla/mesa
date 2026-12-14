@@ -38,6 +38,45 @@ impl Entry {
         self.text("status").unwrap_or_default()
     }
 
+    /// The entry as EntrySchema outputs it: its schema's fields in order, the rest left out.
+    pub fn data(&self) -> Value {
+        let shape: &[&str] = match self.status() {
+            "opened" => &["id", "at", "session", "project", "status", "note"],
+            "marked" => &["id", "at", "session", "project", "status", "moment", "mark"],
+            _ => &[
+                "id",
+                "at",
+                "site",
+                "session",
+                "project",
+                "question",
+                "rules",
+                "answer",
+                "by",
+                "status",
+                "changed",
+                "margin",
+                "probabilities",
+                "latencyMs",
+                "note",
+                "repeat",
+                "reason",
+                "override",
+            ],
+        };
+        let mut out = Map::new();
+        for key in shape {
+            if let Some(v) = self.fields.get(*key) {
+                let v = match v {
+                    Value::Object(m) => Value::Object(crate::js_json::object_order(m.clone())),
+                    other => crate::js_json::normalize(other),
+                };
+                out.insert((*key).into(), v);
+            }
+        }
+        Value::Object(out)
+    }
+
     /// `isDecision`.
     pub fn is_decision(&self) -> bool {
         !["opened", "marked"].contains(&self.status())
@@ -133,6 +172,105 @@ pub fn read(dir: &Path, filter: &Filter) -> Option<Vec<Entry>> {
         return None;
     }
     Some(entries)
+}
+
+/// `new Date(ms).toISOString()` for any year a Date holds: past 9999 or before 0, six digits
+/// and a sign. `None` past a Date's range (RangeError: Invalid time value).
+fn iso_any(ms: f64) -> Option<String> {
+    if ms.is_nan() || ms.abs() > 8.64e15 {
+        return None;
+    }
+    let ms = ms as i64;
+    let (year, month, day, rest) = crate::state::civil(ms);
+    let year = if (0..=9999).contains(&year) {
+        format!("{year:04}")
+    } else {
+        format!("{}{:06}", if year < 0 { '-' } else { '+' }, year.abs())
+    };
+    Some(format!(
+        "{year}-{month:02}-{day:02}T{:02}:{:02}:{:02}.{:03}Z",
+        rest / 3_600_000,
+        rest / 60_000 % 60,
+        rest / 1000 % 60,
+        rest % 1000
+    ))
+}
+
+/// `mesa decisions log` (cli decisions/log.ts over service.ts `log`): the Decision log of the
+/// last `--days` days (default 7), newest first, for one session when given.
+pub fn answer(call: &crate::dispatch::Call) -> Option<std::process::ExitCode> {
+    let json = call.json;
+    let days = match call.values.value("days") {
+        None => 7.0,
+        Some(d) if crate::checks::whole_number(d) => {
+            crate::schema::js_trim(d).parse::<f64>().ok()?
+        }
+        Some(d) => {
+            let message = format!("--days must be a whole number, not {d}");
+            return Some(crate::output::usage_error(json, &message));
+        }
+    };
+    let since_ms = crate::state::now_ms() as f64 - days * 86_400_000.0;
+    let Some(from) = iso_any(since_ms) else {
+        return Some(crate::output::fail(json, "internal", "Invalid time value"));
+    };
+    let session = call.values.value("session").filter(|s| !s.is_empty());
+    let dir = crate::profile::path(call, "decisionLog")?;
+    let filter = Filter {
+        since: Some(&from),
+        session,
+        project: None,
+    };
+    let entries = read(Path::new(&dir), &filter)?;
+    let rows: Vec<Vec<String>> = entries
+        .iter()
+        .map(|e| {
+            let at =
+                crate::receipt_write::note_time(crate::schema::iso_ms(e.at())?)?.replace('T', " ");
+            let t = |k: &str| e.text(k).unwrap_or_default().to_owned();
+            Some(match e.status() {
+                "opened" => vec![at, "opened".into(), t("session"), String::new(), t("note")],
+                "marked" => vec![
+                    at,
+                    "marked".into(),
+                    t("session"),
+                    String::new(),
+                    e.text("mark").unwrap_or("cleared").to_owned(),
+                    t("moment"),
+                ],
+                _ => {
+                    let answer = t("answer");
+                    let shown = match e.text("rules") {
+                        Some(rules) if !rules.is_empty() && e.text("answer") != Some(rules) => {
+                            format!("{answer} (rules: {rules})")
+                        }
+                        _ => answer,
+                    };
+                    let why = e.text("note").or(e.text("reason")).unwrap_or_default();
+                    vec![
+                        at,
+                        t("site"),
+                        t("session"),
+                        t("by"),
+                        shown,
+                        t("status"),
+                        why.to_owned(),
+                    ]
+                }
+            })
+        })
+        .collect::<Option<_>>()?;
+    let text = if rows.is_empty() {
+        "no decisions logged in this period".to_owned()
+    } else {
+        let refs: Vec<Vec<&str>> = rows
+            .iter()
+            .map(|r| r.iter().map(String::as_str).collect())
+            .collect();
+        crate::columns::columns(&refs).join("\n")
+    };
+    let data = Value::Array(entries.iter().map(Entry::data).collect());
+    Some(crate::output::say_data(json, &data, &text))
 }
 
 /// `MONTH`: `<YYYY-MM>.jsonl`.

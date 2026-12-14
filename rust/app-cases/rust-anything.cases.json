@@ -92,6 +92,10 @@
       "digest": "22e525252d66c945c5f13118a9f7d1249087661410703e93cf4d9ce0b5537070",
       "wild": []
     },
+    "automations-add-boolean-json": {
+      "digest": "657bd0601fcc4151c1d12c9c67b7f5bd85060a5f9a36234194bc0f91f7f80a15",
+      "wild": []
+    },
     "automations-add-help": {
       "digest": "91d3ce5daf7f3210b069ec89ce0216a0dee960f7fc95992b9879b46ecddf6b33",
       "wild": []
@@ -444,6 +448,10 @@
       "digest": "d0ab369011fe1409b0606dfae9592e52a3f1ffa7008a30e71929b43d0c9a8965",
       "wild": []
     },
+    "decide-bad-question-json": {
+      "digest": "c88ada4a4b43fd8db75cd960fa02395a419283c42b0d05ed7d2bd26f3fcfb440",
+      "wild": []
+    },
     "decide-blank-text": {
       "digest": "be971c370072886d02cf20d2a20656d286c42aca9e241403eeec4d8a9ca08f9f",
       "wild": []
@@ -454,6 +462,16 @@
     },
     "decide-json": {
       "digest": "671a191e2cddc83a45adf1d92677d54873dab81edd8b7424c1ff78f695ca9fe1",
+      "wild": []
+    },
+    "decide-rules-json": {
+      "digest": "c719bb525283c48611abedcbbd132f61c5c9c07f70c0d2b123fe34bd3ab2f9b2",
+      "wild": [
+        "stdout"
+      ]
+    },
+    "decide-rules-text": {
+      "digest": "e67308d9e4938f5911bae8a10ad8c2d6914818c3fa87b42434d467329b4fb588",
       "wild": []
     },
     "decisions-advise-help": {
@@ -484,8 +502,20 @@
       "digest": "4d2a682ef12662add0ad608c6ed2af304f3d0e9ef62e87de640b1430e54723c0",
       "wild": []
     },
+    "decisions-evaluate-no-session-json": {
+      "digest": "9e31a60e305509b5c22cf73a8c1a6c8c6a130475bf66957ee3f8514dae901ef4",
+      "wild": []
+    },
+    "decisions-evaluate-not-json-text": {
+      "digest": "7aaf0db33b812af63788302711f1b69044ca81f747d64c59810d326738de7fc4",
+      "wild": []
+    },
     "decisions-evaluate-string-text": {
       "digest": "5d15c4ca9f846b7cf081b6c7374d079aec0307641cf40416f0b77bcb51aa6c67",
+      "wild": []
+    },
+    "decisions-evaluate-unknown-session-json": {
+      "digest": "1ad2f3bff8dbea49767892c788e0da4cd84c98cfc2a0ca642457c7a38697e838",
       "wild": []
     },
     "decisions-key-list-help": {
@@ -516,6 +546,14 @@
       "digest": "2db740c90a128d26153a1fc409d18fe47dd0902e274a341eafa93c3e1208a53a",
       "wild": []
     },
+    "decisions-log-bad-days-json": {
+      "digest": "e15c13edd79642ddaa12b10c3b3187e6acf352f9eb9ee412fcc898e03af57b48",
+      "wild": []
+    },
+    "decisions-log-days-json": {
+      "digest": "764db1d0bf9a82f4cea2b631b53c00e90f8d4f5bb7dd4a00bc1663a7cb385d1b",
+      "wild": []
+    },
     "decisions-log-help": {
       "digest": "b42a2585ce1dc307513d53e59c9299bc3c95ce291acb51e8350e7e379ce0a1fe",
       "wild": []
@@ -526,6 +564,14 @@
     },
     "decisions-log-text": {
       "digest": "da9cb283f0700604498097eb3b4fc2aff85537a3d5cc4feecbc28d00f8fa3e5d",
+      "wild": []
+    },
+    "decisions-mcp-tools-json": {
+      "digest": "50af4e88683e14e015f23cd481a1cb4f353ab5612ad4b4568ec185880457a912",
+      "wild": []
+    },
+    "decisions-mcp-tools-text": {
+      "digest": "22081a28bf47b5acae43b77460c25882c64abcc83b0ced36707ef81b7a71e5c7",
       "wild": []
     },
     "decisions-off-help": {
@@ -1086,6 +1132,10 @@
       "digest": "184edb2e8437364cb1496434346b83d3bf7b7f9882c973e7bacf517b295c3888",
       "wild": []
     },
+    "gates-open-json": {
+      "digest": "184edb2e8437364cb1496434346b83d3bf7b7f9882c973e7bacf517b295c3888",
+      "wild": []
+    },
     "gates-open-text": {
       "digest": "92d31e7d32a6e333f9c474ea73baab5d4620767f3ad0a1fd2eb5026ad536d6fc",
       "wild": []
@@ -1250,6 +1300,10 @@
       "digest": "0ed651a5959deeed10d1d398760b121fffd2a58499ba1129e06dab8013368cd3",
       "wild": []
     },
+    "git-message-nothing-json": {
+      "digest": "0ed651a5959deeed10d1d398760b121fffd2a58499ba1129e06dab8013368cd3",
+      "wild": []
+    },
     "git-message-nothing-text": {
       "digest": "0c9f71f7c4f99d538d2791d898bf400ef9ad9450ba7d7affbc22953496e73675",
       "wild": []
@@ -1270,6 +1324,14 @@
       "digest": "73db7f70b39d3eedae7289eaa82108c422e86e709cca28eb71b14f1922d748bf",
       "wild": []
     },
+    "git-pull-text": {
+      "digest": "be0048d0b5e66484865a91c70a3839ae4ef2654c1678d005bb319a0391314f73",
+      "wild": []
+    },
+    "git-push-checkout-missing-json": {
+      "digest": "de8e687dc31f8b12798ba4e0d4f682163e84dc2750251b0e8afe2e25121b84fa",
+      "wild": []
+    },
     "git-push-help": {
       "digest": "ec84d01adc238760b8014b2610b98bc3a9f4e171f5237fa0463fea4e9234b723",
       "wild": []
@@ -1287,6 +1349,10 @@
       "wild": []
     },
     "git-resolve-json": {
+      "digest": "69693f2d5577067617654c356f24eeec327bdaa3819d6614d10d6f8253629d64",
+      "wild": []
+    },
+    "git-resolve-none-json": {
       "digest": "69693f2d5577067617654c356f24eeec327bdaa3819d6614d10d6f8253629d64",
       "wild": []
     },
@@ -1516,6 +1582,10 @@
     },
     "history-search-a-json": {
       "digest": "191d3d046cdf9f92a5faa9ee3198c880e989119c84aeccfee93008f5343a9b8a",
+      "wild": []
+    },
+    "history-search-empty-json": {
+      "digest": "8c022a6511ce2592659b90e7459d6984847f16d4da8fd71a83220c07b36f94c9",
       "wild": []
     },
     "history-search-help": {
@@ -2670,6 +2740,10 @@
       "digest": "154e7a1276ee177289e4fa9a54c1e109504b05cf7f53dcccbd97982ba25d52e0",
       "wild": []
     },
+    "prs-all-json": {
+      "digest": "4896a8adaaa534d087b60bbb7c6a87bf1c7cb9170c36476ef45ce3089085e5cd",
+      "wild": []
+    },
     "prs-diff-help": {
       "digest": "25ddec234228dc0ea110df11c85f50ae0d3d8f191da75d4c848e8714a56656ba",
       "wild": []
@@ -2714,6 +2788,10 @@
       "digest": "0ab34f6e92cb31423079726d972ab623abba876816812c78506665c19a77aa54",
       "wild": []
     },
+    "prs-merge-bad-number-json": {
+      "digest": "935e9f14eba430ead716b36fd32350dc2883340f54afd3820e10853ff8fecf65",
+      "wild": []
+    },
     "prs-merge-caller-json": {
       "digest": "1a648cf9770d1674336a286239899e43094a8a3320fb5a67239887a3bf56d5d7",
       "wild": []
@@ -2728,6 +2806,18 @@
     },
     "prs-merge-methods-json": {
       "digest": "cf9a523c4cce72b70063a8496882fb52211ccb1030dda4e065c9561f24581b80",
+      "wild": []
+    },
+    "prs-merge-not-pr-url-json": {
+      "digest": "ac1e7c0173bc52f0af972aa42934174b38b4497710b59227eb52dc7de4ddab78",
+      "wild": []
+    },
+    "prs-merge-url-json": {
+      "digest": "d40234accc921616bdd2c835d1626401d3a24a6190931be50e977afb1c3673da",
+      "wild": []
+    },
+    "prs-project-json": {
+      "digest": "238da846ed316f48f976a2ba47c378a698ea209ba6e1e86af9710269f67fc082",
       "wild": []
     },
     "prs-publish-help": {
@@ -3616,6 +3706,10 @@
       "digest": "f3f96176f4df361d0b1c7c0b9209e93510e5c77b89ca110f739499cd510009fa",
       "wild": []
     },
+    "tickets-follow-unknown-view-json": {
+      "digest": "f3f96176f4df361d0b1c7c0b9209e93510e5c77b89ca110f739499cd510009fa",
+      "wild": []
+    },
     "tickets-help": {
       "digest": "f021d2161d525a4443722283fe5a516576804073da66d2c3eead2da5f5273496",
       "wild": []
@@ -3705,6 +3799,10 @@
       "wild": []
     },
     "tickets-repos-json": {
+      "digest": "53ccac57f2a5c8daa36cfed3a17f3a0448f77de075eb01fb082e694564f4bb12",
+      "wild": []
+    },
+    "tickets-repos-not-connected-json": {
       "digest": "53ccac57f2a5c8daa36cfed3a17f3a0448f77de075eb01fb082e694564f4bb12",
       "wild": []
     },
@@ -3849,6 +3947,10 @@
       "wild": []
     },
     "tickets-views-remove-json": {
+      "digest": "f859a3b7849cbc5fa4a3c8cb819e0c8b94fa69c55f17e1e790aa634762d5dfb3",
+      "wild": []
+    },
+    "tickets-views-remove-unknown-json": {
       "digest": "f859a3b7849cbc5fa4a3c8cb819e0c8b94fa69c55f17e1e790aa634762d5dfb3",
       "wild": []
     },
@@ -4000,6 +4102,10 @@
       "digest": "eedbb52d2fb0c16efef48572757d6273242d771118dd2c010eb7eb9c73e7260c",
       "wild": []
     },
+    "vault-context-general-json": {
+      "digest": "27ebc39e1b07d1e9fc5a16f858199fb3207c730c07e3195176de64dc620b61ea",
+      "wild": []
+    },
     "vault-context-help": {
       "digest": "dc8bf2fb784875037c749ccc4ef6ad1fecf9be68a17aa07524b5ac501c15a539",
       "wild": []
@@ -4036,12 +4142,24 @@
       "digest": "2d02c8915b69346726230675b56b955299a19284d7b4298b8bbb39c6d07967fd",
       "wild": []
     },
+    "vault-init-text": {
+      "digest": "a19dffb0418d25ce36e98430c728a37b9291a30be12ae6053eb49c211d5a87f7",
+      "wild": []
+    },
     "vault-list-help": {
       "digest": "7f38873b3535d76b0ceda067bf75b81faabf64f503bb52322938fd79c99b458b",
       "wild": []
     },
     "vault-list-json": {
       "digest": "b5202d1fe14da308c24cb30808674ad7b346e3fc464ffd38d935d0053f489f41",
+      "wild": []
+    },
+    "vault-mcp-tools-json": {
+      "digest": "3233611cb813d5c2069a9299b183856cceea290a2f0d81493f9cd4469dab1612",
+      "wild": []
+    },
+    "vault-mcp-tools-text": {
+      "digest": "ffbdc6371bda3933ea1d81a5aaff59246d9f9ca39b1f284ce460eea4d2df8123",
       "wild": []
     },
     "vault-open-help": {
@@ -4052,8 +4170,20 @@
       "digest": "08665322b359fbf1ec16ad33edae592b604d808a275e728036d6a692ed2e8c0b",
       "wild": []
     },
+    "vault-open-note-json": {
+      "digest": "906f347fa6f19b749cfa7c5f0486b159e0414a3563d3a7d94f4fc62390f73030",
+      "wild": []
+    },
     "vault-read-help": {
       "digest": "f01407ba333963ffa7a263158c0c766e5ef87aaff6d1cc8fcfac0d4eb82ef0f8",
+      "wild": []
+    },
+    "vault-read-index-json": {
+      "digest": "7110f1147f20610001d30b2acba3d4a6a42bb2d00201d92eaea4cb8231bdba2c",
+      "wild": []
+    },
+    "vault-read-index-text": {
+      "digest": "191dbea9e6f63ac17ba5de1cadfe601b553274efb2e6bf3ffe034de7556da1ca",
       "wild": []
     },
     "vault-read-internal-json": {
@@ -4062,6 +4192,10 @@
     },
     "vault-read-json": {
       "digest": "6a5668113b767d120b0d42dfd7c6efedb791b414d4b727cf8d2b05911d14605c",
+      "wild": []
+    },
+    "vault-read-log-json": {
+      "digest": "ab3b6b08186e3e00fc62d2ae6877da4b9682d9a2d431eba7b86197999da8e43a",
       "wild": []
     },
     "vault-read-missing-json": {
@@ -4080,6 +4214,14 @@
       "digest": "e61f27300571a00ce8f9d50b42178c52850b7a8c33e7e0b48bab0a2bf34642d1",
       "wild": []
     },
+    "vault-save-decision-accent-json": {
+      "digest": "fe75b5a4911fbd012c898ca414fdac63be6427f96978ad4473a10113be8ce6fd",
+      "wild": []
+    },
+    "vault-save-decision-bad-odds-json": {
+      "digest": "18b39aa22669713c73e9f9632a987a731ff0eb6a77d968df6060c8f977029d17",
+      "wild": []
+    },
     "vault-save-decision-general-text": {
       "digest": "e3db64ee3ed07a44e1a887c5ed9e54e3ea3aa0dfbabfd079e2c7206d827cf392",
       "wild": []
@@ -4091,6 +4233,12 @@
     "vault-save-decision-json": {
       "digest": "1dc6f93a7e7b5315e5ab5b3eb99fe3774d648426ccb2781b75423d98f6d3335f",
       "wild": []
+    },
+    "vault-save-note-accent-json": {
+      "digest": "0f2eb5ccdc26f70424a564946752f0950051351d353ef52d53533bf6a6b55fd5",
+      "wild": [
+        "stdout"
+      ]
     },
     "vault-save-note-bad-path-json": {
       "digest": "685adffc95802adacd23e970182877bfa18f24197278b94ededfd5e6763361d8",
@@ -4165,6 +4313,10 @@
       "wild": []
     },
     "view-json": {
+      "digest": "d81bb68968ac4c414a4cfa1ebed7393eeae4af32fe956c27729540452e0e62c5",
+      "wild": []
+    },
+    "view-no-terminal-json": {
       "digest": "d81bb68968ac4c414a4cfa1ebed7393eeae4af32fe956c27729540452e0e62c5",
       "wild": []
     },

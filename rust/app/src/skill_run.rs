@@ -2,8 +2,7 @@
 //! (the timeout, the session it is about and its project, the skill the project sees and enables
 //! (`requireSkill`), its agent, the session's output for its input, a command too long for tmux),
 //! then the guardrail on its prompt, then its window running the agent headless, its stdout into
-//! the profile's runs/; then the wait for its end (run_end.rs). `git pr-text` shares the skill and
-//! agent refusals.
+//! the profile's runs/; then the wait for its end (run_end.rs).
 
 use std::os::unix::fs::DirBuilderExt;
 use std::path::Path;
@@ -53,6 +52,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         code: None,
         model: None,
         flags: true,
+        detached: false,
     };
     let ctx = Ctx::new(call, config)?;
     let started = match start(call, &ctx, &input, true)? {
@@ -76,6 +76,9 @@ pub struct RunInput<'a> {
     pub code: Option<(String, String)>,
     pub model: Option<&'a str>,
     pub flags: bool,
+    /// startRun alone past the guardrail as Mesa's own prompt (a capture at a turn's end): no
+    /// receipt, no Decision log, not waited for; its outcome then holds only the run's `session`.
+    pub detached: bool,
 }
 
 /// `runSkill` as a caller uses it (the GitTextRunner): the run started with `input`, `on_start`
@@ -92,9 +95,32 @@ pub fn run_text(
         Ok(started) => started,
         Err(code) => return Some(Err(code)),
     };
+    if input.detached {
+        let mut data = Map::new();
+        data.insert("session".into(), started.record.get("id")?.clone());
+        return Some(Ok(data));
+    }
     on_start(started.record["id"].as_str()?)?;
     let runs = crate::profile::path(call, "runs")?;
     crate::run_end::wait(call, &ctx, &runs, started, RUN_TIMEOUT)
+}
+
+/// git/message.ts `GitTextRunInfo` of a run's outcome: its session, how long it took, and its
+/// cost when known.
+pub fn run_info(result: &Map<String, Value>) -> Map<String, Value> {
+    let mut info = Map::new();
+    info.insert(
+        "session".into(),
+        result.get("session").cloned().unwrap_or(Value::Null),
+    );
+    info.insert(
+        "durationMs".into(),
+        result.get("durationMs").cloned().unwrap_or(Value::Null),
+    );
+    if let Some(cost) = result.get("costUsd") {
+        info.insert("costUsd".into(), cost.clone());
+    }
+    info
 }
 
 /// startRun past the CLI's flags: every refusal, the guardrail (a person asked at the terminal
@@ -260,20 +286,29 @@ fn start(
         args,
         secrets: &secrets,
     };
-    // landingOf: a run whose output becomes a vault note (session-summary or vault-capture about a
-    // session, project-brief) is the original's, before anything is written.
-    if skill == "project-brief"
-        || (run.about.is_some() && ["session-summary", "vault-capture"].contains(&skill))
+    // A landing (landing.rs, capture_land.rs) is this port's when it reads the vault it lands in.
+    if run.about.is_some() && skill == "vault-capture" {
+        crate::capture_land::ready(ctx.config["vault"].as_str()?)?;
+    }
+    let landing_project = (!general).then_some(named.as_str());
+    if let Some((_, path)) =
+        crate::landing::landing_of(skill, run.about.as_deref(), landing_project)
     {
-        return None;
+        crate::landing::ready(ctx.config["vault"].as_str()?, &path)?;
     }
     // Last, so a person is never asked about a run that would be refused anyway.
     let project = (!general).then_some(named.as_str());
-    let (check, gate) = crate::guardrail_gate::pass(call, "run", skill, &prompt, project, confirm)?;
+    let (check, gate) = if input.detached {
+        crate::guardrail_gate::pass_as_mesa(call, "run", &prompt, project)?
+    } else {
+        crate::guardrail_gate::pass(call, "run", skill, &prompt, project, confirm)?
+    };
     let how = match gate {
         crate::guardrail_gate::Gate::Through(how) => how,
         crate::guardrail_gate::Gate::Blocked(message) => {
-            run.blocked(ctx, &check, &message);
+            if !input.detached {
+                run.blocked(ctx, &check, &message);
+            }
             return Some(Err(fail_with(
                 json,
                 "guardrail_blocked",
@@ -344,6 +379,16 @@ fn start(
             return Some(Err(fail(json, code, &message)));
         }
     };
+    if input.detached {
+        let (receipt, warning, opening) = (Value::Null, None, None);
+        return Some(Ok(crate::run_end::Started {
+            record,
+            how,
+            receipt,
+            warning,
+            opening,
+        }));
+    }
     let (receipt, receipt_warning, opening) = run.started(ctx, &record, &check, how);
     let warning = crate::launch::join_warnings(warning, receipt_warning);
     Some(Ok(crate::run_end::Started {
@@ -799,27 +844,6 @@ pub fn refused(
         return Some(Ok(()));
     };
     Some(Err(usage_error(call.json, &refused)))
-}
-
-/// `git pr-text`'s refusals before its run: `launchProject`, `requireSkill`, then
-/// `launchAgent`'s; `None` when it can start, for the original.
-pub fn refusal(
-    call: &Call,
-    config: &Value,
-    project: &str,
-    skill: &str,
-    asked: Option<&str>,
-) -> Option<ExitCode> {
-    let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
-    let dir = registry.iter().find(|e| e["name"] == project)?["path"].as_str()?;
-    let file = crate::projects::project(dir)?;
-    if let Err(code) = refused(call, config, project, Some(dir), skill)? {
-        return Some(code);
-    }
-    let agent = asked
-        .or_else(|| file["agent"].as_str())
-        .or_else(|| config["defaultAgent"].as_str())?;
-    crate::start::agent_refusal(call.json, agent)
 }
 
 /// Whether the project's own skill folders (`.claude/skills`, `.agents/skills`) hold an entry
