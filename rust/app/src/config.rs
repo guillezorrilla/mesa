@@ -1,7 +1,7 @@
 //! The profile config as core's profile/config.ts loads it (`loadConfig`): `config.yaml` read
 //! (yaml.rs) and parsed by `ConfigSchema`, defaults filled in, keys in the schema's order. The
 //! parts this port leaves to the original are `Only` their empty value: a custom terminal palette,
-//! worktree paths and scripts, an external editor, grid groups, Cloud Logs' source and views. A file
+//! an external editor, grid groups, Cloud Logs' source and views. A file
 //! that does not load (missing aside), holds a key this Mesa does not know, or any such part is
 //! `None`, and the original reads it.
 

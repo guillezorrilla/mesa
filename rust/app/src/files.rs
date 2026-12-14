@@ -339,6 +339,35 @@ fn read(checkout: Value, path: &str, line: Option<u64>) -> Option<Result<Value, 
     Some(Ok(data))
 }
 
+/// `createCheckedFilePath`: the missing parent folders made, each a plain folder inside the
+/// checkout, then `checkedFilePath` of a file to create.
+pub fn create_checked(root: &str, path: &str) -> Option<Result<String, Refusal>> {
+    let parts = match git_path::port::relative_file_path(path.to_owned()) {
+        Ok(p) => p,
+        Err(message) => return Some(Err(("usage", message))),
+    };
+    let parts: Vec<&str> = parts.split('/').collect();
+    let canonical = fs::canonicalize(root).ok()?;
+    let mut parent = canonical.clone();
+    for part in &parts[..parts.len() - 1] {
+        let target = parent.join(part);
+        match fs::create_dir(&target) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(_) => return None,
+        }
+        let stat = fs::symlink_metadata(&target).ok()?;
+        if !stat.is_dir() || stat.file_type().is_symlink() {
+            return Some(Err(("usage", format!("{path} has an unsafe parent"))));
+        }
+        parent = fs::canonicalize(&target).ok()?;
+        if !parent.starts_with(&canonical) {
+            return Some(Err(("usage", format!("{path} leaves the checkout"))));
+        }
+    }
+    checked(root, path, true)
+}
+
 /// `checkedFilePath`: each part below the checkout must exist, cross no symlink and stay inside.
 fn checked(root: &str, path: &str, create: bool) -> Option<Result<String, Refusal>> {
     let parts = match git_path::port::relative_file_path(path.to_owned()) {

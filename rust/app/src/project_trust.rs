@@ -82,24 +82,56 @@ fn scripts_of(pending: &[(&str, Vec<String>, String)]) -> Map<String, Value> {
         .collect()
 }
 
+/// script-hint.ts `oneStringHint`: why an argv whose program is a whole command line fails.
+pub fn one_string_hint(argv: &[&str]) -> Option<String> {
+    let program = crate::schema::js_trim(argv.first()?);
+    if !program.chars().any(crate::schema::is_js_space) {
+        return None;
+    }
+    let mut split: Vec<&str> = program
+        .split(crate::schema::is_js_space)
+        .filter(|w| !w.is_empty())
+        .collect();
+    split.extend(&argv[1..]);
+    let quoted = serde_json::to_string(program).ok()?;
+    Some(format!(
+        "the list is argv, run without a shell, so {quoted} is one program name; write it as [{}]",
+        split.join(", ")
+    ))
+}
+
+/// settings.ts `worktreeScript`'s refusal: the project's own `script` this profile has not
+/// approved, as `needsApproval` words it; `None` when it is approved or runs nothing.
+pub fn unapproved(project: &Value, entry: &Value, script: &str) -> Option<crate::output::Failure> {
+    let name = entry["name"].as_str()?;
+    let waiting: Vec<_> = pending(project, entry)
+        .into_iter()
+        .filter(|p| p.0 == script)
+        .collect();
+    if waiting.is_empty() {
+        return None;
+    }
+    let message = format!(
+        "{name}'s mesa.yaml runs {}, which this profile has not approved: review it, then run {}",
+        describe(&waiting),
+        command(name, &waiting)
+    );
+    let details = json!({"project": name, "scripts": pending_data(&waiting)});
+    Some(crate::output::Failure::new("needs_approval", message).with(details))
+}
+
 /// script-hint.ts `scriptHints`: a setup or teardown whose program is a whole command line.
 fn hints(scripts: &Map<String, Value>) -> Option<String> {
     let found: Vec<String> = ["setup", "teardown"]
         .iter()
         .filter_map(|kind| {
-            let argv: Vec<&str> = scripts.get(*kind)?.as_array()?.iter().filter_map(Value::as_str).collect();
-            let program = crate::schema::js_trim(argv.first()?);
-            if !program.chars().any(crate::schema::is_js_space) {
-                return None;
-            }
-            let mut split: Vec<&str> =
-                program.split(crate::schema::is_js_space).filter(|w| !w.is_empty()).collect();
-            split.extend(&argv[1..]);
-            let quoted = serde_json::to_string(program).ok()?;
-            Some(format!(
-                "worktrees.{kind}: the list is argv, run without a shell, so {quoted} is one program name; write it as [{}]",
-                split.join(", ")
-            ))
+            let argv: Vec<&str> = scripts
+                .get(*kind)?
+                .as_array()?
+                .iter()
+                .filter_map(Value::as_str)
+                .collect();
+            Some(format!("worktrees.{kind}: {}", one_string_hint(&argv)?))
         })
         .collect();
     (!found.is_empty()).then(|| found.join("; "))
