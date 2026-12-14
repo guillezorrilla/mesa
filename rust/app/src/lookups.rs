@@ -11,8 +11,6 @@ use crate::output::{fail, usage_error};
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
     match call.name.as_str() {
-        // store.update under the record's lock, which reads it first.
-        "browser clear" => session(call, call.one("session")?),
         // A session id has no colon; a source with one (docker:, file:) is read elsewhere.
         // The CLI reads --tail and --count as whole numbers before anything else.
         "logs" => {

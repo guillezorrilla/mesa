@@ -208,9 +208,10 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "sessions mode"
         | "sessions model"
         | "vault capture"
-        | "browser annotate-preview"
-        | "browser annotate-send"
-        | "browser select" => crate::lookups::session(call, call.one("session")?),
+        | "browser annotate-send" => crate::lookups::session(call, call.one("session")?),
+        "browser select" | "browser clear" | "browser annotate-preview" => {
+            crate::browser::answer(call)
+        }
         "merge" => {
             crate::lookups::session(call, call.one("child")?).or_else(|| crate::merge::answer(call))
         }
@@ -322,8 +323,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "projects update" | "adopt" | "grid save" | "grid remove" | "projects discover" => {
             crate::opened::answer(call)
         }
-        "browser clear"
-        | "commands"
+        "commands"
         | "chat"
         | "view"
         | "vault save summary"

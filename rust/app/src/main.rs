@@ -14,6 +14,7 @@ mod base64url;
 mod board;
 mod board_look;
 mod browse;
+mod browser;
 mod browser_open;
 mod carry;
 mod checks;
