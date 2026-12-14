@@ -53,7 +53,7 @@ pub fn change_registry<R, E>(
 }
 
 /// `RegistrySchema.parse(input)`: the entries, or its invalid_config.
-fn parse_registry(file: &Path, input: &Value) -> Option<Result<Vec<Value>, Failure>> {
+pub(crate) fn parse_registry(file: &Path, input: &Value) -> Option<Result<Vec<Value>, Failure>> {
     let hash = || {
         opt(Matches(|h| {
             h.len() == 64

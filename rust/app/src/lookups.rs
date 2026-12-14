@@ -52,14 +52,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             }
             found.or_else(|| crate::change_review::preview(call))
         }
-        // The report ledger: with no file, no question.
-        "reports reply" => {
-            if Path::new(&crate::profile::path(call, "reports")?).exists() {
-                return None;
-            }
-            let message = format!("no question {}; see mesa reports", call.one("question")?);
-            Some(fail(json, "not_found", &message))
-        }
+        "reports reply" => crate::report_reply::answer(call),
         // momentOf: the Decision log's lines, then the vault's receipts.
         "impact mark" => {
             if crate::fresh::has_files(Path::new(&crate::profile::path(call, "decisionLog")?)) {
@@ -105,15 +98,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             }
             crate::opened::not_a_folder(call, call.one("path")?)
         }
-        "backup restore" => {
-            let name = crate::profile::name(call)?;
-            let root = crate::profile::path(call, "root")?;
-            if !Path::new(&root).exists() {
-                return None;
-            }
-            let message = format!("profile {name} already exists; choose a new profile");
-            Some(usage_error(json, &message))
-        }
+        "backup restore" => crate::backup::restore(call),
         _ => None,
     }
 }

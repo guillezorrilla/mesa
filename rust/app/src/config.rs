@@ -714,6 +714,15 @@ fn delete_in(value: &mut Value, path: &[String]) {
     }
 }
 
+/// `buildConfig`: a full config from partial `input`, the defaults filled in, or parseWith's
+/// invalid_config naming `file`; `None` for an issue the original words.
+pub fn built(file: &str, input: &Value) -> Option<Result<Value, Failure>> {
+    Some(match check(&schema(), Some(input)) {
+        Ok(config) => Ok(config?),
+        Err(issues) => Err(crate::schema::invalid_config(file, &issues)?),
+    })
+}
+
 /// The config in `file`: `Some(None)` when there is none, `None` when it does not load.
 pub fn load(file: &Path) -> Option<Option<Value>> {
     read(file)?.ok()

@@ -167,7 +167,23 @@ pub fn sent_with(
     let via = call.values.value("via");
     let dir = crate::profile::path(call, "sessions")?;
     let dir = Path::new(&dir);
-    let mut r = Value::Object(crate::records::get(dir, id)?);
+    // store.get: core's not_found for no record, its reason for one that does not read.
+    let mut r = match crate::records::find(dir, id)? {
+        Ok(Some(r)) => Value::Object(r),
+        Ok(None) => {
+            let message = if crate::profile::is_foreign_id(id) {
+                format!("{id}: session not managed by mesa")
+            } else {
+                format!("no session {id}")
+            };
+            return Some(Err(Refused::Failed(Failure::new("not_found", &message))));
+        }
+        Err(()) => {
+            return Some(Err(Refused::Failed(crate::records::rules_refusal(
+                dir, id,
+            )?)));
+        }
+    };
     // ensureBackgroundView: a background session with no live view gets one.
     if let Err(code) = crate::claude_background::ensure_view(call, r.as_object()?)? {
         return Some(Err(Refused::Printed(code)));
