@@ -58,58 +58,22 @@ fn listed(alias: &str) -> Option<Rates> {
     })
 }
 
-/// `priceAlias`: lowercase, no provider prefix, no dated snapshot. `None` for a model this does
-/// not lowercase as JS does (outside ASCII) or whose regexes a line break would cut.
-pub fn alias(model: &str) -> Option<String> {
-    if !model.is_ascii() || model.contains(['\n', '\r']) {
-        return None;
-    }
-    let lower = model.to_ascii_lowercase();
-    let mut s = lower
-        .rsplit_once('/')
-        .map_or(lower.as_str(), |(_, rest)| rest);
-    // ^(?:[a-z]+\.)?anthropic\.
-    if let Some((head, rest)) = s.split_once('.')
-        && !head.is_empty()
-        && head.bytes().all(|b| b.is_ascii_lowercase())
-        && let Some(rest) = rest.strip_prefix("anthropic.")
-    {
-        s = rest;
-    } else if let Some(rest) = s.strip_prefix("anthropic.") {
-        s = rest;
-    }
-    // (?:[-@]\d{8}|-\d{4}-\d{2}-\d{2})?(?:-v\d+:\d+)?$ at the leftmost place it matches to the end.
-    let cut = (0..=s.len())
-        .find(|&i| snapshot(&s.as_bytes()[i..]))
-        .unwrap_or(s.len());
-    Some(s[..cut].to_owned())
-}
-
-fn snapshot(t: &[u8]) -> bool {
-    let digits = |t: &[u8], n: usize| t.len() >= n && t[..n].iter().all(u8::is_ascii_digit);
-    let version = |t: &[u8]| -> bool {
-        if t.is_empty() {
-            return true;
-        }
-        let Some(rest) = t.strip_prefix(b"-v") else {
-            return false;
-        };
-        let major = rest.iter().take_while(|b| b.is_ascii_digit()).count();
-        let rest = &rest[major..];
-        let Some(rest) = rest.strip_prefix(b":") else {
-            return false;
-        };
-        major > 0 && !rest.is_empty() && rest.iter().all(u8::is_ascii_digit)
-    };
-    let dated8 = (t.first() == Some(&b'-') || t.first() == Some(&b'@')) && digits(&t[1..], 8);
-    let dated = t.len() >= 11
-        && t[0] == b'-'
-        && digits(&t[1..], 4)
-        && t[5] == b'-'
-        && digits(&t[6..], 2)
-        && t[8] == b'-'
-        && digits(&t[9..], 2);
-    (dated8 && version(&t[9..])) || (dated && version(&t[11..])) || version(t)
+/// `priceAlias`: lowercase, no provider prefix, no dated snapshot.
+pub fn alias(model: &str) -> String {
+    use crate::js_regex::JsRegex;
+    use std::sync::LazyLock;
+    static PATTERNS: LazyLock<[JsRegex; 3]> = LazyLock::new(|| {
+        [
+            r"^.*\/",
+            r"^(?:[a-z]+\.)?anthropic\.",
+            r"(?:[-@]\d{8}|-\d{4}-\d{2}-\d{2})?(?:-v\d+:\d+)?$",
+        ]
+        .map(|source| JsRegex::new(source, "g"))
+    });
+    // Each matches at most once but for an empty match after it, so `g` replaces as `replace` does.
+    PATTERNS.iter().fold(model.to_lowercase(), |s, re| {
+        re.replace_all(&s, |_| String::new())
+    })
 }
 
 /// The profile's `usage.prices` by alias, later entries winning; `None` when one is unsure.
@@ -134,7 +98,7 @@ impl Pricing {
                 anthropic: false,
                 long: None,
             };
-            let alias = alias(model)?;
+            let alias = alias(model);
             match custom.iter_mut().find(|(a, _)| *a == alias) {
                 Some(slot) => slot.1 = rates,
                 None => custom.push((alias, rates)),
@@ -153,7 +117,7 @@ impl Pricing {
         let Some(model) = row.get("model") else {
             return Some(unknown);
         };
-        let alias = alias(model.as_str()?)?;
+        let alias = alias(model.as_str()?);
         if alias.is_empty() {
             return Some(unknown);
         }
@@ -208,7 +172,7 @@ mod tests {
 
     #[test]
     fn aliases_as_core_strips_them() {
-        let a = |m: &str| alias(m).unwrap_or_default();
+        let a = alias;
         assert_eq!(a("claude-opus-4-6-20251001"), "claude-opus-4-6");
         assert_eq!(
             a("us.anthropic.claude-haiku-4-5@20251001"),
@@ -218,5 +182,27 @@ mod tests {
         assert_eq!(a("anthropic.claude-sonnet-4-6-v1:0"), "claude-sonnet-4-6");
         assert_eq!(a("x-12345678-v2:3"), "x");
         assert_eq!(a("model-1234567"), "model-1234567");
+        assert_eq!(a("A/b\nC/\u{130}-20251001"), "b\nc/i\u{307}");
+    }
+
+    /// `ALIAS_TWIN=<cases.jsonl>`, each `[model, priceAlias(model)]` from core.
+    #[test]
+    #[ignore]
+    fn alias_twin_against_core() {
+        let path = std::env::var("ALIAS_TWIN").unwrap();
+        let (mut ok, mut bad) = (0, Vec::new());
+        for line in std::fs::read_to_string(path).unwrap().lines() {
+            let (model, expect): (String, String) = serde_json::from_str(line).unwrap();
+            if alias(&model) == expect {
+                ok += 1;
+            } else {
+                bad.push(format!(
+                    "{model:?}: core {expect:?} rust {:?}",
+                    alias(&model)
+                ));
+            }
+        }
+        eprintln!("{}", serde_json::json!({"ok": ok, "bad": bad.len()}));
+        assert!(bad.is_empty(), "{:#?}", &bad[..bad.len().min(20)]);
     }
 }

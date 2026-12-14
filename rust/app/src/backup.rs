@@ -45,7 +45,8 @@ pub fn create(call: &Call) -> Option<ExitCode> {
     );
     let mut archives = backups(dir)?;
     archives.push(name.clone());
-    archives.sort();
+    // `.sort()`: UTF-16 code unit order.
+    archives.sort_by(|a, b| crate::collate::js_cmp(a, b));
     let old = &archives[..archives.len().saturating_sub(RETAIN)];
     // rmSync refuses a folder: the original says so.
     if old
@@ -69,7 +70,7 @@ pub fn create(call: &Call) -> Option<ExitCode> {
     Some(say_data(call.json, &data, path))
 }
 
-/// The archives already in `dir` (`/^backup-.*\.json$/`); `None` for a name this does not sort as JS.
+/// The archives already in `dir` (`/^backup-.*\.json$/`).
 fn backups(dir: &Path) -> Option<Vec<String>> {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return (!dir.exists()).then(Vec::new);
@@ -80,9 +81,6 @@ fn backups(dir: &Path) -> Option<Vec<String>> {
         // `.` stops at a line break.
         let line = !name.contains(['\n', '\r', '\u{2028}', '\u{2029}']);
         if name.starts_with("backup-") && name.ends_with(".json") && line {
-            if !name.is_ascii() {
-                return None;
-            }
             names.push(name);
         }
     }
@@ -113,7 +111,7 @@ mod tests {
         found.sort();
         assert_eq!(found, ["backup-a.json"]);
         std::fs::write(dir.join("backup-\u{e9}.json"), "").unwrap();
-        assert_eq!(backups(&dir), None);
+        assert_eq!(backups(&dir).unwrap().len(), 2);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }
