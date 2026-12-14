@@ -79,6 +79,10 @@ const CLASSES: &[&str] = &[
     "sm:hidden",
     "md:block",
     "wp-block-group",
+    // standardizeCallouts' own markup, which only its preserve and attribute rules read.
+    "callout-title",
+    "callout-title-inner",
+    "callout-content",
 ];
 
 const HEADINGS: &[&str] = &["h1", "h2", "h3", "h4", "h5", "h6"];
@@ -139,11 +143,14 @@ fn attribute_ok(d: &Dom, el: usize, name: &str, value: &str) -> bool {
                 && !value.contains(['#', '\\'])
                 && !value.contains("cite_")
                 && !value.contains("_ftn")
-                && !js::trim(value)
-                    .to_ascii_lowercase()
-                    .starts_with("javascript:")
+                // unwrapSpecialLinks unwraps the ones written `javascript:`, as they are.
+                && (value.starts_with("javascript:")
+                    || !js::trim(value)
+                        .to_ascii_lowercase()
+                        .starts_with("javascript:"))
         }
         "datetime" => tag == "time",
+        "data-callout" | "data-callout-fold" => tag == "div",
         // convertLatexImages reads a backslash, raw or encoded, in a src or alt; data: URLs are
         // placeholders the image rules swap.
         "src" => {
@@ -160,6 +167,8 @@ fn attribute_ok(d: &Dom, el: usize, name: &str, value: &str) -> bool {
         }
         "width" | "height" | "srcset" => tag == "img" && !value.contains("data:"),
         "title" | "lang" | "dir" => true,
+        // Event handlers: stripUnwantedAttributes drops them, and no step reads one.
+        _ if name.to_ascii_lowercase().starts_with("on") => true,
         "start" => {
             tag == "ol"
                 && !value.is_empty()
@@ -207,24 +216,9 @@ fn vouch_footnotes(d: &Dom, main: usize) -> Result<(), &'static str> {
             let l = v.to_ascii_lowercase();
             let bad = match n.as_str() {
                 "id" => footnote_like(v),
-                "class" => {
-                    let tokens: Vec<&str> = l.split(js::is_space).collect();
-                    [
-                        "foot",
-                        "reference",
-                        "ltx_",
-                        "citation",
-                        "sidenote",
-                        "markdown-alert",
-                        "admonition",
-                    ]
+                "class" => ["foot", "reference", "ltx_", "citation", "sidenote"]
                     .iter()
-                    .any(|k| l.contains(k))
-                        || tokens.contains(&"alert")
-                        || (tokens.contains(&"callout")
-                            && (tokens.contains(&"is-collapsed")
-                                || tokens.contains(&"is-collapsible")))
-                }
+                    .any(|k| l.contains(k)),
                 "role" => l.contains("doc-"),
                 "data-definition" | "data-type" | "data-fn" | "data-component-name" => true,
                 "href" => l.contains("_ftn") || l.contains("cite_"),
@@ -234,7 +228,16 @@ fn vouch_footnotes(d: &Dom, main: usize) -> Result<(), &'static str> {
                 return Err("an id, class or attribute Defuddle's footnote or callout pass reads");
             }
         }
+        // A callout aside becomes a div before anything else reads it; the aside footnote
+        // collector reads only one holding an ol[start].
+        let callout_aside = tag == "aside"
+            && d.attr(el, "class").is_some_and(|c| c.contains("callout"))
+            && !d
+                .element_children(el)
+                .into_iter()
+                .any(|c| d.tag(c) == "ol" && d.attr(c, "start").is_some());
         match tag {
+            "aside" if callout_aside => {}
             "sup" | "aside" | "label" | "cite" => {
                 return Err(
                     "sup, aside, label or cite, which Defuddle's footnote or callout pass reads",
@@ -426,11 +429,12 @@ fn figure_rule(d: &mut Dom, main: usize) {
     }
 }
 
-/// standardizeFootnotes and standardizeCallouts on `main` that `vouch` let through: no footnote
-/// is found and no callout matches, so only the footnote pass's removeOrphanedDividers acts.
+/// standardizeFootnotes and standardizeCallouts on `main`: `vouch_footnotes` lets through no
+/// footnote, so only the footnote pass's removeOrphanedDividers acts; then the callouts.
 pub fn footnotes_and_callouts(d: &mut Dom, main: usize) -> Result<(), &'static str> {
     vouch_footnotes(d, main)?;
     html_markdown::standardize::remove_orphaned_dividers(d, main);
+    crate::callouts::standardize_callouts(d, main);
     Ok(())
 }
 
@@ -495,7 +499,7 @@ mod tests {
         for extra in [
             "<p>See<sup>1</sup></p>",
             "<h2>Notes</h2><p>x</p>",
-            "<div class=\"admonition tip\"><p>x</p></div>",
+            "<p><span class=\"katex\">x</span></p>",
             "<p><span><img src=\"/a.png\" alt=\"a\"></span></p>",
             "<figure><img src=\"/a.png\"><p>x</p></figure>",
         ] {

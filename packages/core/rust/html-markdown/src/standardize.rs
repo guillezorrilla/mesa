@@ -194,6 +194,14 @@ pub fn standardize(d: &mut Dom, el: usize, title: &str) {
             d.unwrap(a);
         }
     }
+    // javascript: links keep their text only.
+    for a in d.select(el, &["a"]) {
+        if d.attr(a, "href")
+            .is_some_and(|h| h.starts_with("javascript:"))
+        {
+            d.unwrap(a);
+        }
+    }
     remove_empty_elements(d, el);
     remove_trailing_headings(d, el);
     remove_orphaned_dividers(d, el);

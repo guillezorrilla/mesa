@@ -6,6 +6,7 @@
 
 #![forbid(unsafe_code)]
 
+mod callouts;
 mod constants;
 mod content_boundary;
 pub mod defuddle;

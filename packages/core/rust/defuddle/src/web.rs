@@ -29,4 +29,17 @@ mod tests {
         assert!(md.ends_with("[link](https://example.org/x)"), "{md}");
         assert!(readable_page(&html, "https://www.reddit.com/r/b").is_err());
     }
+
+    #[test]
+    fn callouts_as_obsidian_callouts() {
+        let words = "river lantern orbit cedar maple ".repeat(50);
+        let html = format!(
+            "<!DOCTYPE html><html><head><title>Copper notes</title></head><body><article><h1>Copper notes</h1><p>{words}</p><div class=\"admonition warning\"><p class=\"admonition-title\">Mind the gap</p><p>Keep left.</p></div><div class=\"markdown-alert markdown-alert-tip\"><p class=\"markdown-alert-title\">Tip</p><p>Go <a href=\"javascript:void(0)\" onclick=\"go()\">slow</a>.</p></div></article></body></html>"
+        );
+        let (_, md) = readable_page(&html, "https://example.org/a/b").unwrap();
+        assert!(
+            md.ends_with("> [!warning] Mind the gap\n> Keep left.\n\n> [!tip] Tip\n> Go slow."),
+            "{md}"
+        );
+    }
 }

@@ -367,6 +367,9 @@ fn replacement_for(d: &mut Dom, node: usize, parent_code: bool) -> Option<String
 /// Turndown's own, then keep, then the default.
 fn rule(d: &mut Dom, node: usize, content: String) -> Option<String> {
     let block = is_block(d, node);
+    if d.attr(node, "data-callout").is_some_and(|t| !t.is_empty()) && d.has_class(node, "callout") {
+        return callout(d, node);
+    }
     Some(match d.tag(node) {
         "pre" => pre(d, node).unwrap_or(content),
         "a" => match d.attr(node, "href").filter(|h| !h.is_empty()) {
@@ -472,6 +475,44 @@ fn rule(d: &mut Dom, node: usize, content: String) -> Option<String> {
         _ if block => format!("\n\n{content}\n\n"),
         _ => content,
     })
+}
+
+/// Defuddle's callout rule: `> [!type]fold title`, then the content, converted again without
+/// the title, each line quoted.
+fn callout(d: &mut Dom, node: usize) -> Option<String> {
+    let kind = d.attr(node, "data-callout").unwrap_or_default().to_owned();
+    let fold = match d.attr(node, "data-callout-fold") {
+        Some(f @ ("-" | "+")) => f.to_owned(),
+        _ => String::new(),
+    };
+    let find = |d: &Dom, class: &str| {
+        d.descendants(node)
+            .into_iter()
+            .find(|&x| d.has_class(x, class))
+    };
+    let mut title = find(d, "callout-title-inner")
+        .map(|t| js::trim(&d.text_content(t)).to_owned())
+        .unwrap_or_default();
+    if title.is_empty() {
+        let mut chars = kind.chars();
+        title = match chars.next() {
+            Some(c) if (c as u32) < 0x10000 => c.to_uppercase().chain(chars).collect(),
+            _ => kind.clone(),
+        };
+    }
+    if let Some(t) = find(d, "callout-title") {
+        d.remove(t);
+    }
+    let kids = d.children(find(d, "callout-content").unwrap_or(node));
+    let inner = turndown(d, &kids)?;
+    let quoted: Vec<String> = js::trim(&inner)
+        .split('\n')
+        .map(|l| format!("> {l}"))
+        .collect();
+    Some(format!(
+        "\n\n> [!{kind}]{fold} {title}\n{}\n\n",
+        quoted.join("\n")
+    ))
 }
 
 /// markdown.ts `getBestImageSrc`: the widest `Nw` entry of the srcset, or else the src.

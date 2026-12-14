@@ -66,6 +66,11 @@ const CLASSES: &[&str] = &[
     "confluence-embedded-manual-size",
     "confluence-content-image-border",
     "issue-link",
+    // Defuddle's callouts, which its Markdown callout rule reads.
+    "callout",
+    "callout-title",
+    "callout-title-inner",
+    "callout-content",
 ];
 
 const DATA: &[&str] = &[
@@ -123,6 +128,7 @@ fn attribute_ok(d: &Dom, el: usize, name: &str, value: &str) -> bool {
         "title" | "dir" | "lang" => true,
         "draggable" | "srcset" => tag == "img",
         "data-latex" | "display" | "xmlns" => tag == "math",
+        "data-callout" | "data-callout-fold" => tag == "div",
         // codeBlockRules' own mark on a web page's first pass.
         "data-lang" => tag == "code",
         _ if DATA.contains(&name) => true,
