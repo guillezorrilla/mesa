@@ -60,18 +60,49 @@ fn note_of(v: &Value) -> Option<Map<String, Value>> {
     )
 }
 
-/// The `Notes` file's notes: none without a file; `None` when it does not read or pass.
-fn notes_in(file: Option<&Value>) -> Option<Vec<Map<String, Value>>> {
-    let Some(file) = file else {
-        return Some(Vec::new());
+/// The `Notes` schema, for its refusal in zod's words.
+fn notes_schema() -> crate::schema::S {
+    use crate::schema::*;
+    let least = |min| S::Text {
+        trim: false,
+        min,
+        max: usize::MAX,
     };
-    let m = file.as_object()?;
-    if m.keys().any(|k| k != "notes") {
-        return None;
+    let note = obj(vec![
+        ("id", least(1)),
+        ("path", least(1)),
+        ("line", int(0.0, f64::MAX)),
+        ("end", int(0.0, f64::MAX)),
+        ("scope", S::Enum(&SCOPES)),
+        ("text", least(1)),
+        ("quoted", text()),
+        ("blob", least(1)),
+        ("at", text()),
+        ("sentAt", opt(text())),
+        ("sentTo", opt(text())),
+    ]);
+    obj(vec![("notes", def(list(note), json!([])))])
+}
+
+/// The `Notes` file `path`'s notes: none without a file; readJson's invalid_config when they do
+/// not pass; `None` when they do not read here.
+fn notes_in(path: &Path, file: Option<&Value>) -> Option<Result<Vec<Map<String, Value>>, Failed>> {
+    let Some(file) = file else {
+        return Some(Ok(Vec::new()));
+    };
+    if let Err(issues) = crate::schema::check(&notes_schema(), Some(file)) {
+        return Some(Err(
+            crate::schema::invalid_config(path.to_str()?, &issues)?.into()
+        ));
     }
-    match m.get("notes") {
-        None => Some(Vec::new()),
-        Some(list) => list.as_array()?.iter().map(note_of).collect(),
+    match file.get("notes") {
+        None => Some(Ok(Vec::new())),
+        Some(list) => list
+            .as_array()?
+            .iter()
+            .map(note_of)
+            .collect::<Option<_>>()
+            .map(Ok),
     }
 }
 
@@ -219,8 +250,8 @@ impl<'a> Notes<'a> {
     }
 
     /// The notes file as it reads now.
-    fn notes(&self) -> Option<Vec<Map<String, Value>>> {
-        notes_in(crate::state::read_json(&self.file)?.as_ref())
+    fn notes(&self) -> Option<Result<Vec<Map<String, Value>>, Failed>> {
+        notes_in(&self.file, crate::state::read_json(&self.file)?.as_ref())
     }
 
     /// `changeJson` of the notes: `f` gets them and gives the next, or `Err` to write nothing.
@@ -229,8 +260,10 @@ impl<'a> Notes<'a> {
         f: impl FnOnce(Vec<Map<String, Value>>) -> Result<Vec<Map<String, Value>>, Failed>,
     ) -> Option<Result<Vec<Map<String, Value>>, Failed>> {
         crate::state::change_json(&self.file, |current| {
-            let Some(notes) = notes_in(current) else {
-                return Change::Original;
+            let notes = match notes_in(&self.file, current) {
+                Some(Ok(notes)) => notes,
+                Some(Err(failed)) => return Change::Fail(failed),
+                None => return Change::Original,
             };
             match f(notes) {
                 Ok(next) => {
@@ -258,8 +291,11 @@ impl<'a> Notes<'a> {
     }
 
     /// `list`: each note placed against its file now; a file that does not read leaves it stale.
-    fn list(&mut self) -> Option<Vec<Map<String, Value>>> {
-        let notes = self.notes()?;
+    fn list(&mut self) -> Option<Result<Vec<Map<String, Value>>, Failed>> {
+        let notes = match self.notes()? {
+            Ok(notes) => notes,
+            Err(failed) => return Some(Err(failed)),
+        };
         let mut reads: Vec<(String, String, Option<NoteFile>)> = Vec::new();
         let mut listed = Vec::new();
         for note in notes {
@@ -274,14 +310,17 @@ impl<'a> Notes<'a> {
                 .and_then(|(_, _, f)| f.as_ref());
             listed.push(placed(note, file));
         }
-        Some(listed)
+        Some(Ok(listed))
     }
 
     /// `next`: the unsent notes ready, the sent ones still open (quoting their lines now), and
     /// the stale unsent ones' ids, of every file or `path`'s.
-    fn next(&mut self, path: Option<&str>) -> Option<Next> {
-        let listed: Vec<_> = self
-            .list()?
+    fn next(&mut self, path: Option<&str>) -> Option<Result<Next, Failed>> {
+        let listed = match self.list()? {
+            Ok(listed) => listed,
+            Err(failed) => return Some(Err(failed)),
+        };
+        let listed: Vec<_> = listed
             .into_iter()
             .filter(|n| path.is_none_or(|p| s(n, "path") == p))
             .collect();
@@ -314,7 +353,7 @@ impl<'a> Notes<'a> {
             }
             open.push(n);
         }
-        Some(Next { ready, open, stale })
+        Some(Ok(Next { ready, open, stale }))
     }
 }
 
@@ -389,7 +428,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     };
     match call.name.as_str() {
         "review notes" => {
-            let listed = notes.list()?;
+            let listed = match notes.list()? {
+                Ok(listed) => listed,
+                Err(failed) => return done(Err(failed)),
+            };
             let lines: Vec<String> = listed
                 .iter()
                 .map(|n| {
@@ -463,8 +505,11 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             done(changed.map(|_| (json!({"id": note}), format!("{verb} {note}"))))
         }
         "review notes clear" => {
-            let done_notes: Vec<(String, String)> = notes
-                .list()?
+            let listed = match notes.list()? {
+                Ok(listed) => listed,
+                Err(failed) => return done(Err(failed)),
+            };
+            let done_notes: Vec<(String, String)> = listed
                 .iter()
                 .filter(|n| is_sent(n) && n["stale"] == false)
                 .map(|n| (s(n, "id").to_owned(), s(n, "sentAt").to_owned()))
@@ -642,7 +687,10 @@ fn send(call: &Call, notes: &mut Notes) -> Option<ExitCode> {
         .filter(|t| !t.is_empty())
         .unwrap_or(&id)
         .to_owned();
-    let next = notes.next(call.values.value("path").filter(|p| !p.is_empty()))?;
+    let next = match notes.next(call.values.value("path").filter(|p| !p.is_empty()))? {
+        Ok(next) => next,
+        Err(failed) => return Some(failed.print(json)),
+    };
     let only = call.values.value("note").filter(|n| !n.is_empty());
     let ready: Vec<_> = next
         .ready
