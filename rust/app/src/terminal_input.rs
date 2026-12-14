@@ -39,12 +39,21 @@ fn terminal_window(call: &Call, id: &str, keys: bool) -> Option<Result<Value, Ex
         return Some(Err(code));
     }
     let dir = crate::profile::path(call, "sessions")?;
-    let r = Value::Object(crate::records::get(Path::new(&dir), id)?);
+    let r = match crate::records::find(Path::new(&dir), id)? {
+        Ok(Some(r)) => Value::Object(r),
+        _ => {
+            let message = format!("no session {id}");
+            return Some(Err(crate::output::fail(json, "not_found", &message)));
+        }
+    };
     if r["agent"] != "terminal" && !keys {
         let message = format!("session {id} runs an agent; mesa send types into it");
         return Some(Err(usage_error(json, &message)));
     }
-    let pane = crate::tmux::find_window(call, &r)?;
+    let pane = match crate::tmux::found_window(call, &r) {
+        Ok(pane) => pane,
+        Err(failed) => return Some(Err(failed.print(json))),
+    };
     if crate::js_json::truthy(&r["endedAt"]) || pane.is_none_or(|p| p["dead"] == true) {
         return Some(Err(crate::records::session_ended(json)));
     }
@@ -141,7 +150,10 @@ pub fn type_line(call: &Call) -> Option<ExitCode> {
         if crate::guardrail::check(call, &typed, scoped)?.verdict == "allow" && via.is_none() {
             None
         } else {
-            let config = crate::config::open(call)?.ok()?;
+            let config = match crate::config::open(call)? {
+                Ok(config) => config,
+                Err(code) => return Some(code),
+            };
             let secrets = crate::config::secrets(&config);
             let (short, argv) = crate::receipt_write::receipt_text(line, &secrets)?;
             let vault = crate::receipt_write::vault_for(call)?;

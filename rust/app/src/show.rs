@@ -167,7 +167,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let id = call.one("session")?;
     let dir = crate::profile::path(call, "sessions")?;
     let dir = Path::new(&dir);
-    crate::records::get(dir, id)?;
+    // store.get: no record is core's not_found, one that does not read its reason.
+    if let Some(code) = crate::lookups::session(call, id) {
+        return Some(code);
+    }
     let rows = match crate::board_look::rows(call, "all")? {
         Ok(rows) => rows,
         Err(failed) => return Some(failed.print(call.json)),

@@ -255,14 +255,16 @@ pub fn send_text(
 /// backend.ts `findWindow` of a record's window: `Some(None)` when it has none; `None` when
 /// tmux is not there to ask, or does not answer.
 pub fn find_window(call: &Call, r: &Value) -> Option<Option<Value>> {
-    let session = r["tmux"]["session"].as_str()?;
-    match list_windows(&socket(call)?, Some(session))? {
-        Listed::Missing => None,
-        Listed::Rows(rows) => Some(
-            rows.into_iter()
-                .find(|w| w["window"] == r["tmux"]["window"]),
-        ),
-    }
+    found_window(call, r).ok()
+}
+
+/// `findWindow` with why tmux did not answer: core's tmux_unavailable, or its internal failure.
+pub fn found_window(call: &Call, r: &Value) -> Result<Option<Value>, Failed> {
+    let session = r["tmux"]["session"].as_str().unwrap_or_default();
+    let socket = socket(call).ok_or_else(|| Failed::new("usage", "invalid profile name"))?;
+    Ok(windows(&socket, Some(session))?
+        .into_iter()
+        .find(|w| w["window"] == r["tmux"]["window"]))
 }
 
 /// ADR-0001's list format, with the session name first for `-a`.

@@ -37,7 +37,11 @@ pub fn rows(call: &Call, scope: &str) -> Option<Result<Vec<Value>, Failed>> {
 
 /// One look; with `reconcile`, the exits and queued starts it finds due follow it.
 fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Result<Vec<Value>, Failed>> {
-    let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
+    let registry_file = crate::profile::path(call, "registry")?;
+    let registry = match crate::projects::registry_read(Path::new(&registry_file))? {
+        Ok(registry) => registry,
+        Err(failure) => return Some(Err(failure.into())),
+    };
     let sessions = PathBuf::from(crate::profile::path(call, "sessions")?);
     let root = sessions.parent()?.to_path_buf();
     let profile = crate::profile::name(call)?;
@@ -45,13 +49,18 @@ fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Result<Vec<Value>, 
         .into_iter()
         .map(Value::Object)
         .collect();
-    let config = crate::config::load(&root.join("config.yaml"))?;
+    let config = match crate::config::read(&root.join("config.yaml"))? {
+        Ok(config) => config,
+        Err(failure) => return Some(Err(failure.into())),
+    };
     // The chosen model, if it runs supervision automatically, places unsure rows beside the look.
     let placements = PathBuf::from(crate::profile::path(call, "placements")?);
     let supervisor = crate::decision_place::supervising(call)?;
     let supervise = supervisor.as_deref().map(|p| (p, placements.as_path()));
-    let tasks =
-        crate::task_file::valid(crate::state::read_json(&root.join("tasks.json"))?.as_ref())?.0;
+    let tasks = match crate::task_file::read(&root.join("tasks.json"))? {
+        Ok((tasks, _)) => tasks,
+        Err(failure) => return Some(Err(failure.into())),
+    };
     let now_ms = crate::state::now_ms();
     let now = crate::state::iso(now_ms);
     let mut in_scope = Vec::new();
@@ -380,7 +389,10 @@ fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Result<Vec<Value>, 
     if let Some(prs) = prs {
         writes.push(Write::Prs(prs));
     }
-    let (latest, asking) = crew_reports(call)?;
+    let (latest, asking) = match crew_reports(call)? {
+        Ok(reports) => reports,
+        Err(failure) => return Some(Err(failure.into())),
+    };
     let rows = crew_news(rows, &tasks, &latest, &asking);
     let logs_dir = sessions.join("logs");
     let mut rows: Vec<Value> = rows
@@ -1760,14 +1772,22 @@ fn pr_cache() -> crate::schema::S {
     ]))
 }
 
+/// Each child's newest report that says something, and the children asking a question.
+pub(crate) type CrewReports = (Map<String, Value>, Vec<String>);
+
 /// withCrewNews with no reports ledger: a coordinator's settled progress hidden, a child's task title.
 /// reports/report-delivery.ts `latestReports(ctx, false)` and `askingChildren`: each child's newest
 /// report as last written (an explicit one from before `latest` was kept still counts), and the
 /// children with a question no one answered; `None` when the ledger does not read.
-pub(crate) fn crew_reports(call: &Call) -> Option<(Map<String, Value>, Vec<String>)> {
+pub(crate) fn crew_reports(call: &Call) -> Option<Result<CrewReports, crate::output::Failure>> {
     let file = crate::profile::path(call, "reports")?;
-    let Some(state) = crate::report_ledger::read(Path::new(&file))?.ok()? else {
-        return Some((Map::new(), Vec::new()));
+    let state = match crate::report_ledger::read(Path::new(&file))? {
+        Ok(Some(state)) => state,
+        Ok(None) => return Some(Ok((Map::new(), Vec::new()))),
+        Err(message) => {
+            let failure = crate::output::Failure::new("invalid_config", message);
+            return Some(Err(failure));
+        }
     };
     let mut latest = state["explicit"].as_object().cloned().unwrap_or_default();
     for (child, report) in state["latest"].as_object().into_iter().flatten() {
@@ -1780,7 +1800,7 @@ pub(crate) fn crew_reports(call: &Call) -> Option<(Map<String, Value>, Vec<Strin
         .filter(|q| q.get("answeredAt").is_none())
         .filter_map(|q| q["child"].as_str().map(str::to_owned))
         .collect();
-    Some((latest, asking))
+    Some(Ok((latest, asking)))
 }
 
 fn crew_news(
