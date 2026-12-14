@@ -35,22 +35,13 @@ pub(crate) fn secrets(config: Option<&Value>) -> Option<Vec<String>> {
     Some(out)
 }
 
-/// faro.ts's `level`: the project's `guardrail` from its mesa.yaml through the registry,
-/// `Some(None)` when it cannot be read; `None` for the original to judge.
-fn level(call: &Call, project: &str) -> Option<Option<String>> {
+/// faro.ts's `level`: the project's `guardrail` from its mesa.yaml through the registry, none
+/// when the registry, the entry or the file does not read (its catch).
+fn level(call: &Call, project: &str) -> Option<String> {
     let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
-    let Some(entry) = registry.iter().find(|e| e["name"] == project) else {
-        return Some(None);
-    };
-    let dir = entry["path"].as_str()?;
-    if !Path::new(dir).join("mesa.yaml").exists() {
-        return Some(None);
-    }
-    Some(Some(
-        crate::projects::project_full(dir)?.ok()?["guardrail"]
-            .as_str()?
-            .to_owned(),
-    ))
+    let entry = registry.iter().find(|e| e["name"] == project)?;
+    let project = crate::projects::project_full(entry["path"].as_str()?)?.ok()?;
+    Some(project["guardrail"].as_str()?.to_owned())
 }
 
 /// `toAnswer` in decisions/rules.ts for a Choice: the weights normalised by the largest, then
@@ -102,7 +93,7 @@ pub fn check(call: &Call, text: &str, project: Option<&str>) -> Option<Check> {
     let destructive = crate::guardrail_patterns::destructive_command(text);
     let level = match project {
         None => Some("normal".to_owned()),
-        Some(name) => level(call, name)?,
+        Some(name) => level(call, name),
     };
     // guardRules: a match, then a level not `normal`, then the fallback; reasonOf's order.
     let weights = if secret.is_some() || destructive.is_some() {
