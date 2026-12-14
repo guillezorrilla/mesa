@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::case;
+use common::{Live, case};
 
 #[test]
 fn discover_adopt_file_text() {
@@ -68,4 +68,84 @@ fn discover_json() {
 #[test]
 fn example_002_discover() {
     case("example-002-discover", &["discover"], 0);
+}
+
+/// `discover adopt <folder> --ids <id> --live`: a Claude Code conversation running outside Mesa
+/// (a listing from a scripted `claude agents`, its pid a sleep this test owns) reopened in a Mesa
+/// window with `claude --resume`, and, as it launched with permission checks off, the guardrail
+/// receipt it writes.
+#[test]
+fn discover_adopt_live_reopens_a_running_session_with_its_receipt() {
+    let live = Live::new();
+    let mut running = std::process::Command::new("/bin/sleep")
+        .arg("30")
+        .spawn()
+        .unwrap();
+    let project = live.home.join("code/lantern-cove");
+    let sid = "7d1e2f30-1111-4c2d-9e8f-0a1b2c3d4e5f";
+    let listing = serde_json::json!([{"sessionId": sid, "cwd": project, "pid": running.id(),
+        "startedAt": 1_767_261_600_000u64, "state": "working"}]);
+    live.write("claude-agents.json", &listing.to_string());
+    live.tool(
+        "claude",
+        "[ \"$1\" = agents ] && { cat \"$HOME/claude-agents.json\"; exit 0; }\nprintf '%s|' \"$@\" >> \"$HOME/claude-args\"; echo >> \"$HOME/claude-args\"\n",
+    );
+    live.json(
+        &[
+            "config",
+            "set",
+            "agents.claude.skipPermissions",
+            "true",
+            "--json",
+        ],
+        &[],
+    );
+    let path = project.to_str().unwrap();
+    let adopted = live.json(
+        &["discover", "adopt", path, "--ids", sid, "--live", "--json"],
+        &[],
+    );
+    let _ = running.kill();
+    let _ = running.wait();
+    let data = &adopted["data"];
+    assert_eq!(
+        (&data["adopted"], &data["failed"]),
+        (&serde_json::json!([]), &serde_json::json!([])),
+        "{adopted}"
+    );
+    let reopened = &data["reopened"][0];
+    assert_eq!(
+        (&reopened["agentSessionId"], &reopened["agent"]),
+        (&sid.into(), &"claude".into())
+    );
+    let id = reopened["id"].as_str().unwrap();
+    let record: serde_json::Value =
+        serde_json::from_str(&live.read(&format!(".mesa/default/sessions/{id}.json"))).unwrap();
+    assert_eq!(
+        (&record["agentSessionId"], &record["adopted"]),
+        (&sid.into(), &true.into())
+    );
+    let receipt = live.read(&format!(
+        "vault/{}",
+        data["receipt"]["path"].as_str().unwrap()
+    ));
+    assert!(
+        receipt.contains("Adopted 1 session on lantern-cove"),
+        "{receipt}"
+    );
+    assert!(
+        receipt.contains("--dangerously-skip-permissions"),
+        "{receipt}"
+    );
+    // The window's claude starts in the case's tmux, a moment after the command answers.
+    let args = live.home.join("claude-args");
+    let since = std::time::Instant::now();
+    while !args.exists() && since.elapsed().as_secs() < 20 {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let started = live.read("claude-args");
+    assert!(
+        started.contains(&format!("--resume|{sid}|--dangerously-skip-permissions|")),
+        "{started}"
+    );
 }

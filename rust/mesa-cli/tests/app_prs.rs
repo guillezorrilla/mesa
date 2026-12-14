@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::case;
+use common::{Live, case};
 
 #[test]
 fn prs_all_json() {
@@ -314,4 +314,169 @@ fn prs_voice_json() {
 #[test]
 fn prs_voice_text() {
     case("prs-voice-text", &["prs", "voice"], 0);
+}
+
+// A signed-in gh whose GraphQL answers are the files under $HOME/gh, picked by the query's
+// shape; each one asked, and each `gh pr merge`, logged for the test to read.
+const GH: &str = r#"case "$1 $2" in
+  '--version ') echo 'gh version 2.83.10 (2025-11-04)'; exit 0 ;;
+  'auth status') echo 'Logged in to github.com account me' >&2; exit 0 ;;
+  'pr merge') echo "$*" >> "$HOME/gh-merged"; exit 0 ;;
+  'api graphql') ;;
+  *) echo "fake gh: refused $1 $2" >&2; exit 97 ;;
+esac
+case "$*" in
+  *submitPullRequestReview*) asked=submit ;;
+  *'state mergeable headRefOid'*) asked=merge ;;
+  *autoMergeRequest*) asked=show ;;
+  *'pullRequests(states: OPEN'*) asked=list ;;
+  *'pending: reviews'*) asked=pending ;;
+  *) echo 'fake gh: a query it does not know' >&2; exit 97 ;;
+esac
+printf '%s %s\n' "$asked" "$(printf '%s\n' "$@" | grep -E '^(owner|name|number|review)=' | tr '\n' ' ')" >> "$HOME/gh-asked"
+cat "$HOME/gh/$asked.json"
+"#;
+
+const HEAD: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+
+/// lantern-cove on GitHub (acme/lantern-cove) with a gh that knows its PR #12.
+fn on_github() -> Live {
+    let live = Live::new();
+    live.git(
+        &live.home.join("code/lantern-cove"),
+        &[
+            "remote",
+            "add",
+            "origin",
+            "https://github.com/acme/lantern-cove.git",
+        ],
+    );
+    live.tool("gh", GH);
+    let pr = serde_json::json!({
+        "number": 12, "title": "Tide alarms", "url": "https://github.com/acme/lantern-cove/pull/12",
+        "headRefName": "feat/tide", "updatedAt": "2026-01-02T09:00:00Z", "state": "OPEN",
+        "author": {"login": "rosa"},
+        "reviewRequests": {"nodes": [{"requestedReviewer": {"login": "me"}}]},
+        "reviews": {"nodes": []}, "comments": {"nodes": []},
+        "commits": {"nodes": [{"commit": {"committedDate": "2026-01-02T08:00:00Z"}}]},
+        "reviewThreads": {"nodes": []},
+        "body": "Rings at high tide.", "baseRefName": "main", "additions": 40, "deletions": 2,
+        "autoMergeRequest": null,
+        "files": {"nodes": [{"path": "src/tide.rs", "additions": 40, "deletions": 2}]},
+        "head": {"nodes": [{"commit": {"statusCheckRollup": {"state": "SUCCESS", "contexts": {"nodes": [
+            {"__typename": "CheckRun", "name": "ci", "status": "COMPLETED", "conclusion": "SUCCESS",
+             "detailsUrl": "https://github.com/acme/lantern-cove/actions/runs/1"}]}}}}]},
+        "pending": {"nodes": []},
+    });
+    let answers = [
+        (
+            "list",
+            serde_json::json!({"data": {"viewer": {"login": "me"}, "repository": {"pullRequests": {"nodes": [pr]}}}}),
+        ),
+        (
+            "show",
+            serde_json::json!({"data": {"viewer": {"login": "me"}, "repository": {"pullRequest": pr}}}),
+        ),
+        (
+            "merge",
+            serde_json::json!({"data": {"repository": {"pullRequest": {"state": "OPEN", "mergeable": "MERGEABLE",
+            "headRefOid": HEAD, "commits": {"nodes": [{"commit": {"statusCheckRollup": {"state": "SUCCESS"}}}]}}}}}),
+        ),
+        (
+            "pending",
+            serde_json::json!({"data": {"repository": {"pullRequest": {"id": "PR_12", "pending": {"nodes": [
+            {"id": "PRR_9", "body": "Close; two notes.", "comments": {"nodes": [{"id": "c1"}, {"id": "c2"}]}}]}}}}}),
+        ),
+        (
+            "submit",
+            serde_json::json!({"data": {"submitPullRequestReview": {"pullRequestReview": {"id": "PRR_9"}}}}),
+        ),
+    ];
+    for (name, answer) in answers {
+        live.write(&format!("gh/{name}.json"), &answer.to_string());
+    }
+    live
+}
+
+/// `mesa prs`: each GitHub project's open PRs through one gh GraphQL read, in my bucket.
+#[test]
+fn prs_list_reads_github_through_gh() {
+    let live = on_github();
+    let listed = live.json(&["prs", "--json"], &[]);
+    let prs = listed["data"]["prs"].as_array().unwrap();
+    assert_eq!(prs.len(), 1, "{listed}");
+    assert_eq!(
+        (&prs[0]["project"], &prs[0]["number"], &prs[0]["bucket"]),
+        (&"lantern-cove".into(), &12.into(), &"need".into())
+    );
+    assert_eq!(
+        live.read("gh-asked"),
+        "list owner=acme name=lantern-cove \n"
+    );
+}
+
+/// `prs show`: one PR in full, its checks and files.
+#[test]
+fn prs_show_reads_one_pr_in_full() {
+    let live = on_github();
+    let shown = live.json(&["prs", "show", "lantern-cove", "12", "--json"], &[]);
+    let data = &shown["data"];
+    assert_eq!(data["title"], "Tide alarms", "{shown}");
+    assert_eq!(
+        (&data["base"], &data["checks"]),
+        (&"main".into(), &"passing".into())
+    );
+    assert_eq!(data["files"][0]["path"], "src/tide.rs");
+    assert_eq!(data["drafts"], serde_json::json!([]));
+    assert_eq!(
+        live.read("gh-asked"),
+        "show owner=acme name=lantern-cove number=12 \n"
+    );
+}
+
+/// `prs merge`: the PR's state read, then `gh pr merge` at the head it read, with a receipt.
+#[test]
+fn prs_merge_merges_at_the_head_it_read() {
+    let live = on_github();
+    let merged = live.json(&["prs", "merge", "lantern-cove", "12", "--json"], &[]);
+    assert_eq!(merged["data"]["head"], HEAD, "{merged}");
+    assert_eq!(
+        live.read("gh-merged"),
+        format!("pr merge 12 --repo acme/lantern-cove --squash --match-head-commit {HEAD}\n")
+    );
+    let receipt = merged["data"]["receipt"]["path"].as_str().unwrap();
+    assert!(
+        live.read(&format!("vault/{receipt}"))
+            .contains("Merged lantern-cove #12 (squash)")
+    );
+}
+
+/// `prs publish` from a live Post-now review session: my pending review submitted as one
+/// COMMENT review, its summary and comments counted, with a receipt.
+#[test]
+fn prs_publish_submits_my_pending_review() {
+    let live = on_github();
+    let reviewer = "fe000006";
+    live.session(
+        reviewer,
+        serde_json::json!({"review": {"pr": 12, "round": 1, "mode": "post", "head": HEAD}}),
+    );
+    let published = live.json(
+        &["prs", "publish", "lantern-cove", "12", "--json"],
+        &[("MESA_SESSION_ID", reviewer)],
+    );
+    assert_eq!(published["data"]["published"], 3, "{published}");
+    assert_eq!(
+        live.read("gh-asked"),
+        "pending owner=acme name=lantern-cove number=12 \nsubmit review=PRR_9 \n"
+    );
+    let receipt = published["data"]["receipt"]["path"].as_str().unwrap();
+    assert!(
+        live.read(&format!("vault/{receipt}"))
+            .contains("Published 3 review comments on lantern-cove #12")
+    );
+    // Without the review session it is refused and gh is not asked.
+    let (status, _, _) = live.run(&["prs", "publish", "lantern-cove", "12", "--json"], "", &[]);
+    assert_eq!(status, Some(2));
+    assert_eq!(live.read("gh-asked").lines().count(), 2);
 }

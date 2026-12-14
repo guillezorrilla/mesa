@@ -14,13 +14,17 @@ const HOSTS_MAX: usize = 8;
 /// `wsDirectListen` with the mailbox's `accept`: the Mac's direct socket, or none when it
 /// cannot start (the phone stays on the relay until the listener restarts).
 pub fn listen(mailbox: &Mailbox) -> Option<crate::shared::ws::Server> {
-    let mailbox = mailbox.clone();
     // A debug build under test fakes listens on loopback only.
     let on = if cfg!(debug_assertions) && std::env::var_os("MESA_TEST_BIN").is_some() {
         "127.0.0.1:0"
     } else {
         "[::]:0"
     };
+    listen_on(mailbox, on)
+}
+
+fn listen_on(mailbox: &Mailbox, on: &str) -> Option<crate::shared::ws::Server> {
+    let mailbox = mailbox.clone();
     crate::shared::ws::serve(on, FRAME_MAX, nearby, move |peer| mailbox.accept(peer)).ok()
 }
 
@@ -112,6 +116,83 @@ mod tests {
         ] {
             assert!(!nearby(far.parse().unwrap()), "{far}");
         }
+    }
+
+    /// The direct socket for real on loopback: a phone's sealed hello opens it, its request comes
+    /// to the Mac's side, and the answer goes back sealed on the same socket.
+    #[test]
+    fn a_phone_asks_and_is_answered_on_the_direct_socket() {
+        use crate::phone::mailbox::{End, Event, Mailbox};
+        use crate::phone::message::{Opened, open_message, seal_message};
+        use serde_json::{Value, json};
+        const AT: i64 = 1_800_000_000_000;
+        // One key both ways, so the test can seal as the phone and open what the Mac seals.
+        let key = [7u8; 32];
+        let end = End {
+            broker: "ws://127.0.0.1:9".into(),
+            pairing_id: "pair-1".into(),
+            token: "t".into(),
+            seal: key,
+            open: key,
+            sent_seq: 0,
+            taken_seq: 0,
+        };
+        let (events, got) = std::sync::mpsc::channel();
+        let mailbox = Mailbox::new(
+            end,
+            || AT,
+            move |event| {
+                if let Event::Message(message) = event {
+                    let _ = events.send(message);
+                }
+            },
+        );
+        let server = listen_on(&mailbox, "127.0.0.1:0").unwrap();
+        let (mut phone, _) =
+            tungstenite::connect(format!("ws://127.0.0.1:{}", server.port)).unwrap();
+        if let tungstenite::stream::MaybeTlsStream::Plain(tcp) = phone.get_ref() {
+            tcp.set_read_timeout(Some(std::time::Duration::from_secs(10)))
+                .unwrap();
+        }
+        let sealed =
+            |seq: u64, message: Value| seal_message(&key, "pair-1", seq, AT, &message).unwrap();
+        let mut say = |frame: Value| {
+            phone
+                .send(tungstenite::Message::text(frame.to_string()))
+                .unwrap();
+        };
+        say(
+            json!({"t": "auth", "box": sealed(1, json!({"kind": "direct", "hosts": ["127.0.0.1"]}))}),
+        );
+        let wait = std::time::Duration::from_secs(10);
+        assert_eq!(got.recv_timeout(wait).unwrap()["kind"], "direct");
+        let request = json!({"kind": "request", "id": "r1", "call": {"method": "sessions"}});
+        say(json!({"t": "send", "box": sealed(2, request)}));
+        let asked = got.recv_timeout(wait).unwrap();
+        assert_eq!(
+            (&asked["kind"], &asked["id"]),
+            (&json!("request"), &json!("r1"))
+        );
+        mailbox
+            .send_after_frame(&json!({"kind": "response", "id": "r1", "result": {"rows": []}}))
+            .unwrap();
+        let mut read = || -> Value {
+            let frame = phone.read().unwrap();
+            serde_json::from_str(frame.to_text().unwrap()).unwrap()
+        };
+        assert_eq!(read(), json!({"t": "ready"}));
+        let answer = read();
+        assert_eq!(answer["t"], "msg");
+        let Opened::Message { message, .. } =
+            open_message(&key, "pair-1", answer["box"].as_str().unwrap(), 0)
+        else {
+            panic!("the answer does not open: {answer}");
+        };
+        assert_eq!(
+            message,
+            json!({"kind": "response", "id": "r1", "result": {"rows": []}})
+        );
+        server.close();
     }
 
     #[test]
