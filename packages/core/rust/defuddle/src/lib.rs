@@ -11,6 +11,7 @@ mod constants;
 mod content_boundary;
 pub mod defuddle;
 mod extractor_registry;
+mod footnotes;
 mod image_rules;
 mod images;
 pub mod metadata;

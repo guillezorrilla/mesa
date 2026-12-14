@@ -4,7 +4,7 @@
 //! `Err`, every shape that an unported step (footnotes found, callouts, images, math, drop caps,
 //! custom elements, data-as and block spans, permalinks, obsolete elements) would change.
 
-use html_markdown::dom::{BODY, Dom};
+use html_markdown::dom::Dom;
 
 use crate::constants::sel;
 use html_markdown::js;
@@ -195,92 +195,6 @@ fn attribute_ok(d: &Dom, el: usize, name: &str, value: &str) -> bool {
     }
 }
 
-/// FOOTNOTE_MARKER_RE: `/^\[?\(?(\d{1,4})\)?\]?$/`.
-fn footnote_marker(t: &str) -> bool {
-    let t = t.strip_prefix('[').unwrap_or(t);
-    let t = t.strip_prefix('(').unwrap_or(t);
-    let t = t.strip_suffix(']').unwrap_or(t);
-    let t = t.strip_suffix(')').unwrap_or(t);
-    (1..=4).contains(&t.len()) && t.bytes().all(|b| b.is_ascii_digit())
-}
-
-/// Before the removals: nothing in or around `main` that standardizeFootnotes collects as a
-/// footnote, removes as a footnote list, or standardizeCallouts rewrites.
-fn vouch_footnotes(d: &Dom, main: usize) -> Result<(), &'static str> {
-    // adoptExternalFootnotes and the sidenote column look outside the main content.
-    for el in d.descendants(BODY) {
-        if d.is_element(el)
-            && (d
-                .attr(el, "id")
-                .is_some_and(|v| v.to_ascii_lowercase().contains("footnote"))
-                || d.attr(el, "class").is_some_and(|v| {
-                    let l = v.to_ascii_lowercase();
-                    l.contains("footnote") || l.contains("sidenote")
-                }))
-        {
-            return Err("a footnote or sidenote section, which Defuddle's footnote pass reads");
-        }
-    }
-    let mut all = vec![main];
-    all.extend(d.descendants(main));
-    for el in all {
-        if !d.is_element(el) {
-            continue;
-        }
-        let tag = d.tag(el);
-        for (n, v) in d.attrs(el) {
-            let l = v.to_ascii_lowercase();
-            let bad = match n.as_str() {
-                "id" => footnote_like(v),
-                "class" => ["foot", "reference", "ltx_", "citation", "sidenote"]
-                    .iter()
-                    .any(|k| l.contains(k)),
-                "role" => l.contains("doc-"),
-                "data-definition" | "data-type" | "data-fn" | "data-component-name" => true,
-                "href" => l.contains("_ftn") || l.contains("cite_"),
-                _ => false,
-            };
-            if bad {
-                return Err("an id, class or attribute Defuddle's footnote or callout pass reads");
-            }
-        }
-        // A callout aside becomes a div before anything else reads it; the aside footnote
-        // collector reads only one holding an ol[start].
-        let callout_aside = tag == "aside"
-            && d.attr(el, "class").is_some_and(|c| c.contains("callout"))
-            && !d
-                .element_children(el)
-                .into_iter()
-                .any(|c| d.tag(c) == "ol" && d.attr(c, "start").is_some());
-        match tag {
-            "aside" if callout_aside => {}
-            "sup" | "aside" | "label" | "cite" => {
-                return Err(
-                    "sup, aside, label or cite, which Defuddle's footnote or callout pass reads",
-                );
-            }
-            "a" if d.attr(el, "href").is_some_and(|h| h.contains('#'))
-                && footnote_marker(js::trim(&d.text_content(el))) =>
-            {
-                return Err("a numbered fragment link, which Defuddle may read as a footnote");
-            }
-            "strong" | "b" => {
-                let t = js::trim(&d.text_content(el)).to_owned();
-                if !t.is_empty() && t.chars().all(|c| c.is_ascii_digit()) {
-                    return Err("a bold number, which Defuddle may read as a footnote marker");
-                }
-            }
-            "h1" | "h2" | "h3" | "h4" | "h5" | "h6"
-                if footnote_heading(js::trim(&d.text_content(el))) =>
-            {
-                return Err("a heading Defuddle's footnote pass reads as a notes section");
-            }
-            _ => {}
-        }
-    }
-    Ok(())
-}
-
 /// Before standardizeContent: every node of `main` one the ported steps handle as Defuddle does.
 fn vouch(d: &Dom, main: usize) -> Result<(), &'static str> {
     let mut all = vec![main];
@@ -432,8 +346,8 @@ fn vouch_figure(d: &Dom, fig: usize) -> Result<(), &'static str> {
 /// standardizeFootnotes and standardizeCallouts on `main`: `vouch_footnotes` lets through no
 /// footnote, so only the footnote pass's removeOrphanedDividers acts; then the callouts.
 pub fn footnotes_and_callouts(d: &mut Dom, main: usize) -> Result<(), &'static str> {
-    vouch_footnotes(d, main)?;
-    html_markdown::standardize::remove_orphaned_dividers(d, main);
+    crate::footnotes::adopt_external_footnotes(d, main);
+    crate::footnotes::standardize_footnotes(d, main)?;
     crate::callouts::standardize_callouts(d, main);
     Ok(())
 }
