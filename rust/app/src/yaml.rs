@@ -247,6 +247,35 @@ pub fn number(n: f64) -> Option<Value> {
 }
 
 #[cfg(test)]
+mod twin {
+    /// The fuzz twin of `write` against core's yamlText: `YAMLW_TWIN=<cases.jsonl>`, each
+    /// `[JSON of the data, the text or null where it throws]`.
+    #[test]
+    #[ignore]
+    fn write_against_core() {
+        let path = std::env::var("YAMLW_TWIN").unwrap();
+        let (mut ok, mut unsure, mut bad) = (0, 0, Vec::new());
+        for line in std::fs::read_to_string(path).unwrap().lines() {
+            let (data, node): (String, Option<String>) = serde_json::from_str(line).unwrap();
+            let data = crate::js_json::parse_js(&data).unwrap();
+            let node = node
+                .map(|t| crate::js_json::units(&crate::js_json::parse_js(&t).unwrap()).unwrap());
+            let written = super::write(&data, None).map(|t| t.encode_utf16().collect::<Vec<u16>>());
+            match (written, node) {
+                (None, _) => unsure += 1,
+                (got, node) if got == node => ok += 1,
+                (got, node) => bad.push(format!("{data}: rust {got:?} node {node:?}")),
+            }
+        }
+        eprintln!(
+            "{}",
+            serde_json::json!({"ok": ok, "unsure": unsure, "bad": bad.len()})
+        );
+        assert!(bad.is_empty(), "{:#?}", &bad[..bad.len().min(6)]);
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
