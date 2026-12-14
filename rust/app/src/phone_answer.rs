@@ -113,13 +113,14 @@ fn reply(call: &Call, kept: &Kept, asked: &Value) -> Result<Value, String> {
     let id = asked["id"].as_str().unwrap_or_default();
     let row = managed(call, kept, id)?;
     let terminal = row["terminal"] == true;
-    if crate::js_json::truthy(&asked["image"]) {
-        return Err(match terminal {
-            true => format!("session {id} is a terminal; it takes no photo"),
-            false => "mesa phone serve does not take photos in Rust yet".into(),
-        });
+    let mut text = asked["text"].as_str().unwrap_or_default().to_owned();
+    if let Some(image) = asked["image"].as_str().filter(|i| !i.is_empty()) {
+        if terminal {
+            return Err(format!("session {id} is a terminal; it takes no photo"));
+        }
+        text = photo(call, id, image, &text)?;
     }
-    let text = asked["text"].as_str().unwrap_or_default();
+    let text = text.as_str();
     let yes = asked["yes"] == true;
     if !terminal && busy(&row["state"]) {
         let dir = crate::profile::path(call, "sessions").ok_or("no profile")?;
@@ -154,6 +155,51 @@ fn reply(call: &Call, kept: &Kept, asked: &Value) -> Result<Value, String> {
         }
         Err(e) => Err(crate::host::js_string(&e["message"])),
     }
+}
+
+/// session-steer.ts `image`: the photo kept in phone-images/<sha256, 16>.jpg (a refused one too),
+/// then images.ts `sessionImagePrompt`: the prompt that sends it after `note`, for a live Claude
+/// Code session. The file is read back as just written (its revision cannot have moved).
+fn photo(call: &Call, id: &str, image: &str, note: &str) -> Result<String, String> {
+    use sha2::{Digest, Sha256};
+    use std::os::unix::fs::DirBuilderExt;
+    let jpeg = crate::base64url::node_decode(image);
+    let root = crate::profile::path(call, "root").ok_or("no profile")?;
+    let dir = format!("{root}/phone-images");
+    let unsure = || "mesa phone serve does not keep this photo in Rust yet".to_owned();
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(&dir)
+        .map_err(|_| unsure())?;
+    let revision: String = Sha256::digest(&jpeg)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    let path = format!("{dir}/{}.jpg", &revision[..16]);
+    crate::state::write_atomic(std::path::Path::new(&path), &jpeg, 0o600).ok_or_else(unsure)?;
+    known(call, id)?;
+    let sessions = crate::profile::path(call, "sessions").ok_or("no profile")?;
+    let record = crate::records::get(std::path::Path::new(&sessions), id).ok_or_else(unsure)?;
+    if record.get("agent").and_then(Value::as_str) != Some("claude")
+        || record.get("kind").and_then(Value::as_str) != Some("interactive")
+        || record.get("endedAt").is_some_and(crate::js_json::truthy)
+    {
+        return Err("image delivery requires a live Claude Code session".into());
+    }
+    let png = jpeg.starts_with(&[137, 80, 78, 71, 13, 10, 26, 10]);
+    let webp = jpeg.len() >= 12 && &jpeg[..4] == b"RIFF" && &jpeg[8..12] == b"WEBP";
+    if !(png || webp || jpeg.starts_with(&[255, 216, 255])) {
+        return Err("choose a PNG, JPEG, or WebP image".into());
+    }
+    let note = crate::schema::js_trim(note);
+    let head = if note.is_empty() {
+        String::new()
+    } else {
+        format!("{note}\n\n")
+    };
+    let quoted = crate::js_json::compact(&json!(path));
+    Ok(format!("{head}Read this image as visual input: {quoted}"))
 }
 
 /// answer.ts `answer`: `mesa answer` as a person on the phone; `stale` when the prompt answered
