@@ -37,6 +37,15 @@ pub fn captured(args: &[String], extra: &[(&str, &str)]) -> Option<Value> {
     })
 }
 
+/// node's `os.homedir()`: HOME, else the account's home.
+pub fn homedir() -> String {
+    std::env::var("HOME")
+        .ok()
+        .filter(|h| !h.is_empty())
+        .or_else(|| std::env::home_dir().map(|h| h.to_string_lossy().into_owned()))
+        .unwrap_or_default()
+}
+
 /// What `store.get(id)` throws for a record that does not read: not_found with no file, else
 /// readJson's or `own`'s message as store.unreadable() words it, else a plain invalid_config.
 pub fn unreadable(dir: &Path, id: &str) -> crate::output::Failure {

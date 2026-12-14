@@ -45,11 +45,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
 
 fn answered(call: &Call) -> Result<ExitCode, Failure> {
     let json = call.json;
-    // node's homedir(): HOME, else the account's home.
-    let home = std::env::var_os("HOME")
-        .filter(|h| !h.is_empty())
-        .or_else(|| std::env::home_dir().map(Into::into))
-        .unwrap_or_default();
+    let home = crate::units::profile_paths::homedir();
     let dir = Path::new(&home).join(".mesa");
     let file = dir.join("install.json");
     let found = read(&file);

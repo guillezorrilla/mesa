@@ -150,12 +150,7 @@ fn agent_hook(call: &Call, input: &str, fired: &str) -> Result<ExitCode, Failure
     if let Some(name) = identity {
         event = name.to_owned();
     }
-    // node's homedir(): HOME, else the account's home.
-    let home = std::env::var("HOME")
-        .ok()
-        .filter(|h| !h.is_empty())
-        .or_else(|| std::env::home_dir().map(|h| h.to_string_lossy().into_owned()))
-        .unwrap_or_default();
+    let home = crate::units::profile_paths::homedir();
     let mut line = Map::new();
     line.insert("at".into(), json!(fired));
     line.insert("agent".into(), json!(agent));

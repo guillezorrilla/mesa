@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use crate::dispatch::Call;
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
-    let home = home();
+    let home = crate::units::profile_paths::homedir();
     let list = Path::new(&home).join("Library/Application Support/obsidian/obsidian.json");
     let vaults: Vec<Value> = known(&list)
         .into_iter()
@@ -29,15 +29,6 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     lines.push(format!("suggested {suggested}"));
     let data = json!({"vaults": vaults, "suggested": suggested});
     Some(crate::output::say_data(call.json, &data, &lines.join("\n")))
-}
-
-/// node's `homedir()`: HOME, else the account's home.
-fn home() -> String {
-    std::env::var("HOME")
-        .ok()
-        .filter(|h| !h.is_empty())
-        .or_else(|| std::env::home_dir().map(|h| h.to_string_lossy().into_owned()))
-        .unwrap_or_default()
 }
 
 /// `knownVaults`: the list's folders, newest `ts` first (one with none, or not a number, as 0);
@@ -148,7 +139,8 @@ pub fn open(call: &Call) -> Option<ExitCode> {
             },
         }
     }
-    let list = Path::new(&home()).join("Library/Application Support/obsidian/obsidian.json");
+    let list = Path::new(&crate::units::profile_paths::homedir())
+        .join("Library/Application Support/obsidian/obsidian.json");
     let resolved = crate::opened::absolute(vault).unwrap_or_else(|| vault.to_owned());
     let known = known(&list);
     let name_of = |p: &str| {
