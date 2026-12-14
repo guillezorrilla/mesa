@@ -1042,3 +1042,32 @@
 {"name":"phone-push-json","args":["phone","push","--json"]}
 {"name":"phone-push-test-json","args":["phone","push-test","--json"]}
 {"name":"phone-serve-json","args":["phone","serve","--json"]}
+{"name":"vault-save-note-accent-json","args":["vault","save","note","--title","Café İstanbul tides","--text","Low at noon.","--json"]}
+{"name":"vault-save-decision-accent-json","args":["vault","save","decision","--title","Señor décision","--decision","We use tides","--rationale","Because","--json"]}
+{"name":"vault-context-general-json","args":["vault","context","--general","--json"]}
+{"name":"vault-mcp-tools-json","args":["vault","mcp","--tools","--json"]}
+{"name":"vault-save-decision-bad-odds-json","args":["vault","save","decision","--project","lantern-cove","--title","Odds","--decision","d","--rationale","r","--probability","a=x","--json"]}
+{"name":"vault-read-index-json","args":["vault","read","index.md","--json"]}
+{"name":"vault-read-index-text","args":["vault","read","index.md"]}
+{"name":"vault-read-log-json","args":["vault","read","log.md","--json"]}
+{"name":"vault-init-text","args":["vault","init"]}
+{"name":"vault-open-note-json","args":["vault","open","index","--json"]}
+{"name":"vault-mcp-tools-text","args":["vault","mcp","--tools"]}
+{"name":"decide-rules-json","args":["decide","--json"],"stdin":"{\"state\":\"x\",\"questions\":[{\"kind\":\"Noul\",\"id\":\"ok\",\"statement\":\"it works\"}]}"}
+{"name":"decide-rules-text","args":["decide"],"stdin":"{\"state\":\"x\",\"questions\":[{\"kind\":\"Choice\",\"id\":\"pick\",\"options\":[\"a\",\"b\"]}]}"}
+{"name":"decide-bad-question-json","args":["decide","--json"],"stdin":"{\"state\":\"x\",\"questions\":[{\"kind\":\"Nope\"}]}"}
+{"name":"decisions-evaluate-no-session-json","args":["decisions","evaluate","--json"],"stdin":"{\"site\":\"evidence\",\"claim\":\"c\",\"evidence\":\"e\"}"}
+{"name":"decisions-evaluate-unknown-session-json","args":["decisions","evaluate","--session","abcd1234","--json"],"stdin":"{\"site\":\"next-step\"}"}
+{"name":"decisions-evaluate-not-json-text","args":["decisions","evaluate"],"stdin":"{x"}
+{"name":"decisions-log-days-json","args":["decisions","log","--days","30","--json"]}
+{"name":"decisions-log-bad-days-json","args":["decisions","log","--days","x","--json"]}
+{"name":"decisions-mcp-tools-json","args":["decisions","mcp","--tools","--json"]}
+{"name":"decisions-mcp-tools-text","args":["decisions","mcp","--tools"]}
+{"name":"prs-project-json","args":["prs","--project","lantern-cove","--json"]}
+{"name":"prs-all-json","args":["prs","--all","--json"]}
+{"name":"git-pull-text","args":["git","pull","lantern-cove"]}
+{"name":"git-push-checkout-missing-json","args":["git","push","lantern-cove","--checkout","/nowhere","--json"]}
+{"name":"prs-merge-url-json","args":["prs","merge","https://github.com/acme/x/pull/5","--json"]}
+{"name":"git-message-nothing-json","args":["git","message","lantern-cove","--json"]}
+{"name":"prs-merge-not-pr-url-json","args":["prs","merge","https://example.com/acme/x/pull/5","--json"]}
+{"name":"prs-merge-bad-number-json","args":["prs","merge","lantern-cove","5x","--json"]}

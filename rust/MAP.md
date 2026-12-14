@@ -41,6 +41,9 @@ and `/phone` stay TypeScript (ADR-0034, PR #1277). Measured state: `rust-anythin
 | Session wiring | packages/core/rust/profile-paths | open --from/--attach/--checkout, send to sleeping and background sessions, unarchive --resume, handoff without --keep, the queued session after a run | wired |
 | Logs | packages/core/rust/profile-paths | logs ask, query, session, sources and request, gcp, errors, volume, counts, deploys, setup, views, local logs (logs_*.rs, gcp_config.rs, google.rs) | wired |
 | Phone | packages/core/rust/profile-paths | phone beta, pair, push, push-test, serve (unpaired end); notifications deliver's push (qr.rs, phone_beta.rs, phone_pair.rs, phone_push.rs, phone_seal.rs, inbox.rs) | wired |
+| Vault | packages/core/rust/profile-paths | vault read, list, search, context, goals, health, bases, status, init, open, mcp (--tools, a session's seven tools), save note|decision|summary, capture; the Stop hook's due capture and the landing run skills (vault_*.rs, capture_*.rs, landing.rs, run_land.rs, keep_sections.rs, obsidian.rs) | wired |
+| Decisions | packages/core/rust/profile-paths | decide, decisions evaluate (relevance through vault search), status, log, place, mcp (decide.rs, systemone.rs, decision_*.rs, session_decisions.rs, mcp_server.rs, vault_binding.rs) | wired |
+| Network git | packages/core/rust/profile-paths | git push|pull, message, pr-text, resolve (new session), prs (GitHub and Bitbucket), prs voice, prs merge (git_sync.rs, git_text.rs, recipes.rs, git_resolve.rs, pr_list.rs, pr_bitbucket.rs, pr_merge.rs, text_file.rs) | wired |
 | Diff lines | packages/core/rust/diff-lines | (library: the rows of `git diff`) | gated, used by git.rs |
 | Agent reference (`help`, `help --agent`) | | | open: `CommandReference` comes from @mesa/core, which the bridge cannot read |
 
