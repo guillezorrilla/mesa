@@ -1,6 +1,7 @@
-//! `mesa automations add` (automations/rules.ts `add` under the CLI's YAML parse): one rule checked
-//! as AutomationRuleSchema checks it (automations/schema.ts), its project found, then appended to
-//! the profile's rules file under its lock, written as writeYaml writes it.
+//! The profile's automation rules file (automations/rules.ts `automationRules`): read as
+//! AutomationRulesSchema reads it (`read`), and `mesa automations add`: one rule checked as
+//! AutomationRuleSchema checks it (automations/schema.ts), its project found, then appended under
+//! the file's lock, written as writeYaml writes it.
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -52,16 +53,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let shown = file.to_str()?.to_owned();
     // changeYaml: the rules read, the rule added, all checked again, then written.
     let outcome = crate::state::locked(file, || -> Option<Result<(), ExitCode>> {
-        let mut rules = match std::fs::read(file) {
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
-            Err(_) => return None,
-            Ok(bytes) => {
-                let read = crate::yaml::parse(&String::from_utf8(bytes).ok()?)?;
-                match check(&rules_schema(), Some(&read)) {
-                    Ok(rules) => rules?.as_array()?.clone(),
-                    Err(issues) => return Some(Err(invalid_config(&shown, &issues)?.answer(json))),
-                }
-            }
+        let mut rules = match read(file)? {
+            Ok(rules) => rules,
+            Err(failure) => return Some(Err(failure.answer(json))),
         };
         let lower = name.to_lowercase();
         if rules.iter().any(|r| {
@@ -87,6 +81,20 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     }
     let text = format!("Added {name}; install the scheduler explicitly to run rules.");
     Some(say_data(json, &rule, &text))
+}
+
+/// `readYaml(file, AutomationRulesSchema)`, none when there is no file: the rules, or core's
+/// invalid_config; `None` for a file the original reads or words.
+pub fn read(file: &Path) -> Option<Result<Vec<Value>, crate::output::Failure>> {
+    let bytes = match std::fs::read(file) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some(Ok(Vec::new())),
+        read => read.ok()?,
+    };
+    let read = crate::yaml::parse(&String::from_utf8(bytes).ok()?)?;
+    Some(match check(&rules_schema(), Some(&read)) {
+        Ok(rules) => Ok(rules?.as_array()?.clone()),
+        Err(issues) => Err(invalid_config(file.to_str()?, &issues)?),
+    })
 }
 
 /// AutomationRulesSchema: the rules, their names unique.

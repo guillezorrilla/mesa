@@ -343,7 +343,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "type"
         | "vault read"
         | "vault search" => crate::lookups::answer(call),
-        "automations add" => crate::automation_add::answer(call),
+        "automations add" => crate::automation_rules::answer(call),
         "worktrees rerun" => crate::worktree_rerun::answer(call),
         "logs projects" | "logs envs" | "logs setup" | "logs login" | "logs enable" => {
             crate::logs_cloud::answer(call)
