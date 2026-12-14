@@ -34,7 +34,10 @@ pub fn answer(call: &Call, kept: &Kept, asked: &Value) -> Result<Value, String> 
                 .flatten()
                 .filter_map(Value::as_str)
                 .collect();
-            command(call, &["keys"], &[&[text("id")], keys.as_slice()].concat()).map(|_| json!({}))
+            let values = [&[text("id")], keys.as_slice()].concat();
+            run(call, &["keys"], &values, &[("via", "phone")])
+                .map(|_| json!({}))
+                .map_err(|e| crate::host::js_string(&e["message"]))
         }
         "noticesRead" => command(call, &["notifications", "read", "--all"], &[]),
         // The command refuses an empty id as usage; markRead finds no such item.

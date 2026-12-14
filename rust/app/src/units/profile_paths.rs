@@ -265,32 +265,9 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "wait" => crate::wait::answer(call),
         "send" => crate::lookups::session(call, call.one("session")?)
             .or_else(|| crate::send::answer(call)),
-        // pressKeys checks the keys before the window: store.find of a missing record shows nothing.
-        "keys" if crate::profile::has_record(call, call.one("session")?) == Some(false) => {
-            let named = ["Escape", "Tab", "Enter", "Up", "Down", "Left", "Right"];
-            let key = |k: &&String| {
-                named.contains(&k.as_str())
-                    || (k.len() == 3 && k.starts_with("C-") && k.as_bytes()[2].is_ascii_lowercase())
-            };
-            let keys = call.rest("keys");
-            let bad: Vec<&str> = keys
-                .iter()
-                .filter(|k| !key(k))
-                .map(String::as_str)
-                .collect();
-            // Good keys meet the person-only check next, which reads the window's environment.
-            if !keys.is_empty() && bad.is_empty() {
-                return None;
-            }
-            let what = if bad.is_empty() {
-                "no keys".to_owned()
-            } else {
-                format!("unknown keys {}", bad.join(", "))
-            };
-            let message =
-                format!("{what}: pass Escape, Tab, Enter, Up, Down, Left, Right or C-<letter>");
-            Some(usage_error(json, &message))
-        }
+        "keys" => crate::terminal_input::keys(call),
+        "type" => crate::terminal_input::type_line(call),
+        "rename" => crate::session_ops::rename(call),
         // ctx.open(), then findProject: the first thing each does with the name.
         "unregister" => crate::projects::opened(call, call.one("name")?)?.err(),
         // pendingScripts: a mesa.yaml naming no setup, teardown or check has none to approve.
@@ -365,7 +342,6 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "instructions write"
         | "skills read"
         | "skills write"
-        | "type"
         | "automations add" => crate::lookups::answer(call),
         "vault read" => crate::vault_read::answer(call),
         "vault search" => crate::vault_search::answer(call),

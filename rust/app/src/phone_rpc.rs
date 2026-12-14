@@ -266,13 +266,6 @@ pub fn int_in(value: &Value, min: f64, max: f64) -> bool {
         .is_some_and(|n| n.fract() == 0.0 && n.abs() <= MAX_SAFE && n >= min && n <= max)
 }
 
-/// terminal-keys.ts `isTerminalKey`: a named key, or Ctrl and a letter.
-fn terminal_key(key: &str) -> bool {
-    const NAMED: [&str; 7] = ["Escape", "Tab", "Enter", "Up", "Down", "Left", "Right"];
-    let b = key.as_bytes();
-    NAMED.contains(&key) || (b.len() == 3 && b.starts_with(b"C-") && b[2].is_ascii_lowercase())
-}
-
 fn checks(value: &Value, schema: F) -> Option<Value> {
     match schema {
         F::Str(min, max) => {
@@ -285,7 +278,10 @@ fn checks(value: &Value, schema: F) -> Option<Value> {
         F::Keys => {
             let keys = value.as_array()?;
             let fine = (1..=16).contains(&keys.len())
-                && keys.iter().all(|k| k.as_str().is_some_and(terminal_key));
+                && keys.iter().all(|k| {
+                    k.as_str()
+                        .is_some_and(crate::terminal_input::is_terminal_key)
+                });
             fine.then(|| value.clone())
         }
         F::Pushes => object(
