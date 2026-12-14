@@ -35,10 +35,12 @@ pub struct Refreshed {
     pub text: String,
 }
 
+/// `mesa import refresh`, and `mesa import <links...>` (import-service.ts `add`).
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
-    let project = call.values.value("project")?;
-    if let Err(code) = crate::config::open(call)? {
+    // --project is required: checks.rs says so before any command runs.
+    let project = call.values.value("project").unwrap_or_default();
+    if let Err(code) = crate::config::loaded(call) {
         return Some(code);
     }
     let options = Options {
@@ -46,18 +48,62 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         ..Options::default()
     };
     let notes = !call.values.given("no-notes");
-    Some(
-        match run(call, project, call.rest("ids"), notes, &options)? {
-            Err(failure) => failure.answer(json),
-            Ok(done) => {
-                // `imported`: exits 1 when the notes were not written.
-                let failed = done.result["notes"]["ok"] == false;
-                let code =
-                    crate::receipt_write::recorded(json, done.result, &done.text, done.recorded);
-                if failed { ExitCode::from(1) } else { code }
-            }
-        },
-    )
+    let ran = if call.name == "import" {
+        add(call, project, call.rest("links"), notes)
+    } else {
+        run(call, project, call.rest("ids"), notes, &options)
+    };
+    let ran = ran.unwrap_or_else(|| {
+        Err(Failure::internal(format!(
+            "the import into {project} did not finish"
+        )))
+    });
+    Some(match ran {
+        Err(failure) => failure.answer(json),
+        Ok(done) => {
+            // `imported`: exits 1 when the notes were not written.
+            let failed = done.result["notes"]["ok"] == false;
+            let code = crate::receipt_write::recorded(json, done.result, &done.text, done.recorded);
+            if failed { ExitCode::from(1) } else { code }
+        }
+    })
+}
+
+/// import-service.ts `prepare`: the project, then log.md, then the vault's folder; the vault.
+fn prepare(call: &Call, project: &str) -> Option<Result<String, Failure>> {
+    if let Err(f) = crate::projects::registered_failure(call, project) {
+        return Some(Err(f));
+    }
+    let vault = crate::config::open(call)?.ok()?["vault"]
+        .as_str()?
+        .to_owned();
+    if let Err(f) = crate::daily::log_failure(Path::new(&vault)) {
+        return Some(Err(f));
+    }
+    if let Err(f) = crate::vault_scope::folder_failure(&vault) {
+        return Some(Err(f));
+    }
+    Some(Ok(vault))
+}
+
+/// `add(project, links, notes)`: `links` imported into `project`'s vault.
+fn add(
+    call: &Call,
+    project: &str,
+    links: &[String],
+    notes: bool,
+) -> Option<Result<Refreshed, Failure>> {
+    if links.is_empty() {
+        return Some(Err(Failure::new(
+            "usage",
+            "give one link or more to import",
+        )));
+    }
+    let vault = match prepare(call, project)? {
+        Ok(vault) => vault,
+        Err(f) => return Some(Err(f)),
+    };
+    tracked(call, &vault, project, links, notes, &Options::default())
 }
 
 /// `refresh(project, ids, notes, options)`: checked, then the import tracked as the project's
@@ -78,18 +124,10 @@ pub fn run(
         return refuse(Failure::new("usage", message));
     }
     // prepare: the project, then log.md, then the items.
-    if let Err(f) = crate::projects::registered_failure(call, project) {
-        return refuse(f);
-    }
-    let vault = crate::config::open(call)?.ok()?["vault"]
-        .as_str()?
-        .to_owned();
-    if let Err(f) = crate::daily::log_failure(Path::new(&vault)) {
-        return refuse(f);
-    }
-    if let Err(f) = crate::vault_scope::folder_failure(&vault) {
-        return refuse(f);
-    }
+    let vault = match prepare(call, project)? {
+        Ok(vault) => vault,
+        Err(f) => return refuse(f),
+    };
     let rows = crate::snapshots::list(&vault, project)?;
     let unknown: Vec<&str> = ids
         .iter()

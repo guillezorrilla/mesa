@@ -21,7 +21,7 @@ type Issues = Vec<(String, String)>;
 
 const SITES: &str = r#""relevance"|"next-step"|"evidence""#;
 const FIELDS: &str = "Fields: site (relevance, next-step or evidence), query (relevance: what to find (default: the goal)), candidates (next-step: the steps to choose from), events (next-step: recent facts, the situation), attempts (next-step: tried), claim (evidence: the completion claim), evidence (evidence: what shows it)";
-const NO_MODEL: &str = "no decision model: add a key with mesa decisions key set";
+pub(crate) const NO_MODEL: &str = "no decision model: add a key with mesa decisions key set";
 const PACKET_CHARS: usize = 4096;
 
 fn len16(s: &str) -> usize {
@@ -382,7 +382,7 @@ fn ordered(e: &Value) -> Value {
 }
 
 /// The session decisions file changed by `f`, written in SessionDecisionsSchema's order.
-fn change(dir: &str, id: &str, f: impl FnOnce(&mut Map<String, Value>)) -> Option<()> {
+pub(crate) fn change(dir: &str, id: &str, f: impl FnOnce(&mut Map<String, Value>)) -> Option<()> {
     let file = std::path::PathBuf::from(format!("{dir}/{id}.json"));
     crate::state::change_json::<(), ()>(&file, |now| {
         let mut state = match now {

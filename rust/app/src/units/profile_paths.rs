@@ -451,7 +451,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
             crate::instructions::answer(call)
         }
         "import list" | "import status" | "import goal" => crate::imports::answer(call),
-        "import refresh" => crate::import_refresh::answer(call),
+        "import" | "import refresh" => crate::import_refresh::answer(call),
         // logs reads the registry without opening the profile.
         "logs sources" | "logs files" | "logs modules" | "logs file" | "logs run" | "logs add"
         | "logs remove" => crate::logs_local::answer(call),
@@ -515,6 +515,10 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "decisions log" => crate::decision_log::answer(call),
         "decisions mcp" => crate::decision_mcp::answer_call(call),
         "decisions status" => crate::decision_status::answer(call),
+        "ports" => crate::ports::answer(call),
+        "diagnostics" => crate::diagnostics::answer(call),
+        "decisions off" | "decisions on" | "decisions prepare" | "decisions context"
+        | "decisions advise" => crate::decision_session::answer(call),
         "log" => crate::daily::log(call),
         "daily" => crate::daily::daily(call),
         "worktrees list" => crate::worktrees::answer(call),

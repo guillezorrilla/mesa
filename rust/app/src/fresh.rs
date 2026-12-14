@@ -12,7 +12,6 @@ use crate::output::{Failure, say_data};
 
 /// The answer for `call`, or `None` for a command no module here ports.
 pub fn answer(call: &Call) -> Option<ExitCode> {
-    let flagged = |names: &[&str]| names.iter().any(|n| call.values.given(n));
     let path = |key: &str| crate::profile::path_of(call, key);
     // These open the profile (ctx.open()) first.
     let opens = [
@@ -123,14 +122,6 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 "inert: true\nruns: []".into(),
             )
         }
-        "ports" if call.one("session").is_none() && empty_dir(call) => (
-            json!({"ports": []}),
-            "no session printed a local URL".into(),
-        ),
-        "diagnostics" if !flagged(&["session", "agent", "event", "limit"]) && empty_dir(call) => (
-            json!({"events": [], "total": 0, "limit": 100}),
-            "no local hook events match".into(),
-        ),
         // prs/voice.ts `reviewVoice`: no file is no voice.
         "prs voice" => {
             let path = path("prVoice");
@@ -295,15 +286,6 @@ pub fn unchanged(file: &Path) -> Failure {
         return crate::state::locked_by(&what, &lock, &what);
     }
     unread(file)
-}
-
-/// Whether the sessions folder is absent or holds nothing; one that does not list holds some.
-fn empty_dir(call: &Call) -> bool {
-    let dir = crate::profile::path_of(call, "sessions");
-    match std::fs::read_dir(dir) {
-        Ok(mut entries) => entries.next().is_none(),
-        Err(e) => e.kind() == std::io::ErrorKind::NotFound,
-    }
 }
 
 /// Whether `dir` holds a file at any depth; an unreadable folder counts as holding one.
