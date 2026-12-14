@@ -1,7 +1,6 @@
 //! `mesa backup create` (profile/backup.ts `backupService.create`): the portable settings, the
 //! registry and the saved prompts as one JSON archive under `backups/`, then only the newest five
-//! kept. A registry or prompts file this port does not judge, a backup name outside ASCII (JS sorts
-//! UTF-16), or an old entry `rmSync` would refuse (a folder) goes to the original, before any write.
+//! kept. A prompts file this port does not judge goes to the original, before any write.
 
 use std::os::unix::fs::DirBuilderExt;
 use std::path::Path;
@@ -10,7 +9,7 @@ use std::process::ExitCode;
 use serde_json::json;
 
 use crate::dispatch::Call;
-use crate::output::say_data;
+use crate::output::{Failure, say_data};
 
 /// `RETAIN`: how many archives stay.
 const RETAIN: usize = 5;
@@ -21,12 +20,15 @@ pub fn create(call: &Call) -> Option<ExitCode> {
         Err(code) => return Some(code),
     };
     // portableSettings: everything but the vault and the keys, in the schema's order.
-    let fields = settings.as_object_mut()?;
-    // shift_remove: `remove` would swap the last field into the gap.
-    fields.shift_remove("vault");
-    fields.shift_remove("keys");
-    let projects =
-        crate::projects::registry(Path::new(&crate::profile::path_of(call, "registry")))?;
+    if let Some(fields) = settings.as_object_mut() {
+        // shift_remove: `remove` would swap the last field into the gap.
+        fields.shift_remove("vault");
+        fields.shift_remove("keys");
+    }
+    let projects = match crate::record_scope::registry(call) {
+        Ok(projects) => projects,
+        Err(failure) => return Some(failure.answer(call.json)),
+    };
     let prompts = crate::prompts::list(Path::new(&crate::profile::path_of(call, "prompts")))?;
     let ms = crate::state::now_ms();
     let created_at = crate::state::iso(ms);
@@ -38,54 +40,60 @@ pub fn create(call: &Call) -> Option<ExitCode> {
         "prompts": prompts,
     });
     let dir = crate::profile::path_of(call, "backups");
-    let dir = Path::new(&dir);
-    let name = format!(
-        "backup-{}-{}.json",
-        created_at.replace(':', "-"),
-        crate::receipt_write::ulid(ms)?
-    );
-    let mut archives = backups(dir)?;
-    archives.push(name.clone());
-    // `.sort()`: UTF-16 code unit order.
-    archives.sort_by(|a, b| crate::collate::js_cmp(a, b));
-    let old = &archives[..archives.len().saturating_sub(RETAIN)];
-    // rmSync refuses a folder: the original says so.
-    if old
-        .iter()
-        .any(|o| !dir.join(o).symlink_metadata().is_ok_and(|m| !m.is_dir()))
-    {
-        return None;
+    // INFALLIBLE: a ULID only needs /dev/urandom.
+    let id = crate::receipt_write::ulid(ms).expect("a ULID");
+    let name = format!("backup-{}-{id}.json", created_at.replace(':', "-"));
+    let path = Path::new(&dir).join(&name);
+    if let Err(failure) = write(Path::new(&dir), &path, &archive.to_string()) {
+        return Some(failure.answer(call.json));
     }
+    let path = path.to_string_lossy();
+    let data = json!({"path": path, "createdAt": created_at, "retained": RETAIN});
+    Some(say_data(call.json, &data, &path))
+}
+
+/// The archive written, then each one past the newest RETAIN removed; Node's error when a step
+/// fails.
+fn write(dir: &Path, path: &Path, text: &str) -> Result<(), Failure> {
+    let shown = |p: &Path| p.display().to_string();
     std::fs::DirBuilder::new()
         .recursive(true)
         .mode(0o700)
         .create(dir)
-        .ok()?;
-    let path = dir.join(&name);
-    crate::state::write_atomic(&path, archive.to_string().as_bytes(), 0o600)?;
-    for old in old {
-        std::fs::remove_file(dir.join(old)).ok()?;
+        .map_err(|e| Failure::internal(crate::state::node_error(&e, "mkdir", &shown(dir))))?;
+    crate::state::written(path, text.as_bytes(), 0o600)?;
+    let mut archives = backups(dir)
+        .map_err(|e| Failure::internal(crate::state::node_error(&e, "scandir", &shown(dir))))?;
+    // `.sort()`: UTF-16 code unit order.
+    archives.sort_by(|a, b| crate::collate::js_cmp(a, b));
+    for old in &archives[..archives.len().saturating_sub(RETAIN)] {
+        let old = dir.join(old);
+        // rmSync refuses a folder.
+        if old.symlink_metadata().is_ok_and(|m| m.is_dir()) {
+            let message = format!(
+                "Path is a directory: rm returned EISDIR (is a directory) {}",
+                shown(&old)
+            );
+            return Err(Failure::internal(message));
+        }
+        std::fs::remove_file(&old)
+            .map_err(|e| Failure::internal(crate::state::node_error(&e, "rm", &shown(&old))))?;
     }
-    let path = path.to_str()?;
-    let data = json!({"path": path, "createdAt": created_at, "retained": RETAIN});
-    Some(say_data(call.json, &data, path))
+    Ok(())
 }
 
-/// The archives already in `dir` (`/^backup-.*\.json$/`).
-fn backups(dir: &Path) -> Option<Vec<String>> {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return (!dir.exists()).then(Vec::new);
-    };
+/// The archives in `dir` (`/^backup-.*\.json$/`).
+fn backups(dir: &Path) -> std::io::Result<Vec<String>> {
     let mut names = Vec::new();
-    for entry in entries {
-        let name = entry.ok()?.file_name().into_string().ok()?;
+    for entry in std::fs::read_dir(dir)? {
+        let name = entry?.file_name().to_string_lossy().into_owned();
         // `.` stops at a line break.
         let line = !name.contains(['\n', '\r', '\u{2028}', '\u{2029}']);
         if name.starts_with("backup-") && name.ends_with(".json") && line {
             names.push(name);
         }
     }
-    Some(names)
+    Ok(names)
 }
 
 #[cfg(test)]
@@ -93,12 +101,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn backups_lists_only_archives_and_refuses_what_it_cannot_sort() {
+    fn backups_lists_only_archives() {
         let dir = std::env::temp_dir().join(format!(
             "mesa-backups-{}",
             crate::state::uuid().unwrap_or_default()
         ));
-        assert_eq!(backups(&dir), Some(vec![]));
+        assert!(backups(&dir).is_err());
         std::fs::create_dir_all(&dir).unwrap();
         for name in [
             "backup-a.json",

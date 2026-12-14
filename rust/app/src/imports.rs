@@ -19,7 +19,8 @@ const PROVIDER_IDS: [&str; 4] = ["jira", "github", "clickup", "linear"];
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
-    let project = call.values.value("project")?;
+    // --project is required: the prelude has refused a call without it.
+    let project = call.values.value("project").unwrap_or_default();
     match call.name.as_str() {
         "import list" => {
             let rows = or_code!(listed(call, project));
@@ -34,7 +35,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             Some(say_data(json, &json!({"items": rows}), &text))
         }
         "import status" => {
-            or_code!(crate::projects::opened(call, project));
+            or_code!(Some(crate::record_scope::opened(call, project)));
             let dir = crate::profile::path_of(call, "importProgress");
             let progress = crate::import_progress::read(Path::new(&dir), project)?;
             let text = match &progress {
@@ -54,7 +55,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             let data = json!({"project": project, "progress": progress});
             Some(say_data(json, &data, &text))
         }
-        "import goal" => {
+        // import goal, the last command that comes here.
+        _ => {
             if call.values.given("prompt") && call.values.given("no-prompt") {
                 return Some(usage_error(json, "pass --prompt or --no-prompt, not both"));
             }
@@ -78,7 +80,6 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             let data = json!({"source": found["source"], "id": found["id"], "title": found["title"], "goal": goal});
             Some(say_data(json, &data, &goal))
         }
-        _ => None,
     }
 }
 
@@ -101,22 +102,23 @@ pub fn kind_of(call: &Call) -> Option<Result<Option<&str>, ExitCode>> {
 /// `findProject(ctx.open(), project)`, then `list(project)`: the project's items, each with its
 /// latest snapshot and its note.
 fn listed(call: &Call, project: &str) -> Option<Result<Vec<Value>, ExitCode>> {
-    if let Err(code) = crate::projects::opened(call, project)? {
+    if let Err(code) = crate::record_scope::opened(call, project) {
         return Some(Err(code));
     }
-    let vault = vault_of(call)?;
+    let vault = match vault_of(call) {
+        Ok(vault) => vault,
+        Err(code) => return Some(Err(code)),
+    };
     if let Err(code) = crate::vault_scope::require_folder(call.json, &vault) {
         return Some(Err(code));
     }
-    Some(Ok(crate::snapshots::list(&vault, project)?))
+    crate::snapshots::list(&vault, project).map(Ok)
 }
 
-fn vault_of(call: &Call) -> Option<String> {
-    Some(
-        crate::config::loaded(call).ok()?["vault"]
-            .as_str()?
-            .to_owned(),
-    )
+/// The profile's vault (ConfigSchema requires one), or the config's refusal.
+fn vault_of(call: &Call) -> Result<String, ExitCode> {
+    let config = crate::config::loaded(call)?;
+    Ok(config["vault"].as_str().unwrap_or_default().to_owned())
 }
 
 /// What `from` names in a project: an item it imported, or one it has not, to import first.
@@ -179,27 +181,29 @@ fn ticket_prompt(
             .find(|p| crate::ticket_views::same(s(&p["name"]), name))
             .map(|p| s(&p["text"]).to_owned())
     };
-    Some(Ok(match over {
-        Some(None) => None,
-        Some(Some(name)) => match find(&saved()?, name) {
-            Some(text) => Some(text),
-            None => {
-                let message = format!("no saved prompt {name}; see mesa prompts");
-                return Some(Err(fail(call.json, "not_found", &message)));
-            }
-        },
+    let name = match over {
+        Some(named) => named.map(str::to_owned),
         None => {
             let file = match crate::ticket_views::read(call)? {
                 Ok(file) => file,
                 Err(code) => return Some(Err(code)),
             };
             let name = file["prompts"].get(project).or(file.get("prompt"));
-            match name.and_then(Value::as_str).filter(|n| !n.is_empty()) {
-                Some(name) => find(&saved()?, name),
-                None => None,
-            }
+            name.and_then(Value::as_str)
+                .filter(|n| !n.is_empty())
+                .map(str::to_owned)
         }
-    }))
+    };
+    let Some(name) = name else {
+        return Some(Ok(name));
+    };
+    let text = find(&saved()?, &name);
+    // A prompt the person named that is not saved is not_found; the profile's is let go.
+    if text.is_none() && over.is_some() {
+        let message = format!("no saved prompt {name}; see mesa prompts");
+        return Some(Err(fail(call.json, "not_found", &message)));
+    }
+    Some(Ok(text))
 }
 
 /// item-session.ts `goalFor`: the item's goal, after the ticket prompt for a ticket; or, with
@@ -222,14 +226,13 @@ fn goal_for(
         );
         return Some(Err(usage_error(json, &message)));
     }
-    let prompt = if ticket {
-        match ticket_prompt(call, project, over)? {
+    let mut prompt = None;
+    if ticket {
+        prompt = match ticket_prompt(call, project, over)? {
             Err(code) => return Some(Err(code)),
             Ok(p) => p.map(|p| crate::schema::js_trim(&p).to_owned()),
-        }
-    } else {
-        None
-    };
+        };
+    }
     let brief = Brief {
         project,
         key: id,
@@ -264,8 +267,9 @@ fn goal_for(
 /// The goal a start from an item gets, and the item as the record keeps it (`from`).
 pub fn open_goal(call: &Call) -> Option<Result<(Option<String>, Value), ExitCode>> {
     let json = call.json;
-    let project = call.one("project")?;
-    let from = call.values.value("from")?;
+    // start.rs comes here only with --from and a project.
+    let project = call.arg("project");
+    let from = call.values.value("from").unwrap_or_default();
     let kind = call.values.value("as");
     let found = match find(call, project, from)? {
         Err(code) => return Some(Err(code)),
@@ -284,7 +288,10 @@ pub fn open_goal(call: &Call) -> Option<Result<(Option<String>, Value), ExitCode
                 return None;
             }
             // prepare: the project, then log.md; then the recorded import of the item alone.
-            let vault = vault_of(call)?;
+            let vault = match vault_of(call) {
+                Ok(vault) => vault,
+                Err(code) => return Some(Err(code)),
+            };
             if let Err(code) = crate::daily::require_log(json, Path::new(&vault))? {
                 return Some(Err(code));
             }

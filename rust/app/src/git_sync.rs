@@ -9,29 +9,33 @@ use serde_json::{Map, Value, json};
 
 use crate::dispatch::Call;
 use crate::guardrail_gate::Gate;
-use crate::output::{fail_with, usage_error};
+use crate::output::fail_with;
 use crate::schema::js_trim;
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
-    let project = call.one("project")?;
-    let action = call.name.strip_prefix("git ")?;
+    let project = call.arg("project");
+    let action = call.name.strip_prefix("git ").unwrap_or_default();
     let checkout = match crate::git::selected_checkout(call, project)? {
         Ok(checkout) => checkout,
         Err(code) => return Some(code),
     };
-    let target = match crate::git::tracking(checkout)? {
+    let target = match crate::git::tracked(checkout) {
         Ok(target) => target,
-        Err(message) => return Some(usage_error(json, &message)),
+        Err(failed) => return Some(failed.print(json)),
     };
     let s = |k: &str| target[k].as_str().unwrap_or_default().to_owned();
     let (branch, remote, upstream) = (s("branch"), s("remote"), s("upstream"));
     // The receipt's place and words, settled before the gate logs.
-    let config = crate::config::loaded(call).ok()?;
+    let config = match crate::config::loaded(call) {
+        Ok(config) => config,
+        Err(code) => return Some(code),
+    };
     let secrets = crate::config::secrets(&config);
     let vault = crate::receipt_write::vault_for(call)?;
     let profile = crate::profile::current(call);
-    let argv = crate::dispatch::argv()?;
+    // The front door read the arguments as UTF-8 to make this call.
+    let argv = crate::dispatch::argv().unwrap_or_default();
     let mut inputs = Map::new();
     inputs.insert("project".into(), json!(project));
     if let Some(checkout) = call.values.value("checkout") {

@@ -162,7 +162,7 @@ pub fn hints(scripts: &Map<String, Value>) -> Option<String> {
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
-    let name = call.one("project")?;
+    let name = call.arg("project");
     let mut expected: Vec<String> = call
         .values
         .values("expect")
@@ -177,13 +177,20 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     if in_window && !expected.is_empty() {
         return Some(usage_error(json, FROM_SESSION));
     }
-    if let Err(code) = crate::projects::registered(call, name)? {
+    if let Err(code) = crate::record_scope::registered(call, name) {
         return Some(code);
     }
     let registry_file = crate::profile::path_of(call, "registry");
-    let registry = crate::projects::registry(Path::new(&registry_file))?;
-    let entry = registry.iter().find(|e| e["name"] == name)?.clone();
-    let dir = entry["path"].as_str()?.to_owned();
+    let registry = match crate::record_scope::registry(call) {
+        Ok(registry) => registry,
+        Err(failure) => return Some(failure.answer(json)),
+    };
+    // registered has found it.
+    let entry = registry
+        .into_iter()
+        .find(|e| e["name"] == name)
+        .unwrap_or_default();
+    let dir = entry["path"].as_str().unwrap_or_default().to_owned();
     let read = || -> Option<Result<Value, ExitCode>> {
         if !Path::new(&dir).join("mesa.yaml").exists() {
             let message =
@@ -236,10 +243,12 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         let chosen: Vec<(&str, Vec<String>, String)> = SCRIPTS
             .iter()
             .filter_map(|s| {
-                let argv = argv(&project, s).filter(|a| !a.is_empty())?;
-                let print = fingerprint(&argv);
-                expected.contains(&print).then_some((*s, argv, print))
+                argv(&project, s)
+                    .filter(|a| !a.is_empty())
+                    .map(|argv| (*s, fingerprint(&argv), argv))
             })
+            .filter(|(_, print, _)| expected.contains(print))
+            .map(|(s, print, argv)| (s, argv, print))
             .collect();
         if !expected.iter().all(|e| chosen.iter().any(|c| &c.2 == e)) {
             let waiting = pending(&project, entry);
@@ -261,17 +270,20 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         for (script, _, print) in &chosen {
             approved.insert((*script).to_owned(), json!(print));
         }
-        let map = entry.as_object_mut()?;
-        map.shift_remove("approved");
-        map.insert("approved".into(), Value::Object(approved));
+        if let Some(map) = entry.as_object_mut() {
+            map.shift_remove("approved");
+            map.insert("approved".into(), Value::Object(approved));
+        }
         Some(Ok(scripts_of(&chosen)))
     })?;
     let scripts = match changed {
         Ok(scripts) => scripts,
         Err(code) => return Some(code),
     };
-    let mut outputs = json!({"override": "trusted"});
-    outputs.as_object_mut()?.extend(scripts.clone());
+    let mut outputs = Map::new();
+    outputs.insert("override".into(), json!("trusted"));
+    outputs.extend(scripts.clone());
+    let outputs = Value::Object(outputs);
     let action = crate::receipt_write::Action {
         kind_type: "action",
         kind: "guardrail",
@@ -293,11 +305,12 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         .map(|(s, argv)| format!("{s} {}", serde_json::to_string(argv).unwrap_or_default()))
         .collect();
     let text = format!("approved {} for {name}", approved.join(" and "));
-    let mut data = json!({"project": name});
-    data.as_object_mut()?.extend(scripts);
+    let mut data = Map::new();
+    data.insert("project".into(), json!(name));
+    data.extend(scripts);
     Some(crate::receipt_write::recorded(
         json,
-        data,
+        Value::Object(data),
         &text,
         (receipt, (!warning.is_empty()).then_some(warning)),
     ))

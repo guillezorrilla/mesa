@@ -86,24 +86,22 @@ fn notes_schema() -> crate::schema::S {
 
 /// The `Notes` file `path`'s notes: none without a file; readJson's invalid_config when they do
 /// not pass; `None` when they do not read here.
-fn notes_in(path: &Path, file: Option<&Value>) -> Option<Result<Vec<Map<String, Value>>, Failed>> {
+fn notes_in(path: &Path, file: Option<&Value>) -> Result<Vec<Map<String, Value>>, Failed> {
     let Some(file) = file else {
-        return Some(Ok(Vec::new()));
+        return Ok(Vec::new());
     };
-    if let Err(issues) = crate::schema::check(&notes_schema(), Some(file)) {
-        return Some(Err(
-            crate::schema::invalid_config(path.to_str()?, &issues).into()
-        ));
-    }
-    match file.get("notes") {
-        None => Some(Ok(Vec::new())),
-        Some(list) => list
-            .as_array()?
-            .iter()
-            .map(note_of)
-            .collect::<Option<_>>()
-            .map(Ok),
-    }
+    let shown = path.display().to_string();
+    let invalid = |issues: &[crate::schema::Issue]| -> Failed {
+        crate::schema::invalid_config(&shown, issues).into()
+    };
+    crate::schema::check(&notes_schema(), Some(file)).map_err(|issues| invalid(&issues))?;
+    // The schema has checked each note; one note_of still refuses is zod's `Invalid input`.
+    file.get("notes")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .map(|n| note_of(n).ok_or_else(|| invalid(&[])))
+        .collect()
 }
 
 fn s<'a>(n: &'a Map<String, Value>, k: &str) -> &'a str {
@@ -165,7 +163,7 @@ impl<'a> Notes<'a> {
         Some(Ok(Self {
             call,
             id: id.to_owned(),
-            found: found.as_object()?.clone(),
+            found: found.as_object().cloned().unwrap_or_default(),
             project,
             folder,
             file,
@@ -173,35 +171,31 @@ impl<'a> Notes<'a> {
         }))
     }
 
-    /// `deps.checkout()`: resolveCheckout after ctx.open(); `None` when the config does not read
-    /// as core reads it.
-    fn checkout(&mut self) -> Option<Result<String, Failed>> {
-        if self.checkout.is_none() {
-            let config = crate::profile::path_of(self.call, "config");
-            let opened = match crate::config::read(Path::new(&config)) {
-                Ok(Some(_)) => Ok(()),
-                Ok(None) => Err(Failed::new(
-                    "not_found",
-                    crate::config::not_found(Path::new(&config)),
-                )),
-                Err(failure) => Err(Failed::new(failure.code, failure.message.clone())),
-            };
-            let registry = crate::projects::registry(Path::new(&crate::profile::path_of(
-                self.call, "registry",
-            )))?;
-            self.checkout = Some(opened.and_then(|()| {
-                crate::git::resolve_checkout(&registry, &self.project, self.folder.as_deref())
-            }));
-        }
-        Some(match self.checkout.as_ref()? {
+    /// `deps.checkout()`: resolveCheckout after ctx.open(), read once.
+    fn checkout(&mut self) -> Result<String, Failed> {
+        let (call, project, folder) = (self.call, &self.project, self.folder.as_deref());
+        let resolved = self.checkout.get_or_insert_with(|| {
+            let config = crate::profile::path_of(call, "config");
+            match crate::config::read(Path::new(&config)) {
+                Ok(Some(_)) => {}
+                Ok(None) => {
+                    let message = crate::config::not_found(Path::new(&config));
+                    return Err(Failed::new("not_found", message));
+                }
+                Err(failure) => return Err(failure.into()),
+            }
+            let registry = crate::record_scope::registry(call)?;
+            crate::git::resolve_checkout(&registry, project, folder)
+        });
+        match resolved {
             Ok(c) => Ok(c.clone()),
             Err(f) => Err(Failed::new(f.code, f.message.clone())),
-        })
+        }
     }
 
     /// `readNoteFile`: `path` as `scope` holds it, `Ok(None)` when it is not there.
     fn read(&mut self, scope: &str, path: &str) -> Option<Result<Option<NoteFile>, Failed>> {
-        let checkout = match self.checkout()? {
+        let checkout = match self.checkout() {
             Ok(c) => c,
             Err(f) => return Some(Err(f)),
         };
@@ -235,7 +229,7 @@ impl<'a> Notes<'a> {
             return Some(Ok(Some((text, blob))));
         }
         let text = match crate::files::read(json!({"path": checkout}), path, None)? {
-            Ok(file) => file["text"].as_str()?.to_owned(),
+            Ok(file) => file["text"].as_str().unwrap_or_default().to_owned(),
             Err(("not_found", _)) => return Some(Ok(None)),
             Err((code, m)) => return Some(Err(Failed::new(code, m))),
         };
@@ -249,9 +243,17 @@ impl<'a> Notes<'a> {
         })
     }
 
-    /// The notes file as it reads now.
-    fn notes(&self) -> Option<Result<Vec<Map<String, Value>>, Failed>> {
-        notes_in(&self.file, crate::state::read_json(&self.file)?.as_ref())
+    /// The notes file as it reads now (readJson): readFileSync's error, or invalid_config for
+    /// text that is not JSON.
+    fn notes(&self) -> Result<Vec<Map<String, Value>>, Failed> {
+        match crate::state::read_json(&self.file) {
+            Some(read) => notes_in(&self.file, read.as_ref()),
+            None => {
+                crate::state::read_text(&self.file)?;
+                let message = format!("{}: review notes is not valid JSON", self.file.display());
+                Err(Failed::new("invalid_config", message))
+            }
+        }
     }
 
     /// `changeJson` of the notes: `f` gets them and gives the next, or `Err` to write nothing.
@@ -261,9 +263,8 @@ impl<'a> Notes<'a> {
     ) -> Option<Result<Vec<Map<String, Value>>, Failed>> {
         crate::state::change_json(&self.file, |current| {
             let notes = match notes_in(&self.file, current) {
-                Some(Ok(notes)) => notes,
-                Some(Err(failed)) => return Change::Fail(failed),
-                None => return Change::Original,
+                Ok(notes) => notes,
+                Err(failed) => return Change::Fail(failed),
             };
             match f(notes) {
                 Ok(next) => {
@@ -292,7 +293,7 @@ impl<'a> Notes<'a> {
 
     /// `list`: each note placed against its file now; a file that does not read leaves it stale.
     fn list(&mut self) -> Option<Result<Vec<Map<String, Value>>, Failed>> {
-        let notes = match self.notes()? {
+        let notes = match self.notes() {
             Ok(notes) => notes,
             Err(failed) => return Some(Err(failed)),
         };
@@ -415,7 +416,7 @@ fn checked_text(text: &str) -> Result<(), Failed> {
 /// Every `mesa review notes` subcommand, past the session lookup.
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
-    let id = call.one("session")?;
+    let id = call.arg("session");
     let mut notes = match Notes::at(call, id)? {
         Ok(notes) => notes,
         Err(code) => return Some(code),
@@ -465,7 +466,11 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         }
         "review notes add" => done(add(call, &mut notes)?),
         "review notes edit" => {
-            let (note, text) = (call.one("id")?, call.values.value("text")?);
+            // --text is required: the prelude has refused a call without it.
+            let (note, text) = (
+                call.arg("id"),
+                call.values.value("text").unwrap_or_default(),
+            );
             if let Err(f) = checked_text(text) {
                 return done(Err(f));
             }
@@ -492,7 +497,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             }))
         }
         "review notes remove" | "review notes resolve" => {
-            let note = call.one("id")?;
+            let note = call.arg("id");
             let changed = notes.change(|list| {
                 notes.must_have(&list, note)?;
                 Ok(list.into_iter().filter(|n| s(n, "id") != note).collect())
@@ -536,8 +541,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             );
             done(changed.map(|_| (json!({"removed": removed}), text)))
         }
-        "review notes send" => send(call, &mut notes),
-        _ => None,
+        // review notes send, the last command that comes here.
+        _ => send(call, &mut notes),
     }
 }
 
@@ -714,7 +719,7 @@ fn send(call: &Call, notes: &mut Notes) -> Option<ExitCode> {
         return Some(say_data(json, &data, &format!("No notes to send{left}")));
     }
     // source(): the checkout, then its branch.
-    let path = match notes.checkout()? {
+    let path = match notes.checkout() {
         Ok(path) => path,
         Err(f) => return Some(f.print(json)),
     };
@@ -787,7 +792,8 @@ fn send(call: &Call, notes: &mut Notes) -> Option<ExitCode> {
         };
         let (to, mut warning) = match crate::open_session::opened(call, config, &open)? {
             crate::open_session::Opened::Started(record, _, warning, _) => {
-                (record.get("id")?.as_str()?.to_owned(), warning)
+                let id = record.get("id").and_then(Value::as_str).unwrap_or_default();
+                (id.to_owned(), warning)
             }
             crate::open_session::Opened::Refused(failure) => return Some(failure.answer(json)),
             crate::open_session::Opened::Said(code) => return Some(code),
