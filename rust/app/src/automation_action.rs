@@ -60,6 +60,7 @@ pub fn automation(call: &Call, run: &Value) -> Option<Result<Value, (bool, Strin
         "send" => send(call, rule, approved, &text, target, &mut decisions)?,
         "open" => open(call, run, approved, &text, target, &mut decisions)?,
         "skill" => skill(call, run, approved, &text, target, &mut decisions)?,
+        "refresh" => refresh(call, run, approved, &text, target, &mut decisions)?,
         _ => return None,
     };
     match done {
@@ -225,6 +226,54 @@ fn send(
             Err(crate::send::Refused::Failed(failure)) => Err(failure),
         },
     )
+}
+
+/// The `refresh` action: the rule's project's imports refreshed changed-only, with notes unless the
+/// rule turns them off; a notes run that failed fails it.
+fn refresh(
+    call: &Call,
+    run: &Value,
+    approved: bool,
+    text: &str,
+    target: &str,
+    decisions: &mut Vec<Value>,
+) -> Option<Done> {
+    let rule = &run["rule"];
+    if let Err(failure) = gate(call, rule, approved, text, target, decisions)? {
+        return Some(Err(failure));
+    }
+    let options = crate::import_refresh::Options {
+        changed_only: true,
+        agent: Some(rule["agent"].as_str().unwrap_or("claude").to_owned()),
+        yes: Some(approved),
+        automation: Some(json!({"rule": rule["name"], "run": run["id"]})),
+    };
+    let notes = rule["notes"].as_bool().unwrap_or(true);
+    let project = rule["project"].as_str()?;
+    let done = match crate::import_refresh::run(call, project, &[], notes, &options)? {
+        Ok(done) => done,
+        Err(failure) => return Some(Err(failure)),
+    };
+    let r = &done.result;
+    let failed = |n: &Value| n["ok"] == false;
+    if failed(&r["notes"])
+        || r["notesRuns"]
+            .as_array()
+            .is_some_and(|runs| runs.iter().any(failed))
+    {
+        let reason = r["notes"]["reason"]
+            .as_str()
+            .unwrap_or("refresh notes failed");
+        return Some(Err(Failure::internal(reason)));
+    }
+    let mut result =
+        json!({"checked": r["checked"], "skipped": r["skipped"], "refreshed": r["refreshed"]});
+    if let Some(retried) = r.get("notesRetried") {
+        result["notesRetried"] = retried.clone();
+    }
+    let (receipt, warning) = done.recorded;
+    result["receipt"] = receipt;
+    Some(Ok((result, warning)))
 }
 
 /// The `skill` action: the rule's skill run headless on its project with its args, waited on;

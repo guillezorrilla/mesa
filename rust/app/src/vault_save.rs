@@ -341,13 +341,7 @@ fn keep(call: &Call, vault: &Path, save: Save) -> Option<ExitCode> {
         return Some(code);
     }
     // keepSections refuses a keep marker in what it writes.
-    let marker = save.body.match_indices("<!--").any(|(i, _)| {
-        let rest = crate::schema::js_trim(&save.body[i + 4..]);
-        let rest = rest.strip_prefix('/').unwrap_or(rest);
-        rest.starts_with("keep")
-            && !rest[4..].starts_with(|c: char| c.is_alphanumeric() || c == '_')
-    });
-    if marker {
+    if crate::keep_sections::has_marker(&save.body) {
         return None;
     }
     let profile = crate::profile::name(call)?;
@@ -389,7 +383,7 @@ fn keep(call: &Call, vault: &Path, save: Save) -> Option<ExitCode> {
 }
 
 /// `addToIndex`: `- <link>: <summary>` appended to index.md unless it links the note already.
-fn add_to_index(vault: &Path, link: &str, summary: &str) -> Option<()> {
+pub(crate) fn add_to_index(vault: &Path, link: &str, summary: &str) -> Option<()> {
     use std::io::Write;
     let index = vault.join("index.md");
     let text = match fs::read_to_string(&index) {

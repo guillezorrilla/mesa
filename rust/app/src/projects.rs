@@ -315,13 +315,18 @@ pub fn opened(call: &Call, name: &str) -> Option<Result<(), ExitCode>> {
 
 /// `findProject(name)` alone: `Ok` when the registry has it, else core's not_found as the answer.
 pub fn registered(call: &Call, name: &str) -> Option<Result<(), ExitCode>> {
+    Some(registered_failure(call, name)?.map_err(|f| f.answer(call.json)))
+}
+
+/// `registered`'s refusal, for the caller to say.
+pub fn registered_failure(call: &Call, name: &str) -> Option<Result<(), crate::output::Failure>> {
     let file = crate::profile::path(call, "registry")?;
     let registry = registry(Path::new(&file))?;
     if registry.iter().any(|e| e["name"] == name) {
         return Some(Ok(()));
     }
     let message = format!("no project named {name}; see mesa projects");
-    Some(Err(fail(call.json, "not_found", &message)))
+    Some(Err(crate::output::Failure::new("not_found", message)))
 }
 
 /// `runCheck` after `findProject`: a project whose `mesa.yaml` is missing or sets no check is

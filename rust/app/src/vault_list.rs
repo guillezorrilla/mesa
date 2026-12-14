@@ -211,6 +211,17 @@ pub fn frontmatter(text: &str) -> Option<Value> {
     }
 }
 
+/// `parseNote`'s body: what follows the closing fence, the whole text with no frontmatter.
+pub fn body(text: &str) -> &str {
+    if !text.starts_with("---\n") {
+        return text;
+    }
+    match text[3..].find("\n---\n") {
+        Some(at) => &text[3 + at + 5..],
+        None => text,
+    }
+}
+
 /// `parseNote`'s frontmatter `project:` when a non-empty string: `Some(None)` without one,
 /// `None` for a note the original reads.
 fn project_of(text: &str) -> Option<Option<String>> {
