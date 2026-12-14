@@ -1,7 +1,7 @@
 //! sessions/input/browser-annotation.ts for a session's page element: `browser select` and
 //! `browser clear` record or drop it; `browser annotate-preview` checks it against the record,
 //! then asks the owning webview over its socket (liveBrowserAnnotation, the CLI's
-//! browser-selection.ts) before it shows the prompt.
+//! browser-selection.ts) before it shows the prompt, or `annotate-send` sends it (review_send.rs).
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -64,7 +64,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         c["source"] == source.as_str()
             && c["revision"] == revision.as_str()
             && c["ownerPid"].as_f64().is_some_and(crate::process::alive)
-    });
+    }) && [("source", &source), ("revision", &revision)]
+        .iter()
+        .all(|(k, v)| call.values.value(k).is_none_or(|given| given == v.as_str()));
     let changed = || {
         let message = "the browser selection changed; pick the element again";
         Some(fail(json, "locked", message))
@@ -95,6 +97,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let key = json!([id, source, revision, comment]).to_string();
     let data = json!({"id": hex(&key), "target": id, "source": source, "revision": revision,
         "passage": text, "comment": comment, "prompt": prompt, "url": url, "selector": selector});
+    if call.name == "browser annotate-send" {
+        return crate::review_send::send(call, id, "browser", &data, "browser annotation");
+    }
     Some(say_data(json, &data, &prompt))
 }
 

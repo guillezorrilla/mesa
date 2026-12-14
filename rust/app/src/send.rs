@@ -11,7 +11,7 @@ use std::process::ExitCode;
 use serde_json::{Map, Value, json};
 
 use crate::dispatch::Call;
-use crate::output::{fail, fail_with, say_data, usage_error};
+use crate::output::{Failure, say_data};
 use crate::records::GENERAL_PROJECT;
 
 /// states.ts WAITING_STATES.
@@ -58,10 +58,70 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     deliver(call, call.one("session")?, call.one("prompt")?, false)
 }
 
-/// input.ts `send` of `prompt` to session `id`, with the call's flags; `plain` words it as a
-/// command that sends something else does (`sent N characters to <id>`, as `image send`).
+/// input.ts `send`'s answer when it sent: sendPrompt's result (woke merged in), its receipt, and
+/// the warning the recorder joins.
+pub struct Delivered {
+    pub result: Map<String, Value>,
+    pub receipt: Value,
+    pub warning: Option<String>,
+}
+
+/// Why a send did not go: a failure to answer with, or one already printed.
+pub enum Refused {
+    Failed(Failure),
+    Printed(ExitCode),
+}
+
+/// `mesa send`'s refusal of a session whose agent is gone.
+fn ended() -> Failure {
+    Failure::new("not_found", "session ended; use mesa resume").with(json!({"safeNoSend": true}))
+}
+
+/// input.ts `send` of `prompt` to session `id`, printed; `plain` words it as a command that
+/// sends something else does (recordedOutput over the result, `sent N characters to <id>`).
 pub fn deliver(call: &Call, id: &str, prompt: &str, plain: bool) -> Option<ExitCode> {
     let json = call.json;
+    let done = match sent(call, id, prompt)? {
+        Ok(done) => done,
+        Err(Refused::Failed(failure)) => return Some(failure.answer(json)),
+        Err(Refused::Printed(code)) => return Some(code),
+    };
+    let r = &done.result;
+    let mut data = if plain {
+        r.clone()
+    } else {
+        let mut data = Map::new();
+        for key in [
+            "sent", "session", "from", "chars", "override", "woke", "queued",
+        ] {
+            if let Some(v) = r.get(key) {
+                data.insert(key.into(), v.clone());
+            }
+        }
+        data
+    };
+    let chars = &r["chars"];
+    let mut text = match r.get("woke") {
+        Some(_) if !plain => format!("woke {id}, then sent {chars} characters to {id}"),
+        _ => format!("sent {chars} characters to {id}"),
+    };
+    if let Some(from) = r["from"].as_str().filter(|_| !plain) {
+        text.push_str(&format!(" from {from}"));
+    }
+    if r.contains_key("queued") && !plain {
+        text.push_str(", queued until its turn ends");
+    }
+    data.insert("receipt".into(), done.receipt);
+    // The recorder's warning, in the result's own place when it has one.
+    if let Some(warning) = &done.warning {
+        text.push_str(&format!("\nwarning: {warning}"));
+        data.insert("warning".into(), json!(warning));
+    }
+    Some(say_data(json, &Value::Object(data), &text))
+}
+
+/// input.ts `send` of `prompt` to session `id`, with the call's flags.
+pub fn sent(call: &Call, id: &str, prompt: &str) -> Option<Result<Delivered, Refused>> {
     let force = call.values.given("force");
     let from = call.values.value("from");
     let no_from = call.values.given("no-from");
@@ -70,7 +130,7 @@ pub fn deliver(call: &Call, id: &str, prompt: &str, plain: bool) -> Option<ExitC
     let mut r = Value::Object(crate::records::get(dir, id)?);
     // ensureBackgroundView: a background session with no live view gets one.
     if let Err(code) = crate::claude_background::ensure_view(call, r.as_object()?)? {
-        return Some(code);
+        return Some(Err(Refused::Printed(code)));
     }
     let typed = crate::untrusted::typeable(prompt);
     let empty = crate::schema::js_trim(&typed).is_empty();
@@ -84,7 +144,7 @@ pub fn deliver(call: &Call, id: &str, prompt: &str, plain: bool) -> Option<ExitC
             // Another send or the app woke it first: wait for its agent all the same.
             Err((code, message)) => {
                 if crate::records::get(dir, id).is_none_or(|n| n.contains_key("sleeping")) {
-                    return Some(fail(json, code, &message));
+                    return Some(Err(Refused::Failed(Failure::new(code, &message))));
                 }
             }
         }
@@ -104,36 +164,45 @@ pub fn deliver(call: &Call, id: &str, prompt: &str, plain: bool) -> Option<ExitC
         None
     };
     if empty {
-        return Some(usage_error(json, "nothing to send: the prompt is empty"));
+        return Some(Err(Refused::Failed(Failure::new(
+            "usage",
+            "nothing to send: the prompt is empty",
+        ))));
     }
     if r["agent"] == "terminal" {
         let message = format!("session {id} is a plain terminal; type into it directly");
-        return Some(usage_error(json, &message));
+        return Some(Err(Refused::Failed(Failure::new("usage", &message))));
     }
     if r["kind"] == "run" {
         let message = format!(
             "session {id} is a skill run (mesa run), which takes no prompt: its agent reads no input and ends by itself"
         );
-        return Some(usage_error(json, &message));
+        return Some(Err(Refused::Failed(Failure::new("usage", &message))));
     }
     // senderOf
     if no_from && from.is_some() {
-        return Some(usage_error(json, "pass --from or --no-from, not both"));
+        return Some(Err(Refused::Failed(Failure::new(
+            "usage",
+            "pass --from or --no-from, not both",
+        ))));
     }
     if from == Some("") {
-        return Some(usage_error(json, "--from needs a session id"));
+        return Some(Err(Refused::Failed(Failure::new(
+            "usage",
+            "--from needs a session id",
+        ))));
     }
     let (window, in_window) = caller(call, dir)?;
     let sender = match from {
         Some(from) => {
             let Some(found) = find(dir, from)? else {
                 let message = format!("no session {from} to send from; see mesa sessions");
-                return Some(fail(json, "not_found", &message));
+                return Some(Err(Refused::Failed(Failure::new("not_found", &message))));
             };
             if crate::js_json::truthy(&found["endedAt"]) {
                 let message =
                     format!("session {from} has ended, so a reply to it would go nowhere");
-                return Some(usage_error(json, &message));
+                return Some(Err(Refused::Failed(Failure::new("usage", &message))));
             }
             Some(found)
         }
@@ -147,18 +216,18 @@ pub fn deliver(call: &Call, id: &str, prompt: &str, plain: bool) -> Option<ExitC
         None => None,
     };
     if sender.as_ref().is_some_and(|s| s["id"] == id) {
-        return Some(usage_error(
-            json,
-            &format!("session {id} cannot send to itself"),
-        ));
+        return Some(Err(Refused::Failed(Failure::new(
+            "usage",
+            format!("session {id} cannot send to itself"),
+        ))));
     }
     let Some(pane) = crate::tmux::find_window(call, &r)?.filter(|p| p["dead"] != true) else {
-        return Some(crate::records::session_ended(json));
+        return Some(Err(Refused::Failed(ended())));
     };
     let command = pane["command"].as_str().unwrap_or_default();
     if !force && crate::tmux::is_shell(command) {
         let message = format!("session {id} runs {command}, not its agent; --force sends anyway");
-        return Some(usage_error(json, &message));
+        return Some(Err(Refused::Failed(Failure::new("usage", &message))));
     }
     let agent = sender.is_some() || window.is_some() || in_window;
     if waiting(&r) && (agent || !force) {
@@ -168,7 +237,7 @@ pub fn deliver(call: &Call, id: &str, prompt: &str, plain: bool) -> Option<ExitC
         } else {
             format!("session {id} is {state}; answer it there (mesa attach {id}), or --force")
         };
-        return Some(usage_error(json, &message));
+        return Some(Err(Refused::Failed(Failure::new("usage", &message))));
     }
     let project = r["project"].as_str()?;
     let scope = (project != GENERAL_PROJECT).then_some(project);
@@ -238,12 +307,9 @@ pub fn deliver(call: &Call, id: &str, prompt: &str, plain: bool) -> Option<ExitC
                     crate::receipt_write::write(vault, profile, argv, a, crate::state::now_ms());
                 }
             }
-            return Some(fail_with(
-                json,
-                "guardrail_blocked",
-                &message,
-                Some(check.value()),
-            ));
+            return Some(Err(Refused::Failed(
+                Failure::new("guardrail_blocked", &message).with(check.value()),
+            )));
         }
     };
     let text = match &sender {
@@ -255,24 +321,32 @@ pub fn deliver(call: &Call, id: &str, prompt: &str, plain: bool) -> Option<ExitC
         let socket = Path::new(&hosts).join(format!("{id}.sock"));
         let request = crate::js_json::compact(&json!({"type": "send", "text": text}));
         let Some(reply) = crate::host::ask(&socket, &request).filter(|r| !r.is_null()) else {
-            return Some(crate::records::session_ended(json));
+            return Some(Err(Refused::Failed(ended())));
         };
         if !crate::js_json::truthy(&reply["ok"]) {
             let error = crate::host::js_string(&reply["error"]);
             if !crate::js_json::truthy(&reply["unsure"]) {
                 let details = json!({"safeNoSend": true});
                 let message = format!("session {id}: {error}; send again");
-                return Some(fail_with(json, "not_found", &message, Some(details)));
+                return Some(Err(Refused::Failed(
+                    Failure::new("not_found", &message).with(details),
+                )));
             }
             let message = format!("session {id}: {error}; it may have been sent");
-            return Some(fail(json, "agent_unavailable", &message));
+            return Some(Err(Refused::Failed(Failure::new(
+                "agent_unavailable",
+                &message,
+            ))));
         }
         queued = reply["queued"] == true;
     } else if let Err(failed) = crate::tmux::send_text(&socket, target, &text, true, delay) {
         if failed.code == "agent_unavailable" {
-            return Some(crate::records::session_ended(json));
+            return Some(Err(Refused::Failed(ended())));
         }
-        return Some(failed.print(json));
+        return Some(Err(Refused::Failed(Failure::new(
+            failed.code,
+            failed.message.clone(),
+        ))));
     }
     let chars = typed.chars().count();
     let at = crate::state::now_iso();
@@ -298,38 +372,32 @@ pub fn deliver(call: &Call, id: &str, prompt: &str, plain: bool) -> Option<ExitC
         .as_ref()
         .map(|s| s["id"].clone())
         .unwrap_or(Value::Null);
-    let mut data = Map::new();
-    data.insert("sent".into(), json!(true));
-    data.insert("session".into(), json!(id));
-    if plain {
-        // The result as sendPrompt and input.ts `send` give it, which `mesa send` picks from.
-        data.insert("project".into(), json!(project));
-    }
-    data.insert("from".into(), from_id.clone());
-    data.insert("chars".into(), json!(chars));
+    // sendPrompt's result, then the wake's merged in (input.ts `send`).
+    let typed_warning = (!problems.is_empty()).then(|| {
+        format!(
+            "the prompt was typed, but {}; do not send it again",
+            problems.join("; ")
+        )
+    });
+    let mut result = Map::new();
+    result.insert("sent".into(), json!(true));
+    result.insert("session".into(), json!(id));
+    result.insert("project".into(), json!(project));
+    result.insert("from".into(), from_id.clone());
+    result.insert("chars".into(), json!(chars));
     if let Some(o) = override_ {
-        data.insert("override".into(), json!(o));
+        result.insert("override".into(), json!(o));
     }
-    if plain {
-        if queued {
-            data.insert("queued".into(), json!(true));
-        }
-        // The warning's place: sendPrompt's own, then the wake's after `woke`.
-        if !problems.is_empty() {
-            data.insert("warning".into(), Value::Null);
-        }
-        if woke.is_some() {
-            data.insert("woke".into(), json!(true));
-        }
-        if woke.as_ref().is_some_and(Option::is_some) && !data.contains_key("warning") {
-            data.insert("warning".into(), Value::Null);
-        }
-    } else {
-        if woke.is_some() {
-            data.insert("woke".into(), json!(true));
-        }
-        if queued {
-            data.insert("queued".into(), json!(true));
+    if queued {
+        result.insert("queued".into(), json!(true));
+    }
+    if let Some(w) = &typed_warning {
+        result.insert("warning".into(), json!(w));
+    }
+    if let Some(wake_warning) = &woke {
+        result.insert("woke".into(), json!(true));
+        if let Some(w) = crate::launch::join_warnings(typed_warning.clone(), wake_warning.clone()) {
+            result.insert("warning".into(), json!(w));
         }
     }
     // recorder.ts `succeeded`: an override keeps the send's receipt (keepSuccess).
@@ -352,34 +420,16 @@ pub fn deliver(call: &Call, id: &str, prompt: &str, plain: bool) -> Option<ExitC
             (kept, receipt_warning) = crate::receipt_write::kept(vault, &profile, &argv, a);
         }
     }
-    data.insert("receipt".into(), kept);
-    let mut text = match woke {
-        Some(_) if !plain => format!("woke {id}, then sent {chars} characters to {id}"),
-        _ => format!("sent {chars} characters to {id}"),
-    };
-    if let Some(from) = from_id.as_str().filter(|_| !plain) {
-        text.push_str(&format!(" from {from}"));
-    }
-    if queued && !plain {
-        text.push_str(", queued until its turn ends");
-    }
-    let typed_warning = (!problems.is_empty()).then(|| {
-        format!(
-            "the prompt was typed, but {}; do not send it again",
-            problems.join("; ")
-        )
-    });
     let warnings: Vec<String> = typed_warning
         .into_iter()
         .chain(woke.flatten())
         .chain(receipt_warning)
         .collect();
-    if !warnings.is_empty() {
-        let warning = warnings.join("; ");
-        text.push_str(&format!("\nwarning: {warning}"));
-        data.insert("warning".into(), json!(warning));
-    }
-    Some(say_data(json, &Value::Object(data), &text))
+    Some(Ok(Delivered {
+        result,
+        receipt: kept,
+        warning: (!warnings.is_empty()).then(|| warnings.join("; ")),
+    }))
 }
 
 /// send.ts `addEvent`: one event onto record `id` under its lock, or why not as a problem.

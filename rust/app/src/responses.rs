@@ -436,8 +436,22 @@ fn number(call: &Call, flag: &str) -> Option<usize> {
     usize::try_from(crate::lookups::whole(value)?).ok()
 }
 
-/// `mesa review preview <session>`, past the profile check (lookups.rs): previewResponseReview.
+/// `mesa review preview <session>` and `review send`, past the profile check (lookups.rs):
+/// previewResponseReview, printed or sent (review_send.rs).
 pub fn preview(call: &Call) -> Option<ExitCode> {
+    let checked = match checked(call)? {
+        Ok(checked) => checked,
+        Err(code) => return Some(code),
+    };
+    if call.name == "review send" {
+        let id = call.one("session")?;
+        return crate::review_send::send(call, id, "response", &checked, "response review");
+    }
+    Some(say_data(call.json, &checked, checked["prompt"].as_str()?))
+}
+
+/// previewResponseReview's checked preview, or its refusal printed.
+fn checked(call: &Call) -> Option<Result<Value, ExitCode>> {
     let json = call.json;
     let id = call.one("session")?;
     let (start, end) = (number(call, "start")?, number(call, "end")?);
@@ -447,7 +461,7 @@ pub fn preview(call: &Call) -> Option<ExitCode> {
     let r = record(call)?;
     let read = match read(&r, id, MAX_RESPONSES, json)? {
         Ok(read) => read,
-        Err(code) => return Some(code),
+        Err(code) => return Some(Err(code)),
     };
     let Some(row) = read
         .rows
@@ -455,11 +469,14 @@ pub fn preview(call: &Call) -> Option<ExitCode> {
         .find(|row| row.source == source && row.revision == revision)
     else {
         let message = "the response changed or left the recent transcript; choose it again";
-        return Some(fail(json, "locked", message));
+        return Some(Err(fail(json, "locked", message)));
     };
     let units: Vec<u16> = row.text.encode_utf16().collect();
     if end <= start || end > units.len() {
-        return Some(usage_error(json, "select a passage from this response"));
+        return Some(Err(usage_error(
+            json,
+            "select a passage from this response",
+        )));
     }
     let cut = &units[start..end];
     let split = |u: u16| (0xDC00..=0xDFFF).contains(&u);
@@ -470,11 +487,11 @@ pub fn preview(call: &Call) -> Option<ExitCode> {
     }
     let passage = String::from_utf16(cut).ok()?;
     if passage.len() > MAX_PASSAGE {
-        return Some(usage_error(json, "selected passage exceeds 8 KiB"));
+        return Some(Err(usage_error(json, "selected passage exceeds 8 KiB")));
     }
     if js_trim(comment).is_empty() || comment.contains('\0') || comment.len() > MAX_COMMENT {
         let message = "review comment must be 1-4096 bytes and contain no NUL";
-        return Some(usage_error(json, message));
+        return Some(Err(usage_error(json, message)));
     }
     let quoted = crate::js_json::compact(&json!(passage));
     let prompt = format!(
@@ -485,7 +502,7 @@ pub fn preview(call: &Call) -> Option<ExitCode> {
     let key = crate::js_json::compact(&json!([source, revision, start, end, comment]));
     let data = json!({"id": sha(&key), "target": id, "source": row.source,
         "revision": row.revision, "passage": passage, "comment": comment, "prompt": prompt});
-    Some(say_data(json, &data, &prompt))
+    Some(Ok(data))
 }
 
 #[cfg(test)]

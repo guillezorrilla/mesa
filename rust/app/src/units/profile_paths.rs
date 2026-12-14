@@ -205,11 +205,11 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "sessions controls"
         | "sessions mode"
         | "sessions model"
-        | "vault capture"
-        | "browser annotate-send" => crate::lookups::session(call, call.one("session")?),
-        "browser select" | "browser clear" | "browser annotate-preview" => {
-            crate::browser::answer(call)
-        }
+        | "vault capture" => crate::lookups::session(call, call.one("session")?),
+        "browser select"
+        | "browser clear"
+        | "browser annotate-preview"
+        | "browser annotate-send" => crate::browser::answer(call),
         "review responses" => crate::lookups::session(call, call.one("session")?)
             .or_else(|| crate::responses::list(call)),
         "merge" => {

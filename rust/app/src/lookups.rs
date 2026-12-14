@@ -46,7 +46,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 return Some(usage_error(json, &message));
             }
             let found = session(call, call.one("session")?);
-            if call.name == "review preview" {
+            if call.name == "review preview" || call.name == "review send" {
                 return found.or_else(|| crate::responses::preview(call));
             }
             found
