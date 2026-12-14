@@ -1,0 +1,20 @@
+[package]
+name = "yaml"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "Rust port of the parts of the `yaml` npm package (2.9.1) core uses: parseDocument, toJS, setIn and deleteIn, toString"
+
+[dependencies]
+js-json = { path = "../js-json" }
+
+[dev-dependencies]
+serde_json = "1"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[lints.rust]
+unused_lifetimes = "warn"
+trivial_numeric_casts = "warn"
