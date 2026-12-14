@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["hook", "tmux", "pane-died", "lantern-cove", "zsh"]
-status.code = 0
-fs.sandbox = true

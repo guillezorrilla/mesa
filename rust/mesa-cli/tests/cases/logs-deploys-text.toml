@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["logs", "deploys", "--since", "1d"]
-status.code = 3
-fs.sandbox = true

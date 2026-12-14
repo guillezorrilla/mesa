@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["prs", "verdict", "lantern-cove", "--thread", "x", "--state", "x", "--json"]
-status.code = 2
-fs.sandbox = true

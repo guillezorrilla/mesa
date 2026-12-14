@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["import", "goal", "x", "--project", "nowhere"]
-status.code = 3
-fs.sandbox = true

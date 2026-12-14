@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["register", "README.md", "--json"]
-status.code = 3
-fs.sandbox = true

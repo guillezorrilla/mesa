@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["decisions", "mcp", "--tools", "--json"]
-status.code = 0
-fs.sandbox = true

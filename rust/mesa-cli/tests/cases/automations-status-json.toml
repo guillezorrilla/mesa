@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["automations", "status", "--json"]
-status.code = 0
-fs.sandbox = true

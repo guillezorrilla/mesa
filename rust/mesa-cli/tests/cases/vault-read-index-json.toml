@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["vault", "read", "index.md", "--json"]
-status.code = 0
-fs.sandbox = true

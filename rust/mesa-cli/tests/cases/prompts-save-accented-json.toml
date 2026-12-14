@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["prompts", "save", "Révision", "x", "--json"]
-status.code = 0
-fs.sandbox = true

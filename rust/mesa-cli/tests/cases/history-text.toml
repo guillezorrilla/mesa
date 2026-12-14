@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["history", "lantern-cove"]
-status.code = 0
-fs.sandbox = true

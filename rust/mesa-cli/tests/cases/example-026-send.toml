@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["send", "a1b2c3d4", "The tide-table test; it needed a fixed clock"]
-status.code = 3
-fs.sandbox = true

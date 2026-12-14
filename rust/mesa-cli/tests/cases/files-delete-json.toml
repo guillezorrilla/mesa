@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["files", "delete", "lantern-cove", "README.md", "--revision", "x", "--json"]
-status.code = 2
-fs.sandbox = true

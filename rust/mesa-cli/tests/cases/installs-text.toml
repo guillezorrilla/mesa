@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["installs"]
-status.code = 0
-fs.sandbox = true

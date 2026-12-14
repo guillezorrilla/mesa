@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["automations", "install", "--help"]
-status.code = 0
-fs.sandbox = true

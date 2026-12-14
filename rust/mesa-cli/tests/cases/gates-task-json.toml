@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["gates", "--task", "t-tide0004", "--json"]
-status.code = 0
-fs.sandbox = true

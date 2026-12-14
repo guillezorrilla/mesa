@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["awake", "--json"]
-status.code = 0
-fs.sandbox = true

@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["grid", "remove", "--help"]
-status.code = 0
-fs.sandbox = true

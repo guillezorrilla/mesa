@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["worker", "lantern-cove", "--task", "t-a1"]
-status.code = 3
-fs.sandbox = true

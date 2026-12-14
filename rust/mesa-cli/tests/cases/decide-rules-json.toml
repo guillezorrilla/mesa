@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["decide", "--json"]
-status.code = 0
-fs.sandbox = true

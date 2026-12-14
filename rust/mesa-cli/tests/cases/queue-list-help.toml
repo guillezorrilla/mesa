@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["queue", "list", "--help"]
-status.code = 0
-fs.sandbox = true

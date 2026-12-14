@@ -25,7 +25,7 @@ Where the code argued against the brief's shape:
 
 ## Consequences
 
-- A new command is a module in its domain and a line in `cli/route.rs`, `cli.rs` and `commands.json`; a new case is a `.toml`, its expected files, and a `case(...)` line. Changing a port means its `tests/cases.rs` must still pass; there is no recording to refresh and no rust-anything to install.
+- A new command is a module in its domain and a line in `cli/route.rs`, `cli.rs` and `commands.json`; a new case is a `case(...)` line and its expected `.stdout` and `.stderr` (a missing one is empty). Changing a port means its `tests/cases.rs` must still pass; there is no recording to refresh and no rust-anything to install.
 - `mesa about licenses` lists 22 fewer crates (napi, napi-derive, napi-derive-backend, napi-sys, ctor, libloading, the futures family and the rest only napi pulled in), as the binary no longer links them.
 - ADR-0034 and ADR-0035 name the old paths (`rust/app`, `packages/core/rust/<unit>`); they are history and stay as written.
 

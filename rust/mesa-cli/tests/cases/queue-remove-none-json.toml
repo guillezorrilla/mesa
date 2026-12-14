@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["queue", "remove", "q1", "--json"]
-status.code = 3
-fs.sandbox = true

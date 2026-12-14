@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["logs", "query", "x", "--severity", "loud", "--json"]
-status.code = 2
-fs.sandbox = true

@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["config", "set", "logs.recentProjects", "[tide-1, tide-2]", "--json"]
-status.code = 0
-fs.sandbox = true

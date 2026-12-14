@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["prs", "setup", "--json"]
-status.code = 0
-fs.sandbox = true

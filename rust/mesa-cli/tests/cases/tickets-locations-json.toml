@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["tickets", "locations", "--json"]
-status.code = 3
-fs.sandbox = true

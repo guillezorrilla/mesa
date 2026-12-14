@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["pr-events"]
-status.code = 0
-fs.sandbox = true

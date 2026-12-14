@@ -9,8 +9,9 @@
   `rust/` runs everything (`pnpm verify native`).
 - The app cases are `rust/mesa-cli/tests/cases` (first recorded from the Node CLI, now kept by
   hand), run by `cargo test` as `rust/mesa-cli/tests/app_<family>.rs` over `tests/common/mod.rs`,
-  in an invented home with no `node` and refusing fakes. A new case is a `.toml` and its expected
-  files written by hand, and a `case(...)` line in its family's file. Nothing records or replays.
+  in an invented home with no `node` and refusing fakes. A new case is a `case(...)` line in its
+  family's file (its arguments and exit code) and the expected `<name>.stdout` and `<name>.stderr`
+  it prints, written by hand; a missing one means empty. Nothing records or replays.
 - A ported crate under `crates/` keeps its recording, `cases.jsonl`, and `tests/cases.rs` holds the
   port to it through `crates/recorded-cases`.
 - `rust/mesa-core/commands.json` is the command table as data and its owner: a new or changed

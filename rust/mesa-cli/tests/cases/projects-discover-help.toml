@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["projects", "discover", "--help"]
-status.code = 0
-fs.sandbox = true

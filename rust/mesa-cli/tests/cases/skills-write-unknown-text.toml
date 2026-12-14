@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["skills", "write", "x", "--text", "y"]
-status.code = 2
-fs.sandbox = true

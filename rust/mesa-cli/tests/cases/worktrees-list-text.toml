@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["worktrees", "list", "lantern-cove"]
-status.code = 0
-fs.sandbox = true

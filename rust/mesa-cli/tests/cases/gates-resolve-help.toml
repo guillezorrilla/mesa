@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["gates", "resolve", "--help"]
-status.code = 0
-fs.sandbox = true

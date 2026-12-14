@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["usage", "--session", "ab12cd34", "--json"]
-status.code = 0
-fs.sandbox = true

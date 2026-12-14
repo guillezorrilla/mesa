@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["prs", "merge", "lantern-cove", "5x", "--json"]
-status.code = 2
-fs.sandbox = true

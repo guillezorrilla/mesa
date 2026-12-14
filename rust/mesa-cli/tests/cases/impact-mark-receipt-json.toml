@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["impact", "mark", "01KDXA0000000000000000000B", "--json"]
-status.code = 0
-fs.sandbox = true

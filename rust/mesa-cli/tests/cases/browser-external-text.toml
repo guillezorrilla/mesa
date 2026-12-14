@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["browser", "external", "localhost"]
-status.code = 2
-fs.sandbox = true

@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["hooks", "install", "--help"]
-status.code = 0
-fs.sandbox = true

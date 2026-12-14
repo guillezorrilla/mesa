@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["open", "lantern-cove", "--background", "--agent", "codex", "--json"]
-status.code = 7
-fs.sandbox = true

@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["import", "--project", "lantern-cove"]
-status.code = 2
-fs.sandbox = true
