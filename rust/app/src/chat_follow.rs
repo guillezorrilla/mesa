@@ -153,7 +153,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     }
     let folder = crate::live_chat::folder(call, &record, true)?.ok()?;
     let agent = record.get("agent")?.as_str()?.to_owned();
-    let file = crate::live_chat::journal_file(call, &id)?;
+    let file = crate::host_session::journal_file(call, &id)?;
     let socket = Path::new(&crate::profile::path(call, "hosts")?).join(format!("{id}.sock"));
     let sessions = crate::profile::path(call, "sessions")?;
     let record = Value::Object(record);
@@ -179,10 +179,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         let now = std::fs::metadata(&file).map_or(0, |m| m.len());
         if size != Some(now) {
             size = Some(now);
-            let Some(text) = crate::live_chat::journal(&file) else {
+            let Some(text) = crate::host_session::read_journal(&file) else {
                 break;
             };
-            let lines = crate::live_chat::lines(&text);
+            let lines = crate::host_session::journal_lines(&text);
             let history = read.history.clone();
             let Some((items, suggestion)) =
                 crate::live_chat::folded(&lines, &folder, &agent, history)

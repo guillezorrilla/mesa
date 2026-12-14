@@ -547,25 +547,6 @@ pub fn folder(
     }
 }
 
-/// The journal file of session `id`.
-pub fn journal_file(call: &Call, id: &str) -> Option<std::path::PathBuf> {
-    Some(Path::new(&crate::profile::path(call, "journals")?).join(format!("{id}.jsonl")))
-}
-
-/// readJournal's text, empty when there is none.
-pub fn journal(file: &Path) -> Option<String> {
-    match std::fs::read(file) {
-        Ok(bytes) => Some(String::from_utf8_lossy(&bytes).into_owned()),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some(String::new()),
-        Err(_) => None,
-    }
-}
-
-/// readJournal's lines of journal `text`.
-pub fn lines(text: &str) -> Vec<&str> {
-    text.split('\n').filter(|l| !l.is_empty()).collect()
-}
-
 /// `history` (oldest first) with journal `lines` of `agent`'s session merged in, and the
 /// suggestion.
 pub fn folded(lines: &[&str], folder: &str, agent: &str, history: Vec<Value>) -> Option<Folded> {
@@ -586,9 +567,9 @@ pub fn fold(
         Ok(folder) => folder,
         Err(code) => return Some(Err(code)),
     };
-    let text = journal(&journal_file(call, id)?)?;
+    let text = crate::host_session::read_journal(&crate::host_session::journal_file(call, id)?)?;
     Some(Ok(folded(
-        &lines(&text),
+        &crate::host_session::journal_lines(&text),
         &folder,
         r.get("agent")?.as_str()?,
         history,

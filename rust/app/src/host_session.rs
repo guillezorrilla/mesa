@@ -28,7 +28,7 @@ struct Status {
 /// Where the host writes: the session's journal and record.
 struct Session {
     id: String,
-    journals: PathBuf,
+    journal: PathBuf,
     sessions: PathBuf,
 }
 
@@ -42,16 +42,35 @@ impl Session {
         let _ = std::fs::DirBuilder::new()
             .recursive(true)
             .mode(0o700)
-            .create(&self.journals);
+            .create(self.journal.parent().unwrap_or(Path::new(".")));
         let file = std::fs::OpenOptions::new()
             .append(true)
             .create(true)
             .mode(0o600)
-            .open(self.journals.join(format!("{}.jsonl", self.id)));
+            .open(&self.journal);
         if let Ok(mut file) = file {
             let _ = file.write_all(line.as_bytes());
         }
     }
+}
+
+/// journal.ts `journalPath`: the journal file of session `id`, which the host appends to.
+pub fn journal_file(call: &Call, id: &str) -> Option<PathBuf> {
+    Some(Path::new(&crate::profile::path(call, "journals")?).join(format!("{id}.jsonl")))
+}
+
+/// readJournal's text, empty when there is none.
+pub fn read_journal(file: &Path) -> Option<String> {
+    match std::fs::read(file) {
+        Ok(bytes) => Some(String::from_utf8_lossy(&bytes).into_owned()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some(String::new()),
+        Err(_) => None,
+    }
+}
+
+/// readJournal's lines of journal `text`.
+pub fn journal_lines(text: &str) -> Vec<&str> {
+    text.split('\n').filter(|l| !l.is_empty()).collect()
 }
 
 /// The status line, redrawn in place: Structured, the model, what the agent does, its list price.
@@ -150,7 +169,7 @@ pub fn host(call: &Call) -> Option<ExitCode> {
     let socket = Path::new(&crate::profile::path(call, "hosts")?).join(format!("{id}.sock"));
     let session = Arc::new(Session {
         id: id.to_owned(),
-        journals: PathBuf::from(crate::profile::path(call, "journals")?),
+        journal: journal_file(call, id)?,
         sessions,
     });
     let goal = if resume {

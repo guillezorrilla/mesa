@@ -65,7 +65,7 @@ fn logs(call: &Call) -> Option<ExitCode> {
     };
     let (_, found) = record(call, id)?;
     let (path, lines) = if found.get("view").and_then(Value::as_str) == Some("structured") {
-        let file = Path::new(&crate::profile::path(call, "journals")?).join(format!("{id}.jsonl"));
+        let file = crate::host_session::journal_file(call, id)?;
         if file.exists() {
             let text = String::from_utf8_lossy(&fs::read(&file).ok()?).into_owned();
             let lines: Vec<String> = text

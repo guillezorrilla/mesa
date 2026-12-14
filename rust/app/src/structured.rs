@@ -171,13 +171,8 @@ fn socket(call: &Call, id: &str) -> Option<std::path::PathBuf> {
 /// none when nothing waits or no host answers. `None` when unsure.
 pub fn found(call: &Call, r: &Value) -> Option<Option<(Waiting, Value)>> {
     let id = r["id"].as_str()?;
-    let file = Path::new(&crate::profile::path(call, "journals")?).join(format!("{id}.jsonl"));
-    let text = if file.exists() {
-        String::from_utf8(std::fs::read(&file).ok()?).ok()?
-    } else {
-        String::new()
-    };
-    let lines: Vec<&str> = text.split('\n').filter(|l| !l.is_empty()).collect();
+    let text = crate::host_session::read_journal(&crate::host_session::journal_file(call, id)?)?;
+    let lines = crate::host_session::journal_lines(&text);
     let Some(waiting) = waiting_request(&lines, r["agent"].as_str()?)? else {
         return Some(None);
     };
