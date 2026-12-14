@@ -69,7 +69,7 @@ pub fn unlisted(dir: &str) -> String {
 
 /// agent-view.ts `agentRow`: a board row as an agent in a window reads it (a field the row
 /// lacks stays out, as JSON.stringify drops undefined).
-fn agent_row(s: &Value) -> Value {
+pub(crate) fn agent_row(s: &Value) -> Value {
     let managed = s["managed"] == true;
     let truthy = crate::js_json::truthy;
     let mut row = serde_json::Map::new();
@@ -347,7 +347,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
                     "list a crew with mesa sessions <id> --children",
                 ));
             };
-            crate::lookups::session(call, id).or_else(|| crate::crew::answer(call, id))
+            crate::lookups::session(call, id).or_else(|| crate::crew::answer(call, id, agent_view))
         }
         // Each reads the session's record first (`store.get`) and nothing before it shows.
         "force-start" => crate::force_start::answer(call),

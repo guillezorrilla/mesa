@@ -12,8 +12,9 @@ use serde_json::{Map, Value, json};
 use crate::dispatch::Call;
 use crate::output::{fail, say_data};
 
-/// The crew of session `id`, whose record lookups.rs found.
-pub fn answer(call: &Call, id: &str) -> Option<ExitCode> {
+/// The crew of session `id`, whose record lookups.rs found; as an agent in a window reads it
+/// (agentCrewRow) when `agent_view`.
+pub fn answer(call: &Call, id: &str, agent_view: bool) -> Option<ExitCode> {
     let rows = match crate::board_look::rows(call, "all")? {
         Ok(rows) => rows,
         Err(failed) => return Some(failed.print(call.json)),
@@ -33,7 +34,23 @@ pub fn answer(call: &Call, id: &str) -> Option<ExitCode> {
             .collect();
         crate::columns::columns(&cells).join("\n")
     };
-    Some(say_data(call.json, &json!(crew), &text))
+    let data: Vec<Value> = if agent_view {
+        crew.iter().map(agent_crew_row).collect()
+    } else {
+        crew
+    };
+    Some(say_data(call.json, &json!(data), &text))
+}
+
+/// agent-view.ts `agentCrewRow`: the board row's few fields, its newest report and its diff.
+fn agent_crew_row(s: &Value) -> Value {
+    let mut row = crate::units::profile_paths::agent_row(s);
+    for key in ["report", "diff"] {
+        if crate::js_json::truthy(&s[key]) {
+            row[key] = s[key].clone();
+        }
+    }
+    row
 }
 
 /// One crew row as the CLI lists it: label, state, branch, +added -removed, newest report.
@@ -172,6 +189,18 @@ fn diff_of(call: &Call, child: &str) -> Option<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_agent_reads_a_crew_row_with_its_report_and_diff() {
+        let row = json!({"id": "c1", "project": "lantern", "agent": "claude", "managed": true,
+            "kind": "worker", "lastState": {"state": "working", "confidence": 0.8}, "alive": true,
+            "startedAt": "2026-01-01T00:00:00.000Z", "gitBranch": "session/c1", "cwd": "/x",
+            "report": {"kind": "done", "message": "ok"}, "diff": null});
+        let read = agent_crew_row(&row);
+        assert_eq!(read["branch"], "session/c1");
+        assert_eq!(read["report"]["kind"], "done");
+        assert!(read.get("diff").is_none() && read.get("cwd").is_none());
+    }
 
     #[test]
     fn crew_is_the_children_oldest_first_with_their_news() {
