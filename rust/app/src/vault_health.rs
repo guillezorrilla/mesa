@@ -185,26 +185,18 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
 }
 
 /// `parseNote` and the mapping check: `Some(Some((body, lines before it)))` for a note whose
-/// frontmatter is a mapping or none, `Some(None)` for invalid frontmatter, `None` for the
-/// original (a carriage return, YAML yaml.rs leaves to it).
+/// frontmatter is a mapping or none, `Some(None)` for invalid frontmatter (an opening fence with
+/// no closing one too), `None` for YAML yaml.rs leaves to the original.
 fn note(text: &str) -> Option<Option<(&str, usize)>> {
-    if text.contains('\r') {
-        return None;
-    }
-    if !text.starts_with("---\n") {
-        return Some(Some((text, 0)));
-    }
-    let Some(at) = text[3..].find("\n---\n") else {
-        // Opening fence, no closing one: the body is the whole text.
-        return Some(None);
+    let Some((yaml, body)) = crate::vault_list::fences(text) else {
+        let open = text.starts_with("---\n") || text.starts_with("---\r\n");
+        return Some((!open).then_some((text, 0)));
     };
-    let yaml = &text[4..3 + at + 1];
-    let mapping = yaml.chars().all(|c| c == ' ' || c == '\n')
+    let mapping = yaml.chars().all(|c| matches!(c, ' ' | '\n' | '\r'))
         || matches!(
             crate::yaml::caught(yaml, false)?,
             Ok(Value::Object(_) | Value::Null)
         );
-    let body = &text[3 + at + 5..];
     let offset = text[..text.len() - body.len()].matches('\n').count();
     Some(mapping.then_some((body, offset)))
 }

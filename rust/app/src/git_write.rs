@@ -1,9 +1,10 @@
 //! The git commands that change a project's root checkout and keep no receipt (git/changes.ts,
 //! git/branches.ts, git/stash.ts): stage, unstage, commit, branch create|checkout|delete and stash
-//! create, each the same git calls core makes, in its order. A selected worktree (`--checkout`),
-//! a hunk, a branch checkout while any session record exists (a session may hold the checkout),
-//! and anything git.rs leaves go to the original.
+//! create, each the same git calls core makes, in its order, in the root or a selected worktree
+//! (`--checkout`); a branch checkout is refused while a session holds the checkout. A hunk and
+//! anything git.rs leaves go to the original.
 
+use std::path::Path;
 use std::process::ExitCode;
 
 use serde_json::{Value, json};
@@ -25,7 +26,7 @@ pub const ANSWERED: [&str; 7] = [
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
     let given = |flag: &str| call.values.given(flag);
-    if given("checkout") || given("hunk") {
+    if given("hunk") {
         return None;
     }
     if given("expect") {
@@ -57,7 +58,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     if call.name == "git stash create" && message.is_some_and(|m| m.contains('\0')) {
         return Some(usage_error(json, "stash message cannot contain NUL"));
     }
-    let checkout = match crate::git::opened_checkout(call, project)? {
+    let checkout = match crate::git::selected_checkout(call, project)? {
         Ok(checkout) => checkout,
         Err(code) => return Some(code),
     };
@@ -181,9 +182,27 @@ fn branch(call: &Call, checkout: Value, root: &str) -> Option<ExitCode> {
             oid = crate::schema::js_trim(&found.stdout).to_owned();
             vec!["branch", "--no-track", "--", name, &oid]
         }
-        // checkoutHolder reads the session records: with any, the original decides.
-        "checkout" if crate::lookups::has_records(call)? => return None,
-        "checkout" => vec!["switch", "--", name],
+        "checkout" => {
+            // checkoutHolder: the newest unfinished session using the checkout (store.list()).
+            let sessions = crate::profile::path(call, "sessions")?;
+            let records: Vec<Value> = match crate::session_goals::list(Path::new(&sessions))? {
+                Ok(records) => records.into_iter().map(Value::Object).collect(),
+                Err(failed) => return Some(failed.answer(json)),
+            };
+            let project = checkout["project"].as_str()?;
+            let registry =
+                crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
+            let entry = registry.iter().find(|e| e["name"] == project)?;
+            let holders =
+                crate::holders::checkout_holders(&records, project, entry["path"].as_str()?, root);
+            if let Some(holder) = holders.last() {
+                let id = holder["id"].as_str()?;
+                let why =
+                    format!("session {id} still uses {root}; stop it before switching branches");
+                return Some(usage_error(json, &why));
+            }
+            vec!["switch", "--", name]
+        }
         _ => vec!["branch", "-d", "--", name],
     };
     let ran = match write(json, root, &args, 30) {

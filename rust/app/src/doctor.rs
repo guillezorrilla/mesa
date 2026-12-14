@@ -410,20 +410,11 @@ fn decisions(config: &Value) -> Option<Vec<Value>> {
         "clef" => "clef",
         _ => return None,
     };
-    let threshold = js_number(config["decisions"]["threshold"].as_f64()?)?;
+    let threshold = crate::js_json::number_text(config["decisions"]["threshold"].as_f64()?);
     let hint = format!("rules first; {label} below confidence {threshold}");
     Some(vec![
         json!({"name": "decisions", "ok": true, "version": model, "hint": hint}),
     ])
-}
-
-/// A number as JavaScript's `String(n)` writes it, for the plain range Rust writes the same.
-fn js_number(n: f64) -> Option<String> {
-    if n == 0.0 {
-        return Some("0".into());
-    }
-    let plain = n.is_finite() && (1e-6..1e21).contains(&n.abs());
-    plain.then(|| format!("{n}"))
 }
 
 /// `vaultCheck` of `vaultStatus`: the layout's files and folders, each missing one named.
@@ -527,7 +518,7 @@ mod tests {
         );
         assert_eq!(first_version("tmux next-3.6a"), Some("3.6a"));
         assert_eq!(first_version("v12 and 1.x"), None);
-        assert_eq!(js_number(0.7).as_deref(), Some("0.7"));
-        assert_eq!(js_number(1.0).as_deref(), Some("1"));
+        assert_eq!(crate::js_json::number_text(0.7), "0.7");
+        assert_eq!(crate::js_json::number_text(1e21), "1e+21");
     }
 }
