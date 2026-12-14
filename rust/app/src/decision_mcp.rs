@@ -66,7 +66,7 @@ pub fn answer_call(call: &Call) -> Option<ExitCode> {
     if call.values.given("tools") {
         return crate::mcp_server::say_tools(call.json, &tools());
     }
-    let first = ready(call)?;
+    let first = ready(call).unwrap_or_else(|| Err("session binding failed".into()));
     let said = match &first {
         Ok(s) => format!(
             "{SERVER}: serving session {} ({})\n",
