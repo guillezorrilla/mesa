@@ -19,7 +19,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             // importViews reads the file before anything opens.
             let file = crate::opened::absolute(call.one("file")?)?;
             let text = match std::fs::read(&file) {
-                Ok(bytes) => String::from_utf8(bytes).ok()?,
+                // readFileSync(file, 'utf8'): bytes that are not UTF-8 read as U+FFFD.
+                Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                     return Some(fail(call.json, "not_found", &format!("no file {file}")));
                 }

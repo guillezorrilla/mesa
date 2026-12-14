@@ -31,9 +31,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
 
 /// labels.ts NO_OUTPUT_LOG.
 const NO_OUTPUT_LOG: &str = "it has not started, or config sessions.log was off when it did, or it started before Mesa kept output logs";
-/// output-log.ts: a log past MAX_BYTES is cut when read (the original's to do); a tail reads
-/// TAIL_BYTES of its end first.
-const MAX_BYTES: u64 = 20 * 1024 * 1024;
+/// output-log.ts: a tail reads TAIL_BYTES of its end first.
 const TAIL_BYTES: u64 = 64 * 1024;
 
 /// The session's record as store.get reads it; `None` when it does not read here.
@@ -109,12 +107,10 @@ fn last(mut lines: Vec<String>, tail: Option<usize>) -> Vec<String> {
     lines
 }
 
-/// output-log.ts `outputTail`: a log too big is cut first, which is left to the original.
+/// output-log.ts `outputTail`: a log too big is cut first (run_result.rs `cut`).
 fn output_tail(file: &Path, tail: Option<usize>) -> Option<Vec<String>> {
+    crate::run_result::cut(file.to_str()?)?;
     let size = fs::metadata(file).ok()?.len();
-    if size > MAX_BYTES {
-        return None;
-    }
     let Some(want) = tail else {
         return Some(plain_lines(&String::from_utf8_lossy(&fs::read(file).ok()?)));
     };
