@@ -37,7 +37,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         if let Err(code) = writable(json) {
             return Some(code);
         }
-        return note(call, piped);
+        return Some(note(call, piped).unwrap_or_else(|code| code));
     }
     let odds = match odds_of(call) {
         Ok(odds) => odds,
@@ -46,7 +46,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     if let Err(code) = writable(json) {
         return Some(code);
     }
-    decision(call, odds)
+    Some(decision(call, odds).unwrap_or_else(|code| code))
 }
 
 /// `writable`: a read-only run's agent saves nothing (VAULT_READ_ONLY_VAR).
@@ -82,7 +82,11 @@ pub(crate) fn save_scope(
     if project.is_some() || session.is_some() {
         return crate::record_scope::of(call, project, session);
     }
-    let own = crate::record_scope::caller(call)?;
+    let Some(own) = crate::record_scope::caller(call) else {
+        let sessions = crate::profile::path_of(call, "sessions");
+        let message = format!("the session records in {sessions} could not be read");
+        return Some(Err(crate::output::fail(call.json, "internal", &message)));
+    };
     let own = own.as_ref().and_then(|r| r.get("id")?.as_str());
     crate::record_scope::of(call, None, own)
 }
@@ -106,13 +110,12 @@ impl Redactor {
         crate::redact::whole(text, &self.home, &self.secrets)
     }
     /// This invocation's argv, each word's key values redacted as `redactCommand` does.
-    pub fn argv(&self) -> Option<Vec<String>> {
-        Some(
-            crate::dispatch::argv()?
-                .iter()
-                .map(|w| crate::redact::text(w, &self.secrets))
-                .collect(),
-        )
+    fn argv(&self) -> Vec<String> {
+        crate::dispatch::argv()
+            .unwrap_or_default()
+            .iter()
+            .map(|w| crate::redact::text(w, &self.secrets))
+            .collect()
     }
 }
 
@@ -125,50 +128,58 @@ pub(crate) fn text_of(
     actor: Option<&Record>,
     r: &Redactor,
 ) -> Option<Result<(String, Vec<String>), ExitCode>> {
+    Some(text_in(call, text, what, actor, r))
+}
+
+fn text_in(
+    call: &Call,
+    text: Option<&str>,
+    what: &str,
+    actor: Option<&Record>,
+    r: &Redactor,
+) -> Result<(String, Vec<String>), ExitCode> {
     let json = call.json;
     let file = call.values.value("file");
     if text.is_some() && file.is_some() {
         let message = format!("pass the {what} as text or as a file, not both");
-        return Some(Err(usage_error(json, &message)));
+        return Err(usage_error(json, &message));
     }
     let raw = match file {
         None => text.map(String::from),
         Some(file) => {
-            let path = crate::opened::absolute(file)?;
+            // ctx.absolute: from the working directory.
+            let path = crate::opened::absolute(file).ok_or_else(|| {
+                crate::output::fail(json, "internal", "the working directory could not be read")
+            })?;
             // fileText: from a window, only a file in that session's own folders.
             if let Some(own) = actor {
-                let folders = match crate::record_scope::own_folders(call, own)? {
-                    Ok(folders) => folders,
-                    Err(code) => return Some(Err(code)),
-                };
-                let mut ok = false;
-                for folder in &folders {
-                    ok = ok || crate::skills::inside(&path, folder)?;
-                }
+                let folders = crate::record_scope::own_folders(call, own).ok_or_else(|| {
+                    let message = "the session's folders could not be read";
+                    crate::output::fail(json, "internal", message)
+                })??;
+                // A folder whose real path does not read holds nothing.
+                let ok = folders
+                    .iter()
+                    .any(|folder| crate::skills::inside(&path, folder).unwrap_or(false));
                 if !ok {
                     let message = format!(
                         "a session reads a {what} file only from its own folder or worktree, not {path}: pass the {what} as text or on stdin"
                     );
-                    return Some(Err(usage_error(json, &message)));
+                    return Err(usage_error(json, &message));
                 }
             }
             match crate::text_file::read(&path, &format!("{what} file")) {
                 Ok(text) => Some(text),
-                Err((code, message)) => {
-                    return Some(Err(crate::output::fail(json, code, &message)));
-                }
+                Err((code, message)) => return Err(crate::output::fail(json, code, &message)),
             }
         }
     };
-    let value = match required(json, raw.as_deref(), what) {
-        Ok(value) => r.whole(&value),
-        Err(code) => return Some(Err(code)),
+    let value = r.whole(&required(json, raw.as_deref(), what)?);
+    let argv = match text.and_then(|t| crate::receipt_write::receipt_text(t, &r.secrets)) {
+        Some((_, argv)) => argv,
+        None => r.argv(),
     };
-    let argv = match text {
-        Some(text) => crate::receipt_write::receipt_text(text, &r.secrets)?.1,
-        None => r.argv()?,
-    };
-    Some(Ok((value, argv)))
+    Ok((value, argv))
 }
 
 /// `required(value, what)`: the text trimmed, or the usage error.
@@ -233,37 +244,29 @@ pub(crate) fn item_project(path: &str) -> Option<String> {
     name.strip_suffix(".md").map(String::from)
 }
 
-/// The profile's config, or the answer that it does not open.
-fn opened(call: &Call) -> Option<Result<Value, ExitCode>> {
-    crate::config::open(call)
+/// `scope`'s answer where it gives none (a link on the way, a part `resolve` folds): the path
+/// read as outside the vault.
+fn scoped(vault: &str, path: &str) -> Result<bool, &'static str> {
+    scope(vault, path).unwrap_or(Err("outside the vault"))
 }
 
 /// `saveNote` up to the keep.
-fn note(call: &Call, piped: Option<String>) -> Option<ExitCode> {
+fn note(call: &Call, piped: Option<String>) -> Result<ExitCode, ExitCode> {
     let json = call.json;
-    let title = match required(json, call.values.value("title"), "title") {
-        Ok(t) => t,
-        Err(code) => return Some(code),
-    };
-    let config = match opened(call)? {
-        Ok(config) => config,
-        Err(code) => return Some(code),
-    };
+    let title = required(json, call.values.value("title"), "title")?;
+    let config = crate::config::loaded(call)?;
     let r = Redactor::of(&config);
-    let vault = config["vault"].as_str()?.to_string();
+    let vault = config["vault"].as_str().unwrap_or_default().to_string();
     let vault = vault.as_str();
     let title = r.whole(&crate::daily::one_line(&title));
     let given = match call.values.value("path") {
         Some(path) => path.to_string(),
         None => {
-            let name = match name_of(json, &title) {
-                Ok(name) => name,
-                Err(code) => return Some(code),
-            };
+            let name = name_of(json, &title)?;
             // savedNoteName: an older Mesa's name for it, where only that note exists.
             let legacy = crate::slug::truncated(&title, 80);
-            let there = |n: &str| scope(vault, &format!("wiki/notes/{n}.md"));
-            let pick = if legacy != name && !there(&name)?.ok()? && there(&legacy)?.ok()? {
+            let there = |n: &str| scoped(vault, &format!("wiki/notes/{n}.md")) == Ok(true);
+            let pick = if legacy != name && !there(&name) && there(&legacy) {
                 legacy
             } else {
                 name
@@ -276,15 +279,15 @@ fn note(call: &Call, piped: Option<String>) -> Option<ExitCode> {
     } else {
         format!("{given}.md")
     };
-    if let Err(why) = scope(vault, &path)? {
-        return Some(usage_error(json, &format!("vault path {path} is {why}")));
+    if let Err(why) = scoped(vault, &path) {
+        return Err(usage_error(json, &format!("vault path {path} is {why}")));
     }
     let parts: Vec<&str> = path.split('/').collect();
     let fits =
         (parts[0] == "wiki" && parts.len() >= 2) || (parts[0] == "projects" && parts.len() >= 3);
     if !fits {
         let message = format!("a note goes under wiki/ or projects/<project>/, not {given}");
-        return Some(usage_error(json, &message));
+        return Err(usage_error(json, &message));
     }
     let in_folder = item_project(&path);
     let flag = call.values.value("project");
@@ -292,20 +295,10 @@ fn note(call: &Call, piped: Option<String>) -> Option<ExitCode> {
         && given != folder
     {
         let message = format!("{path} is in project {folder}'s folder, not {given}'s");
-        return Some(usage_error(json, &message));
+        return Err(usage_error(json, &message));
     }
-    let whom = match save_scope(
-        call,
-        flag.or(in_folder.as_deref()),
-        call.values.value("session"),
-    )? {
-        Ok(whom) => whom,
-        Err(code) => return Some(code),
-    };
-    let (body, argv) = match text_of(call, piped.as_deref(), "note", whom.actor.as_ref(), &r)? {
-        Ok(text) => text,
-        Err(code) => return Some(code),
-    };
+    let whom = scope_of(call, flag.or(in_folder.as_deref()))?;
+    let (body, argv) = text_in(call, piped.as_deref(), "note", whom.actor.as_ref(), &r)?;
     let heading = if body.starts_with("# ") {
         String::new()
     } else {
@@ -346,6 +339,9 @@ fn note(call: &Call, piped: Option<String>) -> Option<ExitCode> {
 /// Faro's odds as the CLI reads them: each option's probability in JavaScript's key order, and the
 /// confidence.
 type Odds = (Map<String, Value>, Option<f64>);
+
+/// A note's frontmatter and body.
+type Note = (Map<String, Value>, String);
 
 /// The CLI's `decimal(value, name)`: `Number(value)`, finite and not blank.
 fn decimal(json: bool, value: &str, name: &str) -> Result<f64, ExitCode> {
@@ -400,43 +396,42 @@ fn unit(json: bool, value: f64, what: &str) -> Result<f64, ExitCode> {
     Ok(value)
 }
 
+/// `save_scope` with the save's --session, as the answer it gives.
+fn scope_of(call: &Call, project: Option<&str>) -> Result<Scope, ExitCode> {
+    save_scope(call, project, call.values.value("session")).unwrap_or_else(|| {
+        let message = "the save's project or session could not be read";
+        Err(crate::output::fail(call.json, "internal", message))
+    })
+}
+
+/// A number as the note's YAML writes it.
+fn yaml_number(p: f64) -> Value {
+    crate::yaml::number(p).unwrap_or_else(|| json!(p))
+}
+
 /// `saveDecision` up to the keep.
-fn decision(call: &Call, (given, confidence): Odds) -> Option<ExitCode> {
+fn decision(call: &Call, (given, confidence): Odds) -> Result<ExitCode, ExitCode> {
     let json = call.json;
-    let whom = match save_scope(
-        call,
-        call.values.value("project"),
-        call.values.value("session"),
-    )? {
-        Ok(whom) => whom,
-        Err(code) => return Some(code),
-    };
+    let whom = scope_of(call, call.values.value("project"))?;
     let Some(project) = whom.project.clone() else {
         let message = "pass --project, or save it from a session on a project; General has none";
-        return Some(usage_error(json, message));
+        return Err(usage_error(json, message));
     };
     let mut texts = Vec::new();
     for what in ["title", "decision", "rationale"] {
-        match required(json, call.values.value(what), what) {
-            Ok(text) => texts.push(text),
-            Err(code) => return Some(code),
-        }
+        texts.push(required(json, call.values.value(what), what)?);
     }
-    let config = match opened(call)? {
-        Ok(config) => config,
-        Err(code) => return Some(code),
-    };
+    let config = crate::config::loaded(call)?;
     let r = Redactor::of(&config);
-    let vault = config["vault"].as_str()?.to_string();
+    let vault = config["vault"].as_str().unwrap_or_default().to_string();
     let title = r.whole(&crate::daily::one_line(&texts[0]));
     let (decision, rationale) = (r.whole(&texts[1]), r.whole(&texts[2]));
     let mut probabilities = Map::new();
     for (option, p) in given {
-        let p = p.as_f64()?;
-        if let Err(code) = unit(json, p, &format!("the probability of {option}")) {
-            return Some(code);
-        }
-        probabilities.insert(r.whole(&option), crate::yaml::number(p)?);
+        // odds_of holds numbers only.
+        let p = p.as_f64().unwrap_or_default();
+        unit(json, p, &format!("the probability of {option}"))?;
+        probabilities.insert(r.whole(&option), yaml_number(p));
     }
     let mut odds = Map::new();
     if !probabilities.is_empty() {
@@ -444,34 +439,34 @@ fn decision(call: &Call, (given, confidence): Odds) -> Option<ExitCode> {
         odds.insert("probabilities".into(), Value::Object(probabilities));
     }
     if let Some(c) = confidence {
-        if let Err(code) = unit(json, c, "the confidence") {
-            return Some(code);
-        }
-        odds.insert("confidence".into(), crate::yaml::number(c)?);
+        unit(json, c, "the confidence")?;
+        odds.insert("confidence".into(), yaml_number(c));
     }
-    let name = match name_of(json, &title) {
-        Ok(name) => name,
-        Err(code) => return Some(code),
-    };
-    let day = crate::local_time::at(crate::state::now_ms())?.day();
+    let name = name_of(json, &title)?;
+    // localDay; a zone local_time cannot read is taken as UTC.
+    let now = crate::state::now_ms();
+    let day = crate::local_time::at(now)
+        .map_or_else(|| crate::state::iso(now)[..10].to_owned(), |l| l.day());
     let body = format!(
         "# {title}\n\n{decision}\n\n## Rationale\n\n{rationale}\n\nProject: [[projects/{project}]]\n"
     );
     // Another decision of the same title and day gets `-2`, `-3`, and on: the note that holds
     // this decision is the one it updates.
-    let path = (1..)
-        .map(|n| match n {
+    let mut path = String::new();
+    for n in 1.. {
+        path = match n {
             1 => format!("wiki/decisions/{day}-{name}.md"),
             n => format!("wiki/decisions/{day}-{name}-{n}.md"),
-        })
-        .find_map(|path| match existing(Path::new(&vault), &path) {
-            None => Some(None),
-            Some(None) => Some(Some(path)),
-            Some(Some((_, there))) => there
-                .starts_with(crate::schema::js_trim(&body))
-                .then_some(Some(path)),
-        })??;
-    scope(&vault, &path)?.ok()?;
+        };
+        match note_at(json, Path::new(&vault), &path)? {
+            None => break,
+            Some((_, there)) if there.starts_with(crate::schema::js_trim(&body)) => break,
+            Some(_) => {}
+        }
+    }
+    if let Err(why) = scoped(&vault, &path) {
+        return Err(usage_error(json, &format!("vault path {path} is {why}")));
+    }
     let mut frontmatter = Map::new();
     frontmatter.insert("type".into(), json!("decision"));
     frontmatter.insert("project".into(), json!(project));
@@ -497,9 +492,18 @@ fn decision(call: &Call, (given, confidence): Odds) -> Option<ExitCode> {
             kind_type: "decision",
             kind: "decision",
             inputs,
-            argv: r.argv()?,
+            argv: r.argv(),
         },
     )
+}
+
+/// `existingNote` for a save: the note at `path`, or the error for one that does not read as a
+/// note with frontmatter (a folder, a file that is not UTF-8, frontmatter that is no mapping).
+fn note_at(json: bool, vault: &Path, path: &str) -> Result<Option<Note>, ExitCode> {
+    existing(vault, path).ok_or_else(|| {
+        let message = format!("{}: frontmatter does not parse", vault.join(path).display());
+        Failure::new("invalid_config", message).answer(json)
+    })
 }
 
 /// A note change's one receipt (recordNoteChange) under the vault lock: `{id, path}` and no
@@ -544,27 +548,32 @@ pub(crate) fn saved(
 /// (prepareKeep): a note there that is the person's refused, its keep blocks kept. One that says
 /// the same writes nothing (settleUnchanged); otherwise it is written (applyKeep: a new one gets
 /// its index line) with its one receipt (recordNoteChange).
-fn keep(call: &Call, vault: &Path, save: Save) -> Option<ExitCode> {
+fn keep(call: &Call, vault: &Path, save: Save) -> Result<ExitCode, ExitCode> {
     let json = call.json;
-    if let Err(code) = crate::daily::require_log(json, vault)? {
-        return Some(code);
-    }
+    crate::daily::require_log(json, vault).ok_or_else(|| {
+        let message = format!("{} could not be read", vault.join("log.md").display());
+        crate::output::fail(json, "internal", &message)
+    })??;
     let profile = crate::profile::current(call);
-    crate::daily::under_lock(vault, || {
+    let unwritten = |what: String| Failure::internal(format!("{what} could not be written"));
+    let kept = crate::locked::with_vault_lock(vault, || -> Result<ExitCode, Failure> {
         let file = vault.join(&save.path);
-        let previous = existing(vault, &save.path)?;
-        if let Some((fields, _)) = &previous
-            && let Err(failure) = refuse_foreign(&file, fields)
-        {
-            return Some(failure.answer(json));
+        let previous = existing(vault, &save.path).ok_or_else(|| {
+            Failure::new(
+                "invalid_config",
+                format!("{}: frontmatter does not parse", file.display()),
+            )
+        })?;
+        if let Some((fields, _)) = &previous {
+            refuse_foreign(&file, fields)?;
         }
         let before = previous.as_ref().map_or("", |(_, body)| body.as_str());
-        let body = match crate::keep_sections::keep_sections(&save.body, before, &save.path) {
-            Ok(body) => body,
-            Err(failure) => return Some(failure.answer(json)),
-        };
+        let body = crate::keep_sections::keep_sections(&save.body, before, &save.path)?;
         let now = crate::state::now_ms();
-        let link = format!("[[{}]]", save.path.strip_suffix(".md")?);
+        let link = format!(
+            "[[{}]]",
+            save.path.strip_suffix(".md").unwrap_or(&save.path)
+        );
         let mut inputs = save.inputs;
         inputs.insert("target".into(), json!(save.path));
         let action = crate::receipt_write::Action {
@@ -582,27 +591,38 @@ fn keep(call: &Call, vault: &Path, save: Save) -> Option<ExitCode> {
         let same = previous
             .as_ref()
             .is_some_and(|(fields, b)| *b == body && own_fields(fields) == save.frontmatter);
+        let index = || unwritten(vault.join("index.md").display().to_string());
+        let receipt = || unwritten(format!("a receipt in {}", vault.join("receipts").display()));
         if same {
             // settleUnchanged: the latest receipt's lost log line back, else the entry now.
-            if let Some(latest) = crate::receipts::list(vault)?
+            let receipts = crate::receipts::list(vault).ok_or_else(|| {
+                let shown = vault.join("receipts").display().to_string();
+                Failure::internal(format!("a receipt in {shown} does not read"))
+            })?;
+            if let Some(latest) = receipts
                 .into_iter()
                 .find(|r| r.outputs.get("target") == Some(&json!(save.path)))
             {
-                crate::receipt_write::restore_log_line(vault, &latest.summary, &latest.path, now)?;
-                return Some(saved(json, &save.path, (Value::Null, None), false));
+                crate::receipt_write::restore_log_line(vault, &latest.summary, &latest.path, now)
+                    .ok_or_else(|| unwritten(vault.join("log.md").display().to_string()))?;
+                return Ok(saved(json, &save.path, (Value::Null, None), false));
             }
-            let recorded = record_change(vault, &profile, &save.argv, action, now)?;
-            add_to_index(vault, &link, &save.title)?;
-            return Some(saved(json, &save.path, recorded, true));
+            let recorded =
+                record_change(vault, &profile, &save.argv, action, now).ok_or_else(receipt)?;
+            add_to_index(vault, &link, &save.title).ok_or_else(index)?;
+            return Ok(saved(json, &save.path, recorded, true));
         }
         let before = previous.as_ref().map(|(f, _)| f);
-        write_note(vault, &save.path, before, save.frontmatter, &body, now)?;
+        write_note(vault, &save.path, before, save.frontmatter, &body, now)
+            .ok_or_else(|| unwritten(file.display().to_string()))?;
         if previous.is_none() {
-            add_to_index(vault, &link, &save.title)?;
+            add_to_index(vault, &link, &save.title).ok_or_else(index)?;
         }
-        let recorded = record_change(vault, &profile, &save.argv, action, now)?;
-        Some(saved(json, &save.path, recorded, true))
-    })
+        let recorded =
+            record_change(vault, &profile, &save.argv, action, now).ok_or_else(receipt)?;
+        Ok(saved(json, &save.path, recorded, true))
+    });
+    kept.and_then(|k| k).map_err(|failure| failure.answer(json))
 }
 
 /// `writeNote` of a note whose `previous` frontmatter was read and checked: `created` kept from
