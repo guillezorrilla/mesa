@@ -11,16 +11,17 @@ use serde_json::json;
 use sha2::{Digest, Sha256};
 
 use crate::dispatch::Call;
-use crate::output::{fail, say_data, usage_error};
+use crate::output::{Failure, fail, say_data, usage_error};
 
 const MAX_IMAGE_BYTES: u64 = 5 * 1024 * 1024;
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
-    let id = call.one("session")?;
+    let id = call.arg("session");
     let send = call.name == "image send";
     // sessionImagePrompt checks the profile before it reads the record.
-    if send && call.values.value("profile")? != crate::profile::current(call) {
+    // --profile and --revision are required flags of image send, which the prelude checks.
+    if send && call.values.value("profile").unwrap_or_default() != crate::profile::current(call) {
         let message = "the selected image belongs to another Mesa profile";
         return Some(usage_error(json, message));
     }
@@ -28,7 +29,15 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         return Some(code);
     }
     let sessions = crate::profile::path_of(call, "sessions");
-    let session = crate::records::find(Path::new(&sessions), id)?.ok()??;
+    let file = Path::new(&sessions).join(format!("{id}.json"));
+    // lookups::session answered for a session with no record, so one that is not found here
+    // does not read: what core's read of it throws.
+    let Some(session) = crate::records::find(Path::new(&sessions), id)
+        .and_then(Result::ok)
+        .flatten()
+    else {
+        return Some(crate::fresh::unread(&file).answer(json));
+    };
     let live = session.get("agent").and_then(|a| a.as_str()) == Some("claude")
         && session.get("kind").and_then(|k| k.as_str()) == Some("interactive")
         && !session.contains_key("endedAt");
@@ -38,10 +47,12 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             "image delivery requires a live Claude Code session",
         ));
     }
-    let path = crate::opened::absolute(call.one("path")?)?;
-    let (bytes, mime) = match read_image(&path)? {
+    let given = call.arg("path");
+    // A cwd that is gone leaves a relative path as given, which then does not read.
+    let path = crate::opened::absolute(given).unwrap_or_else(|| given.to_owned());
+    let (bytes, mime) = match read_image(&path) {
         Ok(read) => read,
-        Err((code, message)) => return Some(fail(json, code, message)),
+        Err(failure) => return Some(failure.answer(json)),
     };
     let name = Path::new(&path)
         .file_name()
@@ -51,7 +62,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         .map(|b| format!("{b:02x}"))
         .collect();
     if send {
-        if call.values.value("revision")? != revision {
+        if call.values.value("revision").unwrap_or_default() != revision {
             let message = "the selected image changed; preview it again";
             return Some(fail(json, "locked", message));
         }
@@ -79,38 +90,33 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     Some(say_data(json, &data, &text))
 }
 
-/// Core's refusal: its code and words.
-type Refusal = (&'static str, &'static str);
-
-/// `readImage`: the bytes and their type, core's refusal, or `None` for an error it rethrows.
-fn read_image(path: &str) -> Option<Result<(Vec<u8>, &'static str), Refusal>> {
+/// `readImage`: the bytes and their type, or core's refusal (an error it rethrows in Node's words).
+fn read_image(path: &str) -> Result<(Vec<u8>, &'static str), Failure> {
+    let usage = |message: &str| Failure::new("usage", message);
     // O_NOFOLLOW refuses a link as the last part of the path.
     match std::fs::symlink_metadata(path) {
         Ok(meta) if meta.file_type().is_symlink() => {
-            return Some(Err(("usage", "image must not be a symlink")));
+            return Err(usage("image must not be a symlink"));
         }
         Ok(_) => {}
-        Err(e) => return refused(&e),
+        Err(e) => return Err(refused(&e, "lstat", path)),
     }
-    let mut file = match std::fs::File::open(path) {
-        Ok(file) => file,
-        Err(e) => return refused(&e),
-    };
-    let meta = file.metadata().ok()?;
+    let mut file = std::fs::File::open(path).map_err(|e| refused(&e, "open", path))?;
+    let meta = file.metadata().map_err(|e| refused(&e, "fstat", path))?;
     if !meta.is_file() {
-        return Some(Err(("usage", "image must be a regular file")));
+        return Err(usage("image must be a regular file"));
     }
-    let over = Some(Err(("usage", "image exceeds the 5 MiB limit")));
+    let over = || usage("image exceeds the 5 MiB limit");
     if meta.len() > MAX_IMAGE_BYTES {
-        return over;
+        return Err(over());
     }
     let mut bytes = Vec::new();
     file.by_ref()
         .take(MAX_IMAGE_BYTES + 1)
         .read_to_end(&mut bytes)
-        .ok()?;
+        .map_err(|e| refused(&e, "read", path))?;
     if bytes.len() as u64 > MAX_IMAGE_BYTES {
-        return over;
+        return Err(over());
     }
     let mime = if bytes.starts_with(&[137, 80, 78, 71, 13, 10, 26, 10]) {
         "image/png"
@@ -119,17 +125,20 @@ fn read_image(path: &str) -> Option<Result<(Vec<u8>, &'static str), Refusal>> {
     } else if bytes.get(..4) == Some(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
         "image/webp"
     } else {
-        return Some(Err(("usage", "choose a PNG, JPEG, or WebP image")));
+        return Err(usage("choose a PNG, JPEG, or WebP image"));
     };
-    Some(Ok((bytes, mime)))
+    Ok((bytes, mime))
 }
 
-fn refused<T>(e: &std::io::Error) -> Option<Result<T, Refusal>> {
+/// readImage's catch: a missing or unreadable image in its words, anything else rethrown.
+fn refused(e: &std::io::Error, syscall: &str, path: &str) -> Failure {
     match e.kind() {
-        std::io::ErrorKind::NotFound => Some(Err(("not_found", "selected image no longer exists"))),
-        std::io::ErrorKind::PermissionDenied => {
-            Some(Err(("usage", "selected image cannot be read")))
+        std::io::ErrorKind::NotFound => {
+            Failure::new("not_found", "selected image no longer exists")
         }
-        _ => None,
+        std::io::ErrorKind::PermissionDenied => {
+            Failure::new("usage", "selected image cannot be read")
+        }
+        _ => Failure::internal(crate::state::node_error(e, syscall, path)),
     }
 }

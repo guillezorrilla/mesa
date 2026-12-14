@@ -5,23 +5,98 @@ use serde_json::{Value, json};
 
 use crate::schema::{Enum, Time, def, int, list, obj, opt, parse, text};
 
-/// `update` in tasks/tasks.ts on an id `file` lacks: core's not_found, settled under the lock as
-/// its store reads; `None` (the original's) when the task is there or the file is not judged here.
+/// `tasks retry` and `tasks cancel` (tasks/tasks.ts `retry`, `cancel`): task `id` changed under
+/// the lock, as its store reads; not_found for an id `file` lacks. `None` (the original's) while
+/// a task runs, whose worker's news settles the file first.
 pub fn unknown(
     call: &crate::dispatch::Call,
     file: &std::path::Path,
     id: &str,
 ) -> Option<std::process::ExitCode> {
+    use crate::output::Failure;
     use crate::state::{Change, change_json};
-    let unknown = change_json::<(), String>(file, |current| match valid(current) {
-        Some((tasks, _)) if !tasks.iter().any(|t| t["id"] == id) => {
-            Change::Fail(format!("no task {id}; see mesa tasks"))
+    let retry = call.name == "tasks retry";
+    let changed = change_json::<Value, Failure>(file, |current| {
+        let Some((tasks, gates)) = valid(current) else {
+            return Change::Fail(crate::fresh::unread(file));
+        };
+        let Some(found) = tasks.iter().find(|t| t["id"] == id).cloned() else {
+            return Change::Fail(Failure::new(
+                "not_found",
+                format!("no task {id}; see mesa tasks"),
+            ));
+        };
+        if !settled(&tasks) {
+            return Change::Original;
         }
-        _ => Change::Original,
+        let next = if retry {
+            if found["state"] != "failed" && found["state"] != "cancelled" {
+                return Change::Fail(state_error(&found, "retry", "failed or cancelled"));
+            }
+            let mut next = found;
+            if let Some(task) = next.as_object_mut() {
+                for key in ["worker", "reason", "startFailures", "startedAt"] {
+                    task.remove(key);
+                }
+            }
+            next["state"] = json!("pending");
+            next
+        } else {
+            if !is_open(&found) {
+                return Change::Fail(state_error(&found, "cancel", "pending or ready"));
+            }
+            let mut next = found;
+            next["state"] = json!("cancelled");
+            next
+        };
+        let tasks = with_states(
+            tasks
+                .into_iter()
+                .map(|t| if t["id"] == id { next.clone() } else { t })
+                .collect(),
+        );
+        let shown = with_gates(&tasks, &gates)
+            .into_iter()
+            .find(|t| t["id"] == id)
+            .unwrap_or_default();
+        Change::Next(json!({"tasks": tasks, "gates": gates}), shown)
     })?;
-    unknown
-        .err()
-        .map(|message| crate::output::fail(call.json, "not_found", &message))
+    Some(match changed {
+        Ok(task) => {
+            let text = format!(
+                "{} {}",
+                task["id"].as_str().unwrap_or_default(),
+                task["state"].as_str().unwrap_or_default()
+            );
+            crate::output::say_data(call.json, &task, &text)
+        }
+        Err(failure) => failure.answer(call.json),
+    })
+}
+
+/// tasks.ts `stateError`: a running task names its worker to stop; another, the states `verb`
+/// takes.
+fn state_error(task: &Value, verb: &str, wanted: &str) -> crate::output::Failure {
+    let s = |k: &str| task[k].as_str().unwrap_or_default().to_owned();
+    let message = if task["state"] == "running" {
+        let worker = task["worker"].as_str().unwrap_or("<worker>");
+        format!(
+            "task {} is running; stop its worker first: mesa stop {worker}",
+            s("id")
+        )
+    } else {
+        format!(
+            "{verb} takes a {wanted} task; {} is {}",
+            s("id"),
+            s("state")
+        )
+    };
+    crate::output::Failure::new("usage", message)
+}
+
+/// No task running: the store's settle() then only works out the waiting tasks' states.
+pub fn settled(tasks: &[Value]) -> bool {
+    !tasks.iter().any(|t| t["state"] == "running")
 }
 
 pub fn is_open(t: &Value) -> bool {

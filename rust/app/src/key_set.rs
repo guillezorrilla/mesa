@@ -33,7 +33,7 @@ fn test(model: &str, key: &str, account: Option<&str>) -> Option<Result<(), Fail
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
-    let provider = call.one("provider")?;
+    let provider = call.arg("provider");
     let label = match provider {
         "typesafe" => "TypeSafe key",
         "cloudflare" => "Cloudflare API token",
@@ -93,7 +93,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     // the saved key's row and the config writes (the model's with the only value it can take).
     // Reads after it are core's own, in its order, and answer whatever the items hold.
     let (row, cells) = crate::keyed::key_row(provider, Some((json!(key), Some(json!(added_at)))))?;
-    let active = before["model"].as_str()?;
+    // ConfigSchema defaults decisions.model, so a loaded config has one.
+    let active = before["model"].as_str().unwrap_or_default();
     let account = account.filter(|a| Some(*a) != kept);
     if let Some(a) = account {
         crate::config_set::settles(call, "decisions.cloudflareAccount", json!(a))?;

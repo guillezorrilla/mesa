@@ -11,7 +11,8 @@ use crate::output::{say_data, usage_error};
 /// `hook ask-guard`: one read-only Cloud Logs read, or a usage error (exit 2, a block).
 pub(crate) fn ask_guard(call: &Call, payload: &str) -> Option<ExitCode> {
     // hookCommand: the Bash command a PreToolUse payload carries; empty when it carries none.
-    let command = match crate::js_json::parse(payload)? {
+    // A payload JSON cannot hold as read here (a lone surrogate) carries no command: a block.
+    let command = match crate::js_json::parse(payload).flatten() {
         Some(v) => v["tool_input"]["command"]
             .as_str()
             .unwrap_or_default()
