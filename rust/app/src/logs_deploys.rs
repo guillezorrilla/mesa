@@ -37,7 +37,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         Err(e) => return Some(q::fail(call, e)),
     };
     query.env = Some(env.clone().unwrap_or_else(|| q::ALL_ENVS.into()));
-    let caller = crate::cloud_agent::caller(call)?;
+    let caller = match crate::cloud_agent::caller_read(call) {
+        Ok(caller) => caller,
+        Err(failure) => return Some(failure.answer(call.json)),
+    };
     let gate = crate::logs_gcp::agent_gate(call, &caller, &config, &gcp, &query, env.as_deref());
     if let Err(code) = gate {
         return Some(code);

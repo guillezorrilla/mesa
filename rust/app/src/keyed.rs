@@ -399,15 +399,7 @@ fn keyed(call: &Call) -> Result<ExitCode, ExitCode> {
 
 /// `config.set('decisions.model', model)` as the decision models set it.
 fn set_model(call: &Call, model: &str) -> Result<(), ExitCode> {
-    match crate::config_set::set_value(call, "decisions.model", json!(model)) {
-        Some(Ok(_)) => Ok(()),
-        Some(Err(code)) => Err(code),
-        None => {
-            let file = crate::profile::path_of(call, "config");
-            let message = format!("{file}: decisions.model could not be set");
-            Err(crate::output::fail(call.json, "internal", &message))
-        }
-    }
+    crate::config_set::set_value(call, "decisions.model", json!(model)).map(drop)
 }
 
 #[cfg(test)]

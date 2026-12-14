@@ -115,18 +115,9 @@ pub fn project_of(call: &Call) -> Result<String, ExitCode> {
         None => crate::records::GENERAL_PROJECT.to_owned(),
     };
     if project != crate::records::GENERAL_PROJECT {
-        registered(call, &project)?;
+        crate::projects::registered(call, &project)?;
     }
     Ok(project)
-}
-
-/// `findProject(name)`: `Ok` when the registry has it, else core's not_found (or the registry's
-/// read error) as the answer.
-pub fn registered(call: &Call, name: &str) -> Result<(), ExitCode> {
-    crate::projects::registered(call, name).unwrap_or_else(|| {
-        let registry = crate::profile::path_of(call, "registry");
-        Err(crate::fresh::unread(Path::new(&registry)).answer(call.json))
-    })
 }
 
 /// `callerOf(...).session?.id`: the id of this profile's session whose window this runs in;

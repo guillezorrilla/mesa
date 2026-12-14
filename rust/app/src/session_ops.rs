@@ -369,7 +369,7 @@ fn awake(call: &Call) -> Option<ExitCode> {
     // config.set, config.get, then the board, as core runs them. A board look that is the
     // original's after the set runs it again, which writes the same file: the set is idempotent.
     if let Some(mode) = call.one("mode")
-        && let Err(code) = crate::config_set::set(call, "sessions.keepAwake", json!(mode))?
+        && let Err(code) = crate::config_set::set(call, "sessions.keepAwake", json!(mode))
     {
         return Some(code);
     }

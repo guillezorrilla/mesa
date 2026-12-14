@@ -39,17 +39,14 @@ fn set_override(call: &Call) -> Result<ExitCode, ExitCode> {
     let name = call.arg("project");
     let dotted = call.arg("path");
     // outsideSession(): a window's session record that does not read throws.
-    let Some(caller) = crate::cloud_agent::caller(call) else {
-        let message = "the record of this window's session does not read";
-        return Err(fail(json, "invalid_config", message));
-    };
+    let caller = crate::cloud_agent::caller_read(call).map_err(|f| f.answer(json))?;
     let approve = !caller.in_window;
     let registry_file = crate::profile::path_of(call, "registry");
     let unread_registry = || {
         let message = format!("{registry_file} does not read as the project registry");
         fail(json, "invalid_config", &message)
     };
-    crate::projects::opened(call, name).ok_or_else(unread_registry)??;
+    crate::projects::open_project(call, name)?;
     let registry =
         crate::projects::registry(Path::new(&registry_file)).ok_or_else(unread_registry)?;
     // INFALLIBLE: opened found the project in this registry.

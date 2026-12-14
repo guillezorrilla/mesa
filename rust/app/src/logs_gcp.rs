@@ -29,7 +29,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         Ok(env) => env,
         Err(e) => return Some(q::fail(call, e)),
     };
-    let caller = cloud_agent::caller(call)?;
+    let caller = match cloud_agent::caller_read(call) {
+        Ok(caller) => caller,
+        Err(failure) => return Some(failure.answer(call.json)),
+    };
     let mut read_query = query.clone();
     read_query.env = Some(env.clone().unwrap_or_else(|| q::ALL_ENVS.into()));
     if let Err(code) = agent_gate(call, &caller, &config, &gcp, &read_query, env.as_deref()) {
@@ -42,7 +45,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         Ok(read) => read,
         Err(e) => return Some(q::fail(call, e)),
     };
-    cloud_agent::keep_queries(call, &caller, &read.filters, &query.own())?;
+    if let Err(code) = cloud_agent::keep_queries(call, &caller, &read.filters, &query.own()) {
+        return Some(code);
+    }
     let entries: Vec<Value> = if cloud_agent::masks(&caller, &config) {
         read.entries.iter().map(cloud_agent::mask_entry).collect()
     } else {

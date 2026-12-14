@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use crate::collate::locale_cmp;
 use crate::dispatch::Call;
-use crate::output::{fail, say_data};
+use crate::output::say_data;
 
 const ALL: &[&str] = &["claude", "codex", "antigravity"];
 
@@ -18,14 +18,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let mut project = None;
     if let Some(name) = call.values.value("project") {
         // ctx.open() and findProject: their errors, a registry that does not read among them.
-        match crate::projects::opened(call, name) {
-            Some(Ok(())) => {}
-            Some(Err(code)) => return Some(code),
-            None => {
-                let file = crate::profile::path_of(call, "registry");
-                let message = format!("{file} does not read as the project registry");
-                return Some(fail(call.json, "invalid_config", &message));
-            }
+        if let Err(code) = crate::projects::open_project(call, name) {
+            return Some(code);
         }
         let file = crate::profile::path_of(call, "registry");
         let registry = crate::projects::registry(Path::new(&file)).unwrap_or_default();

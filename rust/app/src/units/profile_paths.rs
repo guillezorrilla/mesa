@@ -428,7 +428,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "rename" => crate::session_ops::rename(call),
         "projects set" => crate::projects_set::answer(call),
         // ctx.open(), then findProject: the first thing each does with the name.
-        "unregister" => crate::projects::opened(call, call.arg("name")).and_then(Result::err),
+        "unregister" => crate::projects::open_project(call, call.arg("name")).err(),
         "projects trust" => crate::project_trust::answer(call),
         "projects clone" => crate::project_clone::answer(call),
         "decisions place" => crate::decision_place::answer(call),
@@ -440,9 +440,9 @@ fn answer(call: &Call) -> Option<ExitCode> {
         }
         "check" if !call.values.given("checkout") && !call.values.given("timeout") => {
             let project = call.arg("project");
-            match crate::projects::opened(call, project) {
-                Some(Err(code)) => Some(code),
-                _ => crate::projects::no_check(call, project),
+            match crate::projects::open_project(call, project) {
+                Err(code) => Some(code),
+                Ok(()) => crate::projects::no_check(call, project),
             }
         }
         "instructions list" => crate::instructions::answer(call),

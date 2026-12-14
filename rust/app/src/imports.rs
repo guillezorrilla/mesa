@@ -35,7 +35,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             Some(say_data(json, &json!({"items": rows}), &text))
         }
         "import status" => {
-            or_code!(Some(crate::record_scope::opened(call, project)));
+            or_code!(Some(crate::projects::open_project(call, project)));
             let dir = crate::profile::path_of(call, "importProgress");
             let progress = crate::import_progress::read(Path::new(&dir), project)?;
             let text = match &progress {
@@ -102,7 +102,7 @@ pub fn kind_of(call: &Call) -> Option<Result<Option<&str>, ExitCode>> {
 /// `findProject(ctx.open(), project)`, then `list(project)`: the project's items, each with its
 /// latest snapshot and its note.
 fn listed(call: &Call, project: &str) -> Option<Result<Vec<Value>, ExitCode>> {
-    if let Err(code) = crate::record_scope::opened(call, project) {
+    if let Err(code) = crate::projects::open_project(call, project) {
         return Some(Err(code));
     }
     let vault = match vault_of(call) {

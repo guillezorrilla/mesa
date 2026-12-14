@@ -306,7 +306,7 @@ pub(crate) fn scope(
             .map(str::to_owned)
     });
     if let Some(p) = project.as_deref().filter(|p| !p.is_empty())
-        && let Some(Err(code)) = crate::projects::opened(call, p)
+        && let Err(code) = crate::projects::open_project(call, p)
     {
         return Some(Err(code));
     }

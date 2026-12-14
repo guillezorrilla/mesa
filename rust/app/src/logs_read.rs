@@ -76,7 +76,7 @@ fn read_entries(
     tail: usize,
     level: Option<&str>,
     since: Option<&str>,
-    project: &dyn Fn() -> Option<Result<Value, ExitCode>>,
+    project: &dyn Fn() -> Result<Value, ExitCode>,
 ) -> Option<Result<(Vec<Value>, bool), Failed>> {
     let since = match since {
         None => None,
@@ -127,7 +127,7 @@ fn container_name(name: &str) -> bool {
 fn raw_lines(
     call: &Call,
     source: &str,
-    project: &dyn Fn() -> Option<Result<Value, ExitCode>>,
+    project: &dyn Fn() -> Result<Value, ExitCode>,
     lines: usize,
 ) -> Option<Result<Vec<RawLine>, Failed>> {
     let mesa = |code, message: String| Some(Err(Failed::Mesa(code, message)));
@@ -154,7 +154,7 @@ fn raw_lines(
             }
         }
         Some(("file", name)) => {
-            let entry = match project()? {
+            let entry = match project() {
                 Ok(entry) => entry,
                 Err(code) => return Some(Err(Failed::Printed(code))),
             };
@@ -312,7 +312,7 @@ fn terminal_line(line: &str) -> String {
 fn request(call: &Call) -> Option<ExitCode> {
     let json = call.json;
     let id = call.one("id")?;
-    let entry = match crate::projects::logs_entry(call, call.values.value("project"))? {
+    let entry = match crate::projects::logs_entry(call, call.values.value("project")) {
         Ok(entry) => entry,
         Err(code) => return Some(code),
     };
@@ -324,7 +324,7 @@ fn request(call: &Call) -> Option<ExitCode> {
         .iter()
         .filter_map(|s| s["id"].as_str().map(str::to_owned))
         .collect();
-    let project = || Some(Ok(entry.clone()));
+    let project = || Ok(entry.clone());
     // Promise.all: a docker read waits on docker, so the reads that need no process settle first.
     // shortcut: docker reads are taken as settling in source order; a slow container can come
     // later in JS. Order them by finish time if a request across many containers needs it.

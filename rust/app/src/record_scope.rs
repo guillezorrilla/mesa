@@ -73,30 +73,6 @@ pub fn registry(call: &Call) -> Result<Vec<Value>, Failure> {
     crate::projects::registry_read(&file)
 }
 
-fn unread_registry(file: &Path) -> Failure {
-    match crate::state::read_text(file) {
-        Err(failure) => failure,
-        Ok(_) => Failure::new(
-            "invalid_config",
-            format!("{}: not valid YAML", file.display()),
-        ),
-    }
-}
-
-/// `findProject(name)` (projects.rs `registered`), a registry that does not read as core's throw.
-pub fn registered(call: &Call, name: &str) -> Result<(), ExitCode> {
-    crate::projects::registered(call, name).unwrap_or_else(|| {
-        let file = PathBuf::from(crate::profile::path_of(call, "registry"));
-        Err(unread_registry(&file).answer(call.json))
-    })
-}
-
-/// `ctx.open()` then `findProject(name)` (projects.rs `opened`).
-pub fn opened(call: &Call, name: &str) -> Result<(), ExitCode> {
-    crate::config::loaded(call)?;
-    registered(call, name)
-}
-
 /// The folder `project` is registered at; core's not_found when it is not.
 pub fn project_path(call: &Call, project: &str) -> Result<String, Failure> {
     let entries = registry(call)?;
@@ -160,7 +136,7 @@ fn scope(call: &Call, project: Option<&str>, session: Option<&str>) -> Result<Sc
     let given = project;
     let project = project.or(own).map(String::from);
     if let Some(p) = project.as_deref().filter(|p| !p.is_empty()) {
-        opened(call, p)?;
+        crate::projects::open_project(call, p)?;
     }
     let given = given.filter(|p| !p.is_empty());
     if let (Some(s), Some(given)) = (&session, given)
@@ -193,7 +169,7 @@ fn folders_of(call: &Call, s: &Record) -> Result<Vec<String>, ExitCode> {
         Some(folder) => folders.push(folder),
         None => {
             if let Some(project) = text(s.get("project")).as_deref().and_then(project_scope) {
-                opened(call, project)?;
+                crate::projects::open_project(call, project)?;
                 let path = project_path(call, project).map_err(|f| f.answer(call.json))?;
                 folders.push(path);
             }

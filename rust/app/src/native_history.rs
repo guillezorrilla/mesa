@@ -189,7 +189,7 @@ fn listed(call: &Call) -> Result<Vec<Row>, ExitCode> {
     let file = crate::profile::path_of(call, "registry");
     let unread = |what: String| crate::output::fail(json, "invalid_config", &what);
     let no_registry = || unread(format!("{file} does not read as the project registry"));
-    crate::projects::opened(call, name).ok_or_else(no_registry)??;
+    crate::projects::open_project(call, name)?;
     let registry = crate::projects::registry(Path::new(&file)).ok_or_else(no_registry)?;
     // INFALLIBLE: opened found the project in this registry.
     let entry = registry

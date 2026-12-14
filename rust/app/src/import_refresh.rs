@@ -38,11 +38,7 @@ fn refresh(call: &Call) -> Result<Option<ExitCode>, ExitCode> {
     let project = call.values.value("project").unwrap_or_default();
     let ids = call.rest("ids");
     // prepare: the project, then log.md, then the items.
-    crate::projects::opened(call, project).ok_or_else(|| {
-        let file = crate::profile::path_of(call, "registry");
-        let message = format!("{file} does not read as the project registry");
-        fail(json, "invalid_config", &message)
-    })??;
+    crate::projects::open_project(call, project)?;
     let config = crate::config::loaded(call)?;
     let vault = config["vault"].as_str().unwrap_or_default().to_owned();
     // requireLog asks only that log.md exists.

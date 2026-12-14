@@ -177,7 +177,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     if in_window && !expected.is_empty() {
         return Some(usage_error(json, FROM_SESSION));
     }
-    if let Err(code) = crate::record_scope::registered(call, name) {
+    if let Err(code) = crate::projects::registered(call, name) {
         return Some(code);
     }
     let registry_file = crate::profile::path_of(call, "registry");

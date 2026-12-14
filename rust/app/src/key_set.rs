@@ -96,12 +96,6 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     // ConfigSchema defaults decisions.model, so a loaded config has one.
     let active = before["model"].as_str().unwrap_or_default();
     let account = account.filter(|a| Some(*a) != kept);
-    if let Some(a) = account {
-        crate::config_set::settles(call, "decisions.cloudflareAccount", json!(a))?;
-    }
-    if active != model {
-        crate::config_set::settles(call, "decisions.model", json!(model))?;
-    }
     if let Err(message) =
         crate::keychain::set(&service, provider, &crate::js_json::compact(&stored))?
     {
@@ -109,7 +103,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     }
     if let Some(a) = account
         && let Err(code) =
-            crate::config_set::set_value(call, "decisions.cloudflareAccount", json!(a))?
+            crate::config_set::set_value(call, "decisions.cloudflareAccount", json!(a))
     {
         return Some(code);
     }
@@ -123,7 +117,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         model
     };
     if next != active
-        && let Err(code) = crate::config_set::set_value(call, "decisions.model", json!(next))?
+        && let Err(code) = crate::config_set::set_value(call, "decisions.model", json!(next))
     {
         return Some(code);
     }

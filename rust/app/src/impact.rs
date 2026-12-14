@@ -384,7 +384,7 @@ pub fn report(call: &Call) -> Option<ExitCode> {
     let project = call.values.value("project").filter(|p| !p.is_empty());
     let session = call.values.value("session").filter(|s| !s.is_empty());
     if let Some(project) = project
-        && let Err(code) = crate::projects::opened(call, project)?
+        && let Err(code) = crate::projects::open_project(call, project)
     {
         return Some(code);
     }

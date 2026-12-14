@@ -37,7 +37,7 @@ pub fn check(call: &Call, primary: &str, names: &[&str]) -> Option<Result<(), Ex
         } else if names[..i].contains(name) {
             format!("--with {name} is given twice")
         } else {
-            if let Err(code) = crate::session_goals::registered(call, name) {
+            if let Err(code) = crate::projects::registered(call, name) {
                 return Some(Err(code));
             }
             continue;

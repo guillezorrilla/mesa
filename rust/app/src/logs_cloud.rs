@@ -167,7 +167,7 @@ fn setup(call: &Call) -> Option<ExitCode> {
     {
         gcp["service"] = json!(service);
     }
-    let after = match crate::config_set::set(call, "logs.gcp", gcp.clone())? {
+    let after = match crate::config_set::set(call, "logs.gcp", gcp.clone()) {
         Ok(after) => after,
         Err(code) => return Some(code),
     };
@@ -186,7 +186,7 @@ fn setup(call: &Call) -> Option<ExitCode> {
         first
     });
     recent.truncate(RECENT);
-    if let Err(code) = crate::config_set::set(call, "logs.recentProjects", json!(recent))? {
+    if let Err(code) = crate::config_set::set(call, "logs.recentProjects", json!(recent)) {
         return Some(code);
     }
     let text = format!("Cloud Logs reads {}", projects.join(", "));

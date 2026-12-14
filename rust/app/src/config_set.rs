@@ -120,8 +120,8 @@ fn at<'a>(value: &'a Value, path: &[String]) -> Option<&'a Value> {
 
 /// `setConfigValue(file, given, value)` with its guards: the config after, as the schema parses
 /// it, or core's error as the answer.
-pub fn set(call: &Call, given: &str, value: Value) -> Option<Result<Value, ExitCode>> {
-    Some(set_result(call, given, value).map(|(next, _)| next))
+pub fn set(call: &Call, given: &str, value: Value) -> Result<Value, ExitCode> {
+    set_result(call, given, value).map(|(next, _)| next)
 }
 
 /// `set`'s answer, with the config before it (configIfAny: null when none reads).
@@ -133,8 +133,8 @@ fn set_result(call: &Call, given: &str, value: Value) -> Result<(Value, Value), 
 
 /// `setConfigValue` alone, as the decision models call it: no window guard, and
 /// `decisions.model` may change.
-pub fn set_value(call: &Call, given: &str, value: Value) -> Option<Result<Value, ExitCode>> {
-    Some(set_path(call, given, value, None).map(|(next, _)| next))
+pub fn set_value(call: &Call, given: &str, value: Value) -> Result<Value, ExitCode> {
+    set_path(call, given, value, None).map(|(next, _)| next)
 }
 
 /// setConfigValue under `config.yaml.lock`; `window` is whether the caller is in a Mesa window
@@ -247,11 +247,4 @@ fn change(file: &Path, keys: &[String], value: Value) -> Result<(Value, String),
     let config = crate::config::checked(&raw)
         .map_err(|issues| crate::schema::invalid_config(&shown, &issues))?;
     Ok((config, doc.text().ok_or_else(through)?))
-}
-
-/// Whether `set_value(call, given, value)` answers here, for a caller that must know before an
-/// effect of its own; the config is one that loads.
-pub fn settles(call: &Call, given: &str, value: Value) -> Option<()> {
-    let file = crate::profile::path_of(call, "config");
-    change(Path::new(&file), &path(given), value).ok().map(drop)
 }

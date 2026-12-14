@@ -68,10 +68,8 @@ pub fn origin(
         let message = format!("{file} does not read");
         Some(Err(crate::output::fail(call.json, "internal", &message)))
     };
-    match crate::projects::opened(call, project) {
-        Some(Ok(())) => {}
-        Some(Err(code)) => return Some(Err(code)),
-        None => return unread(),
+    if let Err(code) = crate::projects::open_project(call, project) {
+        return Some(Err(code));
     }
     let Some(registry) = crate::projects::registry(std::path::Path::new(&file)) else {
         return unread();

@@ -39,7 +39,10 @@ pub fn samples(call: &Call) -> Option<ExitCode> {
         Ok(found) => found,
         Err(code) => return Some(code),
     };
-    let caller = crate::cloud_agent::caller(call)?;
+    let caller = match crate::cloud_agent::caller_read(call) {
+        Ok(caller) => caller,
+        Err(failure) => return Some(failure.answer(call.json)),
+    };
     if caller.in_window {
         let filters: Map<String, Value> =
             [(project.to_owned(), json!(project))].into_iter().collect();
@@ -115,7 +118,10 @@ pub fn errors(call: &Call) -> Option<ExitCode> {
         Ok(env) => env,
         Err(e) => return Some(q::fail(call, e)),
     };
-    let caller = cloud_agent::caller(call)?;
+    let caller = match cloud_agent::caller_read(call) {
+        Ok(caller) => caller,
+        Err(failure) => return Some(failure.answer(call.json)),
+    };
     let mut query = asked.clone();
     query.env = Some(env.clone().unwrap_or_else(|| q::ALL_ENVS.into()));
     let gate = crate::logs_gcp::agent_gate(call, &caller, &config, &gcp, &query, env.as_deref());
@@ -139,7 +145,9 @@ pub fn errors(call: &Call) -> Option<ExitCode> {
             projects.into_iter().map(|p| (p, json!(filter))).collect();
         let mut own = asked.clone();
         own.severity = Some("error".into());
-        cloud_agent::keep_queries(call, &caller, &filters, &own.own())?;
+        if let Err(code) = cloud_agent::keep_queries(call, &caller, &filters, &own.own()) {
+            return Some(code);
+        }
     }
     if cloud_agent::masks(&caller, &config) {
         found = mask_errors(found);

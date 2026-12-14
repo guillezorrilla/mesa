@@ -71,13 +71,8 @@ fn channel_command(call: &Call) -> ExitCode {
     }
     // `config.set('update.channel', to)`, which records no receipt of its own kind.
     match crate::config_set::set(call, "update.channel", json!(channel)) {
-        Some(Ok(_)) => {}
-        Some(Err(code)) => return code,
-        None => {
-            let file = crate::profile::path_of(call, "config");
-            let message = format!("{file}: update.channel could not be set");
-            return fail(json, "internal", &message);
-        }
+        Ok(_) => {}
+        Err(code) => return code,
     }
     let data = json!({"channel": channel, "receipt": null});
     say_data(

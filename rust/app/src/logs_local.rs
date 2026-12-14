@@ -24,7 +24,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let flag = call.values.value("project");
     macro_rules! entry {
         ($given:expr) => {
-            match crate::projects::logs_entry(call, $given)? {
+            match crate::projects::logs_entry(call, $given) {
                 Ok(entry) => entry,
                 Err(code) => return Some(code),
             }

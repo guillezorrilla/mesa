@@ -206,12 +206,10 @@ fn run(call: &Call, session: &Map<String, Value>, name: &str, args: &Value) -> O
             } else {
                 own
             };
-            if project != GENERAL_PROJECT {
-                match crate::projects::registered(call, &project) {
-                    Some(Ok(())) => {}
-                    Some(Err(code)) => return Some(code),
-                    None => return broken("the project registry does not read".into()),
-                }
+            if project != GENERAL_PROJECT
+                && let Err(code) = crate::projects::registered(call, &project)
+            {
+                return Some(code);
             }
             let dir = crate::profile::path_of(call, "sessions");
             let vault = config["vault"].as_str().unwrap_or_default();

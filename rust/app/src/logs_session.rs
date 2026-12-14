@@ -81,11 +81,14 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 Ok(filters) => filters,
                 Err(e) => return Some(q::fail(call, e)),
             };
-            let caller = crate::cloud_agent::caller(call)?;
+            let caller = match crate::cloud_agent::caller_read(call) {
+                Ok(caller) => caller,
+                Err(failure) => return Some(failure.answer(call.json)),
+            };
             let allow = call.values.given("allow-prod") && !caller.in_window;
             let prod = crate::cloud_agent::reads_prod(&gcp, env.as_deref());
             if let Err(code) =
-                crate::cloud_agent::prod_gate_allowing(call, &config, &filters, prod, allow)?
+                crate::cloud_agent::prod_gate_allowing(call, &config, &filters, prod, allow)
             {
                 return Some(code);
             }

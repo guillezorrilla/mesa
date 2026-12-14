@@ -43,7 +43,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             first
         });
     }
-    if let Err(code) = crate::config_set::set(call, "logs.starredProjects", json!(starred))? {
+    if let Err(code) = crate::config_set::set(call, "logs.starredProjects", json!(starred)) {
         return Some(code);
     }
     let names: Vec<&str> = starred.iter().filter_map(Value::as_str).collect();

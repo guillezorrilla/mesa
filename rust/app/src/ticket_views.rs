@@ -559,7 +559,7 @@ fn view_at(tickets: &Value, name: &str) -> Option<usize> {
 /// `findProject(ctx.open(), name)`, as `project` takes it before a change.
 fn project<'a>(call: &Call, name: &'a str) -> Result<&'a str, ExitCode> {
     crate::config::loaded(call)?;
-    crate::session_goals::registered(call, name).map(|()| name)
+    crate::projects::registered(call, name).map(|()| name)
 }
 
 /// The commands over tickets.yaml alone.

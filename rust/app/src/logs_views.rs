@@ -97,7 +97,7 @@ fn save(call: &Call, views: Vec<Value>) -> Option<ExitCode> {
         .cloned()
         .collect();
     merged.extend(views.iter().cloned());
-    if let Err(code) = crate::config_set::set(call, "logs.views", json!(merged))? {
+    if let Err(code) = crate::config_set::set(call, "logs.views", json!(merged)) {
         return Some(code);
     }
     let shown: Vec<&str> = views.iter().filter_map(|v| v["name"].as_str()).collect();

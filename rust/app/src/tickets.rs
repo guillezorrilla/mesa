@@ -729,7 +729,7 @@ fn command(call: &Call) -> Result<ExitCode, ExitCode> {
 fn list(call: &Call, src: &Sources) -> Result<ExitCode, ExitCode> {
     let json = call.json;
     let key = call.arg("project");
-    coded(json, crate::projects::opened(call, key))?;
+    crate::projects::open_project(call, key)?;
     let file = coded(json, ticket_views::read(call))?;
     let tracker = ticket_views::tracker_of(&file, key).unwrap_or_default();
     let followed: Vec<Value> = ticket_views::followed(&file, key)

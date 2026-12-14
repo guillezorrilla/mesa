@@ -379,27 +379,27 @@ pub fn sorted(
     rows
 }
 
-/// `ctx.open()` then `findProject(name)`: `Ok` when it is registered, else the config's or the
-/// project's not_found as the answer; `None` when the original must judge.
+/// `open_project` for lookups.rs, which still takes an Option.
 pub fn opened(call: &Call, name: &str) -> Option<Result<(), ExitCode>> {
-    if let Err(code) = crate::config::loaded(call) {
-        return Some(Err(code));
-    }
+    Some(open_project(call, name))
+}
+
+/// `ctx.open()` then `findProject(name)`: `Ok` when it is registered, else the config's or the
+/// project's not_found as the answer.
+pub fn open_project(call: &Call, name: &str) -> Result<(), ExitCode> {
+    crate::config::loaded(call)?;
     registered(call, name)
 }
 
 /// `findProject(name)` alone: `Ok` when the registry has it, else core's not_found as the answer.
-pub fn registered(call: &Call, name: &str) -> Option<Result<(), ExitCode>> {
+pub fn registered(call: &Call, name: &str) -> Result<(), ExitCode> {
     let file = crate::profile::path_of(call, "registry");
-    let registry = match registry_read(Path::new(&file)) {
-        Ok(registry) => registry,
-        Err(failure) => return Some(Err(failure.answer(call.json))),
-    };
+    let registry = registry_read(Path::new(&file)).map_err(|f| f.answer(call.json))?;
     if registry.iter().any(|e| e["name"] == name) {
-        return Some(Ok(()));
+        return Ok(());
     }
     let message = format!("no project named {name}; see mesa projects");
-    Some(Err(fail(call.json, "not_found", &message)))
+    Err(fail(call.json, "not_found", &message))
 }
 
 /// `runCheck` after `findProject`: a project whose `mesa.yaml` is missing or sets no check is
@@ -427,11 +427,9 @@ pub fn no_check(call: &Call, name: &str) -> Option<ExitCode> {
 /// logs/service.ts `projectEntry`: `given`, else the project of the session whose window runs
 /// this mesa (`callerOf`), else the one the working folder is in (`projectOf`); its registry
 /// entry, or core's usage or not_found.
-pub fn logs_entry(call: &Call, given: Option<&str>) -> Option<Result<Value, ExitCode>> {
-    let registry = match registry_read(Path::new(&crate::profile::path_of(call, "registry"))) {
-        Ok(registry) => registry,
-        Err(failure) => return Some(Err(failure.answer(call.json))),
-    };
+pub fn logs_entry(call: &Call, given: Option<&str>) -> Result<Value, ExitCode> {
+    let registry = registry_read(Path::new(&crate::profile::path_of(call, "registry")))
+        .map_err(|f| f.answer(call.json))?;
     let name = match given {
         Some(name) => Some(name.to_owned()),
         None => caller_project(call).or_else(|| {
@@ -441,15 +439,15 @@ pub fn logs_entry(call: &Call, given: Option<&str>) -> Option<Result<Value, Exit
     };
     let Some(name) = name else {
         let message = "name a project: mesa logs sources <project>";
-        return Some(Err(fail(call.json, "usage", message)));
+        return Err(fail(call.json, "usage", message));
     };
-    match registry.into_iter().find(|e| e["name"] == name.as_str()) {
-        Some(entry) => Some(Ok(entry)),
-        None => {
+    registry
+        .into_iter()
+        .find(|e| e["name"] == name.as_str())
+        .ok_or_else(|| {
             let message = format!("no project named {name}; see mesa projects");
-            Some(Err(fail(call.json, "not_found", &message)))
-        }
-    }
+            fail(call.json, "not_found", &message)
+        })
 }
 
 /// `callerOf(...).session?.project`: the window's session of this profile, read with store.find

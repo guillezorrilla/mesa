@@ -46,7 +46,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             Ok(next) => next,
             Err(failure) => return Some(failure.answer(call.json)),
         };
-        config = match crate::config_set::set(call, "sidebar.tabs", json!(next))? {
+        config = match crate::config_set::set(call, "sidebar.tabs", json!(next)) {
             Ok(config) => config,
             Err(code) => return Some(code),
         };

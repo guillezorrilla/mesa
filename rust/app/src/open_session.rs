@@ -437,7 +437,7 @@ pub(crate) fn project(call: &Call, name: &str) -> Option<Result<(String, Value),
 fn located(call: &Call, name: &str) -> Result<(String, Value), ExitCode> {
     let json = call.json;
     let file = crate::profile::path_of(call, "registry");
-    crate::projects::registered(call, name).ok_or_else(|| unread(json, &file))??;
+    crate::projects::registered(call, name)?;
     let registry =
         crate::projects::registry(Path::new(&file)).ok_or_else(|| unread(json, &file))?;
     let dir = registry

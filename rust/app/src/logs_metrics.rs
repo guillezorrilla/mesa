@@ -30,7 +30,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         Ok((config, _)) => config,
         Err(code) => return Some(code),
     };
-    let caller = crate::cloud_agent::caller(call)?;
+    let caller = match crate::cloud_agent::caller_read(call) {
+        Ok(caller) => caller,
+        Err(failure) => return Some(failure.answer(call.json)),
+    };
     if caller.in_window {
         let filters = crate::gcp_config::js_object(
             projects

@@ -46,14 +46,7 @@ fn add(call: &Call) -> Result<ExitCode, ExitCode> {
     crate::config::loaded(call)?;
     let name = rule["name"].as_str().unwrap_or_default().to_owned();
     let project = rule["project"].as_str().unwrap_or_default();
-    match crate::projects::registered(call, project) {
-        Some(found) => found?,
-        None => {
-            let registry = crate::profile::path_of(call, "registry");
-            let message = format!("{registry}: the project registry does not read");
-            return Err(Failure::new("invalid_config", message).answer(json));
-        }
-    }
+    crate::projects::registered(call, project)?;
     let file = crate::profile::path_of(call, "automations");
     update(Path::new(&file), |rules| {
         let lower = name.to_lowercase();
