@@ -2,25 +2,45 @@
 //! else `default`, under HOME (node's `homedir()`; an unset or empty HOME goes to the original).
 
 use profile_paths::port;
-use serde_json::{Value, json};
+use serde_json::json;
 
 use crate::dispatch::Call;
 
-/// The profile's name.
-pub fn name(call: &Call) -> Option<String> {
+/// The profile's name: `resolveProfileName` (a MESA_PROFILE that is not UTF-8 read as node reads it).
+pub fn current(call: &Call) -> String {
     let env = match std::env::var_os("MESA_PROFILE") {
         None => json!({}),
-        Some(name) => json!({ "MESA_PROFILE": name.into_string().ok()? }),
+        Some(name) => json!({ "MESA_PROFILE": name.to_string_lossy() }),
     };
     let flag = call.values.value("profile").map(str::to_owned);
-    port::resolve_profile_name(flag, env).ok()
+    port::resolve_profile_name(flag, env).unwrap_or_else(|_| "default".to_owned())
 }
 
-/// One of `profilePaths`' paths, by its key (`sessions`, `tasks`).
+/// One of `profilePaths`' paths, by its key (`sessions`, `tasks`), under node's `homedir()`:
+/// HOME, else the account's home.
+pub fn path_of(call: &Call, key: &str) -> String {
+    let paths = port::profile_paths(home(), current(call)).unwrap_or_default();
+    // Every key profilePaths has is a string; a key it lacks is this binary's bug.
+    paths[key].as_str().unwrap_or_default().to_owned()
+}
+
+/// `os.homedir()`: HOME when set, else the account's home folder.
+pub fn home() -> String {
+    std::env::var("HOME")
+        .ok()
+        .filter(|h| !h.is_empty())
+        .or_else(|| std::env::home_dir().map(|h| h.to_string_lossy().into_owned()))
+        .unwrap_or_default()
+}
+
+/// `current` for callers that still take an Option.
+pub fn name(call: &Call) -> Option<String> {
+    Some(current(call))
+}
+
+/// `path_of` for callers that still take an Option.
 pub fn path(call: &Call, key: &str) -> Option<String> {
-    let home = std::env::var("HOME").ok().filter(|h| !h.is_empty())?;
-    let paths: Value = port::profile_paths(home, name(call)?).ok()?;
-    Some(paths.get(key)?.as_str()?.to_owned())
+    Some(path_of(call, key))
 }
 
 /// `SESSION_ID_PATTERN` in core's sessions/record/id.ts: an 8-character Mesa session id.

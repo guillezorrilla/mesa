@@ -14,19 +14,24 @@ use crate::schema::{self, is_js_space, js_trim};
 use crate::vault_links::{Resolution, index, resolve_links};
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
-    let config = match crate::config::open(call)? {
+    let config = match crate::config::loaded(call) {
         Ok(config) => config,
         Err(code) => return Some(code),
     };
-    let vault = config["vault"].as_str()?;
-    let read = match read_item(vault, call.one("path")?)? {
+    // ConfigSchema requires the vault.
+    let vault = config["vault"].as_str().unwrap_or_default();
+    let read = match read_item(vault, call.arg("path"))? {
         Ok(read) => read,
         Err(failure) => return Some(failure.answer(call.json)),
     };
-    if let Some(own) = crate::record_scope::caller(call)? {
-        note_opened(call, &own, read["path"].as_str()?)?;
+    let own = match crate::record_scope::caller_found(call) {
+        Ok(own) => own,
+        Err(failure) => return Some(failure.answer(call.json)),
+    };
+    if let Some(own) = own {
+        note_opened(call, &own, read["path"].as_str().unwrap_or_default())?;
     }
-    let text = read_text(&read)?;
+    let text = read_text(&read);
     Some(crate::output::say_data(
         call.json,
         &Value::Object(read),
@@ -312,8 +317,11 @@ fn parse_canvas(input: &Value) -> Option<Value> {
 /// named that note to this very session; once per advice.
 pub fn note_opened(call: &Call, session: &Map<String, Value>, note: &str) -> Option<()> {
     const ADVICE_MS: i64 = 30 * 86_400_000;
-    let dir = crate::profile::path(call, "decisionLog")?;
-    let id = session.get("id")?.as_str()?;
+    let dir = crate::profile::path_of(call, "decisionLog");
+    let id = session
+        .get("id")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
     let since = crate::state::iso(crate::state::now_ms() - ADVICE_MS);
     let filter = crate::decision_log::Filter {
         since: Some(&since),
@@ -339,7 +347,10 @@ pub fn note_opened(call: &Call, session: &Map<String, Value>, note: &str) -> Opt
     if !opened {
         let mut line = Map::new();
         line.insert("session".into(), json!(id));
-        line.insert("project".into(), session.get("project")?.clone());
+        line.insert(
+            "project".into(),
+            session.get("project").cloned().unwrap_or_default(),
+        );
         line.insert("status".into(), json!("opened"));
         line.insert("note".into(), json!(note));
         crate::decision_log::append(Path::new(&dir), line);
@@ -352,36 +363,38 @@ fn trim_end(s: &str) -> &str {
     s.trim_end_matches(is_js_space)
 }
 
-/// `Object.entries(value)`: an object's or an array's; none of anything else but a string, which
-/// is left to the original.
-fn entries(value: &Value) -> Option<Vec<(String, &Value)>> {
+/// `Object.entries(value)`: an object's, an array's or a string's (each character), none of
+/// anything else.
+fn entries(value: &Value) -> Vec<(String, Value)> {
     match value {
-        Value::Object(m) => Some(m.iter().map(|(k, v)| (k.clone(), v)).collect()),
-        Value::Array(items) => Some(
-            items
-                .iter()
-                .enumerate()
-                .map(|(i, v)| (i.to_string(), v))
-                .collect(),
-        ),
-        Value::String(_) => None,
-        _ => Some(Vec::new()),
+        Value::Object(m) => m.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
+        Value::Array(items) => items
+            .iter()
+            .enumerate()
+            .map(|(i, v)| (i.to_string(), v.clone()))
+            .collect(),
+        Value::String(s) => s
+            .chars()
+            .enumerate()
+            .map(|(i, c)| (i.to_string(), json!(c.to_string())))
+            .collect(),
+        _ => Vec::new(),
     }
 }
 
 /// `readText`: the preview, then the links and backlinks.
-pub fn read_text(read: &Map<String, Value>) -> Option<String> {
+pub fn read_text(read: &Map<String, Value>) -> String {
     let s = |k: &str| read.get(k).and_then(Value::as_str).unwrap_or_default();
     let mut lines = vec![format!("{} ({})", s("path"), s("kind"))];
     match s("preview") {
         "markdown" => {
-            let properties: Vec<(String, String)> = entries(&read["frontmatter"])?
+            let properties: Vec<(String, String)> = entries(&read["frontmatter"])
                 .into_iter()
                 .map(|(k, v)| {
                     (
                         k,
                         v.as_str()
-                            .map_or_else(|| crate::js_json::compact(v), String::from),
+                            .map_or_else(|| crate::js_json::compact(&v), String::from),
                     )
                 })
                 .collect();
@@ -391,7 +404,7 @@ pub fn read_text(read: &Map<String, Value>) -> Option<String> {
                 .collect();
             lines.extend(crate::columns::columns(&rows));
             lines.extend([String::new(), trim_end(s("body")).to_owned(), String::new()]);
-            let links = read["links"].as_array()?;
+            let links = list(&read["links"]);
             lines.push(
                 if links.is_empty() {
                     "links: none"
@@ -433,8 +446,8 @@ pub fn read_text(read: &Map<String, Value>) -> Option<String> {
         }
         "canvas" => {
             lines.push(format!("{} nodes, {} edges", read["nodes"], read["edges"]));
-            for t in read["texts"].as_array()? {
-                lines.push(format!("- {}", t.as_str()?));
+            for t in list(&read["texts"]) {
+                lines.push(format!("- {}", text_or_json(t)));
             }
         }
         "base" => {
@@ -446,7 +459,7 @@ pub fn read_text(read: &Map<String, Value>) -> Option<String> {
         }
         _ => lines.push(format!("preview not available: {}", s("reason"))),
     }
-    let backlinks = read["backlinks"].as_array()?;
+    let backlinks = list(&read["backlinks"]);
     lines.push(
         if backlinks.is_empty() {
             "backlinks: none"
@@ -456,10 +469,22 @@ pub fn read_text(read: &Map<String, Value>) -> Option<String> {
         .into(),
     );
     for b in backlinks {
-        lines.push(format!("  {}", b.as_str()?));
+        lines.push(format!("  {}", text_or_json(b)));
     }
     lines.push(format!("open: {}", s("uri")));
-    Some(lines.join("\n"))
+    lines.join("\n")
+}
+
+/// An array's items, none of anything else.
+fn list(value: &Value) -> &[Value] {
+    value.as_array().map_or(&[], Vec::as_slice)
+}
+
+/// A template literal's `${value}`: a string as it is, anything else as JSON.
+fn text_or_json(value: &Value) -> String {
+    value
+        .as_str()
+        .map_or_else(|| crate::js_json::compact(value), String::from)
 }
 
 #[cfg(test)]

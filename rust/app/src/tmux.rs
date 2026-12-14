@@ -10,13 +10,13 @@ use crate::output::{fail, say_data};
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
-    let socket = socket(call)?;
-    let rows = match list_windows(&socket, call.one("project"))? {
-        Listed::Rows(rows) => rows,
-        Listed::Missing => {
-            let message = "tmux not found on PATH; install with `brew install tmux`";
-            return Some(fail(json, "tmux_unavailable", message));
-        }
+    if !crate::which::on_path("tmux") {
+        let message = "tmux not found on PATH; install with `brew install tmux`";
+        return Some(fail(json, "tmux_unavailable", message));
+    }
+    let rows = match windows(&socket_name(call), call.one("project")) {
+        Ok(rows) => rows,
+        Err(failed) => return Some(failed.print(json)),
     };
     let text = if rows.is_empty() {
         "no Mesa tmux windows".to_string()
@@ -48,7 +48,12 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
 
 /// The profile's tmux socket name (`paths.tmuxSocket`).
 pub fn socket(call: &Call) -> Option<String> {
-    Some(format!("mesa-{}", crate::profile::name(call)?))
+    Some(socket_name(call))
+}
+
+/// `socket`, which always has a name.
+pub fn socket_name(call: &Call) -> String {
+    format!("mesa-{}", crate::profile::current(call))
 }
 
 /// A tmux write that failed, as core's MesaError: its code, message and details.

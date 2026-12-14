@@ -1,7 +1,6 @@
 //! The guardrail (decisions/guardrail.ts `checkGuardrail` through faro.ts): its verdict on a text,
 //! from guardrail_patterns.rs's secrets and destructive commands, the profile's keys and the
-//! project's level; `mesa guardrail check` prints it, recorded nowhere. A project file this port
-//! cannot judge goes to the original.
+//! project's level; `mesa guardrail check` prints it, recorded nowhere.
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -13,20 +12,23 @@ use crate::output::say_data;
 
 /// `secrets` in context.ts: each key's stored value and what its `env:` reference resolves to
 /// (`resolveKey`); none without a config.
+/// Always `Some`: callers still take an Option.
 pub(crate) fn secrets(config: Option<&Value>) -> Option<Vec<String>> {
-    let Some(keys) = config.map(|c| c["keys"].as_object()) else {
-        return Some(Vec::new());
-    };
+    let keys = config.and_then(|c| c["keys"].as_object());
     let mut out = Vec::new();
-    for value in keys?.values() {
-        let value = value.as_str()?;
+    // ConfigSchema's keys are strings; anything else holds no secret.
+    for value in keys
+        .into_iter()
+        .flat_map(|k| k.values())
+        .filter_map(Value::as_str)
+    {
         out.push(value.to_owned());
         match value.strip_prefix("env:") {
             // A name no environment can hold resolves to nothing, as `env[name]` does.
             Some(name) if name.is_empty() || name.contains(['=', '\0']) => {}
             Some(name) => {
                 if let Some(resolved) = std::env::var_os(name) {
-                    out.push(resolved.into_string().ok()?);
+                    out.push(resolved.to_string_lossy().into_owned());
                 }
             }
             None => out.push(value.to_owned()),
@@ -38,9 +40,10 @@ pub(crate) fn secrets(config: Option<&Value>) -> Option<Vec<String>> {
 /// faro.ts's `level`: the project's `guardrail` from its mesa.yaml through the registry, none
 /// when the registry, the entry or the file does not read (its catch).
 fn level(call: &Call, project: &str) -> Option<String> {
-    let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
+    let registry =
+        crate::projects::registry(Path::new(&crate::profile::path_of(call, "registry")))?;
     let entry = registry.iter().find(|e| e["name"] == project)?;
-    let project = crate::projects::project_full(entry["path"].as_str()?)?.ok()?;
+    let project = crate::projects::project_full(entry["path"].as_str()?).ok()?;
     Some(project["guardrail"].as_str()?.to_owned())
 }
 
@@ -80,11 +83,19 @@ impl Check {
 
 /// `checkGuardrail` on `text` in `project` (none for a bare check): a known secret or one of
 /// the profile's keys, or a destructive command, blocks; a level not `normal`, or one that cannot
-/// be read, asks; else it allows. `None` for the original to judge.
+/// be read, asks; else it allows. Always `Some`: callers still take an Option.
 pub fn check(call: &Call, text: &str, project: Option<&str>) -> Option<Check> {
+    Some(checked(call, text, project))
+}
+
+fn checked(call: &Call, text: &str, project: Option<&str>) -> Check {
     let started = crate::state::now_ms();
-    let config = crate::config::load(Path::new(&crate::profile::path(call, "config")?))?;
-    let held = secrets(config.as_ref())?
+    // configIfAny: a config that does not read holds no keys.
+    let config = crate::config::read(Path::new(&crate::profile::path_of(call, "config")))
+        .ok()
+        .flatten();
+    let held = secrets(config.as_ref())
+        .unwrap_or_default()
         .iter()
         .any(|s| s.encode_utf16().count() >= 4 && text.contains(s.as_str()));
     let secret = crate::guardrail_patterns::secret(text)
@@ -109,11 +120,15 @@ pub fn check(call: &Call, text: &str, project: Option<&str>) -> Option<Check> {
     } else if let Some(d) = destructive {
         format!("the text holds a destructive command ({d})")
     } else if level.as_deref() == Some("strict") {
-        format!("project {} has guardrail: strict", project?)
+        format!(
+            "project {} has guardrail: strict",
+            project.unwrap_or_default()
+        )
     } else if level.is_none() {
-        format!("project {}'s guardrail level cannot be read", project?)
-    } else if level.as_deref() != Some("normal") {
-        return None;
+        format!(
+            "project {}'s guardrail level cannot be read",
+            project.unwrap_or_default()
+        )
     } else {
         "the text holds no secret and no destructive command".to_owned()
     };
@@ -131,16 +146,16 @@ pub fn check(call: &Call, text: &str, project: Option<&str>) -> Option<Check> {
         "at": crate::state::iso(started),
         "latencyMs": crate::state::now_ms() - started,
     });
-    let verdict = verdict["answer"].as_str()?.to_owned();
-    Some(Check {
+    let verdict = verdict["answer"].as_str().unwrap_or_default().to_owned();
+    Check {
         verdict,
         reason,
         decision,
-    })
+    }
 }
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
-    let c = check(call, call.one("text")?, call.values.value("project"))?;
+    let c = checked(call, call.arg("text"), call.values.value("project"));
     let text = format!("{}: {}", c.verdict, c.reason);
     Some(say_data(call.json, &c.value(), &text))
 }

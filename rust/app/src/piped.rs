@@ -19,24 +19,22 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     }
     // JSON.parse('') and whitespace alone throw, as does what serde_json cannot hold.
     let parsed = crate::js_json::parse(&text).flatten();
-    match (call.name.as_str(), parsed) {
-        ("decide", None) => Some(usage_error(
+    // The rest is `decisions evaluate`, the only other command that comes here.
+    match (call.name == "decide", parsed) {
+        (true, None) => Some(usage_error(
             json,
             r#"stdin is not JSON: pipe {"state": ..., "questions": [...]}"#,
         )),
-        ("decide", Some(_)) => crate::decide::answer(call, &text),
-        ("decisions evaluate", None) => Some(usage_error(
+        (true, Some(_)) => crate::decide::answer(call, &text),
+        (false, None) => Some(usage_error(
             json,
             r#"stdin is not JSON: pipe {"site": ..., ...}"#,
         )),
-        ("decisions evaluate", Some(Value::Object(request))) => {
-            crate::decision_evaluate::answer(call, &request)
-        }
-        ("decisions evaluate", Some(_)) => Some(usage_error(
+        (false, Some(Value::Object(request))) => crate::decision_evaluate::answer(call, &request),
+        (false, Some(_)) => Some(usage_error(
             json,
             r#"stdin is not a JSON object: pipe {"site": ..., ...}"#,
         )),
-        _ => None,
     }
 }
 

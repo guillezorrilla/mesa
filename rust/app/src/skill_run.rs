@@ -30,12 +30,15 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     if let Some(refused) = crate::lookups::whole_flag(call, "timeout") {
         return Some(refused);
     }
-    let config = match crate::config::open(call)? {
+    let config = match crate::config::loaded(call) {
         Ok(config) => config,
         Err(code) => return Some(code),
     };
     let timeout = match call.values.value("timeout") {
-        Some(seconds) => crate::schema::js_trim(seconds).parse::<u64>().ok()?,
+        // whole_flag has checked it; one past u64 waits as long as any.
+        Some(seconds) => crate::schema::js_trim(seconds)
+            .parse::<u64>()
+            .unwrap_or(u64::MAX),
         None => RUN_TIMEOUT,
     };
     if timeout == 0 {
@@ -43,7 +46,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         return Some(usage_error(json, message));
     }
     let input = RunInput {
-        skill: call.one("skill")?,
+        skill: call.arg("skill"),
         project: call.values.value("project"),
         session: call.values.value("session"),
         agent: call.values.value("agent"),
@@ -61,7 +64,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         Ok(started) => started,
         Err(failure) => return Some(failure.answer(json)),
     };
-    let runs = crate::profile::path(call, "runs")?;
+    let runs = crate::profile::path_of(call, "runs");
     crate::run_end::wait_and_say(call, &ctx, &runs, started, timeout)
 }
 
@@ -103,11 +106,12 @@ pub fn run_text(
     };
     if input.detached {
         let mut data = Map::new();
-        data.insert("session".into(), started.record.get("id")?.clone());
+        let id = started.record.get("id").cloned().unwrap_or_default();
+        data.insert("session".into(), id);
         return Some(Ok(data));
     }
-    on_start(started.record["id"].as_str()?)?;
-    let runs = crate::profile::path(call, "runs")?;
+    on_start(started.record["id"].as_str().unwrap_or_default())?;
+    let runs = crate::profile::path_of(call, "runs");
     crate::run_end::wait(call, &ctx, &runs, started, RUN_TIMEOUT)
 }
 
@@ -139,24 +143,26 @@ fn start(
 ) -> Option<Result<crate::run_end::Started<'static>, Failure>> {
     let skill = input.skill;
     // startRun: the session it is about, then its project.
-    let about = match input.session {
-        Some(id) => {
-            if let Some(failure) = crate::lookups::session_failure(call, id) {
-                return Some(Err(failure));
-            }
-            Some(crate::open_session::find(ctx, id)??)
+    let mut about = None;
+    if let Some(id) = input.session {
+        if let Some(failure) = crate::lookups::session_failure(call, id) {
+            return Some(Err(failure));
         }
-        None => None,
-    };
+        let Some(found) = crate::open_session::find(ctx, id)? else {
+            return Some(Err(Failure::new("not_found", format!("no session {id}"))));
+        };
+        about = Some(found);
+    }
     let text =
         |r: &Map<String, Value>, k: &str| r.get(k).and_then(Value::as_str).map(str::to_owned);
+    let id_of = |r: &Map<String, Value>| text(r, "id").unwrap_or_default();
     let about_project = about.as_ref().and_then(|a| text(a, "project"));
     if let Some(a) = &about
         && about_project.as_deref() == Some(GENERAL)
     {
         let message = format!(
             "session {} is General; skill runs require a project",
-            text(a, "id")?
+            id_of(a)
         );
         return Some(Err(Failure::new("usage", &message)));
     }
@@ -171,21 +177,20 @@ fn start(
             "pass --project <name>, or --session <id> to run it on that session's project";
         return Some(Err(Failure::new("usage", message)));
     };
-    let selected = if general {
-        None
-    } else {
-        match crate::open_session::project_failure(call, &named)? {
-            Ok(found) => Some(found),
+    let mut selected = None;
+    if !general {
+        match crate::open_session::project_failure(call, &named) {
+            Ok(found) => selected = Some(found),
             Err(code) => return Some(Err(code)),
         }
-    };
+    }
     if let Some(a) = &about
         && about_project.as_deref() != Some(named.as_str())
     {
         let message = format!(
             "session {} is on {}, not {named}: a run about a session runs on its project",
-            text(a, "id")?,
-            about_project?
+            id_of(a),
+            about_project.unwrap_or_default()
         );
         return Some(Err(Failure::new("usage", &message)));
     }
@@ -201,7 +206,9 @@ fn start(
     let agent = input
         .agent
         .or_else(|| file["agent"].as_str())
-        .or_else(|| ctx.config["defaultAgent"].as_str())?
+        .or_else(|| ctx.config["defaultAgent"].as_str())
+        // ConfigSchema's default.
+        .unwrap_or("claude")
         .to_owned();
     if crate::agent_command::binary(&agent).is_none() {
         let message = format!("unknown agent {agent}; agents are claude, codex, antigravity");
@@ -211,14 +218,13 @@ fn start(
         return Some(Err(Failure::new("agent_unavailable", why)));
     }
     let secrets = crate::guardrail::secrets(Some(&ctx.config))?;
-    let given = match &about {
-        _ if input.input.is_some() => input.input.clone(),
-        None => None,
-        Some(a) => match about_input(ctx, a, &secrets)? {
-            Ok(input) => Some(input),
+    let mut given = input.input.clone();
+    if let (None, Some(a)) = (&given, &about) {
+        match about_input(ctx, a, &secrets)? {
+            Ok(input) => given = Some(input),
             Err(message) => return Some(Err(Failure::new("usage", message))),
-        },
-    };
+        }
+    }
     let args = input.args;
     let prefix = if agent == "codex" { "$" } else { "/" };
     let prompt = std::iter::once(format!("{prefix}{skill}"))
@@ -234,15 +240,12 @@ fn start(
         let message = format!("only a read-only run reads a project's code, not {skill}");
         return Some(Err(Failure::new("usage", &message)));
     }
-    let agent_session_id = if agent == "claude" {
-        Some(crate::state::uuid()?)
-    } else {
-        None
-    };
-    let runs = crate::profile::path(call, "runs")?;
+    // INFALLIBLE: a UUID only needs /dev/urandom.
+    let agent_session_id = (agent == "claude").then(|| crate::state::uuid().expect("a UUID"));
+    let runs = crate::profile::path_of(call, "runs");
     let folder = match dir {
         Some(dir) => dir.to_owned(),
-        None => crate::profile::path(call, "generalRuns")?,
+        None => crate::profile::path_of(call, "generalRuns"),
     };
     let command = |id: &str| {
         headless(
@@ -271,10 +274,10 @@ fn start(
         return Some(Err(Failure::new("usage", &message)));
     }
     // What the start links in and Codex's hooks, read before anything is written.
-    let skills = match &selected {
-        Some(_) => Some(crate::skills::run_linker(call, Some(&named), Some(skill))?),
-        None => None,
-    };
+    let mut skills = None;
+    if selected.is_some() {
+        skills = Some(crate::skills::run_linker(call, Some(&named), Some(skill))?);
+    }
     let codex_untrusted = crate::open_session::codex_untrusted(ctx, &agent)?;
     let (caller, _) = crate::open_session::caller(ctx)?;
     let actor = caller.as_ref().and_then(|c| text(c, "id"));
@@ -293,14 +296,16 @@ fn start(
         secrets: &secrets,
     };
     // A landing (landing.rs, capture_land.rs) is this port's when it reads the vault it lands in.
+    // ConfigSchema requires the vault.
+    let vault = ctx.config["vault"].as_str().unwrap_or_default();
     if run.about.is_some() && skill == "vault-capture" {
-        crate::capture_land::ready(ctx.config["vault"].as_str()?)?;
+        crate::capture_land::ready(vault)?;
     }
     let landing_project = (!general).then_some(named.as_str());
     if let Some((_, path)) =
         crate::landing::landing_of(skill, run.about.as_deref(), landing_project)
     {
-        crate::landing::ready(ctx.config["vault"].as_str()?, &path)?;
+        crate::landing::ready(vault, &path)?;
     }
     // Last, so a person is never asked about a run that would be refused anyway.
     let project = (!general).then_some(named.as_str());
@@ -331,9 +336,15 @@ fn start(
             .mode(0o700)
             .create(d)
     };
-    made(&runs).ok()?;
+    let mkdir =
+        |d: &str| made(d).map_err(|e| Failure::internal(crate::state::node_error(&e, "mkdir", d)));
+    if let Err(code) = mkdir(&runs) {
+        return Some(Err(code));
+    }
     if general {
-        made(&folder).ok()?;
+        if let Err(code) = mkdir(&folder) {
+            return Some(Err(code));
+        }
         crate::skills::run_linker(call, None, Some(skill))?.link(&folder)?;
     }
     let mut fields = Map::new();
@@ -358,7 +369,7 @@ fn start(
     if general {
         fields.insert("cwd".into(), json!(folder));
     }
-    let start_command = |r: &Map<String, Value>| Some(line(r.get("id")?.as_str()?));
+    let start_command = |r: &Map<String, Value>| Some(line(&id_of(r)));
     let start = crate::launch::Start {
         additional: Vec::new(),
         worktree: None,
@@ -369,7 +380,8 @@ fn start(
     };
     let written = std::cell::RefCell::new(None::<String>);
     let prepare = |r: Map<String, Value>| {
-        let id = r.get("id")?.as_str()?;
+        let id = id_of(&r);
+        let id = id.as_str();
         if agent == "antigravity" {
             made(&ctx.logs).ok()?;
         }
@@ -827,8 +839,12 @@ pub fn refused(
         Some(dir) => own_entry(dir, skill)?,
         None => false,
     };
-    let file = match dir {
-        Some(dir) => crate::projects::project(dir)?,
+    // readProjectFile: none without a mesa.yaml, else the project or its invalid_config.
+    let file = match dir.filter(|d| Path::new(d).join("mesa.yaml").exists()) {
+        Some(dir) => match crate::projects::project_full(dir) {
+            Ok(file) => file,
+            Err(failure) => return Some(Err(failure)),
+        },
         None => Value::Null,
     };
     let pipeline = PIPELINE.contains(&skill);

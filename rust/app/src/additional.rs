@@ -37,7 +37,7 @@ pub fn check(call: &Call, primary: &str, names: &[&str]) -> Option<Result<(), Ex
         } else if names[..i].contains(name) {
             format!("--with {name} is given twice")
         } else {
-            if let Err(code) = crate::projects::registered(call, name)? {
+            if let Err(code) = crate::projects::registered(call, name) {
                 return Some(Err(code));
             }
             continue;
@@ -49,10 +49,16 @@ pub fn check(call: &Call, primary: &str, names: &[&str]) -> Option<Result<(), Ex
             Ok((dir, _)) => dir,
             Err(code) => return Some(Err(code)),
         };
-        // requireGitTop; git that does not answer is the original's to word.
-        let ran = crate::process::run("git", &["-C", &dir, "rev-parse", "--show-prefix"], 5)?;
+        // requireGitTop: git that does not answer is core's error.
+        let ran = match crate::git::command(&dir, &["rev-parse", "--show-prefix"], 5) {
+            Ok(ran) => ran,
+            Err(failed) => return Some(Err(failed.print(json))),
+        };
         let message = if !ran.ok {
-            format!("{dir} is not a git repository: {}", ran.detail()?)
+            format!(
+                "{dir} is not a git repository: {}",
+                ran.detail().unwrap_or_default()
+            )
         } else if !ran.stdout.trim().is_empty() {
             format!(
                 "{dir} is below the top folder of its git repository: --branch needs a project at the top"

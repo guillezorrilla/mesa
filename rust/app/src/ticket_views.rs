@@ -267,76 +267,84 @@ fn parse_file(raw: &Value) -> Result<Value, Vec<schema::Issue>> {
     schema::check(&tickets_schema(), Some(raw)).map(|out| out.unwrap_or(Value::Null))
 }
 
-fn file(call: &Call) -> Option<PathBuf> {
-    crate::profile::path(call, "tickets").map(PathBuf::from)
+fn file(call: &Call) -> PathBuf {
+    PathBuf::from(crate::profile::path_of(call, "tickets"))
 }
 
 /// `readYaml(file, TicketsSchema)`, or EMPTY with no file: parseWith's invalid_config for a file
-/// the schema refuses, readDocument's for one that is not YAML. `None` for a file yaml.rs leaves to
-/// the original.
-fn load(file: &std::path::Path) -> Option<Result<Value, Failure>> {
+/// the schema refuses, readDocument's for one that is not YAML, or the read's own error.
+fn load(file: &std::path::Path) -> Result<Value, Failure> {
     if !file.exists() {
-        return Some(Ok(empty()));
+        return Ok(empty());
     }
-    let text = String::from_utf8(std::fs::read(file).ok()?).ok()?;
-    let read = match crate::yaml::read(file, &text)? {
-        Ok(read) => read,
-        Err(failure) => return Some(Err(failure)),
+    let Some(text) = std::fs::read(file)
+        .ok()
+        .and_then(|b| String::from_utf8(b).ok())
+    else {
+        return Err(crate::fresh::unread(file));
     };
-    Some(match parse_file(&read) {
-        Ok(tickets) => Ok(tickets),
-        Err(issues) => Err(schema::invalid_config(
-            &file.display().to_string(),
-            &issues,
-        )?),
-    })
+    let read = crate::yaml::read(file, &text)?;
+    parse_file(&read).map_err(|issues| schema::invalid_config(&file.display().to_string(), &issues))
 }
 
 /// `read`: ctx.open(), then the file, or EMPTY with none.
 pub fn read(call: &Call) -> Option<Result<Value, ExitCode>> {
-    if let Err(code) = crate::config::open(call)? {
+    if let Err(code) = crate::config::loaded(call) {
         return Some(Err(code));
     }
-    Some(load(&file(call)?)?.map_err(|f| f.answer(call.json)))
+    Some(load(&file(call)).map_err(|f| f.answer(call.json)))
 }
 
 /// `update`: ctx.open(), then under tickets.yaml's lock the change, the result parsed again and
-/// written whole, 0600, under its header. A change that refuses (`Err(Some)`, its answer) or
-/// leaves the call to the original (`Err(None)`) writes nothing.
+/// written whole, 0600, under its header. A change that refuses (`Err`, its answer) writes
+/// nothing.
 pub fn update<R>(
     call: &Call,
-    change: impl FnOnce(&mut Value) -> Result<R, Option<ExitCode>>,
-) -> Option<Result<R, ExitCode>> {
-    if let Err(code) = crate::config::open(call)? {
-        return Some(Err(code));
-    }
-    let file = file(call)?;
+    change: impl FnOnce(&mut Value) -> Result<R, ExitCode>,
+) -> Result<R, ExitCode> {
+    crate::config::loaded(call)?;
+    let file = file(call);
     let lock = PathBuf::from(format!("{}.lock", file.display()));
     let done = crate::state::waited(&lock, 400, 5, || {
-        let mut current = match load(&file)? {
-            Ok(current) => current,
-            Err(failure) => return Some(Err(failure.answer(call.json))),
-        };
-        let result = match change(&mut current) {
-            Ok(result) => result,
-            Err(refused) => return refused.map(Err),
-        };
-        let next = match parse_file(&current) {
-            Ok(next) => next,
-            Err(issues) => {
-                let failure = schema::invalid_config(&file.display().to_string(), &issues)?;
-                return Some(Err(failure.answer(call.json)));
-            }
-        };
-        let text = crate::yaml::write(&next, Some(HEADER))?;
-        crate::state::write_atomic(&file, text.as_bytes(), 0o600)?;
-        Some(Ok(result))
-    })?;
-    // withFileLock: tickets.yaml held by another mesa through its wait.
-    done.unwrap_or_else(|()| {
-        let failure = crate::state::locked_by("tickets.yaml", &lock, "tickets.yaml");
-        Some(Err(failure.answer(call.json)))
-    })
+        let mut current = load(&file).map_err(|f| f.answer(call.json))?;
+        let result = change(&mut current)?;
+        let next = parse_file(&current).map_err(|issues| {
+            schema::invalid_config(&file.display().to_string(), &issues).answer(call.json)
+        })?;
+        let text = crate::yaml::write(&next, Some(HEADER));
+        crate::state::written(&file, text.as_bytes(), 0o600).map_err(|f| f.answer(call.json))?;
+        Ok(result)
+    });
+    match done {
+        Some(Ok(done)) => done,
+        // withFileLock: tickets.yaml held by another mesa through its wait.
+        Some(Err(())) => {
+            let failure = crate::state::locked_by("tickets.yaml", &lock, "tickets.yaml");
+            Err(failure.answer(call.json))
+        }
+        // A lock that cannot be taken: what its write throws.
+        None => Err(crate::fresh::unchanged(&file).answer(call.json)),
+    }
+}
+
+/// A list TicketsSchema defaults to `[]`, to change in place.
+fn list_mut(v: &mut Value) -> &mut Vec<Value> {
+    if !v.is_array() {
+        *v = json!([]);
+    }
+    v.as_array_mut().expect("INFALLIBLE: an array now")
+}
+
+/// A record TicketsSchema defaults to `{}`, to change in place.
+fn record_mut(v: &mut Value) -> &mut Map<String, Value> {
+    if !v.is_object() {
+        *v = json!({});
+    }
+    v.as_object_mut().expect("INFALLIBLE: an object now")
+}
+
+fn str_of(v: &Value) -> &str {
+    v.as_str().unwrap_or_default()
 }
 
 /// `same`: names compared trimmed and lowercased.
@@ -524,11 +532,12 @@ pub fn describe(view: &Value) -> Option<String> {
     })
 }
 
-/// `view` with its line added last, as the service returns one.
-fn described(view: &Value) -> Option<Value> {
+/// `view` with its line added last, as the service returns one; a view TicketsSchema passed
+/// always has one (a ClickUp viewType that starts past U+FFFF gives none).
+fn described(view: &Value) -> Value {
     let mut out = view.clone();
-    out["describe"] = json!(describe(view)?);
-    Some(out)
+    out["describe"] = json!(describe(view).unwrap_or_default());
+    out
 }
 
 fn not_found_view(json: bool, name: &str) -> ExitCode {
@@ -548,8 +557,9 @@ fn view_at(tickets: &Value, name: &str) -> Option<usize> {
 }
 
 /// `findProject(ctx.open(), name)`, as `project` takes it before a change.
-fn project<'a>(call: &Call, name: &'a str) -> Option<Result<&'a str, ExitCode>> {
-    Some(crate::projects::opened(call, name)?.map(|()| name))
+fn project<'a>(call: &Call, name: &'a str) -> Result<&'a str, ExitCode> {
+    crate::config::loaded(call)?;
+    crate::projects::registered(call, name).map(|()| name)
 }
 
 /// The commands over tickets.yaml alone.
@@ -558,17 +568,18 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     match call.name.as_str() {
         "tickets" => listed(call),
         "tickets views" => {
-            let tickets = match read(call)? {
+            let tickets = match read(call).expect("INFALLIBLE: read always answers") {
                 Ok(t) => t,
                 Err(code) => return Some(code),
             };
             let mut rows = Vec::new();
             let mut lines = Vec::new();
-            for view in tickets["views"].as_array()? {
-                let name = view["name"].as_str()?;
+            for view in tickets["views"].as_array().into_iter().flatten() {
+                let name = str_of(&view["name"]);
                 let following: Vec<&str> = tickets["follows"]
-                    .as_object()?
-                    .iter()
+                    .as_object()
+                    .into_iter()
+                    .flatten()
                     .filter(|(_, names)| {
                         names.as_array().is_some_and(|n| {
                             n.iter().any(|x| x.as_str().is_some_and(|x| same(x, name)))
@@ -576,8 +587,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                     })
                     .map(|(p, _)| p.as_str())
                     .collect();
-                let mut row = described(view)?;
-                let line = format!("{name}: {}", row["describe"].as_str()?);
+                let mut row = described(view);
+                let line = format!("{name}: {}", str_of(&row["describe"]));
                 lines.push(if following.is_empty() {
                     line
                 } else {
@@ -594,32 +605,30 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             Some(say_data(json, &Value::Array(rows), &text))
         }
         "tickets views rename" => {
-            let (name, to) = (call.one("name")?, call.one("to")?);
+            let (name, to) = (call.arg("name"), call.arg("to"));
             let done = update(call, |tickets| {
                 let Some(at) = view_at(tickets, name) else {
-                    return Err(Some(not_found_view(json, name)));
+                    return Err(not_found_view(json, name));
                 };
                 let found = tickets["views"][at].clone();
                 let mut input = found.clone();
                 input["name"] = json!(to);
                 let renamed = match checked_view(&input) {
                     Ok(renamed) => renamed,
-                    Err(message) => return Err(Some(usage_error(json, &message))),
+                    Err(message) => return Err(usage_error(json, &message)),
                 };
-                let renamed = renamed["name"].as_str().ok_or(None)?.to_owned();
-                let taken = tickets["views"]
-                    .as_array()
-                    .ok_or(None)?
+                let renamed = str_of(&renamed["name"]).to_owned();
+                let taken = list_mut(&mut tickets["views"])
                     .iter()
                     .enumerate()
                     .any(|(i, v)| i != at && v["name"].as_str().is_some_and(|n| same(n, &renamed)));
                 if taken {
                     let message = format!("ticket view {renamed} already exists");
-                    return Err(Some(usage_error(json, &message)));
+                    return Err(usage_error(json, &message));
                 }
-                let old = found["name"].as_str().ok_or(None)?.to_owned();
-                for names in tickets["follows"].as_object_mut().ok_or(None)?.values_mut() {
-                    for n in names.as_array_mut().ok_or(None)? {
+                let old = str_of(&found["name"]).to_owned();
+                for names in record_mut(&mut tickets["follows"]).values_mut() {
+                    for n in list_mut(names) {
                         if n.as_str().is_some_and(|n| same(n, &old)) {
                             *n = json!(renamed);
                         }
@@ -629,26 +638,25 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 Ok(tickets["views"][at].clone())
             });
             settle(done, |view| {
-                let data = described(&view)?;
-                let text = format!("Renamed {name} to {}", view["name"].as_str()?);
-                Some(say_data(json, &data, &text))
+                let said = format!("Renamed {name} to {}", str_of(&view["name"]));
+                say_data(json, &described(&view), &said)
             })
         }
         "tickets views remove" => {
-            let name = call.one("name")?;
+            let name = call.arg("name");
             let done = update(call, |tickets| {
                 let Some(at) = view_at(tickets, name) else {
-                    return Err(Some(not_found_view(json, name)));
+                    return Err(not_found_view(json, name));
                 };
-                let removed = tickets["views"].as_array_mut().ok_or(None)?.remove(at);
-                let gone = removed["name"].as_str().ok_or(None)?.to_owned();
-                let follows = tickets["follows"].as_object_mut().ok_or(None)?;
+                let removed = list_mut(&mut tickets["views"]).remove(at);
+                let gone = str_of(&removed["name"]).to_owned();
+                let follows = record_mut(&mut tickets["follows"]);
                 let mut kept_follows = Map::new();
                 for (key, names) in std::mem::take(follows) {
                     let kept: Vec<Value> = names
                         .as_array()
-                        .ok_or(None)?
-                        .iter()
+                        .into_iter()
+                        .flatten()
                         .filter(|n| !n.as_str().is_some_and(|n| same(n, &gone)))
                         .cloned()
                         .collect();
@@ -660,23 +668,22 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 Ok(removed)
             });
             settle(done, |view| {
-                let text = format!("Removed {}", view["name"].as_str()?);
-                Some(say_data(json, &view, &text))
+                let said = format!("Removed {}", str_of(&view["name"]));
+                say_data(json, &view, &said)
             })
         }
         "tickets follow" => {
-            let (name, wanted) = (call.one("project")?, call.one("view")?);
-            let key = match project(call, name)? {
+            let (name, wanted) = (call.arg("project"), call.arg("view"));
+            let key = match project(call, name) {
                 Ok(key) => key,
                 Err(code) => return Some(code),
             };
             let done = update(call, |tickets| {
                 let Some(at) = view_at(tickets, wanted) else {
-                    return Err(Some(not_found_view(json, wanted)));
+                    return Err(not_found_view(json, wanted));
                 };
                 let view = tickets["views"][at].clone();
-                let provider = view["provider"].as_str().ok_or(None)?;
-                let view_name = view["name"].as_str().ok_or(None)?;
+                let (provider, view_name) = (str_of(&view["provider"]), str_of(&view["name"]));
                 if let Some(tracker) = tracker_of(tickets, key)
                     && tracker != provider
                 {
@@ -685,11 +692,11 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                         provider_name(&tracker),
                         provider_name(provider)
                     );
-                    return Err(Some(usage_error(json, &message)));
+                    return Err(usage_error(json, &message));
                 }
-                let follows = tickets["follows"].as_object_mut().ok_or(None)?;
+                let follows = record_mut(&mut tickets["follows"]);
                 let mut names = follows.get(key).cloned().unwrap_or(json!([]));
-                let list = names.as_array_mut().ok_or(None)?;
+                let list = list_mut(&mut names);
                 if !list
                     .iter()
                     .any(|n| n.as_str().is_some_and(|n| same(n, view_name)))
@@ -702,13 +709,13 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             settle(done, |names| following(json, key, names))
         }
         "tickets unfollow" => {
-            let (name, wanted) = (call.one("project")?, call.one("view")?);
-            let key = match project(call, name)? {
+            let (name, wanted) = (call.arg("project"), call.arg("view"));
+            let key = match project(call, name) {
                 Ok(key) => key,
                 Err(code) => return Some(code),
             };
             let done = update(call, |tickets| {
-                let follows = tickets["follows"].as_object_mut().ok_or(None)?;
+                let follows = record_mut(&mut tickets["follows"]);
                 let names: Vec<Value> = follows
                     .get(key)
                     .and_then(Value::as_array)
@@ -727,7 +734,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             settle(done, |names| following(json, key, names))
         }
         "tickets tracker" => {
-            let name = call.one("project")?;
+            let name = call.arg("project");
             let given = call.one("provider").filter(|p| !p.is_empty());
             let (key, tracker) = match given {
                 Some(id) => {
@@ -735,25 +742,25 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                         Ok(t) => t,
                         Err(code) => return Some(code),
                     };
-                    let key = match project(call, name)? {
+                    let key = match project(call, name) {
                         Ok(key) => key,
                         Err(code) => return Some(code),
                     };
                     let done = update(call, |tickets| {
                         tickets["trackers"][key] = json!(tracker);
-                        Ok::<_, Option<ExitCode>>(())
+                        Ok(())
                     });
-                    if let Err(code) = done? {
+                    if let Err(code) = done {
                         return Some(code);
                     }
                     (key, Some(tracker.to_owned()))
                 }
                 None => {
-                    let key = match project(call, name)? {
+                    let key = match project(call, name) {
                         Ok(key) => key,
                         Err(code) => return Some(code),
                     };
-                    let tickets = match read(call)? {
+                    let tickets = match read(call).expect("INFALLIBLE: read always answers") {
                         Ok(t) => t,
                         Err(code) => return Some(code),
                     };
@@ -771,7 +778,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             ))
         }
         "tickets defaults" => {
-            let name = call.one("project")?;
+            let name = call.arg("project");
             let start = call.values.value("start");
             if start.is_some_and(|s| s != "worktree" && s != "checkout") {
                 return Some(usage_error(json, "--start is worktree or checkout"));
@@ -791,21 +798,21 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 change.insert("start".into(), json!(start));
             }
             let set = if change.is_empty() {
-                let tickets = match read(call)? {
+                let tickets = match read(call).expect("INFALLIBLE: read always answers") {
                     Ok(t) => t,
                     Err(code) => return Some(code),
                 };
-                if let Err(code) = project(call, name)? {
+                if let Err(code) = project(call, name) {
                     return Some(code);
                 }
                 tickets["defaults"][name].clone()
             } else {
-                let key = match project(call, name)? {
+                let key = match project(call, name) {
                     Ok(key) => key,
                     Err(code) => return Some(code),
                 };
                 let done = update(call, |tickets| {
-                    let defaults = tickets["defaults"].as_object_mut().ok_or(None)?;
+                    let defaults = record_mut(&mut tickets["defaults"]);
                     let mut next = defaults.get(key).cloned().unwrap_or(json!({}));
                     for (k, v) in &change {
                         next[k] = v.clone();
@@ -813,7 +820,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                     defaults.insert(key.to_owned(), next.clone());
                     Ok(next)
                 });
-                match done? {
+                match done {
                     Ok(next) => next,
                     Err(code) => return Some(code),
                 }
@@ -836,15 +843,20 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         "tickets prompt" => {
             let clear = call.values.given("clear");
             let given_project = call.values.value("project");
+            if call.one("name").is_some() == clear {
+                return Some(usage_error(json, "name a saved prompt, or pass --clear"));
+            }
             let prompt = if clear {
                 None
             } else {
-                let name = call.one("name")?;
-                if let Err(code) = crate::config::open(call)? {
+                let name = call.arg("name");
+                if let Err(code) = crate::config::loaded(call) {
                     return Some(code);
                 }
-                let file = crate::profile::path(call, "prompts")?;
-                let saved = crate::prompts::list(std::path::Path::new(&file))?;
+                let file = crate::profile::path_of(call, "prompts");
+                let Some(saved) = crate::prompts::list(std::path::Path::new(&file)) else {
+                    return Some(crate::fresh::unread(std::path::Path::new(&file)).answer(json));
+                };
                 let Some(found) = saved
                     .iter()
                     .find(|p| p["name"].as_str().is_some_and(|n| same(n, name)))
@@ -852,27 +864,27 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                     let message = format!("no saved prompt {name}; see mesa prompts");
                     return Some(fail(json, "not_found", &message));
                 };
-                Some(found["name"].as_str()?.to_owned())
+                Some(str_of(&found["name"]).to_owned())
             };
             let key = match given_project {
                 None => None,
-                Some(p) => match project(call, p)? {
+                Some(p) => match project(call, p) {
                     Ok(key) => Some(key),
                     Err(code) => return Some(code),
                 },
             };
             let done = update(call, |tickets| {
                 let (map, at) = match key {
-                    None => (tickets.as_object_mut().ok_or(None)?, "prompt"),
-                    Some(key) => (tickets["prompts"].as_object_mut().ok_or(None)?, key),
+                    None => (record_mut(tickets), "prompt"),
+                    Some(key) => (record_mut(&mut tickets["prompts"]), key),
                 };
                 match &prompt {
                     None => drop(map.remove(at)),
                     Some(p) => drop(map.insert(at.to_owned(), json!(p))),
                 }
-                Ok::<_, Option<ExitCode>>(())
+                Ok(())
             });
-            if let Err(code) = done? {
+            if let Err(code) = done {
                 return Some(code);
             }
             let scope = key.unwrap_or("the profile");
@@ -886,18 +898,19 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 &text,
             ))
         }
+        // INFALLIBLE: profile_paths sends only the names above here.
         _ => None,
     }
 }
 
 /// `tickets.list` up to its first read of a tracker: a project with no tracker, or following none
-/// of its views. `None` when there are views to read.
+/// of its views; the tracker's own read (tickets.rs) when there are views to read.
 pub fn listed(call: &Call) -> Option<ExitCode> {
-    let key = match project(call, call.one("project")?)? {
+    let key = match project(call, call.arg("project")) {
         Ok(key) => key,
         Err(code) => return Some(code),
     };
-    let tickets = match read(call)? {
+    let tickets = match read(call).expect("INFALLIBLE: read always answers") {
         Ok(t) => t,
         Err(code) => return Some(code),
     };
@@ -907,7 +920,7 @@ pub fn listed(call: &Call) -> Option<ExitCode> {
         .filter(|v| v["provider"].as_str() == tracker.as_deref())
         .collect();
     if tracker.is_some() && !followed.is_empty() {
-        return None;
+        return crate::tickets::answer(call);
     }
     let data = json!({
         "project": key,
@@ -935,9 +948,9 @@ pub fn defaults_of(tickets: &Value, key: &str) -> Value {
 pub fn set_fields(call: &Call, chosen: Vec<Value>) -> Option<ExitCode> {
     let done = update(call, |tickets| {
         tickets["fields"] = Value::Array(chosen.clone());
-        Ok::<_, Option<ExitCode>>(())
+        Ok(())
     });
-    if let Err(code) = done? {
+    if let Err(code) = done {
         return Some(code);
     }
     let names: Vec<&str> = chosen.iter().filter_map(|f| f["name"].as_str()).collect();
@@ -956,46 +969,39 @@ pub fn add(call: &Call, view: &Value) -> Option<ExitCode> {
         Ok(added) => added,
         Err(message) => return Some(usage_error(json, &message)),
     };
-    let name = added["name"].as_str()?.to_owned();
+    let name = str_of(&added["name"]).to_owned();
     let done = update(call, |tickets| {
         if view_at(tickets, &name).is_some() {
             let message = format!("ticket view {name} already exists");
-            return Err(Some(usage_error(json, &message)));
+            return Err(usage_error(json, &message));
         }
-        tickets["views"]
-            .as_array_mut()
-            .ok_or(None)?
-            .push(added.clone());
+        list_mut(&mut tickets["views"]).push(added.clone());
         Ok(())
     });
-    if let Err(code) = done? {
+    if let Err(code) = done {
         return Some(code);
     }
-    let text = format!("Added {name}: {}", describe(&added)?);
-    Some(say_data(json, &described(&added)?, &text))
+    let data = described(&added);
+    let said = format!("Added {name}: {}", str_of(&data["describe"]));
+    Some(say_data(json, &data, &said))
 }
 
-fn following(json: bool, key: &str, names: Value) -> Option<ExitCode> {
-    let list: Vec<&str> = names.as_array()?.iter().filter_map(Value::as_str).collect();
+fn following(json: bool, key: &str, names: Value) -> ExitCode {
+    let list: Vec<&str> = names
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
     let text = if list.is_empty() {
         format!("{key} follows no ticket views")
     } else {
         format!("{key} follows {}", list.join(", "))
     };
-    Some(say_data(
-        json,
-        &json!({"project": key, "following": names}),
-        &text,
-    ))
+    say_data(json, &json!({"project": key, "following": names}), &text)
 }
 
 /// An update's answer: its refusal, or `then` on its result.
-fn settle<R>(
-    done: Option<Result<R, ExitCode>>,
-    then: impl FnOnce(R) -> Option<ExitCode>,
-) -> Option<ExitCode> {
-    match done? {
-        Err(code) => Some(code),
-        Ok(value) => then(value),
-    }
+fn settle<R>(done: Result<R, ExitCode>, then: impl FnOnce(R) -> ExitCode) -> Option<ExitCode> {
+    Some(done.map_or_else(|code| code, then))
 }

@@ -36,8 +36,7 @@ fn read(file: &Path) -> Result<Vec<Value>, Failure> {
         Ok(parsed) => Ok(parsed
             .and_then(|v| v.as_array().cloned())
             .unwrap_or_default()),
-        Err(issues) => Err(invalid_config(&shown.to_string(), &issues)
-            .unwrap_or_else(|| refused(format!("{shown}: (root): Invalid input")))),
+        Err(issues) => Err(invalid_config(&shown.to_string(), &issues)),
     }
 }
 
@@ -87,7 +86,7 @@ pub fn change(file: &Path, project: &str, urls: &[String], add: bool) -> Result<
                     .map(|url| json!({"project": project, "url": url})),
             )
             .collect();
-        let text = crate::yaml::write(&Value::Array(next), None).ok_or_else(busy)?;
+        let text = crate::yaml::write(&Value::Array(next), None);
         crate::state::write_atomic(file, text.as_bytes(), 0o600).ok_or_else(busy)
     })
     .unwrap_or_else(|| Err(busy()))

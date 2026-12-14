@@ -22,7 +22,7 @@ pub fn candidate(path: &str) -> Option<Value> {
     let mut error = None;
     if configured {
         match crate::projects::project_full(path) {
-            Some(Ok(project)) => name = project["name"].as_str().unwrap_or_default().to_owned(),
+            Ok(project) => name = project["name"].as_str().unwrap_or_default().to_owned(),
             _ => error = Some("Invalid mesa.yaml"),
         }
     }

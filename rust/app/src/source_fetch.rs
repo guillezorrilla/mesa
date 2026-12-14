@@ -122,8 +122,8 @@ fn spread(connection: &Value, changes: &[(&str, Value)]) -> Value {
 impl Sources {
     pub fn of(call: &crate::dispatch::Call) -> Option<Sources> {
         Some(Sources {
-            profile: crate::profile::name(call)?,
-            root: crate::profile::path(call, "root")?,
+            profile: crate::profile::current(call),
+            root: crate::profile::path_of(call, "root"),
             token: None,
         })
     }

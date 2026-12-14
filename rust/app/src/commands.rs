@@ -81,7 +81,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         return Some(usage_error(json, &message));
     }
     let sessions = crate::profile::path(call, "sessions")?;
-    let records = match crate::session_goals::list(Path::new(&sessions))? {
+    let records = match crate::records::listed(Path::new(&sessions)) {
         Ok(records) => records,
         Err(failure) => return Some(failure.answer(json)),
     };
@@ -114,7 +114,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         record.is_some_and(|r| r["view"] == "structured" && r["agent"] == "claude");
     let rows = match record {
         Some(r) if structured_claude && chosen.is_none() => {
-            let file = crate::host_session::journal_file(call, r["id"].as_str()?)?;
+            let file = crate::host_session::journal_file(call, r["id"].as_str()?);
             let text = crate::host_session::read_journal(&file).unwrap_or_default();
             init_commands(&crate::host_session::journal_lines(&text), &catalog).unwrap_or(catalog)
         }
@@ -154,7 +154,7 @@ fn project_path(call: &Call, name: &str) -> Option<Result<String, ExitCode>> {
         return Some(Err(code));
     }
     let file = crate::profile::path(call, "registry")?;
-    let registry = match crate::projects::registry_read(Path::new(&file))? {
+    let registry = match crate::projects::registry_read(Path::new(&file)) {
         Ok(registry) => registry,
         Err(failure) => return Some(Err(failure.answer(call.json))),
     };
@@ -246,7 +246,7 @@ fn slash_commands(agent: &str, project: Option<&str>) -> Option<Vec<Value>> {
         .collect();
     if agent == "claude" {
         let dir = env_or("CLAUDE_CONFIG_DIR", format!("{home}/.claude"));
-        for (name, install, disabled) in crate::skills::installed_plugins(&dir, project)? {
+        for (name, install, disabled) in crate::skills::installed_plugins(&dir, project) {
             if disabled {
                 continue;
             }
@@ -312,9 +312,9 @@ fn describe(file: &str) -> Option<(String, Option<String>, Value)> {
     let content = String::from_utf8_lossy(&bytes);
     let (frontmatter, body) = match crate::vault_list::fences(&content) {
         None => (json!({}), &content[..]),
-        Some((yaml, body)) => match crate::yaml::caught(yaml, false) {
-            Some(Ok(Value::Null)) => (json!({}), body),
-            Some(Ok(value)) => (crate::js_json::as_js(&value), body),
+        Some((yaml, body)) => match crate::yaml::caught(yaml) {
+            Ok(Value::Null) => (json!({}), body),
+            Ok(value) => (crate::js_json::as_js(&value), body),
             _ => return None,
         },
     };

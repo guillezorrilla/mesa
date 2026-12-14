@@ -191,7 +191,7 @@ pub fn sent_with(
     // wakeFirst: a sleeping session woken, then its agent given up to WAKE_WAIT_MS to take input;
     // the send types either way.
     let woke = if crate::js_json::truthy(&r["sleeping"]) && !empty {
-        let config = match crate::config::opened(call)? {
+        let config = match crate::config::opened(call) {
             Ok(config) => config,
             Err(failure) => return Some(Err(Refused::Failed(failure))),
         };
@@ -317,7 +317,7 @@ pub fn sent_with(
         if crate::guardrail::check(call, &typed, scope)?.verdict == "allow" && via.is_none() {
             None
         } else {
-            let config = match crate::config::opened(call)? {
+            let config = match crate::config::opened(call) {
                 Ok(config) => config,
                 Err(failure) => return Some(Err(Refused::Failed(failure))),
             };

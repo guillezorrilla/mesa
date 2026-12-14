@@ -117,19 +117,12 @@ fn real(path: &str) -> Option<String> {
 }
 
 /// ctx.open(), the registry, then `resolveCheckout` of `project`'s root: the checkout, or the
-/// answer core gives; `None` for the original.
+/// answer core gives.
 pub fn opened_checkout(
     call: &crate::dispatch::Call,
     project: &str,
 ) -> Option<Result<Value, std::process::ExitCode>> {
-    if let Err(code) = crate::config::open(call)? {
-        return Some(Err(code));
-    }
-    let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
-    Some(
-        root_checkout(&registry, project)?
-            .map_err(|(code, message)| crate::output::fail(call.json, code, &message)),
-    )
+    Some(checkout_of(call, project, None))
 }
 
 /// ctx.open(), the registry, then `resolveCheckout` of `--checkout` (`ctx.absolute`, an empty one
@@ -138,60 +131,29 @@ pub fn selected_checkout(
     call: &crate::dispatch::Call,
     project: &str,
 ) -> Option<Result<Value, std::process::ExitCode>> {
-    let Some(selected) = call.values.value("checkout").filter(|s| !s.is_empty()) else {
-        return opened_checkout(call, project);
-    };
-    if let Err(code) = crate::config::open(call)? {
-        return Some(Err(code));
-    }
-    let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
-    let selected = crate::opened::absolute(selected)?;
-    Some(
-        match resolve_checkout(&registry, project, Some(&selected)) {
-            Ok(path) => {
-                let entry = registry.iter().find(|e| e["name"] == project)?;
-                let registered = real(entry["path"].as_str()?).as_deref() == Some(path.as_str());
-                Ok(json!({"project": project, "path": path, "registered": registered}))
-            }
-            Err(failed) => Err(failed.print(call.json)),
-        },
-    )
+    let selected = call.values.value("checkout").filter(|s| !s.is_empty());
+    let selected = selected.map(|s| crate::opened::absolute(s).unwrap_or_else(|| s.to_owned()));
+    Some(checkout_of(call, project, selected.as_deref()))
 }
 
-/// `resolveCheckout` for a project's registered root (no `--checkout`): `Err` with core's
-/// message and code, `None` for the original.
-pub fn root_checkout(
-    registry: &[Value],
+/// git/service.ts `checkout`: ctx.open(), the registry, `resolveCheckout`.
+fn checkout_of(
+    call: &crate::dispatch::Call,
     project: &str,
-) -> Option<Result<Value, (&'static str, String)>> {
-    let Some(entry) = registry.iter().find(|e| e["name"] == project) else {
-        return Some(Err((
-            "not_found",
-            format!("no project named {project}; see mesa projects"),
-        )));
-    };
-    let Some(root) = real(entry["path"].as_str()?) else {
-        return Some(Err((
-            "not_found",
-            format!("checkout {} is unavailable", entry["path"].as_str()?),
-        )));
-    };
-    // A failed rev-parse, or one naming another folder, is the original's usage error.
-    let top = git(&root, &["rev-parse", "--show-toplevel"])?.ok()?;
-    if real(crate::schema::js_trim(&top))? != root {
-        return None;
-    }
-    let listed = worktrees(&root)?;
-    if !listed
-        .iter()
-        .filter_map(|(p, _)| std::fs::canonicalize(p).ok())
-        .any(|p| p == Path::new(&root))
-    {
-        return None;
-    }
-    Some(Ok(
-        json!({"project": project, "path": root, "registered": true}),
-    ))
+    selected: Option<&str>,
+) -> Result<Value, std::process::ExitCode> {
+    crate::config::loaded(call)?;
+    let registry = crate::record_scope::registry(call).map_err(|f| f.answer(call.json))?;
+    let path = resolve_checkout(&registry, project, selected).map_err(|f| f.print(call.json))?;
+    Ok(checkout_value(&registry, project, path))
+}
+
+/// The checkout as core gives it: whether it is the project's registered root.
+fn checkout_value(registry: &[Value], project: &str, path: String) -> Value {
+    let entry = registry.iter().find(|e| e["name"] == project);
+    let root = entry.and_then(|e| e["path"].as_str()).and_then(real);
+    let registered = root.as_deref() == Some(path.as_str());
+    json!({"project": project, "path": path, "registered": registered})
 }
 
 /// `gitWorktrees`: each worktree's path and branch, from git's NUL-delimited inventory; a
@@ -540,53 +502,67 @@ pub fn compare(checkout: Value, base: &str, head: &str) -> Option<Result<Value, 
 
 /// `branchName` in git/ref.ts: `name` when git takes it as a branch name, else core's usage error.
 fn branch_name(cwd: &str, name: &str) -> Option<Result<String, String>> {
+    checked_branch(cwd, name).ok()
+}
+
+/// `branchName`, a git that does not answer as core's internal error.
+fn checked_branch(cwd: &str, name: &str) -> Result<Result<String, String>, crate::tmux::Failed> {
     if name.is_empty() || name.contains('\0') {
-        return Some(Err("branch name is required".to_owned()));
+        return Ok(Err("branch name is required".to_owned()));
     }
-    let checked = git(cwd, &["check-ref-format", "--branch", name])?;
-    Some(match checked {
-        Ok(out) if crate::schema::js_trim(&out) == name => Ok(name.to_owned()),
+    let checked = command(cwd, &["check-ref-format", "--branch", name], 5)?;
+    Ok(match checked {
+        ran if ran.ok && crate::schema::js_trim(&ran.stdout) == name => Ok(name.to_owned()),
         _ => Err(format!("{name} is not a valid branch name")),
     })
 }
 
-/// `gitTracking`: the checkout's branch and its configured remote upstream, or core's usage error.
+/// `gitTracking`: the checkout's branch and its configured remote upstream, or core's usage error;
+/// `None` for a git that does not answer.
 pub fn tracking(checkout: Value) -> Option<Result<Value, String>> {
-    let cwd = checkout["path"].as_str()?.to_owned();
-    let Ok(current) = git(&cwd, &["symbolic-ref", "--quiet", "--short", "HEAD"])? else {
-        return Some(Err("select a branch before pushing or pulling".to_owned()));
+    match tracked(checkout) {
+        Ok(target) => Some(Ok(target)),
+        Err(f) if f.code == "usage" => Some(Err(f.message)),
+        Err(_) => None,
+    }
+}
+
+/// `gitTracking` with core's errors: usage for a branch with no upstream, internal for a git that
+/// does not answer.
+pub fn tracked(checkout: Value) -> Result<Value, crate::tmux::Failed> {
+    let usage = |m: String| crate::tmux::Failed::new("usage", m);
+    let cwd = checkout["path"].as_str().unwrap_or_default().to_owned();
+    let run = |args: &[&str]| -> Result<Option<String>, crate::tmux::Failed> {
+        let ran = command(&cwd, args, 5)?;
+        Ok(ran.ok.then_some(ran.stdout))
     };
-    let branch = match branch_name(&cwd, crate::schema::js_trim(&current))? {
-        Ok(b) => b,
-        Err(e) => return Some(Err(e)),
+    let Some(current) = run(&["symbolic-ref", "--quiet", "--short", "HEAD"])? else {
+        return Err(usage(
+            "select a branch before pushing or pulling".to_owned(),
+        ));
     };
-    let config = |key: String| -> Option<String> {
-        Some(
-            git(&cwd, &["config", "--get", &key])?
-                .map(|o| crate::schema::js_trim(&o).to_owned())
-                .unwrap_or_default(),
-        )
+    let branch = checked_branch(&cwd, crate::schema::js_trim(&current))?.map_err(usage)?;
+    let config = |key: String| -> Result<String, crate::tmux::Failed> {
+        Ok(run(&["config", "--get", &key])?
+            .map(|o| crate::schema::js_trim(&o).to_owned())
+            .unwrap_or_default())
     };
     let remote = config(format!("branch.{branch}.remote"))?;
     let merge = config(format!("branch.{branch}.merge"))?;
-    let remotes = git(&cwd, &["remote"])?;
+    let remotes = run(&["remote"])?;
     let known = remotes
         .as_ref()
-        .is_ok_and(|r| r.split('\n').any(|l| l == remote));
+        .is_some_and(|r| r.split('\n').any(|l| l == remote));
     let Some(upstream) = merge
         .strip_prefix("refs/heads/")
         .filter(|_| !remote.is_empty() && remote != "." && known)
     else {
-        return Some(Err(format!(
+        return Err(usage(format!(
             "branch {branch} has no supported remote upstream; set its upstream in Git first"
         )));
     };
-    Some(match branch_name(&cwd, upstream)? {
-        Ok(upstream) => Ok(
-            json!({"checkout": checkout, "branch": branch, "remote": remote, "upstream": upstream}),
-        ),
-        Err(e) => Err(e),
-    })
+    let upstream = checked_branch(&cwd, upstream)?.map_err(usage)?;
+    Ok(json!({"checkout": checkout, "branch": branch, "remote": remote, "upstream": upstream}))
 }
 
 const UNMERGED: [&str; 7] = ["DD", "AU", "UD", "UA", "DU", "AA", "UU"];

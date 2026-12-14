@@ -8,7 +8,7 @@ use std::process::ExitCode;
 use serde_json::{Map, Value, json};
 
 use crate::dispatch::Call;
-use crate::output::{say_data, usage_error};
+use crate::output::{Failure, say_data, usage_error};
 
 /// `read`: the record as InstallSchema parses it (unknown keys dropped), or none.
 fn read(file: &Path) -> Option<Map<String, Value>> {
@@ -40,8 +40,12 @@ fn text(install: &Map<String, Value>) -> String {
 }
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
+    Some(answered(call).unwrap_or_else(|failure| failure.answer(call.json)))
+}
+
+fn answered(call: &Call) -> Result<ExitCode, Failure> {
     let json = call.json;
-    let home = std::env::var("HOME").ok().filter(|h| !h.is_empty())?;
+    let home = crate::profile::home();
     let dir = Path::new(&home).join(".mesa");
     let file = dir.join("install.json");
     let found = read(&file);
@@ -60,21 +64,27 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             }
             (false, _) => "The anonymous install count is off.".into(),
         };
-        return Some(say_data(json, &data, &text));
+        return Ok(say_data(json, &data, &text));
     };
     if state != "on" && state != "off" {
-        return Some(usage_error(json, "state must be on or off"));
+        return Ok(usage_error(json, "state must be on or off"));
     }
     let enabled = state == "on";
     // `ensure`: the record, made with a new ID the first time; a racer's is kept.
     let install = match found {
         Some(found) => found,
         None => {
-            std::fs::create_dir_all(&dir).ok()?;
+            let shown = dir.display().to_string();
+            std::fs::create_dir_all(&dir)
+                .map_err(|e| Failure::internal(crate::state::node_error(&e, "mkdir", &shown)))?;
+            let id = crate::state::uuid()
+                .ok_or_else(|| Failure::internal("randomUUID: no random bytes to read"))?;
             let mut made = Map::new();
-            made.insert("id".into(), json!(crate::state::uuid()?));
+            made.insert("id".into(), json!(id));
             made.insert("enabled".into(), json!(enabled));
-            if crate::state::create_atomic(&file, text(&made).as_bytes(), 0o666)? {
+            let created = crate::state::create_atomic(&file, text(&made).as_bytes(), 0o666);
+            let shown = file.display().to_string();
+            if created.ok_or_else(|| Failure::internal(format!("{shown}: could not be written")))? {
                 made
             } else {
                 read(&file).unwrap_or(made)
@@ -86,7 +96,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     if !enabled {
         next.shift_remove("sent");
     }
-    crate::state::write_atomic(&file, text(&next).as_bytes(), 0o666)?;
+    crate::state::written(&file, text(&next).as_bytes(), 0o666)?;
     let last = if enabled {
         install.get("sent").map_or(Value::Null, |s| s["at"].clone())
     } else {
@@ -98,5 +108,5 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     } else {
         "The anonymous install count is off."
     };
-    Some(say_data(json, &data, text))
+    Ok(say_data(json, &data, text))
 }

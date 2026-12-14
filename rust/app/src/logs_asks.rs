@@ -14,7 +14,7 @@ use crate::schema::*;
 pub fn answer(call: &Call) -> Option<ExitCode> {
     match call.name.as_str() {
         "logs asks" => {
-            let asks = read_asks(Path::new(&crate::profile::path(call, "cloudAsks")?))?;
+            let asks = read_asks(Path::new(&crate::profile::path_of(call, "cloudAsks")));
             let text: Vec<String> = asks
                 .iter()
                 .map(|a| {
@@ -38,51 +38,54 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             };
             Some(say_data(call.json, &json!({"asks": asks}), &text))
         }
-        "logs asking" => {
-            let token = call.one("token")?;
-            if let Some(refused) = token_refusal(call, token) {
+        // "logs asking", the other name dispatch.rs routes here.
+        _ => {
+            let token = call.arg("token");
+            if let Err(refused) = token_refusal(call, token) {
                 return Some(refused);
             }
-            let runs = crate::profile::path(call, "runs")?;
+            let runs = crate::profile::path_of(call, "runs");
             let file = Path::new(&runs).join(format!("{token}.ask"));
-            let session = match std::fs::read(&file) {
-                Ok(bytes) => crate::schema::js_trim(&String::from_utf8(bytes).ok()?).to_owned(),
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
-                Err(_) => return None,
+            // existsSync, then readFileSync(file, 'utf8'): a file that does not read is Node's error.
+            let read = |file: &Path| match file.exists() {
+                false => Ok(String::new()),
+                true => crate::state::read_text(file),
             };
-            let live = if session.is_empty() {
-                json!({"session": null, "text": ""})
+            let session = match read(&file) {
+                Ok(text) => crate::schema::js_trim(&text).to_owned(),
+                Err(failure) => return Some(failure.answer(call.json)),
+            };
+            let text = if session.is_empty() {
+                String::new()
             } else {
-                let out = Path::new(&runs).join(format!("{session}.json"));
-                let text = match std::fs::read(&out) {
-                    Ok(bytes) => claude_stream(&String::from_utf8(bytes).ok()?)?,
-                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
-                    Err(_) => return None,
-                };
-                json!({"session": session, "text": text})
+                match read(&Path::new(&runs).join(format!("{session}.json"))) {
+                    Ok(out) => claude_stream(&out),
+                    Err(failure) => return Some(failure.answer(call.json)),
+                }
             };
-            let text = live["text"].as_str()?;
-            let text = if text.is_empty() {
+            let live = match session.is_empty() {
+                true => json!({"session": null, "text": ""}),
+                false => json!({"session": session, "text": text}),
+            };
+            let shown = if text.is_empty() {
                 "no answer yet"
             } else {
-                text
-            }
-            .to_owned();
-            Some(say_data(call.json, &live, &text))
+                &text
+            };
+            Some(say_data(call.json, &live, shown))
         }
-        _ => None,
     }
 }
 
 /// `parseWith(STREAM_TOKEN, token, '--stream')`'s refusal of a token that is no stream token.
-pub fn token_refusal(call: &Call, token: &str) -> Option<ExitCode> {
+pub fn token_refusal(call: &Call, token: &str) -> Result<(), ExitCode> {
     if stream_token(token) {
-        return None;
+        return Ok(());
     }
     let message = "a token of 8 to 64 letters, digits, _ or -";
     let details = json!({"issues": [{"path": "", "message": message}]});
     let full = format!("--stream: (root): {message}");
-    Some(fail_with(call.json, "invalid_config", &full, Some(details)))
+    Err(fail_with(call.json, "invalid_config", &full, Some(details)))
 }
 
 /// ask-stream.ts `STREAM_TOKEN`: `/^[\w-]{8,64}$/`.
@@ -95,10 +98,12 @@ pub fn stream_token(token: &str) -> bool {
 
 /// agents/claude/result.ts `readClaudeStream`: the text deltas since the last message_start,
 /// a subagent's left out. `None` where JSON.parse and serde_json could read a line apart.
-pub fn claude_stream(stdout: &str) -> Option<String> {
+pub fn claude_stream(stdout: &str) -> String {
     let mut text = String::new();
     for line in stdout.split('\n') {
-        let Some(d) = crate::js_json::parse(line)? else {
+        // A line that is no JSON is skipped, as readClaudeStream's catch does; one serde_json
+        // cannot hold is no stream event Claude writes.
+        let Some(Some(d)) = crate::js_json::parse(line) else {
             continue;
         };
         if d["type"] != "stream_event" {
@@ -119,7 +124,7 @@ pub fn claude_stream(stdout: &str) -> Option<String> {
             text.clear();
         }
     }
-    Some(text)
+    text
 }
 
 /// ask-history.ts `AsksSchema` (turns checked non-empty by `read_asks`).
@@ -182,17 +187,19 @@ pub(crate) fn asks_schema() -> S {
 
 /// ask-history.ts `readAsks` (`readCache`): the kept conversations, newest first; none when the
 /// file is missing, and none when it does not read, which removes it.
-pub fn read_asks(file: &Path) -> Option<Vec<Value>> {
+pub fn read_asks(file: &Path) -> Vec<Value> {
     let bytes = match std::fs::read(file) {
         Ok(bytes) => bytes,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some(Vec::new()),
-        Err(_) => return None,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Vec::new(),
+        // readCache: a cache that does not read is removed and read as none.
+        Err(_) => {
+            let _ = std::fs::remove_file(file);
+            return Vec::new();
+        }
     };
-    // readFileSync(file, 'utf8'): bytes that are not UTF-8 read as U+FFFD.
-    let parsed = crate::js_json::parse_strings(&String::from_utf8_lossy(&bytes))?;
-    if parsed.as_ref().is_some_and(|v| !crate::js_json::ordered(v)) {
-        return None;
-    }
+    // readFileSync(file, 'utf8'): bytes that are not UTF-8 read as U+FFFD. A value serde_json
+    // cannot hold (a number past f64, nesting past its depth) the schema refuses too.
+    let parsed = crate::js_json::parse_strings(&String::from_utf8_lossy(&bytes)).flatten();
     let asks = parsed
         .and_then(|raw| parse(&asks_schema(), Some(&raw)))
         .flatten()
@@ -203,10 +210,10 @@ pub fn read_asks(file: &Path) -> Option<Vec<Value>> {
             })
         });
     match asks {
-        Some(Value::Array(asks)) => Some(asks),
+        Some(Value::Array(asks)) => asks,
         _ => {
             let _ = std::fs::remove_file(file);
-            Some(Vec::new())
+            Vec::new()
         }
     }
 }

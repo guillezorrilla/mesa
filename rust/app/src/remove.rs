@@ -11,6 +11,7 @@ use serde_json::{Map, Value, json};
 
 use crate::dispatch::Call;
 use crate::js_json::truthy;
+use crate::output::Failure;
 use crate::tmux::Failed;
 
 /// The flags: --force, --delete-worktree, --delete-branch.
@@ -35,25 +36,30 @@ struct Ctx {
 }
 
 impl Ctx {
-    fn new(call: &Call) -> Option<Ctx> {
-        let p = |k: &str| crate::profile::path(call, k);
-        crate::config::open(call)?.ok()?;
-        Some(Ctx {
-            dir: p("sessions")?.into(),
-            events: p("events")?,
-            logs: p("logs")?,
-            runs: p("runs")?,
-            costs: p("costs")?,
-            decisions: p("decisions")?,
-            review_notes: p("reviewNotes")?,
-            registry: crate::projects::registry(Path::new(&p("registry")?))?,
+    /// ctx.open() and the profile's paths and registry, or core's refusal as the answer.
+    fn new(call: &Call) -> Result<Ctx, ExitCode> {
+        let p = |k: &str| crate::profile::path_of(call, k);
+        crate::config::loaded(call)?;
+        let registry = crate::record_scope::registry(call).map_err(|f| f.answer(call.json))?;
+        Ok(Ctx {
+            dir: p("sessions").into(),
+            events: p("events"),
+            logs: p("logs"),
+            runs: p("runs"),
+            costs: p("costs"),
+            decisions: p("decisions"),
+            review_notes: p("reviewNotes"),
+            registry,
         })
     }
 
-    /// `store.list()`, every record as a guard sees it; `None` when one does not read.
-    fn list(&self) -> Option<Vec<Value>> {
-        let (records, unreadable) = crate::records::scan(&self.dir)?;
-        (unreadable == 0).then(|| records.into_iter().map(Value::Object).collect())
+    /// `store.list()`, every record as a guard sees it, or the invalid_config of one that does
+    /// not read.
+    fn list(&self) -> Result<Vec<Value>, Failure> {
+        Ok(crate::records::listed(&self.dir)?
+            .into_iter()
+            .map(Value::Object)
+            .collect())
     }
 }
 
@@ -193,17 +199,10 @@ fn stop_background(id: &str) -> Result<(), Failed> {
 /// `removeSession`: what went, or the refusal or failure, in core's words.
 fn remove(call: &Call, ctx: &Ctx, id: &str, flags: Flags) -> Result<Value, Failed> {
     let dir = &ctx.dir;
-    let r = crate::records::get(dir, id)
-        .map(Value::Object)
-        .ok_or_else(|| Failed::new("not_found", format!("no session {id}")))?;
+    let r = Value::Object(crate::records::record(dir, id)?);
     let usage = |m: String| Err(Failed::new("usage", m));
     let needs = truthy(&r["review"]) || flags.worktree || flags.branch;
-    let records = if needs {
-        ctx.list()
-            .ok_or_else(|| Failed::new("invalid_config", "a session record does not read"))?
-    } else {
-        Vec::new()
-    };
+    let records = if needs { ctx.list()? } else { Vec::new() };
     let holders = crate::holders::worktree_holders(&records);
     let drop_worktree = flags.worktree || last_of_review(&records, &holders, &r);
     if r["lastState"]["state"] == "queued" {
@@ -416,14 +415,12 @@ fn said(r: &Value) -> String {
 
 /// `mesa rm <session>`.
 pub fn answer(call: &Call) -> Option<ExitCode> {
-    let id = call.one("session")?;
-    let ctx = Ctx::new(call)?;
+    let id = call.arg("session");
+    let ctx = match Ctx::new(call) {
+        Ok(ctx) => ctx,
+        Err(code) => return Some(code),
+    };
     let given = flags(call);
-    // store.list() of a record that does not read throws its reason, the original's to word.
-    let r = Value::Object(crate::records::get(&ctx.dir, id)?);
-    if (truthy(&r["review"]) || given.worktree || given.branch) && ctx.list().is_none() {
-        return None;
-    }
     Some(match remove(call, &ctx, id, given) {
         Ok(removed) => crate::output::say_data(call.json, &removed, &said(&removed)),
         Err(failed) => failed.print(call.json),
@@ -433,9 +430,21 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
 /// `removeDescendants`: the confirmed subtree removed, children first; the worktree flags only
 /// for a session that holds one.
 pub fn descendants(call: &Call, expected: &str) -> Option<ExitCode> {
-    let id = call.one("session")?;
-    let ctx = Ctx::new(call)?;
-    let ordered = crate::descendants::order(&ctx.dir, id)?;
+    let id = call.arg("session");
+    let ctx = match Ctx::new(call) {
+        Ok(ctx) => ctx,
+        Err(code) => return Some(code),
+    };
+    // descendantOrder reads every record: one that does not read is store.list's throw.
+    let ordered = match crate::descendants::order(&ctx.dir, id) {
+        Some(ordered) => ordered,
+        None => {
+            let failure = ctx.list().err().unwrap_or_else(|| {
+                Failure::new("invalid_config", "a session record does not read")
+            });
+            return Some(failure.answer(call.json));
+        }
+    };
     if ordered.is_empty() {
         return Some(crate::output::fail(
             call.json,

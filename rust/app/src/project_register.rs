@@ -81,7 +81,7 @@ pub(crate) fn register_at(
             Err(failure) => return Some(Err(failure)),
         }
     } else {
-        match crate::projects::project_full(real)? {
+        match crate::projects::project_full(real) {
             Ok(project) => project,
             Err(failure) => return Some(Err(failure)),
         }
@@ -92,9 +92,10 @@ pub(crate) fn register_at(
             .iter()
             .find(|e| e["name"] == name.as_str() || e["path"] == real)
         {
-            let (n, p) = (clash["name"].as_str()?, clash["path"].as_str()?);
+            let n = clash["name"].as_str().unwrap_or_default();
+            let p = clash["path"].as_str().unwrap_or_default();
             let message = format!("already registered: {n} at {p}; run mesa unregister {n} first");
-            return Some(Err(Failure::new("invalid_config", message)));
+            return Err(Failure::new("invalid_config", message));
         }
         if created {
             crate::projects::restore(real, &name)?;
@@ -104,13 +105,9 @@ pub(crate) fn register_at(
             entry["label"] = json!(label);
         }
         entries.push(entry);
-        Some(Ok(()))
+        Ok(())
     });
-    Some(match changed {
-        Some(Ok(())) => Ok((project, created)),
-        Some(Err(failure)) => Err(failure),
-        None => Err(registry_locked(registry)),
-    })
+    Some(changed.and_then(|done| done).map(|()| (project, created)))
 }
 
 /// `minimalProject`: the name checked as ProjectSchema checks it, with the schema's defaults.
@@ -134,12 +131,6 @@ fn minimal(real: &str, name: &str) -> Result<Value, Failure> {
         Failure::new("invalid_config", format!("{file}: name: {issue}"))
             .with(json!({"issues": [{"path": "name", "message": issue}]})),
     )
-}
-
-/// `withFileLock`'s refusal of `registry.yaml` held by another mesa through its wait.
-pub(crate) fn registry_locked(registry: &Path) -> Failure {
-    let lock = format!("{}.lock", registry.display());
-    crate::state::locked_by("registry.yaml", Path::new(&lock), "registry.yaml")
 }
 
 #[cfg(test)]

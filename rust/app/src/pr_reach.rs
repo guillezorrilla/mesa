@@ -35,7 +35,7 @@ impl Reached {
 pub fn reach(call: &Call, project: &str) -> Option<Result<Reached, Failure>> {
     let file = crate::profile::path(call, "config")?;
     let file = Path::new(&file);
-    let config = match crate::config::read(file)? {
+    let config = match crate::config::read(file) {
         Ok(Some(config)) => config,
         Ok(None) => {
             return Some(Err(Failure::new(
@@ -55,7 +55,7 @@ pub fn reach(call: &Call, project: &str) -> Option<Result<Reached, Failure>> {
     };
     let path = entry["path"].as_str()?.to_owned();
     let found = match crate::git::git(&path, &["remote", "get-url", "origin"])? {
-        Ok(url) => crate::prs::provider_of(&url)?,
+        Ok(url) => crate::prs::provider_of(&url),
         Err(()) => None,
     };
     let Some((provider, repo)) = found else {

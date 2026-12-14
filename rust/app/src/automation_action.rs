@@ -16,11 +16,11 @@ pub fn automation(call: &Call, run: &Value) -> Option<Result<Value, (bool, Strin
     let (name, action) = (rule["name"].as_str()?, rule["run"].as_str()?);
     let project = rule["project"].as_str()?;
     let approved = run["approved"] == true;
-    let config = crate::config::open(call)?.ok()?;
+    let config = crate::config::loaded(call).ok()?;
     let secrets = crate::config::secrets(&config);
     let home = std::env::var("HOME").ok()?;
     let vault = crate::receipt_write::vault_for(call)?;
-    let profile = crate::profile::name(call)?;
+    let profile = crate::profile::current(call);
     let argv = crate::dispatch::argv()?;
     let mut decisions = Vec::new();
     if crate::js_json::truthy(&run["trigger"]["decision"]) {
@@ -149,7 +149,7 @@ fn open(
     if let Err(failure) = gate(call, rule, approved, text, target, decisions)? {
         return Some(Err(failure));
     }
-    let config = crate::config::open(call)?.ok()?;
+    let config = crate::config::loaded(call).ok()?;
     let o = crate::open_session::Open {
         worker: false,
         project: Some(rule["project"].as_str()?),
@@ -200,7 +200,7 @@ fn send(
         return Some(Err(failure));
     }
     let id = rule["session"].as_str()?;
-    let dir = crate::profile::path(call, "sessions")?;
+    let dir = crate::profile::path_of(call, "sessions");
     // store.get
     let session = match crate::records::find(Path::new(&dir), id)? {
         Ok(Some(session)) => session,

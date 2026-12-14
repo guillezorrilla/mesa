@@ -35,7 +35,7 @@ fn ready(call: &Call) -> Option<Result<Map<String, Value>, String>> {
         ));
     }
     let id = session["id"].as_str()?;
-    let dir = crate::profile::path(call, "decisions")?;
+    let dir = crate::profile::path_of(call, "decisions");
     match crate::session_decisions::read(&dir, id)? {
         Ok(s) if s.get("off") == Some(&Value::Bool(true)) => {
             Some(Err(format!("decision assistance is off for session {id}")))
@@ -66,7 +66,7 @@ pub fn answer_call(call: &Call) -> Option<ExitCode> {
     if call.values.given("tools") {
         return crate::mcp_server::say_tools(call.json, &tools());
     }
-    let first = ready(call)?;
+    let first = ready(call).unwrap_or_else(|| Err("session binding failed".into()));
     let said = match &first {
         Ok(s) => format!(
             "{SERVER}: serving session {} ({})\n",

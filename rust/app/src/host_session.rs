@@ -55,8 +55,8 @@ impl Session {
 }
 
 /// journal.ts `journalPath`: the journal file of session `id`, which the host appends to.
-pub fn journal_file(call: &Call, id: &str) -> Option<PathBuf> {
-    Some(Path::new(&crate::profile::path(call, "journals")?).join(format!("{id}.jsonl")))
+pub fn journal_file(call: &Call, id: &str) -> PathBuf {
+    Path::new(&crate::profile::path_of(call, "journals")).join(format!("{id}.jsonl"))
 }
 
 /// readJournal's text, empty when there is none.
@@ -113,16 +113,19 @@ fn noted_goal(goal: Option<&str>, setup: Option<&str>) -> Option<String> {
 /// conversation; a conversation that has started is resumed, a new one gets its goal first.
 pub fn host(call: &Call) -> Option<ExitCode> {
     let json = call.json;
-    let id = call.one("session")?;
-    let config = match crate::config::open(call)? {
+    let id = call.arg("session");
+    let config = match crate::config::loaded(call) {
         Ok(config) => config,
         Err(code) => return Some(code),
     };
     if let Some(code) = crate::lookups::session(call, id) {
         return Some(code);
     }
-    let sessions = PathBuf::from(crate::profile::path(call, "sessions")?);
-    let record = crate::records::get(&sessions, id)?;
+    let sessions = PathBuf::from(crate::profile::path_of(call, "sessions"));
+    let record = match crate::records::record(&sessions, id) {
+        Ok(record) => record,
+        Err(failure) => return Some(failure.answer(json)),
+    };
     let text = |k: &str| record.get(k).and_then(Value::as_str);
     let agent = text("agent").unwrap_or_default().to_owned();
     if text("view") != Some("structured") || !matches!(agent.as_str(), "claude" | "codex") {
@@ -166,17 +169,13 @@ pub fn host(call: &Call) -> Option<ExitCode> {
     };
     let mode = text("mode").filter(|m| !m.is_empty());
     let args = crate::agent_command::host_args(&agent, &launch, mode, &dirs, &deny);
-    let socket = Path::new(&crate::profile::path(call, "hosts")?).join(format!("{id}.sock"));
+    let socket = Path::new(&crate::profile::path_of(call, "hosts")).join(format!("{id}.sock"));
     let session = Arc::new(Session {
         id: id.to_owned(),
-        journal: journal_file(call, id)?,
+        journal: journal_file(call, id),
         sessions,
     });
-    let goal = if resume {
-        None
-    } else {
-        noted_goal(text("goal"), text("setupSession"))
-    };
+    let goal = noted_goal(text("goal"), text("setupSession")).filter(|_| !resume);
     // The socket first: a second host is refused before it starts an agent on the conversation.
     let listener = match crate::host::serve(&socket) {
         Ok(listener) => listener,

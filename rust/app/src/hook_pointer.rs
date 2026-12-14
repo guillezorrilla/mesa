@@ -18,7 +18,7 @@ pub(crate) fn cwd_of(call: &crate::dispatch::Call, started: &Record) -> Option<O
     if let Some(cwd) = folder {
         return Some(Some(cwd.to_owned()));
     }
-    let registry = crate::profile::path(call, "registry")?;
+    let registry = crate::profile::path_of(call, "registry");
     Some(
         crate::projects::registry(std::path::Path::new(&registry))?
             .iter()
@@ -41,7 +41,7 @@ pub(crate) fn started_pointer(
     // decisionsReach: the decision command is configured while a model is and the person has not
     // turned it off, which a session's decisions file says; a file that does not read is no line.
     let decisions = model != "none" && started["agent"] != "terminal" && {
-        let file = crate::profile::path(call, "decisions")?;
+        let file = crate::profile::path_of(call, "decisions");
         let file = std::path::Path::new(&file).join(format!("{}.json", started["id"].as_str()?));
         match std::fs::read(&file) {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => true,
@@ -58,7 +58,7 @@ pub(crate) fn started_pointer(
     let guidelines = config
         .as_ref()
         .is_some_and(|c| c["sessions"]["guidelines"] == true);
-    let profile = crate::profile::name(call)?;
+    let profile = crate::profile::current(call);
     Some(pointer(started, &profile, cwd, decisions, guidelines))
 }
 

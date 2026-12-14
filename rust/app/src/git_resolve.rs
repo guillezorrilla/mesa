@@ -10,7 +10,7 @@ use std::process::ExitCode;
 use serde_json::{Value, json};
 
 use crate::dispatch::Call;
-use crate::output::{fail, say_data, usage_error};
+use crate::output::{Failure, fail, say_data, usage_error};
 
 /// The fence the conflicted paths and hunks are quoted in, as data.
 const FENCE: &str = "untrusted-conflict";
@@ -19,26 +19,29 @@ const PATH_BYTES: usize = 1_500;
 const CONFLICTS_FILE: &str = "mesa-conflicts.md";
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
+    Some(resolve(call).unwrap_or_else(|code| code))
+}
+
+fn resolve(call: &Call) -> Result<ExitCode, ExitCode> {
     let json = call.json;
-    let config = match crate::config::open(call)? {
-        Ok(config) => config,
-        Err(code) => return Some(code),
-    };
-    let project = call.one("project")?;
-    let checkout = match crate::git::selected_checkout(call, project)? {
-        Ok(checkout) => checkout,
-        Err(code) => return Some(code),
-    };
-    let path = checkout["path"].as_str()?.to_owned();
-    let status = crate::git::status(checkout.clone())?;
+    let broken = |what: &str| Failure::internal(format!("{what} could not be read")).answer(json);
+    let config = crate::config::loaded(call)?;
+    let project = call.arg("project");
+    let checkout = crate::git::selected_checkout(call, project)
+        .ok_or_else(|| broken(&format!("the checkout of {project}")))??;
+    let path = checkout["path"].as_str().unwrap_or_default().to_owned();
+    let status = crate::git::status(checkout.clone())
+        .ok_or_else(|| broken(&format!("git status in {path}")))?;
     let paths: Vec<&str> = status["changes"]
-        .as_array()?
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default()
         .iter()
         .filter(|c| c["conflicted"] == true)
         .filter_map(|c| c["path"].as_str())
         .collect();
     if paths.is_empty() {
-        return Some(usage_error(
+        return Err(usage_error(
             json,
             &format!("no file is conflicted in {path}"),
         ));
@@ -46,7 +49,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let Some(operation) = status["operation"].as_str() else {
         let message =
             format!("{path} has conflicted files but no merge, rebase or cherry-pick in progress");
-        return Some(usage_error(json, &message));
+        return Err(usage_error(json, &message));
     };
     let (session, fresh) = (call.values.value("session"), call.values.given("new"));
     let registered = checkout["registered"] == true;
@@ -57,26 +60,24 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     } else {
         Some(match crate::board::empty(call) {
             Some(()) => Vec::new(),
-            None => match crate::board_look::rows(call, "board")? {
-                Ok(rows) => rows,
-                Err(failed) => return Some(failed.print(call.json)),
-            },
+            None => crate::board_look::looked(call, "board").map_err(|f| f.answer(json))?,
         })
     };
     let mut diff = vec!["--literal-pathspecs", "diff", "--no-color", "--"];
     diff.extend(&paths);
     let hunks = match crate::git::must(&path, &diff, "cannot read the conflict hunks", 60) {
         Ok(hunks) => hunks,
-        Err(failed) => return Some(failed.print(json)),
+        Err(failed) => return Err(failed.print(json)),
     };
     let dir_args = ["rev-parse", "--absolute-git-dir"];
     let git_dir = match crate::git::must(&path, &dir_args, "cannot find the git dir", 60) {
         Ok(dir) => dir,
-        Err(failed) => return Some(failed.print(json)),
+        Err(failed) => return Err(failed.print(json)),
     };
     let conflicts = format!("{}/{CONFLICTS_FILE}", git_dir.trim());
-    let ctx = crate::launch::Ctx::new(call, config.clone())?;
-    let secrets = crate::guardrail::secrets(Some(&config))?;
+    let ctx = crate::launch::Ctx::new(call, config.clone())
+        .ok_or_else(|| broken("the profile's settings"))?;
+    let secrets = crate::guardrail::secrets(Some(&config)).unwrap_or_default();
     let data = |text: &str, bytes: usize| {
         let clean = crate::untrusted::typeable(&crate::redact::whole(text, &ctx.home, &secrets));
         let clean = clean.trim_end_matches(crate::schema::is_js_space);
@@ -91,9 +92,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         "# Conflict hunks (git diff) of the {operation} in {path}\n\n{}\n",
         data(diff, usize::MAX)
     );
-    crate::state::write_atomic(Path::new(&conflicts), file.as_bytes(), 0o600)?;
+    crate::state::written(Path::new(&conflicts), file.as_bytes(), 0o600)
+        .map_err(|f| f.answer(json))?;
     if both {
-        return Some(usage_error(json, "pass --session or --new, not both"));
+        return Err(usage_error(json, "pass --session or --new, not both"));
     }
     let resume = match operation {
         "merge" => "git commit --no-edit",
@@ -122,7 +124,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let target = match session {
         Some(id) => match rows.iter().find(|r| r["managed"] == true && r["id"] == id) {
             Some(r) if !crate::js_json::truthy(&r["endedAt"]) => Some(r),
-            _ => return Some(fail(json, "not_found", &format!("no live session {id}"))),
+            _ => return Err(fail(json, "not_found", &format!("no live session {id}"))),
         },
         None if there.len() > 1 => {
             let ids: Vec<&str> = there.iter().filter_map(|r| r["id"].as_str()).collect();
@@ -130,14 +132,19 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 "several sessions work in {path} ({}): pass --session <id>, or --new",
                 ids.join(", ")
             );
-            return Some(usage_error(json, &message));
+            return Err(usage_error(json, &message));
         }
         None => there.first().copied(),
     };
     if let Some(target) = target {
-        let id = target["id"].as_str()?;
-        let threshold = config["decisions"]["threshold"].as_f64()?;
-        let placement = match crate::idle_delivery::idle_placement(target, threshold)? {
+        let id = target["id"].as_str().unwrap_or_default();
+        // ConfigSchema defaults it; a config that loaded has it.
+        let threshold = config["decisions"]["threshold"]
+            .as_f64()
+            .unwrap_or_default();
+        let placed = crate::idle_delivery::idle_placement(target, threshold)
+            .ok_or_else(|| broken(&format!("session {id}'s state")))?;
+        let placement = match placed {
             Ok(placement) => placement,
             Err(waiting) => {
                 let reason = waiting
@@ -147,9 +154,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                     .unwrap_or_default();
                 let message = format!(
                     "session {id} is {}{reason}, so nothing was sent: try again once it is idle, or pass --new",
-                    waiting["state"].as_str()?
+                    waiting["state"].as_str().unwrap_or_default()
                 );
-                return Some(usage_error(json, &message));
+                return Err(usage_error(json, &message));
             }
         };
         let what = crate::idle_delivery::What {
@@ -157,8 +164,20 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             inputs: json!({"checkout": path, "session": id}),
             prompt,
         };
-        let delivered = crate::idle_delivery::deliver_idle(call, target, &placement, what)?;
-        let status = delivered["status"].as_str()?;
+        // A send refused as it said so itself (a view that could not open): its refusal.
+        let delivered = crate::output::quietly(|| {
+            crate::idle_delivery::deliver_idle(call, target, &placement, what)
+        });
+        let Some(delivered) = delivered else {
+            let (code, message) = crate::output::last_failure().unwrap_or_else(|| {
+                (
+                    "internal".into(),
+                    format!("the send to session {id} failed"),
+                )
+            });
+            return Err(fail(json, &code, &message));
+        };
+        let status = delivered["status"].as_str().unwrap_or_default();
         if status != "delivered" {
             let why = delivered["reason"].as_str().unwrap_or(status);
             let message = if status == "uncertain" {
@@ -173,20 +192,21 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             } else {
                 "usage"
             };
-            return Some(fail(json, code, &message));
+            return Err(fail(json, code, &message));
         }
         let data = json!({"session": id, "how": "sent", "conflictsFile": conflicts});
         let text = format!("the conflicts were sent to session {id}; every hunk is in {conflicts}");
-        return Some(say_data(json, &data, &text));
+        return Ok(say_data(json, &data, &text));
     }
     // checkoutWorktree: a new session in an unregistered checkout runs in it.
-    let project = checkout["project"].as_str()?;
+    let project = checkout["project"].as_str().unwrap_or_default();
     let worktree = if registered {
         None
     } else {
-        match crate::worktree_create::checkout(call, project, &path)? {
-            Ok(worktree) => Some(worktree),
-            Err((code, message)) => return Some(fail(json, code, &message)),
+        match crate::worktree_create::checkout(call, project, &path) {
+            Some(Ok(worktree)) => Some(worktree),
+            Some(Err((code, message))) => return Err(fail(json, code, &message)),
+            None => return Err(broken(&format!("the worktrees of {project}"))),
         }
     };
     let open = crate::open_session::Open {
@@ -215,15 +235,19 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         automation: None,
         review: None,
     };
-    let id = match crate::open_session::opened(call, config, &open)? {
-        crate::open_session::Opened::Started(record, ..) => record.get("id")?.as_str()?.to_owned(),
-        crate::open_session::Opened::Refused(failure) => return Some(failure.answer(json)),
-        crate::open_session::Opened::Said(code) => return Some(code),
+    let opened = crate::open_session::opened(call, config, &open)
+        .ok_or_else(|| broken("the new session's settings"))?;
+    let id = match opened {
+        crate::open_session::Opened::Started(record, ..) => {
+            record["id"].as_str().unwrap_or_default().to_owned()
+        }
+        crate::open_session::Opened::Refused(failure) => return Err(failure.answer(json)),
+        crate::open_session::Opened::Said(code) => return Err(code),
     };
     let data = json!({"session": id, "how": "started", "conflictsFile": conflicts});
     let text =
         format!("the conflicts were handed to new session {id}; every hunk is in {conflicts}");
-    Some(say_data(json, &data, &text))
+    Ok(say_data(json, &data, &text))
 }
 
 /// `sessionsIn`: an unended Mesa agent session working in `checkout`, in it as a worktree it

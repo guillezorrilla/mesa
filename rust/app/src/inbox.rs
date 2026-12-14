@@ -842,12 +842,13 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             }
         }
         "notifications delivered" => {
-            Op::Delivered(call.one("ids")?.split(',').map(str::to_owned).collect())
+            Op::Delivered(call.arg("ids").split(',').map(str::to_owned).collect())
         }
         "notifications delivery" => Op::Delivery {
             claim: call.values.given("claim"),
         },
-        "notifications deliver" => {
+        // "notifications deliver", the last name dispatch.rs routes here.
+        _ => {
             let data = deliver(call)?;
             let text = data["detail"]
                 .as_str()
@@ -855,7 +856,6 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 .to_owned();
             return Some(say_data(call.json, &data, &text));
         }
-        _ => return None,
     };
     Some(match outcome(call, &op)? {
         Ok((data, text)) => say_data(call.json, &data, &text),
@@ -947,22 +947,22 @@ fn background(call: &Call) -> Option<Value> {
 /// `op` over the profile's Inbox, its state written under its lock when the op changes it.
 fn outcome(call: &Call, op: &Op) -> Option<Outcome> {
     let config = match op {
-        Op::Delivery { .. } => Some(crate::config::load(Path::new(&crate::profile::path(
+        Op::Delivery { .. } => Some(crate::config::load(Path::new(&crate::profile::path_of(
             call, "config",
-        )?))??),
+        )))??),
         _ => None,
     };
-    let sessions = crate::profile::path(call, "sessions")?;
+    let sessions = crate::profile::path_of(call, "sessions");
     let records: Vec<Value> = crate::records::readable(Path::new(&sessions))?
         .into_iter()
         .map(Value::Object)
         .collect();
-    let events = PathBuf::from(crate::profile::path(call, "events")?);
+    let events = PathBuf::from(crate::profile::path_of(call, "events"));
     let notes = crate::units::release_notes::notes()?;
     let now = crate::state::now_iso();
-    let file = PathBuf::from(crate::profile::path(call, "notifications")?);
-    let tasks = PathBuf::from(crate::profile::path(call, "tasks")?);
-    let ledger = PathBuf::from(crate::profile::path(call, "automationState")?);
+    let file = PathBuf::from(crate::profile::path_of(call, "notifications"));
+    let tasks = PathBuf::from(crate::profile::path_of(call, "tasks"));
+    let ledger = PathBuf::from(crate::profile::path_of(call, "automationState"));
     let gates = projected(&ledger, &tasks)?;
     let from = Sources {
         records: &records,

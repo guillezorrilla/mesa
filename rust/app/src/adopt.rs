@@ -117,7 +117,7 @@ pub(crate) type Adopted = (Map<String, Value>, String, Option<String>);
 pub(crate) fn adopt_session(call: &Call, ctx: &Ctx, a: Adopt) -> Option<Result<Adopted, Failure>> {
     let id = a.id;
     let refuse = |code: &'static str, message: String| Some(Err(Failure::new(code, message)));
-    let records = match crate::session_goals::list(Path::new(&ctx.sessions))? {
+    let records = match crate::records::listed(Path::new(&ctx.sessions)) {
         Ok(records) => records,
         Err(failure) => return Some(Err(failure)),
     };

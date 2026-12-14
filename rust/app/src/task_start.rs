@@ -1,8 +1,7 @@
 //! `tasks.start` (tasks/tasks.ts) for `mesa worker --task <id>`: a ready task claimed `running`
 //! under the lock, its worker opened with the task's spec as the goal, and each recorded on the
 //! other; a start whose worker does not open puts the task back, a failed one counted
-//! (`failedStart`). With another task running, whose worker's news settles it first, the original
-//! decides.
+//! (`failedStart`). The file is settled by the running tasks' workers' news first, as the store reads.
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -11,27 +10,27 @@ use serde_json::{Map, Value, json};
 
 use crate::dispatch::Call;
 use crate::open_session::Opened;
-use crate::output::{fail, say_data};
+use crate::output::{Failure, say_data};
 use crate::state::{Change, change_json, now_iso};
 use crate::task_file::{failed_start, settled_file, valid, with_gates, with_states};
 
 /// The claim's checks, before the worker's own: core's not_found or not-ready refusal, or the
-/// task's spec; `None` for the original.
+/// task's spec.
 pub fn ready(call: &Call, file: &Path, id: &str) -> Option<Result<String, ExitCode>> {
-    let read = change_json::<(), Result<String, (&str, String)>>(file, |current| {
-        let Some((tasks, gates)) = settled_file(call, current) else {
-            return Change::Original;
-        };
+    let read = change_json::<(), Result<String, Failure>>(file, |current| {
         // Nothing written: the file stays as it is read.
         Change::Fail(
-            claimable(&with_states(tasks), &gates, id)
-                .map(|task| task["spec"].as_str().unwrap_or_default().to_owned()),
+            settled_file(call, file, current).and_then(|(tasks, gates)| {
+                claimable(&tasks, &gates, id)
+                    .map(|task| task["spec"].as_str().unwrap_or_default().to_owned())
+            }),
         )
-    })?;
-    Some(match read.err()? {
-        Ok(spec) => Ok(spec),
-        Err((code, message)) => Err(fail(call.json, code, &message)),
-    })
+    });
+    let spec = match read {
+        Some(Err(read)) => read,
+        _ => Err(crate::fresh::unchanged(file)),
+    };
+    Some(spec.map_err(|failure| failure.answer(call.json)))
 }
 
 /// `tasks.start` once the worker's checks passed: the claim, the worker `open` starts, and what
@@ -45,11 +44,11 @@ pub fn start(
 ) -> Option<ExitCode> {
     let json = call.json;
     let started_at = now_iso();
-    let claimed = change_json::<Value, (&str, String)>(file, |current| {
-        let Some((tasks, gates)) = settled_file(call, current) else {
-            return Change::Original;
+    let claimed = change_json::<Value, Failure>(file, |current| {
+        let (tasks, gates) = match settled_file(call, file, current) {
+            Ok(read) => read,
+            Err(failure) => return Change::Fail(failure),
         };
-        let tasks = with_states(tasks);
         let task = match claimable(&tasks, &gates, id) {
             Ok(task) => task.clone(),
             Err(refusal) => return Change::Fail(refusal),
@@ -64,14 +63,12 @@ pub fn start(
                 t
             })
             .collect();
-        match written(tasks, gates) {
-            Some(next) => Change::Next(next, task),
-            None => Change::Original,
-        }
-    })?;
+        Change::Next(written(tasks, gates), task)
+    })
+    .unwrap_or_else(|| Err(crate::fresh::unchanged(file)));
     let before = match claimed {
         Ok(task) => task,
-        Err((code, message)) => return Some(fail(json, code, &message)),
+        Err(failure) => return Some(failure.answer(json)),
     };
     let ours = |t: &Value| t["state"] == "running" && t["startedAt"] == started_at.as_str();
     let opened = open();
@@ -84,7 +81,7 @@ pub fn start(
     };
     match opened {
         Opened::Started(worker, receipt, warning, agent_reads) => {
-            let worker_id = worker["id"].as_str()?.to_owned();
+            let worker_id = worker["id"].as_str().unwrap_or_default().to_owned();
             crate::records::edit(sessions, &worker_id, |r| {
                 r.insert("task".into(), json!(id));
                 true
@@ -97,7 +94,10 @@ pub fn start(
                 next.shift_remove("startFailures");
                 next.insert("worker".into(), json!(worker_id));
                 Value::Object(next)
-            })?;
+            });
+            // The task cannot be gone (tasks are never removed): a change that does not write
+            // leaves the task as claimed.
+            let task = task.unwrap_or_else(|| before.clone());
             let lost = (task["worker"] != worker_id.as_str()).then(|| {
                 format!(
                     "task {id} was given back while its worker opened; {worker_id} runs without it"
@@ -110,7 +110,7 @@ pub fn start(
                 worker
             };
             let mut data = Map::new();
-            let text = format!("{} running in {worker_id}", task["id"].as_str()?);
+            let text = format!("{id} running in {worker_id}");
             data.insert("task".into(), task);
             data.insert("worker".into(), Value::Object(worker));
             data.insert("receipt".into(), receipt);
@@ -149,7 +149,7 @@ pub fn start(
 /// the task as it reads, the file settled first.
 fn change(call: &Call, file: &Path, id: &str, next: impl FnOnce(&Value) -> Value) -> Option<Value> {
     change_json::<Value, ()>(file, |current| {
-        let Some((mut tasks, gates)) = settled_file(call, current) else {
+        let Ok((mut tasks, gates)) = settled_file(call, file, current) else {
             return Change::Fail(());
         };
         let Some(at) = tasks.iter().position(|t| t["id"] == id) else {
@@ -160,28 +160,31 @@ fn change(call: &Call, file: &Path, id: &str, next: impl FnOnce(&Value) -> Value
         let shown = with_gates(&tasks, &gates)
             .into_iter()
             .find(|t| t["id"] == id);
-        match (written(tasks, gates), shown) {
-            (Some(file), Some(shown)) => Change::Next(file, shown),
-            _ => Change::Fail(()),
+        match shown {
+            Some(shown) => Change::Next(written(tasks, gates), shown),
+            None => Change::Fail(()),
         }
     })?
     .ok()
 }
 
-/// The file as TaskFile writes it: each task and gate in the schema's order.
-fn written(tasks: Vec<Value>, gates: Vec<Value>) -> Option<Value> {
-    let (tasks, gates) = valid(Some(&json!({"tasks": tasks, "gates": gates})))?;
-    Some(json!({"tasks": tasks, "gates": gates}))
+/// The file as TaskFile writes it: each task and gate in the schema's order (as read, for one
+/// the schema would refuse, which no change here makes).
+fn written(tasks: Vec<Value>, gates: Vec<Value>) -> Value {
+    let file = json!({"tasks": tasks, "gates": gates});
+    match valid(Some(&file)) {
+        Some((tasks, gates)) => json!({"tasks": tasks, "gates": gates}),
+        None => file,
+    }
 }
 
 /// The claim's check: the task, `ready` as it reads (an open gate makes it `blocked`).
-fn claimable<'a>(
-    tasks: &'a [Value],
-    gates: &[Value],
-    id: &str,
-) -> Result<&'a Value, (&'static str, String)> {
+fn claimable<'a>(tasks: &'a [Value], gates: &[Value], id: &str) -> Result<&'a Value, Failure> {
     let Some(found) = tasks.iter().find(|t| t["id"] == id) else {
-        return Err(("not_found", format!("no task {id}; see mesa tasks")));
+        return Err(Failure::new(
+            "not_found",
+            format!("no task {id}; see mesa tasks"),
+        ));
     };
     let reads = with_gates(std::slice::from_ref(found), gates)[0]["state"].clone();
     let reads = reads.as_str().unwrap_or_default();
@@ -191,7 +194,10 @@ fn claimable<'a>(
         } else {
             ""
         };
-        return Err(("usage", format!("task {id} is {reads}, not ready{why}")));
+        return Err(Failure::new(
+            "usage",
+            format!("task {id} is {reads}, not ready{why}"),
+        ));
     }
     Ok(found)
 }

@@ -217,27 +217,43 @@ pub struct Read {
 /// The chat of the session `mesa chat` names, for a session whose record exists; `Err` when
 /// refused, printed.
 pub fn read(call: &Call) -> Option<Result<Read, ExitCode>> {
+    Some(read_chat(call))
+}
+
+/// `read` with every answer printed: core's refusal, or an internal error naming what of the
+/// session's transcript or journal did not read.
+fn read_chat(call: &Call) -> Result<Read, ExitCode> {
     let json = call.json;
-    let id = call.one("session")?;
+    let id = call.arg("session");
+    let unread = |what: &str| {
+        let message = format!("session {id}: its {what} could not be read");
+        crate::output::fail(json, "internal", &message)
+    };
     let count = match call.values.value("count") {
-        Some(value) => usize::try_from(crate::lookups::whole(value)?).ok()?,
+        // wholeNumber: a safe integer of digits.
+        Some(value) => match crate::lookups::whole(value) {
+            Some(n) => usize::try_from(n).unwrap_or(usize::MAX - 1),
+            None => {
+                let message = format!("--count must be a whole number, not {value}");
+                return Err(crate::output::usage_error(json, &message));
+            }
+        },
         None => CHAT_COUNT,
     };
-    let sessions = crate::profile::path(call, "sessions")?;
-    let record = crate::records::get(Path::new(&sessions), id)?;
-    let read = match crate::responses::read(&record, id, count.checked_add(1)?, json)? {
-        Ok(read) => read,
-        Err(code) => return Some(Err(code)),
+    let sessions = crate::profile::path_of(call, "sessions");
+    let Some(record) = crate::records::get(Path::new(&sessions), id) else {
+        let failure = crate::units::profile_paths::unreadable(Path::new(&sessions), id);
+        return Err(failure.answer(json));
     };
-    let (mut messages, more) = chat_messages(&read, count)?;
+    let read = crate::responses::read(&record, id, count.saturating_add(1), json)
+        .ok_or_else(|| unread("transcript"))??;
+    let (mut messages, more) = chat_messages(&read, count).ok_or_else(|| unread("chat"))?;
     messages.reverse();
     let history = messages.clone();
     let mut suggestion = None;
     if record.get("view") == Some(&json!("structured")) {
-        (messages, suggestion) = match crate::live_chat::fold(call, &record, id, messages)? {
-            Ok(folded) => folded,
-            Err(code) => return Some(Err(code)),
-        };
+        (messages, suggestion) = crate::live_chat::fold(call, &record, id, messages)
+            .ok_or_else(|| unread("journal"))??;
     }
     let mut data = json!({"messages": messages, "count": messages.len(), "more": more});
     if let Some(why) = read.unavailable {
@@ -246,24 +262,25 @@ pub fn read(call: &Call) -> Option<Result<Read, ExitCode>> {
     if let Some(suggestion) = suggestion {
         data["suggestion"] = json!(suggestion);
     }
-    Some(Ok(Read {
+    Ok(Read {
         record,
         history,
         data,
-    }))
+    })
 }
 
 /// `mesa chat <session>` for a session whose record exists; `None` when unsure.
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
-    let data = match read(call)? {
+    let data = match read_chat(call) {
         Ok(read) => read.data,
         Err(code) => return Some(code),
     };
     if let Some(why) = data["unavailable"].as_str() {
         return Some(say_data(json, &data, why));
     }
-    let messages = data["messages"].as_array()?;
+    let empty = Vec::new();
+    let messages = data["messages"].as_array().unwrap_or(&empty);
     let more = data["more"] == json!(true);
     let said: Vec<String> = messages
         .iter()

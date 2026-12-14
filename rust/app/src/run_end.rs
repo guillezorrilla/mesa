@@ -48,7 +48,7 @@ pub fn wait_and_say(
     started: Started,
     timeout: u64,
 ) -> Option<ExitCode> {
-    let data = match wait(call, ctx, runs, started, timeout)? {
+    let data = match waited(call, ctx, runs, started, timeout) {
         Ok(data) => data,
         Err(failure) => return Some(failure.answer(call.json)),
     };
@@ -100,6 +100,17 @@ pub fn wait(
     started: Started,
     timeout: u64,
 ) -> Option<Result<Map<String, Value>, crate::output::Failure>> {
+    Some(waited(call, ctx, runs, started, timeout))
+}
+
+/// `wait`, or the error that ends it: a run record that does not read, or an end not recorded.
+fn waited(
+    call: &Call,
+    ctx: &Ctx,
+    runs: &str,
+    started: Started,
+    timeout: u64,
+) -> Result<Map<String, Value>, crate::output::Failure> {
     let Started {
         record: run,
         how,
@@ -110,19 +121,26 @@ pub fn wait(
     let end = |r: Record, pane: Option<&Value>, killed: Option<&str>| {
         end(ctx, runs, r, pane, killed, opening.as_ref(), false)
     };
-    let id = run["id"].as_str()?.to_owned();
+    let id = run["id"].as_str().unwrap_or_default().to_owned();
     let dir = Path::new(&ctx.sessions).to_path_buf();
-    let current = || crate::records::get(&dir, &id);
+    let current = || {
+        crate::records::get(&dir, &id).ok_or_else(|| {
+            let message = format!("session {id}'s record does not read");
+            crate::output::Failure::new("invalid_config", message)
+        })
+    };
+    let unended =
+        || crate::output::Failure::internal(format!("could not record the end of run {id}"));
     let mut waited = 0;
     let finished = loop {
         let now = current()?;
         // A hook may have ended it already: its record keeps how it exited.
         if now.get("endedAt").is_some() && waited == 0 {
-            break Some(end(now, None, None)?);
+            break Some(end(now, None, None).ok_or_else(unended)?);
         }
         let row = pane(ctx, &now);
         if row.as_ref().is_none_or(|p| p["dead"] == true) {
-            break Some(end(current()?, row.as_ref(), None)?);
+            break Some(end(current()?, row.as_ref(), None).ok_or_else(unended)?);
         }
         if waited >= timeout * 1000 {
             break None;
@@ -135,7 +153,7 @@ pub fn wait(
         Some(f) => f,
         None => {
             let killed = format!("timed out after {timeout} s");
-            let f = end(current()?, None, Some(&killed))?;
+            let f = end(current()?, None, Some(&killed)).ok_or_else(unended)?;
             // A timeout commits the failed end before its error: its queue still starts.
             queued = start_after(call, ctx, &id);
             if f.result["ok"] != true {
@@ -144,7 +162,7 @@ pub fn wait(
                     "session {id} ran {goal} past its {timeout} s timeout: its window was closed and the session marked failed"
                 );
                 let failure = crate::output::Failure::new("timeout", message);
-                return Some(Err(failure.with(json!({"session": id}))));
+                return Err(failure.with(json!({"session": id})));
             }
             f
         }
@@ -164,7 +182,7 @@ pub fn wait(
     if let Some(w) = &warning {
         data.insert("warning".into(), json!(w));
     }
-    Some(Ok(data))
+    Ok(data)
 }
 
 /// runSkill's `stopped` once the run is over: what was queued after it started, its warning.

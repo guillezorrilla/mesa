@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value, json};
 
-use crate::native_history::{codex_home, env_dir, home, parsed, rollout_files};
+use crate::native_history::{codex_home, env_dir, parsed, rollout_files};
 
 /// Whether a folder from the environment joins as Node's path.join would leave it: absolute, no
 /// empty, `.` or `..` part, no trailing slash.
@@ -27,7 +27,7 @@ pub fn transcript(agent: &str, id: &str) -> Option<Option<PathBuf>> {
     if id.contains(['/', '\0']) {
         return None;
     }
-    let home = home()?;
+    let home = crate::profile::home();
     match agent {
         "claude" => {
             let dir = env_dir("CLAUDE_CONFIG_DIR", &home, ".claude").join("projects");

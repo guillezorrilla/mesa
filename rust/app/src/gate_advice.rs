@@ -14,7 +14,8 @@ use crate::output::{fail, say_data};
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let id = call.one("id")?;
     let file = crate::profile::path(call, "tasks")?;
-    let gate = crate::units::format::open_gates(Path::new(&file))?
+    let gate = crate::units::format::open_gates(Path::new(&file))
+        .ok()?
         .into_iter()
         .find(|g| g["id"] == id);
     let Some(gate) = gate else {

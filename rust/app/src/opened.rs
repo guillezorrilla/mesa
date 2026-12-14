@@ -107,7 +107,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                     kept
                 }
             };
-            if let Err(code) = crate::config_set::set(call, "grid.groups", json!(groups))? {
+            if let Err(code) = crate::config_set::set(call, "grid.groups", json!(groups)) {
                 return Some(code);
             }
             let done = if call.name == "grid save" {
@@ -134,12 +134,12 @@ fn discover(call: &Call, root: &str) -> Option<ExitCode> {
         .ok()?
         .to_str()?
         .to_owned();
-    let registry = match crate::projects::registry_read(Path::new(&crate::profile::path(
-        call, "registry",
-    )?))? {
-        Ok(registry) => registry,
-        Err(failure) => return Some(failure.answer(json)),
-    };
+    let registry =
+        match crate::projects::registry_read(Path::new(&crate::profile::path_of(call, "registry")))
+        {
+            Ok(registry) => registry,
+            Err(failure) => return Some(failure.answer(json)),
+        };
     let registered: Vec<&str> = registry.iter().filter_map(|e| e["path"].as_str()).collect();
     let mut pending = std::collections::VecDeque::from([(start, 0)]);
     let mut found: Vec<Value> = Vec::new();

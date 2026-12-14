@@ -14,7 +14,7 @@ use std::collections::HashMap;
 use crate::decision_log::{Entry, Filter};
 use crate::dispatch::Call;
 use crate::impact_records::ImpactRecord;
-use crate::output::{say_data, usage_error};
+use crate::output::{fail, say_data, usage_error};
 
 const DAY_MS: i64 = 86_400_000;
 const EMPTY_IMPACT: &str = "Nothing yet. Moments appear when Mesa catches a question, brings a note in, stops a command or keeps a note.";
@@ -369,7 +369,10 @@ pub fn report(call: &Call) -> Option<ExitCode> {
     let days = match call.values.value("days") {
         None => 7,
         Some(days) if crate::checks::whole_number(days) => {
-            crate::schema::js_trim(days).parse::<i64>().ok()?
+            // INFALLIBLE: whole_number keeps it to 2^53, well inside i64.
+            crate::schema::js_trim(days)
+                .parse::<i64>()
+                .expect("a whole number")
         }
         Some(days) => {
             return Some(usage_error(
@@ -381,24 +384,30 @@ pub fn report(call: &Call) -> Option<ExitCode> {
     let project = call.values.value("project").filter(|p| !p.is_empty());
     let session = call.values.value("session").filter(|s| !s.is_empty());
     if let Some(project) = project
-        && let Err(code) = crate::projects::opened(call, project)?
+        && let Err(code) = crate::projects::open_project(call, project)
     {
         return Some(code);
     }
-    let sessions = crate::profile::path(call, "sessions")?;
+    let sessions = crate::profile::path_of(call, "sessions");
     if let Some(session) = session {
         // store.get: an unknown id is not_found; a record that does not read is the original's.
         if let Some(code) = crate::lookups::session(call, session) {
             return Some(code);
         }
-        crate::records::get(Path::new(&sessions), session)?;
+        if let Err(failure) = crate::records::record(Path::new(&sessions), session) {
+            return Some(failure.answer(json));
+        }
     }
-    let since_ms = crate::state::now_ms().checked_sub(days.checked_mul(DAY_MS)?)?;
-    if since_ms < 0 {
-        return None;
-    }
+    // `new Date(now - days * DAY).toISOString()`: past Date's range it throws.
+    let since_ms = days
+        .checked_mul(DAY_MS)
+        .and_then(|back| crate::state::now_ms().checked_sub(back))
+        .filter(|ms| *ms >= -8_640_000_000_000_000);
+    let Some(since_ms) = since_ms else {
+        return Some(fail(json, "internal", "Invalid time value"));
+    };
     let since = crate::state::iso(since_ms);
-    let dir = crate::profile::path(call, "decisionLog")?;
+    let dir = crate::profile::path_of(call, "decisionLog");
     let filter = Filter {
         since: Some(&since),
         session,
@@ -406,9 +415,12 @@ pub fn report(call: &Call) -> Option<ExitCode> {
     };
     let entries = crate::decision_log::read(Path::new(&dir), &filter)?;
     // configIfAny: no config, no receipts.
-    let config = crate::config::load(Path::new(&crate::profile::path(call, "config")?))?;
+    let config = match crate::config::read(Path::new(&crate::profile::path_of(call, "config"))) {
+        Ok(config) => config,
+        Err(failure) => return Some(failure.answer(json)),
+    };
     let vault = config.as_ref().and_then(|c| c["vault"].as_str());
-    let profile = crate::profile::name(call)?;
+    let profile = crate::profile::current(call);
     let receipts = match vault {
         Some(vault) if Path::new(vault).exists() => {
             receipts(Path::new(vault), &since, &profile, session, project)?
@@ -428,7 +440,7 @@ pub fn report(call: &Call) -> Option<ExitCode> {
         .chain(receipt_sessions.iter().map(String::as_str))
         .filter(|id| crate::js_json::held_plain(id).as_deref() == Some(*id))
         .collect();
-    let events = crate::profile::path(call, "events")?;
+    let events = crate::profile::path_of(call, "events");
     let records =
         crate::impact_records::gather(&named, Path::new(&sessions), Path::new(&events), vault)?;
 
@@ -441,8 +453,10 @@ pub fn report(call: &Call) -> Option<ExitCode> {
         match e.status() {
             "opened" => opened.push(e),
             "marked" => {
-                let moment = e.text("moment")?;
-                if !marks.iter().any(|(m, _)| *m == moment) {
+                // A mark names its moment; one that does not marks none.
+                if let Some(moment) = e.text("moment")
+                    && !marks.iter().any(|(m, _)| *m == moment)
+                {
                     marks.push((moment, e.text("mark")));
                 }
             }
@@ -457,9 +471,10 @@ pub fn report(call: &Call) -> Option<ExitCode> {
     };
     for e in decisions.into_iter().rev() {
         let g = group(&mut groups, &records, e.text("session"), e.text("project"));
-        let by = e.text("by")?;
-        if by != "rules" {
-            g.model = Some(by.to_owned());
+        // `if (e.by !== 'rules') model = e.by`
+        match e.text("by") {
+            Some("rules") => {}
+            by => g.model = by.map(str::to_owned),
         }
         if e.fields.get("changed") != Some(&Value::Bool(true)) {
             let key = if e.fields.get("repeat") == Some(&Value::Bool(true)) {
@@ -491,7 +506,7 @@ pub fn report(call: &Call) -> Option<ExitCode> {
         }
         let record = e.text("session").and_then(|s| records.get(s));
         let (mut moment, count) = log_moment(e, record, &opened)?;
-        let mark = mark_of(e.text("id")?);
+        let mark = e.text("id").and_then(mark_of);
         if let Some(mark) = mark {
             moment.insert("marked".into(), json!(mark));
         } else {
@@ -560,7 +575,7 @@ pub fn report(call: &Call) -> Option<ExitCode> {
             .filter(|p| !p.is_empty());
         text.push(format!(
             "{}{}",
-            crate::js_json::lossy(&g.name)?,
+            crate::js_json::lossy(&g.name).unwrap_or_default(),
             shown.map_or(String::new(), |p| format!(" ({p})"))
         ));
         for m in &g.moments {
@@ -572,7 +587,7 @@ pub fn report(call: &Call) -> Option<ExitCode> {
             let then = m["outcome"]["text"].as_str();
             text.push(format!(
                 "  {clock}  {}{}{}",
-                crate::js_json::lossy(&m["title"])?,
+                crate::js_json::lossy(&m["title"]).unwrap_or_default(),
                 rules.map_or(String::new(), |r| format!(" (rules: {r})")),
                 then.map_or(String::new(), |t| format!(". {t}")),
             ));

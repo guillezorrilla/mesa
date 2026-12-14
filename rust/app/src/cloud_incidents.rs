@@ -54,31 +54,32 @@ impl Counted {
     }
 }
 
-fn time(entry: &Value) -> Option<Option<i64>> {
-    q::date_parse(entry["time"].as_str()?)
+fn time(entry: &Value) -> Option<i64> {
+    q::date_parse(entry["time"].as_str().unwrap_or_default())
 }
 
 /// incidents.ts `perMinute`.
-fn per_minute(entries: &[Value], from: i64, to: i64) -> Option<Vec<usize>> {
+fn per_minute(entries: &[Value], from: i64, to: i64) -> Vec<usize> {
     let n = (((to - from) as f64 / 60_000.0).ceil()).max(1.0) as usize;
     let mut buckets = vec![0; n];
     for entry in entries {
-        if let Some(t) = time(entry)? {
+        if let Some(t) = time(entry) {
             let at = ((t - from) as f64 / 60_000.0).floor();
             if at >= 0.0 && (at as usize) < n {
                 buckets[at as usize] += 1;
             }
         }
     }
-    Some(buckets)
+    buckets
 }
 
 /// incidents.ts `groupStats`: 24 counts over the range, the top 5 message variants, the facets.
-pub fn group_stats(entries: &[Value], from: i64, to: i64) -> Option<Value> {
+/// Entries are cloud_entry's: their message and field values are strings.
+pub fn group_stats(entries: &[Value], from: i64, to: i64) -> Value {
     let width = (to - from) as f64 / 24.0;
     let mut spark = [0u64; 24];
     for entry in entries {
-        if let Some(t) = time(entry)? {
+        if let Some(t) = time(entry) {
             let at = ((t - from) as f64 / width).floor();
             if (0.0..24.0).contains(&at) {
                 spark[at as usize] += 1;
@@ -88,7 +89,7 @@ pub fn group_stats(entries: &[Value], from: i64, to: i64) -> Option<Value> {
     let mut variants = Counted::default();
     let mut firsts: HashMap<String, String> = HashMap::new();
     for entry in entries {
-        let head = split_message(entry["message"].as_str()?).0;
+        let head = split_message(entry["message"].as_str().unwrap_or_default()).0;
         let key = crate::log_normalize::strict(head);
         firsts.entry(key.clone()).or_insert_with(|| head.to_owned());
         variants.add(&key);
@@ -99,19 +100,22 @@ pub fn group_stats(entries: &[Value], from: i64, to: i64) -> Option<Value> {
         .take(5)
         .map(|(key, count)| json!({"message": firsts[key], "count": count}))
         .collect();
-    Some(json!({"spark": spark, "variants": variants, "facets": facets(entries)?}))
+    json!({"spark": spark, "variants": variants, "facets": facets(entries)})
 }
 
 /// facets.ts `facetsOf(entries, 6, 5)`.
-fn facets(entries: &[Value]) -> Option<Vec<Value>> {
+fn facets(entries: &[Value]) -> Vec<Value> {
     let mut keys: Vec<String> = Vec::new();
     let mut by_key: HashMap<String, Counted> = HashMap::new();
     for entry in entries {
-        for (key, value) in entry["fields"].as_object()? {
+        for (key, value) in entry["fields"].as_object().into_iter().flatten() {
             if !by_key.contains_key(key) {
                 keys.push(key.clone());
             }
-            by_key.entry(key.clone()).or_default().add(value.as_str()?);
+            by_key
+                .entry(key.clone())
+                .or_default()
+                .add(value.as_str().unwrap_or_default());
         }
     }
     let mut fields: Vec<(&String, usize)> = keys
@@ -119,21 +123,19 @@ fn facets(entries: &[Value]) -> Option<Vec<Value>> {
         .map(|k| (k, by_key[k].counts.values().sum()))
         .collect();
     fields.sort_by_key(|a| std::cmp::Reverse(a.1));
-    Some(
-        fields
-            .into_iter()
-            .take(6)
-            .map(|(key, _)| {
-                let values: Vec<Value> = by_key[key]
-                    .most()
-                    .into_iter()
-                    .take(5)
-                    .map(|(value, count)| json!({"value": value, "count": count}))
-                    .collect();
-                json!({"key": key, "values": values})
-            })
-            .collect(),
-    )
+    fields
+        .into_iter()
+        .take(6)
+        .map(|(key, _)| {
+            let values: Vec<Value> = by_key[key]
+                .most()
+                .into_iter()
+                .take(5)
+                .map(|(value, count)| json!({"value": value, "count": count}))
+                .collect();
+            json!({"key": key, "values": values})
+        })
+        .collect()
 }
 
 fn lower_at(s: &[char], at: usize, word: &str) -> bool {
@@ -278,7 +280,7 @@ pub struct Linked<'a> {
     pub entries: &'a [Value],
 }
 
-fn index_of<'a>(group: &'a Linked, from: i64, to: i64) -> Option<Index<'a>> {
+fn index_of<'a>(group: &'a Linked, from: i64, to: i64) -> Index<'a> {
     let mut traces = HashSet::new();
     let mut requests = HashSet::new();
     let mut pairs = Counted::default();
@@ -291,10 +293,10 @@ fn index_of<'a>(group: &'a Linked, from: i64, to: i64) -> Option<Index<'a>> {
                 traces.insert(id.to_owned());
             }
         }
-        requests.extend(request_ids(e["message"].as_str()?));
+        requests.extend(request_ids(e["message"].as_str().unwrap_or_default()));
         let mut own: Vec<String> = Vec::new();
-        for (key, value) in e["fields"].as_object()? {
-            let pair = format!("{key}={}", value.as_str()?);
+        for (key, value) in e["fields"].as_object().into_iter().flatten() {
+            let pair = format!("{key}={}", value.as_str().unwrap_or_default());
             if !BROAD.contains(&key.to_lowercase().as_str()) && !own.contains(&pair) {
                 own.push(pair);
             }
@@ -302,8 +304,8 @@ fn index_of<'a>(group: &'a Linked, from: i64, to: i64) -> Option<Index<'a>> {
         for pair in &own {
             pairs.add(pair);
         }
-        let t = e["time"].as_str()?;
-        let at = q::date_parse(t)?;
+        let t = e["time"].as_str().unwrap_or_default();
+        let at = q::date_parse(t);
         if first.is_empty() || matches!((at, first_at), (Some(a), Some(b)) if a < b) {
             first = t.to_owned();
             first_at = at;
@@ -315,15 +317,15 @@ fn index_of<'a>(group: &'a Linked, from: i64, to: i64) -> Option<Index<'a>> {
         .iter()
         .map(|p| (p.clone(), pairs.counts[p] as f64 / n))
         .collect();
-    Some(Index {
+    Index {
         key: &group.key,
         entries: group.entries,
         traces,
         requests,
         shares,
-        minutes: per_minute(group.entries, from, to)?,
+        minutes: per_minute(group.entries, from, to),
         first,
-    })
+    }
 }
 
 /// incidents.ts `correlation`: Pearson's r, 0 when either series is flat.
@@ -426,11 +428,8 @@ fn links_between(
 
 /// incidents.ts `incidentsOf`: groups whose links reach LINK_THRESHOLD join one incident, its origin
 /// the earliest group that is no gateway's symptom.
-pub fn incidents_of(groups: &[Linked], from: i64, to: i64) -> Option<Vec<Value>> {
-    let index: Vec<Index> = groups
-        .iter()
-        .map(|g| index_of(g, from, to))
-        .collect::<Option<_>>()?;
+pub fn incidents_of(groups: &[Linked], from: i64, to: i64) -> Vec<Value> {
+    let index: Vec<Index> = groups.iter().map(|g| index_of(g, from, to)).collect();
     let mut carriers: HashMap<String, usize> = HashMap::new();
     for own in &index {
         for (pair, share) in &own.shares {
@@ -477,8 +476,8 @@ pub fn incidents_of(groups: &[Linked], from: i64, to: i64) -> Option<Vec<Value>>
         let keys: HashSet<&str> = members.iter().map(|i| index[*i].key).collect();
         let mut by_time: Vec<(Option<i64>, usize)> = members
             .iter()
-            .map(|i| Some((q::date_parse(&index[*i].first)?, *i)))
-            .collect::<Option<_>>()?;
+            .map(|i| (q::date_parse(&index[*i].first), *i))
+            .collect();
         q::sort_by_time(&mut by_time, false);
         let origin = by_time
             .iter()
@@ -511,7 +510,7 @@ pub fn incidents_of(groups: &[Linked], from: i64, to: i64) -> Option<Vec<Value>>
             "links": kept,
         }));
     }
-    Some(incidents)
+    incidents
 }
 
 #[cfg(test)]

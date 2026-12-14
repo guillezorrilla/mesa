@@ -63,7 +63,8 @@ fn observe(
         .get("observedAt")
         .and_then(Value::as_str)
         .map(str::to_owned);
-    let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
+    let registry =
+        crate::projects::registry(Path::new(&crate::profile::path_of(call, "registry")))?;
     let mut observed = Vec::new();
     for rule in rules {
         let key = hex(Sha256::digest(crate::js_json::compact(rule).as_bytes()).as_slice());
@@ -229,7 +230,7 @@ fn to_stop(call: &Call, interrupted: &[Value]) -> Option<Vec<Value>> {
     if interrupted.is_empty() {
         return Some(Vec::new());
     }
-    let dir = crate::profile::path(call, "sessions")?;
+    let dir = crate::profile::path_of(call, "sessions");
     let dir = Path::new(&dir);
     let mut stops = Vec::new();
     for r in crate::records::readable(dir)? {
@@ -244,138 +245,182 @@ fn to_stop(call: &Call, interrupted: &[Value]) -> Option<Vec<Value>> {
 }
 
 /// The tick for the profile's `rules` with its scheduler installed; `None` when the original
-/// would act, or when unsure, before anything is written.
+/// would act (an action, a stop or a notice this port does not take), before anything is written.
 pub fn answer(call: &Call, rules: &[Value]) -> Option<ExitCode> {
+    match tick(call, rules) {
+        Ok(Some(code)) | Err(code) => Some(code),
+        Ok(None) => None,
+    }
+}
+
+/// `tick` (automations/service.ts): the answer, `Ok(None)` for the original's, or the error.
+fn tick(call: &Call, rules: &[Value]) -> Result<Option<ExitCode>, ExitCode> {
+    let json = call.json;
     let enabled: Vec<&Value> = rules.iter().filter(|r| r["enabled"] == true).collect();
-    let file = crate::profile::path(call, "automationState")?;
+    let file = crate::profile::path_of(call, "automationState");
     let file = Path::new(&file);
+    let lost = || crate::scheduler::refusal(file).answer(json);
+    let internal = |what: &str| crate::output::fail(json, "internal", what);
     let now = crate::state::now_ms();
-    let token = crate::receipt_write::ulid(now)?;
-    let Some(mut before) = crate::scheduler::run_ledger(file) else {
-        return Some(crate::scheduler::refusal(file).answer(call.json));
+    let token = crate::receipt_write::ulid(now).ok_or_else(|| internal("Invalid time value"))?;
+    let mut before = crate::scheduler::run_ledger(file).ok_or_else(lost)?;
+    let inert = || {
+        let data = json!({"inert": true, "runs": []});
+        crate::output::say_data(json, &data, "inert: true\nruns: []")
     };
     if before["installed"] != true {
-        return None;
+        return Ok(Some(inert()));
     }
     // The board's rows, looked at before the claim as the original does.
     let rows = if enabled.iter().any(|r| r["when"] == "state") {
         match crate::board::empty(call) {
             Some(()) => Vec::new(),
-            None => match crate::board_look::rows(call, "board")? {
-                Ok(rows) => rows,
-                Err(failed) => return Some(failed.print(call.json)),
+            None => match crate::board_look::rows(call, "board") {
+                Some(Ok(rows)) => rows,
+                Some(Err(failed)) => return Err(failed.print(json)),
+                None => return Err(internal("the board does not read")),
             },
         }
     } else {
         Vec::new()
     };
+    let unobserved = || internal("the automation rules could not be observed");
     // Settled on the ledger as read before anything is written: the claim and what follows it.
-    let trial = claim(call, &mut before, &enabled, &rows, now, &token)?;
+    let trial = claim(call, &mut before, &enabled, &rows, now, &token).ok_or_else(unobserved)?;
     let interrupted = trial.clone().unwrap_or_default();
     // The runs the loop would run, each one this port runs.
     let queued = if trial.is_some() {
         let mut after = before.clone();
-        settle(&mut after, rules)?;
-        let runs = after["runs"].as_array()?;
-        runs.iter().any(|r| r["status"] == "queued")
+        settle(&mut after, rules).ok_or_else(lost)?;
+        after["runs"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|r| r["status"] == "queued")
     } else {
         false
     };
-    let stops = to_stop(call, &interrupted)?;
+    let Some(stops) = to_stop(call, &interrupted) else {
+        return Ok(None);
+    };
     // A ledger yaml.rs cannot write (a character past U+FFFF) is the original's, found before the
     // notices are sent; a failed run's notice says no more than the ledger does.
-    crate::yaml::write(&Value::Object(before.clone()), None)?;
+    crate::yaml::write(&Value::Object(before.clone()), None);
     // The notices as `notifications deliver` sends them (a busy tick sends none): before the
     // claim when it fails no run, after the failures otherwise.
     let notification = match &trial {
-        Some(i) if i.is_empty() && !queued => crate::inbox::deliver(call)?,
+        Some(i) if i.is_empty() && !queued => match crate::inbox::deliver(call) {
+            Some(sent) => sent,
+            None => return Ok(None),
+        },
         _ => Value::Null,
     };
-    let claimed = crate::state::locked(file, || -> Option<Option<Vec<Value>>> {
-        let mut ledger = crate::scheduler::run_ledger(file)?;
+    // Under the ledger's lock: None for another tick's claim between the trial and here (the
+    // original's), else the claim or the error.
+    let taken = crate::state::locked(file, || -> Option<Result<Option<Vec<Value>>, ExitCode>> {
+        let Some(mut ledger) = crate::scheduler::run_ledger(file) else {
+            return Some(Err(lost()));
+        };
         if ledger["installed"] != true {
-            return None;
+            // Uninstalled meanwhile: core's claim says busy.
+            return Some(Ok(None));
         }
-        let claimed = claim(call, &mut ledger, &enabled, &rows, now, &token)?;
-        // Another tick between the trial and here: what it left is the original's.
+        let Some(claimed) = claim(call, &mut ledger, &enabled, &rows, now, &token) else {
+            return Some(Err(unobserved()));
+        };
         if claimed.as_ref().is_some_and(|c| *c != interrupted)
-            || claimed.is_some() && settle(&mut ledger.clone(), rules)? != queued
+            || claimed.is_some() && settle(&mut ledger.clone(), rules) != Some(queued)
         {
             return None;
         }
-        crate::scheduler::save(file, &ledger)?;
-        Some(claimed)
-    })??;
+        if crate::scheduler::save(file, &ledger).is_none() {
+            return Some(Err(lost()));
+        }
+        Some(Ok(claimed))
+    });
+    let claimed = match taken {
+        None => {
+            let lock = std::path::PathBuf::from(format!("{}.lock", file.display()));
+            let failure =
+                crate::state::locked_by("the automation run ledger", &lock, "automations");
+            return Err(failure.answer(json));
+        }
+        Some(None) => return Ok(None),
+        Some(Some(claimed)) => claimed?,
+    };
     let release = || {
         crate::scheduler::update_runs(file, |ledger| {
             if ledger.get("worker").is_some_and(|w| w["token"] == token) {
                 ledger.shift_remove("worker");
             }
         })
+        .ok_or_else(lost)
     };
     // A worker that came up meanwhile: busy, with the notices already sent.
     let data = if claimed.is_some() {
-        let dir = crate::profile::path(call, "sessions")?;
+        let dir = crate::profile::path_of(call, "sessions");
         for r in &stops {
             if let Err(failed) = crate::stop::stop_live(call, Path::new(&dir), r, true) {
                 release()?;
-                return Some(failed.print(call.json));
+                return Ok(Some(failed.print(json)));
             }
         }
         if !interrupted.is_empty() {
             crate::scheduler::update_runs(file, |ledger| {
                 let at = crate::state::now_iso();
-                for run in ledger.get_mut("runs")?.as_array_mut()? {
-                    if interrupted.contains(&run["id"]) && run["status"] == "running" {
-                        let run = run.as_object_mut()?;
+                let runs = ledger.get_mut("runs").and_then(Value::as_array_mut);
+                for run in runs.into_iter().flatten() {
+                    if interrupted.contains(&run["id"])
+                        && run["status"] == "running"
+                        && let Some(run) = run.as_object_mut()
+                    {
                         run.insert("status".into(), json!("failed"));
-                        run.insert(
-                            "reason".into(),
-                            json!("scheduler interrupted; action was not replayed"),
-                        );
+                        let reason = "scheduler interrupted; action was not replayed";
+                        run.insert("reason".into(), json!(reason));
                         run.insert("endedAt".into(), json!(at));
                     }
                 }
-                Some(())
-            })??;
+            })
+            .ok_or_else(lost)?;
         }
         let mut completed = Vec::new();
         loop {
             let at = crate::state::now_iso();
-            let next = crate::scheduler::update_runs(file, |l| -> Option<Option<Value>> {
+            let next = crate::scheduler::update_runs(file, |l| -> Option<Value> {
                 if l["installed"] != true || !l.get("worker").is_some_and(|w| w["token"] == token) {
-                    return Some(None);
+                    return None;
                 }
                 settle(l, rules)?;
-                let Some(next) = l["runs"]
+                let next = l["runs"]
                     .as_array_mut()?
                     .iter_mut()
-                    .find(|r| r["status"] == "queued")
-                else {
-                    return Some(None);
-                };
+                    .find(|r| r["status"] == "queued")?;
                 next["status"] = json!("running");
                 next["startedAt"] = json!(at);
-                Some(Some(next.clone()))
-            })??;
+                Some(next.clone())
+            })
+            .ok_or_else(lost)?;
             let Some(run) = next else { break };
             let Some(outcome) = crate::automation_action::automation(call, &run) else {
                 // Nothing was done: the run goes back to the queue for the original, which this
                 // tick then is. shortcut: runs this tick finished before are not in its answer.
                 crate::scheduler::update_runs(file, |l| {
-                    let r = l["runs"]
-                        .as_array_mut()?
-                        .iter_mut()
-                        .find(|r| r["id"] == run["id"])?;
-                    r["status"] = json!("queued");
-                    r.as_object_mut()?.shift_remove("startedAt");
-                    Some(())
-                })??;
+                    let found = l["runs"]
+                        .as_array_mut()
+                        .and_then(|runs| runs.iter_mut().find(|r| r["id"] == run["id"]))
+                        .and_then(Value::as_object_mut);
+                    if let Some(r) = found {
+                        r.insert("status".into(), json!("queued"));
+                        r.shift_remove("startedAt");
+                    }
+                })
+                .ok_or_else(lost)?;
                 release()?;
-                return None;
+                return Ok(None);
             };
             let ended = crate::state::now_iso();
             let changed = crate::scheduler::update_runs(file, |l| {
+                // updateRun: a run gone from the ledger is not found.
                 let r = l["runs"]
                     .as_array_mut()?
                     .iter_mut()
@@ -395,7 +440,16 @@ pub fn answer(call: &Call, rules: &[Value]) -> Option<ExitCode> {
                     }
                 }
                 Some(r.clone())
-            })??;
+            })
+            .ok_or_else(lost)?;
+            let Some(changed) = changed else {
+                release()?;
+                let message = format!(
+                    "no automation run {}",
+                    run["id"].as_str().unwrap_or_default()
+                );
+                return Err(crate::output::fail(json, "not_found", &message));
+            };
             completed.push(changed);
         }
         release()?;
@@ -405,17 +459,20 @@ pub fn answer(call: &Call, rules: &[Value]) -> Option<ExitCode> {
             // shortcut: an Inbox the port does not read here is found only after the stops and
             // the failures are written; the original, run then, claims again and finds nothing
             // left to do, so it answers as this tick would.
-            crate::inbox::deliver(call)?
+            match crate::inbox::deliver(call) {
+                Some(sent) => sent,
+                None => return Ok(None),
+            }
         };
         json!({"inert": false, "runs": completed, "notification": notification})
     } else {
         json!({"busy": true, "runs": []})
     };
-    let text = match call.json {
+    let text = match json {
         true => String::new(),
-        false => crate::yaml::write(&data, None)?,
+        false => crate::yaml::write(&data, None),
     };
-    Some(crate::output::say_data(call.json, &data, text.trim_end()))
+    Ok(Some(crate::output::say_data(json, &data, text.trim_end())))
 }
 
 #[cfg(test)]

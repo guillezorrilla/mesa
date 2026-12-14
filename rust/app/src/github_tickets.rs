@@ -63,20 +63,26 @@ pub fn origin(
     call: &crate::dispatch::Call,
     project: &str,
 ) -> Option<Result<Option<String>, std::process::ExitCode>> {
-    if let Err(code) = crate::projects::opened(call, project)? {
+    let file = crate::profile::path_of(call, "registry");
+    let unread = || {
+        let message = format!("{file} does not read");
+        Some(Err(crate::output::fail(call.json, "internal", &message)))
+    };
+    if let Err(code) = crate::projects::open_project(call, project) {
         return Some(Err(code));
     }
-    let file = crate::profile::path(call, "registry")?;
-    let registry = crate::projects::registry(std::path::Path::new(&file))?;
-    let path = registry.iter().find(|e| e["name"] == project)?["path"]
-        .as_str()?
-        .to_owned();
-    Some(Ok(
-        match crate::git::git(&path, &["remote", "get-url", "origin"])? {
-            Ok(url) => repo_of_remote(&url),
-            Err(()) => None,
-        },
-    ))
+    let Some(registry) = crate::projects::registry(std::path::Path::new(&file)) else {
+        return unread();
+    };
+    let path = registry
+        .iter()
+        .find(|e| e["name"] == project)
+        .and_then(|e| e["path"].as_str());
+    // originRepo's catch: a remote git does not give is no repo.
+    let url = path.and_then(|p| crate::git::git(p, &["remote", "get-url", "origin"]));
+    Some(Ok(url
+        .and_then(Result::ok)
+        .and_then(|u| repo_of_remote(&u))))
 }
 
 fn is_str(v: &Value, k: &str) -> bool {

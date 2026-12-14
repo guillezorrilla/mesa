@@ -41,7 +41,7 @@ pub(crate) fn claude(home: &Path) -> HookFile {
 }
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
-    let home = PathBuf::from(std::env::var("HOME").ok().filter(|h| !h.is_empty())?);
+    let home = std::env::home_dir().unwrap_or_default();
     // `MesaDeps.self`: this binary (self_path.rs).
     let me = crate::self_path::me()?;
     let json = call.json;
@@ -52,9 +52,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     match call.name.as_str() {
         "hooks status" => status(call, &home, &me, checked),
         "hooks install" => change(json, &home, &me, true),
-        // Uninstalling compares no entry with this mesa: whatever it is, none is left.
-        "hooks uninstall" => change(json, &home, &me, false),
-        _ => None,
+        // hooks uninstall, the last command here: it compares no entry with this mesa, whatever
+        // it is, none is left.
+        _ => change(json, &home, &me, false),
     }
 }
 
@@ -87,9 +87,9 @@ fn mark(on: bool) -> &'static str {
 
 fn status(call: &Call, home: &Path, me: &[String], agents: [Value; 3]) -> Option<ExitCode> {
     let mounts = antigravity::mounts(home)?;
-    let profile = crate::profile::name(call)?;
+    let profile = crate::profile::current(call);
     let socket = format!("mesa-{profile}");
-    let (server, pane_died) = pane_died(&socket, me, &profile)?;
+    let (server, pane_died) = pane_died(&socket, me, &profile);
     let [claude, codex, agy] = agents.clone();
     let update = needs_update(&agents, &mounts);
     let mut data = claude;
@@ -110,8 +110,9 @@ fn status(call: &Call, home: &Path, me: &[String], agents: [Value; 3]) -> Option
     };
     let codex = &data["codex"];
     let codex_lines: Vec<String> = codex["events"]
-        .as_object()?
-        .iter()
+        .as_object()
+        .into_iter()
+        .flatten()
         .map(|(event, on)| {
             let word = if *on != true {
                 "MISS"
@@ -165,11 +166,11 @@ fn status(call: &Call, home: &Path, me: &[String], agents: [Value; 3]) -> Option
     Some(say_data(call.json, &data, &text))
 }
 
-/// `paneDiedHookState`: whether a server runs on `socket` with exactly this mesa's hook. No tmux
-/// reads as no server; a timeout is the original's.
-fn pane_died(socket: &str, me: &[String], profile: &str) -> Option<(bool, bool)> {
+/// `paneDiedHookState`: whether a server runs on `socket` with exactly this mesa's hook. No tmux,
+/// or one that does not answer, reads as no server.
+fn pane_died(socket: &str, me: &[String], profile: &str) -> (bool, bool) {
     if !crate::which::on_path("tmux") {
-        return Some((false, false));
+        return (false, false);
     }
     let args = [
         "-u",
@@ -181,17 +182,16 @@ fn pane_died(socket: &str, me: &[String], profile: &str) -> Option<(bool, bool)>
         "-g",
         "pane-died",
     ];
-    let ran = crate::process::run("tmux", &args, 5)?;
-    if !ran.ok {
-        return Some((false, false));
-    }
+    let Some(ran) = crate::process::run("tmux", &args, 5).filter(|ran| ran.ok) else {
+        return (false, false);
+    };
     let expected = format!("pane-died[0] {}", crate::tmux::pane_died_hook(me, profile));
     let set: Vec<&str> = ran
         .stdout
         .split('\n')
         .filter(|l| l.starts_with("pane-died["))
         .collect();
-    Some((true, set.len() == 1 && set[0] == expected))
+    (true, set.len() == 1 && set[0] == expected)
 }
 
 /// `change` and the CLI's output of it: every agent's entries added or removed, then the old
@@ -201,25 +201,37 @@ fn change(json: bool, home: &Path, me: &[String], install: bool) -> Option<ExitC
     antigravity::mounts(home)?;
     let codex = codex_hooks::home(home);
     let claude = &claude(home);
-    let judged = |r: Judged<Value>| r?.ok();
-    let (c, x, a) = if install {
-        (
-            judged(hook_file::install(claude, me))?,
-            judged(codex_hooks::install(&codex, me))?,
-            judged(antigravity::install(home, me))?,
-        )
+    type Step<'a> = Box<dyn Fn() -> Judged<Value> + 'a>;
+    let steps: [Step; 3] = if install {
+        [
+            Box::new(|| hook_file::install(claude, me)),
+            Box::new(|| codex_hooks::install(&codex, me)),
+            Box::new(|| antigravity::install(home, me)),
+        ]
     } else {
-        (
-            judged(hook_file::uninstall(claude, me))?,
-            judged(codex_hooks::uninstall(&codex, me))?,
-            judged(antigravity::uninstall(home, me))?,
-        )
+        [
+            Box::new(|| hook_file::uninstall(claude, me)),
+            Box::new(|| codex_hooks::uninstall(&codex, me)),
+            Box::new(|| antigravity::uninstall(home, me)),
+        ]
     };
+    // In core's order, the first file that does not read stopping the rest (invalid_config, as
+    // statuses says it).
+    let mut done: [Value; 3] = Default::default();
+    for (slot, step) in done.iter_mut().zip(steps) {
+        *slot = match step()? {
+            Ok(changed) => changed,
+            Err(message) => return Some(fail(json, "invalid_config", &message)),
+        };
+    }
+    let [c, x, a] = done;
     let mounts = antigravity::remove_mounts(home)?;
     let changed = [&c, &x, &a, &mounts].iter().any(|r| r["changed"] == true);
     let warning = mounts["conflict"].as_str().map(str::to_owned);
     let mut data = c;
-    data.as_object_mut()?.shift_remove("changed");
+    if let Some(fields) = data.as_object_mut() {
+        fields.shift_remove("changed");
+    }
     let paths = (data["path"].clone(), x["path"].clone(), a["path"].clone());
     let hint = x["hint"].as_str().unwrap_or_default().to_owned();
     data["codex"] = x;

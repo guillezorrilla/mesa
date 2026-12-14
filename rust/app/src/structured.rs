@@ -164,14 +164,14 @@ pub fn journal_prompt(lines: &[&str], id: &str, agent: &str) -> Option<Option<Va
 
 /// The host socket of session `id`.
 fn socket(call: &Call, id: &str) -> Option<std::path::PathBuf> {
-    Some(Path::new(&crate::profile::path(call, "hosts")?).join(format!("{id}.sock")))
+    Some(Path::new(&crate::profile::path_of(call, "hosts")).join(format!("{id}.sock")))
 }
 
 /// `structuredPrompt`: the request session `r` waits on and its prompt, while its host runs;
 /// none when nothing waits or no host answers. `None` when unsure.
 pub fn found(call: &Call, r: &Value) -> Option<Option<(Waiting, Value)>> {
     let id = r["id"].as_str()?;
-    let text = crate::host_session::read_journal(&crate::host_session::journal_file(call, id)?)?;
+    let text = crate::host_session::read_journal(&crate::host_session::journal_file(call, id))?;
     let lines = crate::host_session::journal_lines(&text);
     let Some(waiting) = waiting_request(&lines, r["agent"].as_str()?)? else {
         return Some(None);

@@ -36,77 +36,79 @@ struct Release {
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
-    match call.name.as_str() {
+    Some(match call.name.as_str() {
         "update channel" => channel_command(call),
-        "update check" => Some(match check(call)? {
+        "update check" => match check(call) {
             Ok(data) => say_data(json, &data, &describe(&data)),
             Err(message) => fail(json, "internal", &message),
-        }),
+        },
         "update revoked" => {
-            let list = revocations()?;
+            let list = revocations();
             let data = revocation_of(&list, current()).map_or(Value::Null, |r| r.clone());
             let text = match data["reason"].as_str() {
                 Some(reason) => format!("Revoked: {reason}"),
                 None => "This version is not revoked.".to_owned(),
             };
-            Some(say_data(json, &data, &text))
+            say_data(json, &data, &text)
         }
-        "update install" => install(call),
-        _ => None,
-    }
+        // "update install", the last the unit routes here.
+        _ => install(call),
+    })
 }
 
 fn current() -> &'static str {
     &crate::table::table().version
 }
 
-fn channel_command(call: &Call) -> Option<ExitCode> {
+fn channel_command(call: &Call) -> ExitCode {
     let json = call.json;
     let Some(channel) = call.one("channel") else {
-        let channel = channel(call)?;
-        return Some(say_data(json, &json!({"channel": channel}), &channel));
+        let channel = channel(call);
+        return say_data(json, &json!({"channel": channel}), &channel);
     };
     if !["stable", "beta"].contains(&channel) {
-        return Some(usage_error(json, "channel must be one of stable, beta"));
+        return usage_error(json, "channel must be one of stable, beta");
     }
     // `config.set('update.channel', to)`, which records no receipt of its own kind.
-    if let Err(code) = crate::config_set::set(call, "update.channel", json!(channel))? {
-        return Some(code);
+    match crate::config_set::set(call, "update.channel", json!(channel)) {
+        Ok(_) => {}
+        Err(code) => return code,
     }
     let data = json!({"channel": channel, "receipt": null});
-    Some(say_data(
+    say_data(
         json,
         &data,
         &format!("Updates follow the {channel} channel."),
-    ))
+    )
 }
 
-/// `channel()`: the config's, else one that follows the running version; `configIfAny`'s
-/// missing config is the default, one Rust cannot judge goes to the original.
-fn channel(call: &Call) -> Option<String> {
-    let file = crate::profile::path(call, "config")?;
-    let config = crate::config::load(std::path::Path::new(&file))?;
+/// `channel()`: the config's, else one that follows the running version; a config that is
+/// missing or does not read (`configIfAny`) gives the default.
+fn channel(call: &Call) -> String {
+    let file = crate::profile::path_of(call, "config");
+    let config = crate::config::read(std::path::Path::new(&file))
+        .ok()
+        .flatten();
     let chosen = config
         .as_ref()
         .and_then(|c| c["update"]["channel"].as_str());
     let beta = parse(current()).is_some_and(|v| crate::semver::prerelease(&v));
-    Some(
-        chosen
-            .unwrap_or(if beta { "beta" } else { "stable" })
-            .to_owned(),
-    )
+    chosen
+        .unwrap_or(if beta { "beta" } else { "stable" })
+        .to_owned()
 }
 
 /// One bounded GET: the response, or fetch's rejection message.
-fn get(url: &str) -> Option<Result<crate::http::Response, String>> {
-    let answered = crate::http::request_within("GET", url, &[], None, Some(REQUEST_TIMEOUT_S))?;
-    Some(answered.map_err(|why| {
+fn get(url: &str) -> Result<crate::http::Response, String> {
+    let answered = crate::http::request_within("GET", url, &[], None, Some(REQUEST_TIMEOUT_S))
+        .unwrap_or_else(|| Err("fetch failed".to_owned()));
+    answered.map_err(|why| {
         if why == crate::http::TIMED_OUT {
             ABORTED.to_owned()
         } else {
             why
         }
-    }))
+    })
 }
 
 fn js_trim(s: &str) -> &str {
@@ -138,33 +140,30 @@ fn manifest_of(feed: &'static str, body: &Value) -> Option<Release> {
 }
 
 /// `manifest(feed)`: none for a channel with no release yet (404); a failed read is the error.
-fn manifest(feed: &'static str) -> Option<Result<Option<Release>, String>> {
-    let response = match get(feed)? {
-        Ok(response) => response,
-        Err(why) => return Some(Err(why)),
-    };
+fn manifest(feed: &'static str) -> Result<Option<Release>, String> {
+    let response = get(feed)?;
     if response.status == 404 {
-        return Some(Ok(None));
+        return Ok(None);
     }
     if !response.ok() {
-        return Some(Err(format!("{feed} answered HTTP {}", response.status)));
+        return Err(format!("{feed} answered HTTP {}", response.status));
     }
-    let body = response.json()?;
-    Some(
-        body.as_ref()
-            .and_then(|b| manifest_of(feed, b))
-            .map(Some)
-            .ok_or_else(|| format!("{feed} is not an update manifest")),
-    )
+    response
+        .json()
+        .flatten()
+        .as_ref()
+        .and_then(|b| manifest_of(feed, b))
+        .map(Some)
+        .ok_or_else(|| format!("{feed} is not an update manifest"))
 }
 
 /// `revocations()`: revoked.json's entries; a failed or malformed read lists none.
-fn revocations() -> Option<Vec<Value>> {
-    let Some(Ok(response)) = get(REVOKED_LIST) else {
-        return Some(Vec::new());
+fn revocations() -> Vec<Value> {
+    let Ok(response) = get(REVOKED_LIST) else {
+        return Vec::new();
     };
     if !response.ok() {
-        return Some(Vec::new());
+        return Vec::new();
     }
     let entries = |body: &Value| -> Option<Vec<Value>> {
         if body.get("schemaVersion")?.as_f64()? != 1.0 {
@@ -180,13 +179,12 @@ fn revocations() -> Option<Vec<Value>> {
             })
             .collect()
     };
-    Some(
-        response
-            .json()?
-            .as_ref()
-            .and_then(entries)
-            .unwrap_or_default(),
-    )
+    response
+        .json()
+        .flatten()
+        .as_ref()
+        .and_then(entries)
+        .unwrap_or_default()
 }
 
 /// `revocationOf`: the entry whose version or range takes `version` (prereleases included).
@@ -197,8 +195,8 @@ fn revocation_of<'a>(list: &'a [Value], version: &str) -> Option<&'a Value> {
 }
 
 /// `check()`: the newest release on the channel not revoked, and whether this version is.
-fn check(call: &Call) -> Option<Result<Value, String>> {
-    let on = channel(call)?;
+fn check(call: &Call) -> Result<Value, String> {
+    let on = channel(call);
     let feeds: &[&'static str] = if on == "beta" {
         &[BETA_FEED, STABLE_FEED]
     } else {
@@ -210,15 +208,16 @@ fn check(call: &Call) -> Option<Result<Value, String>> {
     let (found, list) = std::thread::scope(|s| {
         let reads: Vec<_> = feeds.iter().map(|f| s.spawn(move || manifest(f))).collect();
         let list = s.spawn(revocations);
-        let found: Vec<_> = reads.into_iter().map(|r| r.join().ok().flatten()).collect();
-        (found, list.join().ok().flatten())
+        let found: Vec<_> = reads
+            .into_iter()
+            .map(|r| r.join().unwrap_or_else(|_| Err("fetch failed".to_owned())))
+            .collect();
+        (found, list.join().unwrap_or_default())
     });
-    let (mut releases, list) = (Vec::new(), list?);
+    let mut releases = Vec::new();
     for read in found {
-        match read? {
-            Ok(Some(release)) => releases.push(release),
-            Ok(None) => {}
-            Err(why) => return Some(Err(why)),
+        if let Some(release) = read? {
+            releases.push(release);
         }
     }
     let mut best: Option<&Release> = None;
@@ -230,10 +229,11 @@ fn check(call: &Call) -> Option<Result<Value, String>> {
             best = Some(release);
         }
     }
-    let running = parse(current())?;
-    let available = match best {
-        Some(b) => compare(&b.parsed, &running).is_gt(),
-        None => false,
+    // A running version that is no semver (a build's own) is older than any release.
+    let available = match (best, parse(current())) {
+        (Some(b), Some(running)) => compare(&b.parsed, &running).is_gt(),
+        (Some(_), None) => true,
+        (None, _) => false,
     };
     let mut data = Map::new();
     data.insert("current".into(), json!(current()));
@@ -250,7 +250,7 @@ fn check(call: &Call) -> Option<Result<Value, String>> {
         data.insert("revoked".into(), revoked.clone());
     }
     data.insert("page".into(), json!(RELEASES_PAGE));
-    Some(Ok(Value::Object(data)))
+    Ok(Value::Object(data))
 }
 
 /// The CLI's `describe`.
@@ -289,11 +289,11 @@ fn app_bundle(exe: &str) -> Option<&str> {
 }
 
 /// `install()`: a newer version handed to the installed app (`open -a <app> mesa://update/install`).
-fn install(call: &Call) -> Option<ExitCode> {
+fn install(call: &Call) -> ExitCode {
     let json = call.json;
-    let mut data = match check(call)? {
+    let mut data = match check(call) {
         Ok(data) => data,
-        Err(message) => return Some(fail(json, "internal", &message)),
+        Err(message) => return fail(json, "internal", &message),
     };
     if data["available"] != true {
         data["outcome"] = json!("up-to-date");
@@ -301,26 +301,28 @@ fn install(call: &Call) -> Option<ExitCode> {
             "{} Nothing to install. Every release is at {RELEASES_PAGE}",
             describe(&data)
         );
-        return Some(say_data(json, &data, &text));
+        return say_data(json, &data, &text);
     }
-    let me = crate::self_path::me()?;
-    let Some(app) = app_bundle(me.first()?) else {
+    let me = crate::self_path::me().unwrap_or_default();
+    let Some(app) = me.first().and_then(|exe| app_bundle(exe)) else {
         let message = format!(
             "This mesa is not part of an installed Mesa.app, so it cannot update itself. Download Mesa from {RELEASES_PAGE}"
         );
-        return Some(fail(json, "not_found", &message));
+        return fail(json, "not_found", &message);
     };
-    // A run past its 10 s or that prints no UTF-8 is the original's to word.
-    let opened = crate::process::run("/usr/bin/open", &["-a", app, UPDATE_LINK], 10)?;
+    let command = format!("Command failed: /usr/bin/open -a {app} {UPDATE_LINK}");
+    let Some(opened) = crate::process::run("/usr/bin/open", &["-a", app, UPDATE_LINK], 10) else {
+        // A run past its 10 s: execFile's kill.
+        return fail(json, "internal", &format!("Cannot open {app}: {command}"));
+    };
     if !opened.ok {
         // The runner's detail: stderr, stdout or execFile's message, trimmed.
-        let command = format!("Command failed: /usr/bin/open -a {app} {UPDATE_LINK}");
         let detail = [&opened.stderr, &opened.stdout]
             .into_iter()
             .find(|t| !t.is_empty())
             .map_or(command.as_str(), |t| t.as_str());
         let message = format!("Cannot open {app}: {}", js_trim(detail));
-        return Some(fail(json, "internal", &message));
+        return fail(json, "internal", &message);
     }
     data["outcome"] = json!("handed-to-app");
     data["app"] = json!(app);
@@ -328,7 +330,7 @@ fn install(call: &Call) -> Option<ExitCode> {
         "Mesa {} is available. {app} downloads and verifies it, then offers it: choose Install there.",
         data["latest"].as_str().unwrap_or_default()
     );
-    Some(say_data(json, &data, &text))
+    say_data(json, &data, &text)
 }
 
 #[cfg(test)]

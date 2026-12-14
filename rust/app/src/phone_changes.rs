@@ -411,7 +411,7 @@ fn preview_file(call: &Call, id: &str, path: &str) -> Result<Value, String> {
     let Some(Ok(file)) = crate::files::checked_file(&root, path) else {
         return Err(not_text);
     };
-    let Some(Ok((bytes, mime))) = crate::image::read_image(&file) else {
+    let Ok((bytes, mime)) = crate::image::read_image(&file) else {
         return Err(not_text);
     };
     if bytes.len() > IMAGE_BYTES {

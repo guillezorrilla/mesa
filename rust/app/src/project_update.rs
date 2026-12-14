@@ -166,14 +166,12 @@ fn change(
         )
     };
     // readRegistry's invalid_config comes before the lock.
-    if let Some(Err(failure)) = crate::projects::registry_read(registry) {
-        return Err(failure);
-    }
+    crate::projects::registry_read(registry)?;
     let changed = crate::projects::change_registry(registry, |entries| {
         let Some(index) = entries.iter().position(|e| e["name"] == name) else {
-            return Some(Err(missing()));
+            return Err(missing());
         };
-        let updated = Value::Object(edit(entries[index].as_object()?));
+        let updated = Value::Object(edit(entries[index].as_object().ok_or_else(missing)?));
         entries[index] = updated.clone();
         if let Some(up) = up {
             let pinned = |e: &Value| e["pinned"] == true;
@@ -191,13 +189,7 @@ fn change(
                 entries.swap(index, n);
             }
         }
-        Some(Ok(updated))
+        Ok(updated)
     });
-    match changed {
-        Some(result) => result,
-        None if crate::projects::registry(registry).is_some() => {
-            Err(crate::project_register::registry_locked(registry))
-        }
-        None => Err(missing()),
-    }
+    changed.and_then(|updated| updated)
 }

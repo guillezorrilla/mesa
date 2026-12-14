@@ -10,37 +10,41 @@ use serde_json::{Value, json};
 
 use crate::dispatch::Call;
 use crate::match_sorter::{CONTAINS, MATCHES, sorted};
-use crate::output::say_data;
+use crate::output::{Failure, say_data};
 
 /// At most this many hits of a kind (`GROUP_LIMIT`).
 const GROUP_LIMIT: usize = 50;
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
+    Some(search(call).unwrap_or_else(|code| code))
+}
+
+fn search(call: &Call) -> Result<ExitCode, ExitCode> {
+    let json = call.json;
+    let broken = |what: String| Failure::internal(format!("{what} does not read")).answer(json);
     // projects.list() opens the profile first, then the board is looked at, then the config read.
-    let config = match crate::config::open(call)? {
-        Ok(config) => config,
-        Err(code) => return Some(code),
-    };
-    let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
-    let projects = crate::projects::rows(&registry, &config)?;
+    let config = crate::config::loaded(call)?;
+    let file = crate::profile::path_of(call, "registry");
+    let registry = crate::projects::registry(Path::new(&file)).ok_or_else(|| broken(file))?;
+    let projects = crate::projects::rows(&registry, &config)
+        .ok_or_else(|| broken("a registered project's mesa.yaml".into()))?;
     // mesa.sessions.tree(): the board as `mesa sessions --tree` reads it.
     let sessions = match crate::board::empty(call) {
         Some(()) => Vec::new(),
-        None => crate::board_look::tree(match crate::board_look::rows(call, "board")? {
-            Ok(rows) => rows,
-            Err(failed) => return Some(failed.print(call.json)),
-        }),
+        None => crate::board_look::tree(
+            crate::board_look::looked(call, "board").map_err(|f| f.answer(json))?,
+        ),
     };
     let text = call.rest("words").join(" ").trim().to_owned();
-    let sessions = SessionHits::new(&sessions, &text, call.values.given("sessions"))?;
+    let sessions = SessionHits::new(&sessions, &text, call.values.given("sessions"));
     let hits = if call.values.given("sessions") {
         sessions
-            .first(ranked(sessions.hits.clone(), &text)?)
+            .first(ranked(sessions.hits.clone(), &text))
             .into_iter()
             .take(GROUP_LIMIT)
             .collect()
     } else {
-        workspace(&projects, &config["shortcuts"], &text, &sessions)?
+        workspace(&projects, &config["shortcuts"], &text, &sessions)
     };
     let shown = if hits.is_empty() {
         "no matches".to_owned()
@@ -65,7 +69,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             .collect();
         crate::columns::columns(&rows).join("\n")
     };
-    Some(say_data(call.json, &Value::Array(hits), &shown))
+    Ok(say_data(json, &Value::Array(hits), &shown))
 }
 
 /// The board's sessions as hits: open ones first (with no text, only those), newest first, or the
@@ -76,7 +80,7 @@ struct SessionHits {
 }
 
 impl SessionHits {
-    fn new(rows: &[Value], text: &str, switcher: bool) -> Option<Self> {
+    fn new(rows: &[Value], text: &str, switcher: bool) -> Self {
         let state = |r: &Value| {
             r["lastState"]["state"]
                 .as_str()
@@ -118,12 +122,13 @@ impl SessionHits {
                     detail.push(format!("#{n}"));
                 }
                 let detail: Vec<String> = detail.into_iter().filter(|d| !d.is_empty()).collect();
-                Some(json!({"kind": "session", "id": r["id"], "label": crate::records::label(r.as_object()?), "detail": format!("{} · {}", detail.join(" · "), state(r))}))
+                let label = r.as_object().map(crate::records::label).unwrap_or_default();
+                json!({"kind": "session", "id": r["id"], "label": label, "detail": format!("{} · {}", detail.join(" · "), state(r))})
             })
-            .collect::<Option<Vec<Value>>>()?;
+            .collect();
         let number = text.strip_prefix('#').unwrap_or(text);
         let with_pr = if !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit()) {
-            let n: f64 = number.parse().ok()?;
+            let n: f64 = number.parse().unwrap_or(f64::NAN);
             rows.iter()
                 .filter(|r| r["pr"]["number"].as_f64() == Some(n))
                 .filter_map(|r| r["id"].as_str().map(str::to_owned))
@@ -131,7 +136,7 @@ impl SessionHits {
         } else {
             Vec::new()
         };
-        Some(SessionHits { hits, with_pr })
+        SessionHits { hits, with_pr }
     }
 
     /// `prFirst`: the sessions a `#123` names lead.
@@ -151,14 +156,14 @@ fn workspace(
     shortcuts: &Value,
     text: &str,
     sessions: &SessionHits,
-) -> Option<Vec<Value>> {
+) -> Vec<Value> {
     let can_start = projects.iter().any(|p| p["exists"] == true);
     let mut hits = commands(shortcuts, can_start);
     hits.extend(projects.iter().map(|p| {
         json!({"kind": "project", "id": p["name"], "label": p["label"], "detail": format!("{} · {}", p["name"].as_str().unwrap_or_default(), p["path"].as_str().unwrap_or_default())})
     }));
     hits.extend(sessions.hits.iter().cloned());
-    let hits = sessions.first(ranked(hits, text)?);
+    let hits = sessions.first(ranked(hits, text));
     // Groups in the order of their best hit; with no text, the 8 newest sessions.
     let mut kinds: Vec<&Value> = Vec::new();
     for hit in &hits {
@@ -179,7 +184,7 @@ fn workspace(
         .cloned()
         .collect();
     if text.is_empty() {
-        return Some(out);
+        return out;
     }
     let impact = projects
         .iter()
@@ -190,36 +195,31 @@ fn workspace(
             json!({"kind": "impact", "id": format!("session:{}", s["id"].as_str().unwrap_or_default()), "session": s["id"], "label": format!("Impact: {}", s["label"].as_str().unwrap_or_default()), "detail": "What Mesa decided and kept in this session"})
         }))
         .collect();
-    out.extend(ranked(impact, text)?.into_iter().take(GROUP_LIMIT));
+    out.extend(ranked(impact, text).into_iter().take(GROUP_LIMIT));
     out.push(json!({"kind": "vault", "id": text, "label": "Search vault", "detail": format!("\"{text}\" in this profile's vault")}));
-    Some(out)
+    out
 }
 
-/// `ranked`: every label match first, then the hits whose detail or id contains the text; `None`
-/// when a label, detail or id is not a string.
-fn ranked(hits: Vec<Value>, text: &str) -> Option<Vec<Value>> {
+/// `ranked`: every label match first, then the hits whose detail or id contains the text; one
+/// that is not a string matches as empty.
+fn ranked(hits: Vec<Value>, text: &str) -> Vec<Value> {
     if text.is_empty() {
-        return Some(hits);
+        return hits;
     }
-    let field = |hit: &Value, key: &str| -> Option<String> { Some(hit[key].as_str()?.to_owned()) };
-    let labels: Vec<Vec<String>> = hits
-        .iter()
-        .map(|h| Some(vec![field(h, "label")?]))
-        .collect::<Option<_>>()?;
+    let field = |hit: &Value, key: &str| hit[key].as_str().unwrap_or_default().to_owned();
+    let labels: Vec<Vec<String>> = hits.iter().map(|h| vec![field(h, "label")]).collect();
     let by_label = sorted(&as_refs(&labels), text, MATCHES);
     let rest: Vec<usize> = (0..hits.len()).filter(|i| !by_label.contains(i)).collect();
     let others: Vec<Vec<String>> = rest
         .iter()
-        .map(|&i| Some(vec![field(&hits[i], "detail")?, field(&hits[i], "id")?]))
-        .collect::<Option<_>>()?;
+        .map(|&i| vec![field(&hits[i], "detail"), field(&hits[i], "id")])
+        .collect();
     let by_other = sorted(&as_refs(&others), text, CONTAINS);
-    Some(
-        by_label
-            .into_iter()
-            .chain(by_other.into_iter().map(|i| rest[i]))
-            .map(|i| hits[i].clone())
-            .collect(),
-    )
+    by_label
+        .into_iter()
+        .chain(by_other.into_iter().map(|i| rest[i]))
+        .map(|i| hits[i].clone())
+        .collect()
 }
 
 fn as_refs(rows: &[Vec<String>]) -> Vec<Vec<&str>> {

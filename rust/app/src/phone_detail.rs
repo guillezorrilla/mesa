@@ -52,7 +52,7 @@ pub fn chat_file(call: &Call, id: &str) -> Option<std::path::PathBuf> {
     let dir = crate::profile::path(call, "sessions")?;
     let record = Value::Object(crate::records::get(std::path::Path::new(&dir), id)?);
     if record["view"] == "structured" {
-        return crate::host_session::journal_file(call, id);
+        return Some(crate::host_session::journal_file(call, id));
     }
     let agent = record["agent"].as_str()?;
     if record["kind"] != "interactive" || matches!(agent, "terminal" | "antigravity") {

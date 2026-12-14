@@ -15,15 +15,31 @@ use crate::output::fail;
 
 pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
     let json = call.json;
-    let id = call.one("session")?;
+    let id = call.arg("session");
     if let Some(code) = crate::lookups::session(call, id) {
         return Some(code);
     }
-    let ctx = Ctx::new(call, config)?;
-    let found = crate::open_session::find(&ctx, id)??;
-    let (record, warning) = match wake(call, &ctx, found)? {
-        Ok(done) => done,
-        Err((code, message)) => return Some(fail(json, code, &message)),
+    let Some(ctx) = Ctx::new(call, config) else {
+        return Some(fail(
+            json,
+            "internal",
+            "cannot find mesa's own path or HOME",
+        ));
+    };
+    // store.get: a record that does not read, or none, is core's error.
+    let found = match crate::open_session::find(&ctx, id) {
+        Some(Some(found)) => found,
+        Some(None) => return Some(fail(json, "not_found", &format!("no session {id}"))),
+        None => {
+            let message = format!("session {id}'s record does not read");
+            return Some(fail(json, "invalid_config", &message));
+        }
+    };
+    let (record, warning) = match wake(call, &ctx, found) {
+        Some(Ok(done)) => done,
+        Some(Err((code, message))) => return Some(fail(json, code, &message)),
+        // A background job, a review or additional projects: the original's.
+        None => return None,
     };
     let mut data = record;
     data.insert("receipt".into(), Value::Null);

@@ -1,8 +1,6 @@
 //! `vault health` (vault/health.ts `vaultHealth`): the knowledge notes and index.md of the
 //! inventory, each read for its frontmatter and its links (vault_links.rs), with what is broken,
-//! ambiguous, orphaned or missing its project. An item the inventory leaves to the original (a
-//! link, frontmatter yaml.rs does not read, a carriage return) or a note that is not UTF-8 goes to
-//! the original.
+//! ambiguous, orphaned or missing its project. A note that does not read is core's error.
 
 use std::collections::HashSet;
 use std::process::ExitCode;
@@ -10,7 +8,7 @@ use std::process::ExitCode;
 use serde_json::{Map, Value, json};
 
 use crate::dispatch::Call;
-use crate::output::say_data;
+use crate::output::{Failure, say_data};
 use crate::vault_links::{Resolution, resolve_links};
 
 const LIMITATIONS: [&str; 3] = [
@@ -64,16 +62,17 @@ impl Finding {
 }
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
+    Some(health(call).unwrap_or_else(|code| code))
+}
+
+fn health(call: &Call) -> Result<ExitCode, ExitCode> {
     let json = call.json;
-    let config = match crate::config::open(call)? {
-        Ok(config) => config,
-        Err(code) => return Some(code),
-    };
-    let vault = config["vault"].as_str()?;
-    if let Err(code) = crate::vault_scope::require_folder(json, vault) {
-        return Some(code);
-    }
-    let items = crate::vault_list::inventory(vault)?;
+    let broken = |what: String| Failure::internal(format!("{what} does not read")).answer(json);
+    let config = crate::config::loaded(call)?;
+    let vault = config["vault"].as_str().unwrap_or_default();
+    crate::vault_scope::require_folder(json, vault)?;
+    let items = crate::vault_list::inventory(vault)
+        .ok_or_else(|| broken(format!("the inventory of {vault}")))?;
     let text_of =
         |i: &Map<String, Value>, k: &str| i.get(k).and_then(Value::as_str).map(str::to_owned);
     let paths: Vec<String> = items.iter().filter_map(|i| text_of(i, "path")).collect();
@@ -83,16 +82,20 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let mut notes = Vec::new();
     let mut checked = 0;
     for item in &items {
-        let (path, category) = (text_of(item, "path")?, text_of(item, "category")?);
+        let (path, category) = (
+            text_of(item, "path").unwrap_or_default(),
+            text_of(item, "category").unwrap_or_default(),
+        );
         let project = text_of(item, "project");
         let knowledge = item["kind"] == "markdown"
             && ["wiki", "projects", "user", "index"].contains(&category.as_str());
         if !knowledge {
             continue;
         }
-        let text = std::fs::read_to_string(std::path::Path::new(vault).join(&path)).ok()?;
+        let file = std::path::Path::new(vault).join(&path);
+        let text = crate::state::read_text(&file).map_err(|f| f.answer(json))?;
         checked += 1;
-        let Some((body, offset)) = note(&text)? else {
+        let Some((body, offset)) = note(&text) else {
             let mut f = Finding::new(
                 "invalid-frontmatter",
                 &path,
@@ -116,7 +119,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 "No project association; project context omits this note. This may be intentional for shared knowledge.",
             ));
         }
-        for link in resolve_links(&index, &path, body)? {
+        let links = resolve_links(&index, &path, body)
+            .ok_or_else(|| broken(format!("the links of {path}")))?;
+        for link in links {
             let candidates = match link.resolution {
                 Resolution::Resolved(to) => {
                     if to != path {
@@ -181,22 +186,22 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         "findings": findings.iter().map(Finding::json).collect::<Vec<_>>(),
         "limitations": LIMITATIONS,
     });
-    Some(say_data(json, &data, &lines.join("\n")))
+    Ok(say_data(json, &data, &lines.join("\n")))
 }
 
-/// `parseNote` and the mapping check: `Some(Some((body, lines before it)))` for a note whose
-/// frontmatter is a mapping or none, `Some(None)` for invalid frontmatter (an opening fence with
-/// no closing one too), `None` for YAML yaml.rs leaves to the original.
-fn note(text: &str) -> Option<Option<(&str, usize)>> {
+/// `parseNote` and the mapping check: `Some((body, lines before it))` for a note whose
+/// frontmatter is a mapping or none, `None` for invalid frontmatter (an opening fence with no
+/// closing one too, or YAML that does not parse).
+fn note(text: &str) -> Option<(&str, usize)> {
     let Some((yaml, body)) = crate::vault_list::fences(text) else {
         let open = text.starts_with("---\n") || text.starts_with("---\r\n");
-        return Some((!open).then_some((text, 0)));
+        return (!open).then_some((text, 0));
     };
     let mapping = yaml.chars().all(|c| matches!(c, ' ' | '\n' | '\r'))
         || matches!(
-            crate::yaml::caught(yaml, false)?,
+            crate::yaml::caught(yaml),
             Ok(Value::Object(_) | Value::Null)
         );
     let offset = text[..text.len() - body.len()].matches('\n').count();
-    Some(mapping.then_some((body, offset)))
+    mapping.then_some((body, offset))
 }

@@ -320,8 +320,7 @@ pub fn project_context(
         .collect();
     decisions.sort_by(|a, b| crate::collate::locale_cmp(&b.1, &a.1));
 
-    let goals = match crate::session_goals::session_goals(dir, vault, project, usize::MAX, exclude)?
-    {
+    let goals = match crate::session_goals::goals(dir, vault, project, usize::MAX, exclude) {
         Ok(goals) => goals,
         Err(failure) => return Some(Err(failure)),
     };
@@ -423,20 +422,23 @@ pub fn project_context(
 /// `mesa vault context [project] [--general]`.
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
-    let exclude =
-        crate::record_scope::caller(call)?.and_then(|r| Some(r.get("id")?.as_str()?.to_owned()));
-    let config = match crate::config::open(call)? {
+    let exclude = match crate::session_goals::caller_id(call) {
+        Ok(id) => id,
+        Err(code) => return Some(code),
+    };
+    let config = match crate::config::loaded(call) {
         Ok(config) => config,
         Err(code) => return Some(code),
     };
-    let project = match crate::session_goals::project_of(call)? {
+    let project = match crate::session_goals::project_of(call) {
         Ok(p) => p,
         Err(code) => return Some(code),
     };
-    let dir = crate::profile::path(call, "sessions")?;
+    let dir = crate::profile::path_of(call, "sessions");
     let context = match project_context(
         Path::new(&dir),
-        config["vault"].as_str()?,
+        // ConfigSchema requires the vault.
+        config["vault"].as_str().unwrap_or_default(),
         &project,
         exclude.as_deref(),
     )? {
@@ -446,13 +448,14 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     Some(crate::output::say_data(
         json,
         &context,
-        &context_text(&context)?,
+        &context_text(&context),
     ))
 }
 
 /// The CLI's `contextText`.
-fn context_text(c: &Value) -> Option<String> {
-    let project = c["project"].as_str()?;
+fn context_text(c: &Value) -> String {
+    let text = |v: &Value, k: &str| v[k].as_str().unwrap_or_default().to_owned();
+    let project = c["project"].as_str().unwrap_or_default();
     let mut lines = vec![if project == GENERAL_PROJECT {
         "General".to_owned()
     } else {
@@ -460,9 +463,9 @@ fn context_text(c: &Value) -> Option<String> {
     }];
     match c["hub"].as_object() {
         Some(hub) => lines.extend([
-            format!("hub: {}", hub["path"].as_str()?),
+            format!("hub: {}", hub["path"].as_str().unwrap_or_default()),
             String::new(),
-            hub["excerpt"].as_str()?.to_owned(),
+            hub["excerpt"].as_str().unwrap_or_default().to_owned(),
             String::new(),
         ]),
         None => lines.push("hub: none".into()),
@@ -487,12 +490,11 @@ fn context_text(c: &Value) -> Option<String> {
                 .map(|l| format!("  {l}")),
         );
     };
-    let text = |v: &Value, k: &str| v[k].as_str().unwrap_or_default().to_owned();
+    let list = |k: &str| c[k].as_array().cloned().unwrap_or_default();
     section(
         &mut lines,
         "index",
-        c["index"]
-            .as_array()?
+        list("index")
             .iter()
             .map(|l| vec![l.as_str().unwrap_or_default().to_owned()])
             .collect(),
@@ -500,8 +502,7 @@ fn context_text(c: &Value) -> Option<String> {
     section(
         &mut lines,
         "notes",
-        c["notes"]
-            .as_array()?
+        list("notes")
             .iter()
             .map(|n| vec![text(n, "modified"), text(n, "path"), text(n, "title")])
             .collect(),
@@ -509,8 +510,7 @@ fn context_text(c: &Value) -> Option<String> {
     section(
         &mut lines,
         "decisions",
-        c["decisions"]
-            .as_array()?
+        list("decisions")
             .iter()
             .map(|d| vec![text(d, "when"), text(d, "path"), text(d, "title")])
             .collect(),
@@ -518,14 +518,13 @@ fn context_text(c: &Value) -> Option<String> {
     section(
         &mut lines,
         "goals",
-        c["goals"]
-            .as_array()?
+        list("goals")
             .iter()
             .map(crate::session_goals::goal_row)
             .collect(),
     );
     lines.push(text(c, "more"));
-    Some(lines.join("\n"))
+    lines.join("\n")
 }
 
 #[cfg(test)]

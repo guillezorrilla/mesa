@@ -17,7 +17,7 @@ use crate::ticket_views::{self, describe};
 type Query = (&'static str, Map<String, Value>);
 
 /// `viewOf`: the view query VIEW_FLAGS name, checked as the CLI checks it, and its provider.
-fn view_query(call: &Call) -> Option<Result<Query, ExitCode>> {
+fn view_query(call: &Call) -> Result<Query, ExitCode> {
     let json = call.json;
     let text = |name: &str| call.values.value(name);
     let given = text("provider").unwrap_or("jira");
@@ -46,7 +46,7 @@ fn view_query(call: &Call) -> Option<Result<Query, ExitCode>> {
     ];
     let Some(&(provider, _, mine)) = own.iter().find(|(id, _, _)| *id == wanted) else {
         let message = format!("no ticket provider {given}; one of jira, github, clickup, linear");
-        return Some(Err(usage_error(json, &message)));
+        return Err(usage_error(json, &message));
     };
     for (other, name, flags) in own {
         let named: Vec<String> = flags
@@ -56,7 +56,7 @@ fn view_query(call: &Call) -> Option<Result<Query, ExitCode>> {
             .collect();
         if !named.is_empty() {
             let message = format!("{}: for {name} views only", named.join(", "));
-            return Some(Err(usage_error(json, &message)));
+            return Err(usage_error(json, &message));
         }
     }
     let mut query = Map::new();
@@ -66,16 +66,16 @@ fn view_query(call: &Call) -> Option<Result<Query, ExitCode>> {
             if let Some(board) = text("board") {
                 let n = crate::js_json::number_of(board);
                 if !(n.is_finite() && n.fract() == 0.0 && n > 0.0) {
-                    return Some(Err(usage_error(
+                    return Err(usage_error(
                         json,
                         "--board takes a board id; see mesa tickets boards",
-                    )));
+                    ));
                 }
                 query.insert("board".into(), crate::js_json::number(n));
             }
             if let Some(sprint) = text("sprint") {
                 if sprint != "current" && sprint != "next" {
-                    return Some(Err(usage_error(json, "--sprint is current or next")));
+                    return Err(usage_error(json, "--sprint is current or next"));
                 }
                 query.insert("sprint".into(), json!(sprint));
             }
@@ -111,7 +111,7 @@ fn view_query(call: &Call) -> Option<Result<Query, ExitCode>> {
                 && cycle != "current"
                 && cycle != "next"
             {
-                return Some(Err(usage_error(json, "--cycle is current or next")));
+                return Err(usage_error(json, "--cycle is current or next"));
             }
             query.insert("provider".into(), json!("linear"));
             for (flag, key) in [
@@ -125,7 +125,8 @@ fn view_query(call: &Call) -> Option<Result<Query, ExitCode>> {
                 }
             }
         }
-        "clickup" => {
+        // clickup, the last of `own`.
+        _ => {
             query.insert("provider".into(), json!("clickup"));
             for key in ["list", "folder", "space", "view", "workspace"] {
                 if let Some(v) = filled(key) {
@@ -133,7 +134,6 @@ fn view_query(call: &Call) -> Option<Result<Query, ExitCode>> {
                 }
             }
         }
-        _ => return None,
     }
     if call.values.given("everyone") {
         query.insert("everyone".into(), json!(true));
@@ -146,7 +146,7 @@ fn view_query(call: &Call) -> Option<Result<Query, ExitCode>> {
     {
         query.insert("site".into(), json!(site));
     }
-    Some(Ok((provider, query)))
+    Ok((provider, query))
 }
 
 /// Jira's `view(input, check)`: the view on its site, checked against Jira when `check`.
@@ -321,7 +321,7 @@ fn jira_read(s: &Sources, view: &Value) -> Got<Value> {
 
 /// `liveSessions`: the live sessions started from each ticket, by its provider and item id.
 pub(crate) fn live_sessions(call: &Call) -> Option<Vec<(String, Value)>> {
-    let dir = crate::profile::path(call, "sessions")?;
+    let dir = crate::profile::path_of(call, "sessions");
     let mut out = Vec::new();
     for record in crate::records::readable(std::path::Path::new(&dir))? {
         let from = &record.get("from").cloned().unwrap_or(Value::Null);
@@ -369,11 +369,11 @@ fn provider_view(
             Ok(v) => v,
             Err(f) => return Some(Err(f)),
         },
-        "clickup" => match crate::clickup::view(s, &input, check)? {
+        // clickup, the last provider view_query takes.
+        _ => match crate::clickup::view(s, &input, check)? {
             Ok(v) => v,
             Err(f) => return Some(Err(f)),
         },
-        _ => return None,
     };
     match ticket_views::checked_view(&view) {
         Ok(parsed) => Some(Ok(Ok(parsed))),
@@ -453,14 +453,40 @@ fn s(v: &Value) -> &str {
 
 /// The tickets commands that read a provider.
 pub fn answer(call: &Call) -> Option<ExitCode> {
+    Some(command(call).unwrap_or_else(|code| code))
+}
+
+/// A provider read that did not finish (its keychain or transport gave out): core's internal error.
+fn unanswered(json: bool) -> ExitCode {
+    crate::output::fail(json, "internal", "the ticket provider could not be read")
+}
+
+/// A provider read's value, or the command's answer with its failure.
+fn got<T>(json: bool, read: Got<T>) -> Result<T, ExitCode> {
+    read.ok_or_else(|| unanswered(json))?
+        .map_err(|f| f.answer(json))
+}
+
+/// A shared step's value, or its own answer (a config that does not open).
+fn coded<T>(json: bool, step: Option<Result<T, ExitCode>>) -> Result<T, ExitCode> {
+    step.ok_or_else(|| unanswered(json))?
+}
+
+/// A list in the provider's answer, none when it has none.
+fn arr(value: &Value) -> &[Value] {
+    value.as_array().map_or(&[], Vec::as_slice)
+}
+
+/// `answer`, or the error that ends it.
+fn command(call: &Call) -> Result<ExitCode, ExitCode> {
     let json = call.json;
-    let src = Sources::of(call)?;
+    let src = Sources::of(call).ok_or_else(|| unanswered(json))?;
     let site_flag = call.values.value("site");
     let search = call.values.value("search");
     match call.name.as_str() {
         "tickets boards" => {
-            let site = or_fail!(json, jira::site_of(&src, site_flag));
-            let boards = or_fail!(json, jira::boards(&src, &site, search));
+            let site = got(json, jira::site_of(&src, site_flag))?;
+            let boards = got(json, jira::boards(&src, &site, search))?;
             let lines = boards.iter().map(|b| {
                 let project = b["project"]
                     .as_str()
@@ -474,52 +500,52 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 )
             });
             let data = json!({"site": {"id": site["id"], "name": site["name"]}, "boards": boards});
-            Some(say_data(
+            Ok(say_data(
                 json,
                 &data,
                 &lines_or(lines.collect(), "No boards."),
             ))
         }
         "tickets filters" => {
-            let site = or_fail!(json, jira::site_of(&src, site_flag));
-            let filters = or_fail!(json, jira::filters(&src, &site, search));
+            let site = got(json, jira::site_of(&src, site_flag))?;
+            let filters = got(json, jira::filters(&src, &site, search))?;
             let lines = filters
                 .iter()
                 .map(|f| format!("{}  {}", s(&f["id"]), s(&f["name"])));
             let data =
                 json!({"site": {"id": site["id"], "name": site["name"]}, "filters": filters});
-            Some(say_data(
+            Ok(say_data(
                 json,
                 &data,
                 &lines_or(lines.collect(), "No saved filters."),
             ))
         }
         "tickets fields" => {
-            let site = or_fail!(json, jira::site_of(&src, site_flag));
-            let fields = or_fail!(json, jira::fields(&src, &site, search));
-            let shown = or_code!(ticket_views::read(call))["fields"].clone();
-            let ids: Vec<&Value> = shown.as_array()?.iter().map(|f| &f["id"]).collect();
+            let site = got(json, jira::site_of(&src, site_flag))?;
+            let fields = got(json, jira::fields(&src, &site, search))?;
+            let shown = coded(json, ticket_views::read(call))?["fields"].clone();
+            let ids: Vec<&Value> = arr(&shown).iter().map(|f| &f["id"]).collect();
             let lines = fields.iter().map(|f| {
                 let star = if ids.contains(&&f["id"]) { "*" } else { " " };
                 format!("{star} {}  {}", s(&f["id"]), s(&f["name"]))
             });
             let text = lines_or(lines.collect(), "No fields.");
             let data = json!({"site": {"id": site["id"], "name": site["name"]}, "fields": fields, "shown": shown});
-            Some(say_data(json, &data, &text))
+            Ok(say_data(json, &data, &text))
         }
         // setFields: a field not shown yet needs the site's list.
         "tickets fields set" => {
-            let shown = or_code!(ticket_views::read(call))["fields"].clone();
+            let shown = coded(json, ticket_views::read(call))?["fields"].clone();
             let ids = call.rest("ids");
             let known = if ids.iter().all(|id| {
                 shown
                     .as_array()
                     .is_some_and(|f| f.iter().any(|x| x["id"] == id.as_str()))
             }) {
-                shown.as_array()?.clone()
+                arr(&shown).to_vec()
             } else {
-                let site = or_fail!(json, jira::site_of(&src, site_flag));
-                or_fail!(json, jira::fields(&src, &site, None))
+                let site = got(json, jira::site_of(&src, site_flag))?;
+                got(json, jira::fields(&src, &site, None))?
             };
             let mut chosen: Vec<Value> = Vec::new();
             for id in ids {
@@ -527,40 +553,34 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                     continue;
                 }
                 let Some(found) = known.iter().find(|f| f["id"] == id.as_str()) else {
-                    return Some(usage_error(
+                    return Err(usage_error(
                         json,
                         &format!("no Jira field {id}; see mesa tickets fields"),
                     ));
                 };
                 chosen.push(found.clone());
             }
-            ticket_views::set_fields(call, chosen)
+            ticket_views::set_fields(call, chosen).ok_or_else(|| unanswered(json))
         }
         "tickets preview" | "tickets views add" => {
-            let (provider, mut query) = match view_query(call)? {
-                Ok(q) => q,
-                Err(code) => return Some(code),
-            };
+            let (provider, mut query) = view_query(call)?;
             let adding = call.name == "tickets views add";
             if adding {
                 let mut named = Map::new();
-                named.insert("name".into(), json!(call.one("name")?));
+                named.insert("name".into(), json!(call.arg("name")));
                 named.extend(query);
                 query = named;
             } else {
                 query.insert("name".into(), json!("preview"));
             }
-            let view = or_code!(Some(or_fail!(
-                json,
-                provider_view(call, &src, provider, query, adding)
-            )));
+            let view = got(json, provider_view(call, &src, provider, query, adding))??;
             if adding {
-                return ticket_views::add(call, &view);
+                return ticket_views::add(call, &view).ok_or_else(|| unanswered(json));
             }
-            let read = or_fail!(json, provider_read(&src, &view));
-            let count = read["tickets"].as_array()?.len();
+            let read = got(json, provider_read(&src, &view))?;
+            let count = arr(&read["tickets"]).len();
             let more = read.get("more").cloned().unwrap_or(json!(false));
-            let mut data = json!({"describe": describe(&view)?, "jql": read.get("query").cloned().unwrap_or(Value::Null), "count": count, "more": more});
+            let mut data = json!({"describe": describe(&view).unwrap_or_default(), "jql": read.get("query").cloned().unwrap_or(Value::Null), "count": count, "more": more});
             for k in ["sprints", "note"] {
                 if let Some(v) = read.get(k) {
                     data[k] = v.clone();
@@ -571,65 +591,72 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 || format!("{count}{more} tickets: {}", s(&data["describe"])),
                 str::to_owned,
             );
-            Some(say_data(json, &data, &text))
+            Ok(say_data(json, &data, &text))
         }
         "tickets" => list(call, &src),
         "tickets locations" => {
-            let data = or_fail!(json, crate::clickup::locations(&src));
+            let data = got(json, crate::clickup::locations(&src))?;
             let mut lines = Vec::new();
-            for w in data["workspaces"].as_array()? {
+            for w in arr(&data["workspaces"]) {
                 lines.push(format!("{} ({})", s(&w["name"]), s(&w["id"])));
-                for sp in w["spaces"].as_array()? {
+                for sp in arr(&w["spaces"]) {
                     lines.push(format!("  Space {} ({})", s(&sp["name"]), s(&sp["id"])));
-                    for f in sp["folders"].as_array()? {
+                    for f in arr(&sp["folders"]) {
                         lines.push(format!("    Folder {} ({})", s(&f["name"]), s(&f["id"])));
-                        for l in f["lists"].as_array()? {
+                        for l in arr(&f["lists"]) {
                             lines.push(format!("      List {} ({})", s(&l["name"]), s(&l["id"])));
                         }
                     }
-                    for l in sp["lists"].as_array()? {
+                    for l in arr(&sp["lists"]) {
                         lines.push(format!("    List {} ({})", s(&l["name"]), s(&l["id"])));
                     }
                 }
             }
-            Some(say_data(
+            Ok(say_data(
                 json,
                 &data,
                 &lines_or(lines, "No ClickUp Workspaces."),
             ))
         }
         "tickets saved-views" => {
-            let data = or_fail!(json, crate::clickup::saved_views(&src));
-            let lines = data["views"].as_array()?.iter().map(|v| {
+            let data = got(json, crate::clickup::saved_views(&src))?;
+            let lines = arr(&data["views"]).iter().map(|v| {
                 let (name, kind, at, id) = (&v["name"], &v["type"], &v["where"], &v["id"]);
                 format!("{}: {} in {} ({})", s(name), s(kind), s(at), s(id))
             });
-            Some(say_data(
+            Ok(say_data(
                 json,
                 &data,
                 &lines_or(lines.collect(), "No saved ClickUp views."),
             ))
         }
         "tickets teams" => {
-            let teams = or_fail!(json, crate::linear::teams(&src));
+            let teams = got(json, crate::linear::teams(&src))?;
             let lines = teams
                 .iter()
                 .map(|t| format!("{}  {}", s(&t["key"]), s(&t["name"])));
             let text = lines_or(lines.collect(), "No Linear teams.");
-            Some(say_data(json, &json!(teams), &text))
+            Ok(say_data(json, &json!(teams), &text))
         }
         "tickets team" => {
-            let data = or_fail!(json, crate::linear::team_info(&src, call.one("team")?));
-            let cycle = |c: &Value| -> Option<String> {
+            let data = got(json, crate::linear::team_info(&src, call.arg("team")))?;
+            // A date cut through a pair keeps the half before it, as Node prints it.
+            let day = |t: &str| {
+                utf16_head(t, 10)
+                    .or_else(|| utf16_head(t, 9))
+                    .unwrap_or_default()
+                    .to_owned()
+            };
+            let cycle = |c: &Value| -> String {
                 if !c.is_object() {
-                    return Some("none".into());
+                    return "none".into();
                 }
-                Some(format!(
+                format!(
                     "{}, {} to {}",
                     s(&c["name"]),
-                    utf16_head(s(&c["startsAt"]), 10)?,
-                    utf16_head(s(&c["endsAt"]), 10)?
-                ))
+                    day(s(&c["startsAt"])),
+                    day(s(&c["endsAt"]))
+                )
             };
             let named = |k: &str| {
                 let list: Vec<String> = data[k]
@@ -645,22 +672,21 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 }
             };
             let text = [
-                format!("Current cycle: {}", cycle(&data["cycles"]["current"])?),
-                format!("Next cycle: {}", cycle(&data["cycles"]["next"])?),
+                format!("Current cycle: {}", cycle(&data["cycles"]["current"])),
+                format!("Next cycle: {}", cycle(&data["cycles"]["next"])),
                 format!("Projects: {}", named("projects")),
                 format!("Custom views: {}", named("views")),
             ]
             .join("\n");
-            Some(say_data(json, &data, &text))
+            Ok(say_data(json, &data, &text))
         }
         "tickets repos" => {
             let origin = match call.values.value("project") {
-                Some(p) => or_code!(crate::github_tickets::origin(call, p)),
+                Some(p) => coded(json, crate::github_tickets::origin(call, p))?,
                 None => None,
             };
-            let data = or_fail!(json, crate::github_tickets::repos(&src, origin.as_deref()));
-            let mut lines: Vec<String> = data["repos"]
-                .as_array()?
+            let data = got(json, crate::github_tickets::repos(&src, origin.as_deref()))?;
+            let mut lines: Vec<String> = arr(&data["repos"])
                 .iter()
                 .map(|r| {
                     let mark = if r["origin"] == true {
@@ -675,17 +701,12 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 lines.push("Mesa can read no repos yet.".into());
             }
             lines.push(format!("More: {}", s(&data["install"])));
-            Some(say_data(json, &data, &lines.join("\n")))
+            Ok(say_data(json, &data, &lines.join("\n")))
         }
         "tickets repo" => {
-            let data = or_fail!(json, crate::github_tickets::repo(&src, call.one("repo")?));
-            let labels: Vec<&str> = data["labels"]
-                .as_array()?
-                .iter()
-                .map(|l| s(&l["name"]))
-                .collect();
-            let miles: Vec<String> = data["milestones"]
-                .as_array()?
+            let data = got(json, crate::github_tickets::repo(&src, call.arg("repo")))?;
+            let labels: Vec<&str> = arr(&data["labels"]).iter().map(|l| s(&l["name"])).collect();
+            let miles: Vec<String> = arr(&data["milestones"])
                 .iter()
                 .map(|m| format!("{} ({})", s(&m["title"]), m["number"]))
                 .collect();
@@ -695,21 +716,22 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 or_none(labels.join(", ")),
                 or_none(miles.join(", "))
             );
-            Some(say_data(json, &data, &text))
+            Ok(say_data(json, &data, &text))
         }
-        _ => None,
+        name => {
+            let message = format!("mesa {name} does not read a ticket provider");
+            Err(crate::output::fail(json, "internal", &message))
+        }
     }
 }
 
 /// `tickets.list` for a tracker with views to read: each read now, a ticket in two listed once.
-fn list(call: &Call, src: &Sources) -> Option<ExitCode> {
+fn list(call: &Call, src: &Sources) -> Result<ExitCode, ExitCode> {
     let json = call.json;
-    let key = call.one("project")?;
-    if let Err(code) = crate::projects::opened(call, key)? {
-        return Some(code);
-    }
-    let file = or_code!(ticket_views::read(call));
-    let tracker = ticket_views::tracker_of(&file, key)?;
+    let key = call.arg("project");
+    crate::projects::open_project(call, key)?;
+    let file = coded(json, ticket_views::read(call))?;
+    let tracker = ticket_views::tracker_of(&file, key).unwrap_or_default();
     let followed: Vec<Value> = ticket_views::followed(&file, key)
         .into_iter()
         .filter(|v| v["provider"] == tracker.as_str())
@@ -719,7 +741,12 @@ fn list(call: &Call, src: &Sources) -> Option<ExitCode> {
         "github" => "github",
         "linear" => "linear",
         "clickup" => "clickup",
-        _ => return None,
+        // ticket_views::listed answered a project with no tracker or no view to read.
+        other => {
+            let message =
+                format!("{key}'s tracker {other} is not one of jira, github, clickup, linear");
+            return Err(crate::output::fail(json, "invalid_config", &message));
+        }
     };
     let source = source_of(tracker);
     let mut data = json!({
@@ -729,25 +756,31 @@ fn list(call: &Call, src: &Sources) -> Option<ExitCode> {
         "projectPrompt": file["prompts"].get(key),
         "defaults": ticket_views::defaults_of(&file, key),
     });
-    let sites = or_fail!(json, src.sites(source));
+    let sites = got(json, src.sites(source))?;
     let mut lines = Vec::new();
     let mut views = Vec::new();
     let mut tickets: Vec<(String, Value)> = Vec::new();
     if sites.is_none_or(|s| s.is_empty()) {
         let error = crate::source_fetch::not_connected(source).message;
         for view in &followed {
-            let line = format!("{}: {} - {error}", s(&view["name"]), describe(view)?);
-            lines.push(line);
-            views.push(json!({"name": view["name"], "describe": describe(view)?, "error": error, "connect": source}));
+            let describe = describe(view).unwrap_or_default();
+            lines.push(format!("{}: {describe} - {error}", s(&view["name"])));
+            views.push(json!({"name": view["name"], "describe": describe, "error": error, "connect": source}));
         }
         data["connect"] = json!(source);
     } else {
         // Without the account, no ticket reads as the person's; the list still shows.
-        let my_id = provider_me(src, tracker)?.ok().map(|me| me["id"].clone());
-        let live = live_sessions(call)?;
+        let my_id = provider_me(src, tracker)
+            .and_then(Result::ok)
+            .map(|me| me["id"].clone());
+        let live = live_sessions(call).ok_or_else(|| {
+            let message = "a session record does not read";
+            crate::output::fail(json, "invalid_config", message)
+        })?;
         for view in &followed {
-            let mut shown = json!({"name": view["name"], "describe": describe(view)?});
-            let read = match provider_read(src, view)? {
+            let mut shown =
+                json!({"name": view["name"], "describe": describe(view).unwrap_or_default()});
+            let read = match provider_read(src, view).ok_or_else(|| unanswered(json))? {
                 Err(f) => {
                     shown["error"] = json!(f.message);
                     if let Some(c) = f.details.as_ref().and_then(|d| d.get("connect")) {
@@ -764,11 +797,13 @@ fn list(call: &Call, src: &Sources) -> Option<ExitCode> {
                 }
                 Ok(read) => read,
             };
-            for ticket in read["tickets"].as_array()? {
+            for ticket in arr(&read["tickets"]) {
                 let id = format!("{tracker}:{}", s(&ticket["key"]));
                 let at = format!("{}:{id}", s(&ticket["site"]));
                 if let Some((_, listed)) = tickets.iter_mut().find(|(w, _)| *w == at) {
-                    listed["views"].as_array_mut()?.push(view["name"].clone());
+                    if let Some(names) = listed["views"].as_array_mut() {
+                        names.push(view["name"].clone());
+                    }
                     continue;
                 }
                 let mut t = ticket.clone();
@@ -838,5 +873,5 @@ fn list(call: &Call, src: &Sources) -> Option<ExitCode> {
     data["tickets"] = json!(tickets);
     lines.push(String::new());
     lines.push(lines_or(rows, "No tickets."));
-    Some(say_data(json, &data, &lines.join("\n")))
+    Ok(say_data(json, &data, &lines.join("\n")))
 }

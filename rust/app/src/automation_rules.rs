@@ -9,7 +9,7 @@ use std::process::ExitCode;
 use serde_json::Value;
 
 use crate::dispatch::Call;
-use crate::output::{fail, say_data};
+use crate::output::{Failure, say_data, usage_error};
 use crate::schema::*;
 
 const HEADER: &str = "Mesa automations: install the scheduler explicitly to run these rules.";
@@ -33,30 +33,22 @@ const ACTIONS: &[(&str, &[&str], &[&str])] = &[
     ("refresh", &["notes", "agent"], &[]),
 ];
 
+/// `mesa automations add`: the CLI's parseDocument, then rules.ts `add`.
 pub fn answer(call: &Call) -> Option<ExitCode> {
+    Some(add(call).unwrap_or_else(|code| code))
+}
+
+fn add(call: &Call) -> Result<ExitCode, ExitCode> {
     let json = call.json;
-    // The CLI's parseDocument: a definition this reader does not take is the original's.
-    let input = crate::yaml::parse(call.one("definition")?)?;
-    let rule = match check(&rule_schema(), Some(&input)) {
-        Ok(rule) => rule?,
-        Err(issues) => return Some(invalid_config("automation", &issues)?.answer(json)),
-    };
-    if let Err(code) = crate::config::open(call)? {
-        return Some(code);
-    }
-    let name = rule["name"].as_str()?.to_owned();
-    if let Err(code) = crate::projects::registered(call, rule["project"].as_str()?)? {
-        return Some(code);
-    }
-    let file = crate::profile::path(call, "automations")?;
-    let file = Path::new(&file);
-    let shown = file.to_str()?.to_owned();
-    // changeYaml: the rules read, the rule added, all checked again, then written.
-    let outcome = crate::state::locked(file, || -> Option<Result<(), ExitCode>> {
-        let mut rules = match read(file)? {
-            Ok(rules) => rules,
-            Err(failure) => return Some(Err(failure.answer(json))),
-        };
+    let input = crate::yaml::caught(call.arg("definition"))
+        .map_err(|_| usage_error(json, "automation definition is not valid YAML"))?;
+    let rule = parsed(&rule_schema(), &input, "automation").map_err(|f| f.answer(json))?;
+    crate::config::loaded(call)?;
+    let name = rule["name"].as_str().unwrap_or_default().to_owned();
+    let project = rule["project"].as_str().unwrap_or_default();
+    crate::projects::registered(call, project)?;
+    let file = crate::profile::path_of(call, "automations");
+    update(Path::new(&file), |rules| {
         let lower = name.to_lowercase();
         if rules.iter().any(|r| {
             r["name"]
@@ -64,37 +56,89 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 .is_some_and(|n| n.to_lowercase() == lower)
         }) {
             let message = format!("automation {name} already exists");
-            return Some(Err(fail(json, "usage", &message)));
+            return Err(Failure::new("usage", message));
         }
         rules.push(rule.clone());
-        let next = Value::Array(rules);
-        let next = match check(&rules_schema(), Some(&next)) {
-            Ok(next) => next?,
-            Err(issues) => return Some(Err(invalid_config(&shown, &issues)?.answer(json))),
-        };
-        let text = crate::yaml::write(&next, Some(HEADER))?;
-        crate::state::write_atomic(file, text.as_bytes(), 0o600)?;
-        Some(Ok(()))
-    })??;
-    if let Err(code) = outcome {
-        return Some(code);
-    }
+        Ok(())
+    })
+    .map_err(|f| f.answer(json))?;
     let text = format!("Added {name}; install the scheduler explicitly to run rules.");
-    Some(say_data(json, &rule, &text))
+    Ok(say_data(json, &rule, &text))
+}
+
+/// `automations remove`, `enable` and `disable` (rules.ts `remove`, `setEnabled`): the rule
+/// named, case and outer spaces aside, taken out or switched under the file's lock.
+pub fn change(call: &Call) -> Result<ExitCode, ExitCode> {
+    let json = call.json;
+    crate::config::loaded(call)?;
+    let name = call.arg("name");
+    let file = crate::profile::path_of(call, "automations");
+    let wanted = crate::schema::js_trim(name).to_lowercase();
+    let changed = update(Path::new(&file), |rules| {
+        let at = rules
+            .iter()
+            .position(|r| {
+                r["name"]
+                    .as_str()
+                    .is_some_and(|n| n.to_lowercase() == wanted)
+            })
+            .ok_or_else(|| Failure::new("not_found", format!("no automation {name}")))?;
+        Ok(match call.name.as_str() {
+            "automations remove" => rules.remove(at),
+            enable => {
+                let on = enable == "automations enable";
+                rules[at]["enabled"] = Value::Bool(on);
+                rules[at].clone()
+            }
+        })
+    })
+    .map_err(|f| f.answer(json))?;
+    let verb = match call.name.as_str() {
+        "automations remove" => "Removed",
+        "automations enable" => "Enabled",
+        _ => "Disabled",
+    };
+    let shown = changed["name"].as_str().unwrap_or_default();
+    Ok(say_data(json, &changed, &format!("{verb} {shown}")))
+}
+
+/// rules.ts `update`: `changeYaml` over the rules, checked again and written with the header.
+fn update<T>(
+    file: &Path,
+    change: impl FnOnce(&mut Vec<Value>) -> Result<T, Failure>,
+) -> Result<T, Failure> {
+    crate::locked::with_file_lock(file, || {
+        let mut rules = rules(file)?;
+        let out = change(&mut rules)?;
+        let shown = file.display().to_string();
+        let next = parsed(&rules_schema(), &Value::Array(rules), &shown)?;
+        let text = crate::yaml::write(&next, Some(HEADER));
+        crate::state::written(file, text.as_bytes(), 0o600)?;
+        Ok(out)
+    })?
+}
+
+/// `parseWith(schema, value, file)`: the parsed value or its invalid_config.
+fn parsed(s: &S, value: &Value, file: &str) -> Result<Value, Failure> {
+    check(s, Some(value))
+        .map(Option::unwrap_or_default)
+        .map_err(|issues| invalid_config(file, &issues))
 }
 
 /// `readYaml(file, AutomationRulesSchema)`, none when there is no file: the rules, or core's
-/// invalid_config; `None` for a file the original reads or words.
-pub fn read(file: &Path) -> Option<Result<Vec<Value>, crate::output::Failure>> {
-    let bytes = match std::fs::read(file) {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some(Ok(Vec::new())),
-        read => read.ok()?,
-    };
-    let read = crate::yaml::parse(&String::from_utf8(bytes).ok()?)?;
-    Some(match check(&rules_schema(), Some(&read)) {
-        Ok(rules) => Ok(rules?.as_array()?.clone()),
-        Err(issues) => Err(invalid_config(file.to_str()?, &issues)?),
-    })
+/// error for a file that does not read or parse.
+pub fn rules(file: &Path) -> Result<Vec<Value>, Failure> {
+    if !file.exists() {
+        return Ok(Vec::new());
+    }
+    let read = crate::yaml::read(file, &crate::state::read_text(file)?)?;
+    let rules = parsed(&rules_schema(), &read, &file.display().to_string())?;
+    Ok(rules.as_array().cloned().unwrap_or_default())
+}
+
+/// As `rules`, for callers that take an `Option`.
+pub fn read(file: &Path) -> Option<Result<Vec<Value>, Failure>> {
+    Some(rules(file))
 }
 
 /// AutomationRulesSchema: the rules, their names unique.

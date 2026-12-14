@@ -18,11 +18,22 @@ fn create(
     vault: &str,
     agent: Option<&str>,
     settings: Option<Map<String, Value>>,
-) -> Option<Result<(bool, Vec<&'static str>), Failure>> {
-    let config_file = Path::new(paths["config"].as_str()?);
+) -> Result<(bool, Vec<&'static str>), Failure> {
+    // profilePaths gives every one of its keys a string.
+    let path = |key: &str| paths[key].as_str().unwrap_or_default().to_owned();
+    let file = path("config");
+    let config_file = Path::new(&file);
     let vault_path = Path::new(vault);
-    // Judged first, so a vault only the original reads leaves nothing written.
-    let accepts = crate::vault_layout::accepts(vault_path)?;
+    let unwritten = |e: std::io::Error, syscall: &str, at: &str| {
+        Failure::internal(crate::state::node_error(&e, syscall, at))
+    };
+    // Judged first, so a vault that does not read leaves nothing written.
+    let accepts = crate::vault_layout::accepts(vault_path).ok_or_else(|| {
+        let e = std::fs::read_dir(vault_path)
+            .err()
+            .unwrap_or_else(|| std::io::Error::from_raw_os_error(13));
+        unwritten(e, "scandir", vault)
+    })?;
     let mut created = false;
     if !config_file.exists() {
         let mut input = settings.unwrap_or_default();
@@ -35,49 +46,77 @@ fn create(
             None => input.shift_remove("defaultAgent"),
         };
         input.insert("onboarding".into(), json!({"status": "active", "step": 0}));
-        let file = config_file.to_str()?;
-        let config = match crate::config::checked(&Value::Object(input)) {
-            Ok(config) => config,
-            Err(issues) => return Some(Err(crate::schema::invalid_config(file, &issues)?)),
-        };
-        let sessions = Path::new(paths["sessions"].as_str()?);
+        let config = crate::config::checked(&Value::Object(input))
+            .map_err(|issues| crate::schema::invalid_config(&file, &issues))?;
+        let sessions = path("sessions");
         std::fs::DirBuilder::new()
             .recursive(true)
             .mode(0o700)
-            .create(sessions)
-            .ok()?;
-        let text = crate::yaml::write(&config, Some(HEADER))?;
-        created = crate::state::create_atomic(config_file, text.as_bytes(), 0o600)?;
+            .create(&sessions)
+            .map_err(|e| unwritten(e, "mkdir", &sessions))?;
+        let text = crate::yaml::write(&config, Some(HEADER));
+        created =
+            crate::state::create_atomic(config_file, text.as_bytes(), 0o600).ok_or_else(|| {
+                let e = std::fs::metadata(path("root"))
+                    .err()
+                    .unwrap_or_else(|| std::io::Error::from_raw_os_error(13));
+                unwritten(e, "open", &file)
+            })?;
     }
-    let vault_created = if accepts {
-        match crate::vault_layout::init(vault_path, false)? {
-            Ok(made) => made,
-            Err(failure) => return Some(Err(failure)),
-        }
-    } else {
-        Vec::new()
-    };
-    Some(Ok((created, vault_created)))
+    if !accepts {
+        return Ok((created, Vec::new()));
+    }
+    let made = crate::vault_layout::init(vault_path, false).unwrap_or_else(|| {
+        let e = std::fs::create_dir_all(vault_path)
+            .err()
+            .unwrap_or_else(|| std::io::Error::from_raw_os_error(13));
+        Err(unwritten(e, "mkdir", vault))
+    })?;
+    Ok((created, made))
 }
 
 use std::os::unix::fs::DirBuilderExt;
 
+/// `ctx.absolute(path)`, or what node's process.cwd() throws when the folder is gone.
+fn absolute(json: bool, path: &str) -> Result<String, ExitCode> {
+    crate::opened::absolute(path).ok_or_else(|| {
+        let message = "ENOENT: no such file or directory, uv_cwd";
+        crate::output::fail(json, "internal", message)
+    })
+}
+
+/// node's `homedir()`: HOME, else the account's home (profile.rs `path_of` reads it so).
+fn home() -> String {
+    std::env::var("HOME")
+        .ok()
+        .filter(|h| !h.is_empty())
+        .or_else(|| std::env::home_dir().map(|h| h.to_string_lossy().into_owned()))
+        .unwrap_or_default()
+}
+
 /// `mesa init --vault <path> [--agent <name>]`.
 pub fn init(call: &Call) -> Option<ExitCode> {
     let json = call.json;
-    let vault = crate::opened::absolute(call.values.value("vault")?)?;
-    let home = std::env::var("HOME").ok().filter(|h| !h.is_empty())?;
-    let profile = crate::profile::name(call)?;
-    let paths = profile_paths::port::profile_paths(home, profile.clone()).ok()?;
-    let (created, vault_created) = match create(&paths, &vault, call.values.value("agent"), None)? {
+    // The prelude refuses an init without its required --vault.
+    let vault = match absolute(json, call.values.value("vault").unwrap_or_default()) {
+        Ok(vault) => vault,
+        Err(code) => return Some(code),
+    };
+    let profile = crate::profile::current(call);
+    let paths = json!({
+        "root": crate::profile::path_of(call, "root"),
+        "config": crate::profile::path_of(call, "config"),
+        "sessions": crate::profile::path_of(call, "sessions"),
+    });
+    let (created, vault_created) = match create(&paths, &vault, call.values.value("agent"), None) {
         Ok(done) => done,
         Err(failure) => return Some(failure.answer(json)),
     };
-    let dir = paths["root"].as_str()?;
+    let dir = &paths["root"];
     let text = if created {
         format!(
             "initialised profile {profile} at {}",
-            paths["config"].as_str()?
+            paths["config"].as_str().unwrap_or_default()
         )
     } else {
         format!("profile {profile} already initialised")
@@ -89,16 +128,18 @@ pub fn init(call: &Call) -> Option<ExitCode> {
 /// `mesa profile create <name> (--vault <path> | --new-vault) [--copy-settings]`.
 pub fn profile_create(call: &Call) -> Option<ExitCode> {
     let json = call.json;
-    let name = call.one("name")?;
-    let home = std::env::var("HOME").ok().filter(|h| !h.is_empty())?;
+    let name = call.arg("name");
+    let home = home();
     if !crate::profiles::valid(name) {
-        let quoted = serde_json::to_string(name).ok()?;
+        let quoted = serde_json::to_string(name).unwrap_or_default();
         let message =
             format!("{quoted} is not a profile name: use 1 to 64 letters, digits, - or _");
         return Some(usage_error(json, &message));
     }
-    let paths = profile_paths::port::profile_paths(home.clone(), name.to_owned()).ok()?;
-    let root = paths["root"].as_str()?;
+    // A valid name always has its paths.
+    let paths =
+        profile_paths::port::profile_paths(home.clone(), name.to_owned()).unwrap_or_default();
+    let root = paths["root"].as_str().unwrap_or_default();
     if Path::new(root).exists() {
         return Some(usage_error(json, &format!("profile {name} already exists")));
     }
@@ -111,7 +152,10 @@ pub fn profile_create(call: &Call) -> Option<ExitCode> {
         ));
     }
     let vault = match given {
-        Some(v) => crate::opened::absolute(v)?,
+        Some(v) => match absolute(json, v) {
+            Ok(vault) => vault,
+            Err(code) => return Some(code),
+        },
         // profileVault(vaultChoices(...).suggested, name)
         None => format!("{home}/Documents/Mesa-{name}"),
     };
@@ -120,8 +164,9 @@ pub fn profile_create(call: &Call) -> Option<ExitCode> {
         return Some(usage_error(json, &message));
     }
     let settings = if call.values.given("copy-settings") {
-        let mut config = match crate::config::open(call)? {
-            Ok(config) => config.as_object()?.clone(),
+        let mut config = match crate::config::loaded(call) {
+            // A loaded config is a map (ConfigSchema is an object).
+            Ok(config) => config.as_object().cloned().unwrap_or_default(),
             Err(code) => return Some(code),
         };
         config.shift_remove("vault");
@@ -130,7 +175,7 @@ pub fn profile_create(call: &Call) -> Option<ExitCode> {
     } else {
         None
     };
-    let (_, vault_created) = match create(&paths, &vault, None, settings)? {
+    let (_, vault_created) = match create(&paths, &vault, None, settings) {
         Ok(done) => done,
         Err(failure) => return Some(failure.answer(json)),
     };

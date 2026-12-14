@@ -41,28 +41,14 @@ fn claim_folder(dir: &Path) -> Result<(), String> {
         .recursive(true)
         .mode(0o700)
         .create(dir)
-        .map_err(|e| node_error(&e, "mkdir", &shown.to_string()))?;
-    let meta =
-        std::fs::symlink_metadata(dir).map_err(|e| node_error(&e, "lstat", &shown.to_string()))?;
+        .map_err(|e| crate::state::node_error(&e, "mkdir", &shown.to_string()))?;
+    let meta = std::fs::symlink_metadata(dir)
+        .map_err(|e| crate::state::node_error(&e, "lstat", &shown.to_string()))?;
     if meta.file_type().is_symlink() || !meta.is_dir() {
         return Err(format!("{shown} is not a folder"));
     }
     std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))
-        .map_err(|e| node_error(&e, "chmod", &shown.to_string()))
-}
-
-/// A Node fs error's message (`EACCES: permission denied, mkdir '<path>'`).
-fn node_error(e: &std::io::Error, syscall: &str, path: &str) -> String {
-    let (code, what) = match e.raw_os_error() {
-        Some(1) => ("EPERM", "operation not permitted"),
-        Some(2) => ("ENOENT", "no such file or directory"),
-        Some(13) => ("EACCES", "permission denied"),
-        Some(17) => ("EEXIST", "file already exists"),
-        Some(20) => ("ENOTDIR", "not a directory"),
-        Some(30) => ("EROFS", "read-only file system"),
-        _ => return format!("{e}, {syscall} '{path}'"),
-    };
-    format!("{code}: {what}, {syscall} '{path}'")
+        .map_err(|e| crate::state::node_error(&e, "chmod", &shown.to_string()))
 }
 
 /// `listenCommands`: answers forwarded calls on `path` until closed. A socket a dead server left
@@ -87,7 +73,7 @@ pub fn listen(path: &str, identity: (String, String)) -> Result<Listening, Strin
     let listener = UnixListener::bind(path).map_err(|e| format!("listen {e} {path}"))?;
     // Until the socket is 0600, no call is taken: nothing accepts before this.
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))
-        .map_err(|e| node_error(&e, "chmod", path))?;
+        .map_err(|e| crate::state::node_error(&e, "chmod", path))?;
     let ino = std::fs::symlink_metadata(path)
         .map_err(|e| e.to_string())?
         .ino();

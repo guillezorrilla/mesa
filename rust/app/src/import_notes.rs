@@ -261,8 +261,7 @@ fn land(
             stamped.extend(own(fields));
             let unwritten =
                 || Failure::internal(format!("{} could not be written", file.display()));
-            let yaml = crate::yaml::write(&crate::js_json::as_js(&Value::Object(stamped)), None)
-                .ok_or_else(unwritten)?;
+            let yaml = crate::yaml::write(&crate::js_json::as_js(&Value::Object(stamped)), None);
             std::fs::create_dir_all(file.parent().ok_or_else(unwritten)?)
                 .map_err(|_| unwritten())?;
             crate::state::write_atomic(&file, format!("---\n{yaml}---\n{body}").as_bytes(), 0o666)

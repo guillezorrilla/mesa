@@ -6,6 +6,7 @@
 
 use std::path::Path;
 
+use crate::output::Failure;
 use serde_json::{Map, Value};
 
 use crate::profile::is_session_id;
@@ -484,6 +485,47 @@ pub fn unreadable(dir: &Path, id: &str) -> crate::output::Failure {
     })
 }
 
+/// `store.list()`: every record, oldest first by `startedAt`; the first file that does not read
+/// refuses them all, in `record`'s words. A file gone between the listing and its read is gone.
+pub fn listed(dir: &Path) -> Result<Vec<Map<String, Value>>, Failure> {
+    let shown = dir.display().to_string();
+    let listed = match std::fs::read_dir(dir) {
+        Ok(listed) => listed,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => {
+            return Err(Failure::internal(crate::state::node_error(
+                &e, "scandir", &shown,
+            )));
+        }
+    };
+    let mut ids = Vec::new();
+    for entry in listed {
+        let entry = entry
+            .map_err(|e| Failure::internal(crate::state::node_error(&e, "scandir", &shown)))?;
+        // A name that is not UTF-8 reaches node mangled, which RECORD_FILE does not match.
+        let Ok(name) = entry.file_name().into_string() else {
+            continue;
+        };
+        if let Some(id) = name.strip_suffix(".json").filter(|id| is_session_id(id))
+            && entry.file_type().is_ok_and(|t| t.is_file())
+        {
+            ids.push(id.to_owned());
+        }
+    }
+    ids.sort();
+    let mut records = Vec::new();
+    for id in ids {
+        match record(dir, &id) {
+            Ok(found) => records.push(found),
+            Err(failure) if failure.code == "not_found" => {}
+            Err(failure) => return Err(failure),
+        }
+    }
+    let at = |r: &Map<String, Value>| r["startedAt"].as_str().unwrap_or_default().to_owned();
+    records.sort_by(|a, b| crate::collate::locale_cmp(&at(a), &at(b)));
+    Ok(records)
+}
+
 /// `store.readable()`: every record that reads, oldest first.
 pub fn readable(dir: &Path) -> Option<Vec<Map<String, Value>>> {
     Some(scan(dir)?.0)
@@ -493,6 +535,46 @@ pub fn readable(dir: &Path) -> Option<Vec<Map<String, Value>>> {
 /// read here (core then throws, which is the original's to say).
 pub fn get(dir: &Path, id: &str) -> Option<Map<String, Value>> {
     read(&dir.join(format!("{id}.json")), id)?
+}
+
+/// `store.get(id)`: the record, or core's error in its words (fileOf, readJson, parseWith, `own`).
+pub fn record(dir: &Path, id: &str) -> Result<Map<String, Value>, Failure> {
+    if crate::profile::is_foreign_id(id) {
+        return Err(Failure::new(
+            "not_found",
+            format!("{id}: session not managed by mesa"),
+        ));
+    }
+    let file = dir.join(format!("{id}.json"));
+    if !is_session_id(id) || !file.exists() {
+        return Err(Failure::new("not_found", format!("no session {id}")));
+    }
+    let shown = file.display().to_string();
+    let text = crate::state::read_text(&file)?;
+    let invalid = |why: String| Failure::new("invalid_config", format!("{shown}: {why}"));
+    let value = match crate::js_json::parse(&text) {
+        Some(Some(value)) => value,
+        _ => return Err(invalid("not valid JSON".into())),
+    };
+    let received = match &value {
+        Value::Object(_) => None,
+        Value::Array(_) => Some("array"),
+        Value::Null => Some("null"),
+        Value::String(_) => Some("string"),
+        Value::Number(_) => Some("number"),
+        Value::Bool(_) => Some("boolean"),
+    };
+    if let Some(received) = received {
+        return Err(invalid(format!(
+            "(root): Invalid input: expected object, received {received}"
+        )));
+    }
+    // A field the schema refuses: zod names the field; the record is one Mesa did not write.
+    let record = parse_record(&value).ok_or_else(|| invalid("not a session record".into()))?;
+    match record["id"].as_str() {
+        Some(own) if own == id => Ok(record),
+        own => Err(invalid(format!("id is {}", own.unwrap_or_default()))),
+    }
 }
 
 /// `store.find(id)`: the record, `Ok(None)` for none (not an id, no file), `Err` when its file

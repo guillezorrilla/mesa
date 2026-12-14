@@ -19,27 +19,31 @@ const CLAIM_MS: i64 = 30_000;
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
-    let id = call.one("session")?;
+    let id = call.arg("session");
     if let Some(code) = crate::lookups::session(call, id) {
         return Some(code);
     }
-    let sessions = crate::profile::path(call, "sessions")?;
-    let queued = crate::records::find(Path::new(&sessions), id)?.ok()??;
+    let sessions = crate::profile::path_of(call, "sessions");
+    let queued = match crate::records::record(Path::new(&sessions), id) {
+        Ok(queued) => queued,
+        Err(failure) => return Some(failure.answer(json)),
+    };
     if queued["lastState"]["state"] != "queued" {
         return Some(usage_error(json, &format!("session {id} is not queued")));
     }
-    let config = match crate::config::open(call)? {
+    let config = match crate::config::loaded(call) {
         Ok(config) => config,
         Err(code) => return Some(code),
     };
     let ctx = Ctx::new(call, config)?;
-    let text = |k: &str| queued.get(k).and_then(Value::as_str);
-    let agent = text("agent")?.to_owned();
+    // The record schema requires both.
+    let text = |k: &str| queued.get(k).and_then(Value::as_str).unwrap_or_default();
+    let agent = text("agent").to_owned();
     if !ours(&queued) {
         return None;
     }
     // Everything the start needs, read before the claim; its refusal is said after it, as core's.
-    let project = text("project")?.to_owned();
+    let project = text("project").to_owned();
     let prepared = prepare(call, &ctx, &queued, &project, &agent)?;
     let record = match start_queued(&ctx, &queued, None, prepared)? {
         Ok(Some((record, warning))) => (record, warning),
@@ -114,15 +118,12 @@ pub fn start_queued(
 ) -> Option<Result<Option<Woke>, Refusal>> {
     let now = crate::state::now_ms();
     let at = crate::state::iso(now);
-    let uuid = crate::state::uuid()?;
-    let id = queued.get("id")?.as_str()?;
-    let agent = queued.get("agent")?.as_str()?.to_owned();
-    let pending = queued.get("pending");
+    // INFALLIBLE: a UUID only needs /dev/urandom.
+    let uuid = crate::state::uuid().expect("a UUID");
+    // The record schema requires both.
+    let text = |k: &str| queued.get(k).and_then(Value::as_str).unwrap_or_default();
+    let (id, agent) = (text("id"), text("agent").to_owned());
     let sessions = &ctx.sessions;
-    // startable's claim, as Date.parse reads it: a claim this port cannot read is the original's.
-    if let Some(claimed) = pending.and_then(|p| p.get("claimedAt")) {
-        crate::schema::iso_ms(claimed.as_str()?)?;
-    }
     let mut claimed_here = false;
     let mut terminal = false;
     let lock = Path::new(&sessions).join(".dependencies.lock");
@@ -186,8 +187,11 @@ pub fn start_queued(
         Err(refusal) => return failed(refusal),
     };
     // A start killed after its window opened left that window: it is this session's.
-    let session = claimed["tmux"]["session"].as_str()?;
-    let window = claimed["tmux"]["window"].as_str()?.to_owned();
+    let session = claimed["tmux"]["session"].as_str().unwrap_or_default();
+    let window = claimed["tmux"]["window"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned();
     let running = match crate::tmux::list_windows(&ctx.socket, Some(session)) {
         Some(crate::tmux::Listed::Rows(rows)) => {
             rows.iter().any(|w| w["window"] == window.as_str())
@@ -280,18 +284,18 @@ pub fn prepare(
     agent: &str,
 ) -> Option<Result<Prepared, Refusal>> {
     // launchProject's findProject, which a General session's name never matches.
-    let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
-    let Some(entry) = registry.iter().find(|e| e["name"] == project) else {
-        let message = format!("no project named {project}; see mesa projects");
-        return Some(Err(("not_found", message)));
+    let dir = match crate::record_scope::project_path(call, project) {
+        Ok(dir) => Some(dir),
+        Err(failure) => return Some(Err((failure.code, failure.message))),
     };
-    let dir = Some(entry["path"].as_str()?.to_owned());
     if let Some(dir) = &dir {
         // restoreProjectFile writes after the claim: the original's.
         if !Path::new(dir).join("mesa.yaml").exists() {
             return None;
         }
-        crate::projects::project_full(dir)?.ok()?;
+        if let Err(failure) = crate::projects::project_full(dir) {
+            return Some(Err((failure.code, failure.message)));
+        }
     }
     if let Some(why) = crate::open_session::probe(agent) {
         return Some(Err(("agent_unavailable", why)));

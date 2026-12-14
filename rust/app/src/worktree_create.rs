@@ -1,9 +1,9 @@
 //! `mesa worktrees create` (worktrees/create.ts `createWorktree` through sessions/start/worktree.ts
 //! `addWorktree`): a linked worktree for a branch under the profile's location, a new branch
 //! started from its base, its base fetched first, then its sparse checkout, carried files
-//! (carry.rs) and setup; a session's start (`plan`, then `make` and `setup`) the same. Both
-//! leave a path a session record could hold, a held lock, and git that does not answer to it; a
-//! session's start also a `setupWhile: parallel` setup and an unapproved one.
+//! (carry.rs) and setup; a session's start (`plan`, then `make` and `setup`) the same. Git that
+//! does not answer is an internal error; a session's start leaves a `setupWhile: parallel` setup
+//! and an unapproved one to its caller.
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -17,22 +17,31 @@ use crate::output::{Failure, say_data, usage_error};
 
 pub fn create(call: &Call) -> Option<ExitCode> {
     let json = call.json;
-    let (project, branch) = (call.one("project")?, call.one("branch")?);
+    let (project, branch) = (call.arg("project"), call.arg("branch"));
     let base = call.values.value("base");
-    let config = match crate::config::open(call)? {
+    let config = match crate::config::loaded(call) {
         Ok(config) => config,
         Err(code) => return Some(code),
     };
-    let planned = match prepare(call, &config, project, branch, base)? {
-        Ok(planned) => planned,
-        Err(failure) => return Some(failure.answer(json)),
+    // What git or a file under the worktree did not answer as core expects.
+    let unsure = |what: &str| {
+        let message = format!("mesa worktrees create could not {what} for {project}");
+        Some(crate::output::fail(json, "internal", &message))
     };
-    let (mut data, warning) = match make(&planned)? {
-        Ok(made) => made,
-        Err(failure) => return Some(failure.answer(json)),
+    let planned = match prepare(call, &config, project, branch, base) {
+        Some(Ok(planned)) => planned,
+        Some(Err(failure)) => return Some(failure.answer(json)),
+        None => return unsure("read the project or its repository"),
     };
-    if let Err(message) = setup(&planned)? {
-        return Some(usage_error(json, &message));
+    let (mut data, warning) = match make(&planned) {
+        Some(Ok(made)) => made,
+        Some(Err(failure)) => return Some(failure.answer(json)),
+        None => return unsure("add the worktree"),
+    };
+    match setup(&planned) {
+        Some(Ok(())) => {}
+        Some(Err(message)) => return Some(usage_error(json, &message)),
+        None => return unsure("run the setup"),
     }
     let mut text = format!("created {}", planned.path);
     if let Some(warning) = warning {
@@ -196,7 +205,7 @@ fn words(v: &serde_json::Value) -> Vec<String> {
 /// `setupBesideFor`: whether a session's start on a new branch of the project at `repo` leaves
 /// its setup to a Setup session (`setupWhile: parallel`); `None` for a mesa.yaml not read here.
 pub fn beside(config: &serde_json::Value, repo: &str) -> Option<bool> {
-    let own = crate::projects::project_full(repo)?.ok()?;
+    let own = crate::projects::project_full(repo).ok()?;
     let at = own["worktrees"]
         .get("setupWhile")
         .unwrap_or(&config["worktrees"]["setupWhile"]);
@@ -213,35 +222,31 @@ fn prepare(
     base: Option<&str>,
 ) -> Option<Result<Planned, Failure>> {
     let refuse = |code: &'static str, message: String| Some(Err(Failure::new(code, message)));
-    let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
+    let registry =
+        crate::projects::registry(Path::new(&crate::profile::path_of(call, "registry")))?;
     let Some(entry) = registry.iter().find(|e| e["name"] == project) else {
         return refuse(
             "not_found",
             format!("no project named {project}; see mesa projects"),
         );
     };
-    let repo = entry["path"].as_str()?;
-    // path.join and resolve normalise; a registered path they would change is the original's.
-    if absolute(repo)? != repo || base == Some("") {
-        return None;
-    }
+    // path.join and resolve normalise the registered path.
+    let registered = entry["path"].as_str().unwrap_or_default();
+    let repo = &absolute(registered).unwrap_or_else(|| registered.to_owned());
     let root = match root(call, config, repo, project)? {
         Ok(root) => root,
         Err(message) => return refuse("usage", message),
     };
+    // A branch named . or .. is refused by check-ref-format below.
     let name = branch.replace('/', "-");
-    if [".", ".."].contains(&name.as_str()) {
-        return None;
-    }
     let path = format!("{root}/{name}");
     // refuseHeld reads the session store first: the newest session holding a worktree there.
     if Path::new(&path).symlink_metadata().is_ok() && crate::lookups::has_records(call)? {
-        let sessions = crate::profile::path(call, "sessions")?;
-        let records: Vec<serde_json::Value> =
-            match crate::session_goals::list(Path::new(&sessions))? {
-                Ok(records) => records.into_iter().map(serde_json::Value::Object).collect(),
-                Err(failure) => return Some(Err(failure)),
-            };
+        let sessions = crate::profile::path_of(call, "sessions");
+        let records: Vec<serde_json::Value> = match crate::records::listed(Path::new(&sessions)) {
+            Ok(records) => records.into_iter().map(serde_json::Value::Object).collect(),
+            Err(failure) => return Some(Err(failure)),
+        };
         if let Some(id) = crate::holders::worktree_holders(&records).get(&path) {
             let holder = records.iter().find(|r| r["id"] == id.as_str())?;
             let held = crate::holders::held(holder)
@@ -259,7 +264,7 @@ fn prepare(
             format!("no mesa.yaml in {repo}; add one or run mesa register {repo} --create");
         return refuse("not_found", message);
     }
-    let own = match crate::projects::project_full(repo)? {
+    let own = match crate::projects::project_full(repo) {
         Ok(own) => own,
         Err(failure) => return Some(Err(failure)),
     };
@@ -316,15 +321,8 @@ fn prepare(
         );
         return refuse("usage", message);
     }
-    // withLock waits on a held lock: the original's, before anything is fetched.
-    if Path::new(&format!("{path}.lock"))
-        .symlink_metadata()
-        .is_ok()
-    {
-        return None;
-    }
     let fetch = if settings["fetch"] == true {
-        Some(crate::profile::path(call, "fetches")?)
+        Some(crate::profile::path_of(call, "fetches"))
     } else {
         None
     };
@@ -376,11 +374,23 @@ pub fn make(p: &Planned) -> Option<Result<(serde_json::Value, Option<String>), F
         (Some(stamps), Some(start)) => crate::worktree_fetch::fetch_base(repo, stamps, start)?,
         _ => None,
     };
-    std::fs::create_dir_all(&p.root).ok()?;
+    if let Err(e) = std::fs::create_dir_all(&p.root) {
+        let message = crate::state::node_error(&e, "mkdir", &p.root);
+        return Some(Err(Failure::internal(message)));
+    }
     let lock = format!("{}.lock", p.path);
     let added = crate::state::locked_at(Path::new(&lock), || {
         add(repo, &p.root, &p.path, &p.branch, start.as_deref())
-    })?;
+    });
+    // withLock: the path's lock held by another mesa through its wait.
+    let Some(added) = added else {
+        let what = format!("the worktree {}", p.path);
+        return Some(Err(crate::state::locked_by(
+            &what,
+            Path::new(&lock),
+            "worktree",
+        )));
+    };
     if let Err(message) = added? {
         return Some(Err(Failure::new("usage", message)));
     }
@@ -421,11 +431,11 @@ fn root(
     repo: &str,
     project: &str,
 ) -> Option<Result<String, String>> {
-    let profile_root = crate::profile::path(call, "root")?;
+    let profile_root = crate::profile::path_of(call, "root");
     let profile = Path::new(&profile_root).file_name()?.to_str()?;
     let parent = Path::new(repo).parent()?.to_str()?.trim_end_matches('/');
     Some(Ok(match config["worktrees"]["location"].as_str()? {
-        "profile" => format!("{}/{project}", crate::profile::path(call, "worktrees")?),
+        "profile" => format!("{}/{project}", crate::profile::path_of(call, "worktrees")),
         "sibling" => format!("{parent}/.mesa-worktrees/{profile}/{project}"),
         "nested" => format!("{repo}/.mesa-worktrees/{profile}"),
         "custom" => {
@@ -583,7 +593,8 @@ pub fn checkout(
     project: &str,
     selected: &str,
 ) -> Option<Result<serde_json::Value, (&'static str, String)>> {
-    let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
+    let registry =
+        crate::projects::registry(Path::new(&crate::profile::path_of(call, "registry")))?;
     let path = match crate::git::resolve_checkout(&registry, project, Some(selected)) {
         Ok(path) => path,
         Err(failed) => return Some(Err((failed.code, failed.message))),
@@ -598,7 +609,7 @@ pub fn checkout(
         let message = format!("{path} is the project's own checkout: drop --checkout");
         return Some(Err(("usage", message)));
     }
-    let sessions = crate::profile::path(call, "sessions")?;
+    let sessions = crate::profile::path_of(call, "sessions");
     let records: Vec<serde_json::Value> = crate::records::readable(Path::new(&sessions))?
         .into_iter()
         .map(serde_json::Value::Object)

@@ -14,24 +14,29 @@ use crate::output::{say_data, usage_error};
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
-    let id = call.one("session")?;
-    let config = match crate::config::open(call)? {
+    let id = call.arg("session");
+    let config = match crate::config::loaded(call) {
         Ok(config) => config,
         Err(code) => return Some(code),
     };
-    let dir = crate::profile::path(call, "sessions")?;
-    let about = crate::records::get(Path::new(&dir), id)?;
-    let kind = about["kind"].as_str()?;
+    let dir = crate::profile::path_of(call, "sessions");
+    let about = match crate::records::record(Path::new(&dir), id) {
+        Ok(about) => about,
+        Err(failure) => return Some(failure.answer(json)),
+    };
+    let kind = about["kind"].as_str().unwrap_or_default();
     if kind != "interactive" {
         let message = format!("session {id} is a {kind}: only an agent's conversation is captured");
         return Some(usage_error(json, &message));
     }
-    let vault = config["vault"].as_str().filter(|v| !v.is_empty())?;
+    // ConfigSchema requires the vault.
+    let vault = config["vault"].as_str().unwrap_or_default();
     if let Err(code) = crate::daily::require_log(json, Path::new(vault))? {
         return Some(code);
     }
     crate::capture_land::ready(vault)?;
-    let home = std::env::var("HOME").ok()?;
+    let home = std::env::home_dir().unwrap_or_default();
+    let home = home.to_string_lossy();
     let secrets = crate::guardrail::secrets(Some(&config))?;
     let (claimed, input) =
         match crate::capture_claim::claim(Path::new(&dir), &home, &secrets, &about, 1)? {
@@ -83,7 +88,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 crate::capture_land::failed(
                     &dir,
                     &config,
-                    &call_profile(call)?,
+                    &crate::profile::current(call),
                     &claimed,
                     &code,
                     &message,
@@ -106,11 +111,11 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             return None;
         }
     };
-    let run = data["session"].as_str()?.to_string();
-    let capture = crate::records::get(Path::new(&dir), id)?
-        .get("capture")
-        .cloned()
-        .unwrap_or(Value::Null);
+    let run = data["session"].as_str().unwrap_or_default().to_string();
+    let capture = match crate::records::record(Path::new(&dir), id) {
+        Ok(now) => now.get("capture").cloned().unwrap_or(Value::Null),
+        Err(failure) => return Some(failure.answer(json)),
+    };
     let mine = (capture["run"] == run.as_str()).then_some(&capture);
     let ok = mine.is_some_and(|c| c["state"] == "done");
     let reason = (!ok).then(|| {
@@ -133,8 +138,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         data.get("receipt").cloned().unwrap_or(Value::Null),
     );
     let saved: Vec<String> = notes
-        .as_array()?
-        .iter()
+        .as_array()
+        .into_iter()
+        .flatten()
         .map(|n| format!("saved {}", n.as_str().unwrap_or_default()))
         .collect();
     let mut text = match &reason {
@@ -148,8 +154,4 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     }
     let code = say_data(json, &Value::Object(out), &text);
     Some(if ok { code } else { ExitCode::from(1) })
-}
-
-fn call_profile(call: &Call) -> Option<String> {
-    crate::profile::name(call)
 }

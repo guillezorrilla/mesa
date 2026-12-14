@@ -168,7 +168,7 @@ pub fn ready(call: &crate::dispatch::Call) -> Option<()> {
 /// The recorder's `succeeded` for a kept action of `call`: `kept` in the vault `vault_for` finds.
 pub fn record(call: &crate::dispatch::Call, action: Action) -> Option<(Value, Option<String>)> {
     let vault = vault_for(call)?;
-    let profile = crate::profile::name(call)?;
+    let profile = crate::profile::current(call);
     Some(kept(vault, &profile, &crate::dispatch::argv()?, action))
 }
 
@@ -279,7 +279,7 @@ pub fn write(
 
 /// A receipt note's text (serializeNote): its frontmatter, its summary, no details.
 fn note_text(fields: &Map<String, Value>, summary: &str) -> Option<String> {
-    let frontmatter = crate::yaml::write(&Value::Object(fields.clone()), None)?;
+    let frontmatter = crate::yaml::write(&Value::Object(fields.clone()), None);
     Some(format!(
         "---\n{frontmatter}---\n{summary}\n\n## Details\n\nNone.\n"
     ))
@@ -288,7 +288,7 @@ fn note_text(fields: &Map<String, Value>, summary: &str) -> Option<String> {
 /// Where a kept action's receipt goes (recorder.ts `write`'s first checks), settled before the
 /// action runs: the vault, or the warning that says none is written; `None` for the original.
 pub fn vault_for(call: &crate::dispatch::Call) -> Option<Result<std::path::PathBuf, String>> {
-    let config = crate::config::open(call)?.ok()?;
+    let config = crate::config::loaded(call).ok()?;
     vault_of(Some(&config))
 }
 

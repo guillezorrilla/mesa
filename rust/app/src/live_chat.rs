@@ -180,8 +180,9 @@ impl Stream {
                 tool("command", "shell".into(), first_line_of(text("command")))
             }
             Some("fileChange") => item["changes"]
-                .as_array()?
-                .iter()
+                .as_array()
+                .into_iter()
+                .flatten()
                 .enumerate()
                 .map(|(at, change)| {
                     change_edit(
@@ -193,7 +194,7 @@ impl Stream {
                         change,
                     )
                 })
-                .collect::<Option<Vec<_>>>()?,
+                .collect(),
             Some("mcpToolCall") => tool(
                 "other",
                 format!("mcp__{}__{}", text("server"), text("tool")),
@@ -299,8 +300,8 @@ fn raw(block: &Value) -> Option<Value> {
 }
 
 /// changeEdit: a file change's diff as an edit, a new file's whole text as added.
-fn change_edit(id: String, change: &Value) -> Option<Step> {
-    let diff = change["diff"].as_str()?;
+fn change_edit(id: String, change: &Value) -> Step {
+    let diff = change["diff"].as_str().unwrap_or_default();
     let lines: Vec<&str> = diff
         .split('\n')
         .filter(|l| {
@@ -318,16 +319,16 @@ fn change_edit(id: String, change: &Value) -> Option<Step> {
             .collect();
         (counted('+'), counted('-'), hunk)
     };
-    Some(Step {
+    Step {
         id,
         status: "running",
         kind: StepKind::Edit {
-            path: change["path"].as_str()?.to_owned(),
+            path: change["path"].as_str().unwrap_or_default().to_owned(),
             added,
             removed,
             hunk,
         },
-    })
+    }
 }
 
 /// A journal entry: its time, what Mesa sent, or the event the agent printed.
@@ -521,11 +522,12 @@ fn merge(history: Vec<Value>, live: Vec<Value>) -> Option<Vec<Value>> {
 pub fn folder(call: &Call, r: &Map<String, Value>) -> Option<Result<String, ExitCode>> {
     let refused =
         |(code, message): crate::launch::Refusal| Some(Err(fail(call.json, code, &message)));
-    let project = r.get("project")?.as_str()?;
+    // The record schema requires a project.
+    let project = r.get("project").and_then(Value::as_str).unwrap_or_default();
     let dir = if project == crate::records::GENERAL_PROJECT {
         None
     } else {
-        if let Err(code) = crate::config::open(call)? {
+        if let Err(code) = crate::config::loaded(call) {
             return Some(Err(code));
         }
         match crate::launch::project_dir(call, project)? {
@@ -558,11 +560,11 @@ pub fn fold(
         Ok(folder) => folder,
         Err(code) => return Some(Err(code)),
     };
-    let text = crate::host_session::read_journal(&crate::host_session::journal_file(call, id)?)?;
+    let text = crate::host_session::read_journal(&crate::host_session::journal_file(call, id))?;
     Some(Ok(folded(
         &crate::host_session::journal_lines(&text),
         &folder,
-        r.get("agent")?.as_str()?,
+        r.get("agent").and_then(Value::as_str).unwrap_or_default(),
         history,
     )?))
 }

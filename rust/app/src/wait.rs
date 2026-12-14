@@ -8,7 +8,7 @@ use std::process::ExitCode;
 use serde_json::{Value, json};
 
 use crate::dispatch::Call;
-use crate::output::{say_data, usage_error};
+use crate::output::{fail, say_data, usage_error};
 
 const POLL_MS: u64 = 1_000;
 const DEFAULT_TIMEOUT_S: u64 = 1_800;
@@ -59,16 +59,23 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             return Some(code);
         }
     }
-    let dir = crate::profile::path(call, "sessions")?;
+    let dir = crate::profile::path_of(call, "sessions");
     let dir = Path::new(&dir);
-    let records: Vec<Value> = wanted
-        .iter()
-        .map(|id| crate::records::get(dir, id).map(Value::Object))
-        .collect::<Option<_>>()?;
-    let timeout = match call.values.value("timeout") {
-        Some(t) => crate::lookups::whole(t)?,
-        None => DEFAULT_TIMEOUT_S,
-    };
+    let mut records: Vec<Value> = Vec::new();
+    for id in &wanted {
+        // store.get: a record that does not read is core's error.
+        let Some(record) = crate::records::get(dir, id) else {
+            let message = format!("session {id}'s record does not read");
+            return Some(fail(json, "invalid_config", &message));
+        };
+        records.push(Value::Object(record));
+    }
+    // whole_flag checked it above.
+    let timeout = call
+        .values
+        .value("timeout")
+        .and_then(crate::lookups::whole)
+        .unwrap_or(DEFAULT_TIMEOUT_S);
     if timeout == 0 {
         return Some(usage_error(
             json,
@@ -77,7 +84,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     }
     let start = crate::state::now_ms();
     let start_iso = crate::state::iso(start);
-    let events = crate::profile::path(call, "events")?;
+    let events = crate::profile::path_of(call, "events");
     let log = |id: &str| Path::new(&events).join(format!("{id}.jsonl"));
     let mut offsets: Vec<u64> = wanted
         .iter()
@@ -85,9 +92,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         .collect();
     let rows = match crate::board::empty(call) {
         Some(()) => Vec::new(),
-        None => match crate::board_look::rows(call, "board")? {
+        None => match crate::board_look::looked(call, "board") {
             Ok(rows) => rows,
-            Err(failed) => return Some(failed.print(call.json)),
+            Err(failure) => return Some(failure.answer(json)),
         },
     };
     let mut states: Vec<String> = wanted

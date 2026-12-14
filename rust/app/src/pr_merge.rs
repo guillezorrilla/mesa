@@ -20,6 +20,20 @@ const QUERY: &str = "query($owner: String!, $name: String!, $number: Int!) {
 }";
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
+    Some(merged(call))
+}
+
+/// What the merge could not read on its own, as an internal error.
+fn unsure(json: bool, what: &str) -> ExitCode {
+    fail(
+        json,
+        "internal",
+        &format!("mesa prs merge could not read {what}"),
+    )
+}
+
+/// `mergeAction` and the CLI's answer.
+fn merged(call: &Call) -> ExitCode {
     let json = call.json;
     let given = |f: &str| call.values.given(f);
     let method = ["squash", "merge", "rebase"]
@@ -33,18 +47,20 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     } else {
         None
     };
-    let sessions = crate::profile::path(call, "sessions")?;
-    let (session, _) = crate::records::caller(
-        &crate::profile::name(call)?,
-        std::path::Path::new(&sessions),
-    )?;
+    let sessions = crate::profile::path_of(call, "sessions");
+    let sessions = std::path::Path::new(&sessions);
+    let Some((session, _)) = crate::records::caller(&crate::profile::current(call), sessions)
+    else {
+        let id = crate::profile::window_id().unwrap_or_default();
+        return crate::units::profile_paths::unreadable(sessions, &id).answer(json);
+    };
     let text = |k: &str| {
         session
             .as_ref()
             .and_then(|s| s.get(k))
             .and_then(Value::as_str)
     };
-    let (pr, number) = (call.one("pr")?, call.one("number"));
+    let (pr, number) = (call.arg("pr"), call.one("number"));
     // prOrUrl: a URL alone (URL.canParse, WHATWG); else prTarget, where a number alone names the
     // caller session's project (callerProject), then wholeNumber.
     let url = number.is_none() && url::Url::parse(pr).is_ok();
@@ -53,7 +69,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         None if url => None,
         None => match text("project").filter(|p| *p != crate::launch::GENERAL) {
             Some(p) => Some((p.to_owned(), pr)),
-            None => return Some(usage_error(json, "pass the project: <project> <number>")),
+            None => return usage_error(json, "pass the project: <project> <number>"),
         },
     };
     let named = match named.map(|(p, n)| {
@@ -68,7 +84,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         Some((p, Some(x), _)) => Some((p, x)),
         Some((_, None, n)) => {
             let message = format!("number must be a whole number, not {n}");
-            return Some(usage_error(json, &message));
+            return usage_error(json, &message);
         }
         None => None,
     };
@@ -78,27 +94,29 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     {
         let message = format!(
             "review session {} cannot merge; a person merges",
-            text("id")?
+            text("id").unwrap_or_default()
         );
-        return Some(usage_error(json, &message));
+        return usage_error(json, &message);
     }
     // targetOf: a URL's project is the one whose origin is its repo.
     let (project, number) = match named {
         Some(named) => named,
-        None => match url_target(call, pr)? {
+        None => match url_target(call, pr) {
             Ok(target) => target,
-            Err(code) => return Some(code),
+            Err(code) => return code,
         },
     };
-    let (provider, repo) = match crate::pr_reach::reach(call, &project)? {
-        Ok(at) => (at.provider, at.repo),
-        Err(failure) => return Some(failure.answer(json)),
+    let (provider, repo) = match crate::pr_reach::reach(call, &project) {
+        Some(Ok(at)) => (at.provider, at.repo),
+        Some(Err(failure)) => return failure.answer(json),
+        None => return unsure(json, "the projects' remotes"),
     };
     if provider != "github" {
         let message = format!("{project} is on Bitbucket; Mesa merges through gh only");
-        return Some(usage_error(json, &message));
+        return usage_error(json, &message);
     }
-    let (owner, name) = repo.split_once('/')?;
+    // A GitHub origin's repo is `owner/name`.
+    let (owner, name) = repo.split_once('/').unwrap_or((&repo, ""));
     let args = [
         "api".to_owned(),
         "graphql".into(),
@@ -112,8 +130,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         format!("number={}", crate::js_json::number_text(number)),
     ];
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
-    // shortcut: a read past its 30 s goes to the original (nothing is written yet).
-    let read = crate::process::run("gh", &args, 30)?;
+    let Some(read) = crate::process::run("gh", &args, 30) else {
+        let message = format!("gh timeout: Command failed: gh {}", args.join(" "));
+        return fail(json, "internal", &format!("{message}; see mesa prs setup"));
+    };
     let state = if read.ok {
         crate::js_json::parse(&read.stdout)
             .flatten()
@@ -128,15 +148,11 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         } else {
             failed(&read, &args)
         };
-        return Some(fail(
-            json,
-            "internal",
-            &format!("{why}; see mesa prs setup"),
-        ));
+        return fail(json, "internal", &format!("{why}; see mesa prs setup"));
     };
     let pr_name = format!("{project} #{}", crate::js_json::number_text(number));
     if state != "open" {
-        return Some(usage_error(json, &format!("{pr_name} is {state}")));
+        return usage_error(json, &format!("{pr_name} is {state}"));
     }
     let refused = match auto {
         Some("off") => None,
@@ -154,16 +170,17 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         };
         let message = format!("{pr_name} {why}; confirm to merge anyway (--yes)");
         let details = json!({"refused": r, "checks": checks, "mergeable": mergeable});
-        return Some(fail_with(json, "usage", &message, Some(details)));
+        return fail_with(json, "usage", &message, Some(details));
     }
     let caller = text("id")
         .or(call.values.value("caller").filter(|c| !c.is_empty()))
         .unwrap_or("cli")
         .to_owned();
     // The receipt's vault, settled before gh merges anything.
-    let vault = crate::receipt_write::vault_for(call)?;
-    let profile = crate::profile::name(call)?;
-    let argv = crate::dispatch::argv()?;
+    let vault = crate::receipt_write::vault_for(call)
+        .unwrap_or_else(|| Err("no receipt: the vault could not be read".into()));
+    let profile = crate::profile::current(call);
+    let argv = crate::dispatch::argv().unwrap_or_default();
     let n = crate::js_json::number_text(number);
     let mut merge = vec!["pr", "merge", &n, "--repo", &repo];
     let (flag, head_flag) = (format!("--{method}"), "--match-head-commit");
@@ -187,9 +204,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             let message = format!(
                 "{repo} does not allow auto-merge; turn on \"Allow auto-merge\" in its GitHub Settings > General"
             );
-            return Some(usage_error(json, &message));
+            return usage_error(json, &message);
         }
-        return Some(fail(json, "internal", &why));
+        return fail(json, "internal", &why);
     }
     let auto_merge = if auto == Some("on") {
         json!(method)
@@ -234,7 +251,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             head.chars().take(7).collect::<String>()
         ),
     };
-    Some(crate::receipt_write::recorded(json, data, &text, kept))
+    crate::receipt_write::recorded(json, data, &text, kept)
 }
 
 /// `failure` of a run that failed: `gh failed` and why, execFile's message when it said nothing.
@@ -287,9 +304,18 @@ fn merge_state(raw: &Value) -> Option<(String, String, Value, String)> {
     Some((state.to_lowercase(), mergeable.to_lowercase(), checks, head))
 }
 
+/// `projects()`: each registered project's provider and repo, from its origin.
+/// A registered project's name, and its provider and repo when its origin has them.
+type Reached = (String, Option<(&'static str, String)>);
+
+fn projects(call: &Call) -> Result<Vec<Reached>, ExitCode> {
+    crate::prs::projects(call, None)
+        .unwrap_or_else(|| Err(unsure(call.json, "the projects' remotes")))
+}
+
 /// `targetOf` a URL: WHATWG's parse (the url crate), a github.com host, and a path
 /// `githubPullLink` reads (PULL_PATH); then the project whose origin is its repo.
-fn url_target(call: &Call, url: &str) -> Option<Result<(String, f64), ExitCode>> {
+fn url_target(call: &Call, url: &str) -> Result<(String, f64), ExitCode> {
     let parsed = url::Url::parse(crate::schema::js_trim(url)).ok();
     let link = parsed
         .as_ref()
@@ -297,12 +323,9 @@ fn url_target(call: &Call, url: &str) -> Option<Result<(String, f64), ExitCode>>
         .and_then(|u| pull_link(u.path()));
     let Some((owner, repo, number)) = link else {
         let message = format!("{url} is not a GitHub pull request URL");
-        return Some(Err(usage_error(call.json, &message)));
+        return Err(usage_error(call.json, &message));
     };
-    let rows = match crate::prs::projects(call, None)? {
-        Ok(rows) => rows,
-        Err(code) => return Some(Err(code)),
-    };
+    let rows = projects(call)?;
     // projectOf runs core's projects(), which probes each provider's CLI.
     let mut probed: Vec<&str> = Vec::new();
     for (_, found) in &rows {
@@ -310,7 +333,8 @@ fn url_target(call: &Call, url: &str) -> Option<Result<(String, f64), ExitCode>>
             && !probed.contains(p)
         {
             let (cli, auth, ..) = crate::prs::cli_of(p);
-            crate::cli_state::cli_state(cli, auth)?;
+            // The probe's own outcome does not change which project is named.
+            let _ = crate::cli_state::cli_state(cli, auth);
             probed.push(p);
         }
     }
@@ -318,14 +342,14 @@ fn url_target(call: &Call, url: &str) -> Option<Result<(String, f64), ExitCode>>
     let project = rows
         .iter()
         .find(|(_, f)| f.as_ref().is_some_and(|(_, r)| r.to_lowercase() == wanted));
-    Some(match project {
+    match project {
         Some((name, _)) => Ok((name.clone(), number)),
         None => Err(fail(
             call.json,
             "not_found",
             &format!("no registered project is {owner}/{repo}"),
         )),
-    })
+    }
 }
 
 /// PULL_PATH: `^/(OWNER)/(REPO)/pull/(\d+)/?$` on a pathname; the number as `Number` reads it.

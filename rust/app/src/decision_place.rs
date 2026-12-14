@@ -10,7 +10,7 @@ use serde_json::{Map, Value, json};
 
 use crate::dispatch::Call;
 use crate::js_json::{number, object_order, to_fixed};
-use crate::output::{fail, say_data};
+use crate::output::{Failure, say_data};
 use crate::schema::{iso_datetime, iso_ms};
 use crate::state::{Change, change_json, iso, now_ms};
 
@@ -445,25 +445,42 @@ fn entry(id: &str, want: &Value, reply: &Value, provider: &str) -> Map<String, V
     line.as_object().cloned().unwrap_or_default()
 }
 
-/// `mesa decisions place`; `None` for the original.
+/// placementStore's `change` that changed nothing, as core throws it: PlacementsSchema's
+/// invalid_config for a file that does not pass it, else changeJson's own.
+fn unchanged(file: &Path) -> Failure {
+    match crate::state::read_json(file) {
+        Some(Some(all)) if !valid(&all) => {
+            let message = format!("{}: (root): Invalid input", file.display());
+            Failure::new("invalid_config", message)
+        }
+        _ => crate::prompts::change_failure(file, "placements"),
+    }
+}
+
+/// `mesa decisions place`.
 pub fn answer(call: &Call) -> Option<ExitCode> {
+    Some(placed(call).unwrap_or_else(|f| f.answer(call.json)))
+}
+
+/// `boardPlacing` and the CLI's answer.
+fn placed(call: &Call) -> Result<ExitCode, Failure> {
     let json = call.json;
-    let Some(provider) = supervising(call)? else {
-        return Some(say_data(json, &json!({"placed": []}), "nothing to place"));
+    // model_of reads configIfAny, which never fails.
+    let Some(provider) = supervising(call).flatten() else {
+        return Ok(say_data(json, &json!({"placed": []}), "nothing to place"));
     };
-    let file = std::path::PathBuf::from(crate::profile::path(call, "placements")?);
-    let logs = crate::profile::path(call, "decisionLog")?;
-    let config_file = crate::profile::path(call, "config")?;
-    let config = crate::config::load(Path::new(&config_file))?;
+    let file = std::path::PathBuf::from(crate::profile::path_of(call, "placements"));
+    let logs = crate::profile::path_of(call, "decisionLog");
+    let config_file = crate::profile::path_of(call, "config");
+    // configIfAny: a config that does not read is none.
+    let config = crate::config::load(Path::new(&config_file)).flatten();
     if let Ok(text) = std::fs::read_to_string(&file)
-        && crate::js_json::parse(&text)?.is_none()
+        && matches!(crate::js_json::parse(&text), Some(None))
     {
         let message = format!("{}: placements is not valid JSON", file.display());
-        return Some(fail(json, "invalid_config", &message));
+        return Err(Failure::new("invalid_config", message));
     }
-    // shortcut: a placements.json that parses but fails PlacementsSchema goes to the original,
-    // which names every zod issue in the error's details.
-    let claims = claim(&file, model_id(&provider))?;
+    let claims = claim(&file, model_id(&provider)).ok_or_else(|| unchanged(&file))?;
     let asked: Vec<Option<Value>> = std::thread::scope(|s| {
         let handles: Vec<_> = claims
             .iter()
@@ -481,7 +498,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             .map(|h| h.join().ok().flatten())
             .collect()
     });
-    let profile = crate::profile::name(call)?;
+    let profile = crate::profile::current(call);
     let key_name = if provider == "clef" {
         "cloudflare"
     } else {
@@ -490,26 +507,34 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let mut placed = Vec::new();
     for ((id, want, refused), reply) in claims.iter().zip(asked) {
         let key = &want["key"];
-        let reply = reply?;
+        let reply = reply.ok_or_else(|| {
+            Failure::internal(format!(
+                "the {provider} model's reply for session {id} did not read"
+            ))
+        })?;
         if refused.is_some() {
             placed.push(json!({"id": id, "key": key, "saved": reply}));
             continue;
         }
-        let stale = if supervising(call)?.as_deref() != Some(provider.as_str()) {
+        let stale = if supervising(call).flatten().as_deref() != Some(provider.as_str()) {
             Some("the model was switched")
         } else {
-            match crate::keyed::read_key(&profile, key_name)? {
-                Ok(Some(_)) => None,
-                Ok(None) => Some("the key was removed"),
-                Err(message) => return Some(fail(json, "internal", &message)),
+            match crate::keyed::read_key(&profile, key_name) {
+                Some(Ok(Some(_))) => None,
+                Some(Ok(None)) => Some("the key was removed"),
+                Some(Err(message)) => return Err(Failure::internal(message)),
+                None => {
+                    let message = format!("the {key_name} key could not be read");
+                    return Err(Failure::internal(message));
+                }
             }
         };
         if let Some(why) = stale {
-            settle(&file, id, key, None)?;
+            settle(&file, id, key, None).ok_or_else(|| unchanged(&file))?;
             placed.push(json!({"id": id, "key": key, "dropped": why}));
             continue;
         }
-        if !settle(&file, id, key, Some(&reply))? {
+        if !settle(&file, id, key, Some(&reply)).ok_or_else(|| unchanged(&file))? {
             placed.push(json!({"id": id, "key": key, "dropped": "the screen changed"}));
             continue;
         }
@@ -546,7 +571,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             .collect();
         crate::columns::columns(&refs).join("\n")
     };
-    Some(say_data(json, &json!({"placed": placed}), &text))
+    Ok(say_data(json, &json!({"placed": placed}), &text))
 }
 
 #[cfg(test)]

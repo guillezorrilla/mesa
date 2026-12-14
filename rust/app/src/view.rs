@@ -28,7 +28,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         Err(code) => return Some(code),
     };
     let registry_file = crate::profile::path(call, "registry")?;
-    let registry = match crate::projects::registry_read(Path::new(&registry_file))? {
+    let registry = match crate::projects::registry_read(Path::new(&registry_file)) {
         Ok(registry) => registry,
         Err(failure) => return Some(failure.answer(json)),
     };
@@ -36,7 +36,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         let message = format!("no project named {project}; see mesa projects");
         return Some(fail(json, "not_found", &message));
     };
-    let layout = match crate::projects::project_full(entry["path"].as_str()?)? {
+    let layout = match crate::projects::project_full(entry["path"].as_str()?) {
         Ok(file) => file["tmux"]["layout"]
             .as_str()
             .unwrap_or(DEFAULT_LAYOUT)
@@ -53,7 +53,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         .filter_map(|w| w["window"].as_str())
         .collect();
     let sessions = crate::profile::path(call, "sessions")?;
-    let records = match crate::session_goals::list(Path::new(&sessions))? {
+    let records = match crate::records::listed(Path::new(&sessions)) {
         Ok(records) => records,
         Err(failure) => return Some(failure.answer(json)),
     };
@@ -185,14 +185,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let new_tab = config["terminal"]["wezTermNewTab"] == true;
     let name = format!("view-{project}");
     match crate::attach::open_in_app(Path::new(&scripts), terminal, new_tab, &name, &argv) {
-        Some(Ok(())) => {}
-        failed => {
+        Ok(()) => {}
+        Err(message) => {
             // No terminal will ever attach it, so nothing would remove it.
             let _ = close();
-            let message = match failed {
-                Some(Err(message)) => message,
-                _ => format!("could not open {terminal}"),
-            };
             return Some(fail(json, "internal", &message));
         }
     }

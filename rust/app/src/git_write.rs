@@ -2,8 +2,7 @@
 //! git/branches.ts, git/stash.ts): stage, unstage, commit, branch create|checkout|delete and stash
 //! create, each the same git calls core makes, in its order, in the root or a selected worktree
 //! (`--checkout`); a branch checkout is refused while a session holds the checkout; one hunk of
-//! a path staged or unstaged alone (git/hunk.ts `changeGitHunk`). Anything git.rs leaves goes to
-//! the original.
+//! a path staged or unstaged alone (git/hunk.ts `changeGitHunk`).
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -11,7 +10,7 @@ use std::process::ExitCode;
 use serde_json::{Value, json};
 
 use crate::dispatch::Call;
-use crate::output::{fail, say_data, usage_error};
+use crate::output::{Failure, say_data};
 use crate::process::Ran;
 
 pub const ANSWERED: [&str; 7] = [
@@ -25,67 +24,86 @@ pub const ANSWERED: [&str; 7] = [
 ];
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
+    Some(answered(call).unwrap_or_else(|failure| failure.answer(call.json)))
+}
+
+/// A usage refusal in core's words.
+fn refused(message: impl Into<String>) -> Failure {
+    Failure::new("usage", message)
+}
+
+/// gitCommand's `detail`: what git said, else how it failed.
+fn detail(ran: &Ran) -> &str {
+    ran.detail().unwrap_or_default()
+}
+
+fn answered(call: &Call) -> Result<ExitCode, Failure> {
     let json = call.json;
     let given = |flag: &str| call.values.given(flag);
     if given("hunk") {
-        if let Some(code) = crate::lookups::whole_flag(call, "hunk") {
-            return Some(code);
+        if let Some(value) = call.values.value("hunk")
+            && crate::lookups::whole(value).is_none()
+        {
+            return Err(refused(format!(
+                "--hunk must be a whole number, not {value}"
+            )));
         }
     } else if given("expect") {
-        return Some(usage_error(json, "--expect needs --hunk"));
+        return Err(refused("--expect needs --hunk"));
     }
-    let project = call.one("project")?;
+    let project = call.arg("project");
     // ctx.open(), then each action's own checks before resolveCheckout.
-    if let Err(code) = crate::config::open(call)? {
-        return Some(code);
+    let file = crate::profile::path_of(call, "config");
+    if crate::config::read(Path::new(&file))?.is_none() {
+        let message = crate::config::not_found(Path::new(&file));
+        return Err(Failure::new("not_found", message));
     }
     let hunk = call.values.value("hunk").and_then(crate::lookups::whole);
-    let path = match call.name.as_str() {
-        // changeGitHunk checks the path after it resolves the checkout.
-        "git stage" | "git unstage" if hunk.is_some() => call.one("path"),
-        "git stage" | "git unstage" => {
-            let path = call.one("path")?;
-            if !relative_file(path) {
-                return Some(usage_error(json, "path must be a repository-relative file"));
-            }
-            Some(path)
-        }
-        _ => None,
-    };
+    let path = call.arg("path");
+    let stages = matches!(call.name.as_str(), "git stage" | "git unstage");
+    // changeGitHunk checks the path after it resolves the checkout.
+    if stages && hunk.is_none() && !relative_file(path) {
+        return Err(refused("path must be a repository-relative file"));
+    }
+    // The CLI passes a missing --message as empty.
     let message = call.values.value("message");
     if call.name == "git commit" {
-        let message = message?;
+        let message = message.unwrap_or_default();
         if crate::schema::js_trim(message).is_empty() || message.contains('\0') {
-            let why = "commit message must be nonempty and contain no NUL";
-            return Some(usage_error(json, why));
+            return Err(refused(
+                "commit message must be nonempty and contain no NUL",
+            ));
         }
     }
     if call.name == "git stash create" && message.is_some_and(|m| m.contains('\0')) {
-        return Some(usage_error(json, "stash message cannot contain NUL"));
+        return Err(refused("stash message cannot contain NUL"));
     }
-    let checkout = match crate::git::selected_checkout(call, project)? {
-        Ok(checkout) => checkout,
-        Err(code) => return Some(code),
+    let checkout = match crate::git::selected_checkout(call, project) {
+        Some(Ok(checkout)) => checkout,
+        Some(Err(code)) => return Ok(code),
+        None => {
+            let message = format!("the checkout of {project} could not be resolved");
+            return Err(Failure::internal(message));
+        }
     };
-    let root = checkout["path"].as_str()?.to_owned();
-    let refuse = |message: String| Some(usage_error(json, &message));
-    match call.name.as_str() {
-        "git stage" | "git unstage" if hunk.is_some() => {
-            let path = path?;
+    // A resolved checkout has its path.
+    let root = checkout["path"].as_str().unwrap_or_default().to_owned();
+    match (call.name.as_str(), hunk) {
+        ("git stage" | "git unstage", Some(hunk)) => {
             if !relative_file(path) {
-                return Some(usage_error(json, "path must be a repository-relative file"));
+                return Err(refused("path must be a repository-relative file"));
             }
+            let expect = call.values.value("expect");
             change_hunk(
                 json,
                 checkout,
                 path,
-                hunk?,
-                call.values.value("expect"),
+                hunk,
+                expect,
                 call.name == "git unstage",
             )
         }
-        "git stage" | "git unstage" => {
-            let path = path?;
+        ("git stage" | "git unstage", None) => {
             let spec = format!(":(literal){path}");
             let action = if call.name == "git stage" {
                 "stage"
@@ -99,12 +117,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             } else {
                 vec!["rm", "--cached", "-f", "--", &spec]
             };
-            let ran = match write(json, &root, &args, 15) {
-                Ok(ran) => ran,
-                Err(code) => return Some(code),
-            };
+            let ran = git(&root, &args, 15)?;
             if !ran.ok {
-                return refuse(format!("cannot {action} {path}: {}", ran.detail()?));
+                return Err(refused(format!("cannot {action} {path}: {}", detail(&ran))));
             }
             let data =
                 json!({"checkout": checkout, "path": path, "action": action, "receipt": null});
@@ -113,80 +128,72 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             } else {
                 "unstaged"
             };
-            Some(say_data(json, &data, &format!("{done} {path}")))
+            Ok(say_data(json, &data, &format!("{done} {path}")))
         }
-        "git commit" => {
-            let message = message?;
-            let ran = match write(json, &root, &["commit", "-m", message], 60) {
-                Ok(ran) => ran,
-                Err(code) => return Some(code),
-            };
+        ("git commit", _) => {
+            let message = message.unwrap_or_default();
+            let ran = git(&root, &["commit", "-m", message], 60)?;
             if !ran.ok {
-                return refuse(format!("cannot commit: {}", ran.detail()?));
+                return Err(refused(format!("cannot commit: {}", detail(&ran))));
             }
             let oid = git(&root, &["rev-parse", "HEAD"], 5)?;
             if !oid.ok {
-                let why = format!("commit succeeded but HEAD is unreadable: {}", oid.detail()?);
-                return Some(fail(json, "internal", &why));
+                let why = format!("commit succeeded but HEAD is unreadable: {}", detail(&oid));
+                return Err(Failure::internal(why));
             }
             let oid = crate::schema::js_trim(&oid.stdout).to_owned();
             let summary = message.split('\n').next().unwrap_or_default();
             let text = format!("committed {}", oid.get(..7).unwrap_or(&oid));
             let data =
                 json!({"checkout": checkout, "oid": oid, "summary": summary, "receipt": null});
-            Some(say_data(json, &data, &text))
+            Ok(say_data(json, &data, &text))
         }
-        "git stash create" => {
+        ("git stash create", _) => {
             let before = top_stash(&root)?;
             let mut args = vec!["stash", "push", "-u"];
             if let Some(m) = message.filter(|m| !crate::schema::js_trim(m).is_empty()) {
                 args.extend(["-m", m]);
             }
-            let ran = match write(json, &root, &args, 60) {
-                Ok(ran) => ran,
-                Err(code) => return Some(code),
-            };
+            let ran = git(&root, &args, 60)?;
             if !ran.ok {
-                return refuse(format!("cannot stash changes: {}", ran.detail()?));
+                return Err(refused(format!("cannot stash changes: {}", detail(&ran))));
             }
             let after = top_stash(&root)?;
             if after == before {
                 let data = json!({"checkout": checkout, "created": false, "receipt": null});
-                return Some(say_data(json, &data, "no changes to stash"));
+                return Ok(say_data(json, &data, "no changes to stash"));
             }
             let Some(oid) = after else {
                 let why = "stash reported success but its ref is missing";
-                return Some(fail(json, "internal", why));
+                return Err(Failure::internal(why));
             };
             let text = format!("stashed {}", oid.get(..7).unwrap_or(&oid));
             let data = json!({"checkout": checkout, "created": true, "oid": oid, "receipt": null});
-            Some(say_data(json, &data, &text))
+            Ok(say_data(json, &data, &text))
         }
         _ => branch(call, checkout, &root),
     }
 }
 
 /// `changeGitBranch`: git checks the name, then the action.
-fn branch(call: &Call, checkout: Value, root: &str) -> Option<ExitCode> {
+fn branch(call: &Call, checkout: Value, root: &str) -> Result<ExitCode, Failure> {
     let json = call.json;
-    let name = call.one("name")?;
-    let action = call.name.strip_prefix("git branch ")?;
+    let name = call.arg("name");
+    // Only git branch create, checkout and delete reach here.
+    let action = call.name.strip_prefix("git branch ").unwrap_or_default();
     if name.is_empty() || name.contains('\0') {
-        return Some(usage_error(json, "branch name is required"));
+        return Err(refused("branch name is required"));
     }
     let checked = git(root, &["check-ref-format", "--branch", name], 5)?;
     if !checked.ok || crate::schema::js_trim(&checked.stdout) != name {
-        return Some(usage_error(
-            json,
-            &format!("{name} is not a valid branch name"),
-        ));
+        return Err(refused(format!("{name} is not a valid branch name")));
     }
     let oid;
     let args: Vec<&str> = match action {
         "create" => {
             let base = call.values.value("base").unwrap_or("HEAD");
             if base.is_empty() || base.contains('\0') {
-                return Some(usage_error(json, "commit ref is required"));
+                return Err(refused("commit ref is required"));
             }
             let spec = format!("{base}^{{commit}}");
             let found = git(
@@ -195,42 +202,47 @@ fn branch(call: &Call, checkout: Value, root: &str) -> Option<ExitCode> {
                 5,
             )?;
             if !found.ok {
-                let why = format!("invalid commit ref {base}: {}", found.detail()?);
-                return Some(usage_error(json, &why));
+                return Err(refused(format!(
+                    "invalid commit ref {base}: {}",
+                    detail(&found)
+                )));
             }
             oid = crate::schema::js_trim(&found.stdout).to_owned();
             vec!["branch", "--no-track", "--", name, &oid]
         }
         "checkout" => {
             // checkoutHolder: the newest unfinished session using the checkout (store.list()).
-            let sessions = crate::profile::path(call, "sessions")?;
-            let records: Vec<Value> = match crate::session_goals::list(Path::new(&sessions))? {
-                Ok(records) => records.into_iter().map(Value::Object).collect(),
-                Err(failed) => return Some(failed.answer(json)),
-            };
-            let project = checkout["project"].as_str()?;
-            let registry =
-                crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
-            let entry = registry.iter().find(|e| e["name"] == project)?;
-            let holders =
-                crate::holders::checkout_holders(&records, project, entry["path"].as_str()?, root);
+            let sessions = crate::profile::path_of(call, "sessions");
+            let records: Vec<Value> = crate::records::listed(Path::new(&sessions))?
+                .into_iter()
+                .map(Value::Object)
+                .collect();
+            let project = checkout["project"].as_str().unwrap_or_default();
+            let registry = crate::profile::path_of(call, "registry");
+            let registry = crate::projects::registry_read(Path::new(&registry))?;
+            // resolveCheckout found the project registered.
+            let registered = registry
+                .iter()
+                .find(|e| e["name"] == project)
+                .and_then(|e| e["path"].as_str())
+                .unwrap_or_default();
+            let holders = crate::holders::checkout_holders(&records, project, registered, root);
             if let Some(holder) = holders.last() {
-                let id = holder["id"].as_str()?;
+                let id = holder["id"].as_str().unwrap_or_default();
                 let why =
                     format!("session {id} still uses {root}; stop it before switching branches");
-                return Some(usage_error(json, &why));
+                return Err(refused(why));
             }
             vec!["switch", "--", name]
         }
         _ => vec!["branch", "-d", "--", name],
     };
-    let ran = match write(json, root, &args, 30) {
-        Ok(ran) => ran,
-        Err(code) => return Some(code),
-    };
+    let ran = git(root, &args, 30)?;
     if !ran.ok {
-        let why = format!("cannot {action} branch {name}: {}", ran.detail()?);
-        return Some(usage_error(json, &why));
+        return Err(refused(format!(
+            "cannot {action} branch {name}: {}",
+            detail(&ran)
+        )));
     }
     let done = match action {
         "create" => "created",
@@ -238,7 +250,7 @@ fn branch(call: &Call, checkout: Value, root: &str) -> Option<ExitCode> {
         _ => "deleted",
     };
     let data = json!({"checkout": checkout, "name": name, "action": action, "receipt": null});
-    Some(say_data(json, &data, &format!("{done} branch {name}")))
+    Ok(say_data(json, &data, &format!("{done} branch {name}")))
 }
 
 /// `patchHunks`: a file's patch split at its `@@` lines, the header before the first (without
@@ -329,8 +341,8 @@ fn change_hunk(
     index: u64,
     expect: Option<&str>,
     staged: bool,
-) -> Option<ExitCode> {
-    let root = checkout["path"].as_str()?.to_owned();
+) -> Result<ExitCode, Failure> {
+    let root = checkout["path"].as_str().unwrap_or_default().to_owned();
     let spec = format!(":(literal){path}");
     let mut args = vec![
         "diff",
@@ -347,8 +359,7 @@ fn change_hunk(
     args.extend(["--", &spec]);
     let read = git(&root, &args, 15)?;
     if !read.ok {
-        let why = format!("cannot read Git diff: {}", read.detail()?);
-        return Some(usage_error(json, &why));
+        return Err(refused(format!("cannot read Git diff: {}", detail(&read))));
     }
     let (header, hunks) = patch_hunks(&read.stdout);
     let side = if staged { "staged" } else { "unstaged" };
@@ -357,13 +368,13 @@ fn change_hunk(
             "{path} has no hunk {index} in its {side} diff, which has {}; read the diff again",
             hunks.len()
         );
-        return Some(usage_error(json, &why));
+        return Err(refused(why));
     };
     let range = range_of(hunk);
     if let Some(expect) = expect.filter(|e| *e != range) {
         let why =
             format!("hunk {index} of {path} is now {range}, not {expect}; read the diff again");
-        return Some(usage_error(json, &why));
+        return Err(refused(why));
     }
     let patch = format!("{}\n", [header, hunk.clone()].concat().join("\n"));
     let mut apply = vec!["-C", root.as_str(), "apply", "--cached"];
@@ -372,16 +383,16 @@ fn change_hunk(
     }
     apply.push("-");
     let Some(ran) = crate::process::run_input("git", &apply, 15, Some(patch.as_bytes())) else {
-        return Some(fail(json, "internal", "git did not answer within 15 s"));
+        return Err(Failure::internal("git did not answer within 15 s"));
     };
     let action = if staged { "unstage" } else { "stage" };
     if !ran.ok {
-        let why = format!("cannot {action} hunk {index} of {path}: {}", ran.detail()?);
-        return Some(usage_error(json, &why));
+        let why = format!("cannot {action} hunk {index} of {path}: {}", detail(&ran));
+        return Err(refused(why));
     }
     let done = if staged { "unstaged" } else { "staged" };
     let data = json!({"checkout": checkout, "path": path, "action": action, "hunk": index, "receipt": null});
-    Some(say_data(
+    Ok(say_data(
         json,
         &data,
         &format!("{done} hunk {index} of {path}"),
@@ -399,25 +410,18 @@ fn relative_file(path: &str) -> bool {
 }
 
 /// `topStash`: refs/stash's oid, if any.
-fn top_stash(root: &str) -> Option<Option<String>> {
+fn top_stash(root: &str) -> Result<Option<String>, Failure> {
     let ran = git(root, &["rev-parse", "--verify", "--quiet", "refs/stash"], 5)?;
-    Some(
-        ran.ok
-            .then(|| crate::schema::js_trim(&ran.stdout).to_owned()),
-    )
+    Ok(ran
+        .ok
+        .then(|| crate::schema::js_trim(&ran.stdout).to_owned()))
 }
 
-fn git(cwd: &str, args: &[&str], seconds: u64) -> Option<Ran> {
+/// gitCommand in `cwd`: past its timeout core says so; the original never runs it again.
+/// shortcut: output that is not UTF-8 reads as the timeout here, upgrade if a path needs it.
+fn git(cwd: &str, args: &[&str], seconds: u64) -> Result<Ran, Failure> {
     crate::process::run("git", &[&["-C", cwd], args].concat(), seconds)
-}
-
-/// The call that changes the checkout: past its timeout core says so; the original never runs it
-/// again. shortcut: output that is not UTF-8 reads as the timeout here, upgrade if a path needs it.
-fn write(json: bool, cwd: &str, args: &[&str], seconds: u64) -> Result<Ran, ExitCode> {
-    git(cwd, args, seconds).ok_or_else(|| {
-        let message = format!("git did not answer within {seconds} s");
-        fail(json, "internal", &message)
-    })
+        .ok_or_else(|| Failure::internal(format!("git did not answer within {seconds} s")))
 }
 
 #[cfg(test)]

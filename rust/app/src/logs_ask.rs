@@ -73,7 +73,7 @@ fn answer_query(answer: &str) -> Option<String> {
 /// `logs query` past its checks (logs_gcp.rs): the entries read, then `queryFromWords`.
 pub fn from_words(call: &Call, config: Value, gcp: &Value, query: &Query) -> Option<ExitCode> {
     let json = call.json;
-    let read = match q::cloud_logs(gcp, query, crate::state::now_ms())? {
+    let read = match q::cloud_logs(gcp, query, crate::state::now_ms()) {
         Ok(read) => read,
         Err(e) => return Some(q::fail(call, e)),
     };
@@ -87,7 +87,7 @@ pub fn from_words(call: &Call, config: Value, gcp: &Value, query: &Query) -> Opt
             }
         }
     }
-    let sentence = js_trim(call.one("sentence")?);
+    let sentence = js_trim(call.arg("sentence"));
     if sentence.is_empty() {
         return Some(usage_error(json, "say in words what to find"));
     }
@@ -158,7 +158,7 @@ pub fn ask(call: &Call) -> Option<ExitCode> {
         Ok(query) => query,
         Err(code) => return Some(code),
     };
-    let (config, gcp) = match crate::logs_cloud::gcp_config(call)? {
+    let (config, gcp) = match crate::logs_cloud::gcp_config(call) {
         Ok(found) => found,
         Err(code) => return Some(code),
     };
@@ -172,21 +172,24 @@ pub fn ask(call: &Call) -> Option<ExitCode> {
     let mut read_query = query.clone();
     read_query.env = Some(env.clone().unwrap_or_else(|| q::ALL_ENVS.into()));
     let now = crate::state::now_ms();
-    let filters = match q::cloud_filters(&gcp, &read_query, now)? {
+    let filters = match q::cloud_filters(&gcp, &read_query, now) {
         Ok(filters) => filters,
         Err(e) => return Some(q::fail(call, e)),
     };
-    let caller = crate::cloud_agent::caller(call)?;
+    let caller = match crate::cloud_agent::caller_read(call) {
+        Ok(caller) => caller,
+        Err(failure) => return Some(failure.answer(call.json)),
+    };
     let allow = call.values.given("allow-prod") && !caller.in_window;
     let prod = crate::cloud_agent::reads_prod(&gcp, env.as_deref());
-    if let Err(code) = crate::cloud_agent::prod_gate_allowing(call, &config, &filters, prod, allow)?
+    if let Err(code) = crate::cloud_agent::prod_gate_allowing(call, &config, &filters, prod, allow)
     {
         return Some(code);
     }
-    let runs = crate::profile::path(call, "runs")?;
+    let runs = crate::profile::path_of(call, "runs");
     let stream = call.values.value("stream");
     if let Some(token) = stream {
-        if let Some(refused) = crate::logs_asks::token_refusal(call, token) {
+        if let Err(refused) = crate::logs_asks::token_refusal(call, token) {
             return Some(refused);
         }
         if Path::new(&format!("{runs}/{token}.ask")).exists() {
@@ -199,14 +202,14 @@ pub fn ask(call: &Call) -> Option<ExitCode> {
         let message = "Naming the code an Ask reads (--code) is a person's to do: from the app, or a terminal outside a Mesa session";
         return Some(usage_error(json, message));
     }
-    let asks_file = crate::profile::path(call, "cloudAsks")?;
+    let asks_file = crate::profile::path_of(call, "cloudAsks");
     let conversation = call.values.value("conversation");
-    let earlier: Vec<Value> = crate::logs_asks::read_asks(Path::new(&asks_file))?
+    let earlier: Vec<Value> = crate::logs_asks::read_asks(Path::new(&asks_file))
         .into_iter()
         .find(|a| conversation.is_some() && a["id"].as_str() == conversation)
         .and_then(|a| a["turns"].as_array().cloned())
         .unwrap_or_default();
-    let read = match q::cloud_logs(&gcp, &read_query, now)? {
+    let read = match q::cloud_logs(&gcp, &read_query, now) {
         Ok(read) => read,
         Err(e) => return Some(q::fail(call, e)),
     };
@@ -246,7 +249,7 @@ pub fn ask(call: &Call) -> Option<ExitCode> {
         None => None,
         Some(name) => {
             let registry =
-                crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
+                crate::projects::registry(Path::new(&crate::profile::path_of(call, "registry")))?;
             match registry.into_iter().find(|e| e["name"] == name.as_str()) {
                 Some(e) => Some((name.clone(), e["path"].as_str()?.to_owned())),
                 None => {
@@ -256,7 +259,7 @@ pub fn ask(call: &Call) -> Option<ExitCode> {
             }
         }
     };
-    let question = call.one("question")?;
+    let question = call.arg("question");
     if js_trim(question).is_empty() {
         return Some(usage_error(json, "ask a question about the logs"));
     }
@@ -469,7 +472,7 @@ fn keep_turn(file: &Path, id: &str, turn: Value) -> Option<String> {
             .ok()?;
     }
     crate::state::locked(file, || {
-        let kept = crate::logs_asks::read_asks(file)?;
+        let kept = crate::logs_asks::read_asks(file);
         let mut turns: Vec<Value> = kept
             .iter()
             .find(|a| a["id"] == id)
@@ -502,10 +505,10 @@ fn keep_turn(file: &Path, id: &str, turn: Value) -> Option<String> {
 /// that fails is a note, never the Ask's error.
 fn read_range(call: &Call, gcp: &Value, query: &Query, mask: bool) -> Option<Value> {
     let failed = |e: crate::gcloud::Error| json!({"failed": e.1});
-    let errors = match crate::logs_errors::cloud_errors(gcp, query, crate::state::now_ms())? {
+    let errors = match crate::logs_errors::cloud_errors(gcp, query, crate::state::now_ms()) {
         Ok(found) => {
             let found = if mask {
-                crate::logs_errors::mask_errors(found)?
+                crate::logs_errors::mask_errors(found)
             } else {
                 found
             };
@@ -513,7 +516,7 @@ fn read_range(call: &Call, gcp: &Value, query: &Query, mask: bool) -> Option<Val
         }
         Err(e) => failed(e),
     };
-    let volume = crate::logs_volume::volume(gcp, query)?.unwrap_or_else(failed);
+    let volume = crate::logs_volume::volume(gcp, query).unwrap_or_else(failed);
     let deploy_query = Query {
         env: query.env.clone(),
         projects: query.projects.clone(),
@@ -521,10 +524,10 @@ fn read_range(call: &Call, gcp: &Value, query: &Query, mask: bool) -> Option<Val
         since: query.since.clone(),
         ..Query::default()
     };
-    let file = crate::profile::path(call, "cloudDeploys")?;
+    let file = crate::profile::path_of(call, "cloudDeploys");
     let deploys = crate::logs_deploys::cached(Path::new(&file), &deploy_query, || {
         crate::logs_deploys::read(gcp, &deploy_query)
-    })?
+    })
     .unwrap_or_else(failed);
     let since = query.since.clone().unwrap_or_else(|| "1h".into());
     Some(json!({"since": since, "errors": errors, "volume": volume, "deploys": deploys}))
