@@ -53,18 +53,19 @@ pub fn content_words(text: &str) -> Vec<String> {
 }
 
 /// What search reads of an item beside its path: where its words count, and where lines show.
-fn searched(vault: &str, item: &Map<String, Value>) -> Option<(String, Vec<String>)> {
-    let kind = item["kind"].as_str()?;
+fn searched(vault: &str, item: &Map<String, Value>) -> (String, Vec<String>) {
+    let kind = item["kind"].as_str().unwrap_or_default();
     if !["markdown", "canvas", "base"].contains(&kind) {
-        return Some((String::new(), Vec::new()));
+        return (String::new(), Vec::new());
     }
-    let Ok(bytes) = std::fs::read(std::path::Path::new(vault).join(item["path"].as_str()?)) else {
-        return Some((String::new(), Vec::new()));
+    let path = item["path"].as_str().unwrap_or_default();
+    let Ok(bytes) = std::fs::read(std::path::Path::new(vault).join(path)) else {
+        return (String::new(), Vec::new());
     };
     let text = String::from_utf8_lossy(&bytes).into_owned();
     let lines = |t: &str| t.split('\n').map(String::from).collect::<Vec<_>>();
     match kind {
-        "base" => Some((text.clone(), lines(&text))),
+        "base" => (text.clone(), lines(&text)),
         "canvas" => {
             let texts = canvas_texts(&text).join("\n");
             let shown = if texts.is_empty() {
@@ -72,20 +73,23 @@ fn searched(vault: &str, item: &Map<String, Value>) -> Option<(String, Vec<Strin
             } else {
                 lines(&texts)
             };
-            Some((texts, shown))
+            (texts, shown)
         }
         _ => {
-            let (frontmatter, body) = crate::vault_list::note(&text)?;
-            let mut parts: Vec<String> =
-                crate::js_json::object_order(frontmatter.as_object()?.clone())
-                    .values()
-                    .map(|v| {
-                        v.as_str()
-                            .map_or_else(|| crate::js_json::compact(v), String::from)
-                    })
-                    .collect();
+            // Frontmatter that does not read as a mapping counts as body text.
+            let (fields, body) = match crate::vault_list::note(&text) {
+                Some((frontmatter, body)) => (frontmatter.as_object().cloned(), body),
+                None => (None, text.as_str()),
+            };
+            let mut parts: Vec<String> = crate::js_json::object_order(fields.unwrap_or_default())
+                .values()
+                .map(|v| {
+                    v.as_str()
+                        .map_or_else(|| crate::js_json::compact(v), String::from)
+                })
+                .collect();
             parts.push(body.to_owned());
-            Some((parts.join("\n"), lines(&text)))
+            (parts.join("\n"), lines(&text))
         }
     }
 }
@@ -155,14 +159,19 @@ fn matches_in(lines: &[String], words: &[String]) -> Vec<Value> {
     matches
 }
 
-/// `searchVault(vault, text, {limit})` over `items` (listVault's, filtered); `limit` positive
-/// and `text` holding a word, both checked by the caller.
+/// `hits` for callers that take an Option; always `Some`.
 pub fn search(
     vault: &str,
     items: &[Map<String, Value>],
     text: &str,
     limit: usize,
 ) -> Option<Value> {
+    Some(hits(vault, items, text, limit))
+}
+
+/// `searchVault(vault, text, {limit})` over `items` (listVault's, filtered); `limit` positive
+/// and `text` holding a word, both checked by the caller.
+fn hits(vault: &str, items: &[Map<String, Value>], text: &str, limit: usize) -> Value {
     let words = words_of(text);
     let content = if words.len() >= PARTIAL_WORDS {
         content_words(text)
@@ -178,8 +187,8 @@ pub fn search(
     }
     let mut found = Vec::new();
     for item in items {
-        let path = item["path"].as_str()?.to_lowercase();
-        let (body, lines) = searched(vault, item)?;
+        let path = item["path"].as_str().unwrap_or_default().to_lowercase();
+        let (body, lines) = searched(vault, item);
         let all = format!("{path}\n{}", body.to_lowercase());
         let every = words.iter().all(|w| all.contains(w.as_str()));
         let held = content.iter().filter(|w| all.contains(w.as_str())).count();
@@ -222,7 +231,7 @@ pub fn search(
             Value::Object(hit)
         })
         .collect();
-    Some(json!({"total": total, "truncated": total > limit, "items": hits}))
+    json!({"total": total, "truncated": total > limit, "items": hits})
 }
 
 /// `text.toLocaleLowerCase().split(/\s+/).filter(Boolean)`.
@@ -253,14 +262,16 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             let message = format!("--limit must be a whole number, not {l}");
             return Some(crate::output::usage_error(json, &message));
         }
-        Some(l) => crate::schema::js_trim(l).parse::<usize>().ok()?,
+        Some(l) => crate::schema::js_trim(l)
+            .parse::<usize>()
+            .unwrap_or(usize::MAX),
         None => DEFAULT_LIMIT,
     };
-    let config = match crate::config::open(call)? {
+    let config = match crate::config::loaded(call) {
         Ok(config) => config,
         Err(code) => return Some(code),
     };
-    let vault = config["vault"].as_str()?;
+    let vault = config["vault"].as_str().unwrap_or_default();
     if limit < 1 {
         let message = format!("the limit must be a positive whole number, not {limit}");
         return Some(crate::output::usage_error(json, &message));
@@ -272,25 +283,27 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             "search the vault for at least one word",
         ));
     }
-    let items = match crate::vault_list::listed(call, vault)? {
-        Ok(items) => items,
-        Err(code) => return Some(code),
+    let items = match crate::vault_list::listed(call, vault) {
+        Some(Ok(items)) => items,
+        Some(Err(code)) => return Some(code),
+        None => {
+            let message = format!("the inventory of {vault} does not read");
+            return Some(crate::output::fail(json, "internal", &message));
+        }
     };
-    let found = search(vault, &items, &text, limit)?;
+    let found = hits(vault, &items, &text, limit);
+    let list = |v: &Value| v.as_array().cloned().unwrap_or_default();
+    let text = |v: &Value| v.as_str().unwrap_or_default().to_owned();
     let mut lines = Vec::new();
-    for hit in found["items"].as_array()? {
-        lines.push(format!(
-            "{} ({})",
-            hit["path"].as_str()?,
-            hit["kind"].as_str()?
-        ));
-        for m in hit["matches"].as_array()? {
-            lines.push(format!("  {}: {}", m["line"], m["text"].as_str()?));
+    for hit in list(&found["items"]) {
+        lines.push(format!("{} ({})", text(&hit["path"]), text(&hit["kind"])));
+        for m in list(&hit["matches"]) {
+            lines.push(format!("  {}: {}", m["line"], text(&m["text"])));
         }
     }
-    let total = found["total"].as_u64()?;
+    let total = found["total"].as_u64().unwrap_or(0);
     let count = format!("{total} {}", if total == 1 { "item" } else { "items" });
-    let shown = found["items"].as_array()?.len();
+    let shown = list(&found["items"]).len();
     lines.push(if found["truncated"] == json!(true) {
         format!("{shown} of {count}")
     } else {

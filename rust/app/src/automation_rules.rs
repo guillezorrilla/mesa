@@ -1,0 +1,348 @@
+//! The profile's automation rules file (automations/rules.ts `automationRules`): read as
+//! AutomationRulesSchema reads it (`read`), and `mesa automations add`: one rule checked as
+//! AutomationRuleSchema checks it (automations/schema.ts), its project found, then appended under
+//! the file's lock, written as writeYaml writes it.
+
+use std::path::Path;
+use std::process::ExitCode;
+
+use serde_json::Value;
+
+use crate::dispatch::Call;
+use crate::output::{Failure, say_data, usage_error};
+use crate::schema::*;
+
+const HEADER: &str = "Mesa automations: install the scheduler explicitly to run these rules.";
+const AGENT_STATES: &[&str] = &[
+    "working",
+    "waiting-permission",
+    "waiting-question",
+    "idle",
+    "done",
+    "failed",
+];
+const TRIGGERS: &[(&str, &[&str])] = &[
+    ("cron", &["cron"]),
+    ("file", &["file"]),
+    ("state", &["state"]),
+];
+const ACTIONS: &[(&str, &[&str], &[&str])] = &[
+    ("skill", &["skill", "args", "agent"], &["skill"]),
+    ("send", &["session", "prompt"], &["session", "prompt"]),
+    ("open", &["goal", "agent"], &["goal"]),
+    ("refresh", &["notes", "agent"], &[]),
+];
+
+/// `mesa automations add`: the CLI's parseDocument, then rules.ts `add`.
+pub fn answer(call: &Call) -> Option<ExitCode> {
+    Some(add(call).unwrap_or_else(|code| code))
+}
+
+fn add(call: &Call) -> Result<ExitCode, ExitCode> {
+    let json = call.json;
+    let input = crate::yaml::caught(call.arg("definition"))
+        .map_err(|_| usage_error(json, "automation definition is not valid YAML"))?;
+    let rule = parsed(&rule_schema(), &input, "automation").map_err(|f| f.answer(json))?;
+    crate::config::loaded(call)?;
+    let name = rule["name"].as_str().unwrap_or_default().to_owned();
+    let project = rule["project"].as_str().unwrap_or_default();
+    crate::projects::registered(call, project)?;
+    let file = crate::profile::path_of(call, "automations");
+    update(Path::new(&file), |rules| {
+        let lower = name.to_lowercase();
+        if rules.iter().any(|r| {
+            r["name"]
+                .as_str()
+                .is_some_and(|n| n.to_lowercase() == lower)
+        }) {
+            let message = format!("automation {name} already exists");
+            return Err(Failure::new("usage", message));
+        }
+        rules.push(rule.clone());
+        Ok(())
+    })
+    .map_err(|f| f.answer(json))?;
+    let text = format!("Added {name}; install the scheduler explicitly to run rules.");
+    Ok(say_data(json, &rule, &text))
+}
+
+/// `automations remove`, `enable` and `disable` (rules.ts `remove`, `setEnabled`): the rule
+/// named, case and outer spaces aside, taken out or switched under the file's lock.
+pub fn change(call: &Call) -> Result<ExitCode, ExitCode> {
+    let json = call.json;
+    crate::config::loaded(call)?;
+    let name = call.arg("name");
+    let file = crate::profile::path_of(call, "automations");
+    let wanted = crate::schema::js_trim(name).to_lowercase();
+    let changed = update(Path::new(&file), |rules| {
+        let at = rules
+            .iter()
+            .position(|r| {
+                r["name"]
+                    .as_str()
+                    .is_some_and(|n| n.to_lowercase() == wanted)
+            })
+            .ok_or_else(|| Failure::new("not_found", format!("no automation {name}")))?;
+        Ok(match call.name.as_str() {
+            "automations remove" => rules.remove(at),
+            enable => {
+                let on = enable == "automations enable";
+                rules[at]["enabled"] = Value::Bool(on);
+                rules[at].clone()
+            }
+        })
+    })
+    .map_err(|f| f.answer(json))?;
+    let verb = match call.name.as_str() {
+        "automations remove" => "Removed",
+        "automations enable" => "Enabled",
+        _ => "Disabled",
+    };
+    let shown = changed["name"].as_str().unwrap_or_default();
+    Ok(say_data(json, &changed, &format!("{verb} {shown}")))
+}
+
+/// rules.ts `update`: `changeYaml` over the rules, checked again and written with the header.
+fn update<T>(
+    file: &Path,
+    change: impl FnOnce(&mut Vec<Value>) -> Result<T, Failure>,
+) -> Result<T, Failure> {
+    crate::locked::with_file_lock(file, || {
+        let mut rules = rules(file)?;
+        let out = change(&mut rules)?;
+        let shown = file.display().to_string();
+        let next = parsed(&rules_schema(), &Value::Array(rules), &shown)?;
+        let text = crate::yaml::write(&next, Some(HEADER));
+        crate::state::written(file, text.as_bytes(), 0o600)?;
+        Ok(out)
+    })?
+}
+
+/// `parseWith(schema, value, file)`: the parsed value or its invalid_config.
+fn parsed(s: &S, value: &Value, file: &str) -> Result<Value, Failure> {
+    check(s, Some(value))
+        .map(Option::unwrap_or_default)
+        .map_err(|issues| invalid_config(file, &issues))
+}
+
+/// `readYaml(file, AutomationRulesSchema)`, none when there is no file: the rules, or core's
+/// error for a file that does not read or parse.
+pub fn rules(file: &Path) -> Result<Vec<Value>, Failure> {
+    if !file.exists() {
+        return Ok(Vec::new());
+    }
+    let read = crate::yaml::read(file, &crate::state::read_text(file)?)?;
+    let rules = parsed(&rules_schema(), &read, &file.display().to_string())?;
+    Ok(rules.as_array().cloned().unwrap_or_default())
+}
+
+/// As `rules`, for callers that take an `Option`.
+pub fn read(file: &Path) -> Option<Result<Vec<Value>, Failure>> {
+    Some(rules(file))
+}
+
+/// AutomationRulesSchema: the rules, their names unique.
+fn rules_schema() -> S {
+    refine(
+        list(rule_schema()),
+        vec![(unique, "automation names must be unique", &[])],
+    )
+}
+
+fn unique(rules: &Value) -> bool {
+    let names: Vec<String> = rules
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|r| r["name"].as_str().map(str::to_lowercase))
+        .collect();
+    let set: std::collections::HashSet<&String> = names.iter().collect();
+    set.len() == names.len()
+}
+
+fn trimmed(max: usize) -> S {
+    Text {
+        trim: true,
+        min: 1,
+        max,
+    }
+}
+
+fn long() -> S {
+    Text {
+        trim: false,
+        min: 1,
+        max: 20_000,
+    }
+}
+
+/// AutomationRuleSchema.
+pub(crate) fn rule_schema() -> S {
+    let shape = obj(vec![
+        ("name", trimmed(80)),
+        ("project", trimmed(usize::MAX)),
+        ("enabled", def(Bool, Value::Bool(true))),
+        ("when", Enum(&["cron", "file", "state"])),
+        ("cron", opt(trimmed(usize::MAX))),
+        (
+            "file",
+            opt(refine(
+                trimmed(usize::MAX),
+                vec![(
+                    project_file,
+                    "file must be a project-relative path without ..",
+                    &[],
+                )],
+            )),
+        ),
+        ("state", opt(Enum(AGENT_STATES))),
+        ("run", Enum(&["skill", "send", "open", "refresh"])),
+        ("skill", opt(trimmed(usize::MAX))),
+        ("args", opt(list(text()))),
+        (
+            "session",
+            opt(Pattern(
+                session_id,
+                "Invalid string: must match pattern /^[0-9a-z]{8}$/",
+            )),
+        ),
+        ("prompt", opt(long())),
+        ("goal", opt(long())),
+        ("notes", opt(Bool)),
+        ("agent", opt(Enum(&["claude", "codex"]))),
+        ("guardrail", Enum(&["ask", "allow"])),
+    ]);
+    Judges(Box::new(shape), details)
+}
+
+fn project_file(v: &Value) -> bool {
+    v.as_str().is_some_and(|p| {
+        git_path::port::relative_file_path(p.to_owned()).is_ok() && !p.contains('\\')
+    })
+}
+
+fn session_id(s: &str) -> bool {
+    s.len() == 8
+        && s.bytes()
+            .all(|b| b.is_ascii_digit() || b.is_ascii_lowercase())
+}
+
+/// The superRefine: details that do not apply, those required, then the cron.
+fn details(rule: &Value) -> Vec<(&'static str, String)> {
+    let when = rule["when"].as_str().unwrap_or_default();
+    let run = rule["run"].as_str().unwrap_or_default();
+    let trigger: &[&str] = TRIGGERS.iter().find(|t| t.0 == when).map_or(&[], |t| t.1);
+    let (action, required): (&[&str], &[&str]) = ACTIONS
+        .iter()
+        .find(|a| a.0 == run)
+        .map_or((&[], &[]), |a| (a.1, a.2));
+    let mut every: Vec<&'static str> = Vec::new();
+    for key in TRIGGERS
+        .iter()
+        .flat_map(|t| t.1.iter())
+        .chain(ACTIONS.iter().flat_map(|a| a.1.iter()))
+    {
+        if !every.contains(key) {
+            every.push(key);
+        }
+    }
+    let mut issues = Vec::new();
+    for key in every {
+        if rule.get(key).is_some() && !trigger.contains(&key) && !action.contains(&key) {
+            issues.push((key, format!("{key} does not apply to this trigger/action")));
+        }
+    }
+    for key in trigger.iter().chain(required) {
+        if rule.get(*key).is_none() {
+            issues.push((*key, format!("{key} is required")));
+        }
+    }
+    if when == "cron"
+        && let Some(cron) = rule["cron"].as_str().filter(|c| !c.is_empty())
+        && !cron_ok(cron)
+    {
+        issues.push(("cron", "invalid five-field numeric cron".to_owned()));
+    }
+    issues
+}
+
+/// automations/cron.ts `cronFields` succeeds: five numeric fields of lists, ranges and steps.
+fn cron_ok(expression: &str) -> bool {
+    cron_fields(expression).is_some()
+}
+
+/// automations/cron.ts `cronFields`: each field's values (a weekday of 7 read as 0), none when
+/// it throws.
+pub fn cron_fields(expression: &str) -> Option<Vec<[bool; 60]>> {
+    const LIMITS: [(u64, u64); 5] = [(0, 59), (0, 23), (1, 31), (1, 12), (0, 7)];
+    let fields: Vec<&str> = crate::schema::js_trim(expression)
+        .split(crate::schema::is_js_space)
+        .filter(|f| !f.is_empty())
+        .collect();
+    if fields.len() != 5 {
+        return None;
+    }
+    let mut out = Vec::new();
+    for (at, (field, (min, max))) in fields.iter().zip(LIMITS).enumerate() {
+        let mut values = [false; 60];
+        for part in field.split(',') {
+            let (range, step) = match part.split_once('/') {
+                Some((r, s)) => (r, Some(s)),
+                None => (part, None),
+            };
+            let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+            let num = |s: &str| s.parse::<f64>().ok();
+            if step.is_some_and(|s| !digits(s)) {
+                return None;
+            }
+            let step_n = step.and_then(num).unwrap_or(1.0);
+            let (start, end) = if range == "*" {
+                (Some(min as f64), Some(max as f64))
+            } else {
+                let (a, b) = match range.split_once('-') {
+                    Some((a, b)) => (a, Some(b)),
+                    None => (range, None),
+                };
+                if !digits(a) || b.is_some_and(|b| !digits(b)) {
+                    return None;
+                }
+                (num(a), b.and_then(num))
+            };
+            let start = start?;
+            let last = end.unwrap_or(if step.is_some() { max as f64 } else { start });
+            if start < min as f64
+                || last > max as f64
+                || start > last
+                || step_n < 1.0
+                || step_n > (max - min + 1) as f64
+            {
+                return None;
+            }
+            let mut n = start;
+            while n <= last {
+                values[if at == 4 && n == 7.0 { 0 } else { n as usize }] = true;
+                n += step_n;
+            }
+        }
+        out.push(values);
+    }
+    Some(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn crons_read_as_cron_fields_reads_them() {
+        assert!(cron_ok("*/2 * * * *"));
+        assert!(cron_ok(" 0,30 9-17 1-31/2 12 7 "));
+        assert!(!cron_ok("* * * *"));
+        assert!(!cron_ok("60 * * * *"));
+        assert!(!cron_ok("5-1 * * * *"));
+        assert!(!cron_ok("*/0 * * * *"));
+        assert!(!cron_ok("*/61 * * * *"));
+        assert!(!cron_ok("a * * * *"));
+        assert!(cron_ok("5/10 * * * *"));
+    }
+}

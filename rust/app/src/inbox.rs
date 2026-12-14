@@ -2,8 +2,8 @@
 //! `notifications`, `read`, `clear`, `delivery`, `deliver` and `delivered`. Its notices are the
 //! sessions' hook notices (named by their records' titles), Doctor's findings, release notices
 //! from the changelog this Mesa ships, and the open gates of tasks.json, with the phone push's reads
-//! and claims (`pendingPushes`, `claimPushes`). Failed automation runs, a notification helper to
-//! run, and a state file that does not validate here go to the original.
+//! and claims (`pendingPushes`, `claimPushes`), and the failed runs of the automation run ledger. A
+//! notification helper to run and a state file that does not validate here go to the original.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -145,6 +145,41 @@ fn release_item(r: &Value) -> Option<Value> {
     }))
 }
 
+/// `failureItems` in inbox-items.ts: one notice per failed run among the latest 500 failures.
+fn failure_items(runs: &[Value]) -> Option<Vec<Value>> {
+    let failed: Vec<&Value> = runs.iter().filter(|r| r["status"] == "failed").collect();
+    failed[failed.len().saturating_sub(500)..]
+        .iter()
+        .map(|run| {
+            let at = match run.get("endedAt") {
+                Some(at) => at.clone(),
+                None => run["trigger"]["at"].clone(),
+            };
+            let detail = run
+                .get("reason")
+                .and_then(Value::as_str)
+                .unwrap_or("Review the failed run in Automations.");
+            Some(json!({
+                "session": "",
+                "at": at,
+                "kind": "automation",
+                "title": format!("Automation failed: {}", run["rule"]["name"].as_str()?),
+                "detail": detail,
+                "fingerprint": format!("automation:{}", run["id"].as_str()?),
+                "target": {"kind": "automations"},
+            }))
+        })
+        .collect()
+}
+
+/// inbox.ts `projected`: the failed runs the run ledger holds, then the open gates of tasks.json.
+fn projected(ledger: &Path, tasks: &Path) -> Option<Vec<Value>> {
+    let ledger = crate::scheduler::run_ledger(ledger)?;
+    let mut items = failure_items(ledger["runs"].as_array()?)?;
+    items.extend(gate_items(read_json(tasks)?.as_ref())?);
+    Some(items)
+}
+
 /// `gatesService.open` then `gateItems`: one notice per open gate on a live task.
 fn gate_items(file: Option<&Value>) -> Option<Vec<Value>> {
     let (tasks, gates) = crate::task_file::valid(file)?;
@@ -224,12 +259,13 @@ struct Delta {
     releases: Vec<Value>,
 }
 
-/// What the Inbox reads beside its state: the records, their hook logs, the open gates, the
+/// What the Inbox reads beside its state: the records, their hook logs, the failed runs and open
+/// gates (`projected`), the
 /// changelog's notes, and this Mesa's version.
 struct Sources<'a> {
     records: &'a [Value],
     events: &'a Path,
-    gates: &'a [Value],
+    projected: &'a [Value],
     notes: &'a [Value],
     version: &'a str,
     now: &'a str,
@@ -291,7 +327,7 @@ impl Store<'_> {
             .iter()
             .chain(&doctor_items)
             .chain(&release_items)
-            .chain(self.from.gates)
+            .chain(self.from.projected)
         {
             retained.insert(id_of(c));
         }
@@ -381,9 +417,9 @@ impl Store<'_> {
             let (found, after) = crate::hook_events::scan(self.from.events, id, before)?;
             for e in &found {
                 if let Some(item) = crate::hook_notice::hook_item(id, e)? {
-                    // CandidateSchema's `at` is an ISO time in UTC: any other the original refuses.
+                    // CandidateSchema's `at` is an ISO time in UTC: any other is no notice here.
                     if !iso_datetime(item["at"].as_str()?) {
-                        return None;
+                        continue;
                     }
                     fresh.push(item);
                 }
@@ -410,7 +446,7 @@ impl Store<'_> {
         for r in s["releases"].as_array()? {
             entries.push(release_item(r)?);
         }
-        entries.extend(self.from.gates.iter().cloned());
+        entries.extend(self.from.projected.iter().cloned());
         let cleared: HashSet<String> = strings(&s["cleared"]).into_iter().collect();
         let read: HashSet<String> = strings(&s["read"]).into_iter().collect();
         let titles: HashMap<&str, String> = self
@@ -509,8 +545,12 @@ fn plan_delivery(
     if let [item] = pending[..] {
         let body = match item["kind"].as_str()? {
             "doctor" => "Open Doctor to review and fix".to_owned(),
-            // An automation notice needs its run, which is the original's.
-            "automation" => return None,
+            "automation" => item["detail"]
+                .as_str()
+                .unwrap_or("Open Automations to review")
+                .chars()
+                .take(300)
+                .collect(),
             _ => item["sessionTitle"].as_str().unwrap_or_default().to_owned(),
         };
         let plan = json!({
@@ -550,7 +590,6 @@ enum Op {
     Delivery {
         claim: bool,
     },
-    Deliver,
     /// `pendingPushes` since a time, finished turns or not.
     Pending {
         since: String,
@@ -783,24 +822,6 @@ fn run(
             }
             Ok((json!(fresh), String::new()))
         }
-        Op::Deliver => {
-            // `answer` has pushed to the phone first, as `deliver` does.
-            let plan = delivery(&mut store, &config?["notifications"])?;
-            if plan["kind"] == "none" {
-                Ok((json!({"status": "none"}), "none".to_owned()))
-            } else {
-                // backgroundDelivery: a helper to run is the original's.
-                match std::env::var_os("MESA_NOTIFICATION_HELPER") {
-                    Some(helper) if helper.to_str()?.starts_with('/') => return None,
-                    _ => {}
-                }
-                let detail = "Install from bundled Mesa, or set MESA_NOTIFICATION_HELPER to its absolute Contents/MacOS executable. The notice is in the Inbox.";
-                Ok((
-                    json!({"status": "unavailable", "detail": detail}),
-                    detail.to_owned(),
-                ))
-            }
-        }
     };
     let next = store.wrote.then_some(store.state);
     Some((outcome, next))
@@ -821,17 +842,21 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             }
         }
         "notifications delivered" => {
-            Op::Delivered(call.one("ids")?.split(',').map(str::to_owned).collect())
+            Op::Delivered(call.arg("ids").split(',').map(str::to_owned).collect())
         }
         "notifications delivery" => Op::Delivery {
             claim: call.values.given("claim"),
         },
-        "notifications deliver" => {
-            // `deliver` pushes to the phone first; a failed push is the Inbox's to show.
-            let _ = crate::phone_push::pushed(call)?;
-            Op::Deliver
+        // "notifications deliver", the last name dispatch.rs routes here.
+        _ => {
+            let data = deliver(call)?;
+            let text = data["detail"]
+                .as_str()
+                .or(data["status"].as_str())
+                .unwrap_or_default()
+                .to_owned();
+            return Some(say_data(call.json, &data, &text));
         }
-        _ => return None,
     };
     Some(match outcome(call, &op)? {
         Ok((data, text)) => say_data(call.json, &data, &text),
@@ -854,33 +879,96 @@ pub fn claim_pushes(call: &Call, ids: Vec<String>) -> Option<Vec<String>> {
     Some(strings(&claimed))
 }
 
+/// `notifications.deliver()`: the phone push, then the banner's delivery; `None` for the original.
+pub fn deliver(call: &Call) -> Option<Value> {
+    // A failed push is the Inbox's to show.
+    let _ = crate::phone_push::pushed(call)?;
+    background(call)
+}
+
+/// notifications/background.ts `backgroundDelivery`: the pending notices through the bundled
+/// app's notification-only entrypoint (MESA_NOTIFICATION_HELPER), asked for its permission, then
+/// the delivery claimed and sent once; what happened, its detail redacted.
+fn background(call: &Call) -> Option<Value> {
+    let config = crate::config::load(Path::new(&crate::profile::path(call, "config")?))??;
+    let home = std::env::var("HOME").unwrap_or_default();
+    let redact = |text: &str| crate::redact::whole(text, &home, &crate::config::secrets(&config));
+    let failed = |m: &str| json!({"status": "failed", "detail": redact(m)});
+    let plan = match outcome(call, &Op::Delivery { claim: false })? {
+        Ok((plan, _)) => plan,
+        Err((_, message)) => return Some(failed(&message)),
+    };
+    if plan["kind"] == "none" {
+        return Some(json!({"status": "none"}));
+    }
+    let Some(helper) = std::env::var("MESA_NOTIFICATION_HELPER")
+        .ok()
+        .filter(|h| h.starts_with('/'))
+    else {
+        let detail = "Install from bundled Mesa, or set MESA_NOTIFICATION_HELPER to its absolute Contents/MacOS executable. The notice is in the Inbox.";
+        return Some(json!({"status": "unavailable", "detail": detail}));
+    };
+    let status = match crate::process::exec(&helper, &["--mesa-notification", "status"], 10, None)?
+    {
+        Ok(stdout) => stdout,
+        Err(detail) => return Some(json!({"status": "unavailable", "detail": redact(&detail)})),
+    };
+    let Some(authorization) = crate::js_json::parse(&status)
+        .flatten()
+        .and_then(|s| s["authorization"].as_str().map(str::to_owned))
+    else {
+        return Some(failed("the notification helper's status does not read"));
+    };
+    if !["authorized", "provisional", "ephemeral"].contains(&authorization.as_str()) {
+        let detail = "Enable notifications in bundled Mesa. The notice is in the Inbox.";
+        return Some(json!({"status": "denied", "detail": detail}));
+    }
+    let plan = match outcome(call, &Op::Delivery { claim: true })? {
+        Ok((plan, _)) => plan,
+        Err((_, message)) => return Some(failed(&message)),
+    };
+    if plan["kind"] == "none" {
+        return Some(json!({"status": "none"}));
+    }
+    // At most one attempt: an OS failure loses only the banner, never the Inbox.
+    let mut input = json!({"profile": crate::profile::name(call)?});
+    input.as_object_mut()?.extend(plan.as_object()?.clone());
+    let sent = crate::process::exec(
+        &helper,
+        &["--mesa-notification", "send"],
+        10,
+        Some(&input.to_string()),
+    )?;
+    Some(match sent {
+        Ok(_) => json!({"status": "delivered", "ids": plan["ids"]}),
+        Err(detail) => json!({"status": "failed", "detail": redact(&detail), "ids": plan["ids"]}),
+    })
+}
+
 /// `op` over the profile's Inbox, its state written under its lock when the op changes it.
 fn outcome(call: &Call, op: &Op) -> Option<Outcome> {
-    // shortcut: failed automation runs need the run ledger; a profile with one goes to the original.
-    if Path::new(&crate::profile::path(call, "automationState")?).exists() {
-        return None;
-    }
     let config = match op {
-        Op::Delivery { .. } | Op::Deliver => Some(crate::config::load(Path::new(
-            &crate::profile::path(call, "config")?,
-        ))??),
+        Op::Delivery { .. } => Some(crate::config::load(Path::new(&crate::profile::path_of(
+            call, "config",
+        )))??),
         _ => None,
     };
-    let sessions = crate::profile::path(call, "sessions")?;
+    let sessions = crate::profile::path_of(call, "sessions");
     let records: Vec<Value> = crate::records::readable(Path::new(&sessions))?
         .into_iter()
         .map(Value::Object)
         .collect();
-    let events = PathBuf::from(crate::profile::path(call, "events")?);
+    let events = PathBuf::from(crate::profile::path_of(call, "events"));
     let notes = crate::units::release_notes::notes()?;
     let now = crate::state::now_iso();
-    let file = PathBuf::from(crate::profile::path(call, "notifications")?);
-    let tasks = PathBuf::from(crate::profile::path(call, "tasks")?);
-    let gates = gate_items(read_json(&tasks)?.as_ref())?;
+    let file = PathBuf::from(crate::profile::path_of(call, "notifications"));
+    let tasks = PathBuf::from(crate::profile::path_of(call, "tasks"));
+    let ledger = PathBuf::from(crate::profile::path_of(call, "automationState"));
+    let gates = projected(&ledger, &tasks)?;
     let from = Sources {
         records: &records,
         events: &events,
-        gates: &gates,
+        projected: &gates,
         notes: &notes,
         version: &crate::table::table().version,
         now: &now,
@@ -889,25 +977,25 @@ fn outcome(call: &Call, op: &Op) -> Option<Outcome> {
     if next.is_none() {
         return Some(outcome);
     }
-    write(&file, &tasks, op, &from, config.as_ref())
+    write(&file, (&ledger, &tasks), op, &from, config.as_ref())
 }
 
 /// The run again under the state file's lock, its next state written as `changeJson` writes it;
 /// a delivery's claim under the delivery lock, a push's under the push lock, too.
 fn write(
     file: &Path,
-    tasks: &Path,
+    (ledger, tasks): (&Path, &Path),
     op: &Op,
     from: &Sources,
     config: Option<&Value>,
 ) -> Option<Outcome> {
     let change = || {
         change_json::<Outcome, ()>(file, |current| {
-            let Some(gates) = read_json(tasks).and_then(|t| gate_items(t.as_ref())) else {
+            let Some(gates) = projected(ledger, tasks) else {
                 return Change::Original;
             };
             let from = Sources {
-                gates: &gates,
+                projected: &gates,
                 ..*from
             };
             match run(op, current, &from, config) {

@@ -23,19 +23,21 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         ))
     };
     // Any other event, and any window that is no session's, is not Mesa's.
-    if call.one("event")? != "pane-died" {
+    if call.arg("event") != "pane-died" {
         return none();
     }
-    let (project, window) = (call.one("project")?, call.one("window")?);
+    let (project, window) = (call.arg("project"), call.arg("window"));
     let Some(id) = id_of_window(window) else {
         return none();
     };
-    let dir = crate::profile::path(call, "sessions")?;
+    let dir = crate::profile::path_of(call, "sessions");
     let dir = Path::new(&dir);
-    let found = match crate::records::find(dir, id)? {
-        Ok(Some(r)) => Value::Object(r),
-        Ok(None) => return none(),
-        Err(()) => return None,
+    let file = dir.join(format!("{id}.json"));
+    let found = match crate::records::find(dir, id) {
+        Some(Ok(Some(r))) => Value::Object(r),
+        Some(Ok(None)) => return none(),
+        // A record that is there and does not read: what core's find throws.
+        _ => return Some(crate::fresh::unread(&file).answer(json)),
     };
     let ours = found["tmux"]["window"] == window;
     let shown = found["tmux"]["session"] == project || project.starts_with("_view-");
@@ -46,12 +48,19 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     if !ours || !shown || recorded(&found) || background {
         return none();
     }
-    let pane = crate::tmux::find_window(call, &found)?;
+    let Some(pane) = crate::tmux::find_window(call, &found) else {
+        let message = "tmux did not answer within 5 s";
+        return Some(crate::output::fail(json, "tmux_unavailable", message));
+    };
     if pane.as_ref().is_some_and(|p| p["dead"] != true) {
         return none();
     }
     let queue = if crate::hook_due::queued_after(dir, id)? {
-        let ctx = crate::launch::Ctx::new(call, crate::config::open(call)?.ok()?)?;
+        let config = match crate::config::loaded(call) {
+            Ok(config) => config,
+            Err(code) => return Some(code),
+        };
+        let ctx = crate::launch::Ctx::new(call, config)?;
         let due = crate::queue_start::plan(call, &ctx, id)?;
         Some((ctx, due))
     } else {
@@ -66,20 +75,30 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let opening = crate::session_receipt::opening(call, id)?
         .filter(|o| run.is_some() || o.receipt.fields.get("ended").is_none());
     let ending = Ending {
-        call,
         dir,
         id,
         pane: pane.as_ref(),
         run: run.as_ref(),
         opening: opening.as_ref(),
         wrote: std::cell::Cell::new(false),
+        source: "tmux-hook",
     };
-    // The vault lock is taken before the record is written, so that a held one leaves
-    // everything to the original.
-    let code = match &opening {
-        Some(o) => crate::daily::under_lock(&o.vault, || exit(&ending)),
-        None => exit(&ending),
-    }?;
+    // The vault lock is taken before the record is written; a record gone since it was read,
+    // or its lock held past the wait, is core's error.
+    let exited = || exit(&ending).ok_or_else(|| crate::fresh::unchanged(&file));
+    let recorded = match &opening {
+        Some(o) => crate::daily::vault_lock(&o.vault, exited),
+        None => exited(),
+    };
+    let recorded = match recorded {
+        Ok(recorded) => recorded,
+        Err(failure) => return Some(failure.answer(json)),
+    };
+    let data = match recorded {
+        true => json!({"recorded": true, "session": id}),
+        false => json!({"recorded": false, "session": null}),
+    };
+    let code = say_data(json, &data, "");
     // startAfter, once this call recorded the exit; tmux drops what its hook prints.
     if let Some((ctx, due)) = queue.filter(|_| ending.wrote.get()) {
         crate::queue_start::start(&ctx, due);
@@ -96,9 +115,9 @@ struct Run {
 /// A run whose wait is gone: `None` when its output lands in the vault (a note or a Vault
 /// capture, finishRun's), the original's to write.
 fn settle(call: &Call, run: &Value, pane: Option<&Value>) -> Option<Run> {
-    let config = crate::config::open(call)?.ok()?;
+    let config = crate::config::loaded(call).ok()?;
     let ctx = crate::launch::Ctx::new(call, config)?;
-    let runs = crate::profile::path(call, "runs")?;
+    let runs = crate::profile::path_of(call, "runs");
     let exit = pane
         .filter(|p| p["dead"] == true)
         .map(crate::run_result::Exit::of_pane);
@@ -127,7 +146,6 @@ fn settle(call: &Call, run: &Value, pane: Option<&Value>) -> Option<Run> {
 
 /// What an exit writes, settled.
 struct Ending<'a> {
-    call: &'a Call,
     dir: &'a Path,
     id: &'a str,
     pane: Option<&'a Value>,
@@ -135,6 +153,8 @@ struct Ending<'a> {
     opening: Option<&'a crate::session_receipt::Opening>,
     /// Whether this call recorded the exit.
     wrote: std::cell::Cell<bool>,
+    /// Who saw it: tmux's hook, or a look at the board (`tmux`).
+    source: &'static str,
 }
 
 /// format.ts `paneExit`: a dead pane's status and signal.
@@ -151,16 +171,9 @@ fn pane_exit(pane: Option<&Value>) -> Value {
 }
 
 /// Records the exit on the record and, when it was this call's, ends the run or marks the
-/// receipt ended (finishExit).
-fn exit(e: &Ending) -> Option<ExitCode> {
-    let (json, dir, id, pane) = (e.call.json, e.dir, e.id, e.pane);
-    let none = || {
-        Some(say_data(
-            json,
-            &json!({"recorded": false, "session": null}),
-            "",
-        ))
-    };
+/// receipt ended (finishExit): whether this call recorded it.
+fn exit(e: &Ending) -> Option<bool> {
+    let (dir, id, pane) = (e.dir, e.id, e.pane);
     let at = crate::state::now_iso();
     let mut exited = json!({"type": "exited", "at": at});
     let mut state = "done";
@@ -174,7 +187,7 @@ fn exit(e: &Ending) -> Option<ExitCode> {
             state = "failed";
         }
     }
-    let last = json!({"state": state, "confidence": 0.85, "at": at, "source": "tmux-hook"});
+    let last = json!({"state": state, "confidence": 0.85, "at": at, "source": e.source});
     let mut wrote = false;
     let updated = crate::records::update(dir, id, |current| {
         let current = Value::Object(current.clone());
@@ -202,19 +215,94 @@ fn exit(e: &Ending) -> Option<ExitCode> {
                 let _ = crate::run_end::end(ctx, runs, record.clone(), pane, None, e.opening, true);
             } else if let Some(o) = e.opening {
                 let (status, outputs) = crate::session_receipt::end_of(&record);
-                let at = record["lastState"]["at"].as_str()?;
+                // The patch above set lastState.at.
+                let at = record["lastState"]["at"].as_str().unwrap_or_default();
                 let _ = crate::session_receipt::update(o, at, status, None, outputs);
             }
-            Some(say_data(
-                json,
-                &json!({"recorded": true, "session": id}),
-                "",
-            ))
+            Some(true)
         }
-        Some(Ok(_)) => none(),
+        Some(Ok(_)) => Some(false),
         // Gone since it was read, or its lock held past the wait: core's error, the original's words.
         _ => None,
     }
+}
+
+/// end-signals.ts `board`'s reconcile of a row its look found over: the exit recorded as a look
+/// sees it (recordPaneDied with source `tmux`), then finishExit of the exit recorded now or before
+/// (a run ended, a receipt marked). `Some(true)` when this call recorded it; `None` when the
+/// record does not read.
+pub(crate) fn board_exit(call: &Call, row: &Value) -> Option<bool> {
+    let dir = crate::profile::path_of(call, "sessions");
+    let dir = Path::new(&dir);
+    let (project, window) = (
+        row["tmux"]["session"].as_str()?,
+        row["tmux"]["window"].as_str()?,
+    );
+    let found = match id_of_window(window) {
+        Some(id) => crate::records::find(dir, id)?.ok()?.map(Value::Object),
+        None => None,
+    };
+    let mut pane = None;
+    let mut recorded_now = false;
+    if let Some(found) = found.filter(|f| {
+        f["tmux"]["window"] == window
+            && (f["tmux"]["session"] == project || project.starts_with("_view-"))
+            && !recorded(f)
+            && f["backgroundId"].as_str().is_none_or(str::is_empty)
+    }) {
+        pane = crate::tmux::find_window(call, &found)?;
+        if pane.as_ref().is_none_or(|p| p["dead"] == true) {
+            let id = found["id"].as_str()?;
+            let ending = Ending {
+                dir,
+                id,
+                pane: pane.as_ref(),
+                run: None,
+                opening: None,
+                wrote: std::cell::Cell::new(false),
+                source: "tmux",
+            };
+            recorded_now = exit(&ending)?;
+        }
+    }
+    // finishExit: the signal may have saved the exit but missed its receipt.
+    let id = row["id"].as_str()?;
+    let exited = Value::Object(crate::records::find(dir, id)?.ok()??);
+    let has_exit = exited["events"]
+        .as_array()
+        .is_some_and(|e| e.iter().any(|e| e["type"] == "exited"));
+    if exited.get("endedAt").is_some() || !has_exit {
+        return Some(recorded_now);
+    }
+    let run = exited["kind"] == "run";
+    let opening = crate::session_receipt::opening(call, id)
+        .flatten()
+        .filter(|o| run || o.receipt.fields.get("ended").is_none());
+    // Best effort, as a look's: a failed end is the next look's to try again.
+    let _ = (|| {
+        if run {
+            let settled = settle(call, &exited, pane.as_ref())?;
+            let (ctx, runs) = (&settled.ctx, &settled.runs);
+            let record = exited.as_object()?.clone();
+            crate::run_end::end(
+                ctx,
+                runs,
+                record,
+                pane.as_ref(),
+                None,
+                opening.as_ref(),
+                false,
+            )?;
+        } else if let Some(o) = &opening {
+            let (status, outputs) = crate::session_receipt::end_of(exited.as_object()?);
+            let at = exited["lastState"]["at"].as_str()?;
+            crate::daily::under_lock(&o.vault, || {
+                crate::session_receipt::update(o, at, status, None, outputs)
+            })?;
+        }
+        Some(())
+    })();
+    Some(recorded_now)
 }
 
 /// window-name.ts `idOfWindow`: the Mesa session id in `<agent>-<id>`.

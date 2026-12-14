@@ -48,30 +48,37 @@ pub fn wait_and_say(
     started: Started,
     timeout: u64,
 ) -> Option<ExitCode> {
-    let data = match wait(call, ctx, runs, started, timeout)? {
+    let data = match wait(call, ctx, runs, started, timeout) {
         Ok(data) => data,
-        Err(code) => return Some(code),
+        Err(failure) => return Some(failure.answer(call.json)),
     };
     let r = &data;
     let ok = r["ok"] == true;
+    let shown = |k: &str| crate::js_json::lossy(&r[k]);
     let said = if ok {
         "done".to_owned()
     } else {
-        format!("failed ({})", r["reason"].as_str().unwrap_or("undefined"))
+        format!("failed ({})", shown("reason").unwrap_or("undefined".into()))
     };
-    let seconds = (r["durationMs"].as_f64().unwrap_or(0.0) / 1000.0 + 0.5).floor() as i64;
+    // Math.round: half up, a whole number as it is.
+    let ms = crate::js_json::num(&r["durationMs"]).unwrap_or(0.0) / 1000.0;
+    let seconds = if ms.fract() == 0.0 {
+        ms
+    } else {
+        (ms + 0.5).floor()
+    };
     let price = r
         .get("costUsd")
-        .and_then(Value::as_f64)
+        .and_then(crate::js_json::num)
         .map(|c| format!(" (list price {})", crate::js_json::usd(c, Some(4))))
         .unwrap_or_default();
     let about = format!(
         "{said}: session {}, agent session {}, {}{price}",
         r["session"].as_str().unwrap_or_default(),
-        r["agentSessionId"].as_str().unwrap_or_default(),
+        shown("agentSessionId").unwrap_or_default(),
         crate::board_look::duration(seconds)
     );
-    let output = r["output"].as_str().unwrap_or_default();
+    let output = shown("output").unwrap_or_default();
     let mut text = if output.is_empty() {
         about
     } else {
@@ -85,15 +92,14 @@ pub fn wait_and_say(
 }
 
 /// `awaitRun` and runSkill's outcome: the session, its result and override, receipt and warning;
-/// past the timeout the window is closed, the run failed, and core's timeout error said.
+/// past the timeout the window is closed, the run failed, and core's timeout error.
 pub fn wait(
     call: &Call,
     ctx: &Ctx,
     runs: &str,
     started: Started,
     timeout: u64,
-) -> Option<Result<Map<String, Value>, ExitCode>> {
-    let json = call.json;
+) -> Result<Map<String, Value>, crate::output::Failure> {
     let Started {
         record: run,
         how,
@@ -104,19 +110,28 @@ pub fn wait(
     let end = |r: Record, pane: Option<&Value>, killed: Option<&str>| {
         end(ctx, runs, r, pane, killed, opening.as_ref(), false)
     };
-    let id = run["id"].as_str()?.to_owned();
+    let id = run["id"].as_str().unwrap_or_default().to_owned();
     let dir = Path::new(&ctx.sessions).to_path_buf();
-    let current = || crate::records::get(&dir, &id);
+    let current = || {
+        crate::records::get(&dir, &id).ok_or_else(|| {
+            let message = format!("session {id}'s record does not read");
+            crate::output::Failure::new("invalid_config", message)
+        })
+    };
+    let unended = || {
+        let message = format!("could not record the end of run {id}");
+        crate::output::Failure::internal(message)
+    };
     let mut waited = 0;
     let finished = loop {
         let now = current()?;
         // A hook may have ended it already: its record keeps how it exited.
         if now.get("endedAt").is_some() && waited == 0 {
-            break Some(end(now, None, None)?);
+            break Some(end(now, None, None).ok_or_else(unended)?);
         }
         let row = pane(ctx, &now);
         if row.as_ref().is_none_or(|p| p["dead"] == true) {
-            break Some(end(current()?, row.as_ref(), None)?);
+            break Some(end(current()?, row.as_ref(), None).ok_or_else(unended)?);
         }
         if waited >= timeout * 1000 {
             break None;
@@ -129,7 +144,7 @@ pub fn wait(
         Some(f) => f,
         None => {
             let killed = format!("timed out after {timeout} s");
-            let f = end(current()?, None, Some(&killed))?;
+            let f = end(current()?, None, Some(&killed)).ok_or_else(unended)?;
             // A timeout commits the failed end before its error: its queue still starts.
             queued = start_after(call, ctx, &id);
             if f.result["ok"] != true {
@@ -137,12 +152,8 @@ pub fn wait(
                 let message = format!(
                     "session {id} ran {goal} past its {timeout} s timeout: its window was closed and the session marked failed"
                 );
-                return Some(Err(crate::output::fail_with(
-                    json,
-                    "timeout",
-                    &message,
-                    Some(json!({"session": id})),
-                )));
+                let failure = crate::output::Failure::new("timeout", message);
+                return Err(failure.with(json!({"session": id})));
             }
             f
         }
@@ -162,14 +173,11 @@ pub fn wait(
     if let Some(w) = &warning {
         data.insert("warning".into(), json!(w));
     }
-    Some(Ok(data))
+    Ok(data)
 }
 
 /// runSkill's `stopped` once the run is over: what was queued after it started, its warning.
-/// shortcut: a queued session force_start.rs leaves to the original (extra projects, background,
-/// review) is left queued for the board's next look to start, as a missed signal is; port those
-/// starts to close the gap.
-fn start_after(call: &Call, ctx: &Ctx, id: &str) -> Option<String> {
+pub fn start_after(call: &Call, ctx: &Ctx, id: &str) -> Option<String> {
     if !crate::hook_due::queued_after(Path::new(&ctx.sessions), id)? {
         return None;
     }
@@ -226,12 +234,16 @@ pub fn end(
         }
         let ok = result["ok"] == true;
         r.insert("endedAt".into(), json!(at));
-        if let Some(a) = result["agentSessionId"].as_str().filter(|a| !a.is_empty()) {
-            r.insert("agentSessionId".into(), json!(a));
+        let asid = &result["agentSessionId"];
+        if crate::js_json::units(asid).is_some_and(|a| !a.is_empty()) {
+            r.insert("agentSessionId".into(), asid.clone());
         }
         if !ok {
-            let reason = result["reason"].as_str().unwrap_or("run failed");
-            r.insert("runFailure".into(), json!(reason));
+            let reason = Some(&result["reason"]).filter(|v| crate::js_json::units(v).is_some());
+            r.insert(
+                "runFailure".into(),
+                reason.cloned().unwrap_or(json!("run failed")),
+            );
         }
         let state = if ok { "done" } else { "failed" };
         r.insert(

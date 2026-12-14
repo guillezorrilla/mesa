@@ -4,7 +4,6 @@
 //! server (vault_mcp.rs) and the decisions server (decision_mcp.rs) serve their tools through it.
 
 use std::collections::{HashSet, VecDeque};
-use std::ffi::OsString;
 use std::io::{BufRead, Write};
 use std::process::ExitCode;
 use std::sync::mpsc;
@@ -16,8 +15,8 @@ use crate::js_json::compact;
 /// The protocol versions it speaks, newest first: a client asking for another gets the newest.
 const VERSIONS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
-/// What a server serves, asked again on every request. `None` from either: the original's, which
-/// answers that request's line alone.
+/// What a server serves, asked again on every request. `None` from either: a request that could
+/// not be answered, an internal error as serveMcp replies to a handler that throws.
 pub struct Handlers<'a> {
     /// `tools/list`'s tools.
     pub tools: &'a dyn Fn() -> Option<Value>,
@@ -55,7 +54,7 @@ fn rpc_error(code: i64, message: &str) -> Value {
     json!({"error": {"code": code, "message": message}})
 }
 
-/// One request's reply body (`answer` in mcp-server.ts); `None` for the original's.
+/// One request's reply body (`answer` in mcp-server.ts); `None` when a handler could not answer.
 fn answer(
     name: &str,
     version: &str,
@@ -141,9 +140,8 @@ fn read(line: &str) -> Line {
     }
 }
 
-/// `serveMcp` as server `name`: each line answered in order until stdin ends; a request a handler
-/// leaves to the original goes to it alone, as `mesa <original>` given that line.
-pub fn serve(name: &str, original: &[&str], handlers: &Handlers) {
+/// `serveMcp` as server `name`: each line answered in order until stdin ends.
+pub fn serve(name: &str, handlers: &Handlers) {
     let version = crate::table::table().version.clone();
     let (tx, rx) = mpsc::channel::<String>();
     std::thread::spawn(move || {
@@ -205,7 +203,7 @@ pub fn serve(name: &str, original: &[&str], handlers: &Handlers) {
         };
         let body = match body {
             Err(e) => e,
-            Ok((method, params, line)) => {
+            Ok((method, params, _)) => {
                 if cancelled.remove(&key(&id)) {
                     continue;
                 }
@@ -214,12 +212,12 @@ pub fn serve(name: &str, original: &[&str], handlers: &Handlers) {
                 if cancelled.remove(&key(&id)) {
                     continue;
                 }
-                let Some(body) = body else {
-                    let words: Vec<OsString> = original.iter().map(OsString::from).collect();
-                    let _ = crate::original::run_with_stdin(&words, format!("{line}\n").as_bytes());
-                    continue;
-                };
-                body
+                // A handler that throws: logged, and an internal error in its place.
+                body.unwrap_or_else(|| {
+                    let said = "the request could not be answered";
+                    eprintln!("{name}: {method} failed: {said}");
+                    rpc_error(-32603, said)
+                })
             }
         };
         let mut reply = json!({"jsonrpc": "2.0", "id": id});

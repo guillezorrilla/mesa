@@ -25,14 +25,16 @@ const ATTACHMENTS: [&str; 20] = [
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
-    let config = match crate::config::open(call)? {
+    let config = match crate::config::loaded(call) {
         Ok(config) => config,
         Err(code) => return Some(code),
     };
-    let vault = config["vault"].as_str()?;
-    let items = match listed(call, vault)? {
-        Ok(items) => items,
-        Err(code) => return Some(code),
+    // ConfigSchema requires the vault's path.
+    let vault = config["vault"].as_str().unwrap_or_default();
+    let items = match listed(call, vault) {
+        Some(Ok(items)) => items,
+        Some(Err(code)) => return Some(code),
+        None => return Some(crate::output::fail(json, "internal", &unlisted(vault))),
     };
     let shown = |i: &Map<String, Value>| {
         let path = i.get("path").and_then(Value::as_str).unwrap_or("-");
@@ -82,13 +84,24 @@ pub(crate) fn listed(
     if let Err(code) = crate::vault_scope::require_folder(json, vault) {
         return Some(Err(code));
     }
-    let mut items = inventory_all(vault)?;
+    let Some(mut items) = inventory_all(vault) else {
+        return Some(Err(crate::output::fail(json, "internal", &unlisted(vault))));
+    };
     let project = call.values.value("project");
     items.retain(|i: &Map<String, Value>| {
         project.is_none_or(|p| i.get("project").and_then(Value::as_str) == Some(p))
             && kind.is_none_or(|k| i["kind"] == k || i["category"] == k)
     });
     Some(Ok(items))
+}
+
+/// Why `inventory_all` gave nothing: readdirSync's error on the vault in Node's words, else an
+/// entry under it that does not read.
+fn unlisted(vault: &str) -> String {
+    match fs::read_dir(vault) {
+        Err(e) => crate::state::node_error(&e, "scandir", vault),
+        Ok(_) => format!("{vault}: an item in the vault does not read"),
+    }
 }
 
 /// `listVault` with no filter, for callers that read every item: `None` when one is unavailable.
@@ -256,11 +269,11 @@ fn path_project(path: &str) -> Option<String> {
 }
 
 /// `parseNote`'s frontmatter: the YAML between the fences, `{}` with none (or an empty one);
-/// `None` for a note with CRs or YAML yaml.rs leaves to the original.
+/// `None` for YAML yaml.rs leaves to the original.
 pub fn frontmatter(text: &str) -> Option<Value> {
     let (yaml, _) = fenced(text)?;
     // inventory.ts: frontmatter that does not parse reads as none.
-    match crate::yaml::caught(yaml, false)? {
+    match crate::yaml::caught(yaml) {
         Ok(Value::Null) | Err(_) => Some(json!({})),
         Ok(value) => Some(value),
     }
@@ -276,43 +289,29 @@ pub fn note(text: &str) -> Option<(Value, &str)> {
     }
 }
 
-/// A note's frontmatter YAML (empty for none) and its body; `None` for a note with CRs.
+/// A note's frontmatter YAML (empty for none, or only blank lines) and its body.
 fn fenced(text: &str) -> Option<(&str, &str)> {
-    if text.contains('\r') {
-        return None;
-    }
-    if !text.starts_with("---\n") {
-        return Some(("", text));
-    }
-    // The closing fence is looked for from the opening one's newline on.
-    let Some(at) = text[3..].find("\n---\n") else {
-        return Some(("", text));
-    };
-    let body = &text[3 + at + 5..];
-    let yaml = &text[4..(3 + at + 1).max(4)];
-    // An empty one parses to null.
-    let yaml = if yaml.chars().all(|c| c == ' ' || c == '\n') {
-        ""
-    } else {
-        yaml
-    };
-    Some((yaml, body))
+    Some(match fences(text) {
+        None => ("", text),
+        Some((yaml, body)) if yaml.chars().all(|c| matches!(c, ' ' | '\n' | '\r')) => ("", body),
+        Some(found) => found,
+    })
 }
 
-/// `parseNote` with CRLF fences too, as reader.ts `noteOf` reads a note: the frontmatter (any
-/// YAML value, `{}` for none, null or YAML that throws) and the body. `None` for YAML yaml.rs
-/// leaves to the original.
-pub fn parse_note(text: &str) -> Option<(Value, &str)> {
+/// frontmatter.ts `parseNote`'s fences: the YAML between a `---` line (LF or CRLF) and the next
+/// `\r?\n---\r?\n`, through the line break before it, and the body after; `None` without both
+/// fences (the whole text is then the body).
+pub(crate) fn fences(text: &str) -> Option<(&str, &str)> {
     let open = if text.starts_with("---\n") {
         4
     } else if text.starts_with("---\r\n") {
         5
     } else {
-        return Some((json!({}), text));
+        return None;
     };
     // /\r?\n---\r?\n/ from the opening fence's end of line on: the first \n it can start at.
     let rest = &text[3..];
-    let found = rest.match_indices('\n').find_map(|(at, _)| {
+    let (at, close) = rest.match_indices('\n').find_map(|(at, _)| {
         let after = rest[at + 1..].strip_prefix("---")?;
         let close = if after.starts_with('\n') {
             1
@@ -322,18 +321,25 @@ pub fn parse_note(text: &str) -> Option<(Value, &str)> {
             return None;
         };
         Some((at, close))
-    });
-    let Some((at, close)) = found else {
+    })?;
+    Some((
+        &text[open..(3 + at + 1).max(open)],
+        &text[3 + at + 4 + close..],
+    ))
+}
+
+/// `parseNote` with CRLF fences too, as reader.ts `noteOf` reads a note: the frontmatter (any
+/// YAML value, `{}` for none, null or YAML that throws) and the body. `None` for YAML yaml.rs
+/// leaves to the original.
+pub fn parse_note(text: &str) -> Option<(Value, &str)> {
+    let Some((yaml, body)) = fences(text) else {
         return Some((json!({}), text));
     };
-    // The YAML runs through the line break before the closing fence.
-    let yaml = &text[open..(3 + at + 1).max(open)];
-    let body = &text[3 + at + 4 + close..];
     if yaml.chars().all(|c| matches!(c, ' ' | '\n' | '\r')) {
         return Some((json!({}), body));
     }
     // noteOf: YAML that throws makes the whole note its body.
-    match crate::yaml::caught(yaml, false)? {
+    match crate::yaml::caught(yaml) {
         Ok(Value::Null) => Some((json!({}), body)),
         Ok(value) => Some((crate::js_json::as_js(&value), body)),
         Err(_) => Some((json!({}), text)),

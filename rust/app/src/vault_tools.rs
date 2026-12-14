@@ -157,11 +157,13 @@ pub fn call_tool(
             true,
         )));
     }
-    let envelope = crate::output::captured(|| run(call, session, name, args))?;
+    let envelope = crate::output::captured(|| run(call, session, name, args))
+        .unwrap_or_else(|| json!({"ok": false, "error": {"message": format!("{name} failed")}}));
     Some(Some(if envelope["ok"] == json!(true) {
         crate::mcp_server::tool_text(&crate::js_json::compact(&envelope["data"]), false)
     } else {
-        crate::mcp_server::tool_text(envelope["error"]["message"].as_str()?, true)
+        let message = envelope["error"]["message"].as_str().unwrap_or_default();
+        crate::mcp_server::tool_text(message, true)
     }))
 }
 
@@ -183,17 +185,19 @@ fn command(
     }
 }
 
-/// The tool's owner, answering as its command answers with --json.
+/// The tool's owner, answering as its command answers with --json. `name` is one `shape` knows
+/// and `args` fit it.
 fn run(call: &Call, session: &Map<String, Value>, name: &str, args: &Value) -> Option<ExitCode> {
     // Every refusal the owners say goes into the tool's answer, as --json says it.
     let call = &command(call, name, Vec::new(), Vec::new());
     let text = |k: &str| args.get(k).and_then(Value::as_str).map(String::from);
-    let id = session.get("id")?.as_str()?.to_owned();
-    let own = session.get("project")?.as_str()?.to_owned();
+    let field = |k: &str| session.get(k).and_then(Value::as_str).unwrap_or_default();
+    let (id, own) = (field("id").to_owned(), field("project").to_owned());
+    let broken = |what: String| Some(crate::output::fail(true, "internal", &what));
     let opt = |k: &str, v: Option<String>| v.map(|v| (k.to_owned(), Some(v)));
     match name {
         "project_context" | "session_goals" => {
-            let config = match crate::config::open(call)? {
+            let config = match crate::config::loaded(call) {
                 Ok(config) => config,
                 Err(code) => return Some(code),
             };
@@ -203,19 +207,14 @@ fn run(call: &Call, session: &Map<String, Value>, name: &str, args: &Value) -> O
                 own
             };
             if project != GENERAL_PROJECT
-                && let Err(code) = crate::projects::registered(call, &project)?
+                && let Err(code) = crate::projects::registered(call, &project)
             {
                 return Some(code);
             }
-            let dir = crate::profile::path(call, "sessions")?;
-            let vault = config["vault"].as_str()?;
+            let dir = crate::profile::path_of(call, "sessions");
+            let vault = config["vault"].as_str().unwrap_or_default();
             let answered = if name == "project_context" {
-                crate::project_context::project_context(
-                    Path::new(&dir),
-                    vault,
-                    &project,
-                    Some(&id),
-                )?
+                crate::project_context::project_context(Path::new(&dir), vault, &project, Some(&id))
             } else {
                 let limit = args
                     .get("limit")
@@ -227,34 +226,44 @@ fn run(call: &Call, session: &Map<String, Value>, name: &str, args: &Value) -> O
                     &project,
                     limit,
                     Some(&id),
-                )?
-                .map(Value::Array)
+                )
+                .map(|goals| goals.map(Value::Array))
             };
             Some(match answered {
-                Ok(data) => crate::output::say_data(true, &data, ""),
-                Err(failure) => failure.answer(true),
+                Some(Ok(data)) => crate::output::say_data(true, &data, ""),
+                Some(Err(failure)) => failure.answer(true),
+                None => {
+                    return broken(format!(
+                        "the vault or the sessions of {project} do not read"
+                    ));
+                }
             })
         }
         "read_note" => {
-            let config = match crate::config::open(call)? {
+            let config = match crate::config::loaded(call) {
                 Ok(config) => config,
                 Err(code) => return Some(code),
             };
-            match crate::vault_read::read_item(config["vault"].as_str()?, &text("path")?)? {
-                Err(failure) => Some(failure.answer(true)),
-                Ok(read) => {
-                    crate::vault_read::note_opened(call, session, read["path"].as_str()?)?;
+            let vault = config["vault"].as_str().unwrap_or_default();
+            let path = text("path").unwrap_or_default();
+            match crate::vault_read::read_item(vault, &path) {
+                None => broken(format!("{path} does not read")),
+                Some(Err(failure)) => Some(failure.answer(true)),
+                Some(Ok(read)) => {
+                    let opened = read["path"].as_str().unwrap_or_default();
+                    // Marking the note opened is best effort, as a read answers either way.
+                    let _ = crate::vault_read::note_opened(call, session, opened);
                     Some(crate::output::say_data(true, &Value::Object(read), ""))
                 }
             }
         }
         "search_vault" => {
-            let project = if args.get("all") == Some(&json!(true)) {
-                None
-            } else {
-                text("project")
-                    .or_else(|| crate::record_scope::project_scope(&own).map(String::from))
-            };
+            let project = (args.get("all") != Some(&json!(true)))
+                .then(|| {
+                    text("project")
+                        .or_else(|| crate::record_scope::project_scope(&own).map(String::from))
+                })
+                .flatten();
             let limit = args
                 .get("limit")
                 .and_then(Value::as_u64)
@@ -263,7 +272,8 @@ fn run(call: &Call, session: &Map<String, Value>, name: &str, args: &Value) -> O
                 .into_iter()
                 .flatten()
                 .collect();
-            crate::vault_search::answer(&command(call, "vault search", given, vec![text("query")?]))
+            let words = vec![text("query").unwrap_or_default()];
+            crate::vault_search::answer(&command(call, "vault search", given, words))
         }
         "save_summary" => {
             let given = vec![
@@ -295,7 +305,8 @@ fn run(call: &Call, session: &Map<String, Value>, name: &str, args: &Value) -> O
             );
             crate::vault_save::answer(&c)
         }
-        "save_decision" => {
+        // "save_decision", the last tool `shape` knows.
+        _ => {
             let Some(project) = crate::record_scope::project_scope(&own).map(String::from) else {
                 return Some(crate::output::usage_error(
                     true,
@@ -310,11 +321,13 @@ fn run(call: &Call, session: &Map<String, Value>, name: &str, args: &Value) -> O
             given.push(("session".into(), Some(id)));
             let odds = args.get("probabilities").and_then(Value::as_object);
             for (option, p) in odds.into_iter().flatten() {
-                // saveDecision refuses an empty option after the saves's own checks; the CLI reads none.
-                if option.is_empty() || option == "__proto__" {
-                    return None;
+                // saveDecision: an option needs its name.
+                if option.is_empty() {
+                    let message = "a probability needs its option: <option>=<p>";
+                    return Some(crate::output::usage_error(true, message));
                 }
-                let p = crate::js_json::number_text(p.as_f64()?);
+                // misfit checked each is a number.
+                let p = crate::js_json::number_text(p.as_f64().unwrap_or_default());
                 given.push(("probability".into(), Some(format!("{option}={p}"))));
             }
             if let Some(c) = args.get("confidence").and_then(Value::as_f64) {
@@ -322,7 +335,6 @@ fn run(call: &Call, session: &Map<String, Value>, name: &str, args: &Value) -> O
             }
             crate::vault_save::answer(&command(call, "vault save decision", given, Vec::new()))
         }
-        _ => None,
     }
 }
 

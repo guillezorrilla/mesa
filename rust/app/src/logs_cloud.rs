@@ -29,8 +29,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             if let Some(code) = person_only(call, "Turning on an API in a GCP project") {
                 return Some(code);
             }
-            let project = call.one("project")?;
-            if let Err(code) = configured(call, &[project])? {
+            let project = call.arg("project");
+            if let Err(code) = configured(call, &[project]) {
                 return Some(code);
             }
             let args = [
@@ -40,7 +40,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 "--project",
                 project,
             ];
-            if let Err(e) = gcloud::gcloud(project, &args)? {
+            if let Err(e) = gcloud::gcloud(project, &args) {
                 return Some(gcloud::fail(call, e));
             }
             let data = json!({"project": project, "enabled": "clouderrorreporting.googleapis.com"});
@@ -51,48 +51,40 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             ))
         }
         "logs projects" => projects(call),
-        "logs envs" => envs(call),
-        _ => None,
+        // "logs envs", the last name dispatch.rs routes here.
+        _ => envs(call),
     }
 }
 
 /// `personOnly`: what only a person does to Google Cloud; an agent in a Mesa window is refused.
 fn person_only(call: &Call, what: &str) -> Option<ExitCode> {
-    crate::profile::window_id()?;
-    let message =
-        format!("{what} is a person's to do: from the app, or a terminal outside a Mesa session");
-    Some(usage_error(call.json, &message))
+    crate::profile::window_id().map(|_| {
+        let message = format!(
+            "{what} is a person's to do: from the app, or a terminal outside a Mesa session"
+        );
+        usage_error(call.json, &message)
+    })
 }
 
 /// `gcpConfig`: the profile's config and its `logs.gcp`; not_found when unset.
-pub fn gcp_config(call: &Call) -> Option<Result<(Value, Value), ExitCode>> {
-    let config = match crate::config::open(call)? {
-        Ok(config) => config,
-        Err(code) => return Some(Err(code)),
-    };
+pub fn gcp_config(call: &Call) -> Result<(Value, Value), ExitCode> {
+    let config = crate::config::loaded(call)?;
     let gcp = config["logs"]["gcp"].clone();
     if gcp.is_null() {
         let message = "Cloud Logs has no GCP project yet: run mesa logs setup --project <id>";
         let details = json!({"reason": "not_configured"});
-        return Some(Err(fail_with(
-            call.json,
-            "not_found",
-            message,
-            Some(details),
-        )));
+        return Err(fail_with(call.json, "not_found", message, Some(details)));
     }
-    Some(Ok((config, gcp)))
+    Ok((config, gcp))
 }
 
 /// `configuredProjects`: each of `projects` one Cloud Logs reads; usage naming them when not.
-pub fn configured(call: &Call, projects: &[&str]) -> Option<Result<(Value, Value), ExitCode>> {
-    let (config, gcp) = match gcp_config(call)? {
-        Ok(found) => found,
-        Err(code) => return Some(Err(code)),
-    };
+pub fn configured(call: &Call, projects: &[&str]) -> Result<(Value, Value), ExitCode> {
+    let (config, gcp) = gcp_config(call)?;
     let known: Vec<&str> = gcp["projects"]
-        .as_array()?
-        .iter()
+        .as_array()
+        .into_iter()
+        .flatten()
         .filter_map(Value::as_str)
         .collect();
     if let Some(project) = projects.iter().find(|p| !known.contains(p)) {
@@ -100,14 +92,14 @@ pub fn configured(call: &Call, projects: &[&str]) -> Option<Result<(Value, Value
             "no GCP project {project} in logs.gcp.projects: {}",
             known.join(", ")
         );
-        return Some(Err(usage_error(call.json, &message)));
+        return Err(usage_error(call.json, &message));
     }
-    Some(Ok((config, gcp)))
+    Ok((config, gcp))
 }
 
 /// `gcloudLogin`: `gcloud auth login`, which waits for the person in the browser.
 fn login(call: &Call) -> Option<ExitCode> {
-    let failed = match gcloud::run(&["auth", "login"], LOGIN_TIMEOUT)? {
+    let failed = match gcloud::run(&["auth", "login"], LOGIN_TIMEOUT) {
         Ok(_) => {
             let data = json!({"signedIn": true});
             return Some(say_data(call.json, &data, "Signed in to Google Cloud"));
@@ -144,7 +136,7 @@ fn setup(call: &Call) -> Option<ExitCode> {
         .into_iter()
         .map(str::to_owned)
         .collect();
-    let config = match crate::config::open(call)? {
+    let config = match crate::config::loaded(call) {
         Ok(config) => config,
         Err(code) => return Some(code),
     };
@@ -175,12 +167,18 @@ fn setup(call: &Call) -> Option<ExitCode> {
     {
         gcp["service"] = json!(service);
     }
-    let after = match crate::config_set::set(call, "logs.gcp", gcp.clone())? {
+    let after = match crate::config_set::set(call, "logs.gcp", gcp.clone()) {
         Ok(after) => after,
         Err(code) => return Some(code),
     };
     let mut recent: Vec<Value> = projects.iter().map(|p| json!(p)).collect();
-    recent.extend(after["logs"]["recentProjects"].as_array()?.iter().cloned());
+    recent.extend(
+        after["logs"]["recentProjects"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .cloned(),
+    );
     let mut seen = Vec::new();
     recent.retain(|p| {
         let first = !seen.contains(p);
@@ -188,23 +186,32 @@ fn setup(call: &Call) -> Option<ExitCode> {
         first
     });
     recent.truncate(RECENT);
-    if let Err(code) = crate::config_set::set(call, "logs.recentProjects", json!(recent))? {
+    if let Err(code) = crate::config_set::set(call, "logs.recentProjects", json!(recent)) {
         return Some(code);
     }
     let text = format!("Cloud Logs reads {}", projects.join(", "));
     Some(say_data(call.json, &json!({"gcp": gcp}), &text))
 }
 
-/// JS `String(value)` of a JSON value; `None` for an object or a list.
-fn js_string(value: Option<&Value>) -> Option<String> {
-    Some(match value {
+/// JS `String(value)` of a JSON value: a list's items joined by commas (null as empty), an
+/// object as `[object Object]`.
+fn js_string(value: Option<&Value>) -> String {
+    match value {
         None => "undefined".into(),
         Some(Value::Null) => "null".into(),
         Some(Value::String(s)) => s.clone(),
         Some(Value::Bool(b)) => b.to_string(),
-        Some(Value::Number(n)) => cli_help::js::number_to_string(n.as_f64()?),
-        Some(_) => return None,
-    })
+        Some(Value::Number(n)) => cli_help::js::number_to_string(n.as_f64().unwrap_or(f64::NAN)),
+        Some(Value::Array(items)) => items
+            .iter()
+            .map(|v| match v {
+                Value::Null => String::new(),
+                v => js_string(Some(v)),
+            })
+            .collect::<Vec<_>>()
+            .join(","),
+        Some(Value::Object(_)) => "[object Object]".into(),
+    }
 }
 
 /// gcp-projects.ts `GROUP`: `/^(organizations|folders)\/\d+$/`.
@@ -216,7 +223,7 @@ fn group(key: &str) -> bool {
 }
 
 /// gcp-projects.ts `parentKey`.
-fn parent_key(parent: Option<&Value>) -> Option<Option<String>> {
+fn parent_key(parent: Option<&Value>) -> Option<String> {
     let key = match parent {
         Some(Value::String(s)) => s.clone(),
         Some(Value::Object(p)) => {
@@ -225,17 +232,17 @@ fn parent_key(parent: Option<&Value>) -> Option<Option<String>> {
                 Some("folder") => "folders",
                 _ => "",
             };
-            format!("{kind}/{}", js_string(p.get("id"))?)
+            format!("{kind}/{}", js_string(p.get("id")))
         }
-        _ => return Some(None),
+        _ => return None,
     };
-    Some(group(&key).then_some(key))
+    group(&key).then_some(key)
 }
 
 /// `cloudProjects`: gcloud's default project, the projects the account sees (or those holding
 /// `--search`), and the organizations and folders they sit in.
 fn projects(call: &Call) -> Option<ExitCode> {
-    let current = match gcloud::run(&["config", "get", "project"], gcloud::TIMEOUT)? {
+    let current = match gcloud::run(&["config", "get", "project"], gcloud::TIMEOUT) {
         Ok(out) => crate::schema::js_trim(&out).to_owned(),
         Err(_) => String::new(),
     };
@@ -245,7 +252,7 @@ fn projects(call: &Call) -> Option<ExitCode> {
         "--format",
         "json(projectId,name,parent)",
     ];
-    let out = gcloud::gcloud("any project", &listing)?;
+    let out = gcloud::gcloud("any project", &listing);
     // Read at once with the listing in core, so it runs even when the listing fails.
     let orgs_args = [
         "organizations",
@@ -253,15 +260,15 @@ fn projects(call: &Call) -> Option<ExitCode> {
         "--format",
         "json(name,displayName)",
     ];
-    let orgs = match gcloud::gcloud("any project", &orgs_args)? {
-        Ok(out) => gcloud::json_list(&out)?.unwrap_or_default(),
+    let orgs = match gcloud::gcloud("any project", &orgs_args) {
+        Ok(out) => gcloud::json_list(&out).unwrap_or_default(),
         Err(_) => Vec::new(),
     };
     let out = match out {
         Ok(out) => out,
         Err(e) => return Some(gcloud::fail(call, e)),
     };
-    let rows = match gcloud::json_list(&out)? {
+    let rows = match gcloud::json_list(&out) {
         Ok(rows) => rows,
         Err(e) => return Some(gcloud::fail(call, e)),
     };
@@ -272,12 +279,12 @@ fn projects(call: &Call) -> Option<ExitCode> {
         .unwrap_or_default();
     let mut found = Vec::new();
     for row in &rows {
-        let id = js_string(row.get("projectId"))?;
+        let id = js_string(row.get("projectId"));
         let name = match row.get("name").filter(|n| !n.is_null()) {
-            Some(name) => js_string(Some(name))?,
+            Some(name) => js_string(Some(name)),
             None => id.clone(),
         };
-        let parent = parent_key(row.get("parent"))?;
+        let parent = parent_key(row.get("parent"));
         if !term.is_empty() && !format!("{id} {name}").to_lowercase().contains(&term) {
             continue;
         }
@@ -296,7 +303,7 @@ fn projects(call: &Call) -> Option<ExitCode> {
         && current
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b"_.:-".contains(&b));
-    let groups = project_groups(&found, &orgs)?;
+    let groups = project_groups(&found, &orgs);
     let rows: Vec<Vec<String>> = found
         .iter()
         .map(|p| vec![key(p, "id"), key(p, "name")])
@@ -316,12 +323,12 @@ fn projects(call: &Call) -> Option<ExitCode> {
 
 /// gcp-projects.ts `projectGroups`: the organizations, then the folders the projects sit in and
 /// their ancestors, each described once; one gcloud will not describe is left out.
-fn project_groups(projects: &[Value], orgs: &[Value]) -> Option<Map<String, Value>> {
+fn project_groups(projects: &[Value], orgs: &[Value]) -> Map<String, Value> {
     let mut groups = Map::new();
     for org in orgs {
         if let Some(name) = org.get("name").and_then(Value::as_str).filter(|n| group(n)) {
             let shown = match org.get("displayName").filter(|d| !d.is_null()) {
-                Some(d) => js_string(Some(d))?,
+                Some(d) => js_string(Some(d)),
                 None => name.to_owned(),
             };
             groups.insert(name.to_owned(), json!({"name": shown}));
@@ -355,8 +362,8 @@ fn project_groups(projects: &[Value], orgs: &[Value]) -> Option<Map<String, Valu
                 "--format",
                 "json(name,displayName,parent)",
             ];
-            let folder = match gcloud::gcloud("any project", &args)? {
-                Ok(out) => crate::js_json::parse(&out)?,
+            let folder = match gcloud::gcloud("any project", &args) {
+                Ok(out) => crate::js_json::parse(&out).flatten(),
                 Err(_) => None,
             };
             // `if (!folder) return`: a falsy value is no folder.
@@ -370,9 +377,9 @@ fn project_groups(projects: &[Value], orgs: &[Value]) -> Option<Map<String, Valu
                 continue;
             };
             let field = |k: &str| folder.as_object().and_then(|o| o.get(k));
-            let parent = parent_key(field("parent"))?;
+            let parent = parent_key(field("parent"));
             let shown = match field("displayName").filter(|d| !d.is_null()) {
-                Some(d) => js_string(Some(d))?,
+                Some(d) => js_string(Some(d)),
                 None => key.clone(),
             };
             let mut g = json!({"name": shown});
@@ -385,23 +392,24 @@ fn project_groups(projects: &[Value], orgs: &[Value]) -> Option<Map<String, Valu
             groups.insert(key, g);
         }
     }
-    Some(groups)
+    groups
 }
 
 /// `envSuggestions`: one env per GKE cluster, named from it, and one per Cloud Run suffix plus prod.
 fn envs(call: &Call) -> Option<ExitCode> {
     let projects = call.values.values("project");
-    let bad: Vec<Value> = projects
+    let bad: Vec<usize> = projects
         .iter()
         .enumerate()
         .filter(|(_, p)| !crate::gcp_config::gcp_project(p))
-        .map(|(i, _)| json!({"path": i.to_string(), "message": "must be a GCP project id"}))
+        .map(|(i, _)| i)
         .collect();
     if let Some(first) = bad.first() {
-        let message = format!(
-            "--project: {}: must be a GCP project id",
-            first["path"].as_str()?
-        );
+        let message = format!("--project: {first}: must be a GCP project id");
+        let bad: Vec<Value> = bad
+            .iter()
+            .map(|i| json!({"path": i.to_string(), "message": "must be a GCP project id"}))
+            .collect();
         return Some(fail_with(
             call.json,
             "invalid_config",
@@ -409,17 +417,14 @@ fn envs(call: &Call) -> Option<ExitCode> {
             Some(json!({"issues": bad})),
         ));
     }
-    let names = |project: &str,
-                 args: &[&str],
-                 field: fn(&Value) -> Option<&Value>|
-     -> Option<Vec<String>> {
-        let mut argv = args.to_vec();
-        argv.extend(["--project", project]);
-        let rows = match gcloud::gcloud(project, &argv)? {
-            Ok(out) => gcloud::json_list(&out)?.unwrap_or_default(),
-            Err(_) => Vec::new(),
-        };
-        Some(
+    let names =
+        |project: &str, args: &[&str], field: fn(&Value) -> Option<&Value>| -> Vec<String> {
+            let mut argv = args.to_vec();
+            argv.extend(["--project", project]);
+            let rows = match gcloud::gcloud(project, &argv) {
+                Ok(out) => gcloud::json_list(&out).unwrap_or_default(),
+                Err(_) => Vec::new(),
+            };
             rows.iter()
                 .filter_map(|r| {
                     field(r)?
@@ -427,21 +432,20 @@ fn envs(call: &Call) -> Option<ExitCode> {
                         .filter(|s| !s.is_empty())
                         .map(str::to_owned)
                 })
-                .collect(),
-        )
-    };
+                .collect()
+        };
     let (mut clusters, mut services) = (Vec::new(), Vec::new());
     for project in &projects {
         clusters.extend(names(
             project,
             &["container", "clusters", "list", "--format", "json(name)"],
             |r| r.get("name"),
-        )?);
+        ));
         services.extend(names(
             project,
             &["run", "services", "list", "--format", "json(metadata.name)"],
             |r| r.get("metadata")?.get("name"),
-        )?);
+        ));
     }
     clusters.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
     clusters.dedup();

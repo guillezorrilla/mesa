@@ -110,7 +110,7 @@ pub fn set_yaml_text(
 
 /// toJS reads a sparse array's empty slot as undefined: the unit's Js has no undefined, so the
 /// slots `seq.set` left along the edited path are marked here. Only that path can hold them.
-fn undefine_holes(node: Option<&crate::Node>, keys: &[&str], value: &mut Value) {
+pub fn undefine_holes(node: Option<&crate::Node>, keys: &[&str], value: &mut Value) {
     let Some(node) = node else { return };
     let (key, rest) = match keys.split_first() {
         Some(k) => k,

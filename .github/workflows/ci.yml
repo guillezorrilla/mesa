@@ -52,7 +52,8 @@ jobs:
 
   native:
     # The Rust crate depends on objc2 and the push extension on CryptoKit, so both build only on
-    # macOS, as do vitest's `macos` project files (vitest.config.ts).
+    # macOS, as do vitest's `macos` project files (vitest.config.ts). The Rust mesa's app cases
+    # run here too, with tmux.
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -64,7 +65,9 @@ jobs:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         with:
-          workspaces: apps/desktop/src-tauri
+          workspaces: |
+            apps/desktop/src-tauri
+            rust/app
       - uses: ./.github/actions/setup
       - run: brew install tmux
       # Core's Rust ports are checked against their recordings (ADR-0034).

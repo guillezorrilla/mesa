@@ -1,8 +1,7 @@
 //! `mesa force-start` (the service's `forceStart` over sessions/start/queue.ts `startQueued`, the
 //! CLI's commands/force-start.ts): a queued session started now, the way `mesa open` starts one,
-//! claimed under the dependency lock and its record's, marked failed when its start fails. Extra
-//! projects (`pending.with`), a background or review session, a project whose mesa.yaml must be
-//! restored, and a worktree config the port leaves to it go to the original.
+//! claimed under the dependency lock and its record's, marked failed when its start fails, with its
+//! additional projects (`pending.with`) checked again and given their worktrees.
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -19,27 +18,28 @@ const CLAIM_MS: i64 = 30_000;
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
-    let id = call.one("session")?;
+    let id = call.arg("session");
     if let Some(code) = crate::lookups::session(call, id) {
         return Some(code);
     }
-    let sessions = crate::profile::path(call, "sessions")?;
-    let queued = crate::records::find(Path::new(&sessions), id)?.ok()??;
+    let sessions = crate::profile::path_of(call, "sessions");
+    let queued = match crate::records::record(Path::new(&sessions), id) {
+        Ok(queued) => queued,
+        Err(failure) => return Some(failure.answer(json)),
+    };
     if queued["lastState"]["state"] != "queued" {
         return Some(usage_error(json, &format!("session {id} is not queued")));
     }
-    let config = match crate::config::open(call)? {
+    let config = match crate::config::loaded(call) {
         Ok(config) => config,
         Err(code) => return Some(code),
     };
     let ctx = Ctx::new(call, config)?;
-    let text = |k: &str| queued.get(k).and_then(Value::as_str);
-    let agent = text("agent")?.to_owned();
-    if !ours(&queued) {
-        return None;
-    }
+    // The record schema requires both.
+    let text = |k: &str| queued.get(k).and_then(Value::as_str).unwrap_or_default();
+    let agent = text("agent").to_owned();
     // Everything the start needs, read before the claim; its refusal is said after it, as core's.
-    let project = text("project")?.to_owned();
+    let project = text("project").to_owned();
     let prepared = prepare(call, &ctx, &queued, &project, &agent)?;
     let record = match start_queued(&ctx, &queued, None, prepared)? {
         Ok(Some((record, warning))) => (record, warning),
@@ -91,17 +91,6 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     Some(crate::output::say_data(json, &Value::Object(data), &text))
 }
 
-/// Extra projects (`pending.with`), a background or review session and additional projects are
-/// the original's to start.
-pub fn ours(queued: &Map<String, Value>) -> bool {
-    !(queued
-        .get("pending")
-        .is_some_and(|p| p.get("with").is_some())
-        || queued.get("background").is_some_and(|b| b == true)
-        || queued.get("review").is_some()
-        || queued.get("additional").is_some())
-}
-
 /// `startQueued` of `queued` with what `prepare` settled: claimed under the dependency lock
 /// (only while it still waits on `expected_after`, when given), its window started unless a killed
 /// start left one, then idle; `Ok(None)` when another start has it; a start that fails leaves it
@@ -114,15 +103,12 @@ pub fn start_queued(
 ) -> Option<Result<Option<Woke>, Refusal>> {
     let now = crate::state::now_ms();
     let at = crate::state::iso(now);
-    let uuid = crate::state::uuid()?;
-    let id = queued.get("id")?.as_str()?;
-    let agent = queued.get("agent")?.as_str()?.to_owned();
-    let pending = queued.get("pending");
+    // INFALLIBLE: a UUID only needs /dev/urandom.
+    let uuid = crate::state::uuid().expect("a UUID");
+    // The record schema requires both.
+    let text = |k: &str| queued.get(k).and_then(Value::as_str).unwrap_or_default();
+    let (id, agent) = (text("id"), text("agent").to_owned());
     let sessions = &ctx.sessions;
-    // startable's claim, as Date.parse reads it: a claim this port cannot read is the original's.
-    if let Some(claimed) = pending.and_then(|p| p.get("claimedAt")) {
-        crate::schema::iso_ms(claimed.as_str()?)?;
-    }
     let mut claimed_here = false;
     let mut terminal = false;
     let lock = Path::new(&sessions).join(".dependencies.lock");
@@ -186,8 +172,11 @@ pub fn start_queued(
         Err(refusal) => return failed(refusal),
     };
     // A start killed after its window opened left that window: it is this session's.
-    let session = claimed["tmux"]["session"].as_str()?;
-    let window = claimed["tmux"]["window"].as_str()?.to_owned();
+    let session = claimed["tmux"]["session"].as_str().unwrap_or_default();
+    let window = claimed["tmux"]["window"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned();
     let running = match crate::tmux::list_windows(&ctx.socket, Some(session)) {
         Some(crate::tmux::Listed::Rows(rows)) => {
             rows.iter().any(|w| w["window"] == window.as_str())
@@ -223,7 +212,7 @@ pub fn start_queued(
                 goal: text("goal"),
                 mode: text("mode"),
                 disallowed: &[],
-                dirs: &[],
+                dirs: &crate::additional::dirs(r),
             };
             agents::start_command(&agent, &launch, &start)
         };
@@ -233,12 +222,14 @@ pub fn start_queued(
             None => None,
         };
         let start = crate::launch::Start {
-            additional: Vec::new(),
+            carried: prepared.carried,
+            additional: prepared.additional,
             worktree,
             project: prepared.dir.as_deref(),
             skills: prepared.skills,
             codex_untrusted: prepared.codex_untrusted,
             command: &command,
+            in_place: false,
         };
         match crate::launch::start(ctx, claimed, &start) {
             Ok((_, warning)) => warning,
@@ -268,10 +259,13 @@ pub struct Prepared {
     worktree: Option<Result<crate::worktree_create::Planned, Refusal>>,
     skills: Option<crate::skills::Linker>,
     codex_untrusted: Option<Result<bool, String>>,
+    /// Its additional projects' worktrees to make, and those a killed start made already.
+    additional: Vec<crate::additional::Extra>,
+    carried: Vec<(String, crate::skills::Linker)>,
 }
 
-/// launchProject, readyAgent, findWindow and the worktree's checks, in core's order: core's
-/// refusal, or `None` for the original.
+/// launchProject (its mesa.yaml restored when gone), readyAgent, additionalProjects and the
+/// worktrees' checks, in core's order: core's refusal, or `None` for a step that could not be taken.
 pub fn prepare(
     call: &Call,
     ctx: &Ctx,
@@ -280,18 +274,17 @@ pub fn prepare(
     agent: &str,
 ) -> Option<Result<Prepared, Refusal>> {
     // launchProject's findProject, which a General session's name never matches.
-    let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
-    let Some(entry) = registry.iter().find(|e| e["name"] == project) else {
-        let message = format!("no project named {project}; see mesa projects");
-        return Some(Err(("not_found", message)));
+    let dir = match crate::record_scope::project_path(call, project) {
+        Ok(dir) => Some(dir),
+        Err(failure) => return Some(Err((failure.code, failure.message))),
     };
-    let dir = Some(entry["path"].as_str()?.to_owned());
     if let Some(dir) = &dir {
-        // restoreProjectFile writes after the claim: the original's.
-        if !Path::new(dir).join("mesa.yaml").exists() {
-            return None;
+        if let Err(failure) = crate::projects::restore(dir, project) {
+            return Some(Err((failure.code, failure.message)));
         }
-        crate::projects::project(dir)?;
+        if let Err(failure) = crate::projects::project_full(dir) {
+            return Some(Err((failure.code, failure.message)));
+        }
     }
     if let Some(why) = crate::open_session::probe(agent) {
         return Some(Err(("agent_unavailable", why)));
@@ -300,13 +293,15 @@ pub fn prepare(
     let worktree = match pending["branch"].as_str() {
         Some(branch) => {
             let base = pending["base"].as_str();
-            Some(crate::worktree_create::plan(
-                call,
-                &ctx.config,
-                project,
-                branch,
-                base,
-            )?)
+            let mut planned =
+                crate::worktree_create::plan(call, &ctx.config, project, branch, base)?;
+            // setupBesideFor: a `setupWhile: parallel` setup runs in a Setup session.
+            if let (Ok(planned), Some(dir)) = (&mut planned, &dir)
+                && crate::worktree_create::beside(&ctx.config, dir)?
+            {
+                planned.leave_setup();
+            }
+            Some(planned)
         }
         None => None,
     };
@@ -315,10 +310,60 @@ pub fn prepare(
         None => None,
     };
     let codex_untrusted = crate::open_session::codex_untrusted(ctx, agent)?;
+    let carried = crate::additional::carried(call, queued)?;
+    let additional = match extras(call, ctx, queued, project, dir.as_deref())? {
+        Ok(additional) => additional,
+        Err(refusal) => return Some(Err(refusal)),
+    };
     Some(Ok(Prepared {
         dir,
         worktree,
         skills,
         codex_untrusted,
+        additional,
+        carried,
     }))
+}
+
+/// `additionalProjects` for `pending.with`, checked again (a project may have gone, or its setup
+/// changed, since it was queued), each planned on the session's branch unless a killed start made it.
+fn extras(
+    call: &Call,
+    ctx: &Ctx,
+    queued: &Map<String, Value>,
+    project: &str,
+    dir: Option<&str>,
+) -> Option<Result<Vec<crate::additional::Extra>, Refusal>> {
+    let names: Vec<&str> = queued["pending"]["with"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    let Some(dir) = dir.filter(|_| !names.is_empty()) else {
+        return Some(Ok(Vec::new()));
+    };
+    if let Err(failure) = crate::additional::checked(call, project, &names) {
+        return Some(Err((failure.code, failure.message)));
+    }
+    let made = crate::additional::carried_projects(queued);
+    let names: Vec<&str> = names.into_iter().filter(|n| !made.contains(n)).collect();
+    let pending = &queued["pending"];
+    let Some(branch) = pending["branch"]
+        .as_str()
+        .or_else(|| queued.get("worktree")?["branch"].as_str())
+    else {
+        let message = "additional projects need the session worktree first".to_owned();
+        return Some(Err(("internal", message)));
+    };
+    let base = pending["base"].as_str();
+    let beside = crate::worktree_create::beside(&ctx.config, dir)?;
+    Some(
+        crate::additional::plan(call, &ctx.config, &names, branch, base)?.map(|mut extras| {
+            if beside {
+                extras.iter_mut().for_each(|e| e.planned.leave_setup());
+            }
+            extras
+        }),
+    )
 }

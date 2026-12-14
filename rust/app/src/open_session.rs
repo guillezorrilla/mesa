@@ -44,6 +44,12 @@ pub struct Open<'a> {
     /// The guardrail's decision on its goal and the override that let it through, when a person
     /// starts it from elsewhere (lifecycle.ts `open`'s `guardrail`): its receipt keeps both.
     pub decided: Option<(&'a Value, Option<&'static str>)>,
+    /// Another session's folder it runs in (OpenInput.cwd), as a review notes send to a new one.
+    pub cwd: Option<&'a str>,
+    /// The rule and run that started it (OpenInput.automation), kept on its record.
+    pub automation: Option<Value>,
+    /// The pull request it reviews (mesa prs start), kept on its record; its deny rules follow.
+    pub review: Option<Value>,
 }
 
 type Record = Map<String, Value>;
@@ -174,18 +180,30 @@ fn parent_of(
 /// openSession's terminal: a plain login shell (after `--run`'s line) in the parent's folder for
 /// the project, else the project's or General's home; no agent, so no receipt.
 pub fn terminal(call: &Call, config: Value, o: &Open, run: Option<&str>) -> Option<ExitCode> {
+    Some(terminal_in(call, config, o, run).unwrap_or_else(|code| code))
+}
+
+/// What could not be read on the way to a start, as an internal error.
+fn unread(json: bool, what: &str) -> ExitCode {
+    fail(json, "internal", &format!("{what} could not be read"))
+}
+
+fn terminal_in(
+    call: &Call,
+    config: Value,
+    o: &Open,
+    run: Option<&str>,
+) -> Result<ExitCode, ExitCode> {
     let json = call.json;
-    let ctx = Ctx::new(call, config)?;
-    let refuse = |code: &str, message: &str| Some(fail(json, code, message));
+    let ctx = Ctx::new(call, config).ok_or_else(|| unread(json, "the profile's settings"))?;
+    let refuse = |code: &str, message: &str| Err(fail(json, code, message));
     let selected = match o.project {
         None => None,
-        Some(name) => match project(call, name)? {
-            Ok(found) => Some(found),
-            Err(code) => return Some(code),
-        },
+        Some(name) => Some(project_failure(call, name).map_err(|f| f.answer(json))?),
     };
-    let (session, in_window) = caller(&ctx)?;
-    let parent = match parent_of(&ctx, o, session.as_ref(), in_window)? {
+    let records = || unread(json, "the session records");
+    let (session, in_window) = caller(&ctx).ok_or_else(records)?;
+    let parent = match parent_of(&ctx, o, session.as_ref(), in_window).ok_or_else(records)? {
         Ok(parent) => parent,
         Err((code, message)) => return refuse(code, &message),
     };
@@ -197,7 +215,8 @@ pub fn terminal(call: &Call, config: Value, o: &Open, run: Option<&str>) -> Opti
     {
         None => None,
         Some(p) => {
-            let from = find(&ctx, p)??;
+            // parentOf found it a moment ago.
+            let from = find(&ctx, p).ok_or_else(records)?.unwrap_or_default();
             if from["project"] == name {
                 match crate::launch::folder_of(&from, dir) {
                     Ok(folder) => Some(folder),
@@ -213,23 +232,27 @@ pub fn terminal(call: &Call, config: Value, o: &Open, run: Option<&str>) -> Opti
         }
     };
     let cwd = inherited.or_else(|| o.general.then(|| ctx.home.clone()));
-    let shell = std::env::var("SHELL").ok().filter(|s| !s.is_empty());
-    let shell = format!(
-        "exec {} -l",
-        crate::process::shell_word(shell.as_deref().unwrap_or("/bin/zsh"))
-    );
-    let line = match run.map(crate::schema::js_trim).filter(|r| !r.is_empty()) {
-        Some(first) => format!("{first}; {shell}"),
-        None => shell,
-    };
+    let line = login_line(run);
     if let Some(message) = crate::launch::command_refusal(&line) {
         return refuse("usage", &message);
     }
+    let beside = match (&o.branch, &selected) {
+        (Some(_), Some((dir, _))) => crate::worktree_create::beside(&ctx.config, dir)
+            .ok_or_else(|| unread(json, &format!("the worktree settings of {dir}")))?,
+        _ => false,
+    };
     let worktree = match (&o.branch, o.project.filter(|_| selected.is_some())) {
         (Some(branch), Some(name)) => {
-            match crate::worktree_create::plan(call, &ctx.config, name, branch, o.base)? {
-                Ok(planned) => Some(planned),
-                Err((code, message)) => return refuse(code, &message),
+            let planned = crate::worktree_create::planned(call, &ctx.config, name, branch, o.base)
+                .ok_or_else(|| unread(json, &format!("the worktrees of {name}")))?;
+            match planned {
+                Ok(mut planned) => {
+                    if beside {
+                        planned.leave_setup();
+                    }
+                    Some(planned)
+                }
+                Err(failure) => return Err(failure.answer(json)),
             }
         }
         _ => None,
@@ -252,19 +275,23 @@ pub fn terminal(call: &Call, config: Value, o: &Open, run: Option<&str>) -> Opti
     fields.insert("name".into(), json!("Terminal"));
     let command = |_: &Record| Some(line.clone());
     let start = crate::launch::Start {
+        carried: Vec::new(),
         additional: Vec::new(),
         worktree,
         project: dir,
         skills: None,
         codex_untrusted: None,
         command: &command,
+        in_place: false,
     };
-    let (record, warning) = match crate::launch::launch(&ctx, fields, &start)? {
+    let launched = crate::launch::launch(&ctx, fields, &start)
+        .ok_or_else(|| unread(json, "the terminal's window"))?;
+    let (record, warning) = match launched {
         Ok(done) => done,
         Err((code, message)) => return refuse(code, &message),
     };
     let natural = ctx.config["terminal"]["naturalSelection"] == true;
-    answered(
+    Ok(answered(
         call,
         natural,
         o,
@@ -272,7 +299,20 @@ pub fn terminal(call: &Call, config: Value, o: &Open, run: Option<&str>) -> Opti
         session.is_some(),
         Value::Null,
         warning,
-    )
+    ))
+}
+
+/// openSession's terminal line: `run`'s first, then a login shell (`deps.shell`, `$SHELL`).
+pub fn login_line(run: Option<&str>) -> String {
+    let shell = std::env::var("SHELL").ok().filter(|s| !s.is_empty());
+    let shell = format!(
+        "exec {} -l",
+        crate::process::shell_word(shell.as_deref().unwrap_or("/bin/zsh"))
+    );
+    match run.map(crate::schema::js_trim).filter(|r| !r.is_empty()) {
+        Some(first) => format!("{first}; {shell}"),
+        None => shell,
+    }
 }
 
 /// The start said, then with --attach this terminal replaced by an attach to its window
@@ -285,29 +325,35 @@ fn answered(
     agent_reads: bool,
     receipt: Value,
     warning: Option<String>,
-) -> Option<ExitCode> {
+) -> ExitCode {
     if !o.attach {
         return said(call.json, record, agent_reads, receipt, warning);
     }
     let argv = match crate::tmux::find_window(call, &Value::Object(record.clone())) {
         None => {
             let message = "tmux did not answer within 5 s";
-            return Some(fail(call.json, "tmux_unavailable", message));
+            return fail(call.json, "tmux_unavailable", message);
         }
-        Some(None) => return Some(crate::records::session_ended(call.json)),
+        Some(None) => return crate::records::session_ended(call.json),
         // viewId: shortId(newId), as a record's id is made.
-        Some(Some(_)) => crate::tmux::attach_argv(
-            &crate::tmux::socket(call)?,
-            record["tmux"]["session"].as_str()?,
-            record["tmux"]["window"].as_str()?,
-            &crate::receipt_write::ulid(crate::state::now_ms())?[18..].to_ascii_lowercase(),
-            natural,
-        ),
+        Some(Some(_)) => {
+            let text = |k: &str| record["tmux"][k].as_str().unwrap_or_default();
+            let socket = format!("mesa-{}", crate::profile::current(call));
+            let Some(view) = crate::tmux::view_id() else {
+                return unread(call.json, "a new view id");
+            };
+            crate::tmux::attach_argv(
+                &socket,
+                text("session"),
+                text("window"),
+                &view,
+                natural,
+                false,
+            )
+        }
     };
-    let _ = said(call.json, record, agent_reads, receipt, warning)?;
-    let error = crate::process::replace_with(&argv);
-    eprintln!("{error}");
-    Some(ExitCode::from(1))
+    let _ = said(call.json, record, agent_reads, receipt, warning);
+    crate::process::become_argv(&argv)
 }
 
 /// The CLI's answer for a started session (recordedOutput): the record, as an agent reads it when
@@ -318,8 +364,8 @@ pub(crate) fn said(
     agent_reads: bool,
     receipt: Value,
     warning: Option<String>,
-) -> Option<ExitCode> {
-    let id = record["id"].as_str()?.to_owned();
+) -> ExitCode {
+    let id = record["id"].as_str().unwrap_or_default().to_owned();
     let mut data = if agent_reads {
         agent_record(record)
     } else {
@@ -333,7 +379,7 @@ pub(crate) fn said(
         }
         None => id,
     };
-    Some(say_data(json, &Value::Object(data), &text))
+    say_data(json, &Value::Object(data), &text)
 }
 
 /// `agentRecord`: a record as an agent in a window reads it, without what it just gave.
@@ -385,45 +431,60 @@ pub(crate) fn probe(agent: &str) -> Option<String> {
     Some(format!("{agent} {why}; {install}"))
 }
 
-/// `launchProject`: the registered project's folder and its mesa.yaml; `None` for the original
-/// (a mesa.yaml to restore, or one this port does not read).
+/// `project_failure` said, for callers that take an Option; always `Some`.
 pub(crate) fn project(call: &Call, name: &str) -> Option<Result<(String, Value), ExitCode>> {
-    if let Err(code) = crate::projects::registered(call, name)? {
-        return Some(Err(code));
-    }
-    let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
-    let dir = registry.iter().find(|e| e["name"] == name)?["path"]
-        .as_str()?
+    Some(project_failure(call, name).map_err(|f| f.answer(call.json)))
+}
+
+/// `launchProject`: the registered project's folder and its mesa.yaml, restored first when it is
+/// missing; core's refusal for one that is not there or does not read.
+pub(crate) fn project_failure(
+    call: &Call,
+    name: &str,
+) -> Result<(String, Value), crate::output::Failure> {
+    let file = crate::profile::path_of(call, "registry");
+    crate::projects::registered_failure(call, name)?;
+    let registry = crate::projects::registry_read(Path::new(&file))?;
+    let dir = registry
+        .iter()
+        .find(|e| e["name"] == name)
+        .and_then(|e| e["path"].as_str())
+        .unwrap_or_default()
         .to_owned();
-    if !Path::new(&dir).join("mesa.yaml").exists() {
-        crate::projects::restore(&dir, name)?;
-        if !Path::new(&dir).join("mesa.yaml").exists() {
+    let yaml = Path::new(&dir).join("mesa.yaml");
+    if !yaml.exists() {
+        let restored = crate::projects::restore(&dir, name);
+        if restored.is_err() || !yaml.exists() {
             let message =
                 format!("no mesa.yaml in {dir}; add one or run mesa register {dir} --create");
-            return Some(Err(fail(call.json, "not_found", &message)));
+            return Err(crate::output::Failure::new("not_found", message));
         }
     }
-    let file = crate::projects::project(&dir)?;
-    Some(Ok((dir, file)))
+    crate::projects::project_full(&dir).map(|file| (dir, file))
 }
 
 /// What `lifecycle.open` came to: the session started (its record, receipt and warning, and
 /// whether an agent in a window asked), core's refusal, or a refusal already said.
 pub enum Opened {
     Started(Record, Value, Option<String>, bool),
-    Refused(String, String),
+    Refused(crate::output::Failure),
     Said(ExitCode),
 }
 
-/// `lifecycle.open` past the CLI's checks and readGoal: the answer, or `None` for the original.
-pub fn open(call: &Call, config: Value, o: &Open) -> Option<ExitCode> {
+/// `lifecycle.open` past the CLI's checks and readGoal: the answer, with `also` joined after the
+/// start's own warning (itemSessions.open's notes warning); `None` for the original.
+pub fn open(call: &Call, config: Value, o: &Open, also: Option<String>) -> Option<ExitCode> {
     let json = call.json;
     let natural = config["terminal"]["naturalSelection"] == true;
-    Some(match opened(call, config, o)? {
+    let Some(outcome) = opened(call, config, o) else {
+        return Some(unread(json, "the session's start"));
+    };
+    Some(match outcome {
         Opened::Started(record, receipt, warning, agent_reads) => {
-            answered(call, natural, o, record, agent_reads, receipt, warning)?
+            let warning = crate::launch::join_warnings(warning, also);
+            answered(call, natural, o, record, agent_reads, receipt, warning)
         }
-        Opened::Refused(code, message) => fail(json, &code, &message),
+        Opened::Refused(failure) => failure.answer(json),
         Opened::Said(code) => code,
     })
 }
@@ -431,8 +492,9 @@ pub fn open(call: &Call, config: Value, o: &Open) -> Option<ExitCode> {
 /// `lifecycle.open`, its outcome for the caller to say.
 pub fn opened(call: &Call, config: Value, o: &Open) -> Option<Opened> {
     let ctx = Ctx::new(call, config)?;
-    let refuse =
-        |code: &str, message: &str| Some(Opened::Refused(code.to_owned(), message.to_owned()));
+    let refuse = |code: &'static str, message: &str| {
+        Some(Opened::Refused(crate::output::Failure::new(code, message)))
+    };
     // openSession: the session it waits on, then its parent (parentOf).
     let waited = match o.after {
         None => None,
@@ -473,9 +535,9 @@ pub fn opened(call: &Call, config: Value, o: &Open) -> Option<Opened> {
     }
     let selected = match o.project {
         None => None,
-        Some(name) => match project(call, name)? {
+        Some(name) => match project_failure(call, name) {
             Ok(found) => Some(found),
-            Err(code) => return Some(Opened::Said(code)),
+            Err(failure) => return Some(Opened::Refused(failure)),
         },
     };
     // launchAgent: asked, else the project's, else the profile's default; then its probe.
@@ -560,6 +622,7 @@ pub fn opened(call: &Call, config: Value, o: &Open) -> Option<Opened> {
         model: o.model,
         effort: o.effort,
     };
+    let deny = agents::review_deny(&agent, o.review.as_ref());
     let command = |id: &str, goal: Option<&str>, dirs: &[String]| {
         agents::start_command(
             &agent,
@@ -570,18 +633,29 @@ pub fn opened(call: &Call, config: Value, o: &Open) -> Option<Opened> {
                 agent_session_id: agent_session_id.as_deref(),
                 goal,
                 mode,
-                disallowed: &[],
+                disallowed: &deny,
                 dirs,
             },
         )
     };
+    // setupBesideFor: a parallel setup's Setup session is named in the goal the agent is given.
+    let beside = match (&o.branch, &selected) {
+        (Some(_), Some((dir, _))) => crate::worktree_create::beside(&ctx.config, dir)?,
+        _ => false,
+    };
+    let given = match goal.as_deref() {
+        Some(g) if beside => {
+            Some(crate::setup_session::noted_goal(Some(g), Some("xxxxxxxx")).unwrap_or_default())
+        }
+        _ => goal.clone(),
+    };
     // requireCommandFits, for a start whose window runs the agent (not a background job's attach).
     if !o.background {
-        let preparing = crate::launch::goal_preparing(&ctx, "interactive", goal.as_deref());
+        let preparing = crate::launch::goal_preparing(&ctx, "interactive", given.as_deref());
         let line = crate::launch::window_command(
             &agent,
             "interactive",
-            &command("xxxxxxxx", goal.as_deref(), &planned_dirs)?,
+            &command("xxxxxxxx", given.as_deref(), &planned_dirs)?,
             &preparing,
         );
         if let Some(message) = crate::launch::command_refusal(&line) {
@@ -620,14 +694,22 @@ pub fn opened(call: &Call, config: Value, o: &Open) -> Option<Opened> {
     if brief {
         fields.insert("brief".into(), json!(true));
     }
+    if let Some(a) = &o.automation {
+        fields.insert("automation".into(), a.clone());
+    }
     if let Some(p) = &parent {
         fields.insert("parent".into(), json!(p));
     }
     if o.general {
         fields.insert("cwd".into(), json!(ctx.home));
+    } else if let Some(cwd) = o.cwd {
+        fields.insert("cwd".into(), json!(cwd));
     }
     if let Some(item) = &o.from {
         fields.insert("from".into(), item.clone());
+    }
+    if let Some(review) = &o.review {
+        fields.insert("review".into(), review.clone());
     }
     if let Some(w) = &o.worktree {
         fields.insert("worktree".into(), w.clone());
@@ -664,9 +746,14 @@ pub fn opened(call: &Call, config: Value, o: &Open) -> Option<Opened> {
         // startSession's worktree first: createWorktree's checks, before anything is written.
         let worktree = match (&o.branch, project_name) {
             (Some(branch), Some(name)) => {
-                match crate::worktree_create::plan(call, &ctx.config, name, branch, o.base)? {
-                    Ok(planned) => Some(planned),
-                    Err((code, message)) => return refuse(code, &message),
+                match crate::worktree_create::planned(call, &ctx.config, name, branch, o.base)? {
+                    Ok(mut planned) => {
+                        if beside {
+                            planned.leave_setup();
+                        }
+                        Some(planned)
+                    }
+                    Err(failure) => return Some(Opened::Refused(failure)),
                 }
             }
             _ => None,
@@ -674,19 +761,26 @@ pub fn opened(call: &Call, config: Value, o: &Open) -> Option<Opened> {
         let additional = match (&o.branch, o.with.is_empty()) {
             (Some(branch), false) => {
                 match crate::additional::plan(call, &ctx.config, &o.with, branch, o.base)? {
-                    Ok(extras) => extras,
+                    Ok(mut extras) => {
+                        if beside {
+                            extras.iter_mut().for_each(|e| e.planned.leave_setup());
+                        }
+                        extras
+                    }
                     Err((code, message)) => return refuse(code, &message),
                 }
             }
             _ => Vec::new(),
         };
         let start = crate::launch::Start {
+            carried: Vec::new(),
             additional,
             worktree,
             project: selected.as_ref().map(|(dir, _)| dir.as_str()),
             skills,
             codex_untrusted,
             command: &start_command,
+            in_place: false,
         };
         match crate::launch::launch(&ctx, fields, &start)? {
             Ok(done) => done,
@@ -748,6 +842,9 @@ fn open_inputs(o: &Open, short: Option<&str>) -> Map<String, Value> {
     if let Some(c) = o.checkout {
         inputs.insert("checkout".into(), json!(c));
     }
+    if let Some(c) = o.cwd {
+        inputs.insert("cwd".into(), json!(c));
+    }
     if !o.with.is_empty() {
         inputs.insert("with".into(), json!(o.with));
     }
@@ -803,11 +900,37 @@ pub(crate) struct Receipt<'a> {
     pub decided: Option<(&'a Value, Option<&'static str>)>,
 }
 
+/// session-receipt.ts `launchGuardrail`: an interactive agent's launch flags that turn off its
+/// checks, and the sandbox widened for its additional projects, under the profile's `agents`.
+pub(crate) fn launch_guardrail(agents_config: &Value, r: &Record) -> Map<String, Value> {
+    let mut out = Map::new();
+    let agent = r["agent"].as_str().unwrap_or_default();
+    if r["kind"] != "interactive" || agent == "terminal" || r["lastState"]["state"] == "queued" {
+        return out;
+    }
+    let truthy = |k: &str| r.get(k).is_some_and(crate::js_json::truthy);
+    if truthy("resumedFrom") && truthy("backgroundId") {
+        return out;
+    }
+    let mode = r.get("mode").and_then(Value::as_str);
+    let flags = agents::dangerous_flags(agent, agents_config, mode);
+    if !flags.is_empty() {
+        out.insert("dangerousFlags".into(), json!(flags.join(" ")));
+    }
+    if agents::sandbox_override(agent, agents_config, &crate::additional::dirs(r)) {
+        out.insert(
+            "sandboxOverride".into(),
+            json!("read-only to workspace-write"),
+        );
+    }
+    out
+}
+
 /// recorder.ts `failed` for `open` stopped by the guardrail on its goal: its blocked receipt, with
 /// the decision, written or not; best effort.
 pub fn blocked_receipt(call: &Call, o: &Open, decision: &Value, message: &str) -> Option<()> {
     let goal = o.goal.as_deref().unwrap_or_default();
-    let config = crate::config::open(call)?.ok()?;
+    let config = crate::config::loaded(call).ok()?;
     let secrets = crate::guardrail::secrets(Some(&config))?;
     let (short, argv) = crate::receipt_write::receipt_text(goal, &secrets)?;
     let vault = crate::receipt_write::vault_for(call)?.ok()?;
@@ -830,7 +953,7 @@ pub fn blocked_receipt(call: &Call, o: &Open, decision: &Value, message: &str) -
         outputs: json!({"error": error}),
         cost: None,
     };
-    let profile = crate::profile::name(call)?;
+    let profile = crate::profile::current(call);
     crate::receipt_write::write(&vault, &profile, &argv, action, crate::state::now_ms());
     Some(())
 }
@@ -878,20 +1001,8 @@ fn kept_receipt(
         decided,
     } = *receipt;
     let how = decided.and_then(|(_, how)| how);
-    let agent = r["agent"].as_str()?;
-    let queued = r["lastState"]["state"] == "queued";
-    let flags = if queued {
-        Vec::new()
-    } else {
-        agents::dangerous_flags(
-            agent,
-            &ctx.config["agents"],
-            r.get("mode").and_then(Value::as_str),
-        )
-    };
-    let dirs = crate::additional::dirs(r);
-    let widened = !queued && agents::sandbox_override(agent, &ctx.config["agents"], &dirs);
-    if flags.is_empty() && !widened && how.is_none() {
+    let guard = launch_guardrail(&ctx.config["agents"], r);
+    if guard.is_empty() && how.is_none() {
         return Some((Value::Null, None));
     }
     let Some(vault) = ctx.config["vault"].as_str().map(str::to_owned) else {
@@ -912,15 +1023,7 @@ fn kept_receipt(
     // receiptText: the goal the person gave, redacted and cut to 80 characters, in inputs and argv.
     let (short, argv) = crate::receipt_write::receipt_text(given.unwrap_or_default(), &secrets)?;
     let short = given.map(|_| short);
-    if !flags.is_empty() {
-        outputs.insert("dangerousFlags".into(), json!(flags.join(" ")));
-    }
-    if widened {
-        outputs.insert(
-            "sandboxOverride".into(),
-            json!("read-only to workspace-write"),
-        );
-    }
+    outputs.extend(guard);
     if let Some(how) = how {
         outputs.insert("override".into(), json!(how));
     }

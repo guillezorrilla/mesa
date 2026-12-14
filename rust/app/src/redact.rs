@@ -6,12 +6,6 @@ use serde_json::{Map, Value};
 /// What a redacted value becomes.
 pub const REDACTED: &str = "***";
 
-/// A string's cut end that splits a surrogate pair: this marker and the high surrogate's four hex
-/// digits, which `json` writes as JSON.stringify does (a backslash, u, and the digits).
-/// shortcut: a payload holding U+10FFFE itself would print as an escape, upgrade to UTF-16 strings
-/// if that ever shows up.
-const LONE: char = '\u{10FFFE}';
-
 /// `redactText`: every secret of 4 characters or more replaced by `***`.
 pub fn text(text: &str, secrets: &[String]) -> String {
     secrets
@@ -51,25 +45,49 @@ pub fn whole(text: &str, home_dir: &str, secrets: &[String]) -> String {
     self::text(&home(text, home_dir), secrets)
 }
 
-/// `text.slice(0, max)` in UTF-16 units, `...` after it when it was longer.
-fn cut(text: String, max: usize) -> String {
-    let units: Vec<u16> = text.encode_utf16().collect();
+/// `redactWhole` of a JS string (crate::js_json::units): a lone surrogate is in no match (a home
+/// folder or a key is well-formed) and stops the home folder's lookahead as a character other than
+/// `/` or `-` does.
+pub fn whole_js(v: &Value, home_dir: &str, secrets: &[String]) -> Value {
+    let Some(units) = crate::js_json::units(v) else {
+        return v.clone();
+    };
+    let mut out: Vec<u16> = Vec::new();
+    let mut seg = String::new();
+    let flush = |seg: &mut String, out: &mut Vec<u16>, last: bool| {
+        // A NUL after a cut segment stands for the lone surrogate there.
+        let homed = if last {
+            home(seg, home_dir)
+        } else {
+            let h = home(&format!("{seg}\0"), home_dir);
+            h[..h.len() - 1].to_owned()
+        };
+        out.extend(text(&homed, secrets).encode_utf16());
+        seg.clear();
+    };
+    for c in char::decode_utf16(units) {
+        match c {
+            Ok(c) => seg.push(c),
+            Err(e) => {
+                flush(&mut seg, &mut out, false);
+                out.push(e.unpaired_surrogate());
+            }
+        }
+    }
+    flush(&mut seg, &mut out, true);
+    crate::js_json::string(&out)
+}
+
+/// `text.slice(0, max)` in UTF-16 units, `...` after it when it was longer: a JS string, its
+/// bridge marker when the cut splits a surrogate pair.
+fn cut(text: String, max: usize) -> Value {
+    let mut units: Vec<u16> = text.encode_utf16().collect();
     if units.len() <= max {
-        return text;
+        return Value::String(text);
     }
-    let mut kept = &units[..max];
-    let mut lone = None;
-    if kept.last().is_some_and(|u| (0xd800..0xdc00).contains(u)) {
-        lone = kept.last().copied();
-        kept = &kept[..max - 1];
-    }
-    let mut out = String::from_utf16_lossy(kept);
-    if let Some(unit) = lone {
-        out.push(LONE);
-        out.push_str(&format!("{unit:04x}"));
-    }
-    out.push_str("...");
-    out
+    units.truncate(max);
+    units.extend("...".encode_utf16());
+    ::js_json::string(&units)
 }
 
 /// `/token|key|secret|password/i`.
@@ -88,11 +106,11 @@ pub fn payload(value: &Value, home_dir: &str, secrets: &[String], max: Option<us
         let t = text(&home(s, home_dir), secrets);
         match max {
             Some(max) => cut(t, max),
-            None => t,
+            None => Value::String(t),
         }
     };
     match value {
-        Value::String(s) => Value::String(text_of(s)),
+        Value::String(s) => text_of(s),
         Value::Array(items) => Value::Array(
             items
                 .iter()
@@ -107,33 +125,13 @@ pub fn payload(value: &Value, home_dir: &str, secrets: &[String], max: Option<us
                 } else {
                     payload(&v, home_dir, secrets, max)
                 };
-                out.insert(text_of(&k), v);
+                let key = crate::js_json::units(&text_of(&k)).unwrap_or_default();
+                out.insert(crate::js_json::key_of(&key), v);
             }
             Value::Object(crate::js_json::object_order(out))
         }
         other => other.clone(),
     }
-}
-
-/// JSON.stringify of a value `payload` redacted: a cut that split a surrogate pair is the lone
-/// surrogate's escape.
-pub fn json(value: &Value) -> String {
-    let text = crate::js_json::compact(value);
-    if !text.contains(LONE) {
-        return text;
-    }
-    let mut out = String::new();
-    let mut rest = text.as_str();
-    while let Some(at) = rest.find(LONE) {
-        out.push_str(&rest[..at]);
-        out.push('\\');
-        out.push('u');
-        let hex = &rest[at + LONE.len_utf8()..];
-        out.push_str(&hex[..4]);
-        rest = &hex[4..];
-    }
-    out.push_str(rest);
-    out
 }
 
 #[cfg(test)]
@@ -161,7 +159,24 @@ mod tests {
         let long = "a".repeat(199) + "\u{1F600}";
         let out = payload(&json!(long), "", &[], Some(200));
         let escape = format!("{}u{}", '\\', "d83d");
-        assert_eq!(json(&out), format!("\"{}{escape}...\"", "a".repeat(199)));
+        assert_eq!(
+            crate::js_json::compact(&out),
+            format!("\"{}{escape}...\"", "a".repeat(199))
+        );
         assert_eq!(cut("abc".into(), 2), "ab...");
+        let out = payload(&json!({ long.clone(): 1 }), "", &[], Some(200));
+        assert_eq!(
+            crate::js_json::compact(&out),
+            format!("{{\"{}{escape}...\":1}}", "a".repeat(199))
+        );
+        // '/h' + lone + '/h/x sk-1234' with home /h: the first is followed by no / or end.
+        let mut units: Vec<u16> = "/h".encode_utf16().collect();
+        units.push(0xd800);
+        units.extend("/h/x sk-1234".encode_utf16());
+        let out = whole_js(&crate::js_json::string(&units), "/h", &secrets);
+        let mut want: Vec<u16> = "/h".encode_utf16().collect();
+        want.push(0xd800);
+        want.extend("~/x ***".encode_utf16());
+        assert_eq!(crate::js_json::units(&out), Some(want));
     }
 }

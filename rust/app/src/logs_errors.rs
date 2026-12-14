@@ -34,12 +34,15 @@ pub fn period(ms: i64) -> &'static str {
 /// `errorSamples` behind the service's checks: the project configured, an agent's read past the
 /// prod gate, its events masked for an agent.
 pub fn samples(call: &Call) -> Option<ExitCode> {
-    let (project, id) = (call.one("project")?, call.one("group")?);
-    let (config, gcp) = match crate::logs_cloud::configured(call, &[project])? {
+    let (project, id) = (call.arg("project"), call.arg("group"));
+    let (config, gcp) = match crate::logs_cloud::configured(call, &[project]) {
         Ok(found) => found,
         Err(code) => return Some(code),
     };
-    let caller = crate::cloud_agent::caller(call)?;
+    let caller = match crate::cloud_agent::caller_read(call) {
+        Ok(caller) => caller,
+        Err(failure) => return Some(failure.answer(call.json)),
+    };
     if caller.in_window {
         let filters: Map<String, Value> =
             [(project.to_owned(), json!(project))].into_iter().collect();
@@ -49,8 +52,8 @@ pub fn samples(call: &Call) -> Option<ExitCode> {
         }
     }
     let now = crate::state::now_ms();
-    let from = match q::since_time(call.values.value("since").unwrap_or("1d"), now)? {
-        Ok(at) => q::date_parse(&at)??,
+    let from = match q::since_time(call.values.value("since").unwrap_or("1d"), now) {
+        Ok(at) => q::date_parse(&at).unwrap_or_default(),
         Err(e) => return Some(q::fail(call, e)),
     };
     let url = format!(
@@ -59,18 +62,15 @@ pub fn samples(call: &Call) -> Option<ExitCode> {
         crate::http::encode_uri_component(id),
         period(crate::state::now_ms() - from)
     );
-    let body = match crate::google::get(project, &url, None)? {
+    let body = match crate::google::get(project, &url, None) {
         Ok(body) => body,
         Err(e) => return Some(q::fail(call, e)),
     };
-    let events = match body
-        .as_object()?
-        .get("errorEvents")
-        .filter(|v| !v.is_null())
-    {
+    let events = match body.get("errorEvents").filter(|v| !v.is_null()) {
         None => Vec::new(),
         Some(Value::Array(events)) => events.clone(),
-        Some(_) => return None,
+        // A shape Google does not send reads as none, as JS's `?? []` would pass it on.
+        Some(_) => Vec::new(),
     };
     let mask = crate::cloud_agent::masks(&caller, &config);
     let mut out = Vec::new();
@@ -86,12 +86,12 @@ pub fn samples(call: &Call) -> Option<ExitCode> {
             .unwrap_or(Value::Null);
         let mut message = field("message").unwrap_or(json!(""));
         if mask {
-            message = json!(crate::cloud_agent::mask_text(message.as_str()?));
+            message = json!(crate::cloud_agent::mask_text(&q::js_string(&message)));
         }
         text.push(format!(
             "{}\n{}",
-            q::js_string(&time)?,
-            q::js_string(&message)?
+            q::js_string(&time),
+            q::js_string(&message)
         ));
         out.push(json!({"time": time, "service": service, "message": message}));
     }
@@ -110,7 +110,7 @@ pub fn errors(call: &Call) -> Option<ExitCode> {
         Ok(query) => query,
         Err(code) => return Some(code),
     };
-    let (config, gcp) = match crate::logs_cloud::gcp_config(call)? {
+    let (config, gcp) = match crate::logs_cloud::gcp_config(call) {
         Ok(found) => found,
         Err(code) => return Some(code),
     };
@@ -118,22 +118,25 @@ pub fn errors(call: &Call) -> Option<ExitCode> {
         Ok(env) => env,
         Err(e) => return Some(q::fail(call, e)),
     };
-    let caller = cloud_agent::caller(call)?;
+    let caller = match cloud_agent::caller_read(call) {
+        Ok(caller) => caller,
+        Err(failure) => return Some(failure.answer(call.json)),
+    };
     let mut query = asked.clone();
     query.env = Some(env.clone().unwrap_or_else(|| q::ALL_ENVS.into()));
-    let gate = crate::logs_gcp::agent_gate(call, &caller, &config, &gcp, &query, env.as_deref())?;
+    let gate = crate::logs_gcp::agent_gate(call, &caller, &config, &gcp, &query, env.as_deref());
     if let Err(code) = gate {
         return Some(code);
     }
     let now = crate::state::now_ms();
-    let mut found = match cloud_errors(&gcp, &query, now)? {
+    let mut found = match cloud_errors(&gcp, &query, now) {
         Ok(found) => found,
         Err(e) => return Some(q::fail(call, e)),
     };
     if caller.run.is_some() {
         let mut errors_only = query.clone();
         errors_only.severity = Some("error".into());
-        let filter = match q::cloud_filter(&gcp, &errors_only, now, &[])? {
+        let filter = match q::cloud_filter(&gcp, &errors_only, now, &[]) {
             Ok(filter) => filter,
             Err(e) => return Some(q::fail(call, e)),
         };
@@ -142,28 +145,34 @@ pub fn errors(call: &Call) -> Option<ExitCode> {
             projects.into_iter().map(|p| (p, json!(filter))).collect();
         let mut own = asked.clone();
         own.severity = Some("error".into());
-        cloud_agent::keep_queries(call, &caller, &filters, &own.own())?;
+        if let Err(code) = cloud_agent::keep_queries(call, &caller, &filters, &own.own()) {
+            return Some(code);
+        }
     }
     if cloud_agent::masks(&caller, &config) {
-        found = mask_errors(found)?;
+        found = mask_errors(found);
     }
     let mut text: Vec<String> = found["warnings"]
-        .as_array()?
-        .iter()
+        .as_array()
+        .into_iter()
+        .flatten()
         .map(|w| format!("warning: {}", w["message"].as_str().unwrap_or_default()))
         .collect();
     let mut rows = Vec::new();
-    for g in found["groups"].as_array()? {
-        let services: Vec<&str> = g["services"]
-            .as_array()?
-            .iter()
-            .map(Value::as_str)
-            .collect::<Option<_>>()?;
+    // cloud_errors' groups: count a number, project, message and services strings.
+    for g in found["groups"].as_array().into_iter().flatten() {
+        let services: Vec<String> = g["services"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(q::js_string)
+            .collect();
+        let text = |k: &str| g[k].as_str().unwrap_or_default().to_owned();
         rows.push([
-            cli_help::js::number_to_string(g["count"].as_f64()?),
-            g["badge"].as_str().unwrap_or_default().to_owned(),
-            format!("{}/{}", g["project"].as_str()?, services.join(",")),
-            g["message"].as_str()?.to_owned(),
+            cli_help::js::number_to_string(g["count"].as_f64().unwrap_or_default()),
+            text("badge"),
+            format!("{}/{}", text("project"), services.join(",")),
+            text("message"),
         ]);
     }
     let rows: Vec<Vec<&str>> = rows
@@ -187,32 +196,21 @@ fn needs_sign_in((_, _, details): &Error) -> bool {
 /// errors.ts `cloudErrors`: each project's errors grouped from a Logging read, merged with Error
 /// Reporting's groups (its badges with an env picked; its groups, labelled, for every env), most
 /// first, with their incidents and a warning for each project or source that failed.
-pub(crate) fn cloud_errors(gcp: &Value, query: &Query, now: i64) -> Option<Result<Value, Error>> {
+pub(crate) fn cloud_errors(gcp: &Value, query: &Query, now: i64) -> Result<Value, Error> {
     let since = query.since.clone().unwrap_or_else(|| "1h".into());
-    let from = match q::since_time(&since, now)? {
-        Ok(at) => q::date_parse(&at)??,
-        Err(e) => return Some(Err(e)),
-    };
-    let env = match q::env_of(gcp, query.env.as_deref()) {
-        Ok(env) => env,
-        Err(e) => return Some(Err(e)),
-    };
-    let picked = match q::services_by_project(gcp, query.services.as_deref()) {
-        Ok(picked) => picked,
-        Err(e) => return Some(Err(e)),
-    };
-    let projects: Vec<String> = match q::cloud_filters(gcp, query, now)? {
-        Ok(filters) => filters.keys().cloned().collect(),
-        Err(e) => return Some(Err(e)),
-    };
+    // since_time's ISO time always parses.
+    let from = q::date_parse(&q::since_time(&since, now)?).unwrap_or_default();
+    let env = q::env_of(gcp, query.env.as_deref())?;
+    let picked = q::services_by_project(gcp, query.services.as_deref())?;
+    let projects: Vec<String> = q::cloud_filters(gcp, query, now)?.keys().cloned().collect();
     // One token for every project's call; a sign-in failure stops the read here, once.
-    let token = crate::google::access_token()?;
+    let token = crate::google::access_token();
     if let Err(e) = &token
         && needs_sign_in(e)
     {
-        return Some(Err(e.clone()));
+        return Err(e.clone());
     }
-    let each = q::each_project(&projects, |project| {
+    let (done, warnings) = q::each_project(&projects, |project| {
         let names = q::picked_in(&picked, project).unwrap_or(&[]);
         project_errors(
             gcp,
@@ -224,10 +222,6 @@ pub(crate) fn cloud_errors(gcp: &Value, query: &Query, now: i64) -> Option<Resul
             env.is_some(),
         )
     })?;
-    let (done, warnings) = match each {
-        Ok(each) => each,
-        Err(e) => return Some(Err(e)),
-    };
     let mut all: Vec<(Value, Vec<Value>)> = Vec::new();
     let mut notes = Vec::new();
     for (_, (groups, note)) in done {
@@ -237,28 +231,26 @@ pub(crate) fn cloud_errors(gcp: &Value, query: &Query, now: i64) -> Option<Resul
     profile_paths::js::sort(&mut all, |a, b| {
         b.0["count"].as_f64().unwrap_or(f64::NAN) - a.0["count"].as_f64().unwrap_or(f64::NAN)
     });
+    // The groups made here: project, id and message strings, services a list.
+    let text = |g: &Value, k: &str| g[k].as_str().unwrap_or_default().to_owned();
     let keys: Vec<String> = all
         .iter()
-        .map(|(g, _)| Some(format!("{} {}", g["project"].as_str()?, g["id"].as_str()?)))
-        .collect::<Option<_>>()?;
+        .map(|(g, _)| format!("{} {}", text(g, "project"), text(g, "id")))
+        .collect();
     let linked: Vec<Linked> = all
         .iter()
         .zip(keys)
-        .map(|((g, entries), key)| {
-            Some(Linked {
-                key,
-                message: g["message"].as_str()?,
-                services: g["services"].as_array()?,
-                entries,
-            })
+        .map(|((g, entries), key)| Linked {
+            key,
+            message: g["message"].as_str().unwrap_or_default(),
+            services: g["services"].as_array().map_or(&[], Vec::as_slice),
+            entries,
         })
-        .collect::<Option<_>>()?;
-    let incidents = incidents_of(&linked, from, now)?;
+        .collect();
+    let incidents = incidents_of(&linked, from, now);
     notes.extend(warnings);
     let groups: Vec<&Value> = all.iter().map(|(g, _)| g).collect();
-    Some(Ok(
-        json!({"env": env, "groups": groups, "incidents": incidents, "warnings": notes}),
-    ))
+    Ok(json!({"env": env, "groups": groups, "incidents": incidents, "warnings": notes}))
 }
 
 type ProjectErrors = (Vec<(Value, Vec<Value>)>, Option<Value>);
@@ -273,7 +265,7 @@ fn project_errors(
     token: &Result<String, Error>,
     names: &[String],
     env: bool,
-) -> Option<Result<ProjectErrors, Error>> {
+) -> Result<ProjectErrors, Error> {
     let mut read = query.clone();
     read.projects = Some(vec![project.to_owned()]);
     read.severity = Some("error".into());
@@ -283,26 +275,29 @@ fn project_errors(
         let reading = s.spawn(|| q::cloud_logs(gcp, &read, now));
         let reported = match token {
             Ok(token) => reported_groups(project, (from, now), token, names),
-            Err(e) => Some(Err(e.clone())),
+            Err(e) => Err(e.clone()),
         };
-        (reading.join().ok().flatten(), reported)
+        let read = reading
+            .join()
+            .unwrap_or_else(|_| Err(("internal", "the Logging read failed".into(), None)));
+        (read, reported)
     });
-    let (reported, note) = match reported? {
+    let (reported, note) = match reported {
         Ok(groups) => (groups, None),
         Err(e) => (Vec::new(), Some(reporting_note(project, &e))),
     };
     // With Error Reporting's groups in hand, a failed read only costs their labels.
-    let entries = match reading? {
+    let entries = match reading {
         Ok(read) => read.entries,
-        Err(e) if env || reported.is_empty() => return Some(Err(e)),
+        Err(e) if env || reported.is_empty() => return Err(e),
         Err(_) => Vec::new(),
     };
-    let made = grouped(project, &entries)?;
+    let made = grouped(project, &entries);
     let from_logs: Vec<Value> = made.iter().map(|(g, _)| g.clone()).collect();
     let listed = if env || reported.is_empty() {
-        with_reported(from_logs, &reported)?
+        with_reported(from_logs, &reported)
     } else {
-        labelled(reported, &from_logs)?
+        labelled(reported, &from_logs)
     };
     let by_key = |key: &str| {
         made.iter()
@@ -311,9 +306,9 @@ fn project_errors(
     };
     let mut groups = Vec::new();
     for mut group in listed {
-        let own = match by_key(group["id"].as_str()?) {
+        let own = match by_key(group["id"].as_str().unwrap_or_default()) {
             Some(own) => own,
-            None => match by_key(&crate::error_groups::group_key(&group)?) {
+            None => match by_key(&crate::error_groups::group_key(&group)) {
                 Some(own) => own,
                 None => group
                     .get("samples")
@@ -322,23 +317,23 @@ fn project_errors(
                     .unwrap_or_default(),
             },
         };
-        let stats = group_stats(&own, from, now)?;
-        for (k, v) in stats.as_object()? {
+        let stats = group_stats(&own, from, now);
+        for (k, v) in stats.as_object().into_iter().flatten() {
             group[k] = v.clone();
         }
         groups.push((group, own));
     }
-    Some(Ok((groups, note)))
+    Ok((groups, note))
 }
 
-/// errors.ts `reportedGroups`: one project's Error Reporting groups over the range, most first;
-/// `None` where its answer is not the shape core reads.
+/// errors.ts `reportedGroups`: one project's Error Reporting groups over the range, most first; a
+/// field of a shape Google does not send reads as JS's `String(x ?? '')` does.
 fn reported_groups(
     project: &str,
     (from, now): (i64, i64),
     token: &str,
     names: &[String],
-) -> Option<Result<Vec<Value>, Error>> {
+) -> Result<Vec<Value>, Error> {
     let one = match names {
         [name] => format!(
             "&serviceFilter.service={}",
@@ -351,49 +346,47 @@ fn reported_groups(
         crate::http::encode_uri_component(project),
         period(now - from)
     );
-    let body = match crate::google::get(project, &url, Some(token))? {
-        Ok(body) => body,
-        Err(e) => return Some(Err(e)),
-    };
+    let body = crate::google::get(project, &url, Some(token))?;
     let present = |v: Option<&Value>| v.filter(|v| !v.is_null()).cloned();
-    let text = |v: Option<&Value>| match present(v) {
-        None => Some(String::new()),
-        Some(Value::String(s)) => Some(s),
-        Some(_) => None,
-    };
-    let stats = match present(body.as_object()?.get("errorGroupStats")) {
+    let text = |v: Option<&Value>| present(v).map(|v| q::js_string(&v)).unwrap_or_default();
+    let stats = match present(body.get("errorGroupStats")) {
         None => Vec::new(),
         Some(Value::Array(stats)) => stats,
-        Some(_) => return None,
+        // A shape Google does not send reads as none, as JS's `?? []` would pass it on.
+        Some(_) => Vec::new(),
     };
     let mut groups = Vec::new();
+    let none = Map::new();
     for stat in &stats {
-        let stat = stat.as_object()?;
+        let stat = stat.as_object().unwrap_or(&none);
         let group = match present(stat.get("group")) {
             None => serde_json::Map::new(),
             Some(Value::Object(group)) => group,
-            Some(_) => return None,
+            // A shape Google does not send reads as none, as JS's `?? []` would pass it on.
+            Some(_) => serde_json::Map::new(),
         };
         let representative = match present(stat.get("representative")) {
             None => serde_json::Map::new(),
             Some(Value::Object(r)) => r,
-            Some(_) => return None,
+            // A shape Google does not send reads as none, as JS's `?? []` would pass it on.
+            Some(_) => serde_json::Map::new(),
         };
-        let message = text(representative.get("message"))?;
-        let first_seen = text(stat.get("firstSeenTime"))?;
+        let message = text(representative.get("message"));
+        let first_seen = text(stat.get("firstSeenTime"));
         let mut services: Vec<String> = Vec::new();
         let affected = match present(stat.get("affectedServices")) {
             None => Vec::new(),
             Some(Value::Array(a)) => a,
-            Some(_) => return None,
+            // A shape Google does not send reads as none, as JS's `?? []` would pass it on.
+            Some(_) => Vec::new(),
         };
         for s in &affected {
-            let s = text(s.as_object()?.get("service"))?;
+            let s = text(s.get("service"));
             if !s.is_empty() && !services.contains(&s) {
                 services.push(s);
             }
         }
-        let badge = match q::date_parse(&first_seen)? {
+        let badge = match q::date_parse(&first_seen) {
             Some(at) if at >= from => json!("new"),
             _ if group.get("resolutionStatus").and_then(Value::as_str) == Some("RESOLVED") => {
                 json!("back")
@@ -402,12 +395,12 @@ fn reported_groups(
         };
         groups.push(json!({
             "project": project,
-            "id": text(group.get("groupId"))?,
+            "id": text(group.get("groupId")),
             "message": message.split('\n').next().unwrap_or_default(),
             "sample": crate::map::clip(&message, 4000),
-            "count": crate::js_json::number(crate::google::count(stat.get("count"))?),
+            "count": crate::google::count(stat.get("count")).map(crate::js_json::number),
             "firstSeen": first_seen,
-            "lastSeen": text(stat.get("lastSeenTime"))?,
+            "lastSeen": text(stat.get("lastSeenTime")),
             "services": services,
             "badge": badge,
             "source": "error-reporting",
@@ -420,7 +413,7 @@ fn reported_groups(
                 .is_some_and(|s| s.iter().any(|s| names.iter().any(|n| s == n.as_str())))
         });
     }
-    Some(Ok(groups))
+    Ok(groups)
 }
 
 /// errors.ts `reportingNote`: why Error Reporting could not be read for `project`, and its fix.
@@ -457,46 +450,49 @@ fn reporting_note(project: &str, (_, message, details): &Error) -> Value {
 }
 
 /// mask.ts `maskErrors`: every group and incident with what it carries from the logs masked.
-pub(crate) fn mask_errors(mut found: Value) -> Option<Value> {
-    let mask = |v: &mut Value| -> Option<()> {
-        *v = json!(cloud_agent::mask_text(v.as_str()?));
-        Some(())
-    };
-    for group in found["groups"].as_array_mut()? {
+/// `found` is cloud_errors' answer, whose texts are strings and lists lists.
+pub(crate) fn mask_errors(mut found: Value) -> Value {
+    fn mask(v: &mut Value) {
+        *v = json!(cloud_agent::mask_text(&q::js_string(v)));
+    }
+    fn each(v: &mut Value) -> std::slice::IterMut<'_, Value> {
+        v.as_array_mut().map_or([].iter_mut(), |l| l.iter_mut())
+    }
+    for group in each(&mut found["groups"]) {
         for k in ["id", "message", "sample"] {
-            mask(&mut group[k])?;
+            mask(&mut group[k]);
         }
-        for s in group["services"].as_array_mut()? {
-            mask(s)?;
+        for s in each(&mut group["services"]) {
+            mask(s);
         }
         if let Some(samples) = group.get_mut("samples").and_then(Value::as_array_mut) {
             for e in samples.iter_mut() {
                 *e = cloud_agent::mask_entry(e);
             }
         }
-        for v in group["variants"].as_array_mut()? {
-            mask(&mut v["message"])?;
+        for v in each(&mut group["variants"]) {
+            mask(&mut v["message"]);
         }
-        for f in group["facets"].as_array_mut()? {
-            for v in f["values"].as_array_mut()? {
-                mask(&mut v["value"])?;
+        for f in each(&mut group["facets"]) {
+            for v in each(&mut f["values"]) {
+                mask(&mut v["value"]);
             }
         }
     }
-    for incident in found["incidents"].as_array_mut()? {
+    for incident in each(&mut found["incidents"]) {
         for k in ["id", "origin"] {
-            mask(&mut incident[k])?;
+            mask(&mut incident[k]);
         }
         for k in ["groups", "services"] {
-            for v in incident[k].as_array_mut()? {
-                mask(v)?;
+            for v in each(&mut incident[k]) {
+                mask(v);
             }
         }
-        for l in incident["links"].as_array_mut()? {
+        for l in each(&mut incident["links"]) {
             for k in ["from", "to", "detail"] {
-                mask(&mut l[k])?;
+                mask(&mut l[k]);
             }
         }
     }
-    Some(found)
+    found
 }

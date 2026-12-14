@@ -33,7 +33,7 @@ fn test(model: &str, key: &str, account: Option<&str>) -> Option<Result<(), Fail
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
-    let provider = call.one("provider")?;
+    let provider = call.arg("provider");
     let label = match provider {
         "typesafe" => "TypeSafe key",
         "cloudflare" => "Cloudflare API token",
@@ -52,7 +52,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             return Some(usage_error(json, &message));
         }
     };
-    let config = match crate::config::open(call)? {
+    let config = match crate::config::loaded(call) {
         Ok(config) => config,
         Err(code) => return Some(code),
     };
@@ -85,22 +85,17 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         let message = format!("{}; the key was not saved", f.message);
         return Some(Failure::new(f.code, message).answer(json));
     }
-    let profile = crate::profile::name(call)?;
+    let profile = crate::profile::current(call);
     let added_at = crate::state::iso(crate::state::now_ms());
     let stored = json!({"key": key, "addedAt": added_at});
     let service = crate::keyed::keys_service(&profile);
     // Everything that could hand the call to the original is settled before the Keychain write:
     // the saved key's row and the config writes (the model's with the only value it can take).
     // Reads after it are core's own, in its order, and answer whatever the items hold.
-    let (row, cells) = crate::keyed::key_row(provider, Some((key.to_owned(), Some(added_at))))?;
-    let active = before["model"].as_str()?;
+    let (row, cells) = crate::keyed::key_row(provider, Some((json!(key), Some(json!(added_at)))))?;
+    // ConfigSchema defaults decisions.model, so a loaded config has one.
+    let active = before["model"].as_str().unwrap_or_default();
     let account = account.filter(|a| Some(*a) != kept);
-    if let Some(a) = account {
-        crate::config_set::settles(call, "decisions.cloudflareAccount", json!(a))?;
-    }
-    if active != model {
-        crate::config_set::settles(call, "decisions.model", json!(model))?;
-    }
     if let Err(message) =
         crate::keychain::set(&service, provider, &crate::js_json::compact(&stored))?
     {
@@ -108,7 +103,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     }
     if let Some(a) = account
         && let Err(code) =
-            crate::config_set::set_value(call, "decisions.cloudflareAccount", json!(a))?
+            crate::config_set::set_value(call, "decisions.cloudflareAccount", json!(a))
     {
         return Some(code);
     }
@@ -122,7 +117,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         model
     };
     if next != active
-        && let Err(code) = crate::config_set::set_value(call, "decisions.model", json!(next))?
+        && let Err(code) = crate::config_set::set_value(call, "decisions.model", json!(next))
     {
         return Some(code);
     }

@@ -140,6 +140,7 @@ impl<'a> Composer<'a> {
             code,
             pos,
             message,
+            units: None,
             warning,
             line_pos: None,
         };
@@ -148,6 +149,11 @@ impl<'a> Composer<'a> {
         } else {
             self.errors.push(e);
         }
+    }
+
+    /// Whether the document reads with the yaml-1.1 schema, whose merge tag is on by default.
+    pub(crate) fn merges(&self) -> bool {
+        self.doc_directives.explicit && self.doc_directives.version == "1.1"
     }
 
     pub fn unsupported(&mut self, what: String) {
@@ -309,6 +315,7 @@ impl<'a> Composer<'a> {
                     code: "UNEXPECTED_TOKEN",
                     pos: self.pos_token(token),
                     message: msg,
+                    units: None,
                     warning: false,
                     line_pos: None,
                 };
@@ -347,6 +354,7 @@ impl<'a> Composer<'a> {
                     code: "UNEXPECTED_TOKEN",
                     pos,
                     message: format!("Unsupported token {}", other.type_name()),
+                    units: None,
                     warning: false,
                     line_pos: None,
                 });
@@ -894,8 +902,8 @@ impl<'a> Composer<'a> {
         coll
     }
 
-    /// The !!set, !!omap and !!pairs tags' `resolve`: their errors, and the value this port
-    /// does not build.
+    /// The !!set, !!omap and !!pairs tags' `resolve`: their errors. toJS builds their values
+    /// (document.rs); stringify declines their text.
     fn resolve_known_collection(&mut self, name: &str, coll: &Node, pos: [usize; 2]) {
         let fail = |c: &mut Self, msg: String| c.on_error(pos, "TAG_RESOLVE_FAILED", msg, false);
         match &coll.kind {
@@ -930,13 +938,17 @@ impl<'a> Composer<'a> {
                         _ => Some(item),
                     };
                     if name.ends_with(":omap") {
-                        if let Some(Kind::Scalar(s)) = key.map(|k| &k.kind) {
+                        if let Some(Kind::Scalar(s)) = key.map(|k| &k.kind)
+                            // A Date or a Buffer is an object: `includes` never finds it.
+                            && !matches!(s.value, Value::Date(_) | Value::Bytes(_))
+                        {
                             if seen.iter().any(|v| js_eq(v, &s.value)) {
                                 let shown = match &s.value {
                                     Value::Null => "null".to_string(),
                                     Value::Bool(b) => b.to_string(),
                                     Value::Num(n) => crate::document::js_number(*n),
                                     Value::Str(u) => String::from_utf16_lossy(u),
+                                    Value::Date(_) | Value::Bytes(_) => unreachable!(), // INFALLIBLE: the test above leaves them out
                                 };
                                 fail(
                                     self,
@@ -963,7 +975,6 @@ impl<'a> Composer<'a> {
             }
             _ => {}
         }
-        self.unsupported(format!("the {name} tag"));
     }
 
     fn resolve_block_map(&mut self, bm: &Token) -> Node {
@@ -1053,7 +1064,7 @@ impl<'a> Composer<'a> {
                 None => self.compose_empty_node(key_start, Some(start), None, &key_props),
             };
             self.at_key = false;
-            if map_includes(&pairs, &key_node) {
+            if map_includes(&pairs, &key_node, self.merges()) {
                 self.on_error(
                     [key_start, key_start + 1],
                     "DUPLICATE_KEY",
@@ -1444,7 +1455,7 @@ impl<'a> Composer<'a> {
                     None => value_props.end,
                 };
                 if is_map {
-                    if map_includes(&pairs, &key_node) {
+                    if map_includes(&pairs, &key_node, self.merges()) {
                         self.on_error(
                             [key_start, key_start + 1],
                             "DUPLICATE_KEY",
@@ -1603,16 +1614,29 @@ fn js_eq(a: &Value, b: &Value) -> bool {
     }
 }
 
-/// `mapIncludes(ctx, items, search)` with unique keys: equal scalar values.
-fn map_includes(items: &[Pair], search: &Node) -> bool {
+/// `mapIncludes(ctx, items, search)` with unique keys: equal scalar values. With `merges` (the
+/// yaml-1.1 schema) an untagged plain `<<` is merge.js's Symbol, new each time, equal to none.
+fn map_includes(items: &[Pair], search: &Node, merges: bool) -> bool {
+    let symbol = |n: &Node| {
+        merges
+            && n.tag.is_none()
+            && matches!(&n.kind, Kind::Scalar(s) if s.ty == Some(crate::nodes::ScalarType::Plain)
+                && matches!(&s.value, Value::Str(u) if *u == [u16::from(b'<'), u16::from(b'<')]))
+    };
     let Kind::Scalar(s) = &search.kind else {
         return false;
     };
-    items.iter().any(|p| match &p.key.kind {
-        Kind::Scalar(k) => match (&k.value, &s.value) {
-            (Value::Num(a), Value::Num(b)) => a == b,
-            (a, b) => a == b,
-        },
-        _ => false,
-    })
+    if symbol(search) {
+        return false;
+    }
+    items
+        .iter()
+        .filter(|p| !symbol(&p.key))
+        .any(|p| match &p.key.kind {
+            Kind::Scalar(k) => match (&k.value, &s.value) {
+                (Value::Num(a), Value::Num(b)) => a == b,
+                (a, b) => a == b,
+            },
+            _ => false,
+        })
 }

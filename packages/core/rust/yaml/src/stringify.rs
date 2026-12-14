@@ -434,7 +434,8 @@ pub(crate) fn key_string(dirs: &Directives, key: &Node, anchors: Vec<String>) ->
     Ok(w.stringify(&bare, &mut ctx)?.0)
 }
 
-pub fn stringify_document(doc: &Document) -> Result<String, String> {
+/// `doc.toString()` as the UTF-16 units JS holds, a lone surrogate (half a pair a fold cut) kept.
+pub fn stringify_units(doc: &Document) -> Result<Vec<u16>, String> {
     let mut lines: Vec<S> = Vec::new();
     let mut has_directives = false;
     let dir = directives_string(&doc.directives, doc.contents.as_ref());
@@ -523,7 +524,7 @@ pub fn stringify_document(doc: &Document) -> Result<String, String> {
     }
     let mut out = lines.join(&NL);
     out.push(NL);
-    String::from_utf16(&out).map_err(|_| "a lone surrogate in a comment or tag".to_string())
+    Ok(out)
 }
 
 enum Item<'a> {
@@ -552,6 +553,7 @@ fn raw_falsy(n: &Node) -> bool {
             Value::Bool(b) => !b,
             Value::Num(x) => *x == 0.0 || x.is_nan(),
             Value::Str(t) => t.is_empty(),
+            Value::Date(_) | Value::Bytes(_) => false,
         },
         _ => false,
     }
@@ -1031,6 +1033,8 @@ pub(crate) fn js_to_number(v: &Value) -> f64 {
         Value::Bool(b) => f64::from(u8::from(*b)),
         Value::Num(n) => *n,
         Value::Str(s) => str_to_number(&String::from_utf16_lossy(s)),
+        Value::Date(t) => *t,
+        Value::Bytes(b) => str_to_number(&String::from_utf8_lossy(b)),
     }
 }
 
@@ -1079,6 +1083,12 @@ fn json_value(v: &Value) -> S {
         Value::Num(n) if n.is_finite() => u(&js_number(*n)),
         Value::Num(_) => u("null"),
         Value::Str(s) => json_quote(s),
+        Value::Date(t) if t.is_finite() => json_quote(&u(&js_json::iso_date(*t))),
+        Value::Date(_) => u("null"),
+        Value::Bytes(b) => u(&format!(
+            "{{\"type\":\"Buffer\",\"data\":{}}}",
+            serde_json::json!(b)
+        )),
     }
 }
 
@@ -1181,6 +1191,7 @@ fn scalar_tag(t: TagObj, s: &Scalar, tag: Option<&str>) -> Result<S, String> {
                 Value::Bool(b) => *b,
                 Value::Num(n) => *n != 0.0 && !n.is_nan(),
                 Value::Str(x) => !x.is_empty(),
+                Value::Date(_) | Value::Bytes(_) => true,
             };
             u(if truthy { "true" } else { "false" })
         }

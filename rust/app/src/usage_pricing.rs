@@ -4,7 +4,7 @@
 use serde_json::{Map, Value};
 
 /// A model's rates in USD per million tokens (`Price`).
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 struct Rates {
     input: f64,
     output: f64,
@@ -105,6 +105,15 @@ impl Pricing {
             }
         }
         Some(Pricing { custom })
+    }
+
+    /// `version`: changes whenever the effective prices do, as the built-in list ships with each
+    /// release (its version) and the profile's overrides are hashed with it.
+    pub fn version(&self) -> String {
+        use sha2::{Digest, Sha256};
+        let effective = format!("{}{:?}", crate::table::table().version, self.custom);
+        let hash = Sha256::digest(effective.as_bytes());
+        hash.iter().take(8).map(|b| format!("{b:02x}")).collect()
     }
 
     /// `price(row)`: its priceVersion and estimatedCostUsd. `None` when unsure.

@@ -46,6 +46,8 @@ pub fn start(call: &Call, config: &Value, dir: &Path, id: &str) {
         model: None,
         flags: true,
         detached: true,
+        yes: false,
+        automation: None,
     };
     let started = crate::output::quietly(|| {
         crate::skill_run::run_text(&run_call, config.clone(), &run, &|_| Some(()))

@@ -15,11 +15,12 @@ const VAULT_TOOLS: &str = r#"[{"name":"project_context","description":"Project o
 /// The server's name: the agents' mounts and Antigravity's allow rule name it.
 const VAULT_SERVER: &str = "mesa-vault";
 pub fn answer(call: &Call) -> Option<ExitCode> {
-    let tools = || serde_json::from_str::<Value>(VAULT_TOOLS).ok();
+    // INFALLIBLE: VAULT_TOOLS is a constant JSON list.
+    let tools = || serde_json::from_str::<Value>(VAULT_TOOLS).expect("VAULT_TOOLS is JSON");
     if call.values.given("tools") {
-        return crate::mcp_server::say_tools(call.json, &tools()?);
+        return crate::mcp_server::say_tools(call.json, &tools());
     }
-    match binding(call)? {
+    match binding(call) {
         Ok(session) => {
             let id = session
                 .get("id")
@@ -35,13 +36,13 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         Err(refused) => eprintln!("{VAULT_SERVER}: listing no tools: {refused}"),
     }
     let listed = || {
-        Some(if binding(call)?.is_ok() {
-            tools()?
+        Some(if binding(call).is_ok() {
+            tools()
         } else {
             Value::Array(Vec::new())
         })
     };
-    let called = |name: &str, args: &Value| match binding(call)? {
+    let called = |name: &str, args: &Value| match binding(call) {
         Err(refused) => {
             let text = format!("{VAULT_SERVER} is inert: {refused}");
             Some(Some(crate::mcp_server::tool_text(&text, true)))
@@ -52,22 +53,28 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         tools: &listed,
         call: &called,
     };
-    crate::mcp_server::serve(VAULT_SERVER, &["vault", "mcp"], &handlers);
+    crate::mcp_server::serve(VAULT_SERVER, &handlers);
     Some(ExitCode::SUCCESS)
 }
 
-/// `vaultBinding` of this process's environment: the live session, or why none. `None` where
-/// the original reads it: a record the store reads apart, or a store that does not list.
-fn binding(call: &Call) -> Option<Result<Map<String, Value>, String>> {
+/// `bindingOf`: `vaultBinding` of this process's environment, the live session or why none; a
+/// binding that throws (a record or store that does not read) is refused with its message,
+/// logged as serveVault logs it.
+fn binding(call: &Call) -> Result<Map<String, Value>, String> {
     let Some(id) = crate::profile::window_id() else {
-        return Some(Err(
-            "MESA_SESSION_ID is not set: this is not a Mesa session".into(),
-        ));
+        return Err("MESA_SESSION_ID is not set: this is not a Mesa session".into());
     };
     let window_profile = std::env::var("MESA_PROFILE").ok();
-    match crate::vault_binding::binding(call, &id, window_profile.as_deref())? {
-        Ok(session) => Some(Ok(session)),
-        Err(crate::vault_binding::Unbound::Refused(why)) => Some(Err(why)),
-        Err(crate::vault_binding::Unbound::Threw(_)) => None,
-    }
+    let threw = match crate::vault_binding::binding(call, &id, window_profile.as_deref()) {
+        Some(Ok(session)) => return Ok(session),
+        Some(Err(crate::vault_binding::Unbound::Refused(why))) => return Err(why),
+        Some(Err(crate::vault_binding::Unbound::Threw(message))) => message,
+        None => {
+            let dir = crate::profile::path_of(call, "sessions");
+            crate::units::profile_paths::unreadable(std::path::Path::new(&dir), &id).message
+        }
+    };
+    let reason = format!("session binding failed: {threw}");
+    eprintln!("{VAULT_SERVER}: {reason}");
+    Err(reason)
 }

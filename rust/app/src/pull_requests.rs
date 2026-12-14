@@ -7,36 +7,44 @@ use serde_json::{Value, json};
 const LIMIT: usize = 100;
 
 /// `listPullRequests`: the repository's latest pull requests in `cwd`, any state, and whether
-/// the list stopped at gh's limit; else why not (`failed` or `invalid-data`). shortcut: a gh
-/// that runs past its 30 s (core's `timeout`) or prints no UTF-8 is `None`, for the original.
+/// the list stopped at gh's limit; else why not (`failed`, `timeout` or `invalid-data`).
 pub fn list(cwd: &str) -> Option<Result<(Vec<Value>, bool), &'static str>> {
-    let args: Vec<String> = [
-        "pr",
-        "list",
-        "--state",
-        "all",
-        "--limit",
-        "100",
-        "--json",
-        "number,title,url,state,isDraft,headRefName,isCrossRepository,updatedAt,mergedAt,closedAt",
-    ]
-    .map(str::to_owned)
-    .to_vec();
-    let ran = crate::process::run_in("gh", &args, 30, cwd, &[])?;
+    Some(gh_pr_list(cwd, &["--limit", "100"]).map(|prs| {
+        let limited = prs.len() == LIMIT;
+        (prs, limited)
+    }))
+}
+
+/// `branchPullRequests`: the newest pull requests from `branch`, any state, a fork's of the
+/// same name among them.
+pub fn of_branch(cwd: &str, branch: &str) -> Result<Vec<Value>, &'static str> {
+    gh_pr_list(cwd, &["--head", branch, "--limit", "5"])
+}
+
+/// `ghPrList`: `gh pr list --state all` in `cwd` with `extra`, read as pull requests. A gh
+/// that does not start reads as `failed`, one past its 30 s as `timeout`.
+fn gh_pr_list(cwd: &str, extra: &[&str]) -> Result<Vec<Value>, &'static str> {
+    const FIELDS: &str =
+        "number,title,url,state,isDraft,headRefName,isCrossRepository,updatedAt,mergedAt,closedAt";
+    let args: Vec<String> = ["pr", "list", "--state", "all"]
+        .iter()
+        .chain(extra)
+        .chain(&["--json", FIELDS])
+        .map(|s| (*s).to_owned())
+        .collect();
+    if !crate::which::on_path("gh") {
+        return Err("failed");
+    }
+    let ran = crate::process::run_in("gh", &args, 30, cwd, &[]).ok_or("timeout")?;
     if !ran.ok {
-        return Some(Err("failed"));
+        return Err("failed");
     }
     let Some(Some(raw)) = crate::js_json::parse(&ran.stdout) else {
-        return Some(Err("invalid-data"));
+        return Err("invalid-data");
     };
-    let Some(prs) = raw
-        .as_array()
+    raw.as_array()
         .and_then(|a| a.iter().map(pull_request).collect::<Option<Vec<_>>>())
-    else {
-        return Some(Err("invalid-data"));
-    };
-    let limited = prs.len() == LIMIT;
-    Some(Ok((prs, limited)))
+        .ok_or("invalid-data")
 }
 
 /// `PullRequestSchema`: the fields it names, in its order (zod drops the rest).

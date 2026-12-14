@@ -47,7 +47,7 @@ const BINARIES: [(&str, &str, &str, &str); 6] = [
 /// Homebrew command, run with 15 minutes for a cask download.
 pub fn install(call: &Call) -> Option<ExitCode> {
     let json = call.json;
-    let name = call.one("name")?;
+    let name = call.arg("name");
     let installable: Vec<(&str, &str)> = BINARIES
         .iter()
         .filter(|b| b.3.starts_with("brew "))
@@ -60,7 +60,14 @@ pub fn install(call: &Call) -> Option<ExitCode> {
         return Some(crate::output::usage_error(json, &message));
     };
     let args: Vec<&str> = command.split(' ').skip(1).collect();
-    Some(match crate::process::exec("brew", &args, 15 * 60, None)? {
+    let Some(ran) = crate::process::exec("brew", &args, 15 * 60, None) else {
+        return Some(crate::output::fail(
+            json,
+            "internal",
+            &format!("`{command}` failed"),
+        ));
+    };
+    Some(match ran {
         Ok(_) => crate::output::say_data(
             json,
             &json!({"name": name, "installed": true}),
@@ -78,20 +85,29 @@ pub fn install(call: &Call) -> Option<ExitCode> {
 }
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
-    let home = std::env::var("HOME").ok().filter(|h| !h.is_empty())?;
-    let stopped = if call.values.given("fix") {
-        Some(crate::leftovers::stop(&home)?)
-    } else {
-        None
+    let json = call.json;
+    let fixed = call
+        .values
+        .given("fix")
+        .then(|| crate::leftovers::stop(&crate::profile::home()));
+    if fixed.as_ref().is_some_and(Option::is_none) {
+        let message = "the tmux servers of deleted profiles could not be listed";
+        return Some(crate::output::fail(json, "internal", message));
+    }
+    let stopped = fixed.flatten();
+    let Some(mut report) = report(call) else {
+        let message = "a doctor check could not be read";
+        return Some(crate::output::fail(json, "internal", message));
     };
-    let mut report = report(call)?;
     let mark = |s: &str| match s {
         "ok" => "ok",
         "warn" => "warn",
         _ => "FAIL",
     };
     let cells: Vec<[String; 4]> = report["checks"]
-        .as_array()?
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default()
         .iter()
         .map(|c| {
             let text = |k: &str| c[k].as_str().unwrap_or_default().to_string();
@@ -134,20 +150,16 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
 
 /// `doctorService().doctor`: the report, recorded in the inbox when the profile has a config.
 pub(crate) fn report(call: &Call) -> Option<Value> {
-    let home = std::env::var("HOME").ok().filter(|h| !h.is_empty())?;
-    let profile = crate::profile::name(call)?;
-    let root = crate::profile::path(call, "root")?;
-    let config_file = crate::profile::path(call, "config")?;
-    // A Command server answers this call in the app, whose mesa (its hooks' command) is not this one.
-    if Path::new(&crate::profile::path(call, "commandSocket")?).exists() {
-        return None;
-    }
+    let home = crate::profile::home();
+    let profile = crate::profile::current(call);
+    let root = crate::profile::path_of(call, "root");
+    let config_file = crate::profile::path_of(call, "config");
     let config = crate::config::load(Path::new(&config_file))?;
     let socket = format!("mesa-{profile}");
     let env = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
     let codex_home = env("CODEX_HOME").unwrap_or_else(|| format!("{home}/.codex"));
 
-    let me = crate::original::me();
+    let me = crate::self_path::me();
     let me = me.as_deref();
     let (binaries, obsidian, tmux_hook, leftovers) = std::thread::scope(|s| {
         let probes: Vec<_> = BINARIES
@@ -194,7 +206,7 @@ pub(crate) fn report(call: &Call) -> Option<Value> {
         rest.push(vault(config["vault"].as_str()?)?);
     }
     // sessionRecordsCheck: each record that does not read, named in core's words.
-    let sessions = crate::profile::path(call, "sessions")?;
+    let sessions = crate::profile::path_of(call, "sessions");
     let reasons = crate::records::reasons(Path::new(&sessions))?;
     rest.push(if reasons.is_empty() {
         json!({"name": "session records", "ok": true, "hint": ""})
@@ -290,7 +302,7 @@ pub(crate) fn report(call: &Call) -> Option<Value> {
     let report = json!({"healthy": healthy, "summary": summary, "checks": checks});
     // A profile that was never initialised has no inbox: doctor must not create its folder.
     if config.is_some() {
-        let file = crate::profile::path(call, "notifications")?;
+        let file = crate::profile::path_of(call, "notifications");
         crate::inbox_doctor::record(Path::new(&file), report["checks"].as_array()?)?;
     }
     Some(report)
@@ -410,20 +422,11 @@ fn decisions(config: &Value) -> Option<Vec<Value>> {
         "clef" => "clef",
         _ => return None,
     };
-    let threshold = js_number(config["decisions"]["threshold"].as_f64()?)?;
+    let threshold = crate::js_json::number_text(config["decisions"]["threshold"].as_f64()?);
     let hint = format!("rules first; {label} below confidence {threshold}");
     Some(vec![
         json!({"name": "decisions", "ok": true, "version": model, "hint": hint}),
     ])
-}
-
-/// A number as JavaScript's `String(n)` writes it, for the plain range Rust writes the same.
-fn js_number(n: f64) -> Option<String> {
-    if n == 0.0 {
-        return Some("0".into());
-    }
-    let plain = n.is_finite() && (1e-6..1e21).contains(&n.abs());
-    plain.then(|| format!("{n}"))
 }
 
 /// `vaultCheck` of `vaultStatus`: the layout's files and folders, each missing one named.
@@ -480,7 +483,7 @@ fn tmux_hook(socket: &str, profile: &str, me: Option<&[String]>) -> Option<Value
                 .split('\n')
                 .filter(|l| l.starts_with("pane-died["))
                 .collect();
-            let expected = format!("pane-died[0] {}", pane_died_hook(me?, profile));
+            let expected = format!("pane-died[0] {}", crate::tmux::pane_died_hook(me?, profile));
             if set.len() == 1 && set[0] == expected {
                 return Some(json!({"name": name, "ok": true, "hint": ""}));
             }
@@ -491,26 +494,6 @@ fn tmux_hook(socket: &str, profile: &str, me: Option<&[String]>) -> Option<Value
         }
     }
     Some(json!({"name": name, "ok": true, "hint": format!("no server on {socket} yet")}))
-}
-
-/// `paneDiedHook` in sessions/tmux/mesa-command.ts: `run-shell -b` of this mesa's `hook tmux pane-died`.
-fn pane_died_hook(me: &[String], profile: &str) -> String {
-    let words: Vec<String> = me.iter().map(|w| crate::process::shell_word(w)).collect();
-    let mesa = format!(
-        "{} --profile {} hook tmux pane-died --",
-        words.join(" "),
-        crate::process::shell_word(profile)
-    )
-    .replace('#', "##");
-    let command = format!("{mesa} #{{q:session_name}} #{{q:window_name}} >/dev/null 2>&1 || :");
-    let escaped: String = command
-        .chars()
-        .flat_map(|c| {
-            let slash = matches!(c, '\\' | '"' | '$').then_some('\\');
-            slash.into_iter().chain([c])
-        })
-        .collect();
-    format!("run-shell -b \"{escaped}\"")
 }
 
 #[cfg(test)]
@@ -527,7 +510,7 @@ mod tests {
         );
         assert_eq!(first_version("tmux next-3.6a"), Some("3.6a"));
         assert_eq!(first_version("v12 and 1.x"), None);
-        assert_eq!(js_number(0.7).as_deref(), Some("0.7"));
-        assert_eq!(js_number(1.0).as_deref(), Some("1"));
+        assert_eq!(crate::js_json::number_text(0.7), "0.7");
+        assert_eq!(crate::js_json::number_text(1e21), "1e+21");
     }
 }

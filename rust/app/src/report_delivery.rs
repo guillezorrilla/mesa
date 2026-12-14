@@ -283,8 +283,8 @@ pub fn at_turn_end(
     records: &[Value],
     hold: f64,
 ) -> Option<String> {
-    let file = crate::profile::path(call, "reports")?;
-    let events = crate::profile::path(call, "events")?;
+    let file = crate::profile::path_of(call, "reports");
+    let events = crate::profile::path_of(call, "events");
     let claimed = claim_at_turn_end(Path::new(&file), Path::new(&events), records, hold, parent)?;
     if claimed.is_empty() {
         return None;

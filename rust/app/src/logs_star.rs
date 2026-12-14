@@ -1,6 +1,6 @@
 //! `logs star` (logs/cloud-service.ts `star`): a GCP project starred in the Logs tab's switcher, or
-//! its star taken off with `--off`, the list set through config_set.rs. A project id that does not
-//! pass `GCP_PROJECT` is the original's to word.
+//! its star taken off with `--off`, the list set through config_set.rs, once the id passes
+//! `GCP_PROJECT`.
 
 use std::process::ExitCode;
 
@@ -10,15 +10,27 @@ use crate::dispatch::Call;
 use crate::output::say_data;
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
-    let project = call.one("project")?;
+    let project = call.arg("project");
+    // parseWith(GCP_PROJECT, project, 'project').
     if !crate::gcp_config::gcp_project(project) {
-        return None;
+        let message = "must be a GCP project id";
+        let details = json!({"issues": [{"path": "", "message": message}]});
+        let full = format!("project: (root): {message}");
+        return Some(crate::output::fail_with(
+            call.json,
+            "invalid_config",
+            &full,
+            Some(details),
+        ));
     }
-    let config = match crate::config::open(call)? {
+    let config = match crate::config::loaded(call) {
         Ok(config) => config,
         Err(code) => return Some(code),
     };
-    let mut starred: Vec<Value> = config["logs"]["starredProjects"].as_array()?.clone();
+    let mut starred: Vec<Value> = config["logs"]["starredProjects"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
     if call.values.given("off") {
         starred.retain(|p| p != project);
     } else {
@@ -31,7 +43,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             first
         });
     }
-    if let Err(code) = crate::config_set::set(call, "logs.starredProjects", json!(starred))? {
+    if let Err(code) = crate::config_set::set(call, "logs.starredProjects", json!(starred)) {
         return Some(code);
     }
     let names: Vec<&str> = starred.iter().filter_map(Value::as_str).collect();

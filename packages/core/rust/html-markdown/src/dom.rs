@@ -101,11 +101,21 @@ impl Dom {
     }
 
     /// `setAttribute`: a value replaced in place, a new attribute last.
+    /// setAttribute: linkedom puts a new attribute first.
     pub fn set_attr(&mut self, id: usize, name: &str, value: &str) {
+        self.put_attr(id, name, value, 0);
+    }
+
+    /// An attribute as the parser reads it: a new one goes last.
+    pub fn parsed_attr(&mut self, id: usize, name: &str, value: &str) {
+        self.put_attr(id, name, value, usize::MAX);
+    }
+
+    fn put_attr(&mut self, id: usize, name: &str, value: &str, at: usize) {
         if let Data::Element { attrs, .. } = &mut self.nodes[id].data {
             match attrs.iter_mut().find(|(n, _)| n == name) {
                 Some(a) => a.1 = value.to_owned(),
-                None => attrs.push((name.to_owned(), value.to_owned())),
+                None => attrs.insert(at.min(attrs.len()), (name.to_owned(), value.to_owned())),
             }
         }
     }
@@ -327,6 +337,40 @@ impl Dom {
             self.append(copy, cc);
         }
         copy
+    }
+
+    /// A deep copy of `id` from `other`, here with no parent (`importNode`).
+    pub fn adopt(&mut self, other: &Dom, id: usize) -> usize {
+        let copy = self.push(other.nodes[id].data.clone());
+        for &c in &other.nodes[id].children {
+            let cc = self.adopt(other, c);
+            self.append(copy, cc);
+        }
+        copy
+    }
+
+    /// `previousElementSibling`.
+    pub fn prev_element(&self, id: usize) -> Option<usize> {
+        let mut n = self.prev_sibling(id);
+        while let Some(x) = n {
+            if self.is_element(x) {
+                return Some(x);
+            }
+            n = self.prev_sibling(x);
+        }
+        None
+    }
+
+    /// `nextElementSibling`.
+    pub fn next_element(&self, id: usize) -> Option<usize> {
+        let mut n = self.next_sibling(id);
+        while let Some(x) = n {
+            if self.is_element(x) {
+                return Some(x);
+            }
+            n = self.next_sibling(x);
+        }
+        None
     }
 }
 

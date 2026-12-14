@@ -60,6 +60,7 @@ pub fn parse_document(source: &str) -> Document {
             pos: [second.range[0], second.range[1]],
             message: "Source contains multiple documents; please use YAML.parseAllDocuments()"
                 .into(),
+            units: None,
             warning: false,
             line_pos: None,
         });
@@ -94,6 +95,7 @@ pub enum ToJsError {
 
 struct Anchor<'n> {
     node: *const Node,
+    node_ref: &'n Node,
     name: &'n str,
     value: Option<Js>,
     count: usize,
@@ -105,6 +107,8 @@ struct ToJs<'n> {
     /// Every anchored node and alias in document order, as `Alias.resolve` lists them.
     order: Vec<&'n Node>,
     anchors: Vec<Anchor<'n>>,
+    /// The merge sources being read, a map merged into itself caught.
+    merging: Vec<&'n Node>,
 }
 
 impl Document {
@@ -122,6 +126,7 @@ impl Document {
             dirs: &self.directives,
             order,
             anchors: Vec::new(),
+            merging: Vec::new(),
         };
         cx.node(contents)
     }
@@ -154,6 +159,7 @@ impl<'n> ToJs<'n> {
         if anchored {
             self.anchors.push(Anchor {
                 node,
+                node_ref: node,
                 name: node.anchor.as_deref().unwrap_or(""),
                 value: None,
                 count: 1,
@@ -161,12 +167,21 @@ impl<'n> ToJs<'n> {
             });
         }
         let value = match &node.kind {
+            // merge.js's tag is a key's default only: as a value `<<` is a string.
             Kind::Scalar(s) => match &s.value {
                 Value::Null => Js::Null,
                 Value::Bool(b) => Js::Bool(*b),
                 Value::Num(n) => Js::Num(*n),
                 Value::Str(u) => Js::Str(u.clone()),
+                Value::Date(t) => Js::Date(*t),
+                Value::Bytes(b) => Js::Buffer(b.clone()),
             },
+            Kind::Seq(items) if node.tag.as_deref().is_some_and(|t| t == OMAP || t == PAIRS) => {
+                self.ordered_pairs(node.tag.as_deref() == Some(OMAP), items)?
+            }
+            Kind::Map(pairs) if node.tag.as_deref() == Some(SET) && all_null(pairs) => {
+                Js::Set(self.set_items(pairs)?.into_iter().map(|(k, _)| k).collect())
+            }
             Kind::Seq(items) => {
                 let mut out = Vec::with_capacity(items.len());
                 for item in items {
@@ -174,30 +189,12 @@ impl<'n> ToJs<'n> {
                 }
                 Js::Arr(out)
             }
-            Kind::Map(pairs) => {
-                let mut entries: Vec<(Vec<u16>, Js)> = Vec::new();
-                for p in pairs {
-                    let key = match self.node(&p.key)? {
-                        // addPairToJSMap's stringifyKey: a collection key is written as flow text.
-                        Js::Arr(_) | Js::Obj(_) => {
-                            let names = self.anchors.iter().map(|a| a.name.to_string()).collect();
-                            crate::stringify::key_string(self.dirs, &p.key, names).map_err(|m| {
-                                match m.strip_prefix("unsupported: ") {
-                                    Some(u) => ToJsError::Unsupported(u.into()),
-                                    None => ToJsError::Error(m),
-                                }
-                            })?
-                        }
-                        key => string_key(&key),
-                    };
-                    let value = match &p.value {
-                        Some(v) => self.node(v)?,
-                        None => Js::Null,
-                    };
-                    set_key(&mut entries, key, value);
-                }
-                Js::Obj(entries)
-            }
+            Kind::Map(pairs) => self.object(
+                pairs
+                    .iter()
+                    .map(|p| (Some(&p.key), p.value.as_ref()))
+                    .collect(),
+            )?,
             Kind::Alias(_) => unreachable!(), // INFALLIBLE: an alias returns at the top of node
         };
         if anchored
@@ -212,10 +209,158 @@ impl<'n> ToJs<'n> {
         Ok(value)
     }
 
-    /// `Alias.toJSON`: the last node anchored with `source` before the alias, counted against
-    /// yaml's `maxAliasCount` of 100.
-    fn alias(&mut self, alias: &'n Node, source: &str) -> Result<Js, ToJsError> {
-        let mut found: Option<&'n Node> = None;
+    /// `YAMLMap.toJSON` into a plain object: addPairToJSMap for each pair, a `None` key the null
+    /// scalar resolvePairs makes of an empty map.
+    fn object(
+        &mut self,
+        pairs: Vec<(Option<&'n Node>, Option<&'n Node>)>,
+    ) -> Result<Js, ToJsError> {
+        let mut entries: Vec<(Vec<u16>, Js)> = Vec::new();
+        for (key, value) in pairs {
+            let Some(key) = key else {
+                // stringifyKey(null) is ''.
+                set_key(&mut entries, Vec::new(), Js::Null);
+                continue;
+            };
+            if self.yaml11() && merge_key(key) {
+                // addMergeToJSMap: each source's keys defined where the map lacks them.
+                for source in self.merge_sources(value)? {
+                    for ((k, _), v) in source {
+                        let k = property_key(&k)?;
+                        if !entries.iter().any(|(e, _)| *e == k) {
+                            set_key(&mut entries, k, v);
+                        }
+                    }
+                }
+                continue;
+            }
+            let js_key = match &key.kind {
+                // An alias inside its own anchor: the object being built, only written.
+                Kind::Alias(source) if self.in_progress(key, source) => {
+                    self.resolve_counted(key, source)?;
+                    Js::Obj(Vec::new())
+                }
+                _ => self.node(key)?,
+            };
+            let k = match js_key {
+                // addPairToJSMap's stringifyKey: a collection key is written as flow text.
+                Js::Arr(_) | Js::Obj(_) => {
+                    let names = self.anchors.iter().map(|a| a.name.to_string()).collect();
+                    crate::stringify::key_string(self.dirs, key, names).map_err(|m| {
+                        match m.strip_prefix("unsupported: ") {
+                            Some(u) => ToJsError::Unsupported(u.into()),
+                            None => ToJsError::Error(m),
+                        }
+                    })?
+                }
+                // String(date) is in the local time zone.
+                Js::Date(_) | Js::Buffer(_) | Js::Map(_) | Js::Set(_) => {
+                    return Err(ToJsError::Unsupported(
+                        "a Date, Buffer, Map or Set as an object's key".into(),
+                    ));
+                }
+                k => string_key(&k),
+            };
+            let v = match value {
+                Some(v) => self.node(v)?,
+                None => Js::Null,
+            };
+            set_key(&mut entries, k, v);
+        }
+        Ok(Js::Obj(entries))
+    }
+
+    /// pairs.js and omap.js: resolvePairs makes each item a pair (a map its first, an empty map
+    /// a null key, anything else a key with a null value); !!pairs reads each as a one-key
+    /// object, !!omap as a Map's entry, a repeated key thrown.
+    fn ordered_pairs(&mut self, omap: bool, items: &'n [Node]) -> Result<Js, ToJsError> {
+        let mut pairs: Vec<(Option<&'n Node>, Option<&'n Node>)> = Vec::new();
+        for item in items {
+            match &item.kind {
+                Kind::Map(ps) => {
+                    if item.anchor.is_some() {
+                        // resolvePairs drops the map node, its anchor with it.
+                        return Err(ToJsError::Unsupported("an anchor on a pair's map".into()));
+                    }
+                    pairs.push(
+                        ps.first()
+                            .map_or((None, None), |p| (Some(&p.key), p.value.as_ref())),
+                    );
+                }
+                _ => pairs.push((Some(item), None)),
+            }
+        }
+        if !omap {
+            let mut out = Vec::new();
+            for p in pairs {
+                out.push(self.object(vec![p])?);
+            }
+            return Ok(Js::Arr(out));
+        }
+        let mut out: Vec<((Js, Id), Js)> = Vec::new();
+        for (key, value) in pairs {
+            let k = match key {
+                Some(k) if self.yaml11() && merge_key(k) => {
+                    // merge.js's Symbol as a Map key.
+                    return Err(ToJsError::Unsupported(
+                        "a merge key in an ordered map".into(),
+                    ));
+                }
+                Some(k) => self.keyed(k)?,
+                None => (Js::Null, Id::Fresh),
+            };
+            let v = match value {
+                Some(v) => self.node(v)?,
+                None => Js::Null,
+            };
+            if out.iter().any(|(e, _)| same(e, &k)) {
+                return Err(ToJsError::Error(
+                    "Ordered maps must not include duplicate keys".into(),
+                ));
+            }
+            out.push((k, v));
+        }
+        Ok(Js::Map(out.into_iter().map(|((k, _), v)| (k, v)).collect()))
+    }
+
+    /// `node`'s value with its identity (`Id`).
+    fn keyed(&mut self, node: &'n Node) -> Result<(Js, Id), ToJsError> {
+        let v = self.node(node)?;
+        let target = match &node.kind {
+            Kind::Alias(source) => self.resolve(node, source),
+            _ => Some(node),
+        };
+        let id = match target {
+            Some(t) if matches!(v, Js::Date(_) | Js::Buffer(_)) => Id::Node(t),
+            Some(t) if matches!(node.kind, Kind::Alias(_)) || t.anchor.is_some() => self
+                .anchors
+                .iter()
+                .rposition(|a| std::ptr::eq(a.node, t))
+                .map_or(Id::Fresh, Id::Entry),
+            _ => Id::Fresh,
+        };
+        Ok((v, id))
+    }
+
+    /// Whether `alias` resolves to a collection still being built.
+    fn in_progress(&self, alias: &'n Node, source: &str) -> bool {
+        self.resolve(alias, source).is_some_and(|found| {
+            self.anchors
+                .iter()
+                .rev()
+                .find(|a| std::ptr::eq(a.node, found))
+                .is_some_and(|a| a.value.is_none())
+        })
+    }
+
+    /// Whether the document reads with the yaml-1.1 schema, whose merge tag is on by default.
+    fn yaml11(&self) -> bool {
+        self.dirs.explicit && self.dirs.version == "1.1"
+    }
+
+    /// `Alias.resolve(doc)`: the last node anchored with `source` before `alias`.
+    fn resolve(&self, alias: &'n Node, source: &str) -> Option<&'n Node> {
+        let mut found = None;
         for &n in &self.order {
             if std::ptr::eq(n, alias) {
                 break;
@@ -224,10 +369,151 @@ impl<'n> ToJs<'n> {
                 found = Some(n);
             }
         }
-        let Some(found) = found else {
+        found
+    }
+
+    /// `addMergeToJSMap`'s sources: the value (an alias resolved), or each item of a sequence,
+    /// each a map read as `toJSON(null, ctx, Map)` (`map_entries`).
+    fn merge_sources(&mut self, value: Option<&'n Node>) -> Result<Vec<Entries>, ToJsError> {
+        let value = match value {
+            Some(v) => self.resolved(v)?,
+            None => None,
+        };
+        let items: Vec<Option<&'n Node>> = match value {
+            // An !!omap's or !!pairs' items are pairs, never maps.
+            Some(Node {
+                kind: Kind::Seq(items),
+                tag: Some(t),
+                ..
+            }) if !items.is_empty() && (t == OMAP || t == PAIRS) => vec![None],
+            Some(Node {
+                kind: Kind::Seq(items),
+                ..
+            }) => {
+                let mut out = Vec::new();
+                for i in items {
+                    out.push(self.resolved(i)?);
+                }
+                out
+            }
+            other => vec![other],
+        };
+        let mut sources = Vec::new();
+        for item in items {
+            let Some(
+                source @ Node {
+                    kind: Kind::Map(pairs),
+                    ..
+                },
+            ) = item
+            else {
+                return Err(ToJsError::Error(
+                    "Merge sources must be maps or map aliases".into(),
+                ));
+            };
+            if self.merging.len() > 1000 {
+                // A map merged into itself ends at the alias count; this guards the stack.
+                return Err(ToJsError::Unsupported("a merge nested past 1000".into()));
+            }
+            self.merging.push(source);
+            let entries = if source.tag.as_deref() == Some(SET) && all_null(pairs) {
+                // YAMLSet.toJSON gives a Set, whose items mergeValue destructures as entries.
+                self.set_items(pairs)
+                    .and_then(|items| items.into_iter().map(|(item, _)| set_entry(item)).collect())
+            } else {
+                self.map_entries(pairs)
+            };
+            self.merging.pop();
+            sources.push(entries?);
+        }
+        Ok(sources)
+    }
+
+    /// `YAMLSet.toJSON`: addPairToJSMap into a Set, the keys alone with their identity.
+    fn set_items(&mut self, pairs: &'n [crate::nodes::Pair]) -> Result<Vec<(Js, Id)>, ToJsError> {
+        let mut out: Vec<(Js, Id)> = Vec::new();
+        for p in pairs {
+            let keys: Vec<(Js, Id)> = if self.yaml11() && merge_key(&p.key) {
+                let sources = self.merge_sources(p.value.as_ref())?;
+                sources.into_iter().flatten().map(|(k, _)| k).collect()
+            } else {
+                vec![self.keyed(&p.key)?]
+            };
+            for k in keys {
+                if !out.iter().any(|e| same(e, &k)) {
+                    out.push(k);
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    /// merge.js `resolveAliasValue`: `node` with an alias resolved to its anchor and counted
+    /// (none where none is set before it).
+    fn resolved(&mut self, node: &'n Node) -> Result<Option<&'n Node>, ToJsError> {
+        match &node.kind {
+            Kind::Alias(source) => Ok(self
+                .resolve_counted(node, source)?
+                .map(|i| self.anchors[i].node_ref)),
+            _ => Ok(Some(node)),
+        }
+    }
+
+    /// `YAMLMap.toJSON(null, ctx, Map)`: the entries keyed by JS value (SameValueZero), a merge
+    /// key's sources added where the map lacks their keys.
+    fn map_entries(&mut self, pairs: &'n [crate::nodes::Pair]) -> Result<Entries, ToJsError> {
+        let mut out: Vec<((Js, Id), Js)> = Vec::new();
+        for p in pairs {
+            if self.yaml11() && merge_key(&p.key) {
+                for source in self.merge_sources(p.value.as_ref())? {
+                    for (k, v) in source {
+                        if !out.iter().any(|(e, _)| same(e, &k)) {
+                            out.push((k, v));
+                        }
+                    }
+                }
+                continue;
+            }
+            let key = self.keyed(&p.key)?;
+            let value = match &p.value {
+                Some(v) => self.node(v)?,
+                None => Js::Null,
+            };
+            match out.iter_mut().find(|(e, _)| same(e, &key)) {
+                Some(slot) => slot.1 = value,
+                None => out.push((key, value)),
+            }
+        }
+        Ok(out)
+    }
+
+    /// `Alias.toJSON`: the last node anchored with `source` before the alias, counted against
+    /// yaml's `maxAliasCount` of 100.
+    fn alias(&mut self, alias: &'n Node, source: &str) -> Result<Js, ToJsError> {
+        let Some(i) = self.resolve_counted(alias, source)? else {
             return Err(ToJsError::Reference(format!(
                 "Unresolved alias (the anchor must be set before the alias): {source}"
             )));
+        };
+        match &self.anchors[i].value {
+            Some(v) => Ok(v.clone()),
+            // The collection being built: JS holds a cycle, which no JSON value does.
+            None => Err(ToJsError::Unsupported(format!(
+                "an alias inside its own anchor {}",
+                self.anchors[i].name
+            ))),
+        }
+    }
+
+    /// `Alias.resolve(doc, ctx)`: the anchor's entry (its node read first where it was not),
+    /// counted against yaml's `maxAliasCount` of 100; `None` where no anchor is set before it.
+    fn resolve_counted(
+        &mut self,
+        alias: &'n Node,
+        source: &str,
+    ) -> Result<Option<usize>, ToJsError> {
+        let Some(found) = self.resolve(alias, source) else {
+            return Ok(None);
         };
         if !self.anchors.iter().any(|a| std::ptr::eq(a.node, found)) {
             self.node(found)?;
@@ -237,12 +523,6 @@ impl<'n> ToJs<'n> {
             .iter()
             .rposition(|a| std::ptr::eq(a.node, found))
             .unwrap(); // INFALLIBLE: node(found) just above registered found as an anchor
-        if self.anchors[i].value.is_none() {
-            return Err(ToJsError::Unsupported(format!(
-                "an alias inside its own anchor {}",
-                self.anchors[i].name
-            )));
-        }
         self.anchors[i].count += 1;
         if self.anchors[i].alias_count == 0 {
             self.anchors[i].alias_count = self.alias_count(found);
@@ -252,7 +532,7 @@ impl<'n> ToJs<'n> {
                 "Excessive alias count indicates a resource exhaustion attack".into(),
             ));
         }
-        Ok(self.anchors[i].value.clone().unwrap()) // INFALLIBLE: is_none returned above
+        Ok(Some(i))
     }
 
     /// `getAliasCount(doc, node, anchors)`.
@@ -286,14 +566,148 @@ impl<'n> ToJs<'n> {
     }
 }
 
+/// merge.js `isMergeKey`'s key: a plain scalar `<<` (a quoted one is a string).
+fn merge_key(node: &Node) -> bool {
+    matches!(&node.kind, Kind::Scalar(s)
+        if matches!(s.ty, None | Some(crate::nodes::ScalarType::Plain))
+            && matches!(&s.value, Value::Str(u) if *u == [u16::from(b'<'), u16::from(b'<')]))
+}
+
+/// mergeValue's `const [key, value]` of a !!set item: a string's first two code points, an
+/// array's or a Buffer's first two items, `undefined` past the end; V8's TypeError for an item
+/// that is not iterable.
+fn set_entry(item: Js) -> Result<((Js, Id), Js), ToJsError> {
+    let two: Vec<Js> = match item {
+        Js::Str(units) => char::decode_utf16(units.iter().copied())
+            .scan(0, |at, c| {
+                let n = c.map_or(1, char::len_utf16);
+                let unit = units[*at..*at + n].to_vec();
+                *at += n;
+                Some(Js::Str(unit))
+            })
+            .take(2)
+            .collect(),
+        Js::Arr(items) => items.into_iter().take(2).collect(),
+        Js::Buffer(bytes) => bytes
+            .iter()
+            .take(2)
+            .map(|b| Js::Num(f64::from(*b)))
+            .collect(),
+        Js::Set(_) | Js::Map(_) => {
+            // A !!set or !!omap as a set's key: iterable in JS, its items not tracked by identity.
+            return Err(ToJsError::Unsupported(
+                "a collection key in a !!set merge source".into(),
+            ));
+        }
+        _ => return Err(ToJsError::Error(".for is not iterable".into())),
+    };
+    let mut two = two.into_iter();
+    let key = two.next().unwrap_or(Js::Undefined);
+    let value = two.next().unwrap_or(Js::Undefined);
+    if matches!(
+        key,
+        Js::Arr(_) | Js::Obj(_) | Js::Map(_) | Js::Set(_) | Js::Date(_) | Js::Buffer(_)
+    ) {
+        // An object key's identity (a Map target dedups by it) is not tracked through an array.
+        return Err(ToJsError::Unsupported(
+            "an object key in a !!set merge source".into(),
+        ));
+    }
+    Ok(((key, Id::Fresh), value))
+}
+
+/// The property key `Object.defineProperty` makes of a merged map's JS key (ToPropertyKey).
+fn property_key(key: &Js) -> Result<Vec<u16>, ToJsError> {
+    Ok(match key {
+        Js::Null => "null".encode_utf16().collect(),
+        Js::Arr(_) | Js::Obj(_) | Js::Map(_) | Js::Set(_) => js_string(key)?,
+        Js::Date(_) | Js::Buffer(_) => {
+            // String(date) is in the local time zone, String(buffer) its UTF-8 text.
+            return Err(ToJsError::Unsupported(
+                "a Date or Buffer key in a merge source".into(),
+            ));
+        }
+        other => string_key(other),
+    })
+}
+
+/// `String(value)` of a merged collection key: an array joined with commas (null as ''), an
+/// object `[object Object]`.
+fn js_string(v: &Js) -> Result<Vec<u16>, ToJsError> {
+    Ok(match v {
+        Js::Null | Js::Undefined => Vec::new(),
+        Js::Arr(items) => {
+            let mut out = Vec::new();
+            for (n, item) in items.iter().enumerate() {
+                if n > 0 {
+                    out.push(u16::from(b','));
+                }
+                out.extend(js_string(item)?);
+            }
+            out
+        }
+        Js::Obj(_) => "[object Object]".encode_utf16().collect(),
+        Js::Map(_) => "[object Map]".encode_utf16().collect(),
+        Js::Set(_) => "[object Set]".encode_utf16().collect(),
+        Js::Date(_) | Js::Buffer(_) => {
+            return Err(ToJsError::Unsupported(
+                "a Date or Buffer key in a merge source".into(),
+            ));
+        }
+        other => string_key(other),
+    })
+}
+
+/// Which JS object a value is: a Date or a Buffer is its scalar's own value, a collection an
+/// anchor's `res` (each alias to it the same one); any other collection is new.
+/// A Map's entries, each key with its identity.
+type Entries = Vec<((Js, Id), Js)>;
+
+#[derive(Clone, Copy, PartialEq)]
+enum Id {
+    Node(*const Node),
+    Entry(usize),
+    Fresh,
+}
+
+/// SameValueZero, as a Map or a Set finds a key: an object equals only itself.
+fn same(a: &(Js, Id), b: &(Js, Id)) -> bool {
+    match (&a.0, &b.0) {
+        (Js::Num(x), Js::Num(y)) => x == y || (x.is_nan() && y.is_nan()),
+        (Js::Str(x), Js::Str(y)) => x == y,
+        (Js::Bool(x), Js::Bool(y)) => x == y,
+        (Js::Null, Js::Null) | (Js::Undefined, Js::Undefined) => true,
+        _ => a.1 != Id::Fresh && a.1 == b.1,
+    }
+}
+
+/// set.js's test: a map whose values are all null, as `hasAllNullValues(true)` reads it.
+fn all_null(pairs: &[crate::nodes::Pair]) -> bool {
+    pairs.iter().all(|p| match &p.value {
+        None => true,
+        Some(v) => {
+            matches!(&v.kind, Kind::Scalar(s) if s.value == Value::Null)
+                && v.comment_before.is_none()
+                && v.comment.is_none()
+                && v.tag.is_none()
+        }
+    })
+}
+
+const SET: &str = "tag:yaml.org,2002:set";
+const OMAP: &str = "tag:yaml.org,2002:omap";
+const PAIRS: &str = "tag:yaml.org,2002:pairs";
+
 /// `stringifyKey(key, jsKey)` for a key that is not a collection.
 fn string_key(key: &Js) -> Vec<u16> {
     match key {
+        Js::Undefined => "undefined".encode_utf16().collect(),
         Js::Null => Vec::new(),
         Js::Bool(b) => (if *b { "true" } else { "false" }).encode_utf16().collect(),
         Js::Num(n) => js_number(*n).encode_utf16().collect(),
         Js::Str(s) => s.clone(),
-        Js::Arr(_) | Js::Obj(_) => unreachable!("a collection key is written by key_string"), // INFALLIBLE: the caller matches collections first
+        // INFALLIBLE: the callers match objects first
+        _ => unreachable!("an object key is written by key_string"),
     }
 }
 

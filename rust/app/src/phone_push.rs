@@ -33,6 +33,29 @@ fn paired(call_: &Call) -> Option<Result<(Value, [u8; 32]), ExitCode>> {
     }
 }
 
+/// `{ pairingId, ...answer }`: a string spreads its UTF-16 units (a character past the BMP into two
+/// lone surrogates, as js_json markers) and an array its items, under index keys, which JavaScript
+/// orders first.
+fn spread(id: &str, answer: Value) -> Value {
+    let mut data = Map::new();
+    data.insert("pairingId".into(), json!(id));
+    match answer {
+        Value::Object(fields) => data.extend(fields),
+        Value::String(text) => {
+            for (i, unit) in text.encode_utf16().enumerate() {
+                data.insert(i.to_string(), crate::js_json::string(&[unit]));
+            }
+        }
+        Value::Array(items) => {
+            for (i, item) in items.into_iter().enumerate() {
+                data.insert(i.to_string(), item);
+            }
+        }
+        _ => {}
+    }
+    Value::Object(crate::js_json::object_order(data))
+}
+
 /// `phone push-test`: the broker's answer, with the pairing's id first.
 pub fn test(call_: &Call) -> Option<ExitCode> {
     let json = call_.json;
@@ -64,31 +87,7 @@ pub fn test(call_: &Call) -> Option<ExitCode> {
         Err(e) => return Some(fail(json, "internal", &broker_error(&e, broker))),
         Ok(answer) => answer,
     };
-    // `{ pairingId, ...answer }`: a string spreads its UTF-16 units and an array its items, under
-    // index keys, which JavaScript orders first.
-    let mut data = Map::new();
-    data.insert("pairingId".into(), json!(id));
-    match answer {
-        Value::Object(fields) => data.extend(fields),
-        Value::String(text) => {
-            // A character past the BMP spreads into two lone surrogates, which JSON.stringify
-            // escapes and serde_json cannot hold: that answer goes to the original.
-            if text.chars().any(|c| c.len_utf16() == 2) {
-                return None;
-            }
-            let units: Vec<u16> = text.encode_utf16().collect();
-            for (i, unit) in units.iter().enumerate() {
-                data.insert(i.to_string(), json!(String::from_utf16_lossy(&[*unit])));
-            }
-        }
-        Value::Array(items) => {
-            for (i, item) in items.into_iter().enumerate() {
-                data.insert(i.to_string(), item);
-            }
-        }
-        _ => {}
-    }
-    let data = Value::Object(crate::js_json::object_order(data));
+    let data = spread(id, answer);
     let to = data["pairingId"].clone();
     let to = crate::phone_pair::js_text(Some(&to))?;
     Some(say_data(
@@ -270,4 +269,35 @@ pub fn push(call_: &Call) -> Option<ExitCode> {
         other => other.to_owned(),
     };
     Some(say_data(json, &data, &text))
+}
+
+#[cfg(test)]
+mod twin {
+    /// The fuzz twin of `spread` against `{ pairingId, ...answer }` in node:
+    /// `PUSH_TWIN=<cases.jsonl>`, each `[the answer's JSON, JSON.stringify of the spread]`; an
+    /// answer js_json::parse cannot hold counts apart.
+    #[test]
+    #[ignore]
+    fn spread_against_node() {
+        let path = std::env::var("PUSH_TWIN").unwrap();
+        let (mut ok, mut unsure, mut bad) = (0, 0, Vec::new());
+        for line in std::fs::read_to_string(path).unwrap().lines() {
+            let (answer, node): (String, String) = serde_json::from_str(line).unwrap();
+            let Some(Some(value)) = crate::js_json::parse(&answer) else {
+                unsure += 1;
+                continue;
+            };
+            let got = crate::js_json::compact(&super::spread("pid", value));
+            if got == node {
+                ok += 1;
+            } else {
+                bad.push(format!("{answer}: rust {got} node {node}"));
+            }
+        }
+        eprintln!(
+            "{}",
+            serde_json::json!({"ok": ok, "unsure": unsure, "bad": bad.len()})
+        );
+        assert!(bad.is_empty(), "{:#?}", &bad[..bad.len().min(8)]);
+    }
 }

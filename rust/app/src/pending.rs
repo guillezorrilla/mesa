@@ -10,7 +10,7 @@ use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 
 use crate::dispatch::Call;
-use crate::output::{say_data, usage_error};
+use crate::output::{Failure, say_data};
 
 /// What the readers check sits at a dialog's bottom.
 const TAIL_LINES: usize = 40;
@@ -41,45 +41,47 @@ pub struct Read {
     pub waiting: bool,
 }
 
-/// `readPrompt`: refusals as core words them (`Err`), else what the pane shows; `None` for
+/// `readPrompt`: refusals as core throws them (`Err`), else what the pane shows; `None` for
 /// the original.
-pub fn read(call: &Call, id: &str) -> Option<Result<Read, ExitCode>> {
-    let json = call.json;
-    let dir = crate::profile::path(call, "sessions")?;
-    let r = Value::Object(crate::records::get(Path::new(&dir), id)?);
+pub fn read(call: &Call, id: &str) -> Option<Result<Read, Failure>> {
+    let dir = crate::profile::path_of(call, "sessions");
+    let r = match crate::records::record(Path::new(&dir), id) {
+        Ok(r) => Value::Object(r),
+        Err(failure) => return Some(Err(failure)),
+    };
     if r["agent"] == "terminal" {
         let message = format!("session {id} is a plain terminal; it waits on no agent prompt");
-        return Some(Err(usage_error(json, &message)));
+        return Some(Err(Failure::new("usage", message)));
     }
     if r["kind"] == "run" {
         let message = format!(
             "session {id} is a skill run (mesa run), which waits on no prompt: its agent reads no input and ends by itself"
         );
-        return Some(Err(usage_error(json, &message)));
+        return Some(Err(Failure::new("usage", message)));
     }
     if !crate::tmux::find_window(call, &r)?.is_some_and(|p| p["dead"] != true) {
-        return Some(Err(crate::records::session_ended(json)));
+        return Some(Err(crate::records::ended()));
     }
-    let events = crate::profile::path(call, "events")?;
+    let events = crate::profile::path_of(call, "events");
     let event = crate::hook_events::read_tail(Path::new(&events), id, Some(EVENT_BYTES))?
         .into_iter()
         .rfind(|e| crate::hook_events::parent(e) && e["event"] != "Notification");
-    let target = (
-        r["tmux"]["session"].as_str()?.to_owned(),
-        r["tmux"]["window"].as_str()?.to_owned(),
-    );
+    let text = |v: &Value| v.as_str().unwrap_or_default().to_owned();
+    let target = (text(&r["tmux"]["session"]), text(&r["tmux"]["window"]));
     let socket = crate::tmux::socket(call)?;
     let tail = match capture(&socket, (&target.0, &target.1), TAIL_LINES) {
         Ok(tail) => tail,
-        Err(failed) => return Some(Err(failed.print(json))),
+        Err(failed) => return Some(Err(Failure::new(failed.code, failed.message))),
     };
-    let agent = r["agent"].as_str()?;
+    let agent = r["agent"].as_str().unwrap_or_default();
     let prompt = match agent {
         "claude" => crate::prompt_readers::claude(&tail, event.as_ref()),
         "codex" => crate::prompt_readers::codex(&tail, event.as_ref()),
         _ => None,
     };
-    let state = crate::screen::state(agent, &tail).or(r["lastState"]["state"].as_str())?;
+    let state = crate::screen::state(agent, &tail)
+        .or(r["lastState"]["state"].as_str())
+        .unwrap_or_default();
     let waiting = matches!(state, "waiting-permission" | "waiting-question");
     let prompt = match prompt {
         Some(p) => {
@@ -124,15 +126,16 @@ fn prompt_id(event: Option<&Map<String, Value>>, p: &Prompt) -> String {
 
 /// The CLI's text of a pending prompt: why Mesa cannot answer it, or the prompt, its options,
 /// and how to answer.
-fn said(data: &Value) -> Option<String> {
+fn said(data: &Value) -> String {
+    let s = |v: &Value| v.as_str().unwrap_or_default().to_owned();
     if data["status"] == "unsupported" {
-        return Some(data["reason"].as_str()?.to_owned());
+        return s(&data["reason"]);
     }
-    let (id, key) = (data["session"].as_str()?, data["id"].as_str()?);
-    let (kind, summary) = (data["kind"].as_str()?, data["summary"].as_str()?);
-    let mut text = vec![format!("{kind} {key}: {summary}")];
-    for o in data["options"].as_array()? {
-        text.push(format!("  {}: {}", o["id"].as_str()?, o["label"].as_str()?));
+    let (id, key) = (s(&data["session"]), s(&data["id"]));
+    let kind = s(&data["kind"]);
+    let mut text = vec![format!("{kind} {key}: {}", s(&data["summary"]))];
+    for o in data["options"].as_array().into_iter().flatten() {
+        text.push(format!("  {}: {}", s(&o["id"]), s(&o["label"])));
     }
     if data["freeText"] == true {
         text.push(if kind == "permission" {
@@ -142,37 +145,37 @@ fn said(data: &Value) -> Option<String> {
         });
     }
     text.push(format!("answer: mesa answer {id} <option> --prompt {key}"));
-    Some(text.join("\n"))
+    text.join("\n")
 }
 
-/// `mesa prompt` of a session in a terminal view: the prompt and its options, or why Mesa
-/// cannot answer it.
-pub fn answer(call: &Call) -> Option<ExitCode> {
-    let id = call.one("session")?;
-    let dir = crate::profile::path(call, "sessions")?;
-    let r = Value::Object(crate::records::get(Path::new(&dir), id)?);
+/// `pendingPrompt`: session `id`'s pending prompt with its answers, `unsupported` when it waits
+/// on one its agent's reader does not qualify, or the refusal core throws; `None` for the original.
+pub fn prompt(call: &Call, id: &str) -> Option<Result<Value, Failure>> {
+    let dir = crate::profile::path_of(call, "sessions");
+    let r = match crate::records::record(Path::new(&dir), id) {
+        Ok(r) => Value::Object(r),
+        Err(failure) => return Some(Err(failure)),
+    };
+    let not_waiting = || Failure::new("usage", format!("session {id} is not waiting on a prompt"));
     if r["view"] == "structured" {
-        let Some((_, prompt)) = crate::structured::found(call, &r)? else {
-            let message = format!("session {id} is not waiting on a prompt");
-            return Some(usage_error(call.json, &message));
-        };
-        return Some(say_data(call.json, &prompt, &said(&prompt)?));
+        return Some(match crate::structured::found(call, &r)? {
+            Some((_, prompt)) => Ok(prompt),
+            None => Err(not_waiting()),
+        });
     }
     let read = match read(call, id)? {
         Ok(read) => read,
-        Err(code) => return Some(code),
+        Err(failed) => return Some(Err(failed)),
     };
     let Some((p, key)) = read.prompt else {
         if read.waiting {
             let reason =
                 format!("Mesa cannot answer this prompt; answer it in the pane (mesa attach {id})");
-            let data = json!({"status": "unsupported", "session": id, "reason": reason});
-            return Some(say_data(call.json, &data, &reason));
+            return Some(Ok(
+                json!({"status": "unsupported", "session": id, "reason": reason}),
+            ));
         }
-        return Some(usage_error(
-            call.json,
-            &format!("session {id} is not waiting on a prompt"),
-        ));
+        return Some(Err(not_waiting()));
     };
     let mut data = Map::new();
     data.insert("status".into(), json!("pending"));
@@ -186,6 +189,13 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let options: Vec<Value> = p.options.iter().map(|o| o.option.clone()).collect();
     data.insert("options".into(), json!(options));
     data.insert("freeText".into(), json!(p.free_text.is_some()));
-    let data = Value::Object(data);
-    Some(say_data(call.json, &data, &said(&data)?))
+    Some(Ok(Value::Object(data)))
+}
+
+/// `mesa prompt`: the prompt and its options, or why Mesa cannot answer it.
+pub fn answer(call: &Call) -> Option<ExitCode> {
+    match prompt(call, call.arg("session"))? {
+        Ok(data) => Some(say_data(call.json, &data, &said(&data))),
+        Err(failed) => Some(failed.answer(call.json)),
+    }
 }

@@ -9,7 +9,7 @@ use serde_json::{Map, Value};
 use crate::dispatch::Call;
 use crate::hook::{Record, config_if_any, explore_on_haiku};
 use crate::hook_due::{capture_due, claims_done, queued_after};
-use crate::hook_pointer::pointer;
+use crate::hook_pointer::{cwd_of, started_pointer};
 use crate::output::fail;
 
 /// A record update after the event is written: core's error when it fails, a held lock's as
@@ -53,8 +53,8 @@ pub(crate) fn turn_reports(
         return Some(None);
     }
     let hold = sessions["reportHoldSeconds"].as_f64()?;
-    let file = crate::profile::path(call, "reports")?;
-    let events = crate::profile::path(call, "events")?;
+    let file = crate::profile::path_of(call, "reports");
+    let events = crate::profile::path_of(call, "events");
     let (file, events) = (Path::new(&file), Path::new(&events));
     let due = crate::report_delivery::due_dry(file, events, &records, hold, Some(parent))?;
     // Its prompt is written once claimed: one this port cannot word is the original's.
@@ -65,7 +65,6 @@ pub(crate) fn turn_reports(
         parent: parent.to_owned(),
         records,
         hold,
-        continues: !due.is_empty(),
     }))
 }
 
@@ -81,6 +80,12 @@ pub(crate) struct Plan {
     /// startCapture's session, when a Vault capture is due at this turn's end, and whether its
     /// reports are read again after it (its run is a child the reports then see).
     pub(crate) capture: Option<(String, bool)>,
+    /// checkDone's session and reply, asked when no report continues the turn.
+    pub(crate) done: Option<(Record, String)>,
+    /// advise's session and prompt, for a UserPromptSubmit of the conversation Mesa holds.
+    pub(crate) advise: Option<(Record, Option<String>)>,
+    /// startAfter: what was queued after a session whose agent ended.
+    pub(crate) queue: Option<(crate::launch::Ctx, Vec<crate::queue_start::Due>)>,
 }
 
 /// A parent's turn end with children reporting to it.
@@ -88,7 +93,6 @@ pub(crate) struct TurnReports {
     pub(crate) parent: String,
     pub(crate) records: Vec<Value>,
     pub(crate) hold: f64,
-    pub(crate) continues: bool,
 }
 
 /// Everything `hookEvent` does after the event, for a record as it will be (`after`); `None`
@@ -109,6 +113,9 @@ pub(crate) fn plan(
         instruction: String::new(),
         reports: None,
         capture: None,
+        done: None,
+        advise: None,
+        queue: None,
     };
     // owner: the live record whose own native conversation sent the event.
     let owner = after.as_ref().filter(|r| {
@@ -134,7 +141,7 @@ pub(crate) fn plan(
             }
             if let Some(turned) = owner {
                 let config = config()?;
-                let events = crate::profile::path(call, "events")?;
+                let events = crate::profile::path_of(call, "events");
                 if capture_due(&config, turned, Path::new(&events))? {
                     // startCapture, after the event and its readings are written.
                     crate::capture_land::ready(config.as_ref()?["vault"].as_str()?)?;
@@ -147,15 +154,12 @@ pub(crate) fn plan(
                 if continues && !active {
                     // reportsAtTurnEnd, then checkDone when no report is due.
                     plan.reports = turn_reports(call, &config, dir, turned["id"].as_str()?)?;
-                    let continued = plan.reports.as_ref().is_some_and(|r| r.continues);
-                    // StopContinued is logged from the payload as an object.
-                    if continued && !line["payload"].is_object() {
-                        return None;
-                    }
                     // checkDone asks the model only of a reply that calls the work done.
-                    let reply = line["payload"]["last_assistant_message"].as_str();
-                    if !continued && reply.is_some_and(claims_done) && model(&config) != "none" {
-                        return None;
+                    let reply = crate::js_json::lossy(&line["payload"]["last_assistant_message"]);
+                    if let Some(reply) = reply.filter(|r| claims_done(r))
+                        && model(&config) != "none"
+                    {
+                        plan.done = Some((turned.clone(), reply));
                     }
                 }
             }
@@ -169,8 +173,14 @@ pub(crate) fn plan(
             let quitting = after
                 .as_ref()
                 .is_some_and(|r| r.get("sleeping").is_some() || r.get("switching").is_some());
-            if state.is_some() && !quitting && queued_after(dir, line["mesaSessionId"].as_str()?)? {
-                return None;
+            let id = line["mesaSessionId"].as_str()?;
+            if state.is_some() && !quitting && queued_after(dir, id)? {
+                // A config that does not open starts nothing, as startQueue's failed start does.
+                plan.queue = crate::config::loaded(call).ok().and_then(|config| {
+                    let ctx = crate::launch::Ctx::new(call, config)?;
+                    let due = crate::queue_start::plan(call, &ctx, id)?;
+                    Some((ctx, due))
+                });
             }
         }
         "PreToolUse" if agent == "claude" => {
@@ -182,53 +192,16 @@ pub(crate) fn plan(
                     Some(v) => v["prompt"].as_str().map(str::to_owned),
                     None => None,
                 };
-                let asked =
-                    |s: Option<&str>| s.is_some_and(|s| !crate::schema::js_trim(s).is_empty());
-                let config = config()?;
-                if (asked(prompt.as_deref()) || asked(asking["goal"].as_str()))
-                    && model(&config) != "none"
-                {
-                    return None;
+                if model(&config()?) != "none" {
+                    plan.advise = Some((asking.clone(), prompt));
                 }
             }
         }
         "SessionStart" => {
-            if let Some(started) = owner {
-                let folder = started["cwd"]
-                    .as_str()
-                    .or_else(|| started["worktree"]["path"].as_str())
-                    .map(str::to_owned);
-                let cwd = match folder {
-                    Some(cwd) => Some(cwd),
-                    None => {
-                        let registry = crate::profile::path(call, "registry")?;
-                        crate::projects::registry(Path::new(&registry))?
-                            .iter()
-                            .find(|e| e["name"] == started["project"])
-                            .and_then(|e| e["path"].as_str().map(str::to_owned))
-                    }
-                };
-                if let Some(cwd) = cwd {
-                    let config = config()?;
-                    // decisionsReach: the decision command is configured while a model is and the
-                    // person has not turned it off, which a session's decisions file says.
-                    let decisions = if model(&config) == "none" {
-                        false
-                    } else {
-                        let file = crate::profile::path(call, "decisions")?;
-                        let file =
-                            Path::new(&file).join(format!("{}.json", started["id"].as_str()?));
-                        if file.exists() {
-                            return None;
-                        }
-                        true
-                    };
-                    let guidelines = config
-                        .as_ref()
-                        .is_some_and(|c| c["sessions"]["guidelines"] == true);
-                    let profile = crate::profile::name(call)?;
-                    plan.instruction = pointer(started, &profile, &cwd, decisions, guidelines);
-                }
+            if let Some(started) = owner
+                && let Some(cwd) = cwd_of(call, started)?
+            {
+                plan.instruction = started_pointer(call, started, &cwd, &config()?)?;
             }
         }
         _ => {}

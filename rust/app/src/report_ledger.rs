@@ -166,11 +166,11 @@ fn reports_to_parent(r: &Value) -> bool {
 }
 
 /// `nameOf`: its title, up to 80 characters.
-fn name_of(r: &Value) -> Option<String> {
+pub(crate) fn name_of(r: &Value) -> Option<String> {
     short(&crate::records::title(r, r["id"].as_str()?), 80)
 }
 
-fn is_explicit(kind: &Value) -> bool {
+pub(crate) fn is_explicit(kind: &Value) -> bool {
     kind.as_str().is_some_and(|k| EXPLICIT.contains(&k))
 }
 
@@ -269,7 +269,7 @@ pub fn add_report(pending: &[Value], report: Value) -> Vec<Value> {
 }
 
 /// `withLatest`: `report` kept as its child's newest when it says something and is newer.
-fn with_latest(latest: &mut Map<String, Value>, report: &Value) {
+pub(crate) fn with_latest(latest: &mut Map<String, Value>, report: &Value) {
     let Some(child) = report["child"].as_str() else {
         return;
     };

@@ -6,48 +6,50 @@
 use std::path::Path;
 use std::process::ExitCode;
 
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use crate::dispatch::Call;
-use crate::output::{say_data, usage_error};
+use crate::output::{Failure, say_data, usage_error};
 use crate::untrusted::FENCE;
 
 /// At most this many events go in one prompt; the rest wait for the session's next idle turn.
 const PER_PROMPT: usize = 10;
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
-    let config = match crate::config::open(call)? {
-        Err(code) => return Some(code),
-        Ok(config) => config,
-    };
+    Some(deliver(call).unwrap_or_else(|code| code))
+}
+
+fn deliver(call: &Call) -> Result<ExitCode, ExitCode> {
+    let json = call.json;
+    let config = crate::config::loaded(call)?;
     if config["sessions"]["prEvents"] == false {
-        return Some(usage_error(
-            call.json,
+        return Err(usage_error(
+            json,
             "PR events are off; turn them on with mesa config set sessions.prEvents true",
         ));
     }
-    let threshold = config["decisions"]["threshold"].as_f64()?;
-    let ledger = crate::profile::path(call, "prEvents")?;
+    // ConfigSchema defaults it; a config that loaded has it.
+    let threshold = config["decisions"]["threshold"]
+        .as_f64()
+        .unwrap_or_default();
+    let ledger = crate::profile::path_of(call, "prEvents");
+    let broken = |what: &str| Failure::internal(format!("{what} does not read")).answer(json);
+    let unread = || broken(&ledger);
     let ledger = Path::new(&ledger);
-    let (rows, found) = crate::pr_events::scan(call)?;
-    // A background session's new view, which a send may open, is the original's.
-    if rows
-        .iter()
-        .any(|r| crate::js_json::truthy(&r["backgroundId"]))
-    {
-        return None;
-    }
-    prune(ledger, &rows, &found.checked)?;
+    let (rows, found) = crate::pr_events::scan(call).map_err(|f| f.answer(json))?;
+    prune(ledger, &rows, &found.checked).ok_or_else(unread)?;
     let mut deliveries = Vec::new();
     if !found.events.is_empty() {
         // The gh calls took a while: the board looks again, so a turn begun meanwhile is seen.
         let now: Vec<Value> = match crate::board::empty(call) {
             Some(()) => Vec::new(),
-            None => crate::board_look::rows(call, "board")?,
+            None => crate::board_look::rows(call, "board")
+                .ok_or_else(|| broken("the board"))?
+                .map_err(|failed| failed.print(call.json))?,
         };
         let now: Vec<Value> = now.into_iter().filter(crate::pr_events::watched).collect();
         for row in &rows {
-            let id = row["id"].as_str()?;
+            let id = row["id"].as_str().unwrap_or_default();
             let pending: Vec<&Value> = found.events.iter().filter(|e| e["session"] == id).collect();
             let Some(current) = now.iter().find(|r| r["id"] == id) else {
                 continue;
@@ -58,7 +60,11 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             let ids = |events: &[&Value]| {
                 json!(events.iter().map(|e| e["id"].clone()).collect::<Vec<_>>())
             };
-            let placement = match crate::idle_delivery::idle_placement(current, threshold)? {
+            // A row with no state to place is never typed into.
+            let Some(placed) = crate::idle_delivery::idle_placement(current, threshold) else {
+                continue;
+            };
+            let placement = match placed {
                 Ok(placement) => placement,
                 Err(mut waiting) => {
                     waiting.insert("events".into(), ids(&pending));
@@ -67,7 +73,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 }
             };
             let wanted: Vec<&Value> = pending.into_iter().take(PER_PROMPT).collect();
-            let claimed = claim(ledger, &wanted)?;
+            let claimed = claim(ledger, &wanted).ok_or_else(unread)?;
             // Another mesa claimed them since the scan: its pass delivers them.
             if claimed.is_empty() {
                 continue;
@@ -81,47 +87,69 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             let what = crate::idle_delivery::What {
                 summary: format!("Forwarded {} PR events to session {id}", claimed.len()),
                 inputs: json!({"session": id, "events": ids(&claimed), "pullRequests": urls}),
-                prompt: prompt(&claimed)?,
+                prompt: prompt(&claimed),
+                outputs: Map::new(),
             };
-            let mut delivery = crate::idle_delivery::deliver_idle(call, current, &placement, what)?;
+            // A send refused as it said so itself (a view that could not open) typed nothing.
+            let delivered = crate::output::quietly(|| {
+                crate::idle_delivery::deliver_idle(call, current, &placement, what)
+            });
+            let mut delivery = delivered.unwrap_or_else(|| {
+                let mut failed = Map::new();
+                failed.insert("session".into(), current["id"].clone());
+                failed.insert("state".into(), current["lastState"]["state"].clone());
+                failed.insert(
+                    "confidence".into(),
+                    current["lastState"]["confidence"].clone(),
+                );
+                let reason = crate::output::last_failure().map_or_else(
+                    || "the session could not be sent to".to_owned(),
+                    |(_, message)| message,
+                );
+                failed.insert("status".into(), json!("failed"));
+                failed.insert("reason".into(), json!(reason));
+                failed
+            });
             if delivery["status"] == "failed" {
-                release(ledger, &claimed)?;
+                release(ledger, &claimed).ok_or_else(unread)?;
             }
             delivery.insert("events".into(), ids(&claimed));
             deliveries.push(Value::Object(delivery));
         }
     }
-    let mut lines = vec![crate::pr_events::gh_line(&found.gh)?];
+    let mut lines = vec![crate::pr_events::gh_line(&found.gh)];
     for d in &deliveries {
         let reason = d["reason"]
             .as_str()
             .map(|r| format!(" ({r})"))
             .unwrap_or_default();
+        let text = |k: &str| d[k].as_str().unwrap_or_default();
+        let events = d["events"].as_array().map_or(0, Vec::len);
         lines.push(format!(
-            "{}: {} {} events{reason}",
-            d["session"].as_str()?,
-            d["status"].as_str()?,
-            d["events"].as_array()?.len()
+            "{}: {} {events} events{reason}",
+            text("session"),
+            text("status")
         ));
     }
-    lines.extend(crate::pr_events::problem_lines(&found.problems)?);
+    lines.extend(crate::pr_events::problem_lines(&found.problems));
     let data = json!({"gh": found.gh, "problems": found.problems, "deliveries": deliveries});
-    Some(say_data(call.json, &data, &lines.join("\n")))
+    Ok(say_data(json, &data, &lines.join("\n")))
 }
 
 /// `failingKey` of a check event.
-fn key_of(e: &Value) -> Option<String> {
-    Some(crate::pr_events::failing_key(
-        e["session"].as_str()?,
-        e["project"].as_str()?,
-        &crate::js_json::number_text(e["pr"]["number"].as_f64()?),
-        e["check"].as_str().unwrap_or_default(),
-    ))
+fn key_of(e: &Value) -> String {
+    let text = |k: &str| e[k].as_str().unwrap_or_default();
+    crate::pr_events::failing_key(
+        text("session"),
+        text("project"),
+        &crate::pr_events::number(&e["pr"]["number"]),
+        text("check"),
+    )
 }
 
 /// `moveFailing`: the failing checks once `events` are told (or given back): a failure adds its
 /// check, a fix removes it, as a JavaScript Set keeps them.
-fn move_failing(failing: &mut Vec<String>, events: &[&Value], told: bool) -> Option<()> {
+fn move_failing(failing: &mut Vec<String>, events: &[&Value], told: bool) {
     let mut keys: Vec<String> = Vec::new();
     for k in failing.drain(..) {
         if !keys.contains(&k) {
@@ -129,11 +157,11 @@ fn move_failing(failing: &mut Vec<String>, events: &[&Value], told: bool) -> Opt
         }
     }
     for e in events {
-        let kind = e["kind"].as_str()?;
+        let kind = e["kind"].as_str().unwrap_or_default();
         if kind != "check-failed" && kind != "check-fixed" {
             continue;
         }
-        let key = key_of(e)?;
+        let key = key_of(e);
         if (kind == "check-failed") == told {
             if !keys.contains(&key) {
                 keys.push(key);
@@ -143,7 +171,6 @@ fn move_failing(failing: &mut Vec<String>, events: &[&Value], told: bool) -> Opt
         }
     }
     *failing = keys;
-    Some(())
 }
 
 /// The ledger's `claim`: those of `events` no other process claimed first, now delivered.
@@ -159,16 +186,17 @@ fn claim<'a>(ledger: &Path, events: &[&'a Value]) -> Option<Vec<&'a Value>> {
                 .iter()
                 .filter_map(|e| e["id"].as_str().map(str::to_owned)),
         );
-        move_failing(failing, &claimed, true).map(|()| claimed)
-    })?
+        move_failing(failing, &claimed, true);
+        claimed
+    })
 }
 
 /// The ledger's `release`: claimed `events` whose send typed nothing, given back.
 fn release(ledger: &Path, events: &[&Value]) -> Option<()> {
     crate::pr_event_ledger::change(ledger, |delivered, failing| {
         delivered.retain(|d| !events.iter().any(|e| e["id"] == d.as_str()));
-        move_failing(failing, events, false)
-    })?
+        move_failing(failing, events, false);
+    })
 }
 
 /// The ledger's `prune`: the failing checks a fix can no longer follow dropped: a session's that
@@ -211,23 +239,18 @@ fn review_state(state: &str) -> &'static str {
 }
 
 /// `lines`: one event's lines, with its link; only a trusted author's text, fenced.
-fn lines(e: &Value) -> Option<Vec<String>> {
+fn lines(e: &Value) -> Vec<String> {
     let who = e["author"].as_str().unwrap_or("someone");
     let at = e["path"]
         .as_str()
         .map(|p| format!(" on {p}"))
         .unwrap_or_default();
-    let url = e["url"].as_str()?;
+    let text = |k: &str| e[k].as_str().unwrap_or_default();
+    let url = text("url");
     let review = e["kind"] == "review";
-    Some(match e["kind"].as_str()? {
-        "check-failed" => vec![format!(
-            "- check \"{}\" failed: {url}",
-            e["check"].as_str()?
-        )],
-        "check-fixed" => vec![format!(
-            "- check \"{}\" passes again: {url}",
-            e["check"].as_str()?
-        )],
+    match text("kind") {
+        "check-failed" => vec![format!("- check \"{}\" failed: {url}", text("check"))],
+        "check-fixed" => vec![format!("- check \"{}\" passes again: {url}", text("check"))],
         _ if e["trusted"] != true => {
             let did = if review { "reviewed" } else { "commented" };
             vec![format!("- {who} (not a collaborator) {did}{at}: {url}")]
@@ -249,12 +272,12 @@ fn lines(e: &Value) -> Option<Vec<String>> {
                 None => vec![head],
             }
         }
-    })
+    }
 }
 
 /// `prEventPrompt`: one short prompt for one session's events, each pull request with its link;
 /// when it quotes GitHub text, its first line says that text is data.
-fn prompt(events: &[&Value]) -> Option<String> {
+fn prompt(events: &[&Value]) -> String {
     let mut prs: Vec<(&Value, Vec<&Value>)> = Vec::new();
     for e in events {
         match prs.iter_mut().find(|(n, _)| **n == e["pr"]["number"]) {
@@ -273,12 +296,12 @@ fn prompt(events: &[&Value]) -> Option<String> {
         let pr = &group[0]["pr"];
         out.push(format!(
             "[mesa] PR #{} ({}) on your branch has news:",
-            crate::js_json::number_text(pr["number"].as_f64()?),
-            pr["url"].as_str()?
+            crate::pr_events::number(&pr["number"]),
+            pr["url"].as_str().unwrap_or_default()
         ));
         for e in group {
-            out.extend(lines(e)?);
+            out.extend(lines(e));
         }
     }
-    Some(out.join("\n"))
+    out.join("\n")
 }

@@ -1,13 +1,13 @@
 //! vault/capture/input.ts `captureInput`: what a vault-capture run about a session reads on
 //! stdin, which session it is, then its conversation's messages newer than its last capture's
-//! mark, read from its agent's transcript (conversation_search.rs's readers).
+//! mark, read from its agent's transcript (turns.rs's readers).
 
 use std::path::Path;
 
 use serde_json::Value;
 
-use crate::conversation_search::Message;
 use crate::map::clip;
+use crate::turns::Message;
 
 /// CONVERSATION_CHARS, in UTF-16 units as JS counts a string.
 const CONVERSATION_CHARS: usize = 100_000;
@@ -39,15 +39,12 @@ fn new_messages(home: &str, about: &Value, through: Option<&str>) -> Option<Vec<
     let Some(file) = crate::conversation_search::transcript(home, agent, id)? else {
         return Some(Vec::new());
     };
-    let read = |lines: &[String]| match agent {
-        "claude" => crate::conversation_search::claude_messages(lines),
-        _ => crate::conversation_search::codex_messages(lines),
-    };
+    let read = |lines: &[String]| Some(crate::turns::turns(lines, agent, false)?.0);
     let mark = match through {
         Some(t) => Some(crate::schema::iso_ms(t)?),
         None => None,
     };
-    let (lines, truncated) = crate::conversation_search::tail_lines(&file).ok()?;
+    let (lines, truncated) = crate::turns::tail_lines(&file).ok()?;
     let mut messages = read(&lines)?;
     let first_at = match messages.first() {
         Some(m) => time_of(m)?,

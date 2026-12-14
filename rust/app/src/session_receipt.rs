@@ -39,7 +39,7 @@ pub struct Opening {
 /// receipt is not there (core's best-effort callers say nothing then); `None` for one this port
 /// does not rewrite as core would.
 pub fn opening(call: &Call, id: &str) -> Option<Option<Opening>> {
-    let Some(config) = crate::config::load(Path::new(&crate::profile::path(call, "config")?))?
+    let Some(config) = crate::config::load(Path::new(&crate::profile::path_of(call, "config")))?
     else {
         return Some(None);
     };
@@ -130,7 +130,7 @@ pub fn update(
             fields.insert(key.into(), value.clone());
         }
     }
-    let frontmatter = crate::yaml::write(&crate::js_json::as_js(&Value::Object(fields)), None)?;
+    let frontmatter = crate::yaml::write(&crate::js_json::as_js(&Value::Object(fields)), None);
     let next = format!("---\n{frontmatter}---\n{}", receipt.body);
     crate::state::write_atomic(&file, next.as_bytes(), 0o666)
 }

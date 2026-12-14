@@ -14,19 +14,28 @@ const AGENTS: [(&str, &str); 3] = [
 ];
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
-    let checks = crate::doctor::report(call)?["checks"].as_array()?.clone();
+    let Some(report) = crate::doctor::report(call) else {
+        let message = "a doctor check could not be read";
+        return Some(crate::output::fail(call.json, "internal", message));
+    };
+    let checks = report["checks"].as_array().cloned().unwrap_or_default();
     let mut data = Map::new();
     let mut lines = Vec::new();
     for (agent, binary) in AGENTS {
+        // Each of AGENTS has its capabilities.
         let mut row = crate::agent_command::capabilities(agent)
-            .as_object()?
-            .clone();
+            .as_object()
+            .cloned()
+            .unwrap_or_default();
         let check = checks.iter().find(|c| c["name"] == binary);
         let installed = check.is_some_and(|c| c["ok"] == true);
         let version = check
             .and_then(|c| c["version"].as_str())
             .filter(|v| !v.is_empty());
-        let verified = row["verifiedVersion"].as_str()?.to_owned();
+        let verified = row["verifiedVersion"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned();
         let operations: Vec<String> = row
             .iter()
             .filter_map(|(k, v)| v.as_bool().map(|b| format!("{k}={b}")))

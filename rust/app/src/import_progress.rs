@@ -49,9 +49,16 @@ pub fn read(dir: &Path, project: &str) -> Option<Option<Value>> {
 }
 
 /// `track`'s `step`: where the import is, written whole with this process's pid.
-pub fn write(dir: &Path, project: &str, started: &str, done: usize, total: usize) -> Option<()> {
+pub fn write(
+    dir: &Path,
+    project: &str,
+    started: &str,
+    phase: &str,
+    done: usize,
+    total: usize,
+) -> Option<()> {
     std::fs::create_dir_all(dir).ok()?;
-    let step = json!({"pid": std::process::id(), "startedAt": started, "phase": "fetching", "done": done, "total": total});
+    let step = json!({"pid": std::process::id(), "startedAt": started, "phase": phase, "done": done, "total": total});
     crate::state::write_atomic(&file(dir, project), step.to_string().as_bytes(), 0o600)
 }
 

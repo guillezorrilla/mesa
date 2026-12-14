@@ -11,6 +11,10 @@ pub enum Value {
     Bool(bool),
     Num(f64),
     Str(U16),
+    /// A !!timestamp's Date, by its time value.
+    Date(f64),
+    /// A !!binary's Buffer.
+    Bytes(Vec<u8>),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

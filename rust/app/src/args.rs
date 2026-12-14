@@ -2,7 +2,7 @@
 //! positionals. A short option, an ambiguous value or anything strict mode rejects is `None`:
 //! the caller hands the call to the original rather than copy Node's messages.
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct Parsed {
     pub positionals: Vec<String>,
     /// Each option as given, in order: its name and, for a string option, its value.
@@ -16,6 +16,13 @@ impl Parsed {
             positionals: Vec::new(),
             given,
         }
+    }
+
+    /// The options with `name` given as `value` too: one a caller in this process sets that no flag
+    /// carries (a phone send's `via`).
+    pub fn with(mut self, name: &str, value: &str) -> Parsed {
+        self.given.push((name.into(), Some(value.into())));
+        self
     }
 
     pub fn given(&self, name: &str) -> bool {
@@ -68,12 +75,23 @@ pub fn parse(
             let mut value = None;
             match option(name) {
                 Some(true) => {
-                    // Node takes the next word even when it starts with "-"; strict mode then calls
-                    // it ambiguous. Either way the original says what happens.
+                    // Node takes the next word even when it starts with "-" (isOptionLikeValue);
+                    // strict mode then calls it ambiguous, or the value missing.
+                    let like = |v: &str| v.len() > 1 && v.starts_with('-');
                     value = match inline {
                         Some(v) => Some(v.to_owned()),
                         None => match rest.next() {
-                            Some(v) if !v.starts_with('-') => Some(v.clone()),
+                            Some(v) if !like(v) => Some(v.clone()),
+                            Some(_) if strict => {
+                                return Err(Some(format!(
+                                    "Option '--{name}' argument is ambiguous.\nDid you forget to specify the option argument for '--{name}'?\nTo specify an option argument starting with a dash use '--{name}=-XYZ'."
+                                )));
+                            }
+                            None if strict => {
+                                return Err(Some(format!(
+                                    "Option '--{name} <value>' argument missing"
+                                )));
+                            }
                             _ => return Err(None),
                         },
                     };

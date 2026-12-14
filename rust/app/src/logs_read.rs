@@ -27,9 +27,15 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
     match call.name.as_str() {
         "logs" => {
-            let source = call.one("source")?;
+            let source = call.arg("source");
             let tail = match call.values.value("tail") {
-                Some(v) => usize::try_from(crate::lookups::whole(v)?).ok()?,
+                Some(v) => match crate::lookups::whole(v) {
+                    Some(n) => usize::try_from(n).unwrap_or(usize::MAX),
+                    None => {
+                        let message = format!("--tail must be a whole number, not {v}");
+                        return Some(fail(json, "usage", &message));
+                    }
+                },
                 None => DEFAULT_TAIL,
             };
             let level = call.values.value("level");
@@ -57,8 +63,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 &text,
             ))
         }
-        "logs request" => request(call),
-        _ => None,
+        // "logs request", the other name dispatch.rs routes here.
+        _ => request(call),
     }
 }
 
@@ -70,11 +76,11 @@ fn read_entries(
     tail: usize,
     level: Option<&str>,
     since: Option<&str>,
-    project: &dyn Fn() -> Option<Result<Value, ExitCode>>,
+    project: &dyn Fn() -> Result<Value, ExitCode>,
 ) -> Option<Result<(Vec<Value>, bool), Failed>> {
     let since = match since {
         None => None,
-        Some(s) => match crate::cloud_query::since_time(s, crate::state::now_ms())? {
+        Some(s) => match crate::cloud_query::since_time(s, crate::state::now_ms()) {
             Ok(iso) => Some(crate::schema::iso_ms(&iso)?),
             Err((code, message, _)) => return Some(Err(Failed::Mesa(code, message))),
         },
@@ -93,9 +99,7 @@ fn read_entries(
         let timed = match (since, entry["time"].as_str()) {
             (None, _) => true,
             (Some(_), None) => false,
-            (Some(at), Some(time)) => {
-                crate::cloud_query::date_parse(time)?.is_some_and(|t| t >= at)
-            }
+            (Some(at), Some(time)) => crate::cloud_query::date_parse(time).is_some_and(|t| t >= at),
         };
         if timed && at_least(&entry, level) {
             entries.push(entry);
@@ -123,7 +127,7 @@ fn container_name(name: &str) -> bool {
 fn raw_lines(
     call: &Call,
     source: &str,
-    project: &dyn Fn() -> Option<Result<Value, ExitCode>>,
+    project: &dyn Fn() -> Result<Value, ExitCode>,
     lines: usize,
 ) -> Option<Result<Vec<RawLine>, Failed>> {
     let mesa = |code, message: String| Some(Err(Failed::Mesa(code, message)));
@@ -139,8 +143,8 @@ fn raw_lines(
             if !crate::profile::has_record(call, id)? {
                 return mesa("not_found", format!("no session {id}"));
             }
-            crate::records::get(Path::new(&crate::profile::path(call, "sessions")?), id)?;
-            let logs = crate::profile::path(call, "logs")?;
+            crate::records::get(Path::new(&crate::profile::path_of(call, "sessions")), id)?;
+            let logs = crate::profile::path_of(call, "logs");
             match crate::run_result::output_tail(&logs, id, Some(lines)) {
                 Some(text) => Some(Ok(text
                     .into_iter()
@@ -150,7 +154,7 @@ fn raw_lines(
             }
         }
         Some(("file", name)) => {
-            let entry = match project()? {
+            let entry = match project() {
                 Ok(entry) => entry,
                 Err(code) => return Some(Err(Failed::Printed(code))),
             };
@@ -179,7 +183,7 @@ fn raw_lines(
                 }
                 format!(
                     "{}/{named}/{name}.log",
-                    crate::profile::path(call, "serverLogs")?
+                    crate::profile::path_of(call, "serverLogs")
                 )
             };
             if !Path::new(&file).exists() {
@@ -308,11 +312,11 @@ fn terminal_line(line: &str) -> String {
 fn request(call: &Call) -> Option<ExitCode> {
     let json = call.json;
     let id = call.one("id")?;
-    let entry = match crate::projects::logs_entry(call, call.values.value("project"))? {
+    let entry = match crate::projects::logs_entry(call, call.values.value("project")) {
         Ok(entry) => entry,
         Err(code) => return Some(code),
     };
-    let sources = match crate::logs_local::sources(call, &entry)? {
+    let sources = match crate::logs_local::sources(call, &entry) {
         Ok(sources) => sources,
         Err(code) => return Some(code),
     };
@@ -320,7 +324,7 @@ fn request(call: &Call) -> Option<ExitCode> {
         .iter()
         .filter_map(|s| s["id"].as_str().map(str::to_owned))
         .collect();
-    let project = || Some(Ok(entry.clone()));
+    let project = || Ok(entry.clone());
     // Promise.all: a docker read waits on docker, so the reads that need no process settle first.
     // shortcut: docker reads are taken as settling in source order; a slow container can come
     // later in JS. Order them by finish time if a request across many containers needs it.
@@ -358,7 +362,7 @@ fn request(call: &Call) -> Option<ExitCode> {
         let mut stamps = Vec::new();
         for e in &entries {
             stamps.push(match e["time"].as_str().filter(|t| !t.is_empty()) {
-                Some(t) => crate::cloud_query::date_parse(&t.replacen(',', ".", 1))?,
+                Some(t) => crate::cloud_query::date_parse(&t.replacen(',', ".", 1)),
                 None => None,
             });
         }

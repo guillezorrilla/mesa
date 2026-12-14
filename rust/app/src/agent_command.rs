@@ -206,15 +206,107 @@ pub fn dangerous_flags(agent: &str, defaults: &Value, mode: Option<&str>) -> Vec
 }
 
 /// `addDirArgs`: `--add-dir=<path>` (Claude Code, Antigravity CLI) or `--add-dir <path>` (Codex).
-fn add_dirs(agent: &str, dirs: &[String]) -> String {
-    let args: Vec<String> = if agent == "codex" {
+fn add_dir_args(agent: &str, dirs: &[String]) -> Vec<String> {
+    if agent == "codex" {
         dirs.iter()
             .flat_map(|d| ["--add-dir".to_owned(), d.clone()])
             .collect()
     } else {
         dirs.iter().map(|d| format!("--add-dir={d}")).collect()
-    };
-    args.iter().map(|a| format!(" {}", shell_word(a))).collect()
+    }
+}
+
+/// addDirArgs as shell words, each after a space.
+fn add_dirs(agent: &str, dirs: &[String]) -> String {
+    add_dir_args(agent, dirs)
+        .iter()
+        .map(|a| format!(" {}", shell_word(a)))
+        .collect()
+}
+
+/// prs/review-guard.ts `reviewDeny`: a review session's Claude Code deny rules (REVIEW_DENY), the
+/// PR writes it must leave to `mesa prs`; none for another agent (canPost) or session.
+pub fn review_deny(agent: &str, review: Option<&Value>) -> Vec<String> {
+    if agent != "claude" || !review.is_some_and(crate::js_json::truthy) {
+        return Vec::new();
+    }
+    let mut prefixes = ["gh pr review", "gh pr comment", "gh pr merge", "gh api"]
+        .map(str::to_owned)
+        .to_vec();
+    // twg takes `bitbucket` or `bb`, and `pull-requests` or `prs`.
+    for product in ["bitbucket", "bb"] {
+        for noun in ["pull-requests", "prs"] {
+            for write in [
+                "approve",
+                "merge",
+                "decline",
+                "request-changes",
+                "comment create",
+            ] {
+                prefixes.push(format!("twg {product} {noun} {write}"));
+            }
+        }
+    }
+    prefixes.iter().map(|p| format!("Bash({p}:*)")).collect()
+}
+
+/// The adapters' `hostArgs`: what `mesa host` gives its agent as argv words (ADR-0029), Claude
+/// Code's start flags without the session id or a goal, Codex's `app-server` `-c` overrides
+/// (launch-flags.ts `codexServerOverrides`).
+pub fn host_args(
+    agent: &str,
+    launch: &Launch,
+    mode: Option<&str>,
+    dirs: &[String],
+    disallowed: &[String],
+) -> Vec<String> {
+    if agent == "codex" {
+        let codex = &launch.defaults["codex"];
+        let bypass = crate::js_json::truthy(&codex["bypass"]);
+        let sandbox = if bypass {
+            Some("danger-full-access")
+        } else {
+            codex_sandbox(codex, dirs)
+        };
+        let policy = if bypass {
+            Some("never")
+        } else {
+            codex["approvalPolicy"].as_str()
+        };
+        let toml = |v: &str| crate::js_json::compact(&Value::from(v));
+        let mut overrides = Vec::new();
+        if let Some(policy) = policy.filter(|p| !p.is_empty()) {
+            overrides.push(format!("approval_policy={}", toml(policy)));
+        }
+        if let Some(sandbox) = sandbox.filter(|s| !s.is_empty()) {
+            overrides.push(format!("sandbox_mode={}", toml(sandbox)));
+        }
+        if !dirs.is_empty() {
+            let roots = crate::js_json::compact(&Value::from(dirs.to_vec()));
+            overrides.push(format!("sandbox_workspace_write.writable_roots={roots}"));
+        }
+        if let Some(model) = launch.model.filter(|m| !m.is_empty()) {
+            overrides.push(format!("model={}", toml(model)));
+        }
+        if let Some(effort) = launch.effort.filter(|e| !e.is_empty()) {
+            overrides.push(format!("model_reasoning_effort={}", toml(effort)));
+        }
+        return overrides
+            .into_iter()
+            .flat_map(|o| ["-c".to_owned(), o])
+            .collect();
+    }
+    let mut args = Vec::new();
+    if mode.is_some() {
+        args.extend(["--permission-mode".to_owned(), "plan".to_owned()]);
+    }
+    args.extend(launch_flags(agent, launch, mode, &[]));
+    if !disallowed.is_empty() {
+        args.push(format!("--disallowedTools={}", disallowed.join(",")));
+    }
+    args.push(claude_mesa_allow());
+    args.extend(add_dir_args(agent, dirs));
+    args
 }
 
 fn flag_words(agent: &str, launch: &Launch, mode: Option<&str>, dirs: &[String]) -> String {
@@ -272,14 +364,7 @@ pub fn start_command(agent: &str, launch: &Launch, s: &Start) -> Option<String> 
                 .map_or(String::new(), |g| format!(" --{}", goal_word(Some(g))))
         ),
         _ => {
-            let deny = if s.disallowed.is_empty() {
-                String::new()
-            } else {
-                format!(
-                    " {}",
-                    shell_word(&format!("--disallowedTools={}", s.disallowed.join(",")))
-                )
-            };
+            let deny = claude_deny(s.disallowed);
             format!(
                 "claude --session-id {}{}{}{deny} {}{}{}",
                 s.agent_session_id?,
@@ -306,9 +391,22 @@ pub struct Resume<'a> {
     pub folder: &'a str,
     pub mode: Option<&'a str>,
     pub dirs: &'a [String],
+    /// Claude Code's deny rules (a review's, reviewDeny).
+    pub disallowed: &'a [String],
 }
 
-/// The adapters' `resume` with no deny rules: the command that reopens conversation `r`;
+/// agents.ts `claudeDeny`: the deny rules as one shell word, none without any.
+fn claude_deny(disallowed: &[String]) -> String {
+    if disallowed.is_empty() {
+        return String::new();
+    }
+    format!(
+        " {}",
+        shell_word(&format!("--disallowedTools={}", disallowed.join(",")))
+    )
+}
+
+/// The adapters' `resume`: the command that reopens conversation `r`;
 /// `None` when Antigravity's log folder cannot be made (prepareAntigravityLog).
 pub fn resume_command(agent: &str, launch: &Launch, r: &Resume) -> Option<String> {
     let plan = |words: &'static str| if r.mode.is_some() { words } else { "" };
@@ -336,10 +434,11 @@ pub fn resume_command(agent: &str, launch: &Launch, r: &Resume) -> Option<String
             add_dirs(agent, r.dirs)
         ),
         _ => format!(
-            "claude --resume {}{}{} {}{}",
+            "claude --resume {}{}{}{} {}{}",
             r.conversation,
             plan(" --permission-mode plan"),
             flag_words(agent, launch, r.mode, &[]),
+            claude_deny(r.disallowed),
             shell_word(&claude_mesa_allow()),
             add_dirs(agent, r.dirs)
         ),

@@ -1,6 +1,6 @@
 //! sources/confluence.ts `confluencePage`: a Confluence page as an item, its title, its ancestors'
 //! titles (each page's `parentId`, up to DEPTH pages, stopping at a parent that is not a page or
-//! that the person cannot see) and its body as Markdown (html_markdown.rs). Reads only.
+//! that the person cannot see) and its body as Markdown (defuddle::web::html_to_markdown). Reads only.
 
 use serde_json::Value;
 
@@ -38,8 +38,7 @@ fn revision(p: &Value) -> Option<String> {
     Some(crate::js_json::number(n).to_string())
 }
 
-/// `confluencePage`: page `r`, none when unchanged since `previous` (its version). `None` when
-/// its body holds HTML the converter does not vouch for.
+/// `confluencePage`: page `r`, none when unchanged since `previous` (its version).
 pub fn page(s: &Sources, r: &ItemRef, previous: Option<&str>) -> Got<Option<Item>> {
     let api = crate::atlassian_tree::confluence_api(&serde_json::json!({"id": r.site.as_deref()?}));
     let what = |id: &str| format!("Confluence page {id}");
@@ -70,7 +69,7 @@ pub fn page(s: &Sources, r: &ItemRef, previous: Option<&str>) -> Got<Option<Item
         ancestors.insert(0, parent["title"].as_str()?.to_owned());
     }
     let html = page["body"]["view"]["value"].as_str().unwrap_or_default();
-    let body = crate::html_markdown::to_markdown(html, &r.url)?;
+    let body = defuddle::web::html_to_markdown(html, &r.url);
     let lines = if ancestors.is_empty() {
         String::new()
     } else {

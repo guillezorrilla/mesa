@@ -3,6 +3,7 @@
 //! lib/atomic-file.ts's writes. Where core would wait for a lock, take over a dead holder's, or
 //! name a file that does not read, the caller gets `None` and the original does it.
 
+use crate::output::Failure;
 use std::fs;
 use std::io::{Read, Write};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
@@ -46,8 +47,14 @@ pub fn now_ms() -> i64 {
 /// `new Date(ms).toISOString()`, for a time from 1970 on.
 pub fn iso(ms: i64) -> String {
     let (year, month, day, rest) = civil(ms);
+    // toISOString: a year past 0000-9999 is signed and six digits.
+    let year = match year {
+        0..=9999 => format!("{year:04}"),
+        y if y < 0 => format!("-{:06}", -y),
+        y => format!("+{y:06}"),
+    };
     format!(
-        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}.{:03}Z",
+        "{year}-{month:02}-{day:02}T{:02}:{:02}:{:02}.{:03}Z",
         rest / 3_600_000,
         rest / 60_000 % 60,
         rest / 1000 % 60,
@@ -93,12 +100,69 @@ fn write_temp(path: &Path, text: &[u8], mode: u32) -> Option<PathBuf> {
 
 /// `writeFileAtomic`: a temp file renamed over `path`, so a reader sees the old file or the new.
 pub fn write_atomic(path: &Path, text: &[u8], mode: u32) -> Option<()> {
-    let temp = write_temp(path, text, mode)?;
-    if fs::rename(&temp, path).is_err() {
+    written(path, text, mode).ok()
+}
+
+/// `write_atomic`, or what writeFileAtomic throws as core reports it (internal, in Node's words).
+pub fn written(path: &Path, text: &[u8], mode: u32) -> Result<(), Failure> {
+    let shown = path.display().to_string();
+    let temp = write_temp(path, text, mode).ok_or_else(|| {
+        // write_temp keeps no error: the folder's, else permission denied.
+        let e = fs::metadata(path.parent().unwrap_or(Path::new("/")))
+            .err()
+            .unwrap_or_else(|| std::io::Error::from_raw_os_error(13));
+        Failure::internal(node_error(&e, "open", &shown))
+    })?;
+    if let Err(e) = fs::rename(&temp, path) {
         let _ = fs::remove_file(&temp);
-        return None;
+        return Err(Failure::internal(node_error(&e, "rename", &shown)));
     }
-    Some(())
+    Ok(())
+}
+
+/// `readFileSync(file, 'utf8')`: the text (bytes that are not UTF-8 as U+FFFD), or what it throws
+/// as core reports it (internal, in Node's words).
+pub fn read_text(file: &Path) -> Result<String, Failure> {
+    match fs::read(file) {
+        Ok(bytes) => Ok(String::from_utf8_lossy(&bytes).into_owned()),
+        Err(e) => Err(Failure::internal(node_error(
+            &e,
+            "open",
+            &file.display().to_string(),
+        ))),
+    }
+}
+
+/// `path.resolve(path)` (opened.rs `absolute`), or what process.cwd() throws when the working
+/// folder is gone.
+pub fn absolute(path: &str) -> Result<String, Failure> {
+    crate::opened::absolute(path).ok_or_else(|| {
+        let e = std::env::current_dir()
+            .err()
+            .unwrap_or_else(|| std::io::Error::from_raw_os_error(2));
+        // process.cwd() names no path: `ENOENT: no such file or directory, uv_cwd`.
+        Failure::internal(
+            node_error(&e, "uv_cwd", "")
+                .trim_end_matches(" ''")
+                .to_owned(),
+        )
+    })
+}
+
+/// A Node fs error's message (`EACCES: permission denied, mkdir '<path>'`).
+pub fn node_error(e: &std::io::Error, syscall: &str, path: &str) -> String {
+    let (code, what) = match e.raw_os_error() {
+        Some(1) => ("EPERM", "operation not permitted"),
+        Some(2) => ("ENOENT", "no such file or directory"),
+        Some(13) => ("EACCES", "permission denied"),
+        Some(17) => ("EEXIST", "file already exists"),
+        Some(20) => ("ENOTDIR", "not a directory"),
+        Some(21) => ("EISDIR", "illegal operation on a directory"),
+        Some(28) => ("ENOSPC", "no space left on device"),
+        Some(30) => ("EROFS", "read-only file system"),
+        _ => return format!("{e}, {syscall} '{path}'"),
+    };
+    format!("{code}: {what}, {syscall} '{path}'")
 }
 
 /// A lock file this process holds (`<file>.lock` with `{pid, startedAt, token}`), removed on drop
@@ -274,6 +338,8 @@ pub fn read_json(file: &Path) -> Option<Option<Value>> {
 /// writing, or the original's to do.
 pub enum Change<R, E> {
     Next(Value, R),
+    /// The file removed (a change that returns undefined).
+    Remove(R),
     Fail(E),
     Original,
 }
@@ -294,6 +360,12 @@ pub fn change_json<R, E>(
     let current = read_json(file)?;
     let (next, result) = match change(current.as_ref()) {
         Change::Next(next, result) => (next, result),
+        Change::Remove(result) => {
+            if file.exists() {
+                fs::remove_file(file).ok()?;
+            }
+            return Some(Ok(result));
+        }
         Change::Fail(error) => return Some(Err(error)),
         Change::Original => return None,
     };

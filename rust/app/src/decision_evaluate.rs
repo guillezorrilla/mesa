@@ -21,7 +21,7 @@ type Issues = Vec<(String, String)>;
 
 const SITES: &str = r#""relevance"|"next-step"|"evidence""#;
 const FIELDS: &str = "Fields: site (relevance, next-step or evidence), query (relevance: what to find (default: the goal)), candidates (next-step: the steps to choose from), events (next-step: recent facts, the situation), attempts (next-step: tried), claim (evidence: the completion claim), evidence (evidence: what shows it)";
-const NO_MODEL: &str = "no decision model: add a key with mesa decisions key set";
+pub(crate) const NO_MODEL: &str = "no decision model: add a key with mesa decisions key set";
 const PACKET_CHARS: usize = 4096;
 
 fn len16(s: &str) -> usize {
@@ -382,7 +382,7 @@ fn ordered(e: &Value) -> Value {
 }
 
 /// The session decisions file changed by `f`, written in SessionDecisionsSchema's order.
-fn change(dir: &str, id: &str, f: impl FnOnce(&mut Map<String, Value>)) -> Option<()> {
+pub(crate) fn change(dir: &str, id: &str, f: impl FnOnce(&mut Map<String, Value>)) -> Option<()> {
     let file = std::path::PathBuf::from(format!("{dir}/{id}.json"));
     crate::state::change_json::<(), ()>(&file, |now| {
         let mut state = match now {
@@ -533,8 +533,24 @@ pub fn answer(call: &Call, raw: &Map<String, Value>) -> Option<ExitCode> {
     )
 }
 
+/// How a request is asked (evaluate.ts `AssistMode` and its options): `automatic` beside a turn,
+/// only at a site the model runs automatically, with `ready_only` reading only a kept answer;
+/// the model given `seconds`.
+pub struct How {
+    pub automatic: bool,
+    pub ready_only: bool,
+    pub seconds: u64,
+}
+
+/// On demand, from a tool or a command, within ON_DEMAND_MS.
+pub const ON_DEMAND: How = How {
+    automatic: false,
+    ready_only: false,
+    seconds: crate::decide::DEADLINE_S,
+};
+
 /// service.ts `answer` of an on-demand request for `session`, then `saw('tool')` when
-/// `saw_tool` and a model is chosen; `None` for the original.
+/// `saw_tool` and a model is chosen; `None` when the config or vault does not read.
 pub fn evaluate(
     call: &Call,
     session: &Map<String, Value>,
@@ -542,13 +558,30 @@ pub fn evaluate(
     saw_tool: bool,
     rationale: Option<&str>,
 ) -> Option<Done> {
+    evaluate_with(call, session, raw, saw_tool, rationale, &ON_DEMAND)
+}
+
+/// `evaluate` asked as `how` says.
+pub fn evaluate_with(
+    call: &Call,
+    session: &Map<String, Value>,
+    raw: &Value,
+    saw_tool: bool,
+    rationale: Option<&str>,
+    how: &How,
+) -> Option<Done> {
+    let mode = if how.automatic {
+        "automatic"
+    } else {
+        "on-demand"
+    };
     let id = session["id"].as_str()?.to_owned();
     let request = match request(raw) {
         Ok(r) => r,
         Err(message) => return Some(Done::Refused("usage", message)),
     };
-    let (model, _) = crate::decision_status::model_of(call)?;
-    let dir = crate::profile::path(call, "decisions")?;
+    let (model, opted) = crate::decision_status::model_of(call)?;
+    let dir = crate::profile::path_of(call, "decisions");
     let state = if model == "none" {
         None
     } else {
@@ -580,7 +613,7 @@ pub fn evaluate(
             ));
         };
         // vaultOf; read without a word printed, as the MCP server's stdout is JSON-RPC.
-        let file = crate::profile::path(call, "config")?;
+        let file = crate::profile::path_of(call, "config");
         let config = crate::config::load(std::path::Path::new(&file))??;
         let vault = config["vault"].as_str()?;
         let found = match crate::decision_context::sources_of(call, vault, session, &query)? {
@@ -599,12 +632,20 @@ pub fn evaluate(
     let mut receipt: Option<(Value, Option<String>)> = None;
     let evaluation = if scoped.as_ref().is_some_and(|s| s.2.is_empty()) {
         // With no source there is nothing to ask.
-        json!({"site": site, "mode": "on-demand", "status": "unavailable", "reason": "the vault holds no source for this session", "latencyMs": 0})
+        json!({"site": site, "mode": mode, "status": "unavailable", "reason": "the vault holds no source for this session", "latencyMs": 0})
     } else if disabled {
-        json!({"site": site, "mode": "on-demand", "status": "unavailable", "reason": format!("decision assistance is off for session {id}"), "latencyMs": 0})
+        json!({"site": site, "mode": mode, "status": "unavailable", "reason": format!("decision assistance is off for session {id}"), "latencyMs": 0})
     } else if model == "none" {
-        json!({"site": site, "mode": "on-demand", "status": "unavailable", "reason": NO_MODEL, "latencyMs": 0})
+        json!({"site": site, "mode": mode, "status": "unavailable", "reason": NO_MODEL, "latencyMs": 0})
+    } else if how.automatic
+        && crate::decision_status::site_mode(&model, &site, opted).0 != "automatic"
+    {
+        let reason = format!("{model} is not proven for automatic {site} advice");
+        json!({"site": site, "mode": mode, "status": "unavailable", "reason": reason, "latencyMs": 0})
     } else {
+        // An automatic call where the model is not proven runs only on the person's opt-in.
+        let experimental =
+            how.automatic && crate::decision_status::site_mode(&model, &site, opted).1;
         let accept_at = crate::decision_status::accept_at(&model, &site);
         let keyed = json!([site, model, number(accept_at), revision, text, question]);
         let key: String = Sha256::digest(crate::js_json::compact(&keyed).as_bytes())
@@ -617,107 +658,115 @@ pub fn evaluate(
             .and_then(|r| r.iter().find(|x| x["key"] == key.as_str()))
             .filter(|_| rationale.is_none())
             .map(|r| r["evaluation"].clone());
-        let made = match ready {
-            Some(mut e) => {
-                e["mode"] = json!("on-demand");
-                e["latencyMs"] = json!(0);
-                e["cached"] = json!(true);
-                e
-            }
-            None => {
-                let file = crate::profile::path(call, "config")?;
-                let config = crate::config::load(std::path::Path::new(&file))?;
-                let state_text = json!(text);
-                let questions = [question.clone()];
-                let decision = match rationale {
-                    None => crate::decide::ask_unruled(
-                        call,
-                        config.as_ref(),
-                        &state_text,
-                        &questions,
-                        crate::decide::DEADLINE_S,
-                    )?,
-                    Some(r) => {
-                        let scope = match crate::decide::scope(call, None, Some(&id))? {
-                            Ok(s) => s,
-                            Err(code) => return Some(Done::Printed(code)),
-                        };
-                        let decision = crate::decide::ask_unruled(
+        if ready.is_none() && how.ready_only {
+            // A miss is noted nowhere: a hook on every model call asks this way.
+            json!({"site": site, "mode": mode, "status": "unavailable", "reason": "no ready answer", "latencyMs": 0})
+        } else {
+            let mut made = match ready {
+                Some(mut e) => {
+                    e["mode"] = json!(mode);
+                    e["latencyMs"] = json!(0);
+                    e["cached"] = json!(true);
+                    e
+                }
+                None => {
+                    let file = crate::profile::path_of(call, "config");
+                    let config = crate::config::load(std::path::Path::new(&file))?;
+                    let state_text = json!(text);
+                    let questions = [question.clone()];
+                    let decision = match rationale {
+                        None => crate::decide::ask_unruled(
                             call,
                             config.as_ref(),
                             &state_text,
                             &questions,
-                            crate::decide::DEADLINE_S,
-                        )?;
-                        let asked = json!([question]);
-                        let r = crate::schema::js_trim(r);
-                        receipt = Some(crate::decide::keep(
-                            call,
-                            config.as_ref(),
-                            &scope,
-                            Some(r),
-                            &state_text,
-                            Some(&asked),
-                            &decision,
-                        )?);
-                        decision
+                            how.seconds,
+                        )?,
+                        Some(r) => {
+                            let scope = match crate::decide::scope(call, None, Some(&id))? {
+                                Ok(s) => s,
+                                Err(code) => return Some(Done::Printed(code)),
+                            };
+                            let decision = crate::decide::ask_unruled(
+                                call,
+                                config.as_ref(),
+                                &state_text,
+                                &questions,
+                                crate::decide::DEADLINE_S,
+                            )?;
+                            let asked = json!([question]);
+                            let r = crate::schema::js_trim(r);
+                            receipt = Some(crate::decide::keep(
+                                call,
+                                config.as_ref(),
+                                &scope,
+                                Some(r),
+                                &state_text,
+                                Some(&asked),
+                                &decision,
+                            )?);
+                            decision
+                        }
+                    };
+                    let latency = decision["latencyMs"].clone();
+                    let answer = &decision["answers"][0];
+                    if decision["backend"] != model.as_str() || answer.is_null() {
+                        let why = decision["fallbackReason"]
+                            .as_str()
+                            .map_or(format!("{model} did not answer"), str::to_owned);
+                        json!({"site": site, "mode": mode, "status": "unavailable", "reason": why, "latencyMs": latency})
+                    } else {
+                        let m = margin(answer);
+                        let mut e = json!({
+                            "site": site, "mode": mode,
+                            "status": if m >= accept_at { "accepted" } else { "abstained" },
+                            "answer": answer["answer"], "probabilities": answer["probabilities"],
+                            "margin": number(m), "acceptAt": number(accept_at),
+                        });
+                        if let Some(v) = decision.get("model") {
+                            e["model"] = v.clone();
+                        }
+                        if let Some(v) = decision.get("inputTokens") {
+                            e["inputTokens"] = v.clone();
+                        }
+                        e["latencyMs"] = latency;
+                        if let Some(v) = decision.get("costUsd") {
+                            e["costUsd"] = v.clone();
+                        }
+                        e
                     }
-                };
-                let latency = decision["latencyMs"].clone();
-                let answer = &decision["answers"][0];
-                if decision["backend"] != model.as_str() || answer.is_null() {
-                    let why = decision["fallbackReason"]
-                        .as_str()
-                        .map_or(format!("{model} did not answer"), str::to_owned);
-                    json!({"site": site, "mode": "on-demand", "status": "unavailable", "reason": why, "latencyMs": latency})
-                } else {
-                    let m = margin(answer);
-                    let mut e = json!({
-                        "site": site, "mode": "on-demand",
-                        "status": if m >= accept_at { "accepted" } else { "abstained" },
-                        "answer": answer["answer"], "probabilities": answer["probabilities"],
-                        "margin": number(m), "acceptAt": number(accept_at),
-                    });
-                    if let Some(v) = decision.get("model") {
-                        e["model"] = v.clone();
-                    }
-                    if let Some(v) = decision.get("inputTokens") {
-                        e["inputTokens"] = v.clone();
-                    }
-                    e["latencyMs"] = latency;
-                    if let Some(v) = decision.get("costUsd") {
-                        e["costUsd"] = v.clone();
-                    }
-                    e
                 }
+            };
+            if experimental {
+                made["experimental"] = json!(true);
             }
-        };
-        // memory.note: every use kept, a fresh answer that came kept as ready too.
-        let at = crate::state::now_iso();
-        let keep = made["status"] != "unavailable" && made.get("cached").is_none();
-        let noted = made.clone();
-        change(&dir, &id, |m| {
-            let mut uses = m["use"].as_array().cloned().unwrap_or_default();
-            uses.push(use_of(&noted, &at));
-            let from = uses.len().saturating_sub(20);
-            m.insert("use".into(), Value::Array(uses[from..].to_vec()));
-            if keep {
-                let mut ready: Vec<Value> = m["ready"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter(|r| r["key"] != key.as_str())
-                    .cloned()
-                    .collect();
-                ready.push(json!({"key": key, "at": at, "evaluation": noted}));
-                let from = ready.len().saturating_sub(16);
-                m.insert("ready".into(), Value::Array(ready[from..].to_vec()));
-            }
-        })?;
-        made
+            // memory.note: every use kept, a fresh answer that came kept as ready too.
+            let at = crate::state::now_iso();
+            let keep = made["status"] != "unavailable" && made.get("cached").is_none();
+            let noted = made.clone();
+            change(&dir, &id, |m| {
+                let mut uses = m["use"].as_array().cloned().unwrap_or_default();
+                uses.push(use_of(&noted, &at));
+                let from = uses.len().saturating_sub(20);
+                m.insert("use".into(), Value::Array(uses[from..].to_vec()));
+                if keep {
+                    let mut ready: Vec<Value> = m["ready"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter(|r| r["key"] != key.as_str())
+                        .cloned()
+                        .collect();
+                    ready.push(json!({"key": key, "at": at, "evaluation": noted}));
+                    let from = ready.len().saturating_sub(16);
+                    m.insert("ready".into(), Value::Array(ready[from..].to_vec()));
+                }
+            })?;
+            made
+        }
     };
     if saw_tool && model != "none" {
-        saw(&dir, &id)?;
+        saw(&dir, &id, "tool")?;
     }
     // At relevance the picked source's words shared with the query are the advice's reason.
     let shared = scoped.as_ref().map_or(Vec::new(), |(query, _, sent)| {
@@ -767,8 +816,9 @@ pub fn evaluate(
     Some(Done::Answer(data, lines.join("\n")))
 }
 
-/// session-decisions.ts `saw('tool')`: the session's agent asked for advice now.
-pub fn saw(dir: &str, id: &str) -> Option<()> {
+/// session-decisions.ts `saw(kind)`: the session's agent asked for advice now (`tool`), or was
+/// sent some (`advice`).
+pub fn saw(dir: &str, id: &str, kind: &str) -> Option<()> {
     let at = crate::state::now_iso();
     change(dir, id, |m| {
         let mut seen = m
@@ -776,7 +826,7 @@ pub fn saw(dir: &str, id: &str) -> Option<()> {
             .and_then(Value::as_object)
             .cloned()
             .unwrap_or_default();
-        seen.insert("tool".into(), json!(at));
+        seen.insert(kind.into(), json!(at));
         m.insert("seen".into(), Value::Object(seen));
     })
 }

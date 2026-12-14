@@ -17,6 +17,8 @@ pub struct What {
     pub summary: String,
     pub inputs: Value,
     pub prompt: String,
+    /// More for the receipt's outputs, beside the placement.
+    pub outputs: Map<String, Value>,
 }
 
 /// `{session, state, confidence}` of a row as the board placed it.
@@ -84,19 +86,25 @@ pub fn deliver_idle(
     what: What,
 ) -> Option<Map<String, Value>> {
     let id = row["id"].as_str()?;
-    let opts = crate::send::Opts {
+    let flags = crate::send::Flags {
+        force: false,
+        yes: false,
+        from: None,
         no_from: true,
-        ..Default::default()
+        asks: true,
     };
     let mut out = placed(row);
-    match crate::send::send(call, id, &what.prompt, &opts)? {
+    match crate::send::sent_with(call, id, &what.prompt, None, flags)? {
         Ok(sent) => {
-            let outputs = json!({
-                "chars": sent["chars"],
+            let mut outputs = json!({
+                "chars": sent.result["chars"],
                 "state": row["lastState"]["state"],
                 "confidence": row["lastState"]["confidence"],
                 "probabilities": placement.probabilities,
             });
+            for (k, v) in what.outputs {
+                outputs[k] = v;
+            }
             let action = crate::receipt_write::Action {
                 kind_type: "action",
                 kind: "decision",
@@ -109,17 +117,13 @@ pub fn deliver_idle(
                 ..Default::default()
             };
             let (receipt, written) = crate::receipt_write::record(call, action)?;
-            let warning =
-                crate::launch::join_warnings(sent["warning"].as_str().map(str::to_owned), written);
+            let warning = crate::launch::join_warnings(sent.warning, written);
             out.insert("status".into(), json!("delivered"));
             out.insert("receipt".into(), receipt);
             if let Some(w) = warning {
                 out.insert("warning".into(), json!(w));
             }
         }
-        // A view that could not open has answered already: the original's, which is never reached
-        // for a session in a live window (the caller sends only to those).
-        Err(Refused::Answered(_)) => return None,
         Err(Refused::Failed(f)) => {
             let typed_nothing = f.code == "usage"
                 || (f.code == "not_found"

@@ -93,7 +93,8 @@ pub fn ask(question: &str) -> Option<String> {
         }
         raw::leave(&old);
         let _ = err.write_all(b"\n");
-        // shortcut: a Backspace that splits a surrogate pair leaves U+FFFD here, where JS keeps the half.
+        // A Backspace that splits a surrogate pair leaves JS the half, U+FFFD here: key_set.rs, the
+        // one reader, refuses both alike (past Latin-1, before any request), so none can tell.
         Some(String::from_utf16_lossy(&typed))
     }
 }

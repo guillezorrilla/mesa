@@ -1,8 +1,8 @@
-//! Glue from the front door to `cli-help`: what packages/cli answers before a command runs.
+//! Glue from the front door to `cli-help` (rust/cli-help): what the CLI answers before a command runs.
 //! `mesa hook` outside a Mesa session exits at once, as the entrypoint (mesa.ts) does; then
 //! `--version`, the command list, an unknown command, any command's `--help`, and a usage error
-//! in its arguments (dispatch.rs); `mesa help` itself (help.rs). Everything else, and any argv the parser is unsure of, goes to
-//! the original.
+//! in its arguments (dispatch.rs); `mesa help` itself (help.rs). Everything else goes on to the
+//! command's own module.
 
 use std::ffi::OsString;
 use std::process::ExitCode;
@@ -13,18 +13,19 @@ use crate::dispatch::{self, Step};
 
 pub fn run(_command: &str, _matches: &ArgMatches) -> ExitCode {
     let argv: Vec<OsString> = std::env::args_os().skip(1).collect();
-    if hook_outside_session(&argv) {
+    // runCli has no such exit: only the entrypoint's start does.
+    if hook_outside_session(&argv) && !crate::served::active() {
         return ExitCode::SUCCESS;
     }
     match dispatch::argv().and_then(|args| dispatch::prelude(&args)) {
         Some(Step::Answered(code)) => code,
         Some(Step::Run(call)) if call.name == "help" => {
-            crate::help::answer(&call).unwrap_or_else(|| crate::original::run(&argv))
+            crate::help::answer(&call).unwrap_or_else(|| crate::unanswered::run(&argv))
         }
         Some(Step::Run(call)) if call.name.split(' ').next() == Some("hook") => {
-            crate::hook::run(&call, &argv)
+            crate::hook::run(&call)
         }
-        _ => crate::original::run(&argv),
+        _ => crate::unanswered::run(&argv),
     }
 }
 

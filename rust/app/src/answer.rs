@@ -27,20 +27,22 @@ struct Parts {
 }
 
 impl Parts {
-    fn new(call: &Call, text: Option<&str>) -> Option<Parts> {
-        let config = crate::config::open(call)?.ok()?;
+    fn new(call: &Call, text: Option<&str>) -> Result<Parts, ExitCode> {
+        let config = crate::config::loaded(call)?;
         let secrets = crate::config::secrets(&config);
-        let kept = match text {
-            Some(text) => Some(crate::receipt_write::receipt_text(text, &secrets)?),
-            None => None,
-        };
+        // The prelude read the command line as UTF-8, so it reads here too.
+        let kept =
+            text.map(|text| crate::receipt_write::receipt_text(text, &secrets).unwrap_or_default());
         let argv = match &kept {
             Some((_, argv)) => argv.clone(),
-            None => crate::dispatch::argv()?,
+            None => crate::dispatch::argv().unwrap_or_default(),
         };
-        Some(Parts {
-            vault: crate::receipt_write::vault_for(call)?,
-            profile: crate::profile::name(call)?,
+        // A vault whose folder does not read takes no receipt: the answer goes on, warned.
+        let vault = crate::receipt_write::vault_of(Some(&config))
+            .unwrap_or_else(|| Err("no receipt: the vault does not read".into()));
+        Ok(Parts {
+            vault,
+            profile: crate::profile::current(call),
             secrets,
             kept,
             argv,
@@ -124,7 +126,7 @@ impl Parts {
 /// A Structured session's answer, through its host (structured.ts).
 fn structured(call: &Call, r: &Value, typed: Option<&str>) -> Option<ExitCode> {
     let json = call.json;
-    let id = r["id"].as_str()?;
+    let id = r["id"].as_str().unwrap_or_default();
     let Some(found) = crate::structured::found(call, r)? else {
         let message = format!("session {id} waits on no prompt Mesa can answer now");
         return Some(stale(json, &message));
@@ -134,20 +136,24 @@ fn structured(call: &Call, r: &Value, typed: Option<&str>) -> Option<ExitCode> {
         let message = format!("session {id} now waits on another prompt (see mesa prompt {id})");
         return Some(stale(json, &message));
     }
-    let parts = Parts::new(call, call.values.value("text"))?;
+    let parts = match Parts::new(call, call.values.value("text")) {
+        Ok(parts) => parts,
+        Err(code) => return Some(code),
+    };
     let answered = match crate::structured::answer(call, id, &found, call.one("option"), typed)? {
         Ok(answered) => answered,
         Err(failed) => return Some(failed.print(json)),
     };
     let (waiting, prompt) = &found;
     let pending = prompt["status"] == "pending";
+    // A pending prompt the host wrote has its kind and summary.
     let kind = if pending {
-        prompt["kind"].as_str()?
+        prompt["kind"].as_str().unwrap_or_default()
     } else {
         "question"
     };
     let summary = if pending {
-        prompt["summary"].as_str()?
+        prompt["summary"].as_str().unwrap_or_default()
     } else {
         waiting.tool.as_str()
     };
@@ -157,7 +163,7 @@ fn structured(call: &Call, r: &Value, typed: Option<&str>) -> Option<ExitCode> {
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
-    let id = call.one("session")?;
+    let id = call.arg("session");
     let option = call.one("option");
     let text = call.values.value("text");
     let asked = call.values.value("prompt");
@@ -179,8 +185,13 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     if let Some(code) = crate::lookups::session(call, id) {
         return Some(code);
     }
-    let dir = crate::profile::path(call, "sessions")?;
-    let r = Value::Object(crate::records::get(Path::new(&dir), id)?);
+    let dir = crate::profile::path_of(call, "sessions");
+    // lookups::session answered for a session with no record: one not got here does not read.
+    let Some(r) = crate::records::get(Path::new(&dir), id) else {
+        let file = Path::new(&dir).join(format!("{id}.json"));
+        return Some(crate::fresh::unread(&file).answer(json));
+    };
+    let r = Value::Object(r);
     if r["view"] == "structured" {
         return structured(call, &r, typed.as_deref());
     }
@@ -194,7 +205,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     }
     let read = match crate::pending::read(call, id)? {
         Ok(read) => read,
-        Err(code) => return Some(code),
+        Err(failed) => return Some(failed.answer(json)),
     };
     let Some((prompt, key)) = read.prompt else {
         return Some(stale(
@@ -207,41 +218,39 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         return Some(stale(json, &message));
     }
     // What is pressed, settled before the first key.
-    let keys: Vec<&str>;
-    let chosen = match (&typed, option) {
-        (Some(_), _) => {
-            let Some(free) = &prompt.free_text else {
-                return Some(usage_error(
-                    json,
-                    "this prompt takes no typed answer; choose an option",
-                ));
-            };
-            keys = vec![free.as_str()];
-            None
-        }
-        (None, Some(option)) => {
-            let Some(found) = prompt.options.iter().find(|o| o.option["id"] == option) else {
-                let ids: Vec<&str> = prompt
-                    .options
-                    .iter()
-                    .filter_map(|o| o.option["id"].as_str())
-                    .collect();
-                let message = format!(
-                    "no option {option} on this prompt; choose one of: {}",
-                    ids.join(", ")
-                );
-                return Some(usage_error(json, &message));
-            };
-            keys = found.keys.clone();
-            Some(found)
-        }
-        (None, None) => return None,
+    // Exactly one of an option and a text was given (refused above otherwise).
+    let (keys, chosen): (Vec<&str>, _) = if typed.is_some() {
+        let Some(free) = &prompt.free_text else {
+            return Some(usage_error(
+                json,
+                "this prompt takes no typed answer; choose an option",
+            ));
+        };
+        (vec![free.as_str()], None)
+    } else {
+        let option = option.unwrap_or_default();
+        let Some(found) = prompt.options.iter().find(|o| o.option["id"] == option) else {
+            let ids: Vec<&str> = prompt
+                .options
+                .iter()
+                .filter_map(|o| o.option["id"].as_str())
+                .collect();
+            let message = format!(
+                "no option {option} on this prompt; choose one of: {}",
+                ids.join(", ")
+            );
+            return Some(usage_error(json, &message));
+        };
+        (found.keys.clone(), Some(found))
     };
-    let parts = Parts::new(call, text)?;
+    let parts = match Parts::new(call, text) {
+        Ok(parts) => parts,
+        Err(code) => return Some(code),
+    };
     let r = &read.record;
-    let agent = r["agent"].as_str()?;
-    // Pressed from here: nothing below goes to the original.
-    let socket = crate::tmux::socket(call)?;
+    let agent = r["agent"].as_str().unwrap_or_default();
+    // Pressed from here.
+    let socket = crate::tmux::socket(call).unwrap_or_default();
     let target = (read.target.0.as_str(), read.target.1.as_str());
     for k in &keys {
         if let Err(failed) = crate::tmux::on_window(&socket, target, "send-keys", &[k]) {
@@ -254,9 +263,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             return Some(failed.print(json));
         }
     }
-    let given = match (chosen, &typed) {
-        (Some(o), _) => o.option["label"].as_str()?.to_owned(),
-        (None, typed) => typed.clone()?,
+    let given = match chosen {
+        Some(o) => o.option["label"].as_str().unwrap_or_default().to_owned(),
+        None => typed.clone().unwrap_or_default(),
     };
     let option_id = chosen.and_then(|o| o.option["id"].as_str());
     let about = (prompt.kind, prompt.summary.as_str());

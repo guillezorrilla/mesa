@@ -22,23 +22,20 @@ const VERIFY: &str = "After the fix is deployed, you may check it with the read-
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
     let conversation = call.values.value("conversation").filter(|c| !c.is_empty());
-    // The CLI's read: the group on stdin, before anything else.
-    let group = match conversation {
-        Some(_) => None,
-        None => {
-            let input = crate::piped::read_stdin()?;
-            let read = std::str::from_utf8(&input).ok().map(crate::js_json::parse);
-            match read {
-                Some(Some(Some(group))) => Some(group),
-                Some(Some(None)) => {
-                    let message = "pipe an error group as JSON on stdin, or pass --conversation";
-                    return Some(usage_error(json, message));
-                }
-                _ => return Some(crate::original::run_with_stdin(&args(), &input)),
+    // The CLI's read: the group on stdin, before anything else; none with a conversation.
+    let mut group = Value::Null;
+    if conversation.is_none() {
+        // A terminal on stdin pipes nothing; what JSON.parse throws on is the same usage error.
+        let input = crate::piped::read_stdin().unwrap_or_default();
+        match crate::js_json::parse(&String::from_utf8_lossy(&input)) {
+            Some(Some(read)) => group = read,
+            _ => {
+                let message = "pipe an error group as JSON on stdin, or pass --conversation";
+                return Some(usage_error(json, message));
             }
         }
-    };
-    let (config, gcp) = match crate::logs_cloud::gcp_config(call)? {
+    }
+    let (config, gcp) = match crate::logs_cloud::gcp_config(call) {
         Ok(found) => found,
         Err(code) => return Some(code),
     };
@@ -46,7 +43,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let goal = match (conversation, group) {
         (Some(id), _) => {
             let asks =
-                crate::logs_asks::read_asks(Path::new(&crate::profile::path(call, "cloudAsks")?))?;
+                crate::logs_asks::read_asks(Path::new(&crate::profile::path_of(call, "cloudAsks")));
             let Some(ask) = asks.into_iter().find(|a| a["id"] == id) else {
                 return Some(fail(
                     json,
@@ -54,15 +51,21 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                     &format!("no Ask conversation {id}"),
                 ));
             };
-            ask_session_goal(ask["turns"].as_array()?, masks)
+            // read_asks keeps only conversations with turns.
+            let turns = ask["turns"]
+                .as_array()
+                .map(Vec::as_slice)
+                .unwrap_or_default();
+            ask_session_goal(turns, masks)
         }
         (None, group) => {
             // parseWith's words for a group that does not read are the original's.
-            let Some(Some(group)) = crate::schema::parse(&fix_group(), group.as_ref()) else {
-                return Some(group_refusal(json, group.as_ref()?));
+            let Some(Some(group)) = crate::schema::parse(&fix_group(), Some(&group)) else {
+                return Some(group_refusal(json, &group));
             };
-            let project = group["project"].as_str()?;
-            if let Err(code) = crate::logs_cloud::configured(call, &[project])? {
+            // FixGroupSchema keeps project a string.
+            let project = group["project"].as_str().unwrap_or_default();
+            if let Err(code) = crate::logs_cloud::configured(call, &[project]) {
                 return Some(code);
             }
             let env = match q::env_of(&gcp, call.values.value("env")) {
@@ -74,22 +77,25 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 projects: Some(vec![project.to_owned()]),
                 ..Query::default()
             };
-            let filters = match q::cloud_filters(&gcp, &read, crate::state::now_ms())? {
+            let filters = match q::cloud_filters(&gcp, &read, crate::state::now_ms()) {
                 Ok(filters) => filters,
                 Err(e) => return Some(q::fail(call, e)),
             };
-            let caller = crate::cloud_agent::caller(call)?;
+            let caller = match crate::cloud_agent::caller_read(call) {
+                Ok(caller) => caller,
+                Err(failure) => return Some(failure.answer(call.json)),
+            };
             let allow = call.values.given("allow-prod") && !caller.in_window;
             let prod = crate::cloud_agent::reads_prod(&gcp, env.as_deref());
             if let Err(code) =
-                crate::cloud_agent::prod_gate_allowing(call, &config, &filters, prod, allow)?
+                crate::cloud_agent::prod_gate_allowing(call, &config, &filters, prod, allow)
             {
                 return Some(code);
             }
             error_fix_goal(&group, masks)
         }
     };
-    let target = call.one("project")?;
+    let target = call.arg("project");
     let general = target == "general";
     let project = (!general).then_some(target);
     // lifecycle.ts `open` with `guardrail: { yes }`: the goal passes it first; no one is asked.
@@ -123,6 +129,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         checkout: None,
         worktree: None,
         decided: None,
+        cwd: None,
+        automation: None,
+        review: None,
     };
     let how = match gate {
         crate::guardrail_gate::Gate::Through(how) => how,
@@ -145,13 +154,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             }
             say_data(json, &json!({"session": session}), "Started a session")
         }
-        crate::open_session::Opened::Refused(code, message) => fail(json, &code, &message),
+        crate::open_session::Opened::Refused(failure) => failure.answer(json),
         crate::open_session::Opened::Said(code) => code,
     })
-}
-
-fn args() -> Vec<std::ffi::OsString> {
-    std::env::args_os().skip(1).collect()
 }
 
 /// `NAME`: /^[\w.:@/-]{1,200}$/.
@@ -336,7 +341,8 @@ const ENTRY: usize = 500;
 /// fix-goal.ts `askSessionGoal`: the investigation's newest turns that fit, the queries it ran and
 /// the entries it cited, each fenced as data, masked and bounded; then how to verify a fix.
 fn ask_session_goal(turns: &[Value], masks: bool) -> String {
-    let s = |v: &Value| v.as_str().unwrap_or_default().to_owned();
+    // shortcut: an answer's lone surrogate reads as U+FFFD, as Node writes the goal to a file; a --json goal would escape it.
+    let s = |v: &Value| crate::js_json::lossy(v).unwrap_or_default();
     let said: Vec<String> = turns
         .iter()
         .map(|t| {

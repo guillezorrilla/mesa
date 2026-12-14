@@ -1,7 +1,6 @@
 //! `mesa discover` (sessions/native/discovery.ts `discoverNative`, the CLI's commands/discover.ts):
 //! the project folders, running sessions and recent Claude Code and Codex conversations no profile
-//! holds. A listing that does not answer in time, a record or line that does not read, and a
-//! mesa.yaml that does not go to the original.
+//! holds. A session record that does not read is skipped, as store.readable() skips it.
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -20,27 +19,23 @@ const DAY_MS: i64 = 86_400_000;
 /// How many conversations a scan lists.
 const LIMIT: usize = 300;
 
-/// `wholeNumber` in the CLI's input/flags.ts: `Ok` the number, `Err` for its usage error; `None` for
-/// whitespace, which JavaScript trims by its own rules.
-fn whole_number(value: &str) -> Option<Result<u64, ()>> {
-    if value.chars().any(char::is_whitespace) || value.contains('\u{feff}') {
-        return None;
-    }
+/// `wholeNumber` in the CLI's input/flags.ts: `Ok` the number, `Err` for its usage error. The
+/// digits are read trimmed, as `Number` and `.trim()` read them.
+pub(crate) fn whole_number(value: &str) -> Result<u64, ()> {
+    let value = crate::schema::js_trim(value);
     let digits = !value.is_empty() && value.bytes().all(|b| b.is_ascii_digit());
-    Some(
-        value
-            .parse::<u64>()
-            .ok()
-            .filter(|n| digits && *n < (1 << 53))
-            .ok_or(()),
-    )
+    value
+        .parse::<u64>()
+        .ok()
+        .filter(|n| digits && *n < (1 << 53))
+        .ok_or(())
 }
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
     let days = match call.values.value("days") {
         None => DAYS,
-        Some(flag) => match whole_number(flag)? {
+        Some(flag) => match whole_number(flag) {
             Ok(days) => days,
             Err(()) => {
                 let message = format!("--days must be a whole number, not {flag}");
@@ -48,25 +43,28 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             }
         },
     };
-    if let Err(code) = crate::config::open(call)? {
+    if let Err(code) = crate::config::loaded(call) {
         return Some(code);
     }
     if !(1..=365).contains(&days) {
         let message = format!("days must be a whole number from 1 to 365, not {days}");
         return Some(usage_error(json, &message));
     }
-    let home = std::env::var("HOME").ok().filter(|h| !h.is_empty())?;
+    let home = crate::profile::home();
     let now = crate::state::now_ms();
     let start = now - days as i64 * DAY_MS;
-    let data = scan(call, &home, now, start, days)?;
-    Some(say_data(json, &data, &text(&data, days)?))
+    let Some(data) = scan(call, &home, now, start, days, LIMIT) else {
+        let message = "the agents' sessions or conversations could not be read";
+        return Some(crate::output::fail(json, "internal", message));
+    };
+    Some(say_data(json, &data, &text(&data, days)))
 }
 
 /// What a scan's rows show as text (the CLI's discover).
-fn text(data: &Value, days: u64) -> Option<String> {
+fn text(data: &Value, days: u64) -> String {
+    let list = |k: &str| data[k].as_array().map(Vec::as_slice).unwrap_or_default();
     let counted = |n: u64, noun: &str| format!("{n} {noun}{}", if n == 1 { "" } else { "s" });
-    let projects: Vec<[String; 4]> = data["projects"]
-        .as_array()?
+    let projects: Vec<[String; 4]> = list("projects")
         .iter()
         .map(|p| {
             let live = p["live"].as_u64().unwrap_or(0);
@@ -90,8 +88,7 @@ fn text(data: &Value, days: u64) -> Option<String> {
             ]
         })
         .collect();
-    let live: Vec<[String; 4]> = data["live"]
-        .as_array()?
+    let live: Vec<[String; 4]> = list("live")
         .iter()
         .map(|s| {
             let shown = s.get("name").or(s.get("prompt")).unwrap_or(&s["id"]);
@@ -112,7 +109,7 @@ fn text(data: &Value, days: u64) -> Option<String> {
     };
     let mut lines = rows(&projects);
     lines.extend(rows(&live));
-    let unplaced = data["unplaced"].as_u64()?;
+    let unplaced = data["unplaced"].as_u64().unwrap_or(0);
     if unplaced > 0 {
         lines.push(format!(
             "{} in no project folder",
@@ -120,15 +117,15 @@ fn text(data: &Value, days: u64) -> Option<String> {
         ));
     }
     if data["truncated"] == true {
-        let shown = data["conversations"].as_array()?.len();
+        let shown = list("conversations").len();
         lines.push(format!("showing newest {shown} of {}", data["total"]));
     }
     lines.retain(|l| !l.is_empty());
-    Some(if lines.is_empty() {
+    if lines.is_empty() {
         format!("nothing found in the last {}", counted(days, "day"))
     } else {
         lines.join("\n")
-    })
+    }
 }
 
 /// One listed agent session (listAgentProcesses), those discovery reads.
@@ -138,32 +135,56 @@ pub(crate) struct Listed {
     pub cwd: String,
     status: Option<String>,
     /// Claude Code's native lifecycle: `stopped` for a background handle that ended.
-    stopped: bool,
+    pub stopped: bool,
+    /// The live process, when the listing names one (Claude Code's).
+    pub pid: Option<f64>,
+    /// The whole AgentProcess, keys in the listing's order, as a board look keeps and shows it.
+    pub process: Value,
 }
 
 /// The running Claude Code and Codex sessions: `claude agents --json --all` (2 s; a run that fails or
 /// output ListingSchema refuses lists none), then the Codex threads
 /// written in the last 10 minutes. `None` when unsure.
 pub(crate) fn listing(home: &str, now: i64) -> Option<Vec<Listed>> {
+    let mut rows = claude_listed()?;
+    rows.extend(codex_listed(home, now)?);
+    Some(rows)
+}
+
+/// listCodexSessions: the interactive Codex threads whose rollout was written in the last 10
+/// minutes, with no status. `None` when unsure.
+pub(crate) fn codex_listed(home: &str, now: i64) -> Option<Vec<Listed>> {
     let mut rows = Vec::new();
-    if crate::which::on_path("claude") {
-        let ran = crate::process::run("claude", &["agents", "--json", "--all"], 2)?;
-        if ran.ok
-            && let Some(Value::Array(list)) = crate::js_json::parse(&ran.stdout)?
-        {
-            rows.extend(claude_listing(&list)?);
-        }
-    }
     for row in crate::native_history::conversations_codex(home, now - 10 * 60 * 1000)? {
+        let cwd = crate::native_history::plain(Some(row.cwd))??;
+        let process = json!({"agent": "codex", "cwd": cwd, "agentSessionId": row.id, "startedAt": row.started_at});
         rows.push(Listed {
             agent: "codex",
             id: row.id,
-            cwd: row.cwd,
+            cwd,
             status: None,
             stopped: false,
+            pid: None,
+            process,
         });
     }
     Some(rows)
+}
+
+/// listClaudeProcesses: `claude agents --json --all` (2 s); a run that fails, or output that is
+/// not a list ListingSchema takes, lists none. `None` when unsure.
+pub(crate) fn claude_listed() -> Option<Vec<Listed>> {
+    if !crate::which::on_path("claude") {
+        return Some(Vec::new());
+    }
+    let ran = crate::process::run("claude", &["agents", "--json", "--all"], 2)?;
+    if !ran.ok {
+        return Some(Vec::new());
+    }
+    match crate::js_json::parse(&ran.stdout)? {
+        Some(Value::Array(list)) => claude_listing(&list),
+        _ => Some(Vec::new()),
+    }
 }
 
 /// ListingSchema over `claude agents`' list: every entry valid, or none listed.
@@ -190,27 +211,75 @@ fn claude_listing(list: &[Value]) -> Option<Vec<Listed>> {
             return Some(Vec::new());
         }
         let text = |k: &str| e.get(k).and_then(Value::as_str).map(str::to_owned);
+        let truthy = |k: &str| text(k).filter(|s| !s.is_empty());
+        let pid = e.get("pid").and_then(Value::as_f64);
+        let mut process = Map::new();
+        process.insert("agent".into(), json!("claude"));
+        if let Some(pid) = pid {
+            process.insert("pid".into(), json!(pid as i64));
+        }
+        process.insert("cwd".into(), json!(text("cwd")?));
+        process.insert("agentSessionId".into(), json!(text("sessionId")?));
+        if let Some(name) = renamed(pid, &text("sessionId")?) {
+            process.insert("name".into(), json!(name));
+        }
+        if let Some(id) = truthy("id") {
+            process.insert("backgroundId".into(), json!(id));
+        }
+        if let Some(state) = truthy("state") {
+            process.insert("nativeState".into(), json!(state));
+        }
+        let started = crate::state::iso(started?.trunc() as i64);
+        process.insert("startedAt".into(), json!(started));
+        if let Some(status) = truthy("status") {
+            process.insert("status".into(), json!(status));
+        }
+        if let Some(waiting) = text("waitingFor") {
+            process.insert("waitingFor".into(), json!(waiting));
+        }
         rows.push(Listed {
             agent: "claude",
             id: text("sessionId")?,
             cwd: text("cwd")?,
-            status: text("status").filter(|s| !s.is_empty()),
+            status: truthy("status"),
             stopped: text("state").as_deref() == Some("stopped"),
+            pid,
+            process: Value::Object(process),
         });
     }
     Some(rows)
 }
 
+/// `renamed`: the name a person gave session `id`'s live process `pid` with /rename, from its
+/// state file under Claude Code's sessions folder; none for a derived name, another session's
+/// file, or one that does not read.
+fn renamed(pid: Option<f64>, id: &str) -> Option<String> {
+    let home = crate::profile::home();
+    let dir =
+        crate::native_history::env_dir("CLAUDE_CONFIG_DIR", &home, ".claude").join("sessions");
+    let text = std::fs::read_to_string(dir.join(format!("{}.json", pid? as i64))).ok()?;
+    let state: Value = serde_json::from_str(&text).ok()?;
+    let name = crate::schema::js_trim(state["name"].as_str()?);
+    (state["nameSource"] == "user" && state["sessionId"] == id && !name.is_empty())
+        .then(|| name.to_owned())
+}
+
 /// discoverNative over every folder: the scan's data, or `None` for the original.
-fn scan(call: &Call, home: &str, now: i64, start: i64, days: u64) -> Option<Value> {
-    let sessions = crate::profile::path(call, "sessions")?;
-    let (records, unreadable) = crate::records::scan(Path::new(&sessions))?;
-    if unreadable > 0 {
-        return None;
-    }
+/// `limit`: how many conversations the scan lists (`LIMIT` for `mesa discover`).
+pub(crate) fn scan(
+    call: &Call,
+    home: &str,
+    now: i64,
+    start: i64,
+    days: u64,
+    limit: usize,
+) -> Option<Value> {
+    let sessions = crate::profile::path_of(call, "sessions");
+    // store.readable(): a record that does not read is skipped.
+    let (records, _) = crate::records::scan(Path::new(&sessions))?;
     let mut held: HashSet<String> = records
         .iter()
-        .filter_map(|r| r["agentSessionId"].as_str())
+        .filter_map(|r| r.get("agentSessionId").and_then(Value::as_str))
         .filter(|s| !s.is_empty())
         .map(str::to_owned)
         .collect();
@@ -219,7 +288,10 @@ fn scan(call: &Call, home: &str, now: i64, start: i64, days: u64) -> Option<Valu
     let mut listed = listing(home, now)?;
     listed.retain(|l| !l.stopped);
     let running: HashSet<&str> = listed.iter().map(|l| l.id.as_str()).collect();
-    let history = crate::native_history::conversations(home, Some(start))?;
+    let mut history = crate::native_history::conversations(home, Some(start))?;
+    for row in &mut history {
+        row.cwd = crate::native_history::plain(Some(std::mem::take(&mut row.cwd)))??;
+    }
     let files: HashMap<&str, &PathBuf> = history.iter().map(|r| (r.id.as_str(), &r.file)).collect();
     let mut placed: HashMap<String, Option<String>> = HashMap::new();
     let mut folder_of = |cwd: &str| -> Option<String> {
@@ -242,6 +314,7 @@ fn scan(call: &Call, home: &str, now: i64, start: i64, days: u64) -> Option<Valu
                 id,
             ),
         }
+        .and_then(crate::native_history::plain)
     };
     let mut recent: Vec<&crate::native_history::Row> = history
         .iter()
@@ -275,7 +348,8 @@ fn scan(call: &Call, home: &str, now: i64, start: i64, days: u64) -> Option<Valu
         live.push(row);
     }
 
-    let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
+    let registry =
+        crate::projects::registry(Path::new(&crate::profile::path_of(call, "registry")))?;
     let registered: HashSet<&str> = registry.iter().filter_map(|e| e["path"].as_str()).collect();
     let mut projects: Vec<Value> = Vec::new();
     let mut count = |at: Option<String>, key: &str| -> Option<()> {
@@ -283,7 +357,7 @@ fn scan(call: &Call, home: &str, now: i64, start: i64, days: u64) -> Option<Valu
         let row = match projects.iter_mut().position(|p| p["path"] == at.as_str()) {
             Some(i) => &mut projects[i],
             None => {
-                let Some(mut candidate) = crate::project_folder::candidate(&at)? else {
+                let Some(mut candidate) = crate::project_folder::candidate(&at) else {
                     return Some(());
                 };
                 candidate["registered"] = json!(registered.contains(at.as_str()));
@@ -307,7 +381,7 @@ fn scan(call: &Call, home: &str, now: i64, start: i64, days: u64) -> Option<Valu
             unplaced += 1;
         }
         count(project.clone(), "conversations")?;
-        if i < LIMIT {
+        if i < limit {
             let mut row = json!({"agent": r.agent, "id": r.id, "cwd": r.cwd, "project": project, "updatedAt": r.updated_at});
             if let Some(name) = named(r.agent, &r.id)? {
                 row["name"] = json!(name);
@@ -323,7 +397,7 @@ fn scan(call: &Call, home: &str, now: i64, start: i64, days: u64) -> Option<Valu
         "conversations": conversations,
         "total": recent.len(),
         "unplaced": unplaced,
-        "truncated": recent.len() > LIMIT,
+        "truncated": recent.len() > limit,
         "unsupported": [{"agent": "antigravity", "reason": "No qualified native CLI history source"}],
     }))
 }
@@ -334,12 +408,12 @@ mod tests {
 
     #[test]
     fn days_read_as_whole_numbers() {
-        assert_eq!(whole_number("7"), Some(Ok(7)));
-        assert_eq!(whole_number("007"), Some(Ok(7)));
-        assert_eq!(whole_number("-1"), Some(Err(())));
-        assert_eq!(whole_number("1.5"), Some(Err(())));
-        assert_eq!(whole_number(""), Some(Err(())));
-        assert_eq!(whole_number("99999999999999999999"), Some(Err(())));
-        assert_eq!(whole_number(" 7"), None);
+        assert_eq!(whole_number("7"), Ok(7));
+        assert_eq!(whole_number("007"), Ok(7));
+        assert_eq!(whole_number("-1"), Err(()));
+        assert_eq!(whole_number("1.5"), Err(()));
+        assert_eq!(whole_number(""), Err(()));
+        assert_eq!(whole_number("99999999999999999999"), Err(()));
+        assert_eq!(whole_number(" 7 "), Ok(7));
     }
 }

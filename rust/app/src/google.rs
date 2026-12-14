@@ -6,31 +6,29 @@ use serde_json::{Value, json};
 use crate::gcloud::Error;
 
 /// `accessToken`: a short-lived token, as `gcloud auth print-access-token` prints it, trimmed.
-pub fn access_token() -> Option<Result<String, Error>> {
+pub fn access_token() -> Result<String, Error> {
     let out = crate::gcloud::gcloud("any project", &["auth", "print-access-token"])?;
-    Some(out.map(|t| crate::schema::js_trim(&t).to_owned()))
+    Ok(crate::schema::js_trim(&out).to_owned())
 }
 
-/// `googleGet`: `url`'s JSON answer for `project`, with `token` or a fresh one; `None` where
-/// the answer is no JSON (`response.json()` throws V8's own words).
-pub fn get(project: &str, url: &str, token: Option<&str>) -> Option<Result<Value, Error>> {
+/// `googleGet`: `url`'s JSON answer for `project`, with `token` or a fresh one; an answer
+/// that is no JSON fails as `response.json()` throws (internal).
+pub fn get(project: &str, url: &str, token: Option<&str>) -> Result<Value, Error> {
     let bearer = match token {
         Some(token) => token.to_owned(),
-        None => match access_token()? {
-            Ok(token) => token,
-            Err(e) => return Some(Err(e)),
-        },
+        None => access_token()?,
     };
     let auth = format!("Bearer {bearer}");
-    let response = match crate::http::request("GET", url, &[("Authorization", &auth)], None)? {
-        Ok(response) => response,
-        Err(message) => return Some(Err(("internal", message, None))),
-    };
+    let response = crate::http::request("GET", url, &[("Authorization", &auth)], None)
+        .unwrap_or_else(|| Err(crate::http::FETCH_FAILED.to_owned()))
+        .map_err(|message| ("internal", message, None))?;
     if !response.ok() {
         let host = url
-            .strip_prefix("https://")?
+            .strip_prefix("https://")
+            .unwrap_or(url)
             .split(['/', '?'])
-            .next()?
+            .next()
+            .unwrap_or_default()
             .to_lowercase();
         let code = if response.status == 403 {
             "invalid_config"
@@ -38,13 +36,12 @@ pub fn get(project: &str, url: &str, token: Option<&str>) -> Option<Result<Value
             "internal"
         };
         let message = format!("{host} answered HTTP {} for {project}", response.status);
-        return Some(Err((
-            code,
-            message,
-            Some(json!({"status": response.status})),
-        )));
+        return Err((code, message, Some(json!({"status": response.status}))));
     }
-    Some(Ok(response.json()??))
+    response.json().flatten().ok_or_else(|| {
+        let message = "Unexpected token in JSON: the answer is no JSON".to_owned();
+        ("internal", message, None)
+    })
 }
 
 /// `new URLSearchParams(pairs).toString()`.

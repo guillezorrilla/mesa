@@ -66,6 +66,11 @@ const CLASSES: &[&str] = &[
     "confluence-embedded-manual-size",
     "confluence-content-image-border",
     "issue-link",
+    // Defuddle's callouts, which its Markdown callout rule reads.
+    "callout",
+    "callout-title",
+    "callout-title-inner",
+    "callout-content",
 ];
 
 const DATA: &[&str] = &[
@@ -121,7 +126,11 @@ fn attribute_ok(d: &Dom, el: usize, name: &str, value: &str) -> bool {
             tag != "code" && !(tag == "span" && v.contains("block"))
         }
         "title" | "dir" | "lang" => true,
-        "draggable" => tag == "img",
+        "draggable" | "srcset" => tag == "img",
+        "data-latex" | "display" | "xmlns" => tag == "math",
+        "data-callout" | "data-callout-fold" => tag == "div",
+        // codeBlockRules' own mark on a web page's first pass.
+        "data-lang" => tag == "code",
         _ if DATA.contains(&name) => true,
         "href" | "rel" | "target" | "name" => tag == "a" && !(name == "rel" && value.contains("author")),
         "src" | "alt" | "width" | "height" | "border" | "align" | "hspace" | "vspace" => {
@@ -161,14 +170,10 @@ const MONTHS: &[&str] = &[
 
 /// The input: `Ok(title)` (getBestTitle's first h1, cleanTitle having nothing to cut) when every
 /// node is one this port vouches for.
-pub fn input(d: &Dom, url: &str, base: &crate::url::Base) -> Result<String, &'static str> {
-    extractor_free(url)?;
+pub fn input(d: &Dom, base: &crate::url::Base) -> Result<String, &'static str> {
     let all = d.descendants(BODY);
     // _deduplicateImages: images sharing an alt but not a src, or one beside a linked image.
     let mut alts: Vec<(String, String)> = Vec::new();
-    let linked_image = all
-        .iter()
-        .any(|&a| d.tag(a) == "a" && !d.select(a, &["img"]).is_empty());
     for &el in &all {
         let tag = d.tag(el);
         for (n, v) in d.attrs(el) {
@@ -212,13 +217,30 @@ pub fn input(d: &Dom, url: &str, base: &crate::url::Base) -> Result<String, &'st
                     || latex_like(d.attr(el, "alt").unwrap_or_default())
                     || !lone_in_span(d, el)
                     || (!alt.is_empty() && alts.iter().any(|(a, s)| a == alt && s != src))
-                    || (d.closest(el, |x| d.tag(x) == "a").is_none() && linked_image)
+                    || beside_linked_image(d, el)
                 {
                     return Err(
                         "an image Defuddle treats apart (a span around it with more in it, a caption, embed, LaTeX, an alt shared with another src, an image beside a linked one, or a src the URL subset cannot resolve)",
                     );
                 }
                 alts.push((alt.to_owned(), src.to_owned()));
+                if d.attr(el, "srcset")
+                    .is_some_and(|s| !resolved_srcset(s, base))
+                {
+                    return Err("a srcset other than absolute entries, each with its descriptor");
+                }
+            }
+            "figure" => figure(d, el)?,
+            "math" if !crate::math::is_frac_element(d, el) => {
+                return Err("math other than the vouched fraction");
+            }
+            // The math rule runs again and reads a p before inline math as block display; in a
+            // paragraph no p comes before it.
+            "math"
+                if d.attr(el, "display") == Some("inline")
+                    && d.parent(el).is_none_or(|p| d.tag(p) != "p") =>
+            {
+                return Err("inline math outside a paragraph, which the math rule may make block");
             }
             "input" if d.attr(el, "type") != Some("checkbox") => return Err("input"),
             "pre" => {
@@ -229,7 +251,10 @@ pub fn input(d: &Dom, url: &str, base: &crate::url::Base) -> Result<String, &'st
                     let ok = match d.tag(x) {
                         "br" => true,
                         "span" => d.attrs(x).iter().all(|(n, _)| n == "class"),
-                        "code" => d.attrs(x).iter().all(|(n, _)| n == "class"),
+                        "code" => d
+                            .attrs(x)
+                            .iter()
+                            .all(|(n, _)| n == "class" || n == "data-lang"),
                         _ => false,
                     };
                     if !ok {
@@ -279,6 +304,18 @@ pub fn input(d: &Dom, url: &str, base: &crate::url::Base) -> Result<String, &'st
     Ok(title)
 }
 
+/// _deduplicateImages' last loop reads an image outside links, figures and noscript whose parent
+/// holds a linked image directly: it goes when the link's href is its src.
+fn beside_linked_image(d: &Dom, img: usize) -> bool {
+    d.closest(img, |x| matches!(d.tag(x), "a" | "figure" | "noscript"))
+        .is_none()
+        && d.parent(img).is_some_and(|p| {
+            d.element_children(p).into_iter().any(|a| {
+                d.tag(a) == "a" && d.attr(a, "href").is_some() && !d.select(a, &["img"]).is_empty()
+            })
+        })
+}
+
 /// An image outside spans, or alone in one (the only span around it) whose caption search finds
 /// nothing: imageRules' `span:has(img)` turns that span into the image.
 fn lone_in_span(d: &Dom, img: usize) -> bool {
@@ -296,6 +333,64 @@ fn lone_in_span(d: &Dom, img: usize) -> bool {
         && above.is_none()
         && d.element_children(parent) == [img]
         && !crate::standardize::meaningful_caption(d.attr(img, "alt").unwrap_or_default())
+}
+
+/// A srcset as Defuddle's resolveRelativeUrls writes it: `url descriptor` entries joined by
+/// `, `, each URL one resolving to itself, so a second resolve leaves it as it is.
+fn resolved_srcset(srcset: &str, base: &crate::url::Base) -> bool {
+    srcset.split(", ").all(|entry| {
+        let mut parts = entry.split(' ');
+        let (Some(url), Some(descriptor), None) = (parts.next(), parts.next(), parts.next()) else {
+            return false;
+        };
+        let number = descriptor.strip_suffix(['w', 'x']).is_some_and(|n| {
+            !n.is_empty()
+                && n.split('.').count() <= 2
+                && n.split('.')
+                    .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
+        });
+        number
+            && !url.is_empty()
+            && !url.contains([',', '\t', '\n'])
+            && base.resolve(url).as_deref() == Some(url)
+    })
+}
+
+/// A figure imageRules' figure rule leaves as it is and Defuddle's Turndown figure rule reads:
+/// one image, then at most a figcaption of plain text, trimmed, whose caption is rebuilt the
+/// same; with no figcaption, an alt the rule would not take for one.
+fn figure(d: &Dom, fig: usize) -> Result<(), &'static str> {
+    // Blank text between them: the rule drops it, and the Turndown rule never reads it.
+    let kids: Vec<usize> = d
+        .children(fig)
+        .into_iter()
+        .filter(|&k| !(d.is_text(k) && js::trim(d.data(k)).is_empty()))
+        .collect();
+    let shape = match kids.as_slice() {
+        [img] => {
+            d.tag(*img) == "img"
+                && !crate::standardize::meaningful_caption(d.attr(*img, "alt").unwrap_or_default())
+        }
+        [img, cap] => {
+            let text = d.children(*cap);
+            d.tag(*img) == "img"
+                && d.tag(*cap) == "figcaption"
+                && d.attrs(*cap).is_empty()
+                && match text.as_slice() {
+                    [] => true,
+                    [t] => {
+                        let s = d.data(*t);
+                        d.is_text(*t) && js::trim(s) == s && !s.contains(['<', '&'])
+                    }
+                    _ => false,
+                }
+        }
+        _ => false,
+    };
+    if !shape {
+        return Err("a figure other than one image and a plain-text figcaption");
+    }
+    Ok(())
 }
 
 /// isPlaceholderValue.
@@ -329,7 +424,7 @@ fn embed(src: &str) -> bool {
 
 /// No site extractor of the registry claims the page: an Atlassian host, and none of the URL
 /// patterns that match on the path.
-fn extractor_free(url: &str) -> Result<(), &'static str> {
+pub fn extractor_free(url: &str) -> Result<(), &'static str> {
     let host = url
         .split("://")
         .nth(1)

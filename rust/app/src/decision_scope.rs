@@ -6,13 +6,33 @@
 use serde_json::{Map, Value};
 
 use crate::dispatch::Call;
+use crate::output::Failure;
 
 type Record = Map<String, Value>;
+
+/// service.ts `bound`: the live session, or the usage error saying why none, as core throws it.
+pub fn bound(call: &Call, given: Option<&str>) -> Result<Record, Failure> {
+    match binding(call, given) {
+        Some(Ok(s)) => Ok(s),
+        Some(Err(why)) => Err(Failure::new("usage", why)),
+        // vaultBinding's store.find threw on the session's record.
+        None => {
+            let id = crate::profile::window_id().or(given.map(str::to_owned));
+            let dir = crate::profile::path_of(call, "sessions");
+            let failure = crate::units::profile_paths::unreadable(
+                std::path::Path::new(&dir),
+                &id.unwrap_or_default(),
+            );
+            let message = format!("session binding failed: {}", failure.message);
+            Err(Failure::new("usage", message))
+        }
+    }
+}
 
 /// `decisionBinding(ctx, given)`: the live session, or why none (a usage refusal). `None` for
 /// a record this port cannot read.
 pub fn binding(call: &Call, given: Option<&str>) -> Option<Result<Record, String>> {
-    let profile = crate::profile::name(call)?;
+    let profile = crate::profile::current(call);
     let given = given.filter(|g| !g.is_empty());
     let caller = crate::profile::window_id();
     if let (Some(c), Some(g)) = (&caller, given)

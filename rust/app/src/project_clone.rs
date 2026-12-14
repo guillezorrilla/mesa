@@ -8,8 +8,9 @@ use std::process::ExitCode;
 use serde_json::{Value, json};
 
 use crate::dispatch::Call;
-use crate::output::{fail, say_data, usage_error};
+use crate::output::{Failure, say_data, usage_error};
 use crate::schema::{is_js_space, js_trim};
+use crate::state::node_error;
 
 /// `repositoryUrl`: the URL to clone and its project slug, or core's usage message.
 fn repository_url(input: &str) -> Result<(String, String), &'static str> {
@@ -92,109 +93,119 @@ fn decode_uri_component(text: &str) -> Option<String> {
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
-    let (url, slug) = match repository_url(call.one("url")?) {
+    let (url, slug) = match repository_url(call.arg("url")) {
         Ok(found) => found,
         Err(message) => return Some(usage_error(json, message)),
     };
-    // minimalProject's name check and a name YAML writes plain: past them, the original's.
-    let plain = slug.starts_with(|c: char| c.is_ascii_lowercase())
-        && !["true", "false", "null"].contains(&slug.as_str());
-    if slug.len() > 252 || !plain {
-        return None;
-    }
-    if let Err(code) = crate::config::open(call)? {
+    if let Err(code) = crate::config::loaded(call) {
         return Some(code);
     }
-    let checkouts = crate::profile::path(call, "checkouts")?;
-    let registry = crate::profile::path(call, "registry")?;
+    let checkouts = crate::profile::path_of(call, "checkouts");
+    let registry = crate::profile::path_of(call, "registry");
+    Some(match cloned(&url, &slug, &checkouts, &registry) {
+        Ok((project, real, created)) => {
+            let mut data = project.clone();
+            data["path"] = json!(real);
+            data["created"] = json!(created);
+            data["url"] = json!(url);
+            data["receipt"] = Value::Null;
+            let name = project["name"].as_str().unwrap_or_default();
+            say_data(json, &data, &format!("cloned {name} at {real}"))
+        }
+        Err(failure) => failure.answer(json),
+    })
+}
+
+/// `cloneProject`: the checkout's folder made, then cloned and registered; a clone not
+/// registered leaves nothing behind (its finally).
+fn cloned(
+    url: &str,
+    slug: &str,
+    checkouts: &str,
+    registry: &str,
+) -> Result<(Value, String, bool), Failure> {
+    let mkdir = |e: std::io::Error, path: &str| Failure::internal(node_error(&e, "mkdir", path));
     {
         use std::os::unix::fs::DirBuilderExt;
         std::fs::DirBuilder::new()
             .recursive(true)
             .mode(0o700)
-            .create(&checkouts)
-            .ok()?;
+            .create(checkouts)
+            .map_err(|e| mkdir(e, checkouts))?;
     }
     let path = format!("{checkouts}/{slug}");
     match std::fs::create_dir(&path) {
         Ok(()) => {}
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
             let message = format!("{path} already exists; choose a different repository");
-            return Some(usage_error(json, &message));
+            return Err(Failure::new("usage", message));
         }
-        Err(_) => return None,
+        Err(e) => return Err(mkdir(e, &path)),
     }
-    let answered = clone_and_register(&url, &path, &registry, json);
-    // cloneProject's finally: a clone not registered leaves nothing behind.
-    if !matches!(answered, Some(Ok(_))) {
+    let answered = clone_and_register(url, &path, registry);
+    if answered.is_err() {
         let _ = std::fs::remove_dir_all(&path);
     }
-    let (project, real, created) = match answered? {
-        Ok(done) => done,
-        Err(code) => return Some(code),
-    };
-    let mut data = project.clone();
-    data["path"] = json!(real);
-    data["created"] = json!(created);
-    data["url"] = json!(url);
-    data["receipt"] = Value::Null;
-    let text = format!("cloned {} at {real}", project["name"].as_str()?);
-    Some(say_data(json, &data, &text))
+    answered
 }
 
 /// git clone, then `registerProject` with `create`: the project, its real path and whether
-/// mesa.yaml was written; `Err` with core's answer.
+/// mesa.yaml was written, or core's error.
 fn clone_and_register(
     url: &str,
     path: &str,
     registry: &str,
-    json: bool,
-) -> Option<Result<(Value, String, bool), ExitCode>> {
-    let failed = match crate::process::exec_at("git", &["clone", "--", url, path], 120, None, None)?
-    {
-        crate::process::Outcome::Done(_) => None,
-        crate::process::Outcome::Missing(_) => {
-            Some(("internal", "git not found on PATH".to_owned()))
+) -> Result<(Value, String, bool), Failure> {
+    use crate::process::Outcome;
+    let ran = crate::process::exec_at("git", &["clone", "--", url, path], 120, None, None);
+    match ran {
+        Some(Outcome::Done(_)) => {}
+        Some(Outcome::Missing(_)) => return Err(Failure::internal("git not found on PATH")),
+        Some(Outcome::TimedOut(_)) => {
+            return Err(Failure::internal("git clone timed out after two minutes"));
         }
-        crate::process::Outcome::TimedOut(_) => Some((
-            "internal",
-            "git clone timed out after two minutes".to_owned(),
-        )),
-        crate::process::Outcome::Failed(detail) => {
-            Some(("usage", format!("git clone failed: {detail}")))
+        Some(Outcome::Failed(detail)) => {
+            return Err(Failure::new("usage", format!("git clone failed: {detail}")));
         }
-    };
-    if let Some((code, message)) = failed {
-        return Some(Err(fail(json, code, &message)));
+        None => return Err(Failure::internal("git clone failed: it did not start")),
     }
-    let real = std::fs::canonicalize(path).ok()?.to_str()?.to_owned();
-    let created = !Path::new(&real).join("mesa.yaml").exists();
+    let real = std::fs::canonicalize(path)
+        .map_err(|e| Failure::internal(node_error(&e, "realpath", path)))?
+        .to_string_lossy()
+        .into_owned();
+    let file = Path::new(&real).join("mesa.yaml");
+    let created = !file.exists();
     let project = if created {
-        let name = Path::new(&real).file_name()?.to_str()?;
-        json!({"name": crate::slug::slugify(name), "priority": 0.5, "guardrail": "normal"})
+        // minimalProject: named after its folder, the schema's defaults filled in.
+        let name = Path::new(&real)
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let minimal = json!({"name": crate::slug::slugify(&name)});
+        crate::projects::checked(minimal, true)
+            .map_err(|issues| crate::schema::invalid_config(&file.display().to_string(), &issues))?
     } else {
-        match crate::projects::project_full(&real)? {
-            Ok(project) => project,
-            Err(failure) => return Some(Err(failure.answer(json))),
-        }
+        crate::projects::project_full(&real)?
     };
-    let name = project["name"].as_str()?.to_owned();
+    let name = project["name"].as_str().unwrap_or_default().to_owned();
     let changed = crate::projects::change_registry(Path::new(registry), |entries| {
         if let Some(clash) = entries
             .iter()
             .find(|e| e["name"] == name.as_str() || e["path"] == real.as_str())
         {
-            let (n, p) = (clash["name"].as_str()?, clash["path"].as_str()?);
+            // RegistrySchema keeps name and path strings.
+            let text = |k: &str| clash[k].as_str().unwrap_or_default().to_owned();
+            let (n, p) = (text("name"), text("path"));
             let message = format!("already registered: {n} at {p}; run mesa unregister {n} first");
-            return Some(Err(fail(json, "invalid_config", &message)));
+            return Err(Failure::new("invalid_config", message));
         }
         if created {
             crate::projects::restore(&real, &name)?;
         }
         entries.push(json!({"name": name, "path": real}));
-        Some(Ok(()))
-    })?;
-    Some(changed.map(|()| (project, real, created)))
+        Ok(())
+    });
+    changed.and_then(|r| r).map(|()| (project, real, created))
 }
 
 #[cfg(test)]

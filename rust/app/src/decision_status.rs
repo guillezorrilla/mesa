@@ -3,13 +3,14 @@
 //! threshold (sites.ts ACCEPT_AT) and what it measured (measured.ts), the deadlines, its ready
 //! answers and recent use.
 
+use std::path::Path;
 use std::process::ExitCode;
 
 use serde_json::{Value, json};
 
 use crate::dispatch::Call;
 use crate::js_json::number;
-use crate::output::{fail, say_data, usage_error};
+use crate::output::{Failure, fail, say_data};
 
 /// request.ts REQUEST_SITES.
 pub const REQUEST_SITES: [&str; 3] = ["relevance", "next-step", "evidence"];
@@ -70,21 +71,27 @@ fn measure(model: &str, site: &str) -> Value {
     out
 }
 
-/// site-mode.ts `siteMode`: (mode, experimental). Every site passed the quality gate.
+/// sites.ts PASSED_GATE: the sites each model passed the quality gate at (every site, for both).
+fn passed_gate(_model: &str, _site: &str) -> bool {
+    true
+}
+
+/// site-mode.ts `siteMode`: (mode, experimental).
 pub fn site_mode(model: &str, site: &str, experimental: bool) -> (&'static str, bool) {
     if model == "none" {
         return ("off", false);
     }
-    if paired(model, site).is_some_and(|p| p["pass"] == true) {
+    let passed = passed_gate(model, site);
+    if passed && paired(model, site).is_some_and(|p| p["pass"] == true) {
         return ("automatic", false);
     }
-    if experimental {
+    if passed && experimental {
         return ("automatic", true);
     }
     if site == "supervision" {
         return ("off", false);
     }
-    ("on-demand", false)
+    ("on-demand", !passed)
 }
 
 /// `Math.round` of a non-negative number.
@@ -129,8 +136,9 @@ fn measured_text(m: &Value) -> String {
 
 /// The profile's model and its experimental opt-in (configIfAny, else none and the default).
 pub fn model_of(call: &Call) -> Option<(String, bool)> {
-    let file = crate::profile::path(call, "config")?;
-    let config = crate::config::load(std::path::Path::new(&file))?;
+    let file = crate::profile::path_of(call, "config");
+    // configIfAny: a config that does not read is none.
+    let config = crate::config::load(std::path::Path::new(&file)).flatten();
     let d = config.as_ref().map(|c| &c["decisions"]);
     Some((
         d.and_then(|d| d["model"].as_str())
@@ -142,16 +150,29 @@ pub fn model_of(call: &Call) -> Option<(String, bool)> {
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
-    let session = match crate::decision_scope::binding(call, call.values.value("session"))? {
+    let given = call.values.value("session");
+    let session = match crate::decision_scope::bound(call, given) {
         Ok(s) => s,
-        Err(why) => return Some(usage_error(json, &why)),
+        Err(failure) => return Some(failure.answer(json)),
     };
-    let id = session["id"].as_str()?;
-    let (model, opted) = model_of(call)?;
-    let dir = crate::profile::path(call, "decisions")?;
-    let state = match crate::session_decisions::read(&dir, id)? {
-        Ok(s) => s,
-        Err(message) => return Some(fail(json, "invalid_config", &message)),
+    // A bound session's record has its id.
+    let id = session["id"].as_str().unwrap_or_default();
+    let (model, opted) = model_of(call).unwrap_or(("none".into(), true));
+    let dir = crate::profile::path_of(call, "decisions");
+    let state = match crate::session_decisions::read(&dir, id) {
+        Some(Ok(s)) => s,
+        Some(Err(message)) => return Some(fail(json, "invalid_config", &message)),
+        // A file there that does not read: readFileSync's error.
+        None => {
+            let file = Path::new(&dir).join(format!("{id}.json"));
+            let failure = crate::state::read_text(&file).err().unwrap_or_else(|| {
+                Failure::new(
+                    "invalid_config",
+                    format!("{}: not valid JSON", file.display()),
+                )
+            });
+            return Some(failure.answer(json));
+        }
     };
     let off = state.get("off") == Some(&Value::Bool(true));
     let sites: Vec<Value> = REQUEST_SITES
@@ -180,12 +201,13 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         _ => "General",
     };
     let uses: Vec<Value> = state["use"]
-        .as_array()?
-        .iter()
+        .as_array()
+        .into_iter()
+        .flatten()
         .rev()
         .map(crate::session_decisions::use_data)
         .collect();
-    let ready = state["ready"].as_array()?.len();
+    let ready = state["ready"].as_array().map_or(0, Vec::len);
     let data = json!({
         "session": id, "project": project, "model": model, "off": off, "sites": sites,
         "deadlines": {"automatic": 3000, "on-demand": 10000}, "packetChars": 4096,

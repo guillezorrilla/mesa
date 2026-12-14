@@ -6,6 +6,7 @@
 
 use std::path::Path;
 
+use crate::output::Failure;
 use serde_json::{Map, Value};
 
 use crate::profile::is_session_id;
@@ -279,6 +280,28 @@ fn event(e: &Value) -> bool {
 /// schema's order, or
 /// `None` when it does not pass here.
 pub fn parse_record(value: &Value) -> Option<Map<String, Value>> {
+    let known = fielded(value)?;
+    rules(&known).then(|| shaped(&known))
+}
+
+/// recordRules' message, which zod gives at the record's root.
+const RULES: &str = "plain terminals need terminal kind and agent; General sessions need an absolute cwd and no worktree; additional projects need a project worktree and are each another project, once";
+
+/// `store.get` of session `id`'s file when every field passes but recordRules: core's
+/// invalid_config naming the file; none for any other file.
+pub fn rules_refusal(dir: &Path, id: &str) -> Option<crate::output::Failure> {
+    let file = dir.join(format!("{id}.json"));
+    let text = String::from_utf8(std::fs::read(&file).ok()?).ok()?;
+    let known = fielded(&crate::js_json::parse(&text)??)?;
+    (known.get("id")? == id && !rules(&known)).then(|| {
+        let message = format!("{}: (root): {RULES}", file.display());
+        crate::output::Failure::new("invalid_config", message)
+            .with(serde_json::json!({"issues": [{"path": "", "message": RULES}]}))
+    })
+}
+
+/// A record's fields and events as the schema reads them, before recordRules.
+fn fielded(value: &Value) -> Option<Map<String, Value>> {
     let shape = fields();
     let given = value.as_object()?;
     let mut known = Map::new();
@@ -303,7 +326,7 @@ pub fn parse_record(value: &Value) -> Option<Map<String, Value>> {
     if let Some(r) = known.get("finalReply").filter(|r| !r.is_null()) {
         parse(&reply, Some(r))?;
     }
-    rules(&known).then(|| shaped(&known))
+    Some(known)
 }
 
 /// A record's keys in SessionRecordFields' order, as zod's parse gives them back (`events` and
@@ -422,32 +445,85 @@ pub fn reasons(dir: &Path) -> Option<Vec<String>> {
     let mut reasons = Vec::new();
     for id in ids(dir)? {
         let file = dir.join(format!("{id}.json"));
-        if read(&file, &id)?.is_some() {
-            continue;
+        if read(&file, &id)?.is_none() {
+            reasons.push(reason(&file)?);
         }
-        let shown = file.to_str()?;
-        let text = String::from_utf8(std::fs::read(&file).ok()?).ok()?;
-        let received = match crate::js_json::parse(&text)? {
-            None => {
-                reasons.push(format!("{shown}: not valid JSON"));
-                continue;
-            }
-            Some(Value::Object(o)) => {
-                let record = parse_record(&Value::Object(o))?;
-                reasons.push(format!("{shown}: id is {}", record["id"].as_str()?));
-                continue;
-            }
-            Some(Value::Array(_)) => "array",
-            Some(Value::Null) => "null",
-            Some(Value::String(_)) => "string",
-            Some(Value::Number(_)) => "number",
-            Some(Value::Bool(_)) => "boolean",
-        };
-        reasons.push(format!(
-            "{shown}: (root): Invalid input: expected object, received {received}"
-        ));
     }
     Some(reasons)
+}
+
+/// `store.list()`: every record, oldest first by `startedAt`; the first file that does not read
+/// refuses them all, in `record`'s words. A file gone between the listing and its read is gone.
+pub fn listed(dir: &Path) -> Result<Vec<Map<String, Value>>, Failure> {
+    let shown = dir.display().to_string();
+    let listed = match std::fs::read_dir(dir) {
+        Ok(listed) => listed,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => {
+            return Err(Failure::internal(crate::state::node_error(
+                &e, "scandir", &shown,
+            )));
+        }
+    };
+    let mut ids = Vec::new();
+    for entry in listed {
+        let entry = entry
+            .map_err(|e| Failure::internal(crate::state::node_error(&e, "scandir", &shown)))?;
+        // A name that is not UTF-8 reaches node mangled, which RECORD_FILE does not match.
+        let Ok(name) = entry.file_name().into_string() else {
+            continue;
+        };
+        if let Some(id) = name.strip_suffix(".json").filter(|id| is_session_id(id))
+            && entry.file_type().is_ok_and(|t| t.is_file())
+        {
+            ids.push(id.to_owned());
+        }
+    }
+    ids.sort();
+    let mut records = Vec::new();
+    for id in ids {
+        match record(dir, &id) {
+            Ok(found) => records.push(found),
+            Err(failure) if failure.code == "not_found" => {}
+            Err(failure) => return Err(failure),
+        }
+    }
+    let at = |r: &Map<String, Value>| r["startedAt"].as_str().unwrap_or_default().to_owned();
+    records.sort_by(|a, b| crate::collate::locale_cmp(&at(a), &at(b)));
+    Ok(records)
+}
+
+/// Why record file `file`, which does not read, fails, in core's words; `None` as for `reasons`.
+fn reason(file: &Path) -> Option<String> {
+    let shown = file.to_str()?;
+    let text = String::from_utf8(std::fs::read(file).ok()?).ok()?;
+    let received = match crate::js_json::parse(&text)? {
+        None => return Some(format!("{shown}: not valid JSON")),
+        Some(Value::Object(o)) => {
+            let record = parse_record(&Value::Object(o))?;
+            return Some(format!("{shown}: id is {}", record["id"].as_str()?));
+        }
+        Some(Value::Array(_)) => "array",
+        Some(Value::Null) => "null",
+        Some(Value::String(_)) => "string",
+        Some(Value::Number(_)) => "number",
+        Some(Value::Bool(_)) => "boolean",
+    };
+    Some(format!(
+        "{shown}: (root): Invalid input: expected object, received {received}"
+    ))
+}
+
+/// `store.get(id)`'s refusal of session `id`'s record file that does not read: core's
+/// invalid_config where this port words it (recordRules, `reason`), else a plain one naming the
+/// file.
+pub fn unreadable(dir: &Path, id: &str) -> crate::output::Failure {
+    let file = dir.join(format!("{id}.json"));
+    rules_refusal(dir, id).unwrap_or_else(|| {
+        let message = reason(&file)
+            .unwrap_or_else(|| format!("{}: not a session record Mesa reads", file.display()));
+        crate::output::Failure::new("invalid_config", message)
+    })
 }
 
 /// `store.readable()`: every record that reads, oldest first.
@@ -459,6 +535,46 @@ pub fn readable(dir: &Path) -> Option<Vec<Map<String, Value>>> {
 /// read here (core then throws, which is the original's to say).
 pub fn get(dir: &Path, id: &str) -> Option<Map<String, Value>> {
     read(&dir.join(format!("{id}.json")), id)?
+}
+
+/// `store.get(id)`: the record, or core's error in its words (fileOf, readJson, parseWith, `own`).
+pub fn record(dir: &Path, id: &str) -> Result<Map<String, Value>, Failure> {
+    if crate::profile::is_foreign_id(id) {
+        return Err(Failure::new(
+            "not_found",
+            format!("{id}: session not managed by mesa"),
+        ));
+    }
+    let file = dir.join(format!("{id}.json"));
+    if !is_session_id(id) || !file.exists() {
+        return Err(Failure::new("not_found", format!("no session {id}")));
+    }
+    let shown = file.display().to_string();
+    let text = crate::state::read_text(&file)?;
+    let invalid = |why: String| Failure::new("invalid_config", format!("{shown}: {why}"));
+    let value = match crate::js_json::parse(&text) {
+        Some(Some(value)) => value,
+        _ => return Err(invalid("not valid JSON".into())),
+    };
+    let received = match &value {
+        Value::Object(_) => None,
+        Value::Array(_) => Some("array"),
+        Value::Null => Some("null"),
+        Value::String(_) => Some("string"),
+        Value::Number(_) => Some("number"),
+        Value::Bool(_) => Some("boolean"),
+    };
+    if let Some(received) = received {
+        return Err(invalid(format!(
+            "(root): Invalid input: expected object, received {received}"
+        )));
+    }
+    // A field the schema refuses: zod names the field; the record is one Mesa did not write.
+    let record = parse_record(&value).ok_or_else(|| invalid("not a session record".into()))?;
+    match record["id"].as_str() {
+        Some(own) if own == id => Ok(record),
+        own => Err(invalid(format!("id is {}", own.unwrap_or_default()))),
+    }
 }
 
 /// `store.find(id)`: the record, `Ok(None)` for none (not an id, no file), `Err` when its file
@@ -661,14 +777,14 @@ pub fn caller(profile: &str, dir: &Path) -> Option<(Option<Map<String, Value>>, 
 }
 
 /// record.ts `sessionEnded`: no live window, only a resume.
+pub fn ended() -> crate::output::Failure {
+    crate::output::Failure::new("not_found", "session ended; use mesa resume")
+        .with(serde_json::json!({"safeNoSend": true}))
+}
+
+/// `sessionEnded` as the CLI prints it.
 pub fn session_ended(json: bool) -> std::process::ExitCode {
-    let details = serde_json::json!({"safeNoSend": true});
-    crate::output::fail_with(
-        json,
-        "not_found",
-        "session ended; use mesa resume",
-        Some(details),
-    )
+    ended().answer(json)
 }
 
 #[cfg(test)]

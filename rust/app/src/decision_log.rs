@@ -1,9 +1,10 @@
 //! The Decision log as decisions/log.ts `decisionLog(...).read` reads it: the profile's
 //! `decision-log/<YYYY-MM>.jsonl` files from the filter's month on, each complete line that parses
-//! as one of its three entries (EntrySchema), newest first. A line JSON.parse and serde_json could
-//! read apart, a file that is not a file, or ties across files (whose order the directory decides)
-//! go to the original. `append` adds one line, as `decisionLog(...).append` does.
+//! as one of its three entries (EntrySchema), newest first, every value held as JS holds it. A
+//! file that does not read is Node's error; ties across files (whose order the directory decides
+//! in core) keep the months' order. `append` adds one line, as `decisionLog(...).append` does.
 
+use std::collections::HashMap;
 use std::path::Path;
 
 use serde_json::{Map, Value};
@@ -19,15 +20,18 @@ const STATUSES: [&str; 6] = [
 ];
 const BY: [&str; 3] = ["rules", "jev", "clef"];
 
-/// One entry as EntrySchema reads it: a decision, an `opened` line or a `marked` one.
+/// One entry as EntrySchema reads it: a decision, an `opened` line or a `marked` one. `fields`
+/// hold JS values as js_json::parse_js does, a string with a lone surrogate as its marker.
 pub struct Entry {
     pub fields: Map<String, Value>,
-    file: usize,
+    texts: HashMap<String, String>,
 }
 
 impl Entry {
+    /// A string field as js_json::text_of holds it: compare it with js_json::hold, write it with
+    /// js_json::held_text (JSON) or held_lossy (a terminal).
     pub fn text(&self, name: &str) -> Option<&str> {
-        self.fields.get(name).and_then(Value::as_str)
+        self.texts.get(name).map(String::as_str)
     }
 
     pub fn at(&self) -> &str {
@@ -119,15 +123,28 @@ pub fn append(dir: &Path, entry: Map<String, Value>) {
         .and_then(|mut file| file.write_all(text.as_bytes()));
 }
 
-/// `read(filter)`: the entries matching `filter`, newest first.
+/// `read(filter)`: the entries matching `filter`, newest first; `None` when the log does not read.
 pub fn read(dir: &Path, filter: &Filter) -> Option<Vec<Entry>> {
+    read_all(dir, filter).ok()
+}
+
+/// `read(filter)`, or what reading the log throws, in Node's words. A line that is not UTF-8
+/// reads as readFileSync decodes it.
+pub fn read_all(dir: &Path, filter: &Filter) -> Result<Vec<Entry>, crate::output::Failure> {
     if !dir.exists() {
-        return Some(Vec::new());
+        return Ok(Vec::new());
     }
+    let thrown = |e: std::io::Error, syscall: &str, path: &Path| {
+        let shown = path.display().to_string();
+        crate::output::Failure::internal(crate::state::node_error(&e, syscall, &shown))
+    };
     let mut months: Vec<String> = Vec::new();
-    for entry in std::fs::read_dir(dir).ok()? {
-        let name = entry.ok()?.file_name().into_string().ok();
-        if let Some(name) = name.filter(|n| month(n))
+    for entry in std::fs::read_dir(dir)
+        .map_err(|e| thrown(e, "scandir", dir))?
+        .flatten()
+    {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if month(&name)
             && filter
                 .since
                 .is_none_or(|from| name[..7] >= from[..7.min(from.len())])
@@ -137,26 +154,31 @@ pub fn read(dir: &Path, filter: &Filter) -> Option<Vec<Entry>> {
     }
     months.sort();
     let mut entries = Vec::new();
-    for (file, name) in months.iter().enumerate() {
+    for name in &months {
         let path = dir.join(name);
-        if !std::fs::metadata(&path).ok()?.is_file() {
-            return None;
-        }
-        let bytes = std::fs::read(&path).ok()?;
+        let bytes = std::fs::read(&path).map_err(|e| thrown(e, "read", &path))?;
         let complete = bytes.iter().rposition(|b| *b == b'\n').map_or(0, |n| n + 1);
         for line in bytes[..complete].split(|b| *b == b'\n') {
-            let line = std::str::from_utf8(line).ok()?;
+            let line = String::from_utf8_lossy(line);
             if filter.session.is_some_and(|s| !line.contains(s)) {
                 continue;
             }
-            let Some(fields) = parse(line)? else {
+            let Some(fields) = parse(&line) else {
                 continue;
             };
-            let entry = Entry { fields, file };
-            let field = |name: &str| entry.fields.get(name).and_then(Value::as_str);
+            let texts = fields
+                .iter()
+                .filter_map(|(k, v)| Some((k.clone(), crate::js_json::text_of(v)?)))
+                .collect();
+            let entry = Entry { fields, texts };
+            let field = |name: &str| entry.text(name);
             if filter.since.is_none_or(|from| entry.at() >= from)
-                && filter.session.is_none_or(|s| field("session") == Some(s))
-                && filter.project.is_none_or(|p| field("project") == Some(p))
+                && filter
+                    .session
+                    .is_none_or(|s| field("session") == Some(&crate::js_json::hold(s)))
+                && filter
+                    .project
+                    .is_none_or(|p| field("project") == Some(&crate::js_json::hold(p)))
             {
                 entries.push(entry);
             }
@@ -165,13 +187,7 @@ pub fn read(dir: &Path, filter: &Filter) -> Option<Vec<Entry>> {
     // Later lines first, so entries of the same instant read newest first too.
     entries.reverse();
     entries.sort_by(|a, b| b.at().cmp(a.at()));
-    if entries
-        .windows(2)
-        .any(|w| w[0].at() == w[1].at() && w[0].file != w[1].file)
-    {
-        return None;
-    }
-    Some(entries)
+    Ok(entries)
 }
 
 /// `new Date(ms).toISOString()` for any year a Date holds: past 9999 or before 0, six digits
@@ -202,8 +218,9 @@ pub fn answer(call: &crate::dispatch::Call) -> Option<std::process::ExitCode> {
     let json = call.json;
     let days = match call.values.value("days") {
         None => 7.0,
+        // whole_number: trimmed digits, which parse.
         Some(d) if crate::checks::whole_number(d) => {
-            crate::schema::js_trim(d).parse::<f64>().ok()?
+            crate::schema::js_trim(d).parse::<f64>().unwrap_or_default()
         }
         Some(d) => {
             let message = format!("--days must be a whole number, not {d}");
@@ -215,20 +232,25 @@ pub fn answer(call: &crate::dispatch::Call) -> Option<std::process::ExitCode> {
         return Some(crate::output::fail(json, "internal", "Invalid time value"));
     };
     let session = call.values.value("session").filter(|s| !s.is_empty());
-    let dir = crate::profile::path(call, "decisionLog")?;
+    let dir = crate::profile::path_of(call, "decisionLog");
     let filter = Filter {
         since: Some(&from),
         session,
         project: None,
     };
-    let entries = read(Path::new(&dir), &filter)?;
+    let entries = match read_all(Path::new(&dir), &filter) {
+        Ok(entries) => entries,
+        Err(failure) => return Some(failure.answer(json)),
+    };
     let rows: Vec<Vec<String>> = entries
         .iter()
         .map(|e| {
-            let at =
-                crate::receipt_write::note_time(crate::schema::iso_ms(e.at())?)?.replace('T', " ");
+            // A time that does not read as one is shown as written.
+            let at = crate::schema::iso_ms(e.at())
+                .and_then(crate::receipt_write::note_time)
+                .map_or_else(|| e.at().to_owned(), |t| t.replace('T', " "));
             let t = |k: &str| e.text(k).unwrap_or_default().to_owned();
-            Some(match e.status() {
+            match e.status() {
                 "opened" => vec![at, "opened".into(), t("session"), String::new(), t("note")],
                 "marked" => vec![
                     at,
@@ -257,9 +279,9 @@ pub fn answer(call: &crate::dispatch::Call) -> Option<std::process::ExitCode> {
                         why.to_owned(),
                     ]
                 }
-            })
+            }
         })
-        .collect::<Option<_>>()?;
+        .collect();
     let text = if rows.is_empty() {
         "no decisions logged in this period".to_owned()
     } else {
@@ -285,19 +307,58 @@ fn month(name: &str) -> bool {
             .all(|(i, c)| i == 4 || c.is_ascii_digit())
 }
 
-/// `parse`: `Some(Some(entry))`, `Some(None)` for a line core skips, `None` for a value
-/// serde_json cannot hold (js_json::parse).
-fn parse(line: &str) -> Option<Option<Map<String, Value>>> {
-    let Some(Value::Object(fields)) = crate::js_json::parse(line)? else {
-        return Some(None);
+/// The keys DecisionSchema, OpenedSchema and MarkedSchema keep; zod's objects leave the rest aside.
+const DECISION: [&str; 18] = [
+    "id",
+    "at",
+    "site",
+    "session",
+    "project",
+    "question",
+    "rules",
+    "answer",
+    "by",
+    "status",
+    "changed",
+    "margin",
+    "probabilities",
+    "latencyMs",
+    "note",
+    "repeat",
+    "reason",
+    "override",
+];
+const OPENED: [&str; 6] = ["id", "at", "session", "project", "status", "note"];
+const MARKED: [&str; 7] = ["id", "at", "session", "project", "status", "moment", "mark"];
+
+/// `parse`: the entry with the keys EntrySchema keeps, every value held as js_json::parse_js
+/// holds it; none for a line core skips.
+fn parse(line: &str) -> Option<Map<String, Value>> {
+    let value = crate::js_json::parse_js(line)?;
+    let all = crate::js_json::entries(&value)?;
+    if !valid(all) {
+        return None;
+    }
+    let keys: &[&str] = match all.get("status").and_then(Value::as_str) {
+        Some("opened") => &OPENED,
+        Some("marked") => &MARKED,
+        _ => &DECISION,
     };
-    Some(valid(&fields).then_some(fields))
+    Some(
+        all.iter()
+            .filter(|(k, _)| keys.contains(&k.as_str()))
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect(),
+    )
 }
 
 /// EntrySchema: DecisionSchema, OpenedSchema or MarkedSchema; unknown keys are left aside.
 fn valid(f: &Map<String, Value>) -> bool {
-    let text = |k: &str| f.get(k).is_some_and(Value::is_string);
-    let nullable = |k: &str| f.get(k).is_some_and(|v| v.is_string() || v.is_null());
+    let string = |v: &Value| crate::js_json::units(v).is_some();
+    // z.number(): a finite number, -0 too.
+    let number = |v: &Value| crate::js_json::num(v).is_some_and(f64::is_finite);
+    let text = |k: &str| f.get(k).is_some_and(string);
+    let nullable = |k: &str| f.get(k).is_some_and(|v| string(v) || v.is_null());
     let optional = |k: &str, ok: &dyn Fn(&Value) -> bool| f.get(k).is_none_or(ok);
     let one_of = |k: &str, set: &[&str]| {
         f.get(k)
@@ -328,15 +389,14 @@ fn valid(f: &Map<String, Value>) -> bool {
                 && one_of("by", &BY)
                 && one_of("status", &STATUSES)
                 && f.get("changed").is_some_and(Value::is_boolean)
-                && optional("margin", &Value::is_number)
+                && optional("margin", &number)
                 && optional("probabilities", &|p| {
-                    p.as_object()
-                        .is_some_and(|m| m.values().all(Value::is_number))
+                    crate::js_json::entries(p).is_some_and(|m| m.values().all(number))
                 })
-                && optional("latencyMs", &Value::is_number)
-                && optional("note", &Value::is_string)
+                && optional("latencyMs", &number)
+                && optional("note", &string)
                 && optional("repeat", &|r| r == true)
-                && optional("reason", &Value::is_string)
+                && optional("reason", &string)
                 && optional("override", &|o| {
                     o.as_str()
                         .is_some_and(|o| ["yes", "confirmed", "force"].contains(&o))
@@ -349,9 +409,65 @@ fn valid(f: &Map<String, Value>) -> bool {
 mod tests {
     use super::*;
 
+    fn canon(v: &Value) -> Value {
+        match v {
+            Value::Array(items) => Value::Array(items.iter().map(canon).collect()),
+            Value::Object(map) => {
+                let mut keys: Vec<&String> = map.keys().collect();
+                keys.sort();
+                Value::Object(
+                    keys.into_iter()
+                        .map(|k| (k.clone(), canon(&map[k])))
+                        .collect(),
+                )
+            }
+            other => other.clone(),
+        }
+    }
+
+    /// The fuzz twin against core's decisionLog read: `DECLOG_TWIN=<cases.jsonl>`, each
+    /// `[log folder, session filter, project filter, JSON of the entries, keys sorted]`. A read
+    /// unsure of a line (None) counts apart, never as an answer.
+    #[test]
+    #[ignore]
+    fn twin_against_core() {
+        let path = std::env::var("DECLOG_TWIN").unwrap();
+        let (mut ok, mut unsure, mut bad) = (0, 0, Vec::new());
+        for line in std::fs::read_to_string(path).unwrap().lines() {
+            let (dir, session, project, node): (String, Option<String>, Option<String>, String) =
+                serde_json::from_str(line).unwrap();
+            let filter = Filter {
+                since: None,
+                session: session.as_deref(),
+                project: project.as_deref(),
+            };
+            match read(Path::new(&dir), &filter) {
+                None => unsure += 1,
+                Some(entries) => {
+                    let got = crate::js_json::compact(&canon(&Value::Array(
+                        entries
+                            .into_iter()
+                            .map(|e| Value::Object(e.fields))
+                            .collect(),
+                    )));
+                    if got == node {
+                        ok += 1;
+                    } else {
+                        bad.push(format!("{dir}: rust {got} node {node}"));
+                    }
+                }
+            }
+        }
+        eprintln!(
+            "{}",
+            serde_json::json!({"ok": ok, "unsure": unsure, "bad": bad.len()})
+        );
+        assert!(bad.is_empty(), "{:#?}", &bad[..bad.len().min(12)]);
+    }
+
     #[test]
     fn lines_as_entry_schema_reads_them() {
-        let ok = |l: &str| parse(l).unwrap().is_some();
+        let ok = |l: &str| parse(l).is_some();
         assert!(ok(
             r#"{"id":"a","at":"2026-12-01T10:00:00.000Z","session":null,"project":null,"status":"marked","moment":"m","mark":null}"#
         ));
@@ -367,7 +483,12 @@ mod tests {
         assert!(!ok(
             r#"{"id":"a","at":"2026-12-01","session":null,"project":null,"status":"marked","moment":"m","mark":null}"#
         ));
-        assert!(parse("{nope").unwrap().is_none());
+        assert!(parse("{nope").is_none());
+        let lone = r#"{"id":"a","at":"2026-12-01T10:00:00.000Z","session":"s","project":null,"status":"opened","note":"n\ud800"}"#;
+        assert_eq!(
+            crate::js_json::compact(&parse(lone).unwrap()["note"]),
+            r#""n\ud800""#
+        );
         assert!(month("2026-12.jsonl") && !month("2026-1.jsonl"));
     }
 }

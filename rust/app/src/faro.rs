@@ -38,7 +38,7 @@ pub struct Window {
     pub dead_signal: Option<String>,
 }
 
-/// `SessionSignals`, less a listing and a model's placement, which this port does not read.
+/// `SessionSignals`, less a model's placement, which this port does not read.
 pub struct Signals<'a> {
     pub now_ms: i64,
     pub now: String,
@@ -49,7 +49,47 @@ pub struct Signals<'a> {
     pub event: Option<&'a Event>,
     pub window: Window,
     pub tail: Option<&'a str>,
+    /// What the agent listing says of it (`listing.state`), while it lists the session.
+    pub listed: Option<(&'static str, f64)>,
+    /// What the chosen model placed from this very screen, when its answer was accepted.
+    pub placed: Option<(String, f64, String)>,
     pub priority: f64,
+}
+
+/// The listing trails a hook by about 0.3 s (the spike): a newer wait does not yield to it.
+const LISTING_LAG_MS: f64 = 2_000.0;
+
+/// claude/listing.ts `claudeListedState` of an AgentProcess: the state the listing alone gives;
+/// none for a listing that names no state (Codex's).
+pub fn listed_state(p: &Value) -> Option<(&'static str, f64)> {
+    if p["agent"] != "claude" {
+        return None;
+    }
+    if p["nativeState"] == "stopped" {
+        return Some(("done", PROCESS));
+    }
+    let status = p["status"].as_str().unwrap_or_default();
+    let key = match p["waitingFor"].as_str().filter(|w| !w.is_empty()) {
+        Some(w) => format!("{status}:{w}"),
+        None => status.to_owned(),
+    };
+    Some(match key.as_str() {
+        "idle" => ("idle", PROCESS),
+        "busy" => ("working", PROCESS),
+        "waiting:permission prompt" => ("waiting-permission", PROCESS),
+        "waiting:input needed" => ("waiting-question", PROCESS),
+        _ if status == "waiting" => ("waiting-question", 0.6),
+        _ => ("working", 0.5),
+    })
+}
+
+/// claude/hook-state.ts `claudeBackgroundWork`: a Stop that names background work still running.
+fn background_work(agent: &str, e: &Event) -> bool {
+    agent == "claude"
+        && e["event"] == "Stop"
+        && e["payload"]["background_tasks"]
+            .as_array()
+            .is_some_and(|t| t.iter().any(|t| t["status"] == "running"))
 }
 
 /// `classify`: where the session is now, as a lastState.
@@ -70,7 +110,8 @@ pub fn classify(s: &Signals) -> Option<Value> {
         Some(e) => hook_state(s.agent, e)?,
         None => None,
     };
-    if !s.window.exists || s.window.dead {
+    let listing = s.listed;
+    if (!s.window.exists || s.window.dead) && listing.is_none() {
         if s.background || final_state(last["state"].as_str()?) {
             return Some(last.clone());
         }
@@ -92,11 +133,33 @@ pub fn classify(s: &Signals) -> Option<Value> {
     }
     if let (Some(state), Some(e)) = (from_hook, s.event) {
         let age = (s.now_ms - ms(e["at"].as_str()?)?) as f64;
-        // With no listing, the hook speaks at its own confidence.
-        let confidence = if age < FRESH_MS { HOOK } else { STALE_HOOK };
+        let moved_on = if waiting(state) {
+            age > LISTING_LAG_MS
+        } else {
+            age >= FRESH_MS
+        };
+        // A finished turn's listing reads working while the background work its Stop names runs.
+        let background = state == "idle"
+            && listing.is_some_and(|l| l.0 == "working")
+            && background_work(s.agent, e);
+        if let Some((listed, confidence)) = listing
+            && listed != state
+            && moved_on
+            && !background
+        {
+            return Some(seen(listed, confidence, "listing"));
+        }
+        let sure = age < FRESH_MS || listing.is_some_and(|l| l.0 == state) || background;
+        let confidence = if sure { HOOK } else { STALE_HOOK };
         return Some(
             json!({"state": state, "confidence": confidence, "source": "hook", "at": e["at"]}),
         );
+    }
+    if let Some((listed, confidence)) = listing {
+        return Some(seen(listed, confidence, "listing"));
+    }
+    if let Some((state, confidence, source)) = &s.placed {
+        return Some(seen(state, *confidence, source));
     }
     let from_tail = s.tail.and_then(|t| crate::screen::state(s.agent, t));
     if let Some(state) = from_tail {
@@ -237,6 +300,8 @@ mod tests {
                 dead_signal: None,
             },
             tail: None,
+            listed: None,
+            placed: None,
             priority: 0.5,
         };
         let (c, attention, decision) = place(&s, "2026-01-01T00:00:30.000Z").unwrap_or_default();
@@ -244,5 +309,41 @@ mod tests {
         assert_eq!(c["confidence"], 0.95);
         assert!(attention > 0.25 && attention < 0.5);
         assert_eq!(decision["answers"][0]["answer"], "idle");
+    }
+
+    #[test]
+    fn a_listing_moves_a_wait_on_and_keeps_a_gone_window_alive() {
+        let last = json!({"state": "waiting-permission", "confidence": 0.95, "at": "2026-01-01T00:00:00.000Z", "source": "hook"});
+        let ask = json!({"at": "2026-01-01T00:00:00.000Z", "event": "PermissionRequest"});
+        let busy = listed_state(&json!({"agent": "claude", "status": "busy"}));
+        assert_eq!(busy, Some(("working", 0.85)));
+        assert_eq!(listed_state(&json!({"agent": "codex"})), None);
+        let s = |exists: bool, event: Option<&'static Value>| Signals {
+            now_ms: ms("2026-01-01T00:00:05.000Z").unwrap_or_default(),
+            now: "2026-01-01T00:00:05.000Z".into(),
+            agent: "claude",
+            background: false,
+            last: Box::leak(Box::new(last.clone())),
+            ended: false,
+            event,
+            window: Window {
+                exists,
+                dead: false,
+                dead_status: None,
+                dead_signal: None,
+            },
+            tail: None,
+            listed: busy,
+            placed: None,
+            priority: 0.5,
+        };
+        let ask: &'static Value = Box::leak(Box::new(ask));
+        let c = classify(&s(true, Some(ask))).unwrap_or_default();
+        assert_eq!(
+            (c["state"].as_str(), c["source"].as_str()),
+            (Some("working"), Some("listing"))
+        );
+        let c = classify(&s(false, None)).unwrap_or_default();
+        assert_eq!(c["source"], "listing");
     }
 }

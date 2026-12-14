@@ -12,7 +12,7 @@ use serde_json::{Map, Value, json};
 
 use crate::dispatch::Call;
 use crate::launch::{Ctx, GENERAL};
-use crate::output::{fail, fail_with, usage_error};
+use crate::output::{Failure, usage_error};
 use crate::process::shell_word;
 
 /// Mesa's own pipeline skills (`PIPELINE_SKILLS` in skills/library.ts).
@@ -30,12 +30,15 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     if let Some(refused) = crate::lookups::whole_flag(call, "timeout") {
         return Some(refused);
     }
-    let config = match crate::config::open(call)? {
+    let config = match crate::config::loaded(call) {
         Ok(config) => config,
         Err(code) => return Some(code),
     };
     let timeout = match call.values.value("timeout") {
-        Some(seconds) => crate::schema::js_trim(seconds).parse::<u64>().ok()?,
+        // whole_flag has checked it; one past u64 waits as long as any.
+        Some(seconds) => crate::schema::js_trim(seconds)
+            .parse::<u64>()
+            .unwrap_or(u64::MAX),
         None => RUN_TIMEOUT,
     };
     if timeout == 0 {
@@ -43,7 +46,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         return Some(usage_error(json, message));
     }
     let input = RunInput {
-        skill: call.one("skill")?,
+        skill: call.arg("skill"),
         project: call.values.value("project"),
         session: call.values.value("session"),
         agent: call.values.value("agent"),
@@ -53,13 +56,15 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         model: None,
         flags: true,
         detached: false,
+        yes: false,
+        automation: None,
     };
     let ctx = Ctx::new(call, config)?;
     let started = match start(call, &ctx, &input, true)? {
         Ok(started) => started,
-        Err(code) => return Some(code),
+        Err(failure) => return Some(failure.answer(json)),
     };
-    let runs = crate::profile::path(call, "runs")?;
+    let runs = crate::profile::path_of(call, "runs");
     crate::run_end::wait_and_say(call, &ctx, &runs, started, timeout)
 }
 
@@ -79,30 +84,41 @@ pub struct RunInput<'a> {
     /// startRun alone past the guardrail as Mesa's own prompt (a capture at a turn's end): no
     /// receipt, no Decision log, not waited for; its outcome then holds only the run's `session`.
     pub detached: bool,
+    /// An automation's approval, past a guardrail ask (runSkill's `yes`).
+    pub yes: bool,
+    /// The automation rule and run that start it (startRun's `automation`), kept on its record.
+    pub automation: Option<Value>,
 }
 
-/// `runSkill` as a caller uses it (the GitTextRunner): the run started with `input`, `on_start`
-/// told its session id, then waited on for up to RUN_TIMEOUT; its outcome (`result`), or the
-/// refusal already said.
+/// `runSkill` as a caller uses it (the GitTextRunner, an automation): the run started with
+/// `input`, `on_start` told its session id, then waited on for up to RUN_TIMEOUT; its outcome
+/// (`result`), or core's refusal.
 pub fn run_text(
     call: &Call,
     config: Value,
     input: &RunInput,
     on_start: &dyn Fn(&str) -> Option<()>,
-) -> Option<Result<Map<String, Value>, ExitCode>> {
+) -> Option<Result<Map<String, Value>, Failure>> {
     let ctx = Ctx::new(call, config)?;
     let started = match start(call, &ctx, input, false)? {
         Ok(started) => started,
-        Err(code) => return Some(Err(code)),
+        Err(failure) => return Some(Err(failure)),
     };
     if input.detached {
         let mut data = Map::new();
-        data.insert("session".into(), started.record.get("id")?.clone());
+        let id = started.record.get("id").cloned().unwrap_or_default();
+        data.insert("session".into(), id);
         return Some(Ok(data));
     }
-    on_start(started.record["id"].as_str()?)?;
-    let runs = crate::profile::path(call, "runs")?;
-    crate::run_end::wait(call, &ctx, &runs, started, RUN_TIMEOUT)
+    on_start(started.record["id"].as_str().unwrap_or_default())?;
+    let runs = crate::profile::path_of(call, "runs");
+    Some(crate::run_end::wait(
+        call,
+        &ctx,
+        &runs,
+        started,
+        RUN_TIMEOUT,
+    ))
 }
 
 /// git/message.ts `GitTextRunInfo` of a run's outcome: its session, how long it took, and its
@@ -130,80 +146,82 @@ fn start(
     ctx: &Ctx,
     input: &RunInput,
     confirm: bool,
-) -> Option<Result<crate::run_end::Started<'static>, ExitCode>> {
-    let json = call.json;
+) -> Option<Result<crate::run_end::Started<'static>, Failure>> {
     let skill = input.skill;
     // startRun: the session it is about, then its project.
-    let about = match input.session {
-        Some(id) => {
-            if let Some(code) = crate::lookups::session(call, id) {
-                return Some(Err(code));
-            }
-            Some(crate::open_session::find(ctx, id)??)
+    let mut about = None;
+    if let Some(id) = input.session {
+        if let Some(failure) = crate::lookups::session_failure(call, id) {
+            return Some(Err(failure));
         }
-        None => None,
-    };
+        let Some(found) = crate::open_session::find(ctx, id)? else {
+            return Some(Err(Failure::new("not_found", format!("no session {id}"))));
+        };
+        about = Some(found);
+    }
     let text =
         |r: &Map<String, Value>, k: &str| r.get(k).and_then(Value::as_str).map(str::to_owned);
+    let id_of = |r: &Map<String, Value>| text(r, "id").unwrap_or_default();
     let about_project = about.as_ref().and_then(|a| text(a, "project"));
     if let Some(a) = &about
         && about_project.as_deref() == Some(GENERAL)
     {
         let message = format!(
             "session {} is General; skill runs require a project",
-            text(a, "id")?
+            id_of(a)
         );
-        return Some(Err(usage_error(json, &message)));
+        return Some(Err(Failure::new("usage", &message)));
     }
     let named = input.project.map(str::to_owned).or(about_project.clone());
     let general = named.as_deref() == Some(GENERAL);
     if general && !PIPELINE.contains(&skill) {
         let message = format!("only Mesa's own pipeline skills run in General, not {skill}");
-        return Some(Err(usage_error(json, &message)));
+        return Some(Err(Failure::new("usage", &message)));
     }
     let Some(named) = named else {
         let message =
             "pass --project <name>, or --session <id> to run it on that session's project";
-        return Some(Err(usage_error(json, message)));
+        return Some(Err(Failure::new("usage", message)));
     };
-    let selected = if general {
-        None
-    } else {
-        match crate::open_session::project(call, &named)? {
-            Ok(found) => Some(found),
+    let mut selected = None;
+    if !general {
+        match crate::open_session::project_failure(call, &named) {
+            Ok(found) => selected = Some(found),
             Err(code) => return Some(Err(code)),
         }
-    };
+    }
     if let Some(a) = &about
         && about_project.as_deref() != Some(named.as_str())
     {
         let message = format!(
             "session {} is on {}, not {named}: a run about a session runs on its project",
-            text(a, "id")?,
-            about_project?
+            id_of(a),
+            about_project.unwrap_or_default()
         );
-        return Some(Err(usage_error(json, &message)));
+        return Some(Err(Failure::new("usage", &message)));
     }
     let dir = selected.as_ref().map(|(dir, _)| dir.as_str());
     let file = selected
         .as_ref()
         .map_or(Value::Null, |(_, file)| file.clone());
     let label = if general { "General" } else { named.as_str() };
-    if let Err(code) = refused(call, &ctx.config, label, dir, skill)? {
+    if let Err(code) = refused(&ctx.config, label, dir, skill)? {
         return Some(Err(code));
     }
     // launchAgent: asked, else the project's, else the profile's default; then readyAgent.
     let agent = input
         .agent
         .or_else(|| file["agent"].as_str())
-        .or_else(|| ctx.config["defaultAgent"].as_str())?
+        .or_else(|| ctx.config["defaultAgent"].as_str())
+        // ConfigSchema's default.
+        .unwrap_or("claude")
         .to_owned();
     if crate::agent_command::binary(&agent).is_none() {
         let message = format!("unknown agent {agent}; agents are claude, codex, antigravity");
-        return Some(Err(fail(json, "agent_unavailable", &message)));
+        return Some(Err(Failure::new("agent_unavailable", message)));
     }
     if let Some(why) = crate::open_session::probe(&agent) {
-        return Some(Err(fail(json, "agent_unavailable", &why)));
+        return Some(Err(Failure::new("agent_unavailable", why)));
     }
     let secrets = crate::guardrail::secrets(Some(&ctx.config))?;
     let given = match &about {
@@ -211,7 +229,7 @@ fn start(
         None => None,
         Some(a) => match about_input(ctx, a, &secrets)? {
             Ok(input) => Some(input),
-            Err(message) => return Some(Err(usage_error(json, &message))),
+            Err(message) => return Some(Err(Failure::new("usage", message))),
         },
     };
     let args = input.args;
@@ -223,21 +241,18 @@ fn start(
     // startRun: a model only for one of Mesa's own Claude runs, code only for a read-only one.
     if input.model.is_some() && lean_profile(skill).is_none() {
         let message = format!("only one of Mesa's own Claude runs takes a model, not {skill}");
-        return Some(Err(usage_error(json, &message)));
+        return Some(Err(Failure::new("usage", &message)));
     }
     if input.code.is_some() && skill != "cloud-logs" {
         let message = format!("only a read-only run reads a project's code, not {skill}");
-        return Some(Err(usage_error(json, &message)));
+        return Some(Err(Failure::new("usage", &message)));
     }
-    let agent_session_id = if agent == "claude" {
-        Some(crate::state::uuid()?)
-    } else {
-        None
-    };
-    let runs = crate::profile::path(call, "runs")?;
+    // INFALLIBLE: a UUID only needs /dev/urandom.
+    let agent_session_id = (agent == "claude").then(|| crate::state::uuid().expect("a UUID"));
+    let runs = crate::profile::path_of(call, "runs");
     let folder = match dir {
         Some(dir) => dir.to_owned(),
-        None => crate::profile::path(call, "generalRuns")?,
+        None => crate::profile::path_of(call, "generalRuns"),
     };
     let command = |id: &str| {
         headless(
@@ -263,13 +278,13 @@ fn start(
         )
     };
     if let Some(message) = crate::launch::command_refusal(&line("xxxxxxxx")) {
-        return Some(Err(usage_error(json, &message)));
+        return Some(Err(Failure::new("usage", &message)));
     }
     // What the start links in and Codex's hooks, read before anything is written.
-    let skills = match &selected {
-        Some(_) => Some(crate::skills::run_linker(call, Some(&named), Some(skill))?),
-        None => None,
-    };
+    let mut skills = None;
+    if selected.is_some() {
+        skills = Some(crate::skills::run_linker(call, Some(&named), Some(skill))?);
+    }
     let codex_untrusted = crate::open_session::codex_untrusted(ctx, &agent)?;
     let (caller, _) = crate::open_session::caller(ctx)?;
     let actor = caller.as_ref().and_then(|c| text(c, "id"));
@@ -280,6 +295,7 @@ fn start(
         session: input.session,
         agent: input.agent,
         flags: input.flags,
+        yes: input.yes,
         scope_project: (!general).then(|| named.clone()).or(about_project),
         about: about.as_ref().and_then(|a| text(a, "id")),
         actor: actor.clone(),
@@ -287,21 +303,28 @@ fn start(
         secrets: &secrets,
     };
     // A landing (landing.rs, capture_land.rs) is this port's when it reads the vault it lands in.
+    // ConfigSchema requires the vault.
+    let vault = ctx.config["vault"].as_str().unwrap_or_default();
     if run.about.is_some() && skill == "vault-capture" {
-        crate::capture_land::ready(ctx.config["vault"].as_str()?)?;
+        crate::capture_land::ready(vault)?;
     }
     let landing_project = (!general).then_some(named.as_str());
     if let Some((_, path)) =
         crate::landing::landing_of(skill, run.about.as_deref(), landing_project)
     {
-        crate::landing::ready(ctx.config["vault"].as_str()?, &path)?;
+        crate::landing::ready(vault, &path)?;
     }
     // Last, so a person is never asked about a run that would be refused anyway.
     let project = (!general).then_some(named.as_str());
+    let overrides = [
+        call.values.given("force"),
+        call.values.given("yes") || input.yes,
+        confirm,
+    ];
     let (check, gate) = if input.detached {
         crate::guardrail_gate::pass_as_mesa(call, "run", &prompt, project)?
     } else {
-        crate::guardrail_gate::pass(call, "run", skill, &prompt, project, confirm)?
+        crate::guardrail_gate::pass_with(call, "run", skill, &prompt, project, overrides)?
     };
     let how = match gate {
         crate::guardrail_gate::Gate::Through(how) => how,
@@ -309,12 +332,9 @@ fn start(
             if !input.detached {
                 run.blocked(ctx, &check, &message);
             }
-            return Some(Err(fail_with(
-                json,
-                "guardrail_blocked",
-                &message,
-                Some(check.value()),
-            )));
+            return Some(Err(
+                Failure::new("guardrail_blocked", message).with(check.value())
+            ));
         }
     };
     let made = |d: &str| {
@@ -323,9 +343,15 @@ fn start(
             .mode(0o700)
             .create(d)
     };
-    made(&runs).ok()?;
+    let mkdir =
+        |d: &str| made(d).map_err(|e| Failure::internal(crate::state::node_error(&e, "mkdir", d)));
+    if let Err(code) = mkdir(&runs) {
+        return Some(Err(code));
+    }
     if general {
-        made(&folder).ok()?;
+        if let Err(code) = mkdir(&folder) {
+            return Some(Err(code));
+        }
         crate::skills::run_linker(call, None, Some(skill))?.link(&folder)?;
     }
     let mut fields = Map::new();
@@ -338,6 +364,9 @@ fn start(
         fields.insert("agentSessionId".into(), json!(id));
     }
     fields.insert("goal".into(), json!(prompt));
+    if let Some(automation) = &input.automation {
+        fields.insert("automation".into(), automation.clone());
+    }
     if let Some(p) = &actor {
         fields.insert("parent".into(), json!(p));
     }
@@ -347,18 +376,21 @@ fn start(
     if general {
         fields.insert("cwd".into(), json!(folder));
     }
-    let start_command = |r: &Map<String, Value>| Some(line(r.get("id")?.as_str()?));
+    let start_command = |r: &Map<String, Value>| Some(line(&id_of(r)));
     let start = crate::launch::Start {
+        carried: Vec::new(),
         additional: Vec::new(),
         worktree: None,
         project: dir,
         skills,
         codex_untrusted,
         command: &start_command,
+        in_place: false,
     };
     let written = std::cell::RefCell::new(None::<String>);
     let prepare = |r: Map<String, Value>| {
-        let id = r.get("id")?.as_str()?;
+        let id = id_of(&r);
+        let id = id.as_str();
         if agent == "antigravity" {
             made(&ctx.logs).ok()?;
         }
@@ -376,7 +408,7 @@ fn start(
             if let Some(file) = written.borrow().as_deref() {
                 let _ = std::fs::remove_file(file);
             }
-            return Some(Err(fail(json, code, &message)));
+            return Some(Err(Failure::new(code, message)));
         }
     };
     if input.detached {
@@ -409,6 +441,8 @@ struct Run<'a> {
     agent: Option<&'a str>,
     /// Whether the call's --force and --yes are the run's.
     flags: bool,
+    /// An automation's approval (`yes`).
+    yes: bool,
     /// `scope.project`: the project given, else the session's.
     scope_project: Option<String>,
     about: Option<String>,
@@ -435,7 +469,7 @@ impl Run<'_> {
             .collect();
         inputs.insert("args".into(), json!(args));
         for flag in ["force", "yes"] {
-            if self.flags && self.call.values.given(flag) {
+            if self.flags && self.call.values.given(flag) || flag == "yes" && self.yes {
                 inputs.insert(flag.into(), json!(true));
             }
         }
@@ -804,19 +838,22 @@ fn about_input(
 /// `requireSkill` over the skills a run of `skill` sees in `project` (its own folder `dir`;
 /// none for General): the refusal, or `Ok` to go on; `None` for the original.
 pub fn refused(
-    call: &Call,
     config: &Value,
     project: &str,
     dir: Option<&str>,
     skill: &str,
-) -> Option<Result<(), ExitCode>> {
+) -> Option<Result<(), Failure>> {
     let library = crate::skills::in_library(skill)?;
     let own = match dir {
         Some(dir) => own_entry(dir, skill)?,
         None => false,
     };
-    let file = match dir {
-        Some(dir) => crate::projects::project(dir)?,
+    // readProjectFile: none without a mesa.yaml, else the project or its invalid_config.
+    let file = match dir.filter(|d| Path::new(d).join("mesa.yaml").exists()) {
+        Some(dir) => match crate::projects::project_full(dir) {
+            Ok(file) => file,
+            Err(failure) => return Some(Err(failure)),
+        },
         None => Value::Null,
     };
     let pipeline = PIPELINE.contains(&skill);
@@ -843,7 +880,7 @@ pub fn refused(
     } else {
         return Some(Ok(()));
     };
-    Some(Err(usage_error(call.json, &refused)))
+    Some(Err(Failure::new("usage", refused)))
 }
 
 /// Whether the project's own skill folders (`.claude/skills`, `.agents/skills`) hold an entry
@@ -859,9 +896,13 @@ fn own_entry(dir: &str, skill: &str) -> Option<bool> {
         if !meta.is_dir() {
             return None;
         }
-        match std::fs::symlink_metadata(folder.join(skill)) {
+        let entry = folder.join(skill);
+        match std::fs::symlink_metadata(&entry) {
             Err(_) => {}
-            Ok(m) if m.file_type().is_symlink() => return None,
+            // A link Mesa made into its library is the library's skill, not the project's own.
+            Ok(m) if m.file_type().is_symlink() => {
+                own |= !crate::skills::mesa_link(&entry.to_string_lossy());
+            }
             Ok(_) => own = true,
         }
     }

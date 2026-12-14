@@ -9,6 +9,19 @@ use crate::output::usage_error;
 
 /// The usage error `call` gets before anything else runs, or `None` when its checks pass.
 pub fn refuse(call: &Call) -> Option<ExitCode> {
+    match refusal(call) {
+        Ok(message) => message.map(|m| usage_error(call.json, &m)),
+        Err(code) => Some(code),
+    }
+}
+
+/// A flag the command requires: the prelude has refused a call without it.
+fn required<'a>(call: &'a Call, name: &str) -> &'a str {
+    call.values.value(name).unwrap_or_default()
+}
+
+/// `refuse`'s message, none when the checks pass, or another answer first (the config's error).
+fn refusal(call: &Call) -> Result<Option<String>, ExitCode> {
     let given = |flag: &str| call.values.given(flag);
     // JS truthiness of an optional argument: absent or empty is false.
     let truthy = |arg: &str| call.one(arg).is_some_and(|v| !v.is_empty());
@@ -40,76 +53,76 @@ pub fn refuse(call: &Call) -> Option<ExitCode> {
             "pass a project or --general, not both".into()
         }
         "worktrees apply" | "worktrees preview" => {
-            let action = call.values.value("action")?;
+            let action = required(call, "action");
             if ["remove", "recycle", "trash", "cleanup"].contains(&action) {
-                return None;
+                return Ok(None);
             }
             "action must be remove, recycle, trash, or cleanup".into()
         }
         "decisions key remove" | "decisions key set" => {
             // key set asks at a terminal before it names a bad provider: key_set.rs does both.
             if call.name == "decisions key set" && std::io::stdin().is_terminal() {
-                return None;
+                return Ok(None);
             }
-            let key = call.one("provider")?;
+            let key = call.arg("provider");
             if ["typesafe", "cloudflare"].contains(&key) {
-                return None;
+                return Ok(None);
             }
             format!("unknown key {key}; one of typesafe, cloudflare")
         }
         "decisions use" => {
-            let model = call.one("model")?;
+            let model = call.arg("model");
             if ["jev", "clef", "none"].contains(&model) {
-                return None;
+                return Ok(None);
             }
             format!("unknown model {model}; one of jev, clef, none")
         }
         "sources browse" | "sources connect" | "sources disconnect" => {
-            let source = call.one("source")?;
+            let source = call.arg("source");
             if ["atlassian", "notion", "clickup", "linear", "github"].contains(&source) {
-                return None;
+                return Ok(None);
             }
             format!("unknown source {source}; one of atlassian, notion, clickup, linear, github")
         }
         // A ref with a provider: prefix is read apart; a bare one is a Jira key.
         "tickets assign" | "tickets progress" | "tickets show" => {
-            let key = call.one("key")?;
+            let key = call.arg("key");
             if key.contains(':') || jira_key(crate::schema::js_trim(key)) {
-                return None;
+                return Ok(None);
             }
             format!("{key} is not a Jira issue key")
         }
         "tickets repo" => {
-            let repo = call.one("repo")?;
+            let repo = call.arg("repo");
             if repo_name(repo) {
-                return None;
+                return Ok(None);
             }
             format!("{repo} is not a repo: owner/repo")
         }
         // nativeDeps() opens the profile first.
-        "history search" if call.rest("words").is_empty() => match crate::config::open(call)? {
-            Err(code) => return Some(code),
+        "history search" if call.rest("words").is_empty() => match crate::config::loaded(call) {
+            Err(code) => return Err(code),
             Ok(_) => "conversation search needs 2-200 characters".into(),
         },
         "import" if call.rest("links").is_empty() => "give one link or more to import".into(),
         // `new URL` throws on any string without a scheme.
-        "browser external" if !call.one("url")?.contains(':') => {
+        "browser external" if !call.arg("url").contains(':') => {
             "browser URL must be complete".into()
         }
-        "projects clone" if !call.one("url")?.contains(':') => {
+        "projects clone" if !call.arg("url").contains(':') => {
             "expected an HTTPS or SSH repository URL".into()
         }
         "workflow" => {
-            let status = call.one("status")?;
+            let status = call.arg("status");
             if ["todo", "in-progress", "review", "done", "clear"].contains(&status) {
-                return None;
+                return Ok(None);
             }
             "workflow status must be todo, in-progress, review, done, or clear".into()
         }
         "report" => {
-            let kind = call.one("kind")?;
+            let kind = call.arg("kind");
             if ["done", "failed", "blocked", "question"].contains(&kind) {
-                return None;
+                return Ok(None);
             }
             format!("report done, failed, blocked or question, not {kind}")
         }
@@ -124,46 +137,57 @@ pub fn refuse(call: &Call) -> Option<ExitCode> {
             "not in a Mesa session: name one with --session <id>".into()
         }
         "decisions advise" => {
-            let site = call.one("site")?;
+            let site = call.arg("site");
             if site == "next-step" || site == "evidence" {
-                return None;
+                return Ok(None);
             }
             format!("advise next-step or evidence, not {site}")
         }
         "sessions view" => {
-            let view = call.one("view")?;
+            let view = call.arg("view");
             if view == "terminal" || view == "structured" {
-                return None;
+                return Ok(None);
             }
             "view must be terminal or structured".into()
         }
         "skills set" => {
-            let enabled = call.values.value("enabled")?;
+            let enabled = required(call, "enabled");
             if enabled == "true" || enabled == "false" {
-                return None;
+                return Ok(None);
             }
             "--enabled must be true or false".into()
         }
         "review notes add" => {
             let digits = |v: &str| !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit());
-            let line = call.values.value("line")?;
+            let line = required(call, "line");
             let end = call.values.value("end");
             if !digits(line) {
                 "--line must be a whole number".into()
             } else if end.is_some_and(|e| !digits(e)) {
                 "--end must be a whole number".into()
             } else {
-                return None;
+                return Ok(None);
             }
         }
-        "resize" => [("cols", call.one("cols")?), ("rows", call.one("rows")?)]
-            .into_iter()
-            .find(|(_, v)| !whole_number(v))
-            .map(|(name, v)| format!("{name} must be a whole number, not {v}"))?,
-        "prs show" | "prs drafts" | "prs discard" | "prs resolve" | "prs start" => {
-            not_whole(call.one("number")?)?
+        "resize" => {
+            let bad = [("cols", call.arg("cols")), ("rows", call.arg("rows"))]
+                .into_iter()
+                .find(|(_, v)| !whole_number(v));
+            let Some((name, v)) = bad else {
+                return Ok(None);
+            };
+            format!("{name} must be a whole number, not {v}")
         }
-        "prs draft" | "prs publish" | "prs verdict" => pr_target(call.one("number"))?,
+        "prs show" | "prs drafts" | "prs discard" | "prs resolve" | "prs start" => {
+            match not_whole(call.arg("number")) {
+                Some(message) => message,
+                None => return Ok(None),
+            }
+        }
+        "prs draft" | "prs publish" | "prs verdict" => match pr_target(call.one("number")) {
+            Some(message) => message,
+            None => return Ok(None),
+        },
         "prs merge" => {
             let methods = ["squash", "merge", "rebase"]
                 .iter()
@@ -178,19 +202,23 @@ pub fn refuse(call: &Call) -> Option<ExitCode> {
                 "--disable-auto takes no merge method".into()
             } else if !caller.is_empty() && !["cli", "app", "phone"].contains(&caller) {
                 "--caller must be one of cli, app, phone".into()
-            } else if call.one("number").is_none() && call.one("pr")?.contains(':') {
+            } else if call.one("number").is_none() && call.arg("pr").contains(':') {
                 // A pull request's URL (URL.canParse) is pr_merge.rs's to read.
-                return None;
+                return Ok(None);
             } else {
-                pr_target(call.one("number"))?
+                match pr_target(call.one("number")) {
+                    Some(message) => message,
+                    None => return Ok(None),
+                }
             }
         }
         // gates.create's checks, before it reads the caller or the tasks file.
         "gates create" => {
-            let question = crate::schema::js_trim(call.one("question")?);
+            let question = crate::schema::js_trim(call.arg("question"));
             let options: Vec<&str> = call
                 .values
-                .value("options")?
+                .value("options")
+                .unwrap_or_default()
                 .split(',')
                 .map(crate::schema::js_trim)
                 .filter(|o| !o.is_empty())
@@ -208,26 +236,26 @@ pub fn refuse(call: &Call) -> Option<ExitCode> {
             } else if !options.iter().all(|o| seen.insert(*o)) {
                 "each option must differ from the others".into()
             } else {
-                return None;
+                return Ok(None);
             }
         }
         // Only a terminal, and not --json, has a person to confirm.
         "profile remove" if !given("yes") && (call.json || !std::io::stdin().is_terminal()) => {
             format!(
                 "confirm with mesa profile remove {} --yes",
-                call.one("name")?
+                call.arg("name")
             )
         }
         "prs diff" => {
-            let number = call.one("number")?;
+            let number = call.arg("number");
             if whole_number(number) {
-                return None;
+                return Ok(None);
             }
             format!("number must be a whole number, not {number}")
         }
-        _ => return None,
+        _ => return Ok(None),
     };
-    Some(usage_error(call.json, &message))
+    Ok(Some(message))
 }
 
 /// `KEY` in core's tickets/jira-provider.ts: `/^[A-Za-z][A-Za-z0-9_]*-\d+$/`.

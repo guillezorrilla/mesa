@@ -6,17 +6,13 @@ use std::process::ExitCode;
 use serde_json::{Value, json};
 
 use crate::dispatch::Call;
-use crate::output::{fail, say_data};
+use crate::output::say_data;
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
-    let socket = socket(call)?;
-    let rows = match list_windows(&socket, call.one("project"))? {
-        Listed::Rows(rows) => rows,
-        Listed::Missing => {
-            let message = "tmux not found on PATH; install with `brew install tmux`";
-            return Some(fail(json, "tmux_unavailable", message));
-        }
+    let rows = match windows(&socket_name(call), call.one("project")) {
+        Ok(rows) => rows,
+        Err(failed) => return Some(failed.print(json)),
     };
     let text = if rows.is_empty() {
         "no Mesa tmux windows".to_string()
@@ -48,14 +44,20 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
 
 /// The profile's tmux socket name (`paths.tmuxSocket`).
 pub fn socket(call: &Call) -> Option<String> {
-    Some(format!("mesa-{}", crate::profile::name(call)?))
+    Some(socket_name(call))
 }
 
-/// A tmux write that failed, as core's MesaError: its code and message.
+/// `socket`, which always has a name.
+pub fn socket_name(call: &Call) -> String {
+    format!("mesa-{}", crate::profile::current(call))
+}
+
+/// A tmux write that failed, as core's MesaError: its code, message and details.
 #[derive(Debug)]
 pub struct Failed {
     pub code: &'static str,
     pub message: String,
+    pub details: Option<serde_json::Value>,
 }
 
 impl Failed {
@@ -63,12 +65,33 @@ impl Failed {
         Self {
             code,
             message: message.into(),
+            details: None,
         }
     }
 
     /// The error as the CLI prints it.
     pub fn print(&self, json: bool) -> ExitCode {
-        fail(json, self.code, &self.message)
+        crate::output::fail_with(json, self.code, &self.message, self.details.clone())
+    }
+}
+
+impl From<Failed> for crate::output::Failure {
+    fn from(f: Failed) -> Self {
+        Self {
+            code: f.code,
+            message: f.message,
+            details: f.details,
+        }
+    }
+}
+
+impl From<crate::output::Failure> for Failed {
+    fn from(f: crate::output::Failure) -> Self {
+        Self {
+            code: f.code,
+            message: f.message,
+            details: f.details,
+        }
     }
 }
 
@@ -96,14 +119,21 @@ pub fn exact(project: &str, window: &str) -> String {
     format!("={project}:={window}")
 }
 
+/// A terminal's fresh view id: `shortId(newId)`, a new ULID's last 8 characters lowercased.
+pub fn view_id() -> Option<String> {
+    Some(crate::receipt_write::ulid(crate::state::now_ms())?[18..].to_ascii_lowercase())
+}
+
 /// backend.ts `attachArgv`: a view session (`_view-<view>`) grouped with the window's tmux session,
-/// that window selected, the mouse off under `naturalSelection`, gone once detached.
+/// that window selected, the mouse off under `naturalSelection`, one line a wheel report in the
+/// app's own terminal (`embedded`), gone once detached.
 pub fn attach_argv(
     socket: &str,
     project: &str,
     window: &str,
     view: &str,
     natural: bool,
+    embedded: bool,
 ) -> Vec<String> {
     let session = format!("_view-{view}");
     let mut argv = vec![
@@ -129,6 +159,14 @@ pub fn attach_argv(
     if natural {
         argv.extend([";", "set-option", "-t"].map(str::to_owned));
         argv.extend([format!("={session}:"), "mouse".into(), "off".into()]);
+    }
+    if embedded {
+        argv.extend([";", "set-option", "-t"].map(str::to_owned));
+        argv.extend([
+            format!("={session}:"),
+            "@mesa-wheel-lines".into(),
+            "1".into(),
+        ]);
     }
     argv.extend([";", "set-option", "destroy-unattached", "on"].map(str::to_owned));
     argv
@@ -228,14 +266,16 @@ pub fn send_text(
 /// backend.ts `findWindow` of a record's window: `Some(None)` when it has none; `None` when
 /// tmux is not there to ask, or does not answer.
 pub fn find_window(call: &Call, r: &Value) -> Option<Option<Value>> {
-    let session = r["tmux"]["session"].as_str()?;
-    match list_windows(&socket(call)?, Some(session))? {
-        Listed::Missing => None,
-        Listed::Rows(rows) => Some(
-            rows.into_iter()
-                .find(|w| w["window"] == r["tmux"]["window"]),
-        ),
-    }
+    found_window(call, r).ok()
+}
+
+/// `findWindow` with why tmux did not answer: core's tmux_unavailable, or its internal failure.
+pub fn found_window(call: &Call, r: &Value) -> Result<Option<Value>, Failed> {
+    let session = r["tmux"]["session"].as_str().unwrap_or_default();
+    let socket = socket(call).ok_or_else(|| Failed::new("usage", "invalid profile name"))?;
+    Ok(windows(&socket, Some(session))?
+        .into_iter()
+        .find(|w| w["window"] == r["tmux"]["window"]))
 }
 
 /// ADR-0001's list format, with the session name first for `-a`.
@@ -248,34 +288,52 @@ pub enum Listed {
 }
 
 /// `listWindows` on server `socket`: every window, or one project's; none when the server or
-/// project is absent. A timeout or any other failure is `None`, for the original.
+/// project is absent. tmux missing is `Missing`; a timeout or any other failure is `None`.
 pub fn list_windows(socket: &str, project: Option<&str>) -> Option<Listed> {
     if !crate::which::on_path("tmux") {
         return Some(Listed::Missing);
     }
+    windows(socket, project).ok().map(Listed::Rows)
+}
+
+/// `listWindows` with core's errors: tmux missing or hung is tmux_unavailable, any other failure
+/// `internal`.
+pub fn windows(socket: &str, project: Option<&str>) -> Result<Vec<Value>, Failed> {
     let target = project.map(|p| format!("={p}"));
-    let mut args = vec!["-u", "-L", socket, "-f", "/dev/null", "list-windows"];
+    let mut args = vec!["list-windows"];
     match &target {
         Some(target) => args.extend(["-t", target.as_str()]),
         None => args.push("-a"),
     }
     args.extend(["-F", FORMAT]);
-    let ran = crate::process::run("tmux", &args, 5)?;
+    let ran = match call(socket, &args) {
+        Called::Unavailable(message) => return Err(Failed::new("tmux_unavailable", message)),
+        Called::Ran(ran) => ran,
+    };
     if !ran.ok {
-        return nothing_there(ran.detail()?).then_some(Listed::Rows(Vec::new()));
+        let detail = ran.detail().unwrap_or_default();
+        if nothing_there(detail) {
+            return Ok(Vec::new());
+        }
+        let message = format!("could not list tmux windows: {detail}");
+        return Err(Failed::new("internal", message));
     }
     let mut rows = Vec::new();
     for line in ran.stdout.split('\n').filter(|l| !l.is_empty()) {
-        let row = parse_window(line)?;
+        let row = parse_window(line)
+            .ok_or_else(|| Failed::new("internal", "could not read a tmux window"))?;
         // A terminal's view session repeats its project's windows: they are listed once.
-        if !row["project"].as_str()?.starts_with("_view-") {
+        if !row["project"]
+            .as_str()
+            .unwrap_or_default()
+            .starts_with("_view-")
+        {
             rows.push(row);
         }
     }
-    Some(Listed::Rows(rows))
+    Ok(rows)
 }
 
-/// NOTHING_THERE: tmux's answers when there is nothing to list.
 pub fn nothing_there(detail: &str) -> bool {
     let connecting = detail
         .find("error connecting to ")
@@ -489,6 +547,47 @@ pub struct Spec<'a> {
     pub log: Option<&'a str>,
 }
 
+/// backend.ts `launch` and `logPipe`: the pane's folder, environment and command, then its output
+/// piped to its log with `pipe`'s flags (`-o` keeps a pipe already there).
+fn launch_words(spec: &Spec, pipe: &[&str]) -> Vec<String> {
+    let mut launch: Vec<String> = vec!["-c".into(), spec.cwd.into()];
+    for (k, v) in spec.env {
+        launch.extend(["-e".into(), format!("{k}={v}")]);
+    }
+    launch.extend(["/usr/bin/env".into(), "-C".into(), spec.cwd.into()]);
+    if let Some((_, path)) = spec.env.iter().find(|(k, _)| k == "PATH") {
+        launch.push(format!("PATH={path}"));
+    }
+    launch.extend(["/bin/sh".into(), "-c".into(), spec.command.into()]);
+    if let Some(log) = spec.log {
+        let line = format!("cat >> {}", crate::process::shell_word(log)).replace('#', "##");
+        launch.extend([";".into(), "pipe-pane".into()]);
+        launch.extend(pipe.iter().map(|f| (*f).to_owned()));
+        launch.extend([
+            "-t".into(),
+            format!("={}:={}", spec.project, spec.window),
+            line,
+        ]);
+    }
+    launch
+}
+
+/// `respawnWindow`: the window's pane started again in place with `spec`'s command, so every view
+/// attached to the window goes on showing it (a view switch); `Err` with core's code and message.
+pub fn respawn_window(socket: &str, spec: &Spec) -> Result<(), (&'static str, String)> {
+    let launch = launch_words(spec, &[]);
+    let mut rest = vec!["-k"];
+    rest.extend(launch.iter().map(String::as_str));
+    on_window(socket, (spec.project, spec.window), "respawn-pane", &rest)
+        .map(|_| ())
+        .map_err(|failed| (failed.code, failed.message))
+}
+
+/// `endPane`: what runs in the window's pane ended, the window kept with its pane dead.
+pub fn end_pane(socket: &str, target: (&str, &str)) -> Result<(), Failed> {
+    on_window(socket, target, "respawn-pane", &["-k", "/usr/bin/true"]).map(|_| ())
+}
+
 /// `openWindow`: the window in the project's tmux session, made with it when missing, its output
 /// piped to `log`; `Err` with core's code and message.
 pub fn open_window(
@@ -500,27 +599,7 @@ pub fn open_window(
     ensure_server(socket, me, profile)?;
     let session = format!("={}", spec.project);
     let in_session_target = format!("={}:", spec.project);
-    let exact = format!("={}:={}", spec.project, spec.window);
-    let mut launch: Vec<String> = vec!["-c".into(), spec.cwd.into()];
-    for (k, v) in spec.env {
-        launch.extend(["-e".into(), format!("{k}={v}")]);
-    }
-    launch.extend(["/usr/bin/env".into(), "-C".into(), spec.cwd.into()]);
-    if let Some((_, path)) = spec.env.iter().find(|(k, _)| k == "PATH") {
-        launch.push(format!("PATH={path}"));
-    }
-    launch.extend(["/bin/sh".into(), "-c".into(), spec.command.into()]);
-    if let Some(log) = spec.log {
-        let pipe = format!("cat >> {}", crate::process::shell_word(log)).replace('#', "##");
-        launch.extend([
-            ";".into(),
-            "pipe-pane".into(),
-            "-o".into(),
-            "-t".into(),
-            exact.clone(),
-            pipe,
-        ]);
-    }
+    let launch = launch_words(spec, &["-o"]);
     let open = |in_session: bool| {
         let mut args: Vec<String> = if in_session {
             vec![

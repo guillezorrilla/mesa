@@ -189,16 +189,16 @@ pub fn folded_message(message: &str, head_limit: usize) -> String {
     format!("{}\n{}", clip(head, head_limit), out.join("\n"))
 }
 
-/// json-message.ts `jsonObject`: `Some(None)` when the message is no JSON object, `None` when unsure.
-fn json_object(message: &str) -> Option<Option<Map<String, Value>>> {
+/// json-message.ts `jsonObject`: `None` when the message is no JSON object.
+fn json_object(message: &str) -> Option<Map<String, Value>> {
     let trimmed = js_trim(message);
     if !trimmed.starts_with('{') || !trimmed.ends_with('}') {
-        return Some(None);
+        return None;
     }
-    Some(match crate::js_json::parse(trimmed)? {
+    match crate::js_json::parse(trimmed).flatten() {
         Some(Value::Object(map)) => Some(map),
         _ => None,
-    })
+    }
 }
 
 /// json-message.ts `text`: a string field with words, at most `max` long, trimmed.
@@ -235,7 +235,7 @@ fn json_key(json: &Map<String, Value>) -> String {
 }
 
 /// An error message's group key and title, as groups.ts makes them.
-fn keyed(message: &str) -> Option<(String, String)> {
+fn keyed(message: &str) -> (String, String) {
     let (head, stack) = split_message(message);
     let named = exception(stack.unwrap_or(""))
         .or_else(|| exception(head))
@@ -244,27 +244,28 @@ fn keyed(message: &str) -> Option<(String, String)> {
             None => t,
         });
     if let Some(named) = named {
-        return Some((named.clone(), named));
+        return (named.clone(), named);
     }
-    Some(match json_object(head)? {
+    match json_object(head) {
         Some(json) => (
             format!("json:{}", json_key(&json)),
             json_title(&json).unwrap_or_else(|| head.to_owned()),
         ),
         None => (format!("message:{}", normalized(head)), head.to_owned()),
-    })
+    }
 }
 
 /// error-merge.ts `keyOf`: a message's group key.
-pub fn key_of(message: &str) -> Option<String> {
-    keyed(message).map(|(key, _)| key)
+pub fn key_of(message: &str) -> String {
+    keyed(message).0
 }
 
 /// A group made from the logs, and its own entries newest first.
 pub type Made = (Value, Vec<Value>);
 
 /// error-groups.ts `grouped`: the errors among `entries` (newest first) grouped, most first.
-pub fn grouped(project: &str, entries: &[Value]) -> Option<Vec<Made>> {
+/// Entries are cloud_entry's, whose severity, message and time are strings.
+pub fn grouped(project: &str, entries: &[Value]) -> Vec<Made> {
     struct Group {
         key: String,
         title: String,
@@ -274,10 +275,10 @@ pub fn grouped(project: &str, entries: &[Value]) -> Option<Vec<Made>> {
     let oldest: Vec<&Value> = entries.iter().rev().collect();
     let mut groups: Vec<Group> = Vec::new();
     for (i, entry) in oldest.iter().enumerate() {
-        if !ERRORS.contains(&entry["severity"].as_str()?) {
+        if !ERRORS.contains(&entry["severity"].as_str().unwrap_or_default()) {
             continue;
         }
-        let (key, title) = keyed(entry["message"].as_str()?)?;
+        let (key, title) = keyed(entry["message"].as_str().unwrap_or_default());
         let mut group = match groups.iter().position(|g| g.key == key) {
             Some(at) => groups.remove(at),
             None => Group {
@@ -288,7 +289,7 @@ pub fn grouped(project: &str, entries: &[Value]) -> Option<Vec<Made>> {
             },
         };
         group.title = title;
-        group.last = entry["time"].as_str()?.to_owned();
+        group.last = entry["time"].as_str().unwrap_or_default().to_owned();
         group.members.push(i);
         // Moved last, as core re-inserts it: the order is each group's newest entry.
         groups.push(group);
@@ -313,7 +314,7 @@ pub fn grouped(project: &str, entries: &[Value]) -> Option<Vec<Made>> {
             "project": project,
             "id": group.key,
             "message": group.title,
-            "sample": clip(own[0]["message"].as_str()?, 4000),
+            "sample": clip(own[0]["message"].as_str().unwrap_or_default(), 4000),
             "count": group.members.len(),
             "firstSeen": oldest[group.members[0]]["time"],
             "lastSeen": group.last,
@@ -325,46 +326,44 @@ pub fn grouped(project: &str, entries: &[Value]) -> Option<Vec<Made>> {
         made.push((made_group, own));
     }
     made.sort_by(|a, b| b.0["count"].as_u64().cmp(&a.0["count"].as_u64()));
-    Some(made)
+    made
 }
 
 /// A group's key as error-merge.ts matches it: its sample's, else its message's.
-pub fn group_key(group: &Value) -> Option<String> {
-    let sample = group["sample"].as_str()?;
+pub fn group_key(group: &Value) -> String {
+    let sample = group["sample"].as_str().unwrap_or_default();
     key_of(if sample.is_empty() {
-        group["message"].as_str()?
+        group["message"].as_str().unwrap_or_default()
     } else {
         sample
     })
 }
 
 /// error-merge.ts `withReported`: the logs' groups with Error Reporting's badge, id and count.
-pub fn with_reported(from_logs: Vec<Value>, reported: &[Value]) -> Option<Vec<Value>> {
-    let keys: Vec<String> = reported.iter().map(group_key).collect::<Option<_>>()?;
-    Some(
-        from_logs
-            .into_iter()
-            .map(|mut group| {
-                let known = keys
-                    .iter()
-                    .rposition(|k| group["id"] == k.as_str())
-                    .map(|at| &reported[at]);
-                if let Some(known) = known {
-                    group["badge"] = known["badge"].clone();
-                    group["reported"] = json!({"id": known["id"], "count": known["count"]});
-                }
-                group
-            })
-            .collect(),
-    )
+pub fn with_reported(from_logs: Vec<Value>, reported: &[Value]) -> Vec<Value> {
+    let keys: Vec<String> = reported.iter().map(group_key).collect();
+    from_logs
+        .into_iter()
+        .map(|mut group| {
+            let known = keys
+                .iter()
+                .rposition(|k| group["id"] == k.as_str())
+                .map(|at| &reported[at]);
+            if let Some(known) = known {
+                group["badge"] = known["badge"].clone();
+                group["reported"] = json!({"id": known["id"], "count": known["count"]});
+            }
+            group
+        })
+        .collect()
 }
 
 /// error-merge.ts `labelled`: Error Reporting's groups with the services the logs name and
 /// their newest entry's time.
-pub fn labelled(reported: Vec<Value>, from_logs: &[Value]) -> Option<Vec<Value>> {
+pub fn labelled(reported: Vec<Value>, from_logs: &[Value]) -> Vec<Value> {
     let mut out = Vec::new();
     for mut group in reported {
-        let key = group_key(&group)?;
+        let key = group_key(&group);
         let seen = from_logs.iter().find(|g| g["id"] == key.as_str());
         let services = match seen {
             Some(seen) if seen["services"].as_array().is_some_and(|s| !s.is_empty()) => {
@@ -372,8 +371,9 @@ pub fn labelled(reported: Vec<Value>, from_logs: &[Value]) -> Option<Vec<Value>>
             }
             _ => json!(
                 group["services"]
-                    .as_array()?
-                    .iter()
+                    .as_array()
+                    .into_iter()
+                    .flatten()
                     .filter(|s| !s
                         .as_str()
                         .is_some_and(|s| s.ends_with("_instance") || s.ends_with("_instances")))
@@ -382,8 +382,8 @@ pub fn labelled(reported: Vec<Value>, from_logs: &[Value]) -> Option<Vec<Value>>
         };
         group["services"] = services;
         if let Some(seen) = seen {
-            let (a, b) = (group["lastSeen"].as_str()?, seen["lastSeen"].as_str()?);
-            if let (Some(a), Some(b)) = (q::date_parse(a)?, q::date_parse(b)?)
+            let at = |g: &Value| q::date_parse(g["lastSeen"].as_str().unwrap_or_default());
+            if let (Some(a), Some(b)) = (at(&group), at(seen))
                 && b > a
             {
                 group["lastSeen"] = seen["lastSeen"].clone();
@@ -391,7 +391,7 @@ pub fn labelled(reported: Vec<Value>, from_logs: &[Value]) -> Option<Vec<Value>>
         }
         out.push(group);
     }
-    Some(out)
+    out
 }
 
 #[cfg(test)]
@@ -410,18 +410,13 @@ mod tests {
         let stack = "java.lang.X\n\tat org.springframework.A.b(A.java:1)\n\tat com.shop.Dock.moor(Dock.java:42)";
         assert_eq!(own_frame(Some(stack)).as_deref(), Some("Dock.java:42"));
         assert_eq!(
-            keyed("boom IllegalStateException\n  at src/dock.ts (src/dock.ts:88:31)")
-                .map(|k| k.0)
-                .as_deref(),
-            Some("IllegalStateException at dock.ts:88")
+            keyed("boom IllegalStateException\n  at src/dock.ts (src/dock.ts:88:31)").0,
+            "IllegalStateException at dock.ts:88"
         );
         assert_eq!(
             keyed(r#"{"event":"pay","error":"code 42"}"#),
-            Some(("json:event=pay error=code #".into(), "pay: code 42".into()))
+            ("json:event=pay error=code #".into(), "pay: code 42".into())
         );
-        assert_eq!(
-            keyed(r#" {"b":1,"a":2} "#).map(|k| k.0).as_deref(),
-            Some("json:a,b")
-        );
+        assert_eq!(keyed(r#" {"b":1,"a":2} "#).0, "json:a,b");
     }
 }

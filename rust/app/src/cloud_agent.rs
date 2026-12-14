@@ -18,28 +18,30 @@ pub struct Caller {
     pub run: Option<String>,
 }
 
-/// `callerOf`: `None` where the window's session record does not read (store.find throws).
-pub fn caller(call: &Call) -> Option<Caller> {
+/// `callerOf`, or what store.find throws for a window's session record that does not read.
+pub fn caller_read(call: &Call) -> Result<Caller, crate::output::Failure> {
     let Some(id) = crate::profile::window_id() else {
-        return Some(Caller {
+        return Ok(Caller {
             in_window: false,
             run: None,
         });
     };
-    let profile = crate::profile::name(call)?;
-    let window_profile = match std::env::var_os("MESA_PROFILE") {
-        Some(p) => p.into_string().ok()?,
-        None => profile.clone(),
-    };
+    let profile = crate::profile::current(call);
+    let window_profile = std::env::var_os("MESA_PROFILE")
+        .map_or_else(|| profile.clone(), |p| p.to_string_lossy().into_owned());
     let mut run = None;
     if window_profile == profile {
-        let dir = crate::profile::path(call, "sessions")?;
-        let record = crate::records::find(std::path::Path::new(&dir), &id)?.ok()?;
+        let dir = crate::profile::path_of(call, "sessions");
+        let dir = std::path::Path::new(&dir);
+        let record = match crate::records::find(dir, &id) {
+            Some(Ok(record)) => record,
+            _ => return Err(crate::units::profile_paths::unreadable(dir, &id)),
+        };
         if record.is_some_and(|r| r.get("kind").and_then(Value::as_str) == Some("run")) {
             run = Some(id);
         }
     }
-    Some(Caller {
+    Ok(Caller {
         in_window: true,
         run,
     })
@@ -77,10 +79,7 @@ pub fn prod_gate(
     filters: &Map<String, Value>,
     prod_env: bool,
 ) -> Result<(), ExitCode> {
-    match prod_gate_allowing(call, config, filters, prod_env, false) {
-        Some(Err(code)) => Err(code),
-        _ => Ok(()),
-    }
+    prod_gate_allowing(call, config, filters, prod_env, false)
 }
 
 /// `prodGate` with `allowProd` (`allow`, a person's: never one from a Mesa window): the projects
@@ -91,7 +90,7 @@ pub fn prod_gate_allowing(
     filters: &Map<String, Value>,
     prod_env: bool,
     allow: bool,
-) -> Option<Result<(), ExitCode>> {
+) -> Result<(), ExitCode> {
     let asked: Vec<&str> = config["logs"]["prodAsk"]
         .as_array()
         .map(|a| a.iter().filter_map(Value::as_str).collect())
@@ -103,24 +102,24 @@ pub fn prod_gate_allowing(
         .filter(|p| !asked.contains(p))
         .collect();
     if !prod || unasked.is_empty() {
-        return Some(Ok(()));
+        return Ok(());
     }
     if allow {
         let mut kept: Vec<Value> = asked.iter().map(|p| json!(p)).collect();
         kept.extend(unasked.iter().map(|p| json!(p)));
-        return Some(crate::config_set::set(call, "logs.prodAsk", json!(kept))?.map(drop));
+        return crate::config_set::set(call, "logs.prodAsk", json!(kept)).map(drop);
     }
     let message = format!(
         "{PROD_ASK}: confirm once for {} with --allow-prod",
         unasked.join(", ")
     );
     let details = json!({"reason": "prod_ask", "projects": unasked});
-    Some(Err(crate::output::fail_with(
+    Err(crate::output::fail_with(
         call.json,
         "needs_approval",
         &message,
         Some(details),
-    )))
+    ))
 }
 
 /// `forAgent`: what an agent reads is masked unless logs.mask is off.
@@ -128,32 +127,36 @@ pub fn masks(caller: &Caller, config: &Value) -> bool {
     caller.in_window && config["logs"]["mask"] != json!(false)
 }
 
-/// `keepQueries`: an Ask's run keeps each project's filter it read, one JSON line each;
-/// `None` where the runs folder is missing (appendFileSync throws).
+/// `keepQueries`: an Ask's run keeps each project's filter it read, one JSON line each, or
+/// appendFileSync's error.
 pub fn keep_queries(
     call: &Call,
     caller: &Caller,
     filters: &Map<String, Value>,
     own: &Value,
-) -> Option<()> {
+) -> Result<(), ExitCode> {
     let Some(run) = &caller.run else {
-        return Some(());
+        return Ok(());
     };
-    let dir = crate::profile::path(call, "runs")?;
-    let file = std::path::Path::new(&dir).join(format!("{run}.queries.jsonl"));
+    let dir = crate::profile::path_of(call, "runs");
+    let file = format!("{dir}/{run}.queries.jsonl");
+    let failed = |e: std::io::Error| {
+        let message = crate::state::node_error(&e, "open", &file);
+        crate::output::fail(call.json, "internal", &message)
+    };
     use std::os::unix::fs::OpenOptionsExt;
     let mut out = std::fs::OpenOptions::new()
         .append(true)
         .create(true)
         .mode(0o600)
-        .open(file)
-        .ok()?;
+        .open(&file)
+        .map_err(failed)?;
     for (project, filter) in filters {
         let line = json!({"project": project, "filter": filter, "own": own});
         out.write_all(format!("{}\n", crate::js_json::compact(&line)).as_bytes())
-            .ok()?;
+            .map_err(failed)?;
     }
-    Some(())
+    Ok(())
 }
 
 /// Whether `c` is a regex `\w` character (ASCII, no `u` flag).

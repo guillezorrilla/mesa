@@ -9,6 +9,16 @@ pub fn html_to_markdown(html: &str, url: &str) -> Result<String, &'static str> {
     if js::trim(html).is_empty() {
         return Ok(String::new());
     }
+    crate::vouch::extractor_free(url)?;
+    unclaimed(html, url)
+}
+
+/// `html_to_markdown` for a page URL the caller has settled no site extractor claims (the
+/// Defuddle port's extractor registry, for a web page's second pass).
+pub fn unclaimed(html: &str, url: &str) -> Result<String, &'static str> {
+    if js::trim(html).is_empty() {
+        return Ok(String::new());
+    }
     // Line terminators JavaScript's `^` and `.` read apart from \n.
     if html.contains(['\u{2028}', '\u{2029}']) {
         return Err(
@@ -16,26 +26,49 @@ pub fn html_to_markdown(html: &str, url: &str) -> Result<String, &'static str> {
         );
     }
     let base = crate::url::Base::parse(url).ok_or("a page URL the URL subset cannot read")?;
-    let mut d = crate::parse::parse(html).ok_or(
-        "markup linkedom's parse was not ported for (a tag, attribute name, entity or character)",
-    )?;
-    let title = crate::vouch::input(&d, url, &base)?;
+    let mut d = crate::parse::parse(html);
+    let title = crate::vouch::input(&d, &base)?;
     keep_task_boxes(&mut d);
     // Defuddle's clone, normalized.
     d.normalize(BODY);
-    crate::standardize::standardize(&mut d, BODY, &title);
+    let math_library = crate::math::has_math_library(&d);
+    crate::standardize::standardize(
+        &mut d,
+        BODY,
+        &title,
+        math_library,
+        &mut crate::standardize::span_images,
+    );
     resolve_urls(&mut d, &base).ok_or("an href or src the URL subset cannot resolve")?;
     // Its HTML, reparsed, holds adjacent text as one node.
     d.normalize(BODY);
     crate::vouch::stable(&d)?;
     let children = d.children(BODY);
-    let markdown =
-        crate::turndown::turndown(&mut d, &children).ok_or("a nested table or a spanning cell")?;
-    Ok(task_boxes(js::trim(&clean(&markdown))))
+    Ok(task_boxes(js::trim(&clean(&crate::turndown::turndown(
+        &mut d, &children,
+    )))))
+}
+
+/// markdown.ts `createMarkdownContent` of Defuddle's content, then htmlToMarkdown's task boxes:
+/// the tree Turndown's domino parse builds from it, when that is the tree linkedom's gives and
+/// every element one the converter's rules are ported for.
+/// shortcut: the tree is linkedom's parse where Turndown reparses with domino's HTML5 parser;
+/// markup HTML5 would rebuild (a block in p, a link in a link) reads as it is written.
+pub fn content_markdown(content: &str) -> String {
+    let page = format!("<!doctype html><html><head></head><body>{content}</body></html>");
+    let mut d = crate::parse::parse_document(&page);
+    // The converter strips wbr from the HTML first.
+    for w in d.select(BODY, &["wbr"]) {
+        d.remove(w);
+    }
+    d.normalize(BODY);
+    let children = d.children(BODY);
+    let markdown = crate::turndown::turndown(&mut d, &children);
+    task_boxes(js::trim(&clean(&markdown)))
 }
 
 /// keepTaskBoxes: Atlassian's task items and HTML checkboxes as `[x] ` and `[ ] `.
-fn keep_task_boxes(d: &mut Dom) {
+pub fn keep_task_boxes(d: &mut Dom) {
     for li in d.select(BODY, &["li"]) {
         if d.attr(li, "data-inline-task-id").is_some() {
             let mark = if d.has_class(li, "checked") {
@@ -210,6 +243,37 @@ mod tests {
             Ok("- [x] Done\n- [ ] Todo".into())
         );
         assert_eq!(md(" \n "), Ok(String::new()));
+    }
+
+    #[test]
+    fn converts_a_figure() {
+        let md = |html| html_to_markdown(html, PAGE);
+        assert_eq!(
+            md(
+                r#"<figure><img src="/a.png" srcset="https://acme.atlassian.net/a-1.png 400w, https://acme.atlassian.net/a-2.png 800w" alt="x"> <figcaption>A *copper* lantern</figcaption></figure>"#
+            ),
+            Ok("![x](https://acme.atlassian.net/a-2.png)\n\nA \\*copper\\* lantern".into())
+        );
+        assert!(md(r#"<figure><img src="/a.png" alt="a long enough alt"></figure>"#).is_err());
+        assert!(md(r#"<p><img src="/a.png" srcset="/a-1.png 400w" alt="x"></p>"#).is_err());
+    }
+
+    #[test]
+    fn converts_a_vouched_fraction() {
+        let md = |html: &str| html_to_markdown(html, PAGE);
+        let math = r#"<math data-latex="\frac{a}{b}" display="DISPLAY" xmlns="http://www.w3.org/1998/Math/MathML"><mfrac><mi>a</mi> <mi>b</mi></mfrac></math>"#;
+        assert_eq!(
+            md(&format!("<p>{}</p>", math.replace("DISPLAY", "block"))),
+            Ok("$$\n\\frac{a}{b}\n$$".into())
+        );
+        assert_eq!(
+            md(&format!(
+                "<p>Lead {} tail</p>",
+                math.replace("DISPLAY", "inline")
+            )),
+            Ok("Lead $\\frac{a}{b}$ tail".into())
+        );
+        assert!(md(&format!("<div>{}</div>", math.replace("DISPLAY", "inline"))).is_err());
     }
 
     #[test]

@@ -11,7 +11,7 @@ path = "src/main.rs"
 
 [dependencies]
 clap = "4"
-cli-help = { path = "../../packages/cli/rust/cli-help" }
+cli-help = { path = "../cli-help" }
 serde_json = { version = "1", features = ["preserve_order"] }
 profile-paths = { path = "../../packages/core/rust/profile-paths" }
 release-notes = { path = "../../packages/core/rust/release-notes" }
@@ -26,8 +26,19 @@ git-path = { path = "../../packages/core/rust/git-path" }
 diff-lines = { path = "../../packages/core/rust/diff-lines" }
 claude-stream-events = { path = "../../packages/core/rust/claude-stream-events" }
 codex-appserver-events = { path = "../../packages/core/rust/codex-appserver-events" }
-html-markdown = { path = "../../packages/core/rust/html-markdown" }
 js-json = { path = "../../packages/core/rust/js-json" }
 yaml = { path = "../../packages/core/rust/yaml" }
+tungstenite = { version = "=0.30.0", features = ["rustls-tls-webpki-roots"] }
+rustls = { version = "=0.23.45", default-features = false, features = ["ring", "std", "tls12"] }
+notify = "=8.2.2"
+defuddle = { path = "../../packages/core/rust/defuddle" }
+
+[build-dependencies]
+# build.rs reads cargo metadata for the attributions; already in the lock.
+serde_json = { version = "1", features = ["preserve_order"] }
+
+[dev-dependencies]
+# The app cases (tests/common) normalize as rust-anything does, with the crate it uses.
+regex = "1"
 
 [workspace]

@@ -29,7 +29,7 @@ impl Broke {
     }
 
     /// `isGone`: the broker holds no such pairing any more.
-    fn gone(&self) -> bool {
+    pub(crate) fn gone(&self) -> bool {
         matches!(self, Broke::Status(401 | 404 | 410, ..))
     }
 }
@@ -46,6 +46,18 @@ pub(crate) fn at(pairing_id: &str) -> String {
     )
 }
 
+/// A URL fetch and curl read alike: one `new URL` keeps as it is (browser_open.rs `href`), or
+/// one whose host is a dotted IPv4 address, which URL keeps too (a broker on this Mac).
+pub(crate) fn plain_url(url: &str) -> bool {
+    let named = url.split_once("://").and_then(|(scheme, rest)| {
+        let end = rest.find(['/', '?', '#', ':']).unwrap_or(rest.len());
+        crate::phone_message::ipv4(&rest[..end])
+            .then(|| format!("{scheme}://ipv4.invalid{}", &rest[end..]))
+    });
+    let url = named.as_deref().unwrap_or(url);
+    crate::browser_open::href(url).as_deref() == Some(url)
+}
+
 /// `pairingClient`'s `call`: JSON both ways, the token as a Bearer. `None` for a broker address
 /// fetch and curl could read apart.
 pub(crate) fn call(
@@ -56,7 +68,7 @@ pub(crate) fn call(
     body: Option<&str>,
 ) -> Option<Result<Value, Broke>> {
     let url = format!("{broker}{path}");
-    if crate::browser_open::href(&url).as_deref() != Some(url.as_str()) {
+    if !plain_url(&url) {
         return None;
     }
     let bearer = format!("Bearer {token}");
@@ -112,7 +124,7 @@ fn service(profile: &str) -> String {
 }
 
 /// `macPairingStore.forget`: the pairing goes only if it is still the kept one.
-fn forget(profile: &str, pairing_id: &str) -> Option<Result<(), String>> {
+pub(crate) fn forget(profile: &str, pairing_id: &str) -> Option<Result<(), String>> {
     match crate::keyed::pairing(profile)? {
         Err(message) => Some(Err(message)),
         Ok(Some(kept)) if kept["pairingId"] == pairing_id => {
@@ -137,6 +149,13 @@ const KEYS: [&str; 12] = [
     "sentSeq",
     "takenSeq",
 ];
+
+/// `{...pairing}` of a pairing macPairing.parse read: its schema's keys, in order.
+pub(crate) fn kept_fields(pairing: &Value) -> Map<String, Value> {
+    KEYS.iter()
+        .filter_map(|k| Some((k.to_string(), pairing.get(*k)?.clone())))
+        .collect()
+}
 
 /// `confirm`: a joined phone's hello must open with its key and carry the QR's secret; then the
 /// pairing is kept without the secret and the box acked. `Err` is the message thrown.
@@ -167,10 +186,7 @@ fn confirm(
         if text("secret") != Some(secret.as_str()) {
             continue;
         }
-        let mut next: Map<String, Value> = KEYS
-            .iter()
-            .filter_map(|k| Some((k.to_string(), pairing.get(*k)?.clone())))
-            .collect();
+        let mut next = kept_fields(pairing);
         next.shift_remove("secret");
         next.insert("phoneKey".into(), json!(phone_key));
         next.insert("pairedAt".into(), joined.clone());
@@ -328,7 +344,7 @@ pub fn start(call_: &Call) -> Option<ExitCode> {
 }
 
 /// `phone serve` with no confirmed pairing: `servePhone` ends before the lock. A paired one
-/// holds the broker's socket and answers the phone's calls, which only the original does.
+/// holds the broker's socket and answers the phone's calls (phone_serve.rs).
 pub fn serve(call_: &Call) -> Option<ExitCode> {
     let json = call_.json;
     let profile = crate::profile::name(call_)?;
@@ -337,7 +353,16 @@ pub fn serve(call_: &Call) -> Option<ExitCode> {
     }
     match crate::keyed::pairing(&profile)? {
         Err(message) => Some(fail(json, "internal", &message)),
-        Ok(Some(kept)) if kept.get("phoneKey").is_some_and(crate::js_json::truthy) => None,
+        Ok(Some(kept)) if kept.get("phoneKey").is_some_and(crate::js_json::truthy) => {
+            let served = crate::phone_serve::serve(call_, &profile, &kept);
+            served.or_else(|| {
+                Some(fail(
+                    json,
+                    "internal",
+                    "the phone pairing or profile could not be read",
+                ))
+            })
+        }
         Ok(_) => Some(say_data(
             json,
             &json!({"ended": "not-paired"}),
@@ -352,7 +377,7 @@ pub fn status(call_: &Call, profile: &str, pairing: &Value) -> Option<ExitCode> 
     let id = pairing["pairingId"].as_str()?;
     let broker = pairing["broker"].as_str()?;
     let agent = Agent::phone(call_)?;
-    let me = crate::original::self_words();
+    let me = crate::self_path::me();
     let paired = pairing.get("phoneKey").is_some_and(crate::js_json::truthy);
     let not_paired = || Some(say_data(json, &json!({"paired": false}), "not paired"));
     let state = match call(broker, "GET", &at(id), pairing["macToken"].as_str()?, None)? {
@@ -467,4 +492,18 @@ pub fn unpair(call_: &Call, profile: &str, pairing: &Value) -> Option<ExitCode> 
         format!("unpaired {id} here; the broker could not be reached, so it lapses there")
     };
     Some(crate::receipt_write::recorded(json, data, &text, kept))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::plain_url;
+
+    #[test]
+    fn plain_urls_keep_as_url_writes_them() {
+        assert!(plain_url("https://broker.example.dev/pairings/P1"));
+        assert!(plain_url("http://127.0.0.1:4100/pairings/P1"));
+        assert!(!plain_url("http://127.000.0.1:4100/pairings/P1"));
+        assert!(!plain_url("http://127.1:4100/pairings/P1"));
+        assert!(!plain_url("http://127.0.0.1:80/pairings/P1"));
+    }
 }

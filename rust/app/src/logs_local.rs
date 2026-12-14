@@ -24,7 +24,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let flag = call.values.value("project");
     macro_rules! entry {
         ($given:expr) => {
-            match crate::projects::logs_entry(call, $given)? {
+            match crate::projects::logs_entry(call, $given) {
                 Ok(entry) => entry,
                 Err(code) => return Some(code),
             }
@@ -33,7 +33,11 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     match call.name.as_str() {
         "logs modules" => {
             let entry = entry!(call.one("project"));
-            let modules = project_modules(entry["path"].as_str()?)?;
+            // A registry entry's path is a string (registry.rs).
+            let modules = match project_modules(entry["path"].as_str().unwrap_or_default()) {
+                Ok(modules) => modules,
+                Err(failure) => return Some(failure.answer(json)),
+            };
             let text = if modules.is_empty() {
                 "no modules".into()
             } else {
@@ -43,17 +47,16 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         }
         "logs file" => {
             let entry = entry!(flag);
-            let made = match file(
+            let (path, made) = match file(
                 call,
                 &entry,
-                call.one("name")?,
+                call.arg("name"),
                 !call.values.given("path-only"),
-            )? {
+            ) {
                 Ok(made) => made,
                 Err(code) => return Some(code),
             };
-            let text = made["path"].as_str()?.to_owned();
-            Some(say_data(json, &made, &text))
+            Some(say_data(json, &made, &path))
         }
         "logs run" => {
             let command = call.rest("command");
@@ -61,23 +64,20 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 return Some(usage_error(json, "name the command to run after --"));
             }
             let entry = entry!(flag);
-            let mut made = match file(call, &entry, call.one("name")?, true)? {
+            let (path, mut made) = match file(call, &entry, call.arg("name"), true) {
                 Ok(made) => made,
                 Err(code) => return Some(code),
             };
-            let argv = tee_argv(made["path"].as_str()?, command);
+            let argv = tee_argv(&path, command);
             made["exec"] = json!(argv);
-            let text = format!(
-                "mesa: keeping this output for the Logs panel in {}",
-                made["path"].as_str()?
-            );
+            let text = format!("mesa: keeping this output for the Logs panel in {path}");
             let _ = say_data(json, &made, &text);
             exec(&argv)
         }
         "logs files" => {
             let entry = entry!(call.one("project"));
             let files: Vec<String> = strings(&entry["logFiles"]);
-            let suggested = suggested(entry["path"].as_str()?, &files);
+            let suggested = suggested(entry["path"].as_str().unwrap_or_default(), &files);
             let mut lines = files.clone();
             lines.extend(
                 suggested
@@ -97,12 +97,19 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         }
         "logs add" | "logs remove" => {
             let entry = entry!(flag);
-            let path = crate::opened::absolute(call.one("path")?)?;
+            let path = match crate::state::absolute(call.arg("path")) {
+                Ok(path) => path,
+                Err(failure) => return Some(failure.answer(json)),
+            };
             let add = call.name == "logs add";
             if add && !std::fs::metadata(&path).is_ok_and(|m| m.is_file()) {
                 return Some(fail(json, "not_found", &format!("no file at {path}")));
             }
-            let files = change_log_files(call, entry["name"].as_str()?, &path, add)?;
+            let name = entry["name"].as_str().unwrap_or_default();
+            let files = match change_log_files(call, name, &path, add) {
+                Ok(files) => files,
+                Err(failure) => return Some(failure.answer(json)),
+            };
             let text = if files.is_empty() && !add {
                 "no log files kept".into()
             } else {
@@ -110,9 +117,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             };
             Some(say_data(json, &json!({"files": files}), &text))
         }
-        "logs sources" => {
+        // "logs sources", the last name dispatch.rs routes here.
+        _ => {
             let entry = entry!(call.one("project"));
-            let sources = match sources(call, &entry)? {
+            let sources = match sources(call, &entry) {
                 Ok(sources) => sources,
                 Err(code) => return Some(code),
             };
@@ -132,7 +140,6 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             };
             Some(say_data(json, &json!({"sources": sources}), &text))
         }
-        _ => None,
     }
 }
 
@@ -157,28 +164,31 @@ pub fn is_log_file_name(name: &str) -> bool {
             .all(|&c| c.is_ascii_alphanumeric() || b"_.-".contains(&c))
 }
 
-/// service.ts `file`: where the project's service `name` keeps its output, its folder made unless
-/// `make` is false (logFile, logFileName).
-fn file(call: &Call, entry: &Value, name: &str, make: bool) -> Option<Result<Value, ExitCode>> {
+/// service.ts `file`: where the project's service `name` keeps its output (its path, and the
+/// answer), its folder made unless `make` is false (logFile, logFileName).
+fn file(call: &Call, entry: &Value, name: &str, make: bool) -> Result<(String, Value), ExitCode> {
     if !is_log_file_name(name) || name.ends_with(".log") {
         let message = format!(
             "{name} is not a log file name: letters, digits, dots, dashes and underscores, without .log"
         );
-        return Some(Err(usage_error(call.json, &message)));
+        return Err(usage_error(call.json, &message));
     }
-    let dir = Path::new(&crate::profile::path(call, "serverLogs")?).join(entry["name"].as_str()?);
-    let path = dir.join(format!("{name}.log"));
+    let project = entry["name"].as_str().unwrap_or_default();
+    let dir = format!("{}/{project}", crate::profile::path_of(call, "serverLogs"));
     if make {
         use std::os::unix::fs::DirBuilderExt;
-        std::fs::DirBuilder::new()
+        if let Err(e) = std::fs::DirBuilder::new()
             .recursive(true)
             .mode(0o700)
             .create(&dir)
-            .ok()?;
+        {
+            let message = crate::state::node_error(&e, "mkdir", &dir);
+            return Err(fail(call.json, "internal", &message));
+        }
     }
-    Some(Ok(
-        json!({"path": path.to_str()?, "source": format!("file:{name}")}),
-    ))
+    let path = format!("{dir}/{name}.log");
+    let made = json!({"path": path, "source": format!("file:{name}")});
+    Ok((path, made))
 }
 
 /// tee.ts `teeArgv`.
@@ -203,21 +213,27 @@ pub fn tee_argv(file: &str, command: &[String]) -> Vec<String> {
 
 /// mesa.ts' `exec`: the process replaced by `/usr/bin/env env <argv>`, which finds it on PATH.
 fn exec(argv: &[String]) -> Option<ExitCode> {
-    eprintln!("{}", crate::process::replace_with(argv));
-    Some(ExitCode::from(1))
+    Some(crate::process::become_argv(argv))
 }
 
 /// modules.ts `projectModules`: top-level folders with a Gradle, Maven or npm build file.
-fn project_modules(dir: &str) -> Option<Vec<String>> {
+fn project_modules(dir: &str) -> Result<Vec<String>, crate::output::Failure> {
+    let shown = dir;
     let dir = Path::new(dir);
     if !dir.exists() {
-        return Some(Vec::new());
+        return Ok(Vec::new());
     }
+    let unlisted = |e: std::io::Error| {
+        crate::output::Failure::internal(crate::state::node_error(&e, "scandir", shown))
+    };
     let mut found = Vec::new();
-    for entry in std::fs::read_dir(dir).ok()? {
-        let entry = entry.ok()?;
-        let name = entry.file_name().into_string().ok()?;
-        if entry.file_type().ok()?.is_dir()
+    for entry in std::fs::read_dir(dir).map_err(unlisted)? {
+        let entry = entry.map_err(unlisted)?;
+        // A name that is not UTF-8 reaches node mangled; no module is named so.
+        let Ok(name) = entry.file_name().into_string() else {
+            continue;
+        };
+        if entry.file_type().is_ok_and(|t| t.is_dir())
             && !name.starts_with('.')
             && name != "node_modules"
             && MODULE_FILES
@@ -228,7 +244,7 @@ fn project_modules(dir: &str) -> Option<Vec<String>> {
         }
     }
     found.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
-    Some(found)
+    Ok(found)
 }
 
 /// log-files.ts `suggestedLogFiles`: the checkout's gitignored `*.log` files outside node_modules.
@@ -259,8 +275,13 @@ fn suggested(dir: &str, known: &[String]) -> Vec<String> {
 }
 
 /// log-files.ts `changeLogFiles` through `updateRegistry`: the list the project has after.
-fn change_log_files(call: &Call, name: &str, path: &str, add: bool) -> Option<Vec<String>> {
-    let registry = crate::profile::path(call, "registry")?;
+fn change_log_files(
+    call: &Call,
+    name: &str,
+    path: &str,
+    add: bool,
+) -> Result<Vec<String>, crate::output::Failure> {
+    let registry = crate::profile::path_of(call, "registry");
     crate::projects::change_registry(Path::new(&registry), |entries| {
         let mut files = Vec::new();
         for entry in entries.iter_mut().filter(|e| e["name"] == name) {
@@ -269,16 +290,17 @@ fn change_log_files(call: &Call, name: &str, path: &str, add: bool) -> Option<Ve
             if add {
                 kept.push(path.to_owned());
             }
-            let map = entry.as_object_mut()?;
-            map.shift_remove("logFiles");
-            if !kept.is_empty() {
-                map.insert("logFiles".into(), json!(kept));
+            // RegistrySchema keeps each entry an object.
+            if let Some(map) = entry.as_object_mut() {
+                map.shift_remove("logFiles");
+                if !kept.is_empty() {
+                    map.insert("logFiles".into(), json!(kept));
+                }
             }
             files = kept;
         }
-        Some(Ok::<_, ()>(files))
+        Ok(files)
     })?
-    .ok()
 }
 
 /// log-files.ts `changedAt`: when a file last changed, as an ISO time; null when it is gone.
@@ -391,26 +413,19 @@ fn last_docker_line(name: &str) -> Value {
 }
 
 /// sources.ts `logSources`: containers, sessions, the project's log files, then the kept ones.
-pub fn sources(call: &Call, entry: &Value) -> Option<Result<Vec<Value>, ExitCode>> {
-    let project = entry["name"].as_str()?;
+pub fn sources(call: &Call, entry: &Value) -> Result<Vec<Value>, ExitCode> {
+    let project = entry["name"].as_str().unwrap_or_default();
     let now = crate::state::now_ms();
     let mut found = containers(now);
-    let sessions = crate::profile::path(call, "sessions")?;
-    let (records, unreadable) = crate::records::scan(Path::new(&sessions))?;
-    // store.list throws the first unreadable record's reason.
-    if unreadable > 0 {
-        let reason = crate::records::reasons(Path::new(&sessions))?
-            .into_iter()
-            .next()?;
-        return Some(Err(crate::output::fail(
-            call.json,
-            "invalid_config",
-            &reason,
-        )));
-    }
-    let logs = crate::profile::path(call, "logs")?;
+    let sessions = crate::profile::path_of(call, "sessions");
+    let records = match crate::records::listed(Path::new(&sessions)) {
+        Ok(records) => records,
+        Err(failure) => return Err(failure.answer(call.json)),
+    };
+    let logs = crate::profile::path_of(call, "logs");
     for r in &records {
-        let id = r.get("id")?.as_str()?;
+        // A record that reads has a string id.
+        let id = r.get("id").and_then(Value::as_str).unwrap_or_default();
         let log = Path::new(&logs).join(format!("{id}.log"));
         let ended = r.get("endedAt").is_some_and(|e| !e.is_null() && e != "");
         let field = |k: &str| r.get(k).and_then(Value::as_str);
@@ -433,11 +448,26 @@ pub fn sources(call: &Call, entry: &Value) -> Option<Result<Vec<Value>, ExitCode
             last,
         ));
     }
-    let dir = Path::new(&crate::profile::path(call, "serverLogs")?).join(project);
+    let dir = Path::new(&crate::profile::path_of(call, "serverLogs")).join(project);
     if dir.exists() {
         let mut files = Vec::new();
-        for f in std::fs::read_dir(&dir).ok()? {
-            let name = f.ok()?.file_name().into_string().ok()?;
+        let shown = dir.display().to_string();
+        let listed = match std::fs::read_dir(&dir) {
+            Ok(listed) => listed.collect::<Result<Vec<_>, _>>(),
+            Err(e) => Err(e),
+        };
+        let listed = match listed {
+            Ok(listed) => listed,
+            Err(e) => {
+                let message = crate::state::node_error(&e, "scandir", &shown);
+                return Err(fail(call.json, "internal", &message));
+            }
+        };
+        for f in listed {
+            // A name that is not UTF-8 reaches node mangled, which FILE_NAME does not match.
+            let Ok(name) = f.file_name().into_string() else {
+                continue;
+            };
             if let Some(stem) = name.strip_suffix(".log").filter(|s| is_log_file_name(s)) {
                 files.push((stem.to_owned(), changed_at(&dir.join(&name))));
             }
@@ -457,7 +487,13 @@ pub fn sources(call: &Call, entry: &Value) -> Option<Result<Vec<Value>, ExitCode
     }
     for path in strings(&entry["logFiles"]) {
         let last = changed_at(Path::new(&path));
-        let base = Path::new(&path).file_name()?.to_str()?.to_owned();
+        // path.basename: the last part, trailing slashes dropped.
+        let base = path
+            .trim_end_matches('/')
+            .rsplit('/')
+            .next()
+            .unwrap_or_default()
+            .to_owned();
         let detail = if last.is_null() {
             format!("{path} (not there)")
         } else {
@@ -472,7 +508,7 @@ pub fn sources(call: &Call, entry: &Value) -> Option<Result<Vec<Value>, ExitCode
             last,
         ));
     }
-    Some(Ok(found))
+    Ok(found)
 }
 
 #[cfg(test)]

@@ -42,11 +42,21 @@ pub fn accepts(vault: &Path) -> Option<bool> {
     Some(!vault.exists() || crate::receipt_write::accepts_mesa_writes(vault)?)
 }
 
-/// `initVault`: the names it created, or core's invalid_config. `None` when a write fails as no
-/// Rust error can word it.
+/// `init` for callers that take an Option; always `Some`.
 pub fn init(vault: &Path, force: bool) -> Option<Result<Vec<&'static str>, Failure>> {
-    let path = vault.to_str()?;
-    let refuse = |message: String| Some(Err(Failure::new("invalid_config", message)));
+    Some(initialised(vault, force))
+}
+
+/// `initVault`: the names it created, or core's invalid_config, or the error a write throws.
+pub fn initialised(vault: &Path, force: bool) -> Result<Vec<&'static str>, Failure> {
+    let path = &vault.display().to_string();
+    let refuse = |message: String| Err(Failure::new("invalid_config", message));
+    let mkdir = |dir: &Path| {
+        std::fs::create_dir_all(dir).map_err(|e| {
+            let shown = dir.display().to_string();
+            Failure::internal(crate::state::node_error(&e, "mkdir", &shown))
+        })
+    };
     if std::fs::metadata(vault).is_ok_and(|m| !m.is_dir()) {
         return refuse(format!("vault {path} is not a folder"));
     }
@@ -58,12 +68,13 @@ pub fn init(vault: &Path, force: bool) -> Option<Result<Vec<&'static str>, Failu
             vault.join(name).display()
         ));
     }
-    if !missing.is_empty() && !force && !accepts(vault)? {
+    // A log.md that does not read marks no vault.
+    if !missing.is_empty() && !force && !accepts(vault).unwrap_or(false) {
         return refuse(format!(
             "{path} is not empty and is not a vault; set another vault path with mesa config set vault <path>, or rerun with --force"
         ));
     }
-    std::fs::create_dir_all(vault).ok()?;
+    mkdir(vault)?;
     let now = crate::state::now_iso();
     let mut created = Vec::new();
     for (name, file) in missing {
@@ -74,24 +85,31 @@ pub fn init(vault: &Path, force: bool) -> Option<Result<Vec<&'static str>, Failu
                 "AGENTS.md" => TEMPLATE.to_owned(),
                 _ => INDEX.to_owned(),
             };
-            crate::state::create_atomic(&target, text.as_bytes(), 0o666)?
+            crate::state::create_atomic(&target, text.as_bytes(), 0o666).ok_or_else(|| {
+                // createFileAtomic's temp file: the folder's own error, else permission denied.
+                let e = std::fs::metadata(vault)
+                    .err()
+                    .unwrap_or_else(|| std::io::Error::from_raw_os_error(13));
+                let shown = target.display().to_string();
+                Failure::internal(crate::state::node_error(&e, "open", &shown))
+            })?
         } else {
-            std::fs::create_dir_all(&target).ok()?;
+            mkdir(&target)?;
             true
         };
         if made {
             created.push(name);
         }
     }
-    Some(Ok(created))
+    Ok(created)
 }
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
-    let config = match crate::config::open(call)? {
+    let config = match crate::config::loaded(call) {
         Ok(config) => config,
         Err(code) => return Some(code),
     };
-    let path = config["vault"].as_str()?;
+    let path = config["vault"].as_str().unwrap_or_default();
     let vault = Path::new(path);
     if call.name == "vault status" {
         let names: Vec<&str> = missing(vault).iter().map(|(n, _)| *n).collect();
@@ -105,7 +123,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         let _ = say_data(call.json, &data, &text);
         return Some(ExitCode::from(if ok { 0 } else { 3 }));
     }
-    let created = match init(vault, call.values.given("force"))? {
+    let created = match initialised(vault, call.values.given("force")) {
         Ok(created) => created,
         Err(failure) => return Some(failure.answer(call.json)),
     };

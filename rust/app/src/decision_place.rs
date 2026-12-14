@@ -10,7 +10,7 @@ use serde_json::{Map, Value, json};
 
 use crate::dispatch::Call;
 use crate::js_json::{number, object_order, to_fixed};
-use crate::output::{fail, say_data};
+use crate::output::{Failure, say_data};
 use crate::schema::{iso_datetime, iso_ms};
 use crate::state::{Change, change_json, iso, now_ms};
 
@@ -67,7 +67,7 @@ fn question() -> Value {
 }
 
 /// `supervisingModel`: the chosen model when it runs supervision automatically.
-fn supervising(call: &Call) -> Option<Option<String>> {
+pub(crate) fn supervising(call: &Call) -> Option<Option<String>> {
     let (model, experimental) = crate::decision_status::model_of(call)?;
     let on = model != "none"
         && crate::decision_status::site_mode(&model, "supervision", experimental).0 == "automatic";
@@ -224,6 +224,74 @@ fn change<R>(file: &Path, f: impl FnOnce(&mut Map<String, Value>) -> R) -> Optio
     .ok()
 }
 
+/// placementStore's `look` of session `id`: records what it wants placed (`want`), or that it
+/// wants nothing, and gives the reply saved for that key, if any. Read without the lock when
+/// nothing changes; a file that does not read, or a held lock, leaves the look with the rules.
+pub(crate) fn look(file: &Path, id: &str, want: Option<&Value>) -> Option<Value> {
+    let all = match crate::state::read_json(file)? {
+        Some(all) if !valid(&all) => return None,
+        all => all,
+    };
+    let entry = all.as_ref().and_then(|a| a.get(id));
+    let key = want.map(|w| &w["key"]);
+    let ready = entry
+        .and_then(|e| e.get("reply"))
+        .filter(|r| key.is_some_and(|k| r["key"] == *k))
+        .cloned();
+    if entry.and_then(|e| e.get("want")).map(|w| &w["key"]) == key {
+        return ready;
+    }
+    change(file, |all| {
+        let current = all.get(id).cloned().unwrap_or_else(|| json!({"asks": []}));
+        let mut next = match want {
+            Some(want) => {
+                let mut next = current;
+                next["want"] = want.clone();
+                next
+            }
+            None => {
+                let mut next = json!({"asks": current["asks"]});
+                if let Some(pending) = current.get("pending") {
+                    next["pending"] = pending.clone();
+                }
+                next
+            }
+        };
+        let asks = recent(&next["asks"], now_ms());
+        if next.get("want").is_some() || next.get("pending").is_some() || !asks.is_empty() {
+            next["asks"] = Value::Array(asks);
+            all.insert(id.to_owned(), next);
+        } else {
+            all.shift_remove(id);
+        }
+    })?;
+    ready
+}
+
+/// What a look wants the model to place (supervision.ts `wantOf`): the bounded screen, under its
+/// cache key (the session, a hash of the screen sent, the model id and the policy), with the
+/// session's project and the state the rules read from that screen, else the one it keeps.
+pub(crate) fn want_of(found: &Value, agent: &str, tail: &str, provider: &str) -> Option<Value> {
+    use sha2::{Digest, Sha256};
+    let screen: Vec<char> = tail.trim_end().chars().collect();
+    let screen: String = screen[screen.len().saturating_sub(1_400)..]
+        .iter()
+        .collect();
+    let state = format!("Agent: {agent}\nScreen tail:\n{screen}");
+    let hash: String = Sha256::digest(state.as_bytes())
+        .iter()
+        .take(8)
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    let key = format!(
+        "{}:{hash}:{}:supervision-1",
+        found["id"].as_str()?,
+        model_id(provider)
+    );
+    let rules = crate::screen::state(agent, tail).or(found["lastState"]["state"].as_str())?;
+    Some(json!({"key": key, "state": state, "project": found["project"], "rules": rules}))
+}
+
 /// `claim`: every wanted key with no reply and no live ask, as (id, want, budget reply).
 fn claim(file: &Path, model: &str) -> Option<Vec<(String, Value, Option<Value>)>> {
     let now = now_ms();
@@ -377,25 +445,42 @@ fn entry(id: &str, want: &Value, reply: &Value, provider: &str) -> Map<String, V
     line.as_object().cloned().unwrap_or_default()
 }
 
-/// `mesa decisions place`; `None` for the original.
+/// placementStore's `change` that changed nothing, as core throws it: PlacementsSchema's
+/// invalid_config for a file that does not pass it, else changeJson's own.
+fn unchanged(file: &Path) -> Failure {
+    match crate::state::read_json(file) {
+        Some(Some(all)) if !valid(&all) => {
+            let message = format!("{}: (root): Invalid input", file.display());
+            Failure::new("invalid_config", message)
+        }
+        _ => crate::prompts::change_failure(file, "placements"),
+    }
+}
+
+/// `mesa decisions place`.
 pub fn answer(call: &Call) -> Option<ExitCode> {
+    Some(placed(call).unwrap_or_else(|f| f.answer(call.json)))
+}
+
+/// `boardPlacing` and the CLI's answer.
+fn placed(call: &Call) -> Result<ExitCode, Failure> {
     let json = call.json;
-    let Some(provider) = supervising(call)? else {
-        return Some(say_data(json, &json!({"placed": []}), "nothing to place"));
+    // model_of reads configIfAny, which never fails.
+    let Some(provider) = supervising(call).flatten() else {
+        return Ok(say_data(json, &json!({"placed": []}), "nothing to place"));
     };
-    let file = std::path::PathBuf::from(crate::profile::path(call, "placements")?);
-    let logs = crate::profile::path(call, "decisionLog")?;
-    let config_file = crate::profile::path(call, "config")?;
-    let config = crate::config::load(Path::new(&config_file))?;
+    let file = std::path::PathBuf::from(crate::profile::path_of(call, "placements"));
+    let logs = crate::profile::path_of(call, "decisionLog");
+    let config_file = crate::profile::path_of(call, "config");
+    // configIfAny: a config that does not read is none.
+    let config = crate::config::load(Path::new(&config_file)).flatten();
     if let Ok(text) = std::fs::read_to_string(&file)
-        && crate::js_json::parse(&text)?.is_none()
+        && matches!(crate::js_json::parse(&text), Some(None))
     {
         let message = format!("{}: placements is not valid JSON", file.display());
-        return Some(fail(json, "invalid_config", &message));
+        return Err(Failure::new("invalid_config", message));
     }
-    // shortcut: a placements.json that parses but fails PlacementsSchema goes to the original,
-    // which names every zod issue in the error's details.
-    let claims = claim(&file, model_id(&provider))?;
+    let claims = claim(&file, model_id(&provider)).ok_or_else(|| unchanged(&file))?;
     let asked: Vec<Option<Value>> = std::thread::scope(|s| {
         let handles: Vec<_> = claims
             .iter()
@@ -413,7 +498,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             .map(|h| h.join().ok().flatten())
             .collect()
     });
-    let profile = crate::profile::name(call)?;
+    let profile = crate::profile::current(call);
     let key_name = if provider == "clef" {
         "cloudflare"
     } else {
@@ -422,26 +507,34 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let mut placed = Vec::new();
     for ((id, want, refused), reply) in claims.iter().zip(asked) {
         let key = &want["key"];
-        let reply = reply?;
+        let reply = reply.ok_or_else(|| {
+            Failure::internal(format!(
+                "the {provider} model's reply for session {id} did not read"
+            ))
+        })?;
         if refused.is_some() {
             placed.push(json!({"id": id, "key": key, "saved": reply}));
             continue;
         }
-        let stale = if supervising(call)?.as_deref() != Some(provider.as_str()) {
+        let stale = if supervising(call).flatten().as_deref() != Some(provider.as_str()) {
             Some("the model was switched")
         } else {
-            match crate::keyed::read_key(&profile, key_name)? {
-                Ok(Some(_)) => None,
-                Ok(None) => Some("the key was removed"),
-                Err(message) => return Some(fail(json, "internal", &message)),
+            match crate::keyed::read_key(&profile, key_name) {
+                Some(Ok(Some(_))) => None,
+                Some(Ok(None)) => Some("the key was removed"),
+                Some(Err(message)) => return Err(Failure::internal(message)),
+                None => {
+                    let message = format!("the {key_name} key could not be read");
+                    return Err(Failure::internal(message));
+                }
             }
         };
         if let Some(why) = stale {
-            settle(&file, id, key, None)?;
+            settle(&file, id, key, None).ok_or_else(|| unchanged(&file))?;
             placed.push(json!({"id": id, "key": key, "dropped": why}));
             continue;
         }
-        if !settle(&file, id, key, Some(&reply))? {
+        if !settle(&file, id, key, Some(&reply)).ok_or_else(|| unchanged(&file))? {
             placed.push(json!({"id": id, "key": key, "dropped": "the screen changed"}));
             continue;
         }
@@ -478,12 +571,43 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             .collect();
         crate::columns::columns(&refs).join("\n")
     };
-    Some(say_data(json, &json!({"placed": placed}), &text))
+    Ok(say_data(json, &json!({"placed": placed}), &text))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_look_saves_its_want_and_takes_the_reply_for_that_screen() {
+        let dir = std::env::temp_dir().join(format!("mesa-placements-{}", std::process::id()));
+        let file = dir.join("placements.json");
+        let found = json!({"id": "abcd1234", "project": "demo", "lastState": {"state": "working"}});
+        let want = want_of(&found, "claude", "some screen\n\n", "jev").unwrap();
+        assert_eq!(want["state"], "Agent: claude\nScreen tail:\nsome screen");
+        assert!(
+            want["key"]
+                .as_str()
+                .unwrap()
+                .ends_with(":jev-1.13.0:supervision-1")
+        );
+        assert_eq!(look(&file, "abcd1234", Some(&want)), None);
+        let saved = crate::state::read_json(&file).unwrap().unwrap();
+        assert_eq!(saved["abcd1234"]["want"]["key"], want["key"]);
+        // A reply for that key comes back; a look that wants nothing drops the want.
+        let mut all = saved.clone();
+        all["abcd1234"]["reply"] = json!({"key": want["key"], "at": "2026-01-01T00:00:00.000Z",
+            "placed": {"state": "idle", "confidence": 0.9, "source": "jev"}, "ask": {"model": "jev-1.13.0"}});
+        std::fs::write(&file, all.to_string()).unwrap();
+        assert_eq!(
+            look(&file, "abcd1234", Some(&want)).unwrap()["placed"]["state"],
+            "idle"
+        );
+        assert_eq!(look(&file, "abcd1234", None), None);
+        let after = crate::state::read_json(&file).unwrap().unwrap();
+        assert!(after.get("abcd1234").is_none());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn placements_pass_the_schema_as_zod_passes_them() {

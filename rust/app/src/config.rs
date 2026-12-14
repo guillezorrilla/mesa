@@ -656,19 +656,15 @@ fn claude_model(value: &str) -> bool {
 
 /// `readConfig`: the config in `file` (`None` when there is none, core's not_found) with the keys
 /// this Mesa does not know left out, as `readKnownYaml` drops them, or parseWith's invalid_config.
-/// readDocument's invalid_config for text that is not YAML. `None` for a file yaml.rs leaves to the
-/// original.
-pub fn read(file: &Path) -> Option<Result<Option<Value>, Failure>> {
+/// readDocument's invalid_config for text that is not YAML, or readFileSync's error.
+pub fn read(file: &Path) -> Result<Option<Value>, Failure> {
     if !file.exists() {
-        return Some(Ok(None));
+        return Ok(None);
     }
-    let text = String::from_utf8(std::fs::read(file).ok()?).ok()?;
-    let mut raw = match crate::yaml::read(file, &text)? {
-        Ok(raw) => raw,
-        Err(failure) => return Some(Err(failure)),
-    };
+    let text = crate::state::read_text(file)?;
+    let mut raw = crate::yaml::read(file, &text)?;
     let issues = match check(&schema(), Some(&raw)) {
-        Ok(config) => return Some(Ok(config)),
+        Ok(config) => return Ok(config),
         Err(issues) => issues,
     };
     for issue in &issues {
@@ -678,10 +674,10 @@ pub fn read(file: &Path) -> Option<Result<Option<Value>, Failure>> {
             delete_in(&mut raw, &path);
         }
     }
-    Some(match check(&schema(), Some(&raw)) {
+    match check(&schema(), Some(&raw)) {
         Ok(config) => Ok(config),
-        Err(issues) => Err(invalid_config(&file.display().to_string(), &issues)?),
-    })
+        Err(issues) => Err(invalid_config(&file.display().to_string(), &issues)),
+    }
 }
 
 /// `doc.deleteIn(path)`: a key or a list item gone, when the path reaches it.
@@ -714,9 +710,18 @@ fn delete_in(value: &mut Value, path: &[String]) {
     }
 }
 
+/// `buildConfig`: a full config from partial `input`, the defaults filled in, or parseWith's
+/// invalid_config naming `file`; `None` for an issue the original words.
+pub fn built(file: &str, input: &Value) -> Option<Result<Value, Failure>> {
+    Some(match check(&schema(), Some(input)) {
+        Ok(config) => Ok(config?),
+        Err(issues) => Err(crate::schema::invalid_config(file, &issues)),
+    })
+}
+
 /// The config in `file`: `Some(None)` when there is none, `None` when it does not load.
 pub fn load(file: &Path) -> Option<Option<Value>> {
-    read(file)?.ok()
+    read(file).ok()
 }
 
 /// The config `raw` (the file read as YAML) as `ConfigSchema` parses it, strictly; its issues
@@ -726,19 +731,25 @@ pub fn checked(raw: &Value) -> Result<Value, Vec<crate::schema::Issue>> {
 }
 
 /// The profile's config as `ctx.open()` loads it, or core's not_found or invalid_config as the
-/// answer; `None` for a file yaml.rs cannot read as core does.
+/// answer.
+pub fn loaded(call: &crate::dispatch::Call) -> Result<Value, std::process::ExitCode> {
+    opened(call).map_err(|failure| failure.answer(call.json))
+}
+
+/// `loaded` for callers that still take an Option.
 pub fn open(call: &crate::dispatch::Call) -> Option<Result<Value, std::process::ExitCode>> {
-    let file = crate::profile::path(call, "config")?;
+    Some(loaded(call))
+}
+
+/// `loaded`'s config, or its failure unprinted.
+pub fn opened(call: &crate::dispatch::Call) -> Result<Value, Failure> {
+    let file = crate::profile::path_of(call, "config");
     let file = Path::new(&file);
-    Some(match read(file)? {
+    match read(file) {
         Ok(Some(config)) => Ok(config),
-        Ok(None) => Err(crate::output::fail(
-            call.json,
-            "not_found",
-            &not_found(file),
-        )),
-        Err(failure) => Err(failure.answer(call.json)),
-    })
+        Ok(None) => Err(Failure::new("not_found", not_found(file))),
+        Err(failure) => Err(failure),
+    }
 }
 
 pub fn not_found(file: &Path) -> String {

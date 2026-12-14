@@ -216,13 +216,12 @@ pub fn service_paths(gcp: &Value) -> Vec<String> {
     }
 }
 
-/// `Date.parse(text)` for the ISO forms Logging and a person write: `Some(None)` for NaN (a
-/// text with no digit), `None` where V8's lenient parser could read it otherwise (a local time,
-/// a day past its month, another shape).
-pub fn date_parse(text: &str) -> Option<Option<i64>> {
+/// `Date.parse(text)` for the ISO forms Logging and a person write; `None` for NaN. A shape
+/// past these (a day past its month, a date in words), which no Logging time has, reads as NaN.
+pub fn date_parse(text: &str) -> Option<i64> {
     let b = text.as_bytes();
     if !b.iter().any(u8::is_ascii_digit) {
-        return Some(None);
+        return None;
     }
     let num = |r: std::ops::Range<usize>| -> Option<i64> {
         let d = b.get(r)?;
@@ -247,7 +246,7 @@ pub fn date_parse(text: &str) -> Option<Option<i64>> {
     }
     let days = crate::daily::days_from_civil(year, month, day);
     if b.len() == 10 {
-        return Some(Some(days * 86_400_000));
+        return Some(days * 86_400_000);
     }
     // V8 reads a space for the T, and a time with no zone as local time.
     if !matches!(b[10], b'T' | b' ') || b.get(13) != Some(&b':') {
@@ -274,14 +273,8 @@ pub fn date_parse(text: &str) -> Option<Option<i64>> {
     let ms = ((days * 24 + hour) * 60 + minute) * 60_000 + second * 1000 + millis;
     let offset = match &text[at..] {
         "Z" => 0,
-        "" => return Some(Some(crate::local_time::utc_of_local(ms)?)),
-        // A comma before the fraction (Spring's) is NaN to V8.
-        rest if rest.len() > 1
-            && rest.starts_with(',')
-            && rest[1..].bytes().all(|c| c.is_ascii_digit()) =>
-        {
-            return Some(None);
-        }
+        // A time with no zone is local; where the zone cannot be read, as UTC.
+        "" => return Some(crate::local_time::utc_of_local(ms).unwrap_or(ms)),
         zone if (zone.len() == 6 || zone.len() == 5)
             && (zone.starts_with('+') || zone.starts_with('-')) =>
         {
@@ -302,7 +295,7 @@ pub fn date_parse(text: &str) -> Option<Option<i64>> {
         }
         _ => return None,
     };
-    Some(Some(ms - offset))
+    Some(ms - offset)
 }
 
 /// `new Date(ms).toISOString()` for years 0 to 9999; `None` past them.
@@ -312,8 +305,13 @@ pub fn iso(ms: i64) -> Option<String> {
         .then(|| crate::state::iso(ms))
 }
 
-/// since.ts `sinceTime`: an age counted back from `now`, else an ISO time; usage when neither.
-pub fn since_time(since: &str, now: i64) -> Option<Result<String, Error>> {
+/// since.ts `sinceTime`: an age counted back from `now`, else an ISO time; usage when neither,
+/// and toISOString's RangeError (internal) for a time past year 9999.
+pub fn since_time(since: &str, now: i64) -> Result<String, Error> {
+    let iso = |ms: Option<i64>| {
+        ms.and_then(iso)
+            .ok_or(("internal", "Invalid time value".to_owned(), None))
+    };
     let unit = match since.as_bytes().last() {
         Some(b's') => Some(1),
         Some(b'm') => Some(60),
@@ -326,15 +324,15 @@ pub fn since_time(since: &str, now: i64) -> Option<Result<String, Error>> {
         && !digits.is_empty()
         && digits.bytes().all(|b| b.is_ascii_digit())
     {
-        // Past 15 digits the product leaves i64 and JS's exact doubles.
-        let n: i64 = (digits.len() <= 15).then(|| digits.parse().ok())??;
-        return Some(Ok(iso(now.checked_sub(n.checked_mul(unit * 1000)?)?)?));
+        // Past 15 digits the product leaves i64 and JS's exact doubles: out of Date's range.
+        let n: Option<i64> = (digits.len() <= 15).then(|| digits.parse().ok()).flatten();
+        return iso(n.and_then(|n| now.checked_sub(n.checked_mul(unit * 1000)?)));
     }
-    match date_parse(since)? {
-        Some(at) => Some(Ok(iso(at)?)),
-        None => Some(Err(usage(format!(
+    match date_parse(since) {
+        Some(at) => iso(Some(at)),
+        None => Err(usage(format!(
             "--since must be an ISO time or an age such as 10m, not {since}"
-        )))),
+        ))),
     }
 }
 
@@ -353,12 +351,11 @@ pub fn cloud_filter(
     query: &Query,
     now: i64,
     names: &[String],
-) -> Option<Result<String, Error>> {
+) -> Result<String, Error> {
     let mut parts = Vec::new();
-    match env_of(gcp, query.env.as_deref()) {
-        Ok(Some(env)) => parts.push(format!("({})", envs(gcp)[&env].as_str()?)),
-        Ok(None) => {}
-        Err(e) => return Some(Err(e)),
+    if let Some(env) = env_of(gcp, query.env.as_deref())? {
+        let filter = envs(gcp)[&env].as_str().unwrap_or_default().to_owned();
+        parts.push(format!("({filter})"));
     }
     let paths = service_paths(gcp);
     let service: Vec<String> = names
@@ -379,14 +376,14 @@ pub fn cloud_filter(
     for (key, value) in query.fields.iter().flatten() {
         if !field_key(key) {
             let message = format!("{key} is not a field name a filter can use");
-            return Some(Err(usage(message)));
+            return Err(usage(message));
         }
-        parts.push(format!("jsonPayload.{key}={}", quoted(&js_string(value)?)));
+        parts.push(format!("jsonPayload.{key}={}", quoted(&js_string(value))));
     }
     if let Some(filter) = query.filter.as_deref().filter(|f| !f.is_empty()) {
         if let Some(problem) = crate::gcp_config::filter_problem(filter) {
             let message = format!("--filter must be one Logging filter: it {problem}");
-            return Some(Err(usage(message)));
+            return Err(usage(message));
         }
         parts.push(format!("({filter})"));
     }
@@ -396,17 +393,13 @@ pub fn cloud_filter(
     if !query.all {
         parts.push(crate::logs_noise::own_services_filter());
     }
-    match since_time(query.since.as_deref().unwrap_or("1h"), now)? {
-        Ok(at) => parts.push(format!("timestamp>={}", quoted(&at))),
-        Err(e) => return Some(Err(e)),
-    }
+    let at = since_time(query.since.as_deref().unwrap_or("1h"), now)?;
+    parts.push(format!("timestamp>={}", quoted(&at)));
     if let Some(before) = query.before.as_deref().filter(|b| !b.is_empty()) {
-        match since_time(before, now)? {
-            Ok(at) => parts.push(format!("timestamp<{}", quoted(&at))),
-            Err(e) => return Some(Err(e)),
-        }
+        let at = since_time(before, now)?;
+        parts.push(format!("timestamp<{}", quoted(&at)));
     }
-    Some(Ok(parts.join(" AND ")))
+    Ok(parts.join(" AND "))
 }
 
 /// The picked services by project, in a JS Map's order.
@@ -459,19 +452,10 @@ pub fn picked_in<'a>(picked: &'a Option<Picked>, project: &str) -> Option<&'a [S
 }
 
 /// gcp.ts `cloudFilters`: the filter of each GCP project `query` reads, in a JS object's order.
-pub fn cloud_filters(
-    gcp: &Value,
-    query: &Query,
-    now: i64,
-) -> Option<Result<Map<String, Value>, Error>> {
-    let picked = match services_by_project(gcp, query.services.as_deref()) {
-        Ok(p) => p,
-        Err(e) => return Some(Err(e)),
-    };
+pub fn cloud_filters(gcp: &Value, query: &Query, now: i64) -> Result<Map<String, Value>, Error> {
+    let picked = services_by_project(gcp, query.services.as_deref())?;
     for project in query.projects.iter().flatten() {
-        if let Err(e) = known_project(gcp, project) {
-            return Some(Err(e));
-        }
+        known_project(gcp, project)?;
     }
     let mut filters = Vec::new();
     for p in projects(gcp) {
@@ -480,33 +464,43 @@ pub fn cloud_filters(
             && wanted.is_none_or(|w| w.contains(&p))
         {
             let names = picked_in(&picked, &p).unwrap_or_default();
-            match cloud_filter(gcp, query, now, names)? {
-                Ok(filter) => filters.push((p, json!(filter))),
-                Err(e) => return Some(Err(e)),
-            }
+            let filter = cloud_filter(gcp, query, now, names)?;
+            filters.push((p, json!(filter)));
         }
     }
-    Some(Ok(crate::gcp_config::js_object(filters)))
+    Ok(crate::gcp_config::js_object(filters))
 }
 
-/// JS `String(value)` of a scalar; `None` for an object or a list.
-pub fn js_string(value: &Value) -> Option<String> {
-    Some(match value {
+/// JS `String(value)`: a list's items joined by commas (null as empty), an object as
+/// `[object Object]`.
+pub fn js_string(value: &Value) -> String {
+    match value {
         Value::Null => "null".into(),
         Value::String(s) => s.clone(),
         Value::Bool(b) => b.to_string(),
-        Value::Number(n) => cli_help::js::number_to_string(n.as_f64()?),
-        _ => return None,
-    })
+        Value::Number(n) => cli_help::js::number_to_string(n.as_f64().unwrap_or(f64::NAN)),
+        Value::Array(items) => items
+            .iter()
+            .map(|v| {
+                if v.is_null() {
+                    String::new()
+                } else {
+                    js_string(v)
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(","),
+        Value::Object(_) => "[object Object]".into(),
+    }
 }
 
-/// `text.slice(0, max)` in UTF-16 units; `None` where the cut splits a surrogate pair.
-pub fn slice16(text: &str, max: usize) -> Option<String> {
+/// `text.slice(0, max)` in UTF-16 units; a cut through a surrogate pair leaves U+FFFD.
+pub fn slice16(text: &str, max: usize) -> String {
     let units: Vec<u16> = text.encode_utf16().collect();
     if units.len() <= max {
-        return Some(text.to_owned());
+        return text.to_owned();
     }
-    String::from_utf16(&units[..max]).ok()
+    String::from_utf16_lossy(&units[..max])
 }
 
 /// yaml-file.ts `valueAt`: the value at a dotted path, `None` for undefined; a string's
@@ -554,14 +548,14 @@ pub fn js_ordered(value: &Value) -> Value {
     }
 }
 
-/// gcp.ts `cloudEntry`: one entry as gcloud prints it, read; `None` where JS would read it apart.
-pub fn cloud_entry(raw: &Value, gcp: &Value, project: &str) -> Option<Value> {
+/// gcp.ts `cloudEntry`: one entry as gcloud prints it, read.
+pub fn cloud_entry(raw: &Value, gcp: &Value, project: &str) -> Value {
     let json = raw.get("jsonPayload").filter(|v| !v.is_null());
     let service = service_paths(gcp)
         .iter()
         .find_map(|path| text_of(value_at(raw, path)));
     let scalar = |k: &str, or: &str| match raw.get(k).filter(|v| !v.is_null()) {
-        None => Some(or.to_owned()),
+        None => or.to_owned(),
         Some(v) => js_string(v),
     };
     let message = match (
@@ -588,7 +582,7 @@ pub fn cloud_entry(raw: &Value, gcp: &Value, project: &str) -> Option<Value> {
                 continue;
             }
             if matches!(value, Value::String(_) | Value::Number(_) | Value::Bool(_)) {
-                fields.insert(key.clone(), json!(slice16(&js_string(value)?, 200)?));
+                fields.insert(key.clone(), json!(slice16(&js_string(value), 200)));
             }
         }
     }
@@ -603,18 +597,18 @@ pub fn cloud_entry(raw: &Value, gcp: &Value, project: &str) -> Option<Value> {
                 .map(str::to_owned)
         });
     if let Some(revision) = revision {
-        fields.insert("revision".into(), json!(slice16(&revision, 200)?));
+        fields.insert("revision".into(), json!(slice16(&revision, 200)));
     }
-    Some(json!({
+    json!({
         "project": project,
-        "id": scalar("insertId", "")?,
-        "time": scalar("timestamp", "")?,
-        "severity": scalar("severity", "DEFAULT")?,
+        "id": scalar("insertId", ""),
+        "time": scalar("timestamp", ""),
+        "severity": scalar("severity", "DEFAULT"),
         "service": service,
         "message": message,
         "trace": raw.get("trace").and_then(Value::as_str),
         "fields": fields,
-    }))
+    })
 }
 
 /// gcloud.ts `warningOf`: a project's failure as a warning, with its fix when known.
@@ -637,12 +631,12 @@ pub fn warning_of(project: &str, (_, message, details): &Error) -> Value {
 pub type Each<T> = (Vec<(String, T)>, Vec<Value>);
 
 /// gcloud.ts `eachProject`: `read` in each project at once; the first failure itself when
-/// every one failed. `None` when any read was unsure.
+/// every one failed. A read that panicked fails as internal.
 pub fn each_project<T: Send>(
     projects: &[String],
-    read: impl Fn(&str) -> Option<Result<T, Error>> + Sync,
-) -> Option<Result<Each<T>, Error>> {
-    let settled: Vec<Option<Result<T, Error>>> = std::thread::scope(|s| {
+    read: impl Fn(&str) -> Result<T, Error> + Sync,
+) -> Result<Each<T>, Error> {
+    let settled: Vec<Result<T, Error>> = std::thread::scope(|s| {
         let handles: Vec<_> = projects
             .iter()
             .map(|p| {
@@ -652,14 +646,17 @@ pub fn each_project<T: Send>(
             .collect();
         handles
             .into_iter()
-            .map(|h| h.join().ok().flatten())
+            .map(|h| {
+                h.join()
+                    .unwrap_or_else(|_| Err(("internal", "a project's read failed".into(), None)))
+            })
             .collect()
     });
     let mut done = Vec::new();
     let mut warnings = Vec::new();
     let mut first = None;
     for (project, result) in projects.iter().zip(settled) {
-        match result? {
+        match result {
             Ok(value) => done.push((project.clone(), value)),
             Err(e) => {
                 warnings.push(warning_of(project, &e));
@@ -670,9 +667,9 @@ pub fn each_project<T: Send>(
     if done.is_empty()
         && let Some(e) = first
     {
-        return Some(Err(e));
+        return Err(e);
     }
-    Some(Ok((done, warnings)))
+    Ok((done, warnings))
 }
 
 /// What a read gives: each project's filter, the entries newest first, and the warnings.
@@ -683,19 +680,16 @@ pub struct Read {
 }
 
 /// gcp.ts `cloudLogs`: the newest entries `query` picks across the projects, merged newest first.
-pub fn cloud_logs(gcp: &Value, query: &Query, now: i64) -> Option<Result<Read, Error>> {
+pub fn cloud_logs(gcp: &Value, query: &Query, now: i64) -> Result<Read, Error> {
     let limit = query.limit.unwrap_or(DEFAULT_LIMIT);
     if !(1..=MAX_LIMIT).contains(&limit) {
         let message = format!("--limit must be 1 to {MAX_LIMIT}, not {limit}");
-        return Some(Err(usage(message)));
+        return Err(usage(message));
     }
-    let filters = match cloud_filters(gcp, query, now)? {
-        Ok(f) => f,
-        Err(e) => return Some(Err(e)),
-    };
+    let filters = cloud_filters(gcp, query, now)?;
     let projects: Vec<String> = filters.keys().cloned().collect();
-    let read = each_project(&projects, |project| {
-        let filter = filters[project].as_str()?;
+    let (done, warnings) = each_project(&projects, |project| {
+        let filter = filters[project].as_str().unwrap_or_default();
         let limit = limit.to_string();
         let args = [
             "logging",
@@ -708,38 +702,27 @@ pub fn cloud_logs(gcp: &Value, query: &Query, now: i64) -> Option<Result<Read, E
             "--limit",
             &limit,
         ];
-        let out = match crate::gcloud::gcloud(project, &args)? {
-            Ok(out) => out,
-            Err(e) => return Some(Err(e)),
-        };
-        let rows = match crate::gcloud::json_list(&out)? {
-            Ok(rows) => rows,
-            Err(e) => return Some(Err(e)),
-        };
-        let entries: Option<Vec<Value>> = rows
+        let out = crate::gcloud::gcloud(project, &args)?;
+        let rows = crate::gcloud::json_list(&out)?;
+        Ok(rows
             .iter()
             .map(|raw| cloud_entry(raw, gcp, project))
-            .collect();
-        Some(Ok(entries?))
+            .collect::<Vec<_>>())
     })?;
-    let (done, warnings) = match read {
-        Ok(read) => read,
-        Err(e) => return Some(Err(e)),
-    };
     let mut entries: Vec<(Option<i64>, Value)> = Vec::new();
     for (_, list) in done {
         for entry in list {
-            let at = date_parse(entry["time"].as_str()?)?;
+            let at = date_parse(entry["time"].as_str().unwrap_or_default());
             entries.push((at, entry));
         }
     }
     sort_by_time(&mut entries, true);
     entries.truncate(limit as usize);
-    Some(Ok(Read {
+    Ok(Read {
         filters,
         entries: entries.into_iter().map(|(_, e)| e).collect(),
         warnings,
-    }))
+    })
 }
 
 /// `sort((a, b) => Date.parse(a.time) - Date.parse(b.time))` (or newest first), as V8 sorts with NaN.
@@ -768,30 +751,33 @@ mod tests {
 
     #[test]
     fn dates_and_ages() {
-        assert_eq!(date_parse("abc"), Some(None));
+        assert_eq!(date_parse("abc"), None);
         assert_eq!(
             date_parse("2026-12-12T10:00:00.123456789Z"),
-            Some(Some(1_797_069_600_123))
+            Some(1_797_069_600_123)
         );
         assert_eq!(
             date_parse("2026-12-12T10:00:00+01:00"),
-            Some(Some(1_797_066_000_000))
+            Some(1_797_066_000_000)
         );
-        assert_eq!(date_parse("2026-12-12"), Some(Some(1_797_033_600_000)));
+        assert_eq!(date_parse("2026-12-12"), Some(1_797_033_600_000));
         assert_eq!(date_parse("2026-02-30"), None);
-        assert_eq!(date_parse("2026-12-12T10:00:00,123"), Some(None));
+        assert_eq!(date_parse("2026-12-12T10:00:00,123"), None);
         assert_eq!(
             date_parse("2026-12-12 10:00:00+0100"),
-            Some(Some(1_797_066_000_000))
+            Some(1_797_066_000_000)
         );
         let now = 1_797_069_600_000;
+        assert_eq!(since_time("1h", now).unwrap(), "2026-12-12T09:00:00.000Z");
+        assert_eq!(since_time("x", now).unwrap_err().0, "usage");
         assert_eq!(
-            since_time("1h", now).unwrap().unwrap(),
-            "2026-12-12T09:00:00.000Z"
+            since_time("99999999999999d", now).unwrap_err().0,
+            "internal"
         );
-        assert_eq!(since_time("x", now).unwrap().unwrap_err().0, "usage");
-        assert_eq!(slice16("ab", 1).as_deref(), Some("a"));
-        assert_eq!(slice16("a\u{1F600}", 2), None);
+        assert_eq!(slice16("ab", 1), "a");
+        assert_eq!(slice16("a\u{1F600}", 2), "a\u{FFFD}");
+        assert_eq!(js_string(&json!([1, null, "a"])), "1,,a");
+        assert_eq!(js_string(&json!({"a": 1})), "[object Object]");
         let raw = json!({"s": "abc"});
         assert_eq!(value_at(&raw, "s.length").unwrap(), json!(3));
         assert_eq!(value_at(&raw, "s.1").unwrap(), json!("b"));

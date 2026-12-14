@@ -1,7 +1,6 @@
 //! The parts of zod core's schemas use, for the front door's validators: a value passes as zod
 //! parses it (its output, keys in the shape's order, defaults filled in), or fails with the issues
-//! zod 4 gives, in its order and its words (`check`). An issue this port cannot word (`Matches`,
-//! `Only`) is unworded, for the original to report.
+//! zod 4 gives, in its order and its words (`check`); a regex's issue does not quote the regex.
 
 use serde_json::{Map, Value, json};
 
@@ -33,7 +32,7 @@ pub enum S {
     AbsPath,
     /// `z.iso.datetime()`.
     Time,
-    /// `z.string().regex(re)`, the regex as a test; its issue unworded.
+    /// `z.string().regex(re)`, the regex as a test; its issue names no regex.
     Matches(fn(&str) -> bool),
     /// `z.string().regex(re, message)` or `.refine(test, message)`: the test and its issue's words.
     Pattern(fn(&str) -> bool, &'static str),
@@ -51,7 +50,7 @@ pub enum S {
     /// A missing field takes this value (`.default`), or `{}` parsed (`.prefault({})`).
     Default(Box<S>, Value),
     Prefault(Box<S>),
-    /// Only this exact value or none: a shape this port leaves to the original (unworded).
+    /// Only this exact value or none (`z.literal`).
     Only(Value),
     /// `.nullable()`: null passes as itself.
     Nullable(Box<S>),
@@ -67,6 +66,8 @@ pub enum S {
     Then(Box<S>, fn(Value) -> Value),
     /// `.superRefine`: the schema, then the message of what is wrong with its value, if anything.
     Judge(Box<S>, fn(&Value) -> Option<String>),
+    /// `.superRefine` with `ctx.addIssue({path: [key]})`: the schema, then each key and message.
+    Judges(Box<S>, fn(&Value) -> Vec<(&'static str, String)>),
     /// The schema with its own `.min(n, message)`: its too-small issue in these words.
     MinSaid(Box<S>, &'static str),
     /// `z.record(z.string().regex(..), S)`: a key the test refuses is `Invalid key in record`.
@@ -127,8 +128,6 @@ pub struct Issue {
     pub message: String,
     cont: Option<bool>,
     pub keys: Vec<String>,
-    /// False for an issue only the original words.
-    pub worded: bool,
 }
 
 impl Issue {
@@ -138,14 +137,6 @@ impl Issue {
             message: message.into(),
             cont,
             keys: Vec::new(),
-            worded: true,
-        }
-    }
-
-    fn unworded() -> Issue {
-        Issue {
-            worded: false,
-            ..Issue::new("", None)
         }
     }
 
@@ -293,6 +284,7 @@ fn opt_in(s: &S) -> Option<&'static str> {
         Refine(inner, _)
         | Then(inner, _)
         | Judge(inner, _)
+        | Judges(inner, _)
         | MinSaid(inner, _)
         | Nullable(inner) => opt_in(inner),
         Union(options) => {
@@ -310,7 +302,11 @@ fn opt_out(s: &S) -> bool {
     match s {
         Opt(_) => true,
         Pipe(_, out) => opt_out(out),
-        Refine(inner, _) | Judge(inner, _) | MinSaid(inner, _) | Nullable(inner) => opt_out(inner),
+        Refine(inner, _)
+        | Judge(inner, _)
+        | Judges(inner, _)
+        | MinSaid(inner, _)
+        | Nullable(inner) => opt_out(inner),
         Union(options) => options.iter().any(opt_out),
         _ => false,
     }
@@ -412,6 +408,14 @@ fn run(s: &S, value: Option<&Value>) -> Run {
                     r.value = Some(Value::String(js_trim(t).to_owned()));
                 }
                 Some(Value::String(_)) => {}
+                // A string with a lone surrogate (js_json::parse_js), where nothing reads its length.
+                Some(v)
+                    if !*trim
+                        && (*min, *max) == (0, usize::MAX)
+                        && matches!(
+                            crate::js_json::marker(v),
+                            Some(crate::js_json::Marker::Utf16(_))
+                        ) => {}
                 _ => r.push(invalid_type("string", value)),
             }
             lengths(&mut r, *min, *max);
@@ -427,7 +431,11 @@ fn run(s: &S, value: Option<&Value>) -> Run {
             iso_datetime,
             Issue::new("Invalid ISO datetime", Some(true)),
         ),
-        Matches(test) => string_check(value, test, Issue::unworded()),
+        Matches(test) => string_check(
+            value,
+            test,
+            Issue::new("Invalid string: must match pattern", Some(true)),
+        ),
         Pattern(test, message) => string_check(value, test, Issue::new(*message, Some(true))),
         List(item) => Run::of(value.cloned()).with_items(item, value),
         Items(item, min, max) => {
@@ -504,7 +512,10 @@ fn run(s: &S, value: Option<&Value>) -> Run {
         Only(expected) => {
             let mut r = Run::of(value.cloned());
             if value != Some(expected) {
-                r.push(Issue::unworded());
+                r.push(Issue::new(
+                    format!("Invalid input: expected {expected}"),
+                    None,
+                ));
             }
             r
         }
@@ -573,6 +584,19 @@ fn run(s: &S, value: Option<&Value>) -> Run {
             }
             r
         }
+        Judges(inner, judge) => {
+            let mut r = run(inner, value);
+            if !r.aborted()
+                && let Some(found) = r.value.as_ref().map(judge)
+            {
+                for (key, message) in found {
+                    let mut issue = Issue::new(message, Some(true));
+                    issue.path.push(key.to_owned());
+                    r.push(issue);
+                }
+            }
+            r
+        }
         MinSaid(inner, message) => {
             let mut r = run(inner, value);
             for issue in &mut r.issues {
@@ -627,7 +651,12 @@ impl Run {
         };
         let mut out = Vec::new();
         for (i, v) in input.iter().enumerate() {
-            let got = run(item, Some(v));
+            // A sparse array's empty slot (yaml::Doc::value) is undefined.
+            let undefined = matches!(
+                crate::js_json::marker(v),
+                Some(crate::js_json::Marker::Undefined)
+            );
+            let got = run(item, (!undefined).then_some(v));
             self.issues.extend(prefixed(got.issues, &i.to_string()));
             out.push(got.value.unwrap_or(Value::Null));
         }
@@ -654,12 +683,12 @@ pub fn parse(s: &S, value: Option<&Value>) -> Option<Option<Value>> {
 }
 
 /// lib/schema.ts `parseWith`'s failure: `<file>: <path or (root)>: <message>` with every issue as
-/// `{path, message}`; `None` when an issue is the original's to word.
-pub fn invalid_config(file: &str, issues: &[Issue]) -> Option<crate::output::Failure> {
-    if issues.iter().any(|i| !i.worded) {
-        return None;
-    }
-    let first = issues.first()?;
+/// `{path, message}`.
+pub fn invalid_config(file: &str, issues: &[Issue]) -> crate::output::Failure {
+    let first = issues
+        .first()
+        .cloned()
+        .unwrap_or_else(|| Issue::new("Invalid input", None));
     let path = first.dotted();
     let shown = if path.is_empty() { "(root)" } else { &path };
     let message = format!("{file}: {shown}: {}", first.message);
@@ -667,7 +696,7 @@ pub fn invalid_config(file: &str, issues: &[Issue]) -> Option<crate::output::Fai
         .iter()
         .map(|i| json!({"path": i.dotted(), "message": i.message}))
         .collect();
-    Some(crate::output::Failure::new("invalid_config", message).with(json!({"issues": listed})))
+    crate::output::Failure::new("invalid_config", message).with(json!({"issues": listed}))
 }
 
 /// `String.prototype.trim`.

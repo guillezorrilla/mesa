@@ -1,8 +1,6 @@
 //! `log` and `daily` (daily/service.ts): a line appended to the vault's log.md, and the day's daily
 //! note rebuilt between its mesa:daily markers from the day's meaningful receipts (receipts.rs)
-//! and log lines, under the vault's lock. A receipt or log line whose reading receipts.rs leaves to
-//! the original, frontmatter yaml.rs leaves to it, a link on the way to a file, or the lock held
-//! all go to the original, settled before a write.
+//! and log lines, under the vault's lock, with core's errors for what does not read.
 
 use std::collections::HashSet;
 use std::fs;
@@ -13,7 +11,7 @@ use std::process::ExitCode;
 use serde_json::{Value, json};
 
 use crate::dispatch::Call;
-use crate::output::{fail, fail_with, say_data, usage_error};
+use crate::output::{Failure, say_data, usage_error};
 use crate::schema::is_js_space;
 
 const START: &str = "<!-- mesa:daily:start -->";
@@ -24,119 +22,145 @@ const INIT_MARK: &str = "vault initialised by mesa";
 /// `mesa log <text>`: `logLine`.
 pub fn log(call: &Call) -> Option<ExitCode> {
     let json = call.json;
-    let vault = match vault(call)? {
+    let vault = match vault_of(call) {
         Ok(vault) => vault,
         Err(code) => return Some(code),
     };
-    let clean = one_line(call.one("text")?);
+    let clean = one_line(call.arg("text"));
     if clean.is_empty() {
         return Some(usage_error(json, "a log line needs some text"));
     }
-    let log = match require_log(json, &vault)? {
+    let log = match log_failure(&vault) {
         Ok(log) => log,
-        Err(code) => return Some(code),
+        Err(failure) => return Some(failure.answer(json)),
     };
-    under_lock(&vault, || {
+    let logged = vault_lock(&vault, || {
         let now = crate::state::now_ms();
-        let date = crate::local_time::at(now)?.day();
-        let note = match prepare(json, &vault, &log, &date, now)? {
-            Ok(note) => note,
-            Err(code) => return Some(code),
-        };
+        let date = day_of(now);
+        let note = prepare(&vault, &log, &date, now)?;
         let entry = format!("- {} {clean} {EXPLICIT}", crate::state::iso(now));
-        let previous = fs::read(&log).ok()?;
+        let shown = log.display().to_string();
+        let previous = fs::read(&log).map_err(|e| failed(&e, "open", &shown))?;
         let separator = if previous.last().is_some_and(|b| *b != b'\n') {
             "\n"
         } else {
             ""
         };
         let added = format!("{separator}{entry}\n");
-        let logged = [previous.as_slice(), added.as_bytes()].concat();
-        let built = rebuild(&vault, &note, &date, &logged)?;
         fs::OpenOptions::new()
             .append(true)
             .open(&log)
             .and_then(|mut file| file.write_all(added.as_bytes()))
-            .ok()?;
-        built.write(&note)?;
-        Some(say_data(
+            .map_err(|e| failed(&e, "open", &shown))?;
+        let logged = [previous.as_slice(), added.as_bytes()].concat();
+        let rebuilt = rebuild(&vault, &note, &date, &logged).and_then(|built| built.write(&note));
+        if let Err(failure) = rebuilt {
+            let message = format!(
+                "log.md persisted but {} rebuild failed; run mesa daily without logging again: {}",
+                note.path, failure.message
+            );
+            let details = json!({"persisted": ["log.md"], "daily": note.path, "entry": entry});
+            return Err(Failure::internal(message).with(details));
+        }
+        Ok((entry, note.path))
+    });
+    Some(match logged {
+        Ok((entry, path)) => say_data(
             json,
-            &json!({"entry": entry, "daily": note.path}),
-            &format!("logged to log.md and {}", note.path),
-        ))
+            &json!({"entry": entry, "daily": path}),
+            &format!("logged to log.md and {path}"),
+        ),
+        Err(failure) => failure.answer(json),
     })
 }
 
 /// `mesa daily [--date]`: `buildDaily`.
 pub fn daily(call: &Call) -> Option<ExitCode> {
     let json = call.json;
-    let vault = match vault(call)? {
+    let vault = match vault_of(call) {
         Ok(vault) => vault,
         Err(code) => return Some(code),
     };
     let now = crate::state::now_ms();
     let date = match call.values.value("date") {
         Some(date) => date.to_string(),
-        None => crate::local_time::at(now)?.day(),
+        None => day_of(now),
     };
     if !real_day(&date) {
         return Some(usage_error(json, "--date must be a real local YYYY-MM-DD"));
     }
-    let log = match require_log(json, &vault)? {
+    let log = match log_failure(&vault) {
         Ok(log) => log,
-        Err(code) => return Some(code),
+        Err(failure) => return Some(failure.answer(json)),
     };
-    under_lock(&vault, || {
-        let note = match prepare(json, &vault, &log, &date, now)? {
-            Ok(note) => note,
-            Err(code) => return Some(code),
-        };
-        let built = rebuild(&vault, &note, &date, &fs::read(&log).ok()?)?;
+    let built = vault_lock(&vault, || {
+        let note = prepare(&vault, &log, &date, now)?;
+        let shown = log.display().to_string();
+        let logged = fs::read(&log).map_err(|e| failed(&e, "open", &shown))?;
+        let built = rebuild(&vault, &note, &date, &logged)?;
         let changed = built.write(&note)?;
-        let data = json!({
-            "path": note.path, "date": date, "changed": changed,
-            "decisions": built.decisions, "changes": built.changes, "log": built.logs,
-        });
-        let text = format!(
-            "{} {}: {} decisions, {} vault changes, {} log entries",
-            if changed { "rebuilt" } else { "unchanged" },
-            note.path,
-            built.decisions,
-            built.changes,
-            built.logs
-        );
-        Some(say_data(json, &data, &text))
-    })
-}
-
-/// The profile's vault, from its config.
-pub(crate) fn vault(call: &Call) -> Option<Result<PathBuf, ExitCode>> {
-    let config = match crate::config::open(call)? {
-        Ok(config) => config,
-        Err(code) => return Some(Err(code)),
+        Ok((note, built, changed))
+    });
+    let (note, built, changed) = match built {
+        Ok(done) => done,
+        Err(failure) => return Some(failure.answer(json)),
     };
-    let vault = config["vault"].as_str()?;
-    // vaultFile resolves the vault's path: one that is not already plain is the original's.
-    let plain = vault.starts_with('/')
-        && !vault.ends_with('/')
-        && vault
-            .split('/')
-            .skip(1)
-            .all(|p| !p.is_empty() && p != "." && p != "..");
-    plain.then(|| Ok(PathBuf::from(vault)))
+    let data = json!({
+        "path": note.path, "date": date, "changed": changed,
+        "decisions": built.decisions, "changes": built.changes, "log": built.logs,
+    });
+    let text = format!(
+        "{} {}: {} decisions, {} vault changes, {} log entries",
+        if changed { "rebuilt" } else { "unchanged" },
+        note.path,
+        built.decisions,
+        built.changes,
+        built.logs
+    );
+    Some(say_data(json, &data, &text))
 }
 
-/// `requireLog`: the vault's log.md, a plain file.
+/// An fs error core rethrows: internal, in Node's words.
+fn failed(e: &std::io::Error, syscall: &str, path: &str) -> Failure {
+    Failure::internal(crate::state::node_error(e, syscall, path))
+}
+
+/// `localDay`: the local YYYY-MM-DD of `ms` (UTC's when the zone does not read).
+fn day_of(ms: i64) -> String {
+    crate::local_time::at(ms).map_or_else(|| crate::state::iso(ms)[..10].to_owned(), |l| l.day())
+}
+
+/// The profile's vault, from its config, resolved as `vaultFile` resolves it.
+fn vault_of(call: &Call) -> Result<PathBuf, ExitCode> {
+    let config = crate::config::loaded(call)?;
+    // ConfigSchema requires the vault.
+    let vault = config["vault"].as_str().unwrap_or_default();
+    Ok(PathBuf::from(
+        crate::opened::absolute(vault).unwrap_or_else(|| vault.to_owned()),
+    ))
+}
+
+/// `requireLog`: the vault's log.md, in scope and there.
 pub(crate) fn require_log(json: bool, vault: &Path) -> Option<Result<PathBuf, ExitCode>> {
-    let log = vault.join("log.md");
-    match fs::symlink_metadata(&log) {
-        Err(_) if !log.exists() => Some(Err(fail(
-            json,
-            "not_found",
-            &format!("{} not found; run mesa vault init", log.display()),
-        ))),
-        Ok(meta) if meta.is_file() => Some(Ok(log)),
-        _ => None,
+    Some(log_failure(vault).map_err(|failure| failure.answer(json)))
+}
+
+/// `requireLog` with core's error.
+pub(crate) fn log_failure(vault: &Path) -> Result<PathBuf, Failure> {
+    let log = in_vault(vault, "log.md")?;
+    if !log.exists() {
+        let message = format!("{} not found; run mesa vault init", log.display());
+        return Err(Failure::new("not_found", message));
+    }
+    Ok(log)
+}
+
+/// `vaultFile(vault, path)`: the file, or core's usage error for a path out of the vault's scope.
+fn in_vault(vault: &Path, path: &str) -> Result<PathBuf, Failure> {
+    let root = vault.to_string_lossy();
+    match crate::vault_scope::out_of_scope(&root, path) {
+        Some((Some(why), _)) => Err(Failure::new("usage", format!("vault path {path} is {why}"))),
+        _ => Ok(vault.join(path)),
     }
 }
 
@@ -145,6 +169,26 @@ pub(crate) fn under_lock<R>(vault: &Path, f: impl FnOnce() -> Option<R>) -> Opti
     let mesa = vault.join(".mesa");
     fs::create_dir_all(&mesa).ok()?;
     crate::state::locked_at(&mesa.join("lock"), f)?
+}
+
+/// `withVaultLock` as core waits on it (20 tries 250 ms apart), with its errors: the vault's
+/// lockedBy, or the lock folder that cannot be made.
+pub(crate) fn vault_lock<R>(
+    vault: &Path,
+    f: impl FnOnce() -> Result<R, Failure>,
+) -> Result<R, Failure> {
+    let mesa = vault.join(".mesa");
+    let shown = mesa.display().to_string();
+    fs::create_dir_all(&mesa).map_err(|e| failed(&e, "mkdir", &shown))?;
+    let lock = mesa.join("lock");
+    match crate::state::waited(&lock, 20, 250, f) {
+        Some(Ok(done)) => done,
+        Some(Err(())) => Err(crate::state::locked_by("the vault", &lock, "vault")),
+        None => {
+            let e = std::io::Error::from_raw_os_error(13);
+            Err(failed(&e, "open", &lock.display().to_string()))
+        }
+    }
 }
 
 /// The daily note as `prepare` reads it: its path, file, bytes, and the parts around its section.
@@ -157,36 +201,25 @@ struct Note {
     append: bool,
 }
 
-fn prepare(
-    json: bool,
-    vault: &Path,
-    log: &Path,
-    date: &str,
-    now: i64,
-) -> Option<Result<Note, ExitCode>> {
-    if let Err(code) = preflight(json, log, &fs::read(log).ok()?)? {
-        return Some(Err(code));
-    }
+fn prepare(vault: &Path, log: &Path, date: &str, now: i64) -> Result<Note, Failure> {
+    let read =
+        |file: &Path| fs::read(file).map_err(|e| failed(&e, "open", &file.display().to_string()));
+    preflight(log, &read(log)?)?;
     let path = format!("daily/{date}.md");
-    let folder = vault.join("daily");
-    let file = folder.join(format!("{date}.md"));
-    if fs::symlink_metadata(&folder).is_ok_and(|meta| !meta.is_dir()) {
-        return None;
-    }
-    let raw = match fs::symlink_metadata(&file) {
-        Err(_) if !file.exists() => None,
-        Ok(meta) if meta.is_file() => Some(fs::read(&file).ok()?),
-        _ => return None,
+    let file = in_vault(vault, &path)?;
+    let raw = if file.exists() {
+        Some(read(&file)?)
+    } else {
+        None
     };
-    if let Some(raw) = &raw
-        && let Err(code) = preflight(json, &file, raw)?
-    {
-        return Some(Err(code));
+    if let Some(raw) = &raw {
+        preflight(&file, raw)?;
     }
     let source = match &raw {
         Some(raw) => raw.clone(),
         None => {
-            let at = crate::local_time::at(now)?.minute();
+            let at = crate::local_time::at(now)
+                .map_or_else(|| crate::state::iso(now)[..16].to_owned(), |l| l.minute());
             format!(
                 "---\ncreated: {at}\nupdated: {at}\nsource: mesa\ntype: daily\ndate: {date}\n---\n# {date}\n\n"
             )
@@ -208,32 +241,36 @@ fn prepare(
             )
         }
         _ => {
-            return Some(Err(fail(
-                json,
+            return Err(Failure::new(
                 "invalid_config",
                 "daily note needs one ordered mesa:daily start/end pair",
-            )));
+            ));
         }
     };
-    Some(Ok(Note {
+    Ok(Note {
         path,
         file,
         raw,
         before,
         after,
         append,
-    }))
+    })
 }
 
 /// `preflight`: frontmatter that reads as a mapping, and no `locked: true`.
-fn preflight(json: bool, file: &Path, raw: &[u8]) -> Option<Result<(), ExitCode>> {
+fn preflight(file: &Path, raw: &[u8]) -> Result<(), Failure> {
     let text = format!("{}\n", String::from_utf8_lossy(raw).replace("\r\n", "\n"));
+    // `why` held as yaml::caught gives it.
     let malformed = |why: &str| {
-        let message = format!("{} has malformed frontmatter: {why}", file.display());
-        Some(Err(fail(json, "invalid_config", &message)))
+        let file = crate::js_json::hold(&file.display().to_string());
+        let message = format!("{file} has malformed frontmatter: {why}");
+        Err(Failure::new(
+            "invalid_config",
+            crate::js_json::held_lossy(&message),
+        ))
     };
     if !text.starts_with("---\n") {
-        return Some(Ok(()));
+        return Ok(());
     }
     let Some(closing) = text[3..].find("\n---\n") else {
         return malformed("missing closing frontmatter fence");
@@ -242,22 +279,21 @@ fn preflight(json: bool, file: &Path, raw: &[u8]) -> Option<Result<(), ExitCode>
     let frontmatter = if yaml.trim().is_empty() {
         Value::Null
     } else {
-        match crate::yaml::caught(yaml, true)? {
+        match crate::yaml::caught(yaml) {
             Ok(value) => value,
             Err(why) => return malformed(&why),
         }
     };
     match frontmatter {
-        Value::Null => Some(Ok(())),
+        Value::Null => Ok(()),
         Value::Object(fields) if fields.get("locked") == Some(&Value::Bool(true)) => {
             let message = format!(
                 "{} is locked (locked: true in its frontmatter)",
                 file.display()
             );
-            let details = json!({"reason": "note"});
-            Some(Err(fail_with(json, "locked", &message, Some(details))))
+            Err(Failure::new("locked", message).with(json!({"reason": "note"})))
         }
-        Value::Object(_) => Some(Ok(())),
+        Value::Object(_) => Ok(()),
         _ => malformed("frontmatter must be a mapping"),
     }
 }
@@ -272,19 +308,28 @@ struct Built {
 
 impl Built {
     /// Writes the note when it changed; whether it did.
-    fn write(&self, note: &Note) -> Option<bool> {
+    fn write(&self, note: &Note) -> Result<bool, Failure> {
         let changed = note.raw.as_deref() != Some(self.next.as_slice());
         if changed {
-            fs::create_dir_all(note.file.parent()?).ok()?;
-            crate::state::write_atomic(&note.file, &self.next, 0o666)?;
+            if let Some(folder) = note.file.parent() {
+                fs::create_dir_all(folder)
+                    .map_err(|e| failed(&e, "mkdir", &folder.display().to_string()))?;
+            }
+            crate::state::written(&note.file, &self.next, 0o666)?;
         }
-        Some(changed)
+        Ok(changed)
     }
 }
 
 /// `rebuild` with no receipts: the day's log lines, from `log` as it will read.
-fn rebuild(vault: &Path, note: &Note, date: &str, log: &[u8]) -> Option<Built> {
-    let all = crate::receipts::list(vault)?;
+fn rebuild(vault: &Path, note: &Note, date: &str, log: &[u8]) -> Result<Built, Failure> {
+    let all = crate::receipts::list(vault).ok_or_else(|| {
+        let message = format!(
+            "{}: a receipt does not read",
+            vault.join("receipts").display()
+        );
+        Failure::new("invalid_config", message)
+    })?;
     let automatic: HashSet<String> = all
         .iter()
         .map(|r| one_line(&crate::receipts::log_line(&r.summary, &r.path)))
@@ -295,14 +340,15 @@ fn rebuild(vault: &Path, note: &Note, date: &str, log: &[u8]) -> Option<Built> {
         if !seen.insert(&r.id) {
             continue;
         }
-        let Some((day, clock)) = crate::receipts::when(&r.started)? else {
+        // A start V8 would roll over (a day past the month's end) is no day here.
+        let Some((day, clock)) = crate::receipts::when(&r.started).flatten() else {
             continue;
         };
         if day != date || !crate::receipts::meaningful(r) {
             continue;
         }
         let target = match r.outputs.get("target") {
-            Some(Value::String(target)) if in_scope(vault, target)? => format!(
+            Some(Value::String(target)) if in_scope(vault, target) => format!(
                 " [target](<../{}>)",
                 target.split('/').map(encode).collect::<Vec<_>>().join("/")
             ),
@@ -319,21 +365,22 @@ fn rebuild(vault: &Path, note: &Note, date: &str, log: &[u8]) -> Option<Built> {
             decisions.push(line);
         }
     }
+    // `raw.toString('utf8')`.
     let (before, after) = (
-        std::str::from_utf8(&note.before).ok()?,
-        std::str::from_utf8(&note.after).ok()?,
+        String::from_utf8_lossy(&note.before),
+        String::from_utf8_lossy(&note.after),
     );
-    let outside: HashSet<&str> = lines(before).chain(lines(after)).collect();
+    let outside: HashSet<&str> = lines(&before).chain(lines(&after)).collect();
     let log = String::from_utf8_lossy(log);
     let mut logs = Vec::new();
     for line in lines(&log) {
         let Some((started, text)) = entry(line) else {
             continue;
         };
-        let Some(ms) = time(started)? else {
+        let Some(ms) = time(started) else {
             continue;
         };
-        if crate::local_time::at(ms)?.day() != date {
+        if day_of(ms) != date {
             continue;
         }
         let explicit = text.ends_with(&format!(" {EXPLICIT}"));
@@ -364,7 +411,7 @@ fn rebuild(vault: &Path, note: &Note, date: &str, log: &[u8]) -> Option<Built> {
         note.after.as_slice(),
     ]
     .concat();
-    Some(Built {
+    Ok(Built {
         next,
         decisions: decisions.len(),
         changes: changes.len(),
@@ -389,12 +436,10 @@ fn entry(line: &str) -> Option<(&str, &str)> {
     (!started.is_empty() && !text.contains(terminator)).then_some((started, text))
 }
 
-/// `new Date(started)`: `Some(None)` for a string with no digit, which is no date; `None` for one
-/// not in the form toISOString writes, whose reading the original knows.
-fn time(started: &str) -> Option<Option<i64>> {
-    if !started.bytes().any(|b| b.is_ascii_digit()) {
-        return Some(None);
-    }
+/// `new Date(started)` for a log line's time: the form toISOString writes, else any ISO time
+/// schema.rs reads; anything else is no date here (shortcut: V8 reads more forms, such as
+/// `Jan 2 2026`; port Date.parse if logs carry them).
+fn time(started: &str) -> Option<i64> {
     let b = started.as_bytes();
     let form = b.len() == 24
         && b.iter().enumerate().all(|(i, c)| match i {
@@ -406,7 +451,7 @@ fn time(started: &str) -> Option<Option<i64>> {
             _ => c.is_ascii_digit(),
         });
     if !form {
-        return None;
+        return crate::schema::iso_ms(started);
     }
     let n = |from: usize, to: usize| started[from..to].parse::<i64>().ok();
     let (year, month, day) = (n(0, 4)?, n(5, 7)?, n(8, 10)?);
@@ -420,11 +465,11 @@ fn time(started: &str) -> Option<Option<i64>> {
     {
         return None;
     }
-    Some(Some(
+    Some(
         ((days_from_civil(year, month, day) * 24 + hour) * 60 + minute) * 60_000
             + second * 1000
             + milli,
-    ))
+    )
 }
 
 /// `validLocalDay`: YYYY-MM-DD naming a real calendar day.
@@ -492,29 +537,13 @@ pub(crate) fn one_line(text: &str) -> String {
     crate::schema::js_trim(&out).to_string()
 }
 
-/// `!outOfScope(vault, target)` for a receipt's target; `None` where a link or an odd part (an
-/// empty or `.` one) leaves it to the original.
-fn in_scope(vault: &Path, target: &str) -> Option<bool> {
-    let parts: Vec<&str> = target.split('/').collect();
-    if target.starts_with('/') || parts.contains(&"..") {
-        return Some(false);
-    }
-    if crate::vault_scope::is_internal(target) {
-        return Some(false);
-    }
-    if parts.iter().any(|p| p.is_empty() || *p == ".") {
-        return None;
-    }
-    let mut at = vault.to_path_buf();
-    for part in parts {
-        at.push(part);
-        match fs::symlink_metadata(&at) {
-            Err(_) => break,
-            Ok(meta) if meta.file_type().is_symlink() => return None,
-            Ok(_) => {}
-        }
-    }
-    Some(true)
+/// `!outOfScope(vault, target)` for a receipt's target.
+fn in_scope(vault: &Path, target: &str) -> bool {
+    let root = vault.to_string_lossy();
+    matches!(
+        crate::vault_scope::out_of_scope(&root, target),
+        Some((None, _))
+    )
 }
 
 /// `encodeURIComponent`, with `(` and `)` escaped too.
@@ -555,12 +584,8 @@ mod tests {
             Some(("2026-01-02T03:04:05.006Z", "hi there"))
         );
         assert_eq!(entry("- x\ty"), None);
-        assert_eq!(
-            time("2026-01-02T03:04:05.006Z"),
-            Some(Some(1_767_323_045_006))
-        );
-        assert_eq!(time("now"), Some(None));
-        assert_eq!(time("2026"), None);
+        assert_eq!(time("2026-01-02T03:04:05.006Z"), Some(1_767_323_045_006));
+        assert_eq!(time("now"), None);
         assert!(real_day("2024-02-29") && !real_day("2023-02-29") && !real_day("2026-1-01"));
     }
 }

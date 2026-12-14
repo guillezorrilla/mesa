@@ -476,8 +476,14 @@ pub fn mac_keys(
     Ok((direction("mac-to-phone"), direction("phone-to-mac")))
 }
 
+/// `seal` with a random nonce.
+pub fn seal(key: &[u8; 32], pairing_id: &str, text: &str) -> Option<String> {
+    let nonce: [u8; NONCE] = random32()?[..NONCE].try_into().ok()?;
+    seal_with(key, pairing_id, text, &nonce)
+}
+
 /// `open`: the box's text, or `None` when it is not one sealed with `key` for this pairing.
-fn open(key: &[u8; 32], pairing_id: &str, sealed: &str) -> Option<String> {
+pub fn open(key: &[u8; 32], pairing_id: &str, sealed: &str) -> Option<String> {
     let bytes = crate::base64url::decode(sealed)?;
     if bytes.len() < NONCE + 16 {
         return None;
