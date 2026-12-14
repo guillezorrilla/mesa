@@ -76,17 +76,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             Some(fail(json, "not_found", &message))
         }
         "commands" => crate::commands::answer(call),
-        // startRun, after runDeps opened the profile: no project to run on.
-        // requireTty, before the command looks at anything.
-        "view"
-            if !call.values.given("app")
-                && !std::io::IsTerminal::is_terminal(&std::io::stdin()) =>
-        {
-            Some(usage_error(
-                json,
-                "not a terminal: run this in one, or use mesa view --app",
-            ))
-        }
+        "view" => crate::view::answer(call),
         "discover adopt" => crate::discover_adopt::answer(call),
         "backup restore" => crate::backup::restore(call),
         _ => None,

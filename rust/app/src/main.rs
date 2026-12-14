@@ -299,6 +299,7 @@ mod vault_scope;
 mod vault_search;
 mod vault_summary;
 mod vault_tools;
+mod view;
 mod wait;
 mod wake;
 mod web_page;
