@@ -45,6 +45,7 @@ fn run(program: &str, args: &[&str]) -> Ran {
         ok: false,
         stdout: String::new(),
         stderr: String::new(),
+        failed: String::new(),
     })
 }
 

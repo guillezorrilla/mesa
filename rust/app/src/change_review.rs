@@ -51,8 +51,7 @@ fn hunks(patch: &str) -> Vec<Value> {
         .collect()
 }
 
-/// A git call's reason as core's runner gives it; `None` when git said nothing (core then gives
-/// execFile's own message).
+/// A git call's reason as core's runner gives it, execFile's own message when git said nothing.
 fn ran_detail(ran: &crate::process::Ran) -> Option<String> {
     ran.detail().map(str::to_owned)
 }
