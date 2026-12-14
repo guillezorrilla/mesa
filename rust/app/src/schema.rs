@@ -67,6 +67,8 @@ pub enum S {
     Then(Box<S>, fn(Value) -> Value),
     /// `.superRefine`: the schema, then the message of what is wrong with its value, if anything.
     Judge(Box<S>, fn(&Value) -> Option<String>),
+    /// `.superRefine` with `ctx.addIssue({path: [key]})`: the schema, then each key and message.
+    Judges(Box<S>, fn(&Value) -> Vec<(&'static str, String)>),
     /// The schema with its own `.min(n, message)`: its too-small issue in these words.
     MinSaid(Box<S>, &'static str),
     /// `z.record(z.string().regex(..), S)`: a key the test refuses is `Invalid key in record`.
@@ -293,6 +295,7 @@ fn opt_in(s: &S) -> Option<&'static str> {
         Refine(inner, _)
         | Then(inner, _)
         | Judge(inner, _)
+        | Judges(inner, _)
         | MinSaid(inner, _)
         | Nullable(inner) => opt_in(inner),
         Union(options) => {
@@ -310,7 +313,11 @@ fn opt_out(s: &S) -> bool {
     match s {
         Opt(_) => true,
         Pipe(_, out) => opt_out(out),
-        Refine(inner, _) | Judge(inner, _) | MinSaid(inner, _) | Nullable(inner) => opt_out(inner),
+        Refine(inner, _)
+        | Judge(inner, _)
+        | Judges(inner, _)
+        | MinSaid(inner, _)
+        | Nullable(inner) => opt_out(inner),
         Union(options) => options.iter().any(opt_out),
         _ => false,
     }
@@ -570,6 +577,19 @@ fn run(s: &S, value: Option<&Value>) -> Run {
                 && let Some(message) = r.value.as_ref().and_then(judge)
             {
                 r.push(Issue::new(message, Some(true)));
+            }
+            r
+        }
+        Judges(inner, judge) => {
+            let mut r = run(inner, value);
+            if !r.aborted()
+                && let Some(found) = r.value.as_ref().map(judge)
+            {
+                for (key, message) in found {
+                    let mut issue = Issue::new(message, Some(true));
+                    issue.path.push(key.to_owned());
+                    r.push(issue);
+                }
             }
             r
         }

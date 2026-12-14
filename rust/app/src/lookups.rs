@@ -125,25 +125,6 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             }
             session(call, call.one("session")?)
         }
-        // The rule is parsed before the profile opens: a plain word is a string, not a rule.
-        "automations add" => {
-            let definition = call.one("definition")?;
-            // The core schema's booleans and null, and a plain word, which is a string.
-            let received = match definition {
-                "true" | "True" | "TRUE" | "false" | "False" | "FALSE" => "boolean",
-                "null" | "Null" | "NULL" | "~" => "null",
-                word if plain_word(word) => "string",
-                _ => return None,
-            };
-            let message = format!("Invalid input: expected object, received {received}");
-            let details = serde_json::json!({"issues": [{"path": "", "message": &message}]});
-            Some(crate::output::fail_with(
-                json,
-                "invalid_config",
-                &format!("automation: (root): {message}"),
-                Some(details),
-            ))
-        }
         "vault read" => {
             let config = match crate::config::open(call)? {
                 Ok(config) => config,
@@ -338,15 +319,6 @@ pub(crate) fn whole_flag(call: &Call, flag: &str) -> Option<ExitCode> {
             &format!("--{flag} must be a whole number, not {value}"),
         )
     })
-}
-
-/// A YAML 1.2 plain scalar that reads as a string and nothing else: a letter, then letters,
-/// digits, `-` or `_`, and no word the core schema reads as null or a boolean.
-fn plain_word(text: &str) -> bool {
-    let mut bytes = text.bytes();
-    bytes.next().is_some_and(|b| b.is_ascii_alphabetic())
-        && bytes.all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
-        && !["null", "true", "false"].contains(&text.to_lowercase().as_str())
 }
 
 /// A decimal `Number()` reads as itself and finite: digits with an optional sign and fraction.
