@@ -21,9 +21,6 @@ const MAX_TEXT: usize = 64 * 1024;
 const MAX_SAFE: u64 = 9_007_199_254_740_991;
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
-    if call.values.given("checkout") {
-        return None;
-    }
     let json = call.json;
     match call.name.as_str() {
         "files link" => link(call),
@@ -32,7 +29,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 Ok(line) => line,
                 Err(code) => return Some(code),
             };
-            let checkout = match crate::git::opened_checkout(call, call.one("project")?)? {
+            let checkout = match crate::git::selected_checkout(call, call.one("project")?)? {
                 Ok(checkout) => checkout,
                 Err(code) => return Some(code),
             };
@@ -51,14 +48,14 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             if let Err(code) = line_flag(call)? {
                 return Some(code);
             }
-            if let Err(code) = crate::git::opened_checkout(call, call.one("project")?)? {
+            if let Err(code) = crate::git::selected_checkout(call, call.one("project")?)? {
                 return Some(code);
             }
             let message = "configure editor.external as absolute executable argv with {file}";
             Some(usage_error(json, message))
         }
         "files tree" => {
-            let checkout = match crate::git::opened_checkout(call, call.one("project")?)? {
+            let checkout = match crate::git::selected_checkout(call, call.one("project")?)? {
                 Ok(checkout) => checkout,
                 Err(code) => return Some(code),
             };
@@ -90,10 +87,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             let data = json!({"checkout": checkout, "entries": entries, "truncated": truncated});
             Some(say_data(json, &data, &text))
         }
-        // Content search reads every file; only the search by name is answered here.
-        "files search" if !call.values.given("content") => {
+        "files search" => {
+            let content = call.values.given("content");
             let query = call.one("query")?;
-            let checkout = match crate::git::opened_checkout(call, call.one("project")?)? {
+            let checkout = match crate::git::selected_checkout(call, call.one("project")?)? {
                 Ok(checkout) => checkout,
                 Err(code) => return Some(code),
             };
@@ -106,8 +103,36 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             let mut hits = Vec::new();
             let truncated = walk(&root, &skip, &mut |entry| {
                 let path = entry["path"].as_str().unwrap_or_default();
-                if entry["kind"] == "file" && path.to_lowercase().contains(&term) {
-                    hits.push(json!({"path": path, "line": 1, "preview": path}));
+                if entry["kind"] != "file" {
+                    return false;
+                }
+                if !content {
+                    if path.to_lowercase().contains(&term) {
+                        hits.push(json!({"path": path, "line": 1, "preview": path}));
+                    }
+                    return hits.len() >= MAX_RESULTS;
+                }
+                // A file over 64 KiB, or one readWorkspaceFile refuses, is passed over.
+                let size = std::fs::metadata(Path::new(&root).join(path)).map_or(0, |m| m.len());
+                if size > MAX_TEXT as u64 {
+                    return false;
+                }
+                let Some(Ok(file)) = read(checkout.clone(), path, None) else {
+                    return false;
+                };
+                for (index, line) in file["text"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .split('\n')
+                    .enumerate()
+                {
+                    if line.to_lowercase().contains(&term) {
+                        let preview = crate::tickets::utf16_head(line, 240).unwrap_or(line);
+                        hits.push(json!({"path": path, "line": index + 1, "preview": preview}));
+                        if hits.len() >= MAX_RESULTS {
+                            break;
+                        }
+                    }
                 }
                 hits.len() >= MAX_RESULTS
             })?;
@@ -127,11 +152,32 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             } else {
                 text
             };
-            let data = json!({"checkout": checkout, "query": query, "mode": "name", "hits": hits, "truncated": truncated});
+            let mode = if content { "content" } else { "name" };
+            let text = if content {
+                hits.iter()
+                    .map(|h| {
+                        format!(
+                            "{}:{}: {}",
+                            h["path"].as_str().unwrap_or_default(),
+                            h["line"],
+                            h["preview"].as_str().unwrap_or_default()
+                        )
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            } else {
+                text
+            };
+            let text = if text.is_empty() {
+                "no matches".to_owned()
+            } else {
+                text
+            };
+            let data = json!({"checkout": checkout, "query": query, "mode": mode, "hits": hits, "truncated": truncated});
             Some(say_data(json, &data, &text))
         }
         "files write" | "files create" | "files rename" | "files delete" => {
-            let checkout = match crate::git::opened_checkout(call, call.one("project")?)? {
+            let checkout = match crate::git::selected_checkout(call, call.one("project")?)? {
                 Ok(checkout) => checkout,
                 Err(code) => return Some(code),
             };

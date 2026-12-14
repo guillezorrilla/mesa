@@ -344,9 +344,7 @@ pub fn start(call_: &Call) -> Option<ExitCode> {
 }
 
 /// `phone serve` with no confirmed pairing: `servePhone` ends before the lock. A paired one
-/// holds the broker's socket and answers the phone's calls (phone_serve.rs), which stays the
-/// original's until phone_answer.rs answers every call; a debug build given
-/// `MESA_TEST_PHONE_SERVE=1` serves in Rust, for the twin tests.
+/// holds the broker's socket and answers the phone's calls (phone_serve.rs).
 pub fn serve(call_: &Call) -> Option<ExitCode> {
     let json = call_.json;
     let profile = crate::profile::name(call_)?;
@@ -356,12 +354,14 @@ pub fn serve(call_: &Call) -> Option<ExitCode> {
     match crate::keyed::pairing(&profile)? {
         Err(message) => Some(fail(json, "internal", &message)),
         Ok(Some(kept)) if kept.get("phoneKey").is_some_and(crate::js_json::truthy) => {
-            // Release builds never serve in Rust yet: `cfg!` is false there.
-            let twin = std::env::var("MESA_TEST_PHONE_SERVE").as_deref() == Ok("1");
-            if cfg!(debug_assertions) && twin {
-                return crate::phone_serve::serve(call_, &profile, &kept);
-            }
-            None
+            let served = crate::phone_serve::serve(call_, &profile, &kept);
+            served.or_else(|| {
+                Some(fail(
+                    json,
+                    "internal",
+                    "the phone pairing or profile could not be read",
+                ))
+            })
         }
         Ok(_) => Some(say_data(
             json,

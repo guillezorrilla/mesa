@@ -32,7 +32,12 @@ pub fn captured(args: &[String], extra: &[(&str, &str)]) -> Option<Value> {
             for (name, value) in extra {
                 call.values = call.values.with(name, value);
             }
-            answer(&call)
+            // The units the front door routes by first word (mod.rs dispatch).
+            match call.name.split(' ').next() {
+                Some("git") => super::git_path::answer(&call),
+                Some("tasks" | "gates") => super::format::answer(&call),
+                _ => answer(&call),
+            }
         }
     })
 }

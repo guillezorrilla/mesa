@@ -4,8 +4,10 @@
 //! rustls with Mozilla's roots (webpki-roots), the roots Node's own WebSocket trusts.
 
 use std::io::ErrorKind;
-use std::net::TcpStream;
+use std::net::{IpAddr, TcpListener, TcpStream};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use tungstenite::stream::MaybeTlsStream;
@@ -70,6 +72,87 @@ fn run(url: &str, sends: Receiver<Out>, mut on: impl FnMut(Event)) {
             Pumped::Going(Some(text)) => on(Event::Message(text)),
             Pumped::Going(None) => {}
             Pumped::LetGo => return,
+            Pumped::Closed => return on(Event::Close),
+        }
+    }
+}
+
+/// direct-socket.ts `wsDirectListen`'s server: its port, and its stop, which lets every peer go.
+pub struct Server {
+    pub port: u16,
+    stop: Arc<AtomicBool>,
+    peers: Arc<Mutex<Vec<Socket>>>,
+}
+
+impl Server {
+    pub fn close(&self) {
+        self.stop.store(true, Ordering::SeqCst);
+        for peer in self.peers.lock().map(|p| p.clone()).unwrap_or_default() {
+            peer.close();
+        }
+    }
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        self.close();
+    }
+}
+
+/// A WebSocket server on a free port of every interface (`::`, IPv4 peers too), refusing a peer
+/// `admit` does not and any message over `max` bytes; each socket a peer opens goes to `accept`,
+/// which gives the handler of its events (each text frame, its close), run on its own thread.
+pub fn serve(
+    max: usize,
+    admit: fn(IpAddr) -> bool,
+    accept: impl Fn(Socket) -> Box<dyn FnMut(Event) + Send> + Send + 'static,
+) -> std::io::Result<Server> {
+    let listener = TcpListener::bind("[::]:0")?;
+    let port = listener.local_addr()?.port();
+    listener.set_nonblocking(true)?;
+    let stop = Arc::new(AtomicBool::new(false));
+    let peers: Arc<Mutex<Vec<Socket>>> = Arc::default();
+    let (stopped, held) = (stop.clone(), peers.clone());
+    std::thread::spawn(move || {
+        while !stopped.load(Ordering::SeqCst) {
+            let Ok((tcp, from)) = listener.accept() else {
+                std::thread::sleep(Duration::from_millis(50));
+                continue;
+            };
+            if !admit(from.ip()) || tcp.set_nonblocking(false).is_err() {
+                continue;
+            }
+            let (out, sends) = channel();
+            let socket = Socket { out };
+            if let Ok(mut p) = held.lock() {
+                p.push(socket.clone());
+            }
+            let on = accept(socket);
+            std::thread::spawn(move || peer(tcp, max, sends, on));
+        }
+    });
+    Ok(Server { port, stop, peers })
+}
+
+/// An accepted socket's thread: the handshake, then its frames until it closes or is let go.
+fn peer(tcp: TcpStream, max: usize, sends: Receiver<Out>, mut on: Box<dyn FnMut(Event) + Send>) {
+    let config = tungstenite::protocol::WebSocketConfig::default()
+        .max_message_size(Some(max))
+        .max_frame_size(Some(max));
+    let Ok(mut socket) = tungstenite::accept_with_config(MaybeTlsStream::Plain(tcp), Some(config))
+    else {
+        return on(Event::Close);
+    };
+    if let MaybeTlsStream::Plain(tcp) = socket.get_ref()
+        && tcp.set_read_timeout(Some(POLL)).is_err()
+    {
+        return on(Event::Close);
+    }
+    loop {
+        match pump(&mut socket, &sends) {
+            Pumped::Going(Some(text)) => on(Event::Message(text)),
+            Pumped::Going(None) => {}
+            Pumped::LetGo => return on(Event::Close),
             Pumped::Closed => return on(Event::Close),
         }
     }

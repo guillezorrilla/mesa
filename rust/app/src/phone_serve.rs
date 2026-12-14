@@ -16,6 +16,7 @@ use serde_json::{Map, Value, json};
 use crate::dispatch::Call;
 use crate::output::{fail, say_data};
 use crate::phone_mailbox::{End, Event, Mailbox};
+use crate::phone_watches::Watches;
 
 /// How long a look stays good with no change seen, and how often a watching phone gets one.
 const FALLBACK_MS: i64 = 15_000;
@@ -66,12 +67,15 @@ pub fn serve(call: &Call, profile: &str, kept: &Value) -> Option<ExitCode> {
     let json = call.json;
     let text = |k: &str| kept[k].as_str();
     let (broker, id, token) = (text("broker")?, text("pairingId")?, text("macToken")?);
-    // A broker the runtime's WebSocket or fetch would read apart stays the original's.
     let url = format!("{broker}{}", crate::phone_pair::at(id));
     if !(broker.starts_with("http://") || broker.starts_with("https://"))
         || !crate::phone_pair::plain_url(&url)
     {
-        return None;
+        return Some(fail(
+            json,
+            "internal",
+            &format!("the pairing's broker {broker} is no plain URL"),
+        ));
     }
     let root = PathBuf::from(crate::profile::path(call, "root")?);
     let lock_path = root.join("phone-listener.lock");
@@ -173,8 +177,33 @@ fn listen(call: &Call, profile: &str, end: End, paths: &Paths) -> Result<(), Str
     };
 
     let mailbox_slot: Arc<Mutex<Option<Mailbox>>> = Arc::default();
+    // A watched session is read with the listener's look: its replies and output are new now.
+    let watches = {
+        let (read_live, read_call, slot) = (live.clone(), call.clone(), mailbox_slot.clone());
+        let (log_call, file_call) = (call.clone(), call.clone());
+        crate::phone_watches::Watches::new(crate::phone_watches::Deps {
+            read: Box::new(move |id, replies, stream| {
+                crate::phone_detail::watched(&read_call, &read_live.kept, id, replies, stream)
+            }),
+            log: Box::new(move |id| {
+                crate::profile::path(&log_call, "logs")
+                    .map(|d| std::path::Path::new(&d).join(format!("{id}.log")))
+            }),
+            transcript: Box::new(move |id| crate::phone_detail::chat_file(&file_call, id)),
+            send: Box::new(move |watched| {
+                if let Some(mailbox) = slot.lock().ok().and_then(|m| m.clone()) {
+                    let update = json!({"kind": "update", "rows": [], "gone": [], "order": [], "watched": [watched]});
+                    let _ = mailbox.send_after_frame(&update);
+                }
+            }),
+            now,
+        })
+    };
+    let direct_port: Arc<std::sync::OnceLock<u16>> = Arc::default();
     let on = {
         let (live, slot, taken_tx) = (live.clone(), mailbox_slot.clone(), Mutex::new(taken_tx));
+        let port = direct_port.clone();
+        let watches = watches.clone();
         let call = call.clone();
         move |event: Event| match event {
             Event::Ready => {
@@ -196,13 +225,19 @@ fn listen(call: &Call, profile: &str, end: End, paths: &Paths) -> Result<(), Str
                 };
                 match message["kind"].as_str() {
                     Some("request") => {
-                        let (live, call) = (live.clone(), call.clone());
-                        std::thread::spawn(move || respond(&call, &live, &mailbox, &message));
+                        let (live, call, watches) = (live.clone(), call.clone(), watches.clone());
+                        std::thread::spawn(move || {
+                            respond(&call, &live, &watches, &mailbox, &message);
+                        });
                     }
-                    // shortcut: no direct socket yet (direct-socket.ts), so the answer names none
-                    // and the phone stays on the relay.
+                    // The phone asks where the direct socket is; none when it did not start.
                     Some("direct") => {
-                        let _ = mailbox.send(&json!({"kind": "direct"}));
+                        let answer = match port.get() {
+                            Some(port) => json!({"kind": "direct", "port": port,
+                                "hosts": crate::phone_direct::hosts()}),
+                            None => json!({"kind": "direct"}),
+                        };
+                        let _ = mailbox.send(&answer);
                     }
                     _ => {}
                 }
@@ -211,9 +246,14 @@ fn listen(call: &Call, profile: &str, end: End, paths: &Paths) -> Result<(), Str
     };
     let mailbox = Mailbox::new(end, now, on);
     *mailbox_slot.lock().map_err(|_| "poisoned")? = Some(mailbox.clone());
+    // A direct socket that does not start leaves the phone on the relay until the next serve.
+    let direct = crate::phone_direct::listen(&mailbox);
+    if let Some(server) = &direct {
+        let _ = direct_port.set(server.port);
+    }
 
     let watching = {
-        let live = live.clone();
+        let (live, watches) = (live.clone(), watches.clone());
         crate::row_files::watch(
             &paths.events,
             &paths.sessions,
@@ -221,9 +261,10 @@ fn listen(call: &Call, profile: &str, end: End, paths: &Paths) -> Result<(), Str
             &paths.logs,
             move |change| {
                 // An output log is no row's: it pushes a watched terminal, never a look.
-                if change.logged.is_some() {
-                    return;
+                if let Some(id) = &change.logged {
+                    return watches.logged(id);
                 }
+                watches.changed(change.hooked.as_deref());
                 if let Some(id) = &change.hooked {
                     live.kept.forget(id);
                 }
@@ -277,6 +318,11 @@ fn listen(call: &Call, profile: &str, end: End, paths: &Paths) -> Result<(), Str
         }
         let seen = live.heard();
         watch(call, &live, &mailbox);
+        // A look first, so a watched session's row is pushed as the board has it now.
+        if watches.any() {
+            let _ = live.kept.board(call);
+        }
+        watches.changed(None);
         deliver(call, &live);
         let rest_at = now();
         let misses = live.misses.load(SeqCst);
@@ -297,6 +343,8 @@ fn listen(call: &Call, profile: &str, end: End, paths: &Paths) -> Result<(), Str
         slept = now() - rest_at > longest + DEBOUNCE_MS + WOKE_MS;
     };
     drop(watching);
+    watches.close();
+    drop(direct);
     mailbox.close();
     *mailbox_slot.lock().map_err(|_| "poisoned")? = None;
     drop(mailbox);
@@ -397,10 +445,20 @@ fn deliver(call: &Call, live: &Live) {
 }
 
 /// `respond`: one request answered, or its error, under the request's id.
-fn respond(call: &Call, live: &Live, mailbox: &Mailbox, request: &Value) {
+fn respond(call: &Call, live: &Live, watches: &Watches, mailbox: &Mailbox, request: &Value) {
     let id = request["id"].clone();
     let asked = &request["call"];
-    let reply = match crate::phone_answer::answer(call, &live.kept, asked) {
+    let answered = match asked["method"].as_str() {
+        Some("watch" | "unwatch") => Ok(watches.answer(asked)),
+        _ => crate::phone_answer::answer(call, &live.kept, asked),
+    };
+    // The stream goes on from where the screen the phone just read ends.
+    if let (Some("screen"), Ok(screen)) = (asked["method"].as_str(), &answered)
+        && let Some(at) = screen["at"].as_u64()
+    {
+        watches.seek(asked["id"].as_str().unwrap_or_default(), at);
+    }
+    let reply = match answered {
         Ok(result) => json!({"kind": "response", "id": id, "result": result}),
         Err(message) => json!({"kind": "response", "id": id, "error": message}),
     };

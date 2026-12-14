@@ -142,6 +142,22 @@ pub fn run_input(program: &str, args: &[&str], seconds: u64, input: Option<&[u8]
     )
 }
 
+/// `run_input` with `env` set on the program's environment.
+pub fn run_input_env(
+    program: &str,
+    args: &[&str],
+    seconds: u64,
+    input: &[u8],
+    env: &[(&str, &str)],
+) -> Option<Ran> {
+    let mut command = Command::new(self::program(program));
+    command.args(args).envs(env.iter().copied());
+    ran(
+        launch(&mut command, seconds, Some(input), SIGKILL)?,
+        command_failed(program, args),
+    )
+}
+
 /// `run` in folder `cwd`, with the variables `unset` left out of its environment.
 pub fn run_in(
     program: &str,

@@ -217,7 +217,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         }
         _ => None,
     };
-    let open = crate::open_session::Open {
+    let mut open = crate::open_session::Open {
         worker,
         project,
         general,
@@ -242,6 +242,37 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         cwd: None,
         automation: None,
     };
+    // lifecycle.ts `open` with `guardrail: { yes }`, a person starting it from the phone (its
+    // `guardrail` option, which no flag carries): the goal passes the guardrail first.
+    let gated;
+    if let Some(yes) = value("guardrail") {
+        let text = open.goal.clone().unwrap_or_default();
+        let target = project.unwrap_or_default();
+        let (check, gate) = crate::guardrail_gate::pass_with(
+            call,
+            "open",
+            target,
+            &text,
+            project,
+            [false, yes == "yes", false],
+        )?;
+        gated = check;
+        match gate {
+            crate::guardrail_gate::Gate::Through(how) => {
+                open.decided = Some((&gated.decision, how))
+            }
+            crate::guardrail_gate::Gate::Blocked(message) => {
+                crate::open_session::blocked_receipt(call, &open, &gated.decision, &message);
+                let details = Some(gated.value());
+                return Some(crate::output::fail_with(
+                    json,
+                    "guardrail_blocked",
+                    &message,
+                    details,
+                ));
+            }
+        }
+    }
     if terminal {
         return crate::open_session::terminal(call, config, &open, value("run"));
     }

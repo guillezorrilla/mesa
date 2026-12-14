@@ -1,10 +1,10 @@
 //! packages/core/src/phone/serve/answer.ts `answerCall`: one call from the phone answered through
 //! the owners the CLI's commands use, or the message of the error the original throws.
 //!
-//! shortcut: only the calls below answer yet; the listener stays the original's (phone_pair.rs
-//! `serve`) until every call does. The rest are listed in rust/MAP.md's Phone row.
-//! shortcut: some calls go through their command's whole answer (`command`), its flags parsed
-//! again; give each owner a function returning data when it is next touched.
+//! The session screen is phone_detail.rs's, the changes calls phone_changes.rs's, the crew calls
+//! phone_crew.rs's, starting work phone_start.rs's, the PR calls phone_prs.rs's.
+//! shortcut: most calls go through their command's whole answer in this process (`command`),
+//! its flags parsed again; give each owner a function returning data when it is next touched.
 
 use serde_json::{Value, json};
 
@@ -17,6 +17,10 @@ pub fn answer(call: &Call, kept: &Kept, asked: &Value) -> Result<Value, String> 
     let text = |k: &str| asked[k].as_str().unwrap_or_default();
     match method {
         "sessions" => Ok(json!({"rows": board_rows(call, kept)?})),
+        "session" => {
+            crate::phone_detail::session(call, kept, text("id"), asked["replies"].as_u64())
+        }
+        "step" => crate::phone_detail::step(call, kept, text("id"), text("step")),
         "worktrees" => worktrees(call, text("project")),
         "inbox" => inbox(call),
         "prompt" => prompt(call, text("id")),
@@ -77,9 +81,11 @@ pub fn answer(call: &Call, kept: &Kept, asked: &Value) -> Result<Value, String> 
             };
             command(call, &[how], &[text("id")]).map(|_| json!({}))
         }
-        _ => Err(format!(
-            "mesa phone serve does not answer {method} in Rust yet"
-        )),
+        _ => crate::phone_changes::answer(call, asked)
+            .or_else(|| crate::phone_crew::answer(call, asked))
+            .or_else(|| crate::phone_start::answer(call, asked))
+            .or_else(|| crate::phone_prs::answer(call, asked))
+            .unwrap_or_else(|| Err(format!("mesa phone serve does not answer {method}"))),
     }
 }
 
@@ -117,6 +123,11 @@ pub fn busy(state: &Value) -> bool {
 /// answer.ts `managed`: the session the call names, as the board has it now or archived, as the
 /// phone shows it; not_found for one that is no Mesa session's.
 fn managed(call: &Call, kept: &Kept, id: &str) -> Result<Value, String> {
+    managed_row(call, kept, id).map(|row| crate::phone_rows::to_phone_row(&row))
+}
+
+/// `managed`'s board row, as the board has it.
+pub fn managed_row(call: &Call, kept: &Kept, id: &str) -> Result<Value, String> {
     let find = |rows: Vec<Value>| rows.into_iter().find(|r| r["id"] == id);
     let found = match find(kept.board(call)?) {
         Some(row) => Some(row),
@@ -127,7 +138,7 @@ fn managed(call: &Call, kept: &Kept, id: &str) -> Result<Value, String> {
         ),
     };
     match found {
-        Some(row) if row["managed"] == true => Ok(crate::phone_rows::to_phone_row(&row)),
+        Some(row) if row["managed"] == true => Ok(row),
         _ => Err(format!("no session {id}")),
     }
 }
@@ -364,7 +375,7 @@ fn handoff(call: &Call, id: &str, text: &str) -> Result<Value, String> {
 
 /// store.ts `get`'s refusal of an id that names no readable record; `Err` when this port is
 /// not sure of the record.
-fn known(call: &Call, id: &str) -> Result<(), String> {
+pub fn known(call: &Call, id: &str) -> Result<(), String> {
     let dir = crate::profile::path(call, "sessions").ok_or("no profile")?;
     let unsure = || format!("mesa phone serve does not read session {id} in Rust yet");
     if !crate::profile::is_session_id(id) {
@@ -401,12 +412,12 @@ fn prompts(call: &Call) -> Result<Value, String> {
 /// A call answered by the `mesa` command over the same core function, in this process: its
 /// data, or its error's message, which is the message the function throws.
 /// `words` name the command; the phone's `values` come after `--`, so none reads as a flag.
-fn command(call: &Call, words: &[&str], values: &[&str]) -> Result<Value, String> {
+pub fn command(call: &Call, words: &[&str], values: &[&str]) -> Result<Value, String> {
     run(call, words, values, &[]).map_err(|e| crate::host::js_string(&e["message"]))
 }
 
 /// `command` with `extra` options no flag carries; its error whole (code, message, details).
-fn run(
+pub fn run(
     call: &Call,
     words: &[&str],
     values: &[&str],

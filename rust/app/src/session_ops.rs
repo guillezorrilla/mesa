@@ -216,8 +216,8 @@ fn unarchive(call: &Call) -> Option<ExitCode> {
 }
 
 /// `mesa rename <session> <name>` (inspect.ts `rename`, edits.ts `renameSession`): the name
-/// trimmed onto the record; its spec has no kind, so no receipt. --auto names it with Claude Haiku,
-/// which is the original's.
+/// trimmed onto the record; its spec has no kind, so no receipt. --auto names it with Claude Haiku
+/// (auto_name.rs).
 pub fn rename(call: &Call) -> Option<ExitCode> {
     let id = call.one("session")?;
     let name = call.one("name");
@@ -228,8 +228,7 @@ pub fn rename(call: &Call) -> Option<ExitCode> {
         ));
     }
     let Some(name) = name else {
-        // shortcut: autoName asks Claude Haiku, which this port does not; an unknown id still answers.
-        return crate::lookups::session(call, id);
+        return crate::auto_name::answer(call, id);
     };
     // sessionName runs before the record is read.
     let name = crate::schema::js_trim(name);
