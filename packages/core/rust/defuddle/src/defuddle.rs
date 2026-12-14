@@ -37,12 +37,17 @@ impl Defuddle {
         // parse() first: _normalizeAttributes, then _resolveNoscriptImages, on the page itself.
         normalize_attributes(&mut doc);
         images::resolve_noscript_images(&mut doc)?;
-        if sel!("script")
+        // A template's own content, and the comments that close a streamed boundary, are what
+        // the parse here does not keep.
+        if sel!("template")
             .all(&doc, 0)
             .iter()
-            .any(|&s| doc.text_content(s).contains("$RC("))
+            .any(|&t| doc.first_child(t).is_some())
         {
-            return Err("streamed React content, which Defuddle swaps in");
+            return Err("a template with content, which linkedom keeps apart");
+        }
+        if html.contains("<!--/$") {
+            return Err("a streamed React boundary's end marker, a comment the parse drops");
         }
         let meta_tags = crate::metadata::collect_meta_tags(&doc);
         let metadata = crate::metadata::extract(&doc, &schema, &meta_tags, url)?;
@@ -54,6 +59,38 @@ impl Defuddle {
             metadata,
             small_images: None,
         })
+    }
+}
+
+/// `resolveStreamedContent`: each `$RC("B:n","S:n")` swap. With no `<!--/$-->` marker (Defuddle::new
+/// settled there is none), Defuddle drops everything after the template and skips the swap.
+fn resolve_streamed_content(d: &mut Dom) {
+    let mut swaps = Vec::new();
+    for s in sel!("script").all(d, 0) {
+        let text = d.text_content(s);
+        if !text.contains("$RC(") {
+            continue;
+        }
+        for m in re!(r#"\$RC\("(B:\d+)","(S:\d+)"\)"#).find_iter(&text) {
+            let group = |i| m.group(i).map(|g| text[g].to_owned()).unwrap_or_default();
+            swaps.push((group(1), group(2)));
+        }
+    }
+    let by_id = |d: &Dom, id: &str| {
+        std::iter::once(0)
+            .chain(d.descendants(0))
+            .find(|&e| d.is_element(e) && d.attr(e, "id") == Some(id))
+    };
+    for (template, content) in swaps {
+        let (Some(template), Some(_)) = (by_id(d, &template), by_id(d, &content)) else {
+            continue;
+        };
+        if d.parent(template).is_none() {
+            continue;
+        }
+        while let Some(next) = d.next_sibling(template) {
+            d.remove(next);
+        }
     }
 }
 
@@ -386,6 +423,7 @@ impl Defuddle {
             .clone();
         let mut d = self.doc.clone();
         d.normalize(BODY);
+        resolve_streamed_content(&mut d);
         let mut found = None;
         if let Some(s) = &o.content_selector {
             let selector = html_markdown::css::parse(s)

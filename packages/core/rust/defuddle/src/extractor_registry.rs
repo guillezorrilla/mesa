@@ -67,15 +67,33 @@ pub fn unclaimed(d: &Dom, url: &str, domain: &str) -> Result<(), &'static str> {
     Ok(())
 }
 
-/// GitHubExtractor.canExtract, read wide: a GitHub page marker and an issue or pull request URL
-/// (its issue and pull request markers left to the original).
+/// GitHubExtractor.canExtract: a GitHub page marker, then an issue's or a pull request's.
 fn github_can_extract(d: &Dom, url: &str) -> bool {
     let marked = sel!(
         r#"meta[name="expected-hostname"][content="github.com"], meta[name="octolytics-url"], meta[name="github-keyboard-shortcuts"], .js-header-wrapper, #js-repo-pjax-container"#
     )
     .first(d, 0)
     .is_some();
-    marked && (re!(r"\/issues\/\d+").find(url).is_some() || re!(r"\/pull\/\d+").find(url).is_some())
+    let any = |selectors: &[&html_markdown::css::Selector]| {
+        selectors.iter().any(|s| s.first(d, 0).is_some())
+    };
+    if !marked {
+        false
+    } else if re!(r"\/issues\/\d+").find(url).is_some() {
+        any(&[
+            sel!(r#"[data-testid="issue-metadata-sticky"]"#),
+            sel!(r#"[data-testid="issue-title"]"#),
+        ])
+    } else if re!(r"\/pull\/\d+").find(url).is_some() {
+        any(&[
+            sel!(".pull-discussion-timeline"),
+            sel!(".discussion-timeline"),
+            sel!(".gh-header-title"),
+            sel!(".js-issue-title"),
+        ])
+    } else {
+        false
+    }
 }
 
 #[cfg(test)]
@@ -93,7 +111,10 @@ mod tests {
         assert!(unclaimed(&page(""), url, "github.com").is_ok());
         assert!(unclaimed(&page(""), "https://github.com/a/b", "github.com").is_ok());
         let marked = page(r#"<meta name="octolytics-url" content="x">"#);
-        assert!(unclaimed(&marked, url, "github.com").is_err());
+        assert!(unclaimed(&marked, url, "github.com").is_ok());
+        let issue =
+            page(r#"<meta name="octolytics-url" content="x"><meta data-testid="issue-title">"#);
+        assert!(unclaimed(&issue, url, "github.com").is_err());
         assert!(unclaimed(&marked, "https://github.com/a/b", "github.com").is_ok());
         assert!(unclaimed(&page(""), "https://github.com/@a/12", "github.com").is_err());
     }

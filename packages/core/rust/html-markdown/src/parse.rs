@@ -356,7 +356,7 @@ impl Parser<'_> {
         let known = if self.document {
             name.chars()
                 .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
-                && !matches!(name.as_str(), "textarea" | "xmp" | "template")
+                && !matches!(name.as_str(), "textarea" | "xmp")
         } else {
             TAGS.contains(&name.as_str())
         };
