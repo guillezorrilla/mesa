@@ -36,7 +36,7 @@ const ANSWERED: [&str; 10] = [
     "git graph",
 ];
 
-fn answer(call: &Call) -> Option<ExitCode> {
+pub(super) fn answer(call: &Call) -> Option<ExitCode> {
     if crate::git_write::ANSWERED.contains(&call.name.as_str()) {
         return crate::git_write::answer(call);
     }
@@ -53,7 +53,6 @@ fn answer(call: &Call) -> Option<ExitCode> {
         return crate::git_text::answer(call);
     }
     if !ANSWERED.contains(&call.name.as_str())
-        || call.values.given("checkout")
         || (call.values.given("branch") && call.name != "git graph")
     {
         return None;
@@ -64,9 +63,16 @@ fn answer(call: &Call) -> Option<ExitCode> {
     }
     let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
     let project = call.one("project")?;
-    let checkout = match crate::git::root_checkout(&registry, project)? {
-        Ok(checkout) => checkout,
-        Err((code, message)) => return Some(fail(call.json, code, &message)),
+    let checkout = if call.values.given("checkout") {
+        match crate::git::selected_checkout(call, project)? {
+            Ok(checkout) => checkout,
+            Err(code) => return Some(code),
+        }
+    } else {
+        match crate::git::root_checkout(&registry, project)? {
+            Ok(checkout) => checkout,
+            Err((code, message)) => return Some(fail(call.json, code, &message)),
+        }
     };
     let s = |v: &Value| v.as_str().unwrap_or_default().to_owned();
     let short = |v: &Value| s(v).chars().take(7).collect::<String>();

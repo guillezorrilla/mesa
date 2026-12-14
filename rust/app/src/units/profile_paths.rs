@@ -32,7 +32,12 @@ pub fn captured(args: &[String], extra: &[(&str, &str)]) -> Option<Value> {
             for (name, value) in extra {
                 call.values = call.values.with(name, value);
             }
-            answer(&call)
+            // The units the front door routes by first word (mod.rs dispatch).
+            match call.name.split(' ').next() {
+                Some("git") => super::git_path::answer(&call),
+                Some("tasks" | "gates") => super::format::answer(&call),
+                _ => answer(&call),
+            }
         }
     })
 }
@@ -252,7 +257,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
                     "list a crew with mesa sessions <id> --children",
                 ));
             };
-            crate::lookups::session(call, id)
+            crate::lookups::session(call, id).or_else(|| crate::crew::answer(call, id))
         }
         // Each reads the session's record first (`store.get`) and nothing before it shows.
         "force-start" => crate::force_start::answer(call),
@@ -479,6 +484,12 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "prs" => crate::prs::list(call),
         "prs setup" => crate::prs::setup(call),
         "prs merge" => crate::pr_merge::answer(call),
+        "prs show" | "prs drafts" => crate::pr_show::answer(call),
+        "prs diff" => crate::pr_diff::answer(call),
+        "prs draft" => crate::pr_drafts::draft(call),
+        "prs discard" => crate::pr_drafts::discard(call),
+        "prs resolve" => crate::pr_resolve::answer(call),
+        "prs start" => crate::pr_review_start::answer(call),
         "pr-events" => crate::pr_events::answer(call),
         "notifications"
         | "notifications read"

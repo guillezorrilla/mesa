@@ -83,7 +83,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
 type Refusal = (&'static str, &'static str);
 
 /// `readImage`: the bytes and their type, core's refusal, or `None` for an error it rethrows.
-fn read_image(path: &str) -> Option<Result<(Vec<u8>, &'static str), Refusal>> {
+pub(crate) fn read_image(path: &str) -> Option<Result<(Vec<u8>, &'static str), Refusal>> {
     // O_NOFOLLOW refuses a link as the last part of the path.
     match std::fs::symlink_metadata(path) {
         Ok(meta) if meta.file_type().is_symlink() => {

@@ -11,7 +11,7 @@ const JSON_OUT: [&str; 4] = ["--output", "json", "--output-summary", "none"];
 const BATCH: usize = 25;
 
 /// `twg`: one call, 60 s, its JSON answer.
-fn twg(args: &[&str]) -> Option<Result<Value, Failure>> {
+pub fn twg(args: &[&str]) -> Option<Result<Value, Failure>> {
     let all: Vec<&str> = args.iter().chain(&JSON_OUT).copied().collect();
     crate::pr_list::read_json("twg", &all, 60)
 }
@@ -125,7 +125,7 @@ fn nullish<'a, T>(
 }
 
 /// User: the account id, else (a former user) the uuid.
-fn user(v: &Value) -> Option<String> {
+pub fn user(v: &Value) -> Option<String> {
     let o = v.as_object()?;
     let id = optional(o, "account_id", Value::as_str)?;
     let uuid = text(o, "uuid")?;
@@ -140,7 +140,7 @@ fn person(v: &Value) -> Option<(String, String)> {
 
 /// `Pr` checked, then `facts`: approvals and change requests are reviews, and a reviewer's
 /// comments are their review (#808), dated by their latest one.
-fn facts(v: &Value, me: &str) -> Option<Pr> {
+pub fn facts(v: &Value, me: &str) -> Option<Pr> {
     let pr = v.as_object()?;
     let number = int(pr.get("id")?)?;
     let title = text(pr, "title")?;

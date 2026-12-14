@@ -48,6 +48,8 @@ pub struct Open<'a> {
     pub cwd: Option<&'a str>,
     /// The rule and run that started it (OpenInput.automation), kept on its record.
     pub automation: Option<Value>,
+    /// The pull request it reviews (mesa prs start), kept on its record; its deny rules follow.
+    pub review: Option<Value>,
 }
 
 type Record = Map<String, Value>;
@@ -585,6 +587,7 @@ pub fn opened(call: &Call, config: Value, o: &Open) -> Option<Opened> {
         model: o.model,
         effort: o.effort,
     };
+    let deny = agents::review_deny(&agent, o.review.as_ref());
     let command = |id: &str, goal: Option<&str>, dirs: &[String]| {
         agents::start_command(
             &agent,
@@ -595,7 +598,7 @@ pub fn opened(call: &Call, config: Value, o: &Open) -> Option<Opened> {
                 agent_session_id: agent_session_id.as_deref(),
                 goal,
                 mode,
-                disallowed: &[],
+                disallowed: &deny,
                 dirs,
             },
         )
@@ -669,6 +672,9 @@ pub fn opened(call: &Call, config: Value, o: &Open) -> Option<Opened> {
     }
     if let Some(item) = &o.from {
         fields.insert("from".into(), item.clone());
+    }
+    if let Some(review) = &o.review {
+        fields.insert("review".into(), review.clone());
     }
     if let Some(w) = &o.worktree {
         fields.insert("worktree".into(), w.clone());

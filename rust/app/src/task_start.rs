@@ -13,16 +13,13 @@ use crate::dispatch::Call;
 use crate::open_session::Opened;
 use crate::output::{fail, say_data};
 use crate::state::{Change, change_json, now_iso};
-use crate::task_file::{valid, with_gates, with_states};
-
-/// START_LIMIT: the failed starts in a row that fail a task.
-const START_LIMIT: i64 = 3;
+use crate::task_file::{failed_start, settled_file, valid, with_gates, with_states};
 
 /// The claim's checks, before the worker's own: core's not_found or not-ready refusal, or the
 /// task's spec; `None` for the original.
 pub fn ready(call: &Call, file: &Path, id: &str) -> Option<Result<String, ExitCode>> {
     let read = change_json::<(), Result<String, (&str, String)>>(file, |current| {
-        let Some((tasks, gates)) = valid(current).filter(|(t, _)| settled(t)) else {
+        let Some((tasks, gates)) = settled_file(call, current) else {
             return Change::Original;
         };
         // Nothing written: the file stays as it is read.
@@ -49,7 +46,7 @@ pub fn start(
     let json = call.json;
     let started_at = now_iso();
     let claimed = change_json::<Value, (&str, String)>(file, |current| {
-        let Some((tasks, gates)) = valid(current).filter(|(t, _)| settled(t)) else {
+        let Some((tasks, gates)) = settled_file(call, current) else {
             return Change::Original;
         };
         let tasks = with_states(tasks);
@@ -80,11 +77,9 @@ pub fn start(
     let opened = open();
     let Some(opened) = opened else {
         // The original starts it again from the start: the claim goes back as it was.
-        let _ = change(
-            file,
-            id,
-            |t| if ours(t) { before.clone() } else { t.clone() },
-        );
+        let _ = change(call, file, id, |t| {
+            if ours(t) { before.clone() } else { t.clone() }
+        });
         return None;
     };
     match opened {
@@ -94,7 +89,7 @@ pub fn start(
                 r.insert("task".into(), json!(id));
                 true
             });
-            let task = change(file, id, |t| {
+            let task = change(call, file, id, |t| {
                 if !ours(t) {
                     return t.clone();
                 }
@@ -130,7 +125,7 @@ pub fn start(
         }
         Opened::Refused(failure) => {
             let asked_wrong = failure.code == "usage" || failure.code == "not_found";
-            let _ = change(file, id, |t| match (ours(t), asked_wrong) {
+            let _ = change(call, file, id, |t| match (ours(t), asked_wrong) {
                 (false, _) => t.clone(),
                 (true, true) => waiting(t),
                 (true, false) => failed_start(t, &failure.message),
@@ -139,18 +134,22 @@ pub fn start(
         }
         // A refusal said on the way: a usage or not_found one, so asked wrong.
         Opened::Said(code) => {
-            let _ = change(file, id, |t| if ours(t) { waiting(t) } else { t.clone() });
+            let _ = change(
+                call,
+                file,
+                id,
+                |t| if ours(t) { waiting(t) } else { t.clone() },
+            );
             Some(code)
         }
     }
 }
 
 /// `update` after the claim: task `id` replaced by `next` of it, the states worked out, and
-/// the task as it reads. shortcut: a task another start claimed meanwhile is not settled by its
-/// worker's news here; settle it once task settling is ported.
-fn change(file: &Path, id: &str, next: impl FnOnce(&Value) -> Value) -> Option<Value> {
+/// the task as it reads, the file settled first.
+fn change(call: &Call, file: &Path, id: &str, next: impl FnOnce(&Value) -> Value) -> Option<Value> {
     change_json::<Value, ()>(file, |current| {
-        let Some((mut tasks, gates)) = valid(current) else {
+        let Some((mut tasks, gates)) = settled_file(call, current) else {
             return Change::Fail(());
         };
         let Some(at) = tasks.iter().position(|t| t["id"] == id) else {
@@ -197,34 +196,10 @@ fn claimable<'a>(
     Ok(found)
 }
 
-/// No task running: settle() then only works out the waiting tasks' states.
-fn settled(tasks: &[Value]) -> bool {
-    !tasks.iter().any(|t| t["state"] == "running")
-}
-
 /// A start asked wrong: the task back to waiting, its claim's time gone.
 fn waiting(t: &Value) -> Value {
     let mut next = t.as_object().cloned().unwrap_or_default();
     next.shift_remove("startedAt");
     next.insert("state".into(), json!("pending"));
-    Value::Object(next)
-}
-
-/// `failedStart`: one more failed start, the task back to waiting, or failed at START_LIMIT.
-fn failed_start(t: &Value, why: &str) -> Value {
-    let mut next = t.as_object().cloned().unwrap_or_default();
-    next.shift_remove("startedAt");
-    next.shift_remove("worker");
-    let count = t["startFailures"].as_i64().unwrap_or(0) + 1;
-    if count >= START_LIMIT {
-        next.insert("state".into(), json!("failed"));
-        next.insert(
-            "reason".into(),
-            json!(format!("start failed {count} times: {why}")),
-        );
-    } else {
-        next.insert("state".into(), json!("pending"));
-    }
-    next.insert("startFailures".into(), json!(count));
     Value::Object(next)
 }

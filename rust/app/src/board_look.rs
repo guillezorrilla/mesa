@@ -1689,7 +1689,7 @@ pub(crate) fn crew_reports(call: &Call) -> Option<(Map<String, Value>, Vec<Strin
         .as_array()
         .into_iter()
         .flatten()
-        .filter(|q| q.get("answeredAt").is_none())
+        .filter(|q| !crate::js_json::truthy(&q["answeredAt"]))
         .filter_map(|q| q["child"].as_str().map(str::to_owned))
         .collect();
     Some((latest, asking))
@@ -1743,6 +1743,9 @@ fn crew_news(
     }
     rows.into_iter()
         .map(|mut row| {
+            if row["managed"] != true {
+                return row;
+            }
             let id = row["id"].as_str().unwrap_or_default().to_owned();
             if let (Some(progress), Some((_, over))) = (
                 row["progress"]["at"].as_str(),
@@ -1766,25 +1769,13 @@ fn crew_news(
                     row["taskTitle"] = json!(title);
                 }
             }
-            // crewReport: the child's newest report that says something.
-            if reports
-                && let Some(said) = latest
-                    .get(&id)
-                    .filter(|r| crate::js_json::truthy(&r["message"]))
-            {
-                let mut report = Map::new();
-                for key in ["kind", "at", "message"] {
-                    report.insert(key.into(), said[key].clone());
+            if reports {
+                if let Some(report) = latest.get(&id).and_then(crate::crew::crew_report) {
+                    row["report"] = report;
                 }
-                for key in ["outcome", "question", "details"] {
-                    if said.get(key).is_some_and(crate::js_json::truthy) {
-                        report.insert(key.into(), said[key].clone());
-                    }
+                if asking.contains(&id) {
+                    row["asking"] = json!(true);
                 }
-                row["report"] = Value::Object(report);
-            }
-            if reports && asking.contains(&id) {
-                row["asking"] = json!(true);
             }
             row
         })

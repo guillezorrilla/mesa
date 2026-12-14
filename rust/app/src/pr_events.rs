@@ -102,12 +102,17 @@ fn number(n: &Value) -> Option<String> {
 /// `sendable` with a worktree (`watched`): a live Mesa agent session, or a sleeping one, in a
 /// worktree of its own.
 pub fn watched(row: &Value) -> bool {
+    sendable(row) && row.get("worktree").is_some()
+}
+
+/// lifecycle.ts `sendable`: a live Mesa agent session, or a sleeping one, which a send wakes.
+pub fn sendable(row: &Value) -> bool {
     let truthy = |k: &str| crate::js_json::truthy(&row[k]);
     let reviewable =
         row["managed"] == true && row["kind"] == "interactive" && row["agent"] != "terminal";
     let live = reviewable && truthy("alive") && !truthy("endedAt");
     let asleep = row["managed"] == true && truthy("sleeping") && !truthy("endedAt");
-    (live || (reviewable && asleep)) && row.get("worktree").is_some()
+    live || (reviewable && asleep)
 }
 
 /// The service's `scan`: the board's watched rows, and what gh finds on their pull requests.

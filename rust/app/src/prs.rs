@@ -81,7 +81,7 @@ fn host_repo(rest: &str) -> Option<(&str, String)> {
 
 /// `resolveRemote`: the provider and repo of a remote on GitHub or Bitbucket, `Some(None)` for
 /// another host; an ssh host alias is read through `ssh -G`, the host git's ssh would reach.
-fn provider_of(remote: &str) -> Option<Option<(&'static str, String)>> {
+pub fn provider_of(remote: &str) -> Option<Option<(&'static str, String)>> {
     let url = remote.trim();
     let Some((host, repo)) = parts(url) else {
         return Some(None);

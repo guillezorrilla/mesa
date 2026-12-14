@@ -210,6 +210,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         decided: None,
         cwd: None,
         automation: None,
+        review: None,
     };
     let id = match crate::open_session::opened(call, config, &open)? {
         crate::open_session::Opened::Started(record, ..) => record.get("id")?.as_str()?.to_owned(),
