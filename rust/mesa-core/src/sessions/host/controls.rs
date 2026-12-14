@@ -1,0 +1,642 @@
+//! A Structured session's model, effort and permission mode (sessions/host/controls.ts, ADR-0029,
+//! #1201): `mesa sessions controls` reads them as its agent last confirmed them in its journal
+//! (`readControls`, with control-choices.ts `agentModes`), and `mesa sessions model` and `mesa
+//! sessions mode` change them through its host and wait for Claude's confirmation
+//! (`applyControls`, recorded as sessions/service/windows.ts `setControls` records it: no receipt).
+
+use std::path::Path;
+use std::process::ExitCode;
+
+use serde_json::{Map, Value, json};
+
+use crate::cli::dispatch::Call;
+use crate::cli::output::{Failure, say_data};
+
+/// launch-flags.ts CLAUDE_MODEL_ALIASES.
+const CLAUDE_MODEL_ALIASES: [&str; 4] = ["opus", "sonnet", "haiku", "fable"];
+/// launch-flags.ts EFFORTS.
+const CLAUDE_EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
+const CODEX_EFFORTS: [&str; 5] = ["minimal", "low", "medium", "high", "xhigh"];
+/// names.ts CLAUDE_PERMISSION_MODES.
+const CLAUDE_PERMISSION_MODES: [&str; 6] = [
+    "acceptEdits",
+    "auto",
+    "bypassPermissions",
+    "manual",
+    "dontAsk",
+    "plan",
+];
+/// control-choices.ts CLAUDE_MODES, in Claude Desktop's order.
+const CLAUDE_MODES: [&str; 5] = ["auto", "manual", "acceptEdits", "plan", "bypassPermissions"];
+/// codex/presets.ts CODEX_PRESETS: id, approval policy, sandbox.
+const CODEX_PRESETS: [(&str, &str, &str); 3] = [
+    ("read-only", "on-request", "readOnly"),
+    ("auto", "on-request", "workspaceWrite"),
+    ("full-access", "never", "dangerFullAccess"),
+];
+/// How long a change waits for the agent to confirm it, and how often it looks.
+const CONFIRM_MS: u64 = 10_000;
+const POLL_MS: u64 = 25;
+
+/// control-choices.ts `agentModes`: the modes each agent offers, the risky one only to a session
+/// that started with it.
+fn agent_modes(agent: &str, started: Option<&str>) -> Vec<&'static str> {
+    let (risky, all): (&str, Vec<&'static str>) = if agent == "claude" {
+        ("bypassPermissions", CLAUDE_MODES.to_vec())
+    } else {
+        ("full-access", CODEX_PRESETS.iter().map(|p| p.0).collect())
+    };
+    all.into_iter()
+        .filter(|m| *m != risky || started == Some(risky))
+        .collect()
+}
+
+/// `availableModels`: the models a `/model` reply lists (`Available: sonnet, opus, or a full model
+/// ID.`), none when it lists none.
+fn available_models(text: &str) -> Vec<String> {
+    let Some(line) = text
+        .lines()
+        .find_map(|l| l.split_once("Available: ").map(|(_, r)| r))
+    else {
+        return Vec::new();
+    };
+    let line = line.strip_suffix('.').unwrap_or(line);
+    let line = line
+        .strip_suffix(" or a full model ID")
+        .map(|l| l.strip_suffix(',').unwrap_or(l))
+        .unwrap_or(line);
+    line.split(", ")
+        .filter(|m| !m.is_empty() && !m.chars().any(char::is_whitespace))
+        .map(str::to_owned)
+        .collect()
+}
+
+/// EFFORT_SET: the level of a `Set effort level to <level>` reply.
+fn effort_set(text: &str) -> Option<&str> {
+    let rest = text.strip_prefix("Set effort level to ")?;
+    let end = rest
+        .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+        .unwrap_or(rest.len());
+    (end > 0).then(|| &rest[..end])
+}
+
+/// `syntheticText`: a reply Claude Code wrote itself for a slash command, its text blocks joined.
+fn synthetic_text(e: &Value) -> Option<String> {
+    if e["type"] != "assistant" || e["message"]["model"] != "<synthetic>" {
+        return None;
+    }
+    Some(match &e["message"]["content"] {
+        Value::String(text) => text.clone(),
+        Value::Array(blocks) => blocks
+            .iter()
+            .map(|b| {
+                if b["type"] == "text" {
+                    b["text"].as_str().unwrap_or_default()
+                } else {
+                    ""
+                }
+            })
+            .collect(),
+        _ => String::new(),
+    })
+}
+
+/// `journalEntries`: each line's `sent` object, or the event the agent printed.
+enum Entry {
+    Sent(Value),
+    Event(Value),
+}
+
+fn entries(lines: &[&str]) -> Vec<Entry> {
+    lines
+        .iter()
+        .filter_map(|line| match crate::shared::js_json::parse(line) {
+            Some(Some(entry)) => Some(entry),
+            _ => None,
+        })
+        .filter_map(|mut entry| {
+            if crate::shared::js_json::truthy(&entry["sent"]) {
+                Some(Entry::Sent(entry["sent"].take()))
+            } else {
+                entry.get_mut("event").map(|e| Entry::Event(e.take()))
+            }
+        })
+        .collect()
+}
+
+/// `structuredAgent`: a Structured Claude Code or Codex session's agent; others refused as usage.
+fn structured_agent(r: &Map<String, Value>) -> Result<&'static str, Failure> {
+    let id = r.get("id").and_then(Value::as_str).unwrap_or_default();
+    let agent = match r.get("agent").and_then(Value::as_str) {
+        Some("claude") => "claude",
+        Some("codex") => "codex",
+        _ => "",
+    };
+    if r.get("view").and_then(Value::as_str) != Some("structured") || agent.is_empty() {
+        return Err(Failure::new(
+            "usage",
+            format!(
+                "session {id} is not in Structured view; mesa sessions view {id} structured first"
+            ),
+        ));
+    }
+    Ok(agent)
+}
+
+/// `readControls`: session `r`'s controls from its journal's `lines`, its record's model and
+/// effort first.
+pub fn read_controls(
+    r: &Map<String, Value>,
+    lines: &[&str],
+) -> Result<Map<String, Value>, Failure> {
+    let agent = structured_agent(r)?;
+    let claude = agent == "claude";
+    let mut c = Map::new();
+    c.insert("session".into(), r["id"].clone());
+    c.insert("agent".into(), json!(agent));
+    for key in ["model", "effort"] {
+        if let Some(v) = r.get(key).filter(|v| crate::shared::js_json::truthy(v)) {
+            c.insert(key.into(), v.clone());
+        }
+    }
+    let models: Vec<&str> = if claude {
+        CLAUDE_MODEL_ALIASES.to_vec()
+    } else {
+        Vec::new()
+    };
+    c.insert("models".into(), json!(models));
+    let efforts = if claude {
+        CLAUDE_EFFORTS
+    } else {
+        CODEX_EFFORTS
+    };
+    c.insert("efforts".into(), json!(efforts));
+    c.insert("modes".into(), json!([]));
+    if claude {
+        // Claude Code's own default on its paid plans; Codex names its own in its model list.
+        c.insert("defaultModel".into(), json!("opus"));
+    }
+    // Claude names its ask-each-time mode `default` in events and takes it back as `manual`.
+    let set_mode = |c: &mut Map<String, Value>, mode: &str| {
+        let mode = if mode == "default" { "manual" } else { mode };
+        c.insert("mode".into(), json!(mode));
+        if c.get("defaultMode").is_none() {
+            c.insert("defaultMode".into(), json!(mode));
+        }
+    };
+    let mut asked: Option<String> = None;
+    for entry in entries(lines) {
+        let e = match entry {
+            Entry::Sent(sent) => {
+                asked = (sent["type"] == "user")
+                    .then(|| {
+                        sent["text"]
+                            .as_str()
+                            .map(|t| crate::shared::schema::js_trim(t).to_owned())
+                    })
+                    .flatten();
+                if !claude && sent["type"] == "model" {
+                    for key in ["model", "effort"] {
+                        if let Some(v) = sent[key].as_str() {
+                            c.insert(key.into(), json!(v));
+                        }
+                    }
+                }
+                // Codex takes a preset at its next turn: the host's word is all there is to read.
+                if !claude
+                    && sent["type"] == "mode"
+                    && let Some(mode) = sent["mode"].as_str()
+                {
+                    set_mode(&mut c, mode);
+                }
+                continue;
+            }
+            Entry::Event(e) => e,
+        };
+        if !claude {
+            codex_event(&mut c, &e, &set_mode);
+            continue;
+        }
+        match (e["type"].as_str(), e["subtype"].as_str()) {
+            (Some("system"), Some("init")) => {
+                if let Some(model) = e["model"].as_str().filter(|m| !m.is_empty()) {
+                    c.insert("model".into(), json!(model));
+                }
+                if let Some(mode) = e["permissionMode"].as_str().filter(|m| !m.is_empty()) {
+                    set_mode(&mut c, mode);
+                }
+            }
+            (Some("system"), Some("status")) => {
+                if let Some(mode) = e["permissionMode"].as_str() {
+                    set_mode(&mut c, mode);
+                }
+            }
+            (Some("control_response"), _) if e["response"]["subtype"] == "success" => {
+                let response = &e["response"]["response"];
+                if let Some(model) = response["model"].as_str() {
+                    c.insert("model".into(), json!(model));
+                }
+                if let Some(mode) = response["mode"].as_str() {
+                    set_mode(&mut c, mode);
+                }
+            }
+            _ => {}
+        }
+        let Some(text) = synthetic_text(&e) else {
+            continue;
+        };
+        if let Some(effort) = effort_set(&text) {
+            c.insert("effort".into(), json!(effort));
+        }
+        let asked = asked.take();
+        if asked.as_deref() == Some("/usage") {
+            c.insert("usage".into(), json!(text));
+        }
+        let models = if asked.as_deref() == Some("/model") {
+            available_models(&text)
+        } else {
+            Vec::new()
+        };
+        if !models.is_empty() {
+            c.insert("models".into(), json!(models));
+        }
+    }
+    let started = c
+        .get("defaultMode")
+        .and_then(Value::as_str)
+        .map(str::to_owned);
+    c.insert(
+        "modes".into(),
+        json!(agent_modes(agent, started.as_deref())),
+    );
+    Ok(c)
+}
+
+/// A Codex app-server line as readControls reads it: a thread's model and preset, the model list.
+fn codex_event(
+    c: &mut Map<String, Value>,
+    e: &Value,
+    set_mode: &dyn Fn(&mut Map<String, Value>, &str),
+) {
+    // parseAppServerLine: a response to Mesa's request `<method>#<n>`, with no error.
+    if e.get("method").is_some() || e.get("id").is_none() || e["error"].is_object() {
+        return;
+    }
+    let id = crate::sessions::host::client::js_string(&e["id"]);
+    let method = id.split('#').next().unwrap_or_default();
+    let result = &e["result"];
+    match method {
+        "thread/start" | "thread/resume" => {
+            if result["thread"]["id"].as_str().is_none_or(str::is_empty) {
+                return;
+            }
+            if let Some(model) = result["model"].as_str().filter(|m| !m.is_empty())
+                && c.get("model").is_none()
+            {
+                c.insert("model".into(), json!(model));
+            }
+            let policy = result["approvalPolicy"].as_str();
+            let sandbox = result["sandbox"]["type"].as_str();
+            let preset = CODEX_PRESETS
+                .iter()
+                .find(|p| Some(p.1) == policy && Some(p.2) == sandbox);
+            if let Some(preset) = preset
+                && c.get("mode").is_none()
+            {
+                set_mode(c, preset.0);
+            }
+        }
+        "model/list" => {
+            let models: Vec<(String, String, bool)> = result["data"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|m| {
+                    let id = m["id"].as_str().filter(|i| !i.is_empty())?;
+                    if m["hidden"] == true {
+                        return None;
+                    }
+                    let name = m["displayName"]
+                        .as_str()
+                        .filter(|n| !n.is_empty())
+                        .unwrap_or(id);
+                    Some((id.to_owned(), name.to_owned(), m["isDefault"] == true))
+                })
+                .collect();
+            c.insert(
+                "models".into(),
+                json!(models.iter().map(|m| &m.0).collect::<Vec<_>>()),
+            );
+            let labels: Map<String, Value> =
+                models.iter().map(|m| (m.0.clone(), json!(m.1))).collect();
+            c.insert("modelLabels".into(), Value::Object(labels));
+            if let Some(fallback) = models.iter().find(|m| m.2) {
+                c.insert("defaultModel".into(), json!(fallback.0));
+            }
+        }
+        _ => {}
+    }
+}
+
+/// The CLI's `controlsText`: model, effort, mode on one line.
+fn controls_text(c: &Map<String, Value>) -> String {
+    let text = |k: &str| c.get(k).and_then(Value::as_str).filter(|v| !v.is_empty());
+    let mut parts = vec![text("model").unwrap_or("model unknown").to_owned()];
+    if let Some(q) = text("effortQueued") {
+        parts.push(format!("effort {q} after this turn"));
+    } else if let Some(e) = text("effort") {
+        parts.push(format!("effort {e}"));
+    }
+    if let Some(m) = text("mode") {
+        parts.push(format!("mode {m}"));
+    }
+    format!(
+        "{}: {}",
+        text("session").unwrap_or_default(),
+        parts.join(", ")
+    )
+}
+
+/// Session `id`'s record (store.get) and journal lines' text.
+fn read(call: &Call, id: &str) -> Result<(Map<String, Value>, String), Failure> {
+    let dir = crate::profile::context::path_of(call, "sessions");
+    let r = crate::sessions::record::store::record(Path::new(&dir), id)?;
+    let journal = crate::sessions::host::session::journal_file(call, id);
+    let text = crate::sessions::host::session::read_journal(&journal)
+        .ok_or_else(|| Failure::internal(format!("session {id}'s journal does not read")))?;
+    Ok((r, text))
+}
+
+/// `sessionControls`: session `id`'s controls as its journal shows them now.
+fn session_controls(call: &Call, id: &str) -> Result<Map<String, Value>, Failure> {
+    let (r, text) = read(call, id)?;
+    read_controls(&r, &crate::sessions::host::session::journal_lines(&text))
+}
+
+/// `mesa sessions controls <session>`.
+pub fn controls(call: &Call) -> ExitCode {
+    let json = call.json;
+    match session_controls(call, call.arg("session")) {
+        Ok(c) => {
+            let mut text = controls_text(&c);
+            if let Some(usage) = c
+                .get("usage")
+                .and_then(Value::as_str)
+                .filter(|u| !u.is_empty())
+            {
+                text = format!("{text}\n{usage}");
+            }
+            say_data(json, &Value::Object(c), &text)
+        }
+        Err(failure) => failure.answer(json),
+    }
+}
+
+/// `mesa sessions model <session> [model] [--effort]` and `mesa sessions mode <session> <mode>`.
+pub fn set(call: &Call) -> ExitCode {
+    let json = call.json;
+    let (model, effort, mode) = if call.name == "sessions mode" {
+        (None, None, call.one("mode"))
+    } else {
+        (call.one("model"), call.values.value("effort"), None)
+    };
+    match apply(call, call.arg("session"), model, effort, mode) {
+        Ok(c) => {
+            let text = controls_text(&c);
+            let mut data = Value::Object(c);
+            data["receipt"] = Value::Null;
+            say_data(json, &data, &text)
+        }
+        Err(failure) => failure.answer(json),
+    }
+}
+
+/// `confirmed`: whether Claude's `events` since a change confirm it: `Some(Ok)`, `Some(Err)` with
+/// the agent's reason, or `None` while they do not say yet.
+fn confirmed(
+    events: &[Value],
+    model: bool,
+    effort: bool,
+    mode: bool,
+) -> Option<Result<(), String>> {
+    let (mut model, mut effort, mut mode) = (!model, !effort, !mode);
+    for e in events {
+        if e["type"] == "control_response" {
+            let response = &e["response"];
+            if response["subtype"] != "success" {
+                let reason = response["error"].as_str().unwrap_or("the agent refused it");
+                return Some(Err(reason.to_owned()));
+            }
+            model |= response["response"]["model"].is_string();
+            mode |= response["response"]["mode"].is_string();
+        }
+        // Only a reply about effort speaks for it: another command's, a /usage say, is not a refusal.
+        if let Some(text) = synthetic_text(e)
+            && !effort
+            && text.to_lowercase().contains("effort")
+        {
+            if effort_set(&text).is_none() {
+                return Some(Err(crate::shared::schema::js_trim(&text).to_owned()));
+            }
+            effort = true;
+        }
+    }
+    (model && effort && mode).then_some(Ok(()))
+}
+
+/// `applyControls`: session `id`'s model, effort or mode changed through its host, its controls
+/// once the agent confirms (Claude) or takes them for its next turn (Codex).
+fn apply(
+    call: &Call,
+    id: &str,
+    model: Option<&str>,
+    effort: Option<&str>,
+    mode: Option<&str>,
+) -> Result<Map<String, Value>, Failure> {
+    let (record, text) = read(call, id)?;
+    let agent = structured_agent(&record)?;
+    if model.is_none() && effort.is_none() && mode.is_none() {
+        return Err(Failure::new("usage", "pass a model, an effort or a mode"));
+    }
+    if let Some(why) = crate::agents::command::session_model_refusal(agent, model, effort) {
+        return Err(Failure::new("usage", why));
+    }
+    if let Some(mode) = mode {
+        let modes: Vec<&str> = if agent == "claude" {
+            CLAUDE_PERMISSION_MODES.to_vec()
+        } else {
+            CODEX_PRESETS.iter().map(|p| p.0).collect()
+        };
+        if !modes.contains(&mode) {
+            let message = format!("mode is one of {}", modes.join(", "));
+            return Err(Failure::new("usage", message));
+        }
+    }
+    let before = crate::sessions::host::session::journal_lines(&text).len();
+    let socket =
+        Path::new(&crate::profile::context::path_of(call, "hosts")).join(format!("{id}.sock"));
+    let unavailable = |why: &str| Failure::new("agent_unavailable", format!("session {id}: {why}"));
+    let mut asks = Vec::new();
+    let (model, effort) = (model.filter(|m| !m.is_empty()), effort);
+    if model.is_some() || effort.is_some_and(|e| !e.is_empty()) {
+        let mut ask = json!({"type": "model"});
+        if let Some(m) = model {
+            ask["model"] = json!(m);
+        }
+        if let Some(e) = effort.filter(|e| !e.is_empty()) {
+            ask["effort"] = json!(e);
+        }
+        asks.push(ask);
+    }
+    if let Some(m) = mode.filter(|m| !m.is_empty()) {
+        asks.push(json!({"type": "mode", "mode": m}));
+    }
+    for ask in asks {
+        let reply = crate::sessions::host::client::ask(&socket, &ask.to_string())
+            .filter(|r| !r.is_null())
+            .ok_or_else(|| unavailable("its host does not answer"))?;
+        if !crate::shared::js_json::truthy(&reply["ok"]) {
+            return Err(unavailable(&crate::sessions::host::client::js_string(
+                &reply["error"],
+            )));
+        }
+    }
+    // Mid-turn Claude queues `/effort` behind the turn: the rest is confirmed, the effort queued.
+    let queued = effort.is_some() && in_turn(&record);
+    if agent == "claude" {
+        let journal = crate::sessions::host::session::journal_file(call, id);
+        let mut waited = 0;
+        loop {
+            let text = crate::sessions::host::session::read_journal(&journal).unwrap_or_default();
+            let lines = crate::sessions::host::session::journal_lines(&text);
+            let events: Vec<Value> = entries(lines.get(before..).unwrap_or_default())
+                .into_iter()
+                .filter_map(|e| match e {
+                    Entry::Event(e) => Some(e),
+                    Entry::Sent(_) => None,
+                })
+                .collect();
+            match confirmed(
+                &events,
+                model.is_some(),
+                effort.is_some() && !queued,
+                mode.is_some(),
+            ) {
+                Some(Ok(())) => break,
+                Some(Err(reason)) => return Err(unavailable(&reason)),
+                None => {}
+            }
+            if waited >= CONFIRM_MS {
+                return Err(unavailable("the agent did not confirm the change in 10 s"));
+            }
+            std::thread::sleep(std::time::Duration::from_millis(POLL_MS));
+            waited += POLL_MS;
+        }
+    }
+    if model.is_some() || effort.is_some_and(|e| !e.is_empty()) {
+        let dir = crate::profile::context::path_of(call, "sessions");
+        let written = crate::sessions::record::store::edit(Path::new(&dir), id, |r| {
+            if let Some(m) = model {
+                r.insert("model".into(), json!(m));
+            }
+            if let Some(e) = effort.filter(|e| !e.is_empty()) {
+                r.insert("effort".into(), json!(e));
+            }
+            true
+        });
+        written
+            .ok_or_else(|| Failure::internal(format!("session {id}'s record was not written")))?;
+    }
+    let mut after = session_controls(call, id)?;
+    if let Some(e) = effort.filter(|_| queued) {
+        after.insert("effortQueued".into(), json!(e));
+    }
+    Ok(after)
+}
+
+/// lifecycle.ts `inTurn`: working, or waiting on a person.
+pub fn in_turn(r: &Map<String, Value>) -> bool {
+    let r = Value::Object(r.clone());
+    r["lastState"]["state"] == "working" || crate::sessions::input::send::waiting(&r)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn record(agent: &str) -> Map<String, Value> {
+        json!({"id": "a1b2c3d4", "agent": agent, "view": "structured", "lastState": {"state": "idle"}})
+            .as_object()
+            .cloned()
+            .unwrap()
+    }
+
+    #[test]
+    fn a_model_reply_lists_its_models() {
+        let text = "Current model: opus\nAvailable: sonnet, opus, haiku, or a full model ID.";
+        assert_eq!(available_models(text), ["sonnet", "opus", "haiku"]);
+        assert_eq!(available_models("Available: a, b."), ["a", "b"]);
+        assert!(available_models("no list").is_empty());
+    }
+
+    #[test]
+    fn claude_controls_follow_its_journal() {
+        let lines = [
+            r#"{"at":"t","event":{"type":"system","subtype":"init","model":"claude-opus","permissionMode":"default"}}"#,
+            r#"{"at":"t","sent":{"type":"user","text":" /usage "}}"#,
+            r#"{"at":"t","event":{"type":"assistant","message":{"model":"<synthetic>","content":[{"type":"text","text":"5% used"}]}}}"#,
+            r#"{"at":"t","event":{"type":"control_response","response":{"subtype":"success","response":{"mode":"plan"}}}}"#,
+            r#"{"at":"t","event":{"type":"assistant","message":{"model":"<synthetic>","content":"Set effort level to high"}}}"#,
+            "not json",
+        ];
+        let c = read_controls(&record("claude"), &lines).unwrap();
+        assert_eq!(c["model"], "claude-opus");
+        assert_eq!(c["mode"], "plan");
+        assert_eq!(c["defaultMode"], "manual");
+        assert_eq!(c["effort"], "high");
+        assert_eq!(c["usage"], "5% used");
+        assert_eq!(c["modes"], json!(["auto", "manual", "acceptEdits", "plan"]));
+        assert_eq!(
+            controls_text(&c),
+            "a1b2c3d4: claude-opus, effort high, mode plan"
+        );
+    }
+
+    #[test]
+    fn codex_controls_read_its_thread_and_models() {
+        let lines = [
+            r#"{"at":"t","event":{"id":"thread/start#1","result":{"thread":{"id":"th"},"model":"gpt-5","approvalPolicy":"never","sandbox":{"type":"dangerFullAccess"}}}}"#,
+            r#"{"at":"t","event":{"id":"model/list#2","result":{"data":[{"id":"gpt-5","displayName":"GPT-5","isDefault":true},{"id":"x","hidden":true}]}}}"#,
+        ];
+        let c = read_controls(&record("codex"), &lines).unwrap();
+        assert_eq!(c["model"], "gpt-5");
+        assert_eq!(c["mode"], "full-access");
+        assert_eq!(c["models"], json!(["gpt-5"]));
+        assert_eq!(c["defaultModel"], "gpt-5");
+        assert_eq!(c["modes"], json!(["read-only", "auto", "full-access"]));
+    }
+
+    #[test]
+    fn a_terminal_session_has_no_controls() {
+        let mut r = record("claude");
+        r.remove("view");
+        let refused = read_controls(&r, &[]).unwrap_err();
+        assert!(
+            refused
+                .message
+                .contains("mesa sessions view a1b2c3d4 structured first")
+        );
+    }
+
+    #[test]
+    fn claude_confirms_or_refuses_a_change() {
+        let ok = json!({"type": "control_response", "response": {"subtype": "success", "response": {"model": "opus"}}});
+        assert_eq!(confirmed(&[ok], true, false, false), Some(Ok(())));
+        let effort = json!({"type": "assistant", "message": {"model": "<synthetic>", "content": "Invalid effort: huge"}});
+        assert_eq!(
+            confirmed(&[effort], false, true, false),
+            Some(Err("Invalid effort: huge".into()))
+        );
+        assert_eq!(confirmed(&[], false, false, true), None);
+    }
+}

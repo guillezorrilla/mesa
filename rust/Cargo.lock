@@ -783,6 +783,15 @@ name = "mesa"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "mesa-core",
+ "regex",
+ "serde_json",
+]
+
+[[package]]
+name = "mesa-core"
+version = "0.1.0"
+dependencies = [
  "claude-stream-events",
  "cli-help",
  "codex-appserver-events",
@@ -796,7 +805,6 @@ dependencies = [
  "js-json",
  "notify",
  "profile-paths",
- "regex",
  "regress",
  "release-notes",
  "rustls",
