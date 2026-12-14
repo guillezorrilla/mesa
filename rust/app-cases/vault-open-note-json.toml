@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["vault", "open", "index", "--json"]
+status.code = 3
+fs.sandbox = true

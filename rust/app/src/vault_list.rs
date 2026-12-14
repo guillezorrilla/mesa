@@ -288,6 +288,7 @@ fn fenced(text: &str) -> Option<(&str, &str)> {
     let Some(at) = text[3..].find("\n---\n") else {
         return Some(("", text));
     };
+    let body = &text[3 + at + 5..];
     let yaml = &text[4..(3 + at + 1).max(4)];
     // An empty one parses to null.
     let yaml = if yaml.chars().all(|c| c == ' ' || c == '\n') {
