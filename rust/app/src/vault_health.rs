@@ -200,7 +200,10 @@ fn note(text: &str) -> Option<Option<(&str, usize)>> {
     };
     let yaml = &text[4..3 + at + 1];
     let mapping = yaml.chars().all(|c| c == ' ' || c == '\n')
-        || matches!(crate::yaml::parse(yaml)?, Value::Object(_) | Value::Null);
+        || matches!(
+            crate::yaml::caught(yaml, false)?,
+            Ok(Value::Object(_) | Value::Null)
+        );
     let body = &text[3 + at + 5..];
     let offset = text[..text.len() - body.len()].matches('\n').count();
     Some(mapping.then_some((body, offset)))

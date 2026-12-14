@@ -14,23 +14,85 @@ use crate::output::Failure;
 /// A parsed document, to read and to change as core's Document does.
 pub struct Doc(::yaml::Document);
 
-/// `parse(text)`: the one document's value; `None` where it throws on an error, or warns.
+/// `parse(text)`: the one document's value; `None` where it throws, or warns.
 pub fn parse(text: &str) -> Option<Value> {
-    let doc = ::yaml::parse_document(text);
-    if doc.unsupported.is_some() || !doc.errors.is_empty() || !doc.warnings.is_empty() {
-        return None;
-    }
-    Doc(doc).value()
+    caught(text, false)?.ok()
 }
 
-/// `parse` for a note's frontmatter, where only its shape and its `locked` matter: a number
-/// serde_json cannot hold (`.inf`, `.nan`) is null here.
-pub fn parse_shape(text: &str) -> Option<Value> {
+/// `parse(text)` as a caller that catches it sees it: the value, or the message of what it
+/// throws (the first error, prettified, or toJS's). `None` where it warns (Node prints the
+/// warning with its pid) or the port declines; `lenient` reads a number serde_json cannot hold
+/// (`.inf`, `.nan`) as null, for a caller that needs only the shape.
+pub fn caught(text: &str, lenient: bool) -> Option<Result<Value, String>> {
+    use ::yaml::ToJsError::{Error, Reference};
     let doc = ::yaml::parse_document(text);
-    if doc.unsupported.is_some() || !doc.errors.is_empty() || !doc.warnings.is_empty() {
+    if doc.unsupported.is_some() || !doc.warnings.is_empty() {
         return None;
     }
-    value_of(&doc.to_js().ok()?, true)
+    if let Some(e) = doc.errors.first() {
+        return Some(Err(pretty(text, e, &doc.line_starts)?));
+    }
+    match doc.to_js() {
+        Ok(js) => Some(Ok(value_of(&js, lenient)?)),
+        Err(Reference(message) | Error(message)) => Some(Err(message)),
+        Err(_) => None,
+    }
+}
+
+/// errors.ts `prettifyError`: the message, where it is, and the source line under a caret, in
+/// UTF-16 units as JS counts them.
+fn pretty(text: &str, e: &::yaml::YamlError, starts: &[usize]) -> Option<String> {
+    const ELLIPSIS: u16 = 0x2026;
+    // shortcut: a message quoting half a surrogate pair (an escape cut through one) comes back
+    // lossy from the unit; left to the original until the unit keeps the UTF-16 units.
+    if e.message.contains('\u{fffd}') && !text.contains('\u{fffd}') {
+        return None;
+    }
+    let [at, end] = e.line_pos?;
+    let (line, col) = (at.line, at.col);
+    let src: Vec<u16> = text.encode_utf16().collect();
+    let slice = |from: usize, to: Option<usize>| {
+        src.get(from..to.unwrap_or(src.len())).map(<[u16]>::to_vec)
+    };
+    let mut message = format!("{} at line {line}, column {col}", e.message);
+    let mut ci = col.checked_sub(1)?;
+    let mut shown = slice(
+        *starts.get(line.checked_sub(1)?)?,
+        starts.get(line).copied(),
+    )?;
+    while matches!(shown.last(), Some(10 | 13)) {
+        shown.pop();
+    }
+    if ci >= 60 && shown.len() > 80 {
+        let trim = (ci - 39).min(shown.len() - 79);
+        shown = std::iter::once(ELLIPSIS)
+            .chain(shown[trim..].iter().copied())
+            .collect();
+        ci = ci + 1 - trim;
+    }
+    if shown.len() > 80 {
+        shown.truncate(79);
+        shown.push(ELLIPSIS);
+    }
+    if line > 1 && shown[..ci.min(shown.len())].iter().all(|&c| c == 32) {
+        let mut prev = slice(starts[line - 2], Some(starts[line - 1]))?;
+        if prev.len() > 80 {
+            prev.truncate(79);
+            prev.extend([ELLIPSIS, 10]);
+        }
+        prev.extend(shown);
+        shown = prev;
+    }
+    if shown.iter().any(|&c| c != 32) {
+        let count = if end.line == line && end.col > col {
+            (end.col - col).min(80usize.saturating_sub(ci)).max(1)
+        } else {
+            1
+        };
+        let pointer = format!("{}{}", " ".repeat(ci), "^".repeat(count));
+        message += &format!(":\n\n{}\n{pointer}\n", String::from_utf16(&shown).ok()?);
+    }
+    Some(message)
 }
 
 /// readDocument(file) on its text: the document, or core's invalid_config at the package's line
@@ -166,6 +228,68 @@ mod tests {
         );
         assert_eq!(parse(""), Some(Value::Null));
         assert_eq!(parse("a: [1"), None);
+    }
+
+    #[test]
+    fn throws_what_parse_throws() {
+        // The yaml package's messages, recorded from parse(text) (2.9.1).
+        let cases = [
+            (
+                "{a: 1",
+                "Flow map must end with a } at line 1, column 6:\n\n{a: 1\n     ^\n",
+            ),
+            (
+                "a: b: c\n",
+                "Nested mappings are not allowed in compact mappings at line 1, column 4:\n\na: b: c\n   ^\n",
+            ),
+            (
+                "x: 1\nx: 2\n",
+                "Map keys must be unique at line 2, column 1:\n\nx: 1\nx: 2\n^\n",
+            ),
+            (
+                "\"a\n",
+                "Missing closing \"quote at line 2, column 1:\n\n\"a\n\n^\n",
+            ),
+            (
+                "a:\n  - b\n c: d\n",
+                "All mapping items must start at the same column at line 3, column 1:\n\n  - b\n c: d\n^\n",
+            ),
+            (
+                "x: [1, 2]]\n",
+                "Unexpected flow-seq-end token in YAML stream: \"]\" at line 1, column 10:\n\nx: [1, 2]]\n         ^\n",
+            ),
+            (
+                "k: vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv : wwwwwwwwwwwwwwwwwwwwwwwwwwwwww\n",
+                "Nested mappings are not allowed in compact mappings at line 1, column 4:\n\nk: vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv : www\u{2026}\n   ^\n",
+            ),
+            (
+                "\n\n  - a\nb: 1\n",
+                "Unexpected scalar at node end at line 4, column 1:\n\n  - a\nb: 1\n^\n",
+            ),
+            (
+                "a: 1\nqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq\n- x\n",
+                "Implicit keys need to be on a single line at line 2, column 1:\n\na: 1\nqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq\u{2026}\n^\n",
+            ),
+            (
+                "\u{e9}: [\n",
+                "Flow sequence in block collection must be sufficiently indented and end with a ] at line 2, column 1:\n\n\u{e9}: [\n\n^\n",
+            ),
+            (
+                "a: &x 1\nb: *y\n",
+                "Unresolved alias (the anchor must be set before the alias): y",
+            ),
+            (
+                "key: \"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\n",
+                "Missing closing \"quote at line 2, column 1:\n\nkey: \"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\u{2026}\n\n^\n",
+            ),
+        ];
+        for (text, message) in cases {
+            assert_eq!(
+                caught(text, false),
+                Some(Err(message.to_owned())),
+                "{text:?}"
+            );
+        }
     }
 
     #[test]

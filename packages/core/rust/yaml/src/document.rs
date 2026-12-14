@@ -23,6 +23,8 @@ pub struct Document {
     /// What this port does not do in this document (a YAML 1.1 schema, a !!timestamp, ...):
     /// set, the document's value and edits are not yaml's.
     pub unsupported: Option<String>,
+    /// The LineCounter's `lineStarts`, in UTF-16 units: where the parser saw each line begin.
+    pub line_starts: Vec<usize>,
 }
 
 impl Document {
@@ -36,6 +38,7 @@ impl Document {
             directives,
             range: [0, 0, 0],
             unsupported: None,
+            line_starts: Vec::new(),
         }
     }
 }
@@ -64,6 +67,7 @@ pub fn parse_document(source: &str) -> Document {
             line_pos(&line_starts, e.pos[1]),
         ]);
     }
+    doc.line_starts = line_starts;
     doc
 }
 

@@ -205,9 +205,10 @@ pub fn frontmatter(text: &str) -> Option<Value> {
     if yaml.chars().all(|c| c == ' ' || c == '\n') {
         return Some(json!({}));
     }
-    match crate::yaml::parse(yaml)? {
-        Value::Null => Some(json!({})),
-        value => Some(value),
+    // inventory.ts: frontmatter that does not parse reads as none.
+    match crate::yaml::caught(yaml, false)? {
+        Ok(Value::Null) | Err(_) => Some(json!({})),
+        Ok(value) => Some(value),
     }
 }
 
