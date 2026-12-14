@@ -30,6 +30,11 @@ enum Write {
 
 /// The rows of `mesa sessions` in `scope` (board, all or archived), as boardLook gives them.
 pub fn rows(call: &Call, scope: &str) -> Option<Vec<Value>> {
+    look(call, scope, true)
+}
+
+/// One look; with `reconcile`, the exits and queued starts it finds due follow it.
+fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Vec<Value>> {
     let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
     let sessions = PathBuf::from(crate::profile::path(call, "sessions")?);
     let root = sessions.parent()?.to_path_buf();
@@ -243,15 +248,42 @@ pub fn rows(call: &Call, scope: &str) -> Option<Vec<Value>> {
         if let Some(reply) = reply {
             row_map.insert("lastReply".into(), reply);
         }
-        // refreshReadings, when a live session's would run: the original's.
+        // refreshReadings: a live session's readings while it works or when its state just
+        // changed, kept on its record (not waited for); one that does not read keeps the last.
         if row_map.get("endedAt").is_none() && row_map.get("agentSessionId").is_some() {
             let state = &row_map["lastState"]["state"];
             let resting = state != "working";
-            if !(resting
+            let settled = resting
                 && *state == found["lastState"]["state"]
-                && row_map.get("gitBranch").is_some())
-            {
-                return None;
+                && row_map.get("gitBranch").is_some();
+            let patch = if settled {
+                None
+            } else {
+                crate::readings::changes(&row)
+            };
+            if let Some(patch) = patch.filter(|p| !p.is_empty()) {
+                let mut record = writes
+                    .iter()
+                    .rev()
+                    .find_map(|w| match w {
+                        Write::Record(of, r) if *of == id => Some(r.clone()),
+                        _ => None,
+                    })
+                    .unwrap_or_else(|| found.clone());
+                let row_map = row.as_object_mut()?;
+                for (key, value) in patch {
+                    match value {
+                        Some(v) => {
+                            record[key] = v.clone();
+                            row_map.insert(key.into(), v);
+                        }
+                        None => {
+                            record.as_object_mut()?.remove(key);
+                            row_map.remove(key);
+                        }
+                    }
+                }
+                writes.push(Write::Record(id.clone(), stored(&record)?));
             }
         }
         managed.push(row);
@@ -263,12 +295,13 @@ pub fn rows(call: &Call, scope: &str) -> Option<Vec<Value>> {
             || ["done", "failed", "stopped"]
                 .contains(&r["lastState"]["state"].as_str().unwrap_or_default())
     };
-    if managed
+    // Rows this look found over, their exits recorded once its writes are done.
+    let ended_now: Vec<Value> = managed
         .iter()
-        .any(|r| r.get("endedAt").is_none() && over(r))
-    {
-        return None;
-    }
+        .filter(|r| r.get("endedAt").is_none() && over(r) && r.get("backgroundId").is_none())
+        .cloned()
+        .collect();
+    let mut due_after: Vec<String> = Vec::new();
     for r in &every {
         let (Some(after), Some(pending)) = (r["after"].as_str(), r.get("pending")) else {
             continue;
@@ -281,8 +314,8 @@ pub fn rows(call: &Call, scope: &str) -> Option<Vec<Value>> {
             None => false,
         };
         let waited = managed.iter().chain(&every).find(|x| x["id"] == after);
-        if !claimed && waited.is_none_or(over) {
-            return None;
+        if !claimed && waited.is_none_or(over) && !due_after.iter().any(|a| a == after) {
+            due_after.push(after.to_owned());
         }
     }
     if scope == "archived" {
@@ -356,7 +389,31 @@ pub fn rows(call: &Call, scope: &str) -> Option<Vec<Value>> {
         }
     }
     keep_line_counts(&root, counted);
-    Some(rows)
+    if !reconcile || (ended_now.is_empty() && due_after.is_empty()) {
+        return Some(rows);
+    }
+    // end-signals.ts `board`: each exit a missed signal left, then what was queued after a
+    // session over now; when either changed anything, the board as it is after them.
+    let mut changed = false;
+    for row in &ended_now {
+        changed |= crate::pane_died::board_exit(call, row).unwrap_or(false) || row["kind"] == "run";
+    }
+    if !due_after.is_empty()
+        && let Some(ctx) = crate::config::open(call)
+            .and_then(Result::ok)
+            .and_then(|config| crate::launch::Ctx::new(call, config))
+    {
+        for after in &due_after {
+            if let Some(due) = crate::queue_start::plan(call, &ctx, after) {
+                changed |= crate::queue_start::start(&ctx, due).0;
+            }
+        }
+    }
+    if changed {
+        look(call, scope, false)
+    } else {
+        Some(rows)
+    }
 }
 
 /// `project:window` of a record's window (targetLabel of windowOf).
