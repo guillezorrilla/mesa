@@ -42,13 +42,7 @@ fn adopted(call: &Call, config: Value) -> Result<ExitCode, Failure> {
     };
     let ctx = Ctx::new(call, config).ok_or_else(|| unsure("the profile"))?;
     let dir = Path::new(&ctx.sessions);
-    // store.list(): the first record that does not read refuses it.
-    let unlisted = || unsure(&format!("the sessions in {}", dir.display()));
-    let (records, unreadable) = crate::records::scan(dir).ok_or_else(unlisted)?;
-    if unreadable > 0 {
-        let reason = crate::records::reasons(dir).and_then(|r| r.into_iter().next());
-        return Err(reason.map_or_else(unlisted, |r| Failure::new("invalid_config", r)));
-    }
+    let records = crate::units::profile_paths::listed(dir)?;
     if let Some(held) = records.iter().rfind(|r| r["agentSessionId"] == id) {
         let held = held["id"].as_str().unwrap_or_default();
         let message = format!("Mesa has {id} already, as session {held}");

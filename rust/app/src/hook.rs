@@ -14,7 +14,7 @@ use serde_json::{Map, Value, json};
 use crate::dispatch::Call;
 use crate::hook_ask::*;
 use crate::hook_plan::*;
-use crate::output::{fail, say_data};
+use crate::output::{Failure, fail, say_data};
 
 /// A session record, as a value: a field it lacks reads as null.
 pub(crate) type Record = Value;
@@ -33,10 +33,9 @@ pub fn run(call: &Call) -> ExitCode {
     let input = crate::piped::read_stdin().unwrap_or_default();
     let text = String::from_utf8_lossy(&input);
     match call.name.as_str() {
-        "hook ask-guard" => ask_guard(call, &text),
-        _ => agent_hook(call, &text, &fired),
+        "hook ask-guard" => ask_guard(call, &text).unwrap_or_else(|| failed("the event")),
+        _ => agent_hook(call, &text, &fired).unwrap_or_else(|f| f.answer(call.json)),
     }
-    .unwrap_or_else(|| failed("the event"))
 }
 
 /// What the hook prints: whether it recorded an event, and the words its agent gets.
@@ -51,25 +50,28 @@ pub(crate) fn config_if_any(call: &Call) -> Option<Option<Value>> {
 }
 
 /// `mesa hook <agent>`: `hookEvent`, the event logged and what follows from it.
-fn agent_hook(call: &Call, input: &str, fired: &str) -> Option<ExitCode> {
+fn agent_hook(call: &Call, input: &str, fired: &str) -> Result<ExitCode, Failure> {
+    let unrecorded = || {
+        Failure::internal(format!(
+            "mesa {}: the event could not be recorded",
+            call.name
+        ))
+    };
     let agent = call.arg("agent");
     if agent == "antigravity" {
-        return crate::antigravity_hook::answer(call, input);
+        return crate::antigravity_hook::answer(call, input).ok_or_else(unrecorded);
     }
     if agent != "claude" && agent != "codex" {
-        return Some(fail(
-            call.json,
-            "agent_unavailable",
-            &format!("no hooks for agent {agent}"),
-        ));
+        let message = format!("no hooks for agent {agent}");
+        return Err(Failure::new("agent_unavailable", message));
     }
     let Some(mut id) = crate::profile::window_id().filter(|id| crate::profile::is_session_id(id))
     else {
-        return Some(said(call, None, ""));
+        return Ok(said(call, None, ""));
     };
     // A payload that is not JSON still marks that the hook fired.
-    let payload = match crate::js_json::parse(input)? {
-        Some(v @ (Value::Object(_) | Value::Array(_))) => v,
+    let payload = match crate::js_json::parse(input) {
+        Some(Some(v @ (Value::Object(_) | Value::Array(_)))) => v,
         _ => Value::Object(Map::new()),
     };
     let agent_session = payload["session_id"].as_str().map(str::to_owned);
@@ -80,28 +82,23 @@ fn agent_hook(call: &Call, input: &str, fired: &str) -> Option<ExitCode> {
     let dir = crate::profile::path_of(call, "sessions");
     let dir = Path::new(&dir);
     // findRecord: one that does not read is none to core, which then fails on it later.
-    let mut record = match crate::records::find(dir, &id)? {
-        Ok(found) => found.map(Value::Object),
-        Err(()) => return None,
+    let mut record = match crate::records::find(dir, &id) {
+        Some(Ok(found)) => found.map(Value::Object),
+        _ => return Err(crate::units::profile_paths::unreadable(dir, &id)),
     };
     let setup = (event == "SetupFailed" || event == "SetupDone")
         && record.as_ref().is_some_and(|r| r["agent"] == "terminal");
     if record.as_ref().is_some_and(|r| r["agent"] != agent) && !setup {
-        return Some(said(call, None, ""));
+        return Ok(said(call, None, ""));
     }
     // agentSessionHolder over store.list(), which a record that does not read fails.
-    let holder = |eligible: &dyn Fn(&Record) -> bool| -> Option<Option<Record>> {
-        let (records, unreadable) = crate::records::scan(dir)?;
-        if unreadable > 0 {
-            return None;
-        }
+    let holder = |eligible: &dyn Fn(&Record) -> bool| -> Result<Option<Record>, Failure> {
+        let records = crate::units::profile_paths::listed(dir)?;
         let asid = agent_session.as_deref();
-        Some(
-            records
-                .into_iter()
-                .map(Value::Object)
-                .rfind(|r| r["agentSessionId"].as_str() == asid && eligible(r)),
-        )
+        Ok(records
+            .into_iter()
+            .map(Value::Object)
+            .rfind(|r| r["agentSessionId"].as_str() == asid && eligible(r)))
     };
     let live = |r: &Record, a: &str| r["agent"] == a && r.get("endedAt").is_none();
     let ended = record.as_ref().is_some_and(|r| r.get("endedAt").is_some());
@@ -110,23 +107,23 @@ fn agent_hook(call: &Call, input: &str, fired: &str) -> Option<ExitCode> {
         && agent_session.is_some()
         && let Some(found) = holder(&|r| live(r, "claude"))?
     {
-        id = found["id"].as_str()?.to_owned();
+        id = found["id"].as_str().unwrap_or_default().to_owned();
         record = Some(found);
     }
     let mut identity = None;
     if agent == "codex" {
         let Some(current) = record.take().filter(|r| live(r, "codex")) else {
-            return Some(said(call, None, ""));
+            return Ok(said(call, None, ""));
         };
         let Some(asid) = agent_session.as_deref() else {
-            return Some(said(call, None, ""));
+            return Ok(said(call, None, ""));
         };
         let held = current["agentSessionId"].as_str().filter(|s| !s.is_empty());
         let chosen = match holder(&|r| live(r, "codex"))? {
             Some(matching) => matching,
             None if held.is_some() || !["SessionStart", "SessionEnd"].contains(&event.as_str()) => {
                 if event != "SessionStart" || held.is_none() || held == Some(asid) {
-                    return Some(said(call, None, ""));
+                    return Ok(said(call, None, ""));
                 }
                 identity = Some(if payload["source"] == "clear" {
                     "SessionIdentityChanged"
@@ -137,7 +134,7 @@ fn agent_hook(call: &Call, input: &str, fired: &str) -> Option<ExitCode> {
             }
             None => current,
         };
-        id = chosen["id"].as_str()?.to_owned();
+        id = chosen["id"].as_str().unwrap_or_default().to_owned();
         record = Some(chosen);
     }
     // secretsOrRefuse: a config that does not read refuses the event.
@@ -145,7 +142,7 @@ fn agent_hook(call: &Call, input: &str, fired: &str) -> Option<ExitCode> {
     let secrets = if Path::new(&config_file).exists() {
         match crate::config::loaded(call) {
             Ok(config) => crate::config::secrets(&config),
-            Err(code) => return Some(code),
+            Err(code) => return Ok(code),
         }
     } else {
         Vec::new()
@@ -153,7 +150,12 @@ fn agent_hook(call: &Call, input: &str, fired: &str) -> Option<ExitCode> {
     if let Some(name) = identity {
         event = name.to_owned();
     }
-    let home = std::env::var("HOME").ok()?;
+    // node's homedir(): HOME, else the account's home.
+    let home = std::env::var("HOME")
+        .ok()
+        .filter(|h| !h.is_empty())
+        .or_else(|| std::env::home_dir().map(|h| h.to_string_lossy().into_owned()))
+        .unwrap_or_default();
     let mut line = Map::new();
     line.insert("at".into(), json!(fired));
     line.insert("agent".into(), json!(agent));
@@ -173,7 +175,7 @@ fn agent_hook(call: &Call, input: &str, fired: &str) -> Option<ExitCode> {
     let cleared = agent == "claude" && event == "SessionStart" && payload["source"] == "clear";
     let moved = held.is_some() && agent_session.as_deref() != held;
     if agent_session.is_some() && moved && !cleared && identity.is_none() {
-        return Some(said(call, None, ""));
+        return Ok(said(call, None, ""));
     }
     // The record follows its agent session id: its first, or the one a /clear moved it to.
     let follows = record.is_some()
@@ -185,38 +187,39 @@ fn agent_hook(call: &Call, input: &str, fired: &str) -> Option<ExitCode> {
     if follows && let Some(Value::Object(r)) = after.as_mut() {
         r.insert("agentSessionId".into(), json!(agent_session));
     }
-    let plan = plan(call, agent, &line, &after, dir, input, &home)?;
-    // Written now: nothing below goes to the original.
+    let plan = plan(call, agent, &line, &after, dir, input, &home).ok_or_else(unrecorded)?;
+    // Written now.
     let events = crate::profile::path_of(call, "events");
     std::fs::DirBuilder::new()
         .recursive(true)
         .mode(0o700)
         .create(&events)
-        .ok()?;
+        .map_err(|e| Failure::internal(crate::state::node_error(&e, "mkdir", &events)))?;
     let log = Path::new(&events).join(format!("{id}.jsonl"));
-    let append = |line: &Map<String, Value>| -> Option<()> {
-        let mut file = std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&log)
-            .ok()?;
+    let append = |line: &Map<String, Value>| -> Result<(), Failure> {
+        let shown = log.display().to_string();
         let text = format!(
             "{}\n",
             crate::js_json::compact(&Value::Object(line.clone()))
         );
-        file.write_all(text.as_bytes()).ok()
+        std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&log)
+            .and_then(|mut file| file.write_all(text.as_bytes()))
+            .map_err(|e| Failure::internal(crate::state::node_error(&e, "open", &shown)))
     };
     append(&line)?;
     if follows {
         let asid = json!(agent_session);
         if let Err(code) = changed(call, dir, &id, vec![("agentSessionId", Some(asid))]) {
-            return Some(code);
+            return Ok(code);
         }
     }
     if !plan.readings.is_empty()
         && let Err(code) = changed(call, dir, &id, plan.readings)
     {
-        return Some(code);
+        return Ok(code);
     }
     let mut reports = plan.reports;
     if let Some((turned, again)) = &plan.capture
@@ -268,13 +271,13 @@ fn agent_hook(call: &Call, input: &str, fired: &str) -> Option<ExitCode> {
     if let Some(advice) = advice {
         let context = json!({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": advice}});
         let data = json!({"recorded": true, "event": event, "advised": true});
-        return Some(say_data(
+        return Ok(say_data(
             call.json,
             &data,
             &crate::js_json::compact(&context),
         ));
     }
-    Some(said(call, Some(&event), &instruction))
+    Ok(said(call, Some(&event), &instruction))
 }
 
 /// agents/hooks.ts `STOP_CONTINUED`.
