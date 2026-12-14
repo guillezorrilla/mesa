@@ -1,8 +1,9 @@
 //! `mesa automations tick` with the scheduler installed and a rule enabled
-//! (automations/service.ts `tick`, triggers.ts `observeRules`): the cron and file rules observed
-//! into the run ledger, runs queued (pending when their guardrail asks), the worker claimed,
-//! waiting runs whose rule is gone cancelled, the worker let go, and the notices delivered. A tick
-//! that would run an action, interrupt a running run, or watch a state rule is the original's.
+//! (automations/service.ts `tick`, triggers.ts `observeRules`): the cron, file and state rules
+//! observed into the run ledger, runs queued (pending when their guardrail asks), the worker
+//! claimed, the runs it interrupts failed and their sessions stopped, waiting runs whose rule is
+//! gone cancelled, the worker let go, and the notices delivered. A tick that would run an action is
+//! the original's.
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -13,7 +14,9 @@ use sha2::{Digest, Sha256};
 use crate::dispatch::Call;
 
 /// triggers.ts `due`: the latest minute in (after, until] that matches `expression`, in local
-/// time; `None` when unsure.
+/// time; `None` when unsure. It walks back from `until` and skips a day that cannot match whole,
+/// where the original walks every minute forward: the same minute, without a minute-by-minute
+/// walk over a long gap.
 fn due(expression: &str, after: i64, until: i64) -> Option<Option<i64>> {
     let fields = crate::automation_rules::cron_fields(expression)?;
     let words: Vec<&str> = crate::schema::js_trim(expression)
@@ -21,9 +24,9 @@ fn due(expression: &str, after: i64, until: i64) -> Option<Option<i64>> {
         .filter(|w| !w.is_empty())
         .collect();
     let any_day = words[2] == "*" || words[4] == "*";
-    let mut at = after.div_euclid(60_000) * 60_000 + 60_000;
-    let mut latest = None;
-    while at <= until {
+    let first = after.div_euclid(60_000) * 60_000 + 60_000;
+    let mut at = until.div_euclid(60_000) * 60_000;
+    while at >= first {
         let local = crate::local_time::at(at)?;
         let weekday = (at + crate::local_time::offset_ms(at)?)
             .div_euclid(86_400_000)
@@ -32,20 +35,28 @@ fn due(expression: &str, after: i64, until: i64) -> Option<Option<i64>> {
         let has = |n: usize, v: i64| fields[n][v as usize];
         let (day, wday) = (has(2, local.day), has(4, weekday));
         let days = if any_day { day && wday } else { day || wday };
-        if has(0, local.minute) && has(1, local.hour) && has(3, local.month) && days {
-            latest = Some(at);
+        if !(has(3, local.month) && days) {
+            // Back to the day before: the wall clock's minutes since midnight, less an hour, so a
+            // change of offset today never skips a minute of the day before.
+            let since_midnight = local.hour * 60 + local.minute;
+            at -= (since_midnight + 1 - 60).max(1) * 60_000;
+            continue;
         }
-        at += 60_000;
+        if has(0, local.minute) && has(1, local.hour) {
+            return Some(Some(at));
+        }
+        at -= 60_000;
     }
-    Some(latest)
+    Some(None)
 }
 
-/// `observeRules` over `ledger` for cron and file rules: each rule that triggers, with its
-/// trigger; `None` when unsure.
+/// `observeRules` over `ledger`, with the board's `rows` for state rules: each rule that
+/// triggers, with its trigger; `None` when unsure.
 fn observe(
     call: &Call,
     ledger: &mut Map<String, Value>,
     rules: &[&Value],
+    rows: &[Value],
     now: i64,
 ) -> Option<Vec<(Value, Value)>> {
     let at = crate::state::iso(now);
@@ -91,6 +102,12 @@ fn observe(
                     observed.push(((*rule).clone(), trigger));
                 }
             }
+            "state" => {
+                let observations = ledger.get_mut("observations")?.as_object_mut()?;
+                for trigger in state_triggers(observations, rule, &key, rows, &at)? {
+                    observed.push(((*rule).clone(), trigger));
+                }
+            }
             _ => return None,
         }
     }
@@ -98,6 +115,40 @@ fn observe(
         ledger.insert("observedAt".into(), json!(at));
     }
     Some(observed)
+}
+
+/// The state branch of `observeRules`: each managed, non-terminal session of the rule's project
+/// observed under `<key>:<id>`, and a trigger for each that changed into the rule's state.
+fn state_triggers(
+    observations: &mut Map<String, Value>,
+    rule: &Value,
+    key: &str,
+    rows: &[Value],
+    at: &str,
+) -> Option<Vec<Value>> {
+    let mut triggers = Vec::new();
+    for row in rows.iter().filter(|r| {
+        r["managed"] == true && r["project"] == rule["project"] && r["agent"] != "terminal"
+    }) {
+        let value = row["lastState"]["state"].clone();
+        let previous = observations.insert(format!("{key}:{}", row["id"].as_str()?), value.clone());
+        if let Some(previous) = previous
+            && previous != value
+            && value == rule["state"]
+        {
+            let mut trigger = json!({"kind": "state", "at": at, "session": row["id"], "previous": previous, "value": value});
+            for k in ["confidence", "source"] {
+                if let Some(v) = row["lastState"].get(k) {
+                    trigger[k] = v.clone();
+                }
+            }
+            if let Some(decision) = row.get("decision").filter(|d| crate::js_json::truthy(d)) {
+                trigger["decision"] = decision.clone();
+            }
+            triggers.push(trigger);
+        }
+    }
+    Some(triggers)
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -117,10 +168,11 @@ fn claim(
     call: &Call,
     ledger: &mut Map<String, Value>,
     enabled: &[&Value],
+    rows: &[Value],
     now: i64,
     token: &str,
 ) -> Option<Option<Vec<Value>>> {
-    for (rule, trigger) in observe(call, ledger, enabled, now)? {
+    for (rule, trigger) in observe(call, ledger, enabled, rows, now)? {
         let status = if rule["guardrail"] == "ask" {
             "pending"
         } else {
@@ -172,17 +224,24 @@ fn settle(ledger: &mut Map<String, Value>, rules: &[Value]) -> Option<bool> {
     Some(queued)
 }
 
-/// Whether the claimed tick is the original's: a run it interrupts, whose session the original
-/// stops and whose failure the notices then carry, or a queued run to act on.
-fn the_originals(
-    ledger: &Map<String, Value>,
-    rules: &[Value],
-    interrupted: &[Value],
-) -> Option<bool> {
-    if !interrupted.is_empty() {
-        return Some(true);
+/// The sessions of the `interrupted` runs that are not over, which the tick stops (with force)
+/// before it fails their runs; `None` when a stop is the original's, before anything is written.
+fn to_stop(call: &Call, interrupted: &[Value]) -> Option<Vec<Value>> {
+    if interrupted.is_empty() {
+        return Some(Vec::new());
     }
-    settle(&mut ledger.clone(), rules)
+    let dir = crate::profile::path(call, "sessions")?;
+    let dir = Path::new(&dir);
+    let mut stops = Vec::new();
+    for r in crate::records::readable(dir)? {
+        let run = r.get("automation").map(|a| &a["run"]);
+        if run.is_some_and(|run| interrupted.contains(run)) && !crate::open_session::is_over(&r) {
+            let r = Value::Object(r);
+            crate::stop::stoppable(call, dir, &r)?;
+            stops.push(r);
+        }
+    }
+    Some(stops)
 }
 
 /// The tick for the profile's `rules` with its scheduler installed; `None` when the original
@@ -193,57 +252,185 @@ pub fn answer(call: &Call, rules: &[Value]) -> Option<ExitCode> {
     let file = Path::new(&file);
     let now = crate::state::now_ms();
     let token = crate::receipt_write::ulid(now)?;
-    // Settled on the ledger as read before anything is written: the claim and what follows it,
-    // then the notices as `notifications deliver` sends them (a busy tick sends none).
     let mut before = crate::scheduler::run_ledger(file)?;
     if before["installed"] != true {
         return None;
     }
-    let trial = claim(call, &mut before, &enabled, now, &token)?;
-    if let Some(interrupted) = &trial
-        && the_originals(&before, rules, interrupted)?
-    {
+    // The board's rows, looked at before the claim as the original does.
+    let rows = if enabled.iter().any(|r| r["when"] == "state") {
+        match crate::board::empty(call) {
+            Some(()) => Vec::new(),
+            None => crate::board_look::rows(call, "board")?,
+        }
+    } else {
+        Vec::new()
+    };
+    // Settled on the ledger as read before anything is written: the claim and what follows it.
+    let trial = claim(call, &mut before, &enabled, &rows, now, &token)?;
+    let interrupted = trial.clone().unwrap_or_default();
+    if trial.is_some() && settle(&mut before.clone(), rules)? {
         return None;
     }
-    let notification = match trial {
+    let stops = to_stop(call, &interrupted)?;
+    // A ledger yaml_out cannot write (a character past U+FFFF) is the original's, found before the
+    // notices are sent; a failed run's notice says no more than the ledger does.
+    crate::yaml_out::document(&Value::Object(before.clone()), None)?;
+    // The notices as `notifications deliver` sends them (a busy tick sends none): before the
+    // claim when it fails no run, after the failures otherwise, when a helper to run is the
+    // original's.
+    let notification = match &trial {
         None => Value::Null,
-        Some(_) => crate::inbox::deliver(call)?,
+        Some(i) if i.is_empty() => crate::inbox::deliver(call)?,
+        Some(_) => {
+            if std::env::var_os("MESA_NOTIFICATION_HELPER").is_some() {
+                return None;
+            }
+            Value::Null
+        }
     };
     let claimed = crate::state::locked(file, || -> Option<Option<Vec<Value>>> {
         let mut ledger = crate::scheduler::run_ledger(file)?;
         if ledger["installed"] != true {
             return None;
         }
-        let claimed = claim(call, &mut ledger, &enabled, now, &token)?;
-        if let Some(interrupted) = &claimed
-            && the_originals(&ledger, rules, interrupted)?
+        let claimed = claim(call, &mut ledger, &enabled, &rows, now, &token)?;
+        // Another tick between the trial and here: what it left is the original's.
+        if claimed.as_ref().is_some_and(|c| *c != interrupted)
+            || claimed.is_some() && settle(&mut ledger.clone(), rules)?
         {
             return None;
         }
         crate::scheduler::save(file, &ledger)?;
         Some(claimed)
     })??;
-    // A worker that came up meanwhile: busy, with the notices already sent.
-    let data = if claimed.is_some() {
-        // shortcut: a run another tick queues between the claim and here stays queued for the
-        // next tick, where the original would run it now; rare, as both ticks race the minute.
-        crate::scheduler::update_runs(file, |l| settle(l, rules))??;
+    let release = || {
         crate::scheduler::update_runs(file, |ledger| {
             if ledger.get("worker").is_some_and(|w| w["token"] == token) {
                 ledger.shift_remove("worker");
             }
-        })?;
+        })
+    };
+    // A worker that came up meanwhile: busy, with the notices already sent.
+    let data = if claimed.is_some() {
+        let dir = crate::profile::path(call, "sessions")?;
+        for r in &stops {
+            if let Err(failed) = crate::stop::stop_live(call, Path::new(&dir), r, true) {
+                release()?;
+                return Some(failed.print(call.json));
+            }
+        }
+        if !interrupted.is_empty() {
+            crate::scheduler::update_runs(file, |ledger| {
+                let at = crate::state::now_iso();
+                for run in ledger.get_mut("runs")?.as_array_mut()? {
+                    if interrupted.contains(&run["id"]) && run["status"] == "running" {
+                        let run = run.as_object_mut()?;
+                        run.insert("status".into(), json!("failed"));
+                        run.insert(
+                            "reason".into(),
+                            json!("scheduler interrupted; action was not replayed"),
+                        );
+                        run.insert("endedAt".into(), json!(at));
+                    }
+                }
+                Some(())
+            })??;
+        }
+        // shortcut: a run another tick queues between the claim and here stays queued for the
+        // next tick, where the original would run it now; rare, as both ticks race the minute.
+        crate::scheduler::update_runs(file, |l| settle(l, rules))??;
+        release()?;
+        let notification = if interrupted.is_empty() {
+            notification
+        } else {
+            // shortcut: an Inbox the port does not read here is found only after the stops and
+            // the failures are written; the original, run then, claims again and finds nothing
+            // left to do, so it answers as this tick would.
+            crate::inbox::deliver(call)?
+        };
         json!({"inert": false, "runs": [], "notification": notification})
     } else {
         json!({"busy": true, "runs": []})
     };
-    let text = crate::yaml_out::document(&data, None)?;
+    let text = match call.json {
+        true => String::new(),
+        false => crate::yaml_out::document(&data, None)?,
+    };
     Some(crate::output::say_data(call.json, &data, text.trim_end()))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The original's walk, every minute forward.
+    fn walked(expression: &str, after: i64, until: i64) -> Option<Option<i64>> {
+        let mut latest = None;
+        let mut at = after.div_euclid(60_000) * 60_000 + 60_000;
+        while at <= until {
+            if due(expression, at - 60_000, at)?.is_some() {
+                latest = Some(at);
+            }
+            at += 60_000;
+        }
+        Some(latest)
+    }
+
+    #[test]
+    fn the_walk_back_finds_the_minute_the_walk_forward_does() {
+        let start = 1_772_000_000_000; // 2026-02-25
+        for expression in [
+            "0 9 * * 1",
+            "30 2 * 3 *",
+            "*/7 * 1-3 * 0",
+            "0 0 29 2 *",
+            "5 23 * * *",
+        ] {
+            for (after, days) in [(0, 2), (17, 9), (33, 14)] {
+                let after = start + after * 3_600_000;
+                let until = after + days * 86_400_000;
+                assert_eq!(
+                    due(expression, after, until),
+                    walked(expression, after, until),
+                    "{expression}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_session_turning_to_the_rules_state_triggers_once() {
+        let rule = json!({"project": "p", "state": "idle"});
+        let row = |id: &str, state: &str, agent: &str| json!({"id": id, "managed": true, "project": "p", "agent": agent, "lastState": {"state": state, "confidence": 0.7, "source": "hook"}});
+        let mut seen = Map::new();
+        let first = [
+            row("a", "working", "claude"),
+            row("t", "working", "terminal"),
+        ];
+        assert_eq!(
+            state_triggers(&mut seen, &rule, "k", &first, "T"),
+            Some(vec![])
+        );
+        assert_eq!(
+            seen,
+            json!({"k:a": "working"})
+                .as_object()
+                .cloned()
+                .unwrap_or_default()
+        );
+        let then = [row("a", "idle", "claude")];
+        let fired = state_triggers(&mut seen, &rule, "k", &then, "T").unwrap_or_default();
+        assert_eq!(
+            fired,
+            vec![
+                json!({"kind": "state", "at": "T", "session": "a", "previous": "working", "value": "idle", "confidence": 0.7, "source": "hook"})
+            ]
+        );
+        assert_eq!(
+            state_triggers(&mut seen, &rule, "k", &then, "T"),
+            Some(vec![])
+        );
+    }
 
     #[test]
     fn a_minute_past_is_due_for_every_minute() {
