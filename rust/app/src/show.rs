@@ -122,6 +122,27 @@ fn decisions(
     Some(json!({"tool": tool, "advice": seen(advice, "advice")}))
 }
 
+/// report-delivery.ts `keptReport`: `child`'s newest explicit report as `mesa show` gives it.
+fn kept_report(call: &Call, child: &str) -> Option<Option<Value>> {
+    let file = crate::profile::path(call, "reports")?;
+    let ledger = crate::report_ledger::read(Path::new(&file))?.ok()?;
+    let Some(said) = ledger.as_ref().and_then(|l| l["explicit"].get(child)) else {
+        return Some(None);
+    };
+    let mut out = json!({"kind": said["kind"]});
+    if crate::js_json::truthy(&said["outcome"]) {
+        out["outcome"] = said["outcome"].clone();
+    }
+    out["at"] = said["at"].clone();
+    out["message"] = json!(said["message"].as_str().unwrap_or_default());
+    for key in ["files", "details"] {
+        if crate::js_json::truthy(&said[key]) {
+            out[key] = said[key].clone();
+        }
+    }
+    Some(Some(out))
+}
+
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let id = call.one("session")?;
     let dir = crate::profile::path(call, "sessions")?;
@@ -221,7 +242,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         },
     );
     shown.insert("decisions".into(), decisions);
-    // keptReport reads reports.json, which a board look this port answers has none of.
+    // keptReport: its newest explicit report, delivered or not.
+    if let Some(report) = kept_report(call, id)? {
+        shown.insert("report".into(), report);
+    }
     if shown.contains_key("parent") {
         let parent_now = up_of(id).map_or(Value::Null, Value::from);
         shown.insert("parentNow".into(), parent_now);

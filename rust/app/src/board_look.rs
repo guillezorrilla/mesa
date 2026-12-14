@@ -55,9 +55,20 @@ pub fn rows(call: &Call, scope: &str) -> Option<Vec<Value>> {
     }
     let tasks =
         crate::task_file::valid(crate::state::read_json(&root.join("tasks.json"))?.as_ref())?.0;
-    if root.join("reports.json").exists() {
-        return None;
-    }
+    // The report ledger as last written (latestReports with collect false, askingChildren); one
+    // that does not read is the original's.
+    let ledger = crate::report_ledger::read(&root.join("reports.json"))?
+        .ok()?
+        .unwrap_or_default();
+    let mut latest = ledger["explicit"].as_object().cloned().unwrap_or_default();
+    latest.extend(ledger["latest"].as_object().cloned().unwrap_or_default());
+    let asking: Vec<&str> = ledger["questions"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|q| !crate::js_json::truthy(&q["answeredAt"]))
+        .filter_map(|q| q["child"].as_str())
+        .collect();
     let now_ms = crate::state::now_ms();
     let now = crate::state::iso(now_ms);
     let mut in_scope = Vec::new();
@@ -308,7 +319,7 @@ pub fn rows(call: &Call, scope: &str) -> Option<Vec<Value>> {
     if let Some(prs) = prs {
         writes.push(Write::Prs(prs));
     }
-    let rows = crew_news(rows, &tasks);
+    let rows = crew_news(rows, &tasks, &latest, &asking);
     let logs_dir = sessions.join("logs");
     let mut rows: Vec<Value> = rows
         .into_iter()
@@ -1247,8 +1258,14 @@ fn pr_cache() -> crate::schema::S {
     ]))
 }
 
-/// withCrewNews with no reports ledger: a coordinator's settled progress hidden, a child's task title.
-fn crew_news(rows: Vec<Value>, tasks: &[Value]) -> Vec<Value> {
+/// withCrewNews: a coordinator's settled progress hidden; a child's task title, newest report that
+/// says something (`latest`), and whether it has an open question (`asking`).
+fn crew_news(
+    rows: Vec<Value>,
+    tasks: &[Value],
+    latest: &Map<String, Value>,
+    asking: &[&str],
+) -> Vec<Value> {
     let first_line = |t: &str| {
         crate::schema::js_trim(t)
             .split('\n')
@@ -1262,9 +1279,13 @@ fn crew_news(rows: Vec<Value>, tasks: &[Value]) -> Vec<Value> {
         let Some(coordinator) = task["coordinator"].as_str() else {
             continue;
         };
-        let at = task["startedAt"]
+        let reported = task["worker"]
             .as_str()
+            .and_then(|w| latest.get(w))
+            .and_then(|r| r["at"].as_str());
+        let at = reported
             .filter(|s| !s.is_empty())
+            .or(task["startedAt"].as_str().filter(|s| !s.is_empty()))
             .or(task["createdAt"].as_str())
             .unwrap_or_default()
             .to_owned();
@@ -1287,6 +1308,9 @@ fn crew_news(rows: Vec<Value>, tasks: &[Value]) -> Vec<Value> {
     }
     rows.into_iter()
         .map(|mut row| {
+            if row["managed"] != true {
+                return row;
+            }
             let id = row["id"].as_str().unwrap_or_default().to_owned();
             if let (Some(progress), Some((_, over))) = (
                 row["progress"]["at"].as_str(),
@@ -1308,6 +1332,14 @@ fn crew_news(rows: Vec<Value>, tasks: &[Value]) -> Vec<Value> {
                 let title = first_line(spec);
                 if !title.is_empty() {
                     row["taskTitle"] = json!(title);
+                }
+            }
+            if reports {
+                if let Some(report) = latest.get(&id).and_then(crate::crew::crew_report) {
+                    row["report"] = report;
+                }
+                if asking.contains(&id.as_str()) {
+                    row["asking"] = json!(true);
                 }
             }
             row

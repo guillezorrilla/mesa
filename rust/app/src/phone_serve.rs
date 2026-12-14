@@ -224,6 +224,18 @@ fn listen(call: &Call, profile: &str, end: End, paths: &Paths) -> Result<(), Str
                     return;
                 };
                 match message["kind"].as_str() {
+                    // listen.ts answers a watch with no await, so before the frame's ack.
+                    Some("request")
+                        if matches!(
+                            message["call"]["method"].as_str(),
+                            Some("watch" | "unwatch")
+                        ) =>
+                    {
+                        let result = watches.answer(&message["call"]);
+                        let _ = mailbox.send(
+                            &json!({"kind": "response", "id": message["id"], "result": result}),
+                        );
+                    }
                     Some("request") => {
                         let (live, call, watches) = (live.clone(), call.clone(), watches.clone());
                         std::thread::spawn(move || {
@@ -448,10 +460,7 @@ fn deliver(call: &Call, live: &Live) {
 fn respond(call: &Call, live: &Live, watches: &Watches, mailbox: &Mailbox, request: &Value) {
     let id = request["id"].clone();
     let asked = &request["call"];
-    let answered = match asked["method"].as_str() {
-        Some("watch" | "unwatch") => Ok(watches.answer(asked)),
-        _ => crate::phone_answer::answer(call, &live.kept, asked),
-    };
+    let answered = crate::phone_answer::answer(call, &live.kept, asked);
     // The stream goes on from where the screen the phone just read ends.
     if let (Some("screen"), Ok(screen)) = (asked["method"].as_str(), &answered)
         && let Some(at) = screen["at"].as_u64()

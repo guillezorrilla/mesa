@@ -146,7 +146,7 @@ pub fn branch(row: &Value) -> Value {
 }
 
 /// `crewReport`: a report that says something, cut to what a crew row keeps.
-fn crew_report(said: &Value) -> Option<Value> {
+pub fn crew_report(said: &Value) -> Option<Value> {
     if !crate::js_json::truthy(&said["message"]) {
         return None;
     }
