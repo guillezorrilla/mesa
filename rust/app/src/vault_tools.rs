@@ -260,12 +260,12 @@ fn run(call: &Call, session: &Map<String, Value>, name: &str, args: &Value) -> O
             }
         }
         "search_vault" => {
-            let project = if args.get("all") == Some(&json!(true)) {
-                None
-            } else {
-                text("project")
-                    .or_else(|| crate::record_scope::project_scope(&own).map(String::from))
-            };
+            let project = (args.get("all") != Some(&json!(true)))
+                .then(|| {
+                    text("project")
+                        .or_else(|| crate::record_scope::project_scope(&own).map(String::from))
+                })
+                .flatten();
             let limit = args
                 .get("limit")
                 .and_then(Value::as_u64)

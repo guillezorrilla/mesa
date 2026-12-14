@@ -87,7 +87,7 @@ pub(crate) fn save_scope(
         let message = format!("the session records in {sessions} could not be read");
         return Some(Err(crate::output::fail(call.json, "internal", &message)));
     };
-    let own = own.as_ref().and_then(|r| r.get("id")?.as_str());
+    let own = own.as_ref().and_then(|r| r["id"].as_str());
     crate::record_scope::of(call, None, own)
 }
 

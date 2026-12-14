@@ -79,41 +79,43 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         return Some(code);
     }
     let vault = Path::new(vault);
-    let done = crate::locked::with_vault_lock(vault, || -> Result<ExitCode, Failure> {
-        // Both destinations read before either is written.
-        let mut files = Vec::new();
-        for (path, definition) in bases() {
-            let file = vault.join(path);
-            let current = if file.exists() {
-                Some(crate::state::read_text(&file)?)
-            } else {
-                None
-            };
-            let text = format!("{OWNER}{}", crate::yaml::write(&definition, None));
-            files.push((path, file, current, text));
-        }
-        let (mut written, mut kept) = (Vec::new(), Vec::new());
-        for (path, file, current, text) in &files {
-            if current
-                .as_ref()
-                .is_some_and(|c| !c.starts_with(OWNER) || c == text)
-            {
-                kept.push(*path);
-            } else {
-                crate::state::written(file, text.as_bytes(), 0o666)?;
-                written.push(*path);
-            }
-        }
-        let lines: Vec<String> = written
-            .iter()
-            .map(|p| format!("written {p}"))
-            .chain(kept.iter().map(|p| format!("kept {p}")))
-            .collect();
-        let data = json!({"written": written, "kept": kept});
-        Ok(say_data(json, &data, &lines.join("\n")))
-    });
+    let done = crate::locked::with_vault_lock(vault, || written(json, vault));
     Some(
         done.and_then(|d| d)
             .unwrap_or_else(|failure| failure.answer(json)),
     )
+}
+
+/// `writeBases` under the vault lock.
+fn written(json: bool, vault: &Path) -> Result<ExitCode, Failure> {
+    // Both destinations read before either is written.
+    let mut files = Vec::new();
+    for (path, definition) in bases() {
+        let file = vault.join(path);
+        let current = file
+            .exists()
+            .then(|| crate::state::read_text(&file))
+            .transpose()?;
+        let text = format!("{OWNER}{}", crate::yaml::write(&definition, None));
+        files.push((path, file, current, text));
+    }
+    let (mut written, mut kept) = (Vec::new(), Vec::new());
+    for (path, file, current, text) in &files {
+        if current
+            .as_ref()
+            .is_some_and(|c| !c.starts_with(OWNER) || c == text)
+        {
+            kept.push(*path);
+        } else {
+            crate::state::written(file, text.as_bytes(), 0o666)?;
+            written.push(*path);
+        }
+    }
+    let lines: Vec<String> = written
+        .iter()
+        .map(|p| format!("written {p}"))
+        .chain(kept.iter().map(|p| format!("kept {p}")))
+        .collect();
+    let data = json!({"written": written, "kept": kept});
+    Ok(say_data(json, &data, &lines.join("\n")))
 }

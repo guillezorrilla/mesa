@@ -86,15 +86,15 @@ pub fn install(call: &Call) -> Option<ExitCode> {
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
-    let stopped = if call.values.given("fix") {
-        let Some(stopped) = crate::leftovers::stop(&crate::profiles::home()) else {
-            let message = "the tmux servers of deleted profiles could not be listed";
-            return Some(crate::output::fail(json, "internal", message));
-        };
-        Some(stopped)
-    } else {
-        None
-    };
+    let fixed = call
+        .values
+        .given("fix")
+        .then(|| crate::leftovers::stop(&crate::profiles::home()));
+    if fixed.as_ref().is_some_and(Option::is_none) {
+        let message = "the tmux servers of deleted profiles could not be listed";
+        return Some(crate::output::fail(json, "internal", message));
+    }
+    let stopped = fixed.flatten();
     let Some(mut report) = report(call) else {
         let message = "a doctor check could not be read";
         return Some(crate::output::fail(json, "internal", message));
