@@ -6,16 +6,12 @@ use std::process::ExitCode;
 use serde_json::{Value, json};
 
 use crate::dispatch::Call;
-use crate::output::{fail, say_data};
+use crate::output::say_data;
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
     let rows = match windows(&socket_name(call), call.one("project")) {
-        Ok(Listed::Rows(rows)) => rows,
-        Ok(Listed::Missing) => {
-            let message = "tmux not found on PATH; install with `brew install tmux`";
-            return Some(fail(json, "tmux_unavailable", message));
-        }
+        Ok(rows) => rows,
         Err(failed) => return Some(failed.print(json)),
     };
     let text = if rows.is_empty() {
@@ -76,6 +72,16 @@ impl Failed {
     /// The error as the CLI prints it.
     pub fn print(&self, json: bool) -> ExitCode {
         crate::output::fail_with(json, self.code, &self.message, self.details.clone())
+    }
+}
+
+impl From<Failed> for crate::output::Failure {
+    fn from(f: Failed) -> Self {
+        Self {
+            code: f.code,
+            message: f.message,
+            details: f.details,
+        }
     }
 }
 
@@ -260,14 +266,16 @@ pub fn send_text(
 /// backend.ts `findWindow` of a record's window: `Some(None)` when it has none; `None` when
 /// tmux is not there to ask, or does not answer.
 pub fn find_window(call: &Call, r: &Value) -> Option<Option<Value>> {
-    let session = r["tmux"]["session"].as_str()?;
-    match list_windows(&socket(call)?, Some(session))? {
-        Listed::Missing => None,
-        Listed::Rows(rows) => Some(
-            rows.into_iter()
-                .find(|w| w["window"] == r["tmux"]["window"]),
-        ),
-    }
+    found_window(call, r).ok()
+}
+
+/// `findWindow` with why tmux did not answer: core's tmux_unavailable, or its internal failure.
+pub fn found_window(call: &Call, r: &Value) -> Result<Option<Value>, Failed> {
+    let session = r["tmux"]["session"].as_str().unwrap_or_default();
+    let socket = socket(call).ok_or_else(|| Failed::new("usage", "invalid profile name"))?;
+    Ok(windows(&socket, Some(session))?
+        .into_iter()
+        .find(|w| w["window"] == r["tmux"]["window"]))
 }
 
 /// ADR-0001's list format, with the session name first for `-a`.
@@ -280,37 +288,40 @@ pub enum Listed {
 }
 
 /// `listWindows` on server `socket`: every window, or one project's; none when the server or
-/// project is absent. A timeout or any other failure is `None`, for the original.
+/// project is absent. tmux missing is `Missing`; a timeout or any other failure is `None`.
 pub fn list_windows(socket: &str, project: Option<&str>) -> Option<Listed> {
-    windows(socket, project).ok()
+    if !crate::which::on_path("tmux") {
+        return Some(Listed::Missing);
+    }
+    windows(socket, project).ok().map(Listed::Rows)
 }
 
-/// `listWindows` with core's error for a tmux that fails (could not list tmux windows).
-pub fn windows(socket: &str, project: Option<&str>) -> Result<Listed, Failed> {
-    if !crate::which::on_path("tmux") {
-        return Ok(Listed::Missing);
-    }
-    let failed =
-        |detail: &str| Failed::new("internal", format!("could not list tmux windows: {detail}"));
+/// `listWindows` with core's errors: tmux missing or hung is tmux_unavailable, any other failure
+/// `internal`.
+pub fn windows(socket: &str, project: Option<&str>) -> Result<Vec<Value>, Failed> {
     let target = project.map(|p| format!("={p}"));
-    let mut args = vec!["-u", "-L", socket, "-f", "/dev/null", "list-windows"];
+    let mut args = vec!["list-windows"];
     match &target {
         Some(target) => args.extend(["-t", target.as_str()]),
         None => args.push("-a"),
     }
     args.extend(["-F", FORMAT]);
-    let ran = crate::process::run("tmux", &args, 5)
-        .ok_or_else(|| failed("tmux did not answer within 5 s"))?;
+    let ran = match call(socket, &args) {
+        Called::Unavailable(message) => return Err(Failed::new("tmux_unavailable", message)),
+        Called::Ran(ran) => ran,
+    };
     if !ran.ok {
         let detail = ran.detail().unwrap_or_default();
-        return match nothing_there(detail) {
-            true => Ok(Listed::Rows(Vec::new())),
-            false => Err(failed(detail)),
-        };
+        if nothing_there(detail) {
+            return Ok(Vec::new());
+        }
+        let message = format!("could not list tmux windows: {detail}");
+        return Err(Failed::new("internal", message));
     }
     let mut rows = Vec::new();
     for line in ran.stdout.split('\n').filter(|l| !l.is_empty()) {
-        let row = parse_window(line).ok_or_else(|| failed(&format!("a window reads as {line}")))?;
+        let row = parse_window(line)
+            .ok_or_else(|| Failed::new("internal", "could not read a tmux window"))?;
         // A terminal's view session repeats its project's windows: they are listed once.
         if !row["project"]
             .as_str()
@@ -320,7 +331,7 @@ pub fn windows(socket: &str, project: Option<&str>) -> Result<Listed, Failed> {
             rows.push(row);
         }
     }
-    Ok(Listed::Rows(rows))
+    Ok(rows)
 }
 
 pub fn nothing_there(detail: &str) -> bool {

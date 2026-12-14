@@ -36,7 +36,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let record = match crate::records::find(dir, id) {
         Some(Ok(Some(record))) => record,
         Some(Ok(None)) => return Some(fail(json, "not_found", &format!("no session {id}"))),
-        _ => return Some(unread()),
+        Some(Err(())) => return Some(crate::records::unreadable(dir, id).answer(json)),
+        None => return Some(unread()),
     };
     let (source, revision, url) = match selection(call, &record) {
         Ok(selected) => selected,

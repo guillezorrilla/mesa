@@ -52,24 +52,6 @@ fn build_comment(c: &Comment) -> String {
     )
 }
 
-/// The classes this crate's extractors write, which no standardize, footnote, callout, code, math,
-/// image or heading selector names; flattenWrapperElements reads "content" in them as it would
-/// anywhere.
-pub fn written_class(token: &str) -> bool {
-    [
-        "github",
-        "post",
-        "post-content",
-        "comments",
-        "comment",
-        "comment-metadata",
-        "comment-author",
-        "comment-date",
-        "comment-content",
-    ]
-    .contains(&token)
-}
-
 /// `isExtractorClass`: a SITE_TOKENS name or one of the extractors' own class names.
 pub fn is_extractor_class(token: &str) -> bool {
     const SITE_TOKENS: &[&str] = &[

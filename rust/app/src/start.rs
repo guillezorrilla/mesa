@@ -2,8 +2,7 @@
 //! `openSession`): the refusals in core's order (validateOpenInput, readGoal, the profile), then
 //! the start itself (open_session.rs), a worker's planned task claimed first (task_start.rs). A
 //! start from an item (--from) builds its goal from the item (imports.rs) and keeps the item on the
-//! record; an item not imported yet is imported first with --no-notes; Write notes, --attach and
-//! --checkout go to the original.
+//! record; an item not imported yet is imported first, its Write notes run's failure a warning.
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -46,14 +45,14 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             return Some(usage_error(json, message));
         }
     }
-    // The goal a start from an imported item gets, and the item; one imported first is the original's.
-    let (from_goal, from) = if !worker && call.values.given("from") {
+    // The goal a start from an imported item gets, the item, and a failed notes run's warning.
+    let (from_goal, from, notes_warning) = if !worker && call.values.given("from") {
         match crate::imports::open_goal(call)? {
-            Ok((goal, item)) => (Some(goal), Some(item)),
+            Ok((goal, item, warning)) => (Some(goal), Some(item), warning),
             Err(code) => return Some(code),
         }
     } else {
-        (None, None)
+        (None, None, None)
     };
     // A planned task: the CLI's check, then tasks.start claims it, which needs it in tasks.json.
     if worker && call.values.given("task") && call.one("task").is_some() {
@@ -217,7 +216,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         }
         _ => None,
     };
-    let open = crate::open_session::Open {
+    let mut open = crate::open_session::Open {
         worker,
         project,
         general,
@@ -241,7 +240,39 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         decided: None,
         cwd: None,
         automation: None,
+        review: None,
     };
+    // lifecycle.ts `open` with `guardrail: { yes }`, a person starting it from the phone (its
+    // `guardrail` option, which no flag carries): the goal passes the guardrail first.
+    let gated;
+    if let Some(yes) = value("guardrail") {
+        let text = open.goal.clone().unwrap_or_default();
+        let target = project.unwrap_or_default();
+        let (check, gate) = crate::guardrail_gate::pass_with(
+            call,
+            "open",
+            target,
+            &text,
+            project,
+            [false, yes == "yes", false],
+        )?;
+        gated = check;
+        match gate {
+            crate::guardrail_gate::Gate::Through(how) => {
+                open.decided = Some((&gated.decision, how))
+            }
+            crate::guardrail_gate::Gate::Blocked(message) => {
+                crate::open_session::blocked_receipt(call, &open, &gated.decision, &message);
+                let details = Some(gated.value());
+                return Some(crate::output::fail_with(
+                    json,
+                    "guardrail_blocked",
+                    &message,
+                    details,
+                ));
+            }
+        }
+    }
     if terminal {
         return crate::open_session::terminal(call, config, &open, value("run"));
     }
@@ -252,7 +283,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 crate::open_session::opened(call, config, &open)
             })
         }
-        None => crate::open_session::open(call, config, &open),
+        None => crate::open_session::open(call, config, &open, notes_warning),
     }
 }
 

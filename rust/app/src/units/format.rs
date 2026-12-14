@@ -2,7 +2,7 @@
 //! `tasks.json`, as core's tasks/tasks.ts and tasks/gates.ts read them. Every read and change
 //! settles the file under its lock first (taskStore.change: running tasks by their workers' news),
 //! which writes it when it changed. Lines name a task by its spec's first line (`firstLine`).
-//! Advice from the Decision model on a gate with a coordinator is the original's.
+//! Advice on a gate is gate_advice.rs's.
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -25,7 +25,7 @@ pub fn run(_command: &str, _matches: &ArgMatches) -> ExitCode {
     }
 }
 
-fn answer(call: &Call) -> Option<ExitCode> {
+pub(super) fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
     let file = crate::profile::path_of(call, "tasks");
     let file = Path::new(&file);
@@ -39,11 +39,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "tasks show" => done(show_task(call, file)),
         "tasks retry" | "tasks cancel" => done(retry_or_cancel(call, file)),
         "gates" => done(list_gates(call, file)),
-        "gates advise" => match advise(call, file) {
-            Ok(Some(code)) => Some(code),
-            Ok(None) => None,
-            Err(failure) => Some(failure.answer(json)),
-        },
+        "gates advise" => crate::gate_advice::answer(call),
         // gates resolve, the unit's one other command.
         _ => done(resolve_gate(call, file)),
     }
@@ -395,30 +391,6 @@ fn list_gates(call: &Call, file: &Path) -> Result<ExitCode, Failure> {
 }
 
 /// gates.ts `advise` of a gate whose task has no coordinator: its advice unavailable, saying why.
-/// One with a coordinator asks the Decision model, which stays the original's (`Ok(None)`).
-fn advise(call: &Call, file: &Path) -> Result<Option<ExitCode>, Failure> {
-    let id = call.arg("id");
-    let Some(gate) = open_gates(file)?.into_iter().find(|g| g["id"] == id) else {
-        let message = format!("no open gate {id}; see mesa gates");
-        return Err(Failure::new("not_found", message));
-    };
-    if gate.get("coordinator").is_some() {
-        return Ok(None);
-    }
-    let (tasks, _) = peek(file)?;
-    let title = match tasks.iter().find(|t| t["id"] == gate["task"]) {
-        Some(task) => first_line(s(&task["spec"]).to_owned()).unwrap_or_default(),
-        None => s(&gate["task"]).to_owned(),
-    };
-    let reason = "the task has no coordinator";
-    let mut data = gate.as_object().cloned().unwrap_or_default();
-    data.insert("title".into(), json!(title));
-    let advice = json!({"status": "unavailable", "odds": [], "reason": reason});
-    data.insert("advice".into(), advice);
-    let text = format!("{id}  {}\nno advice: {reason}", s(&gate["question"]));
-    Ok(Some(say_data(call.json, &Value::Object(data), &text)))
-}
-
 /// gates.ts `resolve`: open gate `id` resolved with one of its options, outside a Mesa window,
 /// and its task's coordinator told through a `gate` report (reports.ts `gateReport`).
 fn resolve_gate(call: &Call, file: &Path) -> Result<ExitCode, Failure> {
@@ -526,7 +498,7 @@ fn report_gate(call: &Call, gate: &Value, coordinator: &str) -> Result<(), Failu
 }
 
 /// taskStore `peek`: the file as last written, unsettled and without the lock.
-fn peek(file: &Path) -> Result<(Vec<Value>, Vec<Value>), Failure> {
+pub(crate) fn peek(file: &Path) -> Result<(Vec<Value>, Vec<Value>), Failure> {
     let Some(current) = read_json(file) else {
         let message = format!("{}: task graphs is not valid JSON", file.display());
         return Err(Failure::new("invalid_config", message));
@@ -536,7 +508,7 @@ fn peek(file: &Path) -> Result<(Vec<Value>, Vec<Value>), Failure> {
 
 /// `open` in tasks/gates.ts: the unresolved gates on tasks not over, read without the lock, each
 /// with its task's coordinator.
-fn open_gates(file: &Path) -> Result<Vec<Value>, Failure> {
+pub(crate) fn open_gates(file: &Path) -> Result<Vec<Value>, Failure> {
     let (tasks, gates) = peek(file)?;
     Ok(gates
         .into_iter()
@@ -556,6 +528,7 @@ fn open_gates(file: &Path) -> Result<Vec<Value>, Failure> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::task_file::with_states;
 
     #[test]
     fn waiting_tasks_follow_their_deps_and_gates_block_live_ones() {

@@ -8,8 +8,8 @@ use std::process::{Command, Stdio};
 use serde_json::Value;
 
 /// Builds the command that runs the mesa CLI: `cli` if given (the `MESA_CLI` override), else in a
-/// release build the `mesa` executable beside the app's (Contents/MacOS/mesa, ADR-0017), else node
-/// on this workspace's build.
+/// release build the `mesa` executable beside the app's (Contents/MacOS/mesa, ADR-0017), else this
+/// workspace's debug build of the Rust mesa (ADR-0035).
 pub fn mesa_command(cli: Option<OsString>) -> Result<Command, String> {
     let mut cmd = if let Some(cli) = cli {
         Command::new(cli)
@@ -21,9 +21,7 @@ pub fn mesa_command(cli: Option<OsString>) -> Result<Command, String> {
             .join("../../..")
             .canonicalize()
             .map_err(|e| format!("cannot resolve repo root: {e}"))?;
-        let mut cmd = Command::new("node");
-        cmd.arg(repo.join("packages/cli/dist/mesa.js"));
-        cmd
+        Command::new(repo.join("rust/app/target/debug/mesa"))
     };
     if let Some(helper) = crate::notifications::bundled_executable() {
         cmd.env("MESA_NOTIFICATION_HELPER", helper);
@@ -127,19 +125,12 @@ mod tests {
     }
 
     #[test]
-    fn the_cli_override_wins_else_node_runs_the_workspace_build() {
+    fn the_cli_override_wins_else_the_workspace_rust_build_runs() {
         let custom = mesa_command(Some("/opt/mesa".into())).unwrap();
         assert_eq!(custom.get_program(), "/opt/mesa");
 
         let dev = mesa_command(None).unwrap();
-        assert_eq!(dev.get_program(), "node");
-        let script = dev
-            .get_args()
-            .next()
-            .unwrap()
-            .to_string_lossy()
-            .into_owned();
-        assert!(script.ends_with("packages/cli/dist/mesa.js"), "{script}");
-        assert!(std::path::Path::new(&script).is_file(), "{script}");
+        let program = dev.get_program().to_string_lossy().into_owned();
+        assert!(program.ends_with("rust/app/target/debug/mesa"), "{program}");
     }
 }

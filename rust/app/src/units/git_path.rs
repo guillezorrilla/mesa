@@ -21,15 +21,18 @@ pub fn run(_command: &str, _matches: &ArgMatches) -> ExitCode {
     }
 }
 
-fn answer(call: &Call) -> Option<ExitCode> {
+pub(super) fn answer(call: &Call) -> Option<ExitCode> {
     if crate::git_write::ANSWERED.contains(&call.name.as_str()) {
         return crate::git_write::answer(call);
     }
     if call.name == "git push" || call.name == "git pull" {
         return crate::git_sync::answer(call);
     }
-    if call.name.starts_with("git stash ") || call.name == "git discard" {
-        return crate::opened::answer(call);
+    if call.name.starts_with("git stash ") {
+        return crate::git_stash::answer(call);
+    }
+    if call.name == "git discard" {
+        return crate::git_discard::answer(call);
     }
     if call.name == "git resolve" {
         return crate::git_resolve::answer(call);

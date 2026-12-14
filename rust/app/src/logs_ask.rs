@@ -53,8 +53,11 @@ fn run(
         model,
         flags: false,
         detached: false,
+        yes: false,
+        automation: None,
     };
-    crate::skill_run::run_text(call, config, &input, on_start)
+    let done = crate::skill_run::run_text(call, config, &input, on_start)?;
+    Some(done.map_err(|failure| failure.answer(call.json)))
 }
 
 /// answer.ts `answerParts`: an answer's suggested query, from its `query` fence; none when empty.

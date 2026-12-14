@@ -296,27 +296,26 @@ fn is_breadcrumb_list(d: &Dom, list: usize) -> bool {
     crumb && short
 }
 
-/// A URL's `hostname` and `pathname` after `new URL(href, base)`.
-fn url_parts(base: &Base, href: &str) -> Result<(String, String), &'static str> {
-    let resolved = base
-        .resolve(href)
-        .ok_or("a link URL the port does not resolve")?;
+/// A URL's `hostname` and `pathname` after `new URL(href, base)`; `None` when this port does not
+/// resolve it (a fragment, an unusual URL), which callers read as the page itself.
+fn url_parts(base: Option<&Base>, href: &str) -> Option<(String, String)> {
+    let resolved = base?.resolve(href)?;
     // An opaque URL (mailto:, javascript:): no hostname, the rest is the pathname.
     if !resolved.contains("://")
         && let Some((_, rest)) = resolved.split_once(':')
     {
-        return Ok((
+        return Some((
             String::new(),
             rest.split(['?', '#']).next().unwrap_or_default().to_owned(),
         ));
     }
-    let host = crate::url::hostname(&resolved).ok_or("a link URL the port does not resolve")?;
+    let host = crate::url::hostname(&resolved).unwrap_or_default();
     let after = resolved
         .split_once("://")
         .map(|(_, r)| r)
         .unwrap_or_default();
     let path = after.find('/').map_or("/", |i| &after[i..]);
-    Ok((
+    Some((
         host,
         path.split(['?', '#']).next().unwrap_or_default().to_owned(),
     ))
@@ -329,7 +328,7 @@ pub fn remove_by_content_pattern(
     url: &str,
     title: &str,
     description: &str,
-) -> Result<(), &'static str> {
+) {
     let start = find_content_start(d, main, title);
     let pre = |d: &Dom, el: usize| is_above(d, el, start);
     let norm_title = normalize_text(title);
@@ -400,15 +399,16 @@ pub fn remove_by_content_pattern(
     let content_text = text(d, main);
     let content = html_markdown::utf16::units(&content_text);
     let content_len = content.len() as i64;
-    let base = Base::parse(url).ok_or("a page URL the port does not resolve")?;
-    let (page_host, page_path) = url_parts(&base, url)?;
+    let base = Base::parse(url);
+    let base = base.as_ref();
+    let (page_host, page_path) = url_parts(base, url).unwrap_or_default();
 
     for list in sel!("ul, ol").all(d, main) {
         if d.parent(list).is_none() || sel!("#footnotes").closest(d, list).is_some() {
             continue;
         }
         let list_text = trimmed_text(d, list);
-        let pos = index_of(&content, js_prefix(&list_text, 60)?);
+        let pos = index_of(&content, js_prefix(&list_text, 60));
         if pos < 0 || pos as f64 > content_len as f64 * 0.3 {
             continue;
         }
@@ -422,7 +422,8 @@ pub fn remove_by_content_pattern(
             if href.starts_with('#') {
                 anchors += 1;
             } else if href.contains('#') {
-                let (h, p) = url_parts(&base, href)?;
+                let (h, p) =
+                    url_parts(base, href).unwrap_or((page_host.clone(), page_path.clone()));
                 if p == page_path && h == page_host {
                     anchors += 1;
                 }
@@ -717,7 +718,10 @@ pub fn remove_by_content_pattern(
             }) else {
                 continue;
             };
-            let (_, link_path) = url_parts(&base, d.attr(link, "href").unwrap_or_default())?;
+            let Some((_, link_path)) = url_parts(base, d.attr(link, "href").unwrap_or_default())
+            else {
+                continue;
+            };
             let dir_end = link_path.rfind('/').map_or(link_path.len(), |i| i + 1);
             let link_dir = &link_path[..dir_end];
             let last = link_path.rsplit('/').next().unwrap_or_default();
@@ -781,8 +785,9 @@ pub fn remove_by_content_pattern(
                 let mut link_len = 0;
                 for &link in &links {
                     link_len += js_len(&trimmed_text(d, link));
-                    let (h, _) = url_parts(&base, d.attr(link, "href").unwrap_or_default())?;
-                    if bare_host(&h) == page_host {
+                    let h = url_parts(base, d.attr(link, "href").unwrap_or_default())
+                        .map_or_else(|| page_host.clone(), |(h, _)| bare_host(&h));
+                    if h == page_host {
                         external = false;
                         break 'items;
                     }
@@ -999,7 +1004,7 @@ pub fn remove_by_content_pattern(
             continue;
         }
         let first_all = trimmed_text(d, children[0]);
-        let first = js_prefix(&first_all, 30)?;
+        let first = js_prefix(&first_all, 30);
         let follows = if js_len(first) >= 5 {
             index_of(&content, first) >= 500
         } else {
@@ -1060,7 +1065,7 @@ pub fn remove_by_content_pattern(
         if !(2..=40).contains(&words) {
             continue;
         }
-        let pos = index_of(&content, js_prefix(&t, 60)?);
+        let pos = index_of(&content, js_prefix(&t, 60));
         if pos < 0 || content_len - (pos + js_len(&t) as i64) > 300 {
             continue;
         }
@@ -1174,7 +1179,6 @@ pub fn remove_by_content_pattern(
             d.remove(el);
         }
     }
-    Ok(())
 }
 
 fn compile(patterns: &[(&str, &str)]) -> Vec<regress::Regex> {

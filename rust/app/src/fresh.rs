@@ -111,9 +111,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 Err(failure) => return Some(failure.answer(call.json)),
             };
             let enabled = rules.iter().any(|r| r["enabled"] == true);
-            let ledger = path("automationState");
-            let Some(installed) = crate::scheduler::installed(call) else {
-                return Some(unread(Path::new(&ledger)).answer(call.json));
+            let installed = match crate::scheduler::installed(call) {
+                Ok(installed) => installed,
+                Err(failure) => return Some(failure.answer(call.json)),
             };
             if installed && enabled {
                 return crate::automations_tick::answer(call, &rules);

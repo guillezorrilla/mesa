@@ -93,7 +93,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let rows = match crate::board::empty(call) {
         Some(()) => Vec::new(),
         None => match crate::board_look::rows(call, "board") {
-            Some(rows) => rows,
+            Some(Ok(rows)) => rows,
+            Some(Err(failed)) => return Some(failed.print(call.json)),
             None => return Some(fail(json, "internal", "the board does not read")),
         },
     };

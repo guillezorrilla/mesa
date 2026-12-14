@@ -48,9 +48,9 @@ pub fn wait_and_say(
     started: Started,
     timeout: u64,
 ) -> Option<ExitCode> {
-    let data = match waited(call, ctx, runs, started, timeout) {
+    let data = match wait(call, ctx, runs, started, timeout) {
         Ok(data) => data,
-        Err(code) => return Some(code),
+        Err(failure) => return Some(failure.answer(call.json)),
     };
     let r = &data;
     let ok = r["ok"] == true;
@@ -92,26 +92,14 @@ pub fn wait_and_say(
 }
 
 /// `awaitRun` and runSkill's outcome: the session, its result and override, receipt and warning;
-/// past the timeout the window is closed, the run failed, and core's timeout error said.
+/// past the timeout the window is closed, the run failed, and core's timeout error.
 pub fn wait(
     call: &Call,
     ctx: &Ctx,
     runs: &str,
     started: Started,
     timeout: u64,
-) -> Option<Result<Map<String, Value>, ExitCode>> {
-    Some(waited(call, ctx, runs, started, timeout))
-}
-
-/// `wait`, or the error that ends it: a run record that does not read, or an end not recorded.
-fn waited(
-    call: &Call,
-    ctx: &Ctx,
-    runs: &str,
-    started: Started,
-    timeout: u64,
-) -> Result<Map<String, Value>, ExitCode> {
-    let json = call.json;
+) -> Result<Map<String, Value>, crate::output::Failure> {
     let Started {
         record: run,
         how,
@@ -127,12 +115,12 @@ fn waited(
     let current = || {
         crate::records::get(&dir, &id).ok_or_else(|| {
             let message = format!("session {id}'s record does not read");
-            crate::output::fail(json, "invalid_config", &message)
+            crate::output::Failure::new("invalid_config", message)
         })
     };
     let unended = || {
         let message = format!("could not record the end of run {id}");
-        crate::output::fail(json, "internal", &message)
+        crate::output::Failure::internal(message)
     };
     let mut waited = 0;
     let finished = loop {
@@ -164,12 +152,8 @@ fn waited(
                 let message = format!(
                     "session {id} ran {goal} past its {timeout} s timeout: its window was closed and the session marked failed"
                 );
-                return Err(crate::output::fail_with(
-                    json,
-                    "timeout",
-                    &message,
-                    Some(json!({"session": id})),
-                ));
+                let failure = crate::output::Failure::new("timeout", message);
+                return Err(failure.with(json!({"session": id})));
             }
             f
         }

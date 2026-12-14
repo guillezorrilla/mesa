@@ -645,7 +645,7 @@ Not: review, receipt, annotation, telemetry.
 
 ## Composition root
 
-`createMesa(profile, deps)` in `packages/core/src/mesa.ts`: composes every Mesa service for one profile, each domain's built by its own service factory over one shared context (`createContext`, ADR-0008 amendment), from `MesaDeps` (home, cwd, clock, id source, UUID source (the agent session ids Mesa hands to claude), `self` (the argv that runs this mesa, for the hooks and for tmux), sleep, environment, process runner, HTTP, the sign-in listener, the secret store, Obsidian paths, the invocation's argv for receipts, and `skillsDir`, the skill library). The CLI entrypoint (`packages/cli/src/mesa.ts`) builds the real deps; tests build them with `testDeps`. The app never builds them: it reaches Mesa through the bridge, and its entrypoint `main.tsx` only picks the real bridge and platform (dialogs, terminals, the pasteboard). ADR-0008.
+`createMesa(profile, deps)` in `packages/core/src/mesa.ts`: composes every Mesa service for one profile, each domain's built by its own service factory over one shared context (`createContext`, ADR-0008 amendment), from `MesaDeps` (home, cwd, clock, id source, UUID source (the agent session ids Mesa hands to claude), `self` (the argv that runs this mesa, for the hooks and for tmux), sleep, environment, process runner, HTTP, the sign-in listener, the secret store, Obsidian paths, the invocation's argv for receipts, and `skillsDir`, the skill library). The Rust mesa's entrypoint (`rust/app/src/main.rs`) picks the real implementations; tests build core's with `testDeps`. The app never builds them: it reaches Mesa through the bridge, and its entrypoint `main.tsx` only picks the real bridge and platform (dialogs, terminals, the pasteboard). ADR-0008.
 Not: container, context, app.
 
 ## Seam
@@ -767,7 +767,7 @@ Not: workflow, task, webhook, project config.
 
 ## Release
 
-A published Mesa version, `vX.Y.Z` (stable) or `vX.Y.Z-beta.N` (a prerelease on the beta channel), with one version for the app, the CLI and core (`pnpm release:version`, checked by `pnpm check:version`). Its GitHub Release holds the signed, notarised DMG (`Mesa_X.Y.Z_universal.dmg`, and `Mesa_universal.dmg` under a name that never changes), the update archive (`Mesa.app.tar.gz` and its `.sig`), `latest.json` (the updater's feed; a beta also replaces the one on the prerelease `beta`), and `SHA256SUMS`. The app carries the CLI as the bundled mesa, `Contents/MacOS/mesa`: a Node single executable whose skill library unpacks to `~/.mesa/.skills/`. `docs/release.md`, ADR-0017.
+A published Mesa version, `vX.Y.Z` (stable) or `vX.Y.Z-beta.N` (a prerelease on the beta channel), with one version for the app, the CLI and core (`pnpm release:version`, checked by `pnpm check:version`). Its GitHub Release holds the signed, notarised DMG (`Mesa_X.Y.Z_universal.dmg`, and `Mesa_universal.dmg` under a name that never changes), the update archive (`Mesa.app.tar.gz` and its `.sig`), `latest.json` (the updater's feed; a beta also replaces the one on the prerelease `beta`), and `SHA256SUMS`. The app carries the CLI as the bundled mesa, `Contents/MacOS/mesa`: the Rust binary (ADR-0035), whose skill library unpacks to `~/.mesa/.skills/`. `docs/release.md`, ADR-0017.
 Not: build, deploy, sidecar (the bundled mesa is one).
 
 ## Release note

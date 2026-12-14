@@ -1,7 +1,7 @@
 //! Turndown 7.2.4 with Defuddle's options and rules (markdown.ts `createMarkdownContent`) over the
 //! tree Defuddle hands it, as domino reparses its HTML: whitespace collapsed, each node replaced by
-//! the first rule that takes it, then Defuddle's clean-up of the Markdown. Rules that no vouched
-//! node reaches (callouts, math, footnotes, figures, embeds, highlights, buttons) are left out.
+//! the first rule that takes it, then Defuddle's clean-up of the Markdown. shortcut: arXiv's
+//! enumerate rule is left out; its lists read as plain lists.
 
 use crate::dom::Dom;
 use crate::js;
@@ -75,9 +75,9 @@ fn is_pre(d: &Dom, n: usize) -> bool {
 }
 
 /// `turndownService.turndown` of these nodes as the children of a fresh root (copies).
-pub fn turndown(d: &mut Dom, nodes: &[usize]) -> Option<String> {
+pub fn turndown(d: &mut Dom, nodes: &[usize]) -> String {
     if nodes.is_empty() {
-        return Some(String::new());
+        return String::new();
     }
     let root = d.element("x-turndown");
     for &n in nodes {
@@ -85,15 +85,18 @@ pub fn turndown(d: &mut Dom, nodes: &[usize]) -> Option<String> {
         d.append(root, copy);
     }
     collapse_whitespace(d, root);
-    let output = process(d, root, false)?;
+    let output = process(d, root, false);
     // postProcess: referenceLink's append (nothing), then the edges trimmed.
     let output = join(&output, "");
     let output = output.trim_start_matches(['\t', '\r', '\n']);
-    Some(
-        output
-            .trim_end_matches(|c| matches!(c, '\t' | '\r' | '\n') || js::is_space(c))
-            .to_owned(),
-    )
+    output
+        .trim_end_matches(|c| matches!(c, '\t' | '\r' | '\n') || js::is_space(c))
+        .to_owned()
+}
+
+/// `turndownService.turndown` of an element's own HTML, the element included.
+fn turndown_self(d: &mut Dom, node: usize) -> String {
+    turndown(d, &[node])
 }
 
 /// collapse-whitespace.js, with `pre` and `code` kept as they are.
@@ -181,7 +184,7 @@ fn join(output: &str, replacement: &str) -> String {
     format!("{s1}{}{s2}", &"\n\n"[..nls.min(2)])
 }
 
-fn process(d: &mut Dom, parent: usize, parent_code: bool) -> Option<String> {
+fn process(d: &mut Dom, parent: usize, parent_code: bool) -> String {
     let mut output = String::new();
     for node in d.children(parent) {
         let replacement = if d.is_text(node) {
@@ -191,11 +194,11 @@ fn process(d: &mut Dom, parent: usize, parent_code: bool) -> Option<String> {
                 escape(d.data(node))
             }
         } else {
-            replacement_for(d, node, parent_code)?
+            replacement_for(d, node, parent_code)
         };
         output = join(&output, &replacement);
     }
-    Some(output)
+    output
 }
 
 /// Turndown's `escape` (its markdownEscapes, in order) and Defuddle's escape of tag-like `<`.
@@ -330,7 +333,7 @@ fn is_blank(d: &Dom, n: usize) -> bool {
             .all(|&x| !VOID.contains(&d.tag(x)) && !MEANINGFUL_WHEN_BLANK.contains(&d.tag(x)))
 }
 
-fn replacement_for(d: &mut Dom, node: usize, parent_code: bool) -> Option<String> {
+fn replacement_for(d: &mut Dom, node: usize, parent_code: bool) -> String {
     let code = d.tag(node) == "code" || parent_code;
     let (mut leading, mut trailing) = (String::new(), String::new());
     if !is_block(d, node) && !code {
@@ -347,7 +350,7 @@ fn replacement_for(d: &mut Dom, node: usize, parent_code: bool) -> Option<String
         };
     }
     let blank = is_blank(d, node);
-    let mut content = process(d, node, code)?;
+    let mut content = process(d, node, code);
     if !leading.is_empty() || !trailing.is_empty() {
         content = js::trim(&content).to_owned();
     }
@@ -358,20 +361,65 @@ fn replacement_for(d: &mut Dom, node: usize, parent_code: bool) -> Option<String
             String::new()
         }
     } else {
-        rule(d, node, content)?
+        rule(d, node, content)
     };
-    Some(format!("{leading}{out}{trailing}"))
+    format!("{leading}{out}{trailing}")
 }
 
 /// The first rule that takes `node`, in Rules' order: Defuddle's added rules newest first, then
-/// Turndown's own, then keep, then the default.
-fn rule(d: &mut Dom, node: usize, content: String) -> Option<String> {
+/// Turndown's own, then keep, then remove, then the default.
+fn rule(d: &mut Dom, node: usize, content: String) -> String {
     let block = is_block(d, node);
+    let tag = d.tag(node).to_owned();
     if d.attr(node, "data-callout").is_some_and(|t| !t.is_empty()) && d.has_class(node, "callout") {
         return callout(d, node);
     }
-    Some(match d.tag(node) {
-        "pre" => pre(d, node).unwrap_or(content),
+    if d.has_class(node, "math") || d.has_class(node, "katex") {
+        return katex(d, node);
+    }
+    if tag == "math"
+        || [
+            "mwe-math-element",
+            "mwe-math-fallback-image-inline",
+            "mwe-math-fallback-image-display",
+        ]
+        .iter()
+        .any(|c| d.has_class(node, c))
+    {
+        return math(d, node);
+    }
+    if tag == "pre" {
+        return pre(d, node).unwrap_or(content);
+    }
+    // removals: Defuddle's footnote backlinks.
+    if d.attr(node, "href").is_some_and(|h| h.contains("#fnref"))
+        || d.has_class(node, "footnote-backref")
+    {
+        return String::new();
+    }
+    if tag == "ol"
+        && d.parent(node)
+            .is_some_and(|p| d.attr(p, "id") == Some("footnotes"))
+    {
+        return footnotes_list(d, node);
+    }
+    if tag == "sup"
+        && let Some(id) = d.attr(node, "id").and_then(|i| i.strip_prefix("fnref:"))
+    {
+        return format!("[^{}]", id.split('-').next().unwrap_or_default());
+    }
+    if tag == "a"
+        && d.children(node).len() > 1
+        && d.children(node)
+            .iter()
+            .any(|&c| HEADINGS.contains(&d.tag(c)))
+    {
+        return complex_link(d, node);
+    }
+    if let Some(embed) = embed(d, node, &content) {
+        return embed;
+    }
+    match tag.as_str() {
         "a" => match d.attr(node, "href").filter(|h| !h.is_empty()) {
             None => content,
             Some(href) => {
@@ -380,48 +428,11 @@ fn rule(d: &mut Dom, node: usize, content: String) -> Option<String> {
             }
         },
         "del" | "s" | "strike" => format!("~~{content}~~"),
-        // Defuddle's math rule, for the vouched fraction: its data-latex as block or inline math.
-        "math" => {
-            let latex = js::trim(d.attr(node, "data-latex").unwrap_or_default()).to_owned();
-            let in_table = d.closest(node, |x| d.tag(x) == "table").is_some();
-            let only_in_p = d.parent(node).is_some_and(|p| {
-                d.tag(p) == "p"
-                    && d.element_children(p) == [node]
-                    && d.children(p)
-                        .into_iter()
-                        .all(|c| c == node || (d.is_text(c) && js::trim(d.data(c)).is_empty()))
-            });
-            if !in_table && (d.attr(node, "display") == Some("block") || only_in_p) {
-                format!("\n$$\n{latex}\n$$\n")
-            } else {
-                let prev = d.prev_sibling(node);
-                let next = d.next_sibling(node);
-                let prev_char = prev
-                    .filter(|&p| d.is_element(p))
-                    .and_then(|p| d.text_content(p).chars().last());
-                let next_char = next
-                    .filter(|&n| d.is_element(n))
-                    .and_then(|n| d.text_content(n).chars().next());
-                let start = prev.is_none_or(|p| d.is_text(p) && js::trim(d.data(p)).is_empty());
-                let end = next.is_none_or(|n| d.is_text(n) && js::trim(d.data(n)).is_empty());
-                let spaced = |c: Option<char>, edge: bool| {
-                    if !edge && c.is_some_and(|c| !js::is_space(c) && c != '$') {
-                        " "
-                    } else {
-                        ""
-                    }
-                };
-                format!(
-                    "{}${latex}${}",
-                    spaced(prev_char, start),
-                    spaced(next_char, end)
-                )
-            }
-        }
+        "mark" => format!("=={content}=="),
         // Defuddle's figure rule: the first image, then the figcaption's own Markdown.
         "figure" => {
             let Some(&img) = d.select(node, &["img"]).first() else {
-                return Some(content);
+                return content;
             };
             // A figure holding paragraphs outside its caption is a content wrapper.
             let wrapper = d.select(node, &["p"]).into_iter().any(|p| {
@@ -429,14 +440,26 @@ fn rule(d: &mut Dom, node: usize, content: String) -> Option<String> {
                     .is_some_and(|x| x == node)
             });
             if wrapper {
-                return Some(content);
+                return content;
             }
             let alt = d.attr(img, "alt").unwrap_or_default().to_owned();
             let src = best_image_src(d, img);
             let caption = match d.select(node, &["figcaption"]).first() {
                 Some(&cap) => {
-                    let kids = d.children(cap);
-                    js::trim(&format!(" {}", turndown(d, &kids)?)).to_owned()
+                    let tag_text = d
+                        .descendants(cap)
+                        .into_iter()
+                        .find(|&x| d.has_class(x, "ltx_tag_figure"))
+                        .map(|t| js::trim(&d.text_content(t)).to_owned())
+                        .unwrap_or_default();
+                    // Math in the caption reads as inline LaTeX.
+                    for m in d.select(cap, &["math"]) {
+                        let latex = crate::math::extract_latex(d, m);
+                        let t = d.text(&format!("${latex}$"));
+                        d.replace_with(m, &[t]);
+                    }
+                    let md = turndown_self(d, cap);
+                    js::trim(&format!("{tag_text} {md}")).to_owned()
                 }
                 None => String::new(),
             };
@@ -465,11 +488,12 @@ fn rule(d: &mut Dom, node: usize, content: String) -> Option<String> {
                 .is_some_and(|p| matches!(d.tag(p), "ul" | "ol"));
             format!("{}{}\n", if top { "\n" } else { "" }, js::trim(&content))
         }
-        "table" => table(d, node, content)?,
+        "button" => content,
+        "table" => table(d, node, content),
         "p" => format!("\n\n{content}\n\n"),
         "br" => "  \n".into(),
         h @ ("h1" | "h2" | "h3" | "h4" | "h5" | "h6") => {
-            let level: usize = h[1..].parse().ok()?;
+            let level: usize = h[1..].parse().unwrap_or(1);
             format!("\n\n{} {content}\n\n", "#".repeat(level))
         }
         "blockquote" => {
@@ -481,15 +505,228 @@ fn rule(d: &mut Dom, node: usize, content: String) -> Option<String> {
         "em" | "i" => wrap(&content, "*"),
         "strong" | "b" => wrap(&content, "**"),
         "code" => inline_code(&content),
-        "sup" | "sub" => outer_html(d, node),
+        // keep: written as their HTML.
+        "iframe" | "video" | "audio" | "sup" | "sub" | "svg" => {
+            let html = outer_html(d, node);
+            if block {
+                format!("\n\n{html}\n\n")
+            } else {
+                html
+            }
+        }
+        "style" | "script" => String::new(),
         _ if block => format!("\n\n{content}\n\n"),
         _ => content,
-    })
+    }
+}
+
+const HEADINGS: &[&str] = &["h1", "h2", "h3", "h4", "h5", "h6"];
+
+/// Defuddle's math rule: the element's LaTeX as block or inline math.
+fn math(d: &Dom, node: usize) -> String {
+    let latex = js::trim(&crate::math::extract_latex(d, node)).to_owned();
+    let in_table = d.closest(node, |x| d.tag(x) == "table").is_some();
+    // isOnlyMathInParagraph.
+    let only_in_p = d.parent(node).is_some_and(|p| {
+        d.tag(p) == "p"
+            && d.element_children(p) == [node]
+            && d.children(p)
+                .into_iter()
+                .all(|c| c == node || (d.is_text(c) && js::trim(d.data(c)).is_empty()))
+    });
+    let mwe_block = d.parent(node).is_some_and(|p| {
+        d.has_class(p, "mwe-math-element")
+            && d.prev_sibling(p)
+                .is_some_and(|s| d.is_element(s) && d.tag(s) == "p")
+    });
+    if !in_table
+        && (d.attr(node, "display") == Some("block")
+            || d.has_class(node, "mwe-math-fallback-image-display")
+            || only_in_p
+            || mwe_block)
+    {
+        return format!("\n$$\n{}\n$$\n", block_latex(&latex));
+    }
+    let prev = d.prev_sibling(node);
+    let next = d.next_sibling(node);
+    let prev_char = prev
+        .filter(|&p| d.is_element(p))
+        .and_then(|p| d.text_content(p).chars().last());
+    let next_char = next
+        .filter(|&n| d.is_element(n))
+        .and_then(|n| d.text_content(n).chars().next());
+    let start = prev.is_none_or(|p| d.is_text(p) && js::trim(d.data(p)).is_empty());
+    let end = next.is_none_or(|n| d.is_text(n) && js::trim(d.data(n)).is_empty());
+    let spaced = |c: Option<char>, edge: bool| {
+        if !edge && c.is_some_and(|c| !js::is_space(c) && c != '$') {
+            " "
+        } else {
+            ""
+        }
+    };
+    format!(
+        "{}${latex}${}",
+        spaced(prev_char, start),
+        spaced(next_char, end)
+    )
+}
+
+/// formatBlockLatex. shortcut: the latex as it is; Defuddle also rewraps some environments.
+fn block_latex(latex: &str) -> String {
+    latex.to_owned()
+}
+
+/// Defuddle's katex rule: data-latex, the KaTeX annotation, or the text.
+fn katex(d: &Dom, node: usize) -> String {
+    let mut latex = d.attr(node, "data-latex").unwrap_or_default().to_owned();
+    if latex.is_empty() {
+        latex = d
+            .descendants(node)
+            .into_iter()
+            .find(|&x| {
+                d.tag(x) == "annotation"
+                    && d.attr(x, "encoding") == Some("application/x-tex")
+                    && d.closest(x, |k| d.has_class(k, "katex-mathml"))
+                        .is_some_and(|k| d.contains(node, k) && k != node)
+            })
+            .map(|a| d.text_content(a))
+            .unwrap_or_default();
+    }
+    if latex.is_empty() {
+        latex = js::trim(&d.text_content(node)).to_owned();
+    }
+    let math = d.descendants(node).into_iter().find(|&x| {
+        d.tag(x) == "math"
+            && d.closest(x, |k| d.has_class(k, "katex-mathml"))
+                .is_some_and(|k| d.contains(node, k) && k != node)
+    });
+    let inline = d.has_class(node, "math-inline")
+        || math.is_some_and(|m| d.attr(m, "display") != Some("block"));
+    if inline {
+        format!("${latex}$")
+    } else {
+        format!("\n$$\n{latex}\n$$\n")
+    }
+}
+
+/// Defuddle's footnotesList rule: `[^id]: text` for each item.
+fn footnotes_list(d: &mut Dom, node: usize) -> String {
+    let mut refs = Vec::new();
+    for li in d.element_children(node) {
+        let id = d.attr(li, "id").map(|i| match i.strip_prefix("fn:") {
+            Some(rest) => rest.to_owned(),
+            None => {
+                let last = i.rsplit('/').next().unwrap_or_default();
+                match last.find("cite_note-") {
+                    Some(at) if at + 10 < last.len() => last[at + 10..].to_owned(),
+                    _ => i.to_owned(),
+                }
+            }
+        });
+        if let Some(&sup) = d.select(li, &["sup"]).first()
+            && id.as_deref() == Some(js::trim(&d.text_content(sup)))
+        {
+            d.remove(sup);
+        }
+        let kids = d.children(li);
+        let md = turndown(d, &kids);
+        let md = md.trim_end_matches(js::is_space);
+        let md = md
+            .strip_suffix("\u{21a9}\u{fe0e}")
+            .map_or(md, |m| m.trim_end_matches(js::is_space));
+        let id = id
+            .map(|i| i.to_lowercase())
+            .unwrap_or_else(|| "undefined".into());
+        refs.push(format!("[^{id}]: {}", js::trim(md)));
+    }
+    format!("\n\n{}\n\n", refs.join("\n\n"))
+}
+
+/// Defuddle's complexLinkStructure rule: the heading, the rest, then a link to the original.
+fn complex_link(d: &mut Dom, node: usize) -> String {
+    let href = d.attr(node, "href").map(str::to_owned);
+    let title = d.attr(node, "title").unwrap_or_default().to_owned();
+    let heading = d
+        .descendants(node)
+        .into_iter()
+        .find(|&x| HEADINGS.contains(&d.tag(x)));
+    let heading_md = match heading {
+        Some(h) => {
+            let md = turndown_self(d, h);
+            d.remove(h);
+            md
+        }
+        None => String::new(),
+    };
+    let kids = d.children(node);
+    let rest = turndown(d, &kids);
+    let mut md = format!("{heading_md}\n\n{rest}\n\n");
+    if let Some(href) = href.filter(|h| !h.is_empty()) {
+        md.push_str(&format!(
+            "[View original]({}{})",
+            link_destination(&href),
+            link_title(&title)
+        ));
+    }
+    md
+}
+
+/// Defuddle's embedToMarkdown rule: YouTube and X embeds as Obsidian embeds.
+fn embed(d: &Dom, node: usize, content: &str) -> Option<String> {
+    let src = d.attr(node, "src").filter(|s| !s.is_empty())?;
+    let yt = ["youtube.com", "youtube-nocookie.com", "youtu.be"]
+        .iter()
+        .any(|h| src.contains(h));
+    let tw = ["twitter.com", "x.com"].iter().any(|h| src.contains(h));
+    if !yt && !tw {
+        return None;
+    }
+    if yt {
+        for host in ["youtube.com/", "youtube-nocookie.com/", "youtu.be/"] {
+            if let Some(at) = src.find(host) {
+                let mut rest = &src[at + host.len()..];
+                rest = rest
+                    .strip_prefix("embed/")
+                    .or_else(|| rest.strip_prefix("watch?v="))
+                    .unwrap_or(rest);
+                let id: String = rest
+                    .chars()
+                    .take_while(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
+                    .collect();
+                if !id.is_empty() {
+                    return Some(format!("\n![](https://www.youtube.com/watch?v={id})\n"));
+                }
+            }
+        }
+    }
+    for host in ["twitter.com/", "x.com/"] {
+        if let Some(at) = src.find(host) {
+            let parts: Vec<&str> = src[at + host.len()..].splitn(4, '/').collect();
+            if parts.len() >= 3 && parts[1] == "status" && !parts[0].is_empty() {
+                let id: String = parts[2].chars().take_while(char::is_ascii_digit).collect();
+                if !id.is_empty() {
+                    return Some(format!("\n![](https://x.com/{}/status/{id})\n", parts[0]));
+                }
+            }
+        }
+    }
+    if let Some(at) = src.find("twitter.com/embed/Tweet.html?")
+        && let Some(i) = src[at..].find("id=")
+    {
+        let id: String = src[at + i + 3..]
+            .chars()
+            .take_while(char::is_ascii_digit)
+            .collect();
+        if !id.is_empty() {
+            return Some(format!("\n![](https://x.com/i/status/{id})\n"));
+        }
+    }
+    Some(content.to_owned())
 }
 
 /// Defuddle's callout rule: `> [!type]fold title`, then the content, converted again without
 /// the title, each line quoted.
-fn callout(d: &mut Dom, node: usize) -> Option<String> {
+fn callout(d: &mut Dom, node: usize) -> String {
     let kind = d.attr(node, "data-callout").unwrap_or_default().to_owned();
     let fold = match d.attr(node, "data-callout-fold") {
         Some(f @ ("-" | "+")) => f.to_owned(),
@@ -514,15 +751,12 @@ fn callout(d: &mut Dom, node: usize) -> Option<String> {
         d.remove(t);
     }
     let kids = d.children(find(d, "callout-content").unwrap_or(node));
-    let inner = turndown(d, &kids)?;
+    let inner = turndown(d, &kids);
     let quoted: Vec<String> = js::trim(&inner)
         .split('\n')
         .map(|l| format!("> {l}"))
         .collect();
-    Some(format!(
-        "\n\n> [!{kind}]{fold} {title}\n{}\n\n",
-        quoted.join("\n")
-    ))
+    format!("\n\n> [!{kind}]{fold} {title}\n{}\n\n", quoted.join("\n"))
 }
 
 /// markdown.ts `getBestImageSrc`: the widest `Nw` entry of the srcset, or else the src.
@@ -681,6 +915,20 @@ fn link_title(title: &str) -> String {
 
 /// Defuddle's `listItem` rule, with tab indentation.
 fn list_item(d: &Dom, node: usize, content: &str) -> String {
+    let checkbox = d
+        .select(node, &["input"])
+        .into_iter()
+        .find(|&i| d.attr(i, "type") == Some("checkbox"));
+    let task = match checkbox {
+        Some(c) if d.has_class(node, "task-list-item") => {
+            if d.attr(c, "checked").is_some_and(|v| !v.is_empty()) {
+                "[x] "
+            } else {
+                "[ ] "
+            }
+        }
+        _ => "",
+    };
     let lines: Vec<&str> = content
         .trim_end_matches('\n')
         .split('\n')
@@ -716,57 +964,70 @@ fn list_item(d: &Dom, node: usize, content: &str) -> String {
     } else {
         ""
     };
-    format!("{prefix}{}{tail}", js::trim(&content))
+    format!("{prefix}{task}{}{tail}", js::trim(&content))
 }
 
-/// Defuddle's `table` rule for the tables vouch.rs lets through; `None` for a nested one.
-fn table(d: &mut Dom, node: usize, content: String) -> Option<String> {
-    if d.select(node, &["table"]).iter().any(|&t| t != node) {
-        return None;
+/// Defuddle's `table` rule.
+fn table(d: &mut Dom, node: usize, content: String) -> String {
+    if ["ltx_equation", "ltx_eqn_table", "numblk"]
+        .iter()
+        .any(|c| d.has_class(node, c))
+    {
+        return nested_equations(d, node);
     }
+    let nested = d.select(node, &["table"]).iter().any(|&t| t != node);
     let cells: Vec<usize> = d
         .select(node, &["td", "th"])
         .into_iter()
         .filter(|&c| direct_table_child(d, c, node))
         .collect();
-    let rows: Vec<usize> = d.select(node, &["tr"]);
-    if cells.len() <= 1 {
-        let counts: Vec<usize> = rows
-            .iter()
-            .filter(|&&r| direct_table_child(d, r, node))
-            .map(|&r| cells.iter().filter(|&&c| d.parent(c) == Some(r)).count())
+    if nested || cells.len() <= 1 {
+        let counts: Vec<usize> = d
+            .select(node, &["tr"])
+            .into_iter()
+            .filter(|&r| direct_table_child(d, r, node))
+            .map(|r| cells.iter().filter(|&&c| d.parent(c) == Some(r)).count())
             .collect();
         let single = !counts.is_empty() && counts.iter().all(|&c| c == counts[0]) && counts[0] <= 1;
-        if single {
+        if single || nested {
             let mut inner = Vec::new();
             for &c in &cells {
                 inner.extend(d.children(c));
             }
-            return Some(format!("\n\n{}\n\n", turndown(d, &inner)?));
+            return format!("\n\n{}\n\n", turndown(d, &inner));
         }
     }
-    if cells
+    let all_cells = d.select(node, &["td", "th"]);
+    if all_cells
         .iter()
         .any(|&c| d.attr(c, "colspan").is_some() || d.attr(c, "rowspan").is_some())
     {
-        return None;
+        return format!("\n\n{}\n\n", cleanup_table_html(d, node));
     }
+    let rows: Vec<usize> = d
+        .select(node, &["tr"])
+        .into_iter()
+        .filter(|&r| direct_table_child(d, r, node))
+        .collect();
     let mut table_rows: Vec<Vec<String>> = Vec::new();
     for r in rows {
         let mut row = Vec::new();
-        for c in d.select(r, &["td", "th"]) {
+        for c in d.element_children(r) {
+            if !matches!(d.tag(c), "td" | "th") {
+                continue;
+            }
             let children = d.children(c);
-            let md = turndown(d, &children)?.replace('\n', " ");
+            let md = turndown(d, &children).replace('\n', " ");
             row.push(js::trim(&md).replace('|', "\\|"));
         }
         table_rows.push(row);
     }
     if table_rows.is_empty() {
-        return Some(content);
+        return content;
     }
     let columns = table_rows.iter().map(Vec::len).max().unwrap_or(0);
     if columns == 0 {
-        return Some(content);
+        return content;
     }
     let format_row = |cells: &[String]| {
         let mut padded = cells.to_vec();
@@ -776,7 +1037,66 @@ fn table(d: &mut Dom, node: usize, content: String) -> Option<String> {
     let mut lines = vec![format_row(&table_rows[0])];
     lines.push(format!("| {} |", vec!["---"; columns].join(" | ")));
     lines.extend(table_rows[1..].iter().map(|r| format_row(r)));
-    Some(format!("\n\n{}\n\n", lines.join("\n")))
+    format!("\n\n{}\n\n", lines.join("\n"))
+}
+
+/// handleNestedEquations: each math element's LaTeX, inline or block.
+fn nested_equations(d: &Dom, node: usize) -> String {
+    let parts: Vec<String> = d
+        .select(node, &["math"])
+        .into_iter()
+        .map(|m| {
+            let latex = d
+                .descendants(m)
+                .into_iter()
+                .find(|&a| {
+                    d.tag(a) == "annotation" && d.attr(a, "encoding") == Some("application/x-tex")
+                })
+                .map(|a| js::trim(&d.text_content(a)).to_owned())
+                .filter(|l| !l.is_empty())
+                .or_else(|| d.attr(m, "alttext").map(|a| js::trim(a).to_owned()));
+            match latex.filter(|l| !l.is_empty()) {
+                None => String::new(),
+                Some(l) => {
+                    let inline = d
+                        .closest(m, |x| {
+                            d.has_class(x, "ltx_eqn_inline")
+                                || d.has_class(x, "mwe-math-element-inline")
+                        })
+                        .is_some();
+                    if inline {
+                        format!("${l}$")
+                    } else {
+                        format!("\n$$\n{l}\n$$")
+                    }
+                }
+            }
+        })
+        .collect();
+    parts.join("\n\n")
+}
+
+/// cleanupTableHTML: the table's HTML with only layout attributes, its entities for `&`, `<` and
+/// `>` decoded.
+fn cleanup_table_html(d: &mut Dom, node: usize) -> String {
+    const KEEP: &[&str] = &[
+        "src", "href", "style", "align", "width", "height", "rowspan", "colspan", "bgcolor",
+        "scope", "valign", "headers",
+    ];
+    let copy = d.clone_node(node);
+    let mut all = vec![copy];
+    all.extend(d.descendants(copy));
+    for el in all {
+        for (n, _) in d.attrs(el).to_vec() {
+            if !KEEP.contains(&n.as_str()) {
+                d.remove_attr(el, &n);
+            }
+        }
+    }
+    outer_html(d, copy)
+        .replace("&amp;", "&")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
 }
 
 /// domino's `outerHTML`.

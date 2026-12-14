@@ -12,15 +12,22 @@ fn is_noscript_or(d: &Dom, el: usize, tags: &[&str]) -> bool {
 
 /// `_resolveNoscriptImages`: a placeholder image takes the src (and srcset) of the image in the
 /// noscript beside it, matched by alt; in a lazy-loading wrapper with no real image, the noscript's
-/// image is copied out before it. `Err` for image markup a noscript holds as text, which Defuddle
-/// parses apart.
-pub fn resolve_noscript_images(d: &mut Dom) -> Result<(), &'static str> {
+/// image is copied out before it. Image markup a noscript holds as text is parsed for its image.
+pub fn resolve_noscript_images(d: &mut Dom) {
     for noscript in sel!("noscript").all(d, html_markdown::dom::BODY) {
-        let Some(img) = sel!("img").first(d, noscript) else {
-            if d.text_content(noscript).contains("<img") {
-                return Err("image markup a <noscript> holds as text");
+        let img = match sel!("img").first(d, noscript) {
+            Some(i) => i,
+            None => {
+                let text = d.text_content(noscript);
+                if !text.contains("<img") {
+                    continue;
+                }
+                let frag = html_markdown::parse::parse(&text);
+                let Some(i) = sel!("img").first(&frag, html_markdown::dom::BODY) else {
+                    continue;
+                };
+                d.adopt(&frag, i)
             }
-            continue;
         };
         let real = d.attr(img, "src").unwrap_or_default().to_owned();
         if real.is_empty() || real.starts_with("data:") {
@@ -66,7 +73,6 @@ pub fn resolve_noscript_images(d: &mut Dom) -> Result<(), &'static str> {
             }
         }
     }
-    Ok(())
 }
 
 /// `_isLazyImageContext`.

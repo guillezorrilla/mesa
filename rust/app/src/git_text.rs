@@ -63,9 +63,12 @@ fn write_text(call: &Call) -> Result<ExitCode, ExitCode> {
         model: None,
         flags: false,
         detached: false,
+        yes: false,
+        automation: None,
     };
     let result = crate::skill_run::run_text(call, config, &run, &|_| Some(()))
-        .ok_or_else(|| lost(json, "the git-text run did not start"))??;
+        .ok_or_else(|| lost(json, "the git-text run did not start"))?
+        .map_err(|failure| failure.answer(json))?;
     let (message, run) = match text_of(&result) {
         Ok(found) => found,
         Err(message) => {

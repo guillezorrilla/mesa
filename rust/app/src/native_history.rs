@@ -320,6 +320,33 @@ pub(crate) fn first_prompt(file: &Path, agent: &str) -> Option<(Option<String>, 
     Some((prompt, Some(updated)))
 }
 
+/// transcripts.ts `promptsIn`: the person's first `count` prompts in transcript `file`, read
+/// from its head until they are found; none when it does not read.
+pub(crate) fn prompts(file: &Path, agent: &str, count: usize) -> Vec<String> {
+    let found = |head: &str| -> Vec<String> {
+        let mut prompts = Vec::new();
+        for raw in head.split('\n') {
+            let Some(Some(line)) = crate::js_json::parse(raw) else {
+                continue;
+            };
+            for text in user_texts(&line, agent).unwrap_or_default() {
+                let prompt = text.as_str().map(crate::schema::js_trim).filter(|p| {
+                    !p.is_empty()
+                        && !["<", "Caveat:", "# AGENTS.md", "The following is the Codex"]
+                            .iter()
+                            .any(|s| p.starts_with(s))
+                });
+                prompts.extend(prompt.map(str::to_owned));
+                if prompts.len() == count {
+                    return prompts;
+                }
+            }
+        }
+        prompts
+    };
+    file_head(file, 1 << 20, |h| found(h).len() == count).map_or_else(|_| Vec::new(), |h| found(&h))
+}
+
 /// A transcript line's texts the person wrote (each agent's userText); `None` where JavaScript
 /// would throw.
 fn user_texts<'a>(line: &'a Value, agent: &str) -> Option<Vec<&'a Value>> {

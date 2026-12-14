@@ -16,8 +16,8 @@ if run checks; then
   pnpm typecheck
 fi
 if run test; then
-  # Some tests run core's and the CLI's build; `checks` made it when every stage runs.
-  [ "$stage" = all ] || pnpm --filter @mesa/core --filter @mesa/cli build
+  # Some tests run core's build; `checks` made it when every stage runs.
+  [ "$stage" = all ] || pnpm --filter @mesa/core build
   pnpm test "$@"
 fi
 if run mobile; then
@@ -26,13 +26,17 @@ if run mobile; then
 fi
 if run native; then
   cargo test --quiet --manifest-path apps/desktop/src-tauri/Cargo.toml
+  # The Rust mesa (ADR-0035), its app cases (rust/app/tests) among its tests; they need tmux.
+  cargo fmt --check --manifest-path rust/app/Cargo.toml
+  cargo clippy --quiet --all-targets --manifest-path rust/app/Cargo.toml -- -D warnings
+  cargo test --quiet --manifest-path rust/app/Cargo.toml
   # The Rust ports against their recordings (ADR-0034); no held-out inputs, so a run repeats.
   command -v rust-anything >/dev/null || {
     echo "verify: needs rust-anything 5.2.0: cargo install rust-anything --locked --version 5.2.0" >&2
     exit 1
   }
   cargo test --quiet --manifest-path packages/core/rust/js-json/Cargo.toml
-  for unit in packages/*/rust/*/rust-anything.json; do
+  for unit in packages/*/rust/*/rust-anything.json rust/cli-help/rust-anything.json; do
     crate=$(dirname "$unit")
     (cd "$(dirname "$(dirname "$crate")")" && rust-anything gate "rust/$(basename "$crate")" --held-out-cases 0)
   done

@@ -21,7 +21,7 @@ const LIMIT: usize = 300;
 
 /// `wholeNumber` in the CLI's input/flags.ts: `Ok` the number, `Err` for its usage error. The
 /// digits are read trimmed, as `Number` and `.trim()` read them.
-fn whole_number(value: &str) -> Result<u64, ()> {
+pub(crate) fn whole_number(value: &str) -> Result<u64, ()> {
     let value = crate::schema::js_trim(value);
     let digits = !value.is_empty() && value.bytes().all(|b| b.is_ascii_digit());
     value
@@ -53,7 +53,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let home = crate::profile::home();
     let now = crate::state::now_ms();
     let start = now - days as i64 * DAY_MS;
-    let Some(data) = scan(call, &home, now, start, days) else {
+    let Some(data) = scan(call, &home, now, start, days, LIMIT) else {
         let message = "the agents' sessions or conversations could not be read";
         return Some(crate::output::fail(json, "internal", message));
     };
@@ -265,7 +265,15 @@ fn renamed(pid: Option<f64>, id: &str) -> Option<String> {
 }
 
 /// discoverNative over every folder: the scan's data, or `None` for the original.
-fn scan(call: &Call, home: &str, now: i64, start: i64, days: u64) -> Option<Value> {
+/// `limit`: how many conversations the scan lists (`LIMIT` for `mesa discover`).
+pub(crate) fn scan(
+    call: &Call,
+    home: &str,
+    now: i64,
+    start: i64,
+    days: u64,
+    limit: usize,
+) -> Option<Value> {
     let sessions = crate::profile::path_of(call, "sessions");
     // store.readable(): a record that does not read is skipped.
     let (records, _) = crate::records::scan(Path::new(&sessions))?;
@@ -349,7 +357,7 @@ fn scan(call: &Call, home: &str, now: i64, start: i64, days: u64) -> Option<Valu
         let row = match projects.iter_mut().position(|p| p["path"] == at.as_str()) {
             Some(i) => &mut projects[i],
             None => {
-                let Some(mut candidate) = crate::project_folder::candidate(&at)? else {
+                let Some(mut candidate) = crate::project_folder::candidate(&at) else {
                     return Some(());
                 };
                 candidate["registered"] = json!(registered.contains(at.as_str()));
@@ -373,7 +381,7 @@ fn scan(call: &Call, home: &str, now: i64, start: i64, days: u64) -> Option<Valu
             unplaced += 1;
         }
         count(project.clone(), "conversations")?;
-        if i < LIMIT {
+        if i < limit {
             let mut row = json!({"agent": r.agent, "id": r.id, "cwd": r.cwd, "project": project, "updatedAt": r.updated_at});
             if let Some(name) = named(r.agent, &r.id)? {
                 row["name"] = json!(name);
@@ -389,7 +397,7 @@ fn scan(call: &Call, home: &str, now: i64, start: i64, days: u64) -> Option<Valu
         "conversations": conversations,
         "total": recent.len(),
         "unplaced": unplaced,
-        "truncated": recent.len() > LIMIT,
+        "truncated": recent.len() > limit,
         "unsupported": [{"agent": "antigravity", "reason": "No qualified native CLI history source"}],
     }))
 }

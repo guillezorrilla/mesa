@@ -243,7 +243,7 @@ pub fn read(
 
 /// lib/code-fence.ts opensFence: the marker (three or more ` or ~ after at most three spaces) and
 /// the spaces before it.
-fn opens_fence(line: &str) -> Option<(String, &str)> {
+pub(crate) fn opens_fence(line: &str) -> Option<(String, &str)> {
     let indent = line.len() - line.trim_start_matches(' ').len();
     if indent > 3 {
         return None;
@@ -262,7 +262,7 @@ fn opens_fence(line: &str) -> Option<(String, &str)> {
 }
 
 /// closesFence: a fence of the same character, at least as long, with nothing after it.
-fn closes_fence(line: &str, marker: &str) -> bool {
+pub(crate) fn closes_fence(line: &str, marker: &str) -> bool {
     match opens_fence_raw(line) {
         Some((found, after)) => {
             found.starts_with(&marker[..1])

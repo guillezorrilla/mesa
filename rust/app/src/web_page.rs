@@ -1,7 +1,6 @@
 //! sources/web.ts `webPage`: a public web page as an item, fetched with no sign-in, cleaned by
 //! the Defuddle port (packages/core/rust/defuddle), as Markdown. A page that does not answer 2xx,
-//! or answers with something other than HTML, is refused. `None` for a page the port does not
-//! vouch for, which the original cleans.
+//! or answers with something other than HTML, is refused.
 
 use sha2::{Digest, Sha256};
 
@@ -39,7 +38,7 @@ pub fn page(r: &ItemRef, previous: Option<&str>) -> Got<Option<Item>> {
     if previous == Some(revision.as_str()) {
         return Some(Ok(None));
     }
-    let (title, markdown) = defuddle::web::readable_page(&html, &r.url).ok()?;
+    let (title, markdown) = defuddle::web::readable_page(&html, &r.url);
     Some(Ok(Some(Item {
         title: if title.is_empty() {
             r.url.clone()

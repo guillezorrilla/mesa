@@ -66,10 +66,9 @@ pub struct Delivered {
     pub warning: Option<String>,
 }
 
-/// Why a send did not go: a failure to answer with, or one already printed.
+/// Why a send did not go: a failure to answer with.
 pub enum Refused {
     Failed(Failure),
-    Printed(ExitCode),
 }
 
 /// `mesa send`'s refusal of a session whose agent is gone.
@@ -84,7 +83,6 @@ pub fn deliver(call: &Call, id: &str, prompt: &str, plain: bool) -> Option<ExitC
     let done = match sent(call, id, prompt, None)? {
         Ok(done) => done,
         Err(Refused::Failed(failure)) => return Some(failure.answer(json)),
-        Err(Refused::Printed(code)) => return Some(code),
     };
     let r = &done.result;
     let mut data = if plain {
@@ -167,17 +165,37 @@ pub fn sent_with(
     let via = call.values.value("via");
     let dir = crate::profile::path(call, "sessions")?;
     let dir = Path::new(&dir);
-    let mut r = Value::Object(crate::records::get(dir, id)?);
+    // store.get: core's not_found for no record, its reason for one that does not read.
+    let mut r = match crate::records::find(dir, id)? {
+        Ok(Some(r)) => Value::Object(r),
+        Ok(None) => {
+            let message = if crate::profile::is_foreign_id(id) {
+                format!("{id}: session not managed by mesa")
+            } else {
+                format!("no session {id}")
+            };
+            return Some(Err(Refused::Failed(Failure::new("not_found", &message))));
+        }
+        Err(()) => {
+            return Some(Err(Refused::Failed(crate::records::rules_refusal(
+                dir, id,
+            )?)));
+        }
+    };
     // ensureBackgroundView: a background session with no live view gets one.
-    if let Err(code) = crate::claude_background::ensure_view(call, r.as_object()?)? {
-        return Some(Err(Refused::Printed(code)));
+    if let Err(failure) = crate::claude_background::ensure_view(call, r.as_object()?) {
+        return Some(Err(Refused::Failed(failure)));
     }
     let typed = crate::untrusted::typeable(prompt);
     let empty = crate::schema::js_trim(&typed).is_empty();
     // wakeFirst: a sleeping session woken, then its agent given up to WAKE_WAIT_MS to take input;
     // the send types either way.
     let woke = if crate::js_json::truthy(&r["sleeping"]) && !empty {
-        let ctx = crate::launch::Ctx::new(call, crate::config::open(call)?.ok()?)?;
+        let config = match crate::config::opened(call) {
+            Ok(config) => config,
+            Err(failure) => return Some(Err(Refused::Failed(failure))),
+        };
+        let ctx = crate::launch::Ctx::new(call, config)?;
         let mut warning = None;
         match crate::wake::wake(call, &ctx, r.as_object()?.clone())? {
             Ok((_, w)) => warning = w,
@@ -261,7 +279,11 @@ pub fn sent_with(
             format!("session {id} cannot send to itself"),
         ))));
     }
-    let Some(pane) = crate::tmux::find_window(call, &r)?.filter(|p| p["dead"] != true) else {
+    let pane = match crate::tmux::found_window(call, &r) {
+        Ok(pane) => pane,
+        Err(failed) => return Some(Err(Refused::Failed(failed.into()))),
+    };
+    let Some(pane) = pane.filter(|p| p["dead"] != true) else {
         return Some(Err(Refused::Failed(ended())));
     };
     let command = pane["command"].as_str().unwrap_or_default();
@@ -295,7 +317,10 @@ pub fn sent_with(
         if crate::guardrail::check(call, &typed, scope)?.verdict == "allow" && via.is_none() {
             None
         } else {
-            let config = crate::config::open(call)?.ok()?;
+            let config = match crate::config::opened(call) {
+                Ok(config) => config,
+                Err(failure) => return Some(Err(Refused::Failed(failure))),
+            };
             let secrets = crate::config::secrets(&config);
             let (short, argv) = crate::receipt_write::receipt_text(prompt, &secrets)?;
             let vault = crate::receipt_write::vault_for(call)?;

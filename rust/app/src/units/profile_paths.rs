@@ -32,7 +32,12 @@ pub fn captured(args: &[String], extra: &[(&str, &str)]) -> Option<Value> {
             for (name, value) in extra {
                 call.values = call.values.with(name, value);
             }
-            answer(&call)
+            // The units the front door routes by first word (mod.rs dispatch).
+            match call.name.split(' ').next() {
+                Some("git") => super::git_path::answer(&call),
+                Some("tasks" | "gates") => super::format::answer(&call),
+                _ => answer(&call),
+            }
         }
     })
 }
@@ -305,7 +310,8 @@ fn answer(call: &Call) -> Option<ExitCode> {
                 let rows = match crate::board::empty(call) {
                     Some(()) => Vec::new(),
                     None => match crate::board_look::rows(call, scope) {
-                        Some(rows) => rows,
+                        Some(Ok(rows)) => rows,
+                        Some(Err(failed)) => return Some(failed.print(call.json)),
                         None => return Some(fail(json, "internal", &unlisted(&sessions))),
                     },
                 };
@@ -341,7 +347,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
                     "list a crew with mesa sessions <id> --children",
                 ));
             };
-            crate::lookups::session(call, id)
+            crate::lookups::session(call, id).or_else(|| crate::crew::answer(call, id))
         }
         // Each reads the session's record first (`store.get`) and nothing before it shows.
         "force-start" => crate::force_start::answer(call),
@@ -429,7 +435,9 @@ fn answer(call: &Call) -> Option<ExitCode> {
                 Ok(()) => crate::projects::no_check(call, project),
             }
         }
-        "instructions list" => crate::instructions::answer(call),
+        "instructions list" | "instructions read" | "instructions write" => {
+            crate::instructions::answer(call)
+        }
         "import list" | "import status" | "import goal" => crate::imports::answer(call),
         "import refresh" => crate::import_refresh::answer(call),
         // logs reads the registry without opening the profile.
@@ -449,7 +457,10 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "files create" | "files rename" | "files delete" => crate::files::answer(call),
         "init" => crate::profile_init::init(call),
         "profile create" => crate::profile_init::profile_create(call),
-        "projects update" | "adopt" | "grid save" | "grid remove" | "projects discover" => {
+        "projects update" => crate::project_update::update(call),
+        "projects visit" => crate::project_update::visit(call),
+        "register" => crate::project_register::answer(call),
+        "adopt" | "grid" | "grid save" | "grid remove" | "projects discover" => {
             crate::opened::answer(call)
         }
         "commands"
@@ -460,14 +471,8 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "review change-preview"
         | "review change-send"
         | "reports reply"
-        | "projects visit"
-        | "register"
         | "discover adopt"
-        | "backup restore"
-        | "instructions read"
-        | "instructions write"
-        | "skills read"
-        | "skills write" => crate::lookups::answer(call),
+        | "backup restore" => crate::lookups::answer(call),
         "vault read" => crate::vault_read::answer(call),
         "vault search" => crate::vault_search::answer(call),
         "vault goals" => crate::session_goals::answer(call),
@@ -504,7 +509,9 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "worktrees list" => crate::worktrees::answer(call),
         "backup create" => crate::backup::create(call),
         "worktrees create" => crate::worktree_create::create(call),
-        "skills list" | "skills sync" => crate::skills::answer(call),
+        "skills list" | "skills sync" | "skills read" | "skills write" => {
+            crate::skills::answer(call)
+        }
         "sources list"
         | "decisions key list"
         | "phone status"
@@ -569,6 +576,12 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "prs" => crate::prs::list(call),
         "prs setup" => crate::prs::setup(call),
         "prs merge" => crate::pr_merge::answer(call),
+        "prs show" | "prs drafts" => crate::pr_show::answer(call),
+        "prs diff" => crate::pr_diff::answer(call),
+        "prs draft" => crate::pr_drafts::draft(call),
+        "prs discard" => crate::pr_drafts::discard(call),
+        "prs resolve" => crate::pr_resolve::answer(call),
+        "prs start" => crate::pr_review_start::answer(call),
         "pr-events" => crate::pr_events::answer(call),
         "notifications"
         | "notifications read"

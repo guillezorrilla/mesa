@@ -106,9 +106,10 @@ fn merged(call: &Call) -> ExitCode {
             Err(code) => return code,
         },
     };
-    let (provider, repo) = match reach(call, &project) {
-        Ok(found) => found,
-        Err(code) => return code,
+    let (provider, repo) = match crate::pr_reach::reach(call, &project) {
+        Some(Ok(at)) => (at.provider, at.repo),
+        Some(Err(failure)) => return failure.answer(json),
+        None => return unsure(json, "the projects' remotes"),
     };
     if provider != "github" {
         let message = format!("{project} is on Bitbucket; Mesa merges through gh only");
@@ -303,23 +304,10 @@ fn merge_state(raw: &Value) -> Option<(String, String, Value, String)> {
     Some((state.to_lowercase(), mergeable.to_lowercase(), checks, head))
 }
 
-/// `reach`: the project's provider and repo from its origin; refused when it has none.
-fn reach(call: &Call, project: &str) -> Result<(&'static str, String), ExitCode> {
-    let rows = projects(call)?;
-    let Some((_, found)) = rows.into_iter().find(|(n, _)| n == project) else {
-        let message = format!("no project named {project}");
-        return Err(fail(call.json, "not_found", &message));
-    };
-    found.ok_or_else(|| {
-        let message = format!("{project}'s origin remote is not on GitHub or Bitbucket");
-        usage_error(call.json, &message)
-    })
-}
-
-/// `projects()`: each registered project's provider and repo, from its origin.
 /// A registered project's name, and its provider and repo when its origin has them.
 type Reached = (String, Option<(&'static str, String)>);
 
+/// `projects()`: each registered project's provider and repo, from its origin.
 fn projects(call: &Call) -> Result<Vec<Reached>, ExitCode> {
     crate::prs::projects(call, None)
         .unwrap_or_else(|| Err(unsure(call.json, "the projects' remotes")))

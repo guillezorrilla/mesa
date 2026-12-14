@@ -12,17 +12,7 @@ use crate::dispatch::Call;
 use crate::open_session::Opened;
 use crate::output::{Failure, say_data};
 use crate::state::{Change, change_json, now_iso};
-use crate::task_file::{failed_start, settle, valid, with_gates, with_states};
-
-/// The settled file's tasks and gates, or what core's read of it throws.
-fn settled_file(
-    call: &Call,
-    file: &Path,
-    current: Option<&Value>,
-) -> Result<(Vec<Value>, Vec<Value>), Failure> {
-    let (tasks, gates) = valid(current).ok_or_else(|| crate::fresh::unread(file))?;
-    Ok((settle(call, tasks)?, gates))
-}
+use crate::task_file::{failed_start, settled_file, valid, with_gates, with_states};
 
 /// The claim's checks, before the worker's own: core's not_found or not-ready refusal, or the
 /// task's spec.
@@ -84,11 +74,9 @@ pub fn start(
     let opened = open();
     let Some(opened) = opened else {
         // The original starts it again from the start: the claim goes back as it was.
-        let _ = change(
-            file,
-            id,
-            |t| if ours(t) { before.clone() } else { t.clone() },
-        );
+        let _ = change(call, file, id, |t| {
+            if ours(t) { before.clone() } else { t.clone() }
+        });
         return None;
     };
     match opened {
@@ -98,7 +86,7 @@ pub fn start(
                 r.insert("task".into(), json!(id));
                 true
             });
-            let task = change(file, id, |t| {
+            let task = change(call, file, id, |t| {
                 if !ours(t) {
                     return t.clone();
                 }
@@ -137,7 +125,7 @@ pub fn start(
         }
         Opened::Refused(failure) => {
             let asked_wrong = failure.code == "usage" || failure.code == "not_found";
-            let _ = change(file, id, |t| match (ours(t), asked_wrong) {
+            let _ = change(call, file, id, |t| match (ours(t), asked_wrong) {
                 (false, _) => t.clone(),
                 (true, true) => waiting(t),
                 (true, false) => failed_start(t, &failure.message),
@@ -146,18 +134,22 @@ pub fn start(
         }
         // A refusal said on the way: a usage or not_found one, so asked wrong.
         Opened::Said(code) => {
-            let _ = change(file, id, |t| if ours(t) { waiting(t) } else { t.clone() });
+            let _ = change(
+                call,
+                file,
+                id,
+                |t| if ours(t) { waiting(t) } else { t.clone() },
+            );
             Some(code)
         }
     }
 }
 
 /// `update` after the claim: task `id` replaced by `next` of it, the states worked out, and
-/// the task as it reads. shortcut: a task another start claimed meanwhile is not settled by its
-/// worker's news here; settle it once task settling is ported.
-fn change(file: &Path, id: &str, next: impl FnOnce(&Value) -> Value) -> Option<Value> {
+/// the task as it reads, the file settled first.
+fn change(call: &Call, file: &Path, id: &str, next: impl FnOnce(&Value) -> Value) -> Option<Value> {
     change_json::<Value, ()>(file, |current| {
-        let Some((mut tasks, gates)) = valid(current) else {
+        let Ok((mut tasks, gates)) = settled_file(call, file, current) else {
             return Change::Fail(());
         };
         let Some(at) = tasks.iter().position(|t| t["id"] == id) else {

@@ -10,7 +10,7 @@ use serde_json::{Map, Value, json};
 use crate::dispatch::Call;
 use crate::output::{Failure, say_data, usage_error};
 
-const HEADER: &str = "Mesa profile config. Edit with `mesa config set <path> <value>`.";
+pub(crate) const HEADER: &str = "Mesa profile config. Edit with `mesa config set <path> <value>`.";
 
 /// `createProfile`: `(created, vaultCreated)`, or the failure core throws.
 fn create(

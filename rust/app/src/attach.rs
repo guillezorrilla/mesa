@@ -37,13 +37,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let Some(found) = crate::records::get(Path::new(&dir), id) else {
         return unread();
     };
-    match crate::claude_background::ensure_view(call, &found) {
-        Some(Ok(())) => {}
-        Some(Err(code)) => return Some(code),
-        None => {
-            let message = format!("could not reopen session {id}'s background view");
-            return Some(fail(json, "internal", &message));
-        }
+    if let Err(failure) = crate::claude_background::ensure_view(call, &found) {
+        return Some(failure.answer(json));
     }
     let config = match crate::config::loaded(call) {
         Ok(config) => config,
@@ -99,7 +94,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
 
 /// terminal-app.ts `openInApp`: `argv` in a one-line script, `<scripts>/<name>.command`, opened
 /// with `open -a <app>` (or a WezTerm tab); core's internal failure as `Err`.
-fn open_in_app(
+pub(crate) fn open_in_app(
     scripts: &Path,
     app: &str,
     wezterm_new_tab: bool,

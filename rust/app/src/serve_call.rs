@@ -8,7 +8,7 @@ use std::os::fd::OwnedFd;
 use std::os::unix::fs::DirBuilderExt;
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::{Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Where a call's stdin comes from once it asks.
@@ -141,7 +141,7 @@ pub fn run(
         });
     }
     Some(Outcome::Reply {
-        code: crate::original::exit_code(status),
+        code: exit_code(status),
         stdout: text(&out),
         stderr: text(&err),
         exec: serde_json::from_str(&said).ok(),
@@ -182,4 +182,19 @@ unsafe extern "C" {
 pub fn stop(pid: u32) {
     // SAFETY: a signal to a child of this server's that has not been waited on yet.
     unsafe { kill(pid as i32, 15) };
+}
+
+/// A status as one byte: its code, else 128 and the signal that ended it.
+fn exit_code(status: ExitStatus) -> u8 {
+    if let Some(code) = status.code() {
+        return (code & 0xff) as u8;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::ExitStatusExt;
+        if let Some(signal) = status.signal() {
+            return (128 + signal) as u8;
+        }
+    }
+    1
 }

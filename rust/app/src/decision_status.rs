@@ -71,21 +71,27 @@ fn measure(model: &str, site: &str) -> Value {
     out
 }
 
-/// site-mode.ts `siteMode`: (mode, experimental). Every site passed the quality gate.
+/// sites.ts PASSED_GATE: the sites each model passed the quality gate at (every site, for both).
+fn passed_gate(_model: &str, _site: &str) -> bool {
+    true
+}
+
+/// site-mode.ts `siteMode`: (mode, experimental).
 pub fn site_mode(model: &str, site: &str, experimental: bool) -> (&'static str, bool) {
     if model == "none" {
         return ("off", false);
     }
-    if paired(model, site).is_some_and(|p| p["pass"] == true) {
+    let passed = passed_gate(model, site);
+    if passed && paired(model, site).is_some_and(|p| p["pass"] == true) {
         return ("automatic", false);
     }
-    if experimental {
+    if passed && experimental {
         return ("automatic", true);
     }
     if site == "supervision" {
         return ("off", false);
     }
-    ("on-demand", false)
+    ("on-demand", !passed)
 }
 
 /// `Math.round` of a non-negative number.

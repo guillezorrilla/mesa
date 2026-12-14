@@ -91,7 +91,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
 }
 
 /// `readImage`: the bytes and their type, or core's refusal (an error it rethrows in Node's words).
-fn read_image(path: &str) -> Result<(Vec<u8>, &'static str), Failure> {
+pub(crate) fn read_image(path: &str) -> Result<(Vec<u8>, &'static str), Failure> {
     let usage = |message: &str| Failure::new("usage", message);
     // O_NOFOLLOW refuses a link as the last part of the path.
     match std::fs::symlink_metadata(path) {

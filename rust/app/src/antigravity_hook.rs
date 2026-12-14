@@ -81,6 +81,12 @@ fn instruction(call: &Call, payload: &str) -> Option<Option<String>> {
 /// antigravity/log.ts `antigravitySessionId`: the first conversation the window's log says it
 /// created, within its first MiB.
 pub(crate) fn first_conversation(log: &str) -> Option<String> {
+    conversation(log, false)
+}
+
+/// `antigravitySessionId`: the first conversation the log names, or with `newest` the last (a
+/// later /clear), within its first MiB.
+pub(crate) fn conversation(log: &str, newest: bool) -> Option<String> {
     let mut bytes = Vec::new();
     std::fs::File::open(log)
         .ok()?
@@ -89,14 +95,15 @@ pub(crate) fn first_conversation(log: &str) -> Option<String> {
         .ok()?;
     let text = String::from_utf8_lossy(&bytes);
     const MARK: &str = "Created conversation ";
-    text.match_indices(MARK).find_map(|(at, _)| {
+    let mut ids = text.match_indices(MARK).filter_map(|(at, _)| {
         let id = text.get(at + MARK.len()..at + MARK.len() + 36)?;
         let shape = id.char_indices().all(|(i, c)| match i {
             8 | 13 | 18 | 23 => c == '-',
             _ => c.is_ascii_digit() || ('a'..='f').contains(&c),
         });
         shape.then(|| id.to_owned())
-    })
+    });
+    if newest { ids.last() } else { ids.next() }
 }
 
 #[cfg(test)]

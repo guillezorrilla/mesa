@@ -51,7 +51,7 @@ pub fn change_registry<R, E>(
 }
 
 /// `RegistrySchema.parse(input)`: the entries, or its invalid_config.
-fn parse_registry(file: &Path, input: &Value) -> Result<Vec<Value>, Failure> {
+pub(crate) fn parse_registry(file: &Path, input: &Value) -> Result<Vec<Value>, Failure> {
     let hash = || {
         opt(Matches(|h| {
             h.len() == 64
@@ -226,12 +226,6 @@ pub fn restore(dir: &str, name: &str) -> Result<(), Failure> {
         })
 }
 
-/// A project's `mesa.yaml` as `load` reads it, `None` when it does not load: one with
-/// scripts, carried files or a sparse checkout among them.
-pub fn project(dir: &str) -> Option<Value> {
-    load(&Path::new(dir).join("mesa.yaml"), false).ok()
-}
-
 /// `readProjectFile`'s project, scripts and paths included, or what it throws.
 pub fn project_full(dir: &str) -> Result<Value, Failure> {
     load(&Path::new(dir).join("mesa.yaml"), true)
@@ -385,11 +379,6 @@ pub fn sorted(
     rows
 }
 
-/// `open_project` for lookups.rs, which still takes an Option.
-pub fn opened(call: &Call, name: &str) -> Option<Result<(), ExitCode>> {
-    Some(open_project(call, name))
-}
-
 /// `ctx.open()` then `findProject(name)`: `Ok` when it is registered, else the config's or the
 /// project's not_found as the answer.
 pub fn open_project(call: &Call, name: &str) -> Result<(), ExitCode> {
@@ -399,13 +388,18 @@ pub fn open_project(call: &Call, name: &str) -> Result<(), ExitCode> {
 
 /// `findProject(name)` alone: `Ok` when the registry has it, else core's not_found as the answer.
 pub fn registered(call: &Call, name: &str) -> Result<(), ExitCode> {
+    registered_failure(call, name).map_err(|f| f.answer(call.json))
+}
+
+/// `registered`'s refusal, for the caller to say.
+pub fn registered_failure(call: &Call, name: &str) -> Result<(), Failure> {
     let file = crate::profile::path_of(call, "registry");
-    let registry = registry_read(Path::new(&file)).map_err(|f| f.answer(call.json))?;
+    let registry = registry_read(Path::new(&file))?;
     if registry.iter().any(|e| e["name"] == name) {
         return Ok(());
     }
     let message = format!("no project named {name}; see mesa projects");
-    Err(fail(call.json, "not_found", &message))
+    Err(Failure::new("not_found", message))
 }
 
 /// `runCheck` after `findProject`: a project whose `mesa.yaml` is missing or sets no check is

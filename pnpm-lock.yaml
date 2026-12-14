@@ -287,19 +287,6 @@ importers:
         specifier: ^1.21.6
         version: 1.21.6
 
-  packages/cli:
-    dependencies:
-      '@mesa/core':
-        specifier: workspace:*
-        version: link:../core
-      yaml:
-        specifier: ^2.9.1
-        version: 2.9.1
-    devDependencies:
-      esbuild:
-        specifier: ^0.28.2
-        version: 0.28.2
-
   packages/core:
     dependencies:
       '@noble/ciphers':

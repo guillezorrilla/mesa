@@ -52,14 +52,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             }
             found.or_else(|| crate::change_review::preview(call))
         }
-        // The report ledger: with no file, no question.
-        "reports reply" => {
-            if Path::new(&crate::profile::path(call, "reports")?).exists() {
-                return None;
-            }
-            let message = format!("no question {}; see mesa reports", call.one("question")?);
-            Some(fail(json, "not_found", &message))
-        }
+        "reports reply" => crate::report_reply::answer(call),
         // momentOf: the Decision log's lines, then the vault's receipts.
         "impact mark" => {
             if crate::fresh::has_files(Path::new(&crate::profile::path(call, "decisionLog")?)) {
@@ -82,100 +75,30 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             let message = format!("no Moment with id {moment}; see mesa impact --json");
             Some(fail(json, "not_found", &message))
         }
-        "commands" => {
-            if let Some(agent) = call.values.value("agent")
-                && !["claude", "codex", "antigravity"].contains(&agent)
-            {
-                let message = format!("unknown agent {agent}; use claude, codex or antigravity");
-                return Some(usage_error(json, &message));
-            }
-            // store.list() reads every record, and one that does not read fails the call.
-            if has_records(call)? {
-                return None;
-            }
-            crate::projects::opened(call, call.one("target")?)?.err()
-        }
-        // Every inventory id is a file's absolute path: a relative one names nothing there.
-        "instructions read" | "instructions write" | "skills read" | "skills write"
-            if !call.values.given("project") && !call.values.given("file") =>
-        {
-            let id = call.one("id")?;
-            if id.starts_with('/') {
-                return None;
-            }
-            let message = if call.name.starts_with("skills") {
-                // The skills service opens the profile before its inventory.
-                if let Err(code) = crate::config::open(call)? {
-                    return Some(code);
-                }
-                format!("skill {id} is unavailable")
-            } else {
-                format!("instruction file {id} is unavailable")
-            };
-            Some(fail(json, "not_found", &message))
-        }
-        // startRun, after runDeps opened the profile: no project to run on.
-        // requireTty, before the command looks at anything.
-        "view"
-            if !call.values.given("app")
-                && !std::io::IsTerminal::is_terminal(&std::io::stdin()) =>
-        {
-            Some(usage_error(
-                json,
-                "not a terminal: run this in one, or use mesa view --app",
-            ))
-        }
-        "projects visit" => crate::projects::opened(call, call.one("name")?)?.err(),
-        "register" => {
-            // validatedLabel comes first.
-            if call.values.value("label").is_some() {
-                return None;
-            }
-            if let Err(code) = crate::config::open(call)? {
-                return Some(code);
-            }
-            let dir = crate::opened::absolute(call.one("path")?)?;
-            if Path::new(&dir).exists() {
-                return None;
-            }
-            Some(fail(json, "not_found", &format!("{dir} does not exist")))
-        }
-        "discover adopt" => {
-            let more = !call.rest("more").is_empty();
-            if more || call.values.given("ids") || call.values.given("days") {
-                return None;
-            }
-            // adoptDeps opens the profile before the folder is checked.
-            if let Err(code) = crate::config::open(call)? {
-                return Some(code);
-            }
-            crate::opened::not_a_folder(call, call.one("path")?)
-        }
-        "backup restore" => {
-            let name = crate::profile::name(call)?;
-            let root = crate::profile::path(call, "root")?;
-            if !Path::new(&root).exists() {
-                return None;
-            }
-            let message = format!("profile {name} already exists; choose a new profile");
-            Some(usage_error(json, &message))
-        }
+        "commands" => crate::commands::answer(call),
+        "view" => crate::view::answer(call),
+        "discover adopt" => crate::discover_adopt::answer(call),
+        "backup restore" => crate::backup::restore(call),
         _ => None,
     }
 }
 
 /// `store.get(id)` on an id with no record: core's `not_found`, or `None` when a file is there.
 pub fn session(call: &Call, id: &str) -> Option<ExitCode> {
+    Some(session_failure(call, id)?.answer(call.json))
+}
+
+/// `session`'s refusal, for the caller to say.
+pub fn session_failure(call: &Call, id: &str) -> Option<crate::output::Failure> {
     let message = if crate::profile::is_foreign_id(id) {
         format!("{id}: session not managed by mesa")
     } else if !crate::profile::has_record(call, id)? {
         format!("no session {id}")
     } else {
         let dir = crate::profile::path(call, "sessions")?;
-        let refused = crate::records::rules_refusal(Path::new(&dir), id)?;
-        return Some(refused.answer(call.json));
+        return crate::records::rules_refusal(Path::new(&dir), id);
     };
-    Some(fail(call.json, "not_found", &message))
+    Some(crate::output::Failure::new("not_found", message))
 }
 
 /// Whether the profile's sessions folder holds any record file.

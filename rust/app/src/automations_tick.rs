@@ -2,8 +2,7 @@
 //! (automations/service.ts `tick`, triggers.ts `observeRules`): the cron, file and state rules
 //! observed into the run ledger, runs queued (pending when their guardrail asks), the worker
 //! claimed, the runs it interrupts failed and their sessions stopped, waiting runs whose rule is
-//! gone cancelled, the worker let go, and the notices delivered. A tick that would run an action is
-//! the original's.
+//! gone cancelled, the worker let go, and the notices delivered.
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -273,7 +272,8 @@ fn tick(call: &Call, rules: &[Value]) -> Result<Option<ExitCode>, ExitCode> {
     let internal = |what: &str| crate::output::fail(json, "internal", what);
     let now = crate::state::now_ms();
     let token = crate::receipt_write::ulid(now).ok_or_else(|| internal("Invalid time value"))?;
-    let mut before = crate::scheduler::run_ledger(file).ok_or_else(lost)?;
+    let mut before = crate::scheduler::run_ledger(file)
+        .ok_or_else(|| crate::scheduler::refusal(file).answer(json))?;
     let inert = || {
         let data = json!({"inert": true, "runs": []});
         crate::output::say_data(json, &data, "inert: true\nruns: []")
@@ -285,8 +285,11 @@ fn tick(call: &Call, rules: &[Value]) -> Result<Option<ExitCode>, ExitCode> {
     let rows = if enabled.iter().any(|r| r["when"] == "state") {
         match crate::board::empty(call) {
             Some(()) => Vec::new(),
-            None => crate::board_look::rows(call, "board")
-                .ok_or_else(|| internal("the board does not read"))?,
+            None => match crate::board_look::rows(call, "board") {
+                Some(Ok(rows)) => rows,
+                Some(Err(failed)) => return Err(failed.print(json)),
+                None => return Err(internal("the board does not read")),
+            },
         }
     } else {
         Vec::new()
@@ -299,19 +302,11 @@ fn tick(call: &Call, rules: &[Value]) -> Result<Option<ExitCode>, ExitCode> {
     let queued = if trial.is_some() {
         let mut after = before.clone();
         settle(&mut after, rules).ok_or_else(lost)?;
-        let queued: Vec<&Value> = after["runs"]
+        after["runs"]
             .as_array()
             .into_iter()
             .flatten()
-            .filter(|r| r["status"] == "queued")
-            .collect();
-        if !queued
-            .iter()
-            .all(|r| crate::automation_action::ready(call, r))
-        {
-            return Ok(None);
-        }
-        !queued.is_empty()
+            .any(|r| r["status"] == "queued")
     } else {
         false
     };
@@ -322,20 +317,14 @@ fn tick(call: &Call, rules: &[Value]) -> Result<Option<ExitCode>, ExitCode> {
     // notices are sent; a failed run's notice says no more than the ledger does.
     crate::yaml::write(&Value::Object(before.clone()), None);
     // The notices as `notifications deliver` sends them (a busy tick sends none): before the
-    // claim when it fails no run, after the failures otherwise, when a helper to run is the
-    // original's.
+    // claim when it fails no run, after the failures otherwise.
     let notification = match &trial {
         None => Value::Null,
         Some(i) if i.is_empty() && !queued => match crate::inbox::deliver(call) {
             Some(sent) => sent,
             None => return Ok(None),
         },
-        Some(_) => {
-            if std::env::var_os("MESA_NOTIFICATION_HELPER").is_some() {
-                return Ok(None);
-            }
-            Value::Null
-        }
+        Some(_) => Value::Null,
     };
     // Under the ledger's lock: None for another tick's claim between the trial and here (the
     // original's), else the claim or the error.
@@ -417,11 +406,6 @@ fn tick(call: &Call, rules: &[Value]) -> Result<Option<ExitCode>, ExitCode> {
                     .as_array_mut()?
                     .iter_mut()
                     .find(|r| r["status"] == "queued")?;
-                // shortcut: a run another tick queued since the trial, of an action this port
-                // does not run, stays queued for the next tick; rare, as both ticks race the minute.
-                if !crate::automation_action::ready(call, next) {
-                    return None;
-                }
                 next["status"] = json!("running");
                 next["startedAt"] = json!(at);
                 Some(next.clone())

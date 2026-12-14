@@ -48,6 +48,8 @@ pub struct Open<'a> {
     pub cwd: Option<&'a str>,
     /// The rule and run that started it (OpenInput.automation), kept on its record.
     pub automation: Option<Value>,
+    /// The pull request it reviews (mesa prs start), kept on its record; its deny rules follow.
+    pub review: Option<Value>,
 }
 
 type Record = Map<String, Value>;
@@ -197,7 +199,7 @@ fn terminal_in(
     let refuse = |code: &str, message: &str| Err(fail(json, code, message));
     let selected = match o.project {
         None => None,
-        Some(name) => Some(located(call, name)?),
+        Some(name) => Some(project_failure(call, name).map_err(|f| f.answer(json))?),
     };
     let records = || unread(json, "the session records");
     let (session, in_window) = caller(&ctx).ok_or_else(records)?;
@@ -427,19 +429,20 @@ pub(crate) fn probe(agent: &str) -> Option<String> {
     Some(format!("{agent} {why}; {install}"))
 }
 
-/// `located` for callers that take an Option; always `Some`.
+/// `project_failure` said, for callers that take an Option; always `Some`.
 pub(crate) fn project(call: &Call, name: &str) -> Option<Result<(String, Value), ExitCode>> {
-    Some(located(call, name))
+    Some(project_failure(call, name).map_err(|f| f.answer(call.json)))
 }
 
 /// `launchProject`: the registered project's folder and its mesa.yaml, restored first when it is
-/// missing; core's error, said, for one that is not there or does not read.
-fn located(call: &Call, name: &str) -> Result<(String, Value), ExitCode> {
-    let json = call.json;
+/// missing; core's refusal for one that is not there or does not read.
+pub(crate) fn project_failure(
+    call: &Call,
+    name: &str,
+) -> Result<(String, Value), crate::output::Failure> {
     let file = crate::profile::path_of(call, "registry");
-    crate::projects::registered(call, name)?;
-    let registry =
-        crate::projects::registry(Path::new(&file)).ok_or_else(|| unread(json, &file))?;
+    crate::projects::registered_failure(call, name)?;
+    let registry = crate::projects::registry_read(Path::new(&file))?;
     let dir = registry
         .iter()
         .find(|e| e["name"] == name)
@@ -452,12 +455,10 @@ fn located(call: &Call, name: &str) -> Result<(String, Value), ExitCode> {
         if restored.is_err() || !yaml.exists() {
             let message =
                 format!("no mesa.yaml in {dir}; add one or run mesa register {dir} --create");
-            return Err(fail(json, "not_found", &message));
+            return Err(crate::output::Failure::new("not_found", message));
         }
     }
-    crate::projects::project_full(&dir)
-        .map(|file| (dir, file))
-        .map_err(|failure| failure.answer(json))
+    crate::projects::project_full(&dir).map(|file| (dir, file))
 }
 
 /// What `lifecycle.open` came to: the session started (its record, receipt and warning, and
@@ -468,8 +469,9 @@ pub enum Opened {
     Said(ExitCode),
 }
 
-/// `lifecycle.open` past the CLI's checks and readGoal: the answer, or `None` for the original.
-pub fn open(call: &Call, config: Value, o: &Open) -> Option<ExitCode> {
+/// `lifecycle.open` past the CLI's checks and readGoal: the answer, with `also` joined after the
+/// start's own warning (itemSessions.open's notes warning); `None` for the original.
+pub fn open(call: &Call, config: Value, o: &Open, also: Option<String>) -> Option<ExitCode> {
     let json = call.json;
     let natural = config["terminal"]["naturalSelection"] == true;
     let Some(outcome) = opened(call, config, o) else {
@@ -477,6 +479,7 @@ pub fn open(call: &Call, config: Value, o: &Open) -> Option<ExitCode> {
     };
     Some(match outcome {
         Opened::Started(record, receipt, warning, agent_reads) => {
+            let warning = crate::launch::join_warnings(warning, also);
             answered(call, natural, o, record, agent_reads, receipt, warning)
         }
         Opened::Refused(failure) => failure.answer(json),
@@ -530,9 +533,9 @@ pub fn opened(call: &Call, config: Value, o: &Open) -> Option<Opened> {
     }
     let selected = match o.project {
         None => None,
-        Some(name) => match project(call, name)? {
+        Some(name) => match project_failure(call, name) {
             Ok(found) => Some(found),
-            Err(code) => return Some(Opened::Said(code)),
+            Err(failure) => return Some(Opened::Refused(failure)),
         },
     };
     // launchAgent: asked, else the project's, else the profile's default; then its probe.
@@ -617,6 +620,7 @@ pub fn opened(call: &Call, config: Value, o: &Open) -> Option<Opened> {
         model: o.model,
         effort: o.effort,
     };
+    let deny = agents::review_deny(&agent, o.review.as_ref());
     let command = |id: &str, goal: Option<&str>, dirs: &[String]| {
         agents::start_command(
             &agent,
@@ -627,7 +631,7 @@ pub fn opened(call: &Call, config: Value, o: &Open) -> Option<Opened> {
                 agent_session_id: agent_session_id.as_deref(),
                 goal,
                 mode,
-                disallowed: &[],
+                disallowed: &deny,
                 dirs,
             },
         )
@@ -701,6 +705,9 @@ pub fn opened(call: &Call, config: Value, o: &Open) -> Option<Opened> {
     }
     if let Some(item) = &o.from {
         fields.insert("from".into(), item.clone());
+    }
+    if let Some(review) = &o.review {
+        fields.insert("review".into(), review.clone());
     }
     if let Some(w) = &o.worktree {
         fields.insert("worktree".into(), w.clone());
@@ -889,6 +896,32 @@ pub(crate) struct Receipt<'a> {
     pub decided: Option<(&'a Value, Option<&'static str>)>,
 }
 
+/// session-receipt.ts `launchGuardrail`: an interactive agent's launch flags that turn off its
+/// checks, and the sandbox widened for its additional projects, under the profile's `agents`.
+pub(crate) fn launch_guardrail(agents_config: &Value, r: &Record) -> Map<String, Value> {
+    let mut out = Map::new();
+    let agent = r["agent"].as_str().unwrap_or_default();
+    if r["kind"] != "interactive" || agent == "terminal" || r["lastState"]["state"] == "queued" {
+        return out;
+    }
+    let truthy = |k: &str| r.get(k).is_some_and(crate::js_json::truthy);
+    if truthy("resumedFrom") && truthy("backgroundId") {
+        return out;
+    }
+    let mode = r.get("mode").and_then(Value::as_str);
+    let flags = agents::dangerous_flags(agent, agents_config, mode);
+    if !flags.is_empty() {
+        out.insert("dangerousFlags".into(), json!(flags.join(" ")));
+    }
+    if agents::sandbox_override(agent, agents_config, &crate::additional::dirs(r)) {
+        out.insert(
+            "sandboxOverride".into(),
+            json!("read-only to workspace-write"),
+        );
+    }
+    out
+}
+
 /// recorder.ts `failed` for `open` stopped by the guardrail on its goal: its blocked receipt, with
 /// the decision, written or not; best effort.
 pub fn blocked_receipt(call: &Call, o: &Open, decision: &Value, message: &str) -> Option<()> {
@@ -964,20 +997,8 @@ fn kept_receipt(
         decided,
     } = *receipt;
     let how = decided.and_then(|(_, how)| how);
-    let agent = r["agent"].as_str()?;
-    let queued = r["lastState"]["state"] == "queued";
-    let flags = if queued {
-        Vec::new()
-    } else {
-        agents::dangerous_flags(
-            agent,
-            &ctx.config["agents"],
-            r.get("mode").and_then(Value::as_str),
-        )
-    };
-    let dirs = crate::additional::dirs(r);
-    let widened = !queued && agents::sandbox_override(agent, &ctx.config["agents"], &dirs);
-    if flags.is_empty() && !widened && how.is_none() {
+    let guard = launch_guardrail(&ctx.config["agents"], r);
+    if guard.is_empty() && how.is_none() {
         return Some((Value::Null, None));
     }
     let Some(vault) = ctx.config["vault"].as_str().map(str::to_owned) else {
@@ -998,15 +1019,7 @@ fn kept_receipt(
     // receiptText: the goal the person gave, redacted and cut to 80 characters, in inputs and argv.
     let (short, argv) = crate::receipt_write::receipt_text(given.unwrap_or_default(), &secrets)?;
     let short = given.map(|_| short);
-    if !flags.is_empty() {
-        outputs.insert("dangerousFlags".into(), json!(flags.join(" ")));
-    }
-    if widened {
-        outputs.insert(
-            "sandboxOverride".into(),
-            json!("read-only to workspace-write"),
-        );
-    }
+    outputs.extend(guard);
     if let Some(how) = how {
         outputs.insert("override".into(), json!(how));
     }

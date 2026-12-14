@@ -75,64 +75,59 @@ fn first_valid(candidates: impl IntoIterator<Item = String>) -> String {
         .unwrap_or_default()
 }
 
-/// `MetadataExtractor.extract`; `Err` where a step is not vouched for.
-pub fn extract(
-    d: &Dom,
-    schema: &[Value],
-    tags: &[MetaTag],
-    url: &str,
-) -> Result<Metadata, &'static str> {
+/// `MetadataExtractor.extract`.
+pub fn extract(d: &Dom, schema: &[Value], tags: &[MetaTag], url: &str) -> Metadata {
     let domain = crate::url::hostname(url)
-        .ok_or("a page URL whose host is not read")?
+        .unwrap_or_default()
         .trim_start_matches("www.")
         .to_owned();
-    let site_name = site_name(schema, tags)?;
-    let headline = property(schema, "headline")?;
+    let site_name = site_name(schema, tags);
+    let headline = property(schema, "headline");
     let (title, _) = clean_title(
         &best_title(d, tags, &headline, &domain, &site_name),
         &site_name,
     );
-    Ok(Metadata {
+    Metadata {
         title,
         description: first_valid([
             content(tags, "name", "description").to_owned(),
             content(tags, "property", "description").to_owned(),
             content(tags, "property", "og:description").to_owned(),
-            property(schema, "description")?,
+            property(schema, "description"),
             content(tags, "name", "twitter:description").to_owned(),
             content(tags, "name", "sailthru.description").to_owned(),
         ]),
-        author: author(d, schema, tags)?,
-        published: published(d, schema, tags)?,
+        author: author(d, schema, tags),
+        published: published(d, schema, tags, url),
         image: [
             content(tags, "property", "og:image").to_owned(),
             content(tags, "name", "twitter:image").to_owned(),
-            property(schema, "image.url")?,
+            property(schema, "image.url"),
             content(tags, "name", "sailthru.image.full").to_owned(),
         ]
         .into_iter()
         .find(|s| !s.is_empty())
         .unwrap_or_default(),
-    })
+    }
 }
 
 /// `getSiteName`.
-fn site_name(schema: &[Value], tags: &[MetaTag]) -> Result<String, &'static str> {
+fn site_name(schema: &[Value], tags: &[MetaTag]) -> String {
     let candidate = first_valid([
-        property(schema, "publisher.name")?,
+        property(schema, "publisher.name"),
         content(tags, "property", "og:site_name").to_owned(),
         content(tags, "name", "og:site_name").to_owned(),
-        property(schema, "WebSite.name")?,
-        property(schema, "sourceOrganization.name")?,
+        property(schema, "WebSite.name"),
+        property(schema, "sourceOrganization.name"),
         content(tags, "name", "copyright").to_owned(),
-        property(schema, "copyrightHolder.name")?,
-        property(schema, "isPartOf.name")?,
+        property(schema, "copyrightHolder.name"),
+        property(schema, "isPartOf.name"),
         content(tags, "name", "application-name").to_owned(),
     ]);
     if count_words(&candidate) > 6 {
-        return Ok(String::new());
+        return String::new();
     }
-    Ok(candidate)
+    candidate
 }
 
 fn alnum(s: &str) -> String {
@@ -191,7 +186,7 @@ pub fn clean_title(title: &str, site: &str) -> (String, String) {
     if title.is_empty() {
         return (String::new(), String::new());
     }
-    const SEPARATORS: &str = r"[|\-–—/·]";
+    const SEPARATORS: &str = r"[|\-–\u2014/·]";
     if !site.is_empty() && site.to_lowercase() != title.to_lowercase() && count_words(site) <= 6 {
         let site_lower = site.to_lowercase();
         let escaped: String = site
@@ -212,7 +207,7 @@ pub fn clean_title(title: &str, site: &str) -> (String, String) {
                 return (trim(&cut).to_owned(), site.to_owned());
             }
         }
-        let all: Vec<(usize, usize)> = re!(r"\s+[|\-–—/·]\s+", "g")
+        let all: Vec<(usize, usize)> = re!(r"\s+[|\-–\u2014/·]\s+", "g")
             .find_iter(title)
             .map(|m| (m.start(), m.end()))
             .collect();
@@ -249,7 +244,7 @@ pub fn clean_title(title: &str, site: &str) -> (String, String) {
     if let Some(r) = strong {
         return r;
     }
-    let dash = separator_split(title, re!(r"\s+[-–—]\s+", "g"), true, |t, s| {
+    let dash = separator_split(title, re!(r"\s+[-–\u2014]\s+", "g"), true, |t, s| {
         s <= 2 && t >= 2 && t > s
     });
     if let Some(r) = dash {
@@ -312,13 +307,13 @@ fn clean_author(s: &str) -> String {
     let s = re!(r"^by\s+", "i").replace(s, "");
     let s = re!(r"\(?\s*https?:\/\/\S+\s*\)?", "gi").replace_all(&s, "");
     let s = re!(r",?\s+and\s+", "gi").replace_all(&s, ", ");
-    let s = re!(r"\s*[-–—|]\s*$", "g").replace_all(&s, "");
+    let s = re!(r"\s*[-–\u2014|]\s*$", "g").replace_all(&s, "");
     trim(&s).to_owned()
 }
 
 /// `getAuthor`; only whether there is one is read downstream, and the DOM-collected names, whose
 /// order and dedupe this port does not settle, are not vouched for.
-fn author(d: &Dom, schema: &[Value], tags: &[MetaTag]) -> Result<String, &'static str> {
+fn author(d: &Dom, schema: &[Value], tags: &[MetaTag]) -> String {
     let meta = first_valid(
         [
             content(tags, "name", "sailthru.author"),
@@ -333,20 +328,42 @@ fn author(d: &Dom, schema: &[Value], tags: &[MetaTag]) -> Result<String, &'stati
     if !meta.is_empty() {
         let cleaned = clean_author(&meta);
         if !cleaned.is_empty() {
-            return Ok(cleaned);
+            return cleaned;
         }
     }
-    let cites = |attr, name| {
+    // Research papers' citation authors, "Last, First" read as "First Last".
+    let cites = |attr, name| -> Vec<&str> {
         contents(tags, attr, name)
             .into_iter()
-            .any(|s| !is_placeholder(s))
+            .filter(|s| !is_placeholder(s))
+            .collect()
     };
-    if cites("name", "citation_author") || cites("property", "dc.creator") {
-        return Err("citation authors");
+    let mut cited = cites("name", "citation_author");
+    if cited.is_empty() {
+        cited = cites("property", "dc.creator");
     }
-    let mut names = property(schema, "author.name")?;
+    if !cited.is_empty() {
+        let names: Vec<String> = cited
+            .into_iter()
+            .map(|s| {
+                let last = s
+                    .match_indices(',')
+                    .rfind(|(i, _)| s[i + 1..].starts_with(html_markdown::js::is_space));
+                match last {
+                    Some((i, _)) => {
+                        let first =
+                            &s[i + 1 + s[i + 1..].chars().next().map_or(0, char::len_utf8)..];
+                        format!("{first} {}", &s[..i])
+                    }
+                    None => trim(s).to_owned(),
+                }
+            })
+            .collect();
+        return names.join(", ");
+    }
+    let mut names = property(schema, "author.name");
     if names.is_empty() {
-        names = property(schema, "author.[].name")?;
+        names = property(schema, "author.[].name");
     }
     let mut parts: Vec<String> = Vec::new();
     for part in names.split(',') {
@@ -357,10 +374,11 @@ fn author(d: &Dom, schema: &[Value], tags: &[MetaTag]) -> Result<String, &'stati
     }
     if !parts.is_empty() {
         parts.truncate(10);
-        return Ok(parts.join(", "));
+        return parts.join(", ");
     }
     let rel = sel!(r#"a[rel~="author"], address[rel~="author"]"#).all(d, 0);
     if !rel.is_empty() && rel.len() <= 3 {
+        let mut names: Vec<String> = Vec::new();
         for el in rel {
             let t = visible_text(d, el);
             let lower = t.to_lowercase();
@@ -369,9 +387,13 @@ fn author(d: &Dom, schema: &[Value], tags: &[MetaTag]) -> Result<String, &'stati
                 && lower != "author"
                 && lower != "authors"
                 && !is_placeholder(&t)
+                && !names.contains(&t)
             {
-                return Err("a rel=author link");
+                names.push(t);
             }
+        }
+        if !names.is_empty() {
+            return names.join(", ");
         }
     }
     let selectors: [(&Selector, Option<usize>); 4] = [
@@ -380,14 +402,43 @@ fn author(d: &Dom, schema: &[Value], tags: &[MetaTag]) -> Result<String, &'stati
         (sel!(r#"[href*="/author/"]"#), Some(3)),
         (sel!(".authors a"), Some(3)),
     ];
+    let mut found: Vec<String> = Vec::new();
     for (s, max) in selectors {
         let matches = s.all(d, 0);
-        if !matches.is_empty() && !max.is_some_and(|m| matches.len() > m) {
-            return Err("authors read from the page's markup");
+        if max.is_some_and(|m| matches.len() > m) {
+            continue;
+        }
+        for el in matches {
+            for part in author_name(d, el).split(',') {
+                let name = squeeze(part);
+                let name = trim(trim(&name).trim_end_matches(',')).to_owned();
+                let lower = name.to_lowercase();
+                if !name.is_empty()
+                    && lower != "author"
+                    && lower != "authors"
+                    && !is_placeholder(&name)
+                {
+                    found.push(name);
+                }
+            }
         }
     }
+    let mut unique: Vec<String> = Vec::new();
+    for n in found {
+        if !unique.contains(&n) {
+            unique.push(n);
+        }
+    }
+    if unique.len() > 1 {
+        let all = unique.clone();
+        unique.retain(|a| !all.iter().any(|b| b != a && a.contains(b.as_str())));
+    }
+    if !unique.is_empty() {
+        unique.truncate(10);
+        return unique.join(", ");
+    }
     let Some(h1) = sel!("h1").first(d, 0) else {
-        return Ok(String::new());
+        return String::new();
     };
     let mut sibling = next_element(d, h1);
     for _ in 0..3 {
@@ -404,7 +455,7 @@ fn author(d: &Dom, schema: &[Value], tags: &[MetaTag]) -> Result<String, &'stati
                 let t = trimmed_text(d, *link).replace('\u{a0}', " ");
                 let n = js_len(&t);
                 if n > 0 && n < 100 && parse_date_text(&t).is_empty() {
-                    return Ok(t);
+                    return t;
                 }
             }
             // A plain-text author in a non-date p of a short metadata block.
@@ -416,7 +467,7 @@ fn author(d: &Dom, schema: &[Value], tags: &[MetaTag]) -> Result<String, &'stati
                     let t = trimmed_text(d, p).replace('\u{a0}', " ");
                     let n = js_len(&t);
                     if n > 0 && n < 150 && parse_date_text(&t).is_empty() {
-                        return Ok(t);
+                        return t;
                     }
                 }
             }
@@ -434,14 +485,14 @@ fn author(d: &Dom, schema: &[Value], tags: &[MetaTag]) -> Result<String, &'stati
             for _ in 0..3 {
                 let Some(x) = c else { break };
                 if let Some(name) = byline(d, x) {
-                    return Ok(name);
+                    return name;
                 }
                 c = step(d, x);
             }
         }
         scope = d.parent(sc).filter(|&p| d.is_element(p));
     }
-    Ok(String::new())
+    String::new()
 }
 
 /// `extractByline`.
@@ -511,9 +562,9 @@ pub fn parse_date_text(text: &str) -> String {
 }
 
 /// `getPublished`.
-fn published(d: &Dom, schema: &[Value], tags: &[MetaTag]) -> Result<String, &'static str> {
+fn published(d: &Dom, schema: &[Value], tags: &[MetaTag], url: &str) -> String {
     let early = first_valid([
-        property(schema, "datePublished")?,
+        property(schema, "datePublished"),
         content(tags, "name", "publishDate").to_owned(),
         content(tags, "property", "article:published_time").to_owned(),
         sel!(r#"abbr[itemprop="datePublished"]"#)
@@ -521,14 +572,14 @@ fn published(d: &Dom, schema: &[Value], tags: &[MetaTag]) -> Result<String, &'st
             .and_then(|a| d.attr(a, "title"))
             .map(|t| trim(t).to_owned())
             .unwrap_or_default(),
-        time_element(d)?,
+        time_element(d, url),
         content(tags, "name", "sailthru.date").to_owned(),
     ]);
     if !early.is_empty() {
-        return Ok(early);
+        return early;
     }
     let Some(h1) = sel!("h1").first(d, 0) else {
-        return Ok(String::new());
+        return String::new();
     };
     let scan = |start: Option<usize>, forward: bool, children_only: bool| -> String {
         let mut s = start;
@@ -554,30 +605,81 @@ fn published(d: &Dom, schema: &[Value], tags: &[MetaTag]) -> Result<String, &'st
         }
         String::new()
     };
-    Ok(first_valid([
+    first_valid([
         scan(next_element(d, h1), true, false),
         scan(prev_element(d, h1), false, true),
-    ]))
+    ])
 }
 
-/// `getTimeElement`; a time inside a link elsewhere is `isLinkedToOtherPage`'s, not vouched for.
-fn time_element(d: &Dom) -> Result<String, &'static str> {
+/// `getTimeElement`: the first time not linked to another page of the site.
+fn time_element(d: &Dom, url: &str) -> String {
     for t in sel!("time").all(d, 0) {
-        if let Some(a) = sel!("a[href]").closest(d, t) {
-            let href = trim(d.attr(a, "href").unwrap_or_default());
-            if !href.is_empty() && !href.starts_with('#') {
-                return Err("a time inside a link, which Defuddle may skip");
-            }
+        if linked_to_other_page(d, t, url) {
+            continue;
         }
         let c = match d.attr(t, "datetime").map(trim).filter(|s| !s.is_empty()) {
             Some(v) => v.to_owned(),
             None => trimmed_text(d, t),
         };
         if !c.is_empty() {
-            return Ok(c);
+            return c;
         }
     }
-    Ok(String::new())
+    String::new()
+}
+
+/// `isLinkedToOtherPage`: inside a link to another path of the same origin.
+fn linked_to_other_page(d: &Dom, el: usize, url: &str) -> bool {
+    let Some(a) = sel!("a[href]").closest(d, el) else {
+        return false;
+    };
+    let href = trim(d.attr(a, "href").unwrap_or_default());
+    if href.is_empty() || href.starts_with('#') {
+        return false;
+    }
+    let Some(target) = html_markdown::url::Base::parse(url).and_then(|b| b.resolve(href)) else {
+        return false;
+    };
+    // (origin, pathname without trailing slashes).
+    let parts = |u: &str| -> Option<(String, String)> {
+        let (scheme, rest) = u.split_once("://")?;
+        let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+        let path = rest[end..].split(['?', '#']).next().unwrap_or_default();
+        Some((
+            format!("{scheme}://{}", &rest[..end]),
+            path.trim_end_matches('/').to_owned(),
+        ))
+    };
+    match (parts(&target), parts(url)) {
+        (Some((to, tp)), Some((co, cp))) => to == co && tp != cp,
+        _ => false,
+    }
+}
+
+/// `getAuthorName`: a short child's text over the whole, which may join a name, role and bio.
+fn author_name(d: &Dom, el: usize) -> String {
+    let text = visible_text(d, el);
+    if text.is_empty() {
+        return String::new();
+    }
+    for child in sel!("span, a, p").all(d, el) {
+        if d.closest(child, |x| {
+            matches!(d.tag(x), "script" | "style" | "noscript")
+        })
+        .is_some()
+        {
+            continue;
+        }
+        let t = visible_text(d, child);
+        if (2..=50).contains(&js_len(&t)) && t != text {
+            return t;
+        }
+    }
+    if js_len(&text) <= 100 {
+        text
+    } else {
+        String::new()
+    }
 }
 
 #[cfg(test)]
@@ -589,7 +691,6 @@ mod tests {
             "<!DOCTYPE html><html><head><title>Copper</title></head><body><article><h1>Copper</h1>{body}<p>words</p></article></body></html>"
         );
         Defuddle::new(&html, "https://example.org/a")
-            .unwrap()
             .metadata
             .author
     }

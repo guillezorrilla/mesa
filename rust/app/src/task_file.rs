@@ -3,7 +3,8 @@
 
 use serde_json::{Value, json};
 
-use crate::schema::{Enum, Time, def, int, list, obj, opt, parse, text};
+use crate::dispatch::Call;
+use crate::schema::{Enum, S, Time, def, int, list, obj, opt, parse, text};
 
 /// `tasks retry` and `tasks cancel` (tasks/tasks.ts `retry`, `cancel`): task `id` changed under
 /// the lock, the file settled first as its store reads; not_found for an id `file` lacks.
@@ -251,6 +252,38 @@ pub fn valid(file: Option<&Value>) -> Option<(Vec<Value>, Vec<Value>)> {
     let Some(file) = file else {
         return Some((Vec::new(), Vec::new()));
     };
+    let parsed = parse(&schema(), Some(file))??;
+    let take = |key: &str| parsed[key].as_array().cloned().unwrap_or_default();
+    Some((take("tasks"), take("gates")))
+}
+
+/// A task file's tasks and gates.
+pub type TasksAndGates = (Vec<Value>, Vec<Value>);
+
+/// `readJson(file, TaskFile)`: the tasks and gates, none with no file; core's invalid_config for
+/// a file that is not JSON or not a task file (`None` for an issue the original words).
+pub fn read(file: &std::path::Path) -> Option<Result<TasksAndGates, crate::output::Failure>> {
+    if !file.exists() {
+        return Some(Ok((Vec::new(), Vec::new())));
+    }
+    let shown = file.to_str()?;
+    let bytes = std::fs::read(file).ok()?;
+    let Some(raw) = crate::js_json::parse(&String::from_utf8_lossy(&bytes))? else {
+        let message = format!("{shown}: task graphs is not valid JSON");
+        return Some(Err(crate::output::Failure::new("invalid_config", message)));
+    };
+    Some(match crate::schema::check(&schema(), Some(&raw)) {
+        Ok(parsed) => {
+            let parsed = parsed?;
+            let take = |key: &str| parsed[key].as_array().cloned().unwrap_or_default();
+            Ok((take("tasks"), take("gates")))
+        }
+        Err(issues) => Err(crate::schema::invalid_config(shown, &issues)),
+    })
+}
+
+/// The `TaskFile` schema.
+fn schema() -> S {
     let states = &[
         "pending",
         "ready",
@@ -283,13 +316,21 @@ pub fn valid(file: Option<&Value>) -> Option<(Vec<Value>, Vec<Value>)> {
         ("option", opt(text())),
         ("resolvedAt", opt(Time)),
     ]);
-    let shape = obj(vec![
+    obj(vec![
         ("tasks", def(list(task), json!([]))),
         ("gates", def(list(gate), json!([]))),
-    ]);
-    let parsed = parse(&shape, Some(file))??;
-    let take = |key: &str| parsed[key].as_array().cloned().unwrap_or_default();
-    Some((take("tasks"), take("gates")))
+    ])
+}
+
+/// task-store.ts `change`'s read: the file `valid`, then settled (`settle`); what core's read
+/// throws for a file that does not validate or news that does not read.
+pub fn settled_file(
+    call: &Call,
+    file: &std::path::Path,
+    current: Option<&Value>,
+) -> Result<TasksAndGates, crate::output::Failure> {
+    let (tasks, gates) = valid(current).ok_or_else(|| crate::fresh::unread(file))?;
+    Ok((settle(call, tasks)?, gates))
 }
 
 #[cfg(test)]

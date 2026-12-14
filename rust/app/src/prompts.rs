@@ -175,6 +175,38 @@ fn parsed(value: &Value, file: &str) -> Result<Vec<Value>, Failure> {
         .map_err(|issues| invalid_config(file, &issues))
 }
 
+/// SavedPromptSchema's limits, in UTF-16 units as zod counts them; `name` already trimmed.
+fn valid(name: &str, text: &str) -> bool {
+    let units = |s: &str| s.encode_utf16().count();
+    (1..=80).contains(&units(name)) && (1..=20_000).contains(&units(text))
+}
+
+/// The saved prompts as ListSchema parses them (names trimmed, `{name, text}` in that order);
+/// `None` for a list this does not judge: off the schema. toLocaleLowerCase is toLowerCase in
+/// the default locale (collate.rs).
+pub(crate) fn saved(list: &Value) -> Option<Vec<Value>> {
+    let mut parsed = Vec::new();
+    let mut names: Vec<String> = Vec::new();
+    for item in list.as_array()? {
+        let item = item.as_object()?;
+        if item.len() != 2 {
+            return None;
+        }
+        let name = crate::schema::js_trim(item.get("name")?.as_str()?);
+        let text = item.get("text")?.as_str()?;
+        if !valid(name, text) {
+            return None;
+        }
+        let key = name.to_lowercase();
+        if names.contains(&key) {
+            return None;
+        }
+        names.push(key);
+        parsed.push(json!({"name": name, "text": text}));
+    }
+    Some(parsed)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

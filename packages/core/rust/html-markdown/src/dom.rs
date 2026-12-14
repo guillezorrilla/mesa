@@ -338,6 +338,40 @@ impl Dom {
         }
         copy
     }
+
+    /// A deep copy of `id` from `other`, here with no parent (`importNode`).
+    pub fn adopt(&mut self, other: &Dom, id: usize) -> usize {
+        let copy = self.push(other.nodes[id].data.clone());
+        for &c in &other.nodes[id].children {
+            let cc = self.adopt(other, c);
+            self.append(copy, cc);
+        }
+        copy
+    }
+
+    /// `previousElementSibling`.
+    pub fn prev_element(&self, id: usize) -> Option<usize> {
+        let mut n = self.prev_sibling(id);
+        while let Some(x) = n {
+            if self.is_element(x) {
+                return Some(x);
+            }
+            n = self.prev_sibling(x);
+        }
+        None
+    }
+
+    /// `nextElementSibling`.
+    pub fn next_element(&self, id: usize) -> Option<usize> {
+        let mut n = self.next_sibling(id);
+        while let Some(x) = n {
+            if self.is_element(x) {
+                return Some(x);
+            }
+            n = self.next_sibling(x);
+        }
+        None
+    }
 }
 
 impl Default for Dom {

@@ -26,6 +26,9 @@ fn hooks(agent: &str, home: &Path, me: &[String]) -> Judged<Value> {
     if agent == "codex" {
         return crate::codex_hooks::status(&crate::codex_hooks::home(home), me);
     }
+    if agent == "antigravity" {
+        return crate::antigravity::status(home, me);
+    }
     let file = crate::hooks::claude(home);
     Some(
         crate::hook_file::load(&file.path)?
@@ -40,6 +43,18 @@ fn instructions(agent: &str, hooks: &Result<Value, String>) -> Value {
     let Ok(h) = hooks else {
         return status("conflicting", UNREADABLE);
     };
+    if agent == "antigravity" {
+        return if h["stale"] == true {
+            status(
+                "conflicting",
+                "Mesa PreInvocation hook is stale; run mesa hooks install",
+            )
+        } else if h["installed"] == true {
+            status("configured", "PreInvocation hook is configured")
+        } else {
+            status("missing", "Run mesa hooks install")
+        };
+    }
     if h["stale"] == true {
         status(
             "conflicting",
@@ -103,6 +118,32 @@ fn decisions(
     } else {
         match hooks.clone()? {
             Err(_) => status("conflicting", UNREADABLE),
+            // Antigravity's hooks carry no prompt: its advice is the goal's, asked as it starts.
+            Ok(_) if r["agent"] == "antigravity" && !crate::js_json::truthy(&r["goal"]) => {
+                return Some(
+                    json!({"tool": tool, "advice": status("unsupported", "Antigravity hooks carry no prompt; it needs a saved goal")}),
+                );
+            }
+            Ok(_) if r["agent"] == "antigravity" && r["kind"] != "interactive" => {
+                return Some(
+                    json!({"tool": tool, "advice": status("unsupported", "Antigravity's advice is the goal's answer asked as its window starts; a skill run asks none")}),
+                );
+            }
+            Ok(h) if r["agent"] == "antigravity" => {
+                if h["stale"] == true {
+                    status(
+                        "conflicting",
+                        "Mesa hooks are stale; run mesa hooks install",
+                    )
+                } else if h["installed"] == true {
+                    status(
+                        "configured",
+                        "PreInvocation re-sends the goal's ready advice",
+                    )
+                } else {
+                    status("missing", "Run mesa hooks install")
+                }
+            }
             Ok(h) if h["events"]["UserPromptSubmit"] != true => {
                 if h["stale"] == true {
                     status(
@@ -122,12 +163,39 @@ fn decisions(
     Some(json!({"tool": tool, "advice": seen(advice, "advice")}))
 }
 
+/// report-delivery.ts `keptReport`: `child`'s newest explicit report as `mesa show` gives it.
+fn kept_report(call: &Call, child: &str) -> Option<Option<Value>> {
+    let file = crate::profile::path(call, "reports")?;
+    let ledger = crate::report_ledger::read(Path::new(&file))?.ok()?;
+    let Some(said) = ledger.as_ref().and_then(|l| l["explicit"].get(child)) else {
+        return Some(None);
+    };
+    let mut out = json!({"kind": said["kind"]});
+    if crate::js_json::truthy(&said["outcome"]) {
+        out["outcome"] = said["outcome"].clone();
+    }
+    out["at"] = said["at"].clone();
+    out["message"] = json!(said["message"].as_str().unwrap_or_default());
+    for key in ["files", "details"] {
+        if crate::js_json::truthy(&said[key]) {
+            out[key] = said[key].clone();
+        }
+    }
+    Some(Some(out))
+}
+
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let id = call.one("session")?;
     let dir = crate::profile::path(call, "sessions")?;
     let dir = Path::new(&dir);
-    crate::records::get(dir, id)?;
-    let rows = crate::board_look::rows(call, "all")?;
+    // store.get: no record is core's not_found, one that does not read its reason.
+    if let Some(code) = crate::lookups::session(call, id) {
+        return Some(code);
+    }
+    let rows = match crate::board_look::rows(call, "all")? {
+        Ok(rows) => rows,
+        Err(failed) => return Some(failed.print(call.json)),
+    };
     let row = rows.iter().find(|r| r["id"] == id);
     // refreshReadings: a record it cannot write keeps its last reading.
     let found = Value::Object(crate::records::get(dir, id)?);
@@ -137,14 +205,24 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     }
     let current = crate::records::get(dir, id)?;
     let agent = current.get("agent")?.as_str()?.to_owned();
-    // Antigravity's session id and hooks are the original's (the board look refuses it already).
-    if agent == "antigravity" {
-        return None;
-    }
+    // An Antigravity window's newest conversation, which a /clear changes.
+    let newest = if agent == "antigravity" {
+        let logs = crate::profile::path(call, "logs")?;
+        let log = Path::new(&logs).join(format!("{id}.agy.log"));
+        crate::antigravity_hook::conversation(log.to_str()?, true)
+    } else {
+        None
+    };
     let events = crate::profile::path(call, "events")?;
     let events = crate::hook_events::read(Path::new(&events), id)?;
     let identity = |name: &str| events.iter().any(|e| e["event"] == name);
-    let changed = identity("SessionIdentityChanged");
+    let changed = identity("SessionIdentityChanged")
+        || current
+            .get("agentSessionId")
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+            .zip(newest.as_deref())
+            .is_some_and(|(own, newest)| own != newest);
     let ambiguous = !changed && identity("SessionIdentityAmbiguous");
     let records: Vec<Value> = crate::records::readable(dir)?
         .into_iter()
@@ -221,7 +299,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         },
     );
     shown.insert("decisions".into(), decisions);
-    // keptReport reads reports.json, which a board look this port answers has none of.
+    // keptReport: its newest explicit report, delivered or not.
+    if let Some(report) = kept_report(call, id)? {
+        shown.insert("report".into(), report);
+    }
     if shown.contains_key("parent") {
         let parent_now = up_of(id).map_or(Value::Null, Value::from);
         shown.insert("parentNow".into(), parent_now);

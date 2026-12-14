@@ -221,7 +221,9 @@ pub fn write(
     fields.insert("updated".into(), json!(started));
     fields.insert("source".into(), json!("mesa"));
     fields.insert("type".into(), json!(action.kind_type));
-    fields.insert("kind".into(), json!(action.kind));
+    if !action.kind.is_empty() {
+        fields.insert("kind".into(), json!(action.kind));
+    }
     fields.insert("id".into(), json!(id));
     fields.insert("profile".into(), json!(profile));
     if let Some(project) = &action.project {

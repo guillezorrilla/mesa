@@ -6,6 +6,9 @@
 //! Events come from the socket's thread: `on` runs there, while the frame that brought them is
 //! held, and a reply from another thread waits for that frame's ack (`send_after_frame`), as the
 //! original's replies follow the ack on the event loop.
+//!
+//! The same boxes also come over the direct path: a socket the phone opened to the Mac's own
+//! (`accept`), answered there while the phone last spoke there; one seq count spans both.
 
 use std::collections::{HashSet, VecDeque};
 use std::sync::{Arc, Mutex, Weak};
@@ -73,6 +76,11 @@ struct State {
     seqs: Taken,
     waiting: VecDeque<String>,
     joiner: Joiner,
+    /// The direct socket whose sealed hello opened, by its number among those accepted.
+    direct: Option<(u64, ws::Socket)>,
+    accepted: u64,
+    /// The phone last spoke on the direct socket, so answers go there.
+    spoke_direct: bool,
 }
 
 struct Shared {
@@ -110,6 +118,9 @@ impl Mailbox {
             },
             waiting: VecDeque::new(),
             joiner: Joiner::default(),
+            direct: None,
+            accepted: 0,
+            spoke_direct: false,
         };
         Mailbox(Arc::new(Shared {
             end,
@@ -210,7 +221,7 @@ impl Mailbox {
         if let (Some("msg"), Some(sealed), Some(id)) =
             (got.get("t").and_then(Value::as_str), boxed, id)
         {
-            for event in self.take(sealed, now) {
+            for event in self.take(sealed, now, Some(false)) {
                 (self.0.on)(event);
             }
             let state = self.state();
@@ -221,8 +232,79 @@ impl Mailbox {
         self.state().joiner.expire(now);
     }
 
-    /// `take`: opens a box; the events it makes (a new last seq, the whole message).
-    fn take(&self, sealed: &str, now: i64) -> Vec<Event> {
+    /// `accept`: a socket the phone opened to the Mac's own; the handler of its events. Its first
+    /// frame must be a sealed `direct` hello, or it is let go.
+    pub fn accept(&self, peer: ws::Socket) -> Box<dyn FnMut(ws::Event) + Send> {
+        let mine = {
+            let mut state = self.state();
+            state.accepted += 1;
+            state.accepted
+        };
+        let weak: Weak<Shared> = Arc::downgrade(&self.0);
+        Box::new(move |event| match weak.upgrade() {
+            Some(shared) => Mailbox(shared).direct_event(mine, &peer, event),
+            None => peer.close(),
+        })
+    }
+
+    fn direct_event(&self, mine: u64, peer: &ws::Socket, event: ws::Event) {
+        let _frame = self.0.frame.lock().unwrap_or_else(|e| e.into_inner());
+        let ours = |state: &State| state.direct.as_ref().is_some_and(|(id, _)| *id == mine);
+        let now = (self.0.now)();
+        match event {
+            ws::Event::Message(data) => {
+                let got = match crate::js_json::parse(&data) {
+                    Some(Some(Value::Object(map))) => map,
+                    _ => Default::default(),
+                };
+                let t = got.get("t").and_then(Value::as_str);
+                let boxed = got.get("box").and_then(Value::as_str);
+                if !ours(&self.state()) {
+                    let events = match (t, boxed) {
+                        (Some("auth"), Some(sealed)) => self.take(sealed, now, None),
+                        _ => vec![],
+                    };
+                    let hello = events
+                        .iter()
+                        .any(|e| matches!(e, Event::Message(m) if m["kind"] == "direct"));
+                    if !hello {
+                        return peer.close();
+                    }
+                    let old = {
+                        let mut state = self.state();
+                        state.spoke_direct = true;
+                        state.direct.replace((mine, peer.clone()))
+                    };
+                    if let Some((_, old)) = old {
+                        old.close();
+                    }
+                    peer.send(frame(json!({"t": "ready"})));
+                    self.flush();
+                    for event in events {
+                        (self.0.on)(event);
+                    }
+                } else if let (Some("send"), Some(sealed)) = (t, boxed) {
+                    for event in self.take(sealed, now, Some(true)) {
+                        (self.0.on)(event);
+                    }
+                }
+                self.state().joiner.expire(now);
+            }
+            ws::Event::Close => {
+                let mut state = self.state();
+                if ours(&state) {
+                    state.direct = None;
+                }
+                drop(state);
+                self.flush();
+            }
+            ws::Event::Open => {}
+        }
+    }
+
+    /// `take`: opens a box, noting the phone spoke on the direct socket or not (`from`); the
+    /// events it makes (a new last seq, the whole message).
+    fn take(&self, sealed: &str, now: i64, from: Option<bool>) -> Vec<Event> {
         let end = &self.0.end;
         let mut state = self.state();
         let floor = state.seqs.floor;
@@ -234,6 +316,9 @@ impl Mailbox {
         let last = state.seqs.last;
         if !state.seqs.take(seq) {
             return vec![];
+        }
+        if let Some(direct) = from {
+            state.spoke_direct = direct;
         }
         let mut events = vec![];
         if state.seqs.last != last {
@@ -255,9 +340,16 @@ impl Mailbox {
         events
     }
 
-    /// `flush`: what waits goes out, once the broker is ready.
+    /// `flush`: what waits goes out: on the direct socket while the phone speaks there, else by
+    /// the broker once it is ready.
     fn flush(&self) {
         let mut state = self.state();
+        if let (true, Some((_, direct))) = (state.spoke_direct, state.direct.clone()) {
+            for sealed in state.waiting.drain(..) {
+                direct.send(frame(json!({"t": "msg", "id": 0, "box": sealed})));
+            }
+            return;
+        }
         if !state.ready {
             return;
         }

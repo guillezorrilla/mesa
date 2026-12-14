@@ -1,6 +1,8 @@
 //! `mesa backup create` (profile/backup.ts `backupService.create`): the portable settings, the
 //! registry and the saved prompts as one JSON archive under `backups/`, then only the newest five
-//! kept. A prompts file this port does not judge goes to the original, before any write.
+//! kept. A registry or prompts file this port does not judge, a backup name outside ASCII (JS sorts
+//! UTF-16), or an old entry `rmSync` would refuse (a folder) goes to the original, before any write.
+//! `mesa backup restore` (`restore`): an archive read back into a new profile with a new vault.
 
 use std::os::unix::fs::DirBuilderExt;
 use std::path::Path;
@@ -94,6 +96,140 @@ fn backups(dir: &Path) -> std::io::Result<Vec<String>> {
         }
     }
     Ok(names)
+}
+
+/// `MAX_BYTES`: the largest archive a restore reads.
+const MAX_BYTES: u64 = 10_000_000;
+
+/// `backup restore <file> --vault`: the archive checked, then config.yaml, registry.yaml and
+/// prompts.json written in a staging folder that becomes the new profile's root.
+pub fn restore(call: &Call) -> Option<ExitCode> {
+    let json = call.json;
+    let fail = |code: &str, message: &str| Some(crate::output::fail(json, code, message));
+    let archive_file = crate::opened::absolute(call.one("file")?)?;
+    let vault = crate::opened::absolute(call.values.value("vault")?)?;
+    let profile = crate::profile::name(call)?;
+    let simple = (1..=64).contains(&profile.len())
+        && profile
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
+    if !simple {
+        return fail("usage", "restore needs a simple new profile name");
+    }
+    let root = crate::profile::path(call, "root")?;
+    if Path::new(&root).exists() {
+        return fail(
+            "usage",
+            &format!("profile {profile} already exists; choose a new profile"),
+        );
+    }
+    if Path::new(&vault).exists() {
+        return fail(
+            "usage",
+            "restore needs a new vault path that does not exist",
+        );
+    }
+    let source = std::fs::metadata(&archive_file)
+        .ok()
+        .filter(|m| m.is_file());
+    let Some(source) = source else {
+        return fail("not_found", &format!("{archive_file}: backup not found"));
+    };
+    if source.len() > MAX_BYTES {
+        return fail(
+            "invalid_config",
+            &format!("{archive_file}: backup exceeds 10 MB"),
+        );
+    }
+    let text = std::fs::read(&archive_file)
+        .ok()
+        .map(|b| String::from_utf8_lossy(&b).into_owned());
+    let Some(Some(raw)) = text.as_deref().and_then(crate::js_json::parse) else {
+        return fail("invalid_config", &format!("{archive_file}: not valid JSON"));
+    };
+    if let Some(issue) = archive_issue(&raw) {
+        return fail("invalid_config", &format!("{archive_file}: {issue}"));
+    }
+    // buildBackupSettings, then buildConfig with the new vault and no keys.
+    let mut input = raw["settings"].clone();
+    let Some(fields) = input.as_object_mut() else {
+        let message = format!("{archive_file}: (root): Invalid input: expected object");
+        return fail("invalid_config", &message);
+    };
+    fields.insert("vault".into(), json!(vault));
+    fields.insert("keys".into(), json!({}));
+    let config = match crate::config::built(&archive_file, &input)? {
+        Ok(config) => config,
+        Err(failure) => return Some(failure.answer(json)),
+    };
+    let file = Path::new(&archive_file);
+    let projects =
+        match crate::projects::parse_registry(file, &json!({"projects": raw["projects"]})) {
+            Ok(projects) => projects,
+            Err(failure) => return Some(failure.answer(json)),
+        };
+    let Some(prompts) = crate::prompts::saved(&raw["prompts"]) else {
+        return fail(
+            "invalid_config",
+            &format!("{archive_file}: prompts: Invalid input"),
+        );
+    };
+    let parent = Path::new(&root).parent()?;
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(parent)
+        .ok()?;
+    let stage = parent.join(format!(
+        ".restore-{}",
+        crate::receipt_write::ulid(crate::state::now_ms())?
+    ));
+    std::fs::DirBuilder::new().mode(0o700).create(&stage).ok()?;
+    let written = (|| {
+        let config = crate::yaml::write(&config, Some(crate::profile_init::HEADER));
+        crate::state::write_atomic(&stage.join("config.yaml"), config.as_bytes(), 0o600)?;
+        let registry = crate::yaml::write(&json!({"projects": projects}), None);
+        crate::state::write_atomic(&stage.join("registry.yaml"), registry.as_bytes(), 0o600)?;
+        let saved = serde_json::to_string(&prompts).ok()?;
+        crate::state::write_atomic(&stage.join("prompts.json"), saved.as_bytes(), 0o600)?;
+        std::fs::rename(&stage, &root).ok()
+    })();
+    if written.is_none() {
+        let _ = std::fs::remove_dir_all(&stage);
+        return fail("internal", &format!("could not restore profile {profile}"));
+    }
+    let data = json!({
+        "profile": profile,
+        "path": root,
+        "vault": vault,
+        "projects": projects.len(),
+        "prompts": prompts.len(),
+    });
+    let text = format!(
+        "Restored {profile} at {root}. Run mesa --profile {profile} vault init for an empty vault."
+    );
+    Some(say_data(json, &data, &text))
+}
+
+/// `ArchiveSchema`'s first issue, as parseWith words it: an object of version 1, its
+/// `createdAt` an ISO time, and no other keys than settings, projects and prompts.
+fn archive_issue(raw: &serde_json::Value) -> Option<String> {
+    let Some(fields) = raw.as_object() else {
+        return Some("(root): Invalid input: expected object".to_owned());
+    };
+    if fields.get("version") != Some(&json!(1)) {
+        return Some("version: Invalid input: expected 1".to_owned());
+    }
+    if !fields
+        .get("createdAt")
+        .and_then(|v| v.as_str())
+        .is_some_and(crate::schema::iso_datetime)
+    {
+        return Some("createdAt: Invalid ISO datetime".to_owned());
+    }
+    let known = ["version", "createdAt", "settings", "projects", "prompts"];
+    let extra = fields.keys().find(|k| !known.contains(&k.as_str()))?;
+    Some(format!("(root): Unrecognized key: \"{extra}\""))
 }
 
 #[cfg(test)]

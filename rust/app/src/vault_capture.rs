@@ -72,11 +72,14 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         model: None,
         flags: true,
         detached: false,
+        yes: false,
+        automation: None,
     };
     let waited = crate::skill_run::run_text(&run_call, config.clone(), &run, &|_| Some(()));
     let data = match waited {
         Some(Ok(done)) => done,
-        Some(Err(code)) => {
+        Some(Err(failure)) => {
+            let code = failure.answer(call.json);
             // A run that never started leaves the claim with no run: release it, saying why.
             if let Some(now) = crate::records::get(Path::new(&dir), id)
                 && unclaimed(&now)

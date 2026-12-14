@@ -92,22 +92,16 @@ fn short_id(out: &str) -> Option<String> {
 
 /// background-view.ts `backgroundView`: a session kept running as a background job whose view is
 /// closed (or dead) gets a new window attached to the job, its start's warning dropped; core's
-/// refusal said, or an internal error naming what did not answer.
+/// refusal, or an internal one naming what did not answer.
 pub fn ensure_view(
     call: &crate::dispatch::Call,
     r: &Map<String, Value>,
-) -> Option<Result<(), std::process::ExitCode>> {
-    Some(view(call, r))
-}
-
-fn view(
-    call: &crate::dispatch::Call,
-    r: &Map<String, Value>,
-) -> Result<(), std::process::ExitCode> {
-    let json = call.json;
+) -> Result<(), crate::output::Failure> {
+    use crate::output::Failure;
     let unsure = |what: &str| {
-        let message = format!("the background session's view: {what} did not answer");
-        crate::output::fail(json, "internal", &message)
+        Failure::internal(format!(
+            "the background session's view: {what} did not answer"
+        ))
     };
     let over = crate::js_json::truthy(r.get("endedAt").unwrap_or(&Value::Null))
         || matches!(
@@ -122,15 +116,14 @@ fn view(
     if pane.as_ref().is_some_and(|p| p["dead"] != true) {
         return Ok(());
     }
-    let ctx = Ctx::new(call, crate::config::loaded(call)?).ok_or_else(|| unsure("the profile"))?;
+    let ctx = Ctx::new(call, crate::config::opened(call)?).ok_or_else(|| unsure("the profile"))?;
     // A session record names its agent and project.
     let agent = r.get("agent").and_then(Value::as_str).unwrap_or_default();
     let project = r.get("project").and_then(Value::as_str).unwrap_or_default();
     let (dir, skills) = if project == crate::launch::GENERAL {
         (None, None)
     } else {
-        let (dir, _) =
-            crate::open_session::project(call, project).ok_or_else(|| unsure("the project"))??;
+        let (dir, _) = crate::open_session::project_failure(call, project)?;
         let skills = crate::skills::linker(call, project).ok_or_else(|| unsure("its skills"))?;
         (Some(dir), Some(skills))
     };
@@ -143,7 +136,13 @@ fn view(
             record["tmux"]["window"].as_str().unwrap_or_default(),
         );
         match crate::tmux::on_window(&ctx.socket, target, "kill-window", &[]) {
-            Err(failed) if failed.code != "not_found" => return Err(failed.print(json)),
+            Err(failed) if failed.code != "not_found" => {
+                let failure = Failure::new(failed.code, failed.message);
+                return Err(match failed.details {
+                    Some(details) => failure.with(details),
+                    None => failure,
+                });
+            }
             _ => {}
         }
     }
@@ -159,7 +158,7 @@ fn view(
     };
     match crate::launch::start(&ctx, r.clone(), &start) {
         Ok(_) => Ok(()),
-        Err((code, message)) => Err(crate::output::fail(json, code, &message)),
+        Err((code, message)) => Err(Failure::new(code, message)),
     }
 }
 

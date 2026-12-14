@@ -60,7 +60,9 @@ fn resolve(call: &Call) -> Result<ExitCode, ExitCode> {
     } else {
         Some(match crate::board::empty(call) {
             Some(()) => Vec::new(),
-            None => crate::board_look::rows(call, "board").ok_or_else(|| broken("the board"))?,
+            None => crate::board_look::rows(call, "board")
+                .ok_or_else(|| broken("the board"))?
+                .map_err(|failed| failed.print(call.json))?,
         })
     };
     let mut diff = vec!["--literal-pathspecs", "diff", "--no-color", "--"];
@@ -233,6 +235,7 @@ fn resolve(call: &Call) -> Result<ExitCode, ExitCode> {
         decided: None,
         cwd: None,
         automation: None,
+        review: None,
     };
     let opened = crate::open_session::opened(call, config, &open)
         .ok_or_else(|| broken("the new session's settings"))?;

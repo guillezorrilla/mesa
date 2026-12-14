@@ -25,35 +25,30 @@ pub struct Defuddle {
 
 impl Defuddle {
     /// `new Defuddle(parseHTML(html).document, { url })` up to the metadata `parseInternal` reads
-    /// first; `Err` names what the port does not vouch for.
-    pub fn new(html: &str, url: &str) -> Result<Defuddle, &'static str> {
-        let doc = html_markdown::parse::parse_document(html)
-            .ok_or("markup linkedom's parse was not ported for")?;
-        let domain = crate::url::hostname(url).ok_or("a page URL whose host is not read")?;
-        let schema = crate::schema::extract(&doc)?;
-        let github = crate::extractor_registry::unclaimed(&doc, url, &domain)?;
-        if sel!("body base").first(&doc, 0).is_some() {
-            return Err("a <base> in the body, which Defuddle reads before its steps");
-        }
-        let mut doc = doc;
+    /// first.
+    pub fn new(html: &str, url: &str) -> Defuddle {
+        // The comment that closes a streamed boundary, which the parse would drop, kept as a mark.
+        let html = html.replace("<!--/$-->", &format!("<{BOUNDARY_END}></{BOUNDARY_END}>"));
+        Defuddle::from_doc(html_markdown::parse::parse_document(&html), url)
+    }
+
+    /// `new Defuddle(document, { url })` of a document already parsed.
+    pub fn from_doc(mut doc: Dom, url: &str) -> Defuddle {
+        let domain = crate::url::hostname(url).unwrap_or_default();
+        let schema = crate::schema::extract(&doc);
+        let github = crate::extractor_registry::github(&doc, url, &domain);
         // parse() first: _normalizeAttributes, then _resolveNoscriptImages, on the page itself.
         normalize_attributes(&mut doc);
-        images::resolve_noscript_images(&mut doc)?;
-        // A template's own content, and the comments that close a streamed boundary, are what
-        // the parse here does not keep.
-        if sel!("template")
-            .all(&doc, 0)
-            .iter()
-            .any(|&t| doc.first_child(t).is_some())
-        {
-            return Err("a template with content, which linkedom keeps apart");
-        }
-        if html.contains("<!--/$") {
-            return Err("a streamed React boundary's end marker, a comment the parse drops");
+        images::resolve_noscript_images(&mut doc);
+        // linkedom keeps a template's content apart from the tree its selectors read.
+        for t in sel!("template").all(&doc, 0) {
+            for c in doc.children(t) {
+                doc.remove(c);
+            }
         }
         let meta_tags = crate::metadata::collect_meta_tags(&doc);
-        let metadata = crate::metadata::extract(&doc, &schema, &meta_tags, url)?;
-        Ok(Defuddle {
+        let metadata = crate::metadata::extract(&doc, &schema, &meta_tags, url);
+        Defuddle {
             doc,
             schema,
             url: url.to_owned(),
@@ -61,12 +56,16 @@ impl Defuddle {
             metadata,
             small_images: None,
             github,
-        })
+        }
     }
 }
 
-/// `resolveStreamedContent`: each `$RC("B:n","S:n")` swap. With no `<!--/$-->` marker (Defuddle::new
-/// settled there is none), Defuddle drops everything after the template and skips the swap.
+/// The element standing for a streamed boundary's `<!--/$-->` end comment.
+const BOUNDARY_END: &str = "defuddle-boundary-end";
+
+/// `resolveStreamedContent`: each `$RC("B:n","S:n")` swap: what follows the template up to the
+/// boundary's end goes, and the content takes the template's place. With no end, everything after
+/// the template goes and the swap is skipped.
 fn resolve_streamed_content(d: &mut Dom) {
     let mut swaps = Vec::new();
     for s in sel!("script").all(d, 0) {
@@ -91,9 +90,24 @@ fn resolve_streamed_content(d: &mut Dom) {
         if d.parent(template).is_none() {
             continue;
         }
+        let mut found = false;
         while let Some(next) = d.next_sibling(template) {
             d.remove(next);
+            if d.tag(next) == BOUNDARY_END {
+                found = true;
+                break;
+            }
         }
+        if !found {
+            continue;
+        }
+        let content = by_id(d, &content).unwrap_or(template);
+        let kids = d.children(content);
+        d.remove(content);
+        d.replace_with(template, &kids);
+    }
+    for mark in d.select(0, &[BOUNDARY_END]) {
+        d.remove(mark);
     }
 }
 
@@ -285,19 +299,19 @@ pub struct Parsed {
 
 impl Defuddle {
     /// `parse()` with Defuddle's default options, standardize as given.
-    pub fn parse(&mut self, standardize: bool) -> Result<Parsed, &'static str> {
+    pub fn parse(&mut self, standardize: bool) -> Parsed {
         self.parse_with(Options::new(standardize))
     }
 
     /// `parse()` with `base` as the instance's options: parseInternal, then its retries when the
     /// content is thin, each overriding some of them.
-    pub fn parse_with(&mut self, base: Options) -> Result<Parsed, &'static str> {
-        let mut result = self.parse_internal(&base)?;
+    pub fn parse_with(&mut self, base: Options) -> Parsed {
+        let mut result = self.parse_internal(&base);
         if result.word_count < 200 {
             let retry = self.parse_internal(&Options {
                 remove_partial_selectors: false,
                 ..base.clone()
-            })?;
+            });
             if retry.word_count > result.word_count * 2 {
                 result = retry;
             }
@@ -306,7 +320,7 @@ impl Defuddle {
             let hidden = self.parse_internal(&Options {
                 remove_hidden_elements: false,
                 ..base.clone()
-            })?;
+            });
             if hidden.word_count > result.word_count * 2 {
                 result = hidden;
             }
@@ -316,7 +330,7 @@ impl Defuddle {
                     remove_partial_selectors: false,
                     content_selector: Some(selector),
                     ..base.clone()
-                })?;
+                });
                 if retry.word_count > result.word_count
                     || (retry.word_count as f64 > (20f64).max(result.word_count as f64 * 0.7)
                         && js_len(&retry.content) < js_len(&result.content))
@@ -331,7 +345,7 @@ impl Defuddle {
                 remove_partial_selectors: false,
                 remove_content_patterns: false,
                 ..base.clone()
-            })?;
+            });
             if index.word_count > result.word_count {
                 result = index;
             }
@@ -351,19 +365,18 @@ impl Defuddle {
                         ..base.clone()
                     });
                     self.doc = live;
-                    result = retry?;
+                    result = retry;
                 }
                 None => {
-                    // _sanitizeExtractorHtml of plain text: the text as it is.
-                    if text.contains(['<', '>', '&']) {
-                        return Err("schema.org markup Defuddle uses as the content");
-                    }
-                    result.word_count = count_html_words(&text);
-                    result.content = text;
+                    // _sanitizeExtractorHtml of the text.
+                    let content =
+                        crate::extractor_output::sanitize(&text, &base_url(&self.doc, &self.url));
+                    result.word_count = count_html_words(&content);
+                    result.content = content;
                 }
             }
         }
-        Ok(result)
+        result
     }
 
     /// `_findElementBySchemaText`: the smallest element holding the text's first 100 characters with
@@ -419,8 +432,9 @@ impl Defuddle {
     }
 
     /// `parseInternal` past the extractor and metadata, which `new` settled.
-    pub fn parse_internal(&mut self, o: &Options) -> Result<Parsed, &'static str> {
-        if self.github {
+    pub fn parse_internal(&mut self, o: &Options) -> Parsed {
+        // The schema.org retry runs on a sanitized copy, where Defuddle asks GitHubExtractor again.
+        if self.github && crate::github::can_extract(&self.doc, &self.url) {
             return self.github_response();
         }
         let small = self
@@ -431,15 +445,14 @@ impl Defuddle {
         d.normalize(BODY);
         resolve_streamed_content(&mut d);
         let mut found = None;
-        if let Some(s) = &o.content_selector {
-            let selector = html_markdown::css::parse(s)
-                .ok_or("a content selector the selector engine does not read")?;
+        if let Some(selector) = o
+            .content_selector
+            .as_deref()
+            .and_then(html_markdown::css::parse)
+        {
             found = select_document(&d, &selector).first().copied();
         }
-        let mut main = match found {
-            Some(m) => m,
-            None => find_main_content(&d).ok_or("a page with no main content")?,
-        };
+        let mut main = found.or_else(|| find_main_content(&d)).unwrap_or(BODY);
         if let Some(a) = sel!("[data-defuddle]").closest(&d, main) {
             main = a;
         }
@@ -460,7 +473,7 @@ impl Defuddle {
             d.remove(w);
         }
         if o.standardize {
-            crate::standardize::footnotes_and_callouts(&mut d, main)?;
+            crate::standardize::footnotes_and_callouts(&mut d, main);
         }
         if o.remove_small_images {
             small_images::remove_small_images(&mut d, &small);
@@ -490,13 +503,19 @@ impl Defuddle {
                 &self.url,
                 &self.metadata.title,
                 &self.metadata.description,
-            )?;
+            );
         }
         if o.standardize {
-            crate::standardize::standardize_content(&mut d, main, &self.metadata.title)?;
+            let math_library = html_markdown::math::has_math_library(&self.doc);
+            crate::standardize::standardize_content(
+                &mut d,
+                main,
+                &self.metadata.title,
+                math_library,
+            );
         }
-        let base_url = base_url(&self.doc, &self.url)?;
-        resolve_relative_urls(&mut d, main, &base_url)?;
+        let base_url = base_url(&self.doc, &self.url);
+        resolve_relative_urls(&mut d, main, &base_url);
         images::deduplicate_images(&mut d, main);
         if let Some(best) = images::remove_cover_image(&mut d, main, &self.metadata.image)
             && !best.is_empty()
@@ -507,63 +526,57 @@ impl Defuddle {
             String::new()
         } else {
             html_markdown::serialize::outer_html(&d, main)
-                .ok_or("svg or math in the content, which the serializer does not write")?
         };
         let word_count = count_html_words(&content);
-        Ok(Parsed {
+        Parsed {
             content,
             word_count,
-        })
+        }
     }
 }
 
 impl Defuddle {
     /// The site extractor's branch of parseInternal: `buildExtractorResponse` of
     /// GitHubExtractor's `extract()`, its title taking the metadata's place when it has one.
-    fn github_response(&mut self) -> Result<Parsed, &'static str> {
-        // The schema.org retry runs this on a sanitized copy, where Defuddle asks again.
-        if !crate::github::can_extract(&self.doc, &self.url) {
-            return Err("a GitHub page whose sanitized copy GitHubExtractor no longer takes");
-        }
-        let (html, title) = crate::github::extract(&self.doc, &self.url)?;
-        let content = crate::extractor_output::sanitize(&html, &base_url(&self.doc, &self.url)?)?;
+    fn github_response(&mut self) -> Parsed {
+        let (html, title) = crate::github::extract(&self.doc, &self.url);
+        let content = crate::extractor_output::sanitize(&html, &base_url(&self.doc, &self.url));
         if !title.is_empty() {
             self.metadata.title = title;
         }
         let word_count = count_html_words(&content);
-        Ok(Parsed {
+        Parsed {
             content,
             word_count,
-        })
+        }
     }
 }
 
-/// `resolveRelativeUrls`' base: the first `base[href]` resolved against the page URL, or the page URL.
-fn base_url(doc: &Dom, url: &str) -> Result<String, &'static str> {
-    let href = sel!("base[href]")
+/// `resolveRelativeUrls`' base: the first `base[href]` resolved against the page URL, or the page
+/// URL when there is none or it does not resolve.
+fn base_url(doc: &Dom, url: &str) -> String {
+    sel!("base[href]")
         .first(doc, 0)
         .and_then(|b| doc.attr(b, "href"))
-        .filter(|h| !h.is_empty());
-    match href {
-        None => Ok(url.to_owned()),
-        Some(h) => Base::parse(url)
-            .and_then(|b| b.resolve(h))
-            .ok_or("a <base> href the resolver does not vouch for"),
-    }
+        .filter(|h| !h.is_empty())
+        .and_then(|h| Base::parse(url)?.resolve(h))
+        .unwrap_or_else(|| url.to_owned())
 }
 
 /// `resolveRelativeUrls` against `base_url`.
-pub(crate) fn resolve_relative_urls(d: &mut Dom, el: usize, url: &str) -> Result<(), &'static str> {
-    let base = Base::parse(url).ok_or("a page URL the resolver does not read")?;
-    let resolve = |u: &str| -> Result<String, &'static str> {
+pub(crate) fn resolve_relative_urls(d: &mut Dom, el: usize, url: &str) {
+    let base = Base::parse(url);
+    // A URL that does not resolve stays as it is, as `new URL` throwing leaves it.
+    let resolve = |u: &str| -> String {
         let t = html_markdown::js::trim(u);
         let t = re!(r#"^\\?["']+"#).find(t).map_or(t, |m| &t[m.end()..]);
         let t = re!(r#"\\?["']+$"#).find(t).map_or(t, |m| &t[..m.start()]);
         if t.starts_with('#') {
-            return Ok(t.to_owned());
+            return t.to_owned();
         }
-        base.resolve(t)
-            .ok_or("a URL the resolver does not vouch for")
+        base.as_ref()
+            .and_then(|b| b.resolve(t))
+            .unwrap_or_else(|| u.to_owned())
     };
     for name in ["href", "src"] {
         for x in select_document(
@@ -575,7 +588,7 @@ pub(crate) fn resolve_relative_urls(d: &mut Dom, el: usize, url: &str) -> Result
             }
             let v = d.attr(x, name).unwrap_or_default().to_owned();
             if !v.is_empty() {
-                let r = resolve(&v)?;
+                let r = resolve(&v);
                 d.set_attr(x, name, &r);
             }
         }
@@ -593,7 +606,7 @@ pub(crate) fn resolve_relative_urls(d: &mut Dom, el: usize, url: &str) -> Result
                 u = re!(r"^,\s*").find(u).map_or(u, |c| &u[c.end()..]);
             }
             let descriptor = m.group(2).map(|g| &srcset[g]).unwrap_or_default();
-            entries.push(format!("{} {}", resolve(u)?, descriptor));
+            entries.push(format!("{} {}", resolve(u), descriptor));
         }
         let value = if entries.is_empty() {
             let mut parts = Vec::new();
@@ -603,7 +616,7 @@ pub(crate) fn resolve_relative_urls(d: &mut Dom, el: usize, url: &str) -> Result
                     .map(str::to_owned)
                     .collect();
                 if !words[0].is_empty() {
-                    words[0] = resolve(&words[0])?;
+                    words[0] = resolve(&words[0]);
                 }
                 parts.push(words.join(" "));
             }
@@ -616,11 +629,10 @@ pub(crate) fn resolve_relative_urls(d: &mut Dom, el: usize, url: &str) -> Result
     for x in sel!("[poster]").all(d, el) {
         let v = d.attr(x, "poster").unwrap_or_default().to_owned();
         if !v.is_empty() {
-            let r = resolve(&v)?;
+            let r = resolve(&v);
             d.set_attr(x, "poster", &r);
         }
     }
-    Ok(())
 }
 
 /// `_stripUnsafeElements`: whether `el` itself was unsafe (and emptied).
@@ -721,8 +733,8 @@ mod tests {
         let html = format!(
             "<!DOCTYPE html><html><head><title>T</title><script type=\"application/ld+json\">{ld}</script></head><body>{body}</body></html>"
         );
-        let mut p = Defuddle::new(&html, "https://example.org/a").unwrap();
-        p.parse(false).unwrap().content
+        let mut p = Defuddle::new(&html, "https://example.org/a");
+        p.parse(false).content
     }
 
     #[test]

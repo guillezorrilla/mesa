@@ -710,6 +710,15 @@ fn delete_in(value: &mut Value, path: &[String]) {
     }
 }
 
+/// `buildConfig`: a full config from partial `input`, the defaults filled in, or parseWith's
+/// invalid_config naming `file`; `None` for an issue the original words.
+pub fn built(file: &str, input: &Value) -> Option<Result<Value, Failure>> {
+    Some(match check(&schema(), Some(input)) {
+        Ok(config) => Ok(config?),
+        Err(issues) => Err(crate::schema::invalid_config(file, &issues)),
+    })
+}
+
 /// The config in `file`: `Some(None)` when there is none, `None` when it does not load.
 pub fn load(file: &Path) -> Option<Option<Value>> {
     read(file).ok()
@@ -724,22 +733,23 @@ pub fn checked(raw: &Value) -> Result<Value, Vec<crate::schema::Issue>> {
 /// The profile's config as `ctx.open()` loads it, or core's not_found or invalid_config as the
 /// answer.
 pub fn loaded(call: &crate::dispatch::Call) -> Result<Value, std::process::ExitCode> {
-    let file = crate::profile::path_of(call, "config");
-    let file = Path::new(&file);
-    match read(file) {
-        Ok(Some(config)) => Ok(config),
-        Ok(None) => Err(crate::output::fail(
-            call.json,
-            "not_found",
-            &not_found(file),
-        )),
-        Err(failure) => Err(failure.answer(call.json)),
-    }
+    opened(call).map_err(|failure| failure.answer(call.json))
 }
 
 /// `loaded` for callers that still take an Option.
 pub fn open(call: &crate::dispatch::Call) -> Option<Result<Value, std::process::ExitCode>> {
     Some(loaded(call))
+}
+
+/// `loaded`'s config, or its failure unprinted.
+pub fn opened(call: &crate::dispatch::Call) -> Result<Value, Failure> {
+    let file = crate::profile::path_of(call, "config");
+    let file = Path::new(&file);
+    match read(file) {
+        Ok(Some(config)) => Ok(config),
+        Ok(None) => Err(Failure::new("not_found", not_found(file))),
+        Err(failure) => Err(failure),
+    }
 }
 
 pub fn not_found(file: &Path) -> String {

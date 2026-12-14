@@ -47,7 +47,7 @@ const { paths, mesa, set } = profileCli(values.profile);
 function cli(args, { env = {}, stdin = '', timeoutMs = 30_000 } = {}) {
   return new Promise((resolve) => {
     const started = performance.now();
-    const child = spawn(process.execPath, [CLI, '--profile', values.profile, ...args], {
+    const child = spawn(CLI, ['--profile', values.profile, ...args], {
       env: { ...process.env, ...env },
     });
     let stdout = '';

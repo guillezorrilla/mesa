@@ -6,8 +6,8 @@ import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { profilePaths } from '../../packages/core/dist/profile/paths.js';
 
-/** The worktree's built CLI. */
-export const CLI = new URL('../../packages/cli/dist/mesa.js', import.meta.url).pathname;
+/** The worktree's debug build of the Rust mesa (ADR-0035), which `pnpm dev:cli` builds. */
+export const CLI = new URL('../../rust/app/target/debug/mesa', import.meta.url).pathname;
 
 /** A wrong argument, before anything is set up. */
 export const usage = (message) => {
@@ -23,7 +23,7 @@ export const fail = (message) => {
 
 /** Stops through `stop` (usage or fail) when the CLI is not built. */
 export const needCli = (stop) => {
-  if (!existsSync(CLI)) stop(`${CLI} is missing: pnpm --filter @mesa/cli build`);
+  if (!existsSync(CLI)) stop(`${CLI} is missing: pnpm dev:cli`);
 };
 
 /** An envelope's data, or a Refused saying `what` failed and why. */
@@ -48,15 +48,15 @@ const envelope = (stdout, stderr) => {
  * that puts `before` back.
  */
 export function profileCli(profile, timeoutMs = 30_000) {
-  const argv = (args) => [CLI, '--profile', profile, ...args];
+  const argv = (args) => ['--profile', profile, ...args];
   const options = { encoding: 'utf8', timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024 };
   const mesa = (...args) => {
-    const run = spawnSync(process.execPath, argv(args), options);
+    const run = spawnSync(CLI, argv(args), options);
     return envelope(run.stdout, run.stderr);
   };
   const mesaAsync = (...args) =>
     new Promise((resolve) =>
-      execFile(process.execPath, argv(args), options, (_error, stdout, stderr) =>
+      execFile(CLI, argv(args), options, (_error, stdout, stderr) =>
         resolve(envelope(stdout, stderr)),
       ),
     );

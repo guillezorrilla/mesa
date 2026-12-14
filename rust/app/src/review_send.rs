@@ -161,7 +161,6 @@ fn delivered(call: &Call, id: &str, kind: &str, checked: &Value) -> Result<Value
     };
     let done = match sent {
         Ok(done) => done,
-        Err(Refused::Printed(code)) => return Err(code),
         Err(Refused::Failed(failure)) => {
             let blocked = failure.code == "guardrail_blocked";
             let safe_no_send = failure

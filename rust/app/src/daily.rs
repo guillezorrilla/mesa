@@ -30,7 +30,7 @@ pub fn log(call: &Call) -> Option<ExitCode> {
     if clean.is_empty() {
         return Some(usage_error(json, "a log line needs some text"));
     }
-    let log = match log_file(&vault) {
+    let log = match log_failure(&vault) {
         Ok(log) => log,
         Err(failure) => return Some(failure.answer(json)),
     };
@@ -89,7 +89,7 @@ pub fn daily(call: &Call) -> Option<ExitCode> {
     if !real_day(&date) {
         return Some(usage_error(json, "--date must be a real local YYYY-MM-DD"));
     }
-    let log = match log_file(&vault) {
+    let log = match log_failure(&vault) {
         Ok(log) => log,
         Err(failure) => return Some(failure.answer(json)),
     };
@@ -142,11 +142,11 @@ fn vault_of(call: &Call) -> Result<PathBuf, ExitCode> {
 
 /// `requireLog`: the vault's log.md, in scope and there.
 pub(crate) fn require_log(json: bool, vault: &Path) -> Option<Result<PathBuf, ExitCode>> {
-    Some(log_file(vault).map_err(|failure| failure.answer(json)))
+    Some(log_failure(vault).map_err(|failure| failure.answer(json)))
 }
 
 /// `requireLog` with core's error.
-fn log_file(vault: &Path) -> Result<PathBuf, Failure> {
+pub(crate) fn log_failure(vault: &Path) -> Result<PathBuf, Failure> {
     let log = in_vault(vault, "log.md")?;
     if !log.exists() {
         let message = format!("{} not found; run mesa vault init", log.display());
