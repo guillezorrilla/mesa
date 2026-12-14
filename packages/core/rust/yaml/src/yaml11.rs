@@ -64,7 +64,9 @@ pub(crate) fn resolve(s: &str) -> Result<Option<Value>, String> {
                 .fold(0.0, |n, p| n * 60.0 + parse_float(p));
             Value::Num(if sign == Some('-') { -n } else { n })
         }
-        _ if crate::scalar::is_timestamp(s) => return Err("a timestamp".into()),
+        _ if crate::scalar::is_timestamp(s) => {
+            Value::Date(crate::scalar::timestamp(s).unwrap_or(f64::NAN))
+        }
         _ => return Ok(None),
     }))
 }
@@ -197,7 +199,10 @@ mod tests {
         assert_eq!(resolve("0o17"), Ok(None));
         // merge.js's key: a string here, merged where it is a map's key (document.rs).
         assert!(matches!(resolve("<<"), Ok(None)));
-        assert!(resolve("2001-12-14").is_err());
+        assert_eq!(
+            resolve("2001-12-14"),
+            Ok(Some(Value::Date(1_008_288_000_000.0)))
+        );
         assert_eq!(resolve("1:60"), Ok(None));
     }
 
@@ -222,9 +227,23 @@ mod tests {
             js("%YAML 1.1\n---\n<<: 5\n"),
             Err(crate::ToJsError::Error(_))
         ));
+        // A map merged into itself ends at yaml's alias count, as JS does.
         assert!(matches!(
             js("%YAML 1.1\n---\ns: &s {<<: *s}\n"),
-            Err(crate::ToJsError::Unsupported(_))
+            Err(crate::ToJsError::Reference(_))
+        ));
+        assert_eq!(js("%YAML 1.1\n---\nv: <<\n").unwrap(), r#"{"v":"<<"}"#);
+        assert_eq!(
+            js("%YAML 1.1\n---\nb: &b {[1, ~]: 2, {a: 1}: 3}\nm: {<<: *b}\n").unwrap(),
+            r#"{"b":{"[ 1, ~ ]":2,"{ a: 1 }":3},"m":{"1,":2,"[object Object]":3}}"#
+        );
+        assert_eq!(
+            js("%YAML 1.1\n---\nt: 0099-1-1 1:2:3.5 +5\nb: !!binary aGk-\no: !!omap [a: 1]\ns: !!set {x}\np: !!pairs [a: 1, a: 2]\n").unwrap(),
+            r#"{"t":{"$date":"1998-12-31T20:02:03.500Z"},"b":{"$buffer":[104,105,62]},"o":{"$map":[["a",1]]},"s":{"$set":["x"]},"p":[{"a":1},{"a":2}]}"#
+        );
+        assert!(matches!(
+            js("o: !!omap [&x [1]: 1, *x : 2]\n"),
+            Err(crate::ToJsError::Error(_))
         ));
         // YAML 1.2: a key like any other.
         assert_eq!(js("<<: 1\n").unwrap(), r#"{"<<":1}"#);

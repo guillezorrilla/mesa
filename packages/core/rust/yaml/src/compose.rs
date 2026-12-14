@@ -899,8 +899,8 @@ impl<'a> Composer<'a> {
         coll
     }
 
-    /// The !!set, !!omap and !!pairs tags' `resolve`: their errors, and the value this port
-    /// does not build.
+    /// The !!set, !!omap and !!pairs tags' `resolve`: their errors. toJS builds their values
+    /// (document.rs); stringify declines their text.
     fn resolve_known_collection(&mut self, name: &str, coll: &Node, pos: [usize; 2]) {
         let fail = |c: &mut Self, msg: String| c.on_error(pos, "TAG_RESOLVE_FAILED", msg, false);
         match &coll.kind {
@@ -935,13 +935,17 @@ impl<'a> Composer<'a> {
                         _ => Some(item),
                     };
                     if name.ends_with(":omap") {
-                        if let Some(Kind::Scalar(s)) = key.map(|k| &k.kind) {
+                        if let Some(Kind::Scalar(s)) = key.map(|k| &k.kind)
+                            // A Date or a Buffer is an object: `includes` never finds it.
+                            && !matches!(s.value, Value::Date(_) | Value::Bytes(_))
+                        {
                             if seen.iter().any(|v| js_eq(v, &s.value)) {
                                 let shown = match &s.value {
                                     Value::Null => "null".to_string(),
                                     Value::Bool(b) => b.to_string(),
                                     Value::Num(n) => crate::document::js_number(*n),
                                     Value::Str(u) => String::from_utf16_lossy(u),
+                                    Value::Date(_) | Value::Bytes(_) => unreachable!(), // INFALLIBLE: the test above leaves them out
                                 };
                                 fail(
                                     self,
@@ -968,7 +972,6 @@ impl<'a> Composer<'a> {
             }
             _ => {}
         }
-        self.unsupported(format!("the {name} tag"));
     }
 
     fn resolve_block_map(&mut self, bm: &Token) -> Node {

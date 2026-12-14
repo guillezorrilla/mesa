@@ -16,6 +16,14 @@ pub enum Js {
     Arr(Vec<Js>),
     /// Keys in insertion order; a repeated key keeps its first place and takes its last value.
     Obj(Vec<(Vec<u16>, Js)>),
+    /// A Date by its time value (NaN for an invalid one).
+    Date(f64),
+    /// A Node Buffer's bytes.
+    Buffer(Vec<u8>),
+    /// A Map's entries in insertion order.
+    Map(Vec<(Js, Js)>),
+    /// A Set's items in insertion order.
+    Set(Vec<Js>),
 }
 
 // shortcut: V8 parses any depth, but past MAX_DEPTH a line reads as not JSON here; move to an explicit stack if a real payload nests that deep.
@@ -68,8 +76,46 @@ impl Js {
                     Value::Object(map)
                 }
             }
+            Js::Date(t) => json!({ "$date": iso_date(*t) }),
+            Js::Buffer(b) => json!({ "$buffer": b }),
+            Js::Map(entries) => json!({
+                "$map": entries.iter().map(|(k, v)| json!([k.to_value(), v.to_value()])).collect::<Vec<_>>()
+            }),
+            Js::Set(items) => json!({ "$set": items.iter().map(Js::to_value).collect::<Vec<_>>() }),
         }
     }
+}
+
+/// `date.toISOString()` of a time value, or the bridge's `Invalid` for NaN or past TimeClip.
+pub fn iso_date(t: f64) -> String {
+    if !t.is_finite() || t.abs() > 8.64e15 {
+        return "Invalid".into();
+    }
+    let ms = t as i64;
+    let days = ms.div_euclid(86_400_000);
+    let in_day = ms.rem_euclid(86_400_000);
+    // civil_from_days (Howard Hinnant), proleptic Gregorian as ECMAScript's.
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    let year = if (0..=9999).contains(&y) {
+        format!("{y:04}")
+    } else {
+        format!("{}{:06}", if y < 0 { '-' } else { '+' }, y.abs())
+    };
+    format!(
+        "{year}-{m:02}-{d:02}T{:02}:{:02}:{:02}.{:03}Z",
+        in_day / 3_600_000,
+        in_day / 60_000 % 60,
+        in_day / 1000 % 60,
+        in_day % 1000
+    )
 }
 
 /// `isObj(v) ? v : undefined`: a plain object, not an array or null.

@@ -160,6 +160,105 @@ impl Tag {
     }
 }
 
+pub(crate) const TIMESTAMP: &str = "tag:yaml.org,2002:timestamp";
+pub(crate) const BINARY: &str = "tag:yaml.org,2002:binary";
+
+/// timestamp.js `resolve(str)`: the Date's time value, `None` where the test fails.
+pub(crate) fn timestamp(s: &str) -> Option<f64> {
+    if !is_timestamp(s) {
+        return None;
+    }
+    let num = |t: &str| t.parse::<f64>().unwrap_or(0.0);
+    let (date, rest) = s.split_at(
+        s.find(|c: char| !(c.is_ascii_digit() || c == '-'))
+            .unwrap_or(s.len()),
+    );
+    let mut d = date.split('-').map(num);
+    let (year, month, day) = (d.next()?, d.next()?, d.next()?);
+    let rest = rest.trim_start_matches(['t', 'T', ' ', '\t']);
+    let time_end = rest
+        .find(|c: char| !(c.is_ascii_digit() || c == ':' || c == '.'))
+        .unwrap_or(rest.len());
+    let (time, tz) = rest.split_at(time_end);
+    let tz = tz.trim_start_matches([' ', '\t']);
+    let (hms, frac) = time.split_once('.').unwrap_or((time, ""));
+    let mut t = hms.split(':').map(num);
+    let (hour, minute, second) = (
+        t.next().unwrap_or(0.0),
+        t.next().unwrap_or(0.0),
+        t.next().unwrap_or(0.0),
+    );
+    // `(match[7] + '00').substr(1, 3)`
+    let millisec = if frac.is_empty() {
+        0.0
+    } else {
+        num(&format!("{frac}00")[..3])
+    };
+    // Date.UTC: a year 0..=99 is 1900 onward; MakeDay carries the month over.
+    let year = if (0.0..=99.0).contains(&year) {
+        1900.0 + year
+    } else {
+        year
+    };
+    let m = month - 1.0;
+    let (y, mn) = (year + (m / 12.0).floor(), m.rem_euclid(12.0));
+    let days = days_from_civil(y as i64, mn as i64 + 1) as f64 + day - 1.0;
+    let mut ms =
+        days * 86_400_000.0 + hour * 3_600_000.0 + minute * 60_000.0 + second * 1000.0 + millisec;
+    if !tz.is_empty() && tz != "Z" {
+        // parseSexagesimal(tz), hours where it is under 30.
+        let (neg, body) = (tz.starts_with('-'), &tz[1..]);
+        let mut n = body.split(':').fold(0.0, |n, p| n * 60.0 + num(p));
+        if neg {
+            n = -n;
+        }
+        if n.abs() < 30.0 {
+            n *= 60.0;
+        }
+        ms -= 60_000.0 * n;
+    }
+    Some(ms)
+}
+
+/// Days from 1970-01-01 to the first of `month` (1-12) of `year`, proleptic Gregorian.
+fn days_from_civil(year: i64, month: i64) -> i64 {
+    let y = if month <= 2 { year - 1 } else { year };
+    let era = y.div_euclid(400);
+    let yoe = y.rem_euclid(400);
+    let mp = (month + 9) % 12;
+    let doy = (153 * mp + 2) / 5;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
+/// `Buffer.from(src, 'base64')`: the base64 and base64url letters read, anything else skipped,
+/// the first `=` ending it. `None` for text past ASCII, which this port does not decode.
+pub(crate) fn base64(src: &[u16]) -> Option<Vec<u8>> {
+    let mut bits: Vec<u8> = Vec::new();
+    for &c in src {
+        let v = match u8::try_from(c).ok().filter(u8::is_ascii)? {
+            b'=' => break,
+            c @ b'A'..=b'Z' => c - b'A',
+            c @ b'a'..=b'z' => c - b'a' + 26,
+            c @ b'0'..=b'9' => c - b'0' + 52,
+            b'+' | b'-' => 62,
+            b'/' | b'_' => 63,
+            _ => continue,
+        };
+        bits.push(v);
+    }
+    let mut out = Vec::new();
+    for g in bits.chunks(4) {
+        let n = g
+            .iter()
+            .enumerate()
+            .fold(0u32, |n, (i, &v)| n | (u32::from(v) << (18 - 6 * i)));
+        let bytes = n.to_be_bytes();
+        out.extend_from_slice(&bytes[1..g.len()]);
+    }
+    Some(out)
+}
+
 /// The yaml-1.1 timestamp test: `yyyy-m-d`, then optionally a time and a zone.
 pub(crate) fn is_timestamp(s: &str) -> bool {
     let b = s.as_bytes();
@@ -305,9 +404,38 @@ impl Composer<'_> {
         let text = String::from_utf16_lossy(&r.value);
         let yaml11 = self.doc_directives.explicit && self.doc_directives.version == "1.1";
         let plain = matches!(token, Token::FlowScalar { ty: Ty::Scalar, .. });
+        // timestamp.js and binary.js, known in either schema: a Date, a Buffer.
+        let special = match tag_name.as_deref() {
+            Some(TIMESTAMP) => timestamp(&text).map(Value::Date).map(Some),
+            Some(BINARY) => Some(base64(&r.value).map(Value::Bytes)),
+            _ => None,
+        };
+        if let Some(value) = special {
+            let Some(value) = value else {
+                self.unsupported("a !!binary scalar past ASCII".into());
+                return Node::scalar(Value::Null);
+            };
+            let mut node = Node::new(crate::nodes::Kind::Scalar(Scalar {
+                value,
+                source: Some(r.value),
+                ty: r.ty,
+                format: None,
+                min_fraction_digits: None,
+            }));
+            node.range = Some(r.range);
+            node.tag = tag_name;
+            if !r.comment.is_empty() {
+                node.comment = Some(r.comment);
+            }
+            return node;
+        }
         let tag = if yaml11 {
             // The yaml-1.1 schema: a plain scalar by its tests; a tag other than str is not ported.
-            match &tag_name {
+            match tag_name.as_deref() {
+                // A !!timestamp that is no date fails as in the core schema.
+                Some(TIMESTAMP) => {
+                    self.find_scalar_tag_by_name(&text, TIMESTAMP, tag_token.unwrap()); // INFALLIBLE: tag_name comes from tag_token
+                }
                 Some(name) if name != "!" && name != STR => {
                     self.unsupported(format!("the {name} tag in a YAML 1.1 document"));
                 }
@@ -367,7 +495,7 @@ impl Composer<'_> {
         }
         if KNOWN.contains(&name) && !KNOWN_COLLECTION.contains(&name) {
             // The known tag resolves: a !!timestamp that is no date fails, as yaml's resolve throws.
-            if name == "tag:yaml.org,2002:timestamp" && !is_timestamp(value) {
+            if name == TIMESTAMP && !is_timestamp(value) {
                 let pos = self.pos_st(tag_token);
                 self.on_error(
                     pos,

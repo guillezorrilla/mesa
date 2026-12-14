@@ -45,6 +45,8 @@ fn value_of(js: &::js_json::Js) -> Option<Value> {
         Js::Num(_) => return None,
         Js::Str(units) => Value::String(String::from_utf16(units).ok()?),
         Js::Arr(items) => Value::Array(items.iter().map(value_of).collect::<Option<_>>()?),
+        // JSON.parse makes none of these.
+        Js::Date(_) | Js::Buffer(_) | Js::Map(_) | Js::Set(_) => return None,
         // A bridge-marker-shaped object would print as the marker (`marker`): JSON.parse_js's.
         Js::Obj(entries)
             if entries.len() == 1
@@ -102,6 +104,8 @@ fn held(js: &::js_json::Js) -> Value {
         Js::Num(n) => ::js_json::number(*n),
         Js::Str(units) => ::js_json::string(units),
         Js::Arr(items) => Value::Array(items.iter().map(held).collect()),
+        // JSON.parse makes none of these; the bridge's markers stand for them.
+        Js::Date(_) | Js::Buffer(_) | Js::Map(_) | Js::Set(_) => js.to_value(),
         Js::Obj(entries) => {
             let map = object_order(entries.iter().map(|(k, v)| (key_of(k), held(v))).collect());
             let shaped = map.len() == 1
