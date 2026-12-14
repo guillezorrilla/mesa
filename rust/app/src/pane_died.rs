@@ -26,16 +26,18 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     if call.arg("event") != "pane-died" {
         return none();
     }
-    let (project, window) = (call.one("project")?, call.arg("window"));
+    let (project, window) = (call.arg("project"), call.arg("window"));
     let Some(id) = id_of_window(window) else {
         return none();
     };
     let dir = crate::profile::path_of(call, "sessions");
     let dir = Path::new(&dir);
-    let found = match crate::records::find(dir, id)? {
-        Ok(Some(r)) => Value::Object(r),
-        Ok(None) => return none(),
-        Err(()) => return None,
+    let file = dir.join(format!("{id}.json"));
+    let found = match crate::records::find(dir, id) {
+        Some(Ok(Some(r))) => Value::Object(r),
+        Some(Ok(None)) => return none(),
+        // A record that is there and does not read: what core's find throws.
+        _ => return Some(crate::fresh::unread(&file).answer(json)),
     };
     let ours = found["tmux"]["window"] == window;
     let shown = found["tmux"]["session"] == project || project.starts_with("_view-");
@@ -46,12 +48,19 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     if !ours || !shown || recorded(&found) || background {
         return none();
     }
-    let pane = crate::tmux::find_window(call, &found)?;
+    let Some(pane) = crate::tmux::find_window(call, &found) else {
+        let message = "tmux did not answer within 5 s";
+        return Some(crate::output::fail(json, "tmux_unavailable", message));
+    };
     if pane.as_ref().is_some_and(|p| p["dead"] != true) {
         return none();
     }
     let queue = if crate::hook_due::queued_after(dir, id)? {
-        let ctx = crate::launch::Ctx::new(call, crate::config::loaded(call).ok()?)?;
+        let config = match crate::config::loaded(call) {
+            Ok(config) => config,
+            Err(code) => return Some(code),
+        };
+        let ctx = crate::launch::Ctx::new(call, config)?;
         let due = crate::queue_start::plan(call, &ctx, id)?;
         Some((ctx, due))
     } else {
@@ -74,12 +83,17 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         wrote: std::cell::Cell::new(false),
         source: "tmux-hook",
     };
-    // The vault lock is taken before the record is written, so that a held one leaves
-    // everything to the original.
+    // The vault lock is taken before the record is written; a record gone since it was read,
+    // or its lock held past the wait, is core's error.
+    let exited = || exit(&ending).ok_or_else(|| crate::fresh::unchanged(&file));
     let recorded = match &opening {
-        Some(o) => crate::daily::under_lock(&o.vault, || exit(&ending)),
-        None => exit(&ending),
-    }?;
+        Some(o) => crate::daily::vault_lock(&o.vault, exited),
+        None => exited(),
+    };
+    let recorded = match recorded {
+        Ok(recorded) => recorded,
+        Err(failure) => return Some(failure.answer(json)),
+    };
     let data = match recorded {
         true => json!({"recorded": true, "session": id}),
         false => json!({"recorded": false, "session": null}),
@@ -201,7 +215,8 @@ fn exit(e: &Ending) -> Option<bool> {
                 let _ = crate::run_end::end(ctx, runs, record.clone(), pane, None, e.opening, true);
             } else if let Some(o) = e.opening {
                 let (status, outputs) = crate::session_receipt::end_of(&record);
-                let at = record["lastState"]["at"].as_str()?;
+                // The patch above set lastState.at.
+                let at = record["lastState"]["at"].as_str().unwrap_or_default();
                 let _ = crate::session_receipt::update(o, at, status, None, outputs);
             }
             Some(true)

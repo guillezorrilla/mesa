@@ -14,18 +14,25 @@ use crate::output::{fail, say_data, usage_error};
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
-    let id = call.one("session")?;
+    let id = call.arg("session");
     let dir = crate::profile::path_of(call, "sessions");
-    let (r, project, folder) = match crate::merge::working_folder(Path::new(&dir), id)? {
-        Ok(found) => found,
-        Err(failed) => return Some(failed.print(json)),
+    // A record that is there but does not read here: what core's read of it throws.
+    let unread = || crate::fresh::unread(&Path::new(&dir).join(format!("{id}.json")));
+    let (r, project, folder) = match crate::merge::working_folder(Path::new(&dir), id) {
+        Some(Ok(found)) => found,
+        Some(Err(failed)) => return Some(failed.print(json)),
+        None => return Some(unread().answer(json)),
     };
     // ctx.open(), then readSessionDiff.
     if let Err(code) = crate::config::loaded(call) {
         return Some(code);
     }
-    let registry =
-        crate::projects::registry(Path::new(&crate::profile::path_of(call, "registry")))?;
+    let file = crate::profile::path_of(call, "registry");
+    let registry = match crate::projects::registry_read(Path::new(&file)) {
+        Some(Ok(registry)) => registry,
+        Some(Err(failure)) => return Some(failure.answer(json)),
+        None => return Some(crate::fresh::unread(Path::new(&file)).answer(json)),
+    };
     let no_project = || {
         let message = format!("no project named {project}; see mesa projects");
         Some(fail(json, "not_found", &message))
@@ -42,8 +49,11 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         None => {
             let worktree = &r["worktree"];
             let mut recorded = None;
-            if worktree.is_object() && worktree["path"].as_str() == folder.as_deref() {
-                let on = match crate::git::current_branch(worktree["path"].as_str()?) {
+            if let Some(path) = worktree["path"].as_str()
+                && worktree.is_object()
+                && Some(path) == folder.as_deref()
+            {
+                let on = match crate::git::current_branch(path) {
                     Ok(on) => on,
                     Err(failed) => return Some(failed.print(json)),
                 };
@@ -58,7 +68,11 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                     else {
                         return no_project();
                     };
-                    crate::worktrees::default_branch(call, &project, entry["path"].as_str()?)?
+                    let root = entry["path"].as_str().unwrap_or_default();
+                    match crate::worktrees::default_ref(call, &project, root) {
+                        Ok(base) => base,
+                        Err(failed) => return Some(failed.print(json)),
+                    }
                 }
             }
         }
@@ -71,22 +85,32 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         Ok(checkout) => checkout,
         Err(failed) => return Some(failed.print(json)),
     };
+    let root = entry["path"].as_str().unwrap_or_default();
     let base = match base {
         Some(base) => base,
-        None => crate::worktrees::default_branch(call, &project, entry["path"].as_str()?)?
-            .unwrap_or_default(),
+        None => match crate::worktrees::default_ref(call, &project, root) {
+            Ok(base) => base.unwrap_or_default(),
+            Err(failed) => return Some(failed.print(json)),
+        },
     };
     if base.is_empty() {
         let message = format!("{project} has no default branch to compare with");
         return Some(usage_error(json, &message));
     }
-    let diff = match crate::branch_diff::read(&checkout, &base)? {
-        Ok(diff) => diff,
-        Err(Refusal::Usage(message)) => return Some(usage_error(json, &message)),
-        Err(Refusal::Failed(failed)) => return Some(failed.print(json)),
+    let diff = match crate::branch_diff::read(&checkout, &base) {
+        Some(Ok(diff)) => diff,
+        Some(Err(Refusal::Usage(message))) => return Some(usage_error(json, &message)),
+        Some(Err(Refusal::Failed(failed))) => return Some(failed.print(json)),
+        // Git that does not answer (a timeout, output that is not UTF-8).
+        None => return Some(fail(json, "internal", "git did not answer within 5 s")),
     };
-    let root = std::fs::canonicalize(entry["path"].as_str()?).ok()?;
-    let registered = Path::new(&checkout) == root;
+    let registered = match std::fs::canonicalize(root) {
+        Ok(real) => Path::new(&checkout) == real,
+        Err(e) => {
+            let message = crate::state::node_error(&e, "realpath", root);
+            return Some(fail(json, "internal", &message));
+        }
+    };
     let ahead = crate::js_json::number(diff.ahead);
     let data = json!({
         "checkout": {"project": project, "path": checkout, "registered": registered},
@@ -95,7 +119,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         "mergeBase": diff.merge_base,
         "ahead": ahead,
         "omitted": diff.omitted,
-        "rows": Value::Array(crate::git::diff_rows(&diff.patch)?),
+        // A patch diff-lines cannot align shows no rows; its text is still printed.
+        "rows": Value::Array(crate::git::diff_rows(&diff.patch).unwrap_or_default()),
     });
     let commits = crate::js_json::number_text(diff.ahead);
     let plural = if diff.ahead == 1.0 { "" } else { "s" };

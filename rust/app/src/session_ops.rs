@@ -34,22 +34,49 @@ const NO_OUTPUT_LOG: &str = "it has not started, or config sessions.log was off 
 /// output-log.ts: a tail reads TAIL_BYTES of its end first.
 const TAIL_BYTES: u64 = 64 * 1024;
 
-/// The session's record as store.get reads it; `None` when it does not read here.
-fn record(call: &Call, id: &str) -> Option<(String, Map<String, Value>)> {
+/// The session's record as store.get reads it, past lookups::session's refusal of one that is
+/// not there: else what core's get throws for one that does not read.
+fn record(call: &Call, id: &str) -> Result<(String, Map<String, Value>), ExitCode> {
     let dir = crate::profile::path_of(call, "sessions");
-    let found = crate::records::get(Path::new(&dir), id)?;
-    Some((dir, found))
+    match crate::records::get(Path::new(&dir), id) {
+        Some(found) => Ok((dir, found)),
+        None => Err(unread(call, &dir, id)),
+    }
+}
+
+fn unread(call: &Call, dir: &str, id: &str) -> ExitCode {
+    crate::fresh::unread(&Path::new(dir).join(format!("{id}.json"))).answer(call.json)
+}
+
+/// store.update's errors: a record gone (`not_found`), else one locked or not read.
+fn updated(
+    call: &Call,
+    dir: &str,
+    id: &str,
+    written: Option<Result<Map<String, Value>, String>>,
+) -> Result<Map<String, Value>, ExitCode> {
+    match written {
+        Some(Ok(written)) => Ok(written),
+        Some(Err(message)) => Err(crate::output::fail(call.json, "not_found", &message)),
+        None => {
+            let file = Path::new(dir).join(format!("{id}.json"));
+            Err(crate::fresh::unchanged(&file).answer(call.json))
+        }
+    }
 }
 
 /// `mesa goal` (start/goal.ts `sessionGoal`): the goal it was started with, or not_found.
 fn goal(call: &Call) -> Option<ExitCode> {
-    let id = call.one("session")?;
-    let (_, found) = record(call, id)?;
+    let id = call.arg("session");
+    let found = match record(call, id) {
+        Ok((_, found)) => found,
+        Err(code) => return Some(code),
+    };
     let Some(goal) = found.get("goal") else {
         let message = format!("session {id} has no goal");
         return Some(crate::output::fail(call.json, "not_found", &message));
     };
-    let goal = goal.as_str()?;
+    let goal = goal.as_str().unwrap_or_default();
     Some(say_data(call.json, &json!({"id": id, "goal": goal}), goal))
 }
 
@@ -57,17 +84,31 @@ fn goal(call: &Call) -> Option<ExitCode> {
 fn logs(call: &Call) -> Option<ExitCode> {
     let id = call.arg("source");
     if id.contains(':') {
-        return None;
+        return crate::logs_read::answer(call);
     }
-    let tail = match call.values.value("tail") {
-        Some(v) => Some(usize::try_from(crate::lookups::whole(v)?).ok()?),
-        None => None,
+    // lookups::answer refused a --tail that is no whole number.
+    let tail = call
+        .values
+        .value("tail")
+        .and_then(crate::lookups::whole)
+        .map(|n| usize::try_from(n).unwrap_or(usize::MAX));
+    let found = match record(call, id) {
+        Ok((_, found)) => found,
+        Err(code) => return Some(code),
     };
-    let (_, found) = record(call, id)?;
+    let refused = |e: &std::io::Error, syscall: &str, file: &Path| {
+        let message = crate::state::node_error(e, syscall, &file.display().to_string());
+        Some(crate::output::Failure::internal(message).answer(call.json))
+    };
     let (path, lines) = if found.get("view").and_then(Value::as_str) == Some("structured") {
-        let file = crate::host_session::journal_file(call, id)?;
+        // INFALLIBLE: journal_file always names the file.
+        let file = crate::host_session::journal_file(call, id).unwrap_or_default();
         if file.exists() {
-            let text = String::from_utf8_lossy(&fs::read(&file).ok()?).into_owned();
+            let bytes = match fs::read(&file) {
+                Ok(bytes) => bytes,
+                Err(e) => return refused(&e, "open", &file),
+            };
+            let text = String::from_utf8_lossy(&bytes).into_owned();
             let lines: Vec<String> = text
                 .split('\n')
                 .filter(|l| !l.is_empty())
@@ -80,7 +121,10 @@ fn logs(call: &Call) -> Option<ExitCode> {
     } else {
         let file = Path::new(&crate::profile::path_of(call, "logs")).join(format!("{id}.log"));
         if file.exists() {
-            let lines = output_tail(&file, tail)?;
+            let lines = match output_tail(&file, tail) {
+                Ok(lines) => lines,
+                Err(e) => return refused(&e, "open", &file),
+            };
             (Some(file), Some(lines))
         } else {
             (None, None)
@@ -107,20 +151,21 @@ fn last(mut lines: Vec<String>, tail: Option<usize>) -> Vec<String> {
     lines
 }
 
-/// output-log.ts `outputTail`: a log too big is cut first (run_result.rs `cut`).
-fn output_tail(file: &Path, tail: Option<usize>) -> Option<Vec<String>> {
-    crate::run_result::cut(file.to_str()?)?;
-    let size = fs::metadata(file).ok()?.len();
+/// output-log.ts `outputTail`: a log too big is cut first (run_result.rs `cut`); a cut that
+/// fails (its lock held) reads the log as it is.
+fn output_tail(file: &Path, tail: Option<usize>) -> std::io::Result<Vec<String>> {
+    let _ = crate::run_result::cut(&file.to_string_lossy());
+    let size = fs::metadata(file)?.len();
     let Some(want) = tail else {
-        return Some(plain_lines(&String::from_utf8_lossy(&fs::read(file).ok()?)));
+        return Ok(plain_lines(&String::from_utf8_lossy(&fs::read(file)?)));
     };
     let mut chunk = TAIL_BYTES;
     loop {
         let start = size.saturating_sub(chunk);
-        let mut f = fs::File::open(file).ok()?;
-        f.seek(SeekFrom::Start(start)).ok()?;
+        let mut f = fs::File::open(file)?;
+        f.seek(SeekFrom::Start(start))?;
         let mut bytes = Vec::new();
-        f.take(size - start).read_to_end(&mut bytes).ok()?;
+        f.take(size - start).read_to_end(&mut bytes)?;
         let text = String::from_utf8_lossy(&bytes);
         let mut parts: Vec<&str> = text.split('\n').collect();
         if start > 0 {
@@ -128,7 +173,7 @@ fn output_tail(file: &Path, tail: Option<usize>) -> Option<Vec<String>> {
         }
         let lines = plain_lines(&parts.join("\n"));
         if start == 0 || lines.len() >= want {
-            return Some(last(lines, Some(want)));
+            return Ok(last(lines, Some(want)));
         }
         chunk *= 2;
     }
@@ -150,8 +195,11 @@ fn archive(call: &Call) -> Option<ExitCode> {
     if !call.rest("more").is_empty() {
         return None;
     }
-    let id = call.one("session")?;
-    let (dir, found) = record(call, id)?;
+    let id = call.arg("session");
+    let (dir, found) = match record(call, id) {
+        Ok(read) => read,
+        Err(code) => return Some(code),
+    };
     if found.get("archivedAt").is_none() && found.get("endedAt").is_none() {
         let live = Value::Object(found);
         if let Err(code) = crate::stop::stop_first(call, Path::new(&dir), &live)? {
@@ -165,35 +213,49 @@ fn archive(call: &Call) -> Option<ExitCode> {
             .cloned()
             .unwrap_or_else(|| json!(now));
         vec![("archivedAt", Some(at))]
-    })?
-    .ok()?;
+    });
+    let written = match updated(call, &dir, id, written) {
+        Ok(written) => written,
+        Err(code) => return Some(code),
+    };
     recorded(call, written, &format!("archived {id}"))
 }
 
 /// `unarchive`: `archivedAt` cleared, the session left as it is; with --resume its conversation
 /// reopened as a new session too (resume.rs), or a warning saying why not.
 fn unarchive(call: &Call) -> Option<ExitCode> {
-    let id = call.one("session")?;
-    let (dir, found) = record(call, id)?;
+    let id = call.arg("session");
+    let (dir, found) = match record(call, id) {
+        Ok(read) => read,
+        Err(code) => return Some(code),
+    };
     // --resume: what decides the original's settled before archivedAt is cleared.
     let resuming = if call.values.given("resume") {
-        let ctx = crate::launch::Ctx::new(call, crate::config::loaded(call).ok()?)?;
+        let config = match crate::config::loaded(call) {
+            Ok(config) => config,
+            Err(code) => return Some(code),
+        };
+        let ctx = crate::launch::Ctx::new(call, config)?;
         crate::resume::ours(&found)?;
         Some(ctx)
     } else {
         None
     };
-    let written =
-        crate::records::update(Path::new(&dir), id, |_| vec![("archivedAt", None)])?.ok()?;
+    let written = crate::records::update(Path::new(&dir), id, |_| vec![("archivedAt", None)]);
+    let written = match updated(call, &dir, id, written) {
+        Ok(written) => written,
+        Err(code) => return Some(code),
+    };
     let Some(ctx) = resuming else {
         return recorded(call, written, &format!("unarchived {id}"));
     };
     let mut data = written;
     let (said, warning) = match crate::resume::resume(call, &ctx, &found)? {
         Ok((resumed, _, warning)) => {
+            let resumed_id = resumed.get("id").and_then(Value::as_str);
             let said = format!(
                 "unarchived {id}, resumed as {}",
-                resumed.get("id")?.as_str()?
+                resumed_id.unwrap_or_default()
             );
             data.insert("resumed".into(), Value::Object(resumed));
             (said, warning)
@@ -219,7 +281,7 @@ fn unarchive(call: &Call) -> Option<ExitCode> {
 /// trimmed onto the record; its spec has no kind, so no receipt. --auto names it with Claude Haiku,
 /// which is the original's.
 pub fn rename(call: &Call) -> Option<ExitCode> {
-    let id = call.one("session")?;
+    let id = call.arg("session");
     let name = call.one("name");
     if call.values.given("auto") == name.is_some() {
         return Some(crate::output::usage_error(
@@ -241,10 +303,11 @@ pub fn rename(call: &Call) -> Option<ExitCode> {
     }
     let dir = crate::profile::path_of(call, "sessions");
     let written =
-        match crate::records::update(Path::new(&dir), id, |_| vec![("name", Some(json!(name)))])? {
-            Ok(written) => written,
-            Err(message) => return Some(crate::output::fail(call.json, "not_found", &message)),
-        };
+        crate::records::update(Path::new(&dir), id, |_| vec![("name", Some(json!(name)))]);
+    let written = match updated(call, &dir, id, written) {
+        Ok(written) => written,
+        Err(code) => return Some(code),
+    };
     let text = format!("renamed {id} to {name}");
     recorded(call, written, &text)
 }
@@ -259,8 +322,11 @@ fn recorded(call: &Call, mut written: Map<String, Value>, text: &str) -> Option<
 /// through its host's socket, `{"type":"interrupt"}` and one reply line back (socket.ts askHost).
 fn interrupt(call: &Call) -> Option<ExitCode> {
     use crate::output::{fail, usage_error};
-    let id = call.one("session")?;
-    let (_, found) = record(call, id)?;
+    let id = call.arg("session");
+    let found = match record(call, id) {
+        Ok((_, found)) => found,
+        Err(code) => return Some(code),
+    };
     if found.get("view").and_then(Value::as_str) != Some("structured") {
         let message = format!(
             "session {id} is not in Structured view; in its terminal, Esc interrupts the agent"
@@ -311,7 +377,11 @@ fn awake(call: &Call) -> Option<ExitCode> {
         Ok(config) => config,
         Err(code) => return Some(code),
     };
-    let mode = config["sessions"]["keepAwake"].as_str()?.to_owned();
+    // ConfigSchema's default.
+    let mode = config["sessions"]["keepAwake"]
+        .as_str()
+        .unwrap_or("off")
+        .to_owned();
     let rows = match crate::board::empty(call) {
         Some(()) => Vec::new(),
         None => crate::board_look::rows(call, "board")?,

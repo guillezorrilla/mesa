@@ -731,9 +731,9 @@ pub fn usage(call: &Call) -> Option<ExitCode> {
         .collect();
     let mut lines = crate::columns::columns(&refs);
     lines.extend(listed.unknown.iter().map(|(s, r)| format!("{s}: {r}")));
-    for alert in listed.report["alerts"].as_array()? {
-        lines.push(alert_text(alert)?);
-    }
+    // UsageAlertSchema's threshold is a number, so each alert has its text.
+    let alerts = listed.report["alerts"].as_array().into_iter().flatten();
+    lines.extend(alerts.filter_map(alert_text));
     let text = if lines.is_empty() {
         "no qualified native usage yet".to_owned()
     } else {

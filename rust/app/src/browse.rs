@@ -171,8 +171,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             data["cursor"] = json!(c);
         }
     }
-    let cells: Vec<Vec<&str>> = data["children"]
-        .as_array()?
+    let children = data["children"].as_array().map_or(&[][..], Vec::as_slice);
+    let cells: Vec<Vec<&str>> = children
         .iter()
         .map(|c| {
             ["kind", "title", "id", "url"]

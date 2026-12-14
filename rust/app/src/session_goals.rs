@@ -16,20 +16,28 @@ pub const DEFAULT_GOALS: usize = 20;
 
 /// `store.list()`: every record, oldest first; one that does not read fails it (invalid_config).
 pub fn list(dir: &Path) -> Option<Result<Vec<Map<String, Value>>, Failure>> {
-    let (records, unreadable) = crate::records::scan(dir)?;
-    if unreadable > 0 {
-        let reason = crate::records::reasons(dir)?.into_iter().next()?;
-        return Some(Err(Failure::new("invalid_config", reason)));
-    }
-    Some(Ok(records))
+    Some(listed(dir))
 }
 
-/// `holds`: the vault holds a file at `path`, in its scope; `None` for a link on the way.
-fn holds(vault: &str, path: &str) -> Option<bool> {
-    if !Path::new(vault).exists() {
-        return Some(false);
+/// `list` as a Result: a sessions folder that does not list is readdir's error in Node's words.
+pub fn listed(dir: &Path) -> Result<Vec<Map<String, Value>>, Failure> {
+    let shown = dir.display().to_string();
+    let Some((records, unreadable)) = crate::records::scan(dir) else {
+        return Err(crate::fresh::unlisted(dir));
+    };
+    if unreadable > 0 {
+        // reasons words each file as core does, but for a schema issue inside a record.
+        let reason = crate::records::reasons(dir)
+            .and_then(|r| r.into_iter().next())
+            .unwrap_or_else(|| format!("{shown}: a session record is invalid"));
+        return Err(Failure::new("invalid_config", reason));
     }
-    Some(crate::vault_save::scope(vault, path)?.unwrap_or(false))
+    Ok(records)
+}
+
+/// `holds`: the vault holds a file at `path`, in its scope; a link on the way holds none.
+fn holds(vault: &str, path: &str) -> bool {
+    Path::new(vault).exists() && crate::vault_save::scope(vault, path) == Some(Ok(true))
 }
 
 /// `sessionGoals(deps, project, {limit, exclude})` with `limit` already checked positive.
@@ -40,10 +48,18 @@ pub fn session_goals(
     limit: usize,
     exclude: Option<&str>,
 ) -> Option<Result<Vec<Value>, Failure>> {
-    let records = match list(dir)? {
-        Ok(records) => records,
-        Err(failure) => return Some(Err(failure)),
-    };
+    Some(goals(dir, vault, project, limit, exclude))
+}
+
+/// `session_goals` as a Result.
+pub fn goals(
+    dir: &Path,
+    vault: &str,
+    project: &str,
+    limit: usize,
+    exclude: Option<&str>,
+) -> Result<Vec<Value>, Failure> {
+    let records = listed(dir)?;
     let text = |r: &Map<String, Value>, k: &str| r.get(k).and_then(Value::as_str).map(String::from);
     let mut chosen: Vec<_> = records
         .into_iter()
@@ -55,11 +71,7 @@ pub fn session_goals(
                 && text(r, "id").as_deref() != exclude
         })
         .collect();
-    for r in &chosen {
-        // `localeCompare` throws on a record without either.
-        text(r, "startedAt")?;
-        text(r, "id")?;
-    }
+    // A record that reads has its id, agent and startedAt (StoredRecordSchema).
     chosen.sort_by(|a, b| {
         let cmp = |k: &str| {
             crate::collate::locale_cmp(
@@ -71,12 +83,15 @@ pub fn session_goals(
     });
     let mut goals = Vec::new();
     for r in chosen.into_iter().take(limit) {
-        let id = text(&r, "id")?;
+        let id = text(&r, "id").unwrap_or_default();
         let summary = format!("wiki/sessions/{id}.md");
         let mut g = Map::new();
         g.insert("id".into(), json!(id));
-        g.insert("agent".into(), r.get("agent")?.clone());
-        g.insert("started".into(), r.get("startedAt")?.clone());
+        g.insert("agent".into(), r.get("agent").cloned().unwrap_or_default());
+        g.insert(
+            "started".into(),
+            r.get("startedAt").cloned().unwrap_or_default(),
+        );
         if let Some(ended) = text(&r, "endedAt").filter(|e| !e.is_empty()) {
             g.insert("ended".into(), json!(ended));
         }
@@ -84,27 +99,48 @@ pub fn session_goals(
             let goal = crate::open_session::without_brief(&goal);
             g.insert("goal".into(), json!(crate::map::clip(goal, GOAL_CHARS)));
         }
-        if holds(vault, &summary)? {
+        if holds(vault, &summary) {
             g.insert("summary".into(), json!(summary));
         }
         goals.push(Value::Object(g));
     }
-    Some(Ok(goals))
+    Ok(goals)
 }
 
 /// The project a vault read is about: the one named, or General with --general (checks.rs
 /// refused both and neither), then `known`: a registered one, or General.
-pub fn project_of(call: &Call) -> Option<Result<String, ExitCode>> {
+pub fn project_of(call: &Call) -> Result<String, ExitCode> {
     let project = match call.one("project") {
         Some(p) => p.to_owned(),
         None => crate::records::GENERAL_PROJECT.to_owned(),
     };
-    if project != crate::records::GENERAL_PROJECT
-        && let Err(code) = crate::projects::registered(call, &project)?
-    {
-        return Some(Err(code));
+    if project != crate::records::GENERAL_PROJECT {
+        registered(call, &project)?;
     }
-    Some(Ok(project))
+    Ok(project)
+}
+
+/// `findProject(name)`: `Ok` when the registry has it, else core's not_found (or the registry's
+/// read error) as the answer.
+pub fn registered(call: &Call, name: &str) -> Result<(), ExitCode> {
+    crate::projects::registered(call, name).unwrap_or_else(|| {
+        let registry = crate::profile::path_of(call, "registry");
+        Err(crate::fresh::unread(Path::new(&registry)).answer(call.json))
+    })
+}
+
+/// `callerOf(...).session?.id`: the id of this profile's session whose window this runs in;
+/// its record not reading is what core's find throws.
+pub fn caller_id(call: &Call) -> Result<Option<String>, ExitCode> {
+    match crate::record_scope::caller(call) {
+        Some(record) => Ok(record.and_then(|r| Some(r.get("id")?.as_str()?.to_owned()))),
+        None => {
+            let id = crate::profile::window_id().unwrap_or_default();
+            let sessions = crate::profile::path_of(call, "sessions");
+            let file = Path::new(&sessions).join(format!("{id}.json"));
+            Err(crate::fresh::unread(&file).answer(call.json))
+        }
+    }
 }
 
 /// `mesa vault goals`: the list, or the columns of goalRow, else `no earlier sessions`.
@@ -115,16 +151,21 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             let message = format!("--limit must be a whole number, not {l}");
             return Some(crate::output::usage_error(json, &message));
         }
-        Some(l) => crate::schema::js_trim(l).parse::<usize>().ok()?,
+        // whole_number checked it; one past usize is no limit at all.
+        Some(l) => crate::schema::js_trim(l)
+            .parse::<usize>()
+            .unwrap_or(usize::MAX),
         None => DEFAULT_GOALS,
     };
-    let exclude =
-        crate::record_scope::caller(call)?.and_then(|r| Some(r.get("id")?.as_str()?.to_owned()));
+    let exclude = match caller_id(call) {
+        Ok(id) => id,
+        Err(code) => return Some(code),
+    };
     let config = match crate::config::loaded(call) {
         Ok(config) => config,
         Err(code) => return Some(code),
     };
-    let project = match project_of(call)? {
+    let project = match project_of(call) {
         Ok(p) => p,
         Err(code) => return Some(code),
     };
@@ -133,13 +174,14 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         return Some(crate::output::usage_error(json, &message));
     }
     let dir = crate::profile::path_of(call, "sessions");
-    let goals = match session_goals(
+    // ConfigSchema requires the vault.
+    let goals = match goals(
         Path::new(&dir),
-        config["vault"].as_str()?,
+        config["vault"].as_str().unwrap_or_default(),
         &project,
         limit,
         exclude.as_deref(),
-    )? {
+    ) {
         Ok(goals) => goals,
         Err(failure) => return Some(failure.answer(json)),
     };

@@ -143,15 +143,23 @@ pub fn stop_live(
 
 /// `mesa stop` of a session: over already (nothing changes), or live, its agent asked to quit.
 pub fn stop(call: &Call) -> Option<ExitCode> {
-    let id = call.one("session")?;
+    let json = call.json;
+    let id = call.arg("session");
     let dir = crate::profile::path_of(call, "sessions");
     let dir = Path::new(&dir);
-    let found = Value::Object(crate::records::get(dir, id)?);
+    // lookups::session answered for an id with no record: one got here that does not read.
+    let Some(found) = crate::records::get(dir, id) else {
+        return Some(crate::fresh::unread(&dir.join(format!("{id}.json"))).answer(json));
+    };
     // agentReads: a session's agent sees the record without its goal, events and capture.
-    let (window, _) = crate::send::caller(call, dir)?;
+    let Some((window, _)) = crate::send::caller(call, dir) else {
+        let own = crate::profile::window_id().unwrap_or_default();
+        return Some(crate::fresh::unread(&dir.join(format!("{own}.json"))).answer(json));
+    };
     let (mut record, outcome) = if truthy(&found["endedAt"]) {
-        (found.as_object()?.clone(), "already-ended")
+        (found, "already-ended")
     } else {
+        let found = Value::Object(found);
         stoppable(call, dir, &found)?;
         match stop_live(call, dir, &found, call.values.given("force")) {
             Ok(done) => done,
@@ -188,10 +196,15 @@ pub fn stop_first(call: &Call, dir: &Path, r: &Value) -> Option<Result<(), ExitC
 /// `stopDescendants`: the confirmed subtree stopped, children first, each item's outcome and
 /// receipt (none: a stop keeps no receipt); `None` when any item's stop is the original's.
 pub fn descendants(call: &Call, expected: &str) -> Option<ExitCode> {
-    let id = call.one("session")?;
+    let id = call.arg("session");
     let dir = crate::profile::path_of(call, "sessions");
     let dir = Path::new(&dir);
-    let ordered = crate::descendants::order(dir, id)?;
+    let Some(ordered) = crate::descendants::order(dir, id) else {
+        // store.list threw: a record that does not read.
+        let failure = crate::session_goals::listed(dir).err();
+        let failure = failure.unwrap_or_else(|| crate::fresh::unlisted(dir));
+        return Some(failure.answer(call.json));
+    };
     if ordered.is_empty() {
         return Some(crate::output::fail(
             call.json,
@@ -260,10 +273,16 @@ fn may_sleep(
 /// `mesa sleep` (sessions/service/sleep.ts `sleepIdle`): every session idle long enough marked
 /// sleeping, then its agent quit.
 pub fn sleep(call: &Call) -> Option<ExitCode> {
-    let config = crate::config::load(Path::new(&crate::profile::path_of(call, "config")))?;
+    let json = call.json;
+    // configIfAny: none is sleep off; one that does not load is its error.
+    let config = match crate::config::read(Path::new(&crate::profile::path_of(call, "config"))) {
+        Ok(config) => config,
+        Err(failure) => return Some(failure.answer(json)),
+    };
     let minutes = config
         .as_ref()
-        .map_or(Some(0.0), |c| c["sessions"]["sleepAfterMinutes"].as_f64())?;
+        .and_then(|c| c["sessions"]["sleepAfterMinutes"].as_f64())
+        .unwrap_or(0.0);
     let said = |slept: Vec<String>, warning: Option<String>| {
         let mut text = if slept.is_empty() {
             "no session to put to sleep".to_owned()
@@ -290,11 +309,20 @@ pub fn sleep(call: &Call) -> Option<ExitCode> {
                 .collect(),
         )
     };
-    let records = readable()?;
-    let crate::tmux::Listed::Rows(windows) =
-        crate::tmux::list_windows(&crate::tmux::socket(call)?, None)?
-    else {
-        return None;
+    let Some(records) = readable() else {
+        return Some(crate::fresh::unlisted(dir).answer(json));
+    };
+    let socket = crate::tmux::socket(call).unwrap_or_default();
+    let windows = match crate::tmux::list_windows(&socket, None) {
+        Some(crate::tmux::Listed::Rows(windows)) => windows,
+        Some(crate::tmux::Listed::Missing) => {
+            let message = "tmux not found on PATH; install with `brew install tmux`";
+            return Some(crate::output::fail(json, "tmux_unavailable", message));
+        }
+        None => {
+            let message = "tmux did not answer within 5 s";
+            return Some(crate::output::fail(json, "tmux_unavailable", message));
+        }
     };
     let running: Vec<String> = windows
         .iter()
@@ -310,11 +338,14 @@ pub fn sleep(call: &Call) -> Option<ExitCode> {
     let shown = call.values.value("shown").filter(|s| !s.is_empty());
     let mut sleepers = Vec::new();
     for r in &records {
-        if may_sleep(r, &records, &running, shown, minutes)? {
+        // A record short of a window or a state's time is one sleepBlocker keeps awake.
+        if may_sleep(r, &records, &running, shown, minutes) == Some(true) {
+            // shortcut: sleeping a session with a Claude background process is the original's
+            // (sleepSession's background branch), port it with stop's background end.
             if truthy(&r["backgroundId"]) {
                 return None;
             }
-            sleepers.push(r["id"].as_str()?.to_owned());
+            sleepers.push(r["id"].as_str().unwrap_or_default().to_owned());
         }
     }
     // Asleep from here: nothing below goes to the original.

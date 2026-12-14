@@ -44,12 +44,19 @@ fn set_status(dir: &Path, id: &str, key: &str, status: &str, reason: Option<&str
 /// sendReview of `checked` (a ReviewPreview) to session `id` as a `kind` review, printed with
 /// `noun` (`response review`, `browser annotation`).
 pub fn send(call: &Call, id: &str, kind: &str, checked: &Value, noun: &str) -> Option<ExitCode> {
-    let data = match delivery(call, id, kind, checked)? {
+    let data = match delivered(call, id, kind, checked) {
         Ok(data) => data,
         Err(code) => return Some(code),
     };
     let status = data["status"].as_str().unwrap_or_default();
-    let text = format!("{status} {noun} {} to {id}", &checked["id"].as_str()?[..12]);
+    // `id.slice(0, 12)`.
+    let short: String = checked["id"]
+        .as_str()
+        .unwrap_or_default()
+        .chars()
+        .take(12)
+        .collect();
+    let text = format!("{status} {noun} {short} to {id}");
     Some(say_data(call.json, &data, &text))
 }
 
@@ -60,14 +67,24 @@ pub fn delivery(
     kind: &str,
     checked: &Value,
 ) -> Option<Result<Value, ExitCode>> {
+    Some(delivered(call, id, kind, checked))
+}
+
+/// `delivery` as a Result.
+fn delivered(call: &Call, id: &str, kind: &str, checked: &Value) -> Result<Value, ExitCode> {
     let json = call.json;
-    let key = checked["id"].as_str()?;
+    // A checked ReviewPreview always has its id.
+    let key = checked["id"].as_str().unwrap_or_default();
     let dir = crate::profile::path_of(call, "sessions");
     let dir = Path::new(&dir);
-    let answer = |data: Value| Some(Ok(data));
+    let file = dir.join(format!("{id}.json"));
+    let answer = |data: Value| Ok(data);
     let uncertain =
         |reason: &str| json!({"id": key, "target": id, "status": "uncertain", "reason": reason});
-    let record = crate::records::get(dir, id)?;
+    // The caller found the record, so one that is not got here does not read.
+    let Some(record) = crate::records::get(dir, id) else {
+        return Err(crate::fresh::unread(&file).answer(json));
+    };
     match found(&record, key).and_then(|e| e["status"].as_str()) {
         Some("delivered") => {
             return answer(
@@ -121,7 +138,8 @@ pub fn delivery(
             None => events.push(Value::Object(pending)),
         }
         true
-    })?;
+    })
+    .ok_or_else(|| crate::fresh::unchanged(&file).answer(json))?;
     if !claimed {
         if concurrent == Some(json!("delivered")) {
             return answer(
@@ -131,9 +149,19 @@ pub fn delivery(
         return answer(uncertain(INSPECT));
     }
     let notes = checked.get("notes").filter(|n| !n.is_null());
-    let done = match crate::send::sent(call, id, checked["prompt"].as_str()?, notes)? {
+    let prompt = checked["prompt"].as_str().unwrap_or_default();
+    let Some(sent) = crate::send::sent(call, id, prompt, notes) else {
+        // A send this binary does not make types nothing: the claim is given back (failed),
+        // so the review may be sent again.
+        let reason = "the send did not start; nothing was typed";
+        if !set_status(dir, id, key, "failed", Some(reason)) {
+            return Err(crate::fresh::unchanged(&file).answer(json));
+        }
+        return Err(crate::output::fail(json, "internal", reason));
+    };
+    let done = match sent {
         Ok(done) => done,
-        Err(Refused::Printed(code)) => return Some(Err(code)),
+        Err(Refused::Printed(code)) => return Err(code),
         Err(Refused::Failed(failure)) => {
             let blocked = failure.code == "guardrail_blocked";
             let safe_no_send = failure
@@ -144,12 +172,11 @@ pub fn delivery(
             let safe =
                 blocked || failure.code == "usage" || (failure.code == "not_found" && safe_no_send);
             let status = if safe { "failed" } else { "uncertain" };
-            // shortcut: a status that cannot be saved is reported only when core's words for it are known; rare.
             if !set_status(dir, id, key, status, Some(&failure.message)) {
-                return None;
+                return Err(crate::fresh::unchanged(&file).answer(json));
             }
             if blocked {
-                return Some(Err(failure.answer(json)));
+                return Err(failure.answer(json));
             }
             return answer(
                 json!({"id": key, "target": id, "status": status, "reason": failure.message}),
@@ -157,7 +184,7 @@ pub fn delivery(
         }
     };
     if !set_status(dir, id, key, "delivered", None) {
-        return None;
+        return Err(crate::fresh::unchanged(&file).answer(json));
     }
     let mut data = json!({"id": key, "target": id, "status": "delivered", "sent": done.result,
         "receipt": done.receipt});
