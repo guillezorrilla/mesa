@@ -50,6 +50,11 @@ impl Call {
         self.one(name).unwrap_or_default()
     }
 
+    /// A required flag's value: the prelude has refused a call without it.
+    pub fn flag(&self, name: &str) -> &str {
+        self.values.value(name).unwrap_or_default()
+    }
+
     /// A `words...` argument; empty when none were given.
     pub fn rest(&self, name: &str) -> &[String] {
         self.args

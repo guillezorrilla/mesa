@@ -21,7 +21,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         Err(code) => return Some(code),
     };
     query.before = call.values.value("before").map(str::to_owned);
-    let (config, gcp) = match crate::logs_cloud::gcp_config(call)? {
+    let (config, gcp) = match crate::logs_cloud::gcp_config(call) {
         Ok(found) => found,
         Err(code) => return Some(code),
     };
@@ -35,10 +35,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     if let Err(code) = agent_gate(call, &caller, &config, &gcp, &read_query, env.as_deref())? {
         return Some(code);
     }
-    if let Err(e) = crate::google::access_token()? {
+    if let Err(e) = crate::google::access_token() {
         return Some(q::fail(call, e));
     }
-    let read = match q::cloud_logs(&gcp, &read_query, crate::state::now_ms())? {
+    let read = match q::cloud_logs(&gcp, &read_query, crate::state::now_ms()) {
         Ok(read) => read,
         Err(e) => return Some(q::fail(call, e)),
     };
@@ -95,7 +95,7 @@ pub fn agent_gate(
     if !caller.in_window {
         return Some(Ok(()));
     }
-    let filters = match q::cloud_filters(gcp, query, crate::state::now_ms())? {
+    let filters = match q::cloud_filters(gcp, query, crate::state::now_ms()) {
         Ok(f) => f,
         Err(e) => return Some(Err(q::fail(call, e))),
     };
@@ -110,7 +110,7 @@ pub fn query(call: &Call) -> Option<ExitCode> {
         Ok(query) => query,
         Err(code) => return Some(code),
     };
-    let (config, gcp) = match crate::logs_cloud::gcp_config(call)? {
+    let (config, gcp) = match crate::logs_cloud::gcp_config(call) {
         Ok(found) => found,
         Err(code) => return Some(code),
     };
@@ -125,7 +125,7 @@ pub fn query(call: &Call) -> Option<ExitCode> {
 
 /// `gcpServices`: the services `--env` logged in the last hour in every project, with their kind.
 fn services(call: &Call) -> Option<ExitCode> {
-    let (_, gcp) = match crate::logs_cloud::gcp_config(call)? {
+    let (_, gcp) = match crate::logs_cloud::gcp_config(call) {
         Ok(found) => found,
         Err(code) => return Some(code),
     };
@@ -133,7 +133,7 @@ fn services(call: &Call) -> Option<ExitCode> {
         Ok(name) => name,
         Err(e) => return Some(q::fail(call, e)),
     };
-    if let Err(e) = crate::google::access_token()? {
+    if let Err(e) = crate::google::access_token() {
         return Some(q::fail(call, e));
     }
     let query = Query {
@@ -141,7 +141,7 @@ fn services(call: &Call) -> Option<ExitCode> {
         since: Some("1h".into()),
         ..Query::default()
     };
-    let filter = match q::cloud_filter(&gcp, &query, crate::state::now_ms(), &[])? {
+    let filter = match q::cloud_filter(&gcp, &query, crate::state::now_ms(), &[]) {
         Ok(f) => f,
         Err(e) => return Some(q::fail(call, e)),
     };
@@ -151,22 +151,19 @@ fn services(call: &Call) -> Option<ExitCode> {
             let listed = (!own_label).then(|| s.spawn(|| listed(project)));
             let logged = logged(&gcp, project, &filter, own_label);
             let listed = match listed {
-                Some(h) => h.join().ok()??,
+                Some(h) => h.join().unwrap_or_default(),
                 None => Vec::new(),
             };
-            let logged = match logged? {
-                Ok(l) => l,
-                Err(e) => return Some(Err(e)),
-            };
+            let logged = logged?;
             let mut found: Vec<Value> = Vec::new();
             for service in logged.into_iter().chain(listed) {
                 if !found.iter().any(|f| f["name"] == service["name"]) {
                     found.push(service);
                 }
             }
-            Some(Ok(found))
+            Ok(found)
         })
-    })?;
+    });
     let (done, warnings) = match found {
         Ok(found) => found,
         Err(e) => return Some(q::fail(call, e)),
@@ -201,12 +198,7 @@ fn services(call: &Call) -> Option<ExitCode> {
 }
 
 /// gcp-services.ts `logged`: what `project`'s entries of the last hour name, with their kind.
-fn logged(
-    gcp: &Value,
-    project: &str,
-    filter: &str,
-    own_label: bool,
-) -> Option<Result<Vec<Value>, Error>> {
+fn logged(gcp: &Value, project: &str, filter: &str, own_label: bool) -> Result<Vec<Value>, Error> {
     let format = format!("value(resource.type,{})", q::service_paths(gcp).join(","));
     let limit = q::MAX_LIMIT.to_string();
     let args = [
@@ -220,10 +212,7 @@ fn logged(
         "--limit",
         &limit,
     ];
-    let out = match crate::gcloud::gcloud(project, &args)? {
-        Ok(out) => out,
-        Err(e) => return Some(Err(e)),
-    };
+    let out = crate::gcloud::gcloud(project, &args)?;
     let mut found = Vec::new();
     for line in out.split('\n') {
         let mut values = line.split('\t');
@@ -237,11 +226,11 @@ fn logged(
             .filter(|_| !own_label);
         found.push(json!({"project": project, "name": name, "kind": kind}));
     }
-    Some(Ok(found))
+    Ok(found)
 }
 
 /// gcp-services.ts `listed`: what `project`'s resources list; a listing that fails gives none.
-fn listed(project: &str) -> Option<Vec<Value>> {
+fn listed(project: &str) -> Vec<Value> {
     let scope = format!("--scope=projects/{project}");
     let listings: [(&str, Vec<&str>, &str); 3] = [
         (
@@ -283,35 +272,33 @@ fn listed(project: &str) -> Option<Vec<Value>> {
             "id",
         ),
     ];
-    let lists: Vec<Option<Vec<Value>>> = std::thread::scope(|s| {
+    let lists: Vec<Vec<Value>> = std::thread::scope(|s| {
         let handles: Vec<_> = listings
             .iter()
             .map(|(kind, argv, field)| {
                 s.spawn(move || {
-                    let rows = match crate::gcloud::gcloud(project, argv)? {
-                        Ok(out) => crate::gcloud::json_list(&out)?.unwrap_or_default(),
+                    let rows = match crate::gcloud::gcloud(project, argv) {
+                        Ok(out) => crate::gcloud::json_list(&out).unwrap_or_default(),
                         Err(_) => Vec::new(),
                     };
-                    Some(
-                        rows.iter()
-                            .filter_map(|row| {
-                                let value = row.get(field)?;
-                                let name = match value {
-                                    Value::String(s) => Some(s.as_str()),
-                                    other => other.get("name").and_then(Value::as_str),
-                                };
-                                name.filter(|n| !n.is_empty())
-                                    .map(|n| json!({"project": project, "name": n, "kind": kind}))
-                            })
-                            .collect(),
-                    )
+                    rows.iter()
+                        .filter_map(|row| {
+                            let value = row.get(field)?;
+                            let name = match value {
+                                Value::String(s) => Some(s.as_str()),
+                                other => other.get("name").and_then(Value::as_str),
+                            };
+                            name.filter(|n| !n.is_empty())
+                                .map(|n| json!({"project": project, "name": n, "kind": kind}))
+                        })
+                        .collect::<Vec<_>>()
                 })
             })
             .collect();
         handles
             .into_iter()
-            .map(|h| h.join().ok().flatten())
+            .map(|h| h.join().unwrap_or_default())
             .collect()
     });
-    Some(lists.into_iter().collect::<Option<Vec<_>>>()?.concat())
+    lists.concat()
 }

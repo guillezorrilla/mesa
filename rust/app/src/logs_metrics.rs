@@ -23,10 +23,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             "name the metric's GCP project: --project <id>",
         ));
     }
-    let metric = call.values.value("metric")?;
+    let metric = call.flag("metric");
     let since = call.values.value("since").unwrap_or("1h");
     let named: Vec<&str> = projects.iter().map(String::as_str).collect();
-    let config = match crate::logs_cloud::configured(call, &named)? {
+    let config = match crate::logs_cloud::configured(call, &named) {
         Ok((config, _)) => config,
         Err(code) => return Some(code),
     };
@@ -42,7 +42,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             return Some(code);
         }
     }
-    let read = q::each_project(&projects, |project| project_counts(project, metric, since))?;
+    let read = q::each_project(&projects, |project| project_counts(project, metric, since));
     let (done, warnings) = match read {
         Ok(read) => read,
         Err(e) => return Some(q::fail(call, e)),
@@ -81,17 +81,10 @@ fn by_start(points: &mut [(String, f64)]) {
 }
 
 /// `projectCounts`: one project's counts of `metric` per 5 minutes since `since`.
-fn project_counts(
-    project: &str,
-    metric: &str,
-    since: &str,
-) -> Option<Result<Vec<(String, f64)>, Error>> {
+fn project_counts(project: &str, metric: &str, since: &str) -> Result<Vec<(String, f64)>, Error> {
     let now = crate::state::now_ms();
     let end = crate::state::iso(now);
-    let start = match q::since_time(since, now)? {
-        Ok(start) => start,
-        Err(e) => return Some(Err(e)),
-    };
+    let start = q::since_time(since, now)?;
     let filter = format!(
         "metric.type={}",
         q::quoted(&format!("logging.googleapis.com/user/{metric}"))
@@ -108,10 +101,7 @@ fn project_counts(
         "https://monitoring.googleapis.com/v3/projects/{}/timeSeries?{params}",
         crate::http::encode_uri_component(project)
     );
-    let body = match crate::google::get(project, &url, None)? {
-        Ok(body) => body,
-        Err(e) => return Some(Err(e)),
-    };
+    let body = crate::google::get(project, &url, None)?;
     let points = match body.get("timeSeries").filter(|v| !v.is_null()) {
         None => Vec::new(),
         Some(Value::Array(series)) => match series.first().and_then(|s| s.get("points")) {
@@ -135,9 +125,11 @@ fn project_counts(
         };
         let value = point.get("value");
         let pick = |k: &str| value.and_then(|v| v.get(k)).filter(|v| !v.is_null());
-        let count = crate::google::count(pick("int64Value").or_else(|| pick("doubleValue")))?;
+        // `Number(x ?? 0)`: a count that is no number is NaN, and adds as NaN.
+        let count = crate::google::count(pick("int64Value").or_else(|| pick("doubleValue")))
+            .unwrap_or(f64::NAN);
         out.push((start, count));
     }
     by_start(&mut out);
-    Some(Ok(out))
+    Ok(out)
 }

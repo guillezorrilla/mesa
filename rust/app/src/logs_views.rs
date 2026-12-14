@@ -1,6 +1,6 @@
 //! Saved Cloud Logs views (logs/cloud-service.ts `views`, logs/views.ts): `export` writes them to a
 //! YAML file; `import` and `import-metrics` (metrics.ts `metricViews`) merge views into them. A
-//! file or merged list that does not pass the schema is the original's to word.
+//! file that does not read or pass the schema is core's invalid_config.
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -24,7 +24,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                     return Some(fail(call.json, "not_found", &format!("no file {file}")));
                 }
-                Err(_) => return None,
+                Err(e) => {
+                    let message = crate::state::node_error(&e, "open", &file);
+                    return Some(fail(call.json, "internal", &message));
+                }
             };
             // readYaml: a file that does not parse or pass is refused as core words it.
             let schema = obj(vec![("views", list(obj(view_fields(true))))]);
@@ -33,13 +36,15 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 Err(failure) => return Some(failure.answer(call.json)),
             };
             let read = match check(&schema, Some(&read)) {
-                Ok(read) => read?,
+                Ok(read) => read.unwrap_or_default(),
                 Err(issues) => return Some(invalid_config(&file, &issues).answer(call.json)),
             };
-            save(call, read["views"].as_array()?.clone())
+            // The schema passed: `views` is a list.
+            save(call, read["views"].as_array().cloned().unwrap_or_default())
         }
         "logs views import-metrics" => {
-            let project = call.values.value("project")?;
+            // --project is required: the prelude refused the call without it.
+            let project = call.values.value("project").unwrap_or_default();
             let args = [
                 "logging",
                 "metrics",
@@ -49,11 +54,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 "--format",
                 "json(name,filter)",
             ];
-            let rows = match crate::gcloud::gcloud(project, &args)?
-                .and_then(|out| crate::gcloud::json_list(&out).ok_or(("", String::new(), None))?)
+            let rows = match crate::gcloud::gcloud(project, &args)
+                .and_then(|out| crate::gcloud::json_list(&out))
             {
                 Ok(rows) => rows,
-                Err(("", _, _)) => return None,
                 Err(e) => return Some(crate::gcloud::fail(call, e)),
             };
             let mut views = Vec::new();
@@ -65,9 +69,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 if filter.is_empty() {
                     continue;
                 }
-                // `String(row.name).slice(0, 60)` in UTF-16 units; a cut through a pair is unsure.
+                // `String(row.name).slice(0, 60)` in UTF-16 units; a cut through a pair leaves U+FFFD.
                 let units: Vec<u16> = name.encode_utf16().take(60).collect();
-                let short = String::from_utf16(&units).ok()?;
+                let short = String::from_utf16_lossy(&units);
                 views.push(
                     json!({"name": short, "filter": filter, "projects": [project], "metric": name}),
                 );
@@ -86,8 +90,9 @@ fn save(call: &Call, views: Vec<Value>) -> Option<ExitCode> {
     };
     let names: Vec<&Value> = views.iter().map(|v| &v["name"]).collect();
     let mut merged: Vec<Value> = config["logs"]["views"]
-        .as_array()?
-        .iter()
+        .as_array()
+        .into_iter()
+        .flatten()
         .filter(|v| !names.contains(&&v["name"]))
         .cloned()
         .collect();
@@ -112,12 +117,15 @@ fn export(call: &Call) -> Option<ExitCode> {
     };
     let file = crate::opened::absolute(given)?;
     let path = Path::new(&file);
-    if !path.parent()?.is_dir() || path.is_dir() {
-        return None;
-    }
-    let views = config["logs"]["views"].as_array()?;
+    let views = config["logs"]["views"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
     let text = crate::yaml::write(&json!({"views": views}), None);
-    crate::state::write_atomic(path, text.as_bytes(), 0o666)?;
+    // writeFileAtomic: a folder that is missing, or a folder at the path, throws.
+    if let Err(failure) = crate::state::written(path, text.as_bytes(), 0o666) {
+        return Some(failure.answer(call.json));
+    }
     let data = json!({"file": file, "views": views.len()});
     let text = format!("wrote {} views to {file}", views.len());
     Some(say_data(call.json, &data, &text))

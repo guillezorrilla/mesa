@@ -20,7 +20,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         Ok(query) => query,
         Err(code) => return Some(code),
     };
-    let (config, gcp) = match crate::logs_cloud::gcp_config(call)? {
+    let (config, gcp) = match crate::logs_cloud::gcp_config(call) {
         Ok(found) => found,
         Err(code) => return Some(code),
     };
@@ -35,23 +35,27 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     if let Err(code) = gate {
         return Some(code);
     }
-    let found = match volume(&gcp, &query)? {
+    let found = match volume(&gcp, &query) {
         Ok(found) => found,
         Err(e) => return Some(q::fail(call, e)),
     };
     let text = if found["counted"] == json!(true) {
         let mut lines: Vec<String> = found["warnings"]
-            .as_array()?
-            .iter()
+            .as_array()
+            .into_iter()
+            .flatten()
             .map(|w| format!("warning: {}", w["message"].as_str().unwrap_or_default()))
             .collect();
-        for s in found["severities"].as_array()? {
-            let count = cli_help::js::number_to_string(s["count"].as_f64()?);
-            lines.push(format!("{} {count}", s["severity"].as_str()?));
+        for s in found["severities"].as_array().into_iter().flatten() {
+            let count = cli_help::js::number_to_string(s["count"].as_f64().unwrap_or_default());
+            lines.push(format!(
+                "{} {count}",
+                s["severity"].as_str().unwrap_or_default()
+            ));
         }
         lines.join("\n")
     } else {
-        format!("not counted: {}", found["why"].as_str()?)
+        format!("not counted: {}", found["why"].as_str().unwrap_or_default())
     };
     Some(crate::output::say_data(call.json, &found, &text))
 }
@@ -65,20 +69,19 @@ fn filter_for(
     gcp: &Value,
     query: &Query,
     names: Option<&[String]>,
-) -> Option<Result<Result<String, String>, Error>> {
+) -> Result<Result<String, String>, Error> {
     let fields = query.fields.as_ref().is_some_and(|f| !f.is_empty());
     let given = |v: &Option<String>| v.as_deref().is_some_and(|t| !t.is_empty());
     if given(&query.text) || given(&query.trace) || fields {
         let why =
             "the query searches text, a trace or fields, which Cloud Monitoring does not count";
-        return Some(Ok(Err(why.into())));
+        return Ok(Err(why.into()));
     }
-    let env = match q::env_of(gcp, query.env.as_deref()) {
-        Ok(env) => env,
-        Err(e) => return Some(Err(e)),
-    };
+    // A quoted value JSON.parse would throw on is a term Monitoring cannot count.
+    let mapped = |f: &str| monitoring_filter(f).unwrap_or_else(|| Mapped::Unmapped(f.to_owned()));
+    let env = q::env_of(gcp, query.env.as_deref())?;
     let env_filter = match &env {
-        Some(env) => monitoring_filter(q::envs(gcp)[env].as_str().unwrap_or_default())?,
+        Some(env) => mapped(q::envs(gcp)[env].as_str().unwrap_or_default()),
         None => Mapped::Filter(String::new()),
     };
     let env_filter = match env_filter {
@@ -88,19 +91,17 @@ fn filter_for(
                 "{term} in the env {}'s filter cannot be counted by Cloud Monitoring",
                 env.unwrap_or_default()
             );
-            return Some(Ok(Err(why)));
+            return Ok(Err(why));
         }
     };
     let own = match query.filter.as_deref().filter(|f| !f.is_empty()) {
-        Some(f) => monitoring_filter(f)?,
+        Some(f) => mapped(f),
         None => Mapped::Filter(String::new()),
     };
     let own = match own {
         Mapped::Filter(f) => f,
         Mapped::Unmapped(term) => {
-            return Some(Ok(Err(format!(
-                "{term} cannot be counted by Cloud Monitoring"
-            ))));
+            return Ok(Err(format!("{term} cannot be counted by Cloud Monitoring")));
         }
     };
     let names = names.unwrap_or_default();
@@ -109,7 +110,7 @@ fn filter_for(
         .filter(|s| !s.is_empty() && !names.is_empty())
     {
         let why = format!("services are named by {label}, a label Cloud Monitoring does not keep");
-        return Some(Ok(Err(why)));
+        return Ok(Err(why));
     }
     let quoted: Vec<String> = names
         .iter()
@@ -142,47 +143,39 @@ fn filter_for(
     if !query.all {
         parts.push(crate::logs_noise::own_services_monitoring());
     }
-    Some(Ok(Ok(parts.join(" AND "))))
+    Ok(Ok(parts.join(" AND ")))
 }
 
 /// `cloudVolume`.
-pub(crate) fn volume(gcp: &Value, query: &Query) -> Option<Result<Value, Error>> {
+pub(crate) fn volume(gcp: &Value, query: &Query) -> Result<Value, Error> {
     let now = crate::state::now_ms();
-    let start = match q::since_time(query.since.as_deref().unwrap_or("1h"), now)? {
-        Ok(start) => start,
-        Err(e) => return Some(Err(e)),
-    };
-    let from = q::date_parse(&start)??;
+    let start = q::since_time(query.since.as_deref().unwrap_or("1h"), now)?;
+    // since_time's ISO time always parses.
+    let from = q::date_parse(&start).unwrap_or_default();
     let range = ((now - from) as f64 / 1000.0).round().max(60.0);
     let step = STEPS
         .iter()
         .copied()
         .find(|s| range / *s as f64 <= 60.0)
         .unwrap_or(10_800);
-    let picked = match q::services_by_project(gcp, query.services.as_deref()) {
-        Ok(p) => p,
-        Err(e) => return Some(Err(e)),
-    };
-    let projects: Vec<String> = match q::cloud_filters(gcp, query, now)? {
-        Ok(f) => f.keys().cloned().collect(),
-        Err(e) => return Some(Err(e)),
-    };
+    let picked = q::services_by_project(gcp, query.services.as_deref())?;
+    let projects: Vec<String> = q::cloud_filters(gcp, query, now)?.keys().cloned().collect();
     let mut filters = Vec::new();
     for p in &projects {
         match filter_for(gcp, query, q::picked_in(&picked, p))? {
-            Ok(Ok(f)) => filters.push(f),
-            Ok(Err(why)) => return Some(Ok(not_counted(&why, Vec::new()))),
-            Err(e) => return Some(Err(e)),
+            Ok(f) => filters.push(f),
+            Err(why) => return Ok(not_counted(&why, Vec::new())),
         }
     }
-    let token = match crate::google::access_token()? {
-        Ok(t) => t,
-        Err(e) => return Some(Err(e)),
-    };
+    let token = crate::google::access_token()?;
     let end = crate::state::iso(now);
     let step_text = format!("{step}s");
     let read = q::each_project(&projects, |project| {
-        let at = projects.iter().position(|p| p == project)?;
+        // each_project reads the projects it is given: `project` is one of them.
+        let at = projects
+            .iter()
+            .position(|p| p == project)
+            .unwrap_or_default();
         let mut params = vec![
             ("filter", filters[at].as_str()),
             ("interval.startTime", start.as_str()),
@@ -205,18 +198,15 @@ pub(crate) fn volume(gcp: &Value, query: &Query) -> Option<Result<Value, Error>>
             crate::google::search_params(&params)
         );
         crate::google::get(project, &url, Some(&token))
-    })?;
-    let (done, warnings) = match read {
-        Ok(read) => read,
-        Err(e) => return Some(Err(e)),
-    };
+    });
+    let (done, warnings) = read?;
     if done.is_empty() {
         let why = warnings
             .first()
             .and_then(|w| w["message"].as_str())
             .unwrap_or("Cloud Monitoring answered nothing")
             .to_owned();
-        return Some(Ok(not_counted(&why, warnings)));
+        return Ok(not_counted(&why, warnings));
     }
     let mut by_severity: Vec<(String, f64)> = Vec::new();
     let mut by_service: Vec<(String, Value)> = Vec::new();
@@ -262,20 +252,27 @@ pub(crate) fn volume(gcp: &Value, query: &Query) -> Option<Result<Value, Error>>
                 Some(_) => Vec::new(),
             };
             for point in &points {
+                // `Number(x ?? 0)`: a count that is no number is NaN, and adds as NaN.
                 let count =
-                    crate::google::count(point.get("value").and_then(|v| v.get("int64Value")))?;
+                    crate::google::count(point.get("value").and_then(|v| v.get("int64Value")))
+                        .unwrap_or(f64::NAN);
                 if count == 0.0 {
                     continue;
                 }
                 add(&mut by_severity, &severity, count);
                 if let (Some(kind), Some(name)) = (kind, &name) {
                     let key = format!("{project}/{name}");
-                    if !by_service.iter().any(|(k, _)| *k == key) {
-                        let row = json!({"project": project, "name": name, "kind": kind.2, "count": 0, "severities": {}});
-                        by_service.push((key.clone(), row));
-                    }
-                    let row = &mut by_service.iter_mut().find(|(k, _)| *k == key)?.1;
-                    row["count"] = crate::js_json::number(row["count"].as_f64()? + count);
+                    let at = match by_service.iter().position(|(k, _)| *k == key) {
+                        Some(at) => at,
+                        None => {
+                            let row = json!({"project": project, "name": name, "kind": kind.2, "count": 0, "severities": {}});
+                            by_service.push((key.clone(), row));
+                            by_service.len() - 1
+                        }
+                    };
+                    let row = &mut by_service[at].1;
+                    let was = row["count"].as_f64().unwrap_or(f64::NAN);
+                    row["count"] = crate::js_json::number(was + count);
                     let was = row["severities"][&severity].as_f64().unwrap_or(0.0);
                     row["severities"][&severity] = crate::js_json::number(was + count);
                 }
@@ -325,7 +322,7 @@ pub(crate) fn volume(gcp: &Value, query: &Query) -> Option<Result<Value, Error>>
     out.insert("series".into(), json!(series));
     out.insert("stepMs".into(), json!(step * 1000));
     out.insert("warnings".into(), json!(warnings));
-    Some(Ok(Value::Object(out)))
+    Ok(Value::Object(out))
 }
 
 fn add(list: &mut Vec<(String, f64)>, key: &str, count: f64) {

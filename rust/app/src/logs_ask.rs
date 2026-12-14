@@ -70,7 +70,7 @@ fn answer_query(answer: &str) -> Option<String> {
 /// `logs query` past its checks (logs_gcp.rs): the entries read, then `queryFromWords`.
 pub fn from_words(call: &Call, config: Value, gcp: &Value, query: &Query) -> Option<ExitCode> {
     let json = call.json;
-    let read = match q::cloud_logs(gcp, query, crate::state::now_ms())? {
+    let read = match q::cloud_logs(gcp, query, crate::state::now_ms()) {
         Ok(read) => read,
         Err(e) => return Some(q::fail(call, e)),
     };
@@ -155,7 +155,7 @@ pub fn ask(call: &Call) -> Option<ExitCode> {
         Ok(query) => query,
         Err(code) => return Some(code),
     };
-    let (config, gcp) = match crate::logs_cloud::gcp_config(call)? {
+    let (config, gcp) = match crate::logs_cloud::gcp_config(call) {
         Ok(found) => found,
         Err(code) => return Some(code),
     };
@@ -169,7 +169,7 @@ pub fn ask(call: &Call) -> Option<ExitCode> {
     let mut read_query = query.clone();
     read_query.env = Some(env.clone().unwrap_or_else(|| q::ALL_ENVS.into()));
     let now = crate::state::now_ms();
-    let filters = match q::cloud_filters(&gcp, &read_query, now)? {
+    let filters = match q::cloud_filters(&gcp, &read_query, now) {
         Ok(filters) => filters,
         Err(e) => return Some(q::fail(call, e)),
     };
@@ -203,7 +203,7 @@ pub fn ask(call: &Call) -> Option<ExitCode> {
         .find(|a| conversation.is_some() && a["id"].as_str() == conversation)
         .and_then(|a| a["turns"].as_array().cloned())
         .unwrap_or_default();
-    let read = match q::cloud_logs(&gcp, &read_query, now)? {
+    let read = match q::cloud_logs(&gcp, &read_query, now) {
         Ok(read) => read,
         Err(e) => return Some(q::fail(call, e)),
     };
@@ -499,10 +499,10 @@ fn keep_turn(file: &Path, id: &str, turn: Value) -> Option<String> {
 /// that fails is a note, never the Ask's error.
 fn read_range(call: &Call, gcp: &Value, query: &Query, mask: bool) -> Option<Value> {
     let failed = |e: crate::gcloud::Error| json!({"failed": e.1});
-    let errors = match crate::logs_errors::cloud_errors(gcp, query, crate::state::now_ms())? {
+    let errors = match crate::logs_errors::cloud_errors(gcp, query, crate::state::now_ms()) {
         Ok(found) => {
             let found = if mask {
-                crate::logs_errors::mask_errors(found)?
+                crate::logs_errors::mask_errors(found)
             } else {
                 found
             };
@@ -510,7 +510,7 @@ fn read_range(call: &Call, gcp: &Value, query: &Query, mask: bool) -> Option<Val
         }
         Err(e) => failed(e),
     };
-    let volume = crate::logs_volume::volume(gcp, query)?.unwrap_or_else(failed);
+    let volume = crate::logs_volume::volume(gcp, query).unwrap_or_else(failed);
     let deploy_query = Query {
         env: query.env.clone(),
         projects: query.projects.clone(),

@@ -37,7 +37,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             }
         }
     };
-    let (config, gcp) = match crate::logs_cloud::gcp_config(call)? {
+    let (config, gcp) = match crate::logs_cloud::gcp_config(call) {
         Ok(found) => found,
         Err(code) => return Some(code),
     };
@@ -63,7 +63,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 return Some(group_refusal(json, group.as_ref()?));
             };
             let project = group["project"].as_str()?;
-            if let Err(code) = crate::logs_cloud::configured(call, &[project])? {
+            if let Err(code) = crate::logs_cloud::configured(call, &[project]) {
                 return Some(code);
             }
             let env = match q::env_of(&gcp, call.values.value("env")) {
@@ -75,7 +75,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 projects: Some(vec![project.to_owned()]),
                 ..Query::default()
             };
-            let filters = match q::cloud_filters(&gcp, &read, crate::state::now_ms())? {
+            let filters = match q::cloud_filters(&gcp, &read, crate::state::now_ms()) {
                 Ok(filters) => filters,
                 Err(e) => return Some(q::fail(call, e)),
             };

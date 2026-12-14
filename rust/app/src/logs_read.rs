@@ -74,7 +74,7 @@ fn read_entries(
 ) -> Option<Result<(Vec<Value>, bool), Failed>> {
     let since = match since {
         None => None,
-        Some(s) => match crate::cloud_query::since_time(s, crate::state::now_ms())? {
+        Some(s) => match crate::cloud_query::since_time(s, crate::state::now_ms()) {
             Ok(iso) => Some(crate::schema::iso_ms(&iso)?),
             Err((code, message, _)) => return Some(Err(Failed::Mesa(code, message))),
         },
@@ -93,9 +93,7 @@ fn read_entries(
         let timed = match (since, entry["time"].as_str()) {
             (None, _) => true,
             (Some(_), None) => false,
-            (Some(at), Some(time)) => {
-                crate::cloud_query::date_parse(time)?.is_some_and(|t| t >= at)
-            }
+            (Some(at), Some(time)) => crate::cloud_query::date_parse(time).is_some_and(|t| t >= at),
         };
         if timed && at_least(&entry, level) {
             entries.push(entry);
@@ -358,7 +356,7 @@ fn request(call: &Call) -> Option<ExitCode> {
         let mut stamps = Vec::new();
         for e in &entries {
             stamps.push(match e["time"].as_str().filter(|t| !t.is_empty()) {
-                Some(t) => crate::cloud_query::date_parse(&t.replacen(',', ".", 1))?,
+                Some(t) => crate::cloud_query::date_parse(&t.replacen(',', ".", 1)),
                 None => None,
             });
         }

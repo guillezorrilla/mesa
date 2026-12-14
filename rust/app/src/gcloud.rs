@@ -29,38 +29,47 @@ pub enum Fail {
 /// A core error: its code, message and details.
 pub type Error = (&'static str, String, Option<Value>);
 
-/// `run('gcloud', args, seconds)`: stdout, or how it failed; `None` where the runner's outcome is
-/// unsure here (a run that ended early with no UTF-8 output).
-pub fn run(args: &[&str], seconds: u64) -> Option<Result<String, Fail>> {
+/// `run('gcloud', args, seconds)`: stdout, or how it failed; a run that ended early with no
+/// UTF-8 output fails as execFile words a failure with nothing said.
+pub fn run(args: &[&str], seconds: u64) -> Result<String, Fail> {
     if !crate::which::on_path("gcloud") {
-        return Some(Err(Fail::Missing));
+        return Err(Fail::Missing);
     }
     let start = Instant::now();
+    let unsaid = || {
+        format!("Command failed: gcloud {}", args.join(" "))
+            .trim()
+            .to_owned()
+    };
     let Some(ran) = crate::process::run("gcloud", args, seconds) else {
-        return (start.elapsed().as_secs() >= seconds).then_some(Err(Fail::Timeout));
+        if start.elapsed().as_secs() >= seconds {
+            return Err(Fail::Timeout);
+        }
+        return Err(Fail::Failed {
+            detail: unsaid(),
+            output: String::new(),
+        });
     };
     if ran.ok {
-        return Some(Ok(ran.stdout));
+        return Ok(ran.stdout);
     }
     let detail = match ran.detail() {
         Some(d) => d.to_owned(),
-        None => format!("Command failed: gcloud {}", args.join(" "))
-            .trim()
-            .to_owned(),
+        None => unsaid(),
     };
     let output: Vec<&str> = [ran.stdout.as_str(), ran.stderr.as_str()]
         .into_iter()
         .filter(|t| !crate::schema::js_trim(t).is_empty())
         .collect();
-    Some(Err(Fail::Failed {
+    Err(Fail::Failed {
         detail,
         output: output.join("\n"),
-    }))
+    })
 }
 
 /// `gcloud(run, project, args)`: stdout, or its `gcloudError`.
-pub fn gcloud(project: &str, args: &[&str]) -> Option<Result<String, Error>> {
-    Some(run(args, TIMEOUT)?.map_err(|f| error(&f, project)))
+pub fn gcloud(project: &str, args: &[&str]) -> Result<String, Error> {
+    run(args, TIMEOUT).map_err(|f| error(&f, project))
 }
 
 /// `gcloudWords`: gcloud's first ERROR line without the command it names.
@@ -157,17 +166,17 @@ pub fn error(fail: &Fail, project: &str) -> Error {
 }
 
 /// `jsonList`: gcloud's JSON list, or core's internal error for output that is none.
-pub fn json_list(out: &str) -> Option<Result<Vec<Value>, Error>> {
+pub fn json_list(out: &str) -> Result<Vec<Value>, Error> {
     let text = crate::schema::js_trim(out);
     let raw = if text.is_empty() {
         Some(json!([]))
     } else {
-        crate::js_json::parse(out)?
+        crate::js_json::parse(out).flatten()
     };
-    Some(match raw {
+    match raw {
         Some(Value::Array(rows)) => Ok(rows),
         _ => Err(("internal", "gcloud printed no JSON list".into(), None)),
-    })
+    }
 }
 
 /// A core error as the answer.

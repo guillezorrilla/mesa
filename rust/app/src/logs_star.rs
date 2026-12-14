@@ -10,7 +10,7 @@ use crate::dispatch::Call;
 use crate::output::say_data;
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
-    let project = call.one("project")?;
+    let project = call.arg("project");
     // parseWith(GCP_PROJECT, project, 'project').
     if !crate::gcp_config::gcp_project(project) {
         let message = "must be a GCP project id";
@@ -27,7 +27,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         Ok(config) => config,
         Err(code) => return Some(code),
     };
-    let mut starred: Vec<Value> = config["logs"]["starredProjects"].as_array()?.clone();
+    let mut starred: Vec<Value> = config["logs"]["starredProjects"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
     if call.values.given("off") {
         starred.retain(|p| p != project);
     } else {

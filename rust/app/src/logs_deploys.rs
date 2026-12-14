@@ -28,7 +28,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         since: call.values.value("since").map(str::to_owned),
         ..Query::default()
     };
-    let (config, gcp) = match crate::logs_cloud::gcp_config(call)? {
+    let (config, gcp) = match crate::logs_cloud::gcp_config(call) {
         Ok(found) => found,
         Err(code) => return Some(code),
     };
@@ -42,7 +42,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     if let Err(code) = gate {
         return Some(code);
     }
-    if let Err(e) = crate::google::access_token()? {
+    if let Err(e) = crate::google::access_token() {
         return Some(q::fail(call, e));
     }
     let file = crate::profile::path_of(call, "cloudDeploys");
@@ -51,8 +51,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         Err(e) => return Some(q::fail(call, e)),
     };
     let mut text: Vec<String> = found["notes"]
-        .as_array()?
-        .iter()
+        .as_array()
+        .into_iter()
+        .flatten()
         .map(|n| format!("note: {}", n["message"].as_str().unwrap_or_default()))
         .collect();
     let rows: Vec<Vec<String>> = found["deploys"]
@@ -84,7 +85,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
 /// deploy-cache.ts `fresh`: two minutes for a clean read, one for a read with notes; `None`
 /// where its time reads apart.
 fn fresh(kept: &Value, now: i64) -> Option<bool> {
-    let at = q::date_parse(kept["at"].as_str()?)?;
+    let at = q::date_parse(kept["at"].as_str()?);
     let notes = kept["notes"].as_array().is_some_and(|n| !n.is_empty());
     Some(at.is_some_and(|at| now - at < if notes { FAILED_MS } else { FRESH_MS }))
 }
@@ -222,15 +223,15 @@ pub(crate) fn cached(
 /// `readDeploys`: each project's listings and the range's entries at once, those in range and shown.
 pub(crate) fn read(gcp: &Value, query: &Query) -> Option<Result<Value, Error>> {
     let now = crate::state::now_ms();
-    let from = match q::since_time(query.since.as_deref().unwrap_or("1h"), now)? {
-        Ok(at) => q::date_parse(&at)??,
+    let from = match q::since_time(query.since.as_deref().unwrap_or("1h"), now) {
+        Ok(at) => q::date_parse(&at).unwrap_or_default(),
         Err(e) => return Some(Err(e)),
     };
     let picked = match q::services_by_project(gcp, query.services.as_deref()) {
         Ok(p) => p,
         Err(e) => return Some(Err(e)),
     };
-    let filters = match q::cloud_filters(gcp, query, now)? {
+    let filters = match q::cloud_filters(gcp, query, now) {
         Ok(f) => f,
         Err(e) => return Some(Err(e)),
     };
@@ -256,7 +257,7 @@ pub(crate) fn read(gcp: &Value, query: &Query) -> Option<Result<Value, Error>> {
     }
     let mut kept: Vec<(Option<i64>, Value)> = Vec::new();
     for d in deploys {
-        let at = q::date_parse(d["at"].as_str()?)?;
+        let at = q::date_parse(d["at"].as_str()?);
         let (project, service) = (d["project"].as_str()?, d["service"].as_str()?);
         let shown = match &picked {
             Some(_) => {
@@ -297,8 +298,8 @@ fn entry_deploys(
                         "--limit",
                         &limit,
                     ];
-                    match crate::gcloud::gcloud(project, &args)? {
-                        Ok(out) => crate::gcloud::json_list(&out),
+                    match crate::gcloud::gcloud(project, &args) {
+                        Ok(out) => Some(crate::gcloud::json_list(&out)),
                         Err(e) => Some(Err(e)),
                     }
                 })
@@ -314,7 +315,7 @@ fn entry_deploys(
         match rows? {
             Ok(rows) => {
                 for raw in &rows {
-                    let entry = q::cloud_entry(raw, gcp, project)?;
+                    let entry = q::cloud_entry(raw, gcp, project);
                     let service = entry["service"].as_str().filter(|s| !s.is_empty());
                     if let Some(service) = service {
                         services.push(format!("{project}/{service}"));
@@ -358,9 +359,9 @@ fn pod_template(raw: &Value, project: &str, service: &str) -> Option<Option<(Opt
     .join("/");
     let time = match raw.get("timestamp").filter(|v| !v.is_null()) {
         None => String::new(),
-        Some(v) => q::js_string(v)?,
+        Some(v) => q::js_string(v),
     };
-    let at = q::date_parse(&time)?;
+    let at = q::date_parse(&time);
     let pod = json!({"project": project, "service": service, "workload": workload, "revision": revision, "time": time});
     Some(Some((at, pod)))
 }
@@ -419,8 +420,8 @@ fn region(r: &str) -> bool {
 
 /// deploy-sources.ts `listed`: gcloud's JSON list in `project`; none when it does not use the source.
 fn listed(project: &str, argv: &[&str]) -> Option<Result<Vec<Value>, Error>> {
-    match crate::gcloud::run(argv, crate::gcloud::TIMEOUT)? {
-        Ok(out) => crate::gcloud::json_list(&out),
+    match crate::gcloud::run(argv, crate::gcloud::TIMEOUT) {
+        Ok(out) => Some(crate::gcloud::json_list(&out)),
         Err(Fail::Failed { detail, output })
             if not_used(if output.is_empty() { &detail } else { &output }) =>
         {
@@ -538,7 +539,7 @@ fn app_engine(project: &str, from: &str) -> Option<Result<Vec<Value>, Error>> {
         let at = text_at(row, "version.createTime")
             .or_else(|| text_at(row, "last_deployed_time.datetime"));
         let time = match &at {
-            Some(at) => q::date_parse(at)?,
+            Some(at) => q::date_parse(at),
             None => None,
         };
         if let (Some(service), Some(revision), Some(time)) = (service, revision, time) {
