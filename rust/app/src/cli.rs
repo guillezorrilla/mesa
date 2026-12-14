@@ -63,6 +63,13 @@ pub fn command() -> Command {
                 .arg(rest()),
         )
         .subcommand(
+            Command::new("attach")
+                .disable_help_flag(true)
+                .arg(Arg::new("help").long("help").action(ArgAction::Count))
+                .arg(Arg::new("json").long("json").action(ArgAction::Count))
+                .arg(rest()),
+        )
+        .subcommand(
             Command::new("automations")
                 .disable_help_flag(true)
                 .arg(Arg::new("help").long("help").action(ArgAction::Count))
@@ -505,6 +512,13 @@ pub fn command() -> Command {
             Command::new("send")
                 .disable_help_flag(true)
                 .arg(Arg::new("help").long("help").action(ArgAction::Count))
+                .arg(rest()),
+        )
+        .subcommand(
+            Command::new("serve")
+                .disable_help_flag(true)
+                .arg(Arg::new("help").long("help").action(ArgAction::Count))
+                .arg(Arg::new("json").long("json").action(ArgAction::Count))
                 .arg(rest()),
         )
         .subcommand(

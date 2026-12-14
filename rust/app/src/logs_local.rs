@@ -203,8 +203,7 @@ pub fn tee_argv(file: &str, command: &[String]) -> Vec<String> {
 
 /// mesa.ts' `exec`: the process replaced by `/usr/bin/env env <argv>`, which finds it on PATH.
 fn exec(argv: &[String]) -> Option<ExitCode> {
-    eprintln!("{}", crate::process::replace_with(argv));
-    Some(ExitCode::from(1))
+    Some(crate::process::become_argv(argv))
 }
 
 /// modules.ts `projectModules`: top-level folders with a Gradle, Maven or npm build file.

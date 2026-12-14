@@ -32,7 +32,7 @@ pub fn dispatch(command: &str, matches: &ArgMatches) -> Option<ExitCode> {
         | "discover" | "doctor" | "guardrail" | "hooks" | "impact" | "log" | "map" | "obsidian"
         | "open" | "phone" | "pr-events" | "register" | "reports" | "rewind" | "run" | "search"
         | "sidebar" | "statusline" | "type" | "update" | "usage" | "view" | "windows"
-        | "worker" | "chat" | "awake" | "sleep" | "wait" | "init"
+        | "worker" | "chat" | "awake" | "sleep" | "wait" | "init" | "attach" | "serve"
             if !sent_to_original("PROFILE_PATHS") =>
         {
             Some(profile_paths::run(command, matches))
