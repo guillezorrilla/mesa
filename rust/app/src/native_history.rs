@@ -149,7 +149,16 @@ fn unsupported() -> Value {
 }
 
 pub(crate) fn home() -> Option<String> {
-    std::env::var("HOME").ok().filter(|h| !h.is_empty())
+    Some(home_dir())
+}
+
+/// node's `homedir()`: HOME, else the account's home.
+pub(crate) fn home_dir() -> String {
+    std::env::var("HOME")
+        .ok()
+        .filter(|h| !h.is_empty())
+        .or_else(|| std::env::home_dir().map(|h| h.to_string_lossy().into_owned()))
+        .unwrap_or_default()
 }
 
 /// An agent's folder: var from the environment when set, else <home>/<default>.

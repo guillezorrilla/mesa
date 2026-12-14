@@ -20,11 +20,7 @@ pub fn answer(call: &Call, payload: &str) -> Option<ExitCode> {
         Some(words) => json!({"injectSteps": [{"ephemeralMessage": words}]}),
         None => json!({}),
     };
-    Some(say_data(
-        call.json,
-        &data,
-        &serde_json::to_string(&text).ok()?,
-    ))
+    Some(say_data(call.json, &data, &text.to_string()))
 }
 
 /// `antigravityInstruction`: `Some(None)` when there is none, `None` for the original.

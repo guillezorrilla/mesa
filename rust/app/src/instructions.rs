@@ -10,25 +10,31 @@ use serde_json::{Value, json};
 
 use crate::collate::locale_cmp;
 use crate::dispatch::Call;
-use crate::output::say_data;
+use crate::output::{fail, say_data};
 
 const ALL: &[&str] = &["claude", "codex", "antigravity"];
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
-    let project = match call.values.value("project") {
-        None => None,
-        Some(name) => {
-            if let Err(code) = crate::projects::opened(call, name)? {
-                return Some(code);
+    let mut project = None;
+    if let Some(name) = call.values.value("project") {
+        // ctx.open() and findProject: their errors, a registry that does not read among them.
+        match crate::projects::opened(call, name) {
+            Some(Ok(())) => {}
+            Some(Err(code)) => return Some(code),
+            None => {
+                let file = crate::profile::path_of(call, "registry");
+                let message = format!("{file} does not read as the project registry");
+                return Some(fail(call.json, "invalid_config", &message));
             }
-            let file = crate::profile::path_of(call, "registry");
-            let registry = crate::projects::registry(Path::new(&file))?;
-            let entry = registry.iter().find(|e| e["name"] == name)?;
-            Some(PathBuf::from(entry["path"].as_str()?))
         }
-    };
-    let home = PathBuf::from(std::env::var("HOME").ok().filter(|h| !h.is_empty())?);
-    let rows = inventory(&home, project.as_deref())?;
+        let file = crate::profile::path_of(call, "registry");
+        let registry = crate::projects::registry(Path::new(&file)).unwrap_or_default();
+        let entry = registry.iter().find(|e| e["name"] == name);
+        let dir = entry.and_then(|e| e["path"].as_str()).unwrap_or_default();
+        project = Some(PathBuf::from(dir));
+    }
+    let home = PathBuf::from(crate::native_history::home_dir());
+    let rows = inventory(&home, project.as_deref());
     let text = if rows.is_empty() {
         "no instruction files found".to_string()
     } else {
@@ -66,25 +72,25 @@ fn env_or(name: &str, fallback: PathBuf) -> PathBuf {
         .unwrap_or(fallback)
 }
 
-/// The `.md` files in `folder`, linked ones too; none when it does not open. `None` for a name
-/// that is not UTF-8.
-fn files(folder: &Path) -> Option<Vec<PathBuf>> {
+/// The `.md` files in `folder`, linked ones too; none when it does not open.
+fn files(folder: &Path) -> Vec<PathBuf> {
     let Ok(entries) = fs::read_dir(folder) else {
-        return Some(Vec::new());
+        return Vec::new();
     };
     let mut found = Vec::new();
-    for entry in entries {
-        let entry = entry.ok()?;
-        let name = entry.file_name().into_string().ok()?;
-        let kind = entry.file_type().ok()?;
-        if name.ends_with(".md") && (kind.is_file() || kind.is_symlink()) {
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let kind = entry.file_type().ok();
+        if name.to_string_lossy().ends_with(".md")
+            && kind.is_some_and(|k| k.is_file() || k.is_symlink())
+        {
             found.push(folder.join(name));
         }
     }
-    Some(found)
+    found
 }
 
-fn inventory(home: &Path, project: Option<&Path>) -> Option<Vec<Value>> {
+fn inventory(home: &Path, project: Option<&Path>) -> Vec<Value> {
     let claude = env_or("CLAUDE_CONFIG_DIR", home.join(".claude"));
     let codex = env_or("CODEX_HOME", home.join(".codex"));
     let gemini = home.join(".gemini");
@@ -99,7 +105,7 @@ fn inventory(home: &Path, project: Option<&Path>) -> Option<Vec<Value>> {
         &["codex"],
     );
     let mut claude_files = vec![claude.join("CLAUDE.md")];
-    claude_files.extend(files(&claude.join("rules"))?);
+    claude_files.extend(files(&claude.join("rules")));
     add(claude_files, "global", &["claude"]);
     let mut agy = Vec::new();
     for folder in [&gemini, &config] {
@@ -107,14 +113,14 @@ fn inventory(home: &Path, project: Option<&Path>) -> Option<Vec<Value>> {
         agy.push(folder.join("GEMINI.md"));
     }
     for rules in [config.join("rules"), cli.join("rules")] {
-        agy.extend(files(&rules)?);
+        agy.extend(files(&rules));
     }
     add(agy, "global", &["antigravity"]);
     if let Some(dir) = project {
         let claude_dir = dir.join(".claude");
         add(vec![dir.join("AGENTS.md")], "project", ALL);
         let mut own = vec![dir.join("CLAUDE.md"), claude_dir.join("CLAUDE.md")];
-        own.extend(files(&claude_dir.join("rules"))?);
+        own.extend(files(&claude_dir.join("rules")));
         add(own, "project", &["claude"]);
         let mut agy = vec![
             dir.join("GEMINI.md"),
@@ -122,16 +128,15 @@ fn inventory(home: &Path, project: Option<&Path>) -> Option<Vec<Value>> {
             dir.join(".agents/GEMINI.md"),
         ];
         for rules in [".agents/rules", ".agent/rules"] {
-            agy.extend(files(&dir.join(rules))?);
+            agy.extend(files(&dir.join(rules)));
         }
         add(agy, "project", &["antigravity"]);
     }
     if let Ok(plugins) = fs::read_dir(cli.join("plugins")) {
-        for plugin in plugins {
-            let plugin = plugin.ok()?;
-            if plugin.file_type().ok()?.is_dir() {
+        for plugin in plugins.flatten() {
+            if plugin.file_type().is_ok_and(|k| k.is_dir()) {
                 add(
-                    files(&plugin.path().join("rules"))?,
+                    files(&plugin.path().join("rules")),
                     "plugin",
                     &["antigravity"],
                 );
@@ -146,11 +151,11 @@ fn inventory(home: &Path, project: Option<&Path>) -> Option<Vec<Value>> {
         if !meta.is_file() && !meta.is_symlink() {
             continue;
         }
-        let text = path.to_str()?;
+        let text = path.to_string_lossy();
         let writable = scope != "plugin" && meta.is_file();
         let mut row = json!({
             "id": text,
-            "name": path.file_name()?.to_str()?,
+            "name": path.file_name().map(|n| n.to_string_lossy()).unwrap_or_default(),
             "path": text,
             "scope": scope,
             "providers": providers,
@@ -172,5 +177,5 @@ fn inventory(home: &Path, project: Option<&Path>) -> Option<Vec<Value>> {
         let by = |k: &str| locale_cmp(&key(a, k), &key(b, k));
         by("scope").then_with(|| by("name"))
     });
-    Some(rows)
+    rows
 }
