@@ -277,7 +277,7 @@ pub fn write(
 
 /// A receipt note's text (serializeNote): its frontmatter, its summary, no details.
 fn note_text(fields: &Map<String, Value>, summary: &str) -> Option<String> {
-    let frontmatter = crate::yaml_out::document(&Value::Object(fields.clone()), None)?;
+    let frontmatter = crate::yaml::write(&Value::Object(fields.clone()), None)?;
     Some(format!(
         "---\n{frontmatter}---\n{summary}\n\n## Details\n\nNone.\n"
     ))

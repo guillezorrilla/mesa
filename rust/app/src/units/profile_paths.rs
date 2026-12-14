@@ -49,8 +49,15 @@ fn answer(call: &Call) -> Option<ExitCode> {
                     .to_owned()
             });
             let file = crate::profile::path(call, "registry")?;
-            let rows =
-                crate::projects::rows(&crate::projects::registry(Path::new(&file))?, &config)?;
+            let read = crate::projects::registry_read(Path::new(&file))?;
+            let rows = match read.map(|registry| crate::projects::rows_read(&registry, &config)) {
+                Ok(rows) => rows?,
+                Err(failure) => Err(failure),
+            };
+            let rows = match rows {
+                Ok(rows) => rows,
+                Err(failure) => return Some(failure.answer(json)),
+            };
             const SORTS: [&str; 5] = [
                 "name",
                 "recent",
@@ -276,6 +283,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
                 format!("{what}: pass Escape, Tab, Enter, Up, Down, Left, Right or C-<letter>");
             Some(usage_error(json, &message))
         }
+        "projects set" => crate::projects_set::answer(call),
         // ctx.open(), then findProject: the first thing each does with the name.
         "unregister" => crate::projects::opened(call, call.one("name")?)?.err(),
         "projects trust" => crate::project_trust::answer(call),

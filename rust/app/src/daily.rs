@@ -242,7 +242,10 @@ fn preflight(json: bool, file: &Path, raw: &[u8]) -> Option<Result<(), ExitCode>
     let frontmatter = if yaml.trim().is_empty() {
         Value::Null
     } else {
-        crate::yaml::parse_shape(yaml)?
+        match crate::yaml::caught(yaml, true)? {
+            Ok(value) => value,
+            Err(why) => return malformed(&why),
+        }
     };
     match frontmatter {
         Value::Null => Some(Ok(())),

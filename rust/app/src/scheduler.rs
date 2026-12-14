@@ -57,14 +57,17 @@ fn iso(v: &Value) -> bool {
     })
 }
 
-/// The ledger as `readYaml` parses it, in the schema's order; `None` when it holds runs or a
-/// shape only the original judges.
-fn ledger(file: &Path) -> Option<Map<String, Value>> {
+/// The ledger as `readYaml` parses it, in the schema's order, or its invalid_config for text
+/// that is not YAML; `None` when it holds runs or a shape only the original judges.
+fn ledger(file: &Path) -> Option<Result<Map<String, Value>, crate::output::Failure>> {
     if !file.exists() {
-        return Some(default());
+        return Some(Ok(default()));
     }
     let text = String::from_utf8(std::fs::read(file).ok()?).ok()?;
-    let read = crate::yaml::parse(&text)?;
+    let read = match crate::yaml::read(file, &text)? {
+        Ok(read) => read,
+        Err(failure) => return Some(Err(failure)),
+    };
     let read = read.as_object()?;
     read.keys()
         .all(|k| KEYS.contains(&k.as_str()))
@@ -84,11 +87,10 @@ fn ledger(file: &Path) -> Option<Map<String, Value>> {
         && fine("worker", holder, false)
         && fine("runs", empty, true))
     .then_some(())?;
-    Some(
-        KEYS.iter()
-            .filter_map(|k| Some((k.to_string(), read.get(*k)?.clone())))
-            .collect(),
-    )
+    Some(Ok(KEYS
+        .iter()
+        .filter_map(|k| Some((k.to_string(), read.get(*k)?.clone())))
+        .collect()))
 }
 
 fn default() -> Map<String, Value> {
@@ -118,7 +120,7 @@ fn save(file: &Path, ledger: &Map<String, Value>) -> Option<()> {
         .iter()
         .filter_map(|k| Some((k.to_string(), ledger.get(*k)?.clone())))
         .collect();
-    let text = crate::yaml_out::document(&Value::Object(ordered), None)?;
+    let text = crate::yaml::write(&Value::Object(ordered), None)?;
     crate::state::write_atomic(file, text.as_bytes(), 0o600)
 }
 
@@ -126,7 +128,7 @@ fn save(file: &Path, ledger: &Map<String, Value>) -> Option<()> {
 fn update<R>(file: &Path, mut change: impl FnMut(&mut Map<String, Value>) -> R) -> Option<R> {
     for _ in 0..50 {
         let done = crate::state::locked(file, || {
-            let mut ledger = ledger(file)?;
+            let mut ledger = ledger(file)?.ok()?;
             let out = change(&mut ledger);
             save(file, &ledger)?;
             Some(out)
@@ -155,11 +157,15 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let file = PathBuf::from(crate::profile::path(call, "automationState")?);
     let agent = Agent::scheduler(call)?;
     if call.name == "automations status" {
-        let data = match status(&ledger(&file)?, &agent) {
+        let ledger = match ledger(&file)? {
+            Ok(ledger) => ledger,
+            Err(failure) => return Some(failure.answer(json)),
+        };
+        let data = match status(&ledger, &agent) {
             Ok(data) => data,
             Err(threw) => return Some(print(json, &threw)),
         };
-        let text = crate::yaml_out::document(&data, None)?;
+        let text = crate::yaml::write(&data, None)?;
         return Some(say_data(json, &data, text.trim_end()));
     }
     if let Some(code) = crate::locked::no_folder(json, &file)? {
@@ -173,7 +179,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let token = crate::receipt_write::ulid(crate::state::now_ms())?;
     let pid = std::process::id();
     let marked = crate::state::locked(&file, || -> Option<Result<(), Threw>> {
-        let mut before = ledger(&file)?;
+        let mut before = match ledger(&file)? {
+            Ok(before) => before,
+            Err(failure) => return Some(Err(Threw("invalid_config", failure.message))),
+        };
         let alive = before
             .get("operation")
             .and_then(|op| op["pid"].as_f64())
@@ -202,7 +211,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             }
             Ok(Some(_)) => {}
         }
-        let now = ledger(&file)?;
+        let now = ledger(&file)?.ok()?;
         if !install {
             if !flag(&now, "installed") && !flag(&now, "stopping") {
                 return Some(status(&now, &agent));
@@ -215,7 +224,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 return Some(Err(threw));
             }
             for _ in 0..50 {
-                let s = ledger(&file)?;
+                let s = ledger(&file)?.ok()?;
                 let worker = s.get("worker").and_then(|w| w["pid"].as_f64());
                 if worker.is_none_or(|pid| !crate::process::alive(pid)) {
                     let after = update(&file, |next| {
@@ -273,7 +282,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             })?;
             return Some(Err(threw));
         }
-        Some(status(&ledger(&file)?, &agent))
+        Some(status(&ledger(&file)?.ok()?, &agent))
     };
     let outcome = action();
     // The mark goes whatever the action did.

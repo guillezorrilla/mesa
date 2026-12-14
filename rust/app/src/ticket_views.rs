@@ -272,13 +272,18 @@ fn file(call: &Call) -> Option<PathBuf> {
 }
 
 /// `readYaml(file, TicketsSchema)`, or EMPTY with no file: parseWith's invalid_config for a file
-/// the schema refuses. `None` for a file yaml.rs cannot read as core does.
+/// the schema refuses, readDocument's for one that is not YAML. `None` for a file yaml.rs leaves to
+/// the original.
 fn load(file: &std::path::Path) -> Option<Result<Value, Failure>> {
     if !file.exists() {
         return Some(Ok(empty()));
     }
     let text = String::from_utf8(std::fs::read(file).ok()?).ok()?;
-    Some(match parse_file(&crate::yaml::parse(&text)?) {
+    let read = match crate::yaml::read(file, &text)? {
+        Ok(read) => read,
+        Err(failure) => return Some(Err(failure)),
+    };
+    Some(match parse_file(&read) {
         Ok(tickets) => Ok(tickets),
         Err(issues) => Err(schema::invalid_config(
             &file.display().to_string(),
@@ -323,7 +328,7 @@ pub fn update<R>(
                 return Some(Err(failure.answer(call.json)));
             }
         };
-        let text = crate::yaml_out::document(&next, Some(HEADER))?;
+        let text = crate::yaml::write(&next, Some(HEADER))?;
         crate::state::write_atomic(&file, text.as_bytes(), 0o600)?;
         Some(Ok(result))
     })?;

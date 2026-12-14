@@ -656,13 +656,17 @@ fn claude_model(value: &str) -> bool {
 
 /// `readConfig`: the config in `file` (`None` when there is none, core's not_found) with the keys
 /// this Mesa does not know left out, as `readKnownYaml` drops them, or parseWith's invalid_config.
-/// `None` for a file yaml.rs cannot read as core does.
+/// readDocument's invalid_config for text that is not YAML. `None` for a file yaml.rs leaves to the
+/// original.
 pub fn read(file: &Path) -> Option<Result<Option<Value>, Failure>> {
     if !file.exists() {
         return Some(Ok(None));
     }
     let text = String::from_utf8(std::fs::read(file).ok()?).ok()?;
-    let mut raw = crate::yaml::parse(&text)?;
+    let mut raw = match crate::yaml::read(file, &text)? {
+        Ok(raw) => raw,
+        Err(failure) => return Some(Err(failure)),
+    };
     let issues = match check(&schema(), Some(&raw)) {
         Ok(config) => return Some(Ok(config)),
         Err(issues) => issues,

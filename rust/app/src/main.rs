@@ -167,6 +167,7 @@ mod project_context;
 mod project_folder;
 mod project_trust;
 mod projects;
+mod projects_set;
 mod prompt_readers;
 mod prompts;
 mod prs;
@@ -253,7 +254,6 @@ mod worktree_create;
 mod worktree_fetch;
 mod worktrees;
 mod yaml;
-mod yaml_out;
 
 use std::ffi::OsString;
 use std::process::ExitCode;

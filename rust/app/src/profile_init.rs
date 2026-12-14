@@ -46,7 +46,7 @@ fn create(
             .mode(0o700)
             .create(sessions)
             .ok()?;
-        let text = crate::yaml_out::document(&config, Some(HEADER))?;
+        let text = crate::yaml::write(&config, Some(HEADER))?;
         created = crate::state::create_atomic(config_file, text.as_bytes(), 0o600)?;
     }
     let vault_created = if accepts {

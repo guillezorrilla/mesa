@@ -1,25 +1,13 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
-import { isMap, parseDocument, stringify } from 'yaml';
 import type { z } from 'zod';
 import { createFileAtomic, writeFileAtomic } from './atomic-file.js';
 import { type LockDeps, withFileLock } from './lock-file.js';
-import { MesaError } from './result.js';
 import { parseWith } from './schema.js';
-
-// Position only: the parser's own message quotes source lines, which may hold a key value.
-function readDocument(file: string) {
-  const doc = parseDocument(readFileSync(file, 'utf8'));
-  const pos = doc.errors[0]?.linePos?.[0];
-  if (doc.errors.length) {
-    const at = pos ? ` at line ${pos.line}, column ${pos.col}` : '';
-    throw new MesaError('invalid_config', `${file}: not valid YAML${at}`);
-  }
-  return doc;
-}
+import { setYamlText, yamlDocument, yamlText, yamlValue } from './yaml-text.js';
 
 /** Reads and validates a YAML file. The caller checks that it exists. */
 export function readYaml<T>(file: string, schema: z.ZodType<T>): T {
-  return parseWith(schema, readDocument(file).toJS(), file);
+  return parseWith(schema, yamlValue(file, readFileSync(file, 'utf8')), file);
 }
 
 /**
@@ -30,7 +18,7 @@ export function readKnownYaml<T>(
   file: string,
   schema: z.ZodType<T>,
 ): { data: T; unknownKeys: string[] } {
-  const doc = readDocument(file);
+  const doc = yamlDocument(file, readFileSync(file, 'utf8'));
   const parsed = schema.safeParse(doc.toJS());
   if (parsed.success) return { data: parsed.data, unknownKeys: [] };
   const unknown = parsed.error.issues.flatMap((issue) =>
@@ -52,10 +40,9 @@ export function writeYaml(
   data: unknown,
   opts: { header?: string; mode?: number; exclusive?: boolean } = {},
 ): boolean {
-  const doc = parseDocument(stringify(data));
-  if (opts.header) doc.commentBefore = ` ${opts.header}`;
-  if (opts.exclusive) return createFileAtomic(file, doc.toString(), opts.mode);
-  writeFileAtomic(file, doc.toString(), opts.mode);
+  const text = yamlText(data, opts.header);
+  if (opts.exclusive) return createFileAtomic(file, text, opts.mode);
+  writeFileAtomic(file, text, opts.mode);
   return true;
 }
 
@@ -86,26 +73,11 @@ function setPath<T>(
   value: unknown,
   check?: (next: T) => void,
 ): T {
-  const doc = readDocument(file);
-  const keys = dotted.split('.');
-  if (value === undefined) {
-    if (doc.hasIn(keys)) doc.deleteIn(keys);
-    // A map the removal leaves empty goes too, so no `worktrees: {}` stays behind.
-    for (let depth = keys.length - 1; depth > 0; depth--) {
-      const parent = doc.getIn(keys.slice(0, depth), true);
-      if (!isMap(parent) || parent.items.length) break;
-      doc.deleteIn(keys.slice(0, depth));
-    }
-  } else {
-    doc.setIn(keys, value);
-    // A map written as `{}` stays a flow map when it gains entries; write it as a block instead.
-    const parent = doc.getIn(keys.slice(0, -1), true);
-    if (isMap(parent)) parent.flow = false;
-  }
-  const next = parseWith(schema, doc.toJS(), file);
+  const changed = setYamlText(file, readFileSync(file, 'utf8'), dotted, value);
+  const next = parseWith(schema, changed.value, file);
   check?.(next);
   // The new file keeps the old one's mode: config.yaml holds keys, so it stays 0600.
-  writeFileAtomic(file, doc.toString(), statSync(file).mode & 0o777);
+  writeFileAtomic(file, changed.text, statSync(file).mode & 0o777);
   return next;
 }
 
