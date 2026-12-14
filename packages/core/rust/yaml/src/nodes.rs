@@ -60,27 +60,31 @@ pub enum Kind {
 #[derive(Clone, Debug)]
 pub struct Node {
     pub kind: Kind,
-    /// A map's or a sequence's flow style.
-    pub flow: bool,
+    /// A map's or a sequence's flow style: `None` where yaml leaves `flow` unset.
+    pub flow: Option<bool>,
     pub tag: Option<String>,
     pub anchor: Option<String>,
     pub comment: Option<String>,
     pub comment_before: Option<String>,
     pub space_before: bool,
     pub range: Option<[usize; 3]>,
+    /// A plain JS value `setIn` stored as it was given, not as a node: yaml makes a node of it
+    /// only as it writes it, and some of stringifyPair's choices tell the two apart.
+    pub raw: bool,
 }
 
 impl Node {
     pub fn new(kind: Kind) -> Node {
         Node {
             kind,
-            flow: false,
+            flow: None,
             tag: None,
             anchor: None,
             comment: None,
             comment_before: None,
             space_before: false,
             range: None,
+            raw: false,
         }
     }
 
@@ -94,6 +98,16 @@ impl Node {
 
     pub fn is_collection(&self) -> bool {
         matches!(self.kind, Kind::Map(_) | Kind::Seq(_))
+    }
+
+    /// yaml's `isCollection`: a collection node, not a plain value.
+    pub fn is_collection_node(&self) -> bool {
+        !self.raw && self.is_collection()
+    }
+
+    /// yaml's `isScalar`.
+    pub fn is_scalar_node(&self) -> bool {
+        !self.raw && matches!(self.kind, Kind::Scalar(_))
     }
 }
 

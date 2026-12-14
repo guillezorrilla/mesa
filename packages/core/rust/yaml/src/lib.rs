@@ -8,12 +8,16 @@ mod compose;
 mod cst;
 mod directives;
 mod document;
+mod edit;
 mod errors;
 mod lexer;
 mod nodes;
 mod parser;
 mod scalar;
+mod stringify;
 
 pub use document::{Document, ToJsError, js_number, parse_document};
+pub use edit::{create_node, stringify};
 pub use errors::{LinePos, YamlError};
+pub use js_json::Js;
 pub use nodes::{Kind, Node, Pair, Scalar, ScalarType, Value};

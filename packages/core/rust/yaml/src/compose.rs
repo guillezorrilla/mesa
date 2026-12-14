@@ -225,8 +225,12 @@ impl<'a> Composer<'a> {
             } else {
                 let dc = doc.contents.as_mut().unwrap();
                 let first = match &mut dc.kind {
-                    Kind::Map(items) if !dc.flow && !items.is_empty() => Some(&mut items[0].key),
-                    Kind::Seq(items) if !dc.flow && !items.is_empty() => Some(&mut items[0]),
+                    Kind::Map(items) if dc.flow != Some(true) && !items.is_empty() => {
+                        Some(&mut items[0].key)
+                    }
+                    Kind::Seq(items) if dc.flow != Some(true) && !items.is_empty() => {
+                        Some(&mut items[0])
+                    }
                     _ => None,
                 };
                 let it = match first {
@@ -1459,7 +1463,7 @@ impl<'a> Composer<'a> {
                         key: key_node,
                         value: value_node,
                     }]));
-                    map.flow = true;
+                    map.flow = Some(true);
                     map.range = Some([kr[0], end_range[1], end_range[2]]);
                     nodes.push(map);
                 }
@@ -1516,7 +1520,7 @@ impl<'a> Composer<'a> {
         } else {
             Kind::Seq(nodes)
         });
-        coll.flow = true;
+        coll.flow = Some(true);
         coll.comment = coll_comment;
         coll.range = Some(range);
         coll

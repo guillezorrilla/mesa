@@ -54,6 +54,21 @@ const DEFAULT_TESTED: [Tag; 8] = [
     Tag::Float,
 ];
 
+/// Whether a default tag other than text reads `s` back: plainString's actualString test.
+pub(crate) fn reads_as_other(s: &str) -> bool {
+    DEFAULT_TESTED.iter().any(|t| t.test(s))
+}
+
+/// The null tag's (`"null"`) or the bool tag's test, as their stringify checks a source.
+pub(crate) fn tests_as(src: &[u16], tag: &str) -> bool {
+    let s = String::from_utf16_lossy(src);
+    if tag == "null" {
+        Tag::Null.test(&s)
+    } else {
+        Tag::Bool.test(&s)
+    }
+}
+
 impl Tag {
     fn name(self) -> &'static str {
         match self {
