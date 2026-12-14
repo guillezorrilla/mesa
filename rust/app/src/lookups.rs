@@ -87,17 +87,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 "not a terminal: run this in one, or use mesa view --app",
             ))
         }
-        "discover adopt" => {
-            let more = !call.rest("more").is_empty();
-            if more || call.values.given("ids") || call.values.given("days") {
-                return None;
-            }
-            // adoptDeps opens the profile before the folder is checked.
-            if let Err(code) = crate::config::open(call)? {
-                return Some(code);
-            }
-            crate::opened::not_a_folder(call, call.one("path")?)
-        }
+        "discover adopt" => crate::discover_adopt::answer(call),
         "backup restore" => crate::backup::restore(call),
         _ => None,
     }

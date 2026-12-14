@@ -64,6 +64,7 @@ mod decision_scope;
 mod decision_status;
 mod descendants;
 mod discover;
+mod discover_adopt;
 mod dispatch;
 mod doctor;
 mod error_groups;

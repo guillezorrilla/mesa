@@ -12,7 +12,7 @@ use serde_json::{Map, Value, json};
 use crate::dispatch::Call;
 use crate::launch::Ctx;
 use crate::native_history::{codex_home, env_dir, file_head};
-use crate::output::{fail, usage_error};
+use crate::output::{Failure, usage_error};
 
 /// ADOPTION_WARNING.
 const WARNING: &str =
@@ -31,112 +31,20 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
         other => other,
     };
     let ctx = Ctx::new(call, config)?;
-    let (records, unreadable) = crate::records::scan(Path::new(&ctx.sessions))?;
-    if unreadable > 0 {
-        return None;
-    }
-    if let Some(held) = records.iter().rfind(|r| r["agentSessionId"] == id) {
-        let message = format!("Mesa has {id} already, as session {}", held["id"].as_str()?);
-        return Some(usage_error(json, &message));
-    }
-    if crate::native_history::elsewhere(call)?
-        .iter()
-        .any(|e| e == id)
-    {
-        return Some(usage_error(
-            json,
-            &format!("another profile's session has {id} already"),
-        ));
-    }
-    let home = ctx.home.clone();
-    let listed = crate::discover::listing(&home, crate::state::now_ms())?;
-    let ran = match listed.into_iter().find(|l| l.id == id) {
-        Some(live) => Some((live.agent, live.cwd)),
-        None => conversation(&home, id)?,
+    let adopt = Adopt {
+        id,
+        project: asked,
+        name: given.map(|n| Some(n.to_owned())),
+        no_resume,
+        ran: None,
     };
-    let Some((agent, cwd)) = ran else {
-        let claude = env_dir("CLAUDE_CONFIG_DIR", &home, ".claude").join("projects");
-        let codex = codex_home(&home).join("sessions");
-        let message = format!(
-            "no Claude Code or Codex session {id}, live or in {}, {}",
-            claude.to_str()?,
-            codex.to_str()?
-        );
-        return Some(fail(json, "not_found", &message));
+    let (record, project, warning) = match adopt_session(call, &ctx, adopt)? {
+        Ok(done) => done,
+        Err(failure) => return Some(failure.answer(json)),
     };
-    let name = match given {
-        Some(name) => Some(name.to_owned()),
-        None => native_name(&home, agent, id)?,
-    };
-    let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
-    let found = project_of(&cwd, &registry);
-    if let (Some(found), Some(asked)) = (found, asked)
-        && asked != found
-    {
-        let message = format!(
-            "session {id} ran in {cwd}, in project {found}: drop --project, or pass --project {found}"
-        );
-        return Some(usage_error(json, &message));
-    }
-    let Some(project) = found.or(asked) else {
-        let message = format!("no registered project holds {cwd}: register it, or pass --project");
-        return Some(fail(json, "not_found", &message));
-    };
-    let Some(entry) = registry.iter().find(|e| e["name"] == project) else {
-        let message = format!("no project named {project}; see mesa projects");
-        return Some(fail(json, "not_found", &message));
-    };
-    let dir = entry["path"].as_str()?.to_owned();
-    let mut fields = Map::new();
-    fields.insert("project".into(), json!(project));
-    fields.insert("agent".into(), json!(agent));
-    fields.insert("agentSessionId".into(), json!(id));
-    fields.insert("adopted".into(), json!(true));
-    if cwd != dir {
-        fields.insert("cwd".into(), json!(cwd));
-    }
-    if let Some(name) = &name {
-        fields.insert("name".into(), json!(name));
-    }
-    let (record, receipt, warning) = if no_resume {
-        let record = crate::launch::create_record(&ctx, fields)?;
-        (record, Value::Null, Some(WARNING.to_owned()))
+    let (receipt, warning) = if no_resume {
+        (Value::Null, warning)
     } else {
-        if let Some(why) = crate::open_session::probe(agent) {
-            return Some(fail(json, "agent_unavailable", &why));
-        }
-        let launch = crate::agent_command::Launch {
-            defaults: &ctx.config["agents"],
-            model: None,
-            effort: None,
-        };
-        let flags: String = crate::agent_command::launch_flags(agent, &launch, None, &[])
-            .iter()
-            .map(|f| format!(" {}", crate::agent_command::plain_word(f)))
-            .collect();
-        let line = if agent == "claude" {
-            let allow = crate::process::shell_word(&crate::agent_command::claude_mesa_allow());
-            format!("claude --resume {id}{flags} {allow}")
-        } else {
-            format!(
-                "codex -c mesa.embedded=true{flags} resume {} -C {}",
-                crate::process::shell_word(id),
-                crate::process::shell_word(&cwd)
-            )
-        };
-        let command = |_: &Map<String, Value>| Some(line.clone());
-        let start = crate::launch::Start {
-            additional: Vec::new(),
-            worktree: None,
-            project: Some(&dir),
-            skills: Some(crate::skills::linker(call, project)?),
-            codex_untrusted: crate::open_session::codex_untrusted(&ctx, agent)?,
-            command: &command,
-        };
-        let (record, warning) = match crate::launch::launch(&ctx, fields, &start)? {
-            Ok(done) => done,
-            Err((code, message)) => return Some(fail(json, code, &message)),
-        };
         let inputs = |_: Option<&str>| {
             let mut inputs = Map::new();
             inputs.insert("agentSessionId".into(), json!(id));
@@ -155,7 +63,8 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
             outputs.insert("cwd".into(), cwd.clone());
         }
         let summary = format!(
-            "Adopted {agent} session {id} as {} on {project}",
+            "Adopted {} session {id} as {} on {project}",
+            record["agent"].as_str()?,
             record["id"].as_str()?
         );
         let (receipt, unkept) = crate::open_session::guardrail_receipt(
@@ -168,12 +77,7 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
             outputs,
             summary,
         )?;
-        let warning = crate::launch::join_warnings(Some(WARNING.to_owned()), warning);
-        (
-            record,
-            receipt,
-            crate::launch::join_warnings(warning, unkept),
-        )
+        (receipt, crate::launch::join_warnings(warning, unkept))
     };
     let done = if no_resume {
         "recorded"
@@ -193,9 +97,146 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
     Some(crate::output::say_data(json, &Value::Object(data), &text))
 }
 
+/// What `adoptSession` is asked: the native id, the project asked for, the name (`None` to read
+/// its native one, `Some(None)` for none), whether to only record it, and where it ran when the
+/// caller read that already.
+pub(crate) struct Adopt<'a> {
+    pub id: &'a str,
+    pub project: Option<&'a str>,
+    pub name: Option<Option<String>>,
+    pub no_resume: bool,
+    pub ran: Option<(&'static str, String)>,
+}
+
+/// An adoption: the record, its project, and the adoption warning.
+pub(crate) type Adopted = (Map<String, Value>, String, Option<String>);
+
+/// adopt.ts `adoptSession`: the conversation recorded as an adopted session of the project its
+/// folder is in and, unless `no_resume`, reopened in a Mesa window; the record, its project and
+/// the adoption warning, or core's refusal.
+pub(crate) fn adopt_session(call: &Call, ctx: &Ctx, a: Adopt) -> Option<Result<Adopted, Failure>> {
+    let id = a.id;
+    let refuse = |code: &'static str, message: String| Some(Err(Failure::new(code, message)));
+    let records = match crate::session_goals::list(Path::new(&ctx.sessions))? {
+        Ok(records) => records,
+        Err(failure) => return Some(Err(failure)),
+    };
+    if let Some(held) = records.iter().rfind(|r| r["agentSessionId"] == id) {
+        let message = format!("Mesa has {id} already, as session {}", held["id"].as_str()?);
+        return refuse("usage", message);
+    }
+    if crate::native_history::elsewhere(call)?
+        .iter()
+        .any(|e| e == id)
+    {
+        return refuse(
+            "usage",
+            format!("another profile's session has {id} already"),
+        );
+    }
+    let home = ctx.home.clone();
+    let ran = match a.ran {
+        Some(ran) => Some(ran),
+        None => {
+            let listed = crate::discover::listing(&home, crate::state::now_ms())?;
+            match listed.into_iter().find(|l| l.id == id) {
+                Some(live) => Some((live.agent, live.cwd)),
+                None => conversation(&home, id)?,
+            }
+        }
+    };
+    let Some((agent, cwd)) = ran else {
+        let claude = env_dir("CLAUDE_CONFIG_DIR", &home, ".claude").join("projects");
+        let codex = codex_home(&home).join("sessions");
+        let message = format!(
+            "no Claude Code or Codex session {id}, live or in {}, {}",
+            claude.to_str()?,
+            codex.to_str()?
+        );
+        return refuse("not_found", message);
+    };
+    let name = match a.name {
+        Some(name) => name,
+        None => native_name(&home, agent, id)?,
+    };
+    let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
+    let found = project_of(&cwd, &registry);
+    if let (Some(found), Some(asked)) = (found, a.project)
+        && asked != found
+    {
+        let message = format!(
+            "session {id} ran in {cwd}, in project {found}: drop --project, or pass --project {found}"
+        );
+        return refuse("usage", message);
+    }
+    let Some(project) = found.or(a.project) else {
+        let message = format!("no registered project holds {cwd}: register it, or pass --project");
+        return refuse("not_found", message);
+    };
+    let Some(entry) = registry.iter().find(|e| e["name"] == project) else {
+        return refuse(
+            "not_found",
+            format!("no project named {project}; see mesa projects"),
+        );
+    };
+    let dir = entry["path"].as_str()?.to_owned();
+    let mut fields = Map::new();
+    fields.insert("project".into(), json!(project));
+    fields.insert("agent".into(), json!(agent));
+    fields.insert("agentSessionId".into(), json!(id));
+    fields.insert("adopted".into(), json!(true));
+    if cwd != dir {
+        fields.insert("cwd".into(), json!(cwd));
+    }
+    if let Some(name) = &name {
+        fields.insert("name".into(), json!(name));
+    }
+    if a.no_resume {
+        let record = crate::launch::create_record(ctx, fields)?;
+        return Some(Ok((record, project.to_owned(), Some(WARNING.to_owned()))));
+    }
+    if let Some(why) = crate::open_session::probe(agent) {
+        return refuse("agent_unavailable", why);
+    }
+    let launch = crate::agent_command::Launch {
+        defaults: &ctx.config["agents"],
+        model: None,
+        effort: None,
+    };
+    let flags: String = crate::agent_command::launch_flags(agent, &launch, None, &[])
+        .iter()
+        .map(|f| format!(" {}", crate::agent_command::plain_word(f)))
+        .collect();
+    let line = if agent == "claude" {
+        let allow = crate::process::shell_word(&crate::agent_command::claude_mesa_allow());
+        format!("claude --resume {id}{flags} {allow}")
+    } else {
+        format!(
+            "codex -c mesa.embedded=true{flags} resume {} -C {}",
+            crate::process::shell_word(id),
+            crate::process::shell_word(&cwd)
+        )
+    };
+    let command = |_: &Map<String, Value>| Some(line.clone());
+    let start = crate::launch::Start {
+        additional: Vec::new(),
+        worktree: None,
+        project: Some(&dir),
+        skills: Some(crate::skills::linker(call, project)?),
+        codex_untrusted: crate::open_session::codex_untrusted(ctx, agent)?,
+        command: &command,
+    };
+    let (record, warning) = match crate::launch::launch(ctx, fields, &start)? {
+        Ok(done) => done,
+        Err((code, message)) => return refuse(code, message),
+    };
+    let warning = crate::launch::join_warnings(Some(WARNING.to_owned()), warning);
+    Some(Ok((record, project.to_owned(), warning)))
+}
+
 /// nativeConversation: the agent whose transcripts hold conversation `id` and the folder it ran
 /// in, Claude Code's first; `Some(None)` when on disk nowhere, `None` when unsure.
-fn conversation(home: &str, id: &str) -> Option<Option<(&'static str, String)>> {
+pub(crate) fn conversation(home: &str, id: &str) -> Option<Option<(&'static str, String)>> {
     if let Some(file) = crate::conversation_search::transcript(home, "claude", id)? {
         let head = file_head(&file, 1 << 20, |h| {
             crate::native_history::cwd_of(h) != Some(None)
@@ -234,7 +275,7 @@ fn native_name(home: &str, agent: &str, id: &str) -> Option<Option<String>> {
 }
 
 /// projectOf: the innermost registered project holding `cwd`, else the one named like its folder.
-fn project_of<'a>(cwd: &str, registry: &'a [Value]) -> Option<&'a str> {
+pub(crate) fn project_of<'a>(cwd: &str, registry: &'a [Value]) -> Option<&'a str> {
     let inside = registry
         .iter()
         .filter_map(|e| Some((e["name"].as_str()?, e["path"].as_str()?)))
