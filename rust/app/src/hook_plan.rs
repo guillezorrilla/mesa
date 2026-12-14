@@ -9,7 +9,7 @@ use serde_json::{Map, Value};
 use crate::dispatch::Call;
 use crate::hook::{Record, config_if_any, explore_on_haiku};
 use crate::hook_due::{capture_due, claims_done, queued_after};
-use crate::hook_pointer::pointer;
+use crate::hook_pointer::{cwd_of, started_pointer};
 use crate::output::fail;
 
 /// A record update after the event is written: core's error when it fails, a held lock's as
@@ -193,42 +193,10 @@ pub(crate) fn plan(
             }
         }
         "SessionStart" => {
-            if let Some(started) = owner {
-                let folder = started["cwd"]
-                    .as_str()
-                    .or_else(|| started["worktree"]["path"].as_str())
-                    .map(str::to_owned);
-                let cwd = match folder {
-                    Some(cwd) => Some(cwd),
-                    None => {
-                        let registry = crate::profile::path(call, "registry")?;
-                        crate::projects::registry(Path::new(&registry))?
-                            .iter()
-                            .find(|e| e["name"] == started["project"])
-                            .and_then(|e| e["path"].as_str().map(str::to_owned))
-                    }
-                };
-                if let Some(cwd) = cwd {
-                    let config = config()?;
-                    // decisionsReach: the decision command is configured while a model is and the
-                    // person has not turned it off, which a session's decisions file says.
-                    let decisions = if model(&config) == "none" {
-                        false
-                    } else {
-                        let file = crate::profile::path(call, "decisions")?;
-                        let file =
-                            Path::new(&file).join(format!("{}.json", started["id"].as_str()?));
-                        if file.exists() {
-                            return None;
-                        }
-                        true
-                    };
-                    let guidelines = config
-                        .as_ref()
-                        .is_some_and(|c| c["sessions"]["guidelines"] == true);
-                    let profile = crate::profile::name(call)?;
-                    plan.instruction = pointer(started, &profile, &cwd, decisions, guidelines);
-                }
+            if let Some(started) = owner
+                && let Some(cwd) = cwd_of(call, started)?
+            {
+                plan.instruction = started_pointer(call, started, &cwd, &config()?)?;
             }
         }
         _ => {}

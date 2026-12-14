@@ -1,6 +1,7 @@
 //! `mesa automations status|install|uninstall` as core's automations/service.ts runs them: the
 //! run ledger (automations/state.ts) with no runs, and the profile's scheduler LaunchAgent
-//! (automations/launchd.ts over launch_agent.rs). A ledger with runs is the original's.
+//! (automations/launchd.ts over launch_agent.rs). Status, install and uninstall leave a ledger with
+//! runs to the original; the tick reads it (`run_ledger`).
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -10,6 +11,7 @@ use serde_json::{Map, Value, json};
 use crate::dispatch::Call;
 use crate::launch_agent::{Agent, Threw};
 use crate::output::{fail, say_data, usage_error};
+use crate::schema::*;
 
 /// `StateSchema`'s keys, in the order its parse writes them.
 const KEYS: [&str; 7] = [
@@ -57,9 +59,94 @@ fn iso(v: &Value) -> bool {
     })
 }
 
+/// RunSchema's keys, in the order its parse writes them.
+const RUN_KEYS: [&str; 9] = [
+    "id",
+    "rule",
+    "trigger",
+    "status",
+    "approved",
+    "startedAt",
+    "endedAt",
+    "result",
+    "reason",
+];
+
+/// automations/state.ts RunSchema; `result` (a record of anything) is checked apart.
+fn run_schema() -> S {
+    obj(vec![
+        ("id", Matches(crate::receipts::ulid)),
+        ("rule", crate::automation_rules::rule_schema()),
+        (
+            "trigger",
+            // TriggerSchema; a trigger with a `decision` (a state rule's) is the original's.
+            obj(vec![
+                ("kind", Enum(&["cron", "file", "state"])),
+                ("at", Time),
+                ("session", opt(text())),
+                ("previous", opt(text())),
+                ("value", text()),
+                ("confidence", opt(num(0.0, 1.0))),
+                ("source", opt(text())),
+            ]),
+        ),
+        (
+            "status",
+            Enum(&[
+                "pending",
+                "queued",
+                "running",
+                "done",
+                "failed",
+                "cancelled",
+            ]),
+        ),
+        ("approved", def(Bool, json!(false))),
+        ("startedAt", opt(Time)),
+        ("endedAt", opt(Time)),
+        ("reason", opt(text())),
+    ])
+}
+
+/// The runs as RunSchema parses them, each in its order; `None` for one only the original judges.
+fn runs(list: &Value) -> Option<Value> {
+    let mut out = Vec::new();
+    for run in list.as_array()? {
+        let mut run = run.as_object()?.clone();
+        let result = run.shift_remove("result");
+        if result.as_ref().is_some_and(|r| !r.is_object()) {
+            return None;
+        }
+        let mut parsed = parse(&run_schema(), Some(&Value::Object(run)))??;
+        let parsed = parsed.as_object_mut()?;
+        if let Some(result) = result {
+            parsed.insert("result".into(), result);
+        }
+        out.push(Value::Object(
+            RUN_KEYS
+                .iter()
+                .filter_map(|k| Some((k.to_string(), parsed.get(*k)?.clone())))
+                .collect(),
+        ));
+    }
+    Some(Value::Array(out))
+}
+
 /// The ledger as `readYaml` parses it, in the schema's order, or its invalid_config for text
 /// that is not YAML; `None` when it holds runs or a shape only the original judges.
-fn ledger(file: &Path) -> Option<Result<Map<String, Value>, crate::output::Failure>> {
+pub fn ledger(file: &Path) -> Option<Result<Map<String, Value>, crate::output::Failure>> {
+    read(file, false)
+}
+
+/// As `ledger`, its runs read too.
+pub fn run_ledger(file: &Path) -> Option<Map<String, Value>> {
+    read(file, true)?.ok()
+}
+
+fn read(
+    file: &Path,
+    with_runs: bool,
+) -> Option<Result<Map<String, Value>, crate::output::Failure>> {
     if !file.exists() {
         return Some(Ok(default()));
     }
@@ -79,18 +166,27 @@ fn ledger(file: &Path) -> Option<Result<Map<String, Value>, crate::output::Failu
             .is_some_and(|m| m.values().all(Value::is_string))
     };
     let empty = |v: &Value| v.as_array().is_some_and(Vec::is_empty);
+    let list: fn(&Value) -> bool = if with_runs { Value::is_array } else { empty };
     (fine("installed", Value::is_boolean, true)
         && fine("stopping", Value::is_boolean, false)
         && fine("operation", holder, false)
         && fine("observations", observations, true)
         && fine("observedAt", iso, false)
         && fine("worker", holder, false)
-        && fine("runs", empty, true))
+        && fine("runs", list, true))
     .then_some(())?;
-    Some(Ok(KEYS
+    let mut out: Map<String, Value> = KEYS
         .iter()
         .filter_map(|k| Some((k.to_string(), read.get(*k)?.clone())))
-        .collect()))
+        .collect();
+    out.insert("runs".into(), runs(&out["runs"])?);
+    Some(Ok(out))
+}
+
+/// `state.read().installed`, runs and all; `None` for a ledger only the original reads.
+pub fn installed(call: &Call) -> Option<bool> {
+    let file = crate::profile::path(call, "automationState")?;
+    Some(run_ledger(Path::new(&file))?["installed"] == true)
 }
 
 fn default() -> Map<String, Value> {
@@ -114,21 +210,35 @@ fn status(ledger: &Map<String, Value>, agent: &Agent) -> Result<Value, Threw> {
     Ok(Value::Object(data))
 }
 
-/// The ledger written as `changeYaml` writes it: the schema's order, 0600.
-fn save(file: &Path, ledger: &Map<String, Value>) -> Option<()> {
-    let ordered: Map<String, Value> = KEYS
+/// The ledger written as `changeYaml` writes it: the schema's order, its runs' too, 0600.
+pub fn save(file: &Path, ledger: &Map<String, Value>) -> Option<()> {
+    let mut ordered: Map<String, Value> = KEYS
         .iter()
         .filter_map(|k| Some((k.to_string(), ledger.get(*k)?.clone())))
         .collect();
+    ordered.insert("runs".into(), runs(ordered.get("runs")?)?);
     let text = crate::yaml::write(&Value::Object(ordered), None)?;
     crate::state::write_atomic(file, text.as_bytes(), 0o600)
 }
 
 /// `state.update`: the ledger changed under its lock, waited for as core waits.
-fn update<R>(file: &Path, mut change: impl FnMut(&mut Map<String, Value>) -> R) -> Option<R> {
+pub fn update<R>(file: &Path, change: impl FnMut(&mut Map<String, Value>) -> R) -> Option<R> {
+    changed(file, |f| ledger(f)?.ok(), change)
+}
+
+/// As `update`, over a ledger with runs.
+pub fn update_runs<R>(file: &Path, change: impl FnMut(&mut Map<String, Value>) -> R) -> Option<R> {
+    changed(file, run_ledger, change)
+}
+
+fn changed<R>(
+    file: &Path,
+    read: fn(&Path) -> Option<Map<String, Value>>,
+    mut change: impl FnMut(&mut Map<String, Value>) -> R,
+) -> Option<R> {
     for _ in 0..50 {
         let done = crate::state::locked(file, || {
-            let mut ledger = ledger(file)?.ok()?;
+            let mut ledger = read(file)?;
             let out = change(&mut ledger);
             save(file, &ledger)?;
             Some(out)

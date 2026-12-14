@@ -84,15 +84,18 @@ pub fn deliver_idle(
     what: What,
 ) -> Option<Map<String, Value>> {
     let id = row["id"].as_str()?;
-    let opts = crate::send::Opts {
+    let flags = crate::send::Flags {
+        force: false,
+        yes: false,
+        from: None,
         no_from: true,
-        ..Default::default()
+        asks: true,
     };
     let mut out = placed(row);
-    match crate::send::send(call, id, &what.prompt, &opts)? {
+    match crate::send::sent_with(call, id, &what.prompt, None, flags)? {
         Ok(sent) => {
             let outputs = json!({
-                "chars": sent["chars"],
+                "chars": sent.result["chars"],
                 "state": row["lastState"]["state"],
                 "confidence": row["lastState"]["confidence"],
                 "probabilities": placement.probabilities,
@@ -109,8 +112,7 @@ pub fn deliver_idle(
                 ..Default::default()
             };
             let (receipt, written) = crate::receipt_write::record(call, action)?;
-            let warning =
-                crate::launch::join_warnings(sent["warning"].as_str().map(str::to_owned), written);
+            let warning = crate::launch::join_warnings(sent.warning, written);
             out.insert("status".into(), json!("delivered"));
             out.insert("receipt".into(), receipt);
             if let Some(w) = warning {
@@ -119,7 +121,7 @@ pub fn deliver_idle(
         }
         // A view that could not open has answered already: the original's, which is never reached
         // for a session in a live window (the caller sends only to those).
-        Err(Refused::Answered(_)) => return None,
+        Err(Refused::Printed(_)) => return None,
         Err(Refused::Failed(f)) => {
             let typed_nothing = f.code == "usage"
                 || (f.code == "not_found"

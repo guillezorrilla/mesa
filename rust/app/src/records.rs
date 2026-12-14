@@ -279,6 +279,28 @@ fn event(e: &Value) -> bool {
 /// schema's order, or
 /// `None` when it does not pass here.
 pub fn parse_record(value: &Value) -> Option<Map<String, Value>> {
+    let known = fielded(value)?;
+    rules(&known).then(|| shaped(&known))
+}
+
+/// recordRules' message, which zod gives at the record's root.
+const RULES: &str = "plain terminals need terminal kind and agent; General sessions need an absolute cwd and no worktree; additional projects need a project worktree and are each another project, once";
+
+/// `store.get` of session `id`'s file when every field passes but recordRules: core's
+/// invalid_config naming the file; none for any other file.
+pub fn rules_refusal(dir: &Path, id: &str) -> Option<crate::output::Failure> {
+    let file = dir.join(format!("{id}.json"));
+    let text = String::from_utf8(std::fs::read(&file).ok()?).ok()?;
+    let known = fielded(&crate::js_json::parse(&text)??)?;
+    (known.get("id")? == id && !rules(&known)).then(|| {
+        let message = format!("{}: (root): {RULES}", file.display());
+        crate::output::Failure::new("invalid_config", message)
+            .with(serde_json::json!({"issues": [{"path": "", "message": RULES}]}))
+    })
+}
+
+/// A record's fields and events as the schema reads them, before recordRules.
+fn fielded(value: &Value) -> Option<Map<String, Value>> {
     let shape = fields();
     let given = value.as_object()?;
     let mut known = Map::new();
@@ -303,7 +325,7 @@ pub fn parse_record(value: &Value) -> Option<Map<String, Value>> {
     if let Some(r) = known.get("finalReply").filter(|r| !r.is_null()) {
         parse(&reply, Some(r))?;
     }
-    rules(&known).then(|| shaped(&known))
+    Some(known)
 }
 
 /// A record's keys in SessionRecordFields' order, as zod's parse gives them back (`events` and

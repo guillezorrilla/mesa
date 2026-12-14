@@ -94,20 +94,6 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             }
             Some(usage_error(json, "select a stash ref from git stash list"))
         }
-        // resolveCheckout: the root first, then the selected folder, which must be there.
-        "worktrees rerun" => {
-            let checkout = match crate::git::opened_checkout(call, call.one("project")?)? {
-                Ok(checkout) => checkout,
-                Err(code) => return Some(code),
-            };
-            drop(checkout);
-            let selected = call.one("checkout")?;
-            if std::fs::canonicalize(selected).is_ok() {
-                return None;
-            }
-            let message = format!("checkout {selected} is unavailable");
-            Some(fail(json, "not_found", &message))
-        }
         _ => None,
     }
 }

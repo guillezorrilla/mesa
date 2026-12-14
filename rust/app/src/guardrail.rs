@@ -47,7 +47,7 @@ fn level(call: &Call, project: &str) -> Option<Option<String>> {
         return Some(None);
     }
     Some(Some(
-        crate::projects::project(dir)?["guardrail"]
+        crate::projects::project_full(dir)?.ok()?["guardrail"]
             .as_str()?
             .to_owned(),
     ))

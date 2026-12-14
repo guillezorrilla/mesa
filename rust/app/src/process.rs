@@ -1,6 +1,7 @@
 //! lib/process.ts's runner: a program in this process's environment, stdin closed, a timeout in
-//! seconds. `run` gives `None` for a program that does not start, one past its timeout (killed),
-//! or output that is not UTF-8; `exec` answers each as `envRunner` does, in execFile's words.
+//! seconds, its output decoded as UTF-8 with replacements. `run` gives `None` for a program that
+//! does not start or one past its timeout (killed); `exec` answers each as `envRunner` does, in
+//! execFile's words.
 
 use std::io::Read;
 use std::process::{Command, Stdio};
@@ -11,19 +12,30 @@ pub struct Ran {
     pub ok: bool,
     pub stdout: String,
     pub stderr: String,
+    /// execFile's own message for a failed run: `Command failed: <file> <args>`.
+    pub failed: String,
 }
 
 impl Ran {
-    /// A failed run's `detail`: `(stderr || stdout).trim()`; `None` when both are empty (core
-    /// then says execFile's own message).
+    /// A failed run's `detail`: `(stderr || stdout || error.message).trim()`, always `Some`.
     pub fn detail(&self) -> Option<&str> {
-        let text = if self.stderr.is_empty() {
+        let text = if !self.stderr.is_empty() {
+            &self.stderr
+        } else if !self.stdout.is_empty() {
             &self.stdout
         } else {
-            &self.stderr
+            &self.failed
         };
-        Some(text.trim()).filter(|t| !t.is_empty())
+        Some(crate::schema::js_trim(text))
     }
+}
+
+/// execFile's error message for `program` run with `args` that failed with no stderr.
+pub fn command_failed(program: &str, args: &[&str]) -> String {
+    format!(
+        "Command failed: {}\n",
+        [&[program], args].concat().join(" ")
+    )
 }
 
 pub fn run(program: &str, args: &[&str], seconds: u64) -> Option<Ran> {
@@ -124,7 +136,10 @@ fn launch(
 pub fn run_input(program: &str, args: &[&str], seconds: u64, input: Option<&[u8]>) -> Option<Ran> {
     let mut command = Command::new(self::program(program));
     command.args(args);
-    ran(launch(&mut command, seconds, input, SIGKILL)?)
+    ran(
+        launch(&mut command, seconds, input, SIGKILL)?,
+        command_failed(program, args),
+    )
 }
 
 /// `run` in folder `cwd`, with the variables `unset` left out of its environment.
@@ -140,16 +155,21 @@ pub fn run_in(
     for name in unset {
         command.env_remove(name);
     }
-    ran(launch(&mut command, seconds, None, SIGKILL)?)
+    let words: Vec<&str> = args.iter().map(String::as_str).collect();
+    ran(
+        launch(&mut command, seconds, None, SIGKILL)?,
+        command_failed(program, &words),
+    )
 }
 
-/// A run that exited with UTF-8 output; anything else is `None`.
-fn ran(launched: Launched) -> Option<Ran> {
+/// A run that exited, its output decoded as execFile decodes it; anything else is `None`.
+fn ran(launched: Launched, failed: String) -> Option<Ran> {
     match launched {
         Launched::Done(status, out, err) => Some(Ran {
             ok: status.success(),
-            stdout: String::from_utf8(out).ok()?,
-            stderr: String::from_utf8(err).ok()?,
+            stdout: String::from_utf8_lossy(&out).into_owned(),
+            stderr: String::from_utf8_lossy(&err).into_owned(),
+            failed,
         }),
         _ => None,
     }
@@ -208,11 +228,7 @@ pub fn exec_at(
 ) -> Option<Outcome> {
     const SIGTERM: i32 = 15;
     let file = self::program(program);
-    let command = || {
-        let mut words = vec![file.as_str()];
-        words.extend(args);
-        format!("Command failed: {}\n", words.join(" "))
-    };
+    let command = || command_failed(&file, args);
     let text = |b: Vec<u8>| String::from_utf8_lossy(&b).into_owned();
     let mut cmd = Command::new(&file);
     cmd.args(args);
@@ -302,4 +318,26 @@ fn replace_with(argv: &[String]) -> std::io::Error {
     use std::os::unix::process::CommandExt;
     let _ = std::io::stdout().flush();
     Command::new("/usr/bin/env").arg0("env").args(argv).exec()
+}
+
+#[cfg(test)]
+mod ran_tests {
+    use super::*;
+
+    #[test]
+    fn a_failed_run_that_said_nothing_gives_execfiles_message() {
+        let ran = run("/usr/bin/false", &["a  b"], 5).unwrap_or_else(|| panic!("false ran"));
+        assert_eq!(ran.detail(), Some("Command failed: /usr/bin/false a  b"));
+    }
+
+    #[test]
+    fn output_that_is_not_utf8_reads_with_replacements() {
+        let ran = run(
+            "/bin/sh",
+            &["-c", "printf 'A\\360\\237\\230B\\377' >&2; exit 3"],
+            5,
+        )
+        .unwrap_or_else(|| panic!("sh ran"));
+        assert_eq!(ran.detail(), Some("A\u{FFFD}B\u{FFFD}"));
+    }
 }

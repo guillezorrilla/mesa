@@ -425,7 +425,7 @@ macro_rules! or_code {
 pub(crate) use {or_code, or_fail};
 
 /// `text.slice(0, n)` in UTF-16 units; `None` when it would cut a character in two.
-fn utf16_head(text: &str, n: usize) -> Option<&str> {
+pub(crate) fn utf16_head(text: &str, n: usize) -> Option<&str> {
     let mut units = 0;
     for (at, c) in text.char_indices() {
         if units == n {

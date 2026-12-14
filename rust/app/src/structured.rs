@@ -157,6 +157,11 @@ fn prompt_of(id: &str, w: &Waiting) -> Value {
     Value::Object(p)
 }
 
+/// `journalPrompt`: the prompt journal `lines` say session `id`'s agent waits on.
+pub fn journal_prompt(lines: &[&str], id: &str, agent: &str) -> Option<Option<Value>> {
+    Some(waiting_request(lines, agent)?.map(|w| prompt_of(id, &w)))
+}
+
 /// The host socket of session `id`.
 fn socket(call: &Call, id: &str) -> Option<std::path::PathBuf> {
     Some(Path::new(&crate::profile::path(call, "hosts")?).join(format!("{id}.sock")))

@@ -1,5 +1,5 @@
 //! A project checkout's files as core's files/browse.ts and editor.ts read them: a bounded tree,
-//! a search by name, and one UTF-8 file with its revision. Symlinks are never followed; a name
+//! a search by name, one UTF-8 file with its revision, and a session's terminal file link. Symlinks are never followed; a name
 //! the collation does not cover, or an unexpected read error, goes to the original.
 
 use std::collections::HashSet;
@@ -26,6 +26,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     }
     let json = call.json;
     match call.name.as_str() {
+        "files link" => link(call),
         "files read" => {
             let line = match line_flag(call)? {
                 Ok(line) => line,
@@ -286,6 +287,83 @@ fn walk(root: &str, skip: &HashSet<String>, visit: &mut dyn FnMut(Value) -> bool
 
 type Refusal = (&'static str, String);
 
+/// files/link.ts `resolveSessionFileLink`: terminal text read as a place in the session's own
+/// checkout (its folder, else the project's root), the file there read to check the line.
+fn link(call: &Call) -> Option<ExitCode> {
+    let json = call.json;
+    let id = call.one("session")?;
+    if let Some(code) = crate::lookups::session(call, id) {
+        return Some(code);
+    }
+    let sessions = crate::profile::path(call, "sessions")?;
+    let session = crate::records::find(std::path::Path::new(&sessions), id)?.ok()??;
+    if let Err(code) = crate::config::open(call)? {
+        return Some(code);
+    }
+    let project = session.get("project")?.as_str()?;
+    let folder = session
+        .get("cwd")
+        .or_else(|| session.get("worktree").map(|w| &w["path"]))
+        .and_then(Value::as_str);
+    let registry = crate::projects::registry(std::path::Path::new(&crate::profile::path(
+        call, "registry",
+    )?))?;
+    let at = match crate::git::resolve_checkout(&registry, project, folder) {
+        Ok(at) => at,
+        Err(failed) => return Some(fail(json, failed.code, &failed.message)),
+    };
+    let root =
+        fs::canonicalize(registry.iter().find(|e| e["name"] == project)?["path"].as_str()?).ok()?;
+    let checkout = json!({"project": project, "path": at, "registered": Path::new(&at) == root});
+    let Some((path, line)) = file_target(call.one("target")?) else {
+        return Some(usage_error(json, "file link needs a path"));
+    };
+    let Some(line) = line.unwrap_or(Some(1)) else {
+        return Some(usage_error(json, "file link line is invalid"));
+    };
+    let path = if path.starts_with('/') {
+        crate::worktree_create::relative(&at, &crate::opened::absolute(path)?)
+    } else {
+        path.to_owned()
+    };
+    let file = match read(checkout, &path, Some(line))? {
+        Ok(file) => file,
+        Err((code, message)) => return Some(fail(json, code, &message)),
+    };
+    let data = json!({"project": project, "checkout": at, "path": file["path"], "line": line});
+    let text = format!("{project}: {}:{line}", file["path"].as_str()?);
+    Some(say_data(json, &data, &text))
+}
+
+/// file-target.ts `parseFileTarget`: the path and the line it names (`Some(None)`: past a safe
+/// integer), or `None` with no path; `.` stops at a line terminator, as JavaScript's does.
+fn file_target(target: &str) -> Option<(&str, Option<Option<u64>>)> {
+    let target = crate::schema::js_trim(target);
+    if target.contains(['\n', '\r', '\u{2028}', '\u{2029}']) {
+        return None;
+    }
+    let digits = |s: &str, first: bool| {
+        !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()) && (!first || !s.starts_with('0'))
+    };
+    // The shortest path whose rest is `:line` or `:line:column`, else all of it.
+    let (path, line) = target
+        .char_indices()
+        .map(|(i, _)| i)
+        .find_map(|i| {
+            let rest = target[i..].strip_prefix(':')?;
+            let line = rest.split_once(':').map_or(rest, |(l, _)| l);
+            let column = rest.split_once(':').map(|(_, c)| c);
+            (digits(line, true) && column.is_none_or(|c| digits(c, false)))
+                .then(|| (&target[..i], Some(line)))
+        })
+        .unwrap_or((target, None));
+    if path.is_empty() {
+        return None;
+    }
+    let line = line.map(|l| l.parse::<u64>().ok().filter(|n| *n <= MAX_SAFE));
+    Some((path, line))
+}
+
 /// `readWorkspaceFile`: the file at `path`, checked part by part, as UTF-8 text with its sha256.
 pub fn read(checkout: Value, path: &str, line: Option<u64>) -> Option<Result<Value, Refusal>> {
     let root = checkout["path"].as_str()?.to_owned();
@@ -356,6 +434,11 @@ pub fn create_checked(root: &str, path: &str) -> Option<Result<String, Refusal>>
         }
     }
     checked(root, path, true)
+}
+
+/// `checkedFilePath` of an existing file.
+pub fn checked_file(root: &str, path: &str) -> Option<Result<String, Refusal>> {
+    checked(root, path, false)
 }
 
 /// `checkedFilePath`: each part below the checkout must exist, cross no symlink and stay inside.

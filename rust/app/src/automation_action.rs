@@ -1,0 +1,256 @@
+//! automations/actions.ts `automationAction`: a queued run's action through its owner, behind the
+//! guardrail with the run's approval and no force, kept in an `automation` receipt with the
+//! trigger's Decision and the guardrail's. The actions this port runs: `send` and `open`.
+
+use std::path::Path;
+
+use serde_json::{Value, json};
+
+use crate::dispatch::Call;
+use crate::output::Failure;
+
+/// Whether `run` is one this port runs (`automation` answers it), settled before the tick writes.
+pub fn ready(call: &Call, run: &Value) -> bool {
+    let rule = &run["rule"];
+    // A trigger with a Decision is a ledger the scheduler's reader leaves to the original.
+    if run["trigger"].get("decision").is_some() {
+        return false;
+    }
+    match rule["run"].as_str() {
+        // An unregistered project is said by `launchProject` as the session opens.
+        Some("open") => (|| {
+            let registry = crate::profile::path(call, "registry")?;
+            let registry = crate::projects::registry(Path::new(&registry))?;
+            Some(registry.iter().any(|e| e["name"] == rule["project"]))
+        })()
+        .unwrap_or(false),
+        Some("send") => (|| {
+            let dir = crate::profile::path(call, "sessions")?;
+            let id = rule["session"].as_str()?;
+            let found = crate::records::find(Path::new(&dir), id)?.ok()?;
+            // A background session with no view gets one first, which says its own failures.
+            Some(found.is_none_or(|r| {
+                !crate::js_json::truthy(r.get("backgroundId").unwrap_or(&Value::Null))
+            }))
+        })()
+        .unwrap_or(false),
+        _ => false,
+    }
+}
+
+/// `automationAction` for `run`: what the ledger keeps as its result, or the failure's message
+/// redacted and whether the guardrail asked; `None` before anything is done for the original's.
+pub fn automation(call: &Call, run: &Value) -> Option<Result<Value, (bool, String)>> {
+    let rule = &run["rule"];
+    let (name, action) = (rule["name"].as_str()?, rule["run"].as_str()?);
+    let project = rule["project"].as_str()?;
+    let approved = run["approved"] == true;
+    let config = crate::config::open(call)?.ok()?;
+    let secrets = crate::config::secrets(&config);
+    let home = std::env::var("HOME").ok()?;
+    let vault = crate::receipt_write::vault_for(call)?;
+    let profile = crate::profile::name(call)?;
+    let argv = crate::dispatch::argv()?;
+    let mut decisions = Vec::new();
+    if crate::js_json::truthy(&run["trigger"]["decision"]) {
+        decisions = crate::receipt_write::decision_entries(&run["trigger"]["decision"]);
+    }
+    let receipt = |status: &'static str, summary: String, outputs: Value, decisions: Vec<Value>| {
+        crate::receipt_write::Action {
+            kind_type: "action",
+            kind: "automation",
+            summary,
+            project: Some(project.to_owned()),
+            session: None,
+            agent: None,
+            actor: None,
+            status,
+            decisions,
+            inputs: json!({
+                "automation": {"rule": name, "run": run["id"]},
+                "trigger": run["trigger"],
+                "action": action,
+                "approved": approved,
+            }),
+            outputs,
+            cost: None,
+        }
+    };
+    let text = match (rule["prompt"].as_str(), rule["goal"].as_str()) {
+        (Some(prompt), _) => prompt.to_owned(),
+        (None, Some(goal)) => goal.to_owned(),
+        _ => format!(
+            "{action} {}",
+            rule["skill"].as_str().unwrap_or("imported items")
+        ),
+    };
+    let target = rule["session"].as_str().unwrap_or(project);
+    let done = match action {
+        "send" => send(call, rule, approved, &text, target, &mut decisions)?,
+        "open" => open(call, run, approved, &text, target, &mut decisions)?,
+        _ => return None,
+    };
+    match done {
+        Ok((result, own)) => {
+            let (kept, written) = crate::receipt_write::kept(
+                vault,
+                &profile,
+                &argv,
+                receipt(
+                    "",
+                    format!("Automation {name}: {action}"),
+                    result.clone(),
+                    decisions,
+                ),
+            );
+            let mut data = result;
+            data["automationReceipt"] = kept;
+            if let Some(w) = crate::launch::join_warnings(own, written) {
+                data["warning"] = json!(w);
+            }
+            Some(Ok(data))
+        }
+        Err(failure) => {
+            let message = crate::redact::whole(&failure.message, &home, &secrets);
+            if let Ok(vault) = &vault {
+                let blocked = failure.code == "guardrail_blocked";
+                let status = if blocked { "blocked" } else { "failed" };
+                let error = json!({"error": {"code": failure.code, "message": message}});
+                let a = receipt(
+                    status,
+                    format!("Automation {name} failed"),
+                    error,
+                    decisions,
+                );
+                crate::receipt_write::write(vault, &profile, &argv, a, crate::state::now_ms());
+            }
+            let ask = failure
+                .details
+                .as_ref()
+                .is_some_and(|d| d["verdict"] == "ask")
+                && failure.code == "guardrail_blocked";
+            Some(Err((ask, message)))
+        }
+    }
+}
+
+type Done = Result<(Value, Option<String>), Failure>;
+
+/// The guardrail's gate on the action, its Decision kept; a stop as the failure.
+fn gate(
+    call: &Call,
+    rule: &Value,
+    approved: bool,
+    text: &str,
+    target: &str,
+    decisions: &mut Vec<Value>,
+) -> Option<Result<(), Failure>> {
+    let (action, project) = (rule["run"].as_str()?, rule["project"].as_str()?);
+    let (check, gate) = crate::guardrail_gate::pass_with(
+        call,
+        action,
+        target,
+        text,
+        Some(project),
+        [false, approved, false],
+    )?;
+    decisions.extend(crate::receipt_write::decision_entries(&check.decision));
+    Some(match gate {
+        crate::guardrail_gate::Gate::Through(_) => Ok(()),
+        crate::guardrail_gate::Gate::Blocked(message) => {
+            Err(Failure::new("guardrail_blocked", message).with(check.value()))
+        }
+    })
+}
+
+/// The `open` action: a session of the rule's project with its goal, the run kept on its record.
+fn open(
+    call: &Call,
+    run: &Value,
+    approved: bool,
+    text: &str,
+    target: &str,
+    decisions: &mut Vec<Value>,
+) -> Option<Done> {
+    let rule = &run["rule"];
+    if let Err(failure) = gate(call, rule, approved, text, target, decisions)? {
+        return Some(Err(failure));
+    }
+    let config = crate::config::open(call)?.ok()?;
+    let o = crate::open_session::Open {
+        worker: false,
+        project: Some(rule["project"].as_str()?),
+        general: false,
+        agent: Some(rule["agent"].as_str().unwrap_or("claude")),
+        mode: None,
+        model: None,
+        effort: None,
+        view: None,
+        goal: Some(rule["goal"].as_str()?.to_owned()),
+        parent: None,
+        no_parent: false,
+        after: None,
+        branch: None,
+        base: None,
+        background: false,
+        with: Vec::new(),
+        from: None,
+        attach: false,
+        checkout: None,
+        worktree: None,
+        decided: None,
+        cwd: None,
+        automation: Some(json!({"rule": rule["name"], "run": run["id"]})),
+    };
+    Some(match crate::open_session::opened(call, config, &o)? {
+        crate::open_session::Opened::Started(record, receipt, warning, _) => Ok((
+            json!({"session": record.get("id")?, "receipt": receipt}),
+            warning,
+        )),
+        crate::open_session::Opened::Refused(failure) => Err(failure),
+        // `ready` leaves a project that would be said on the way to the original.
+        crate::open_session::Opened::Said(_) => return None,
+    })
+}
+
+/// The `send` action: the rule's prompt to its session, which must be the rule's project's.
+fn send(
+    call: &Call,
+    rule: &Value,
+    approved: bool,
+    text: &str,
+    target: &str,
+    decisions: &mut Vec<Value>,
+) -> Option<Done> {
+    if let Err(failure) = gate(call, rule, approved, text, target, decisions)? {
+        return Some(Err(failure));
+    }
+    let id = rule["session"].as_str()?;
+    let dir = crate::profile::path(call, "sessions")?;
+    // store.get
+    let Some(session) = crate::records::find(Path::new(&dir), id)?.ok()? else {
+        return Some(Err(Failure::new("not_found", format!("no session {id}"))));
+    };
+    if session.get("project") != Some(&rule["project"]) {
+        let message = "automation target belongs to another project";
+        return Some(Err(Failure::new("usage", message)));
+    }
+    let flags = crate::send::Flags {
+        force: false,
+        yes: approved,
+        from: None,
+        no_from: true,
+        asks: false,
+    };
+    Some(
+        match crate::send::sent_with(call, id, rule["prompt"].as_str()?, None, flags)? {
+            Ok(done) => Ok((
+                json!({"session": id, "receipt": done.receipt}),
+                done.warning,
+            )),
+            Err(crate::send::Refused::Failed(failure)) => Err(failure),
+            // `ready` leaves a session that would print its own refusal to the original.
+            Err(crate::send::Refused::Printed(_)) => return None,
+        },
+    )
+}

@@ -1,9 +1,9 @@
 //! `mesa worktrees create` (worktrees/create.ts `createWorktree` through sessions/start/worktree.ts
 //! `addWorktree`): a linked worktree for a branch under the profile's location, a new branch
 //! started from its base, its base fetched first, then its sparse checkout, carried files
-//! (carry.rs) and setup. A session's start (`plan`) leaves a fetch, sparse checkout, carry or
-//! setup to the original. Both leave a path a session record could hold, a held lock, and git that
-//! does not answer to it.
+//! (carry.rs) and setup; a session's start (`plan`, then `make` and `setup`) the same. Both
+//! leave a path a session record could hold, a held lock, and git that does not answer to it; a
+//! session's start also a `setupWhile: parallel` setup and an unapproved one.
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -23,59 +23,58 @@ pub fn create(call: &Call) -> Option<ExitCode> {
         Ok(config) => config,
         Err(code) => return Some(code),
     };
-    let planned = match prepare(call, &config, project, branch, base, true)? {
+    let planned = match prepare(call, &config, project, branch, base)? {
         Ok(planned) => planned,
         Err(failure) => return Some(failure.answer(json)),
     };
-    let mut data = match make(&planned)? {
-        Ok(worktree) => worktree,
-        Err(message) => return Some(usage_error(json, &message)),
+    let (mut data, warning) = match make(&planned)? {
+        Ok(made) => made,
+        Err(failure) => return Some(failure.answer(json)),
     };
-    // After git's add: a failed sparse checkout or carry removes the worktree again.
-    let stopped = match settle(&planned)? {
-        Ok(stopped) => stopped,
-        Err(failure) => {
-            discard(&planned);
-            return Some(failure.answer(json));
-        }
-    };
-    let path = &planned.path;
-    // Setup may write user data: a failure leaves the checkout for a rerun.
-    if let Some((program, args)) = planned.setup.split_first() {
-        let args: Vec<&str> = args.iter().map(String::as_str).collect();
-        let (detail, missing) =
-            match crate::process::exec_at(program, &args, 120, None, Some(path))? {
-                crate::process::Outcome::Done(_) => (None, false),
-                crate::process::Outcome::Missing(d) => (Some(d), true),
-                crate::process::Outcome::TimedOut(d) | crate::process::Outcome::Failed(d) => {
-                    (Some(d), false)
-                }
-            };
-        if let Some(detail) = detail {
-            let words: Vec<&str> = planned.setup.iter().map(String::as_str).collect();
-            let hint = missing
-                .then(|| crate::project_trust::one_string_hint(&words))
-                .flatten()
-                .map(|h| format!(" ({h})"))
-                .unwrap_or_default();
-            let left = if Path::new(path).symlink_metadata().is_ok() {
-                "remains"
-            } else {
-                "is missing"
-            };
-            let message = format!("setup failed in {path}: {detail}{hint}; checkout {left}");
-            return Some(usage_error(json, &message));
-        }
+    if let Err(message) = setup(&planned)? {
+        return Some(usage_error(json, &message));
     }
-    let warning: Vec<String> = planned.fetched.iter().cloned().chain(stopped).collect();
-    let mut text = format!("created {path}");
-    if !warning.is_empty() {
-        let warning = warning.join("; ");
+    let mut text = format!("created {}", planned.path);
+    if let Some(warning) = warning {
         text = format!("{text}\nwarning: {warning}");
         data["warning"] = json!(warning);
     }
     data["receipt"] = json!(null);
     Some(say_data(json, &data, &text))
+}
+
+/// `worktreeCommand` of the setup `createWorktree` runs last, when there is one: setup may write
+/// user data, so a failure leaves the checkout for a rerun, in core's usage message.
+pub fn setup(p: &Planned) -> Option<Result<(), String>> {
+    if p.setup.is_empty() || p.beside {
+        return Some(Ok(()));
+    }
+    run_setup(&p.path, &p.setup)
+}
+
+/// `worktreeCommand(run, path, argv, 'setup')` of a configured, non-empty argv.
+pub fn run_setup(path: &str, argv: &[String]) -> Option<Result<(), String>> {
+    let (program, args) = argv.split_first()?;
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let (detail, missing) = match crate::process::exec_at(program, &args, 120, None, Some(path))? {
+        crate::process::Outcome::Done(_) => return Some(Ok(())),
+        crate::process::Outcome::Missing(d) => (d, true),
+        crate::process::Outcome::TimedOut(d) | crate::process::Outcome::Failed(d) => (d, false),
+    };
+    let words: Vec<&str> = argv.iter().map(String::as_str).collect();
+    let hint = missing
+        .then(|| crate::project_trust::one_string_hint(&words))
+        .flatten()
+        .map(|h| format!(" ({h})"))
+        .unwrap_or_default();
+    let left = if Path::new(path).symlink_metadata().is_ok() {
+        "remains"
+    } else {
+        "is missing"
+    };
+    Some(Err(format!(
+        "setup failed in {path}: {detail}{hint}; checkout {left}"
+    )))
 }
 
 /// createWorktree after the add: the sparse checkout, then the carry; its warning, or the failure
@@ -102,24 +101,40 @@ fn settle(p: &Planned) -> Option<Result<Option<String>, Failure>> {
 
 /// A worktree `createWorktree` would add, every check made.
 pub struct Planned {
-    repo: String,
+    pub repo: String,
     root: String,
     pub path: String,
     pub branch: String,
     base: Option<String>,
-    start: Option<String>,
+    /// The settings' base for a new branch, and the fetch stamps when its base is fetched first.
+    default_base: Option<String>,
+    fetch: Option<String>,
+    /// The branch is there already, so no new one starts.
+    local: bool,
     reused: bool,
     nested: bool,
-    /// What only `worktrees create` runs: the fetch's warning, sparse folders, carry and setup.
-    fetched: Option<String>,
     sparse: Vec<String>,
     carry: Vec<String>,
-    setup: Vec<String>,
+    pub setup: Vec<String>,
+    /// Its settings' `setupWhile: parallel`.
+    parallel: bool,
+    /// Its setup left to a Setup session beside the agent (`setupBeside`), not run here.
+    pub beside: bool,
+    /// Its setup runs, or its Setup session opened, so a failed start keeps the worktree
+    /// (launchWorktrees' `kept` and `keep`).
+    pub keeps: std::cell::Cell<bool>,
+}
+
+impl Planned {
+    /// createWorktree with `setupBeside`: a `setupWhile: parallel` setup is left to a Setup session.
+    pub fn leave_setup(&mut self) {
+        self.beside = self.parallel && !self.setup.is_empty();
+    }
 }
 
 /// `createWorktree`'s checks before git adds anything for a session's start: `Err` with core's
-/// refusal, `None` for the original (a path there already, a fetch, a sparse checkout, a carry or
-/// a setup).
+/// refusal, `None` for the original (a path there already, an unapproved setup, whose refusal
+/// carries details a caller with only a code and message does not say; `planned` says them).
 pub fn plan(
     call: &Call,
     config: &serde_json::Value,
@@ -127,18 +142,68 @@ pub fn plan(
     branch: &str,
     base: Option<&str>,
 ) -> Option<Result<Planned, crate::launch::Refusal>> {
-    Some(prepare(call, config, project, branch, base, false)?.map_err(|f| (f.code, f.message)))
+    match prepare(call, config, project, branch, base)? {
+        Err(f) if f.details.is_some() => None,
+        planned => Some(planned.map_err(|f| (f.code, f.message))),
+    }
 }
 
-/// `createWorktree` up to git's add; with `full`, its settings' fetch made too, and its sparse
-/// checkout, carry and approved setup kept for after the add.
+/// `plan` with core's refusal whole, an unapproved setup's details too.
+pub fn planned(
+    call: &Call,
+    config: &serde_json::Value,
+    project: &str,
+    branch: &str,
+    base: Option<&str>,
+) -> Option<Result<Planned, Failure>> {
+    prepare(call, config, project, branch, base)
+}
+
+/// `worktreeScript(profile, project, 'setup')`: the project's own setup once approved, else the
+/// profile's; core's needs_approval otherwise.
+pub fn setup_argv(
+    config: &serde_json::Value,
+    own: &serde_json::Value,
+    entry: &serde_json::Value,
+) -> Result<Vec<String>, Failure> {
+    let script = match own["worktrees"].get("setup") {
+        Some(script) => {
+            if let Some(failure) = crate::project_trust::unapproved(own, entry, "setup") {
+                return Err(failure);
+            }
+            script
+        }
+        None => &config["worktrees"]["setup"],
+    };
+    Ok(words(script))
+}
+
+fn words(v: &serde_json::Value) -> Vec<String> {
+    v.as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|w| w.as_str().map(str::to_owned))
+        .collect()
+}
+
+/// `setupBesideFor`: whether a session's start on a new branch of the project at `repo` leaves
+/// its setup to a Setup session (`setupWhile: parallel`); `None` for a mesa.yaml not read here.
+pub fn beside(config: &serde_json::Value, repo: &str) -> Option<bool> {
+    let own = crate::projects::project_full(repo)?.ok()?;
+    let at = own["worktrees"]
+        .get("setupWhile")
+        .unwrap_or(&config["worktrees"]["setupWhile"]);
+    Some(at == "parallel")
+}
+
+/// `createWorktree`'s checks up to git's add, its sparse checkout, carry and approved setup kept
+/// for after the add.
 fn prepare(
     call: &Call,
     config: &serde_json::Value,
     project: &str,
     branch: &str,
     base: Option<&str>,
-    full: bool,
 ) -> Option<Result<Planned, Failure>> {
     let refuse = |code: &'static str, message: String| Some(Err(Failure::new(code, message)));
     let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
@@ -171,45 +236,17 @@ fn prepare(
             format!("no mesa.yaml in {repo}; add one or run mesa register {repo} --create");
         return refuse("not_found", message);
     }
-    let own = if full {
-        match crate::projects::project_full(repo)? {
-            Ok(own) => own,
-            Err(failure) => return Some(Err(failure)),
-        }
-    } else {
-        crate::projects::project(repo)?
+    let own = match crate::projects::project_full(repo)? {
+        Ok(own) => own,
+        Err(failure) => return Some(Err(failure)),
     };
     let mut settings = config["worktrees"].clone();
     for (key, value) in own["worktrees"].as_object().into_iter().flatten() {
         settings[key] = value.clone();
     }
-    // A session's start leaves a fetch, a sparse checkout, carried files and scripts to the original.
-    let busy = |k: &str| settings[k].as_array().is_some_and(|a| !a.is_empty());
-    if !full
-        && (settings["fetch"] == true
-            || ["sparseDirectories", "carry", "setup", "teardown"]
-                .iter()
-                .any(|k| busy(k)))
-    {
-        return None;
-    }
-    let words = |v: &serde_json::Value| -> Vec<String> {
-        v.as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|w| w.as_str().map(str::to_owned))
-            .collect()
-    };
-    // worktreeScript: the project's own setup once approved, else the profile's.
-    let setup = if !full {
-        Vec::new()
-    } else if own["worktrees"].get("setup").is_some() {
-        if let Some(failure) = crate::project_trust::unapproved(&own, entry, "setup") {
-            return Some(Err(failure));
-        }
-        words(&own["worktrees"]["setup"])
-    } else {
-        words(&config["worktrees"]["setup"])
+    let setup = match setup_argv(config, &own, entry) {
+        Ok(setup) => setup,
+        Err(failure) => return Some(Err(failure)),
     };
     let default_base = settings["base"].as_str();
     // requireGitTop.
@@ -263,35 +300,10 @@ fn prepare(
     {
         return None;
     }
-    let stamps = if settings["fetch"] == true {
+    let fetch = if settings["fetch"] == true {
         Some(crate::profile::path(call, "fetches")?)
     } else {
         None
-    };
-    if let Some(stamps) = &stamps
-        && local.is_none()
-        && base.is_none()
-        && default_base.is_none()
-    {
-        crate::worktree_fetch::fetch_if_on_origin(repo, stamps, branch)?;
-    }
-    let start = match local {
-        Some(_) => None,
-        None => match base.or(default_base) {
-            Some(base) => Some(base.to_owned()),
-            None => match default_start(repo, branch)? {
-                Some(base) => Some(base),
-                None => {
-                    let message =
-                        format!("{repo} has no default branch to start from: pass --base");
-                    return refuse("usage", message);
-                }
-            },
-        },
-    };
-    let fetched = match (&stamps, &start) {
-        (Some(stamps), Some(start)) => crate::worktree_fetch::fetch_base(repo, stamps, start)?,
-        _ => None,
     };
     Some(Ok(Planned {
         repo: repo.to_owned(),
@@ -299,47 +311,81 @@ fn prepare(
         path,
         branch: branch.to_owned(),
         base: base.map(str::to_owned),
-        start,
+        default_base: default_base.map(str::to_owned),
+        fetch,
+        local: local.is_some(),
         reused,
         nested: config["worktrees"]["location"] == "nested",
-        fetched,
         sparse: words(&settings["sparseDirectories"]),
         carry: words(&settings["carry"]),
+        keeps: std::cell::Cell::new(!setup.is_empty()),
+        parallel: settings["setupWhile"] == "parallel",
+        beside: false,
         setup,
     }))
 }
 
-/// addWorktree under the path's lock, then `ignoreNestedWorktrees`: the worktree `{path,
-/// branch, base?}`, or core's usage message.
-pub fn make(p: &Planned) -> Option<Result<serde_json::Value, String>> {
+/// addWorktree from its fetch on (a branch only on origin, the base, then the base fetched), under
+/// the path's lock, then `ignoreNestedWorktrees`, the sparse checkout and the carry: the worktree
+/// `{path, branch, base?}` and its warning (a fetch that failed, a carry that stopped), or core's
+/// refusal, what it added removed again.
+pub fn make(p: &Planned) -> Option<Result<(serde_json::Value, Option<String>), Failure>> {
+    let repo = p.repo.as_str();
+    if let Some(stamps) = &p.fetch
+        && !p.local
+        && p.base.is_none()
+        && p.default_base.is_none()
+    {
+        crate::worktree_fetch::fetch_if_on_origin(repo, stamps, &p.branch)?;
+    }
+    let start = match (p.local, p.base.as_ref().or(p.default_base.as_ref())) {
+        (true, _) => None,
+        (false, Some(base)) => Some(base.clone()),
+        (false, None) => match default_start(repo, &p.branch)? {
+            Some(base) => Some(base),
+            None => {
+                let message = format!("{repo} has no default branch to start from: pass --base");
+                return Some(Err(Failure::new("usage", message)));
+            }
+        },
+    };
+    let fetched = match (&p.fetch, &start) {
+        (Some(stamps), Some(start)) => crate::worktree_fetch::fetch_base(repo, stamps, start)?,
+        _ => None,
+    };
     std::fs::create_dir_all(&p.root).ok()?;
     let lock = format!("{}.lock", p.path);
     let added = crate::state::locked_at(Path::new(&lock), || {
-        add(&p.repo, &p.root, &p.path, &p.branch, p.start.as_deref())
+        add(repo, &p.root, &p.path, &p.branch, start.as_deref())
     })?;
-    let made = match added? {
-        Ok(()) => p
-            .start
-            .as_deref()
-            .or(if p.reused { p.base.as_deref() } else { None }),
-        Err(message) => return Some(Err(message)),
-    };
+    if let Err(message) = added? {
+        return Some(Err(Failure::new("usage", message)));
+    }
+    let made = start.or(if p.reused { p.base.clone() } else { None });
     // ignoreNestedWorktrees: nested worktrees are machine-local.
     if p.nested {
-        crate::exclude::exclude(&p.repo, &[".mesa-worktrees".to_owned()])?;
+        crate::exclude::exclude(repo, &[".mesa-worktrees".to_owned()])?;
     }
+    // After git's add: a failed sparse checkout or carry removes the worktree again.
+    let stopped = match settle(p)? {
+        Ok(stopped) => stopped,
+        Err(failure) => {
+            discard(p);
+            return Some(Err(failure));
+        }
+    };
     let mut data = json!({"path": p.path, "branch": p.branch});
     if let Some(made) = made {
         data["base"] = json!(made);
     }
-    Some(Ok(data))
+    Some(Ok((data, crate::launch::join_warnings(fetched, stopped))))
 }
 
 /// `removeWorktree` of a worktree a failed start made: best effort, its new branch with it.
 pub fn discard(p: &Planned) {
     let _ = git_within(&p.repo, &["worktree", "remove", "--force", &p.path]);
     let _ = std::fs::remove_dir_all(&p.path);
-    if p.start.is_some() || p.reused {
+    if !p.local || p.reused {
         let _ = git_within(&p.repo, &["branch", "-D", &p.branch]);
     }
 }
@@ -374,7 +420,7 @@ fn root(
 }
 
 /// posix `path.relative` of two normalised absolute paths.
-fn relative(from: &str, to: &str) -> String {
+pub(crate) fn relative(from: &str, to: &str) -> String {
     let parts = |p: &str| {
         p.split('/')
             .filter(|s| !s.is_empty())

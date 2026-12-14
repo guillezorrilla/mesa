@@ -208,12 +208,12 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         checkout: (!registered).then_some(path.as_str()),
         worktree,
         decided: None,
+        cwd: None,
+        automation: None,
     };
     let id = match crate::open_session::opened(call, config, &open)? {
         crate::open_session::Opened::Started(record, ..) => record.get("id")?.as_str()?.to_owned(),
-        crate::open_session::Opened::Refused(code, message) => {
-            return Some(fail(json, &code, &message));
-        }
+        crate::open_session::Opened::Refused(failure) => return Some(failure.answer(json)),
         crate::open_session::Opened::Said(code) => return Some(code),
     };
     let data = json!({"session": id, "how": "started", "conflictsFile": conflicts});

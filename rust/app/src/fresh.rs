@@ -36,11 +36,23 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 "automations list" if absent("automations")? => {
                     (json!([]), "No automations.".into())
                 }
-                // No rules, so none enabled: the tick is inert (its text is the data as YAML).
-                "automations tick" if absent("automations")? => (
-                    json!({"inert": true, "runs": []}),
-                    "inert: true\nruns: []".into(),
-                ),
+                // No scheduler installed, or no enabled rule: the tick is inert once the rules and
+                // the ledger read (its text is the data as YAML).
+                "automations tick" => {
+                    let file = crate::profile::path(call, "automations")?;
+                    let rules = match crate::automation_rules::read(Path::new(&file))? {
+                        Ok(rules) => rules,
+                        Err(failure) => return Some(failure.answer(call.json)),
+                    };
+                    let enabled = rules.iter().any(|r| r["enabled"] == true);
+                    if crate::scheduler::installed(call)? && enabled {
+                        return crate::automations_tick::answer(call, &rules);
+                    }
+                    (
+                        json!({"inert": true, "runs": []}),
+                        "inert: true\nruns: []".into(),
+                    )
+                }
                 _ => return None,
             }
         }

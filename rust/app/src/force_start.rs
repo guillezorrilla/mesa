@@ -291,7 +291,7 @@ pub fn prepare(
         if !Path::new(dir).join("mesa.yaml").exists() {
             return None;
         }
-        crate::projects::project(dir)?;
+        crate::projects::project_full(dir)?.ok()?;
     }
     if let Some(why) = crate::open_session::probe(agent) {
         return Some(Err(("agent_unavailable", why)));
@@ -300,13 +300,15 @@ pub fn prepare(
     let worktree = match pending["branch"].as_str() {
         Some(branch) => {
             let base = pending["base"].as_str();
-            Some(crate::worktree_create::plan(
-                call,
-                &ctx.config,
-                project,
-                branch,
-                base,
-            )?)
+            let mut planned =
+                crate::worktree_create::plan(call, &ctx.config, project, branch, base)?;
+            // setupBesideFor: a `setupWhile: parallel` setup runs in a Setup session.
+            if let (Ok(planned), Some(dir)) = (&mut planned, &dir)
+                && crate::worktree_create::beside(&ctx.config, dir)?
+            {
+                planned.leave_setup();
+            }
+            Some(planned)
         }
         None => None,
     };

@@ -11,8 +11,6 @@ use crate::output::{fail, usage_error};
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
     match call.name.as_str() {
-        // store.update under the record's lock, which reads it first.
-        "browser clear" => session(call, call.one("session")?),
         // A session id has no colon; a source with one (docker:, file:) is read elsewhere.
         // The CLI reads --tail and --count as whole numbers before anything else.
         "logs" => {
@@ -29,13 +27,13 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 return Some(code);
             }
             if call.values.given("follow") {
-                return None;
+                return crate::chat_follow::answer(call);
             }
             // sessionChat checks the count before it reads the record.
             if call.values.value("count").and_then(whole) == Some(0) {
                 return Some(usage_error(json, "count must be a whole number above 0"));
             }
-            session(call, call.one("session")?)
+            session(call, call.one("session")?).or_else(|| crate::chat::answer(call))
         }
         "review preview" | "review send" | "review change-preview" | "review change-send" => {
             let what = if call.name.contains("change") {
@@ -47,7 +45,11 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 let message = format!("the {what} belongs to another Mesa profile");
                 return Some(usage_error(json, &message));
             }
-            session(call, call.one("session")?)
+            let found = session(call, call.one("session")?);
+            if call.name == "review preview" || call.name == "review send" {
+                return found.or_else(|| crate::responses::preview(call));
+            }
+            found.or_else(|| crate::change_review::preview(call))
         }
         // The report ledger: with no file, no question.
         "reports reply" => {
@@ -125,25 +127,6 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             }
             session(call, call.one("session")?)
         }
-        // The rule is parsed before the profile opens: a plain word is a string, not a rule.
-        "automations add" => {
-            let definition = call.one("definition")?;
-            // The core schema's booleans and null, and a plain word, which is a string.
-            let received = match definition {
-                "true" | "True" | "TRUE" | "false" | "False" | "FALSE" => "boolean",
-                "null" | "Null" | "NULL" | "~" => "null",
-                word if plain_word(word) => "string",
-                _ => return None,
-            };
-            let message = format!("Invalid input: expected object, received {received}");
-            let details = serde_json::json!({"issues": [{"path": "", "message": &message}]});
-            Some(crate::output::fail_with(
-                json,
-                "invalid_config",
-                &format!("automation: (root): {message}"),
-                Some(details),
-            ))
-        }
         // requireTty, before the command looks at anything.
         "view"
             if !call.values.given("app")
@@ -200,7 +183,9 @@ pub fn session(call: &Call, id: &str) -> Option<ExitCode> {
     } else if !crate::profile::has_record(call, id)? {
         format!("no session {id}")
     } else {
-        return None;
+        let dir = crate::profile::path(call, "sessions")?;
+        let refused = crate::records::rules_refusal(Path::new(&dir), id)?;
+        return Some(refused.answer(call.json));
     };
     Some(fail(call.json, "not_found", &message))
 }
@@ -242,13 +227,4 @@ pub(crate) fn whole_flag(call: &Call, flag: &str) -> Option<ExitCode> {
             &format!("--{flag} must be a whole number, not {value}"),
         )
     })
-}
-
-/// A YAML 1.2 plain scalar that reads as a string and nothing else: a letter, then letters,
-/// digits, `-` or `_`, and no word the core schema reads as null or a boolean.
-fn plain_word(text: &str) -> bool {
-    let mut bytes = text.bytes();
-    bytes.next().is_some_and(|b| b.is_ascii_alphabetic())
-        && bytes.all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
-        && !["null", "true", "false"].contains(&text.to_lowercase().as_str())
 }

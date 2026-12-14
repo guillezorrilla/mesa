@@ -128,14 +128,14 @@ pub fn start(
             };
             Some(say_data(json, &Value::Object(data), &text))
         }
-        Opened::Refused(code, message) => {
-            let asked_wrong = code == "usage" || code == "not_found";
+        Opened::Refused(failure) => {
+            let asked_wrong = failure.code == "usage" || failure.code == "not_found";
             let _ = change(file, id, |t| match (ours(t), asked_wrong) {
                 (false, _) => t.clone(),
                 (true, true) => waiting(t),
-                (true, false) => failed_start(t, &message),
+                (true, false) => failed_start(t, &failure.message),
             });
-            Some(fail(json, &code, &message))
+            Some(failure.answer(json))
         }
         // A refusal said on the way: a usage or not_found one, so asked wrong.
         Opened::Said(code) => {

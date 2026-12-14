@@ -199,26 +199,29 @@ fn answer(call: &Call) -> Option<ExitCode> {
         }
         // Each reads the session's record first (`store.get`) and nothing before it shows.
         "force-start" => crate::force_start::answer(call),
-        "files link"
-        | "image preview"
-        | "image send"
-        | "review changes"
-        | "review notes"
+        "files link" => crate::files::answer(call),
+        "image preview" | "image send" => crate::image::answer(call),
+        "review changes" => crate::lookups::session(call, call.one("session")?)
+            .or_else(|| crate::change_review::changes(call)),
+        "review notes"
+        | "review notes add"
         | "review notes clear"
         | "review notes edit"
         | "review notes remove"
         | "review notes resolve"
-        | "review notes send"
-        | "review responses"
-        | "sessions config"
-        | "sessions controls"
-        | "sessions mode"
-        | "sessions model"
-        | "browser annotate-preview"
-        | "browser annotate-send"
-        | "browser select" => crate::lookups::session(call, call.one("session")?),
+        | "review notes send" => crate::lookups::session(call, call.one("session")?)
+            .or_else(|| crate::review_notes::answer(call)),
+        "sessions config" | "sessions controls" | "sessions mode" | "sessions model" => {
+            crate::lookups::session(call, call.one("session")?)
+        }
         "vault capture" => crate::lookups::session(call, call.one("session")?)
             .or_else(|| crate::vault_capture::answer(call)),
+        "browser select"
+        | "browser clear"
+        | "browser annotate-preview"
+        | "browser annotate-send" => crate::browser::answer(call),
+        "review responses" => crate::lookups::session(call, call.one("session")?)
+            .or_else(|| crate::responses::list(call)),
         "merge" => {
             crate::lookups::session(call, call.one("child")?).or_else(|| crate::merge::answer(call))
         }
@@ -325,8 +328,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "projects update" | "adopt" | "grid save" | "grid remove" | "projects discover" => {
             crate::opened::answer(call)
         }
-        "browser clear"
-        | "commands"
+        "commands"
         | "chat"
         | "view"
         | "review preview"
@@ -342,14 +344,14 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "instructions write"
         | "skills read"
         | "skills write"
-        | "type"
-        | "automations add" => crate::lookups::answer(call),
+        | "type" => crate::lookups::answer(call),
         "vault read" => crate::vault_read::answer(call),
         "vault search" => crate::vault_search::answer(call),
         "vault goals" => crate::session_goals::answer(call),
         "vault context" => crate::project_context::answer(call),
         "vault mcp" => crate::vault_mcp::answer(call),
-        "worktrees rerun" => crate::opened::answer(call),
+        "automations add" => crate::automation_rules::answer(call),
+        "worktrees rerun" => crate::worktree_rerun::answer(call),
         "logs projects" | "logs envs" | "logs setup" | "logs login" | "logs enable" => {
             crate::logs_cloud::answer(call)
         }

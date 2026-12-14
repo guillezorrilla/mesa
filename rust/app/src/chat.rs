@@ -1,0 +1,323 @@
+//! `mesa chat` without --follow (sessions/native/chat.ts sessionChat and chatMessages, over
+//! sessions/native/responses.ts sessionResponses): a session's newest replies with the person's
+//! prompts and commands among them and the runs of steps between, oldest first; a Structured
+//! session's with its journal folded in (live_chat.rs).
+
+use std::path::Path;
+use std::process::ExitCode;
+
+use serde_json::{Map, Value, json};
+
+use crate::dispatch::Call;
+use crate::output::say_data;
+use crate::responses::{Responses, Said};
+use crate::schema::js_trim;
+use crate::turns::{Step, StepKind};
+
+/// CHAT_COUNT and a step line's length.
+const CHAT_COUNT: usize = 20;
+const LINE: usize = 160;
+
+/// One chat message.
+fn message(id: &str, at: Option<&str>, text: &str, from: &str) -> Value {
+    json!({"id": id, "at": at, "text": text, "from": from})
+}
+
+/// `clip`: at most `max` code points, cut and ended with `...`.
+fn clip(text: &str, max: usize) -> String {
+    if text.chars().count() <= max {
+        return text.to_owned();
+    }
+    let head: String = text.chars().take(max - 3).collect();
+    format!("{}...", head.trim_end_matches(crate::schema::is_js_space))
+}
+
+/// stepLine: a step as its run lists it.
+fn step_line(step: &Step) -> Value {
+    let (status, line) = match &step.kind {
+        StepKind::Thought { text } => ("done", crate::turns::first_line_of(text)),
+        StepKind::Edit {
+            path,
+            added,
+            removed,
+            ..
+        } => (step.status, format!("Edited {path} +{added} -{removed}")),
+        StepKind::Tool { name, target, .. } => (
+            step.status,
+            js_trim(&format!("{name} {}", crate::turns::first_line_of(target))).to_owned(),
+        ),
+    };
+    json!({"id": step.id, "status": status, "line": clip(&line, LINE)})
+}
+
+/// step-words.ts runSentence: a run in one sentence, its clauses in first-seen order.
+fn run_sentence(steps: &[&Step]) -> String {
+    let mut clauses: Vec<(&str, usize)> = Vec::new();
+    let mut edited: Vec<&str> = Vec::new();
+    for step in steps {
+        let key = match &step.kind {
+            StepKind::Tool { kind, .. } => kind,
+            StepKind::Edit { path, .. } => {
+                if !edited.contains(&path.as_str()) {
+                    edited.push(path);
+                }
+                "edit"
+            }
+            StepKind::Thought { .. } => "thought",
+        };
+        match clauses.iter_mut().find(|(k, _)| *k == key) {
+            Some(clause) => clause.1 += 1,
+            None => clauses.push((key, 1)),
+        }
+    }
+    let counted = |verb: &str, n: usize, one: &str, many: &str| {
+        format!("{verb} {n} {}", if n == 1 { one } else { many })
+    };
+    let words: Vec<String> = clauses
+        .iter()
+        .map(|&(key, n)| match key {
+            "edit" => counted("Edited", edited.len(), "file", "files"),
+            "thought" if n == 1 => "Thought".to_owned(),
+            "thought" => format!("Thought {n} times"),
+            "plan" if n == 1 => "Updated the plan".to_owned(),
+            _ => {
+                let (done, one, many) = match key {
+                    "read" => ("Read", "file", "files"),
+                    "search" => ("Searched", "time", "times"),
+                    "list" => ("Listed", "folder", "folders"),
+                    "command" => ("Ran", "command", "commands"),
+                    "web" => ("Searched the web", "time", "times"),
+                    "agent" => ("Ran", "agent", "agents"),
+                    "plan" => ("Updated the plan", "time", "times"),
+                    _ => ("Used", "tool", "tools"),
+                };
+                counted(done, n, one, many)
+            }
+        })
+        .collect();
+    words
+        .iter()
+        .enumerate()
+        .map(|(at, clause)| {
+            if at == 0 {
+                clause.clone()
+            } else {
+                let mut c = clause.chars();
+                c.next()
+                    .map(|f| f.to_lowercase().chain(c).collect())
+                    .unwrap_or_default()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// chatRun: a run of steps (time order) as one item, none when there are none.
+pub fn chat_run(steps: &[&Step], at: Option<&str>) -> Option<Value> {
+    let first = steps.first()?;
+    let mut run = json!({
+        "id": format!("steps:{}", first.id),
+        "at": at,
+        "text": run_sentence(steps),
+        "from": "steps",
+        "steps": steps.iter().map(|s| step_line(s)).collect::<Vec<_>>(),
+    });
+    // sumFileEdits: one per file, its lines summed, in first-edit order.
+    let mut edits: Vec<(String, usize, usize)> = Vec::new();
+    for step in steps {
+        if let StepKind::Edit {
+            path,
+            added,
+            removed,
+            ..
+        } = &step.kind
+        {
+            match edits.iter_mut().find(|e| &e.0 == path) {
+                Some(e) => {
+                    e.1 += added;
+                    e.2 += removed;
+                }
+                None => edits.push((path.clone(), *added, *removed)),
+            }
+        }
+    }
+    if !edits.is_empty() {
+        run["edits"] = edits
+            .into_iter()
+            .map(|(path, added, removed)| json!({"path": path, "added": added, "removed": removed}))
+            .collect();
+    }
+    Some(run)
+}
+
+/// chatMessages with prompts and steps: the newest `count` replies, newest first, with what the
+/// person said and the runs placed among them, and whether older replies exist.
+fn chat_messages(read: &Responses, count: usize) -> Option<(Vec<Value>, bool)> {
+    let run_before = |newer: usize, at: Option<&str>| {
+        let mut steps: Vec<&Step> = read
+            .steps
+            .iter()
+            .filter(|(_, n)| *n == newer)
+            .map(|(s, _)| s)
+            .collect();
+        steps.reverse();
+        chat_run(&steps, at)
+    };
+    let said_before = |newer: usize| -> Option<Vec<Value>> {
+        // Prompts first, then commands, as the two lists are; then by time, newest first.
+        let mut said: Vec<&Said> = read
+            .said
+            .iter()
+            .filter(|s| s.newer == newer && !s.command)
+            .chain(read.said.iter().filter(|s| s.newer == newer && s.command))
+            .collect();
+        said.sort_by(|a, b| {
+            let (a, b) = (a.at.as_deref().unwrap_or(""), b.at.as_deref().unwrap_or(""));
+            crate::collate::locale_cmp(b, a)
+        });
+        Some(
+            said.into_iter()
+                .map(|s| {
+                    let from = if s.command { "command" } else { "you" };
+                    let mut m = message(&s.revision, s.at.as_deref(), &s.text, from);
+                    if let Some(output) = &s.output {
+                        m["output"] = json!(output);
+                    }
+                    if s.error {
+                        m["error"] = json!(true);
+                    }
+                    m
+                })
+                .collect(),
+        )
+    };
+    let mut items: Vec<Value> = run_before(0, None).into_iter().collect();
+    items.extend(said_before(0)?);
+    for (index, row) in read.rows.iter().take(count).enumerate() {
+        items.push(message(
+            &row.revision,
+            row.at.as_deref(),
+            &row.text,
+            "agent",
+        ));
+        items.extend(run_before(index + 1, row.at.as_deref()));
+        items.extend(said_before(index + 1)?);
+    }
+    Some((items, read.rows.len() > count))
+}
+
+/// What `mesa chat` read: the session's record, its transcript's chat (oldest first, before any
+/// journal) and the chat as liveChat gives it.
+pub struct Read {
+    pub record: Map<String, Value>,
+    pub history: Vec<Value>,
+    pub data: Value,
+}
+
+/// The chat of the session `mesa chat` names, for a session whose record exists; `Err` when
+/// refused, printed, or `None` for a `quiet` caller (a follow) that cannot print one.
+pub fn read(call: &Call, quiet: bool) -> Option<Result<Read, ExitCode>> {
+    let json = call.json;
+    let id = call.one("session")?;
+    let count = match call.values.value("count") {
+        Some(value) => usize::try_from(crate::lookups::whole(value)?).ok()?,
+        None => CHAT_COUNT,
+    };
+    let sessions = crate::profile::path(call, "sessions")?;
+    let record = crate::records::get(Path::new(&sessions), id)?;
+    let interactive = record.get("kind") == Some(&json!("interactive"))
+        && record.get("agent") != Some(&json!("terminal"));
+    if quiet && !interactive {
+        return None;
+    }
+    let read = match crate::responses::read(&record, id, count.checked_add(1)?, json)? {
+        Ok(read) => read,
+        Err(code) => return Some(Err(code)),
+    };
+    let (mut messages, more) = chat_messages(&read, count)?;
+    messages.reverse();
+    let history = messages.clone();
+    let mut suggestion = None;
+    if record.get("view") == Some(&json!("structured")) {
+        (messages, suggestion) = match crate::live_chat::fold(call, &record, id, messages, quiet)? {
+            Ok(folded) => folded,
+            Err(code) => return Some(Err(code)),
+        };
+    }
+    let mut data = json!({"messages": messages, "count": messages.len(), "more": more});
+    if let Some(why) = read.unavailable {
+        data["unavailable"] = json!(why);
+    }
+    if let Some(suggestion) = suggestion {
+        data["suggestion"] = json!(suggestion);
+    }
+    Some(Ok(Read {
+        record,
+        history,
+        data,
+    }))
+}
+
+/// `mesa chat <session>` for a session whose record exists; `None` when unsure.
+pub fn answer(call: &Call) -> Option<ExitCode> {
+    let json = call.json;
+    let data = match read(call, false)? {
+        Ok(read) => read.data,
+        Err(code) => return Some(code),
+    };
+    if let Some(why) = data["unavailable"].as_str() {
+        return Some(say_data(json, &data, why));
+    }
+    let messages = data["messages"].as_array()?;
+    let more = data["more"] == json!(true);
+    let said: Vec<String> = messages
+        .iter()
+        .map(|m| {
+            let text = m["text"].as_str().unwrap_or("");
+            match m["from"].as_str() {
+                Some("command") => match m["output"].as_str().filter(|o| !o.is_empty()) {
+                    Some(output) => format!(
+                        "Command: {text}\n{}",
+                        crate::terminal_text::plain_text(output)
+                    ),
+                    None => format!("Command: {text}"),
+                },
+                Some("you") => format!("You:\n{text}"),
+                Some("agent") => format!("Agent:\n{text}"),
+                _ => format!("Steps:\n{text}"),
+            }
+        })
+        .collect();
+    let more_line = more.then(|| "(older replies: --count to see more)".to_owned());
+    let text = more_line
+        .into_iter()
+        .chain(said)
+        .collect::<Vec<_>>()
+        .join("\n\n");
+    Some(say_data(json, &data, &text))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clips_and_sentences() {
+        assert_eq!(clip("abcdef", 5), "ab...");
+        let tool = |kind| Step {
+            id: "t".into(),
+            status: "done",
+            kind: StepKind::Tool {
+                kind,
+                name: "x".into(),
+                target: String::new(),
+                output: String::new(),
+            },
+        };
+        let (a, b, c) = (tool("command"), tool("command"), tool("plan"));
+        assert_eq!(
+            run_sentence(&[&a, &b, &c]),
+            "Ran 2 commands, updated the plan"
+        );
+    }
+}

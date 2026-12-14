@@ -51,11 +51,12 @@ pub fn socket(call: &Call) -> Option<String> {
     Some(format!("mesa-{}", crate::profile::name(call)?))
 }
 
-/// A tmux write that failed, as core's MesaError: its code and message.
+/// A tmux write that failed, as core's MesaError: its code, message and details.
 #[derive(Debug)]
 pub struct Failed {
     pub code: &'static str,
     pub message: String,
+    pub details: Option<serde_json::Value>,
 }
 
 impl Failed {
@@ -63,12 +64,23 @@ impl Failed {
         Self {
             code,
             message: message.into(),
+            details: None,
         }
     }
 
     /// The error as the CLI prints it.
     pub fn print(&self, json: bool) -> ExitCode {
-        fail(json, self.code, &self.message)
+        crate::output::fail_with(json, self.code, &self.message, self.details.clone())
+    }
+}
+
+impl From<crate::output::Failure> for Failed {
+    fn from(f: crate::output::Failure) -> Self {
+        Self {
+            code: f.code,
+            message: f.message,
+            details: f.details,
+        }
     }
 }
 

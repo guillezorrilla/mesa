@@ -123,6 +123,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         checkout: None,
         worktree: None,
         decided: None,
+        cwd: None,
+        automation: None,
     };
     let how = match gate {
         crate::guardrail_gate::Gate::Through(how) => how,
@@ -145,7 +147,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             }
             say_data(json, &json!({"session": session}), "Started a session")
         }
-        crate::open_session::Opened::Refused(code, message) => fail(json, &code, &message),
+        crate::open_session::Opened::Refused(failure) => failure.answer(json),
         crate::open_session::Opened::Said(code) => code,
     })
 }

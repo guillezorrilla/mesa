@@ -10,6 +10,52 @@ pub(crate) const EXPLORE_LINE: &str =
 pub(crate) const GUIDELINES_LINE: &str = "Guidelines: before live tests, config writes outside the repo, or asking the person for access or a decision, read the agent-guidelines skill.";
 pub(crate) const DECISIONS_LINE: &str = "Decisions: mesa decisions evaluate --json, the request on stdin (the mesa skill), gives advice only. Before presenting options with a recommendation, ask next-step and show its probabilities beside it and in mesa vault save decision; preference questions are the person's. Before claiming a task done, ask evidence. Prompts may carry Mesa advice; weigh it, it never acts.";
 
+/// end-signals.ts `cwdOf`: where a session's agent runs, from its record, else the registry.
+pub(crate) fn cwd_of(call: &crate::dispatch::Call, started: &Record) -> Option<Option<String>> {
+    let folder = started["cwd"]
+        .as_str()
+        .or_else(|| started["worktree"]["path"].as_str());
+    if let Some(cwd) = folder {
+        return Some(Some(cwd.to_owned()));
+    }
+    let registry = crate::profile::path(call, "registry")?;
+    Some(
+        crate::projects::registry(std::path::Path::new(&registry))?
+            .iter()
+            .find(|e| e["name"] == started["project"])
+            .and_then(|e| e["path"].as_str().map(str::to_owned)),
+    )
+}
+
+/// `mesaPointer(started, profile, cwd, pointerLines(started))` under the profile's config; `None`
+/// when the session's decisions file says how it reaches the Decision model (the original's).
+pub(crate) fn started_pointer(
+    call: &crate::dispatch::Call,
+    started: &Record,
+    cwd: &str,
+    config: &Option<Value>,
+) -> Option<String> {
+    let model = config
+        .as_ref()
+        .and_then(|c| c["decisions"]["model"].as_str())
+        .unwrap_or("none");
+    // decisionsReach: the decision command is configured while a model is and the person has not
+    // turned it off, which a session's decisions file says.
+    let decisions = model != "none" && {
+        let file = crate::profile::path(call, "decisions")?;
+        let file = std::path::Path::new(&file).join(format!("{}.json", started["id"].as_str()?));
+        if file.exists() {
+            return None;
+        }
+        true
+    };
+    let guidelines = config
+        .as_ref()
+        .is_some_and(|c| c["sessions"]["guidelines"] == true);
+    let profile = crate::profile::name(call)?;
+    Some(pointer(started, &profile, cwd, decisions, guidelines))
+}
+
 /// sessions/native/instructions.ts `mesaPointer`: the session, how to reach Mesa and the vault,
 /// then its capability lines.
 pub fn pointer(r: &Record, profile: &str, cwd: &str, decisions: bool, guidelines: bool) -> String {

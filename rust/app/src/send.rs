@@ -55,59 +55,120 @@ pub fn submit_delay(agent: &str) -> u64 {
 }
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
+    deliver(call, call.one("session")?, call.one("prompt")?, false)
+}
+
+/// input.ts `send`'s answer when it sent: sendPrompt's result (woke merged in), its receipt, and
+/// the warning the recorder joins.
+pub struct Delivered {
+    pub result: Map<String, Value>,
+    pub receipt: Value,
+    pub warning: Option<String>,
+}
+
+/// Why a send did not go: a failure to answer with, or one already printed.
+pub enum Refused {
+    Failed(Failure),
+    Printed(ExitCode),
+}
+
+/// `mesa send`'s refusal of a session whose agent is gone.
+fn ended() -> Failure {
+    Failure::new("not_found", "session ended; use mesa resume").with(json!({"safeNoSend": true}))
+}
+
+/// input.ts `send` of `prompt` to session `id`, printed; `plain` words it as a command that
+/// sends something else does (recordedOutput over the result, `sent N characters to <id>`).
+pub fn deliver(call: &Call, id: &str, prompt: &str, plain: bool) -> Option<ExitCode> {
     let json = call.json;
-    let opts = Opts {
+    let done = match sent(call, id, prompt, None)? {
+        Ok(done) => done,
+        Err(Refused::Failed(failure)) => return Some(failure.answer(json)),
+        Err(Refused::Printed(code)) => return Some(code),
+    };
+    let r = &done.result;
+    let mut data = if plain {
+        r.clone()
+    } else {
+        let mut data = Map::new();
+        for key in [
+            "sent", "session", "from", "chars", "override", "woke", "queued",
+        ] {
+            if let Some(v) = r.get(key) {
+                data.insert(key.into(), v.clone());
+            }
+        }
+        data
+    };
+    let chars = &r["chars"];
+    let mut text = match r.get("woke") {
+        Some(_) if !plain => format!("woke {id}, then sent {chars} characters to {id}"),
+        _ => format!("sent {chars} characters to {id}"),
+    };
+    if let Some(from) = r["from"].as_str().filter(|_| !plain) {
+        text.push_str(&format!(" from {from}"));
+    }
+    if r.contains_key("queued") && !plain {
+        text.push_str(", queued until its turn ends");
+    }
+    data.insert("receipt".into(), done.receipt);
+    // The recorder's warning, in the result's own place when it has one.
+    if let Some(warning) = &done.warning {
+        text.push_str(&format!("\nwarning: {warning}"));
+        data.insert("warning".into(), json!(warning));
+    }
+    Some(say_data(json, &Value::Object(data), &text))
+}
+
+/// input.ts `send` of `prompt` to session `id`, with the call's flags and the review notes it
+/// carries (kept in its receipt).
+pub fn sent(
+    call: &Call,
+    id: &str,
+    prompt: &str,
+    notes: Option<&Value>,
+) -> Option<Result<Delivered, Refused>> {
+    let flags = Flags {
         force: call.values.given("force"),
         yes: call.values.given("yes"),
         from: call.values.value("from"),
         no_from: call.values.given("no-from"),
+        asks: true,
     };
-    let data = match send(call, call.one("session")?, call.one("prompt")?, &opts)? {
-        Ok(data) => data,
-        Err(Refused::Failed(failed)) => return Some(failed.answer(json)),
-        Err(Refused::Answered(code)) => return Some(code),
-    };
-    let (id, chars) = (data["session"].as_str()?, &data["chars"]);
-    let mut text = match data.get("woke") {
-        Some(_) => format!("woke {id}, then sent {chars} characters to {id}"),
-        None => format!("sent {chars} characters to {id}"),
-    };
-    if let Some(from) = data["from"].as_str() {
-        text.push_str(&format!(" from {from}"));
-    }
-    if data.get("queued").is_some() {
-        text.push_str(", queued until its turn ends");
-    }
-    if let Some(warning) = data["warning"].as_str() {
-        text.push_str(&format!("\nwarning: {warning}"));
-    }
-    Some(say_data(json, &data, &text))
+    sent_with(call, id, prompt, notes, flags)
 }
 
-/// How a prompt is sent: `--force`, `--yes`, `--from`, `--no-from`.
-#[derive(Default)]
-pub struct Opts<'a> {
+/// input.ts `send`'s options: what the call's flags say, or what an automation passes.
+pub struct Flags<'a> {
     pub force: bool,
     pub yes: bool,
     pub from: Option<&'a str>,
     pub no_from: bool,
+    /// A person may be asked at the terminal (`confirm`).
+    pub asks: bool,
 }
 
-/// The service's `send` (input.ts): the guardrail, then `prompt` typed into session `id`; the
-/// send's data (its receipt and warning in it), or the error it throws.
-pub fn send(call: &Call, id: &str, prompt: &str, opts: &Opts) -> Option<Result<Value, Refused>> {
-    let Opts {
+/// `sent` with its options given.
+pub fn sent_with(
+    call: &Call,
+    id: &str,
+    prompt: &str,
+    notes: Option<&Value>,
+    flags: Flags,
+) -> Option<Result<Delivered, Refused>> {
+    let Flags {
         force,
         yes,
         from,
         no_from,
-    } = *opts;
+        asks,
+    } = flags;
     let dir = crate::profile::path(call, "sessions")?;
     let dir = Path::new(&dir);
     let mut r = Value::Object(crate::records::get(dir, id)?);
     // ensureBackgroundView: a background session with no live view gets one.
     if let Err(code) = crate::claude_background::ensure_view(call, r.as_object()?)? {
-        return Some(Err(Refused::Answered(code)));
+        return Some(Err(Refused::Printed(code)));
     }
     let typed = crate::untrusted::typeable(prompt);
     let empty = crate::schema::js_trim(&typed).is_empty();
@@ -121,7 +182,7 @@ pub fn send(call: &Call, id: &str, prompt: &str, opts: &Opts) -> Option<Result<V
             // Another send or the app woke it first: wait for its agent all the same.
             Err((code, message)) => {
                 if crate::records::get(dir, id).is_none_or(|n| n.contains_key("sleeping")) {
-                    return Some(Err(Refused::Failed(Failure::new(code, message))));
+                    return Some(Err(Refused::Failed(Failure::new(code, &message))));
                 }
             }
         }
@@ -148,13 +209,13 @@ pub fn send(call: &Call, id: &str, prompt: &str, opts: &Opts) -> Option<Result<V
     }
     if r["agent"] == "terminal" {
         let message = format!("session {id} is a plain terminal; type into it directly");
-        return Some(Err(Refused::Failed(Failure::new("usage", message))));
+        return Some(Err(Refused::Failed(Failure::new("usage", &message))));
     }
     if r["kind"] == "run" {
         let message = format!(
             "session {id} is a skill run (mesa run), which takes no prompt: its agent reads no input and ends by itself"
         );
-        return Some(Err(Refused::Failed(Failure::new("usage", message))));
+        return Some(Err(Refused::Failed(Failure::new("usage", &message))));
     }
     // senderOf
     if no_from && from.is_some() {
@@ -174,12 +235,12 @@ pub fn send(call: &Call, id: &str, prompt: &str, opts: &Opts) -> Option<Result<V
         Some(from) => {
             let Some(found) = find(dir, from)? else {
                 let message = format!("no session {from} to send from; see mesa sessions");
-                return Some(Err(Refused::Failed(Failure::new("not_found", message))));
+                return Some(Err(Refused::Failed(Failure::new("not_found", &message))));
             };
             if crate::js_json::truthy(&found["endedAt"]) {
                 let message =
                     format!("session {from} has ended, so a reply to it would go nowhere");
-                return Some(Err(Refused::Failed(Failure::new("usage", message))));
+                return Some(Err(Refused::Failed(Failure::new("usage", &message))));
             }
             Some(found)
         }
@@ -204,7 +265,7 @@ pub fn send(call: &Call, id: &str, prompt: &str, opts: &Opts) -> Option<Result<V
     let command = pane["command"].as_str().unwrap_or_default();
     if !force && crate::tmux::is_shell(command) {
         let message = format!("session {id} runs {command}, not its agent; --force sends anyway");
-        return Some(Err(Refused::Failed(Failure::new("usage", message))));
+        return Some(Err(Refused::Failed(Failure::new("usage", &message))));
     }
     let agent = sender.is_some() || window.is_some() || in_window;
     if waiting(&r) && (agent || !force) {
@@ -214,7 +275,7 @@ pub fn send(call: &Call, id: &str, prompt: &str, opts: &Opts) -> Option<Result<V
         } else {
             format!("session {id} is {state}; answer it there (mesa attach {id}), or --force")
         };
-        return Some(Err(Refused::Failed(Failure::new("usage", message))));
+        return Some(Err(Refused::Failed(Failure::new("usage", &message))));
     }
     let project = r["project"].as_str()?;
     let scope = (project != GENERAL_PROJECT).then_some(project);
@@ -237,7 +298,8 @@ pub fn send(call: &Call, id: &str, prompt: &str, opts: &Opts) -> Option<Result<V
         Some((short, argv, vault, secrets, crate::profile::name(call)?))
     };
     // Gated from here: nothing below goes to the original.
-    let (check, gate) = crate::guardrail_gate::pass(call, "send", id, &typed, scope, true)?;
+    let (check, gate) =
+        crate::guardrail_gate::pass_with(call, "send", id, &typed, scope, [force, yes, asks])?;
     // The send's receipt (input.ts `send`'s record): its inputs, and who it is about.
     let action = |summary: String, status: &'static str, outputs: Value| {
         let (short, ..) = receipt.as_ref()?;
@@ -253,6 +315,9 @@ pub fn send(call: &Call, id: &str, prompt: &str, opts: &Opts) -> Option<Result<V
         }
         if no_from {
             inputs.insert("noFrom".into(), json!(true));
+        }
+        if let Some(notes) = notes {
+            inputs.insert("notes".into(), notes.clone());
         }
         Some(crate::receipt_write::Action {
             kind_type: "action",
@@ -284,8 +349,9 @@ pub fn send(call: &Call, id: &str, prompt: &str, opts: &Opts) -> Option<Result<V
                     crate::receipt_write::write(vault, profile, argv, a, crate::state::now_ms());
                 }
             }
-            let blocked = Failure::new("guardrail_blocked", message).with(check.value());
-            return Some(Err(Refused::Failed(blocked)));
+            return Some(Err(Refused::Failed(
+                Failure::new("guardrail_blocked", &message).with(check.value()),
+            )));
         }
     };
     let text = match &sender {
@@ -305,13 +371,13 @@ pub fn send(call: &Call, id: &str, prompt: &str, opts: &Opts) -> Option<Result<V
                 let details = json!({"safeNoSend": true});
                 let message = format!("session {id}: {error}; send again");
                 return Some(Err(Refused::Failed(
-                    Failure::new("not_found", message).with(details),
+                    Failure::new("not_found", &message).with(details),
                 )));
             }
             let message = format!("session {id}: {error}; it may have been sent");
             return Some(Err(Refused::Failed(Failure::new(
                 "agent_unavailable",
-                message,
+                &message,
             ))));
         }
         queued = reply["queued"] == true;
@@ -321,7 +387,7 @@ pub fn send(call: &Call, id: &str, prompt: &str, opts: &Opts) -> Option<Result<V
         }
         return Some(Err(Refused::Failed(Failure::new(
             failed.code,
-            failed.message,
+            failed.message.clone(),
         ))));
     }
     let chars = typed.chars().count();
@@ -348,19 +414,33 @@ pub fn send(call: &Call, id: &str, prompt: &str, opts: &Opts) -> Option<Result<V
         .as_ref()
         .map(|s| s["id"].clone())
         .unwrap_or(Value::Null);
-    let mut data = Map::new();
-    data.insert("sent".into(), json!(true));
-    data.insert("session".into(), json!(id));
-    data.insert("from".into(), from_id.clone());
-    data.insert("chars".into(), json!(chars));
+    // sendPrompt's result, then the wake's merged in (input.ts `send`).
+    let typed_warning = (!problems.is_empty()).then(|| {
+        format!(
+            "the prompt was typed, but {}; do not send it again",
+            problems.join("; ")
+        )
+    });
+    let mut result = Map::new();
+    result.insert("sent".into(), json!(true));
+    result.insert("session".into(), json!(id));
+    result.insert("project".into(), json!(project));
+    result.insert("from".into(), from_id.clone());
+    result.insert("chars".into(), json!(chars));
     if let Some(o) = override_ {
-        data.insert("override".into(), json!(o));
-    }
-    if woke.is_some() {
-        data.insert("woke".into(), json!(true));
+        result.insert("override".into(), json!(o));
     }
     if queued {
-        data.insert("queued".into(), json!(true));
+        result.insert("queued".into(), json!(true));
+    }
+    if let Some(w) = &typed_warning {
+        result.insert("warning".into(), json!(w));
+    }
+    if let Some(wake_warning) = &woke {
+        result.insert("woke".into(), json!(true));
+        if let Some(w) = crate::launch::join_warnings(typed_warning.clone(), wake_warning.clone()) {
+            result.insert("warning".into(), json!(w));
+        }
     }
     // recorder.ts `succeeded`: an override keeps the send's receipt (keepSuccess).
     let mut kept = Value::Null;
@@ -382,34 +462,16 @@ pub fn send(call: &Call, id: &str, prompt: &str, opts: &Opts) -> Option<Result<V
             (kept, receipt_warning) = crate::receipt_write::kept(vault, &profile, &argv, a);
         }
     }
-    data.insert("receipt".into(), kept);
-    let typed_warning = (!problems.is_empty()).then(|| {
-        format!(
-            "the prompt was typed, but {}; do not send it again",
-            problems.join("; ")
-        )
-    });
     let warnings: Vec<String> = typed_warning
         .into_iter()
         .chain(woke.flatten())
         .chain(receipt_warning)
         .collect();
-    if !warnings.is_empty() {
-        data.insert("warning".into(), json!(warnings.join("; ")));
-    }
-    Some(Ok(Value::Object(data)))
-}
-
-/// Why a send typed nothing: the error it throws, or an answer already given (a background view
-/// that could not open).
-pub enum Refused {
-    Failed(Failure),
-    Answered(ExitCode),
-}
-
-/// `sessionEnded`: the window is gone, so nothing was typed.
-fn ended() -> Failure {
-    Failure::new("not_found", "session ended; use mesa resume").with(json!({"safeNoSend": true}))
+    Some(Ok(Delivered {
+        result,
+        receipt: kept,
+        warning: (!warnings.is_empty()).then(|| warnings.join("; ")),
+    }))
 }
 
 /// send.ts `addEvent`: one event onto record `id` under its lock, or why not as a problem.
