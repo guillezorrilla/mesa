@@ -286,7 +286,7 @@ pub fn page(patch: &str, path: &str, rev: &str, from: &Value) -> Result<Value, S
 }
 
 /// patch-files.ts `patchPage`: the page from `from`, at least one line, with where it starts.
-fn patch_page(lines: &[String], from: usize) -> Value {
+pub fn patch_page(lines: &[String], from: usize) -> Value {
     let from = from.min(lines.len());
     let at = diff_lines(&lines[..from]).1;
     let mut page: Vec<String> = Vec::new();

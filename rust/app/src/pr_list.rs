@@ -5,7 +5,7 @@
 use serde_json::{Value, json};
 
 /// github.ts's QUERY with github-pr.ts's PR_FACTS, as core sends them.
-const QUERY: &str = "query($owner: String!, $name: String!) {
+pub const QUERY: &str = "query($owner: String!, $name: String!) {
   viewer { login }
   repository(owner: $owner, name: $name) {
     pullRequests(states: OPEN, first: 50, orderBy: {field: UPDATED_AT, direction: DESC}) {
@@ -136,7 +136,7 @@ pub fn https_url(s: &str) -> bool {
 }
 
 /// `PrNode` checked, then `toPr`.
-fn to_pr(n: &Value, me: &str) -> Option<Pr> {
+pub fn to_pr(n: &Value, me: &str) -> Option<Pr> {
     let number = n.get("number")?;
     if number.as_f64()?.fract() != 0.0 {
         return None;

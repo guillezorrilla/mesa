@@ -1,5 +1,8 @@
-//! packages/core/src/phone/serve/prs.ts `answerPrs`: the review queue and a merge from the phone,
-//! through the owners `mesa prs` and `prs merge` use (prs.rs, pr_merge.rs).
+//! packages/core/src/phone/serve/prs.ts `answerPrs`: the review queue, one PR's screen, its
+//! changes and a file's patch, a review started, a draft discarded, a reply drafted, a thread
+//! resolved, a merge, and the PR's news sent to its session; through the owners `mesa prs`, `prs
+//! show|diff|start|discard|draft|resolve|merge` and `pr-events --deliver` use (prs.rs, pr_show.rs,
+//! pr_diff.rs, pr_review_start.rs, pr_drafts.rs, pr_resolve.rs, pr_merge.rs, pr_event_delivery.rs).
 
 use serde_json::{Value, json};
 
@@ -7,32 +10,230 @@ use crate::dispatch::Call;
 use crate::phone_answer::{command, run};
 
 /// Answers a PR call; `None` for a method that is none.
-/// shortcut: one PR's detail, patch, review start, drafts, thread resolution and event send
-/// (pr, prChanges, prDiff, prStart, prDiscard, prReply, prResolve, prSend) need prs show, diff,
-/// start, draft, discard and resolve, which no Rust owner answers yet: they refuse plainly until
-/// those commands are ported.
 pub fn answer(call: &Call, asked: &Value) -> Option<Result<Value, String>> {
     let method = asked["method"].as_str()?;
+    let project = asked["project"].as_str().unwrap_or_default();
+    let number = asked["number"].to_string();
+    let target = [project, number.as_str()];
+    let text = |k: &str| asked[k].as_str().unwrap_or_default().to_owned();
     Some(match method {
         "prs" => command(call, &["prs"], &[]).map(|list| queue(&list)),
         "prMerge" => merge(call, asked),
-        "pr" | "prChanges" | "prDiff" | "prStart" | "prDiscard" | "prReply" | "prResolve"
-        | "prSend" => Err(format!("mesa phone serve does not answer {method} yet")),
+        "pr" => pr(call, &target),
+        "prChanges" => changes(call, project, &asked["number"]),
+        "prDiff" => diff(call, project, asked),
+        "prStart" => {
+            let words: &[&str] = if asked["post"] == true {
+                &["prs", "start", "--post"]
+            } else {
+                &["prs", "start"]
+            };
+            command(call, words, &target).map(
+                |s| json!({"session": s["session"], "existing": s["existing"], "mode": s["mode"]}),
+            )
+        }
+        "prDiscard" => command(
+            call,
+            &["prs", "discard"],
+            &[project, &number, &text("draft")],
+        )
+        .map(|_| json!({})),
+        "prReply" => {
+            let (body, to) = (
+                format!("--text={}", text("text")),
+                format!("--reply-to={}", text("thread")),
+            );
+            command(call, &["prs", "draft", &body, &to], &target).and_then(|left| match left["id"]
+                .as_str()
+            {
+                Some(_) => Ok(json!({"id": left["id"]})),
+                None => Err("the reply was not drafted".into()),
+            })
+        }
+        "prResolve" => {
+            let words: &[&str] = if asked["resolved"] == false {
+                &["prs", "resolve", "--reopen"]
+            } else {
+                &["prs", "resolve"]
+            };
+            command(call, words, &[project, &number, &text("thread")])
+                .map(|r| json!({"resolved": r["resolved"]}))
+        }
+        "prSend" => send(call, &target),
         _ => return None,
     })
+}
+
+/// The board's rows, as the phone's PR screen reads them.
+fn board(call: &Call) -> Result<Vec<Value>, String> {
+    if crate::board::empty(call).is_some() {
+        return Ok(Vec::new());
+    }
+    crate::board_look::rows(call, "board")
+        .ok_or_else(|| "mesa phone serve cannot read the board".into())
+}
+
+/// `ownerOf`: the live session working on `branch` of `project`, not a review: a failed check
+/// on it is that session's.
+fn owner_of(rows: &[Value], project: &str, branch: &Value) -> Value {
+    rows.iter()
+        .find(|r| {
+            crate::pr_events::sendable(r)
+                && !crate::js_json::truthy(&r["review"])
+                && crate::holders::held(r)
+                    .iter()
+                    .any(|(p, w)| p == project && w["branch"] == *branch)
+        })
+        .map_or(Value::Null, |r| r["id"].clone())
+}
+
+/// The `pr` answer: the PR's screen, with the session working on its branch and its live review.
+fn pr(call: &Call, target: &[&str]) -> Result<Value, String> {
+    let pr = command(call, &["prs", "show"], target)?;
+    let rows = board(call)?;
+    let project = target[0];
+    let threads: Vec<Value> = pr["threads"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|t| {
+            let mut t = t.clone();
+            let verdict = t.as_object_mut().and_then(|m| {
+                m.shift_remove("author");
+                m.shift_remove("verdict")
+            });
+            if let Some(v) = verdict.filter(crate::js_json::truthy) {
+                t["verdict"] = v["state"].clone();
+            }
+            t
+        })
+        .collect();
+    let drafts: Vec<Value> = pr["drafts"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|d| json!({"id": d["id"], "path": d["path"], "line": d["line"], "body": d["body"]}))
+        .collect();
+    // reviewOf: the PR's newest live review session.
+    let live = rows.iter().rfind(|r| {
+        r["managed"] == true
+            && r["alive"] == true
+            && r["project"] == project
+            && r["review"]["pr"] == pr["number"]
+    });
+    let review = live
+        .filter(|r| r["review"].is_object())
+        .map_or(Value::Null, |r| {
+            let state = r["lastState"]["state"].as_str().unwrap_or_default();
+            let going = !matches!(state, "idle" | "done" | "failed" | "stopped");
+            let working = (r["alive"] == true || state == "queued") && going;
+            json!({"session": r["id"], "mode": r["review"]["mode"], "working": working})
+        });
+    let mut out = row(&pr);
+    for k in [
+        "provider",
+        "state",
+        "body",
+        "base",
+        "additions",
+        "deletions",
+    ] {
+        out[k] = pr[k].clone();
+    }
+    out["files"] = json!(pr["files"].as_array().map_or(0, Vec::len));
+    out["checks"] = pr["checks"].clone();
+    out["checkList"] = pr["checkList"].clone();
+    out["threads"] = json!(threads);
+    out["drafts"] = json!(drafts);
+    out["owner"] = owner_of(&rows, project, &pr["branch"]);
+    out["review"] = review;
+    Ok(out)
+}
+
+/// The PR's patch through its provider, and its detail when asked.
+fn patch(
+    call: &Call,
+    project: &str,
+    number: &Value,
+    detail: bool,
+) -> Result<(Option<Value>, String), String> {
+    let n = number.as_f64().unwrap_or(f64::NAN);
+    let at = crate::pr_reach::reach(call, project)
+        .ok_or("mesa phone serve cannot read this project")?
+        .map_err(|f| f.message)?;
+    let shown = if detail {
+        Some(crate::pr_show::read(call, &at, n).map_err(|f| f.message)?)
+    } else {
+        None
+    };
+    let patch = crate::pr_diff::patch(&at, n).map_err(|f| f.message)?;
+    Ok((shown, patch))
+}
+
+/// The `prChanges` answer: the PR's base and branch, and each file's counts.
+fn changes(call: &Call, project: &str, number: &Value) -> Result<Value, String> {
+    let (pr, patch) = patch(call, project, number, true)?;
+    let pr = pr.unwrap_or_default();
+    let files: Vec<Value> = crate::phone_changes::patch_files(&patch)
+        .into_iter()
+        .map(|f| f.row())
+        .collect();
+    Ok(json!({"base": pr["base"], "branch": pr["branch"], "files": files, "omitted": 0}))
+}
+
+/// The `prDiff` answer: a page of one file's patch, refused when it changed since it was opened.
+/// shortcut: the patch is read again, not kept from the changes call just before (`reuse`).
+fn diff(call: &Call, project: &str, asked: &Value) -> Result<Value, String> {
+    let (_, patch) = patch(call, project, &asked["number"], false)?;
+    let path = asked["path"].as_str().unwrap_or_default();
+    let file = crate::phone_changes::patch_files(&patch)
+        .into_iter()
+        .find(|f| f.path == path);
+    match file {
+        Some(f) if asked["rev"] == f.rev.as_str() => Ok(crate::phone_changes::patch_page(
+            &f.lines,
+            asked["from"].as_u64().unwrap_or(0) as usize,
+        )),
+        _ => Err(format!("{path} changed since it was opened; open it again")),
+    }
+}
+
+/// The `prSend` answer: the PR's news delivered, and how its session's delivery went.
+fn send(call: &Call, target: &[&str]) -> Result<Value, String> {
+    let pr = command(call, &["prs", "show"], target)?;
+    let delivered = command(call, &["pr-events", "--deliver"], &[])?;
+    let owner = owner_of(&board(call)?, target[0], &pr["branch"]);
+    let mine = delivered["deliveries"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|d| !owner.is_null() && d["session"] == owner);
+    let Some(mine) = mine else {
+        let reason = if owner.is_null() {
+            "no live session works on this branch"
+        } else {
+            "nothing new on this PR waits for its session"
+        };
+        return Ok(json!({"status": "nothing", "reason": reason}));
+    };
+    let mut out = json!({"status": mine["status"], "session": mine["session"]});
+    if crate::js_json::truthy(&mine["reason"]) {
+        out["reason"] = mine["reason"].clone();
+    }
+    Ok(out)
+}
+
+/// `row`: a PR as the phone lists it.
+fn row(p: &Value) -> Value {
+    json!({"project": p["project"], "number": p["number"], "title": p["title"],
+        "author": p["author"], "branch": p["branch"], "bucket": p["bucket"],
+        "updatedAt": p["updatedAt"], "url": p["url"]})
 }
 
 /// The `prs` answer: each PR as the phone lists it, and why a project's could not be read.
 fn queue(list: &Value) -> Value {
     let all = |k: &str| list[k].as_array().cloned().unwrap_or_default();
-    let prs: Vec<Value> = all("prs")
-        .iter()
-        .map(|p| {
-            json!({"project": p["project"], "number": p["number"], "title": p["title"],
-            "author": p["author"], "branch": p["branch"], "bucket": p["bucket"],
-            "updatedAt": p["updatedAt"], "url": p["url"]})
-        })
-        .collect();
+    let prs: Vec<Value> = all("prs").iter().map(row).collect();
     let text = |v: &Value, k: &str| v[k].as_str().map(str::to_owned);
     let problems: Vec<String> = all("blocked")
         .iter()

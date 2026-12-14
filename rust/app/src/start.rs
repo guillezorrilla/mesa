@@ -241,6 +241,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         decided: None,
         cwd: None,
         automation: None,
+        review: None,
     };
     // lifecycle.ts `open` with `guardrail: { yes }`, a person starting it from the phone (its
     // `guardrail` option, which no flag carries): the goal passes the guardrail first.

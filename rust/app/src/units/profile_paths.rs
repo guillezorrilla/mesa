@@ -484,6 +484,12 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "prs" => crate::prs::list(call),
         "prs setup" => crate::prs::setup(call),
         "prs merge" => crate::pr_merge::answer(call),
+        "prs show" | "prs drafts" => crate::pr_show::answer(call),
+        "prs diff" => crate::pr_diff::answer(call),
+        "prs draft" => crate::pr_drafts::draft(call),
+        "prs discard" => crate::pr_drafts::discard(call),
+        "prs resolve" => crate::pr_resolve::answer(call),
+        "prs start" => crate::pr_review_start::answer(call),
         "pr-events" => crate::pr_events::answer(call),
         "notifications"
         | "notifications read"
