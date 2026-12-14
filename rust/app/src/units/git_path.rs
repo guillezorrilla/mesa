@@ -16,8 +16,8 @@ pub fn run(_command: &str, _matches: &ArgMatches) -> ExitCode {
     let argv: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
     match dispatch::argv().and_then(|args| dispatch::prelude(&args)) {
         Some(Step::Answered(code)) => code,
-        Some(Step::Run(call)) => answer(&call).unwrap_or_else(|| crate::original::run(&argv)),
-        None => crate::original::run(&argv),
+        Some(Step::Run(call)) => answer(&call).unwrap_or_else(|| crate::unanswered::run(&argv)),
+        None => crate::unanswered::run(&argv),
     }
 }
 

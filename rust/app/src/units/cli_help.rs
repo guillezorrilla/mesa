@@ -20,12 +20,12 @@ pub fn run(_command: &str, _matches: &ArgMatches) -> ExitCode {
     match dispatch::argv().and_then(|args| dispatch::prelude(&args)) {
         Some(Step::Answered(code)) => code,
         Some(Step::Run(call)) if call.name == "help" => {
-            crate::help::answer(&call).unwrap_or_else(|| crate::original::run(&argv))
+            crate::help::answer(&call).unwrap_or_else(|| crate::unanswered::run(&argv))
         }
         Some(Step::Run(call)) if call.name.split(' ').next() == Some("hook") => {
             crate::hook::run(&call)
         }
-        _ => crate::original::run(&argv),
+        _ => crate::unanswered::run(&argv),
     }
 }
 

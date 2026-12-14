@@ -275,6 +275,7 @@ fn terminal_in(
     fields.insert("name".into(), json!("Terminal"));
     let command = |_: &Record| Some(line.clone());
     let start = crate::launch::Start {
+        carried: Vec::new(),
         additional: Vec::new(),
         worktree,
         project: dir,
@@ -440,11 +441,9 @@ pub(crate) fn project_failure(
     call: &Call,
     name: &str,
 ) -> Result<(String, Value), crate::output::Failure> {
-    use crate::output::Failure;
     let file = crate::profile::path_of(call, "registry");
     crate::projects::registered_failure(call, name)?;
-    let registry = crate::projects::registry(Path::new(&file))
-        .ok_or_else(|| Failure::internal(format!("{file} could not be read")))?;
+    let registry = crate::projects::registry_read(Path::new(&file))?;
     let dir = registry
         .iter()
         .find(|e| e["name"] == name)
@@ -457,7 +456,7 @@ pub(crate) fn project_failure(
         if restored.is_err() || !yaml.exists() {
             let message =
                 format!("no mesa.yaml in {dir}; add one or run mesa register {dir} --create");
-            return Err(Failure::new("not_found", message));
+            return Err(crate::output::Failure::new("not_found", message));
         }
     }
     crate::projects::project_full(&dir).map(|file| (dir, file))
@@ -773,6 +772,7 @@ pub fn opened(call: &Call, config: Value, o: &Open) -> Option<Opened> {
             _ => Vec::new(),
         };
         let start = crate::launch::Start {
+            carried: Vec::new(),
             additional,
             worktree,
             project: selected.as_ref().map(|(dir, _)| dir.as_str()),

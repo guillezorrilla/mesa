@@ -237,7 +237,7 @@ fn to_stop(call: &Call, interrupted: &[Value]) -> Option<Vec<Value>> {
         let run = r.get("automation").map(|a| &a["run"]);
         if run.is_some_and(|run| interrupted.contains(run)) && !crate::open_session::is_over(&r) {
             let r = Value::Object(r);
-            crate::stop::stoppable(call, dir, &r)?;
+            crate::stop::stoppable(call, &r)?;
             stops.push(r);
         }
     }
@@ -263,7 +263,8 @@ fn tick(call: &Call, rules: &[Value]) -> Result<Option<ExitCode>, ExitCode> {
     let internal = |what: &str| crate::output::fail(json, "internal", what);
     let now = crate::state::now_ms();
     let token = crate::receipt_write::ulid(now).ok_or_else(|| internal("Invalid time value"))?;
-    let mut before = crate::scheduler::run_ledger(file).ok_or_else(lost)?;
+    let mut before = crate::scheduler::run_ledger(file)
+        .ok_or_else(|| crate::scheduler::refusal(file).answer(json))?;
     let inert = || {
         let data = json!({"inert": true, "runs": []});
         crate::output::say_data(json, &data, "inert: true\nruns: []")
@@ -309,11 +310,12 @@ fn tick(call: &Call, rules: &[Value]) -> Result<Option<ExitCode>, ExitCode> {
     // The notices as `notifications deliver` sends them (a busy tick sends none): before the
     // claim when it fails no run, after the failures otherwise.
     let notification = match &trial {
+        None => Value::Null,
         Some(i) if i.is_empty() && !queued => match crate::inbox::deliver(call) {
             Some(sent) => sent,
             None => return Ok(None),
         },
-        _ => Value::Null,
+        Some(_) => Value::Null,
     };
     // Under the ledger's lock: None for another tick's claim between the trial and here (the
     // original's), else the claim or the error.

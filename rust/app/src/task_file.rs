@@ -322,16 +322,15 @@ fn schema() -> S {
     ])
 }
 
-/// task-store.ts `change`'s read: the file `valid`, its running tasks settled (`settle`), in the
-/// schema's key order; what core's read of it throws otherwise.
+/// task-store.ts `change`'s read: the file `valid`, then settled (`settle`); what core's read
+/// throws for a file that does not validate or news that does not read.
 pub fn settled_file(
     call: &Call,
     file: &std::path::Path,
     current: Option<&Value>,
-) -> Result<(Vec<Value>, Vec<Value>), crate::output::Failure> {
+) -> Result<TasksAndGates, crate::output::Failure> {
     let (tasks, gates) = valid(current).ok_or_else(|| crate::fresh::unread(file))?;
-    let tasks = settle(call, tasks)?;
-    valid(Some(&json!({"tasks": tasks, "gates": gates}))).ok_or_else(|| crate::fresh::unread(file))
+    Ok((settle(call, tasks)?, gates))
 }
 
 #[cfg(test)]

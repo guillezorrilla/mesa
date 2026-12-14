@@ -112,7 +112,13 @@ pub fn run_text(
     }
     on_start(started.record["id"].as_str().unwrap_or_default())?;
     let runs = crate::profile::path_of(call, "runs");
-    crate::run_end::wait(call, &ctx, &runs, started, RUN_TIMEOUT)
+    Some(crate::run_end::wait(
+        call,
+        &ctx,
+        &runs,
+        started,
+        RUN_TIMEOUT,
+    ))
 }
 
 /// git/message.ts `GitTextRunInfo` of a run's outcome: its session, how long it took, and its
@@ -218,13 +224,14 @@ fn start(
         return Some(Err(Failure::new("agent_unavailable", why)));
     }
     let secrets = crate::guardrail::secrets(Some(&ctx.config))?;
-    let mut given = input.input.clone();
-    if let (None, Some(a)) = (&given, &about) {
-        match about_input(ctx, a, &secrets)? {
-            Ok(input) => given = Some(input),
+    let given = match &about {
+        _ if input.input.is_some() => input.input.clone(),
+        None => None,
+        Some(a) => match about_input(ctx, a, &secrets)? {
+            Ok(input) => Some(input),
             Err(message) => return Some(Err(Failure::new("usage", message))),
-        }
-    }
+        },
+    };
     let args = input.args;
     let prefix = if agent == "codex" { "$" } else { "/" };
     let prompt = std::iter::once(format!("{prefix}{skill}"))
@@ -371,6 +378,7 @@ fn start(
     }
     let start_command = |r: &Map<String, Value>| Some(line(&id_of(r)));
     let start = crate::launch::Start {
+        carried: Vec::new(),
         additional: Vec::new(),
         worktree: None,
         project: dir,

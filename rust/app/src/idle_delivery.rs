@@ -17,6 +17,8 @@ pub struct What {
     pub summary: String,
     pub inputs: Value,
     pub prompt: String,
+    /// More for the receipt's outputs, beside the placement.
+    pub outputs: Map<String, Value>,
 }
 
 /// `{session, state, confidence}` of a row as the board placed it.
@@ -94,12 +96,15 @@ pub fn deliver_idle(
     let mut out = placed(row);
     match crate::send::sent_with(call, id, &what.prompt, None, flags)? {
         Ok(sent) => {
-            let outputs = json!({
+            let mut outputs = json!({
                 "chars": sent.result["chars"],
                 "state": row["lastState"]["state"],
                 "confidence": row["lastState"]["confidence"],
                 "probabilities": placement.probabilities,
             });
+            for (k, v) in what.outputs {
+                outputs[k] = v;
+            }
             let action = crate::receipt_write::Action {
                 kind_type: "action",
                 kind: "decision",

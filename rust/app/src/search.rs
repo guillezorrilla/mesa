@@ -32,7 +32,9 @@ fn search(call: &Call) -> Result<ExitCode, ExitCode> {
     let sessions = match crate::board::empty(call) {
         Some(()) => Vec::new(),
         None => crate::board_look::tree(
-            crate::board_look::looked(call, "board").map_err(|f| f.answer(json))?,
+            crate::board_look::rows(call, "board")
+                .ok_or_else(|| broken("the board".into()))?
+                .map_err(|failed| failed.print(call.json))?,
         ),
     };
     let text = call.rest("words").join(" ").trim().to_owned();

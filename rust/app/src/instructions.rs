@@ -33,22 +33,28 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let rows = inventory(&home, project.as_deref());
     if call.name != "instructions list" {
         // selected: the listed file, its folder as an unregistered checkout.
-        let id = call.one("id")?;
+        let id = call.arg("id");
         let Some(file) = rows.iter().find(|r| r["id"] == id) else {
             let message = format!("instruction file {id} is unavailable");
             return Some(crate::output::fail(json, "not_found", &message));
         };
-        let path = Path::new(file["path"].as_str()?);
+        // Every listed row has its path and name.
+        let path = Path::new(file["path"].as_str().unwrap_or_default());
+        let folder = path.parent().unwrap_or(Path::new("/"));
         let checkout = json!({
             "project": call.values.value("project").unwrap_or("global"),
-            "path": path.parent()?.to_str()?,
+            "path": folder.to_string_lossy(),
             "registered": false,
         });
-        let name = file["name"].as_str()?;
+        let name = file["name"].as_str().unwrap_or_default();
         if call.name == "instructions read" {
-            return Some(match crate::files::read(checkout, name, None)? {
-                Ok(read) => say_data(json, &read, read["text"].as_str().unwrap_or_default()),
-                Err((code, message)) => crate::output::fail(json, code, &message),
+            return Some(match crate::files::read(checkout, name, None) {
+                Some(Ok(read)) => say_data(json, &read, read["text"].as_str().unwrap_or_default()),
+                Some(Err((code, message))) => crate::output::fail(json, code, &message),
+                None => {
+                    let message = format!("instruction file {id} could not be read");
+                    crate::output::fail(json, "internal", &message)
+                }
             });
         }
         if file["writable"] != true {

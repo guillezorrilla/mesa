@@ -62,7 +62,23 @@ pub fn start(ctx: &Ctx, record: &Map<String, Value>, cwd: &str) -> Option<Result
 
 /// `stopClaudeBackground`, its failure ignored as startSession's cleanup does.
 pub fn stop(id: &str) {
-    let _ = crate::process::run("claude", &["stop", id], TIMEOUT_S);
+    let _ = stopped(id);
+}
+
+/// `stopClaudeBackground`: the job stopped, or gone already; else core's agent_unavailable.
+pub fn stopped(id: &str) -> Result<(), crate::tmux::Failed> {
+    let detail = match crate::process::run("claude", &["stop", id], TIMEOUT_S) {
+        Some(ran) if ran.ok => return Ok(()),
+        Some(ran) => ran.detail().unwrap_or_default().to_owned(),
+        None => format!("claude did not answer within {TIMEOUT_S} s"),
+    };
+    if detail.contains(&format!("No job matching '{id}'")) {
+        return Ok(());
+    }
+    Err(crate::tmux::Failed::new(
+        "agent_unavailable",
+        format!("Claude background stop failed: {detail}"),
+    ))
 }
 
 /// `/backgrounded\s+[^\w\s]?\s*([0-9a-f]{8})\b/i`'s capture: the first job id claude prints.
@@ -92,15 +108,8 @@ fn short_id(out: &str) -> Option<String> {
 
 /// background-view.ts `backgroundView`: a session kept running as a background job whose view is
 /// closed (or dead) gets a new window attached to the job, its start's warning dropped; core's
-/// refusal, or an internal error naming what did not answer.
+/// refusal, or an internal one naming what did not answer.
 pub fn ensure_view(
-    call: &crate::dispatch::Call,
-    r: &Map<String, Value>,
-) -> Option<Result<(), crate::output::Failure>> {
-    Some(view(call, r))
-}
-
-fn view(
     call: &crate::dispatch::Call,
     r: &Map<String, Value>,
 ) -> Result<(), crate::output::Failure> {
@@ -143,13 +152,20 @@ fn view(
             record["tmux"]["window"].as_str().unwrap_or_default(),
         );
         match crate::tmux::on_window(&ctx.socket, target, "kill-window", &[]) {
-            Err(failed) if failed.code != "not_found" => return Err(failed.into()),
+            Err(failed) if failed.code != "not_found" => {
+                let failure = Failure::new(failed.code, failed.message);
+                return Err(match failed.details {
+                    Some(details) => failure.with(details),
+                    None => failure,
+                });
+            }
             _ => {}
         }
     }
     // Its window attaches to the job (open_started), whatever the start command says.
     let command = |_: &Map<String, Value>| None;
     let start = crate::launch::Start {
+        carried: Vec::new(),
         additional: Vec::new(),
         worktree: None,
         project: dir.as_deref(),

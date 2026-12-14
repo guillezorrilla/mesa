@@ -736,6 +736,11 @@ pub fn loaded(call: &crate::dispatch::Call) -> Result<Value, std::process::ExitC
     opened(call).map_err(|failure| failure.answer(call.json))
 }
 
+/// `loaded` for callers that still take an Option.
+pub fn open(call: &crate::dispatch::Call) -> Option<Result<Value, std::process::ExitCode>> {
+    Some(loaded(call))
+}
+
 /// `loaded`'s config, or its failure unprinted.
 pub fn opened(call: &crate::dispatch::Call) -> Result<Value, Failure> {
     let file = crate::profile::path_of(call, "config");
@@ -745,11 +750,6 @@ pub fn opened(call: &crate::dispatch::Call) -> Result<Value, Failure> {
         Ok(None) => Err(Failure::new("not_found", not_found(file))),
         Err(failure) => Err(failure),
     }
-}
-
-/// `loaded` for callers that still take an Option.
-pub fn open(call: &crate::dispatch::Call) -> Option<Result<Value, std::process::ExitCode>> {
-    Some(loaded(call))
 }
 
 pub fn not_found(file: &Path) -> String {

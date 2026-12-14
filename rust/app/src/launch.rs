@@ -221,6 +221,9 @@ pub struct Start<'a> {
     pub worktree: Option<crate::worktree_create::Planned>,
     /// Its additional projects' worktrees, made next, in order (mesa open --with).
     pub additional: Vec<crate::additional::Extra>,
+    /// The additional projects' worktrees the record has already (a wake's, a resume's), each
+    /// with its project's skills linked in.
+    pub carried: Vec<(String, crate::skills::Linker)>,
     /// The registered project's folder; none for General.
     pub project: Option<&'a str>,
     /// Its skills, linked into the folder before the agent starts (a project's session).
@@ -385,6 +388,21 @@ fn start_session(
             format!("{cwd} is gone: its agent has nowhere to run"),
         )));
     }
+    for a in record
+        .get("additional")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        let path = a["worktree"]["path"].as_str().unwrap_or_default();
+        if !Path::new(path).exists() {
+            let other = a["project"].as_str().unwrap_or_default();
+            return Some(Err((
+                "not_found",
+                format!("{other}'s worktree {path} is gone: the session works there too"),
+            )));
+        }
+    }
     if kind != "terminal"
         && let Some(linker) = &start.skills
         && linker.link(&cwd).is_none()
@@ -396,6 +414,11 @@ fn start_session(
         if let Some(linker) = &extra.skills
             && linker.link(folder).is_none()
         {
+            warnings.push(format!("skills not synced into {folder}"));
+        }
+    }
+    for (folder, linker) in &start.carried {
+        if linker.link(folder).is_none() {
             warnings.push(format!("skills not synced into {folder}"));
         }
     }

@@ -852,7 +852,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             let data = deliver(call)?;
             let text = data["detail"]
                 .as_str()
-                .or(data["status"].as_str())?
+                .or(data["status"].as_str())
+                .unwrap_or_default()
                 .to_owned();
             return Some(say_data(call.json, &data, &text));
         }

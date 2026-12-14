@@ -364,14 +364,7 @@ pub fn start_command(agent: &str, launch: &Launch, s: &Start) -> Option<String> 
                 .map_or(String::new(), |g| format!(" --{}", goal_word(Some(g))))
         ),
         _ => {
-            let deny = if s.disallowed.is_empty() {
-                String::new()
-            } else {
-                format!(
-                    " {}",
-                    shell_word(&format!("--disallowedTools={}", s.disallowed.join(",")))
-                )
-            };
+            let deny = claude_deny(s.disallowed);
             format!(
                 "claude --session-id {}{}{}{deny} {}{}{}",
                 s.agent_session_id?,
@@ -398,9 +391,22 @@ pub struct Resume<'a> {
     pub folder: &'a str,
     pub mode: Option<&'a str>,
     pub dirs: &'a [String],
+    /// Claude Code's deny rules (a review's, reviewDeny).
+    pub disallowed: &'a [String],
 }
 
-/// The adapters' `resume` with no deny rules: the command that reopens conversation `r`;
+/// agents.ts `claudeDeny`: the deny rules as one shell word, none without any.
+fn claude_deny(disallowed: &[String]) -> String {
+    if disallowed.is_empty() {
+        return String::new();
+    }
+    format!(
+        " {}",
+        shell_word(&format!("--disallowedTools={}", disallowed.join(",")))
+    )
+}
+
+/// The adapters' `resume`: the command that reopens conversation `r`;
 /// `None` when Antigravity's log folder cannot be made (prepareAntigravityLog).
 pub fn resume_command(agent: &str, launch: &Launch, r: &Resume) -> Option<String> {
     let plan = |words: &'static str| if r.mode.is_some() { words } else { "" };
@@ -428,10 +434,11 @@ pub fn resume_command(agent: &str, launch: &Launch, r: &Resume) -> Option<String
             add_dirs(agent, r.dirs)
         ),
         _ => format!(
-            "claude --resume {}{}{} {}{}",
+            "claude --resume {}{}{}{} {}{}",
             r.conversation,
             plan(" --permission-mode plan"),
             flag_words(agent, launch, r.mode, &[]),
+            claude_deny(r.disallowed),
             shell_word(&claude_mesa_allow()),
             add_dirs(agent, r.dirs)
         ),

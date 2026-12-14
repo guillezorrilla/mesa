@@ -183,7 +183,7 @@ pub fn sent_with(
         }
     };
     // ensureBackgroundView: a background session with no live view gets one.
-    if let Err(failure) = crate::claude_background::ensure_view(call, r.as_object()?)? {
+    if let Err(failure) = crate::claude_background::ensure_view(call, r.as_object()?) {
         return Some(Err(Refused::Failed(failure)));
     }
     let typed = crate::untrusted::typeable(prompt);

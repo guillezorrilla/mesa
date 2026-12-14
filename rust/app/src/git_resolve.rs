@@ -60,7 +60,9 @@ fn resolve(call: &Call) -> Result<ExitCode, ExitCode> {
     } else {
         Some(match crate::board::empty(call) {
             Some(()) => Vec::new(),
-            None => crate::board_look::looked(call, "board").map_err(|f| f.answer(json))?,
+            None => crate::board_look::rows(call, "board")
+                .ok_or_else(|| broken("the board"))?
+                .map_err(|failed| failed.print(call.json))?,
         })
     };
     let mut diff = vec!["--literal-pathspecs", "diff", "--no-color", "--"];
@@ -163,6 +165,7 @@ fn resolve(call: &Call) -> Result<ExitCode, ExitCode> {
             summary: format!("Handed the {operation} conflicts in {path} to an agent"),
             inputs: json!({"checkout": path, "session": id}),
             prompt,
+            outputs: serde_json::Map::new(),
         };
         // A send refused as it said so itself (a view that could not open): its refusal.
         let delivered = crate::output::quietly(|| {

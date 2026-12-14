@@ -452,39 +452,6 @@ pub fn reasons(dir: &Path) -> Option<Vec<String>> {
     Some(reasons)
 }
 
-/// Why record file `file`, which does not read, fails, in core's words; `None` as for `reasons`.
-fn reason(file: &Path) -> Option<String> {
-    let shown = file.to_str()?;
-    let text = String::from_utf8(std::fs::read(file).ok()?).ok()?;
-    let received = match crate::js_json::parse(&text)? {
-        None => return Some(format!("{shown}: not valid JSON")),
-        Some(Value::Object(o)) => {
-            let record = parse_record(&Value::Object(o))?;
-            return Some(format!("{shown}: id is {}", record["id"].as_str()?));
-        }
-        Some(Value::Array(_)) => "array",
-        Some(Value::Null) => "null",
-        Some(Value::String(_)) => "string",
-        Some(Value::Number(_)) => "number",
-        Some(Value::Bool(_)) => "boolean",
-    };
-    Some(format!(
-        "{shown}: (root): Invalid input: expected object, received {received}"
-    ))
-}
-
-/// `store.get(id)`'s refusal of session `id`'s record file that does not read: core's
-/// invalid_config where this port words it (recordRules, `reason`), else a plain one naming the
-/// file.
-pub fn unreadable(dir: &Path, id: &str) -> crate::output::Failure {
-    let file = dir.join(format!("{id}.json"));
-    rules_refusal(dir, id).unwrap_or_else(|| {
-        let message = reason(&file)
-            .unwrap_or_else(|| format!("{}: not a session record Mesa reads", file.display()));
-        crate::output::Failure::new("invalid_config", message)
-    })
-}
-
 /// `store.list()`: every record, oldest first by `startedAt`; the first file that does not read
 /// refuses them all, in `record`'s words. A file gone between the listing and its read is gone.
 pub fn listed(dir: &Path) -> Result<Vec<Map<String, Value>>, Failure> {
@@ -524,6 +491,39 @@ pub fn listed(dir: &Path) -> Result<Vec<Map<String, Value>>, Failure> {
     let at = |r: &Map<String, Value>| r["startedAt"].as_str().unwrap_or_default().to_owned();
     records.sort_by(|a, b| crate::collate::locale_cmp(&at(a), &at(b)));
     Ok(records)
+}
+
+/// Why record file `file`, which does not read, fails, in core's words; `None` as for `reasons`.
+fn reason(file: &Path) -> Option<String> {
+    let shown = file.to_str()?;
+    let text = String::from_utf8(std::fs::read(file).ok()?).ok()?;
+    let received = match crate::js_json::parse(&text)? {
+        None => return Some(format!("{shown}: not valid JSON")),
+        Some(Value::Object(o)) => {
+            let record = parse_record(&Value::Object(o))?;
+            return Some(format!("{shown}: id is {}", record["id"].as_str()?));
+        }
+        Some(Value::Array(_)) => "array",
+        Some(Value::Null) => "null",
+        Some(Value::String(_)) => "string",
+        Some(Value::Number(_)) => "number",
+        Some(Value::Bool(_)) => "boolean",
+    };
+    Some(format!(
+        "{shown}: (root): Invalid input: expected object, received {received}"
+    ))
+}
+
+/// `store.get(id)`'s refusal of session `id`'s record file that does not read: core's
+/// invalid_config where this port words it (recordRules, `reason`), else a plain one naming the
+/// file.
+pub fn unreadable(dir: &Path, id: &str) -> crate::output::Failure {
+    let file = dir.join(format!("{id}.json"));
+    rules_refusal(dir, id).unwrap_or_else(|| {
+        let message = reason(&file)
+            .unwrap_or_else(|| format!("{}: not a session record Mesa reads", file.display()));
+        crate::output::Failure::new("invalid_config", message)
+    })
 }
 
 /// `store.readable()`: every record that reads, oldest first.

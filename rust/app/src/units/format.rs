@@ -2,7 +2,7 @@
 //! `tasks.json`, as core's tasks/tasks.ts and tasks/gates.ts read them. Every read and change
 //! settles the file under its lock first (taskStore.change: running tasks by their workers' news),
 //! which writes it when it changed. Lines name a task by its spec's first line (`firstLine`).
-//! A gate's advice is gate_advice.rs's.
+//! Advice on a gate is gate_advice.rs's.
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -20,8 +20,7 @@ pub fn run(_command: &str, _matches: &ArgMatches) -> ExitCode {
     let argv: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
     match dispatch::step(&dispatch::args()) {
         Step::Answered(code) => code,
-        // A task store change this port does not make yet is the original's.
-        Step::Run(call) => answer(&call).unwrap_or_else(|| crate::original::run(&argv)),
+        Step::Run(call) => answer(&call).unwrap_or_else(|| crate::unanswered::run(&argv)),
     }
 }
 
@@ -230,6 +229,7 @@ fn list_gates(call: &Call, file: &Path) -> Result<ExitCode, Failure> {
     Ok(say_data(call.json, &json!({ "gates": gates }), &text))
 }
 
+/// gates.ts `advise` of a gate whose task has no coordinator: its advice unavailable, saying why.
 /// gates.ts `resolve`: open gate `id` resolved with one of its options, outside a Mesa window,
 /// and its task's coordinator told through a `gate` report (reports.ts `gateReport`).
 fn resolve_gate(call: &Call, file: &Path) -> Result<ExitCode, Failure> {
@@ -337,7 +337,7 @@ fn report_gate(call: &Call, gate: &Value, coordinator: &str) -> Result<(), Failu
 }
 
 /// taskStore `peek`: the file as last written, unsettled and without the lock.
-fn peek(file: &Path) -> Result<(Vec<Value>, Vec<Value>), Failure> {
+pub(crate) fn peek(file: &Path) -> Result<(Vec<Value>, Vec<Value>), Failure> {
     let Some(current) = read_json(file) else {
         let message = format!("{}: task graphs is not valid JSON", file.display());
         return Err(Failure::new("invalid_config", message));

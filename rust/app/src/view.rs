@@ -186,9 +186,13 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let name = format!("view-{project}");
     match crate::attach::open_in_app(Path::new(&scripts), terminal, new_tab, &name, &argv) {
         Ok(()) => {}
-        Err(message) => {
+        failed => {
             // No terminal will ever attach it, so nothing would remove it.
             let _ = close();
+            let message = match failed {
+                Err(message) => message,
+                _ => format!("could not open {terminal}"),
+            };
             return Some(fail(json, "internal", &message));
         }
     }

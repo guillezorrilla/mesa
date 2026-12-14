@@ -195,7 +195,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 path,
                 true,
                 None,
-            )? {
+            ) {
                 Ok((project, _)) => project["name"].as_str()?.to_owned(),
                 Err(failure) => return Some(failure.answer(json)),
             },
@@ -222,7 +222,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                         no_resume: !resume,
                         ran: Some((agent, cwd)),
                     };
-                    match crate::adopt::adopt_session(call, &ctx, asked)? {
+                    match crate::adopt::adopt_session(call, &ctx, asked) {
                         Ok((record, placed, warning)) => {
                             let mut row =
                                 json!({"id": record["id"], "agentSessionId": id, "agent": agent});

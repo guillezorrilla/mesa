@@ -304,10 +304,10 @@ fn merge_state(raw: &Value) -> Option<(String, String, Value, String)> {
     Some((state.to_lowercase(), mergeable.to_lowercase(), checks, head))
 }
 
-/// `projects()`: each registered project's provider and repo, from its origin.
 /// A registered project's name, and its provider and repo when its origin has them.
 type Reached = (String, Option<(&'static str, String)>);
 
+/// `projects()`: each registered project's provider and repo, from its origin.
 fn projects(call: &Call) -> Result<Vec<Reached>, ExitCode> {
     crate::prs::projects(call, None)
         .unwrap_or_else(|| Err(unsure(call.json, "the projects' remotes")))

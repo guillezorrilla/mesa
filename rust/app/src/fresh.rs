@@ -1,6 +1,6 @@
 //! A profile's lists before anything is saved in them, and the lists that read one state file
 //! (core's profilePaths): prompts, the phone's queue, automations. With the file absent core
-//! answers an empty list. A command not ported here goes to the original.
+//! answers an empty list. A command no module answers is unanswered.rs's error.
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -111,7 +111,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 Err(failure) => return Some(failure.answer(call.json)),
             };
             let enabled = rules.iter().any(|r| r["enabled"] == true);
-            let installed = match crate::scheduler::installed(call)? {
+            let installed = match crate::scheduler::installed(call) {
                 Ok(installed) => installed,
                 Err(failure) => return Some(failure.answer(call.json)),
             };
@@ -154,8 +154,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 }
             }
         }
-        // A command no module ports yet (sessions in ports or diagnostics, prs drafts, resume
-        // and the rest the inventory lists): the original's.
+        // A command no module answers: unanswered.rs says so.
         _ => return None,
     };
     Some(say_data(call.json, &data, &text))

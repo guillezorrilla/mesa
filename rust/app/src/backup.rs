@@ -1,6 +1,7 @@
 //! `mesa backup create` (profile/backup.ts `backupService.create`): the portable settings, the
 //! registry and the saved prompts as one JSON archive under `backups/`, then only the newest five
-//! kept. A prompts file this port does not judge goes to the original, before any write.
+//! kept. A registry or prompts file this port does not judge, a backup name outside ASCII (JS sorts
+//! UTF-16), or an old entry `rmSync` would refuse (a folder) goes to the original, before any write.
 //! `mesa backup restore` (`restore`): an archive read back into a new profile with a new vault.
 
 use std::os::unix::fs::DirBuilderExt;
@@ -167,7 +168,7 @@ pub fn restore(call: &Call) -> Option<ExitCode> {
             Ok(projects) => projects,
             Err(failure) => return Some(failure.answer(json)),
         };
-    let Ok(prompts) = crate::prompts::parsed(&raw["prompts"], &archive_file) else {
+    let Some(prompts) = crate::prompts::saved(&raw["prompts"]) else {
         return fail(
             "invalid_config",
             &format!("{archive_file}: prompts: Invalid input"),

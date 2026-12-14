@@ -167,11 +167,13 @@ fn change(
     };
     // readRegistry's invalid_config comes before the lock.
     crate::projects::registry_read(registry)?;
-    let changed = crate::projects::change_registry(registry, |entries| {
+    crate::projects::change_registry(registry, |entries| {
         let Some(index) = entries.iter().position(|e| e["name"] == name) else {
             return Err(missing());
         };
-        let updated = Value::Object(edit(entries[index].as_object().ok_or_else(missing)?));
+        // RegistrySchema's entries are objects.
+        let entry = entries[index].as_object().cloned().unwrap_or_default();
+        let updated = Value::Object(edit(&entry));
         entries[index] = updated.clone();
         if let Some(up) = up {
             let pinned = |e: &Value| e["pinned"] == true;
@@ -190,6 +192,5 @@ fn change(
             }
         }
         Ok(updated)
-    });
-    changed.and_then(|updated| updated)
+    })?
 }

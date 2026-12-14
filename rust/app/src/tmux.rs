@@ -6,14 +6,10 @@ use std::process::ExitCode;
 use serde_json::{Value, json};
 
 use crate::dispatch::Call;
-use crate::output::{fail, say_data};
+use crate::output::say_data;
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
-    if !crate::which::on_path("tmux") {
-        let message = "tmux not found on PATH; install with `brew install tmux`";
-        return Some(fail(json, "tmux_unavailable", message));
-    }
     let rows = match windows(&socket_name(call), call.one("project")) {
         Ok(rows) => rows,
         Err(failed) => return Some(failed.print(json)),
@@ -338,7 +334,6 @@ pub fn windows(socket: &str, project: Option<&str>) -> Result<Vec<Value>, Failed
     Ok(rows)
 }
 
-/// NOTHING_THERE: tmux's answers when there is nothing to list.
 pub fn nothing_there(detail: &str) -> bool {
     let connecting = detail
         .find("error connecting to ")

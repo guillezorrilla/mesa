@@ -181,7 +181,7 @@ pub fn crew_report(said: &Value) -> Option<Value> {
 
 /// inspect.ts `diff` counted (git/diff.ts `diffCounts`); none for a checkout that cannot be read.
 fn diff_of(call: &Call, child: &str) -> Option<Value> {
-    let read = crate::output::quietly(|| crate::session_diff::read(call, child, None))?;
+    let read = crate::output::quietly(|| crate::session_diff::read(call, child, None));
     let (_, patch) = read.ok()?;
     crate::git::diff_counts(&patch)
 }

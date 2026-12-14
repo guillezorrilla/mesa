@@ -8,6 +8,7 @@ use serde_json::{Map, Value};
 
 use crate::dispatch::Call;
 use crate::launch::Refusal;
+use crate::output::Failure;
 
 /// One additional project's start: its worktree as planned, and the skills linked into it.
 pub struct Extra {
@@ -26,34 +27,57 @@ pub fn dirs(r: &Map<String, Value>) -> Vec<String> {
         .collect()
 }
 
+/// The worktrees record `r`'s additional projects have already, each with its project's skills
+/// (syncSkillsInto); `None` when a project's skills do not read.
+pub fn carried(
+    call: &Call,
+    r: &Map<String, Value>,
+) -> Option<Vec<(String, crate::skills::Linker)>> {
+    r.get("additional")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .map(|a| {
+            let path = a["worktree"]["path"].as_str()?.to_owned();
+            Some((path, crate::skills::linker(call, a["project"].as_str()?)?))
+        })
+        .collect()
+}
+
+/// The projects record `r` has an additional worktree in already.
+pub fn carried_projects(r: &Map<String, Value>) -> Vec<&str> {
+    r.get("additional")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|a| a["project"].as_str())
+        .collect()
+}
+
 /// `additionalProjects`: each name another project than `primary`, named once and registered,
 /// its mesa.yaml restored when gone, and the top of a git repository; `None` for the original
 /// (a setup to approve, git that does not answer).
 pub fn check(call: &Call, primary: &str, names: &[&str]) -> Option<Result<(), ExitCode>> {
-    let json = call.json;
+    Some(checked(call, primary, names).map_err(|failure| failure.answer(call.json)))
+}
+
+/// `check` with core's error as a Failure.
+pub fn checked(call: &Call, primary: &str, names: &[&str]) -> Result<(), Failure> {
     for (i, name) in names.iter().enumerate() {
         let message = if *name == primary {
             format!("{name} is the session's own project: drop --with {name}")
         } else if names[..i].contains(name) {
             format!("--with {name} is given twice")
         } else {
-            if let Err(code) = crate::projects::registered(call, name) {
-                return Some(Err(code));
-            }
+            crate::projects::registered_failure(call, name)?;
             continue;
         };
-        return Some(Err(crate::output::usage_error(json, &message)));
+        return Err(Failure::new("usage", message));
     }
     for name in names {
-        let dir = match crate::open_session::project(call, name)? {
-            Ok((dir, _)) => dir,
-            Err(code) => return Some(Err(code)),
-        };
+        let (dir, _) = crate::open_session::project_failure(call, name)?;
         // requireGitTop: git that does not answer is core's error.
-        let ran = match crate::git::command(&dir, &["rev-parse", "--show-prefix"], 5) {
-            Ok(ran) => ran,
-            Err(failed) => return Some(Err(failed.print(json))),
-        };
+        let ran = crate::git::command(&dir, &["rev-parse", "--show-prefix"], 5)?;
         let message = if !ran.ok {
             format!(
                 "{dir} is not a git repository: {}",
@@ -66,9 +90,9 @@ pub fn check(call: &Call, primary: &str, names: &[&str]) -> Option<Result<(), Ex
         } else {
             continue;
         };
-        return Some(Err(crate::output::usage_error(json, &message)));
+        return Err(Failure::new("usage", message));
     }
-    Some(Ok(()))
+    Ok(())
 }
 
 /// Each project's worktree on `branch` from `base`, planned (createWorktree's checks), with its

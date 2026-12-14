@@ -132,10 +132,6 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
     // hands itself off, else now, which must be a stop stop.rs makes.
     let (caller, _) = crate::open_session::caller(&ctx)?;
     let itself = caller.as_ref().and_then(|c| c.get("id")) == Some(&json!(id));
-    let ended = crate::js_json::truthy(from.get("endedAt").unwrap_or(&Value::Null));
-    if !keep && !itself && !ended {
-        crate::stop::ours(Path::new(&ctx.sessions), &Value::Object(from.clone()))?;
-    }
     let dir = match crate::open_session::project(call, &project)? {
         Ok((dir, _)) => dir,
         Err(code) => return Some(code),
@@ -220,6 +216,7 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
         command(text("id"), text("goal"))
     };
     let start = crate::launch::Start {
+        carried: Vec::new(),
         additional: Vec::new(),
         worktree: None,
         project: Some(&dir),
@@ -346,8 +343,8 @@ fn stop_handed_off(
         Some(r) if crate::js_json::truthy(r.get("endedAt").unwrap_or(&Value::Null)) => {
             ("already-ended".into(), None)
         }
-        Some(r) => match crate::stop::stop_live(call, dir, &Value::Object(r), false) {
-            Ok((_, outcome)) => (outcome.into(), None),
+        Some(r) => match crate::stop::stop_session(call, dir, &Value::Object(r), false) {
+            Ok((_, outcome, warning)) => (outcome.into(), warning),
             Err(f) => failed(f.message),
         },
         None => failed(format!("no session {id}")),

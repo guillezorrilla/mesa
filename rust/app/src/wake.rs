@@ -1,7 +1,8 @@
 //! `mesa wake` (sessions/start/wake.ts `wakeSession`, the service's `wake`, the CLI's
 //! commands/wake.ts): a sleeping session's conversation reopened in its own window, folder and
-//! worktree, claimed under the record's lock and put back to sleep when its start fails. A
-//! background job, a review (its deny rules) and additional projects go to the original.
+//! worktree, claimed under the record's lock and put back to sleep when its start fails: a
+//! background job's window attached to it again, a review with its deny rules, and its additional
+//! projects' worktrees as extra folders.
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -38,8 +39,13 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
     let (record, warning) = match wake(call, &ctx, found) {
         Some(Ok(done)) => done,
         Some(Err((code, message))) => return Some(fail(json, code, &message)),
-        // A background job, a review or additional projects: the original's.
-        None => return None,
+        None => {
+            return Some(fail(
+                json,
+                "internal",
+                &format!("could not wake session {id}"),
+            ));
+        }
     };
     let mut data = record;
     data.insert("receipt".into(), Value::Null);
@@ -54,8 +60,7 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
 }
 
 /// `wakeSession` of record `found`: its record started and the start's warning, or core's
-/// refusal (a start that fails puts it back to sleep); `None` before anything is written for the
-/// original's.
+/// refusal (a start that fails puts it back to sleep); `None` for a step that could not be taken.
 pub fn wake(call: &Call, ctx: &Ctx, found: Map<String, Value>) -> Option<Result<Woke, Refusal>> {
     let id = found.get("id")?.as_str()?.to_owned();
     let text = |k: &str| found.get(k).and_then(Value::as_str);
@@ -87,15 +92,17 @@ pub fn wake(call: &Call, ctx: &Ctx, found: Map<String, Value>) -> Option<Result<
     if let Some(why) = crate::open_session::probe(&agent) {
         return Some(Err(("agent_unavailable", why)));
     }
-    // resumeCommand's background attach, a review's deny rules, other projects: the original's.
-    if found.get("backgroundId").is_some()
-        || found.get("background").is_some_and(|b| b == true)
-        || found.get("review").is_some()
-        || found.get("additional").is_some()
-    {
-        return None;
-    }
-    let conversation = text("agentSessionId").map(str::to_owned)?;
+    // resumeCommand: a background job's id, else the conversation's; its window attaches to a job.
+    let Some(conversation) = text("backgroundId")
+        .or(text("agentSessionId"))
+        .map(str::to_owned)
+    else {
+        let message = format!("session {id} has no conversation to reopen");
+        return Some(Err(("usage", message)));
+    };
+    let dirs = crate::additional::dirs(&found);
+    let deny = agents::review_deny(&agent, found.get("review"));
+    let carried = crate::additional::carried(call, &found)?;
     // Settled before the claim: tmux to list on, skills to link, Codex's hooks.
     let skills = match &dir {
         Some(_) => Some(crate::skills::linker(call, &project)?),
@@ -156,11 +163,13 @@ pub fn wake(call: &Call, ctx: &Ctx, found: Map<String, Value>) -> Option<Result<
             conversation: &conversation,
             folder: &folder,
             mode,
-            dirs: &[],
+            dirs: &dirs,
+            disallowed: &deny,
         };
         agents::resume_command(&agent, &launch, &resume)
     };
     let start = crate::launch::Start {
+        carried,
         additional: Vec::new(),
         worktree: None,
         project: dir.as_deref(),

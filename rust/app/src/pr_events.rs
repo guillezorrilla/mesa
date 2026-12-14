@@ -131,7 +131,9 @@ pub fn scan(call: &Call) -> Result<(Vec<Value>, Scan), Failure> {
     let told = crate::pr_event_ledger::read(Path::new(&ledger)).ok_or_else(|| broken(&ledger))?;
     let rows = match crate::board::empty(call) {
         Some(()) => Vec::new(),
-        None => crate::board_look::looked(call, "board")?,
+        None => crate::board_look::rows(call, "board")
+            .ok_or_else(|| broken("the board"))?
+            .map_err(Failure::from)?,
     };
     let rows: Vec<Value> = rows.into_iter().filter(watched).collect();
     let mut watches = Vec::new();

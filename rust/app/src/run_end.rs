@@ -48,7 +48,7 @@ pub fn wait_and_say(
     started: Started,
     timeout: u64,
 ) -> Option<ExitCode> {
-    let data = match waited(call, ctx, runs, started, timeout) {
+    let data = match wait(call, ctx, runs, started, timeout) {
         Ok(data) => data,
         Err(failure) => return Some(failure.answer(call.json)),
     };
@@ -99,17 +99,6 @@ pub fn wait(
     runs: &str,
     started: Started,
     timeout: u64,
-) -> Option<Result<Map<String, Value>, crate::output::Failure>> {
-    Some(waited(call, ctx, runs, started, timeout))
-}
-
-/// `wait`, or the error that ends it: a run record that does not read, or an end not recorded.
-fn waited(
-    call: &Call,
-    ctx: &Ctx,
-    runs: &str,
-    started: Started,
-    timeout: u64,
 ) -> Result<Map<String, Value>, crate::output::Failure> {
     let Started {
         record: run,
@@ -129,8 +118,10 @@ fn waited(
             crate::output::Failure::new("invalid_config", message)
         })
     };
-    let unended =
-        || crate::output::Failure::internal(format!("could not record the end of run {id}"));
+    let unended = || {
+        let message = format!("could not record the end of run {id}");
+        crate::output::Failure::internal(message)
+    };
     let mut waited = 0;
     let finished = loop {
         let now = current()?;
@@ -186,10 +177,7 @@ fn waited(
 }
 
 /// runSkill's `stopped` once the run is over: what was queued after it started, its warning.
-/// shortcut: a queued session force_start.rs leaves to the original (extra projects, background,
-/// review) is left queued for the board's next look to start, as a missed signal is; port those
-/// starts to close the gap.
-fn start_after(call: &Call, ctx: &Ctx, id: &str) -> Option<String> {
+pub fn start_after(call: &Call, ctx: &Ctx, id: &str) -> Option<String> {
     if !crate::hook_due::queued_after(Path::new(&ctx.sessions), id)? {
         return None;
     }

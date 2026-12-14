@@ -84,7 +84,7 @@ pub fn run(
     let vault = crate::config::open(call)?.ok()?["vault"]
         .as_str()?
         .to_owned();
-    if let Err(f) = crate::daily::log_file(Path::new(&vault)) {
+    if let Err(f) = crate::daily::log_failure(Path::new(&vault)) {
         return refuse(f);
     }
     if let Err(f) = crate::vault_scope::folder_failure(&vault) {

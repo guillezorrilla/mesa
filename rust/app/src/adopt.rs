@@ -1,8 +1,7 @@
 //! `mesa adopt` (sessions/start/adopt.ts `adoptSession`, the service's `adopt`, the CLI's
 //! commands/adopt.ts): a Claude Code or Codex conversation Mesa did not start, found live or on
 //! disk, recorded as an adopted session of the project its folder is in, and, unless
-//! `--no-resume`, reopened in a Mesa window. A mesa.yaml this port does not read, and a listing
-//! that does not answer in time, go to the original.
+//! `--no-resume`, reopened in a Mesa window.
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -12,7 +11,7 @@ use serde_json::{Map, Value, json};
 use crate::dispatch::Call;
 use crate::launch::Ctx;
 use crate::native_history::{codex_home, env_dir, file_head};
-use crate::output::{Failure, usage_error};
+use crate::output::Failure;
 
 /// ADOPTION_WARNING.
 const WARNING: &str =
@@ -20,17 +19,28 @@ const WARNING: &str =
 
 /// Past the config and the id's shape (opened.rs).
 pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
+    Some(adopted(call, config).unwrap_or_else(|f| f.answer(call.json)))
+}
+
+/// What adopting could not settle on its own (a listing, a transcript or a start that does not
+/// answer as core expects).
+fn unsure(what: &str) -> Failure {
+    Failure::internal(format!("mesa adopt could not read {what}"))
+}
+
+/// `adoptSession` and the CLI's answer.
+fn adopted(call: &Call, config: Value) -> Result<ExitCode, Failure> {
     let json = call.json;
-    let id = call.one("agentSessionId")?;
+    let id = call.arg("agentSessionId");
     let asked = call.values.value("project");
     let raw_name = call.values.value("name");
     let no_resume = call.values.given("no-resume");
     // sessionName: a given name must hold more than whitespace.
     let given = match raw_name.map(crate::schema::js_trim) {
-        Some("") => return Some(usage_error(json, "the name is empty")),
+        Some("") => return Err(Failure::new("usage", "the name is empty")),
         other => other,
     };
-    let ctx = Ctx::new(call, config)?;
+    let ctx = Ctx::new(call, config).ok_or_else(|| unsure("the profile"))?;
     let adopt = Adopt {
         id,
         project: asked,
@@ -38,10 +48,7 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
         no_resume,
         ran: None,
     };
-    let (record, project, warning) = match adopt_session(call, &ctx, adopt)? {
-        Ok(done) => done,
-        Err(failure) => return Some(failure.answer(json)),
-    };
+    let (record, project, warning) = adopt_session(call, &ctx, adopt)?;
     let (receipt, warning) = if no_resume {
         (Value::Null, warning)
     } else {
@@ -64,8 +71,8 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
         }
         let summary = format!(
             "Adopted {} session {id} as {} on {project}",
-            record["agent"].as_str()?,
-            record["id"].as_str()?
+            record["agent"].as_str().unwrap_or_default(),
+            record["id"].as_str().unwrap_or_default()
         );
         let (receipt, unkept) = crate::open_session::guardrail_receipt(
             &ctx,
@@ -76,7 +83,11 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
             &inputs,
             outputs,
             summary,
-        )?;
+        )
+        .unwrap_or((
+            Value::Null,
+            Some("no receipt: the receipt could not be written".into()),
+        ));
         (receipt, crate::launch::join_warnings(warning, unkept))
     };
     let done = if no_resume {
@@ -84,7 +95,10 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
     } else {
         "resumed in its window"
     };
-    let text = format!("{}: adopted on {project}, {done}", record["id"].as_str()?);
+    let text = format!(
+        "{}: adopted on {project}, {done}",
+        record["id"].as_str().unwrap_or_default()
+    );
     let mut data = record;
     data.insert("receipt".into(), receipt);
     let text = match &warning {
@@ -94,7 +108,7 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
         }
         None => text,
     };
-    Some(crate::output::say_data(json, &Value::Object(data), &text))
+    Ok(crate::output::say_data(json, &Value::Object(data), &text))
 }
 
 /// What `adoptSession` is asked: the native id, the project asked for, the name (`None` to read
@@ -114,34 +128,31 @@ pub(crate) type Adopted = (Map<String, Value>, String, Option<String>);
 /// adopt.ts `adoptSession`: the conversation recorded as an adopted session of the project its
 /// folder is in and, unless `no_resume`, reopened in a Mesa window; the record, its project and
 /// the adoption warning, or core's refusal.
-pub(crate) fn adopt_session(call: &Call, ctx: &Ctx, a: Adopt) -> Option<Result<Adopted, Failure>> {
+pub(crate) fn adopt_session(call: &Call, ctx: &Ctx, a: Adopt) -> Result<Adopted, Failure> {
     let id = a.id;
-    let refuse = |code: &'static str, message: String| Some(Err(Failure::new(code, message)));
-    let records = match crate::records::listed(Path::new(&ctx.sessions)) {
-        Ok(records) => records,
-        Err(failure) => return Some(Err(failure)),
-    };
+    let records = crate::records::listed(Path::new(&ctx.sessions))?;
     if let Some(held) = records.iter().rfind(|r| r["agentSessionId"] == id) {
-        let message = format!("Mesa has {id} already, as session {}", held["id"].as_str()?);
-        return refuse("usage", message);
+        let held = held["id"].as_str().unwrap_or_default();
+        let message = format!("Mesa has {id} already, as session {held}");
+        return Err(Failure::new("usage", message));
     }
-    if crate::native_history::elsewhere(call)?
-        .iter()
-        .any(|e| e == id)
-    {
-        return refuse(
-            "usage",
-            format!("another profile's session has {id} already"),
-        );
+    let elsewhere =
+        crate::native_history::elsewhere(call).ok_or_else(|| unsure("the other profiles"))?;
+    if elsewhere.iter().any(|e| e == id) {
+        let message = format!("another profile's session has {id} already");
+        return Err(Failure::new("usage", message));
     }
     let home = ctx.home.clone();
     let ran = match a.ran {
         Some(ran) => Some(ran),
         None => {
-            let listed = crate::discover::listing(&home, crate::state::now_ms())?;
+            let listed = crate::discover::listing(&home, crate::state::now_ms())
+                .ok_or_else(|| unsure("the live agent sessions"))?;
             match listed.into_iter().find(|l| l.id == id) {
                 Some(live) => Some((live.agent, live.cwd)),
-                None => conversation(&home, id)?,
+                None => {
+                    conversation(&home, id).ok_or_else(|| unsure(&format!("conversation {id}")))?
+                }
             }
         }
     };
@@ -150,16 +161,18 @@ pub(crate) fn adopt_session(call: &Call, ctx: &Ctx, a: Adopt) -> Option<Result<A
         let codex = codex_home(&home).join("sessions");
         let message = format!(
             "no Claude Code or Codex session {id}, live or in {}, {}",
-            claude.to_str()?,
-            codex.to_str()?
+            claude.display(),
+            codex.display()
         );
-        return refuse("not_found", message);
+        return Err(Failure::new("not_found", message));
     };
     let name = match a.name {
         Some(name) => name,
-        None => native_name(&home, agent, id)?,
+        None => native_name(&home, agent, id)
+            .ok_or_else(|| unsure(&format!("conversation {id}'s name")))?,
     };
-    let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
+    let registry =
+        crate::projects::registry_read(Path::new(&crate::profile::path_of(call, "registry")))?;
     let found = project_of(&cwd, &registry);
     if let (Some(found), Some(asked)) = (found, a.project)
         && asked != found
@@ -167,19 +180,18 @@ pub(crate) fn adopt_session(call: &Call, ctx: &Ctx, a: Adopt) -> Option<Result<A
         let message = format!(
             "session {id} ran in {cwd}, in project {found}: drop --project, or pass --project {found}"
         );
-        return refuse("usage", message);
+        return Err(Failure::new("usage", message));
     }
     let Some(project) = found.or(a.project) else {
         let message = format!("no registered project holds {cwd}: register it, or pass --project");
-        return refuse("not_found", message);
+        return Err(Failure::new("not_found", message));
     };
     let Some(entry) = registry.iter().find(|e| e["name"] == project) else {
-        return refuse(
-            "not_found",
-            format!("no project named {project}; see mesa projects"),
-        );
+        let message = format!("no project named {project}; see mesa projects");
+        return Err(Failure::new("not_found", message));
     };
-    let dir = entry["path"].as_str()?.to_owned();
+    // RegistrySchema gives every entry its path.
+    let dir = entry["path"].as_str().unwrap_or_default().to_owned();
     let mut fields = Map::new();
     fields.insert("project".into(), json!(project));
     fields.insert("agent".into(), json!(agent));
@@ -192,11 +204,12 @@ pub(crate) fn adopt_session(call: &Call, ctx: &Ctx, a: Adopt) -> Option<Result<A
         fields.insert("name".into(), json!(name));
     }
     if a.no_resume {
-        let record = crate::launch::create_record(ctx, fields)?;
-        return Some(Ok((record, project.to_owned(), Some(WARNING.to_owned()))));
+        let record = crate::launch::create_record(ctx, fields)
+            .ok_or_else(|| unsure("the new session's record"))?;
+        return Ok((record, project.to_owned(), Some(WARNING.to_owned())));
     }
     if let Some(why) = crate::open_session::probe(agent) {
-        return refuse("agent_unavailable", why);
+        return Err(Failure::new("agent_unavailable", why));
     }
     let launch = crate::agent_command::Launch {
         defaults: &ctx.config["agents"],
@@ -219,19 +232,23 @@ pub(crate) fn adopt_session(call: &Call, ctx: &Ctx, a: Adopt) -> Option<Result<A
     };
     let command = |_: &Map<String, Value>| Some(line.clone());
     let start = crate::launch::Start {
+        carried: Vec::new(),
         additional: Vec::new(),
         worktree: None,
         project: Some(&dir),
-        skills: Some(crate::skills::linker(call, project)?),
-        codex_untrusted: crate::open_session::codex_untrusted(ctx, agent)?,
+        skills: Some(
+            crate::skills::linker(call, project)
+                .ok_or_else(|| unsure(&format!("project {project}'s skills")))?,
+        ),
+        codex_untrusted: crate::open_session::codex_untrusted(ctx, agent)
+            .ok_or_else(|| unsure("Codex's hooks"))?,
         command: &command,
     };
-    let (record, warning) = match crate::launch::launch(ctx, fields, &start)? {
-        Ok(done) => done,
-        Err((code, message)) => return refuse(code, message),
-    };
+    let (record, warning) = crate::launch::launch(ctx, fields, &start)
+        .ok_or_else(|| unsure("the new session's start"))?
+        .map_err(|(code, message)| Failure::new(code, message))?;
     let warning = crate::launch::join_warnings(Some(WARNING.to_owned()), warning);
-    Some(Ok((record, project.to_owned(), warning)))
+    Ok((record, project.to_owned(), warning))
 }
 
 /// nativeConversation: the agent whose transcripts hold conversation `id` and the folder it ran

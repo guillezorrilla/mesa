@@ -240,12 +240,12 @@ pub fn refusal(file: &Path) -> crate::output::Failure {
 }
 
 /// `state.read().installed`, runs and all; a ledger it does not take is `refusal`.
-pub fn installed(call: &Call) -> Option<Result<bool, crate::output::Failure>> {
+pub fn installed(call: &Call) -> Result<bool, crate::output::Failure> {
     let file = PathBuf::from(crate::profile::path_of(call, "automationState"));
-    Some(match run_ledger(&file) {
+    match run_ledger(&file) {
         Some(ledger) => Ok(ledger["installed"] == true),
         None => Err(refusal(&file)),
-    })
+    }
 }
 
 fn default() -> Map<String, Value> {

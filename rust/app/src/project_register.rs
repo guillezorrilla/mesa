@@ -33,7 +33,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let registry = crate::profile::path(call, "registry")?;
     let create = call.values.given("create");
     let (project, created) =
-        match register_at(Path::new(&registry), &real, create, label.as_deref())? {
+        match register_at(Path::new(&registry), &real, create, label.as_deref()) {
             Ok(done) => done,
             Err(failure) => return Some(failure.answer(json)),
         };
@@ -72,28 +72,24 @@ pub(crate) fn register_at(
     real: &str,
     create: bool,
     label: Option<&str>,
-) -> Option<Result<(Value, bool), Failure>> {
+) -> Result<(Value, bool), Failure> {
     let created = create && !Path::new(real).join("mesa.yaml").exists();
     let project = if created {
-        let name = crate::slug::slugify(Path::new(real).file_name()?.to_str()?);
-        match minimal(real, &name) {
-            Ok(project) => project,
-            Err(failure) => return Some(Err(failure)),
-        }
+        let base = Path::new(real).file_name().unwrap_or_default();
+        let name = crate::slug::slugify(&base.to_string_lossy());
+        minimal(real, &name)?
     } else {
-        match crate::projects::project_full(real) {
-            Ok(project) => project,
-            Err(failure) => return Some(Err(failure)),
-        }
+        crate::projects::project_full(real)?
     };
-    let name = project["name"].as_str()?.to_owned();
-    let changed = crate::projects::change_registry(registry, |entries| {
+    // ProjectSchema requires the name.
+    let name = project["name"].as_str().unwrap_or_default().to_owned();
+    crate::projects::change_registry(registry, |entries| {
         if let Some(clash) = entries
             .iter()
             .find(|e| e["name"] == name.as_str() || e["path"] == real)
         {
-            let n = clash["name"].as_str().unwrap_or_default();
-            let p = clash["path"].as_str().unwrap_or_default();
+            let s = |k: &str| clash[k].as_str().unwrap_or_default().to_owned();
+            let (n, p) = (s("name"), s("path"));
             let message = format!("already registered: {n} at {p}; run mesa unregister {n} first");
             return Err(Failure::new("invalid_config", message));
         }
@@ -106,8 +102,8 @@ pub(crate) fn register_at(
         }
         entries.push(entry);
         Ok(())
-    });
-    Some(changed.and_then(|done| done).map(|()| (project, created)))
+    })??;
+    Ok((project, created))
 }
 
 /// `minimalProject`: the name checked as ProjectSchema checks it, with the schema's defaults.

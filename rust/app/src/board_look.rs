@@ -35,15 +35,6 @@ pub fn rows(call: &Call, scope: &str) -> Option<Result<Vec<Value>, Failed>> {
     look(call, scope, true)
 }
 
-/// `rows` with each way it fails as a failure: the tmux one, or a board that does not read.
-pub fn looked(call: &Call, scope: &str) -> Result<Vec<Value>, crate::output::Failure> {
-    match rows(call, scope) {
-        Some(Ok(rows)) => Ok(rows),
-        Some(Err(failed)) => Err(failed.into()),
-        None => Err(crate::output::Failure::internal("the board does not read")),
-    }
-}
-
 /// One look; with `reconcile`, the exits and queued starts it finds due follow it.
 fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Result<Vec<Value>, Failed>> {
     let registry_file = crate::profile::path(call, "registry")?;

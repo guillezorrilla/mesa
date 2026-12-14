@@ -1,8 +1,7 @@
 //! `mesa force-start` (the service's `forceStart` over sessions/start/queue.ts `startQueued`, the
 //! CLI's commands/force-start.ts): a queued session started now, the way `mesa open` starts one,
-//! claimed under the dependency lock and its record's, marked failed when its start fails. Extra
-//! projects (`pending.with`), a background or review session, a project whose mesa.yaml must be
-//! restored, and a worktree config the port leaves to it go to the original.
+//! claimed under the dependency lock and its record's, marked failed when its start fails, with its
+//! additional projects (`pending.with`) checked again and given their worktrees.
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -39,9 +38,6 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     // The record schema requires both.
     let text = |k: &str| queued.get(k).and_then(Value::as_str).unwrap_or_default();
     let agent = text("agent").to_owned();
-    if !ours(&queued) {
-        return None;
-    }
     // Everything the start needs, read before the claim; its refusal is said after it, as core's.
     let project = text("project").to_owned();
     let prepared = prepare(call, &ctx, &queued, &project, &agent)?;
@@ -93,17 +89,6 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         None => id.to_owned(),
     };
     Some(crate::output::say_data(json, &Value::Object(data), &text))
-}
-
-/// Extra projects (`pending.with`), a background or review session and additional projects are
-/// the original's to start.
-pub fn ours(queued: &Map<String, Value>) -> bool {
-    !(queued
-        .get("pending")
-        .is_some_and(|p| p.get("with").is_some())
-        || queued.get("background").is_some_and(|b| b == true)
-        || queued.get("review").is_some()
-        || queued.get("additional").is_some())
 }
 
 /// `startQueued` of `queued` with what `prepare` settled: claimed under the dependency lock
@@ -227,7 +212,7 @@ pub fn start_queued(
                 goal: text("goal"),
                 mode: text("mode"),
                 disallowed: &[],
-                dirs: &[],
+                dirs: &crate::additional::dirs(r),
             };
             agents::start_command(&agent, &launch, &start)
         };
@@ -237,7 +222,8 @@ pub fn start_queued(
             None => None,
         };
         let start = crate::launch::Start {
-            additional: Vec::new(),
+            carried: prepared.carried,
+            additional: prepared.additional,
             worktree,
             project: prepared.dir.as_deref(),
             skills: prepared.skills,
@@ -272,10 +258,13 @@ pub struct Prepared {
     worktree: Option<Result<crate::worktree_create::Planned, Refusal>>,
     skills: Option<crate::skills::Linker>,
     codex_untrusted: Option<Result<bool, String>>,
+    /// Its additional projects' worktrees to make, and those a killed start made already.
+    additional: Vec<crate::additional::Extra>,
+    carried: Vec<(String, crate::skills::Linker)>,
 }
 
-/// launchProject, readyAgent, findWindow and the worktree's checks, in core's order: core's
-/// refusal, or `None` for the original.
+/// launchProject (its mesa.yaml restored when gone), readyAgent, additionalProjects and the
+/// worktrees' checks, in core's order: core's refusal, or `None` for a step that could not be taken.
 pub fn prepare(
     call: &Call,
     ctx: &Ctx,
@@ -289,9 +278,8 @@ pub fn prepare(
         Err(failure) => return Some(Err((failure.code, failure.message))),
     };
     if let Some(dir) = &dir {
-        // restoreProjectFile writes after the claim: the original's.
-        if !Path::new(dir).join("mesa.yaml").exists() {
-            return None;
+        if let Err(failure) = crate::projects::restore(dir, project) {
+            return Some(Err((failure.code, failure.message)));
         }
         if let Err(failure) = crate::projects::project_full(dir) {
             return Some(Err((failure.code, failure.message)));
@@ -321,10 +309,60 @@ pub fn prepare(
         None => None,
     };
     let codex_untrusted = crate::open_session::codex_untrusted(ctx, agent)?;
+    let carried = crate::additional::carried(call, queued)?;
+    let additional = match extras(call, ctx, queued, project, dir.as_deref())? {
+        Ok(additional) => additional,
+        Err(refusal) => return Some(Err(refusal)),
+    };
     Some(Ok(Prepared {
         dir,
         worktree,
         skills,
         codex_untrusted,
+        additional,
+        carried,
     }))
+}
+
+/// `additionalProjects` for `pending.with`, checked again (a project may have gone, or its setup
+/// changed, since it was queued), each planned on the session's branch unless a killed start made it.
+fn extras(
+    call: &Call,
+    ctx: &Ctx,
+    queued: &Map<String, Value>,
+    project: &str,
+    dir: Option<&str>,
+) -> Option<Result<Vec<crate::additional::Extra>, Refusal>> {
+    let names: Vec<&str> = queued["pending"]["with"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    let Some(dir) = dir.filter(|_| !names.is_empty()) else {
+        return Some(Ok(Vec::new()));
+    };
+    if let Err(failure) = crate::additional::checked(call, project, &names) {
+        return Some(Err((failure.code, failure.message)));
+    }
+    let made = crate::additional::carried_projects(queued);
+    let names: Vec<&str> = names.into_iter().filter(|n| !made.contains(n)).collect();
+    let pending = &queued["pending"];
+    let Some(branch) = pending["branch"]
+        .as_str()
+        .or_else(|| queued.get("worktree")?["branch"].as_str())
+    else {
+        let message = "additional projects need the session worktree first".to_owned();
+        return Some(Err(("internal", message)));
+    };
+    let base = pending["base"].as_str();
+    let beside = crate::worktree_create::beside(&ctx.config, dir)?;
+    Some(
+        crate::additional::plan(call, &ctx.config, &names, branch, base)?.map(|mut extras| {
+            if beside {
+                extras.iter_mut().for_each(|e| e.planned.leave_setup());
+            }
+            extras
+        }),
+    )
 }

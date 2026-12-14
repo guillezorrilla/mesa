@@ -9,22 +9,25 @@ use std::process::ExitCode;
 use serde_json::{Value, json};
 
 use crate::dispatch::Call;
-use crate::output::{fail, say_data};
+use crate::output::{Failure, say_data};
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
-    let id = call.one("id")?;
-    let file = crate::profile::path(call, "tasks")?;
-    let gate = crate::units::format::open_gates(Path::new(&file))
-        .ok()?
+    Some(advise(call).unwrap_or_else(|failure| failure.answer(call.json)))
+}
+
+/// `advise`: the gate with its advice, or core's refusal.
+fn advise(call: &Call) -> Result<ExitCode, Failure> {
+    let id = call.arg("id");
+    let file = crate::profile::path_of(call, "tasks");
+    let gate = crate::units::format::open_gates(Path::new(&file))?
         .into_iter()
         .find(|g| g["id"] == id);
     let Some(gate) = gate else {
         let message = format!("no open gate {id}; see mesa gates");
-        return Some(fail(call.json, "not_found", &message));
+        return Err(Failure::new("not_found", message));
     };
     // store.peek(): the file as last written, unsettled.
-    let read = crate::state::read_json(Path::new(&file))?;
-    let (tasks, _) = crate::task_file::valid(read.as_ref())?;
+    let (tasks, _) = crate::units::format::peek(Path::new(&file))?;
     let title = match tasks.iter().find(|t| t["id"] == gate["task"]) {
         Some(task) => crate::turns::first_line_of(task["spec"].as_str().unwrap_or_default()),
         None => gate["task"].as_str().unwrap_or_default().to_owned(),
@@ -45,7 +48,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let mut data = gate;
     data["title"] = json!(title);
     data["advice"] = advice;
-    Some(say_data(call.json, &data, &text))
+    Ok(say_data(call.json, &data, &text))
 }
 
 /// The CLI's line: `no advice` and why, else the status, the pick, and each option's odds.
@@ -94,7 +97,7 @@ fn evaluate(call: &Call, gate: &Value, title: &str, coordinator: &str) -> Result
     let event = format!("A person must decide, for task \"{title}\": {question}");
     let request = json!({"site": "next-step", "candidates": candidates,
         "events": [crate::map::clip(&event, 300)]});
-    let dir = crate::profile::path(call, "sessions").ok_or("no profile")?;
+    let dir = crate::profile::path_of(call, "sessions");
     let session = crate::records::get(std::path::Path::new(&dir), coordinator)
         .ok_or_else(|| format!("no session {coordinator}"))?;
     let done = crate::output::quietly(|| {

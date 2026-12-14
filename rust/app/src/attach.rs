@@ -37,13 +37,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let Some(found) = crate::records::get(Path::new(&dir), id) else {
         return unread();
     };
-    match crate::claude_background::ensure_view(call, &found) {
-        Some(Ok(())) => {}
-        Some(Err(failure)) => return Some(failure.answer(json)),
-        None => {
-            let message = format!("could not reopen session {id}'s background view");
-            return Some(fail(json, "internal", &message));
-        }
+    if let Err(failure) = crate::claude_background::ensure_view(call, &found) {
+        return Some(failure.answer(json));
     }
     let config = match crate::config::loaded(call) {
         Ok(config) => config,

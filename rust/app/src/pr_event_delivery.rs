@@ -43,7 +43,9 @@ fn deliver(call: &Call) -> Result<ExitCode, ExitCode> {
         // The gh calls took a while: the board looks again, so a turn begun meanwhile is seen.
         let now: Vec<Value> = match crate::board::empty(call) {
             Some(()) => Vec::new(),
-            None => crate::board_look::looked(call, "board").map_err(|f| f.answer(json))?,
+            None => crate::board_look::rows(call, "board")
+                .ok_or_else(|| broken("the board"))?
+                .map_err(|failed| failed.print(call.json))?,
         };
         let now: Vec<Value> = now.into_iter().filter(crate::pr_events::watched).collect();
         for row in &rows {
@@ -86,6 +88,7 @@ fn deliver(call: &Call) -> Result<ExitCode, ExitCode> {
                 summary: format!("Forwarded {} PR events to session {id}", claimed.len()),
                 inputs: json!({"session": id, "events": ids(&claimed), "pullRequests": urls}),
                 prompt: prompt(&claimed),
+                outputs: Map::new(),
             };
             // A send refused as it said so itself (a view that could not open) typed nothing.
             let delivered = crate::output::quietly(|| {

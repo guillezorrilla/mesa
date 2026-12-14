@@ -23,12 +23,91 @@ const AGENTS: [&str; 3] = ["claude", "codex", "antigravity"];
 
 /// `mesa skills list` and `mesa skills sync`, the only names that reach here.
 pub fn answer(call: &Call) -> Option<ExitCode> {
-    let answered = match call.name.as_str() {
-        "skills list" => list(call),
-        "skills read" | "skills write" => return document(call),
-        _ => sync(call),
+    match call.name.as_str() {
+        "skills read" | "skills write" => document(call),
+        "skills list" => Some(list(call).unwrap_or_else(|f| f.answer(call.json))),
+        "skills set" => Some(set_project(call).unwrap_or_else(|f| f.answer(call.json))),
+        _ => Some(sync(call).unwrap_or_else(|f| f.answer(call.json))),
+    }
+}
+
+/// skills/service.ts `setProject` (`mesa skills set`): a shipped skill added to or removed from a
+/// project's mesa.yaml `skills`, refused while the profile turns it on everywhere.
+fn set_project(call: &Call) -> Result<ExitCode, Failure> {
+    let (project, name) = (call.arg("project"), call.arg("name"));
+    let enabled = match call.values.value("enabled").unwrap_or_default() {
+        "true" => true,
+        "false" => false,
+        _ => return Err(Failure::new("usage", "--enabled must be true or false")),
     };
-    Some(answered.unwrap_or_else(|failure| failure.answer(call.json)))
+    if !read_library(&library_dir()?)?
+        .iter()
+        .any(|s| s.name == name)
+    {
+        return Err(Failure::new("not_found", format!("no Mesa skill {name}")));
+    }
+    let config = crate::config::opened(call)?;
+    let profile = crate::profile::current(call);
+    let listed = config["skills"]
+        .as_array()
+        .is_some_and(|s| s.iter().any(|s| s == name));
+    if !enabled && listed {
+        return Err(Failure::new(
+            "usage",
+            format!(
+                "{name} is on in profile {profile}'s skills, so one project cannot turn it off; change the profile with mesa config set skills"
+            ),
+        ));
+    }
+    if !enabled && name == "agent-guidelines" && config["sessions"]["guidelines"] == true {
+        return Err(Failure::new(
+            "usage",
+            format!(
+                "{name} is on for every project in profile {profile}; turn it off in Settings or with mesa config set sessions.guidelines false"
+            ),
+        ));
+    }
+    crate::projects::registered_failure(call, project)?;
+    let registry = crate::profile::path_of(call, "registry");
+    let dir = crate::projects::registry(Path::new(&registry))
+        .unwrap_or_default()
+        .into_iter()
+        .find(|e| e["name"] == project)
+        .and_then(|e| e["path"].as_str().map(str::to_owned))
+        .unwrap_or_default();
+    let file = Path::new(&dir).join("mesa.yaml");
+    let current: Vec<Value> = crate::projects::load(&file, true)?["skills"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    let has = current.iter().any(|s| s == name);
+    let result = |skills: &[Value], changed: bool| json!({"project": project, "name": name, "enabled": enabled, "skills": skills, "changed": changed});
+    if has == enabled {
+        let state = if enabled { "enabled" } else { "disabled" };
+        let text = format!("{name} already {state} in {project} mesa.yaml");
+        let data = result(&current, false);
+        return Ok(crate::receipt_write::recorded(
+            call.json,
+            data,
+            &text,
+            (Value::Null, None),
+        ));
+    }
+    let skills: Vec<Value> = if enabled {
+        current.iter().cloned().chain([json!(name)]).collect()
+    } else {
+        current.iter().filter(|s| *s != name).cloned().collect()
+    };
+    crate::projects_set::set(
+        &file,
+        &["skills".to_owned()],
+        Some(&Value::Array(skills.clone())),
+    )?;
+    let data = result(&skills, true);
+    // ctx.record with no kind keeps no receipt.
+    let kept = (Value::Null, None);
+    let text = format!("updated {name} in {project} mesa.yaml; run mesa skills sync {project}");
+    Ok(crate::receipt_write::recorded(call.json, data, &text, kept))
 }
 
 /// A library skill (`LibrarySkill`).
@@ -532,8 +611,8 @@ fn native_roots(home: &str, claude: &str, project: Option<&str>) -> Vec<Root> {
     roots
 }
 
-/// `installedPlugins` (agents/claude/plugins.ts): each install's plugin, folder and whether Claude's
-/// `enabledPlugins` turns it off; a file that does not read is none.
+/// `installedPlugins` (agents/claude/plugins.ts): each install's plugin, folder and whether
+/// Claude's `enabledPlugins` turns it off; a file that does not read is none.
 pub(crate) fn installed_plugins(
     claude: &str,
     project: Option<&str>,
@@ -619,7 +698,7 @@ fn document(call: &Call) -> Option<ExitCode> {
         Ok(rows) => rows,
         Err(failure) => return Some(failure.answer(json)),
     };
-    let id = call.one("id")?;
+    let id = call.arg("id");
     let file = call.values.value("file").unwrap_or("SKILL.md");
     let Some(row) = rows.iter().find(|r| r["id"] == id) else {
         let message = format!("skill {id} is unavailable");
@@ -636,9 +715,13 @@ fn document(call: &Call) -> Option<ExitCode> {
     let checkout =
         json!({"project": project.unwrap_or("global"), "path": row["path"], "registered": false});
     if call.name == "skills read" {
-        return Some(match crate::files::read(checkout, file, None)? {
-            Ok(read) => say_data(json, &read, read["text"].as_str().unwrap_or_default()),
-            Err((code, message)) => crate::output::fail(json, code, &message),
+        return Some(match crate::files::read(checkout, file, None) {
+            Some(Ok(read)) => say_data(json, &read, read["text"].as_str().unwrap_or_default()),
+            Some(Err((code, message))) => crate::output::fail(json, code, &message),
+            None => {
+                let message = format!("{file} of skill {id} could not be read");
+                crate::output::fail(json, "internal", &message)
+            }
         });
     }
     if row["writable"] != true {
