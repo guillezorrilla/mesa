@@ -614,8 +614,20 @@ fn copy_tree(from: &Path, to: &Path) {
         let target = to.join(entry.file_name());
         if entry.file_type().unwrap().is_dir() {
             copy_tree(&entry.path(), &target);
-        } else {
-            std::fs::copy(entry.path(), &target).unwrap();
+        } else if let Err(e) = std::fs::copy(entry.path(), &target) {
+            // A file git's background housekeeping removed after read_dir listed it (seen once on
+            // CI) is not part of the home; anything else is still an error.
+            assert_eq!(
+                e.kind(),
+                std::io::ErrorKind::NotFound,
+                "copy {}: {e}",
+                entry.path().display()
+            );
+            assert!(
+                target.parent().is_some_and(Path::exists),
+                "copy {}: {e}",
+                entry.path().display()
+            );
         }
     }
 }
@@ -628,6 +640,12 @@ fn git(home: &Path, dir: &Path, args: &[&str]) {
         .env_clear()
         .env("HOME", home)
         .env("PATH", "/usr/bin:/bin")
+        // No background gc or maintenance that changes the template while cases copy it.
+        .env("GIT_CONFIG_COUNT", "2")
+        .env("GIT_CONFIG_KEY_0", "gc.auto")
+        .env("GIT_CONFIG_VALUE_0", "0")
+        .env("GIT_CONFIG_KEY_1", "maintenance.auto")
+        .env("GIT_CONFIG_VALUE_1", "false")
         // Fixed dates make the projects' commits, and so their hashes, the recorder's.
         .env("GIT_AUTHOR_DATE", "2026-01-01T00:00:00Z")
         .env("GIT_COMMITTER_DATE", "2026-01-01T00:00:00Z");
