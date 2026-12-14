@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::case;
+use common::{Live, case};
 
 #[test]
 fn worktrees_apply_help() {
@@ -216,4 +216,69 @@ fn worktrees_rerun_unknown_json() {
         &["worktrees", "rerun", "nowhere", "x", "--json"],
         3,
     );
+}
+
+/// `worktrees apply` on a worktree a running session holds: the preview names the holder and
+/// is not forceable, so apply refuses even with --force, and the worktree stays.
+#[test]
+fn worktrees_apply_refuses_while_a_session_holds_it() {
+    let live = Live::new();
+    let made = live.json(
+        &["worktrees", "create", "lantern-cove", "feat/tide", "--json"],
+        &[],
+    );
+    let path = made["data"]["path"].as_str().unwrap();
+    let working = serde_json::json!({"state": "working", "confidence": 1, "at": "2026-01-01T10:00:00.000Z", "source": "hook"});
+    live.session(
+        "ee000005",
+        serde_json::json!({"worktree": {"path": path, "branch": "feat/tide", "base": "main"}, "lastState": working}),
+    );
+    let held = "session ee000005 runs in this worktree; stop it first";
+    let preview = live.json(
+        &[
+            "worktrees",
+            "preview",
+            "lantern-cove",
+            path,
+            "--action",
+            "trash",
+            "--json",
+        ],
+        &[],
+    );
+    let data = &preview["data"];
+    assert_eq!(
+        data["holders"],
+        serde_json::json!(["ee000005"]),
+        "{preview}"
+    );
+    assert_eq!(data["reasons"], serde_json::json!([held]));
+    assert_eq!(
+        (&data["allowed"], &data["forceable"]),
+        (&false.into(), &false.into())
+    );
+    let token = data["token"].as_str().unwrap();
+    for force in [&[][..], &["--force"]] {
+        let args = [
+            &[
+                "worktrees",
+                "apply",
+                "lantern-cove",
+                path,
+                "--action",
+                "trash",
+                "--token",
+                token,
+                "--json",
+            ][..],
+            force,
+        ]
+        .concat();
+        let (status, out, _) = live.run(&args, "", &[]);
+        assert_eq!(status, Some(2), "{args:?}: {out}");
+        let refused: serde_json::Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(refused["error"]["message"], held);
+    }
+    assert!(std::path::Path::new(path).join("README.md").exists());
+    assert!(!live.home.join(".mesa/default/recycle").exists());
 }

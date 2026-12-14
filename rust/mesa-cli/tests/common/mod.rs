@@ -90,40 +90,14 @@ const UNANSWERED: &str = "is not available in this build";
 
 /// Runs one case and panics with what differs: `unanswered` when no unit answered the call, else `differs` and the parts (status, stdout, stderr, file <path>).
 pub fn case(name: &str, args: &[&str], code: i32) {
-    let root = base().join(format!("c{}", NEXT.fetch_add(1, Ordering::SeqCst)));
-    let (home, cwd, bin, tmux) = (
-        root.join("home"),
-        root.join("cwd"),
-        root.join("bin"),
-        root.join("tmux"),
-    );
-    for dir in [&cwd, &bin, &tmux] {
-        std::fs::create_dir_all(dir).unwrap();
-    }
-    copy_tree(template(), &home);
-    lay_out_home(&home);
-    fake_tools(&bin, &root);
+    let live = Live::new();
     let stdin = std::fs::read(Path::new(CASES).join(format!("{name}.stdin"))).unwrap_or_default();
-    let path = format!("{}:/usr/bin:/bin", bin.display());
-    let (status, stdout, stderr) = run(
-        args,
-        &stdin,
-        &cwd,
-        &[
-            ("HOME", home.as_os_str()),
-            ("PATH", path.as_ref()),
-            ("MESA_TEST_BIN", bin.as_os_str()),
-            ("TMUX_TMPDIR", tmux.as_os_str()),
-            ("NO_COLOR", "1".as_ref()),
-            // The recorder's runner is on UTC.
-            ("TZ", "UTC".as_ref()),
-        ],
-    );
-    stop_tmux(&bin, &tmux);
-    let written = files(&cwd);
-    let _ = std::fs::remove_dir_all(&root);
+    let (status, stdout, stderr) = run(args, &stdin, &live.cwd, &live.env());
+    stop_tmux(&live.bin, &live.tmux);
+    let (home, cwd) = (&live.home, &live.cwd);
+    let written = files(cwd);
     let shown =
-        |text: &[u8]| home_as_recorded(&redact_cwd(&String::from_utf8_lossy(text), &cwd), &home);
+        |text: &[u8]| home_as_recorded(&redact_cwd(&String::from_utf8_lossy(text), cwd), home);
     let (stdout, stderr) = (shown(&stdout), shown(&stderr));
     assert!(
         !stderr.contains(UNANSWERED) && !stdout.contains(UNANSWERED),
@@ -173,6 +147,134 @@ pub fn case(name: &str, args: &[&str], code: i32) {
         parts.join(","),
         problems.join("\n")
     );
+}
+
+/// A case's folder for a test that drives the binary itself: the same invented home, fakes and
+/// guarded tmux as `case`, kept until the value drops (its tmux servers stopped, its folder gone).
+#[allow(dead_code)]
+pub struct Live {
+    pub root: PathBuf,
+    pub home: PathBuf,
+    pub cwd: PathBuf,
+    pub bin: PathBuf,
+    pub tmux: PathBuf,
+}
+
+#[allow(dead_code)]
+impl Live {
+    pub fn new() -> Live {
+        let root = base().join(format!("c{}", NEXT.fetch_add(1, Ordering::SeqCst)));
+        let live = Live {
+            home: root.join("home"),
+            cwd: root.join("cwd"),
+            bin: root.join("bin"),
+            tmux: root.join("tmux"),
+            root,
+        };
+        for dir in [&live.cwd, &live.bin, &live.tmux] {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+        copy_tree(template(), &live.home);
+        lay_out_home(&live.home);
+        fake_tools(&live.bin, &live.root);
+        live
+    }
+
+    /// The environment the binary runs in, as `case` gives it.
+    pub fn env(&self) -> Vec<(&'static str, std::ffi::OsString)> {
+        let path = format!("{}:/usr/bin:/bin", self.bin.display());
+        vec![
+            ("HOME", self.home.clone().into()),
+            ("PATH", path.into()),
+            ("MESA_TEST_BIN", self.bin.clone().into()),
+            ("TMUX_TMPDIR", self.tmux.clone().into()),
+            ("NO_COLOR", "1".into()),
+            ("TZ", "UTC".into()),
+        ]
+    }
+
+    /// The binary run on `args` and `stdin` with `extra` added to its environment: its exit
+    /// code, stdout and stderr.
+    pub fn run(
+        &self,
+        args: &[&str],
+        stdin: &str,
+        extra: &[(&str, &str)],
+    ) -> (Option<i32>, String, String) {
+        let mut env: Vec<(&str, std::ffi::OsString)> = self.env();
+        env.extend(extra.iter().map(|(k, v)| (*k, std::ffi::OsString::from(v))));
+        let (status, out, err) = run(args, stdin.as_bytes(), &self.cwd, &env);
+        let text = |b: Vec<u8>| String::from_utf8(b).unwrap();
+        (status, text(out), text(err))
+    }
+
+    /// `run` that must exit 0, its stdout read as JSON.
+    pub fn json(&self, args: &[&str], extra: &[(&str, &str)]) -> Value {
+        let (status, out, err) = self.run(args, "", extra);
+        assert_eq!(
+            status,
+            Some(0),
+            "mesa {args:?}\nstdout: {out}\nstderr: {err}"
+        );
+        serde_json::from_str(&out).unwrap_or_else(|e| panic!("mesa {args:?}: {e}\n{out}"))
+    }
+
+    /// A fake tool on the case's PATH (and MESA_TEST_BIN), replacing the refusing one.
+    pub fn tool(&self, name: &str, body: &str) {
+        let path = self.bin.join(name);
+        let _ = std::fs::remove_file(&path);
+        script(&path, body);
+    }
+
+    /// A file under the home.
+    pub fn write(&self, path: &str, text: &str) {
+        write(&self.home.join(path), text);
+    }
+
+    pub fn read(&self, path: &str) -> String {
+        std::fs::read_to_string(self.home.join(path)).unwrap()
+    }
+
+    /// A session record `id` in the profile, a valid idle one on lantern-cove with `fields` over it.
+    pub fn session(&self, id: &str, fields: Value) {
+        let mut record = serde_json::json!({
+            "id": id, "kind": "interactive", "project": "lantern-cove", "agent": "claude",
+            "tmux": {"socket": "mesa", "session": "mesa", "window": format!("@{id}")},
+            "startedAt": "2026-01-01T10:00:00.000Z",
+            "lastState": {"state": "idle", "confidence": 1, "at": "2026-01-01T10:00:00.000Z", "source": "hook"},
+            "events": [],
+        });
+        for (key, value) in fields.as_object().unwrap() {
+            record[key] = value.clone();
+        }
+        self.write(
+            &format!(".mesa/default/sessions/{id}.json"),
+            &record.to_string(),
+        );
+    }
+
+    /// The case's guarded tmux run on `args` in its folder, with the binary's environment.
+    pub fn tmux(&self, args: &[&str]) -> std::process::Output {
+        Command::new(self.bin.join("tmux"))
+            .args(args)
+            .current_dir(&self.cwd)
+            .env_clear()
+            .envs(self.env())
+            .output()
+            .unwrap()
+    }
+
+    /// A git command in `dir`, as the template's projects were made.
+    pub fn git(&self, dir: &Path, args: &[&str]) {
+        git(&self.home, dir, args);
+    }
+}
+
+impl Drop for Live {
+    fn drop(&mut self) {
+        stop_tmux(&self.bin, &self.tmux);
+        let _ = std::fs::remove_dir_all(&self.root);
+    }
 }
 
 static NEXT: AtomicUsize = AtomicUsize::new(0);
@@ -342,7 +444,7 @@ fn on_path(tool: &str) -> Option<PathBuf> {
 
 type Ran = (Option<i32>, Vec<u8>, Vec<u8>);
 
-fn run(args: &[&str], stdin: &[u8], cwd: &Path, env: &[(&str, &std::ffi::OsStr)]) -> Ran {
+fn run(args: &[&str], stdin: &[u8], cwd: &Path, env: &[(&str, std::ffi::OsString)]) -> Ran {
     use std::io::{Read, Write};
     use std::os::unix::process::CommandExt;
     let mut command = Command::new(env!("CARGO_BIN_EXE_mesa"));
@@ -350,7 +452,7 @@ fn run(args: &[&str], stdin: &[u8], cwd: &Path, env: &[(&str, &std::ffi::OsStr)]
         .args(args)
         .current_dir(cwd)
         .env_clear()
-        .envs(env.iter().copied());
+        .envs(env.iter().map(|(k, v)| (k, v)));
     // Anything that still reaches for the network meets a port nothing listens on.
     for proxy in [
         "HTTPS_PROXY",
