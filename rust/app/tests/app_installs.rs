@@ -19,6 +19,18 @@ fn installs_json() {
 
 #[test]
 #[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
+fn installs_off_json() {
+    case("installs-off-json", &["installs", "off", "--json"], 0);
+}
+
+#[test]
+#[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
+fn installs_on_json() {
+    case("installs-on-json", &["installs", "on", "--json"], 0);
+}
+
+#[test]
+#[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
 fn installs_text() {
     case("installs-text", &["installs"], 0);
 }

@@ -198,6 +198,12 @@ fn gates_json() {
 
 #[test]
 #[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
+fn gates_open_json() {
+    case("gates-open-json", &["gates", "--json"], 0);
+}
+
+#[test]
+#[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
 fn gates_open_text() {
     case("gates-open-text", &["gates"], 0);
 }

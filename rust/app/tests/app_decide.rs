@@ -7,6 +7,12 @@ use common::case;
 
 #[test]
 #[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
+fn decide_bad_question_json() {
+    case("decide-bad-question-json", &["decide", "--json"], 2);
+}
+
+#[test]
+#[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
 fn decide_blank_text() {
     case("decide-blank-text", &["decide"], 2);
 }
@@ -21,4 +27,16 @@ fn decide_help() {
 #[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
 fn decide_json() {
     case("decide-json", &["decide", "--json"], 2);
+}
+
+#[test]
+#[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
+fn decide_rules_json() {
+    case("decide-rules-json", &["decide", "--json"], 0);
+}
+
+#[test]
+#[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
+fn decide_rules_text() {
+    case("decide-rules-text", &["decide"], 0);
 }

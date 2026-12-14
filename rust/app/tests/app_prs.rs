@@ -7,6 +7,12 @@ use common::case;
 
 #[test]
 #[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
+fn prs_all_json() {
+    case("prs-all-json", &["prs", "--all", "--json"], 0);
+}
+
+#[test]
+#[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
 fn prs_diff_help() {
     case("prs-diff-help", &["prs", "diff", "--help"], 0);
 }
@@ -93,6 +99,16 @@ fn prs_json() {
 
 #[test]
 #[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
+fn prs_merge_bad_number_json() {
+    case(
+        "prs-merge-bad-number-json",
+        &["prs", "merge", "lantern-cove", "5x", "--json"],
+        2,
+    );
+}
+
+#[test]
+#[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
 fn prs_merge_caller_json() {
     case(
         "prs-merge-caller-json",
@@ -136,6 +152,41 @@ fn prs_merge_methods_json() {
             "--json",
         ],
         2,
+    );
+}
+
+#[test]
+#[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
+fn prs_merge_not_pr_url_json() {
+    case(
+        "prs-merge-not-pr-url-json",
+        &[
+            "prs",
+            "merge",
+            "https://example.com/acme/x/pull/5",
+            "--json",
+        ],
+        2,
+    );
+}
+
+#[test]
+#[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
+fn prs_merge_url_json() {
+    case(
+        "prs-merge-url-json",
+        &["prs", "merge", "https://github.com/acme/x/pull/5", "--json"],
+        3,
+    );
+}
+
+#[test]
+#[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
+fn prs_project_json() {
+    case(
+        "prs-project-json",
+        &["prs", "--project", "lantern-cove", "--json"],
+        0,
     );
 }
 

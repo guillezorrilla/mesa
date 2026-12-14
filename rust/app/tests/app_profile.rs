@@ -89,6 +89,16 @@ fn profile_remove_json() {
 
 #[test]
 #[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
+fn profile_remove_self_json() {
+    case(
+        "profile-remove-self-json",
+        &["profile", "remove", "default", "--yes", "--json"],
+        2,
+    );
+}
+
+#[test]
+#[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
 fn profile_remove_text() {
     case("profile-remove-text", &["profile", "remove", "x"], 2);
 }
@@ -111,6 +121,16 @@ fn profile_rename_json() {
 
 #[test]
 #[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
+fn profile_rename_taken_json() {
+    case(
+        "profile-rename-taken-json",
+        &["profile", "rename", "default", "default", "--json"],
+        2,
+    );
+}
+
+#[test]
+#[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
 fn profile_rename_text() {
     case(
         "profile-rename-text",
@@ -123,4 +143,14 @@ fn profile_rename_text() {
 #[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
 fn profile_text() {
     case("profile-text", &["profile"], 0);
+}
+
+#[test]
+#[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
+fn profile_use_missing_json() {
+    case(
+        "profile-use-missing-json",
+        &["profile", "use", "nope", "--json"],
+        3,
+    );
 }

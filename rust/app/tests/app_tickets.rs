@@ -135,6 +135,16 @@ fn tickets_follow_json() {
 
 #[test]
 #[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
+fn tickets_follow_unknown_view_json() {
+    case(
+        "tickets-follow-unknown-view-json",
+        &["tickets", "follow", "lantern-cove", "x", "--json"],
+        3,
+    );
+}
+
+#[test]
+#[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
 fn tickets_help() {
     case("tickets-help", &["tickets", "--help"], 0);
 }
@@ -329,6 +339,16 @@ fn tickets_repos_help() {
 #[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
 fn tickets_repos_json() {
     case("tickets-repos-json", &["tickets", "repos", "--json"], 3);
+}
+
+#[test]
+#[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
+fn tickets_repos_not_connected_json() {
+    case(
+        "tickets-repos-not-connected-json",
+        &["tickets", "repos", "--json"],
+        3,
+    );
 }
 
 #[test]
@@ -702,6 +722,16 @@ fn tickets_views_remove_help() {
 fn tickets_views_remove_json() {
     case(
         "tickets-views-remove-json",
+        &["tickets", "views", "remove", "x", "--json"],
+        3,
+    );
+}
+
+#[test]
+#[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
+fn tickets_views_remove_unknown_json() {
+    case(
+        "tickets-views-remove-unknown-json",
         &["tickets", "views", "remove", "x", "--json"],
         3,
     );

@@ -29,6 +29,16 @@ fn history_search_a_json() {
 
 #[test]
 #[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
+fn history_search_empty_json() {
+    case(
+        "history-search-empty-json",
+        &["history", "search", "lantern-cove", "--json"],
+        2,
+    );
+}
+
+#[test]
+#[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
 fn history_search_help() {
     case("history-search-help", &["history", "search", "--help"], 0);
 }

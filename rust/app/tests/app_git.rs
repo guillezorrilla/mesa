@@ -353,6 +353,16 @@ fn git_message_json() {
 
 #[test]
 #[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
+fn git_message_nothing_json() {
+    case(
+        "git-message-nothing-json",
+        &["git", "message", "lantern-cove", "--json"],
+        2,
+    );
+}
+
+#[test]
+#[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
 fn git_message_nothing_text() {
     case(
         "git-message-nothing-text",
@@ -395,6 +405,29 @@ fn git_pull_json() {
 
 #[test]
 #[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
+fn git_pull_text() {
+    case("git-pull-text", &["git", "pull", "lantern-cove"], 2);
+}
+
+#[test]
+#[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
+fn git_push_checkout_missing_json() {
+    case(
+        "git-push-checkout-missing-json",
+        &[
+            "git",
+            "push",
+            "lantern-cove",
+            "--checkout",
+            "/nowhere",
+            "--json",
+        ],
+        3,
+    );
+}
+
+#[test]
+#[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
 fn git_push_help() {
     case("git-push-help", &["git", "push", "--help"], 0);
 }
@@ -426,6 +459,16 @@ fn git_resolve_help() {
 fn git_resolve_json() {
     case(
         "git-resolve-json",
+        &["git", "resolve", "lantern-cove", "--json"],
+        2,
+    );
+}
+
+#[test]
+#[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
+fn git_resolve_none_json() {
+    case(
+        "git-resolve-none-json",
         &["git", "resolve", "lantern-cove", "--json"],
         2,
     );

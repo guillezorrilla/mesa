@@ -7,6 +7,16 @@ use common::case;
 
 #[test]
 #[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
+fn automations_add_boolean_json() {
+    case(
+        "automations-add-boolean-json",
+        &["automations", "add", "true", "--json"],
+        4,
+    );
+}
+
+#[test]
+#[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
 fn automations_add_help() {
     case("automations-add-help", &["automations", "add", "--help"], 0);
 }

@@ -81,6 +81,16 @@ fn vault_capture_json() {
 
 #[test]
 #[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
+fn vault_context_general_json() {
+    case(
+        "vault-context-general-json",
+        &["vault", "context", "--general", "--json"],
+        0,
+    );
+}
+
+#[test]
+#[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
 fn vault_context_help() {
     case("vault-context-help", &["vault", "context", "--help"], 0);
 }
@@ -135,6 +145,12 @@ fn vault_init_json() {
 
 #[test]
 #[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
+fn vault_init_text() {
+    case("vault-init-text", &["vault", "init"], 0);
+}
+
+#[test]
+#[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
 fn vault_list_help() {
     case("vault-list-help", &["vault", "list", "--help"], 0);
 }
@@ -143,6 +159,22 @@ fn vault_list_help() {
 #[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
 fn vault_list_json() {
     case("vault-list-json", &["vault", "list", "--json"], 0);
+}
+
+#[test]
+#[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
+fn vault_mcp_tools_json() {
+    case(
+        "vault-mcp-tools-json",
+        &["vault", "mcp", "--tools", "--json"],
+        0,
+    );
+}
+
+#[test]
+#[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
+fn vault_mcp_tools_text() {
+    case("vault-mcp-tools-text", &["vault", "mcp", "--tools"], 0);
 }
 
 #[test]
@@ -159,8 +191,34 @@ fn vault_open_json() {
 
 #[test]
 #[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
+fn vault_open_note_json() {
+    case(
+        "vault-open-note-json",
+        &["vault", "open", "index", "--json"],
+        3,
+    );
+}
+
+#[test]
+#[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
 fn vault_read_help() {
     case("vault-read-help", &["vault", "read", "--help"], 0);
+}
+
+#[test]
+#[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
+fn vault_read_index_json() {
+    case(
+        "vault-read-index-json",
+        &["vault", "read", "index.md", "--json"],
+        0,
+    );
+}
+
+#[test]
+#[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
+fn vault_read_index_text() {
+    case("vault-read-index-text", &["vault", "read", "index.md"], 0);
 }
 
 #[test]
@@ -180,6 +238,16 @@ fn vault_read_json() {
         "vault-read-json",
         &["vault", "read", "README.md", "--json"],
         3,
+    );
+}
+
+#[test]
+#[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
+fn vault_read_log_json() {
+    case(
+        "vault-read-log-json",
+        &["vault", "read", "log.md", "--json"],
+        0,
     );
 }
 
@@ -225,6 +293,52 @@ fn vault_read_outside_json() {
 
 #[test]
 #[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
+fn vault_save_decision_accent_json() {
+    case(
+        "vault-save-decision-accent-json",
+        &[
+            "vault",
+            "save",
+            "decision",
+            "--title",
+            "Señor décision",
+            "--decision",
+            "We use tides",
+            "--rationale",
+            "Because",
+            "--json",
+        ],
+        2,
+    );
+}
+
+#[test]
+#[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
+fn vault_save_decision_bad_odds_json() {
+    case(
+        "vault-save-decision-bad-odds-json",
+        &[
+            "vault",
+            "save",
+            "decision",
+            "--project",
+            "lantern-cove",
+            "--title",
+            "Odds",
+            "--decision",
+            "d",
+            "--rationale",
+            "r",
+            "--probability",
+            "a=x",
+            "--json",
+        ],
+        2,
+    );
+}
+
+#[test]
+#[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
 fn vault_save_decision_general_text() {
     case(
         "vault-save-decision-general-text",
@@ -261,6 +375,25 @@ fn vault_save_decision_json() {
             "--json",
         ],
         2,
+    );
+}
+
+#[test]
+#[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
+fn vault_save_note_accent_json() {
+    case(
+        "vault-save-note-accent-json",
+        &[
+            "vault",
+            "save",
+            "note",
+            "--title",
+            "Café İstanbul tides",
+            "--text",
+            "Low at noon.",
+            "--json",
+        ],
+        0,
     );
 }
 

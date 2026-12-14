@@ -7,8 +7,24 @@ use common::case;
 
 #[test]
 #[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
+fn doctor_fix_json() {
+    case("doctor-fix-json", &["doctor", "--fix", "--json"], 3);
+}
+
+#[test]
+#[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
 fn doctor_help() {
     case("doctor-help", &["doctor", "--help"], 0);
+}
+
+#[test]
+#[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
+fn doctor_install_unknown_json() {
+    case(
+        "doctor-install-unknown-json",
+        &["doctor", "install", "nope", "--json"],
+        2,
+    );
 }
 
 #[test]

@@ -16,3 +16,13 @@ fn view_help() {
 fn view_json() {
     case("view-json", &["view", "lantern-cove", "--json"], 2);
 }
+
+#[test]
+#[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
+fn view_no_terminal_json() {
+    case(
+        "view-no-terminal-json",
+        &["view", "lantern-cove", "--json"],
+        2,
+    );
+}

@@ -77,10 +77,40 @@ fn decisions_evaluate_json() {
 
 #[test]
 #[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
+fn decisions_evaluate_no_session_json() {
+    case(
+        "decisions-evaluate-no-session-json",
+        &["decisions", "evaluate", "--json"],
+        2,
+    );
+}
+
+#[test]
+#[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
+fn decisions_evaluate_not_json_text() {
+    case(
+        "decisions-evaluate-not-json-text",
+        &["decisions", "evaluate"],
+        2,
+    );
+}
+
+#[test]
+#[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
 fn decisions_evaluate_string_text() {
     case(
         "decisions-evaluate-string-text",
         &["decisions", "evaluate"],
+        2,
+    );
+}
+
+#[test]
+#[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
+fn decisions_evaluate_unknown_session_json() {
+    case(
+        "decisions-evaluate-unknown-session-json",
+        &["decisions", "evaluate", "--session", "abcd1234", "--json"],
         2,
     );
 }
@@ -157,6 +187,26 @@ fn decisions_key_set_json() {
 
 #[test]
 #[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
+fn decisions_log_bad_days_json() {
+    case(
+        "decisions-log-bad-days-json",
+        &["decisions", "log", "--days", "x", "--json"],
+        2,
+    );
+}
+
+#[test]
+#[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
+fn decisions_log_days_json() {
+    case(
+        "decisions-log-days-json",
+        &["decisions", "log", "--days", "30", "--json"],
+        0,
+    );
+}
+
+#[test]
+#[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
 fn decisions_log_help() {
     case("decisions-log-help", &["decisions", "log", "--help"], 0);
 }
@@ -171,6 +221,26 @@ fn decisions_log_json() {
 #[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
 fn decisions_log_text() {
     case("decisions-log-text", &["decisions", "log"], 0);
+}
+
+#[test]
+#[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
+fn decisions_mcp_tools_json() {
+    case(
+        "decisions-mcp-tools-json",
+        &["decisions", "mcp", "--tools", "--json"],
+        0,
+    );
+}
+
+#[test]
+#[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
+fn decisions_mcp_tools_text() {
+    case(
+        "decisions-mcp-tools-text",
+        &["decisions", "mcp", "--tools"],
+        0,
+    );
 }
 
 #[test]

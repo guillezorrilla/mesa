@@ -41,6 +41,16 @@ fn prompts_remove_none_text() {
 
 #[test]
 #[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
+fn prompts_save_accented_json() {
+    case(
+        "prompts-save-accented-json",
+        &["prompts", "save", "Révision", "x", "--json"],
+        0,
+    );
+}
+
+#[test]
+#[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
 fn prompts_save_empty_json() {
     case(
         "prompts-save-empty-json",

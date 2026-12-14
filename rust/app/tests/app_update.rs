@@ -29,6 +29,16 @@ fn update_channel_json() {
 
 #[test]
 #[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
+fn update_channel_set_beta_json() {
+    case(
+        "update-channel-set-beta-json",
+        &["update", "channel", "beta", "--json"],
+        0,
+    );
+}
+
+#[test]
+#[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
 fn update_channel_text() {
     case("update-channel-text", &["update", "channel"], 0);
 }

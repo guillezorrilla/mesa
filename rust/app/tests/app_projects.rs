@@ -7,6 +7,36 @@ use common::case;
 
 #[test]
 #[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
+fn projects_clone_bad_link_json() {
+    case(
+        "projects-clone-bad-link-json",
+        &[
+            "projects",
+            "clone",
+            "mesa://other?url=https://example.test/x.git",
+            "--json",
+        ],
+        2,
+    );
+}
+
+#[test]
+#[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
+fn projects_clone_credentials_json() {
+    case(
+        "projects-clone-credentials-json",
+        &[
+            "projects",
+            "clone",
+            "https://u:p@example.test/x.git",
+            "--json",
+        ],
+        2,
+    );
+}
+
+#[test]
+#[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
 fn projects_clone_help() {
     case("projects-clone-help", &["projects", "clone", "--help"], 0);
 }
@@ -85,6 +115,23 @@ fn projects_no_profile_json() {
 
 #[test]
 #[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
+fn projects_set_fetch_json() {
+    case(
+        "projects-set-fetch-json",
+        &[
+            "projects",
+            "set",
+            "lantern-cove",
+            "worktrees.fetch",
+            "true",
+            "--json",
+        ],
+        0,
+    );
+}
+
+#[test]
+#[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
 fn projects_set_help() {
     case("projects-set-help", &["projects", "set", "--help"], 0);
 }
@@ -96,6 +143,40 @@ fn projects_set_json() {
         "projects-set-json",
         &["projects", "set", "lantern-cove", "README.md", "--json"],
         2,
+    );
+}
+
+#[test]
+#[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
+fn projects_set_unknown_path_json() {
+    case(
+        "projects-set-unknown-path-json",
+        &[
+            "projects",
+            "set",
+            "lantern-cove",
+            "bogus.path",
+            "x",
+            "--json",
+        ],
+        2,
+    );
+}
+
+#[test]
+#[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
+fn projects_set_unset_json() {
+    case(
+        "projects-set-unset-json",
+        &[
+            "projects",
+            "set",
+            "lantern-cove",
+            "logs.panel",
+            "--unset",
+            "--json",
+        ],
+        0,
     );
 }
 
@@ -138,6 +219,23 @@ fn projects_trust_json() {
         "projects-trust-json",
         &["projects", "trust", "lantern-cove", "--json"],
         0,
+    );
+}
+
+#[test]
+#[ignore = "app case: cargo test -- --ignored until the cutover (rust/CUTOVER.md)"]
+fn projects_trust_stale_expect_json() {
+    case(
+        "projects-trust-stale-expect-json",
+        &[
+            "projects",
+            "trust",
+            "lantern-cove",
+            "--expect",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "--json",
+        ],
+        2,
     );
 }
 
