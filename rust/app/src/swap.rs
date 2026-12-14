@@ -14,23 +14,49 @@ use crate::launch::Ctx;
 use crate::output::{fail, usage_error};
 
 pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
+    match swap(call, config) {
+        Ok(Some(code)) | Err(code) => Some(code),
+        // Its other projects' folders as the new agent's: the original's.
+        Ok(None) => None,
+    }
+}
+
+/// An internal failure naming the step a shared start helper could not take.
+fn lost(json: bool, id: &str, what: &str) -> ExitCode {
+    fail(
+        json,
+        "internal",
+        &format!("could not swap session {id}: {what}"),
+    )
+}
+
+/// `swapAgent`: the answer (none for a session across several projects), or the error that ends it.
+fn swap(call: &Call, config: Value) -> Result<Option<ExitCode>, ExitCode> {
     let json = call.json;
-    let id = call.one("session")?;
+    let id = call.arg("session");
     let to = call.arg("agent");
     if let Some(code) = crate::lookups::session(call, id) {
-        return Some(code);
+        return Err(code);
     }
-    let ctx = Ctx::new(call, config)?;
-    let found = crate::open_session::find(&ctx, id)??;
+    let ctx = Ctx::new(call, config).ok_or_else(|| lost(json, id, "no HOME or own path"))?;
+    // store.get: a record that does not read, or none, is core's error.
+    let found = match crate::open_session::find(&ctx, id) {
+        Some(Some(found)) => found,
+        Some(None) => return Err(fail(json, "not_found", &format!("no session {id}"))),
+        None => {
+            let message = format!("session {id}'s record does not read");
+            return Err(fail(json, "invalid_config", &message));
+        }
+    };
     let text = |k: &str| found.get(k).and_then(Value::as_str);
-    let refuse = |why: String| Some(usage_error(json, &format!("session {id} {why}")));
-    let kind = text("kind")?;
-    let old = text("agent")?;
+    let refuse = |why: String| Ok(Some(usage_error(json, &format!("session {id} {why}"))));
+    let kind = text("kind").unwrap_or_default();
+    let old = text("agent").unwrap_or_default();
     if kind != "interactive" || old == "terminal" {
         let what = if old == "terminal" { "terminal" } else { kind };
         return refuse(format!("is a {what}; only an agent session swaps"));
     }
-    let state = found["lastState"]["state"].as_str()?;
+    let state = found["lastState"]["state"].as_str().unwrap_or_default();
     if crate::open_session::is_over(&found) || state == "queued" {
         return refuse(format!(
             "is not running; mesa open a new one with --agent {to}"
@@ -42,10 +68,10 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
     // launchAgent: a known agent that answers.
     if agents::binary(to).is_none() {
         let message = format!("unknown agent {to}; agents are claude, codex, antigravity");
-        return Some(fail(json, "agent_unavailable", &message));
+        return Err(fail(json, "agent_unavailable", &message));
     }
     if let Some(why) = crate::open_session::probe(to) {
-        return Some(fail(json, "agent_unavailable", &why));
+        return Err(fail(json, "agent_unavailable", &why));
     }
     if to == old {
         return refuse(format!("already runs {to}"));
@@ -54,10 +80,12 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
         return refuse("is working; swap it once it is idle".into());
     }
     let events_dir = Path::new(&ctx.sessions).join("events");
-    let hooked = crate::hook_events::read(&events_dir, id)?;
+    let hooked = crate::hook_events::read(&events_dir, id)
+        .ok_or_else(|| lost(json, id, "its hook events do not read"))?;
     let sent = found["events"]
-        .as_array()?
-        .iter()
+        .as_array()
+        .into_iter()
+        .flatten()
         .any(|e| e["type"] == "send");
     let goal = text("goal").is_some_and(|g| !crate::schema::js_trim(g).is_empty());
     if goal || sent || hooked.iter().any(|e| e["event"] == "UserPromptSubmit") {
@@ -65,24 +93,25 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
             "has a conversation, which {to} cannot carry on: mesa handoff {id} --agent {to} --note <file>"
         ));
     }
-    let project = text("project")?.to_owned();
-    let dir = match crate::launch::project_dir(call, &project)? {
-        Ok(dir) => dir,
-        Err((code, message)) => return Some(fail(json, code, &message)),
-    };
-    // Its other projects' folders as the new agent's: the original's.
+    let project = text("project").unwrap_or_default().to_owned();
+    let dir = crate::launch::project_dir(call, &project)
+        .ok_or_else(|| lost(json, id, "its project does not read"))?
+        .map_err(|(code, message)| fail(json, code, &message))?;
     if found.get("additional").is_some() {
-        return None;
+        return Ok(None);
     }
     let skills = match &dir {
-        Some(_) => Some(crate::skills::linker(call, &project)?),
+        Some(_) => Some(
+            crate::skills::linker(call, &project)
+                .ok_or_else(|| lost(json, id, "its project's skills do not read"))?,
+        ),
         None => None,
     };
-    let codex_untrusted = crate::open_session::codex_untrusted(&ctx, to)?;
-    let agent_session_id = if to == "claude" {
-        Some(crate::state::uuid()?)
-    } else {
-        None
+    let codex_untrusted = crate::open_session::codex_untrusted(&ctx, to)
+        .ok_or_else(|| lost(json, id, "Codex's hooks do not read"))?;
+    let agent_session_id = match to {
+        "claude" => Some(crate::state::uuid().ok_or_else(|| lost(json, id, "no random id"))?),
+        _ => None,
     };
     let before: Vec<(&str, Option<Value>)> =
         ["agent", "agentSessionId", "mode", "tmux", "lastState"]
@@ -106,6 +135,10 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
             json!({"state": "idle", "confidence": 0.6, "at": now, "source": "mesa"}),
         );
         true
+    })
+    .ok_or_else(|| {
+        let message = format!("session {id}'s record does not read");
+        fail(json, "invalid_config", &message)
     })?;
     // The old agent's hooks spoke for it, not for the new one.
     let _ = std::fs::remove_file(events_dir.join(format!("{id}.jsonl")));
@@ -116,7 +149,7 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
     };
     let command = |r: &Map<String, Value>| {
         let start = agents::Start {
-            id: r.get("id")?.as_str()?,
+            id: r.get("id").and_then(Value::as_str).unwrap_or(id),
             logs: &ctx.logs,
             agent_session_id: agent_session_id.as_deref(),
             goal: None,
@@ -146,13 +179,13 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
                 }
                 true
             });
-            return Some(fail(json, code, &message));
+            return Err(fail(json, code, &message));
         }
     };
     let target = format!(
         "={}:={}",
-        found["tmux"]["session"].as_str()?,
-        found["tmux"]["window"].as_str()?
+        found["tmux"]["session"].as_str().unwrap_or_default(),
+        found["tmux"]["window"].as_str().unwrap_or_default()
     );
     let _ = crate::tmux::call(&ctx.socket, &["kill-window", "-t", &target]);
     let inputs = |_: Option<&str>| {
@@ -176,7 +209,8 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
         &inputs,
         outputs,
         summary,
-    )?;
+    )
+    .ok_or_else(|| lost(json, id, "its receipt was not written"))?;
     let warning = crate::launch::join_warnings(warning, unkept);
     let mut data = record;
     data.insert("receipt".into(), receipt);
@@ -188,5 +222,9 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
         }
         None => said,
     };
-    Some(crate::output::say_data(json, &Value::Object(data), &text))
+    Ok(Some(crate::output::say_data(
+        json,
+        &Value::Object(data),
+        &text,
+    )))
 }

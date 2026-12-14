@@ -24,26 +24,39 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         let message = "not a terminal: run this in one, or use mesa attach --app";
         return Some(usage_error(json, message));
     }
-    let id = call.one("session")?;
+    let id = call.arg("session");
     if let Some(code) = crate::lookups::session(call, id) {
         return Some(code);
     }
     let dir = crate::profile::path_of(call, "sessions");
     // ensureBackgroundView, then the config the attach reads, then the record again.
-    let found = crate::records::get(Path::new(&dir), id)?;
-    if let Err(code) = crate::claude_background::ensure_view(call, &found)? {
-        return Some(code);
+    let unread = || {
+        let message = format!("session {id}'s record does not read");
+        Some(fail(json, "invalid_config", &message))
+    };
+    let Some(found) = crate::records::get(Path::new(&dir), id) else {
+        return unread();
+    };
+    match crate::claude_background::ensure_view(call, &found) {
+        Some(Ok(())) => {}
+        Some(Err(code)) => return Some(code),
+        None => {
+            let message = format!("could not reopen session {id}'s background view");
+            return Some(fail(json, "internal", &message));
+        }
     }
     let config = match crate::config::loaded(call) {
         Ok(config) => config,
         Err(code) => return Some(code),
     };
-    let r = crate::records::get(Path::new(&dir), id)?;
+    let Some(r) = crate::records::get(Path::new(&dir), id) else {
+        return unread();
+    };
     let (project, window) = (
-        r["tmux"]["session"].as_str()?,
-        r["tmux"]["window"].as_str()?,
+        r["tmux"]["session"].as_str().unwrap_or_default(),
+        r["tmux"]["window"].as_str().unwrap_or_default(),
     );
-    let socket = crate::tmux::socket(call)?;
+    let socket = crate::tmux::socket_name(call);
     let exact = crate::tmux::exact(project, window);
     // windowExists: list-panes answers for a live window.
     match crate::tmux::call(&socket, &["list-panes", "-t", &exact, "-F", "#{pane_id}"]) {
@@ -56,14 +69,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         crate::tmux::Called::Ran(_) => {}
     }
     let natural = config["terminal"]["naturalSelection"] == true;
-    let argv = crate::tmux::attach_argv(
-        &socket,
-        project,
-        window,
-        &crate::tmux::view_id()?,
-        natural,
-        print,
-    );
+    let Some(view) = crate::tmux::view_id() else {
+        return Some(fail(json, "internal", "could not make a view id"));
+    };
+    let argv = crate::tmux::attach_argv(&socket, project, window, &view, natural, print);
     let target = format!("{project}:{window}");
     if print {
         let data = json!({"target": target, "argv": argv});
@@ -74,10 +83,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         let _ = say_data(json, &data, &format!("attaching to {target} here"));
         return Some(crate::process::become_argv(&argv));
     }
-    let terminal = config["terminal"]["app"].as_str()?;
+    let terminal = config["terminal"]["app"].as_str().unwrap_or_default();
     let scripts = crate::profile::path_of(call, "attachScripts");
     let new_tab = config["terminal"]["wezTermNewTab"] == true;
-    if let Err(message) = open_in_app(Path::new(&scripts), terminal, new_tab, id, &argv)? {
+    if let Err(message) = open_in_app(Path::new(&scripts), terminal, new_tab, id, &argv) {
         return Some(fail(json, "internal", &message));
     }
     let data = json!({"opened": true, "target": target, "app": terminal});
@@ -96,53 +105,45 @@ fn open_in_app(
     wezterm_new_tab: bool,
     name: &str,
     argv: &[String],
-) -> Option<Result<(), String>> {
+) -> Result<(), String> {
     let path = match std::env::var_os("PATH") {
         None => String::new(),
         Some(p) if p.is_empty() => String::new(),
         Some(p) => format!(
             "export PATH={}\n",
-            crate::process::shell_word(&p.into_string().ok()?)
+            crate::process::shell_word(&p.to_string_lossy())
         ),
     };
     std::fs::DirBuilder::new()
         .recursive(true)
         .mode(0o700)
         .create(scripts)
-        .ok()?;
+        .map_err(|e| crate::state::node_error(&e, "mkdir", &scripts.display().to_string()))?;
     let file = scripts.join(format!("{name}.command"));
     let words: Vec<String> = argv.iter().map(|w| crate::process::shell_word(w)).collect();
     let text = format!("#!/bin/sh\n{path}exec {}\n", words.join(" "));
-    crate::state::write_atomic(&file, text.as_bytes(), 0o700)?;
-    let file = file.to_str()?;
-    if app == "WezTerm" && wezterm_new_tab {
-        match wezterm_tab(file)? {
-            Ok(true) => return Some(Ok(())),
-            Ok(false) => {}
-            Err(message) => return Some(Err(message)),
-        }
+    crate::state::written(&file, text.as_bytes(), 0o700).map_err(|f| f.message)?;
+    let file = file.to_string_lossy();
+    if app == "WezTerm" && wezterm_new_tab && wezterm_tab(&file)? {
+        return Ok(());
     }
-    Some(
-        match crate::process::exec("open", &["-a", app, file], LAUNCH_SECONDS, None)? {
-            Ok(_) => Ok(()),
-            Err(detail) => Err(format!("could not open {app}: {detail}")),
-        },
-    )
+    match crate::process::exec("open", &["-a", app, &file], LAUNCH_SECONDS, None) {
+        Some(Ok(_)) => Ok(()),
+        Some(Err(detail)) => Err(format!("could not open {app}: {detail}")),
+        None => Err(format!("could not open {app}: open did not answer")),
+    }
 }
 
 /// terminal-app.ts `openWezTermTab`: a tab in the active WezTerm window (else its first);
 /// `Ok(false)` when WezTerm lists no window, for the normal launch.
-fn wezterm_tab(script: &str) -> Option<Result<bool, String>> {
+fn wezterm_tab(script: &str) -> Result<bool, String> {
     let unread = || Err("could not read WezTerm windows".to_owned());
     let list = ["cli", "list", "--format", "json"];
-    let Ok(listed) = crate::process::exec(WEZTERM_CLI, &list, LAUNCH_SECONDS, None)? else {
-        return Some(Ok(false));
+    let Some(Ok(listed)) = crate::process::exec(WEZTERM_CLI, &list, LAUNCH_SECONDS, None) else {
+        return Ok(false);
     };
-    let Some(panes) = crate::js_json::parse(&listed)? else {
-        return Some(unread());
-    };
-    let Value::Array(panes) = panes else {
-        return Some(unread());
+    let Some(Some(Value::Array(panes))) = crate::js_json::parse(&listed) else {
+        return unread();
     };
     // Number.isInteger(window_id), on an object.
     let window = |item: &Value| {
@@ -152,20 +153,19 @@ fn wezterm_tab(script: &str) -> Option<Result<bool, String>> {
     };
     let active =
         |item: &&Value| crate::js_json::truthy(item.get("is_active").unwrap_or(&Value::Null));
-    let pane = panes
+    let Some((_, x)) = panes
         .iter()
-        .filter(|item| window(item).is_some())
-        .find(active)
-        .or_else(|| panes.iter().find(|item| window(item).is_some()));
-    let Some(pane) = pane else {
-        return Some(Ok(false));
+        .filter_map(|item| Some((item, window(item)?)))
+        .find(|(item, _)| active(item))
+        .or_else(|| panes.iter().find_map(|item| Some((item, window(item)?))))
+    else {
+        return Ok(false);
     };
-    let id = crate::js_json::number_text(window(pane)?);
+    let id = crate::js_json::number_text(x);
     let spawn = ["cli", "spawn", "--window-id", &id, "--", script];
-    Some(
-        match crate::process::exec(WEZTERM_CLI, &spawn, LAUNCH_SECONDS, None)? {
-            Ok(_) => Ok(true),
-            Err(detail) => Err(format!("could not open WezTerm tab: {detail}")),
-        },
-    )
+    match crate::process::exec(WEZTERM_CLI, &spawn, LAUNCH_SECONDS, None) {
+        Some(Ok(_)) => Ok(true),
+        Some(Err(detail)) => Err(format!("could not open WezTerm tab: {detail}")),
+        None => Err("could not open WezTerm tab: wezterm did not answer".to_owned()),
+    }
 }

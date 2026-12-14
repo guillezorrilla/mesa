@@ -9,7 +9,7 @@ use cli_help::port;
 use serde_json::Value;
 
 use crate::args::{self, Parsed};
-use crate::output::{json_requested, say, usage_error};
+use crate::output::{fail, json_requested, say, usage_error};
 use crate::table::{table, takes_string};
 
 /// What the prelude did with argv.
@@ -67,55 +67,74 @@ impl Call {
     }
 }
 
-/// The arguments of the process, as UTF-8; `None` sends a non-UTF-8 argv to the original.
+/// The arguments of the process, as UTF-8 (`args`).
 pub fn argv() -> Option<Vec<String>> {
+    Some(args())
+}
+
+/// The arguments of the process as process.argv holds them: bytes that are not UTF-8 as U+FFFD.
+pub fn args() -> Vec<String> {
     std::env::args_os()
         .skip(1)
-        .map(|a| a.into_string().ok())
+        .map(|a| a.to_string_lossy().into_owned())
         .collect()
 }
 
+/// `prelude` for callers that still take an Option.
 pub fn prelude(args: &[String]) -> Option<Step> {
+    Some(step(args))
+}
+
+/// What the prelude does with argv: an answer, or the command to run.
+pub fn step(args: &[String]) -> Step {
     let table = table();
     let global = |name: &str| takes_string(Some(&table.globals), name);
-    // A first, loose pass finds the command wherever the global flags sit.
-    let words = args::parse(args, &global, false).ok()?.positionals;
-    if words.first().is_some_and(|w| table.renamed.contains_key(w)) {
-        return None;
-    }
-    let command = table.find(&words);
-    let flags = command.and_then(|c| c.get("flags"));
     let json = json_requested(args);
+    // A first, loose pass finds the command wherever the global flags sit.
+    let loose = match args::parse(args, &global, false) {
+        Ok(loose) => loose,
+        Err(message) => return Step::Answered(unparsed(json, message)),
+    };
+    let words = &loose.positionals;
+    // renamedUsage, before the strict parse; --version wins.
+    if let Some(now) = words.first().and_then(|w| table.renamed.get(w)) {
+        if loose.given("version") {
+            return Step::Answered(say(json, &table.version));
+        }
+        let message = renamed_usage(args, &global, now.as_str().unwrap_or_default());
+        return Step::Answered(usage_error(json, &message));
+    }
+    let command = table.find(words);
+    let flags = command.and_then(|c| c.get("flags"));
     let values = match args::parse(
         args,
         &|name| global(name).or_else(|| takes_string(flags, name)),
         true,
     ) {
         Ok(values) => values,
-        Err(Some(message)) => return Some(Step::Answered(usage_error(json, &message))),
-        Err(None) => return None,
+        Err(message) => return Step::Answered(unparsed(json, message)),
     };
     if values.given("version") {
-        return Some(Step::Answered(say(json, &table.version)));
+        return Step::Answered(say(json, &table.version));
     }
     if words.is_empty() {
-        let text = port::main_help(table.commands.clone(), table.globals.clone()).ok()?;
-        return Some(Step::Answered(say(json, &text)));
+        let text = port::main_help(table.commands.clone(), table.globals.clone());
+        return Step::Answered(said(json, text));
     }
     let Some(command) = command else {
-        let message = port::group_usage(words[0].clone(), table.commands.clone()).ok()?;
-        return Some(Step::Answered(usage_error(json, &message)));
+        let message = port::group_usage(words[0].clone(), table.commands.clone());
+        return Step::Answered(refused(json, message));
     };
     if values.given("help") {
         let text = port::command_help(
             command.clone(),
             table.commands.clone(),
             table.globals.clone(),
-        )
-        .ok()?;
-        return Some(Step::Answered(say(json, &text)));
+        );
+        return Step::Answered(said(json, text));
     }
-    let name = command.get("name")?.as_str()?;
+    // INFALLIBLE: every command in commands.json has a string name.
+    let name = command["name"].as_str().expect("a command's name");
     let given = values
         .positionals
         .get(name.split(' ').count()..)
@@ -123,25 +142,79 @@ pub fn prelude(args: &[String]) -> Option<Step> {
     let args = match bind(command, given) {
         Ok(args) => args,
         Err(()) => {
-            let message =
-                port::usage_with_subcommands(command.clone(), table.commands.clone()).ok()?;
-            return Some(Step::Answered(usage_error(json, &message)));
+            let message = port::usage_with_subcommands(command.clone(), table.commands.clone());
+            return Step::Answered(refused(json, message));
         }
     };
     if let Some(missing) = missing_flag(command, &values) {
-        let usage = port::usage(command.clone()).ok()?;
-        let message = format!("--{missing} is required. {}", usage.as_str()?);
-        return Some(Step::Answered(usage_error(json, &message)));
+        let message = port::usage(command.clone()).map(|usage| {
+            format!(
+                "--{missing} is required. {}",
+                usage.as_str().unwrap_or_default()
+            )
+        });
+        return Step::Answered(refused(json, message));
     }
     if let Some(code) = crate::served::refusal(name, |f| values.given(f), json) {
-        return Some(Step::Answered(code));
+        return Step::Answered(code);
     }
-    Some(Step::Run(Call {
+    Step::Run(Call {
         name: name.to_owned(),
         args,
         values,
         json,
-    }))
+    })
+}
+
+/// cli-help's text, said; its error is a table it cannot read, an internal one.
+fn said(json: bool, text: Result<String, String>) -> ExitCode {
+    match text {
+        Ok(text) => say(json, &text),
+        Err(e) => fail(json, "internal", &e),
+    }
+}
+
+/// cli-help's usage text, as a usage error.
+fn refused(json: bool, message: Result<impl AsRef<str>, String>) -> ExitCode {
+    match message {
+        Ok(message) => usage_error(json, message.as_ref()),
+        Err(e) => fail(json, "internal", &e),
+    }
+}
+
+/// What parseArgs throws, as a usage error; a case args.rs does not word gets a plain one.
+fn unparsed(json: bool, message: Option<String>) -> ExitCode {
+    let message = message.unwrap_or_else(|| "Option arguments do not parse".to_owned());
+    usage_error(json, &message)
+}
+
+/// `renamedUsage`: argv with its first positional (as the loose parse finds it) renamed.
+fn renamed_usage(args: &[String], global: &dyn Fn(&str) -> Option<bool>, now: &str) -> String {
+    let mut first = None;
+    let mut i = 0;
+    while i < args.len() {
+        let arg = &args[i];
+        if arg == "--" {
+            first = (i + 1 < args.len()).then_some(i + 1);
+            break;
+        }
+        if let Some(long) = arg.strip_prefix("--") {
+            // A string option without an inline value takes the next word.
+            if !long.contains('=') && global(long) == Some(true) {
+                i += 1;
+            }
+        } else if arg.len() < 2 || !arg.starts_with('-') {
+            first = Some(i);
+            break;
+        }
+        i += 1;
+    }
+    let words: Vec<&str> = args
+        .iter()
+        .enumerate()
+        .map(|(j, a)| if Some(j) == first { now } else { a.as_str() })
+        .collect();
+    format!("renamed to mesa {}", words.join(" "))
 }
 
 /// `bindArgs`: positionals to the declared argument names, the rest of them to a last `words...`;

@@ -10,13 +10,13 @@ use crate::output::{fail, say_data};
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
-    let socket = socket(call)?;
-    let rows = match list_windows(&socket, call.one("project"))? {
-        Listed::Rows(rows) => rows,
-        Listed::Missing => {
+    let rows = match windows(&socket_name(call), call.one("project")) {
+        Ok(Listed::Rows(rows)) => rows,
+        Ok(Listed::Missing) => {
             let message = "tmux not found on PATH; install with `brew install tmux`";
             return Some(fail(json, "tmux_unavailable", message));
         }
+        Err(failed) => return Some(failed.print(json)),
     };
     let text = if rows.is_empty() {
         "no Mesa tmux windows".to_string()
@@ -48,7 +48,12 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
 
 /// The profile's tmux socket name (`paths.tmuxSocket`).
 pub fn socket(call: &Call) -> Option<String> {
-    Some(format!("mesa-{}", crate::profile::current(call)))
+    Some(socket_name(call))
+}
+
+/// `socket`, which always has a name.
+pub fn socket_name(call: &Call) -> String {
+    format!("mesa-{}", crate::profile::current(call))
 }
 
 /// A tmux write that failed, as core's MesaError: its code, message and details.
@@ -277,9 +282,16 @@ pub enum Listed {
 /// `listWindows` on server `socket`: every window, or one project's; none when the server or
 /// project is absent. A timeout or any other failure is `None`, for the original.
 pub fn list_windows(socket: &str, project: Option<&str>) -> Option<Listed> {
+    windows(socket, project).ok()
+}
+
+/// `listWindows` with core's error for a tmux that fails (could not list tmux windows).
+pub fn windows(socket: &str, project: Option<&str>) -> Result<Listed, Failed> {
     if !crate::which::on_path("tmux") {
-        return Some(Listed::Missing);
+        return Ok(Listed::Missing);
     }
+    let failed =
+        |detail: &str| Failed::new("internal", format!("could not list tmux windows: {detail}"));
     let target = project.map(|p| format!("={p}"));
     let mut args = vec!["-u", "-L", socket, "-f", "/dev/null", "list-windows"];
     match &target {
@@ -287,22 +299,30 @@ pub fn list_windows(socket: &str, project: Option<&str>) -> Option<Listed> {
         None => args.push("-a"),
     }
     args.extend(["-F", FORMAT]);
-    let ran = crate::process::run("tmux", &args, 5)?;
+    let ran = crate::process::run("tmux", &args, 5)
+        .ok_or_else(|| failed("tmux did not answer within 5 s"))?;
     if !ran.ok {
-        return nothing_there(ran.detail()?).then_some(Listed::Rows(Vec::new()));
+        let detail = ran.detail().unwrap_or_default();
+        return match nothing_there(detail) {
+            true => Ok(Listed::Rows(Vec::new())),
+            false => Err(failed(detail)),
+        };
     }
     let mut rows = Vec::new();
     for line in ran.stdout.split('\n').filter(|l| !l.is_empty()) {
-        let row = parse_window(line)?;
+        let row = parse_window(line).ok_or_else(|| failed(&format!("a window reads as {line}")))?;
         // A terminal's view session repeats its project's windows: they are listed once.
-        if !row["project"].as_str()?.starts_with("_view-") {
+        if !row["project"]
+            .as_str()
+            .unwrap_or_default()
+            .starts_with("_view-")
+        {
             rows.push(row);
         }
     }
-    Some(Listed::Rows(rows))
+    Ok(Listed::Rows(rows))
 }
 
-/// NOTHING_THERE: tmux's answers when there is nothing to list.
 pub fn nothing_there(detail: &str) -> bool {
     let connecting = detail
         .find("error connecting to ")

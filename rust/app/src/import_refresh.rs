@@ -14,22 +14,44 @@ use crate::item_links::{Item, ItemRef};
 use crate::output::{fail, usage_error};
 use crate::receipt_write::Action;
 use crate::source_fetch::{Got, Sources};
-use crate::tickets::or_code;
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
+    match refresh(call) {
+        Ok(Some(code)) | Err(code) => Some(code),
+        // Write notes runs the import-notes Skill as a headless agent session: the original's.
+        Ok(None) => None,
+    }
+}
+
+/// An internal failure naming the step the shared import helpers could not take.
+fn lost(json: bool, what: &str) -> ExitCode {
+    fail(
+        json,
+        "internal",
+        &format!("could not refresh the import: {what}"),
+    )
+}
+
+/// import-service.ts `refresh`: the answer (none with Write notes on), or the error that ends it.
+fn refresh(call: &Call) -> Result<Option<ExitCode>, ExitCode> {
     let json = call.json;
-    let project = call.values.value("project")?;
+    let project = call.values.value("project").unwrap_or_default();
     let ids = call.rest("ids");
     // prepare: the project, then log.md, then the items.
-    or_code!(crate::projects::opened(call, project));
-    let vault = crate::config::loaded(call).ok()?["vault"]
-        .as_str()?
-        .to_owned();
-    or_code!(crate::daily::require_log(json, Path::new(&vault)));
-    if let Err(code) = crate::vault_scope::require_folder(json, &vault) {
-        return Some(code);
+    crate::projects::opened(call, project).ok_or_else(|| {
+        let file = crate::profile::path_of(call, "registry");
+        let message = format!("{file} does not read as the project registry");
+        fail(json, "invalid_config", &message)
+    })??;
+    let config = crate::config::loaded(call)?;
+    let vault = config["vault"].as_str().unwrap_or_default().to_owned();
+    // requireLog asks only that log.md exists.
+    if let Some(Err(code)) = crate::daily::require_log(json, Path::new(&vault)) {
+        return Err(code);
     }
-    let rows = crate::snapshots::list(&vault, project)?;
+    crate::vault_scope::require_folder(json, &vault)?;
+    let rows = crate::snapshots::list(&vault, project)
+        .ok_or_else(|| lost(json, "its snapshots do not read"))?;
     let unknown: Vec<&str> = ids
         .iter()
         .filter(|id| !rows.iter().any(|r| r["id"] == id.as_str()))
@@ -40,28 +62,30 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             "{project} imported no {}; see mesa import list --project {project}",
             unknown.join(", ")
         );
-        return Some(fail(json, "not_found", &message));
+        return Err(fail(json, "not_found", &message));
     }
     let chosen: Vec<&Value> = rows
         .iter()
         .filter(|r| ids.is_empty() || ids.iter().any(|id| r["id"] == id.as_str()))
         .collect();
     if chosen.is_empty() {
-        return Some(usage_error(
+        return Err(usage_error(
             json,
             &format!("{project} has imported nothing yet"),
         ));
     }
     if !call.values.given("no-notes") {
-        return None;
+        return Ok(None);
     }
     let urls: Vec<String> = chosen
         .iter()
-        .map(|r| r["url"].as_str().map(str::to_owned))
-        .collect::<Option<_>>()?;
+        .map(|r| r["url"].as_str().unwrap_or_default().to_owned())
+        .collect();
     let changed = call.values.given("changed-only");
-    let (result, text, kept) = or_code!(tracked(call, &vault, project, &urls, changed));
-    Some(crate::receipt_write::recorded(json, result, &text, kept))
+    let (result, text, kept) = tracking(call, &vault, project, &urls, changed)?;
+    Ok(Some(crate::receipt_write::recorded(
+        json, result, &text, kept,
+    )))
 }
 
 /// An import's result, its text and its receipt.
@@ -76,19 +100,37 @@ pub fn tracked(
     urls: &[String],
     changed: bool,
 ) -> Option<Result<Imported, ExitCode>> {
+    Some(tracking(call, vault, project, urls, changed))
+}
+
+/// `tracked`, or the error that ends it.
+fn tracking(
+    call: &Call,
+    vault: &str,
+    project: &str,
+    urls: &[String],
+    changed: bool,
+) -> Result<Imported, ExitCode> {
+    let json = call.json;
     let dir = crate::profile::path_of(call, "importProgress");
     let dir = Path::new(&dir);
-    if crate::import_progress::read(dir, project)?.is_some() {
+    // read gives none for a file that does not read (removing it).
+    if crate::import_progress::read(dir, project)
+        .flatten()
+        .is_some()
+    {
         let message = format!(
             "an import into {project} is running; wait for it (mesa import status --project {project})"
         );
-        return Some(Err(fail(call.json, "locked", &message)));
+        return Err(fail(json, "locked", &message));
     }
     let started = crate::state::now_iso();
-    crate::import_progress::write(dir, project, &started, 0, 0)?;
-    let answered = run(call, vault, project, urls, changed, |done, total| {
+    let step = |done, total| {
         crate::import_progress::write(dir, project, &started, done, total)
-    });
+            .ok_or_else(|| lost(json, "its progress was not written"))
+    };
+    step(0, 0)?;
+    let answered = run(call, vault, project, urls, changed, step);
     crate::import_progress::clear(dir, project);
     answered
 }
@@ -100,32 +142,36 @@ fn run(
     project: &str,
     urls: &[String],
     changed: bool,
-    step: impl Fn(usize, usize) -> Option<()>,
-) -> Option<Result<Imported, ExitCode>> {
+    step: impl Fn(usize, usize) -> Result<(), ExitCode>,
+) -> Result<Imported, ExitCode> {
     let json = call.json;
-    let answer = |f: crate::output::Failure| Some(Err(f.answer(json)));
+    let answer = |f: crate::output::Failure| f.answer(json);
     // A changed-only refresh compares each item's latest snapshot revision.
     let mut revisions: Vec<(String, String)> = Vec::new();
     if changed {
-        for row in crate::snapshots::list(vault, project)? {
-            let fields = crate::snapshots::frontmatter(vault, row["snapshot"].as_str()?)?;
+        let rows = crate::snapshots::list(vault, project)
+            .ok_or_else(|| lost(json, "its snapshots do not read"))?;
+        for row in rows {
+            let snapshot = row["snapshot"].as_str().unwrap_or_default();
+            let fields = crate::snapshots::frontmatter(vault, snapshot)
+                .ok_or_else(|| lost(json, &format!("{snapshot} does not read")))?;
             if let (Some(url), Some(revision)) = (row["url"].as_str(), fields["revision"].as_str())
             {
                 revisions.push((url.to_owned(), revision.to_owned()));
             }
         }
     }
-    let src = Sources::of(call)?;
-    let sites = match crate::item_links::reached(&src)? {
-        Ok(sites) => sites,
-        Err(f) => return answer(f),
-    };
+    let src = Sources::of(call).ok_or_else(|| lost(json, "its sources do not read"))?;
+    let sites = crate::item_links::reached(&src)
+        .ok_or_else(|| lost(json, "its connections do not read"))?
+        .map_err(answer)?;
     let mut refs: Vec<ItemRef> = Vec::new();
     for url in urls {
-        match crate::item_links::resolve(url, &sites)? {
-            Err(f) => return answer(f),
-            Ok(r) if !refs.iter().any(|seen| seen.url == r.url) => refs.push(r),
-            Ok(_) => {}
+        let r = crate::item_links::resolve(url, &sites)
+            .ok_or_else(|| lost(json, &format!("{url} does not resolve to an item")))?
+            .map_err(answer)?;
+        if !refs.iter().any(|seen| seen.url == r.url) {
+            refs.push(r);
         }
     }
     step(0, refs.len())?;
@@ -136,16 +182,19 @@ fn run(
             .iter()
             .find(|(u, _)| *u == r.url)
             .map(|(_, v)| v.as_str());
-        match fetch(&src, r, previous.filter(|_| changed))? {
-            Err(f) => return answer(f),
-            Ok(Some(item)) => items.push((r, item)),
-            Ok(None) => skipped.push(&r.id),
+        let fetched = fetch(&src, r, previous.filter(|_| changed))
+            .ok_or_else(|| lost(json, &format!("{} was not fetched", r.url)))?
+            .map_err(answer)?;
+        match fetched {
+            Some(item) => items.push((r, item)),
+            None => skipped.push(&r.id),
         }
         step(at + 1, refs.len())?;
     }
     let mut imported = Vec::new();
     for (r, item) in &items {
-        let snapshot = crate::snapshots::write(vault, project, r, item, crate::state::now_ms())?;
+        let snapshot = crate::snapshots::write(vault, project, r, item, crate::state::now_ms())
+            .ok_or_else(|| lost(json, &format!("{}'s snapshot was not written", r.id)))?;
         imported.push(json!({"source": r.source, "id": r.id, "title": item.title, "url": r.url, "snapshot": snapshot}));
     }
     let mut result = json!({"project": project});
@@ -186,7 +235,8 @@ fn run(
         outputs,
         ..Default::default()
     };
-    let kept = crate::receipt_write::record(call, action)?;
+    let kept = crate::receipt_write::record(call, action)
+        .ok_or_else(|| lost(json, "its receipt was not written"))?;
     let cells: Vec<Vec<&str>> = imported
         .iter()
         .map(|i| {
@@ -203,7 +253,7 @@ fn run(
             refreshed.len()
         ));
     }
-    Some(Ok((result, lines.join("\n"), kept)))
+    Ok((result, lines.join("\n"), kept))
 }
 
 /// connectors.ts `CONNECTORS`: each kind of item's fetch, over its source's connection.
@@ -215,7 +265,7 @@ fn fetch(src: &Sources, r: &ItemRef, previous: Option<&str>) -> Got<Option<Item>
         "clickup" => crate::clickup::item(src, r, previous),
         "notion" => crate::notion::page(src, r, previous),
         "confluence" => crate::confluence::page(src, r, previous),
-        "web" => crate::web_page::page(r, previous),
-        _ => None,
+        // web, the one other source resolveLink gives.
+        _ => crate::web_page::page(r, previous),
     }
 }
