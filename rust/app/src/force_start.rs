@@ -291,7 +291,7 @@ pub fn prepare(
         if !Path::new(dir).join("mesa.yaml").exists() {
             return None;
         }
-        crate::projects::project(dir)?;
+        crate::projects::project_full(dir)?.ok()?;
     }
     if let Some(why) = crate::open_session::probe(agent) {
         return Some(Err(("agent_unavailable", why)));

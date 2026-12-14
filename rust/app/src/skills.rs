@@ -167,7 +167,7 @@ fn scope(call: &Call, project: Option<&str>) -> Option<Result<Scope, ExitCode>> 
                 format!("no mesa.yaml in {path}; add one or run mesa register {path} --create");
             return Some(Err(fail(call.json, "not_found", &message)));
         }
-        extras = crate::projects::project(path)?["skills"]
+        extras = crate::projects::project_full(path)?.ok()?["skills"]
             .as_array()
             .cloned()
             .unwrap_or_default();

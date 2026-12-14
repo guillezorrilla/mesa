@@ -187,14 +187,30 @@ fn mesa_on_path(ctx: &Ctx) -> Option<String> {
 /// What a start made: its own worktree, and how many additional projects' worktrees.
 type Made = std::cell::Cell<(bool, usize)>;
 
-/// `launchWorktrees().undo`: what a failed start made removed, newest first.
-fn undo(start: &Start, (own, extras): (bool, usize)) {
-    for extra in start.additional[..extras].iter().rev() {
-        crate::worktree_create::discard(&extra.planned);
-    }
-    if let (true, Some(planned)) = (own, &start.worktree) {
+/// `launchWorktrees().undo` and `named`: what a failed start made removed, newest first, but a
+/// worktree whose setup ran, which stays, named in the refusal.
+fn undo(start: &Start, (own, extras): (bool, usize), refusal: Refusal) -> Refusal {
+    let own = start.worktree.as_ref().filter(|_| own);
+    let made: Vec<&crate::worktree_create::Planned> = own
+        .into_iter()
+        .chain(start.additional[..extras].iter().map(|e| &e.planned))
+        .collect();
+    for planned in made.iter().rev().filter(|p| !p.keeps) {
         crate::worktree_create::discard(planned);
     }
+    let kept: Vec<&str> = made
+        .iter()
+        .filter(|p| p.keeps)
+        .map(|p| p.path.as_str())
+        .collect();
+    if kept.is_empty() {
+        return refusal;
+    }
+    let (code, message) = refusal;
+    (
+        code,
+        format!("{message}; kept {}, where setup ran", kept.join(", ")),
+    )
 }
 
 /// What a start does besides the agent's command (launch.ts `Start`), settled before the record.
@@ -231,13 +247,15 @@ pub fn launch_prepared(
     let id = created.get("id")?.as_str()?.to_owned();
     let made = std::cell::Cell::new((false, 0));
     let started = prepare(created).and_then(|r| start_session(ctx, r, start, &made));
-    if !matches!(started, Some(Ok(_))) {
-        // What the start made goes with the record, so a retry makes it again.
-        undo(start, made.get());
-        crate::records::remove(Path::new(&ctx.sessions), &id);
-    }
     // A step that cannot be done here after the write is said as core's internal error.
-    Some(started.unwrap_or_else(|| Err(("internal", format!("could not start session {id}")))))
+    let started =
+        started.unwrap_or_else(|| Err(("internal", format!("could not start session {id}"))));
+    Some(started.map_err(|refusal| {
+        // What the start made goes with the record, so a retry makes it again.
+        let refusal = undo(start, made.get(), refusal);
+        crate::records::remove(Path::new(&ctx.sessions), &id);
+        refusal
+    }))
 }
 
 /// `startSession` on a record already written (a wake's, a swap's, a queued one's): its window
@@ -249,11 +267,9 @@ pub fn start(ctx: &Ctx, record: Map<String, Value>, start: &Start) -> Started {
         .unwrap_or_default()
         .to_owned();
     let made = std::cell::Cell::new((false, 0));
-    let started = start_session(ctx, record, start, &made);
-    if !matches!(started, Some(Ok(_))) {
-        undo(start, made.get());
-    }
-    started.unwrap_or_else(|| Err(("internal", format!("could not start session {id}"))))
+    start_session(ctx, record, start, &made)
+        .unwrap_or_else(|| Err(("internal", format!("could not start session {id}"))))
+        .map_err(|refusal| undo(start, made.get(), refusal))
 }
 
 /// `findProject` for a session's project: its registered folder, none for General, or core's
@@ -283,11 +299,24 @@ fn start_session(
     start: &Start,
     made: &Made,
 ) -> Option<Started> {
+    // sessionWorktree: made, then its setup run; one whose setup fails stays, out of `made`.
+    let mut warnings: Vec<String> = Vec::new();
+    let mut worktree_of = |planned: &crate::worktree_create::Planned| {
+        let (worktree, warning) = match crate::worktree_create::make(planned)? {
+            Ok(made) => made,
+            Err(failure) => return Some(Err((failure.code, failure.message))),
+        };
+        if let Err(message) = crate::worktree_create::setup(planned)? {
+            return Some(Err(("usage", message)));
+        }
+        warnings.extend(warning);
+        Some(Ok(worktree))
+    };
     // Its own worktree first, kept on the record at once.
     if let Some(planned) = &start.worktree {
-        let worktree = match crate::worktree_create::make(planned)? {
+        let worktree = match worktree_of(planned)? {
             Ok(worktree) => worktree,
-            Err(message) => return Some(Err(("usage", message))),
+            Err(refusal) => return Some(Err(refusal)),
         };
         made.set((true, 0));
         record.insert("worktree".into(), worktree);
@@ -296,9 +325,9 @@ fn start_session(
     }
     // createAdditional: each on the record as it is made.
     for (i, extra) in start.additional.iter().enumerate() {
-        let worktree = match crate::worktree_create::make(&extra.planned)? {
+        let worktree = match worktree_of(&extra.planned)? {
             Ok(worktree) => worktree,
-            Err(message) => return Some(Err(("usage", message))),
+            Err(refusal) => return Some(Err(refusal)),
         };
         made.set((made.get().0, i + 1));
         crate::additional::added(&mut record, &extra.project, worktree);
@@ -317,7 +346,6 @@ fn start_session(
             format!("{cwd} is gone: its agent has nowhere to run"),
         )));
     }
-    let mut warnings: Vec<String> = Vec::new();
     if kind != "terminal"
         && let Some(linker) = &start.skills
         && linker.link(&cwd).is_none()

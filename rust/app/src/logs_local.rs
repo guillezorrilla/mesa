@@ -71,7 +71,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 "mesa: keeping this output for the Logs panel in {}",
                 made["path"].as_str()?
             );
-            say_data(json, &made, &text);
+            let _ = say_data(json, &made, &text);
             exec(&argv)
         }
         "logs files" => {

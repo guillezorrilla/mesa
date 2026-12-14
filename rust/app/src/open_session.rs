@@ -225,6 +225,12 @@ pub fn terminal(call: &Call, config: Value, o: &Open, run: Option<&str>) -> Opti
     if let Some(message) = crate::launch::command_refusal(&line) {
         return refuse("usage", &message);
     }
+    // shortcut: a Setup session beside the agent (setupWhile: parallel) is the original's.
+    if let (Some(_), Some((dir, _))) = (&o.branch, &selected)
+        && crate::worktree_create::beside(&ctx.config, dir)?
+    {
+        return None;
+    }
     let worktree = match (&o.branch, o.project.filter(|_| selected.is_some())) {
         (Some(branch), Some(name)) => {
             match crate::worktree_create::plan(call, &ctx.config, name, branch, o.base)? {
@@ -304,7 +310,7 @@ fn answered(
             natural,
         ),
     };
-    said(call.json, record, agent_reads, receipt, warning)?;
+    let _ = said(call.json, record, agent_reads, receipt, warning)?;
     let error = crate::process::replace_with(&argv);
     eprintln!("{error}");
     Some(ExitCode::from(1))
@@ -403,7 +409,7 @@ pub(crate) fn project(call: &Call, name: &str) -> Option<Result<(String, Value),
             return Some(Err(fail(call.json, "not_found", &message)));
         }
     }
-    let file = crate::projects::project(&dir)?;
+    let file = crate::projects::project_full(&dir)?.ok()?;
     Some(Ok((dir, file)))
 }
 
@@ -575,6 +581,13 @@ pub fn opened(call: &Call, config: Value, o: &Open) -> Option<Opened> {
             },
         )
     };
+    // shortcut: a Setup session beside the agent (setupWhile: parallel), its note in the goal, is
+    // the original's.
+    if let (Some(_), Some((dir, _))) = (&o.branch, &selected)
+        && crate::worktree_create::beside(&ctx.config, dir)?
+    {
+        return None;
+    }
     // requireCommandFits, for a start whose window runs the agent (not a background job's attach).
     if !o.background {
         let preparing = crate::launch::goal_preparing(&ctx, "interactive", goal.as_deref());
