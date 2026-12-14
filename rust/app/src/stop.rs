@@ -317,17 +317,6 @@ pub fn stop(call: &Call) -> Option<ExitCode> {
     Some(say_data(call.json, &Value::Object(record), &text))
 }
 
-/// The stop `archive` makes of a live session first (`stop(id, true)`), its outcome unused;
-/// `None` when tmux does not answer.
-pub fn stop_first(call: &Call, dir: &Path, r: &Value) -> Option<Result<(), ExitCode>> {
-    stoppable(call, r)?;
-    Some(
-        stop_session(call, dir, r, true)
-            .map(|_| ())
-            .map_err(|f| f.print(call.json)),
-    )
-}
-
 /// `stopDescendants`: the confirmed subtree stopped, children first, each item's outcome and
 /// receipt (none: a stop keeps no receipt); `None` when tmux does not answer.
 pub fn descendants(call: &Call, expected: &str) -> Option<ExitCode> {

@@ -386,6 +386,31 @@ pub fn open_project(call: &Call, name: &str) -> Result<(), ExitCode> {
     registered(call, name)
 }
 
+/// `mesa unregister` (projects.ts `unregisterProject`): the project's entry taken out of the
+/// registry; no receipt, as its record names no kind.
+pub fn unregister(call: &Call, name: &str) -> Option<ExitCode> {
+    if let Err(code) = open_project(call, name) {
+        return Some(code);
+    }
+    let file = crate::profile::path_of(call, "registry");
+    let removed = change_registry(Path::new(&file), |entries| {
+        let entry = entries.iter().find(|e| e["name"] == name).cloned();
+        entries.retain(|e| e["name"] != name);
+        entry.ok_or(())
+    });
+    Some(match removed {
+        Err(failure) => failure.answer(call.json),
+        Ok(Err(())) => {
+            let message = format!("no project named {name}; see mesa projects");
+            fail(call.json, "not_found", &message)
+        }
+        Ok(Ok(entry)) => {
+            let text = format!("unregistered {name}");
+            crate::receipt_write::recorded(call.json, entry, &text, (Value::Null, None))
+        }
+    })
+}
+
 /// `findProject(name)` alone: `Ok` when the registry has it, else core's not_found as the answer.
 pub fn registered(call: &Call, name: &str) -> Result<(), ExitCode> {
     registered_failure(call, name).map_err(|f| f.answer(call.json))

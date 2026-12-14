@@ -279,7 +279,7 @@ pub(crate) fn scan(
     let (records, _) = crate::records::scan(Path::new(&sessions))?;
     let mut held: HashSet<String> = records
         .iter()
-        .filter_map(|r| r["agentSessionId"].as_str())
+        .filter_map(|r| r.get("agentSessionId").and_then(Value::as_str))
         .filter(|s| !s.is_empty())
         .map(str::to_owned)
         .collect();

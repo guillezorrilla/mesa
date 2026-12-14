@@ -220,10 +220,8 @@ fn answer(call: &Call) -> Option<ExitCode> {
             .or_else(|| crate::session_ops::answer(call)),
         "unarchive" => crate::lookups::session(call, call.arg("session"))
             .or_else(|| crate::session_ops::answer(call)),
-        "archive" if call.rest("more").is_empty() => {
-            crate::lookups::session(call, call.arg("session"))
-                .or_else(|| crate::session_ops::answer(call))
-        }
+        "archive" => crate::lookups::session(call, call.arg("session"))
+            .or_else(|| crate::session_ops::answer(call)),
         "read" | "unread" => {
             // markEach: `store.find` on each id, an unknown one refusing them all, then each
             // id once marked; markedOutput prints the one mark, or each one's when several.
@@ -428,9 +426,10 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "keys" => crate::terminal_input::keys(call),
         "type" => crate::terminal_input::type_line(call),
         "rename" => crate::session_ops::rename(call),
+        "progress" => crate::session_ops::progress(call),
         "projects set" => crate::projects_set::answer(call),
         // ctx.open(), then findProject: the first thing each does with the name.
-        "unregister" => crate::projects::open_project(call, call.arg("name")).err(),
+        "unregister" => crate::projects::unregister(call, call.arg("name")),
         "projects trust" => crate::project_trust::answer(call),
         "projects clone" => crate::project_clone::answer(call),
         "decisions place" => crate::decision_place::answer(call),

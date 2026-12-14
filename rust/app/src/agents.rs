@@ -14,7 +14,10 @@ const AGENTS: [(&str, &str); 3] = [
 ];
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
-    let report = crate::doctor::report(call)?;
+    let Some(report) = crate::doctor::report(call) else {
+        let message = "a doctor check could not be read";
+        return Some(crate::output::fail(call.json, "internal", message));
+    };
     let checks = report["checks"].as_array().cloned().unwrap_or_default();
     let mut data = Map::new();
     let mut lines = Vec::new();

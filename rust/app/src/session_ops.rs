@@ -193,19 +193,64 @@ fn plain_lines(raw: &str) -> Vec<String> {
 /// `archive` of a session that is over: `archivedAt` set once, and no receipt (its spec has no
 /// kind). A live one is stopped first, which is the original's.
 fn archive(call: &Call) -> Option<ExitCode> {
-    if !call.rest("more").is_empty() {
-        return None;
+    let json = call.json;
+    let first = call.arg("session");
+    if call.rest("more").is_empty() {
+        return Some(match archived(call, first) {
+            Ok(written) => return recorded(call, written, &format!("archived {first}")),
+            Err(failure) => failure.answer(json),
+        });
     }
-    let id = call.arg("session");
-    let (dir, found) = match record(call, id) {
-        Ok(read) => read,
-        Err(code) => return Some(code),
-    };
+    // inspect.ts `archiveEach` through each.ts `applyEach`: every id known first, then one at a
+    // time in first-seen order, a failure kept as its item.
+    let mut ids: Vec<&str> = Vec::new();
+    for id in std::iter::once(first).chain(call.rest("more").iter().map(String::as_str)) {
+        if !ids.contains(&id) {
+            ids.push(id);
+        }
+    }
+    let dir = crate::profile::path_of(call, "sessions");
+    let unknown: Vec<&str> = ids
+        .iter()
+        .copied()
+        .filter(|id| !matches!(crate::records::find(Path::new(&dir), id), Some(Ok(Some(_)))))
+        .collect();
+    if !unknown.is_empty() {
+        let message = format!("no session {}", unknown.join(", "));
+        return Some(crate::output::fail(json, "not_found", &message));
+    }
+    let mut items = Vec::new();
+    let mut lines = Vec::new();
+    for id in ids {
+        match archived(call, id) {
+            Ok(mut written) => {
+                written.insert("receipt".into(), Value::Null);
+                lines.push(format!("{id}: archived"));
+                items.push(json!({"id": id, "ok": true, "result": written}));
+            }
+            Err(failure) => {
+                lines.push(format!("{id}: {}", failure.message));
+                let error = json!({"code": failure.code, "message": failure.message});
+                items.push(json!({"id": id, "ok": false, "error": error}));
+            }
+        }
+    }
+    let failed = items.iter().any(|i| i["ok"] == false);
+    let code = say_data(json, &json!({"items": items}), &lines.join("\n"));
+    // bulkExit: 2 when any item failed.
+    Some(if failed { ExitCode::from(2) } else { code })
+}
+
+/// inspect.ts `archive`: a live session stopped first, then `archivedAt` set (kept when set).
+fn archived(call: &Call, id: &str) -> Result<Map<String, Value>, crate::output::Failure> {
+    let dir = crate::profile::path_of(call, "sessions");
+    let found = crate::records::record(Path::new(&dir), id)?;
     if found.get("archivedAt").is_none() && found.get("endedAt").is_none() {
         let live = Value::Object(found);
-        if let Err(code) = crate::stop::stop_first(call, Path::new(&dir), &live)? {
-            return Some(code);
+        if crate::stop::stoppable(call, &live).is_none() {
+            return Err(crate::output::Failure::internal("tmux did not answer"));
         }
+        crate::stop::stop_session(call, Path::new(&dir), &live, true)?;
     }
     let now = crate::state::now_iso();
     let written = crate::records::update(Path::new(&dir), id, |current| {
@@ -215,11 +260,13 @@ fn archive(call: &Call) -> Option<ExitCode> {
             .unwrap_or_else(|| json!(now));
         vec![("archivedAt", Some(at))]
     });
-    let written = match updated(call, &dir, id, written) {
-        Ok(written) => written,
-        Err(code) => return Some(code),
-    };
-    recorded(call, written, &format!("archived {id}"))
+    match written {
+        Some(Ok(written)) => Ok(written),
+        Some(Err(message)) => Err(crate::output::Failure::new("not_found", message)),
+        None => Err(crate::fresh::unchanged(
+            &Path::new(&dir).join(format!("{id}.json")),
+        )),
+    }
 }
 
 /// `unarchive`: `archivedAt` cleared, the session left as it is; with --resume its conversation
@@ -309,6 +356,54 @@ pub fn rename(call: &Call) -> Option<ExitCode> {
     };
     let text = format!("renamed {id} to {name}");
     recorded(call, written, &text)
+}
+
+/// `mesa progress` (inspect.ts `progress`, record/edits.ts `setProgress`): the one-line progress
+/// line on the session's card (PROGRESS_MAX), or cleared; the record as its agent reads it.
+pub fn progress(call: &Call) -> Option<ExitCode> {
+    let json = call.json;
+    let given = call.values.value("session").map(str::to_owned);
+    // checks.rs refused a call with neither the session nor a window.
+    let id = given.or_else(crate::profile::window_id).unwrap_or_default();
+    let line = match call.one("text") {
+        Some(text) => {
+            let line = crate::untrusted::short(text, 120).unwrap_or_default();
+            if line.is_empty() {
+                return Some(crate::output::usage_error(
+                    json,
+                    "the progress line is empty",
+                ));
+            }
+            Some(json!({"text": line, "at": crate::state::now_iso()}))
+        }
+        None => None,
+    };
+    if let Some(code) = crate::lookups::session(call, &id) {
+        return Some(code);
+    }
+    let dir = crate::profile::path_of(call, "sessions");
+    let written = crate::records::update(Path::new(&dir), &id, |_| vec![("progress", line)]);
+    let written = match updated(call, &dir, &id, written) {
+        Ok(written) => written,
+        Err(code) => return Some(code),
+    };
+    let shown = written
+        .get("progress")
+        .and_then(|p| p["text"].as_str())
+        .unwrap_or("cleared");
+    let text = format!("session {id} progress: {shown}");
+    // agentReads(): an agent in this profile's session window reads its own view.
+    let profile = crate::profile::current(call);
+    let agent = matches!(
+        crate::records::caller(&profile, Path::new(&dir)),
+        Some((Some(_), _))
+    );
+    let data = if agent {
+        crate::open_session::agent_record(written)
+    } else {
+        written
+    };
+    Some(say_data(json, &Value::Object(data), &text))
 }
 
 /// recordedOutput of an action with no receipt: its record, `receipt: null`.

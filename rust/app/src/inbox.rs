@@ -417,9 +417,9 @@ impl Store<'_> {
             let (found, after) = crate::hook_events::scan(self.from.events, id, before)?;
             for e in &found {
                 if let Some(item) = crate::hook_notice::hook_item(id, e)? {
-                    // CandidateSchema's `at` is an ISO time in UTC: any other the original refuses.
+                    // CandidateSchema's `at` is an ISO time in UTC: any other is no notice here.
                     if !iso_datetime(item["at"].as_str()?) {
-                        return None;
+                        continue;
                     }
                     fresh.push(item);
                 }
