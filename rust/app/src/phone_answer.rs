@@ -3,6 +3,8 @@
 //!
 //! shortcut: only the calls below answer yet; the listener stays the original's (phone_pair.rs
 //! `serve`) until every call does. The rest are listed in rust/MAP.md's Phone row.
+//! shortcut: some calls go through their command's whole answer (`command`), its flags parsed
+//! again; give each owner a function returning data when it is next touched.
 
 use serde_json::{Value, json};
 
@@ -83,32 +85,28 @@ fn prompts(call: &Call) -> Result<Value, String> {
     Ok(json!({"prompts": list}))
 }
 
-/// A call answered by the `mesa` command over the same core function, run as its own process:
-/// its data, or its error's message, which is the message the function throws. The front door
-/// answers it, in Rust or through the original where Rust does not yet.
-/// shortcut: a command's own argument checks come first; each call routed here is twin-tested
-/// with empty and flag-like values (an empty notice id is the one that differs, answered above).
-/// Call each owner as a function instead once it answers every input in Rust.
+/// A call answered by the `mesa` command over the same core function, in this process: its
+/// data, or its error's message, which is the message the function throws.
 /// `words` name the command; the phone's `values` come after `--`, so none reads as a flag.
 fn command(call: &Call, words: &[&str], values: &[&str]) -> Result<Value, String> {
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let profile = crate::profile::name(call).ok_or("no profile")?;
-    let ran = std::process::Command::new(exe)
-        .args(words)
-        .args(["--profile", &profile, "--json", "--"])
-        .args(values)
-        .stdin(std::process::Stdio::null())
-        .output()
-        .map_err(|e| e.to_string())?;
-    let read = crate::js_json::parse(&String::from_utf8_lossy(&ran.stdout)).flatten();
-    match read {
-        Some(Value::Object(mut out)) if out.get("ok") == Some(&Value::Bool(true)) => {
+    let args: Vec<String> = words
+        .iter()
+        .chain(&["--profile", &profile, "--json", "--"])
+        .chain(values)
+        .map(|w| (*w).to_owned())
+        .collect();
+    let envelope = crate::units::profile_paths::captured(&args).ok_or_else(|| {
+        format!(
+            "mesa phone serve does not answer {} in Rust yet",
+            words.join(" ")
+        )
+    })?;
+    match envelope {
+        Value::Object(mut out) if out.get("ok") == Some(&Value::Bool(true)) => {
             Ok(out.remove("data").unwrap_or(Value::Null))
         }
-        Some(out) if out["error"]["message"].is_string() => {
-            Err(crate::host::js_string(&out["error"]["message"]))
-        }
-        _ => Err(String::from_utf8_lossy(&ran.stderr).trim().to_owned()),
+        out => Err(crate::host::js_string(&out["error"]["message"])),
     }
 }
 

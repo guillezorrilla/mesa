@@ -22,6 +22,15 @@ pub fn run(_command: &str, _matches: &ArgMatches) -> ExitCode {
     }
 }
 
+/// `mesa <args>` answered in this process with its JSON envelope kept, not printed (a phone call
+/// answered through a command's owner); `None` where the answer is the original's.
+pub fn captured(args: &[String]) -> Option<Value> {
+    crate::output::captured(|| match dispatch::prelude(args)? {
+        Step::Answered(code) => Some(code),
+        Step::Run(call) => answer(&call),
+    })
+}
+
 fn answer(call: &Call) -> Option<ExitCode> {
     if let Some(code) = crate::checks::refuse(call) {
         return Some(code);
