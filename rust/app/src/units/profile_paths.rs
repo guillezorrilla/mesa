@@ -460,6 +460,8 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "doctor" => crate::doctor::answer(call),
         "doctor install" => crate::doctor::install(call),
         "installs" => crate::installs::answer(call),
+        "feedback" => crate::feedback::answer(call),
+        "host" => crate::host_session::host(call),
         "agents" => crate::agents::answer(call),
         "awake" | "sleep" => crate::session_ops::answer(call),
         "discover" => crate::discover::answer(call),

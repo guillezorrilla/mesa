@@ -289,6 +289,12 @@ pub fn become_argv(argv: &[String]) -> std::process::ExitCode {
     std::process::ExitCode::from(1)
 }
 
+/// `child.kill()`: SIGTERM to `pid`, which may have ended already.
+pub fn terminate(pid: u32) {
+    // SAFETY: a signal to a pid this process started; a gone one only fails.
+    unsafe { kill(pid as i32, 15) };
+}
+
 /// mesa.ts's `exec`: what was said flushed, then this process replaced by `argv` through
 /// /usr/bin/env, which finds it on PATH; back only when that cannot start.
 fn replace_with(argv: &[String]) -> std::io::Error {

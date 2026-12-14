@@ -1,5 +1,5 @@
 //! `mesa skills list` and `mesa skills sync` (skills/service.ts over library.ts, sync.ts and
-//! inventory.ts): Mesa's library (the repo's `skills/`, beside the original this front door runs),
+//! inventory.ts): Mesa's library (the `skills/` this binary carries, unpacked under ~/.mesa),
 //! what the profile and a project enable, the agents' own skill folders, and the links a sync makes.
 //! A Codex config.toml toml.rs does not read, frontmatter yaml.rs leaves to the original, or a
 //! library that would fail goes to the original.
@@ -35,15 +35,9 @@ struct Skill {
     path: String,
 }
 
-/// The library folder: the repo's `skills/`, as mesa.ts finds it beside packages/ from its own
-/// URL, which node resolves through links (the repo's real path when its dist is not built).
+/// The library folder: the skills this binary carries, unpacked as the release's mesa.ts does.
 fn library_dir() -> Option<String> {
-    let root = crate::original::ROOT;
-    let script = format!("{root}/packages/cli/dist/mesa.js");
-    match real(&script) {
-        Some(script) => absolute(&format!("{script}/../../../../skills")),
-        None => absolute(&format!("{}/skills", real(root)?)),
-    }
+    crate::assets::skills_dir(&std::env::var("HOME").ok().filter(|h| !h.is_empty())?)
 }
 
 /// Whether Mesa's library has `skill` (`requireSkill`); `None` when readLibrary refuses a folder.

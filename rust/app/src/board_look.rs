@@ -100,7 +100,7 @@ pub fn rows(call: &Call, scope: &str) -> Option<Vec<Value>> {
     }
     if !hook_set(&socket, &profile)? {
         // setPaneDiedHook: a running server gets this mesa's hook, as the original sets it.
-        let hook = pane_died_hook(&profile)?;
+        let hook = crate::tmux::pane_died_hook(&crate::self_path::me()?, &profile);
         crate::tmux::run(&socket, &["set-hook", "-g", "pane-died", &hook], None).ok()?;
     }
     let windows = if in_scope.is_empty() {
@@ -387,49 +387,14 @@ fn hook_set(socket: &str, profile: &str) -> Option<bool> {
     if !shown.ok {
         return Some(crate::tmux::nothing_there(shown.detail()?));
     }
-    let expected = format!("pane-died[0] {}", pane_died_hook(profile)?);
+    let me = crate::self_path::me()?;
+    let expected = format!("pane-died[0] {}", crate::tmux::pane_died_hook(&me, profile));
     let set: Vec<&str> = shown
         .stdout
         .split('\n')
         .filter(|l| l.starts_with("pane-died["))
         .collect();
     Some(set.len() == 1 && set[0] == expected)
-}
-
-/// `paneDiedHook(self, profile)` for the original this binary runs: node and its mesa.js, resolved.
-fn pane_died_hook(profile: &str) -> Option<String> {
-    let path = std::env::var("PATH").ok()?;
-    let node = path
-        .split(':')
-        .map(|dir| Path::new(if dir.is_empty() { "." } else { dir }).join("node"))
-        .find(|p| p.exists())?
-        .canonicalize()
-        .ok()?;
-    let script = PathBuf::from(crate::original::script())
-        .canonicalize()
-        .ok()?;
-    let word = |w: &str| format!("'{}'", w.replace('\'', "'\\''"));
-    let mesa = [
-        word(node.to_str()?),
-        word(script.to_str()?),
-        "--profile".into(),
-        word(profile),
-        "hook tmux pane-died --".into(),
-    ]
-    .join(" ")
-    .replace('#', "##");
-    let command = format!("{mesa} #{{q:session_name}} #{{q:window_name}} >/dev/null 2>&1 || :");
-    let escaped: String = command
-        .chars()
-        .flat_map(|c| {
-            if matches!(c, '\\' | '"' | '$') {
-                vec!['\\', c]
-            } else {
-                vec![c]
-            }
-        })
-        .collect();
-    Some(format!("run-shell -b \"{escaped}\""))
 }
 
 /// The kept listing (keptListing): `Some(Some(listed))` when it stands in, saying whether it

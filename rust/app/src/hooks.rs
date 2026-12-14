@@ -1,7 +1,7 @@
 //! `mesa hooks status|install|uninstall` as core's agents/hooks-service.ts runs them: Claude
 //! Code's and Codex's hook files, Antigravity's, the old MCP entries install removes, and the
 //! pane-died hook on the profile's tmux server. Every file is read and checked before any is
-//! written, each entry compared with this mesa's command words (original.rs `me`).
+//! written, each entry compared with this mesa's command words (self_path.rs `me`).
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -42,8 +42,8 @@ pub(crate) fn claude(home: &Path) -> HookFile {
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let home = PathBuf::from(std::env::var("HOME").ok().filter(|h| !h.is_empty())?);
-    // `MesaDeps.self`: the original's words while it is there, else this binary (original.rs).
-    let me = crate::original::me()?;
+    // `MesaDeps.self`: this binary (self_path.rs).
+    let me = crate::self_path::me()?;
     let json = call.json;
     let checked = match statuses(&home, &me)? {
         Ok(checked) => checked,
@@ -185,31 +185,13 @@ fn pane_died(socket: &str, me: &[String], profile: &str) -> Option<(bool, bool)>
     if !ran.ok {
         return Some((false, false));
     }
-    let expected = format!("pane-died[0] {}", pane_died_hook(me, profile));
+    let expected = format!("pane-died[0] {}", crate::tmux::pane_died_hook(me, profile));
     let set: Vec<&str> = ran
         .stdout
         .split('\n')
         .filter(|l| l.starts_with("pane-died["))
         .collect();
     Some((true, set.len() == 1 && set[0] == expected))
-}
-
-/// mesa-command.ts `paneDiedHook`.
-fn pane_died_hook(me: &[String], profile: &str) -> String {
-    use crate::process::shell_word;
-    let mut words: Vec<String> = me.iter().map(|w| shell_word(w)).collect();
-    words.extend(["--profile".into(), shell_word(profile)]);
-    words.extend(["hook", "tmux", "pane-died", "--"].map(String::from));
-    let mesa = words.join(" ").replace('#', "##");
-    let command = format!("{mesa} #{{q:session_name}} #{{q:window_name}} >/dev/null 2>&1 || :");
-    let mut escaped = String::new();
-    for c in command.chars() {
-        if matches!(c, '\\' | '"' | '$') {
-            escaped.push('\\');
-        }
-        escaped.push(c);
-    }
-    format!("run-shell -b \"{escaped}\"")
 }
 
 /// `change` and the CLI's output of it: every agent's entries added or removed, then the old

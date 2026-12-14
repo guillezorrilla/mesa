@@ -3,7 +3,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, ExitStatus};
 
-/// The repository the original runs from (and its CHANGELOG.md is read from).
+/// The repository the original runs from.
 pub(crate) const ROOT: &str = match option_env!("RUST_ANYTHING_REPO") {
     Some(root) => root,
     None => concat!(env!("CARGO_MANIFEST_DIR"), "/../.."),
@@ -35,11 +35,6 @@ fn installed(word: &str) -> Option<OsString> {
         .map(PathBuf::into_os_string)
 }
 
-/// The mesa.js the original runs, as `run` resolves it.
-pub fn script() -> OsString {
-    resolve(RUN[1])
-}
-
 fn resolve(word: &str) -> OsString {
     if word.starts_with('-') {
         return word.into();
@@ -64,40 +59,6 @@ fn log() -> Option<std::fs::File> {
         .ok()
 }
 
-/// `MesaDeps.self` of the original this front door runs (packages/cli/src/mesa.ts): node's
-/// `process.execPath` and the script's path, each with its symlinks resolved, as node resolves
-/// them. `None` when PATH's node is not node itself (a version manager's shim runs another node) or
-/// NODE_OPTIONS could change how node finds the script.
-pub fn self_words() -> Option<Vec<String>> {
-    let [program, script] = RUN else {
-        return None;
-    };
-    if std::env::var_os("NODE_OPTIONS").is_some_and(|o| !o.is_empty()) {
-        return None;
-    }
-    let node = crate::which::find(program)?.canonicalize().ok()?;
-    if node.file_name()? != *program {
-        return None;
-    }
-    let mut head = [0u8; 2];
-    std::io::Read::read_exact(&mut std::fs::File::open(&node).ok()?, &mut head).ok()?;
-    if &head == b"#!" {
-        return None;
-    }
-    let script = PathBuf::from(resolve(script)).canonicalize().ok()?;
-    Some(vec![node.to_str()?.to_owned(), script.to_str()?.to_owned()])
-}
-
-/// `MesaDeps.self` for what a session's window and tmux run back into this mesa: the original's
-/// words while it is there (self_words), else this binary.
-pub fn me() -> Option<Vec<String>> {
-    if let Some(words) = self_words() {
-        return Some(words);
-    }
-    let exe = std::env::current_exe().ok()?.canonicalize().ok()?;
-    Some(vec![exe.to_str()?.to_owned()])
-}
-
 /// The original with `args` (`mesa serve`'s own, for the requests this port leaves to it),
 /// its stdio left to the caller; each start is one fallback.
 pub fn command(args: &[String]) -> Option<Command> {
@@ -118,7 +79,7 @@ pub fn command(args: &[String]) -> Option<Command> {
 /// (`mtimeMs` each, empty when unread), so a `mesa` start of that build forwards its call here
 /// (ADR-0032).
 pub fn identity() -> (String, String) {
-    let script = Path::new(ROOT).join(script());
+    let script = Path::new(ROOT).join(resolve(RUN[1]));
     let script = script.canonicalize().unwrap_or(script);
     let dist = script.parent().unwrap_or(Path::new(""));
     let stamp = |path: &Path| {

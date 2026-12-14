@@ -147,7 +147,7 @@ pub(crate) fn report(call: &Call) -> Option<Value> {
     let env = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
     let codex_home = env("CODEX_HOME").unwrap_or_else(|| format!("{home}/.codex"));
 
-    let me = crate::original::me();
+    let me = crate::self_path::me();
     let me = me.as_deref();
     let (binaries, obsidian, tmux_hook, leftovers) = std::thread::scope(|s| {
         let probes: Vec<_> = BINARIES
@@ -480,7 +480,7 @@ fn tmux_hook(socket: &str, profile: &str, me: Option<&[String]>) -> Option<Value
                 .split('\n')
                 .filter(|l| l.starts_with("pane-died["))
                 .collect();
-            let expected = format!("pane-died[0] {}", pane_died_hook(me?, profile));
+            let expected = format!("pane-died[0] {}", crate::tmux::pane_died_hook(me?, profile));
             if set.len() == 1 && set[0] == expected {
                 return Some(json!({"name": name, "ok": true, "hint": ""}));
             }
@@ -491,26 +491,6 @@ fn tmux_hook(socket: &str, profile: &str, me: Option<&[String]>) -> Option<Value
         }
     }
     Some(json!({"name": name, "ok": true, "hint": format!("no server on {socket} yet")}))
-}
-
-/// `paneDiedHook` in sessions/tmux/mesa-command.ts: `run-shell -b` of this mesa's `hook tmux pane-died`.
-fn pane_died_hook(me: &[String], profile: &str) -> String {
-    let words: Vec<String> = me.iter().map(|w| crate::process::shell_word(w)).collect();
-    let mesa = format!(
-        "{} --profile {} hook tmux pane-died --",
-        words.join(" "),
-        crate::process::shell_word(profile)
-    )
-    .replace('#', "##");
-    let command = format!("{mesa} #{{q:session_name}} #{{q:window_name}} >/dev/null 2>&1 || :");
-    let escaped: String = command
-        .chars()
-        .flat_map(|c| {
-            let slash = matches!(c, '\\' | '"' | '$').then_some('\\');
-            slash.into_iter().chain([c])
-        })
-        .collect();
-    format!("run-shell -b \"{escaped}\"")
 }
 
 #[cfg(test)]

@@ -174,7 +174,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let install = call.name == "automations install";
     // ctx.open(), read before the mark so a config Rust cannot judge goes to the original whole.
     let config = crate::config::read(&PathBuf::from(crate::profile::path(call, "config")?))?;
-    let me = crate::original::me()?;
+    let me = crate::self_path::me()?;
     // `lifecycle`: the operation is marked under the lock, the action runs, the mark goes.
     let token = crate::receipt_write::ulid(crate::state::now_ms())?;
     let pid = std::process::id();

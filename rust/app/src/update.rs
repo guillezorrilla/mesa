@@ -303,7 +303,7 @@ fn install(call: &Call) -> Option<ExitCode> {
         );
         return Some(say_data(json, &data, &text));
     }
-    let me = crate::original::me()?;
+    let me = crate::self_path::me()?;
     let Some(app) = app_bundle(me.first()?) else {
         let message = format!(
             "This mesa is not part of an installed Mesa.app, so it cannot update itself. Download Mesa from {RELEASES_PAGE}"
