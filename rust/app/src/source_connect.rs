@@ -54,23 +54,24 @@ fn take(mut stream: TcpStream) -> Option<String> {
 }
 
 /// The first `/callback`'s query; `Ok(None)` once the wait is over.
-fn callback(listener: &TcpListener) -> Option<Option<String>> {
-    listener.set_nonblocking(true).ok()?;
+fn callback(listener: &TcpListener) -> Result<Option<String>, Failure> {
+    let failed = |e: std::io::Error| Failure::internal(crate::state::node_error(&e, "accept", ""));
+    listener.set_nonblocking(true).map_err(failed)?;
     let until = Instant::now() + WAIT;
     loop {
         match listener.accept() {
             Ok((stream, _)) => {
                 if let Some(query) = take(stream) {
-                    return Some(Some(query));
+                    return Ok(Some(query));
                 }
             }
             Err(e) if e.kind() == ErrorKind::WouldBlock => {
                 if Instant::now() >= until {
-                    return Some(None);
+                    return Ok(None);
                 }
                 std::thread::sleep(Duration::from_millis(10));
             }
-            Err(_) => return None,
+            Err(e) => return Err(failed(e)),
         }
     }
 }
@@ -83,17 +84,26 @@ fn param(query: &str, name: &str) -> Option<String> {
 fn connect(src: &Sources, source: &str) -> Got<()> {
     let label = connection::label(source);
     let usage = |m: String| Some(Err(Failure::new("usage", m)));
-    let listener = TcpListener::bind("127.0.0.1:0").ok()?;
-    let port = listener.local_addr().ok()?.port();
-    let state = format!(
-        "{}.{port}",
-        crate::receipt_write::ulid(crate::state::now_ms())?
-    );
+    let listened = TcpListener::bind("127.0.0.1:0").and_then(|l| Ok((l.local_addr()?.port(), l)));
+    let (port, listener) = match listened {
+        Ok(listened) => listened,
+        Err(e) => {
+            let message = crate::state::node_error(&e, "listen", "127.0.0.1");
+            return Some(Err(Failure::internal(message)));
+        }
+    };
+    // INFALLIBLE: a ULID only needs /dev/urandom.
+    let id = crate::receipt_write::ulid(crate::state::now_ms()).expect("a ULID");
+    let state = format!("{id}.{port}");
     let url = format!("{}/authorize/{source}?state={state}", broker());
     if let Err(f) = crate::browser_open::open_external(&url)? {
         return Some(Err(f));
     }
-    let Some(query) = callback(&listener)? else {
+    let query = match callback(&listener) {
+        Ok(query) => query,
+        Err(failure) => return Some(Err(failure)),
+    };
+    let Some(query) = query else {
         let message = "the sign-in did not come back in time; try again";
         return Some(Err(Failure::new("timeout", message)));
     };
@@ -157,7 +167,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let action = crate::receipt_write::Action {
         kind_type: "action",
         kind: "connection",
-        summary: format!("Connected {}", row["label"].as_str()?),
+        summary: format!("Connected {}", row["label"].as_str().unwrap_or_default()),
         project: None,
         inputs: json!({"source": source}),
         outputs,

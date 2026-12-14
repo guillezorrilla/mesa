@@ -1,8 +1,7 @@
 //! `tasks create` and `gates create` (tasks/tasks.ts, tasks/gates.ts): a new task or decision gate
 //! written to the profile's `tasks.json` under its lock, with a fresh short id and the time. The
-//! Caller's session (a Mesa window) and a named --coordinator are read from the session records;
-//! with a window, or with any record, the original decides. A running task, whose worker's news
-//! settles it first, goes to the original too.
+//! Caller's session (a Mesa window) and a named --coordinator are read from the session records. A
+//! running task, whose worker's news settles it first, goes to the original.
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -30,23 +29,28 @@ pub fn task(call: &Call, file: &Path) -> Option<ExitCode> {
         let message = format!("graph {graph}: use letters, digits, dots, dashes, underscores");
         return Some(usage_error(json, &message));
     }
-    if crate::profile::window_id().is_some() {
-        return None;
-    }
-    if let Some(coordinator) = call.values.value("coordinator") {
-        if crate::lookups::has_records(call)? {
-            return None;
-        }
-        let message = format!("no session {coordinator}; see mesa sessions");
-        return Some(fail(json, "not_found", &message));
-    }
+    let sessions = crate::profile::path_of(call, "sessions");
+    let coordinator = match call.values.value("coordinator") {
+        Some(coordinator) => match crate::record_scope::find(Path::new(&sessions), coordinator) {
+            Ok(Some(_)) => Some(coordinator.to_owned()),
+            Ok(None) => {
+                let message = format!("no session {coordinator}; see mesa sessions");
+                return Some(fail(json, "not_found", &message));
+            }
+            Err(failure) => return Some(failure.answer(json)),
+        },
+        None => match caller_id(call) {
+            Ok(id) => id,
+            Err(code) => return Some(code),
+        },
+    };
     let mut wanted: Vec<String> = Vec::new();
     for dep in deps.unwrap_or_default() {
         if !wanted.contains(&dep) {
             wanted.push(dep);
         }
     }
-    let id = format!("t-{}", short_id()?);
+    let id = format!("t-{}", short_id());
     let at = now_iso();
     let made = change_json::<Value, String>(file, |current| {
         let Some((tasks, gates)) = valid(current).filter(|(t, _)| settled(t)) else {
@@ -70,20 +74,23 @@ pub fn task(call: &Call, file: &Path) -> Option<ExitCode> {
         let ready = wanted
             .iter()
             .all(|d| state_of(d).is_some_and(|s| s == "succeeded"));
-        let made = json!({
+        let mut made = json!({
             "id": id,
             "spec": text,
             "graph": graph,
             "deps": wanted,
             "state": if ready { "ready" } else { "pending" },
-            "createdAt": at,
         });
+        if let Some(coordinator) = &coordinator {
+            made["coordinator"] = json!(coordinator);
+        }
+        made["createdAt"] = json!(at);
         tasks.push(made.clone());
         Change::Next(json!({"tasks": tasks, "gates": gates}), made)
     })?;
     Some(match made {
         Ok(made) => {
-            let text = format!("{} {}", made["id"].as_str()?, made["state"].as_str()?);
+            let text = format!("{id} {}", made["state"].as_str().unwrap_or_default());
             say_data(json, &made, &text)
         }
         Err(message) => fail(json, "not_found", &message),
@@ -93,13 +100,15 @@ pub fn task(call: &Call, file: &Path) -> Option<ExitCode> {
 /// `gates.create`, once checks.rs found the question and options sound.
 pub fn gate(call: &Call, file: &Path) -> Option<ExitCode> {
     let json = call.json;
-    let task = call.values.value("task")?;
+    // Both flags are required: the prelude has refused a call without them.
+    let task = call.values.value("task").unwrap_or_default();
     let question = crate::schema::js_trim(call.arg("question"));
-    let options = comma_list(call.values.value("options")?);
-    if crate::profile::window_id().is_some() {
-        return None;
-    }
-    let id = format!("g-{}", short_id()?);
+    let options = comma_list(call.values.value("options").unwrap_or_default());
+    let by = match caller_id(call) {
+        Ok(by) => by,
+        Err(code) => return Some(code),
+    };
+    let id = format!("g-{}", short_id());
     let at = now_iso();
     let made = change_json::<Value, (&str, String)>(file, |current| {
         let Some((tasks, mut gates)) = valid(current).filter(|(t, _)| settled(t)) else {
@@ -114,8 +123,11 @@ pub fn gate(call: &Call, file: &Path) -> Option<ExitCode> {
             let message = format!("task {task} is {state}; a gate needs a live task");
             return Change::Fail(("usage", message));
         }
-        let made =
-            json!({"id": id, "task": task, "question": question, "options": options, "at": at});
+        let mut made = json!({"id": id, "task": task, "question": question, "options": options});
+        if let Some(by) = &by {
+            made["by"] = json!(by);
+        }
+        made["at"] = json!(at);
         gates.push(made.clone());
         Change::Next(json!({"tasks": tasks, "gates": gates}), made)
     })?;
@@ -141,9 +153,17 @@ fn comma_list(text: &str) -> Vec<String> {
 }
 
 /// `shortId(newId)`: a random UUID's last 8 characters.
-fn short_id() -> Option<String> {
-    let id = crate::state::uuid()?;
-    Some(id[id.len() - 8..].to_owned())
+fn short_id() -> String {
+    // INFALLIBLE: a UUID only needs /dev/urandom.
+    let id = crate::state::uuid().expect("a UUID");
+    id[id.len() - 8..].to_owned()
+}
+
+/// `callerOf(...).session?.id`: the id of the session whose window runs this, or store.find's
+/// throw as the answer.
+fn caller_id(call: &Call) -> Result<Option<String>, ExitCode> {
+    let own = crate::record_scope::caller_found(call).map_err(|f| f.answer(call.json))?;
+    Ok(own.and_then(|r| Some(r.get("id")?.as_str()?.to_owned())))
 }
 
 /// `/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/`.
