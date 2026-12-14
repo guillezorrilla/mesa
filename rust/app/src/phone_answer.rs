@@ -44,6 +44,17 @@ pub fn answer(call: &Call, kept: &Kept, asked: &Value) -> Result<Value, String> 
             .map(|log| json!({"lines": log["lines"]})),
         "screen" => screen(call, text("id"), &asked["cols"], &asked["rows"]),
         "usage" => usage(call, kept),
+        // start.ts `projects`: those not hidden, by their last session (`mesa projects`).
+        "projects" => command(call, &["projects", "--sort=last-session"], &[]).map(|rows| {
+            let shown: Vec<Value> = rows
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|p| !crate::js_json::truthy(&p["hidden"]))
+                .map(|p| json!({"name": p["name"], "label": p["label"]}))
+                .collect();
+            json!({"projects": shown})
+        }),
         "pushes" => pushes(call, &asked["set"]),
         "noticesRead" => command(call, &["notifications", "read", "--all"], &[]),
         // The command refuses an empty id as usage; markRead finds no such item.

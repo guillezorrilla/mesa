@@ -82,7 +82,14 @@ fn answer(call: &Call) -> Option<ExitCode> {
             let rows = if sort == "name" {
                 crate::projects::by_name(rows)?
             } else {
-                return None;
+                let entries = crate::projects::registry(Path::new(&file))?;
+                let sessions = if sort == "last-session" || sort == "active-sessions" {
+                    let dir = crate::profile::path(call, "sessions")?;
+                    crate::records::readable(Path::new(&dir))?
+                } else {
+                    Vec::new()
+                };
+                crate::projects::by_score(rows, &entries, &sessions, &sort)?
             };
             let text = if rows.is_empty() {
                 "no projects registered; run mesa register <path>".to_owned()

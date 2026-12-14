@@ -216,6 +216,59 @@ pub fn by_name(mut rows: Vec<Value>) -> Option<Vec<Value>> {
     Some(rows)
 }
 
+/// `sortProjects` by a score (recent, last-session, active-sessions, most-visited): pinned first,
+/// then the higher score, ties in the registry's order. `sessions` are the readable records
+/// (the session sorts'). `None` for a time Date.parse could read otherwise.
+pub fn by_score(
+    rows: Vec<Value>,
+    registry: &[Value],
+    sessions: &[serde_json::Map<String, Value>],
+    sort: &str,
+) -> Option<Vec<Value>> {
+    let mut activity: std::collections::HashMap<String, (i64, f64)> =
+        std::collections::HashMap::new();
+    for s in sessions {
+        let active = !crate::open_session::is_over(s)
+            && !s.get("archivedAt").is_some_and(crate::js_json::truthy)
+            && !s.get("resumedBy").is_some_and(crate::js_json::truthy);
+        let started = crate::cloud_query::date_parse(s.get("startedAt")?.as_str()?)??;
+        for project in crate::record_scope::session_projects(s) {
+            let value = activity.entry(project).or_insert((0, 0.0));
+            value.0 = value.0.max(started);
+            if active {
+                value.1 += 1.0;
+            }
+        }
+    }
+    // new Map(entries): a later entry of the same name wins.
+    let visit = |name: &str| registry.iter().rev().find(|e| e["name"] == name);
+    let score = |row: &Value| -> Option<f64> {
+        let name = row["name"].as_str()?;
+        Some(match sort {
+            "recent" => match visit(name).and_then(|e| e["visitedAt"].as_str()) {
+                Some(at) => crate::cloud_query::date_parse(at)?.unwrap_or(0) as f64,
+                None => 0.0,
+            },
+            "last-session" => activity.get(name).map_or(0.0, |a| a.0 as f64),
+            "active-sessions" => activity.get(name).map_or(0.0, |a| a.1),
+            _ => visit(name)
+                .and_then(|e| e["visits"].as_f64())
+                .unwrap_or(0.0),
+        })
+    };
+    let mut scored: Vec<(f64, Value)> = rows
+        .into_iter()
+        .map(|row| Some((score(&row)?, row)))
+        .collect::<Option<_>>()?;
+    let pinned = |row: &Value| row["pinned"] == true;
+    scored.sort_by(|(x, a), (y, b)| {
+        pinned(b)
+            .cmp(&pinned(a))
+            .then_with(|| y.partial_cmp(x).unwrap_or(std::cmp::Ordering::Equal))
+    });
+    Some(scored.into_iter().map(|(_, row)| row).collect())
+}
+
 /// `ctx.open()` then `findProject(name)`: `Ok` when it is registered, else the config's or the
 /// project's not_found as the answer; `None` when the original must judge.
 pub fn opened(call: &Call, name: &str) -> Option<Result<(), ExitCode>> {
