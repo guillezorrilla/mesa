@@ -25,7 +25,10 @@ pub fn working_folder(dir: &Path, id: &str) -> Option<Result<Working, Failed>> {
     if !crate::profile::is_session_id(id) || !path.exists() {
         return Some(Err(Failed::new("not_found", format!("no session {id}"))));
     }
-    let mut r = Value::Object(crate::records::get(dir, id)?);
+    let mut r = match crate::record_scope::record(dir, id) {
+        Ok(r) => Value::Object(r),
+        Err(failure) => return Some(Err(failure.into())),
+    };
     let patch = crate::readings::changes(&r)?;
     if !patch.is_empty() {
         // refreshReadings: a record it cannot write keeps its last reading.
@@ -33,7 +36,8 @@ pub fn working_folder(dir: &Path, id: &str) -> Option<Result<Working, Failed>> {
             r = Value::Object(written);
         }
     }
-    let project = r["project"].as_str()?.to_owned();
+    // The record schema requires a project.
+    let project = r["project"].as_str().unwrap_or_default().to_owned();
     if project == crate::records::GENERAL_PROJECT {
         return Some(Err(usage(
             "a General session has no project checkout".into(),
@@ -158,8 +162,10 @@ fn merge(
     if let Err(code) = crate::config::loaded(call) {
         return Some(Err(Err(code)));
     }
-    let registry =
-        crate::projects::registry(Path::new(&crate::profile::path_of(call, "registry")))?;
+    let registry = match crate::record_scope::registry(call) {
+        Ok(registry) => registry,
+        Err(failure) => return Some(Err(Ok(failure.into()))),
+    };
     let run = || -> Result<Map<String, Value>, Failed> {
         let source =
             crate::git::resolve_checkout(&registry, &from_project, from_folder.as_deref())?;
@@ -187,11 +193,15 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let child = call.arg("child");
     let dir = crate::profile::path_of(call, "sessions");
     let dir = Path::new(&dir);
-    let worker = Value::Object(crate::records::get(dir, child)?);
+    let worker = match crate::record_scope::record(dir, child) {
+        Ok(worker) => Value::Object(worker),
+        Err(failure) => return Some(failure.answer(json)),
+    };
     // What the receipt needs is settled before anything is written.
     let vault = crate::receipt_write::vault_for(call)?;
     let profile = crate::profile::current(call);
-    let argv = crate::dispatch::argv()?;
+    // The front door read the arguments as UTF-8 to make this call.
+    let argv = crate::dispatch::argv().unwrap_or_default();
     let mut r = match merge(call, dir, child, &worker)? {
         Ok(r) => r,
         Err(Ok(failed)) => return Some(failed.print(json)),

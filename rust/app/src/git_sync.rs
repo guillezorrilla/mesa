@@ -34,7 +34,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let secrets = crate::config::secrets(&config);
     let vault = crate::receipt_write::vault_for(call)?;
     let profile = crate::profile::current(call);
-    let argv = crate::dispatch::argv()?;
+    // The front door read the arguments as UTF-8 to make this call.
+    let argv = crate::dispatch::argv().unwrap_or_default();
     let mut inputs = Map::new();
     inputs.insert("project".into(), json!(project));
     if let Some(checkout) = call.values.value("checkout") {
