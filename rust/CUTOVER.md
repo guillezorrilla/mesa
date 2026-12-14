@@ -1,6 +1,6 @@
 # Cutover: the Rust `mesa` with no Node fallback
 
-Done 2026-12-14 on rust/final-cutover: main.rs hands nothing to Node (src/unanswered.rs), the app cases run as tests, and the release ships only the Rust binary (ADR-0035, accepted). What follows is the plan as written; the sweep list below is rust/final-sweep's.
+Done 2026-12-14 on rust/final-cutover: main.rs hands nothing to Node (src/unanswered.rs), the app cases run as tests, and the release ships only the Rust binary (ADR-0035, accepted). Finished on rust/final: `mesa phone serve` answers in Rust, the sweeps ported the remaining fallbacks, and packages/cli is gone (step 7 below), so no Node runs anywhere in the CLI. `mesa about`'s licences are build.rs's (the binary's crates and the skills) plus licenses.mjs's (the app's npm packages and Tauri crates). What follows is the plan as written; the sweep list below is regenerated on rust/final.
 
 The cutover makes `rust/app`'s binary the only `mesa` (ADR draft: docs/adr/0035-mesa-is-the-rust-binary.md). This file holds what it needs that does not wait on the last ports: the sweep list of every fallback left, and the exact flip.
 
@@ -46,7 +46,7 @@ The flip, once the sweep list is empty and `serve` is ported:
 4. apps/desktop/src-tauri/src/bridge.rs:20-26: the debug branch runs `repo.join("rust/app/target/debug/mesa")` in place of `node packages/cli/dist/mesa.js` (and lines 10-12's comment; the test asserting the script path follows). Lines 16-18 and server.rs:169-170 stay: Contents/MacOS/mesa is now Rust, so `mesa serve` must answer in Rust (it is `unrouted` today).
 5. scripts/dev-link.sh:6-11: the shim execs `$PWD/rust/app/target/release/mesa`, with no node.
 6. rust/app/src/original.rs goes with the sweep list (`me()`, `current_exe()` alone, already lives in self_path.rs). The files the binary once read from the checkout are embedded already (below).
-7. packages/cli goes, with mesa.ts's socket fast path; packages/core keeps what @mesa/core/browser and /phone export; ci.yml and `pnpm verify` stop building the CLI; rust-app-record.yml goes and rust-app-replay.yml runs the app cases (above).
+7. Done on rust/final: packages/cli goes, with mesa.ts's socket fast path (cli-help moves to rust/cli-help, the command table stays as rust/app/commands.json); packages/core keeps what @mesa/core/browser and /phone export; ci.yml and `pnpm verify` stop building the CLI; rust-app-record.yml goes and rust-app-replay.yml runs the app cases (above).
 8. Nothing is reinstalled on a released Mac: hooks, tmux hooks, the status line and launchd jobs name /Applications/Mesa.app/Contents/MacOS/mesa, which the update replaces with the Rust binary. A development install whose hooks name `node .../mesa.js` runs `mesa hooks install` again.
 
 ## What the binary carries, and what it writes for later
@@ -55,7 +55,7 @@ The Rust binary needs no checkout. rust/app/build.rs embeds, and src/assets.rs o
 
 - skills/: every file (dotfiles aside) as bytes, unpacked to `~/.mesa/.skills` as bundled-skills.ts unpacks the SEA's (renames only), keyed `<version>+<content hash>` so a development build's edited skills reach it without a version bump (skills.rs `library_dir`);
 - CHANGELOG.md (`whats-new`, units/release_notes.rs `notes`);
-- the attributions: `cargo metadata` for both Mac targets, normal dependencies from the root, registry crates only (the path crates are Mesa's own), each with its licence files as licenses.mjs reads them, plus every skill with a LICENSE or NOTICE; `{name, version, license, source, text}`, sorted by name and version, the build failing on one with no licence. `mesa about` gives them, and the build number, when build.sh sets `MESA_BUILD` (it does for the Rust slices); a development build answers as Node's does, with none and the note.
+- the attributions: `cargo metadata` for both Mac targets, normal dependencies from the root, registry crates only (the path crates are Mesa's own), each with its licence files as licenses.mjs reads them, plus every skill with a LICENSE or NOTICE; `{name, version, license, source, text}`, sorted by name and version, the build failing on one with no licence. `mesa about` gives them, and the build number, when build.sh sets `MESA_BUILD` (it does for the Rust slices); a development build answers as Node's does, with none and the note; a release adds licenses.mjs's file of the app's own npm packages and Tauri crates (`MESA_APP_ATTRIBUTIONS`, which build.sh sets).
 
 Every place that writes a command line to run later names `self_path::me()`, this binary's own path with its links resolved (`MesaDeps.self`), never node and mesa.js:
 
