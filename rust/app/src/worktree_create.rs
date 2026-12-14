@@ -134,7 +134,7 @@ impl Planned {
 
 /// `createWorktree`'s checks before git adds anything for a session's start: `Err` with core's
 /// refusal, `None` for the original (a path there already, an unapproved setup, whose refusal
-/// carries details a session's start does not say here).
+/// carries details a caller with only a code and message does not say; `planned` says them).
 pub fn plan(
     call: &Call,
     config: &serde_json::Value,
@@ -146,6 +146,17 @@ pub fn plan(
         Err(f) if f.details.is_some() => None,
         planned => Some(planned.map_err(|f| (f.code, f.message))),
     }
+}
+
+/// `plan` with core's refusal whole, an unapproved setup's details too.
+pub fn planned(
+    call: &Call,
+    config: &serde_json::Value,
+    project: &str,
+    branch: &str,
+    base: Option<&str>,
+) -> Option<Result<Planned, Failure>> {
+    prepare(call, config, project, branch, base)
 }
 
 /// `worktreeScript(profile, project, 'setup')`: the project's own setup once approved, else the

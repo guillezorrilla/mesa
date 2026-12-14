@@ -146,7 +146,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             }
             say_data(json, &json!({"session": session}), "Started a session")
         }
-        crate::open_session::Opened::Refused(code, message) => fail(json, &code, &message),
+        crate::open_session::Opened::Refused(failure) => failure.answer(json),
         crate::open_session::Opened::Said(code) => code,
     })
 }

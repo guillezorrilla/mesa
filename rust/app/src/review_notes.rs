@@ -740,9 +740,7 @@ fn send(call: &Call, notes: &mut Notes) -> Option<ExitCode> {
             crate::open_session::Opened::Started(record, _, warning, _) => {
                 (record.get("id")?.as_str()?.to_owned(), warning)
             }
-            crate::open_session::Opened::Refused(code, message) => {
-                return Some(crate::output::fail(json, &code, &message));
-            }
+            crate::open_session::Opened::Refused(failure) => return Some(failure.answer(json)),
             crate::open_session::Opened::Said(code) => return Some(code),
         };
         if !mark(notes, &to) {

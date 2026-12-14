@@ -225,14 +225,14 @@ pub fn terminal(call: &Call, config: Value, o: &Open, run: Option<&str>) -> Opti
     };
     let worktree = match (&o.branch, o.project.filter(|_| selected.is_some())) {
         (Some(branch), Some(name)) => {
-            match crate::worktree_create::plan(call, &ctx.config, name, branch, o.base)? {
+            match crate::worktree_create::planned(call, &ctx.config, name, branch, o.base)? {
                 Ok(mut planned) => {
                     if beside {
                         planned.leave_setup();
                     }
                     Some(planned)
                 }
-                Err((code, message)) => return refuse(code, &message),
+                Err(failure) => return Some(failure.answer(json)),
             }
         }
         _ => None,
@@ -427,7 +427,7 @@ pub(crate) fn project(call: &Call, name: &str) -> Option<Result<(String, Value),
 /// whether an agent in a window asked), core's refusal, or a refusal already said.
 pub enum Opened {
     Started(Record, Value, Option<String>, bool),
-    Refused(String, String),
+    Refused(crate::output::Failure),
     Said(ExitCode),
 }
 
@@ -439,7 +439,7 @@ pub fn open(call: &Call, config: Value, o: &Open) -> Option<ExitCode> {
         Opened::Started(record, receipt, warning, agent_reads) => {
             answered(call, natural, o, record, agent_reads, receipt, warning)?
         }
-        Opened::Refused(code, message) => fail(json, &code, &message),
+        Opened::Refused(failure) => failure.answer(json),
         Opened::Said(code) => code,
     })
 }
@@ -447,8 +447,9 @@ pub fn open(call: &Call, config: Value, o: &Open) -> Option<ExitCode> {
 /// `lifecycle.open`, its outcome for the caller to say.
 pub fn opened(call: &Call, config: Value, o: &Open) -> Option<Opened> {
     let ctx = Ctx::new(call, config)?;
-    let refuse =
-        |code: &str, message: &str| Some(Opened::Refused(code.to_owned(), message.to_owned()));
+    let refuse = |code: &'static str, message: &str| {
+        Some(Opened::Refused(crate::output::Failure::new(code, message)))
+    };
     // openSession: the session it waits on, then its parent (parentOf).
     let waited = match o.after {
         None => None,
@@ -693,14 +694,14 @@ pub fn opened(call: &Call, config: Value, o: &Open) -> Option<Opened> {
         // startSession's worktree first: createWorktree's checks, before anything is written.
         let worktree = match (&o.branch, project_name) {
             (Some(branch), Some(name)) => {
-                match crate::worktree_create::plan(call, &ctx.config, name, branch, o.base)? {
+                match crate::worktree_create::planned(call, &ctx.config, name, branch, o.base)? {
                     Ok(mut planned) => {
                         if beside {
                             planned.leave_setup();
                         }
                         Some(planned)
                     }
-                    Err((code, message)) => return refuse(code, &message),
+                    Err(failure) => return Some(Opened::Refused(failure)),
                 }
             }
             _ => None,
