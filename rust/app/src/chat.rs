@@ -223,8 +223,8 @@ pub struct Read {
 }
 
 /// The chat of the session `mesa chat` names, for a session whose record exists; `Err` when
-/// refused, printed, or `None` for a `quiet` caller (a follow) that cannot print one.
-pub fn read(call: &Call, quiet: bool) -> Option<Result<Read, ExitCode>> {
+/// refused, printed.
+pub fn read(call: &Call) -> Option<Result<Read, ExitCode>> {
     let json = call.json;
     let id = call.one("session")?;
     let count = match call.values.value("count") {
@@ -233,11 +233,6 @@ pub fn read(call: &Call, quiet: bool) -> Option<Result<Read, ExitCode>> {
     };
     let sessions = crate::profile::path(call, "sessions")?;
     let record = crate::records::get(Path::new(&sessions), id)?;
-    let interactive = record.get("kind") == Some(&json!("interactive"))
-        && record.get("agent") != Some(&json!("terminal"));
-    if quiet && !interactive {
-        return None;
-    }
     let read = match crate::responses::read(&record, id, count.checked_add(1)?, json)? {
         Ok(read) => read,
         Err(code) => return Some(Err(code)),
@@ -247,7 +242,7 @@ pub fn read(call: &Call, quiet: bool) -> Option<Result<Read, ExitCode>> {
     let history = messages.clone();
     let mut suggestion = None;
     if record.get("view") == Some(&json!("structured")) {
-        (messages, suggestion) = match crate::live_chat::fold(call, &record, id, messages, quiet)? {
+        (messages, suggestion) = match crate::live_chat::fold(call, &record, id, messages)? {
             Ok(folded) => folded,
             Err(code) => return Some(Err(code)),
         };
@@ -269,7 +264,7 @@ pub fn read(call: &Call, quiet: bool) -> Option<Result<Read, ExitCode>> {
 /// `mesa chat <session>` for a session whose record exists; `None` when unsure.
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
-    let data = match read(call, false)? {
+    let data = match read(call)? {
         Ok(read) => read.data,
         Err(code) => return Some(code),
     };

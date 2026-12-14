@@ -135,14 +135,14 @@ fn serve(session: String, open: Arc<AtomicBool>) {
     open.store(false, Ordering::SeqCst);
 }
 
-/// `mesa chat <session> --follow`; `None` where the original's follow would throw (no record, a
-/// count of 0, a session with no interactive agent, a folder refused) or when unsure.
+/// `mesa chat <session> --follow`. What core's follow throws before its first line (a folder
+/// refused, a transcript that does not read) is said as `mesa chat` says it.
 pub fn answer(call: &Call) -> Option<ExitCode> {
-    if call.values.value("count").and_then(crate::lookups::whole) == Some(0) {
-        return None;
-    }
     let id = call.one("session")?.to_owned();
-    let read = crate::chat::read(call, true)?.ok()?;
+    let read = match crate::chat::read(call)? {
+        Ok(read) => read,
+        Err(code) => return Some(code),
+    };
     let mut first = Map::new();
     first.insert("type".into(), json!("chat"));
     first.extend(read.data.as_object()?.clone());
@@ -151,7 +151,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         emit(&Value::Object(first));
         return Some(ExitCode::SUCCESS);
     }
-    let folder = crate::live_chat::folder(call, &record, true)?.ok()?;
+    let folder = match crate::live_chat::folder(call, &record)? {
+        Ok(folder) => folder,
+        Err(code) => return Some(code),
+    };
     let agent = record.get("agent")?.as_str()?.to_owned();
     let file = crate::live_chat::journal_file(call, &id)?;
     let socket = Path::new(&crate::profile::path(call, "hosts")?).join(format!("{id}.sock"));
