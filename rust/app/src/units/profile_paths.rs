@@ -202,7 +202,6 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "review notes remove"
         | "review notes resolve"
         | "review notes send"
-        | "review responses"
         | "sessions config"
         | "sessions controls"
         | "sessions mode"
@@ -212,6 +211,8 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "browser select" | "browser clear" | "browser annotate-preview" => {
             crate::browser::answer(call)
         }
+        "review responses" => crate::lookups::session(call, call.one("session")?)
+            .or_else(|| crate::responses::list(call)),
         "merge" => {
             crate::lookups::session(call, call.one("child")?).or_else(|| crate::merge::answer(call))
         }

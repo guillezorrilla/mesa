@@ -33,7 +33,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             if call.values.value("count").and_then(whole) == Some(0) {
                 return Some(usage_error(json, "count must be a whole number above 0"));
             }
-            session(call, call.one("session")?)
+            session(call, call.one("session")?).or_else(|| crate::chat::answer(call))
         }
         "review preview" | "review send" | "review change-preview" | "review change-send" => {
             let what = if call.name.contains("change") {
@@ -45,7 +45,11 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 let message = format!("the {what} belongs to another Mesa profile");
                 return Some(usage_error(json, &message));
             }
-            session(call, call.one("session")?)
+            let found = session(call, call.one("session")?);
+            if call.name == "review preview" {
+                return found.or_else(|| crate::responses::preview(call));
+            }
+            found
         }
         // The report ledger: with no file, no question.
         "reports reply" => {
