@@ -177,6 +177,10 @@ fn scalar(text: String, style: TScalarStyle) -> Option<Value> {
     if !matches!(style, TScalarStyle::Plain) {
         return Some(Value::String(text));
     }
+    // An indicator yaml-rust2 lets start a plain scalar in a flow (`[|]`), which yaml refuses.
+    if text.starts_with(['|', '>', '@', '`', '%']) {
+        return None;
+    }
     match text.as_str() {
         "" | "~" | "null" => return Some(Value::Null),
         "true" => return Some(Value::Bool(true)),
@@ -292,6 +296,8 @@ mod tests {
             "--- 1\n--- 2",
             "%YAML 1.1\n---\na: on",
             "a: [1",
+            "a: [|]",
+            "a: {b: @}",
             "? [a]\n: 1",
             "a: 1e300",
         ] {
