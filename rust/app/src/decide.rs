@@ -468,7 +468,8 @@ pub(crate) fn keep(
 ) -> Option<(Value, Option<String>)> {
     let home = std::env::var("HOME").ok()?;
     let secrets = crate::guardrail::secrets(config)?;
-    let redact = |v: &Value| crate::redact::payload(v, &home, &secrets, None);
+    // redactPayload's default: each string past 200 characters cut.
+    let redact = |v: &Value| crate::redact::payload(v, &home, &secrets, Some(200));
     let mut inputs = Map::new();
     inputs.insert("state".into(), redact(state));
     inputs.insert("questions".into(), redact(raw?));

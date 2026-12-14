@@ -216,7 +216,7 @@ pub fn serve(name: &str, original: &[&str], handlers: &Handlers) {
                 }
                 let Some(body) = body else {
                     let words: Vec<OsString> = original.iter().map(OsString::from).collect();
-                    crate::original::run_with_stdin(&words, format!("{line}\n").as_bytes());
+                    let _ = crate::original::run_with_stdin(&words, format!("{line}\n").as_bytes());
                     continue;
                 };
                 body

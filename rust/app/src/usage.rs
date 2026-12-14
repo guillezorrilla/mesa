@@ -199,7 +199,7 @@ fn add(set: &mut Vec<String>, id: &str) {
 }
 
 /// `stat.mtimeMs`: seconds and nanoseconds as Node sums them.
-fn mtime_ms(meta: &std::fs::Metadata) -> Option<f64> {
+pub(crate) fn mtime_ms(meta: &std::fs::Metadata) -> Option<f64> {
     let since = meta
         .modified()
         .ok()?

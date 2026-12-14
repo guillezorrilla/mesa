@@ -40,6 +40,7 @@ mod connection;
 mod conversation_search;
 mod daily;
 mod decide;
+mod decision_context;
 mod decision_evaluate;
 mod decision_log;
 mod decision_mcp;

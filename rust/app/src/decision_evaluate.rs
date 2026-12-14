@@ -1,4 +1,4 @@
-//! `mesa decisions evaluate` at the next-step and evidence sites (cli decisions/evaluate.ts over
+//! `mesa decisions evaluate` at the relevance (decision_context.rs), next-step and evidence sites (cli decisions/evaluate.ts over
 //! service.ts `evaluate`, request.ts, packet.ts, evaluate.ts and advice.ts): the request checked as
 //! DecisionRequestSchema checks it, its packet built and asked of the Decision model through Faro
 //! (decide.rs), the answer read against ACCEPT_AT, noted in the session's decisions file, and
@@ -229,7 +229,7 @@ pub fn request(raw: &Value) -> Result<Map<String, Value>, String> {
 }
 
 /// packet.ts `flat`: every run of whitespace one space, trimmed.
-fn flat(text: &str) -> String {
+pub(crate) fn flat(text: &str) -> String {
     let mut out = String::new();
     let mut space = false;
     for c in text.chars() {
@@ -247,7 +247,7 @@ fn flat(text: &str) -> String {
 }
 
 /// `fitted`: as many whole lines, in order, as fit in `room` after `head`.
-fn fitted(head: usize, lines: &[String], room: f64) -> usize {
+pub(crate) fn fitted(head: usize, lines: &[String], room: f64) -> usize {
     let mut used = head as f64;
     let mut n = 0;
     for line in lines {
@@ -440,8 +440,9 @@ fn use_of(e: &Value, at: &str) -> Value {
     u
 }
 
-/// advice.ts `adviceText` at next-step and evidence.
-fn advice(e: &Value) -> String {
+/// advice.ts `adviceText`; at relevance `shared` are the words the picked source shares with the
+/// query, named as the reason.
+fn advice(e: &Value, shared: &[String]) -> String {
     let status = e["status"].as_str().unwrap_or_default();
     if status == "unavailable" {
         return format!(
@@ -457,6 +458,23 @@ fn advice(e: &Value) -> String {
         " (margin {}{model})",
         to_fixed(e["margin"].as_f64().unwrap_or(0.0), 2)
     );
+    if e["site"] == "relevance" {
+        let answer = e["answer"].as_str().unwrap_or_default();
+        // `because`: up to three shared words, quoted.
+        let because = if shared.is_empty() {
+            String::new()
+        } else {
+            let words: Vec<String> = shared.iter().take(3).map(|w| format!("\"{w}\"")).collect();
+            format!(", because it shares {} with the query", words.join(", "))
+        };
+        return match status {
+            "abstained" => format!(
+                "Mesa is not sure which source is relevant, so they stay in their original order{how}."
+            ),
+            _ if answer == "none" => format!("No vault source is relevant to the query{how}."),
+            _ => format!("Most relevant: {answer}{how}{because}. Read it before relying on it."),
+        };
+    }
     let evidence = e["site"] == "evidence";
     if status == "abstained" {
         return if evidence {
@@ -542,7 +560,9 @@ pub fn evaluate(
     let disabled = state
         .as_ref()
         .is_some_and(|s| s.get("off") == Some(&Value::Bool(true)));
-    if request["site"] == "relevance" {
+    // The relevance site's query, the project hub and the sources sent (context.ts scopedContext).
+    let mut scoped: Option<(String, Option<Value>, Vec<crate::decision_context::Source>)> = None;
+    let (site, text, question, revision) = if request["site"] == "relevance" {
         let query = request
             .get("query")
             .and_then(Value::as_str)
@@ -553,28 +573,40 @@ pub fn evaluate(
             .and_then(Value::as_str)
             .map(crate::schema::js_trim)
             .filter(|g| !g.is_empty());
-        if query.is_none() && goal.is_none() {
+        let Some(query) = query.or(goal).map(str::to_owned) else {
             return Some(Done::Refused(
                 "usage",
                 "relevance needs a query: the session saved no goal".into(),
             ));
+        };
+        // vaultOf; read without a word printed, as the MCP server's stdout is JSON-RPC.
+        let file = crate::profile::path(call, "config")?;
+        let config = crate::config::load(std::path::Path::new(&file))??;
+        let vault = config["vault"].as_str()?;
+        let found = match crate::decision_context::sources_of(call, vault, session, &query)? {
+            Ok(found) => found,
+            Err(failed) => return Some(Done::Refused(failed.code, failed.message)),
+        };
+        let (text, question, sent) = crate::decision_context::packet(&query, &found.sources);
+        scoped = Some((query, found.hub, sent));
+        ("relevance".to_owned(), text, question, found.revision)
+    } else {
+        match packet(session, &request) {
+            Ok((site, text, question)) => (site, text, question, String::new()),
+            Err(message) => return Some(Done::Refused("usage", message)),
         }
-        // shortcut: relevance ranks the vault (vault/search.ts searchVault, mount/project-context.ts),
-        // not ported yet: the original answers it.
-        return None;
-    }
-    let (site, text, question) = match packet(session, &request) {
-        Ok(p) => p,
-        Err(message) => return Some(Done::Refused("usage", message)),
     };
     let mut receipt: Option<(Value, Option<String>)> = None;
-    let evaluation = if disabled {
+    let evaluation = if scoped.as_ref().is_some_and(|s| s.2.is_empty()) {
+        // With no source there is nothing to ask.
+        json!({"site": site, "mode": "on-demand", "status": "unavailable", "reason": "the vault holds no source for this session", "latencyMs": 0})
+    } else if disabled {
         json!({"site": site, "mode": "on-demand", "status": "unavailable", "reason": format!("decision assistance is off for session {id}"), "latencyMs": 0})
     } else if model == "none" {
         json!({"site": site, "mode": "on-demand", "status": "unavailable", "reason": NO_MODEL, "latencyMs": 0})
     } else {
         let accept_at = crate::decision_status::accept_at(&model, &site);
-        let keyed = json!([site, model, number(accept_at), "", text, question]);
+        let keyed = json!([site, model, number(accept_at), revision, text, question]);
         let key: String = Sha256::digest(crate::js_json::compact(&keyed).as_bytes())
             .iter()
             .map(|b| format!("{b:02x}"))
@@ -606,6 +638,12 @@ pub fn evaluate(
                         crate::decide::DEADLINE_S,
                     )?,
                     Some(r) => {
+                        // shortcut: a receipt's YAML past U+FFFF is the original's (yaml_out.rs),
+                        // so such a kept decision goes there before the model is asked.
+                        let held = format!("{state_text}{question}{r}");
+                        if held.chars().any(|c| c as u32 > 0xFFFF) {
+                            return None;
+                        }
                         let scope = match crate::decide::scope(call, None, Some(&id))? {
                             Ok(s) => s,
                             Err(code) => return Some(Done::Printed(code)),
@@ -687,7 +725,15 @@ pub fn evaluate(
     if saw_tool && model != "none" {
         saw(&dir, &id)?;
     }
-    let words = advice(&evaluation);
+    // At relevance the picked source's words shared with the query are the advice's reason.
+    let shared = scoped.as_ref().map_or(Vec::new(), |(query, _, sent)| {
+        sent.iter()
+            .find(|s| evaluation["answer"] == s.id.as_str())
+            .map_or(Vec::new(), |s| {
+                crate::decision_context::shared_with(query, s)
+            })
+    });
+    let words = advice(&evaluation, &shared);
     let mut how: Vec<String> = vec![evaluation["status"].as_str().unwrap_or_default().to_owned()];
     if let Some(m) = evaluation
         .get("model")
@@ -702,8 +748,22 @@ pub fn evaluate(
     if evaluation.get("cached").is_some() {
         how.push("ready answer".into());
     }
-    let mut data = json!({"session": id, "site": site, "evaluation": evaluation, "advice": words});
-    let mut lines = vec![words, how.join(", ")];
+    let (mut data, mut lines) = match scoped {
+        Some((query, hub, sent)) => {
+            let (mut context, sources) =
+                crate::decision_context::context(session, &query, hub, &sent, &evaluation);
+            context.insert("evaluation".into(), evaluation);
+            context.insert("advice".into(), json!(words));
+            let lines = std::iter::once(words)
+                .chain(sources)
+                .chain([how.join(", ")]);
+            (Value::Object(context), lines.collect())
+        }
+        None => (
+            json!({"session": id, "site": site, "evaluation": evaluation, "advice": words}),
+            vec![words, how.join(", ")],
+        ),
+    };
     if let Some((r, _)) = receipt {
         if let Some(path) = r["path"].as_str() {
             lines.push(format!("receipt {path}"));

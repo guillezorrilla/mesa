@@ -28,7 +28,7 @@ pub fn captured(f: impl FnOnce() -> Option<ExitCode>) -> Option<serde_json::Valu
     CAPTURE.with(|c| *c.borrow_mut() = Some(None));
     let answered = f();
     let envelope = CAPTURE.with(|c| c.borrow_mut().take()).flatten();
-    answered?;
+    let _ = answered?;
     envelope
 }
 

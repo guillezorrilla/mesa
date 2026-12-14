@@ -55,8 +55,8 @@ fn call_tool(call: &Call, session: &Map<String, Value>, args: &Value) -> Value {
             Done::Printed(_) => tool_text("only an on-demand decision is kept", true),
         };
     }
-    // shortcut: what this port leaves to the original (relevance ranks the vault) is asked of it
-    // per call, as `mesa decisions evaluate --session <id> --json`.
+    // shortcut: what evaluate leaves to the original (a config or vault note it cannot read) is
+    // asked of it per call, as `mesa decisions evaluate --session <id> --json`.
     let id = session["id"].as_str().unwrap_or_default();
     let words: Vec<OsString> = ["decisions", "evaluate", "--session", id, "--json"]
         .iter()

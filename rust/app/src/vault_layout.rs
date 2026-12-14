@@ -48,7 +48,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             format!("vault {path} is missing: {}", names.join(", "))
         };
         let data = json!({"path": path, "ok": ok, "missing": names});
-        say_data(call.json, &data, &text);
+        let _ = say_data(call.json, &data, &text);
         return Some(ExitCode::from(if ok { 0 } else { 3 }));
     }
     let json = call.json;
