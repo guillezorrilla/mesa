@@ -7,6 +7,9 @@ pub struct YamlError {
     pub code: &'static str,
     pub pos: [usize; 2],
     pub message: String,
+    /// The message as UTF-16 units where it holds a lone surrogate (an escape quoted through a
+    /// surrogate pair), which `message` shows as U+FFFD.
+    pub units: Option<Vec<u16>>,
     pub warning: bool,
     /// `linePos`: the one-based line and column of `pos[0]` and `pos[1]`, columns in UTF-16 units.
     pub line_pos: Option<[LinePos; 2]>,

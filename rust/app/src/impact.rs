@@ -415,7 +415,7 @@ pub fn report(call: &Call) -> Option<ExitCode> {
         }
         _ => Vec::new(),
     };
-    let held = crate::decision_log::held;
+    let held = crate::js_json::hold;
     // The sessions they name that have a record: its name, prompts and hooks. A record's id is a
     // session id (profile::is_session_id), so one held with an escape names none.
     let receipt_sessions: Vec<String> = receipts

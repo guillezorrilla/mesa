@@ -13,7 +13,7 @@ use std::process::ExitCode;
 use serde_json::{Value, json};
 
 use crate::dispatch::Call;
-use crate::output::{fail, fail_with, say_data, usage_error};
+use crate::output::{fail, fail_held, fail_with, say_data, usage_error};
 use crate::schema::is_js_space;
 
 const START: &str = "<!-- mesa:daily:start -->";
@@ -228,9 +228,11 @@ fn prepare(
 /// `preflight`: frontmatter that reads as a mapping, and no `locked: true`.
 fn preflight(json: bool, file: &Path, raw: &[u8]) -> Option<Result<(), ExitCode>> {
     let text = format!("{}\n", String::from_utf8_lossy(raw).replace("\r\n", "\n"));
+    // `why` held as yaml::caught gives it.
     let malformed = |why: &str| {
-        let message = format!("{} has malformed frontmatter: {why}", file.display());
-        Some(Err(fail(json, "invalid_config", &message)))
+        let file = crate::js_json::hold(&file.display().to_string());
+        let message = format!("{file} has malformed frontmatter: {why}");
+        Some(Err(fail_held(json, "invalid_config", &message, None)))
     };
     if !text.starts_with("---\n") {
         return Some(Ok(()));

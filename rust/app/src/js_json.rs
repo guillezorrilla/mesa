@@ -162,6 +162,11 @@ pub fn text_of(v: &Value) -> Option<String> {
     units(v).map(|u| key_of(&u))
 }
 
+/// A Rust string as `text_of` holds a JS string.
+pub fn hold(text: &str) -> String {
+    key_of(&text.encode_utf16().collect::<Vec<_>>())
+}
+
 /// The JS string `text_of` held, as a value the writers here print as JS does.
 pub fn held_text(text: &str) -> Value {
     string(&key_units(text))

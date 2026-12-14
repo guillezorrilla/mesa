@@ -140,6 +140,7 @@ impl<'a> Composer<'a> {
             code,
             pos,
             message,
+            units: None,
             warning,
             line_pos: None,
         };
@@ -314,6 +315,7 @@ impl<'a> Composer<'a> {
                     code: "UNEXPECTED_TOKEN",
                     pos: self.pos_token(token),
                     message: msg,
+                    units: None,
                     warning: false,
                     line_pos: None,
                 };
@@ -352,6 +354,7 @@ impl<'a> Composer<'a> {
                     code: "UNEXPECTED_TOKEN",
                     pos,
                     message: format!("Unsupported token {}", other.type_name()),
+                    units: None,
                     warning: false,
                     line_pos: None,
                 });

@@ -13,8 +13,8 @@ use serde_json::{Number, Value};
 
 use crate::output::Failure;
 
-/// A parsed document, to read and to change as core's Document does.
-pub struct Doc(::yaml::Document);
+/// A parsed document, to read and to change as core's Document does, with the paths changed.
+pub struct Doc(::yaml::Document, Vec<Vec<String>>);
 
 /// `parse(text)`: the one document's value; `None` where it throws, or warns.
 pub fn parse(text: &str) -> Option<Value> {
@@ -22,7 +22,7 @@ pub fn parse(text: &str) -> Option<Value> {
 }
 
 /// `parse(text)` as a caller that catches it sees it: the value, or the message of what it
-/// throws (the first error, prettified, or toJS's). `None` where it warns (Node prints the
+/// throws (the first error, prettified, or toJS's), held as js_json::text_of holds a JS string. `None` where it warns (Node prints the
 /// warning with its pid) or the port declines; `lenient` reads a number serde_json cannot hold
 /// (`.inf`, `.nan`) as null, for a caller that needs only the shape.
 pub fn caught(text: &str, lenient: bool) -> Option<Result<Value, String>> {
@@ -36,27 +36,27 @@ pub fn caught(text: &str, lenient: bool) -> Option<Result<Value, String>> {
     }
     match doc.to_js() {
         Ok(js) => Some(Ok(value_of(&js, lenient)?)),
-        Err(Reference(message) | Error(message)) => Some(Err(message)),
+        Err(Reference(message) | Error(message)) => Some(Err(crate::js_json::hold(&message))),
         Err(_) => None,
     }
 }
 
 /// errors.ts `prettifyError`: the message, where it is, and the source line under a caret, in
-/// UTF-16 units as JS counts them.
+/// UTF-16 units as JS counts them, held as js_json::text_of holds a JS string (a line cut at 80
+/// units or an escape quoted through a surrogate pair leaves half of one).
 fn pretty(text: &str, e: &::yaml::YamlError, starts: &[usize]) -> Option<String> {
     const ELLIPSIS: u16 = 0x2026;
-    // shortcut: a message quoting half a surrogate pair (an escape cut through one) comes back
-    // lossy from the unit; left to the original until the unit keeps the UTF-16 units.
-    if e.message.contains('\u{fffd}') && !text.contains('\u{fffd}') {
-        return None;
-    }
     let [at, end] = e.line_pos?;
     let (line, col) = (at.line, at.col);
     let src: Vec<u16> = text.encode_utf16().collect();
     let slice = |from: usize, to: Option<usize>| {
         src.get(from..to.unwrap_or(src.len())).map(<[u16]>::to_vec)
     };
-    let mut message = format!("{} at line {line}, column {col}", e.message);
+    let mut message: Vec<u16> = match &e.units {
+        Some(units) => units.clone(),
+        None => e.message.encode_utf16().collect(),
+    };
+    message.extend(format!(" at line {line}, column {col}").encode_utf16());
     let mut ci = col.checked_sub(1)?;
     let mut shown = slice(
         *starts.get(line.checked_sub(1)?)?,
@@ -92,9 +92,11 @@ fn pretty(text: &str, e: &::yaml::YamlError, starts: &[usize]) -> Option<String>
             1
         };
         let pointer = format!("{}{}", " ".repeat(ci), "^".repeat(count));
-        message += &format!(":\n\n{}\n{pointer}\n", String::from_utf16(&shown).ok()?);
+        message.extend(":\n\n".encode_utf16());
+        message.extend(shown);
+        message.extend(format!("\n{pointer}\n").encode_utf16());
     }
-    Some(message)
+    Some(crate::js_json::key_of(&message))
 }
 
 /// readDocument(file) on its text: the document, or core's invalid_config at the package's line
@@ -112,7 +114,7 @@ pub fn document(file: &Path, text: &str) -> Option<Result<Doc, Failure>> {
         let message = format!("{}: not valid YAML{at}", file.display());
         return Some(Err(Failure::new("invalid_config", message)));
     }
-    Some(Ok(Doc(doc)))
+    Some(Ok(Doc(doc, Vec::new())))
 }
 
 /// readYaml's read: `readDocument(file).toJS()`; what toJS throws (an unresolved alias) is the
@@ -141,13 +143,26 @@ pub fn write_units(data: &Value, header: Option<&str>) -> Option<Vec<u16>> {
 }
 
 impl Doc {
-    /// `doc.toJS()`; `None` once an edit left an empty list slot, which JS reads as undefined
-    /// (zod says "received undefined") and serde_json can only hold as null.
+    /// `doc.toJS()`; an empty list slot an edit left (which JS reads as undefined) as
+    /// js_json's undefined marker. `None` for a document with a map shaped like a marker, which
+    /// readers here would take for one.
     pub fn value(&self) -> Option<Value> {
-        if self.0.contents.as_ref().is_some_and(holed) {
+        fn marked(v: &Value) -> bool {
+            crate::js_json::marker(v).is_some()
+                || match v {
+                    Value::Array(items) => items.iter().any(marked),
+                    Value::Object(map) => map.values().any(marked),
+                    _ => false,
+                }
+        }
+        let mut value = value_of(&self.0.to_js().ok()?, false)?;
+        if marked(&value) {
             return None;
         }
-        value_of(&self.0.to_js().ok()?, false)
+        for keys in &self.1 {
+            ::yaml::port::undefine_holes(self.0.contents.as_ref(), &refs(keys), &mut value);
+        }
+        Some(value)
     }
 
     /// `doc.toString()`: the text, comments and styles kept.
@@ -158,21 +173,12 @@ impl Doc {
     /// setPath's change (yaml-text.ts `setYamlText`): `keys` set to `value`, or removed with
     /// the maps that leaves empty when it is `None`.
     pub fn set(&mut self, keys: &[String], value: Option<&Value>) -> Option<()> {
-        self.0.set_path(&refs(keys), value.map(js_of).as_ref()).ok()
+        self.0
+            .set_path(&refs(keys), value.map(js_of).as_ref())
+            .ok()?;
+        self.1.push(keys.to_vec());
+        Some(())
     }
-}
-
-/// Whether `node` holds a slot `seq.set` skipped past.
-fn holed(node: &::yaml::Node) -> bool {
-    use ::yaml::Kind;
-    node.hole
-        || match &node.kind {
-            Kind::Seq(items) => items.iter().any(holed),
-            Kind::Map(pairs) => pairs
-                .iter()
-                .any(|p| holed(&p.key) || p.value.as_ref().is_some_and(holed)),
-            _ => false,
-        }
 }
 
 fn refs(keys: &[String]) -> Vec<&str> {
@@ -410,14 +416,17 @@ mod tests {
     }
 
     #[test]
-    fn leaves_an_empty_list_slot_to_the_original() {
+    fn reads_an_empty_list_slot_as_undefined() {
         let Some(Ok(mut doc)) = document(Path::new("c.yaml"), "a: [p]\n") else {
             panic!()
         };
         doc.set(&["a".into(), "2".into()], Some(&json!("v")))
             .unwrap();
         assert_eq!(doc.text().unwrap(), "a: [ p, null, v ]\n");
-        assert_eq!(doc.value(), None);
+        assert_eq!(
+            doc.value(),
+            Some(json!({"a": ["p", {"$undefined": true}, "v"]}))
+        );
     }
 
     #[test]

@@ -60,6 +60,7 @@ pub fn parse_document(source: &str) -> Document {
             pos: [second.range[0], second.range[1]],
             message: "Source contains multiple documents; please use YAML.parseAllDocuments()"
                 .into(),
+            units: None,
             warning: false,
             line_pos: None,
         });

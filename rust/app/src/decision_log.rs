@@ -28,13 +28,8 @@ pub struct Entry {
     file: usize,
 }
 
-/// A Rust string as js_json::text_of holds a JS string, to compare with `Entry::text`.
-pub fn held(text: &str) -> String {
-    crate::js_json::key_of(&text.encode_utf16().collect::<Vec<_>>())
-}
-
 impl Entry {
-    /// A string field as js_json::text_of holds it: compare it with `held`, write it with
+    /// A string field as js_json::text_of holds it: compare it with js_json::hold, write it with
     /// js_json::held_text (JSON) or held_lossy (a terminal).
     pub fn text(&self, name: &str) -> Option<&str> {
         self.texts.get(name).map(String::as_str)
@@ -136,10 +131,10 @@ pub fn read(dir: &Path, filter: &Filter) -> Option<Vec<Entry>> {
             if filter.since.is_none_or(|from| entry.at() >= from)
                 && filter
                     .session
-                    .is_none_or(|s| field("session") == Some(&held(s)))
+                    .is_none_or(|s| field("session") == Some(&crate::js_json::hold(s)))
                 && filter
                     .project
-                    .is_none_or(|p| field("project") == Some(&held(p)))
+                    .is_none_or(|p| field("project") == Some(&crate::js_json::hold(p)))
             {
                 entries.push(entry);
             }

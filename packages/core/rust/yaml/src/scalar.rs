@@ -661,12 +661,7 @@ impl Composer<'_> {
                     i += length;
                 } else {
                     let raw: U16 = source[i - 1..(i + 1).min(source.len())].to_vec();
-                    self.on_error(
-                        [offset + i - 1, offset + i],
-                        "BAD_DQ_ESCAPE",
-                        format!("Invalid escape sequence {}", String::from_utf16_lossy(&raw)),
-                        false,
-                    );
+                    self.bad_escape([offset + i - 1, offset + i], &raw);
                     res.extend(raw);
                 }
             } else if ch == c(' ') || ch == c('\t') {
@@ -696,6 +691,23 @@ impl Composer<'_> {
         res
     }
 
+    /// `Invalid escape sequence ${raw}`, its units kept where `raw` cuts a surrogate pair.
+    fn bad_escape(&mut self, pos: [usize; 2], raw: &[u16]) {
+        let units: U16 = "Invalid escape sequence "
+            .encode_utf16()
+            .chain(raw.iter().copied())
+            .collect();
+        self.on_error(
+            pos,
+            "BAD_DQ_ESCAPE",
+            String::from_utf16_lossy(&units),
+            false,
+        );
+        if let (Err(_), Some(e)) = (String::from_utf16(&units), self.errors.last_mut()) {
+            e.units = Some(units);
+        }
+    }
+
     fn parse_char_code(&mut self, source: &[u16], at: usize, length: usize, offset: usize) -> U16 {
         let cc = &source[at.min(source.len())..(at + length).min(source.len())];
         let ok = cc.len() == length && cc.iter().all(|&x| x < 128 && (x as u8).is_ascii_hexdigit());
@@ -712,12 +724,7 @@ impl Composer<'_> {
             Some(n) => vec![n as u16],
             None => {
                 let raw = source[at - 2..(at + length).min(source.len())].to_vec();
-                self.on_error(
-                    [offset + at - 2, offset + at - 1],
-                    "BAD_DQ_ESCAPE",
-                    format!("Invalid escape sequence {}", String::from_utf16_lossy(&raw)),
-                    false,
-                );
+                self.bad_escape([offset + at - 2, offset + at - 1], &raw);
                 raw
             }
         }

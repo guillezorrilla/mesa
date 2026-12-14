@@ -168,7 +168,7 @@ fn listed(call: &Call) -> Option<Result<Vec<Row>, ExitCode>> {
     }
     let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
     let root = registry.iter().find(|e| e["name"] == name)?["path"].as_str()?;
-    let root = crate::js_json::key_of(&root.encode_utf16().collect::<Vec<_>>());
+    let root = crate::js_json::hold(root);
     let sessions = crate::profile::path(call, "sessions")?;
     let (records, unreadable) = crate::records::scan(Path::new(&sessions))?;
     if unreadable > 0 {
