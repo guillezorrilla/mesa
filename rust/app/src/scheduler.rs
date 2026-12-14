@@ -79,7 +79,7 @@ fn run_schema() -> S {
         ("rule", crate::automation_rules::rule_schema()),
         (
             "trigger",
-            // TriggerSchema; a trigger with a `decision` (a state rule's) is the original's.
+            // TriggerSchema; its `decision` (a state rule's) is checked apart.
             obj(vec![
                 ("kind", Enum(&["cron", "file", "state"])),
                 ("at", Time),
@@ -108,6 +108,21 @@ fn run_schema() -> S {
     ])
 }
 
+/// decisions/types.ts DecisionSchema in outline: a Faro call kept whole, its questions, answers,
+/// backend, time and latency.
+fn kept_decision(d: &Value) -> bool {
+    let list = |k: &str| {
+        d[k].as_array()
+            .is_some_and(|a| a.iter().all(Value::is_object))
+    };
+    list("questions")
+        && d["questions"].as_array().is_some_and(|q| !q.is_empty())
+        && list("answers")
+        && d["backend"].is_string()
+        && iso(&d["at"])
+        && d["latencyMs"].as_f64().is_some_and(|l| l >= 0.0)
+}
+
 /// The runs as RunSchema parses them, each in its order; `None` for one only the original judges.
 fn runs(list: &Value) -> Option<Value> {
     let mut out = Vec::new();
@@ -117,10 +132,22 @@ fn runs(list: &Value) -> Option<Value> {
         if result.as_ref().is_some_and(|r| !r.is_object()) {
             return None;
         }
+        let decision = run
+            .get_mut("trigger")
+            .and_then(Value::as_object_mut)
+            .and_then(|t| t.shift_remove("decision"));
+        if decision.as_ref().is_some_and(|d| !kept_decision(d)) {
+            return None;
+        }
         let mut parsed = parse(&run_schema(), Some(&Value::Object(run)))??;
         let parsed = parsed.as_object_mut()?;
         if let Some(result) = result {
             parsed.insert("result".into(), result);
+        }
+        if let Some(decision) = decision {
+            parsed["trigger"]
+                .as_object_mut()?
+                .insert("decision".into(), decision);
         }
         out.push(Value::Object(
             RUN_KEYS

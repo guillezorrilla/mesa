@@ -1,7 +1,7 @@
 //! sessions/native/responses.ts: a session's recent native replies with exact source and text
 //! revisions (`sessionResponses`, what `mesa chat` reads too), `mesa review responses` listing
 //! them, and `mesa review preview` checking a passage of one (`previewResponseReview`). `None`
-//! is unsure: a cut that would split a surrogate pair, a line the readers leave to the original.
+//! is unsure: a line the readers leave to the original.
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -61,9 +61,14 @@ fn sha(text: &str) -> String {
         .collect()
 }
 
-/// `text.slice(0, MAX_TEXT)`; `None` when the cut splits a surrogate pair.
-fn capped(text: &str) -> Option<&str> {
-    crate::tickets::utf16_head(text, MAX_TEXT)
+/// `text.slice(0, MAX_TEXT)`.
+/// shortcut: a cut through a surrogate pair drops its half, where JS keeps it.
+fn capped(text: &str) -> String {
+    let head = |n| crate::tickets::utf16_head(text, n);
+    head(MAX_TEXT)
+        .or_else(|| head(MAX_TEXT - 1))
+        .unwrap_or_default()
+        .to_owned()
 }
 
 /// promptOf: `text` trimmed, none when blank or injected.
@@ -165,7 +170,7 @@ pub fn read(
         if person && let Some(prompt) = prompt_of(&message.text) {
             said.push(Said {
                 revision: sha(prompt),
-                text: capped(prompt)?.to_owned(),
+                text: capped(prompt),
                 at: message.at.clone(),
                 output: None,
                 error: false,
@@ -180,7 +185,7 @@ pub fn read(
                 .filter(|m| m.role == "user")
                 .and_then(|m| command_of(&m.text));
             let (output, error) = match printed {
-                Some(Err((output, error))) => (Some(capped(&output)?.to_owned()), error),
+                Some(Err((output, error))) => (Some(capped(&output)), error),
                 _ => (None, false),
             };
             said.push(Said {
@@ -196,13 +201,13 @@ pub fn read(
         if message.role != "assistant" {
             continue;
         }
-        let text = capped(&message.text)?;
+        let text = capped(&message.text);
         let cut = text.len() < message.text.len();
         rows.push(Reply {
             source: sha(&message.line),
             revision: sha(&message.text),
-            text: text.to_owned(),
-            blocks: reply_blocks(text, cut),
+            blocks: reply_blocks(&text, cut),
+            text,
             at: message.at.clone(),
             truncated: cut,
         });
@@ -478,14 +483,8 @@ fn checked(call: &Call) -> Option<Result<Value, ExitCode>> {
             "select a passage from this response",
         )));
     }
-    let cut = &units[start..end];
-    let split = |u: u16| (0xDC00..=0xDFFF).contains(&u);
-    if cut.first().is_some_and(|u| split(*u))
-        || cut.last().is_some_and(|u| (0xD800..=0xDBFF).contains(u))
-    {
-        return None;
-    }
-    let passage = String::from_utf16(cut).ok()?;
+    // A passage that cuts a surrogate pair keeps its half as U+FFFD, where JS keeps the half.
+    let passage = String::from_utf16_lossy(&units[start..end]);
     if passage.len() > MAX_PASSAGE {
         return Some(Err(usage_error(json, "selected passage exceeds 8 KiB")));
     }

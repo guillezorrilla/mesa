@@ -33,22 +33,23 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         Err(message) => return Some(usage_error(json, &message)),
     };
     if call.name == "browser select" {
-        let pid = call.values.value("owner-pid")?;
-        let pid = pid
-            .bytes()
-            .all(|b| b.is_ascii_digit())
-            .then(|| pid.parse::<u64>().ok())?
-            .filter(|p| (1..=9_007_199_254_740_991).contains(p));
-        let Some(pid) = pid else {
+        // Number(flag), then Number.isSafeInteger and at least 1.
+        let pid = crate::js_json::number_of(call.values.value("owner-pid")?);
+        if !(pid.fract() == 0.0 && (1.0..=9_007_199_254_740_991.0).contains(&pid)) {
             return Some(usage_error(json, "browser owner PID is invalid"));
-        };
+        }
+        let pid = pid as u64;
         let socket = call.values.value("owner-socket")?;
         if !socket.starts_with('/') || socket.contains('\0') {
             return Some(usage_error(json, "browser owner socket is invalid"));
         }
         let selected =
             json!({"source": source, "revision": revision, "ownerPid": pid, "ownerSocket": socket});
-        crate::records::update(dir, id, |_| vec![("browserSelection", Some(selected))])?.ok()?;
+        let written =
+            crate::records::update(dir, id, |_| vec![("browserSelection", Some(selected))])?;
+        if let Err(message) = written {
+            return Some(fail(json, "not_found", &message));
+        }
         let data = json!({"source": source, "revision": revision});
         return Some(say_data(json, &data, &format!("selected element for {id}")));
     }
@@ -150,8 +151,8 @@ fn live_selection(path: &str, session: &str) -> Option<Value> {
         .then_some(value)
 }
 
-/// `browserSelection`: the selection's source and revision hashes and its address, core's usage refusal, or
-/// `None` for an address browser_open.rs does not vouch for.
+/// `browserSelection`: the selection's source and revision hashes and its address, or core's
+/// usage refusal.
 fn selection(
     call: &Call,
     record: &Map<String, Value>,
@@ -179,10 +180,10 @@ fn selection(
     if text.contains('\0') || text.len() > 1024 {
         return refuse("selected element text exceeds 1 KiB or contains NUL");
     }
-    let url = crate::browser_open::href(call.values.value("url")?)?;
-    if url.len() > 2048 {
-        return refuse("browser URL must be http or https without credentials, under 2 KiB");
-    }
+    let url = match crate::browser_open::address(call.values.value("url")?) {
+        Ok(url) => url,
+        Err(message) => return refuse(message),
+    };
     let sha = |v: Value| -> String {
         Sha256::digest(v.to_string().as_bytes())
             .iter()

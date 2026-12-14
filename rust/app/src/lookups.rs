@@ -26,14 +26,15 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             if let Some(code) = whole_flag(call, "count") {
                 return Some(code);
             }
-            if call.values.given("follow") {
-                return crate::chat_follow::answer(call);
-            }
-            // sessionChat checks the count before it reads the record.
+            // sessionChat checks the count before it reads the record, a follow's too.
             if call.values.value("count").and_then(whole) == Some(0) {
                 return Some(usage_error(json, "count must be a whole number above 0"));
             }
-            session(call, call.one("session")?).or_else(|| crate::chat::answer(call))
+            let session = session(call, call.one("session")?);
+            if call.values.given("follow") {
+                return session.or_else(|| crate::chat_follow::answer(call));
+            }
+            session.or_else(|| crate::chat::answer(call))
         }
         "review preview" | "review send" | "review change-preview" | "review change-send" => {
             let what = if call.name.contains("change") {

@@ -3,7 +3,6 @@
 //! stream-json, codex-stream-chat.ts for Codex's app-server events) and merged after it
 //! (merge-chat.ts), and the prompt Claude suggests next. `None` is unsure.
 
-use std::path::Path;
 use std::process::ExitCode;
 
 use serde_json::{Map, Value, json};
@@ -518,22 +517,15 @@ fn merge(history: Vec<Value>, live: Vec<Value>) -> Option<Vec<Value>> {
 }
 
 /// LiveChatDeps.folder of record `r`: the folder its steps name files against; `Err` when
-/// refused, printed, or `None` for a `quiet` caller that cannot print one.
-pub fn folder(
-    call: &Call,
-    r: &Map<String, Value>,
-    quiet: bool,
-) -> Option<Result<String, ExitCode>> {
-    let refused = |(code, message): crate::launch::Refusal| {
-        (!quiet).then(|| Err(fail(call.json, code, &message)))
-    };
+/// refused, printed.
+pub fn folder(call: &Call, r: &Map<String, Value>) -> Option<Result<String, ExitCode>> {
+    let refused =
+        |(code, message): crate::launch::Refusal| Some(Err(fail(call.json, code, &message)));
     let project = r.get("project")?.as_str()?;
     let dir = if project == crate::records::GENERAL_PROJECT {
         None
     } else {
-        if quiet {
-            crate::config::load(Path::new(&crate::profile::path(call, "config")?))??;
-        } else if let Err(code) = crate::config::open(call)? {
+        if let Err(code) = crate::config::open(call)? {
             return Some(Err(code));
         }
         match crate::launch::project_dir(call, project)? {
@@ -561,9 +553,8 @@ pub fn fold(
     r: &Map<String, Value>,
     id: &str,
     history: Vec<Value>,
-    quiet: bool,
 ) -> Option<Result<Folded, ExitCode>> {
-    let folder = match folder(call, r, quiet)? {
+    let folder = match folder(call, r)? {
         Ok(folder) => folder,
         Err(code) => return Some(Err(code)),
     };
