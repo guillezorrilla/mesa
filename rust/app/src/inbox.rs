@@ -864,9 +864,17 @@ pub fn deliver(call: &Call) -> Option<Value> {
 
 /// `op` over the profile's Inbox, its state written under its lock when the op changes it.
 fn outcome(call: &Call, op: &Op) -> Option<Outcome> {
-    // shortcut: failed automation runs need the run ledger's runs; a ledger with any goes to the
-    // original.
-    crate::scheduler::ledger(Path::new(&crate::profile::path(call, "automationState")?))?;
+    // shortcut: failed automation runs are notices (inbox-items.ts automationRuns); a ledger with
+    // one goes to the original.
+    let ledger =
+        crate::scheduler::run_ledger(Path::new(&crate::profile::path(call, "automationState")?))?;
+    if ledger["runs"]
+        .as_array()?
+        .iter()
+        .any(|r| r["status"] == "failed")
+    {
+        return None;
+    }
     let config = match op {
         Op::Delivery { .. } | Op::Deliver => Some(crate::config::load(Path::new(
             &crate::profile::path(call, "config")?,

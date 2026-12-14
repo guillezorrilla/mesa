@@ -133,7 +133,7 @@ fn long() -> S {
 }
 
 /// AutomationRuleSchema.
-fn rule_schema() -> S {
+pub(crate) fn rule_schema() -> S {
     let shape = obj(vec![
         ("name", trimmed(80)),
         ("project", trimmed(usize::MAX)),
