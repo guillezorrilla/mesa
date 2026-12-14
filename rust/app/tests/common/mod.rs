@@ -1,0 +1,670 @@
+//! The recorded app cases (rust/app-cases) as tests of the built binary, generated into
+//! tests/app_<family>.rs by rust/app-tests.mjs. Each case runs in a fresh copy of the invented home
+//! rust/app-fixture.sh builds on the recorder, with its argv and stdin, and its stdout, stderr, exit
+//! code and the files it writes in its folder are compared as `rust-anything app replay` compares
+//! them: the recording's normalizers on both sides, `[..]` and `...` read as wildcards only in the
+//! fields the recording marks wild, and the case's folder shown as [CWD].
+//!
+//! Nothing real outside the case's folder: no node on PATH (a fallback fails), refusing fakes for
+//! the tools that act on the machine or the network, MESA_TEST_BIN pointing the absolute paths the
+//! binary calls (/bin/launchctl, /usr/bin/curl, ...) into that folder (a debug build only, so the
+//! generated files compile to nothing in a release build), a proxy that refuses, and tmux only
+//! through a guard that keeps it on the case's own TMUX_TMPDIR.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
+
+use regex::Regex;
+use serde_json::Value;
+
+const CASES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../app-cases");
+const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../app-fixture.sh");
+const VAULT_AGENTS: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../packages/core/templates/vault-AGENTS.md"
+));
+// buildConfig's defaults as writeYaml writes them, the vault left to fill in.
+const CONFIG: &str = include_str!("config.yaml");
+const PROJECTS: [&str; 2] = ["lantern-cove", "my-app"];
+// rust-anything's built-in normalizers (src/app.rs, TIMESTAMP and UUID).
+const TIMESTAMP: &str = r"\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{2} \d{4} \d{2}:\d{2}:\d{2} GMT[+-]\d{4}(?: \([^)\n]*\))?|\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:[.,]\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?|\b\d{2}:\d{2}:\d{2}(?:[.,]\d+)?\b";
+const UUID: &str =
+    r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b";
+// Tools the recorder had that would act here, refused; the ones it lacked (claude, codex, agy,
+// gcloud) stay absent, as there.
+const REFUSED: [&str; 9] = [
+    "curl",
+    "security",
+    "launchctl",
+    "open",
+    "caffeinate",
+    "brew",
+    "pbcopy",
+    "afplay",
+    "say",
+];
+// Tools scripted to answer as the recorder's did: gh installed and signed out, and an empty
+// Keychain (keychain.rs's JXA get and delete find no item, errSecItemNotFound); anything else
+// they are asked is refused.
+const SCRIPTED: [(&str, &str); 2] = [
+    (
+        "gh",
+        "case \"$1 $2\" in\n\
+         \x20 '--version ') printf 'gh version 2.83.0 (2025-11-04)\\nhttps://github.com/cli/cli/releases/tag/v2.83.0\\n'; exit 0 ;;\n\
+         \x20 'auth status') echo 'You are not logged into any GitHub hosts. To log in, run: gh auth login' >&2; exit 1 ;;\n\
+         esac\n",
+    ),
+    (
+        "osascript",
+        "if [ \"$1 $2 $3\" = '-l JavaScript -e' ] && { [ \"$5\" = get ] || [ \"$5\" = delete ]; }; then\n\
+         \x20 echo -25300; exit 0\n\
+         fi\n",
+    ),
+];
+// Absolute paths the binary runs through MESA_TEST_BIN that only read, so they run for real.
+const READERS: [&str; 7] = [
+    "/bin/sh",
+    "/bin/zsh",
+    "/usr/bin/env",
+    "/usr/bin/id",
+    "/usr/sbin/ioreg",
+    "/usr/sbin/scutil",
+    "/usr/libexec/PlistBuddy",
+];
+const TIMEOUT: Duration = Duration::from_secs(60);
+const FALLBACK: &str = "front door: cannot run the original";
+
+/// Runs one recorded case and panics with what differs: `fallback` when the binary handed the
+/// call to the original, else `differs` and the parts (status, stdout, stderr, file <path>).
+pub fn case(name: &str, args: &[&str], code: i32) {
+    let root = base().join(format!("c{}", NEXT.fetch_add(1, Ordering::SeqCst)));
+    let (home, cwd, bin, tmux) = (
+        root.join("home"),
+        root.join("cwd"),
+        root.join("bin"),
+        root.join("tmux"),
+    );
+    for dir in [&cwd, &bin, &tmux] {
+        std::fs::create_dir_all(dir).unwrap();
+    }
+    copy_tree(template(), &home);
+    lay_out_home(&home);
+    fake_tools(&bin, &root);
+    let stdin = std::fs::read(Path::new(CASES).join(format!("{name}.stdin"))).unwrap_or_default();
+    let path = format!("{}:/usr/bin:/bin", bin.display());
+    let (status, stdout, stderr) = run(
+        args,
+        &stdin,
+        &cwd,
+        &[
+            ("HOME", home.as_os_str()),
+            ("PATH", path.as_ref()),
+            ("MESA_TEST_BIN", bin.as_os_str()),
+            ("TMUX_TMPDIR", tmux.as_os_str()),
+            ("NO_COLOR", "1".as_ref()),
+            // The recorder's runner is on UTC.
+            ("TZ", "UTC".as_ref()),
+        ],
+    );
+    stop_tmux(&bin, &tmux);
+    let written = files(&cwd);
+    let _ = std::fs::remove_dir_all(&root);
+    let shown =
+        |text: &[u8]| home_as_recorded(&redact_cwd(&String::from_utf8_lossy(text), &cwd), &home);
+    let (stdout, stderr) = (shown(&stdout), shown(&stderr));
+    assert!(
+        !stderr.contains(FALLBACK),
+        "fallback {name}: the binary handed the call to the original"
+    );
+    let mut problems = Vec::new();
+    if status != Some(code) {
+        problems.push(format!("status: expected {code}, got {status:?}"));
+    }
+    let wild = wild_fields(name);
+    for (field, actual) in [("stdout", &stdout), ("stderr", &stderr)] {
+        let file = Path::new(CASES).join(format!("{name}.{field}"));
+        let expected = std::fs::read_to_string(file).unwrap_or_default();
+        if let Some(diff) = differs(&expected, actual, wild.iter().any(|w| w == field)) {
+            problems.push(format!("{field}: {diff}"));
+        }
+    }
+    let recorded = files(&Path::new(CASES).join(format!("{name}.out")));
+    let mut paired = Vec::new();
+    for (path, expected) in &recorded {
+        let field = format!("file {}", path.display());
+        match pair(path, &written, &paired) {
+            None => problems.push(format!("{field}: not written")),
+            Some(other) => {
+                paired.push(other.clone());
+                let actual = shown(&written[&other]);
+                let wild = wild.contains(&field);
+                if let Some(diff) = differs(&String::from_utf8_lossy(expected), &actual, wild) {
+                    problems.push(format!("{field}: {diff}"));
+                }
+            }
+        }
+    }
+    for path in written.keys().filter(|p| !paired.contains(p)) {
+        let field = format!("file {}", path.display());
+        problems.push(format!(
+            "{field}: written, and the original wrote no such file"
+        ));
+    }
+    let parts: Vec<&str> = problems
+        .iter()
+        .filter_map(|p| p.split(':').next())
+        .collect();
+    assert!(
+        problems.is_empty(),
+        "differs {name} [{}]\n{}",
+        parts.join(","),
+        problems.join("\n")
+    );
+}
+
+static NEXT: AtomicUsize = AtomicUsize::new(0);
+
+/// A short folder for this test process (a tmux socket's path must stay under 104 bytes); the
+/// folders of earlier test processes that have ended go first.
+fn base() -> &'static Path {
+    static BASE: OnceLock<PathBuf> = OnceLock::new();
+    BASE.get_or_init(|| {
+        let temp = std::env::temp_dir();
+        for old in std::fs::read_dir(&temp).into_iter().flatten().flatten() {
+            let name = old.file_name().to_string_lossy().into_owned();
+            let Some(pid) = name.strip_prefix("mesa-app-") else {
+                continue;
+            };
+            let alive = Command::new("/bin/kill")
+                .args(["-0", pid])
+                .stderr(Stdio::null())
+                .status();
+            if alive.is_ok_and(|s| !s.success()) {
+                let _ = std::fs::remove_dir_all(old.path());
+            }
+        }
+        let dir = temp.join(format!("mesa-app-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir.canonicalize().unwrap()
+    })
+}
+
+/// What rust/app-fixture.sh builds once per job, without the original: `mesa init --vault` (the
+/// profile and the vault as initProfile and initVault lay them out), `mesa register --create` of
+/// two git projects, and the files its heredocs write. The files that name the home are per case.
+fn template() -> &'static Path {
+    static TEMPLATE: OnceLock<PathBuf> = OnceLock::new();
+    TEMPLATE.get_or_init(|| {
+        let home = base().join("template");
+        let profile = home.join(".mesa/default");
+        std::fs::create_dir_all(profile.join("sessions")).unwrap();
+        for dir in [
+            home.join(".mesa"),
+            profile.clone(),
+            profile.join("sessions"),
+        ] {
+            chmod(&dir, 0o700);
+        }
+        let vault = home.join("vault");
+        // initVault's LAYOUT: log.md's first line marks a Mesa vault.
+        let log = "- 2026-01-01T00:00:00.000Z vault initialised by mesa\n";
+        write(&vault.join("log.md"), log);
+        write(&vault.join("AGENTS.md"), VAULT_AGENTS);
+        let index =
+            "# Index\n\nOne line per note in `wiki/` and `projects/`: a link and a summary.\n";
+        write(&vault.join("index.md"), index);
+        for folder in ["raw", "wiki", "projects", "receipts", "daily"] {
+            std::fs::create_dir_all(vault.join(folder)).unwrap();
+        }
+        for project in PROJECTS {
+            let dir = home.join("code").join(project);
+            std::fs::create_dir_all(&dir).unwrap();
+            git(&home, &dir, &["init", "-q", "-b", "main"]);
+            write(&dir.join("README.md"), &format!("# {project}\n"));
+            git(&home, &dir, &["add", "README.md"]);
+            let who = [
+                "-c",
+                "user.name=Fixture",
+                "-c",
+                "user.email=fixture@example.com",
+            ];
+            git(
+                &home,
+                &dir,
+                &[&who[..], &["commit", "-qm", "init"]].concat(),
+            );
+            // minimalProject, written after the commit as register does.
+            write(&dir.join("mesa.yaml"), &format!("name: {project}\n"));
+        }
+        for (path, text) in heredocs() {
+            write(&home.join(path), &text);
+        }
+        home
+    })
+}
+
+/// The files app-fixture.sh writes with `cat >"$VAR/path" <<'EOF'`, by path under the home.
+fn heredocs() -> Vec<(String, String)> {
+    let script = std::fs::read_to_string(FIXTURE).unwrap();
+    let mut vars = BTreeMap::from([("HOME".to_owned(), String::new())]);
+    let mut found = Vec::new();
+    let mut lines = script.lines();
+    while let Some(line) = lines.next() {
+        if let Some((name, value)) = line.split_once("=\"$HOME/")
+            && name.chars().all(|c| c.is_ascii_lowercase())
+        {
+            vars.insert(name.to_owned(), value.trim_end_matches('"').to_owned());
+        }
+        let Some(target) = line
+            .strip_prefix("cat >\"$")
+            .and_then(|t| t.strip_suffix("\" <<'EOF'"))
+        else {
+            continue;
+        };
+        let (var, rest) = target.split_once('/').unwrap();
+        let path = match vars[var].as_str() {
+            "" => rest.to_owned(),
+            dir => format!("{dir}/{rest}"),
+        };
+        let body: Vec<&str> = lines.by_ref().take_while(|l| *l != "EOF").collect();
+        found.push((path, body.join("\n") + "\n"));
+    }
+    assert!(
+        found.len() >= 4,
+        "app-fixture.sh: its receipts and tasks.json heredocs are gone"
+    );
+    found
+}
+
+/// The template's files that name the home: the profile's config and its registry.
+fn lay_out_home(home: &Path) {
+    let profile = home.join(".mesa/default");
+    let vault = home.join("vault").display().to_string();
+    write(
+        &profile.join("config.yaml"),
+        &CONFIG.replace("{vault}", &vault),
+    );
+    let mut registry = String::from(
+        "# Projects registered with this profile. Managed by mesa register.\n\nprojects:\n",
+    );
+    for project in PROJECTS {
+        let path = home.join("code").join(project);
+        registry += &format!("  - name: {project}\n    path: {}\n", path.display());
+    }
+    write(&profile.join("registry.yaml"), &registry);
+    for file in ["config.yaml", "registry.yaml"] {
+        chmod(&profile.join(file), 0o600);
+    }
+}
+
+fn fake_tools(bin: &Path, root: &Path) {
+    let refuse = |tool: &str| format!("echo 'fake {tool}: refused in an app case' >&2\nexit 97\n");
+    for tool in REFUSED {
+        script(&bin.join(tool), &refuse(tool));
+    }
+    for (tool, answers) in SCRIPTED {
+        script(&bin.join(tool), &format!("{answers}{}", refuse(tool)));
+    }
+    for path in READERS {
+        let name = Path::new(path).file_name().unwrap();
+        std::os::unix::fs::symlink(path, bin.join(name)).unwrap();
+    }
+    if let Some(git) = on_path("git") {
+        std::os::unix::fs::symlink(git, bin.join("git")).unwrap();
+    }
+    let tmux = match on_path("tmux") {
+        None => "echo 'app case: no tmux on PATH' >&2\nexit 1\n".to_owned(),
+        // rust's tmux-safe guard: this case's TMUX_TMPDIR only, and no -S outside the case.
+        Some(real) => format!(
+            "[ \"$TMUX_TMPDIR\" = '{tmp}' ] && [ -d \"$TMUX_TMPDIR\" ] || {{ echo 'app case tmux: refused, TMUX_TMPDIR is not the case' >&2; exit 1; }}\n\
+             prev=\n\
+             for a in \"$@\"; do\n\
+             \x20 case \"$prev\" in\n\
+             \x20   -S) case \"$a\" in '{root}'/*) ;; *) echo 'app case tmux: refused, -S outside the case' >&2; exit 1 ;; esac; prev=; continue ;;\n\
+             \x20   -L|-f|-c|-T) prev=; continue ;;\n\
+             \x20 esac\n\
+             \x20 case \"$a\" in\n\
+             \x20   -S?*) echo 'app case tmux: refused, write -S <path> as two words' >&2; exit 1 ;;\n\
+             \x20   -*) prev=$a ;;\n\
+             \x20   *) break ;;\n\
+             \x20 esac\n\
+             done\n\
+             unset TMUX TMUX_PANE\n\
+             exec '{real}' \"$@\"\n",
+            tmp = root.join("tmux").display(),
+            root = root.display(),
+            real = real.display(),
+        ),
+    };
+    script(&bin.join("tmux"), &tmux);
+}
+
+/// A tool on the test's own PATH (not the case's): git and tmux.
+fn on_path(tool: &str) -> Option<PathBuf> {
+    let path = std::env::var_os("PATH")?;
+    std::env::split_paths(&path)
+        .map(|dir| dir.join(tool))
+        .find(|p| p.is_file())
+}
+
+type Ran = (Option<i32>, Vec<u8>, Vec<u8>);
+
+fn run(args: &[&str], stdin: &[u8], cwd: &Path, env: &[(&str, &std::ffi::OsStr)]) -> Ran {
+    use std::io::{Read, Write};
+    use std::os::unix::process::CommandExt;
+    let mut command = Command::new(env!("CARGO_BIN_EXE_mesa"));
+    command
+        .args(args)
+        .current_dir(cwd)
+        .env_clear()
+        .envs(env.iter().copied());
+    // Anything that still reaches for the network meets a port nothing listens on.
+    for proxy in [
+        "HTTPS_PROXY",
+        "HTTP_PROXY",
+        "ALL_PROXY",
+        "https_proxy",
+        "http_proxy",
+    ] {
+        command.env(proxy, "http://127.0.0.1:9");
+    }
+    // /usr/bin/git is xcrun's shim: it needs the developer folder the test was given.
+    if let Some(dir) = std::env::var_os("DEVELOPER_DIR") {
+        command.env("DEVELOPER_DIR", dir);
+    }
+    let mut child = command
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .process_group(0)
+        .spawn()
+        .unwrap();
+    let mut pipe = child.stdin.take().unwrap();
+    let input = stdin.to_vec();
+    let writer = std::thread::spawn(move || {
+        let _ = pipe.write_all(&input);
+    });
+    fn drain(mut pipe: impl Read + Send + 'static) -> std::thread::JoinHandle<Vec<u8>> {
+        std::thread::spawn(move || {
+            let mut bytes = Vec::new();
+            let _ = pipe.read_to_end(&mut bytes);
+            bytes
+        })
+    }
+    let out = drain(child.stdout.take().unwrap());
+    let err = drain(child.stderr.take().unwrap());
+    let start = Instant::now();
+    let status = loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            break status.code();
+        }
+        if start.elapsed() > TIMEOUT {
+            let group = format!("-{}", child.id());
+            let _ = Command::new("/bin/kill")
+                .args(["-KILL", "--", &group])
+                .status();
+            let _ = child.wait();
+            break None;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    };
+    let _ = writer.join();
+    (status, out.join().unwrap(), err.join().unwrap())
+}
+
+/// Ends the tmux servers a case started, each by its socket in the case's folder.
+fn stop_tmux(bin: &Path, tmux: &Path) {
+    for dir in std::fs::read_dir(tmux).into_iter().flatten().flatten() {
+        for socket in std::fs::read_dir(dir.path())
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
+            let _ = Command::new(bin.join("tmux"))
+                .env_clear()
+                .env("TMUX_TMPDIR", tmux)
+                .arg("-S")
+                .arg(socket.path())
+                .arg("kill-server")
+                .stderr(Stdio::null())
+                .status();
+        }
+    }
+}
+
+/// rust-anything's redact_cwd: the case's folder, its real path first, as [CWD].
+fn redact_cwd(text: &str, cwd: &Path) -> String {
+    let real = cwd.canonicalize().unwrap_or_else(|_| cwd.to_owned());
+    text.replace(&*real.to_string_lossy(), "[CWD]")
+        .replace(&*cwd.to_string_lossy(), "[CWD]")
+}
+
+/// This home written as the recorder's, so the `home` normalizer folds it as it folded that one.
+fn home_as_recorded(text: &str, home: &Path) -> String {
+    text.replace(&*home.to_string_lossy(), &recording().home)
+}
+
+/// What the recording says: the recorder's home, the normalizers in the order rust-anything
+/// applies them (rust-anything.json), and each case's wild fields (rust-anything.cases.json).
+struct Recording {
+    home: String,
+    normalizers: Vec<Regex>,
+    wild: BTreeMap<String, Vec<String>>,
+}
+
+fn recording() -> &'static Recording {
+    static RECORDING: OnceLock<Recording> = OnceLock::new();
+    RECORDING.get_or_init(|| {
+        let read = |file: &str| -> Value {
+            let text = std::fs::read_to_string(Path::new(CASES).join(file)).unwrap();
+            serde_json::from_str(&text).unwrap()
+        };
+        let config = read("rust-anything.json");
+        let mut patterns: Vec<&str> = config["normalize"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|name| match name.as_str().unwrap() {
+                "timestamps" => TIMESTAMP,
+                "uuids" => UUID,
+                other => panic!("normalizer {other} is not one rust-anything has"),
+            })
+            .collect();
+        let named = config["normalizers"].as_object().unwrap();
+        patterns.extend(named.values().map(|p| p.as_str().unwrap()));
+        let words = |v: &Value| {
+            v.as_array()
+                .unwrap()
+                .iter()
+                .map(|f| f.as_str().unwrap().to_owned())
+                .collect()
+        };
+        let cases = read("rust-anything.cases.json");
+        Recording {
+            home: named["home"].as_str().unwrap().to_owned(),
+            normalizers: patterns
+                .into_iter()
+                .map(|p| Regex::new(p).unwrap())
+                .collect(),
+            wild: cases["cases"]
+                .as_object()
+                .unwrap()
+                .iter()
+                .map(|(name, entry)| (name.clone(), words(&entry["wild"])))
+                .collect(),
+        }
+    })
+}
+
+/// A case the recording has no entry for reads its wildcards everywhere (rust-anything's wild_in).
+fn wild_fields(name: &str) -> Vec<String> {
+    let every = || ["stdout", "stderr"].map(str::to_owned).to_vec();
+    recording().wild.get(name).cloned().unwrap_or_else(every)
+}
+
+fn normalize(text: &str) -> String {
+    let fold = |text: String, re: &Regex| re.replace_all(&text, "[..]").into_owned();
+    recording().normalizers.iter().fold(text.to_owned(), fold)
+}
+
+/// rust-anything's compare_with: None when the two match, else the first line where they part.
+fn differs(expected: &str, actual: &str, wild: bool) -> Option<String> {
+    let (e, a) = (normalize(expected), normalize(actual));
+    if if wild { text_matches(&e, &a) } else { e == a } {
+        return None;
+    }
+    let (el, al): (Vec<&str>, Vec<&str>) = (e.lines().collect(), a.lines().collect());
+    let same = |x: &str, y: &str| if wild { line_matches(x, y) } else { x == y };
+    let at = el.iter().zip(&al).position(|(x, y)| !same(x, y));
+    let at = at.unwrap_or(el.len().min(al.len()));
+    let (x, y) = (
+        el.get(at).unwrap_or(&"(none)"),
+        al.get(at).unwrap_or(&"(none)"),
+    );
+    // A long JSON line is shown from a little before where the two part.
+    let col = x.chars().zip(y.chars()).take_while(|(p, q)| p == q).count();
+    let col = col.saturating_sub(80);
+    let cut = |s: &str| s.chars().skip(col).take(300).collect::<String>();
+    Some(format!(
+        "line {}, from column {}\n  expected: {}\n  got:      {}",
+        at + 1,
+        col + 1,
+        cut(x),
+        cut(y)
+    ))
+}
+
+/// trycmd's matching: `[..]` is any text within a line, a `...` line any number of lines.
+fn text_matches(expected: &str, actual: &str) -> bool {
+    if expected.ends_with('\n') != actual.ends_with('\n') {
+        return false;
+    }
+    let lines = |t: &str| -> Vec<String> {
+        match t.strip_suffix('\n').unwrap_or(t) {
+            "" if t.is_empty() => Vec::new(),
+            body => body.split('\n').map(str::to_owned).collect(),
+        }
+    };
+    let (e, a) = (lines(expected), lines(actual));
+    let m = a.len();
+    let mut next = vec![false; m + 1];
+    next[m] = true;
+    for line in e.iter().rev() {
+        let mut cur = vec![false; m + 1];
+        for j in (0..=m).rev() {
+            cur[j] = if line == "..." {
+                next[j] || (j < m && cur[j + 1])
+            } else {
+                j < m && line_matches(line, &a[j]) && next[j + 1]
+            };
+        }
+        next = cur;
+    }
+    next[0]
+}
+
+fn line_matches(expected: &str, actual: &str) -> bool {
+    let parts: Vec<&str> = expected.split("[..]").collect();
+    let [first, .., last] = parts[..] else {
+        return expected == actual;
+    };
+    let Some(mut rest) = actual
+        .strip_prefix(first)
+        .and_then(|r| r.strip_suffix(last))
+    else {
+        return false;
+    };
+    for mid in &parts[1..parts.len() - 1] {
+        match rest.find(mid) {
+            Some(i) => rest = &rest[i + mid.len()..],
+            None => return false,
+        }
+    }
+    true
+}
+
+/// The written file an expected one is: the same path, else the first unpaired one whose path
+/// differs only where a normalizer matches (a file named by a time or an id).
+fn pair(path: &Path, written: &BTreeMap<PathBuf, Vec<u8>>, paired: &[PathBuf]) -> Option<PathBuf> {
+    if written.contains_key(path) {
+        return Some(path.to_owned());
+    }
+    let shape = |p: &Path| normalize(&p.to_string_lossy());
+    written
+        .keys()
+        .find(|p| !paired.contains(p) && shape(p) == shape(path))
+        .cloned()
+}
+
+/// Every file under `root`, by its path from there.
+fn files(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
+    let mut found = BTreeMap::new();
+    let mut stack = vec![root.to_owned()];
+    while let Some(dir) = stack.pop() {
+        for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+            let path = entry.path();
+            match entry.file_type() {
+                Ok(kind) if kind.is_dir() => stack.push(path),
+                Ok(kind) if kind.is_file() => {
+                    let bytes = std::fs::read(&path).unwrap_or_default();
+                    found.insert(path.strip_prefix(root).unwrap().to_owned(), bytes);
+                }
+                _ => {}
+            }
+        }
+    }
+    found
+}
+
+fn copy_tree(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    std::fs::set_permissions(to, std::fs::metadata(from).unwrap().permissions()).unwrap();
+    for entry in std::fs::read_dir(from).unwrap().flatten() {
+        let target = to.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy_tree(&entry.path(), &target);
+        } else {
+            std::fs::copy(entry.path(), &target).unwrap();
+        }
+    }
+}
+
+fn git(home: &Path, dir: &Path, args: &[&str]) {
+    let mut command = Command::new(on_path("git").expect("app cases need git on PATH"));
+    command
+        .args(args)
+        .current_dir(dir)
+        .env_clear()
+        .env("HOME", home)
+        .env("PATH", "/usr/bin:/bin")
+        // Fixed dates make the projects' commits, and so their hashes, the recorder's.
+        .env("GIT_AUTHOR_DATE", "2026-01-01T00:00:00Z")
+        .env("GIT_COMMITTER_DATE", "2026-01-01T00:00:00Z");
+    if let Some(developer) = std::env::var_os("DEVELOPER_DIR") {
+        command.env("DEVELOPER_DIR", developer);
+    }
+    assert!(
+        command.status().unwrap().success(),
+        "git {args:?} failed in {}",
+        dir.display()
+    );
+}
+
+fn write(path: &Path, text: &str) {
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, text).unwrap();
+}
+
+fn script(path: &Path, body: &str) {
+    write(path, &format!("#!/bin/sh\n{body}"));
+    chmod(path, 0o755);
+}
+
+fn chmod(path: &Path, mode: u32) {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+}

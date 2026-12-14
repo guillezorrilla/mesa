@@ -24,4 +24,8 @@ claude-stream-events = { path = "../../packages/core/rust/claude-stream-events" 
 codex-appserver-events = { path = "../../packages/core/rust/codex-appserver-events" }
 html-markdown = { path = "../../packages/core/rust/html-markdown" }
 
+[dev-dependencies]
+# The app cases (tests/common) normalize as rust-anything does, with the crate it uses.
+regex = "1"
+
 [workspace]

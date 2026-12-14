@@ -2,6 +2,30 @@
 
 The cutover makes `rust/app`'s binary the only `mesa` (ADR draft: docs/adr/0035-mesa-is-the-rust-binary.md). This file holds what it needs that does not wait on the last ports: the sweep list of every fallback left, and the exact flip.
 
+## App cases as Rust tests
+
+`node rust/app-tests.mjs && cargo fmt --manifest-path rust/app/Cargo.toml` turns rust/app-cases into rust/app/tests/app_<family>.rs (101 files, one per first word, 1080 cases). Each test calls tests/common's `case(name, argv, exit code)`, which:
+
+- builds the invented home rust/app-fixture.sh builds on the recorder, without the original: the profile as `mesa init --vault` writes it (tests/common/config.yaml is buildConfig's defaults, the vault path filled in per case; `sessions/` and the profile folder 0700), the vault as initVault lays it out (log.md, the template AGENTS.md, index.md, the five folders), the two git projects with the recorder's fixed dates (so the same commit, fc2ad6c9 for lantern-cove), `mesa.yaml` and `registry.yaml` as `register --create` writes them, and the receipts and tasks.json read from app-fixture.sh's own heredocs (one owner while both exist);
+- runs the debug binary on the case's argv and stdin in an empty folder, with `env -i` and only HOME, PATH, TMUX_TMPDIR, MESA_TEST_BIN, NO_COLOR, TZ=UTC (the runner's zone), a proxy that refuses, and DEVELOPER_DIR when set;
+- compares as `rust-anything app replay` does: the case's folder as [CWD], this home written as the recorder's before rust-anything.json's normalizers run on both sides, `[..]` and `...` wild only in the fields rust-anything.cases.json marks, the exit code, and every file written in the folder against the case's `.out` (paired by normalized name, none extra).
+
+Nothing real is reached: node is off PATH, so a fallback fails the test (`fallback <case>`); PATH is the case's fakes, then /usr/bin:/bin; curl, security, launchctl, open, caffeinate, brew, pbcopy, afplay and say refuse (exit 97); gh answers as an installed, signed-out gh and osascript as an empty Keychain (keychain.rs's get and delete find nothing), and refuse anything else; MESA_TEST_BIN sends the binary's absolute paths (/bin/launchctl, /usr/bin/curl, /usr/bin/osascript, /usr/bin/open) to those fakes, which only a debug build honours, so the generated files are `#![cfg(debug_assertions)]` and compile to nothing under `--release`; tmux runs only through a guard pinned to the case's own TMUX_TMPDIR, and each server a case started is killed by its socket. Tools the recorder lacked (claude, codex, agy, gcloud, twg) stay absent. Not compared: `.effects` (the HTTP CONNECT lines of update check, update revoked and example-008-phone; the network is refused here) and removed-file lists (no case has one).
+
+Switched off: every test is `#[ignore]` (`ON = false` in rust/app-tests.mjs), so `cargo test` stays as it was. Run them with `cargo test --manifest-path rust/app/Cargo.toml --tests -- --ignored`.
+
+Local run, 2026-12-13, on feat/rust-port at 28e83281 (macOS, debug build, about 70 s): 1067 of 1080 pass.
+
+| Group | Cases | Why |
+| --- | --- | --- |
+| Falls back: needs the original install | hooks-install-json, automations-install-json | `hooks install` installs the command that runs mesa (`self_words`, `node .../mesa.js`) and hands back when node is not on PATH; `automations install` likewise writes the launchd job's command. At the cutover both write the Rust binary's path (`needs-original` rows). |
+| Falls back: not ported | update-check-json, update-revoked-json, example-010-profile | `update check` and `update revoked` read the update host; example-010 is `--profile work automations add` on a profile that does not exist. |
+| Host: tmux version | doctor-json, doctor-other-profile-json, example-001-doctor | this machine has tmux 3.7c, the runner 3.8; the recording keeps the version. |
+| Host: Obsidian and `open` | obsidian-manager-json, obsidian-manager-text, vault-open-json | Obsidian is installed here (`installed: true`), and `open` is a fake that refuses, where the runner's real `open` failed with LaunchServices' error. |
+| Host: repo checkout path | skills-list-json, skills-list-project-json | the bundled skills' `id` and `path` are the checkout (`/Users/runner/work/mesa/mesa/skills/...`), which no normalizer folds; at the cutover the skills come from the install, not `original::ROOT`. |
+
+At the cutover: set `ON = true`, regenerate, and replace rust-app-replay.yml's replay step with `cargo test --manifest-path rust/app/Cargo.toml --tests` (debug) on the same macOS runner with tmux; rust-app-record.yml, rust/app-fixture.sh and rust/app-shard.mjs go, and the heredocs move into tests/common. A new case is then a `.toml` and its expected files written by hand and reviewed, as there is no original to record.
+
 ## Sweep list
 
 The table at the end is every place the Rust binary still hands a call to the original, by command. Regenerate it after each port wave with `node rust/cutover-inventory.mjs`; the cutover is ready when it has no `hand-off`, `None`, `?` or `unrouted` row left, and every `needs-original` row points at the Rust binary instead. Then `crate::original`, `RUST_ANYTHING_MODE` and `RUST_ANYTHING_UNIT_*` go, with `units/mod.rs`'s fall-through.
