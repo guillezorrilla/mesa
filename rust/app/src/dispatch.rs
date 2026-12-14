@@ -21,6 +21,7 @@ pub enum Step {
 }
 
 /// A command about to run: its name, bound arguments, parsed flags and whether `--json` was asked.
+#[derive(Clone)]
 pub struct Call {
     pub name: String,
     pub args: Vec<(String, Bound)>,
@@ -29,6 +30,7 @@ pub struct Call {
 }
 
 /// One declared argument's value: a word, or the rest of the words (`more...`).
+#[derive(Clone)]
 pub enum Bound {
     One(String),
     Rest(Vec<String>),

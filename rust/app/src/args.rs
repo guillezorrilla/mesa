@@ -2,7 +2,7 @@
 //! positionals. A short option, an ambiguous value or anything strict mode rejects is `None`:
 //! the caller hands the call to the original rather than copy Node's messages.
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct Parsed {
     pub positionals: Vec<String>,
     /// Each option as given, in order: its name and, for a string option, its value.
@@ -16,6 +16,13 @@ impl Parsed {
             positionals: Vec::new(),
             given,
         }
+    }
+
+    /// The options with `name` given as `value` too: one a caller in this process sets that no flag
+    /// carries (a phone send's `via`).
+    pub fn with(mut self, name: &str, value: &str) -> Parsed {
+        self.given.push((name.into(), Some(value.into())));
+        self
     }
 
     pub fn given(&self, name: &str) -> bool {

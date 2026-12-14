@@ -215,6 +215,40 @@ fn unarchive(call: &Call) -> Option<ExitCode> {
     Some(say_data(call.json, &Value::Object(data), &text))
 }
 
+/// `mesa rename <session> <name>` (inspect.ts `rename`, edits.ts `renameSession`): the name
+/// trimmed onto the record; its spec has no kind, so no receipt. --auto names it with Claude Haiku,
+/// which is the original's.
+pub fn rename(call: &Call) -> Option<ExitCode> {
+    let id = call.one("session")?;
+    let name = call.one("name");
+    if call.values.given("auto") == name.is_some() {
+        return Some(crate::output::usage_error(
+            call.json,
+            "pass either a name or --auto",
+        ));
+    }
+    let Some(name) = name else {
+        // shortcut: autoName asks Claude Haiku, which this port does not; an unknown id still answers.
+        return crate::lookups::session(call, id);
+    };
+    // sessionName runs before the record is read.
+    let name = crate::schema::js_trim(name);
+    if name.is_empty() {
+        return Some(crate::output::usage_error(call.json, "the name is empty"));
+    }
+    if let Some(code) = crate::lookups::session(call, id) {
+        return Some(code);
+    }
+    let dir = crate::profile::path(call, "sessions")?;
+    let written =
+        match crate::records::update(Path::new(&dir), id, |_| vec![("name", Some(json!(name)))])? {
+            Ok(written) => written,
+            Err(message) => return Some(crate::output::fail(call.json, "not_found", &message)),
+        };
+    let text = format!("renamed {id} to {name}");
+    recorded(call, written, &text)
+}
+
 /// recordedOutput of an action with no receipt: its record, `receipt: null`.
 fn recorded(call: &Call, mut written: Map<String, Value>, text: &str) -> Option<ExitCode> {
     written.insert("receipt".into(), Value::Null);

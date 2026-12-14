@@ -194,7 +194,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     }
     let read = match crate::pending::read(call, id)? {
         Ok(read) => read,
-        Err(code) => return Some(code),
+        Err(failed) => return Some(failed.answer(json)),
     };
     let Some((prompt, key)) = read.prompt else {
         return Some(stale(

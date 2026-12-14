@@ -29,6 +29,9 @@ codex-appserver-events = { path = "../../packages/core/rust/codex-appserver-even
 html-markdown = { path = "../../packages/core/rust/html-markdown" }
 js-json = { path = "../../packages/core/rust/js-json" }
 yaml = { path = "../../packages/core/rust/yaml" }
+tungstenite = { version = "=0.30.0", features = ["rustls-tls-webpki-roots"] }
+rustls = { version = "=0.23.45", default-features = false, features = ["ring", "std", "tls12"] }
+notify = "=8.2.2"
 
 [build-dependencies]
 # build.rs reads cargo metadata for the attributions; already in the lock.

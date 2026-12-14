@@ -1,0 +1,480 @@
+//! packages/core/src/phone/serve/answer.ts `answerCall`: one call from the phone answered through
+//! the owners the CLI's commands use, or the message of the error the original throws.
+//!
+//! shortcut: only the calls below answer yet; the listener stays the original's (phone_pair.rs
+//! `serve`) until every call does. The rest are listed in rust/MAP.md's Phone row.
+//! shortcut: some calls go through their command's whole answer (`command`), its flags parsed
+//! again; give each owner a function returning data when it is next touched.
+
+use serde_json::{Value, json};
+
+use crate::dispatch::Call;
+use crate::phone_rows::Kept;
+
+/// `answerCall(deps, call)` for a call phone_rpc.rs checked.
+pub fn answer(call: &Call, kept: &Kept, asked: &Value) -> Result<Value, String> {
+    let method = asked["method"].as_str().unwrap_or_default();
+    let text = |k: &str| asked[k].as_str().unwrap_or_default();
+    match method {
+        "sessions" => Ok(json!({"rows": board_rows(call, kept)?})),
+        "worktrees" => worktrees(call, text("project")),
+        "inbox" => inbox(call),
+        "prompt" => prompt(call, text("id")),
+        "prompts" => prompts(call),
+        "send" => reply(call, kept, asked),
+        "answer" => answer_prompt(call, asked),
+        "act" => act(call, asked),
+        "unqueue" => {
+            crate::phone_queue::remove(&queue_file(call)?, text("message")).map(|_| json!({}))
+        }
+        "keys" => {
+            let keys: Vec<&str> = asked["keys"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .collect();
+            let values = [&[text("id")], keys.as_slice()].concat();
+            run(call, &["keys"], &values, &[("via", "phone")])
+                .map(|_| json!({}))
+                .map_err(|e| crate::host::js_string(&e["message"]))
+        }
+        // answer.ts OUTPUT: a few screens of a phone, as `mesa logs --tail` reads them.
+        "output" => command(call, &["logs", "--tail=120"], &[text("id")])
+            .map(|log| json!({"lines": log["lines"]})),
+        "screen" => screen(call, text("id"), &asked["cols"], &asked["rows"]),
+        "usage" => usage(call, kept),
+        "projects" => shown(call).map(|rows| {
+            let shown: Vec<Value> = rows
+                .iter()
+                .map(|p| json!({"name": p["name"], "label": p["label"]}))
+                .collect();
+            json!({"projects": shown})
+        }),
+        "history" => {
+            let names: Vec<String> = shown(call)?
+                .iter()
+                .filter_map(|p| p["name"].as_str().map(str::to_owned))
+                .collect();
+            let query = Some(crate::schema::js_trim(text("query"))).filter(|q| !q.is_empty());
+            crate::phone_history::phone_history(
+                &names,
+                query,
+                |project| run(call, &["history"], &[project], &[]),
+                |project, query| run(call, &["history", "search"], &[project, query], &[]),
+            )
+        }
+        "pushes" => pushes(call, &asked["set"]),
+        "noticesRead" => command(call, &["notifications", "read", "--all"], &[]),
+        // The command refuses an empty id as usage; markRead finds no such item.
+        "noticeRead" if text("id").is_empty() => Err("no inbox item ".into()),
+        "noticeRead" => command(call, &["notifications", "read"], &[text("id")]).map(|_| json!({})),
+        "mark" => {
+            let how = if asked["unread"] == true {
+                "unread"
+            } else {
+                "read"
+            };
+            command(call, &[how], &[text("id")]).map(|_| json!({}))
+        }
+        _ => Err(format!(
+            "mesa phone serve does not answer {method} in Rust yet"
+        )),
+    }
+}
+
+/// answer.ts `boardRows`: the phone's rows as the kept look has them, each waiting one with its
+/// `ask`, each with how many replies it has queued.
+pub fn board_rows(call: &Call, kept: &Kept) -> Result<Vec<Value>, String> {
+    let rows = crate::phone_rows::phone_rows(&kept.board(call)?);
+    let rows = kept.asked(call, rows);
+    let held = crate::phone_queue::all(&queue_file(call)?)?;
+    Ok(crate::phone_rows::queued_rows(rows, &held))
+}
+
+/// The profile's phone-queue.json (service.ts `queueFile`).
+pub fn queue_file(call: &Call) -> Result<std::path::PathBuf, String> {
+    let root = crate::profile::path(call, "root").ok_or("no profile")?;
+    Ok(std::path::Path::new(&root).join("phone-queue.json"))
+}
+
+/// session-steer.ts `send`: `mesa send` as a person, its receipt naming the phone; `yes` past a
+/// guardrail ask. The command's error whole; `unanswered` set where Rust does not answer it.
+pub fn send(call: &Call, id: &str, text: &str, yes: bool) -> Result<Value, Value> {
+    let words: &[&str] = if yes {
+        &["send", "--no-from", "--yes"]
+    } else {
+        &["send", "--no-from"]
+    };
+    run(call, words, &[id, text], &[("via", "phone")])
+}
+
+/// deliver.ts `waitsForTurn` (BUSY_STATES) or waiting on a person (WAITING_STATES).
+pub fn busy(state: &Value) -> bool {
+    matches!(state.as_str(), Some("working" | "queued"))
+}
+
+/// answer.ts `managed`: the session the call names, as the board has it now or archived, as the
+/// phone shows it; not_found for one that is no Mesa session's.
+fn managed(call: &Call, kept: &Kept, id: &str) -> Result<Value, String> {
+    let find = |rows: Vec<Value>| rows.into_iter().find(|r| r["id"] == id);
+    let found = match find(kept.board(call)?) {
+        Some(row) => Some(row),
+        None if crate::board::empty(call).is_some() => None,
+        None => find(
+            crate::board_look::rows(call, "archived")
+                .ok_or("mesa phone serve does not answer this board in Rust yet")?,
+        ),
+    };
+    match found {
+        Some(row) if row["managed"] == true => Ok(crate::phone_rows::to_phone_row(&row)),
+        _ => Err(format!("no session {id}")),
+    }
+}
+
+/// answer-steer.ts `reply`: typed now through `mesa send` (`mesa type` for a plain terminal), or,
+/// to a session at work the guardrail lets through, queued for when its turn ends; a stop the
+/// guardrail makes is the phone's ask or block.
+fn reply(call: &Call, kept: &Kept, asked: &Value) -> Result<Value, String> {
+    let id = asked["id"].as_str().unwrap_or_default();
+    let row = managed(call, kept, id)?;
+    let terminal = row["terminal"] == true;
+    let mut text = asked["text"].as_str().unwrap_or_default().to_owned();
+    if let Some(image) = asked["image"].as_str().filter(|i| !i.is_empty()) {
+        if terminal {
+            return Err(format!("session {id} is a terminal; it takes no photo"));
+        }
+        text = photo(call, id, image, &text)?;
+    }
+    let text = text.as_str();
+    let yes = asked["yes"] == true;
+    if !terminal && busy(&row["state"]) {
+        let dir = crate::profile::path(call, "sessions").ok_or("no profile")?;
+        let record = crate::records::get(std::path::Path::new(&dir), id)
+            .ok_or_else(|| format!("mesa phone serve does not read session {id} in Rust yet"))?;
+        let project = record.get("project").and_then(Value::as_str);
+        let scope = project.filter(|p| *p != crate::records::GENERAL_PROJECT);
+        let typed = crate::untrusted::typeable(text);
+        let check = crate::guardrail::check(call, &typed, scope)
+            .ok_or("mesa phone serve does not check this reply in Rust yet")?;
+        if check.verdict == "allow" || (check.verdict == "ask" && yes) {
+            crate::phone_queue::add(&queue_file(call)?, id, text, yes)?;
+            return Ok(json!({"status": "queued"}));
+        }
+    }
+    let sent = if terminal {
+        let words: &[&str] = if yes { &["type", "--yes"] } else { &["type"] };
+        run(call, words, &[id, text], &[("via", "phone")])
+    } else {
+        send(call, id, text, yes)
+    };
+    match sent {
+        Ok(_) => Ok(json!({"status": "sent"})),
+        Err(e) if e["code"] == "guardrail_blocked" => {
+            let check = &e["details"];
+            let status = if check["verdict"] == "block" {
+                "blocked"
+            } else {
+                "ask"
+            };
+            Ok(json!({"status": status, "reason": check["reason"]}))
+        }
+        Err(e) => Err(crate::host::js_string(&e["message"])),
+    }
+}
+
+/// session-steer.ts `image`: the photo kept in phone-images/<sha256, 16>.jpg (a refused one too),
+/// then images.ts `sessionImagePrompt`: the prompt that sends it after `note`, for a live Claude
+/// Code session. The file is read back as just written (its revision cannot have moved).
+fn photo(call: &Call, id: &str, image: &str, note: &str) -> Result<String, String> {
+    use sha2::{Digest, Sha256};
+    use std::os::unix::fs::DirBuilderExt;
+    let jpeg = crate::base64url::node_decode(image);
+    let root = crate::profile::path(call, "root").ok_or("no profile")?;
+    let dir = format!("{root}/phone-images");
+    let unsure = || "mesa phone serve does not keep this photo in Rust yet".to_owned();
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(&dir)
+        .map_err(|_| unsure())?;
+    let revision: String = Sha256::digest(&jpeg)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    let path = format!("{dir}/{}.jpg", &revision[..16]);
+    crate::state::write_atomic(std::path::Path::new(&path), &jpeg, 0o600).ok_or_else(unsure)?;
+    known(call, id)?;
+    let sessions = crate::profile::path(call, "sessions").ok_or("no profile")?;
+    let record = crate::records::get(std::path::Path::new(&sessions), id).ok_or_else(unsure)?;
+    if record.get("agent").and_then(Value::as_str) != Some("claude")
+        || record.get("kind").and_then(Value::as_str) != Some("interactive")
+        || record.get("endedAt").is_some_and(crate::js_json::truthy)
+    {
+        return Err("image delivery requires a live Claude Code session".into());
+    }
+    let png = jpeg.starts_with(&[137, 80, 78, 71, 13, 10, 26, 10]);
+    let webp = jpeg.len() >= 12 && &jpeg[..4] == b"RIFF" && &jpeg[8..12] == b"WEBP";
+    if !(png || webp || jpeg.starts_with(&[255, 216, 255])) {
+        return Err("choose a PNG, JPEG, or WebP image".into());
+    }
+    let note = crate::schema::js_trim(note);
+    let head = if note.is_empty() {
+        String::new()
+    } else {
+        format!("{note}\n\n")
+    };
+    let quoted = crate::js_json::compact(&json!(path));
+    Ok(format!("{head}Read this image as visual input: {quoted}"))
+}
+
+/// screen.ts `sessionScreen`: the window held at the phone's size (resizeSession, hold), where
+/// its output log ends (outputSince's `to` with no `from`), then backend.ts `captureScreen`:
+/// its history and screen with colours, lines ended CRLF, the cursor placed after.
+fn screen(call: &Call, id: &str, cols: &Value, rows: &Value) -> Result<Value, String> {
+    known(call, id)?;
+    let dir = crate::profile::path(call, "sessions").ok_or("no profile")?;
+    let record = crate::records::get(std::path::Path::new(&dir), id)
+        .ok_or_else(|| format!("mesa phone serve does not read session {id} in Rust yet"))?;
+    let tmux = &record["tmux"];
+    let target = (
+        tmux["session"].as_str().unwrap_or_default(),
+        tmux["window"].as_str().unwrap_or_default(),
+    );
+    let socket = crate::tmux::socket(call).ok_or("no profile")?;
+    let on = |command: &str, rest: &[&str]| {
+        crate::tmux::on_window(&socket, target, command, rest).map_err(|failed| failed.message)
+    };
+    let (x, y) = (cols.to_string(), rows.to_string());
+    on("resize-window", &["-x", &x, "-y", &y])?;
+    let logs = crate::profile::path(call, "logs").ok_or("no profile")?;
+    let at = std::fs::metadata(format!("{logs}/{id}.log")).map_or(0, |m| m.len());
+    let cursor = on("display-message", &["-p", "#{cursor_x} #{cursor_y}"])?;
+    let text = on("capture-pane", &["-p", "-e", "-S", "-"])?;
+    // Number() of each word, 0 when missing; tmux prints two whole numbers, never NaN's words.
+    let mut words = crate::schema::js_trim(&cursor)
+        .split(' ')
+        .map(|n| n.parse::<i64>().unwrap_or(0));
+    let (cx, cy) = (words.next().unwrap_or(0), words.next().unwrap_or(0));
+    let lines = text
+        .strip_suffix('\n')
+        .unwrap_or(&text)
+        .replace('\n', "\r\n");
+    let screen = format!("{lines}\x1b[{};{}H", cy + 1, cx + 1);
+    Ok(json!({"text": screen, "at": at}))
+}
+
+/// start.ts `shown`: the projects not hidden, by their last session (`mesa projects`).
+fn shown(call: &Call) -> Result<Vec<Value>, String> {
+    let rows = command(call, &["projects", "--sort=last-session"], &[])?;
+    Ok(rows
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|p| !crate::js_json::truthy(&p["hidden"]))
+        .cloned()
+        .collect())
+}
+
+/// answer.ts `usage`: `mesa usage`'s report (usage.rs list), then the board's Mesa sessions.
+fn usage(call: &Call, kept: &Kept) -> Result<Value, String> {
+    let unsure = || "mesa phone serve does not answer usage in Rust yet".to_owned();
+    let listed = crate::output::quietly(|| crate::usage::list(call, None)).ok_or_else(unsure)?;
+    let board = kept.board(call)?;
+    let rows: Vec<Value> = crate::phone_rows::managed(&board)
+        .map(crate::phone_rows::to_phone_row)
+        .collect();
+    crate::phone_usage::phone_usage(&listed.report, &rows).ok_or_else(unsure)
+}
+
+/// pushes.ts `answerPushes`: each of `set` as `mesa config set phone.<key>` sets it, in the
+/// schema's order, then the phone settings read back.
+fn pushes(call: &Call, set: &Value) -> Result<Value, String> {
+    for (key, value) in set.as_object().into_iter().flatten() {
+        let text = match value {
+            Value::String(s) => s.clone(),
+            Value::Number(_) => crate::js_json::number_text(value.as_f64().unwrap_or_default()),
+            other => other.to_string(),
+        };
+        command(call, &["config", "set"], &[&format!("phone.{key}"), &text])?;
+    }
+    let unsure = || "mesa phone serve does not read these settings in Rust yet".to_owned();
+    let config = crate::output::quietly(|| crate::config::open(call))
+        .ok_or_else(unsure)?
+        .map_err(|_| unsure())?;
+    let phone = &config["phone"];
+    Ok(
+        json!({"push": phone["push"], "awayAfter": phone["awayAfter"], "finished": phone["finished"]}),
+    )
+}
+
+/// answer.ts `answer`: `mesa answer` as a person on the phone; `stale` when the prompt answered
+/// is no longer the one waiting (isStale).
+fn answer_prompt(call: &Call, asked: &Value) -> Result<Value, String> {
+    let id = asked["id"].as_str().unwrap_or_default();
+    let prompt = format!("--prompt={}", asked["prompt"].as_str().unwrap_or_default());
+    let mut words = vec!["answer".to_owned(), prompt];
+    if let Some(text) = asked["text"].as_str() {
+        words.push(format!("--text={text}"));
+    }
+    let words: Vec<&str> = words.iter().map(String::as_str).collect();
+    let mut values = vec![id];
+    values.extend(asked["option"].as_str());
+    match run(call, &words, &values, &[("via", "phone")]) {
+        Ok(_) => Ok(json!({"status": "answered"})),
+        Err(e) if e["details"]["stale"] == true => Ok(json!({"status": "stale"})),
+        Err(e) => Err(crate::host::js_string(&e["message"])),
+    }
+}
+
+/// session-steer.ts `act`: the action on the session through its command (`mesa stop` without
+/// --descendants is sessions.stop); the session a resume, fork or handoff started.
+fn act(call: &Call, asked: &Value) -> Result<Value, String> {
+    let id = asked["id"].as_str().unwrap_or_default();
+    let action = asked["action"].as_str().unwrap_or_default();
+    let text = asked["text"].as_str().unwrap_or_default();
+    let started = |data: Value| json!({"session": data["id"]});
+    match action {
+        "resume" | "fork" => command(call, &[action], &[id]).map(started),
+        "rename" => command(call, &["rename"], &[id, text]).map(|_| json!({})),
+        "stop" | "archive" | "unarchive" => command(call, &[action], &[id]).map(|_| json!({})),
+        "handoff" => handoff(call, id, text).map(|data| json!({"session": data["to"]})),
+        _ => Err(format!(
+            "mesa phone serve does not {action} sessions in Rust yet"
+        )),
+    }
+}
+
+/// session-steer.ts `act` handoff: the phone's note written to handoffs/phone-<id>.md for
+/// `mesa handoff` to copy, and removed after, whatever the handoff did.
+fn handoff(call: &Call, id: &str, text: &str) -> Result<Value, String> {
+    let unsure = || "mesa phone serve does not write this handoff note in Rust yet".to_owned();
+    let dir = crate::profile::path(call, "handoffs").ok_or("no profile")?;
+    let note = format!(
+        "{dir}/phone-{}.md",
+        crate::state::uuid().ok_or_else(unsure)?
+    );
+    std::fs::create_dir_all(&dir).map_err(|_| unsure())?;
+    crate::state::write_atomic(std::path::Path::new(&note), text.as_bytes(), 0o666)
+        .ok_or_else(unsure)?;
+    let done = command(call, &["handoff", &format!("--note={note}")], &[id]);
+    let _ = std::fs::remove_file(&note);
+    done
+}
+
+/// store.ts `get`'s refusal of an id that names no readable record; `Err` when this port is
+/// not sure of the record.
+fn known(call: &Call, id: &str) -> Result<(), String> {
+    let dir = crate::profile::path(call, "sessions").ok_or("no profile")?;
+    let unsure = || format!("mesa phone serve does not read session {id} in Rust yet");
+    if !crate::profile::is_session_id(id) {
+        return Err(format!("no session {id}"));
+    }
+    match crate::records::find(std::path::Path::new(&dir), id) {
+        Some(Ok(Some(_))) => Ok(()),
+        Some(Ok(None)) => Err(format!("no session {id}")),
+        _ => Err(unsure()),
+    }
+}
+
+/// answer.ts `prompt`: session `id`'s pending prompt (pendingPrompt), without its session.
+fn prompt(call: &Call, id: &str) -> Result<Value, String> {
+    known(call, id)?;
+    let read = crate::output::quietly(|| crate::pending::prompt(call, id));
+    let mut prompt = read
+        .ok_or_else(|| format!("mesa phone serve does not read session {id}'s prompt in Rust yet"))?
+        .map_err(|failed| failed.message)?;
+    if let Some(map) = prompt.as_object_mut() {
+        map.remove("session");
+    }
+    Ok(prompt)
+}
+
+/// answer-steer.ts `prompts`: the saved prompts, each its name and text.
+fn prompts(call: &Call) -> Result<Value, String> {
+    let file = crate::profile::path(call, "prompts").ok_or("no profile")?;
+    let list = crate::prompts::list(std::path::Path::new(&file))
+        .ok_or("mesa phone serve does not read these saved prompts in Rust yet")?;
+    Ok(json!({"prompts": list}))
+}
+
+/// A call answered by the `mesa` command over the same core function, in this process: its
+/// data, or its error's message, which is the message the function throws.
+/// `words` name the command; the phone's `values` come after `--`, so none reads as a flag.
+fn command(call: &Call, words: &[&str], values: &[&str]) -> Result<Value, String> {
+    run(call, words, values, &[]).map_err(|e| crate::host::js_string(&e["message"]))
+}
+
+/// `command` with `extra` options no flag carries; its error whole (code, message, details).
+fn run(
+    call: &Call,
+    words: &[&str],
+    values: &[&str],
+    extra: &[(&str, &str)],
+) -> Result<Value, Value> {
+    let profile = crate::profile::name(call).ok_or(json!({"message": "no profile"}))?;
+    let args: Vec<String> = words
+        .iter()
+        .chain(&["--profile", &profile, "--json", "--"])
+        .chain(values)
+        .map(|w| (*w).to_owned())
+        .collect();
+    let envelope = crate::units::profile_paths::captured(&args, extra).ok_or_else(|| {
+        let message = format!("mesa phone serve does not answer {} in Rust yet", words[0]);
+        json!({"message": message, "unanswered": true})
+    })?;
+    match envelope {
+        Value::Object(mut out) if out.get("ok") == Some(&Value::Bool(true)) => {
+            Ok(out.remove("data").unwrap_or(Value::Null))
+        }
+        mut out => Err(out["error"].take()),
+    }
+}
+
+/// start.ts `worktrees`: a project's linked worktrees on a branch (`mesa worktrees list`).
+fn worktrees(call: &Call, project: &str) -> Result<Value, String> {
+    let rows = command(call, &["worktrees", "list"], &[project])?;
+    let linked: Vec<Value> = rows
+        .as_array()
+        .ok_or("worktrees list gave no rows")?
+        .iter()
+        .filter(|w| !crate::js_json::truthy(&w["main"]) && crate::js_json::truthy(&w["branch"]))
+        .map(|w| json!({"path": w["path"], "branch": w["branch"]}))
+        .collect();
+    Ok(json!({"worktrees": linked}))
+}
+
+/// inbox.ts `inbox`: the newest 50 notices (`mesa notifications`), cut to what the phone shows.
+fn inbox(call: &Call) -> Result<Value, String> {
+    let items = command(call, &["notifications"], &[])?;
+    let notices: Vec<Value> = items
+        .as_array()
+        .ok_or("notifications gave no items")?
+        .iter()
+        .take(50)
+        .map(phone_notice)
+        .collect();
+    Ok(json!({"notices": notices}))
+}
+
+/// inbox.ts `toPhoneNotice`.
+fn phone_notice(item: &Value) -> Value {
+    let mut notice = json!({"id": item["id"], "kind": item["kind"], "at": item["at"],
+        "title": item["title"]});
+    if crate::js_json::truthy(&item["detail"]) {
+        notice["detail"] = item["detail"].clone();
+    }
+    notice["read"] = item["read"].clone();
+    let target = &item["target"];
+    if target["kind"] == "session" {
+        let title = match &item["sessionTitle"] {
+            Value::Null => target["id"].clone(),
+            title => title.clone(),
+        };
+        notice["session"] = json!({"id": target["id"], "title": title});
+    }
+    if crate::js_json::truthy(&item["gate"]) {
+        notice["gate"] = item["gate"]["id"].clone();
+    }
+    notice
+}

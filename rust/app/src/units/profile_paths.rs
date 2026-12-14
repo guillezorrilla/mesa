@@ -22,6 +22,21 @@ pub fn run(_command: &str, _matches: &ArgMatches) -> ExitCode {
     }
 }
 
+/// `mesa <args>` answered in this process with its JSON envelope kept, not printed (a phone call
+/// answered through a command's owner); `None` where the answer is the original's.
+/// `extra` options are set beside the parsed ones (Parsed::with).
+pub fn captured(args: &[String], extra: &[(&str, &str)]) -> Option<Value> {
+    crate::output::captured(|| match dispatch::prelude(args)? {
+        Step::Answered(code) => Some(code),
+        Step::Run(mut call) => {
+            for (name, value) in extra {
+                call.values = call.values.with(name, value);
+            }
+            answer(&call)
+        }
+    })
+}
+
 fn answer(call: &Call) -> Option<ExitCode> {
     if let Some(code) = crate::checks::refuse(call) {
         return Some(code);
@@ -302,32 +317,9 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "wait" => crate::wait::answer(call),
         "send" => crate::lookups::session(call, call.one("session")?)
             .or_else(|| crate::send::answer(call)),
-        // pressKeys checks the keys before the window: store.find of a missing record shows nothing.
-        "keys" if crate::profile::has_record(call, call.one("session")?) == Some(false) => {
-            let named = ["Escape", "Tab", "Enter", "Up", "Down", "Left", "Right"];
-            let key = |k: &&String| {
-                named.contains(&k.as_str())
-                    || (k.len() == 3 && k.starts_with("C-") && k.as_bytes()[2].is_ascii_lowercase())
-            };
-            let keys = call.rest("keys");
-            let bad: Vec<&str> = keys
-                .iter()
-                .filter(|k| !key(k))
-                .map(String::as_str)
-                .collect();
-            // Good keys meet the person-only check next, which reads the window's environment.
-            if !keys.is_empty() && bad.is_empty() {
-                return None;
-            }
-            let what = if bad.is_empty() {
-                "no keys".to_owned()
-            } else {
-                format!("unknown keys {}", bad.join(", "))
-            };
-            let message =
-                format!("{what}: pass Escape, Tab, Enter, Up, Down, Left, Right or C-<letter>");
-            Some(usage_error(json, &message))
-        }
+        "keys" => crate::terminal_input::keys(call),
+        "type" => crate::terminal_input::type_line(call),
+        "rename" => crate::session_ops::rename(call),
         "projects set" => crate::projects_set::answer(call),
         // ctx.open(), then findProject: the first thing each does with the name.
         "unregister" => crate::projects::opened(call, call.one("name")?)?.err(),
@@ -385,8 +377,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "instructions read"
         | "instructions write"
         | "skills read"
-        | "skills write"
-        | "type" => crate::lookups::answer(call),
+        | "skills write" => crate::lookups::answer(call),
         "vault read" => crate::vault_read::answer(call),
         "vault search" => crate::vault_search::answer(call),
         "vault goals" => crate::session_goals::answer(call),

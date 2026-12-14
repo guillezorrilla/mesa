@@ -683,14 +683,14 @@ pub fn caller(profile: &str, dir: &Path) -> Option<(Option<Map<String, Value>>, 
 }
 
 /// record.ts `sessionEnded`: no live window, only a resume.
+pub fn ended() -> crate::output::Failure {
+    crate::output::Failure::new("not_found", "session ended; use mesa resume")
+        .with(serde_json::json!({"safeNoSend": true}))
+}
+
+/// `sessionEnded` as the CLI prints it.
 pub fn session_ended(json: bool) -> std::process::ExitCode {
-    let details = serde_json::json!({"safeNoSend": true});
-    crate::output::fail_with(
-        json,
-        "not_found",
-        "session ended; use mesa resume",
-        Some(details),
-    )
+    ended().answer(json)
 }
 
 #[cfg(test)]

@@ -7,7 +7,7 @@ use clap::ArgMatches;
 mod cli_help;
 mod format;
 mod git_path;
-mod profile_paths;
+pub(crate) mod profile_paths;
 pub(crate) mod release_notes;
 
 /// `RUST_ANYTHING_UNIT_<NAME>=original` sends that unit back to the original.

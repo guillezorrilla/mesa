@@ -114,19 +114,6 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             Some(fail(json, "not_found", &message))
         }
         // startRun, after runDeps opened the profile: no project to run on.
-        // typeLine: a line that types something, then terminalWindow: a person, then the record.
-        // typeLine refuses an empty line before it looks at the caller or the record.
-        "type" if is_blank(call.one("line")?) => {
-            Some(usage_error(json, "nothing to type: the line is empty"))
-        }
-        "type" if crate::profile::window_id().is_none() => {
-            let line = call.one("line")?;
-            let printable = line.bytes().all(|b| (0x20..0x7f).contains(&b));
-            if !printable || line.trim().is_empty() {
-                return None;
-            }
-            session(call, call.one("session")?)
-        }
         // requireTty, before the command looks at anything.
         "view"
             if !call.values.given("app")
@@ -201,12 +188,6 @@ pub fn has_records(call: &Call) -> Option<bool> {
             .flatten()
             .any(|e| e.file_name().to_string_lossy().ends_with(".json")),
     )
-}
-
-/// A line `typeable` leaves only whitespace in (ASCII only; any other character is the original's).
-fn is_blank(line: &str) -> bool {
-    line.bytes()
-        .all(|b| matches!(b, b' ' | b'\t' | b'\n' | b'\r' | 0x0b | 0x0c))
 }
 
 /// `wholeNumber` in the CLI: trimmed, only digits, and a safe integer.
