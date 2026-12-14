@@ -783,6 +783,7 @@ fn send(call: &Call, notes: &mut Notes) -> Option<ExitCode> {
             worktree: None,
             decided: None,
             cwd: folder.as_deref(),
+            automation: None,
         };
         let (to, mut warning) = match crate::open_session::opened(call, config, &open)? {
             crate::open_session::Opened::Started(record, _, warning, _) => {

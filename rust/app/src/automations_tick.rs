@@ -199,7 +199,7 @@ fn claim(
 }
 
 /// The loop's first pass: waiting runs whose rule is no longer enabled as written, cancelled;
-/// whether a queued run is left, which the original would run.
+/// whether a queued run is left.
 fn settle(ledger: &mut Map<String, Value>, rules: &[Value]) -> Option<bool> {
     let at = crate::state::iso(crate::state::now_ms());
     let current: Vec<String> = rules
@@ -268,9 +268,22 @@ pub fn answer(call: &Call, rules: &[Value]) -> Option<ExitCode> {
     // Settled on the ledger as read before anything is written: the claim and what follows it.
     let trial = claim(call, &mut before, &enabled, &rows, now, &token)?;
     let interrupted = trial.clone().unwrap_or_default();
-    if trial.is_some() && settle(&mut before.clone(), rules)? {
-        return None;
-    }
+    // The runs the loop would run, each one this port runs.
+    let queued = if trial.is_some() {
+        let mut after = before.clone();
+        settle(&mut after, rules)?;
+        let runs = after["runs"].as_array()?;
+        let queued: Vec<&Value> = runs.iter().filter(|r| r["status"] == "queued").collect();
+        if !queued
+            .iter()
+            .all(|r| crate::automation_action::ready(call, r))
+        {
+            return None;
+        }
+        !queued.is_empty()
+    } else {
+        false
+    };
     let stops = to_stop(call, &interrupted)?;
     // A ledger yaml_out cannot write (a character past U+FFFF) is the original's, found before the
     // notices are sent; a failed run's notice says no more than the ledger does.
@@ -280,7 +293,7 @@ pub fn answer(call: &Call, rules: &[Value]) -> Option<ExitCode> {
     // original's.
     let notification = match &trial {
         None => Value::Null,
-        Some(i) if i.is_empty() => crate::inbox::deliver(call)?,
+        Some(i) if i.is_empty() && !queued => crate::inbox::deliver(call)?,
         Some(_) => {
             if std::env::var_os("MESA_NOTIFICATION_HELPER").is_some() {
                 return None;
@@ -296,7 +309,7 @@ pub fn answer(call: &Call, rules: &[Value]) -> Option<ExitCode> {
         let claimed = claim(call, &mut ledger, &enabled, &rows, now, &token)?;
         // Another tick between the trial and here: what it left is the original's.
         if claimed.as_ref().is_some_and(|c| *c != interrupted)
-            || claimed.is_some() && settle(&mut ledger.clone(), rules)?
+            || claimed.is_some() && settle(&mut ledger.clone(), rules)? != queued
         {
             return None;
         }
@@ -336,11 +349,72 @@ pub fn answer(call: &Call, rules: &[Value]) -> Option<ExitCode> {
                 Some(())
             })??;
         }
-        // shortcut: a run another tick queues between the claim and here stays queued for the
-        // next tick, where the original would run it now; rare, as both ticks race the minute.
-        crate::scheduler::update_runs(file, |l| settle(l, rules))??;
+        let mut completed = Vec::new();
+        loop {
+            let at = crate::state::now_iso();
+            let next = crate::scheduler::update_runs(file, |l| -> Option<Option<Value>> {
+                if l["installed"] != true || !l.get("worker").is_some_and(|w| w["token"] == token) {
+                    return Some(None);
+                }
+                settle(l, rules)?;
+                let Some(next) = l["runs"]
+                    .as_array_mut()?
+                    .iter_mut()
+                    .find(|r| r["status"] == "queued")
+                else {
+                    return Some(None);
+                };
+                // shortcut: a run another tick queued since the trial, of an action this port
+                // does not run, stays queued for the next tick; rare, as both ticks race the minute.
+                if !crate::automation_action::ready(call, next) {
+                    return Some(None);
+                }
+                next["status"] = json!("running");
+                next["startedAt"] = json!(at);
+                Some(Some(next.clone()))
+            })??;
+            let Some(run) = next else { break };
+            let Some(outcome) = crate::automation_action::automation(call, &run) else {
+                // Nothing was done: the run goes back to the queue for the original, which this
+                // tick then is. shortcut: runs this tick finished before are not in its answer.
+                crate::scheduler::update_runs(file, |l| {
+                    let r = l["runs"]
+                        .as_array_mut()?
+                        .iter_mut()
+                        .find(|r| r["id"] == run["id"])?;
+                    r["status"] = json!("queued");
+                    r.as_object_mut()?.shift_remove("startedAt");
+                    Some(())
+                })??;
+                release()?;
+                return None;
+            };
+            let ended = crate::state::now_iso();
+            let changed = crate::scheduler::update_runs(file, |l| {
+                let r = l["runs"]
+                    .as_array_mut()?
+                    .iter_mut()
+                    .find(|r| r["id"] == run["id"])?;
+                match &outcome {
+                    Ok(result) => {
+                        r["status"] = json!("done");
+                        r["endedAt"] = json!(ended);
+                        r["result"] = result.clone();
+                    }
+                    Err((ask, reason)) => {
+                        r["status"] = json!(if *ask { "pending" } else { "failed" });
+                        r["reason"] = json!(reason);
+                        if !ask {
+                            r["endedAt"] = json!(ended);
+                        }
+                    }
+                }
+                Some(r.clone())
+            })??;
+            completed.push(changed);
+        }
         release()?;
-        let notification = if interrupted.is_empty() {
+        let notification = if interrupted.is_empty() && !queued {
             notification
         } else {
             // shortcut: an Inbox the port does not read here is found only after the stops and
@@ -348,7 +422,7 @@ pub fn answer(call: &Call, rules: &[Value]) -> Option<ExitCode> {
             // left to do, so it answers as this tick would.
             crate::inbox::deliver(call)?
         };
-        json!({"inert": false, "runs": [], "notification": notification})
+        json!({"inert": false, "runs": completed, "notification": notification})
     } else {
         json!({"busy": true, "runs": []})
     };

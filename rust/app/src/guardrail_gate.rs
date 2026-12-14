@@ -31,14 +31,27 @@ pub fn pass(
     project: Option<&str>,
     asks: bool,
 ) -> Option<(Check, Gate)> {
+    let (force, yes) = (call.values.given("force"), call.values.given("yes"));
+    pass_with(call, action, target, text, project, [force, yes, asks])
+}
+
+/// `pass` with the overrides given as `[force, yes, asks]` rather than read from the call's flags,
+/// as an automation passes its approval (automations/actions.ts).
+pub fn pass_with(
+    call: &Call,
+    action: &str,
+    target: &str,
+    text: &str,
+    project: Option<&str>,
+    [force, yes, asks]: [bool; 3],
+) -> Option<(Check, Gate)> {
     let check = crate::guardrail::check(call, text, project)?;
     if check.verdict == "allow" {
         return Some((check, Gate::Through(None)));
     }
-    let given = |flag: &str| call.values.given(flag);
     let reason = check.reason.clone();
     let log = |how: Option<&str>| log(call, action, target, project, &check, how);
-    let gate = if given("force") {
+    let gate = if force {
         log(Some("force"));
         Gate::Through(Some("force"))
     } else if check.verdict == "block" {
@@ -46,7 +59,7 @@ pub fn pass(
         Gate::Blocked(format!(
             "blocked: {reason}; pass --force to {action} it anyway"
         ))
-    } else if given("yes") {
+    } else if yes {
         log(Some("yes"));
         Gate::Through(Some("yes"))
     } else if !asks || call.json || !std::io::stdin().is_terminal() {

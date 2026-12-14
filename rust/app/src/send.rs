@@ -128,9 +128,41 @@ pub fn sent(
     prompt: &str,
     notes: Option<&Value>,
 ) -> Option<Result<Delivered, Refused>> {
-    let force = call.values.given("force");
-    let from = call.values.value("from");
-    let no_from = call.values.given("no-from");
+    let flags = Flags {
+        force: call.values.given("force"),
+        yes: call.values.given("yes"),
+        from: call.values.value("from"),
+        no_from: call.values.given("no-from"),
+        asks: true,
+    };
+    sent_with(call, id, prompt, notes, flags)
+}
+
+/// input.ts `send`'s options: what the call's flags say, or what an automation passes.
+pub struct Flags<'a> {
+    pub force: bool,
+    pub yes: bool,
+    pub from: Option<&'a str>,
+    pub no_from: bool,
+    /// A person may be asked at the terminal (`confirm`).
+    pub asks: bool,
+}
+
+/// `sent` with its options given.
+pub fn sent_with(
+    call: &Call,
+    id: &str,
+    prompt: &str,
+    notes: Option<&Value>,
+    flags: Flags,
+) -> Option<Result<Delivered, Refused>> {
+    let Flags {
+        force,
+        yes,
+        from,
+        no_from,
+        asks,
+    } = flags;
     let dir = crate::profile::path(call, "sessions")?;
     let dir = Path::new(&dir);
     let mut r = Value::Object(crate::records::get(dir, id)?);
@@ -266,7 +298,8 @@ pub fn sent(
         Some((short, argv, vault, secrets, crate::profile::name(call)?))
     };
     // Gated from here: nothing below goes to the original.
-    let (check, gate) = crate::guardrail_gate::pass(call, "send", id, &typed, scope, true)?;
+    let (check, gate) =
+        crate::guardrail_gate::pass_with(call, "send", id, &typed, scope, [force, yes, asks])?;
     // The send's receipt (input.ts `send`'s record): its inputs, and who it is about.
     let action = |summary: String, status: &'static str, outputs: Value| {
         let (short, ..) = receipt.as_ref()?;
@@ -274,7 +307,7 @@ pub fn sent(
         inputs.insert("session".into(), json!(id));
         inputs.insert("prompt".into(), json!(short));
         inputs.insert("force".into(), json!(force));
-        if call.values.given("yes") {
+        if yes {
             inputs.insert("yes".into(), json!(true));
         }
         if let Some(from) = from {

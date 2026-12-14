@@ -8,6 +8,7 @@ mod antigravity_hook;
 mod args;
 mod ask_secret;
 mod atlassian_tree;
+mod automation_action;
 mod automation_rules;
 mod automations_tick;
 mod backup;

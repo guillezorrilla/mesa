@@ -46,6 +46,8 @@ pub struct Open<'a> {
     pub decided: Option<(&'a Value, Option<&'static str>)>,
     /// Another session's folder it runs in (OpenInput.cwd), as a review notes send to a new one.
     pub cwd: Option<&'a str>,
+    /// The rule and run that started it (OpenInput.automation), kept on its record.
+    pub automation: Option<Value>,
 }
 
 type Record = Map<String, Value>;
@@ -647,6 +649,9 @@ pub fn opened(call: &Call, config: Value, o: &Open) -> Option<Opened> {
     }
     if brief {
         fields.insert("brief".into(), json!(true));
+    }
+    if let Some(a) = &o.automation {
+        fields.insert("automation".into(), a.clone());
     }
     if let Some(p) = &parent {
         fields.insert("parent".into(), json!(p));
