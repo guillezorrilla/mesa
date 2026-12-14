@@ -26,5 +26,8 @@ diff-lines = { path = "../../packages/core/rust/diff-lines" }
 claude-stream-events = { path = "../../packages/core/rust/claude-stream-events" }
 codex-appserver-events = { path = "../../packages/core/rust/codex-appserver-events" }
 html-markdown = { path = "../../packages/core/rust/html-markdown" }
+tungstenite = { version = "=0.30.0", features = ["rustls-tls-webpki-roots"] }
+rustls = { version = "=0.23.45", default-features = false, features = ["ring", "std", "tls12"] }
+notify = "=8.2.2"
 
 [workspace]

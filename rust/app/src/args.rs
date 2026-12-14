@@ -2,7 +2,7 @@
 //! positionals. A short option, an ambiguous value or anything strict mode rejects is `None`:
 //! the caller hands the call to the original rather than copy Node's messages.
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct Parsed {
     pub positionals: Vec<String>,
     /// Each option as given, in order: its name and, for a string option, its value.
