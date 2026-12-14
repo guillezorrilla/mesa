@@ -224,45 +224,65 @@ fn details(rule: &Value) -> Vec<(&'static str, String)> {
 
 /// automations/cron.ts `cronFields` succeeds: five numeric fields of lists, ranges and steps.
 fn cron_ok(expression: &str) -> bool {
+    cron_fields(expression).is_some()
+}
+
+/// automations/cron.ts `cronFields`: each field's values (a weekday of 7 read as 0), none when
+/// it throws.
+pub fn cron_fields(expression: &str) -> Option<Vec<[bool; 60]>> {
     const LIMITS: [(u64, u64); 5] = [(0, 59), (0, 23), (1, 31), (1, 12), (0, 7)];
     let fields: Vec<&str> = crate::schema::js_trim(expression)
         .split(crate::schema::is_js_space)
         .filter(|f| !f.is_empty())
         .collect();
-    fields.len() == 5
-        && fields.iter().zip(LIMITS).all(|(field, (min, max))| {
-            field.split(',').all(|part| {
-                let (range, step) = match part.split_once('/') {
-                    Some((r, s)) => (r, Some(s)),
-                    None => (part, None),
+    if fields.len() != 5 {
+        return None;
+    }
+    let mut out = Vec::new();
+    for (at, (field, (min, max))) in fields.iter().zip(LIMITS).enumerate() {
+        let mut values = [false; 60];
+        for part in field.split(',') {
+            let (range, step) = match part.split_once('/') {
+                Some((r, s)) => (r, Some(s)),
+                None => (part, None),
+            };
+            let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+            let num = |s: &str| s.parse::<f64>().ok();
+            if step.is_some_and(|s| !digits(s)) {
+                return None;
+            }
+            let step_n = step.and_then(num).unwrap_or(1.0);
+            let (start, end) = if range == "*" {
+                (Some(min as f64), Some(max as f64))
+            } else {
+                let (a, b) = match range.split_once('-') {
+                    Some((a, b)) => (a, Some(b)),
+                    None => (range, None),
                 };
-                let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
-                let num = |s: &str| s.parse::<f64>().ok();
-                if step.is_some_and(|s| !digits(s)) {
-                    return false;
+                if !digits(a) || b.is_some_and(|b| !digits(b)) {
+                    return None;
                 }
-                let step_n = step.and_then(num).unwrap_or(1.0);
-                let (start, end) = if range == "*" {
-                    (Some(min as f64), Some(max as f64))
-                } else {
-                    let (a, b) = match range.split_once('-') {
-                        Some((a, b)) => (a, Some(b)),
-                        None => (range, None),
-                    };
-                    if !digits(a) || b.is_some_and(|b| !digits(b)) {
-                        return false;
-                    }
-                    (num(a), b.and_then(num))
-                };
-                let Some(start) = start else { return false };
-                let last = end.unwrap_or(if step.is_some() { max as f64 } else { start });
-                start >= min as f64
-                    && last <= max as f64
-                    && start <= last
-                    && step_n >= 1.0
-                    && step_n <= (max - min + 1) as f64
-            })
-        })
+                (num(a), b.and_then(num))
+            };
+            let start = start?;
+            let last = end.unwrap_or(if step.is_some() { max as f64 } else { start });
+            if start < min as f64
+                || last > max as f64
+                || start > last
+                || step_n < 1.0
+                || step_n > (max - min + 1) as f64
+            {
+                return None;
+            }
+            let mut n = start;
+            while n <= last {
+                values[if at == 4 && n == 7.0 { 0 } else { n as usize }] = true;
+                n += step_n;
+            }
+        }
+        out.push(values);
+    }
+    Some(out)
 }
 
 #[cfg(test)]

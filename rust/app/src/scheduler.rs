@@ -59,7 +59,7 @@ fn iso(v: &Value) -> bool {
 
 /// The ledger as `readYaml` parses it, in the schema's order; `None` when it holds runs or a
 /// shape only the original judges.
-fn ledger(file: &Path) -> Option<Map<String, Value>> {
+pub fn ledger(file: &Path) -> Option<Map<String, Value>> {
     if !file.exists() {
         return Some(default());
     }
@@ -119,7 +119,7 @@ fn status(ledger: &Map<String, Value>, agent: &Agent) -> Result<Value, Threw> {
 }
 
 /// The ledger written as `changeYaml` writes it: the schema's order, 0600.
-fn save(file: &Path, ledger: &Map<String, Value>) -> Option<()> {
+pub fn save(file: &Path, ledger: &Map<String, Value>) -> Option<()> {
     let ordered: Map<String, Value> = KEYS
         .iter()
         .filter_map(|k| Some((k.to_string(), ledger.get(*k)?.clone())))
@@ -129,7 +129,7 @@ fn save(file: &Path, ledger: &Map<String, Value>) -> Option<()> {
 }
 
 /// `state.update`: the ledger changed under its lock, waited for as core waits.
-fn update<R>(file: &Path, mut change: impl FnMut(&mut Map<String, Value>) -> R) -> Option<R> {
+pub fn update<R>(file: &Path, mut change: impl FnMut(&mut Map<String, Value>) -> R) -> Option<R> {
     for _ in 0..50 {
         let done = crate::state::locked(file, || {
             let mut ledger = ledger(file)?;

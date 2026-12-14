@@ -446,6 +446,11 @@ pub fn create_checked(root: &str, path: &str) -> Option<Result<String, Refusal>>
     checked(root, path, true)
 }
 
+/// `checkedFilePath` of an existing file.
+pub fn checked_file(root: &str, path: &str) -> Option<Result<String, Refusal>> {
+    checked(root, path, false)
+}
+
 /// `checkedFilePath`: each part below the checkout must exist, cross no symlink and stay inside.
 fn checked(root: &str, path: &str, create: bool) -> Option<Result<String, Refusal>> {
     let parts = match git_path::port::relative_file_path(path.to_owned()) {

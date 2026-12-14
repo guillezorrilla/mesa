@@ -50,7 +50,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                     };
                     let enabled = rules.iter().any(|r| r["enabled"] == true);
                     if crate::scheduler::installed(call)? && enabled {
-                        return None;
+                        return crate::automations_tick::answer(call, &rules);
                     }
                     (
                         json!({"inert": true, "runs": []}),

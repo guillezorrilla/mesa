@@ -856,12 +856,17 @@ pub fn claim_pushes(call: &Call, ids: Vec<String>) -> Option<Vec<String>> {
     Some(strings(&claimed))
 }
 
+/// `notifications.deliver()`: the phone push, then the banner's delivery; `None` for the original.
+pub fn deliver(call: &Call) -> Option<Value> {
+    let _ = crate::phone_push::pushed(call)?;
+    Some(outcome(call, &Op::Deliver)?.ok()?.0)
+}
+
 /// `op` over the profile's Inbox, its state written under its lock when the op changes it.
 fn outcome(call: &Call, op: &Op) -> Option<Outcome> {
-    // shortcut: failed automation runs need the run ledger; a profile with one goes to the original.
-    if Path::new(&crate::profile::path(call, "automationState")?).exists() {
-        return None;
-    }
+    // shortcut: failed automation runs need the run ledger's runs; a ledger with any goes to the
+    // original.
+    crate::scheduler::ledger(Path::new(&crate::profile::path(call, "automationState")?))?;
     let config = match op {
         Op::Delivery { .. } | Op::Deliver => Some(crate::config::load(Path::new(
             &crate::profile::path(call, "config")?,

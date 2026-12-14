@@ -9,6 +9,7 @@ mod args;
 mod ask_secret;
 mod atlassian_tree;
 mod automation_rules;
+mod automations_tick;
 mod backup;
 mod base64url;
 mod board;
