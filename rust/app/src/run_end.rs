@@ -177,10 +177,7 @@ pub fn wait(
 }
 
 /// runSkill's `stopped` once the run is over: what was queued after it started, its warning.
-/// shortcut: a queued session force_start.rs leaves to the original (extra projects, background,
-/// review) is left queued for the board's next look to start, as a missed signal is; port those
-/// starts to close the gap.
-fn start_after(call: &Call, ctx: &Ctx, id: &str) -> Option<String> {
+pub fn start_after(call: &Call, ctx: &Ctx, id: &str) -> Option<String> {
     if !crate::hook_due::queued_after(Path::new(&ctx.sessions), id)? {
         return None;
     }

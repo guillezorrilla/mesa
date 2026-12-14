@@ -251,6 +251,7 @@ fn forked(call: &Call, config: Value, id: &str) -> Result<ExitCode, Failure> {
         None => None,
     };
     let start = crate::launch::Start {
+        carried: Vec::new(),
         additional,
         worktree,
         project: dir.as_deref(),

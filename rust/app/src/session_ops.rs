@@ -236,7 +236,6 @@ fn unarchive(call: &Call) -> Option<ExitCode> {
             Err(code) => return Some(code),
         };
         let ctx = crate::launch::Ctx::new(call, config)?;
-        crate::resume::ours(&found)?;
         Some(ctx)
     } else {
         None

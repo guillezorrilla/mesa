@@ -1,8 +1,8 @@
 //! Ending a session's agent (sessions/end/stop.ts `stopSession` and `quitAgent`, end/sleep.ts
 //! `sleepSession`): Escape, the quit command, up to 5 s, then its window closed. `mesa stop` of
-//! a live session, the stop an archive makes first, and `mesa sleep`'s pass. A skill run's end,
-//! a queued session to cancel or to start after, and a Claude background process are the
-//! original's.
+//! a live session, the stop an archive makes first, and `mesa sleep`'s pass. A skill run is
+//! ended as its run (endRun), a queued session cancelled, a Claude background process stopped,
+//! and what was queued after a stopped session started.
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -46,7 +46,18 @@ pub fn quit_agent(call: &Call, r: &Value, force: bool) -> Result<&'static str, F
         r["tmux"]["session"].as_str().unwrap_or_default(),
         r["tmux"]["window"].as_str().unwrap_or_default(),
     );
-    let Some(first) = pane(call, r)? else {
+    let first = pane(call, r)?;
+    if let Some(job) = r["backgroundId"].as_str() {
+        crate::claude_background::stopped(job)?;
+        if first.is_some() {
+            match crate::tmux::on_window(&socket, target, "kill-window", &[]) {
+                Err(failed) if failed.code != "not_found" => return Err(failed),
+                _ => {}
+            }
+        }
+        return Ok("exited");
+    }
+    let Some(first) = first else {
         return Ok("gone");
     };
     let agent = r["agent"].as_str().unwrap_or_default();
@@ -76,24 +87,136 @@ pub fn quit_agent(call: &Call, r: &Value, force: bool) -> Result<&'static str, F
     })
 }
 
-/// What a stop may do here: `None` when its end is the original's (a skill run, a queued
-/// session, a background process, a session queued after it, or one tmux cannot be asked about).
-pub fn stoppable(call: &Call, dir: &Path, r: &Value) -> Option<()> {
-    ours(dir, r)?;
+/// tmux asked about `r`'s window: `None` when it does not answer.
+pub fn stoppable(call: &Call, r: &Value) -> Option<()> {
     crate::tmux::find_window(call, r).map(|_| ())
 }
 
-/// `stoppable` short of asking tmux: `None` when the stop's end is the original's.
-pub fn ours(dir: &Path, r: &Value) -> Option<()> {
-    let id = r["id"].as_str()?;
-    if r["kind"] == "run"
-        || r["lastState"]["state"] == "queued"
-        || truthy(&r["backgroundId"])
-        || crate::hook_due::queued_after(dir, id)?
-    {
-        return None;
+/// A stop's record, its outcome, and its warnings.
+pub type Stopped = (Map<String, Value>, &'static str, Option<String>);
+
+/// The service's `stop` past `stoppable`: a queued session cancelled, a run ended as its run,
+/// else `stopSession`; then what was queued after it started (a cancel hands its queue on). The
+/// record, the outcome, and the warnings.
+pub fn stop_session(call: &Call, dir: &Path, r: &Value, force: bool) -> Result<Stopped, Failed> {
+    let id = r["id"].as_str().unwrap_or_default();
+    if r["lastState"]["state"] == "queued" && !truthy(&r["endedAt"]) {
+        return Ok((cancel_queued(dir, id)?, "cancelled", None));
     }
-    Some(())
+    let (record, outcome, warning) = if r["kind"] == "run" && !truthy(&r["endedAt"]) {
+        end_run(call, r)?
+    } else {
+        let (record, outcome) = stop_live(call, dir, r, force)?;
+        (record, outcome, None)
+    };
+    let queue = crate::config::loaded(call)
+        .ok()
+        .and_then(|config| crate::launch::Ctx::new(call, config))
+        .and_then(|ctx| crate::run_end::start_after(call, &ctx, id));
+    Ok((
+        record,
+        outcome,
+        crate::launch::join_warnings(warning, queue),
+    ))
+}
+
+/// The stop of a run (lifecycle.ts): `endRun` with its pane, killed by `mesa stop` unless it had
+/// exited.
+fn end_run(call: &Call, r: &Value) -> Result<Stopped, Failed> {
+    let id = r["id"].as_str().unwrap_or_default();
+    let lost = || Failed::new("internal", format!("Could not stop session {id}"));
+    let pane = pane(call, r)?;
+    let dead = pane.as_ref().is_some_and(|p| p["dead"] == true);
+    let config = crate::config::loaded(call).map_err(|_| lost())?;
+    let ctx = crate::launch::Ctx::new(call, config).ok_or_else(lost)?;
+    let runs = crate::profile::path_of(call, "runs");
+    let opening = crate::session_receipt::opening(call, id).flatten();
+    let killed = (!dead).then_some("stopped by mesa stop");
+    let run = r.as_object().cloned().ok_or_else(lost)?;
+    let ended = crate::run_end::end(
+        &ctx,
+        &runs,
+        run,
+        pane.as_ref(),
+        killed,
+        opening.as_ref(),
+        false,
+    )
+    .ok_or_else(lost)?;
+    let record = crate::records::get(Path::new(&ctx.sessions), id).ok_or_else(lost)?;
+    Ok((
+        record,
+        if dead { "exited" } else { "killed" },
+        ended.warning,
+    ))
+}
+
+/// queue.ts `cancelQueued`: `stopped` and ended, so it never starts, under the dependency lock;
+/// the sessions queued after it wait on what it waited on instead. A usage error while a signal
+/// is starting it.
+fn cancel_queued(dir: &Path, id: &str) -> Result<Map<String, Value>, Failed> {
+    let lock = dir.join(".dependencies.lock");
+    let now = crate::state::now_ms();
+    let at = crate::state::iso(now);
+    let startable = |r: &Map<String, Value>| {
+        r["lastState"]["state"] == "queued"
+            && r.get("pending").is_some_and(|p| {
+                p.get("claimedAt").is_none_or(|c| {
+                    c.as_str()
+                        .and_then(crate::schema::iso_ms)
+                        .is_some_and(|ms| now - ms >= 30_000)
+                })
+            })
+    };
+    let cancelled = crate::state::locked_at(&lock, || {
+        let mut starting = false;
+        let cancelled = crate::records::edit(dir, id, |current| {
+            if !startable(current) {
+                starting = true;
+                return false;
+            }
+            current.shift_remove("pending");
+            current.shift_remove("agentSessionId");
+            current.insert("endedAt".into(), json!(at));
+            current.insert(
+                "lastState".into(),
+                json!({"state": "stopped", "confidence": 1, "at": at, "source": "mesa"}),
+            );
+            true
+        });
+        if starting {
+            let message = format!("session {id} is starting; stop it once it runs");
+            return Err(Failed::new("usage", message));
+        }
+        let cancelled = cancelled.ok_or_else(|| {
+            Failed::new(
+                "invalid_config",
+                format!("session {id}'s record does not read"),
+            )
+        })?;
+        let after = cancelled.get("after").cloned();
+        let waits =
+            |r: &Map<String, Value>| r["after"] == id && r["lastState"]["state"] == "queued";
+        let records = crate::records::readable(dir).unwrap_or_default();
+        for next in records.iter().filter(|r| waits(r)) {
+            let next = next["id"].as_str().unwrap_or_default();
+            crate::records::edit(dir, next, |current| {
+                if !waits(current) {
+                    return false;
+                }
+                match &after {
+                    Some(a) => current.insert("after".into(), a.clone()),
+                    None => current.shift_remove("after"),
+                };
+                true
+            });
+        }
+        Ok(cancelled)
+    });
+    cancelled.unwrap_or_else(|| {
+        let failure = crate::state::locked_by("session dependencies", &lock, "session");
+        Err(Failed::new(failure.code, failure.message))
+    })
 }
 
 /// `stopSession` of a live session, past `stoppable`: the agent quit, then the record ended.
@@ -156,13 +279,17 @@ pub fn stop(call: &Call) -> Option<ExitCode> {
         let own = crate::profile::window_id().unwrap_or_default();
         return Some(crate::fresh::unread(&dir.join(format!("{own}.json"))).answer(json));
     };
+    let mut stop_warning = None;
     let (mut record, outcome) = if truthy(&found["endedAt"]) {
         (found, "already-ended")
     } else {
         let found = Value::Object(found);
-        stoppable(call, dir, &found)?;
-        match stop_live(call, dir, &found, call.values.given("force")) {
-            Ok(done) => done,
+        stoppable(call, &found)?;
+        match stop_session(call, dir, &found, call.values.given("force")) {
+            Ok((record, outcome, warning)) => {
+                stop_warning = warning;
+                (record, outcome)
+            }
             Err(failed) => return Some(failed.print(call.json)),
         }
     };
@@ -175,26 +302,34 @@ pub fn stop(call: &Call) -> Option<ExitCode> {
         "exited" => format!("stopped {id}"),
         "killed" => format!("stopped {id} (window closed)"),
         "gone" => format!("stopped {id} (its window was already gone)"),
+        "cancelled" => format!("cancelled {id}: it was queued, and never starts now"),
         _ => format!("session {id} had already ended"),
     };
     record.insert("outcome".into(), json!(outcome));
     record.insert("receipt".into(), Value::Null);
+    let text = match stop_warning {
+        Some(w) => {
+            record.insert("warning".into(), json!(w));
+            format!("{text}\nwarning: {w}")
+        }
+        None => text,
+    };
     Some(say_data(call.json, &Value::Object(record), &text))
 }
 
 /// The stop `archive` makes of a live session first (`stop(id, true)`), its outcome unused;
-/// `None` before anything is done when it is the original's.
+/// `None` when tmux does not answer.
 pub fn stop_first(call: &Call, dir: &Path, r: &Value) -> Option<Result<(), ExitCode>> {
-    stoppable(call, dir, r)?;
+    stoppable(call, r)?;
     Some(
-        stop_live(call, dir, r, true)
+        stop_session(call, dir, r, true)
             .map(|_| ())
             .map_err(|f| f.print(call.json)),
     )
 }
 
 /// `stopDescendants`: the confirmed subtree stopped, children first, each item's outcome and
-/// receipt (none: a stop keeps no receipt); `None` when any item's stop is the original's.
+/// receipt (none: a stop keeps no receipt); `None` when tmux does not answer.
 pub fn descendants(call: &Call, expected: &str) -> Option<ExitCode> {
     let id = call.arg("session");
     let dir = crate::profile::path_of(call, "sessions");
@@ -214,7 +349,7 @@ pub fn descendants(call: &Call, expected: &str) -> Option<ExitCode> {
     }
     for (r, _) in &ordered {
         if !truthy(&r["endedAt"]) {
-            stoppable(call, dir, r)?;
+            stoppable(call, r)?;
         }
     }
     let force = call.values.given("force");
@@ -226,7 +361,7 @@ pub fn descendants(call: &Call, expected: &str) -> Option<ExitCode> {
         let outcome = if truthy(&r["endedAt"]) {
             "already-ended"
         } else {
-            stop_live(call, dir, &r, force)?.1
+            stop_session(call, dir, &r, force)?.1
         };
         Ok(json!({"outcome": outcome, "receipt": null}))
     };
@@ -340,15 +475,9 @@ pub fn sleep(call: &Call) -> Option<ExitCode> {
     for r in &records {
         // A record short of a window or a state's time is one sleepBlocker keeps awake.
         if may_sleep(r, &records, &running, shown, minutes) == Some(true) {
-            // shortcut: sleeping a session with a Claude background process is the original's
-            // (sleepSession's background branch), port it with stop's background end.
-            if truthy(&r["backgroundId"]) {
-                return None;
-            }
             sleepers.push(r["id"].as_str().unwrap_or_default().to_owned());
         }
     }
-    // Asleep from here: nothing below goes to the original.
     let mut slept = Vec::new();
     let mut failed = Vec::new();
     for id in sleepers {

@@ -232,6 +232,7 @@ pub(crate) fn adopt_session(call: &Call, ctx: &Ctx, a: Adopt) -> Result<Adopted,
     };
     let command = |_: &Map<String, Value>| Some(line.clone());
     let start = crate::launch::Start {
+        carried: Vec::new(),
         additional: Vec::new(),
         worktree: None,
         project: Some(&dir),

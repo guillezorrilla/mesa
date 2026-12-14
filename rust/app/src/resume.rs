@@ -1,7 +1,7 @@
 //! sessions/start/resume.ts `resumeSession` with the continue actions' `resume` receipt: a
 //! session's conversation reopened in its folder, in a new window, as a new record linked both
-//! ways (`resumedFrom`, `resumedBy` and `endedAt` on the old one). A background job, a review
-//! (its deny rules), a Structured view and additional projects are the original's.
+//! ways (`resumedFrom`, `resumedBy` and `endedAt` on the old one), with its background job,
+//! review (drafts again, its deny rules), view and additional projects' worktrees.
 
 use std::path::Path;
 
@@ -14,21 +14,7 @@ use crate::launch::{Ctx, GENERAL, Refusal};
 /// A resume's new record, its receipt and its warning.
 pub type Resumed = (Map<String, Value>, Value, Option<String>);
 
-/// What resumeSession must settle before anything is written: `None` for the original's.
-pub fn ours(old: &Map<String, Value>) -> Option<()> {
-    let has = |k: &str| old.get(k).is_some_and(crate::js_json::truthy);
-    if has("backgroundId")
-        || has("background")
-        || old.get("review").is_some()
-        || old.get("additional").is_some()
-        || old.get("view").is_some_and(|v| v == "structured")
-    {
-        return None;
-    }
-    Some(())
-}
-
-/// `resumeSession` of `old` (ours), then its receipt and markEnded.
+/// `resumeSession` of `old`, then its receipt and markEnded.
 pub fn resume(
     call: &Call,
     ctx: &Ctx,
@@ -44,7 +30,10 @@ pub fn resume(
         ));
     }
     let project = text("project")?.to_owned();
-    let Some(conversation) = text("agentSessionId").map(str::to_owned) else {
+    let Some(conversation) = text("backgroundId")
+        .or(text("agentSessionId"))
+        .map(str::to_owned)
+    else {
         let open = if project == GENERAL {
             "--general"
         } else {
@@ -118,6 +107,9 @@ pub fn resume(
         None => None,
     };
     let codex_untrusted = crate::open_session::codex_untrusted(ctx, &agent)?;
+    let carried = crate::additional::carried(call, old)?;
+    let dirs = crate::additional::dirs(old);
+    let deny = agents::review_deny(&agent, old.get("review"));
     let mut fields = Map::new();
     fields.insert("project".into(), json!(project));
     fields.insert("agent".into(), json!(agent));
@@ -126,7 +118,19 @@ pub fn resume(
             fields.insert(key.into(), json!(v));
         }
     }
+    if let Some(view) = resumed_view(old) {
+        fields.insert("view".into(), json!(view));
+    }
+    // Still a review of the PR, but Post now was the yes for that run only: back to drafts.
+    if let Some(Value::Object(review)) = old.get("review") {
+        let mut review = review.clone();
+        review.insert("mode".into(), json!("drafts"));
+        fields.insert("review".into(), Value::Object(review));
+    }
     for key in [
+        "background",
+        "backgroundId",
+        "additional",
         "agentSessionId",
         "goal",
         "parent",
@@ -174,11 +178,13 @@ pub fn resume(
             conversation: &conversation,
             folder: &folder,
             mode,
-            dirs: &[],
+            dirs: &dirs,
+            disallowed: &deny,
         };
         agents::resume_command(&agent, &launch, &resume)
     };
     let start = crate::launch::Start {
+        carried,
         additional: Vec::new(),
         worktree: None,
         project: dir.as_deref(),
@@ -257,6 +263,30 @@ pub fn resume(
         }
     }
     Some(Ok((record, receipt, warning)))
+}
+
+/// `resumedView`: `old`'s own view, except a Structured Claude conversation in Code Mode, which
+/// `claude -p` refuses to resume, reopens in Terminal view.
+fn resumed_view(old: &Map<String, Value>) -> Option<&str> {
+    let view = old.get("view").and_then(Value::as_str);
+    let conversation = old.get("agentSessionId").and_then(Value::as_str);
+    let (Some("structured"), Some("claude"), Some(conversation)) =
+        (view, old.get("agent").and_then(Value::as_str), conversation)
+    else {
+        return view;
+    };
+    let file = crate::usage_readers::transcript("claude", conversation).flatten();
+    let code_mode = file.is_some_and(|file| {
+        let read = crate::native_history::last_matching_line(&file, None, |line| {
+            if !line.contains("\"repl-mode\"") {
+                return Some(None);
+            }
+            let parsed = serde_json::from_str::<Value>(line).ok();
+            Some(parsed.map(|v| v["replMode"] == true))
+        });
+        matches!(read, Ok(Some(Some(true))))
+    });
+    (!code_mode).then_some("structured")
 }
 
 /// record.ts `ending`: a final state keeps its time, else done now.

@@ -275,6 +275,7 @@ fn terminal_in(
     fields.insert("name".into(), json!("Terminal"));
     let command = |_: &Record| Some(line.clone());
     let start = crate::launch::Start {
+        carried: Vec::new(),
         additional: Vec::new(),
         worktree,
         project: dir,
@@ -771,6 +772,7 @@ pub fn opened(call: &Call, config: Value, o: &Open) -> Option<Opened> {
             _ => Vec::new(),
         };
         let start = crate::launch::Start {
+            carried: Vec::new(),
             additional,
             worktree,
             project: selected.as_ref().map(|(dir, _)| dir.as_str()),

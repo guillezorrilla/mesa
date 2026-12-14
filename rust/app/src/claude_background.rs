@@ -62,7 +62,23 @@ pub fn start(ctx: &Ctx, record: &Map<String, Value>, cwd: &str) -> Option<Result
 
 /// `stopClaudeBackground`, its failure ignored as startSession's cleanup does.
 pub fn stop(id: &str) {
-    let _ = crate::process::run("claude", &["stop", id], TIMEOUT_S);
+    let _ = stopped(id);
+}
+
+/// `stopClaudeBackground`: the job stopped, or gone already; else core's agent_unavailable.
+pub fn stopped(id: &str) -> Result<(), crate::tmux::Failed> {
+    let detail = match crate::process::run("claude", &["stop", id], TIMEOUT_S) {
+        Some(ran) if ran.ok => return Ok(()),
+        Some(ran) => ran.detail().unwrap_or_default().to_owned(),
+        None => format!("claude did not answer within {TIMEOUT_S} s"),
+    };
+    if detail.contains(&format!("No job matching '{id}'")) {
+        return Ok(());
+    }
+    Err(crate::tmux::Failed::new(
+        "agent_unavailable",
+        format!("Claude background stop failed: {detail}"),
+    ))
 }
 
 /// `/backgrounded\s+[^\w\s]?\s*([0-9a-f]{8})\b/i`'s capture: the first job id claude prints.
@@ -149,6 +165,7 @@ pub fn ensure_view(
     // Its window attaches to the job (open_started), whatever the start command says.
     let command = |_: &Map<String, Value>| None;
     let start = crate::launch::Start {
+        carried: Vec::new(),
         additional: Vec::new(),
         worktree: None,
         project: dir.as_deref(),

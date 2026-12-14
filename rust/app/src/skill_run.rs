@@ -378,6 +378,7 @@ fn start(
     }
     let start_command = |r: &Map<String, Value>| Some(line(&id_of(r)));
     let start = crate::launch::Start {
+        carried: Vec::new(),
         additional: Vec::new(),
         worktree: None,
         project: dir,

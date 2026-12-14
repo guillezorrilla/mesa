@@ -1,7 +1,7 @@
 //! `mesa swap` (sessions/start/swap.ts `swapAgent`, the service's `swap`, the CLI's
 //! commands/swap.ts): a fresh session's agent swapped in place, the same record and folder with
 //! the new agent in a new window, the old window closed once it runs; the record put back when the
-//! launch fails. A session across several projects goes to the original.
+//! launch fails. Its additional projects' worktrees come along as the new agent's extra folders.
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -14,11 +14,7 @@ use crate::launch::Ctx;
 use crate::output::{fail, usage_error};
 
 pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
-    match swap(call, config) {
-        Ok(Some(code)) | Err(code) => Some(code),
-        // Its other projects' folders as the new agent's: the original's.
-        Ok(None) => None,
-    }
+    Some(swap(call, config).unwrap_or_else(|code| code))
 }
 
 /// An internal failure naming the step a shared start helper could not take.
@@ -30,8 +26,8 @@ fn lost(json: bool, id: &str, what: &str) -> ExitCode {
     )
 }
 
-/// `swapAgent`: the answer (none for a session across several projects), or the error that ends it.
-fn swap(call: &Call, config: Value) -> Result<Option<ExitCode>, ExitCode> {
+/// `swapAgent`: the answer, or the error that ends it.
+fn swap(call: &Call, config: Value) -> Result<ExitCode, ExitCode> {
     let json = call.json;
     let id = call.arg("session");
     let to = call.arg("agent");
@@ -49,7 +45,7 @@ fn swap(call: &Call, config: Value) -> Result<Option<ExitCode>, ExitCode> {
         }
     };
     let text = |k: &str| found.get(k).and_then(Value::as_str);
-    let refuse = |why: String| Ok(Some(usage_error(json, &format!("session {id} {why}"))));
+    let refuse = |why: String| Ok(usage_error(json, &format!("session {id} {why}")));
     let kind = text("kind").unwrap_or_default();
     let old = text("agent").unwrap_or_default();
     if kind != "interactive" || old == "terminal" {
@@ -97,9 +93,9 @@ fn swap(call: &Call, config: Value) -> Result<Option<ExitCode>, ExitCode> {
     let dir = crate::launch::project_dir(call, &project)
         .ok_or_else(|| lost(json, id, "its project does not read"))?
         .map_err(|(code, message)| fail(json, code, &message))?;
-    if found.get("additional").is_some() {
-        return Ok(None);
-    }
+    let carried = crate::additional::carried(call, &found)
+        .ok_or_else(|| lost(json, id, "its additional projects' skills do not read"))?;
+    let dirs = crate::additional::dirs(&found);
     let skills = match &dir {
         Some(_) => Some(
             crate::skills::linker(call, &project)
@@ -155,11 +151,12 @@ fn swap(call: &Call, config: Value) -> Result<Option<ExitCode>, ExitCode> {
             goal: None,
             mode: None,
             disallowed: &[],
-            dirs: &[],
+            dirs: &dirs,
         };
         agents::start_command(to, &launch, &start)
     };
     let start = crate::launch::Start {
+        carried,
         additional: Vec::new(),
         worktree: None,
         project: dir.as_deref(),
@@ -222,9 +219,5 @@ fn swap(call: &Call, config: Value) -> Result<Option<ExitCode>, ExitCode> {
         }
         None => said,
     };
-    Ok(Some(crate::output::say_data(
-        json,
-        &Value::Object(data),
-        &text,
-    )))
+    Ok(crate::output::say_data(json, &Value::Object(data), &text))
 }

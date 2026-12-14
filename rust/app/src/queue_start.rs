@@ -7,7 +7,7 @@ use std::path::Path;
 use serde_json::{Map, Value, json};
 
 use crate::dispatch::Call;
-use crate::force_start::{Prepared, ours, prepare, start_queued};
+use crate::force_start::{Prepared, prepare, start_queued};
 use crate::launch::{Ctx, Refusal};
 
 /// A queued session due to start, and what its start settled before anything was written.
@@ -16,8 +16,8 @@ pub struct Due {
     prepared: Result<Prepared, Refusal>,
 }
 
-/// `dueToStart` for `after == id`, each prepared: `None` when one is the original's to start, or
-/// a record does not read.
+/// `dueToStart` for `after == id`, each prepared: `None` when a record does not read, or a start
+/// could not be prepared.
 pub fn plan(call: &Call, ctx: &Ctx, id: &str) -> Option<Vec<Due>> {
     let (records, unreadable) = crate::records::scan(Path::new(&ctx.sessions))?;
     if unreadable > 0 {
@@ -34,9 +34,6 @@ pub fn plan(call: &Call, ctx: &Ctx, id: &str) -> Option<Vec<Due>> {
             };
         if queued.get("after").and_then(Value::as_str) != Some(id) || !startable {
             continue;
-        }
-        if !ours(&queued) {
-            return None;
         }
         let project = queued.get("project")?.as_str()?.to_owned();
         let agent = queued.get("agent")?.as_str()?.to_owned();

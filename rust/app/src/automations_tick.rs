@@ -237,7 +237,7 @@ fn to_stop(call: &Call, interrupted: &[Value]) -> Option<Vec<Value>> {
         let run = r.get("automation").map(|a| &a["run"]);
         if run.is_some_and(|run| interrupted.contains(run)) && !crate::open_session::is_over(&r) {
             let r = Value::Object(r);
-            crate::stop::stoppable(call, dir, &r)?;
+            crate::stop::stoppable(call, &r)?;
             stops.push(r);
         }
     }

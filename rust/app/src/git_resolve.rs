@@ -165,6 +165,7 @@ fn resolve(call: &Call) -> Result<ExitCode, ExitCode> {
             summary: format!("Handed the {operation} conflicts in {path} to an agent"),
             inputs: json!({"checkout": path, "session": id}),
             prompt,
+            outputs: serde_json::Map::new(),
         };
         // A send refused as it said so itself (a view that could not open): its refusal.
         let delivered = crate::output::quietly(|| {

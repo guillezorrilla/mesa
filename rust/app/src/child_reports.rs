@@ -1,7 +1,7 @@
 //! `mesa reports [session]` (reports/report-delivery.ts `list`, the CLI's commands/reports.ts):
 //! the pending child reports and open questions, every parent's or one's, collected first from
-//! the children's hook logs when reports are on. `--deliver` (`deliver`) answers a pass with
-//! nothing due; one with a report due types it into an idle parent, which is the original's.
+//! the children's hook logs when reports are on. `--deliver` (`deliver`) types each idle
+//! parent's due reports into it through idle_delivery.rs.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -12,8 +12,10 @@ use crate::dispatch::Call;
 use crate::output::{fail, say_data};
 use crate::report_ledger as ledger;
 
-/// `deliver` with nothing due: every report held, so no parent is typed into.
+/// report-delivery.ts `deliver`: each idle parent's due reports typed as one prompt (claimed
+/// first, given back when the send typed nothing); busy parents wait, held reports stay pending.
 fn deliver(call: &Call, dir: &Path) -> Option<ExitCode> {
+    let json = call.json;
     let config = match crate::config::loaded(call) {
         Ok(config) => config,
         Err(code) => return Some(code),
@@ -21,34 +23,165 @@ fn deliver(call: &Call, dir: &Path) -> Option<ExitCode> {
     if config["sessions"]["childReports"] != true {
         let message =
             "child reports are off; turn them on with mesa config set sessions.childReports true";
-        return Some(fail(call.json, "usage", message));
+        return Some(fail(json, "usage", message));
     }
     let file = PathBuf::from(crate::profile::path_of(call, "reports"));
     let events = PathBuf::from(crate::profile::path_of(call, "events"));
     let Some(records) = ledger::reporting_records(dir) else {
-        return Some(fail(call.json, "internal", &unlisted(dir)));
+        return Some(fail(json, "internal", &unlisted(dir)));
     };
-    // ConfigSchema gives reportHoldSeconds a number.
+    // ConfigSchema gives reportHoldSeconds and the threshold numbers.
     let hold = config["sessions"]["reportHoldSeconds"]
         .as_f64()
         .unwrap_or_default();
-    // shortcut: a due report needs the board's Faro placement of its parent and a typed send;
-    // that pass is the original's until idle delivery (sessions/input/idle-delivery.ts) is ported.
-    let due = crate::report_delivery::due_dry(&file, &events, &records, hold, None);
-    if due.is_some_and(|due| !due.is_empty()) {
-        return None;
-    }
-    let held = match collected(&file, &events, &records, hold) {
+    let threshold = config["decisions"]["threshold"]
+        .as_f64()
+        .unwrap_or_default();
+    let collected = match collected(&file, &events, &records, hold) {
         Ok((collected, _)) => collected,
-        Err(failure) => return Some(failure.answer(call.json)),
+        Err(failure) => return Some(failure.answer(json)),
     };
-    // Reports that came due since the look above: the original's pass collects again and types them.
-    if !crate::report_delivery::due_now(&held).is_empty() {
-        return None;
+    let pending = crate::report_delivery::due_now(&collected);
+    let held: Vec<Value> = collected
+        .into_iter()
+        .filter(|r| !pending.contains(r))
+        .collect();
+    let mut deliveries: Vec<Value> = Vec::new();
+    if !pending.is_empty() {
+        let board = match crate::board::empty(call) {
+            Some(()) => Vec::new(),
+            None => match crate::board_look::rows(call, "board") {
+                Some(Ok(rows)) => rows,
+                Some(Err(failed)) => return Some(failed.print(json)),
+                None => return Some(fail(json, "internal", "the board does not read")),
+            },
+        };
+        let mut parents: Vec<&str> = Vec::new();
+        for r in &pending {
+            let parent = r["parent"].as_str().unwrap_or_default();
+            if !parents.contains(&parent) {
+                parents.push(parent);
+            }
+        }
+        for parent in parents {
+            let ids: Vec<String> = pending
+                .iter()
+                .filter(|r| r["parent"] == parent)
+                .filter_map(|r| r["id"].as_str().map(str::to_owned))
+                .collect();
+            let row = board
+                .iter()
+                .find(|r| r["id"] == parent && crate::pr_events::sendable(r));
+            let placed = row.and_then(|row| crate::idle_delivery::idle_placement(row, threshold));
+            let (row, placement) = match (row, placed) {
+                (Some(row), Some(Ok(placement))) => (row, placement),
+                (Some(_), Some(Err(mut waiting))) => {
+                    waiting.insert("reports".into(), json!(ids));
+                    deliveries.push(Value::Object(waiting));
+                    continue;
+                }
+                _ => {
+                    // Over, or no agent to type into: they wait, for a successor or a resume.
+                    let seen = board
+                        .iter()
+                        .find(|r| r["managed"] == true && r["id"] == parent)
+                        .map(|r| r["lastState"].clone())
+                        .or_else(|| {
+                            crate::records::get(dir, parent)
+                                .and_then(|r| r.get("lastState").cloned())
+                        })
+                        .unwrap_or_else(|| json!({"state": "done", "confidence": 1}));
+                    deliveries.push(json!({
+                        "session": parent,
+                        "reports": ids,
+                        "status": "waiting",
+                        "state": seen["state"],
+                        "confidence": seen["confidence"],
+                        "reason": "the parent is over or has no agent to type into",
+                    }));
+                    continue;
+                }
+            };
+            let claimed = match ledger::change(&file, |state| ledger::claim(state, &ids)) {
+                Some(Ok(claimed)) => claimed,
+                Some(Err(message)) => return Some(fail(json, "invalid_config", &message)),
+                None => return Some(unread(&file).answer(json)),
+            };
+            // Another mesa claimed them since: its pass delivers them.
+            if claimed.is_empty() {
+                continue;
+            }
+            let claimed_ids: Vec<Value> = claimed.iter().map(|r| r["id"].clone()).collect();
+            let mut outputs = serde_json::Map::new();
+            if let Some(tokens) = crate::records::get(dir, parent)
+                .and_then(|r| {
+                    r.get("context")
+                        .filter(|c| crate::js_json::truthy(c))
+                        .cloned()
+                })
+                .and_then(|c| crate::report_delivery::context_tokens(&c))
+            {
+                outputs.insert("contextTokens".into(), tokens);
+            }
+            let what = crate::idle_delivery::What {
+                summary: format!(
+                    "Typed {} child reports into session {parent}",
+                    claimed.len()
+                ),
+                inputs: json!({"session": parent, "reports": claimed_ids}),
+                prompt: crate::report_delivery::prompt(&claimed).unwrap_or_default(),
+                outputs,
+            };
+            // A send refused as it said so itself (a view that could not open) typed nothing.
+            let delivered = crate::output::quietly(|| {
+                crate::idle_delivery::deliver_idle(call, row, &placement, what)
+            });
+            let mut delivery = delivered.unwrap_or_else(|| {
+                let reason = crate::output::last_failure().map_or_else(
+                    || "the session could not be sent to".to_owned(),
+                    |(_, message)| message,
+                );
+                let mut failed = serde_json::Map::new();
+                failed.insert("session".into(), row["id"].clone());
+                failed.insert("state".into(), row["lastState"]["state"].clone());
+                failed.insert("confidence".into(), row["lastState"]["confidence"].clone());
+                failed.insert("status".into(), json!("failed"));
+                failed.insert("reason".into(), json!(reason));
+                failed
+            });
+            if delivery["status"] == "failed" {
+                let back = claimed.clone();
+                let released = ledger::change(&file, |mut state| {
+                    let mut pending = state["pending"].as_array().cloned().unwrap_or_default();
+                    for r in back {
+                        pending = ledger::add_report(&pending, r);
+                    }
+                    state["pending"] = Value::Array(pending);
+                    Some((state, ()))
+                });
+                if !matches!(released, Some(Ok(()))) {
+                    return Some(unread(&file).answer(json));
+                }
+            }
+            delivery.insert("reports".into(), json!(claimed_ids));
+            deliveries.push(Value::Object(delivery));
+        }
     }
-    let text: Vec<String> = held.iter().map(line).collect();
-    let data = json!({"deliveries": [], "held": held});
-    Some(say_data(call.json, &data, &text.join("\n")))
+    let mut text: Vec<String> = deliveries
+        .iter()
+        .map(|d| {
+            let s = |k: &str| d[k].as_str().unwrap_or_default();
+            let reason = d["reason"]
+                .as_str()
+                .map(|r| format!(" ({r})"))
+                .unwrap_or_default();
+            let count = d["reports"].as_array().map_or(0, Vec::len);
+            format!("{}: {} {count} reports{reason}", s("session"), s("status"))
+        })
+        .collect();
+    text.extend(held.iter().map(line));
+    let data = json!({"deliveries": deliveries, "held": held});
+    Some(say_data(json, &data, &text.join("\n")))
 }
 
 /// `collectAll`, or core's error for a ledger that is not JSON or does not read.

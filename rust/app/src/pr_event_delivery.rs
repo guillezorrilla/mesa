@@ -88,6 +88,7 @@ fn deliver(call: &Call) -> Result<ExitCode, ExitCode> {
                 summary: format!("Forwarded {} PR events to session {id}", claimed.len()),
                 inputs: json!({"session": id, "events": ids(&claimed), "pullRequests": urls}),
                 prompt: prompt(&claimed),
+                outputs: Map::new(),
             };
             // A send refused as it said so itself (a view that could not open) typed nothing.
             let delivered = crate::output::quietly(|| {
