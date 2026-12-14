@@ -1,4 +1,5 @@
 // Content twin: Defuddle's content, wordCount and title through its node entry (STD=1 runs
+const noComments = (s) => { let was; do { was = s; s = s.replace(/<!--[\s\S]*?-->/g, ''); } while (s !== was); return s; };
 // standardize, as web.ts does; without it, standardize: false) against the Rust port's parse().
 import { readFileSync } from 'node:fs';
 const { Defuddle } = await import(process.env.CORE + '/../node_modules/defuddle/dist/node.js');
@@ -13,7 +14,7 @@ for (let i = 0; i < corpus.length; i++) {
   const opts = process.env.STD ? { useAsync: false } : { useAsync: false, standardize: false };
   const want = await Defuddle(parseHTML(p.html).document, p.url, opts);
   // linkedom keeps comments, the port's parse drops them; standardize removes them (STD=1).
-  if (!process.env.STD) want.content = want.content.replace(/<!--[\s\S]*?-->/g, '');
+  if (!process.env.STD) want.content = noComments(want.content);
   if (want.content === r.content && want.wordCount === r.words && want.title === r.title) t.same++;
   else {
     t.diff++;

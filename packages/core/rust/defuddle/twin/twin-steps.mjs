@@ -1,4 +1,5 @@
 // Step twin: Defuddle's removeHiddenElements, removeBySelector and scoreAndRemove on the clone,
+const noComments = (s) => { let was; do { was = s; s = s.replace(/<!--[\s\S]*?-->/g, ''); } while (s !== was); return s; };
 // called from its dist modules, against the Rust port's same steps.
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -33,7 +34,7 @@ corpus.forEach((p, i) => {
   removeBySelector(clone, false, true, true, main, [], false);
   ContentScorer.scoreAndRemove(clone, false, [], main);
   if (!process.env.NO_PATTERNS) removeByContentPattern(main, false, p.url, metadata.title || '', metadata.description || '', []);
-  const want = clone.body.outerHTML.replace(/<!--[\s\S]*?-->/g, '');
+  const want = noComments(clone.body.outerHTML);
   if (want === r.body) t.same++;
   else { t.diff++; if (t.diff <= 3) { let k = 0; while (want[k] === r.body[k]) k++; console.error(p.name, JSON.stringify(want.slice(k - 100, k + 100)), '\n  rust', JSON.stringify(r.body.slice(k - 100, k + 100))); } }
 });
