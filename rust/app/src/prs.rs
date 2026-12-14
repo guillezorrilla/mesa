@@ -150,21 +150,11 @@ fn providers(call: &Call, only: Option<&str>) -> Result<Providers, ExitCode> {
     let json = call.json;
     let config = crate::config::loaded(call)?;
     let file = crate::profile::path_of(call, "registry");
-    let unread = || {
-        let message = format!("{file} does not read as the project registry");
-        fail(json, "invalid_config", &message)
-    };
-    let registry = crate::projects::registry(std::path::Path::new(&file)).ok_or_else(unread)?;
-    // listProjects reads every project's mesa.yaml: one it refuses is its error.
-    let registry = crate::projects::rows_read(&registry, &config)
-        .ok_or_else(|| {
-            fail(
-                json,
-                "invalid_config",
-                "a project's mesa.yaml does not read",
-            )
-        })?
+    let registry = crate::projects::registry_read(std::path::Path::new(&file))
         .map_err(|failure| failure.answer(json))?;
+    // listProjects reads every project's mesa.yaml: one it refuses is its error.
+    let registry =
+        crate::projects::rows_read(&registry, &config).map_err(|failure| failure.answer(json))?;
     if let Some(only) = only
         && !registry.iter().any(|p| p["name"] == only)
     {

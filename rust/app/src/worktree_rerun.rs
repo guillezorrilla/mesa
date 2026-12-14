@@ -19,14 +19,7 @@ fn rerun(call: &Call) -> Result<ExitCode, ExitCode> {
     let (project, selected) = (call.arg("project"), call.arg("checkout"));
     let config = crate::config::loaded(call)?;
     let file = crate::profile::path_of(call, "registry");
-    let registry = crate::projects::registry_read(Path::new(&file))
-        .unwrap_or_else(|| {
-            Err(Failure::new(
-                "invalid_config",
-                format!("{file} does not read"),
-            ))
-        })
-        .map_err(|f| f.answer(json))?;
+    let registry = crate::projects::registry_read(Path::new(&file)).map_err(|f| f.answer(json))?;
     // The CLI hands the folder on as typed: realpath reads it from the working folder.
     let path = crate::git::resolve_checkout(&registry, project, Some(selected))
         .map_err(|failed| failed.print(json))?;
