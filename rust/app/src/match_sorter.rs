@@ -1,23 +1,19 @@
 //! match-sorter 8.3's ranking as core's search/search.ts calls it (`ranked`): string keys, ties
-//! kept in input order. Only for text of ASCII and the middle dot of every hit's detail
-//! (`comparable`), which its remove-accents and toLowerCase change only as ASCII is changed; it
-//! counts in UTF-16 units, as JavaScript strings do. The caller sends any other text to the original.
+//! kept in input order. Every text goes through removeAccents (remove_accents.rs), then
+//! toLowerCase, counted in UTF-16 units as JavaScript strings are.
+
+use crate::remove_accents::remove_accents;
 
 /// `rankings.CONTAINS`.
 pub const CONTAINS: f64 = 3.0;
 /// `rankings.MATCHES`, matchSorter's default threshold.
 pub const MATCHES: f64 = 1.0;
 
-/// Whether `text` is ranked here: ASCII, and `·`, which removeAccents and toLowerCase keep.
-pub fn comparable(text: &str) -> bool {
-    text.chars().all(|c| c.is_ascii() || c == '\u{b7}')
-}
-
 /// `matchSorter(items, query, {keys, threshold, baseSort: by index})`, each item given as its
-/// keys' values in key order, every text `comparable`: the indexes of those whose best value
+/// keys' values in key order: the indexes of those whose best value
 /// ranks at least `threshold`, best rank first, then the earlier key, then the earlier item.
 pub fn sorted(items: &[Vec<&str>], query: &str, threshold: f64) -> Vec<usize> {
-    let query: Vec<u16> = query.encode_utf16().collect();
+    let query = remove_accents(query);
     // getHighestRanking: the first value of the highest rank, and its place among the values.
     let mut ranked: Vec<(f64, usize, usize)> = items
         .iter()
@@ -25,7 +21,7 @@ pub fn sorted(items: &[Vec<&str>], query: &str, threshold: f64) -> Vec<usize> {
         .filter_map(|(index, values)| {
             let (mut rank, mut key) = (0.0, usize::MAX);
             for (i, value) in values.iter().enumerate() {
-                let r = ranking(&value.encode_utf16().collect::<Vec<u16>>(), &query);
+                let r = ranking(&remove_accents(value), &query);
                 if r > rank {
                     (rank, key) = (r, i);
                 }
@@ -50,9 +46,11 @@ fn ranking(value: &[u16], query: &[u16]) -> f64 {
     if value == query {
         return 7.0;
     }
+    // toLowerCase; the units came from a &str through BMP-only replacements, so they decode.
     let lower = |s: &[u16]| -> Vec<u16> {
-        s.iter()
-            .map(|&u| if (65..=90).contains(&u) { u + 32 } else { u })
+        String::from_utf16_lossy(s)
+            .to_lowercase()
+            .encode_utf16()
             .collect()
     };
     let (value, query) = (lower(value), lower(query));
@@ -117,8 +115,7 @@ mod tests {
     use super::*;
 
     fn rank(value: &str, query: &str) -> f64 {
-        let units = |s: &str| s.encode_utf16().collect::<Vec<u16>>();
-        ranking(&units(value), &units(query))
+        ranking(&remove_accents(value), &remove_accents(query))
     }
 
     #[test]
@@ -136,6 +133,7 @@ mod tests {
             sorted(&[vec!["b"], vec!["ab"], vec!["b"]], "b", MATCHES),
             [0, 2, 1]
         );
-        assert!(comparable("my-app · /code") && !comparable("Café"));
+        assert_eq!(rank("Caf\u{e9}", "cafe"), 6.0);
+        assert_eq!(rank("\u{130}stanbul", "i"), 5.0);
     }
 }

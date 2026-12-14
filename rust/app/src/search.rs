@@ -1,7 +1,7 @@
 //! `mesa search` (packages/cli/src/commands/search.ts) over core's search/search.ts
 //! (`searchWorkspace`): the fixed places, actions and settings, the profile's projects and the
 //! board's sessions, best match first, ranked by match_sorter.rs. Answered while the board is empty
-//! (board.rs) and, with words, while every text they are ranked against is `comparable`.
+//! (board.rs) and with words.
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -9,7 +9,7 @@ use std::process::ExitCode;
 use serde_json::{Value, json};
 
 use crate::dispatch::Call;
-use crate::match_sorter::{CONTAINS, MATCHES, comparable, sorted};
+use crate::match_sorter::{CONTAINS, MATCHES, sorted};
 use crate::output::say_data;
 
 /// At most this many hits of a kind (`GROUP_LIMIT`).
@@ -193,17 +193,12 @@ fn workspace(
 }
 
 /// `ranked`: every label match first, then the hits whose detail or id contains the text; `None`
-/// when a text it compares is not ASCII.
+/// when a label, detail or id is not a string.
 fn ranked(hits: Vec<Value>, text: &str) -> Option<Vec<Value>> {
     if text.is_empty() {
         return Some(hits);
     }
-    let field = |hit: &Value, key: &str| -> Option<String> {
-        Some(hit[key].as_str()?.to_owned()).filter(|s| comparable(s))
-    };
-    if !comparable(text) {
-        return None;
-    }
+    let field = |hit: &Value, key: &str| -> Option<String> { Some(hit[key].as_str()?.to_owned()) };
     let labels: Vec<Vec<String>> = hits
         .iter()
         .map(|h| Some(vec![field(h, "label")?]))

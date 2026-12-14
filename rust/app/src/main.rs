@@ -186,6 +186,7 @@ mod record_scope;
 mod records;
 mod redact;
 mod remove;
+mod remove_accents;
 mod report_delivery;
 mod report_ledger;
 mod resume;
