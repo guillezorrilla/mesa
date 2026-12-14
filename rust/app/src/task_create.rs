@@ -151,7 +151,7 @@ fn comma_list(text: &str) -> Vec<String> {
 }
 
 /// `shortId(newId)`: a random UUID's last 8 characters.
-fn short_id() -> String {
+pub(crate) fn short_id() -> String {
     // INFALLIBLE: a UUID only needs /dev/urandom.
     let id = crate::state::uuid().expect("a UUID");
     id[id.len() - 8..].to_owned()
