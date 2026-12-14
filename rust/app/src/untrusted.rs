@@ -112,15 +112,17 @@ pub fn clean(text: &str) -> String {
     out
 }
 
-/// `short(text, max)`: up to `max` UTF-16 units of `clean(text)`, cut with `...`; `None` when
-/// the cut would split a surrogate pair (JS keeps half of it).
+/// `short(text, max)`: up to `max` UTF-16 units of `clean(text)`, cut with `...`; a cut through a
+/// surrogate pair drops its half (JS keeps it).
 pub fn short(text: &str, max: usize) -> Option<String> {
     let line = clean(text);
     let units: Vec<u16> = line.encode_utf16().collect();
     if units.len() <= max {
         return Some(line);
     }
-    let cut = String::from_utf16(&units[..max - 3]).ok()?;
+    let cut = String::from_utf16(&units[..max - 3])
+        .or_else(|_| String::from_utf16(&units[..max - 4]))
+        .ok()?;
     Some(format!("{cut}..."))
 }
 
@@ -133,7 +135,7 @@ mod tests {
         assert_eq!(clean("  a\u{1b}[31m\n\tb`c\u{200b}d  "), "a [31m b'c d");
         assert_eq!(short("abcdef", 5).as_deref(), Some("ab..."));
         assert_eq!(short("abc", 3).as_deref(), Some("abc"));
-        assert_eq!(short("a\u{1f600}cdef", 5), None);
+        assert_eq!(short("a\u{1f600}cdef", 5).as_deref(), Some("a..."));
     }
 
     #[test]
