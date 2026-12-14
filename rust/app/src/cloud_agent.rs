@@ -20,26 +20,33 @@ pub struct Caller {
 
 /// `callerOf`: `None` where the window's session record does not read (store.find throws).
 pub fn caller(call: &Call) -> Option<Caller> {
+    caller_read(call).ok()
+}
+
+/// `callerOf`, or what store.find throws for a window's session record that does not read.
+pub fn caller_read(call: &Call) -> Result<Caller, crate::output::Failure> {
     let Some(id) = crate::profile::window_id() else {
-        return Some(Caller {
+        return Ok(Caller {
             in_window: false,
             run: None,
         });
     };
     let profile = crate::profile::current(call);
-    let window_profile = match std::env::var_os("MESA_PROFILE") {
-        Some(p) => p.into_string().ok()?,
-        None => profile.clone(),
-    };
+    let window_profile = std::env::var_os("MESA_PROFILE")
+        .map_or_else(|| profile.clone(), |p| p.to_string_lossy().into_owned());
     let mut run = None;
     if window_profile == profile {
         let dir = crate::profile::path_of(call, "sessions");
-        let record = crate::records::find(std::path::Path::new(&dir), &id)?.ok()?;
+        let dir = std::path::Path::new(&dir);
+        let record = match crate::records::find(dir, &id) {
+            Some(Ok(record)) => record,
+            _ => return Err(crate::units::profile_paths::unreadable(dir, &id)),
+        };
         if record.is_some_and(|r| r.get("kind").and_then(Value::as_str) == Some("run")) {
             run = Some(id);
         }
     }
-    Some(Caller {
+    Ok(Caller {
         in_window: true,
         run,
     })
@@ -108,7 +115,7 @@ pub fn prod_gate_allowing(
     if allow {
         let mut kept: Vec<Value> = asked.iter().map(|p| json!(p)).collect();
         kept.extend(unasked.iter().map(|p| json!(p)));
-        return Some(crate::config_set::set(call, "logs.prodAsk", json!(kept))?.map(drop));
+        return crate::config_set::set(call, "logs.prodAsk", json!(kept)).map(|set| set.map(drop));
     }
     let message = format!(
         "{PROD_ASK}: confirm once for {} with --allow-prod",

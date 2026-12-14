@@ -1,9 +1,8 @@
 //! `config set` (profile/service.ts `config.set`, profile/config.ts `setConfigValue`, lib/yaml-file.ts
 //! `setYamlPath`): one dotted path set to its value read as YAML, under `config.yaml.lock`, the file
-//! written back as the `yaml` package's Document writes it (yaml.rs), comments and styles kept. Rust
-//! answers where the config loads and the new config validates; the vault (a receipt), worktrees
-//! (its script hints), a path through a list or a scalar, a Mesa window's guards and an issue other
-//! than an unknown field go to the original.
+//! written back as the `yaml` package's Document writes it (yaml.rs), comments and styles kept,
+//! with the service's guards (scripts, the decision model, Cloud Logs' person-only settings), the
+//! vault's vault-change receipt and worktrees' script hints.
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -11,23 +10,97 @@ use std::process::ExitCode;
 use serde_json::{Value, json};
 
 use crate::dispatch::Call;
-use crate::output::{Failure, fail, say_data};
+use crate::output::{Failure, fail};
 
 /// gcp-config.ts `PERSON_ONLY_LOGS` and `CLOUD_LOGS_FROM_SESSION`.
 const PERSON_ONLY_LOGS: [&str; 5] = ["gcp", "mask", "prodAsk", "fixProjects", "askModel"];
 const CLOUD_LOGS_FROM_SESSION: &str = "Cloud Logs' projects, masking, prod confirmation, the code each service's Ask reads and Ask's model can only be changed from the Mesa app or a terminal outside a Mesa session";
 
-/// `config set <path> <value>`.
+/// trust.ts `APPROVAL_FROM_SESSION`.
+const APPROVAL_FROM_SESSION: &str = "worktree scripts and checks can only be approved from the Mesa app or a terminal outside a Mesa session";
+
+/// `config set <path> <value>`: config.ts `configSet` over profile/service.ts `config.set`.
 pub fn answer(call: &Call) -> Option<ExitCode> {
-    let given = call.one("path")?;
-    let text = call.one("value")?;
-    let next = match set(call, given, crate::yaml::parse(text)?)? {
-        Ok(next) => next,
+    let json = call.json;
+    let given = call.arg("path");
+    let text = call.arg("value");
+    let value = match crate::yaml::caught(text) {
+        Ok(value) => value,
+        Err(message) => return Some(crate::output::fail_held(json, "internal", &message, None)),
+    };
+    let (next, before) = match set_result(call, given, value) {
+        Ok(set) => set,
         Err(code) => return Some(code),
     };
-    let shown = at(&crate::config::redacted(next), &path(given))?.clone();
-    let data = json!({"path": given, "value": shown, "receipt": null});
-    Some(say_data(call.json, &data, &format!("{given} = {shown}")))
+    let keys = path(given);
+    let shown = at(&crate::config::redacted(next.clone()), &keys).cloned();
+    let mut data = json!({"path": given});
+    if let Some(value) = &shown {
+        data["value"] = value.clone();
+    }
+    let text = format!(
+        "{given} = {}",
+        shown
+            .as_ref()
+            .map_or("undefined".into(), crate::js_json::compact)
+    );
+    let recorded = receipt(call, given, &next, &before);
+    Some(crate::receipt_write::recorded(json, data, &text, recorded))
+}
+
+/// The recorder's answer for `config set`: worktrees' script hints as its warning, and for
+/// `vault` a vault-change receipt in the new vault and the one it leaves (`alsoVault`), when the
+/// value changed. Every other path keeps none.
+fn receipt(call: &Call, given: &str, next: &Value, before: &Value) -> (Value, Option<String>) {
+    if given == "worktrees" || given == "worktrees.setup" || given == "worktrees.teardown" {
+        let scripts = next["worktrees"].as_object().cloned().unwrap_or_default();
+        return (Value::Null, crate::project_trust::hints(&scripts));
+    }
+    let keys = path(given);
+    if given != "vault" || at(next, &keys) == at(before, &keys) {
+        return (Value::Null, None);
+    }
+    let home = std::env::var("HOME").unwrap_or_default();
+    let secrets = crate::config::secrets(next);
+    let redact = |v: &Value| {
+        let text = v
+            .as_str()
+            .map_or_else(|| crate::js_json::compact(v), str::to_owned);
+        json!(crate::redact::whole(&text, &home, &secrets))
+    };
+    let previous = before["vault"].as_str().filter(|v| !v.is_empty());
+    let mut inputs = json!({"path": given});
+    if let Some(previous) = previous {
+        inputs["vault"] = redact(&json!(previous));
+    }
+    let action = || crate::receipt_write::Action {
+        kind_type: "action",
+        kind: "vault-change",
+        summary: format!("Set config {given}"),
+        inputs: inputs.clone(),
+        outputs: json!({"value": redact(&next["vault"])}),
+        ..Default::default()
+    };
+    // The value word is always `***` in the receipt's command.
+    let value = call.arg("value");
+    let argv: Vec<String> = crate::dispatch::argv()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|w| if w == value { "***".into() } else { w })
+        .collect();
+    let profile = crate::profile::current(call);
+    let vault_of = |config: &Value| {
+        crate::receipt_write::vault_of(Some(config))
+            .unwrap_or_else(|| Err("no receipt: the vault could not be read".into()))
+    };
+    let (receipt, warning) = crate::receipt_write::kept(vault_of(next), &profile, &argv, action());
+    let departed = previous.map(|v| {
+        crate::receipt_write::kept(vault_of(&json!({"vault": v})), &profile, &argv, action()).1
+    });
+    (
+        receipt,
+        crate::launch::join_warnings(warning, departed.flatten()),
+    )
 }
 
 /// CONFIG_ALIASES: the stored field of a path `config set` takes.
@@ -48,23 +121,30 @@ fn at<'a>(value: &'a Value, path: &[String]) -> Option<&'a Value> {
 /// `setConfigValue(file, given, value)` with its guards: the config after, as the schema parses
 /// it, or core's error as the answer.
 pub fn set(call: &Call, given: &str, value: Value) -> Option<Result<Value, ExitCode>> {
-    // callerOf: a window's session record that does not read throws; the original words it.
-    crate::cloud_agent::caller(call)?;
-    set_path(call, given, value, true)
+    Some(set_result(call, given, value).map(|(next, _)| next))
+}
+
+/// `set`'s answer, with the config before it (configIfAny: null when none reads).
+fn set_result(call: &Call, given: &str, value: Value) -> Result<(Value, Value), ExitCode> {
+    // callerOf: a window's session record that does not read throws.
+    let caller = crate::cloud_agent::caller_read(call).map_err(|f| f.answer(call.json))?;
+    set_path(call, given, value, Some(caller.in_window))
 }
 
 /// `setConfigValue` alone, as the decision models call it: no window guard, and
 /// `decisions.model` may change.
 pub fn set_value(call: &Call, given: &str, value: Value) -> Option<Result<Value, ExitCode>> {
-    set_path(call, given, value, false)
+    Some(set_path(call, given, value, None).map(|(next, _)| next))
 }
 
+/// setConfigValue under `config.yaml.lock`; `window` is whether the caller is in a Mesa window
+/// when the service's guards apply (`None` for none).
 fn set_path(
     call: &Call,
     given: &str,
     value: Value,
-    guarded: bool,
-) -> Option<Result<Value, ExitCode>> {
+    window: Option<bool>,
+) -> Result<(Value, Value), ExitCode> {
     let json = call.json;
     let file = crate::profile::path_of(call, "config");
     let file = Path::new(&file);
@@ -74,84 +154,104 @@ fn set_path(
             "{}: board settings were removed with the Board view",
             file.display()
         );
-        return Some(Err(fail(json, "invalid_config", &message)));
+        return Err(fail(json, "invalid_config", &message));
     }
-    let Some(before) = crate::config::load(file)? else {
-        return Some(Err(fail(
-            json,
-            "not_found",
-            &crate::config::not_found(file),
-        )));
+    // configIfAny: a config that does not read is none, which this set may repair.
+    let before = match crate::config::read(file) {
+        Ok(Some(config)) => config,
+        Ok(None) => return Err(fail(json, "not_found", &crate::config::not_found(file))),
+        Err(_) => Value::Null,
     };
-    if keys[0] == "vault" || keys[0] == "worktrees" {
-        return None;
-    }
-    let window = guarded && crate::profile::window_id().is_some();
+    let guards = Guards {
+        before: &before,
+        model: window.is_some(),
+        window: window == Some(true),
+    };
     let lock = std::path::PathBuf::from(format!("{}.lock", file.display()));
-    let done = crate::state::waited(&lock, 400, 5, || {
-        write(file, &keys, value, &before, json, guarded, window)
-    })?;
-    // withFileLock: config.yaml held by another mesa through its wait.
-    done.unwrap_or_else(|()| {
-        let failure = crate::state::locked_by("config.yaml", &lock, "config.yaml");
-        Some(Err(failure.answer(json)))
-    })
+    let done = crate::state::waited(&lock, 400, 5, || write(file, &keys, value, &guards))
+        .unwrap_or_else(|| {
+            let message = format!("{}: its lock could not be taken", lock.display());
+            Ok(Err(Failure::internal(message)))
+        });
+    match done {
+        Ok(Ok(next)) => Ok((next, before)),
+        Ok(Err(failure)) => Err(failure.answer(json)),
+        // withFileLock: config.yaml held by another mesa through its wait.
+        Err(()) => Err(crate::state::locked_by("config.yaml", &lock, "config.yaml").answer(json)),
+    }
+}
+
+/// The service's guards on the next config: `model` (modelGuard), and in a Mesa window
+/// (`window`) scriptGuard and cloudLogsGuard.
+struct Guards<'a> {
+    before: &'a Value,
+    model: bool,
+    window: bool,
+}
+
+impl Guards<'_> {
+    fn check(&self, next: &Value) -> Result<(), Failure> {
+        let before = self.before;
+        let refuse = |message: &str| Err(Failure::new("usage", message));
+        let model = before["decisions"]["model"].as_str().unwrap_or("none");
+        if self.model && next["decisions"]["model"] != model {
+            return refuse("choose the decision model with mesa decisions use <model>");
+        }
+        if !self.window {
+            return Ok(());
+        }
+        // currentScripts: none from a config that does not read.
+        let scripts = |key: &str| before["worktrees"].get(key).cloned().unwrap_or(json!([]));
+        if ["setup", "teardown"]
+            .iter()
+            .any(|k| next["worktrees"][*k] != scripts(k))
+        {
+            return refuse(APPROVAL_FROM_SESSION);
+        }
+        if PERSON_ONLY_LOGS
+            .iter()
+            .any(|k| next["logs"].get(k) != before["logs"].get(k))
+        {
+            return refuse(CLOUD_LOGS_FROM_SESSION);
+        }
+        Ok(())
+    }
 }
 
 /// setPath under the lock: the document read, changed, checked and written.
-fn write(
-    file: &Path,
-    keys: &[String],
-    value: Value,
-    before: &Value,
-    json: bool,
-    guarded: bool,
-    window: bool,
-) -> Option<Result<Value, ExitCode>> {
-    let (config, written) = match change(file, keys, value)? {
-        Ok(changed) => changed,
-        Err(failure) => return Some(Err(failure.answer(json))),
-    };
-    if guarded && config["decisions"]["model"] != before["decisions"]["model"] {
-        let message = "choose the decision model with mesa decisions use <model>";
-        return Some(Err(fail(json, "usage", message)));
-    }
-    // cloudLogsGuard: in a Mesa window, Cloud Logs' person-only settings stay as they were.
-    if window
-        && PERSON_ONLY_LOGS
-            .iter()
-            .any(|k| config["logs"].get(k) != before["logs"].get(k))
-    {
-        return Some(Err(fail(json, "usage", CLOUD_LOGS_FROM_SESSION)));
-    }
-    let mode =
-        std::os::unix::fs::PermissionsExt::mode(&std::fs::metadata(file).ok()?.permissions());
-    crate::state::write_atomic(file, written.as_bytes(), mode & 0o777)?;
-    Some(Ok(config))
+fn write(file: &Path, keys: &[String], value: Value, guards: &Guards) -> Result<Value, Failure> {
+    let (config, written) = change(file, keys, value)?;
+    guards.check(&config)?;
+    let shown = file.display().to_string();
+    let meta = std::fs::metadata(file)
+        .map_err(|e| Failure::internal(crate::state::node_error(&e, "stat", &shown)))?;
+    let mode = std::os::unix::fs::PermissionsExt::mode(&meta.permissions());
+    crate::state::written(file, written.as_bytes(), mode & 0o777)?;
+    Ok(config)
 }
 
 /// setPath's change worked out, nothing written: the config it parses to and the file's new text
-/// (the Document's, comments and styles kept), or readDocument's or parseWith's invalid_config.
-/// `None` for a document the original must change (an edit through a list or a scalar throws).
-fn change(file: &Path, keys: &[String], value: Value) -> Option<Result<(Value, String), Failure>> {
-    let text = String::from_utf8(std::fs::read(file).ok()?).ok()?;
-    let mut doc = match crate::yaml::document(file, &text) {
-        Ok(doc) => doc,
-        Err(failure) => return Some(Err(failure)),
+/// (the Document's, comments and styles kept), or what readFileSync, readDocument, setIn or
+/// parseWith throws.
+fn change(file: &Path, keys: &[String], value: Value) -> Result<(Value, String), Failure> {
+    let shown = file.display().to_string();
+    let text = crate::state::read_text(file)?;
+    let mut doc = crate::yaml::document(file, &text)?;
+    // setIn through a list or a scalar throws.
+    let through = || {
+        let message = format!("{shown}: {} is not inside a map", keys.join("."));
+        Failure::internal(message)
     };
-    doc.set(keys, Some(&value))?;
-    Some(match crate::config::checked(&doc.value()?) {
-        Ok(config) => Ok((config, doc.text()?)),
-        Err(issues) => Err(crate::schema::invalid_config(
-            &file.display().to_string(),
-            &issues,
-        )),
-    })
+    doc.set(keys, Some(&value)).ok_or_else(through)?;
+    let raw = doc.value().ok_or_else(through)?;
+    let config = crate::config::checked(&raw)
+        .map_err(|issues| crate::schema::invalid_config(&shown, &issues))?;
+    Ok((config, doc.text().ok_or_else(through)?))
 }
 
 /// Whether `set_value(call, given, value)` answers here, for a caller that must know before an
 /// effect of its own; the config is one that loads.
 pub fn settles(call: &Call, given: &str, value: Value) -> Option<()> {
     let file = crate::profile::path_of(call, "config");
-    change(Path::new(&file), &path(given), value).map(drop)
+    change(Path::new(&file), &path(given), value).ok().map(drop)
 }

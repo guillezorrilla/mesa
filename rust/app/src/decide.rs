@@ -272,19 +272,31 @@ pub(crate) fn scope(
     let json = call.json;
     let profile = crate::profile::current(call);
     let dir = std::path::PathBuf::from(crate::profile::path_of(call, "sessions"));
-    let (actor, _) = crate::records::caller(&profile, &dir)?;
+    let Some((actor, _)) = crate::records::caller(&profile, &dir) else {
+        let id = crate::profile::window_id().unwrap_or_default();
+        return Some(Err(
+            crate::units::profile_paths::unreadable(&dir, &id).answer(json)
+        ));
+    };
     let on = |r: &Map<String, Value>, p: &str| projects_of(r).iter().any(|x| x == p);
     let session = match session.filter(|s| !s.is_empty()) {
         Some(id) => {
             if let Some(code) = crate::lookups::session(call, id) {
                 return Some(Err(code));
             }
-            Some(crate::records::get(&dir, id)?)
+            match crate::records::get(&dir, id) {
+                Some(record) => Some(record),
+                None => {
+                    let failure = crate::units::profile_paths::unreadable(&dir, id);
+                    return Some(Err(failure.answer(json)));
+                }
+            }
         }
-        None => match (&actor, project) {
-            (Some(a), Some(p)) if on(a, p) => Some(a.clone()),
-            _ => None,
-        },
+        // The caller's own session when it works on the project asked.
+        None => actor
+            .as_ref()
+            .filter(|a| project.is_some_and(|p| on(a, p)))
+            .cloned(),
     };
     let project = project.map(str::to_owned).or_else(|| {
         session
@@ -294,7 +306,7 @@ pub(crate) fn scope(
             .map(str::to_owned)
     });
     if let Some(p) = project.as_deref().filter(|p| !p.is_empty())
-        && let Err(code) = crate::projects::opened(call, p)?
+        && let Some(Err(code)) = crate::projects::opened(call, p)
     {
         return Some(Err(code));
     }
@@ -322,10 +334,10 @@ fn odds(x: &Value) -> String {
     to_fixed(x.as_f64().unwrap_or(0.0), 2)
 }
 
-/// `mesa decide` once stdin is read: `None` for the original, which gets the same stdin.
+/// `mesa decide` once stdin is read.
 pub fn answer(call: &Call, text: &str) -> Option<ExitCode> {
     let json = call.json;
-    let Some(input) = crate::js_json::parse(text)? else {
+    let Some(Some(input)) = crate::js_json::parse(text) else {
         return Some(usage_error(
             json,
             r#"stdin is not JSON: pipe {"state": ..., "questions": [...]}"#,
@@ -337,9 +349,16 @@ pub fn answer(call: &Call, text: &str) -> Option<ExitCode> {
     };
     let raw = input.get("questions").filter(|_| input.is_object());
     let flag = |name: &str| call.values.value(name);
-    let scope = match scope(call, flag("project"), flag("session"))? {
-        Ok(scope) => scope,
-        Err(code) => return Some(code),
+    let scope = match scope(call, flag("project"), flag("session")) {
+        Some(Ok(scope)) => scope,
+        Some(Err(code)) => return Some(code),
+        None => {
+            return Some(crate::output::fail(
+                json,
+                "internal",
+                "the decision's scope could not be read",
+            ));
+        }
     };
     let rationale = flag("rationale").map(crate::schema::js_trim);
     if scope.project.as_deref().is_some_and(|p| !p.is_empty())
@@ -349,12 +368,16 @@ pub fn answer(call: &Call, text: &str) -> Option<ExitCode> {
     }
     // configIfAny: before init, or a config that does not read, the rules alone and no vault.
     let file = crate::profile::path_of(call, "config");
-    let config = crate::config::load(std::path::Path::new(&file))?;
+    let config = crate::config::load(std::path::Path::new(&file)).flatten();
     let questions = match questions(raw) {
         Ok(q) => q,
         Err(message) => return Some(usage_error(json, &message)),
     };
-    let decision = ask_unruled(call, config.as_ref(), &state, &questions, DEADLINE_S)?;
+    let Some(decision) = ask_unruled(call, config.as_ref(), &state, &questions, DEADLINE_S) else {
+        let message = "the decision model's key or reply could not be read";
+        return Some(crate::output::fail(json, "internal", message));
+    };
+    // The recorder never fails the action: a receipt that cannot be kept is a warning.
     let kept = keep(
         call,
         config.as_ref(),
@@ -363,10 +386,15 @@ pub fn answer(call: &Call, text: &str) -> Option<ExitCode> {
         &state,
         raw,
         &decision,
-    )?;
+    )
+    .unwrap_or((
+        Value::Null,
+        Some("no receipt: the receipt could not be written".into()),
+    ));
     let rows: Vec<Vec<String>> = decision["answers"]
-        .as_array()?
-        .iter()
+        .as_array()
+        .into_iter()
+        .flatten()
         .map(|a| {
             let answer = match &a["answer"] {
                 Value::Number(_) => odds(&a["answer"]),

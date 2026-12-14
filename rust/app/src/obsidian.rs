@@ -9,9 +9,9 @@ use serde_json::{Value, json};
 use crate::dispatch::Call;
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
-    let home = std::env::var("HOME").ok().filter(|h| !h.is_empty())?;
+    let home = crate::units::profile_paths::homedir();
     let list = Path::new(&home).join("Library/Application Support/obsidian/obsidian.json");
-    let vaults: Vec<Value> = known(&list)?
+    let vaults: Vec<Value> = known(&list)
         .into_iter()
         .filter(|path| Path::new(path).exists())
         .map(|path| {
@@ -31,43 +31,31 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     Some(crate::output::say_data(call.json, &data, &lines.join("\n")))
 }
 
-/// `knownVaults`: the list's folders, newest `ts` first; a missing or unreadable list is none.
-/// A shape whose reading in JavaScript this does not copy (an index-like key, a `ts` that is not a
-/// number, an entry that is not an object or a path that is not a string) is `None`.
-pub(crate) fn known(list: &Path) -> Option<Vec<String>> {
+/// `knownVaults`: the list's folders, newest `ts` first (one with none, or not a number, as 0);
+/// a missing or unreadable list, or a path that is not a string (resolve throws), is none.
+pub(crate) fn known(list: &Path) -> Vec<String> {
     let Ok(text) = std::fs::read_to_string(list) else {
-        return Some(Vec::new());
+        return Vec::new();
     };
     let Ok(parsed) = serde_json::from_str::<Value>(&text) else {
-        return Some(Vec::new());
+        return Vec::new();
     };
-    let vaults = match parsed.get("vaults") {
-        None | Some(Value::Null) => return Some(Vec::new()),
-        Some(Value::Object(vaults)) => vaults,
-        Some(_) => return None,
+    let Some(Value::Object(vaults)) = parsed.get("vaults") else {
+        return Vec::new();
     };
-    let mut rows: Vec<(f64, Option<String>)> = Vec::new();
-    for (key, v) in vaults {
-        if key.parse::<u32>().is_ok_and(|n| n.to_string() == *key) {
-            return None;
+    let mut rows: Vec<(f64, String)> = Vec::new();
+    for v in vaults.values() {
+        let ts = v["ts"].as_f64().unwrap_or(0.0);
+        match &v["path"] {
+            Value::String(p) if !p.is_empty() => {
+                rows.push((ts, crate::opened::absolute(p).unwrap_or_else(|| p.clone())));
+            }
+            p if crate::js_json::truthy(p) => return Vec::new(),
+            _ => {}
         }
-        let Value::Object(v) = v else { return None };
-        let ts = match v.get("ts") {
-            None | Some(Value::Null) => 0.0,
-            Some(Value::Number(n)) => n.as_f64()?,
-            Some(_) => return None,
-        };
-        let path = match v.get("path") {
-            None | Some(Value::Null) => None,
-            Some(Value::String(p)) if p.is_empty() => None,
-            Some(Value::String(p)) => Some(crate::opened::absolute(p)?),
-            Some(Value::Bool(false)) => None,
-            Some(_) => return None,
-        };
-        rows.push((ts, path));
     }
     rows.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
-    Some(rows.into_iter().filter_map(|(_, p)| p).collect())
+    rows.into_iter().map(|(_, p)| p).collect()
 }
 
 /// `obsidian manager` (`openVaultManager`): `open obsidian://choose-vault`.
@@ -75,14 +63,18 @@ pub fn manager(call: &Call) -> Option<ExitCode> {
     open_uri(call.json, "obsidian://choose-vault")
 }
 
-/// `openUri`: `open <uri>`, five seconds at most, and its failure as core words it. An `open` not
-/// on PATH, or one that does not start or ends past the timeout, is `None`. shortcut: past the
-/// timeout the original opens it a second time.
+/// `openUri`: `open <uri>`, five seconds at most, and its failure as core words it.
 fn open_uri(json: bool, uri: &str) -> Option<ExitCode> {
+    let fail = |detail: &str| {
+        let message = format!("could not open {uri}: {detail}");
+        Some(crate::output::fail(json, "internal", &message))
+    };
     if !crate::which::on_path("open") {
-        return None;
+        return fail("spawn open ENOENT");
     }
-    let opened = crate::process::run("open", &[uri], 5)?;
+    let Some(opened) = crate::process::run("open", &[uri], 5) else {
+        return fail("open did not finish within 5 s");
+    };
     if !opened.ok {
         // execFile's own message when the run printed nothing.
         let detail = opened
@@ -114,28 +106,30 @@ pub fn open(call: &Call) -> Option<ExitCode> {
         Ok(config) => config,
         Err(code) => return Some(code),
     };
-    let vault = config["vault"].as_str()?;
+    // ConfigSchema requires the vault's path.
+    let vault = config["vault"].as_str().unwrap_or_default();
     if !Path::new(vault).is_dir() {
         let message = format!("vault {vault} does not exist; run mesa vault init");
         return Some(crate::output::fail(json, "invalid_config", &message));
     }
     // The exact item first, so a canvas, an attachment or a file with no extension opens as named.
-    let is_file = |path: &str| -> Option<Result<bool, ExitCode>> {
-        let (refused, at) = crate::vault_scope::out_of_scope(vault, path)?;
+    // A vault that is a broken link (out_of_scope's None) holds no file.
+    let is_file = |path: &str| -> Result<bool, ExitCode> {
+        let Some((refused, at)) = crate::vault_scope::out_of_scope(vault, path) else {
+            return Ok(false);
+        };
         if let Some(why) = refused {
             let message = format!("vault path {path} is {why}");
-            return Some(Err(crate::output::usage_error(json, &message)));
+            return Err(crate::output::usage_error(json, &message));
         }
-        Some(Ok(
-            std::fs::metadata(Path::new(vault).join(at)).is_ok_and(|m| m.is_file())
-        ))
+        Ok(std::fs::metadata(Path::new(vault).join(at)).is_ok_and(|m| m.is_file()))
     };
     let mut note = call.one("note").map(String::from);
     if let Some(given) = note.clone() {
-        match is_file(&given)? {
+        match is_file(&given) {
             Err(code) => return Some(code),
             Ok(true) => {}
-            Ok(false) => match is_file(&format!("{given}.md"))? {
+            Ok(false) => match is_file(&format!("{given}.md")) {
                 Err(code) => return Some(code),
                 Ok(true) => note = Some(format!("{given}.md")),
                 Ok(false) => {
@@ -145,10 +139,10 @@ pub fn open(call: &Call) -> Option<ExitCode> {
             },
         }
     }
-    let home = std::env::var("HOME").ok().filter(|h| !h.is_empty())?;
-    let list = Path::new(&home).join("Library/Application Support/obsidian/obsidian.json");
-    let resolved = crate::opened::absolute(vault)?;
-    let known = known(&list)?;
+    let list = Path::new(&crate::units::profile_paths::homedir())
+        .join("Library/Application Support/obsidian/obsidian.json");
+    let resolved = crate::opened::absolute(vault).unwrap_or_else(|| vault.to_owned());
+    let known = known(&list);
     let name_of = |p: &str| {
         Path::new(p)
             .file_name()
@@ -196,7 +190,8 @@ pub fn open(call: &Call) -> Option<ExitCode> {
             format!("path={note}"),
         ];
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
-        if crate::process::run(REGISTERED, &args, 5)?.ok {
+        // A CLI that fails (the app closed) falls back to the URI.
+        if crate::process::run(REGISTERED, &args, 5).is_some_and(|ran| ran.ok) {
             return said(json, "cli", note);
         }
     }
