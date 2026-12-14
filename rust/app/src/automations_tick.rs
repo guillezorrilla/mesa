@@ -2,8 +2,8 @@
 //! (automations/service.ts `tick`, triggers.ts `observeRules`): the cron, file and state rules
 //! observed into the run ledger, runs queued (pending when their guardrail asks), the worker
 //! claimed, the runs it interrupts failed and their sessions stopped, waiting runs whose rule is
-//! gone cancelled, the worker let go, and the notices delivered. A tick that would run an action is
-//! the original's.
+//! gone cancelled, the worker let go, and the notices delivered. A tick that would run a refresh
+//! is the original's.
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -273,7 +273,12 @@ pub fn answer(call: &Call, rules: &[Value]) -> Option<ExitCode> {
         let mut after = before.clone();
         settle(&mut after, rules)?;
         let runs = after["runs"].as_array()?;
-        runs.iter().any(|r| r["status"] == "queued")
+        let queued = runs.iter().filter(|r| r["status"] == "queued");
+        // A refresh (import-notes runs and landed notes) is the original's, before anything is written.
+        if queued.clone().any(|r| r["rule"]["run"] == "refresh") {
+            return None;
+        }
+        queued.count() > 0
     } else {
         false
     };
