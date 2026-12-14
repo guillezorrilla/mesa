@@ -2,8 +2,7 @@
   "schema": "rust-anything/app-cases@1",
   "name": "mesa",
   "run": [
-    "node",
-    "packages/cli/dist/mesa.js"
+    "rust/app/target/debug/mesa"
   ],
   "normalize": [
     "timestamps",

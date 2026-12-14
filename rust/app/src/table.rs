@@ -1,5 +1,5 @@
-//! The CLI's command table as data: `commands.json`, which `commands.mjs` writes from
-//! packages/cli, the table's owner until each command is ported.
+//! The CLI's command table as data: `commands.json`, its owner (names, arguments, flags, examples,
+//! the global flags and the version, which scripts/release/version.sh writes).
 
 use std::sync::OnceLock;
 
@@ -15,7 +15,7 @@ pub struct Table {
 pub fn table() -> &'static Table {
     static TABLE: OnceLock<Table> = OnceLock::new();
     TABLE.get_or_init(|| {
-        // INFALLIBLE: commands.mjs writes this file and CI fails when it is stale.
+        // INFALLIBLE: the committed file, which every test reads.
         let mut raw: Map<String, Value> =
             serde_json::from_str(include_str!("../commands.json")).expect("commands.json");
         let mut take = |key: &str| raw.remove(key).unwrap_or(Value::Null);

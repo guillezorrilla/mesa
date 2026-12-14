@@ -72,12 +72,12 @@ const ctx = createContext(values.profile, {
     throw new Error('no commands');
   },
   sleep: async () => {},
-  self: [process.execPath, CLI],
+  self: [CLI],
 });
 const { config } = ctx.open();
 const projects = new Map(readRegistry(ctx.paths.registry).map((p) => [p.name, p.path]));
 const records = ctx.store.list();
-const mounts = launchMounts([process.execPath, CLI], { decisions: false });
+const mounts = launchMounts([CLI], { decisions: false });
 
 // The scratch folder each run starts in, holding only the repo's skill.
 const cwd = join(out, 'cwd');
