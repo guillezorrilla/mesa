@@ -26,53 +26,45 @@ pub fn unclaimed(html: &str, url: &str) -> Result<String, &'static str> {
         );
     }
     let base = crate::url::Base::parse(url).ok_or("a page URL the URL subset cannot read")?;
-    let mut d = crate::parse::parse(html).ok_or(
-        "markup linkedom's parse was not ported for (a tag, attribute name, entity or character)",
-    )?;
+    let mut d = crate::parse::parse(html);
     let title = crate::vouch::input(&d, &base)?;
     keep_task_boxes(&mut d);
     // Defuddle's clone, normalized.
     d.normalize(BODY);
-    crate::standardize::standardize(&mut d, BODY, &title);
+    let math_library = crate::math::has_math_library(&d);
+    crate::standardize::standardize(
+        &mut d,
+        BODY,
+        &title,
+        math_library,
+        &mut crate::standardize::span_images,
+    );
     resolve_urls(&mut d, &base).ok_or("an href or src the URL subset cannot resolve")?;
     // Its HTML, reparsed, holds adjacent text as one node.
     d.normalize(BODY);
     crate::vouch::stable(&d)?;
     let children = d.children(BODY);
-    let markdown =
-        crate::turndown::turndown(&mut d, &children).ok_or("a nested table or a spanning cell")?;
-    Ok(task_boxes(js::trim(&clean(&markdown))))
+    Ok(task_boxes(js::trim(&clean(&crate::turndown::turndown(
+        &mut d, &children,
+    )))))
 }
 
 /// markdown.ts `createMarkdownContent` of Defuddle's content, then htmlToMarkdown's task boxes:
 /// the tree Turndown's domino parse builds from it, when that is the tree linkedom's gives and
 /// every element one the converter's rules are ported for.
-pub fn content_markdown(content: &str) -> Result<String, &'static str> {
-    if content.contains(['\u{2028}', '\u{2029}']) {
-        return Err(
-            "a line or paragraph separator, which JavaScript's regular expressions read as a line end",
-        );
-    }
-    if content.to_ascii_lowercase().contains("<wbr") {
-        return Err("a wbr tag, which the converter strips from the HTML");
-    }
+/// shortcut: the tree is linkedom's parse where Turndown reparses with domino's HTML5 parser;
+/// markup HTML5 would rebuild (a block in p, a link in a link) reads as it is written.
+pub fn content_markdown(content: &str) -> String {
     let page = format!("<!doctype html><html><head></head><body>{content}</body></html>");
-    let mut d =
-        crate::parse::parse_document(&page).ok_or("content linkedom's parse was not ported for")?;
-    d.normalize(BODY);
-    for el in d.descendants(BODY) {
-        if !crate::parse::vouched_tag(d.tag(el)) && d.tag(el) != "picture" {
-            return Err("an element the converter's ported rules do not cover");
-        }
-        if d.tag(el) == "math" && !crate::math::is_frac_element(&d, el) {
-            return Err("math other than the vouched fraction");
-        }
+    let mut d = crate::parse::parse_document(&page);
+    // The converter strips wbr from the HTML first.
+    for w in d.select(BODY, &["wbr"]) {
+        d.remove(w);
     }
-    crate::vouch::stable(&d)?;
+    d.normalize(BODY);
     let children = d.children(BODY);
-    let markdown =
-        crate::turndown::turndown(&mut d, &children).ok_or("a nested table or a spanning cell")?;
-    Ok(task_boxes(js::trim(&clean(&markdown))))
+    let markdown = crate::turndown::turndown(&mut d, &children);
+    task_boxes(js::trim(&clean(&markdown)))
 }
 
 /// keepTaskBoxes: Atlassian's task items and HTML checkboxes as `[x] ` and `[ ] `.

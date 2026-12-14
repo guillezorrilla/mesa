@@ -1,70 +1,11 @@
 //! linkedom's `parseHTML`: the tree htmlparser2 10 builds (its tokenizer, implied closes and entity
 //! decoding), not the HTML5 algorithm. `parse` reads a fragment, wrapped as
 //! `<!doctype html><html><head></head><body>{html}</body></html>`; `parse_document` a saved page.
-//! `None` for any markup this port does not vouch for: in a fragment a tag or attribute outside the
-//! lists, a comment or declaration; in either a raw `<` that opens no tag, a control character, or
-//! an entity whose decoding depends on legacy rules.
+//! Markup htmlparser2 reads leniently (an unknown tag, a stray `<`, a broken entity, a page without
+//! its html, head or body) is read the same lenient way here, so every input gives a tree.
 
 use crate::dom::{BODY, Dom};
 use crate::entities::{LEGACY, NAMED};
-
-/// The tags the converter vouches for.
-const TAGS: &[&str] = &[
-    "a",
-    "article",
-    "b",
-    "blockquote",
-    "body",
-    "br",
-    "code",
-    "col",
-    "colgroup",
-    "del",
-    "div",
-    "em",
-    "figcaption",
-    "figure",
-    "font",
-    "h1",
-    "h2",
-    "h3",
-    "h4",
-    "h5",
-    "h6",
-    "hr",
-    "i",
-    "img",
-    "input",
-    "ins",
-    "li",
-    "main",
-    "math",
-    "mfrac",
-    "mi",
-    "ol",
-    "p",
-    "pre",
-    "s",
-    "section",
-    "span",
-    "strong",
-    "sub",
-    "sup",
-    "table",
-    "tbody",
-    "td",
-    "th",
-    "thead",
-    "tr",
-    "tt",
-    "u",
-    "ul",
-];
-
-/// A tag the converter vouches for.
-pub fn vouched_tag(tag: &str) -> bool {
-    TAGS.contains(&tag)
-}
 
 /// htmlparser2's `voidElements`.
 pub const VOID: &[&str] = &[
@@ -111,8 +52,8 @@ const INTEGRATION: &[&str] = &[
     "title",
 ];
 
-/// The tokenizer's special tags read as raw text; `title` decodes its entities.
-const RAW: &[&str] = &["script", "style", "title"];
+/// The tokenizer's special tags read as raw text; `title` and `textarea` decode their entities.
+const RAW: &[&str] = &["script", "style", "title", "textarea"];
 
 /// htmlparser2's `isWhitespace`.
 fn ws(c: char) -> bool {
@@ -133,24 +74,17 @@ struct Parser<'a> {
     seen: [bool; 3],
 }
 
-pub fn parse(html: &str) -> Option<Dom> {
+pub fn parse(html: &str) -> Dom {
     run(html, false)
 }
 
-/// A saved page: `<html>`, `<head>` and `<body>` written out, which become nodes 0, 1 and 2,
-/// with only whitespace around them. Comments and a leading doctype are dropped.
-pub fn parse_document(html: &str) -> Option<Dom> {
+/// A saved page: its html, head and body become nodes 0, 1 and 2 (made when the page leaves
+/// one out), comments and declarations dropped.
+pub fn parse_document(html: &str) -> Dom {
     run(html, true)
 }
 
-fn run(html: &str, document: bool) -> Option<Dom> {
-    // CR and NUL read otherwise in Turndown's HTML5 parse; other controls are not vouched for.
-    if html
-        .chars()
-        .any(|c| (c < ' ' && c != '\t' && c != '\n') || c == '\u{7f}')
-    {
-        return None;
-    }
+fn run(html: &str, document: bool) -> Dom {
     let chars: Vec<char> = html.chars().collect();
     let mut p = Parser {
         chars: &chars,
@@ -171,22 +105,29 @@ fn run(html: &str, document: bool) -> Option<Dom> {
         if c == '<' {
             let next = chars.get(p.i + 1).copied().unwrap_or(' ');
             let after = chars.get(p.i + 2).copied().unwrap_or(' ');
-            if next.is_ascii_alphabetic() {
-                p.flush(&mut text)?;
+            // `None` from a step: the input ended inside a tag.
+            let done = if next.is_ascii_alphabetic() {
+                p.flush(&mut text);
                 p.i += 1;
-                p.open_tag()?;
+                p.open_tag().is_none()
             } else if next == '/' && after.is_ascii_alphabetic() {
-                p.flush(&mut text)?;
+                p.flush(&mut text);
                 p.i += 2;
-                p.close_tag()?;
-            } else if document && next == '!' {
-                p.flush(&mut text)?;
-                p.declaration()?;
+                p.close_tag().is_none()
+            } else if matches!(next, '!' | '?' | '/') {
+                p.flush(&mut text);
+                p.declaration();
+                false
             } else {
-                return None;
+                text.push(c);
+                p.i += 1;
+                false
+            };
+            if done {
+                break;
             }
         } else if c == '&' {
-            let (decoded, used) = entity(&chars[p.i..])?;
+            let (decoded, used) = entity(&chars[p.i..]);
             text.push_str(&decoded);
             p.i += used;
         } else {
@@ -194,13 +135,12 @@ fn run(html: &str, document: bool) -> Option<Dom> {
             p.i += 1;
         }
     }
-    p.flush(&mut text)?;
-    // A page has each of html, head and body written out.
-    (!document || p.seen == [true; 3]).then_some(p.dom)
+    p.flush(&mut text);
+    p.dom
 }
 
 /// One `&...` in text or an attribute: its text and the characters it took.
-fn entity(chars: &[char]) -> Option<(String, usize)> {
+fn entity(chars: &[char]) -> (String, usize) {
     let at = |i: usize| chars.get(i).copied().unwrap_or('\0');
     if at(1) == '#' {
         let hex = matches!(at(2), 'x' | 'X');
@@ -213,52 +153,55 @@ fn entity(chars: &[char]) -> Option<(String, usize)> {
         } {
             end += 1;
         }
-        // Without digits, or without its semicolon, its reading is the decoder's to settle.
-        if end == start || end - start > 7 || at(end) != ';' {
-            return None;
+        if end == start {
+            return ("&".into(), 1);
         }
         let digits: String = chars[start..end].iter().collect();
-        let cp = u32::from_str_radix(&digits, if hex { 16 } else { 10 }).ok()?;
-        return Some((code_point(cp)?.to_string(), end + 1));
+        let cp = u32::from_str_radix(&digits, if hex { 16 } else { 10 }).unwrap_or(u32::MAX);
+        let used = if at(end) == ';' { end + 1 } else { end };
+        return (code_point(cp).to_string(), used);
     }
     let mut end = 1;
     while at(end).is_ascii_alphanumeric() {
         end += 1;
     }
-    if end == 1 {
-        return Some(("&".into(), 1));
-    }
     let name: String = chars[1..end].iter().collect();
+    let lookup = |n: &str| {
+        NAMED
+            .binary_search_by(|(k, _)| (*k).cmp(n))
+            .ok()
+            .map(|f| NAMED[f].1.to_owned())
+    };
     if at(end) == ';'
-        && let Ok(found) = NAMED.binary_search_by(|(n, _)| (*n).cmp(name.as_str()))
+        && let Some(v) = lookup(&name)
     {
-        return Some((NAMED[found].1.to_owned(), end + 1));
+        return (v, end + 1);
     }
-    if (2..=name.len()).any(|n| LEGACY.contains(&&name[..n])) {
-        return None;
+    // A legacy name without its semicolon: the longest one that starts the name.
+    for n in (2..=name.len()).rev() {
+        if LEGACY.contains(&&name[..n])
+            && let Some(v) = lookup(&name[..n])
+        {
+            return (v, n + 1);
+        }
     }
-    Some(("&".into(), 1))
+    ("&".into(), 1)
 }
 
-/// entities' `replaceCodePoint` and `fromCodePoint`; `None` for a control character.
-fn code_point(cp: u32) -> Option<char> {
+/// entities' `replaceCodePoint` and `fromCodePoint`.
+fn code_point(cp: u32) -> char {
     const C1: [u32; 32] = [
         0x20ac, 0x81, 0x201a, 0x192, 0x201e, 0x2026, 0x2020, 0x2021, 0x2c6, 0x2030, 0x160, 0x2039,
         0x152, 0x8d, 0x17d, 0x8f, 0x90, 0x2018, 0x2019, 0x201c, 0x201d, 0x2022, 0x2013, 0x2014,
         0x2dc, 0x2122, 0x161, 0x203a, 0x153, 0x9d, 0x17e, 0x178,
     ];
     let cp = match cp {
-        0 => 0xfffd,
-        0xd800..=0xdfff => 0xfffd,
-        0x110000.. => 0xfffd,
         0x80..=0x9f => C1[(cp - 0x80) as usize],
         _ => cp,
     };
-    let c = char::from_u32(cp)?;
-    if (c < ' ' && c != '\t' && c != '\n') || ('\u{7f}'..='\u{9f}').contains(&c) {
-        return None;
-    }
-    Some(c)
+    char::from_u32(cp)
+        .filter(|&c| c != '\0')
+        .unwrap_or('\u{fffd}')
 }
 
 impl Parser<'_> {
@@ -275,20 +218,18 @@ impl Parser<'_> {
     }
 
     /// linkedom's `ontext`; adjacent text joined, as Defuddle's `normalize` leaves it. In a page,
-    /// text outside head and body is whitespace only, and dropped.
-    fn flush(&mut self, text: &mut String) -> Option<()> {
+    /// text outside head and body goes to the body when it is more than whitespace.
+    fn flush(&mut self, text: &mut String) {
         if text.is_empty() {
-            return Some(());
+            return;
         }
         let parent = match self.current() {
             Some(p) if !(self.document && p == 0) => p,
-            _ => {
-                if !text.chars().all(ws) {
-                    return None;
-                }
+            _ if text.chars().all(ws) => {
                 text.clear();
-                return Some(());
+                return;
             }
+            _ => BODY,
         };
         match self.dom.last_child(parent) {
             Some(last) if self.dom.is_text(last) => {
@@ -301,40 +242,29 @@ impl Parser<'_> {
             }
         }
         text.clear();
-        Some(())
     }
 
-    /// `<!doctype ...>` first in a page, or a comment, which is dropped.
-    fn declaration(&mut self) -> Option<()> {
-        let rest: String = self.chars[self.i..].iter().take(9).collect();
-        if rest.eq_ignore_ascii_case("<!doctype") {
-            if self.seen[0] {
-                return None;
+    /// A doctype, a comment, a processing instruction or a bogus end tag: dropped.
+    fn declaration(&mut self) {
+        let rest: String = self.chars[self.i..].iter().take(4).collect();
+        let end = if rest == "<!--" {
+            // `<!-->` and `<!--->` close at once.
+            let body = self.i + 4;
+            if self.at(body) == Some('>') {
+                body + 1
+            } else if self.at(body) == Some('-') && self.at(body + 1) == Some('>') {
+                body + 2
+            } else {
+                (body..self.chars.len())
+                    .find(|&j| self.chars[j..].starts_with(&['-', '-', '>']))
+                    .map_or(self.chars.len(), |j| j + 3)
             }
-            while self.at(self.i)? != '>' {
-                self.i += 1;
-            }
-            self.i += 1;
-            return Some(());
-        }
-        if !rest.starts_with("<!--") {
-            return None;
-        }
-        // `<!-->` and `<!--->` read apart.
-        let body = self.i + 4;
-        if matches!(self.at(body), Some('>'))
-            || (self.at(body) == Some('-') && self.at(body + 1) == Some('>'))
-        {
-            return None;
-        }
-        let mut j = body;
-        loop {
-            if self.at(j)? == '-' && self.at(j + 1) == Some('-') && self.at(j + 2) == Some('>') {
-                self.i = j + 3;
-                return Some(());
-            }
-            j += 1;
-        }
+        } else {
+            (self.i..self.chars.len())
+                .find(|&j| self.chars[j] == '>')
+                .map_or(self.chars.len(), |j| j + 1)
+        };
+        self.i = end;
     }
 
     fn name(&mut self, end: impl Fn(char) -> bool) -> String {
@@ -353,16 +283,6 @@ impl Parser<'_> {
         let name = self
             .name(|c| ws(c) || c == '/' || c == '>')
             .to_ascii_lowercase();
-        let known = if self.document {
-            name.chars()
-                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
-                && !matches!(name.as_str(), "textarea" | "xmp")
-        } else {
-            TAGS.contains(&name.as_str())
-        };
-        if !known {
-            return None;
-        }
         let mut self_closing = false;
         let mut attrs: Vec<(String, String)> = Vec::new();
         loop {
@@ -382,19 +302,10 @@ impl Parser<'_> {
             }
             self_closing = false;
             let attr = self.name(|c| ws(c) || c == '/' || c == '>' || c == '=');
-            // linkedom keeps an attribute's case (React's `srcSet`); a fragment's are lower case.
-            let char_ok = |c: char| {
-                c.is_ascii_lowercase()
-                    || c.is_ascii_digit()
-                    || c == '-'
-                    || c == '_'
-                    || (self.document && (c == ':' || c.is_ascii_uppercase()))
-            };
-            if attr.is_empty()
-                || !attr.chars().all(char_ok)
-                || attr.chars().all(|c| c.is_ascii_digit())
-            {
-                return None;
+            // linkedom keeps an attribute's case (React's `srcSet`).
+            if attr.is_empty() {
+                self.i += 1;
+                continue;
             }
             while self.at(self.i).is_some_and(ws) {
                 self.i += 1;
@@ -422,7 +333,7 @@ impl Parser<'_> {
                         break;
                     }
                     if c == '&' {
-                        let (decoded, used) = entity(&self.chars[self.i..])?;
+                        let (decoded, used) = entity(&self.chars[self.i..]);
                         value.push_str(&decoded);
                         self.i += used;
                     } else {
@@ -439,7 +350,9 @@ impl Parser<'_> {
                 attrs.push((attr, value));
             }
         }
-        self.open(&name, attrs)?;
+        if !self.open(&name, attrs) {
+            return Some(());
+        }
         if self_closing && self.foreign.last() == Some(&true) && !VOID.contains(&name.as_str()) {
             // onselfclosingtag in a foreign context: closed at once.
             self.pop();
@@ -454,7 +367,10 @@ impl Parser<'_> {
         let end: Vec<char> = format!("</{name}").chars().collect();
         let mut text = String::new();
         loop {
-            let c = self.at(self.i)?;
+            let Some(c) = self.at(self.i) else {
+                self.flush(&mut text);
+                return None;
+            };
             if c == '<'
                 && self.chars[self.i..]
                     .iter()
@@ -467,8 +383,8 @@ impl Parser<'_> {
             {
                 break;
             }
-            if c == '&' && name == "title" {
-                let (decoded, used) = entity(&self.chars[self.i..])?;
+            if c == '&' && matches!(name, "title" | "textarea") {
+                let (decoded, used) = entity(&self.chars[self.i..]);
                 text.push_str(&decoded);
                 self.i += used;
             } else {
@@ -476,7 +392,7 @@ impl Parser<'_> {
                 self.i += 1;
             }
         }
-        self.flush(&mut text)?;
+        self.flush(&mut text);
         self.i += 2;
         self.close_tag()
     }
@@ -489,8 +405,9 @@ impl Parser<'_> {
         }
     }
 
-    /// `emitOpenTag` and linkedom's `onopentag`.
-    fn open(&mut self, name: &str, attrs: Vec<(String, String)>) -> Option<()> {
+    /// `emitOpenTag` and linkedom's `onopentag`; false when a page's html, head or body tag is one
+    /// it already has, or sits where it does not belong, and so opens nothing.
+    fn open(&mut self, name: &str, attrs: Vec<(String, String)>) -> bool {
         let closes = implies_close(name);
         while self
             .stack
@@ -499,24 +416,50 @@ impl Parser<'_> {
         {
             self.pop();
         }
-        let parent = self.current();
+        let mut parent = self.current();
         // A page's html, head and body are nodes 0, 1 and 2, each opened once where a page has it.
         let fixed = match (self.document, name, parent) {
-            (true, "html", None) => Some(0),
-            (true, "head", Some(0)) => Some(1),
-            (true, "body", Some(0)) => Some(BODY),
-            (true, _, None | Some(0)) => return None,
+            (true, "html", None) if !self.seen[0] => Some(0),
+            (true, "head", None | Some(0)) if !self.seen[1] && !self.seen[2] => Some(1),
+            (true, "body", None | Some(0) | Some(1)) if !self.seen[2] => Some(BODY),
+            (true, "html" | "head" | "body", _) => {
+                for (n, v) in attrs {
+                    let at = [0, 1, BODY][["html", "head", "body"]
+                        .iter()
+                        .position(|t| *t == name)
+                        .unwrap_or(2)];
+                    if self.dom.attr(at, &n).is_none() {
+                        self.dom.parsed_attr(at, &n, &v);
+                    }
+                }
+                return false;
+            }
+            (true, _, None | Some(0)) => {
+                // Outside head and body: metadata before the body goes to the head, the rest to
+                // the body.
+                const HEAD: &[&str] = &[
+                    "meta", "title", "link", "style", "script", "base", "noscript",
+                ];
+                parent = Some(if !self.seen[2] && HEAD.contains(&name) {
+                    1
+                } else {
+                    BODY
+                });
+                None
+            }
             _ => None,
         };
         let el = match fixed {
-            Some(n) if self.seen[n] || (n == BODY && !self.seen[1]) => return None,
             Some(n) => {
                 self.seen[n] = true;
+                if n == BODY {
+                    self.seen[1] = true;
+                }
                 n
             }
             None => {
                 let el = self.dom.element(name);
-                self.dom.append(parent?, el);
+                self.dom.append(parent.unwrap_or(BODY), el);
                 el
             }
         };
@@ -531,7 +474,7 @@ impl Parser<'_> {
                 self.foreign.push(false);
             }
         }
-        Some(())
+        true
     }
 
     fn close_tag(&mut self) -> Option<()> {
@@ -539,19 +482,14 @@ impl Parser<'_> {
         while self.at(self.i).is_some_and(ws) {
             self.i += 1;
         }
-        let known = if self.document {
-            name.chars()
-                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
-        } else {
-            TAGS.contains(&name.as_str())
-        };
-        if self.at(self.i)? != '>' || !known {
-            return None;
+        // htmlparser2 skips whatever else the end tag holds.
+        while self.at(self.i)? != '>' {
+            self.i += 1;
         }
         self.i += 1;
         if VOID.contains(&name.as_str()) {
             if name == "br" {
-                self.open("br", Vec::new())?;
+                self.open("br", Vec::new());
             }
         } else if let Some(pos) = self.stack.iter().rposition(|(n, _)| *n == name) {
             while self.stack.len() > pos {
@@ -559,7 +497,7 @@ impl Parser<'_> {
             }
         } else if name == "p" {
             // An end tag with no open p: an empty one, opened and closed.
-            self.open("p", Vec::new())?;
+            self.open("p", Vec::new());
             self.pop();
         }
         Some(())

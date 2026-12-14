@@ -45,13 +45,13 @@ pub fn can_extract(d: &Dom, url: &str) -> bool {
 }
 
 /// `extract()`: `(contentHtml, document.title)`.
-pub fn extract(d: &Dom, url: &str) -> Result<(String, String), &'static str> {
+pub fn extract(d: &Dom, url: &str) -> (String, String) {
     let (post, comments) = if re!(r"\/pull\/\d+").find(url).is_some() {
         let body = doc_first(d, sel!(r#"[id^="pullrequest-"]"#))
             .or_else(|| doc_first(d, sel!(".timeline-comment")));
-        (pr_content(d, body)?, pr_comments(d, body)?)
+        (pr_content(d, body), pr_comments(d, body))
     } else {
-        (issue_content(d)?, issue_comments(d)?)
+        (issue_content(d), issue_comments(d))
     };
     let comments = build_comment_tree(&comments);
     // linkedom's document.title: the head's first title, its text as it is.
@@ -59,23 +59,23 @@ pub fn extract(d: &Dom, url: &str) -> Result<(String, String), &'static str> {
         .first(d, 1)
         .map(|t| d.text_content(t))
         .unwrap_or_default();
-    Ok((build_content_html("github", &post, &comments), title))
+    (build_content_html("github", &post, &comments), title)
 }
 
 /// `getIssueContent`'s content.
-fn issue_content(d: &Dom) -> Result<String, &'static str> {
+fn issue_content(d: &Dom) -> String {
     let Some(container) = doc_first(d, sel!(r#"[data-testid="issue-viewer-issue-container"]"#))
     else {
-        return Ok(String::new());
+        return String::new();
     };
     match sel!(r#"[data-testid="issue-body-viewer"] .markdown-body"#).first(d, container) {
         Some(body) => clean_body_content(d, body),
-        None => Ok(String::new()),
+        None => String::new(),
     }
 }
 
 /// `extractComments`.
-fn issue_comments(d: &Dom) -> Result<Vec<Comment>, &'static str> {
+fn issue_comments(d: &Dom) -> Vec<Comment> {
     let mut seen = std::collections::HashSet::new();
     let mut out = Vec::new();
     for el in select_document(d, sel!("[data-wrapper-timeline-id]")) {
@@ -95,11 +95,11 @@ fn issue_comments(d: &Dom) -> Result<Vec<Comment>, &'static str> {
                 sel!(r#"a[href^="/"][data-hovercard-url*="/users/"]"#),
             ],
         );
-        let date = comment_date(d, container)?;
+        let date = comment_date(d, container);
         let Some(body) = sel!(".markdown-body").first(d, container) else {
             continue;
         };
-        let content = clean_body_content(d, body)?;
+        let content = clean_body_content(d, body);
         if !content.is_empty() {
             out.push(Comment {
                 author,
@@ -108,19 +108,19 @@ fn issue_comments(d: &Dom) -> Result<Vec<Comment>, &'static str> {
             });
         }
     }
-    Ok(out)
+    out
 }
 
 /// `getPRContent`'s content.
-fn pr_content(d: &Dom, pr_body: Option<usize>) -> Result<String, &'static str> {
+fn pr_content(d: &Dom, pr_body: Option<usize>) -> String {
     let body = pr_body
         .and_then(|b| sel!(".comment-body.markdown-body").first(d, b))
         .or_else(|| doc_first(d, sel!(".comment-body.markdown-body")));
-    body.map_or(Ok(String::new()), |b| clean_body_content(d, b))
+    body.map_or(String::new(), |b| clean_body_content(d, b))
 }
 
 /// `extractPRComments`.
-fn pr_comments(d: &Dom, pr_body: Option<usize>) -> Result<Vec<Comment>, &'static str> {
+fn pr_comments(d: &Dom, pr_body: Option<usize>) -> Vec<Comment> {
     let mut out = Vec::new();
     for comment in select_document(d, sel!(".timeline-comment, .review-comment")) {
         if pr_body.is_some_and(|b| d.contains(b, comment)) {
@@ -130,11 +130,11 @@ fn pr_comments(d: &Dom, pr_body: Option<usize>) -> Result<Vec<Comment>, &'static
             .first(d, comment)
             .map(|a| html_markdown::js::trim(&d.text_content(a)).to_owned())
             .unwrap_or_default();
-        let date = comment_date(d, comment)?;
+        let date = comment_date(d, comment);
         let Some(body) = sel!(".comment-body.markdown-body").first(d, comment) else {
             continue;
         };
-        let content = clean_body_content(d, body)?;
+        let content = clean_body_content(d, body);
         if !content.is_empty() {
             out.push(Comment {
                 author,
@@ -143,19 +143,20 @@ fn pr_comments(d: &Dom, pr_body: Option<usize>) -> Result<Vec<Comment>, &'static
             });
         }
     }
-    Ok(out)
+    out
 }
 
 /// The first relative-time's datetime as `new Date(t).toISOString().split('T')[0]`, or "".
-fn comment_date(d: &Dom, container: usize) -> Result<String, &'static str> {
+fn comment_date(d: &Dom, container: usize) -> String {
     let stamp = sel!("relative-time")
         .first(d, container)
         .and_then(|t| d.attr(t, "datetime"))
         .unwrap_or_default();
     if stamp.is_empty() {
-        return Ok(String::new());
+        return String::new();
     }
-    utc_day(stamp).ok_or("a comment time Date parsing is not ported for")
+    // shortcut: a stamp Date reads in a shape not ported here keeps its date part.
+    utc_day(stamp).unwrap_or_else(|| stamp.split('T').next().unwrap_or_default().to_owned())
 }
 
 /// The UTC day of an ISO time with a zone (or a bare date, read as UTC), as V8's ISO reader takes
@@ -252,7 +253,7 @@ fn extract_author(d: &Dom, container: usize, selectors: &[&Selector]) -> String 
 
 /// `cleanBodyContent`: a detached copy without buttons, menus and copy widgets, GitHub's
 /// highlighted blocks as `<pre><code>`, its inner HTML trimmed.
-fn clean_body_content(d: &Dom, body: usize) -> Result<String, &'static str> {
+fn clean_body_content(d: &Dom, body: usize) -> String {
     let mut c = d.clone();
     c.remove(body);
     let root = body;
@@ -268,9 +269,10 @@ fn clean_body_content(d: &Dom, body: usize) -> Result<String, &'static str> {
         sel!(r#"div.highlight[class*="highlight-source-"] pre, div.highlight pre"#).all(&c, root)
     {
         let wrapper = c.parent(pre).filter(|&w| c.is_element(w));
-        // A wrapper that is the copy itself, or already replaced, is left to the original.
+        // A wrapper that is the copy itself, or already replaced, has no parent: replaceWith does
+        // nothing.
         let Some(wrapper) = wrapper.filter(|&w| w != root && c.contains(root, w)) else {
-            return Err("a GitHub code block whose wrapper is the comment body or gone");
+            continue;
         };
         let class = c.attr(wrapper, "class").unwrap_or_default();
         let lang = re!(r"highlight-source-(\w+)")
@@ -291,9 +293,8 @@ fn clean_body_content(d: &Dom, body: usize) -> Result<String, &'static str> {
         c.append(new_pre, code);
         c.replace_with(wrapper, &[new_pre]);
     }
-    let html = html_markdown::serialize::inner_html(&c, root)
-        .ok_or("svg or math in a GitHub comment, which the serializer does not write")?;
-    Ok(html_markdown::js::trim(&html).to_owned())
+    let html = html_markdown::serialize::inner_html(&c, root);
+    html_markdown::js::trim(&html).to_owned()
 }
 
 #[cfg(test)]

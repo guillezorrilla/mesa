@@ -8,25 +8,24 @@ use crate::defuddle::{resolve_relative_urls, strip_unsafe_elements};
 use crate::utils::{re, split};
 
 /// The extractor's `html`, as Defuddle hands it back, against `base_url`.
-pub fn sanitize(html: &str, base_url: &str) -> Result<String, &'static str> {
+pub fn sanitize(html: &str, base_url: &str) -> String {
     if html.is_empty() {
-        return Ok(String::new());
+        return String::new();
     }
     // parseHTML into a div: htmlparser2 reads the fragment the same inside a body's div.
     let page = format!("<!doctype html><html><head></head><body><div>{html}</div></body></html>");
-    let mut d = html_markdown::parse::parse_document(&page)
-        .ok_or("extractor markup linkedom's parse was not ported for")?;
+    let mut d = html_markdown::parse::parse_document(&page);
+    // Markup that closes the div early leaves its rest beside it: the body holds it all then.
     let container = match d.children(BODY)[..] {
         [c] if d.tag(c) == "div" => c,
-        _ => return Err("extractor markup that closes its container"),
+        _ => BODY,
     };
     strip_unsafe_elements(&mut d, container);
-    resolve_relative_urls(&mut d, container, base_url)?;
+    resolve_relative_urls(&mut d, container, base_url);
     strip_unwanted_attributes(&mut d, container);
     html_markdown::standardize::remove_empty_elements(&mut d, container);
     html_markdown::standardize::strip_extra_br_elements(&mut d, container);
     html_markdown::serialize::inner_html(&d, container)
-        .ok_or("svg or math in extractor output, which the serializer does not write")
 }
 
 /// `stripUnwantedAttributes(element, false, true)`: extractor classes and data-defuddle kept.

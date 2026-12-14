@@ -1,6 +1,6 @@
 //! elements/images.ts `imageRules` as standardizeElements runs them, in order: `picture`, lazy
-//! images, then `figure, p:has([class*="caption"])`. The `uni-image-full-width` and `span:has(img)`
-//! rules are left out: the standardize vouch keeps out custom elements and images in spans.
+//! images, `span:has(img)`, then `figure, p:has([class*="caption"])`. shortcut: the
+//! `uni-image-full-width` rule is left out; such an element reads as a div around its image.
 
 use html_markdown::dom::Dom;
 use html_markdown::js;
@@ -8,20 +8,37 @@ use html_markdown::js;
 use crate::constants::sel;
 use crate::utils::{re, test, trimmed_text};
 
-/// The image rules on `main`; `Err` for a caption whose text the figure rule would parse as HTML.
-pub fn image_rules(d: &mut Dom, main: usize) -> Result<(), &'static str> {
+/// The image rules on `main`.
+pub fn image_rules(d: &mut Dom, main: usize) {
     for el in sel!("picture").all(d, main) {
         picture(d, el);
     }
     for el in sel!(r#"img[data-src], img[data-srcset], img[loading="lazy"], img.lazy, img.lazyload, img[src^="data:image/svg+xml"]"#).all(d, main) {
         lazy_image(d, el);
     }
+    for span in sel!("span:has(img)").all(d, main) {
+        if !d.contains(main, span)
+            || d.element_children(span)
+                .iter()
+                .any(|&c| html_markdown::standardize::BLOCK_LEVEL.contains(&d.tag(c)))
+        {
+            continue;
+        }
+        // An image with a meaningful caption becomes its figure, else the image alone.
+        let new = match figure(d, span) {
+            Some(f) => f,
+            None => match main_image(d, span) {
+                Some(img) => d.clone_node(img),
+                None => continue,
+            },
+        };
+        d.replace_with(span, &[new]);
+    }
     for el in sel!(r#"figure, p:has([class*="caption"])"#).all(d, main) {
-        if let Some(figure) = figure(d, el)? {
+        if let Some(figure) = figure(d, el) {
             d.replace_with(el, &[figure]);
         }
     }
-    Ok(())
 }
 
 /// The `picture` rule: the best source's srcset (and its first URL as src) onto the image, the
@@ -119,22 +136,18 @@ fn lazy_image(d: &mut Dom, el: usize) {
 
 /// The figure rule: a figure (or a paragraph holding a caption) with an image and a meaningful
 /// caption becomes that image and the caption's text; `None` leaves it as it is.
-fn figure(d: &mut Dom, el: usize) -> Result<Option<usize>, &'static str> {
+fn figure(d: &mut Dom, el: usize) -> Option<usize> {
     if !is_image(d, el) && sel!("img, video, picture, source").first(d, el).is_none() {
-        return Ok(None);
+        return None;
     }
-    let Some(image) = main_image(d, el) else {
-        return Ok(None);
-    };
-    let Some(caption) = find_caption(d, el) else {
-        return Ok(None);
-    };
+    let image = main_image(d, el)?;
+    let caption = find_caption(d, el)?;
     let text = match caption {
         Caption::Element(c) => trimmed_text(d, c),
         Caption::Alt(ref alt) => js::trim(alt).to_owned(),
     };
     if !html_markdown::standardize::meaningful_caption(&text) {
-        return Ok(None);
+        return None;
     }
     // extractUniqueCaptionContent: the caption's distinct trimmed texts, joined by spaces, which
     // createFigureWithCaption parses as HTML.
@@ -142,18 +155,23 @@ fn figure(d: &mut Dom, el: usize) -> Result<Option<usize>, &'static str> {
         Caption::Element(c) => unique_texts(d, c).join(" "),
         Caption::Alt(alt) => js::trim(&alt).to_owned(),
     };
-    if unique.contains(['<', '&']) {
-        return Err("figure text the caption rule would reparse");
-    }
     let image = main_image(d, el).unwrap_or(image);
     let figure = d.element("figure");
     let copy = d.clone_node(image);
     d.append(figure, copy);
     let figcaption = d.element("figcaption");
-    let t = d.text(&unique);
-    d.append(figcaption, t);
+    if unique.contains(['<', '&']) {
+        let frag = html_markdown::parse::parse(&unique);
+        for c in frag.children(html_markdown::dom::BODY) {
+            let n = d.adopt(&frag, c);
+            d.append(figcaption, n);
+        }
+    } else {
+        let t = d.text(&unique);
+        d.append(figcaption, t);
+    }
     d.append(figure, figcaption);
-    Ok(Some(figure))
+    Some(figure)
 }
 
 enum Caption {

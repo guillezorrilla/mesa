@@ -1,92 +1,37 @@
-//! extractor-registry.ts `findExtractor`: a site extractor claims the page by its URL and its
-//! `canExtract`. GitHubExtractor's (github.rs) and the catch-all BbcodeDataExtractor's checks are ported (each
-//! claims nothing without its markers); a URL another extractor's pattern matches is not vouched
-//! for.
+//! extractor-registry.ts `findExtractor`, for the one site extractor this port has: GitHubExtractor
+//! (github.rs). shortcut: pages the other extractors claim (X, Reddit, YouTube, Hacker News, chat
+//! transcripts, Medium, Substack, Wikipedia, Steam events and the rest) go through Defuddle's
+//! generic extraction; port an extractor when its pages need their own reading.
 
 use html_markdown::dom::Dom;
 
-use crate::constants::sel;
 use crate::utils::re;
 
-/// `Ok(true)` when GitHubExtractor takes the page, `Ok(false)` when no extractor does.
-pub fn unclaimed(d: &Dom, url: &str, domain: &str) -> Result<bool, &'static str> {
-    const DOMAINS: &[&str] = &[
-        "x.com",
-        "twitter.com",
-        "mail.google.com",
-        "reddit.com",
-        "youtube.com",
-        "youtu.be",
-        "bilibili.com",
-        "news.ycombinator.com",
-        "claude.ai",
-        "linkedin.com",
-        "threads.net",
-        "threads.com",
-        "bsky.app",
-        "medium.com",
-        "wiki.c2.com",
-        "substack.com",
-        "nytimes.com",
-        "wikipedia.org",
-        "leetcode.com",
-        "lwn.net",
-    ];
-    let patterns = [
-        re!(r"\/x\.com\/.*"),
-        re!(r"^https:\/\/[^\/]+\.reddit\.com"),
-        re!(r"youtube\.com\/watch\?v=.*"),
-        re!(r"youtu\.be\/.*"),
-        re!(r"www\.bilibili\.com\/video\/BV[0-9A-Za-z]+"),
-        re!(r"^https?:\/\/chatgpt\.com\/(c|share)\/.*"),
-        re!(r"^https?:\/\/claude\.ai\/(chat|share)\/.*"),
-        re!(r"^https?:\/\/grok\.com\/(chat|share)(\/.*)?$"),
-        re!(r"^https?:\/\/gemini\.google\.com\/app\/.*"),
-        re!(r"\.medium\.com"),
-        re!(r"^https?:\/\/substack\.com\/@[^/]+\/note\/.+"),
-        re!(r"^https?:\/\/substack\.com\/home\/post\/p-\d+"),
-        re!(r"\/@[^/]+\/\d+"),
-        re!(r"\/t\/[^/]+\/\d+"),
-    ];
-    if DOMAINS.iter().any(|p| domain.contains(p)) || patterns.iter().any(|r| r.find(url).is_some())
-    {
-        return Err("a page URL a site extractor claims");
-    }
+/// Whether GitHubExtractor takes the page.
+pub fn github(d: &Dom, url: &str, domain: &str) -> bool {
     let github =
         domain.contains("github.com") || re!(r"^https?:\/\/github\.com\/.*").find(url).is_some();
-    if github && crate::github::can_extract(d, url) {
-        return Ok(true);
-    }
-    // BbcodeDataExtractor.canExtract reads #application_config's data-partnereventstore.
-    if sel!("#application_config")
-        .first(d, 0)
-        .is_some_and(|c| d.attr(c, "data-partnereventstore").is_some())
-    {
-        return Err("a Steam-style event page BbcodeDataExtractor may take");
-    }
-    Ok(false)
+    github && crate::github::can_extract(d, url)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::unclaimed;
+    use super::github;
 
     fn page(head: &str) -> html_markdown::dom::Dom {
         let html = format!("<!DOCTYPE html><html><head>{head}</head><body><p>x</p></body></html>");
-        html_markdown::parse::parse_document(&html).unwrap()
+        html_markdown::parse::parse_document(&html)
     }
 
     #[test]
     fn github_claims_only_its_marked_issue_pages() {
         let url = "https://github.com/a/b/issues/3";
-        assert_eq!(unclaimed(&page(""), url, "github.com"), Ok(false));
-        assert!(unclaimed(&page(""), "https://github.com/a/b", "github.com").is_ok());
+        assert!(!github(&page(""), url, "github.com"));
         let marked = page(r#"<meta name="octolytics-url" content="x">"#);
-        assert!(unclaimed(&marked, url, "github.com").is_ok());
+        assert!(!github(&marked, url, "github.com"));
         let issue =
             page(r#"<meta name="octolytics-url" content="x"><meta data-testid="issue-title">"#);
-        assert_eq!(unclaimed(&issue, url, "github.com"), Ok(true));
-        assert!(unclaimed(&marked, "https://github.com/a/b", "github.com").is_ok());
-        assert!(unclaimed(&page(""), "https://github.com/@a/12", "github.com").is_err());
+        assert!(github(&issue, url, "github.com"));
+        assert!(!github(&marked, "https://github.com/a/b", "github.com"));
     }
 }

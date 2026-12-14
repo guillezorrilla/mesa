@@ -1,8 +1,8 @@
 //! defuddle.ts `_extractSchemaOrgData` and metadata.ts `getSchemaProperty`: a page's schema.org
 //! JSON-LD, read as Defuddle reads it (its `_decodeHTMLEntities` of each string is linkedom's
-//! textarea round trip, which keeps the text as it is). `Err` names data whose reading this port
-//! does not settle: a script JSON.parse and serde_json could read apart, numbers it would format,
-//! and objects whose key order JavaScript reorders.
+//! textarea round trip, which keeps the text as it is). shortcut: serde_json keeps an object's keys
+//! in source order where JavaScript lists integer keys first, and numbers read as text in Rust's
+//! formatting.
 
 use html_markdown::dom::Dom;
 use serde_json::Value;
@@ -11,44 +11,48 @@ use crate::constants::sel;
 use crate::utils::trim;
 
 /// `_extractSchemaOrgData`: each script's data, a `@graph` spread into its items.
-pub fn extract(d: &Dom) -> Result<Vec<Value>, &'static str> {
+pub fn extract(d: &Dom) -> Vec<Value> {
     let mut items = Vec::new();
     for script in sel!(r#"script[type="application/ld+json"]"#).all(d, 0) {
-        let text = d.text_content(script);
-        let line_comment = text
-            .split(['\n', '\r', '\u{2028}', '\u{2029}'])
-            .any(|l| crate::utils::trim(l).starts_with("//"));
-        if line_comment || text.contains("CDATA") || text.contains("/*") || text.contains("*/") {
-            return Err("schema.org data with comments or CDATA, which Defuddle strips first");
-        }
+        let text = strip_comments(&d.text_content(script));
+        // Data JSON.parse refuses is skipped, as Defuddle's catch does.
         let Ok(data) = serde_json::from_str::<Value>(trim(&text)) else {
-            // JSON.parse may read what serde_json refuses (a lone surrogate, a huge number).
-            return Err("schema.org data serde_json does not read");
+            continue;
         };
-        vouch(&data)?;
         match data.get("@graph") {
             Some(Value::Array(graph)) => items.extend(graph.iter().cloned()),
             _ => items.push(data),
         }
     }
-    Ok(items)
+    items
 }
 
-/// No key JavaScript orders apart from the source.
-fn vouch(v: &Value) -> Result<(), &'static str> {
-    match v {
-        Value::Array(items) => items.iter().try_for_each(vouch),
-        Value::Object(map) => {
-            for (k, x) in map {
-                if k == "__proto__" || (!k.is_empty() && k.bytes().all(|b| b.is_ascii_digit())) {
-                    return Err("schema.org keys JavaScript orders or treats apart");
-                }
-                vouch(x)?;
+/// The script's text without `/* */` comments, `//` comment lines, a CDATA wrapper or a lone
+/// comment marker line.
+fn strip_comments(text: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(i) = rest.find("/*") {
+        out.push_str(&rest[..i]);
+        match rest[i + 2..].find("*/") {
+            Some(j) => rest = &rest[i + 2 + j + 2..],
+            None => {
+                out.push_str(&rest[i..]);
+                rest = "";
             }
-            Ok(())
         }
-        _ => Ok(()),
     }
+    out.push_str(rest);
+    let lines: Vec<&str> = out
+        .split('\n')
+        .filter(|l| !trim(l).starts_with("//"))
+        .collect();
+    let joined = lines.join("\n");
+    let t = trim(&joined);
+    t.strip_prefix("<![CDATA[")
+        .and_then(|r| r.strip_suffix("]]>"))
+        .unwrap_or(t)
+        .to_owned()
 }
 
 /// JavaScript truthiness of a JSON value.
@@ -63,48 +67,40 @@ fn truthy(v: &Value) -> bool {
 }
 
 /// getSchemaProperty's `searchSchema`.
-fn search(data: &Value, props: &[&str], exact: bool) -> Result<Vec<String>, &'static str> {
+fn search(data: &Value, props: &[&str], exact: bool) -> Vec<String> {
     match data {
-        Value::String(s) => Ok(if props.is_empty() {
-            vec![s.clone()]
-        } else {
-            vec![]
-        }),
+        Value::String(s) => {
+            if props.is_empty() {
+                vec![s.clone()]
+            } else {
+                vec![]
+            }
+        }
         Value::Array(items) => {
             if let Some(index) = props
                 .first()
                 .and_then(|p| p.strip_prefix('[')?.strip_suffix(']'))
                 .filter(|i| !i.is_empty() && i.bytes().all(|b| b.is_ascii_digit()))
             {
-                let i: usize = index
-                    .parse()
-                    .map_err(|_| "a schema.org index out of range")?;
-                return match items.get(i) {
+                return match index.parse::<usize>().ok().and_then(|i| items.get(i)) {
                     Some(x) if truthy(x) => search(x, &props[1..], exact),
-                    _ => Ok(vec![]),
+                    _ => vec![],
                 };
             }
             if props.is_empty() && items.iter().all(|x| x.is_string() || x.is_number()) {
-                if items.iter().any(Value::is_number) {
-                    return Err("a schema.org number Defuddle formats as text");
-                }
-                return Ok(items
-                    .iter()
-                    .filter_map(|x| x.as_str().map(str::to_owned))
-                    .collect());
+                return items.iter().map(text_of).collect();
             }
             let mut out = Vec::new();
             for x in items {
-                out.extend(search(x, props, exact)?);
+                out.extend(search(x, props, exact));
             }
-            Ok(out)
+            out
         }
         Value::Object(map) => {
             let Some((&current, rest)) = props.split_first().filter(|(p, _)| !p.is_empty()) else {
                 return match map.get("name") {
-                    Some(Value::String(s)) if !s.is_empty() => Ok(vec![s.clone()]),
-                    Some(x) if truthy(x) => Err("a schema.org name that is not text"),
-                    _ => Ok(vec![]),
+                    Some(x) if truthy(x) => vec![text_of(x)],
+                    _ => vec![],
                 };
             };
             if let Some(x) = map.get(current) {
@@ -114,26 +110,37 @@ fn search(data: &Value, props: &[&str], exact: bool) -> Result<Vec<String>, &'st
                 let mut nested = Vec::new();
                 for x in map.values() {
                     if matches!(x, Value::Object(_) | Value::Array(_) | Value::Null) {
-                        nested.extend(search(x, props, false)?);
+                        nested.extend(search(x, props, false));
                     }
                 }
                 if !nested.is_empty() {
-                    return Ok(nested);
+                    return nested;
                 }
             }
-            Ok(vec![])
+            vec![]
         }
-        _ => Ok(vec![]),
+        _ => vec![],
+    }
+}
+
+/// `String(value)` of a JSON value.
+fn text_of(v: &Value) -> String {
+    match v {
+        Value::String(s) => s.clone(),
+        Value::Object(_) => "[object Object]".into(),
+        Value::Array(items) => items.iter().map(text_of).collect::<Vec<_>>().join(","),
+        Value::Null => "null".into(),
+        other => other.to_string(),
     }
 }
 
 /// `getSchemaProperty(schemaOrgData, property)`: the distinct values found, joined with `, `.
-pub fn property(data: &[Value], property: &str) -> Result<String, &'static str> {
+pub fn property(data: &[Value], property: &str) -> String {
     let root = Value::Array(data.to_vec());
     let props: Vec<&str> = property.split('.').collect();
-    let mut results = search(&root, &props, true)?;
+    let mut results = search(&root, &props, true);
     if results.is_empty() {
-        results = search(&root, &props, false)?;
+        results = search(&root, &props, false);
     }
     let mut unique: Vec<String> = Vec::new();
     for r in results {
@@ -141,7 +148,7 @@ pub fn property(data: &[Value], property: &str) -> Result<String, &'static str> 
             unique.push(r);
         }
     }
-    Ok(unique.join(", "))
+    unique.join(", ")
 }
 
 /// `_getSchemaText`: the first `text` or `articleBody` string, through nested arrays and `@graph`.
@@ -186,12 +193,15 @@ mod tests {
             json!({"@type": "BlogPosting", "headline": "Hi", "author": [{"name": "Ada"}, {"name": "Bo"}, {"name": "Ada"}], "publisher": {"name": "Copper", "logo": {"url": "x"}}}),
             json!({"@type": "WebSite", "name": "Site"}),
         ];
-        let p = |path| super::property(&data, path).unwrap();
+        let p = |path| super::property(&data, path);
         assert_eq!(p("headline"), "Hi");
         assert_eq!(p("author.name"), "Ada, Bo");
         assert_eq!(p("publisher.name"), "Copper");
         assert_eq!(p("url"), "x");
         assert_eq!(p("datePublished"), "");
-        assert!(super::property(&[json!({"keywords": [1, 2]})], "keywords").is_err());
+        assert_eq!(
+            super::property(&[json!({"keywords": [1, 2]})], "keywords"),
+            "1, 2"
+        );
     }
 }

@@ -10,8 +10,6 @@ use html_markdown::js;
 
 use crate::constants::{FOOTNOTE_INLINE_REFERENCES, FOOTNOTE_LIST_SELECTORS, sel};
 
-type R<T> = Result<T, &'static str>;
-
 /// FOOTNOTE_SECTION_RE: \`/^(foot\s*notes?|end\s*notes?|notes?|references?)$/i\`.
 pub fn footnote_section(text: &str) -> bool {
     let l = text.to_lowercase();
@@ -81,14 +79,12 @@ fn href_fragment(d: &Dom, a: Option<usize>) -> String {
 
 /// \`parseInt\` of a whole decimal string, as \`String(n) === text\` requires; \`Err\` past what a
 /// double holds exactly.
-fn canonical_number(t: &str) -> R<Option<u64>> {
+fn canonical_number(t: &str) -> Option<u64> {
     if t.is_empty() || !t.bytes().all(|b| b.is_ascii_digit()) || t.starts_with('0') {
-        return Ok(None);
+        return None;
     }
-    if t.len() > 15 {
-        return Err("a footnote number past what this port reads");
-    }
-    Ok(t.parse().ok())
+    // Past what a double holds exactly: not read as a footnote number.
+    t.parse().ok().filter(|_| t.len() <= 15)
 }
 
 fn heading(d: &Dom, el: usize) -> bool {
@@ -201,7 +197,7 @@ pub fn adopt_external_footnotes(d: &mut Dom, main: usize) {
 }
 
 /// \`standardizeFootnotes(element)\`.
-pub fn standardize_footnotes(d: &mut Dom, element: usize) -> R<()> {
+pub fn standardize_footnotes(d: &mut Dom, element: usize) {
     Handler {
         pending: Vec::new(),
     }
@@ -327,7 +323,7 @@ impl Handler {
         item
     }
 
-    fn collect_footnotes(&mut self, d: &mut Dom, element: usize) -> R<Notes> {
+    fn collect_footnotes(&mut self, d: &mut Dom, element: usize) -> Notes {
         let mut state = State {
             footnotes: Notes::new(),
             processed: Vec::new(),
@@ -352,7 +348,7 @@ impl Handler {
                         d.remove(a);
                     }
                     let content = d.element("div");
-                    reparsed_inner(d, clone, content)?;
+                    reparsed_inner(d, clone, content);
                     state.add(&n, content, None);
                 }
                 continue;
@@ -449,7 +445,7 @@ impl Handler {
                 state.add(&i, content.unwrap_or(li), None);
             }
         }
-        type Fallback = fn(&mut Handler, &mut Dom, usize, &mut State) -> R<()>;
+        type Fallback = fn(&mut Handler, &mut Dom, usize, &mut State);
         let fallbacks: [Fallback; 8] = [
             Handler::data_type,
             Handler::generic_id,
@@ -464,13 +460,13 @@ impl Handler {
             if state.count > 1 {
                 break;
             }
-            f(self, d, element, &mut state)?;
+            f(self, d, element, &mut state);
         }
-        Ok(state.footnotes)
+        state.footnotes
     }
 
     /// tryDataTypeFootnotes.
-    fn data_type(&mut self, d: &mut Dom, element: usize, state: &mut State) -> R<()> {
+    fn data_type(&mut self, d: &mut Dom, element: usize, state: &mut State) {
         for def in sel!(r#"p[data-type="footnote"][id]"#).all(d, element) {
             let i = id(d, def).to_lowercase();
             if i.is_empty() {
@@ -489,7 +485,6 @@ impl Handler {
             state.add(&i, content, None);
             self.pending.push(def);
         }
-        Ok(())
     }
 
     fn child_anchor_id(d: &Dom, el: usize) -> String {
@@ -528,7 +523,7 @@ impl Handler {
     }
 
     /// tryGenericIdDetection.
-    fn generic_id(&mut self, d: &mut Dom, element: usize, state: &mut State) -> R<()> {
+    fn generic_id(&mut self, d: &mut Dom, element: usize, state: &mut State) {
         let mut candidates: Vec<(String, Vec<usize>)> = Vec::new();
         for a in sel!(r##"a[href*="#"]"##).all(d, element) {
             let frag = href_fragment(d, Some(a));
@@ -541,7 +536,7 @@ impl Handler {
             }
         }
         if candidates.len() < 2 {
-            return Ok(());
+            return;
         }
         let frags: Vec<String> = candidates.iter().map(|(f, _)| f.clone()).collect();
         let mut best = None;
@@ -554,7 +549,7 @@ impl Handler {
             }
         }
         let Some(container) = best else {
-            return Ok(());
+            return;
         };
         let ordered = Self::matching_elements(d, container, &frags);
         let (mut total, mut matched) = (0usize, 0usize);
@@ -623,14 +618,13 @@ impl Handler {
         if keep {
             self.pending.push(container);
         }
-        Ok(())
     }
 
     /// tryWordExport.
-    fn word_export(&mut self, d: &mut Dom, element: usize, state: &mut State) -> R<()> {
+    fn word_export(&mut self, d: &mut Dom, element: usize, state: &mut State) {
         let backrefs = sel!(r##"a[href*="#_ftnref"]"##).all(d, element);
         if backrefs.len() < 2 {
-            return Ok(());
+            return;
         }
         let mut pairs = Vec::new();
         for a in backrefs {
@@ -638,10 +632,8 @@ impl Handler {
             if let Some(n) = f
                 .strip_prefix("_ftnref")
                 .filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+                && n.len() <= 15
             {
-                if n.len() > 15 {
-                    return Err("a footnote number past what this port reads");
-                }
                 pairs.push((n.parse::<u64>().unwrap_or(0), a));
             }
         }
@@ -673,26 +665,23 @@ impl Handler {
             state.add(&original, content, Some(num));
             self.pending.push(container);
         }
-        Ok(())
     }
 
     /// tryGoogleDocs.
-    fn google_docs(&mut self, d: &mut Dom, element: usize, state: &mut State) -> R<()> {
+    fn google_docs(&mut self, d: &mut Dom, element: usize, state: &mut State) {
         let mut pairs = Vec::new();
         for p in sel!(r#"p[id^="ftnt"]"#).all(d, element) {
             let i = id(d, p);
             if let Some(n) = i
                 .strip_prefix("ftnt")
                 .filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+                && n.len() <= 15
             {
-                if n.len() > 15 {
-                    return Err("a footnote number past what this port reads");
-                }
                 pairs.push((n.parse::<u64>().unwrap_or(0), p));
             }
         }
         if pairs.len() < 2 {
-            return Ok(());
+            return;
         }
         pairs.sort_by_key(|p| p.0);
         for &(num, el) in &pairs {
@@ -725,13 +714,12 @@ impl Handler {
         {
             self.pending.push(prev);
         }
-        Ok(())
     }
 
     /// tryLooseFootnotes.
-    fn loose(&mut self, d: &mut Dom, element: usize, state: &mut State) -> R<()> {
-        let Some((paragraphs, to_remove)) = self.loose_paragraphs(d, element)? else {
-            return Ok(());
+    fn loose(&mut self, d: &mut Dom, element: usize, state: &mut State) {
+        let Some((paragraphs, to_remove)) = self.loose_paragraphs(d, element) else {
+            return;
         };
         for (i, &(num, def)) in paragraphs.iter().enumerate() {
             let next_def = paragraphs.get(i + 1).map(|p| p.1);
@@ -745,14 +733,13 @@ impl Handler {
             state.add(&num.to_string(), content, None);
         }
         self.pending.extend(to_remove);
-        Ok(())
     }
 
     /// tryClassFootnote.
-    fn class_footnote(&mut self, d: &mut Dom, element: usize, state: &mut State) -> R<()> {
+    fn class_footnote(&mut self, d: &mut Dom, element: usize, state: &mut State) {
         let mut found = Vec::new();
         for p in sel!("p.footnote").all(d, element) {
-            if let Some(n) = parse_footnote_num(d, p)? {
+            if let Some(n) = parse_footnote_num(d, p) {
                 found.push((n, p));
             }
         }
@@ -761,11 +748,10 @@ impl Handler {
             state.add(&n.to_string(), content, None);
         }
         self.pending.extend(found.iter().map(|p| p.1));
-        Ok(())
     }
 
     /// tryLabeledSection.
-    fn labeled_section(&mut self, d: &mut Dom, element: usize, state: &mut State) -> R<()> {
+    fn labeled_section(&mut self, d: &mut Dom, element: usize, state: &mut State) {
         for c in sel!("div, section, aside").all(d, element) {
             let class = d.attr(c, "class").unwrap_or_default().to_lowercase();
             if !class.contains("footnote") && !id(d, c).to_lowercase().contains("footnote") {
@@ -777,25 +763,24 @@ impl Handler {
             if !footnote_section(&trimmed_text(d, h)) {
                 continue;
             }
-            if !self.section_paragraphs(d, c, state)? && !section_list(d, c, state) {
+            if !self.section_paragraphs(d, c, state) && !section_list(d, c, state) {
                 continue;
             }
             self.pending.push(c);
             break;
         }
-        Ok(())
     }
 
     /// collectSectionParagraphs.
-    fn section_paragraphs(&mut self, d: &mut Dom, container: usize, state: &mut State) -> R<bool> {
+    fn section_paragraphs(&mut self, d: &mut Dom, container: usize, state: &mut State) -> bool {
         let mut paragraphs = Vec::new();
         for p in sel!("p").all(d, container) {
-            if let Some(n) = parse_footnote_num(d, p)? {
+            if let Some(n) = parse_footnote_num(d, p) {
                 paragraphs.push((n, p));
             }
         }
         if paragraphs.is_empty() {
-            return Ok(false);
+            return false;
         }
         let set: Vec<usize> = paragraphs.iter().map(|p| p.1).collect();
         for &(num, def) in &paragraphs {
@@ -812,11 +797,11 @@ impl Handler {
             state.add(&num.to_string(), content, None);
             self.pending.push(def);
         }
-        Ok(true)
+        true
     }
 
     /// tryBrSeparatedFootnotes.
-    fn br_separated(&mut self, d: &mut Dom, element: usize, state: &mut State) -> R<()> {
+    fn br_separated(&mut self, d: &mut Dom, element: usize, state: &mut State) {
         let mut linked: Vec<String> = Vec::new();
         for a in sel!(r##"a[href^="#"]"##).all(d, element) {
             if marker(&trimmed_text(d, a)).is_some() {
@@ -827,7 +812,7 @@ impl Handler {
             }
         }
         if linked.len() < 2 {
-            return Ok(());
+            return;
         }
         for block in sel!("p, div").all(d, element) {
             if sel!("br").first(d, block).is_none() {
@@ -872,37 +857,32 @@ impl Handler {
             if let Some(prev) = prev_element(d, block).filter(|&p| d.tag(p) == "hr") {
                 self.pending.push(prev);
             }
-            return Ok(());
+            return;
         }
-        Ok(())
     }
 
     /// findLooseFootnoteParagraphs.
     #[allow(clippy::type_complexity)]
-    fn loose_paragraphs(
-        &self,
-        d: &Dom,
-        element: usize,
-    ) -> R<Option<(Vec<(u64, usize)>, Vec<usize>)>> {
+    fn loose_paragraphs(&self, d: &Dom, element: usize) -> Option<(Vec<(u64, usize)>, Vec<usize>)> {
         let all_ps = sel!("p").all(d, element);
         let container = all_ps.last().and_then(|&p| d.parent(p)).unwrap_or(element);
         let children = d.element_children(container);
         if let Some(i) = children.iter().rposition(|&c| d.tag(c) == "hr") {
             let mut paragraphs = Vec::new();
             for &c in &children[i + 1..] {
-                if let Some(n) = parse_footnote_num(d, c)? {
+                if let Some(n) = parse_footnote_num(d, c) {
                     paragraphs.push((n, c));
                 }
             }
-            if paragraphs.len() >= 2 && cross_validate(d, element, &paragraphs)? {
-                return Ok(Some((paragraphs, children[i..].to_vec())));
+            if paragraphs.len() >= 2 && cross_validate(d, element, &paragraphs) {
+                return Some((paragraphs, children[i..].to_vec()));
             }
         }
         let mut trailing = Vec::new();
         let mut first_idx = None;
         for (i, &c) in children.iter().enumerate().rev() {
             match d.tag(c) {
-                "p" => match parse_footnote_num(d, c)? {
+                "p" => match parse_footnote_num(d, c) {
                     Some(n) => {
                         trailing.insert(0, (n, c));
                         first_idx = Some(i);
@@ -913,7 +893,7 @@ impl Handler {
                 _ => break,
             }
         }
-        if trailing.len() >= 2 && cross_validate(d, element, &trailing)? {
+        if trailing.len() >= 2 && cross_validate(d, element, &trailing) {
             let mut to_remove = children[first_idx.unwrap_or(0)..].to_vec();
             if let Some(prev) = prev_element(d, trailing[0].1)
                 && heading(d, prev)
@@ -921,19 +901,19 @@ impl Handler {
             {
                 to_remove.insert(0, prev);
             }
-            return Ok(Some((trailing, to_remove)));
+            return Some((trailing, to_remove));
         }
         let mut scattered = Vec::new();
         for &p in &all_ps[all_ps.len() / 2..] {
-            if let Some(n) = parse_footnote_num(d, p)? {
+            if let Some(n) = parse_footnote_num(d, p) {
                 scattered.push((n, p));
             }
         }
-        if scattered.len() >= 2 && cross_validate(d, element, &scattered)? {
+        if scattered.len() >= 2 && cross_validate(d, element, &scattered) {
             let els = scattered.iter().map(|p| p.1).collect();
-            return Ok(Some((scattered, els)));
+            return Some((scattered, els));
         }
-        Ok(None)
+        None
     }
 
     /// collectInlineSidenotes.
@@ -1020,7 +1000,7 @@ impl Handler {
     }
 
     /// collectSidenotesColumn.
-    fn sidenotes_column(d: &mut Dom, element: usize) -> R<Notes> {
+    fn sidenotes_column(d: &mut Dom, element: usize) -> Notes {
         let mut notes = Notes::new();
         let mut columns = sel!(".sidenotes-column").all(d, element);
         let mut ancestor = d.parent(element);
@@ -1052,10 +1032,10 @@ impl Handler {
                 let number = if num.is_empty() {
                     count
                 } else {
-                    if num.len() > 15 {
-                        return Err("a footnote number past what this port reads");
-                    }
-                    num.parse().unwrap_or(0)
+                    num.parse()
+                        .ok()
+                        .filter(|_| num.len() <= 15)
+                        .unwrap_or(count)
                 };
                 let content = d.element("div");
                 for n in d.children(side) {
@@ -1082,16 +1062,16 @@ impl Handler {
             }
             d.remove(column);
         }
-        Ok(notes)
+        notes
     }
 
     /// collectAsideFootnotes.
-    fn aside_footnotes(d: &mut Dom, element: usize) -> R<Notes> {
+    fn aside_footnotes(d: &mut Dom, element: usize) -> Notes {
         let mut notes = Notes::new();
         for ol in sel!("aside > ol[start]").all(d, element) {
             let Some(aside) = d.parent(ol) else { continue };
             let start = d.attr(ol, "start").unwrap_or_default();
-            let Some(number) = parse_int(start)? else {
+            let Some(number) = parse_int(start) else {
                 continue;
             };
             if number < 1 {
@@ -1123,7 +1103,7 @@ impl Handler {
             );
             d.remove(aside);
         }
-        Ok(notes)
+        notes
     }
 
     /// collectHiddenAsideFootnotes.
@@ -1305,29 +1285,24 @@ impl Handler {
         }
     }
 
-    fn standardize(mut self, d: &mut Dom, element: usize) -> R<()> {
+    fn standardize(mut self, d: &mut Dom, element: usize) {
         let sidenotes = Self::inline_sidenotes(d, element);
         let mut notes = Self::hidden_aside_footnotes(d, element);
-        let collected = self.collect_footnotes(d, element)?;
+        let collected = self.collect_footnotes(d, element);
         merge(&mut notes, collected);
-        let column = Self::sidenotes_column(d, element)?;
+        let column = Self::sidenotes_column(d, element);
         merge(&mut notes, column);
-        let asides = Self::aside_footnotes(d, element)?;
+        let asides = Self::aside_footnotes(d, element);
         merge(&mut notes, asides);
-        if notes
-            .keys()
-            .chain(sidenotes.keys())
-            .any(|&n| n >= u32::MAX as u64)
-        {
-            return Err("a footnote number past an array index");
-        }
+        // A number past an array index is no footnote JavaScript keeps.
+        notes.retain(|&n, _| n < u32::MAX as u64);
         let inline = sel!(FOOTNOTE_INLINE_REFERENCES).all(d, element);
         let by_original = |notes: &Notes, key: &str| -> Option<u64> {
             notes
                 .iter()
                 .filter(|(_, v)| v.original_id.to_lowercase() == key)
                 .map(|(&k, _)| k)
-                .last()
+                .next_back()
         };
         let mut sup_groups: Vec<(usize, Vec<(u64, String)>)> = Vec::new();
         for el in inline {
@@ -1411,8 +1386,7 @@ impl Handler {
                 unmatched
                     .iter()
                     .copied()
-                    .filter(|k| notes[k].original_id == key)
-                    .last()
+                    .rfind(|k| notes[k].original_id == key)
             };
             let pending = self.pending.clone();
             let inside = |d: &Dom, el: usize| {
@@ -1490,7 +1464,6 @@ impl Handler {
             d.append(list, ol);
             d.append(element, list);
         }
-        Ok(())
     }
 
     /// assignRef.
@@ -1584,12 +1557,10 @@ fn strip_marker_and_wrap(d: &mut Dom, el: usize) -> usize {
 }
 
 /// parseFootnoteNum.
-fn parse_footnote_num(d: &Dom, el: usize) -> R<Option<u64>> {
-    let Some(first) = first_element_child(d, el) else {
-        return Ok(None);
-    };
+fn parse_footnote_num(d: &Dom, el: usize) -> Option<u64> {
+    let first = first_element_child(d, el)?;
     if d.first_child(el) != Some(first) {
-        return Ok(None);
+        return None;
     }
     let (first, tag) = if is_bold_wrapped_sup(d, first) {
         (first_element_child(d, first).expect("sup"), "sup")
@@ -1597,31 +1568,31 @@ fn parse_footnote_num(d: &Dom, el: usize) -> R<Option<u64>> {
         (first, d.tag(first))
     };
     if tag != "sup" && tag != "strong" {
-        return Ok(None);
+        return None;
     }
     canonical_number(&trimmed_text(d, first))
 }
 
 /// crossValidate.
-fn cross_validate(d: &Dom, element: usize, paragraphs: &[(u64, usize)]) -> R<bool> {
+fn cross_validate(d: &Dom, element: usize, paragraphs: &[(u64, usize)]) -> bool {
     let mut matched: Vec<u64> = Vec::new();
     for sup in sel!("sup").all(d, element) {
         if paragraphs.iter().any(|&(_, p)| d.contains(p, sup)) || sel!("a").first(d, sup).is_some()
         {
             continue;
         }
-        if let Some(n) = canonical_number(&trimmed_text(d, sup))?
+        if let Some(n) = canonical_number(&trimmed_text(d, sup))
             && paragraphs.iter().any(|p| p.0 == n)
             && !matched.contains(&n)
         {
             matched.push(n);
         }
     }
-    Ok(matched.len() >= 2)
+    matched.len() >= 2
 }
 
 /// \`parseInt(s, 10)\` for an ol start: \`None\` for NaN.
-fn parse_int(s: &str) -> R<Option<i64>> {
+fn parse_int(s: &str) -> Option<i64> {
     let t = s.trim_start_matches(js::is_space);
     let (neg, rest) = match t.as_bytes().first() {
         Some(b'-') => (true, &t[1..]),
@@ -1630,13 +1601,13 @@ fn parse_int(s: &str) -> R<Option<i64>> {
     };
     let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
     if digits.is_empty() {
-        return Ok(None);
+        return None;
     }
     if digits.len() > 15 {
-        return Err("a footnote number past what this port reads");
+        return None;
     }
     let v: i64 = digits.parse().unwrap_or(0);
-    Ok(Some(if neg { -v } else { v }))
+    Some(if neg { -v } else { v })
 }
 
 /// splitOnBreaks.
@@ -1677,7 +1648,7 @@ fn leading_anchor(d: &Dom, nodes: &[usize]) -> Option<usize> {
 
 /// Wikidot's \`parseHTML(serializeHTML(clone).replace(/^\s*\.\s*/, '').trim())\` into \`target\`:
 /// the same edits on the tree, which the reparse then merges.
-fn reparsed_inner(d: &mut Dom, clone: usize, target: usize) -> R<()> {
+fn reparsed_inner(d: &mut Dom, clone: usize, target: usize) {
     // JavaScript's \s, less the no-break space the serializer writes as an entity.
     let ws = |c: char| js::is_space(c) && c != '\u{a0}';
     if let Some(f) = d.first_child(clone).filter(|&f| d.is_text(f)) {
@@ -1695,14 +1666,7 @@ fn reparsed_inner(d: &mut Dom, clone: usize, target: usize) -> R<()> {
         d.set_data(l, t);
     }
     d.normalize(clone);
-    if d.children(clone)
-        .iter()
-        .any(|&c| d.is_element(c) && !html_markdown::parse::vouched_tag(d.tag(c)))
-    {
-        return Err("footnote markup whose reparse this port does not vouch for");
-    }
     for c in d.children(clone) {
         d.append(target, c);
     }
-    Ok(())
 }
