@@ -46,12 +46,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         let message = format!("no mesa.yaml in {dir}; add one or run mesa register {dir} --create");
         return Some(fail(json, "not_found", &message));
     }
-    let text = String::from_utf8(std::fs::read(&file).ok()?).ok()?;
-    let loaded = match crate::yaml::read(&file, &text)? {
-        Ok(input) => checked(&file, input)?,
-        Err(failure) => Err(failure),
-    };
-    if let Err(failure) = loaded {
+    if let Err(failure) = crate::projects::load(&file)? {
         return Some(failure.answer(json));
     }
     if !OVERRIDES.contains(&dotted) {
@@ -106,18 +101,6 @@ fn override_value(dotted: &str, text: &str) -> Option<Value> {
     })
 }
 
-/// `parseWith(ProjectSchema, value, file)`: the project or its invalid_config; `None` for an
-/// issue the original words.
-fn checked(file: &Path, value: Value) -> Option<Result<Value, Failure>> {
-    Some(match crate::projects::checked(value) {
-        Ok(project) => Ok(project),
-        Err(issues) => Err(crate::schema::invalid_config(
-            &file.display().to_string(),
-            &issues,
-        )?),
-    })
-}
-
 /// `setYamlPath(file, ProjectSchema, keys, value)`: under the lock, the file read, changed,
 /// checked and written; the project after, or core's error.
 fn set(file: &Path, keys: &[String], value: Option<&Value>) -> Option<Result<Value, Failure>> {
@@ -129,7 +112,7 @@ fn set(file: &Path, keys: &[String], value: Option<&Value>) -> Option<Result<Val
             Err(failure) => return Some(Err(failure)),
         };
         doc.set(keys, value)?;
-        let next = match checked(file, doc.value()?)? {
+        let next = match crate::projects::parsed(file, doc.value()?)? {
             Ok(next) => next,
             Err(failure) => return Some(Err(failure)),
         };

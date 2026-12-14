@@ -25,9 +25,16 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 }
                 Err(_) => return None,
             };
-            // A file that does not parse or pass is the original's to word.
+            // readYaml: a file that does not parse or pass is refused as core words it.
             let schema = obj(vec![("views", list(obj(view_fields(true))))]);
-            let read = parse(&schema, Some(&crate::yaml::parse(&text)?))??;
+            let read = match crate::yaml::read(Path::new(&file), &text)? {
+                Ok(read) => read,
+                Err(failure) => return Some(failure.answer(call.json)),
+            };
+            let read = match check(&schema, Some(&read)) {
+                Ok(read) => read?,
+                Err(issues) => return Some(invalid_config(&file, &issues)?.answer(call.json)),
+            };
             save(call, read["views"].as_array()?.clone())
         }
         "logs views import-metrics" => {

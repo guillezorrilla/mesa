@@ -51,10 +51,16 @@ pub fn document(file: &Path, text: &str) -> Option<Result<Doc, Failure>> {
     Some(Ok(Doc(doc)))
 }
 
-/// readYaml's read: `readDocument(file).toJS()`.
+/// readYaml's read: `readDocument(file).toJS()`; what toJS throws (an unresolved alias) is the
+/// error core reports as internal.
 pub fn read(file: &Path, text: &str) -> Option<Result<Value, Failure>> {
+    use ::yaml::ToJsError::{Error, Reference};
     Some(match document(file, text)? {
-        Ok(doc) => Ok(doc.value()?),
+        Ok(doc) => match doc.0.to_js() {
+            Ok(js) => Ok(value_of(&js, false)?),
+            Err(Reference(message) | Error(message)) => Err(Failure::new("internal", message)),
+            Err(_) => return None,
+        },
         Err(failure) => Err(failure),
     })
 }
