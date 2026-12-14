@@ -26,15 +26,14 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let group = match conversation {
         Some(_) => None,
         None => {
-            let input = crate::piped::read_stdin()?;
-            let read = std::str::from_utf8(&input).ok().map(crate::js_json::parse);
-            match read {
-                Some(Some(Some(group))) => Some(group),
-                Some(Some(None)) => {
+            // A terminal on stdin pipes nothing; what JSON.parse throws on is the same usage error.
+            let input = crate::piped::read_stdin().unwrap_or_default();
+            match crate::js_json::parse(&String::from_utf8_lossy(&input)) {
+                Some(Some(group)) => Some(group),
+                _ => {
                     let message = "pipe an error group as JSON on stdin, or pass --conversation";
                     return Some(usage_error(json, message));
                 }
-                _ => return Some(crate::original::run_with_stdin(&args(), &input)),
             }
         }
     };
@@ -150,10 +149,6 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         crate::open_session::Opened::Refused(failure) => failure.answer(json),
         crate::open_session::Opened::Said(code) => code,
     })
-}
-
-fn args() -> Vec<std::ffi::OsString> {
-    std::env::args_os().skip(1).collect()
 }
 
 /// `NAME`: /^[\w.:@/-]{1,200}$/.

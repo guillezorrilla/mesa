@@ -122,34 +122,6 @@ pub fn run_with_stdin(args: &[OsString], input: &[u8]) -> ExitCode {
     run_with(args, Some(input))
 }
 
-/// For a server that cannot hand its whole run over: runs the original with `input` as its stdin
-/// and returns its exit code and stdout, its stderr passed through. Each call is one fallback.
-pub fn capture_with_stdin(args: &[OsString], input: &[u8]) -> Option<(u8, Vec<u8>)> {
-    if let Some(mut file) = log() {
-        let line: Vec<String> = args
-            .iter()
-            .map(|a| a.to_string_lossy().into_owned())
-            .collect();
-        let _ = writeln!(file, "{}", line.join(" "));
-    }
-    let (program, rest) = RUN.split_first()?;
-    let mut child = Command::new(resolve(program))
-        .args(rest.iter().map(|w| resolve(w)))
-        .args(args)
-        .env_remove(journal::ENV)
-        .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::piped())
-        .spawn()
-        .ok()?;
-    if let Some(mut pipe) = child.stdin.take() {
-        let _ = pipe.write_all(input);
-    }
-    let out = child.wait_with_output().ok()?;
-    let code = exit_code(out.status);
-    journal::record_cli(args, Some(input), code);
-    Some((code, out.stdout))
-}
-
 fn run_with(args: &[OsString], input: Option<&[u8]>) -> ExitCode {
     // Under `mesa serve`, the server's original or the call's caller runs it.
     if crate::served::hand_back() {
