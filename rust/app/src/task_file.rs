@@ -3,6 +3,8 @@
 
 use serde_json::{Value, json};
 
+use crate::dispatch::Call;
+
 use crate::schema::{Enum, Time, def, int, list, obj, opt, parse, text};
 
 /// `update` in tasks/tasks.ts on an id `file` lacks: core's not_found, settled under the lock as
@@ -119,4 +121,131 @@ pub fn valid(file: Option<&Value>) -> Option<(Vec<Value>, Vec<Value>)> {
     let parsed = parse(&shape, Some(file))??;
     let take = |key: &str| parsed[key].as_array().cloned().unwrap_or_default();
     Some((take("tasks"), take("gates")))
+}
+
+/// START_LIMIT: the failed starts in a row that fail a task.
+const START_LIMIT: i64 = 3;
+/// START_GRACE_MS: how long a claimed start may go without its worker.
+const START_GRACE_MS: i64 = 30 * 60_000;
+
+/// `failedStart`: one more failed start, the task back to waiting, or failed at START_LIMIT.
+pub fn failed_start(t: &Value, why: &str) -> Value {
+    let mut next = t.as_object().cloned().unwrap_or_default();
+    next.shift_remove("startedAt");
+    next.shift_remove("worker");
+    let count = t["startFailures"].as_i64().unwrap_or(0) + 1;
+    if count >= START_LIMIT {
+        next.insert("state".into(), json!("failed"));
+        next.insert(
+            "reason".into(),
+            json!(format!("start failed {count} times: {why}")),
+        );
+    } else {
+        next.insert("state".into(), json!("pending"));
+    }
+    next.insert("startFailures".into(), json!(count));
+    Value::Object(next)
+}
+
+/// A worker's news (task-file.ts `WorkerNews`): its newest explicit report, and whether it ended.
+pub type News = (Option<Value>, bool);
+
+/// `settle`: each running task settled by its worker's news from `news_of` (a `done` report
+/// succeeds it, `failed` fails it with the report's text, an ended worker with neither fails it),
+/// a claim whose worker never opened within the grace counted as a failed start; then withStates.
+/// `None` where a worker's news does not read.
+pub fn settle(
+    tasks: Vec<Value>,
+    now: i64,
+    news_of: impl Fn(&str) -> Option<News>,
+) -> Option<Vec<Value>> {
+    let mut out = Vec::with_capacity(tasks.len());
+    for mut task in tasks {
+        if task["state"] == "running" {
+            match task["worker"].as_str() {
+                None => {
+                    let since = task["startedAt"].as_str().or(task["createdAt"].as_str());
+                    let since = since.and_then(crate::schema::iso_offset_ms)?;
+                    if now - since > START_GRACE_MS {
+                        task = failed_start(&task, "its worker never opened");
+                    }
+                }
+                Some(worker) => {
+                    let (report, ended) = news_of(worker)?;
+                    let kind = report.as_ref().map(|r| r["kind"].clone());
+                    if kind.as_ref().is_some_and(|k| k == "done") {
+                        task["state"] = json!("succeeded");
+                    } else if kind.as_ref().is_some_and(|k| k == "failed") {
+                        task["state"] = json!("failed");
+                        task["reason"] = report.map(|r| r["message"].clone()).unwrap_or_default();
+                    } else if ended {
+                        task["state"] = json!("failed");
+                        task["reason"] = json!("ended without a report");
+                    }
+                }
+            }
+        }
+        out.push(task);
+    }
+    Some(with_states(out))
+}
+
+/// task-store.ts `change`'s read: the file `valid`, its running tasks settled by each worker's
+/// explicit report in the ledger (`keptReport`) and its record (`ended`: gone or ended), in the
+/// schema's key order. `None` for a file that does not validate, or news that does not read.
+pub fn settled_file(call: &Call, current: Option<&Value>) -> Option<(Vec<Value>, Vec<Value>)> {
+    let (tasks, gates) = valid(current)?;
+    let tasks = if tasks.iter().any(|t| t["state"] == "running") {
+        let ledger = crate::profile::path(call, "reports")?;
+        let state = crate::report_ledger::read(std::path::Path::new(&ledger))?.ok()?;
+        let explicit = state.map(|s| s["explicit"].clone()).unwrap_or_default();
+        let dir = crate::profile::path(call, "sessions")?;
+        let news = |worker: &str| -> Option<News> {
+            let record = crate::records::find(std::path::Path::new(&dir), worker)?.ok()?;
+            let ended = record
+                .is_none_or(|r| crate::js_json::truthy(r.get("endedAt").unwrap_or(&Value::Null)));
+            Some((explicit.get(worker).cloned(), ended))
+        };
+        settle(tasks, crate::state::now_ms(), news)?
+    } else {
+        with_states(tasks)
+    };
+    valid(Some(&json!({"tasks": tasks, "gates": gates})))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn running_tasks_settle_by_their_workers_news() {
+        let run = |id: &str, worker: Option<&str>| {
+            let mut t = json!({"id": id, "deps": [], "state": "running", "createdAt": "2026-01-01T00:00:00.000Z"});
+            if let Some(w) = worker {
+                t["worker"] = json!(w);
+            }
+            t
+        };
+        let tasks = vec![
+            run("a", Some("w1")),
+            run("b", Some("w2")),
+            run("c", Some("w3")),
+            run("d", None),
+            json!({"id": "e", "deps": ["a"], "state": "pending"}),
+        ];
+        let news = |w: &str| -> Option<News> {
+            Some(match w {
+                "w1" => (Some(json!({"kind": "done", "message": "ok"})), false),
+                "w2" => (Some(json!({"kind": "failed", "message": "broke"})), false),
+                _ => (None, true),
+            })
+        };
+        let now = crate::schema::iso_offset_ms("2026-01-01T01:00:00.000Z").unwrap();
+        let out = settle(tasks, now, news).unwrap();
+        let states: Vec<&str> = out.iter().map(|t| t["state"].as_str().unwrap()).collect();
+        assert_eq!(states, ["succeeded", "failed", "failed", "ready", "ready"]);
+        assert_eq!(out[1]["reason"], "broke");
+        assert_eq!(out[2]["reason"], "ended without a report");
+        assert_eq!(out[3]["startFailures"], 1);
+    }
 }

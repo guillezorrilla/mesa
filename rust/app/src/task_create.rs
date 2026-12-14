@@ -1,8 +1,8 @@
 //! `tasks create` and `gates create` (tasks/tasks.ts, tasks/gates.ts): a new task or decision gate
 //! written to the profile's `tasks.json` under its lock, with a fresh short id and the time. The
 //! Caller's session (a Mesa window) and a named --coordinator are read from the session records;
-//! with a window, or with any record, the original decides. A running task, whose worker's news
-//! settles it first, goes to the original too.
+//! with a window, or with any record, the original decides. Running tasks are settled first
+//! (task_file.rs `settled_file`).
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use crate::dispatch::Call;
 use crate::output::{fail, say_data, usage_error};
 use crate::state::{Change, change_json, now_iso};
-use crate::task_file::{is_live, valid, with_states};
+use crate::task_file::{is_live, settled_file, with_states};
 
 /// `tasks.create`.
 pub fn task(call: &Call, file: &Path) -> Option<ExitCode> {
@@ -49,7 +49,7 @@ pub fn task(call: &Call, file: &Path) -> Option<ExitCode> {
     let id = format!("t-{}", short_id()?);
     let at = now_iso();
     let made = change_json::<Value, String>(file, |current| {
-        let Some((tasks, gates)) = valid(current).filter(|(t, _)| settled(t)) else {
+        let Some((tasks, gates)) = settled_file(call, current) else {
             return Change::Original;
         };
         let mut tasks = with_states(tasks);
@@ -102,7 +102,7 @@ pub fn gate(call: &Call, file: &Path) -> Option<ExitCode> {
     let id = format!("g-{}", short_id()?);
     let at = now_iso();
     let made = change_json::<Value, (&str, String)>(file, |current| {
-        let Some((tasks, mut gates)) = valid(current).filter(|(t, _)| settled(t)) else {
+        let Some((tasks, mut gates)) = settled_file(call, current) else {
             return Change::Original;
         };
         let tasks = with_states(tasks);
@@ -124,11 +124,6 @@ pub fn gate(call: &Call, file: &Path) -> Option<ExitCode> {
         Err(("usage", message)) => usage_error(json, &message),
         Err((code, message)) => fail(json, code, &message),
     })
-}
-
-/// No task running: settle() then only works out the waiting tasks' states (withStates).
-fn settled(tasks: &[Value]) -> bool {
-    !tasks.iter().any(|t| t["state"] == "running")
 }
 
 /// `commaList`: the trimmed, non-empty parts.

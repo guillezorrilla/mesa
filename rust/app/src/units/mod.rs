@@ -5,7 +5,7 @@ use std::process::ExitCode;
 use clap::ArgMatches;
 
 mod cli_help;
-mod format;
+pub(crate) mod format;
 mod git_path;
 pub(crate) mod profile_paths;
 pub(crate) mod release_notes;

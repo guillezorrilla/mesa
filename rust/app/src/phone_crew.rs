@@ -1,7 +1,7 @@
 //! packages/core/src/phone/serve/crew.ts `answerCrewCall`: a coordinator's crew (its workers and
 //! tasks), the open Decision gates, one gate with the Decision model's advice, a gate resolved by
-//! the person, and a worker's branch merged; through the owners `mesa tasks`, `gates` and
-//! `merge` use (format.rs, decision_evaluate.rs, merge.rs) and the board look (board_look.rs).
+//! the person, and a worker's branch merged; through the owners `mesa sessions --children`,
+//! `tasks`, `gates`, `gates advise` and `merge` use (crew.rs, format.rs, gate_advice.rs, merge.rs).
 
 use serde_json::{Value, json};
 
@@ -14,7 +14,13 @@ pub fn answer(call: &Call, asked: &Value) -> Option<Result<Value, String>> {
     Some(match asked["method"].as_str()? {
         "crew" => crew(call, id),
         "gates" => gates(call),
-        "gate" => gate(call, id),
+        "gate" => command(call, &["gates", "advise"], &[id]).map(|mut g| {
+            let advice = g["advice"].take();
+            let title = g["title"].as_str().unwrap_or_default().to_owned();
+            let mut answer = phone_gate(&g, &title);
+            answer["advice"] = advice;
+            answer
+        }),
         "resolve" => {
             let option = asked["option"].as_str().unwrap_or_default();
             command(call, &["gates", "resolve"], &[id, option]).map(|_| json!({}))
@@ -60,22 +66,14 @@ fn phone_gate(gate: &Value, title: &str) -> Value {
         "task": title, "coordinator": gate.get("coordinator").cloned().unwrap_or(Value::Null)})
 }
 
-/// The crew answer: the coordinator's workers (inspect.ts `crew`, crewOf over the board's rows
-/// that report to it now, oldest first; no Setup session or run), and its tasks with their gates.
+/// The crew answer: the coordinator's workers (`mesa sessions <id> --children`; no Setup session
+/// or run), and its tasks with their gates.
 fn crew(call: &Call, id: &str) -> Result<Value, String> {
-    crate::phone_answer::known(call, id)?;
-    let rows =
-        crate::board_look::rows(call, "all").ok_or("mesa phone serve cannot read the board")?;
-    let mut children: Vec<&Value> = rows
-        .iter()
-        .filter(|r| r["managed"] == true && r["parentNow"] == id)
-        .collect();
-    children.sort_by(|a, b| {
-        let at = |r: &Value| r["startedAt"].as_str().unwrap_or_default().to_owned();
-        crate::collate::locale_cmp(&at(a), &at(b))
-    });
-    let workers: Vec<Value> = children
+    let rows = command(call, &["sessions", "--children"], &[id])?;
+    let workers: Vec<Value> = rows
+        .as_array()
         .into_iter()
+        .flatten()
         .filter(|r| !internal(r))
         .map(worker)
         .collect();
@@ -106,25 +104,15 @@ fn internal(row: &Value) -> bool {
     setup || row["kind"] == "run"
 }
 
-/// `toPhoneWorker`: its task's title or its own, its state, branch and newest report.
+/// `toPhoneWorker` of a crew row: its task's title or its own, its state, branch and newest report.
 fn worker(row: &Value) -> Value {
     let id = row["id"].as_str().unwrap_or_default();
     let title = match row["taskTitle"].as_str().filter(|t| !t.is_empty()) {
         Some(t) => t.to_owned(),
         None => crate::records::title(row, id),
     };
-    // labels.ts sessionBranch.
-    let branch = [
-        &row["gitBranch"],
-        &row["worktree"]["branch"],
-        &row["pending"]["branch"],
-    ]
-    .into_iter()
-    .find(|b| crate::js_json::truthy(b))
-    .cloned()
-    .unwrap_or(Value::Null);
-    let mut out =
-        json!({"id": id, "title": title, "state": row["lastState"]["state"], "branch": branch});
+    let mut out = json!({"id": id, "title": title, "state": row["lastState"]["state"],
+        "branch": row["branch"]});
     let report = &row["report"];
     if crate::js_json::truthy(&report["message"]) {
         let mut said =
@@ -151,109 +139,4 @@ fn gates(call: &Call) -> Result<Value, String> {
         })
         .collect();
     Ok(json!({"gates": gates}))
-}
-
-/// gates.ts `advise` and gate-advice.ts: the gate asked of the Decision model as a next-step
-/// choice among its options, on its coordinator's behalf; advice `unavailable` with why when it
-/// cannot be asked.
-/// shortcut: the model is asked without GATE_ADVICE_MS's deadline; pass one to systemone.rs if a
-/// slow model keeps the phone past its 10 s wait.
-fn gate(call: &Call, id: &str) -> Result<Value, String> {
-    let gate = open_gates(call)?
-        .into_iter()
-        .find(|g| g["id"] == id)
-        .ok_or_else(|| format!("no open gate {id}; see mesa gates"))?;
-    let tasks = tasks(call, None)?;
-    let title = tasks
-        .iter()
-        .find(|t| t["id"] == gate["task"])
-        .map(title)
-        .unwrap_or_else(|| gate["task"].as_str().unwrap_or_default().to_owned());
-    let unavailable = |reason: &str| json!({"status": "unavailable", "odds": [], "reason": reason});
-    let advice = match gate["coordinator"].as_str() {
-        None => unavailable("the task has no coordinator"),
-        Some(coordinator) => match evaluate(call, &gate, &title, coordinator) {
-            Ok(evaluation) => advice(&gate, &evaluation),
-            Err(reason) => unavailable(&reason),
-        },
-    };
-    let mut answer = phone_gate(&gate, &title);
-    answer["advice"] = advice;
-    Ok(answer)
-}
-
-/// gate-advice.ts `gateRequest` asked through service.ts `evaluate` for `coordinator`.
-fn evaluate(call: &Call, gate: &Value, title: &str, coordinator: &str) -> Result<Value, String> {
-    let options = gate["options"].as_array().cloned().unwrap_or_default();
-    let candidates: Vec<Value> = options
-        .iter()
-        .enumerate()
-        .map(|(i, step)| json!({"id": format!("option-{}", i + 1), "step": step}))
-        .collect();
-    let question = gate["question"].as_str().unwrap_or_default();
-    let event = format!("A person must decide, for task \"{title}\": {question}");
-    let request = json!({"site": "next-step", "candidates": candidates,
-        "events": [crate::map::clip(&event, 300)]});
-    let dir = crate::profile::path(call, "sessions").ok_or("no profile")?;
-    let session = crate::records::get(std::path::Path::new(&dir), coordinator)
-        .ok_or_else(|| format!("no session {coordinator}"))?;
-    let done = crate::output::quietly(|| {
-        crate::decision_evaluate::evaluate(call, &session, &request, false, None)
-    });
-    match done {
-        Some(crate::decision_evaluate::Done::Answer(data, _)) => {
-            Ok(data.get("evaluation").cloned().unwrap_or(data))
-        }
-        Some(crate::decision_evaluate::Done::Refused(_, message)) => Err(message),
-        Some(crate::decision_evaluate::Done::Printed(_)) => Err(crate::output::last_failure()
-            .map(|(_, m)| m)
-            .unwrap_or_default()),
-        None => Err("the Decision model could not be asked here".into()),
-    }
-}
-
-/// gate-advice.ts `gateAdvice`: the evaluation read back onto the gate's options.
-fn advice(gate: &Value, evaluation: &Value) -> Value {
-    let options = gate["options"].as_array().cloned().unwrap_or_default();
-    let slug = |i: usize| format!("option-{}", i + 1);
-    let odds = evaluation["probabilities"].as_object();
-    let mut out = json!({"status": evaluation["status"]});
-    if let Some(i) = (0..options.len()).find(|i| evaluation["answer"] == slug(*i)) {
-        out["pick"] = options[i].clone();
-    }
-    out["odds"] = match odds {
-        Some(p) => options
-            .iter()
-            .enumerate()
-            .map(|(i, option)| json!({"option": option, "p": p.get(&slug(i)).cloned().unwrap_or(json!(0))}))
-            .collect(),
-        None => json!([]),
-    };
-    if let Some(defer) = odds.and_then(|p| p.get("defer")) {
-        out["defer"] = defer.clone();
-    }
-    for key in ["model", "reason"] {
-        if crate::js_json::truthy(&evaluation[key]) {
-            out[key] = evaluation[key].clone();
-        }
-    }
-    out
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn advice_reads_the_options_back() {
-        let gate = json!({"options": ["metres", "feet"]});
-        let evaluation = json!({"status": "accepted", "answer": "option-2",
-            "probabilities": {"option-1": 0.2, "option-2": 0.7, "defer": 0.1}, "model": "m"});
-        assert_eq!(
-            advice(&gate, &evaluation),
-            json!({"status": "accepted", "pick": "feet",
-                "odds": [{"option": "metres", "p": 0.2}, {"option": "feet", "p": 0.7}],
-                "defer": 0.1, "model": "m"})
-        );
-    }
 }

@@ -1,8 +1,8 @@
 //! Glue from the front door to `format`: the task graphs and their decision gates in the profile's
 //! `tasks.json`, as core's tasks/tasks.ts and tasks/gates.ts read them. Listing and showing tasks
-//! settle the file under its lock (taskStore.change), which writes it when it changed; a task
-//! still running, whose worker's news settles it, a file that does not validate, a held lock, and
-//! every change goes to the original. Lines name a task by its spec's first line (`firstLine`).
+//! settle the file under its lock (taskStore.change: running tasks by their workers' news, then
+//! the waiting ones' states), which writes it when it changed; a file that does not validate and
+//! a held lock go to the original. Lines name a task by its spec's first line (`firstLine`).
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use crate::dispatch::{self, Call, Step};
 use crate::output::{fail, say_data, usage_error};
 use crate::state::{Change, change_json, read_json};
-use crate::task_file::{is_live, valid, with_gates, with_states};
+use crate::task_file::{is_live, settled_file, valid, with_gates};
 
 pub fn run(_command: &str, _matches: &ArgMatches) -> ExitCode {
     let argv: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
@@ -49,17 +49,7 @@ pub(super) fn answer(call: &Call) -> Option<ExitCode> {
             };
             Some(say_data(call.json, &json!({ "gates": gates }), &text))
         }
-        "gates advise" => {
-            let id = call.one("id")?;
-            if open_gates(file)?.iter().any(|g| g["id"] == id) {
-                return None;
-            }
-            Some(fail(
-                call.json,
-                "not_found",
-                &format!("no open gate {id}; see mesa gates"),
-            ))
-        }
+        "gates advise" => crate::gate_advice::answer(call),
         "gates resolve" => resolve_gate(call, file),
         _ => None,
     }
@@ -99,7 +89,7 @@ fn s(v: &Value) -> &str {
 
 /// `mesa tasks`: the tasks as they read, oldest first, filtered by graph, coordinator and ready.
 fn list_tasks(call: &Call, file: &Path) -> Option<ExitCode> {
-    let (tasks, _) = settled(file)?;
+    let (tasks, _) = settled(call, file)?;
     let graph = call.values.value("graph");
     let coordinator = call.values.value("coordinator");
     let ready = call.values.given("ready");
@@ -126,7 +116,7 @@ fn list_tasks(call: &Call, file: &Path) -> Option<ExitCode> {
 /// `mesa tasks show`: one task with each dep's spec and state, the dep holding it, its gates.
 fn show_task(call: &Call, file: &Path) -> Option<ExitCode> {
     let id = call.one("id")?;
-    let (tasks, gates) = settled(file)?;
+    let (tasks, gates) = settled(call, file)?;
     let Some(task) = tasks.iter().find(|t| t["id"] == id) else {
         return Some(fail(
             call.json,
@@ -206,7 +196,7 @@ fn resolve_gate(call: &Call, file: &Path) -> Option<ExitCode> {
     let option = call.one("option")?;
     let at = crate::state::now_iso();
     let resolved = change_json::<(Value, Option<Value>), (&str, String)>(file, |current| {
-        let (Some((tasks, gates)), Some(current)) = (valid(current), current) else {
+        let Some((tasks, gates)) = settled_file(call, current) else {
             return Change::Original;
         };
         let Some(i) = gates.iter().position(|g| g["id"] == id) else {
@@ -230,7 +220,7 @@ fn resolve_gate(call: &Call, file: &Path) -> Option<ExitCode> {
         let mut gate = found.clone();
         gate["option"] = json!(option);
         gate["resolvedAt"] = json!(at);
-        let mut next = current.clone();
+        let mut next = json!({"tasks": tasks, "gates": gates});
         next["gates"][i] = gate.clone();
         let coordinator = tasks
             .iter()
@@ -276,10 +266,9 @@ fn resolve_gate(call: &Call, file: &Path) -> Option<ExitCode> {
 
 /// The tasks as they read (withGates) and every gate, after the store's settling read: under the
 /// lock, the file written back with each waiting task's state worked out (withStates).
-fn settled(file: &Path) -> Option<(Vec<Value>, Vec<Value>)> {
-    let read = change_json::<_, ()>(file, |current| match valid(current) {
-        Some((tasks, gates)) if !tasks.iter().any(|t| t["state"] == "running") => {
-            let tasks = with_states(tasks);
+fn settled(call: &Call, file: &Path) -> Option<(Vec<Value>, Vec<Value>)> {
+    let read = change_json::<_, ()>(file, |current| match settled_file(call, current) {
+        Some((tasks, gates)) => {
             let shown = with_gates(&tasks, &gates);
             let next = json!({"tasks": tasks, "gates": gates});
             Change::Next(next, (shown, gates))
@@ -291,7 +280,7 @@ fn settled(file: &Path) -> Option<(Vec<Value>, Vec<Value>)> {
 
 /// `open` in tasks/gates.ts: the unresolved gates on tasks not over, read without the lock, each
 /// with its task's coordinator.
-fn open_gates(file: &Path) -> Option<Vec<Value>> {
+pub(crate) fn open_gates(file: &Path) -> Option<Vec<Value>> {
     let (tasks, gates) = valid(read_json(file)?.as_ref())?;
     Some(
         gates
@@ -313,6 +302,7 @@ fn open_gates(file: &Path) -> Option<Vec<Value>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::task_file::with_states;
 
     #[test]
     fn waiting_tasks_follow_their_deps_and_gates_block_live_ones() {

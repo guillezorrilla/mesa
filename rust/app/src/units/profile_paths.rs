@@ -257,7 +257,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
                     "list a crew with mesa sessions <id> --children",
                 ));
             };
-            crate::lookups::session(call, id)
+            crate::lookups::session(call, id).or_else(|| crate::crew::answer(call, id))
         }
         // Each reads the session's record first (`store.get`) and nothing before it shows.
         "force-start" => crate::force_start::answer(call),
