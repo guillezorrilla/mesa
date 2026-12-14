@@ -47,6 +47,9 @@ and `/phone` stay TypeScript (ADR-0034, PR #1277). Measured state: `rust-anythin
 | Libraries | packages/core/rust/js-json | JavaScript regexes (js_regex.rs over regress), localeCompare (collate.rs over icu_collator), NFKD slugs, case folding past ASCII, JSON.parse verdicts | wired |
 | Profile and setup | packages/core/rust/profile-paths | profile use|open|remove|create|rename, init, automations install|uninstall|status (launchd), doctor install and --fix, installs, update check|revoked|install|channel, hooks install, projects trust|clone, worktrees create with fetch, sparse, carry, setup (profiles.rs, profile_init.rs, scheduler.rs, installs.rs, update.rs, semver_range.rs, leftovers.rs, project_trust.rs, project_clone.rs, worktree_create.rs, worktree_fetch.rs, carry.rs) | wired |
 | PR events and hand-offs | packages/core/rust/profile-paths | pr-events, pr-events --deliver, git resolve into an idle or new session (pr_events.rs, pr_event_ledger.rs, pull_requests.rs, idle_delivery.rs, board_look.rs) | wired |
+| Serve and attach | packages/core/rust/profile-paths | mesa serve (the app's long-lived command socket) and mesa attach (serve.rs, attach.rs, process.rs) | wired |
+| Host | packages/core/rust/profile-paths | mesa host, the Structured session host: stream-json claude and codex app-server child, journal, socket, controls (host.rs, host_session.rs, agent_runner.rs) | wired |
+| Self-contained binary | packages/core/rust/profile-paths | embedded skills, CHANGELOG.md and licence list, self_path names the Rust binary in every later command line, mesa feedback (assets.rs, build.rs, self_path.rs, feedback.rs) | wired |
 | Diff lines | packages/core/rust/diff-lines | (library: the rows of `git diff`) | gated, used by git.rs |
 | Agent reference (`help`, `help --agent`) | | | open: `CommandReference` comes from @mesa/core, which the bridge cannot read |
 
