@@ -16,6 +16,8 @@ pub struct Defuddle {
     pub url: String,
     pub meta_tags: Vec<MetaTag>,
     pub metadata: Metadata,
+    /// `getSchemaOrgData()`.
+    pub schema: Vec<serde_json::Value>,
     small_images: Option<std::collections::HashSet<String>>,
 }
 
@@ -26,12 +28,7 @@ impl Defuddle {
         let doc = html_markdown::parse::parse_document(html)
             .ok_or("markup linkedom's parse was not ported for")?;
         let domain = crate::url::hostname(url).ok_or("a page URL whose host is not read")?;
-        if sel!(r#"script[type="application/ld+json"]"#)
-            .first(&doc, 0)
-            .is_some()
-        {
-            return Err("schema.org data, which Defuddle reads for metadata and content");
-        }
+        let schema = crate::schema::extract(&doc)?;
         crate::extractor_registry::unclaimed(&doc, url, &domain)?;
         if sel!("base, noscript").first(&doc, 0).is_some() {
             return Err("a <base> or <noscript>, which Defuddle reads before its steps");
@@ -44,9 +41,10 @@ impl Defuddle {
             return Err("streamed React content, which Defuddle swaps in");
         }
         let meta_tags = crate::metadata::collect_meta_tags(&doc)?;
-        let metadata = crate::metadata::extract(&doc, &meta_tags, url)?;
+        let metadata = crate::metadata::extract(&doc, &schema, &meta_tags, url)?;
         Ok(Defuddle {
             doc,
+            schema,
             url: url.to_owned(),
             meta_tags,
             metadata,
@@ -264,6 +262,10 @@ impl Defuddle {
             if index.word_count > result.word_count {
                 result = index;
             }
+        }
+        let text = crate::schema::text(&serde_json::Value::Array(self.schema.clone()), 0);
+        if !text.is_empty() && count_html_words(&text) as f64 > result.word_count as f64 * 1.5 {
+            return Err("schema.org text longer than the content, which Defuddle swaps in");
         }
         Ok(result)
     }

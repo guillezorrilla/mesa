@@ -13,6 +13,7 @@ mod extractor_registry;
 mod images;
 pub mod metadata;
 pub mod removals;
+pub mod schema;
 pub mod standardize;
 mod url;
 mod utils;

@@ -1,9 +1,11 @@
 //! metadata.ts `MetadataExtractor`: the page's title, description, author and published date as
-//! Defuddle reads them from meta tags and the document. Schema.org data is not read here: a page
-//! that has any is not vouched for (defuddle.rs).
+//! Defuddle reads them from meta tags, schema.org data (schema.rs) and the document.
 
 use html_markdown::css::Selector;
 use html_markdown::dom::Dom;
+use serde_json::Value;
+
+use crate::schema::property;
 
 use crate::constants::sel;
 use crate::utils::{count_words, js_len, next_element, prev_element, re, test, trim, trimmed_text};
@@ -75,55 +77,64 @@ fn first_valid(candidates: impl IntoIterator<Item = String>) -> String {
         .unwrap_or_default()
 }
 
-/// `MetadataExtractor.extract` without schema.org data; `Err` where a step is not vouched for.
-pub fn extract(d: &Dom, tags: &[MetaTag], url: &str) -> Result<Metadata, &'static str> {
+/// `MetadataExtractor.extract`; `Err` where a step is not vouched for.
+pub fn extract(
+    d: &Dom,
+    schema: &[Value],
+    tags: &[MetaTag],
+    url: &str,
+) -> Result<Metadata, &'static str> {
     let domain = crate::url::hostname(url)
         .ok_or("a page URL whose host is not read")?
         .trim_start_matches("www.")
         .to_owned();
-    let site_name = site_name(tags);
-    let (title, _) = clean_title(&best_title(d, tags, &domain, &site_name), &site_name);
+    let site_name = site_name(schema, tags)?;
+    let headline = property(schema, "headline")?;
+    let (title, _) = clean_title(
+        &best_title(d, tags, &headline, &domain, &site_name),
+        &site_name,
+    );
     Ok(Metadata {
         title,
-        description: first_valid(
-            [
-                content(tags, "name", "description"),
-                content(tags, "property", "description"),
-                content(tags, "property", "og:description"),
-                content(tags, "name", "twitter:description"),
-                content(tags, "name", "sailthru.description"),
-            ]
-            .map(str::to_owned),
-        ),
-        author: author(d, tags)?,
-        published: published(d, tags)?,
+        description: first_valid([
+            content(tags, "name", "description").to_owned(),
+            content(tags, "property", "description").to_owned(),
+            content(tags, "property", "og:description").to_owned(),
+            property(schema, "description")?,
+            content(tags, "name", "twitter:description").to_owned(),
+            content(tags, "name", "sailthru.description").to_owned(),
+        ]),
+        author: author(d, schema, tags)?,
+        published: published(d, schema, tags)?,
         image: [
-            content(tags, "property", "og:image"),
-            content(tags, "name", "twitter:image"),
-            content(tags, "name", "sailthru.image.full"),
+            content(tags, "property", "og:image").to_owned(),
+            content(tags, "name", "twitter:image").to_owned(),
+            property(schema, "image.url")?,
+            content(tags, "name", "sailthru.image.full").to_owned(),
         ]
         .into_iter()
         .find(|s| !s.is_empty())
-        .unwrap_or_default()
-        .to_owned(),
+        .unwrap_or_default(),
     })
 }
 
 /// `getSiteName`.
-fn site_name(tags: &[MetaTag]) -> String {
-    let candidate = first_valid(
-        [
-            content(tags, "property", "og:site_name"),
-            content(tags, "name", "og:site_name"),
-            content(tags, "name", "copyright"),
-            content(tags, "name", "application-name"),
-        ]
-        .map(str::to_owned),
-    );
+fn site_name(schema: &[Value], tags: &[MetaTag]) -> Result<String, &'static str> {
+    let candidate = first_valid([
+        property(schema, "publisher.name")?,
+        content(tags, "property", "og:site_name").to_owned(),
+        content(tags, "name", "og:site_name").to_owned(),
+        property(schema, "WebSite.name")?,
+        property(schema, "sourceOrganization.name")?,
+        content(tags, "name", "copyright").to_owned(),
+        property(schema, "copyrightHolder.name")?,
+        property(schema, "isPartOf.name")?,
+        content(tags, "name", "application-name").to_owned(),
+    ]);
     if count_words(&candidate) > 6 {
-        return String::new();
+        return Ok(String::new());
     }
-    candidate
+    Ok(candidate)
 }
 
 fn alnum(s: &str) -> String {
@@ -133,7 +144,7 @@ fn alnum(s: &str) -> String {
 }
 
 /// `getBestTitle`.
-fn best_title(d: &Dom, tags: &[MetaTag], domain: &str, site: &str) -> String {
+fn best_title(d: &Dom, tags: &[MetaTag], headline: &str, domain: &str, site: &str) -> String {
     let first_text = |s: &Selector| {
         s.first(d, 0)
             .map(|n| trimmed_text(d, n))
@@ -142,6 +153,7 @@ fn best_title(d: &Dom, tags: &[MetaTag], domain: &str, site: &str) -> String {
     let candidates: Vec<String> = [
         content(tags, "property", "og:title").to_owned(),
         content(tags, "name", "twitter:title").to_owned(),
+        headline.to_owned(),
         content(tags, "name", "title").to_owned(),
         content(tags, "name", "sailthru.title").to_owned(),
         first_text(sel!("title")),
@@ -306,9 +318,9 @@ fn clean_author(s: &str) -> String {
     trim(&s).to_owned()
 }
 
-/// `getAuthor` without schema.org data; only whether there is one is read downstream, and the
-/// DOM-collected names, whose order and dedupe this port does not settle, are not vouched for.
-fn author(d: &Dom, tags: &[MetaTag]) -> Result<String, &'static str> {
+/// `getAuthor`; only whether there is one is read downstream, and the DOM-collected names, whose
+/// order and dedupe this port does not settle, are not vouched for.
+fn author(d: &Dom, schema: &[Value], tags: &[MetaTag]) -> Result<String, &'static str> {
     let meta = first_valid(
         [
             content(tags, "name", "sailthru.author"),
@@ -333,6 +345,21 @@ fn author(d: &Dom, tags: &[MetaTag]) -> Result<String, &'static str> {
     };
     if cites("name", "citation_author") || cites("property", "dc.creator") {
         return Err("citation authors");
+    }
+    let mut names = property(schema, "author.name")?;
+    if names.is_empty() {
+        names = property(schema, "author.[].name")?;
+    }
+    let mut parts: Vec<String> = Vec::new();
+    for part in names.split(',') {
+        let p = trim(trim(part).trim_end_matches(',')).to_owned();
+        if !p.is_empty() && !is_placeholder(&p) && !parts.contains(&p) {
+            parts.push(p);
+        }
+    }
+    if !parts.is_empty() {
+        parts.truncate(10);
+        return Ok(parts.join(", "));
     }
     let rel = sel!(r#"a[rel~="author"], address[rel~="author"]"#).all(d, 0);
     if !rel.is_empty() && rel.len() <= 3 {
@@ -464,9 +491,10 @@ pub fn parse_date_text(text: &str) -> String {
     String::new()
 }
 
-/// `getPublished` without schema.org data.
-fn published(d: &Dom, tags: &[MetaTag]) -> Result<String, &'static str> {
+/// `getPublished`.
+fn published(d: &Dom, schema: &[Value], tags: &[MetaTag]) -> Result<String, &'static str> {
     let early = first_valid([
+        property(schema, "datePublished")?,
         content(tags, "name", "publishDate").to_owned(),
         content(tags, "property", "article:published_time").to_owned(),
         sel!(r#"abbr[itemprop="datePublished"]"#)
