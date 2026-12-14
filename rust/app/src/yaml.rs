@@ -1,7 +1,8 @@
 //! YAML as core reads and writes it, over packages/core/rust/yaml (the `yaml` package's port, 2.9.1):
 //! lib/yaml-file.ts's readDocument, readYaml and setPath, writeYaml's text, the package's `parse`
 //! and `stringify` for frontmatter, all with the package's core schema, errors and output. `None`
-//! is the original's: a document the port declines (a YAML 1.1 timestamp, merge key or tag, an
+//! is the original's: a document the port declines (a YAML 1.1 timestamp or tag, a merge of a map
+//! into itself, a merge key as a value, an
 //! edit of a 1.1 document, a tag it leaves out, an alias inside its own anchor), a value
 //! serde_json cannot hold (Infinity, NaN, a lone surrogate), or what yaml throws whose words core
 //! takes from the package (a parse error `parse` throws, an edit through a scalar).

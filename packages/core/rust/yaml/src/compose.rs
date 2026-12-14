@@ -150,6 +150,11 @@ impl<'a> Composer<'a> {
         }
     }
 
+    /// Whether the document reads with the yaml-1.1 schema, whose merge tag is on by default.
+    pub(crate) fn merges(&self) -> bool {
+        self.doc_directives.explicit && self.doc_directives.version == "1.1"
+    }
+
     pub fn unsupported(&mut self, what: String) {
         self.unsupported.get_or_insert(what);
     }
@@ -1053,7 +1058,7 @@ impl<'a> Composer<'a> {
                 None => self.compose_empty_node(key_start, Some(start), None, &key_props),
             };
             self.at_key = false;
-            if map_includes(&pairs, &key_node) {
+            if map_includes(&pairs, &key_node, self.merges()) {
                 self.on_error(
                     [key_start, key_start + 1],
                     "DUPLICATE_KEY",
@@ -1444,7 +1449,7 @@ impl<'a> Composer<'a> {
                     None => value_props.end,
                 };
                 if is_map {
-                    if map_includes(&pairs, &key_node) {
+                    if map_includes(&pairs, &key_node, self.merges()) {
                         self.on_error(
                             [key_start, key_start + 1],
                             "DUPLICATE_KEY",
@@ -1603,16 +1608,29 @@ fn js_eq(a: &Value, b: &Value) -> bool {
     }
 }
 
-/// `mapIncludes(ctx, items, search)` with unique keys: equal scalar values.
-fn map_includes(items: &[Pair], search: &Node) -> bool {
+/// `mapIncludes(ctx, items, search)` with unique keys: equal scalar values. With `merges` (the
+/// yaml-1.1 schema) an untagged plain `<<` is merge.js's Symbol, new each time, equal to none.
+fn map_includes(items: &[Pair], search: &Node, merges: bool) -> bool {
+    let symbol = |n: &Node| {
+        merges
+            && n.tag.is_none()
+            && matches!(&n.kind, Kind::Scalar(s) if s.ty == Some(crate::nodes::ScalarType::Plain)
+                && matches!(&s.value, Value::Str(u) if *u == [u16::from(b'<'), u16::from(b'<')]))
+    };
     let Kind::Scalar(s) = &search.kind else {
         return false;
     };
-    items.iter().any(|p| match &p.key.kind {
-        Kind::Scalar(k) => match (&k.value, &s.value) {
-            (Value::Num(a), Value::Num(b)) => a == b,
-            (a, b) => a == b,
-        },
-        _ => false,
-    })
+    if symbol(search) {
+        return false;
+    }
+    items
+        .iter()
+        .filter(|p| !symbol(&p.key))
+        .any(|p| match &p.key.kind {
+            Kind::Scalar(k) => match (&k.value, &s.value) {
+                (Value::Num(a), Value::Num(b)) => a == b,
+                (a, b) => a == b,
+            },
+            _ => false,
+        })
 }

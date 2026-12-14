@@ -1,6 +1,7 @@
 //! schema/yaml-1.1 (bool.js, int.js, float.js, merge.js, timestamp.js): a plain scalar's value in
 //! a `%YAML 1.1` document, the schema's default tags tested in its order. `Err` names what this
-//! port does not build: a merge key and a timestamp (a Date).
+//! port does not build: a timestamp (a Date). A merge key `<<` reads as a string here and is merged
+//! where it is a map's key (document.rs `merge_sources`).
 
 #![forbid(unsafe_code)]
 
@@ -56,7 +57,6 @@ pub(crate) fn resolve(s: &str) -> Result<Option<Value>, String> {
             f64::INFINITY
         }),
         _ if float_exp(rest) || float(rest) => Value::Num(parse_float(&s.replace('_', ""))),
-        "<<" => return Err("a merge key".into()),
         _ if time(rest, false) || time(rest, true) => {
             let n = rest
                 .replace('_', "")
@@ -195,8 +195,38 @@ mod tests {
         assert!(num("0_").is_nan());
         assert_eq!(resolve("08"), Ok(Some(Value::Num(8.0))));
         assert_eq!(resolve("0o17"), Ok(None));
-        assert!(resolve("<<").is_err());
+        // merge.js's key: a string here, merged where it is a map's key (document.rs).
+        assert!(matches!(resolve("<<"), Ok(None)));
         assert!(resolve("2001-12-14").is_err());
         assert_eq!(resolve("1:60"), Ok(None));
+    }
+
+    #[test]
+    fn merge_keys_as_merge_js() {
+        let js = |s: &str| {
+            crate::parse_document(s)
+                .to_js()
+                .map(|v| v.to_value().to_string())
+        };
+        let doc = "%YAML 1.1\n---\nb: &b {a: 1, c: 2}\nm:\n  a: 0\n  <<: [*b, {d: 4}]\n  c: 3\n";
+        assert_eq!(
+            js(doc).unwrap(),
+            r#"{"b":{"a":1,"c":2},"m":{"a":0,"c":3,"d":4}}"#
+        );
+        assert!(
+            crate::parse_document("%YAML 1.1\n---\n<<: 1\n<<: {}\n")
+                .errors
+                .is_empty()
+        );
+        assert!(matches!(
+            js("%YAML 1.1\n---\n<<: 5\n"),
+            Err(crate::ToJsError::Error(_))
+        ));
+        assert!(matches!(
+            js("%YAML 1.1\n---\ns: &s {<<: *s}\n"),
+            Err(crate::ToJsError::Unsupported(_))
+        ));
+        // YAML 1.2: a key like any other.
+        assert_eq!(js("<<: 1\n").unwrap(), r#"{"<<":1}"#);
     }
 }

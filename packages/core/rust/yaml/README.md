@@ -5,8 +5,9 @@ package (2.9.1) it uses: parseDocument, toJS, setIn, deleteIn, hasIn, getIn and 
 out as the package is (lexer, parser, compose, nodes, document, edits, stringify).
 
 Not ported, so read as `unsupported: ...`: `%YAML 1.1` documents and the yaml-1.1 tags
-(`!!binary`, `!!timestamp`, `!!set`, `!!omap`, `!!pairs`, `!!merge`), and an alias inside its
-own anchor.
+(`!!binary`, `!!timestamp`, `!!set`, `!!omap`, `!!pairs`, an explicit `!!merge`), a plain `<<` as a
+value (merge.js's Symbol), a map merged into itself, and an alias inside its own anchor. A `<<`
+key of a `%YAML 1.1` document merges as merge.js merges it.
 
 ## Functions
 
