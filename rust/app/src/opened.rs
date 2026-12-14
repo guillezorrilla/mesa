@@ -26,13 +26,6 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             }
             None
         }
-        "profile rename" => {
-            let from = call.one("old")?;
-            if Path::new(profile_of(from)?["config"].as_str()?).exists() {
-                return None;
-            }
-            Some(fail(json, "not_found", &format!("no profile {from}")))
-        }
         "projects update" | "adopt" | "grid save" | "grid remove" => {
             if let Err(code) = crate::config::open(call)? {
                 return Some(code);

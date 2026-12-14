@@ -1,6 +1,6 @@
 //! profile/profiles.ts `profilesService`: `profile list` (every initialised profile under ~/.mesa,
 //! by name, with its vault, projects, live windows, last use, and whether it is this one or the
-//! app's), and `profile use|open|remove`.
+//! app's), and `profile use|open|remove|rename`.
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -188,20 +188,7 @@ pub fn admin(call: &Call) -> Option<ExitCode> {
                 );
                 return Some(usage_error(json, &message));
             }
-            // refuseWhileRunning
-            let live = live_sessions(name)?;
-            if live > 0 {
-                let (s, them) = if live == 1 { ("", "it") } else { ("s", "them") };
-                let message = format!(
-                    "cannot remove profile {name}: {live} session{s} still running; stop {them} first"
-                );
-                return Some(usage_error(json, &message));
-            }
-            let plist = format!("{home}/Library/LaunchAgents/com.mesa.automations.{name}.plist");
-            if Path::new(&plist).exists() {
-                let message = format!(
-                    "cannot remove profile {name}: its automation scheduler is installed; run mesa --profile {name} automations uninstall first"
-                );
+            if let Some(message) = running(&home, name, "remove")? {
                 return Some(usage_error(json, &message));
             }
             let delete_vault = call.values.given("delete-vault");
@@ -217,31 +204,11 @@ pub fn admin(call: &Call) -> Option<ExitCode> {
                     }
                 }
             }
-            // killServer
-            let socket = format!("mesa-{name}");
-            match crate::tmux::run(&socket, &["kill-server"], None) {
-                Err(failed) => return Some(failed.print(json)),
-                Ok(ran) if !ran.ok && !crate::tmux::nothing_there(ran.detail().unwrap_or("")) => {
-                    let message = format!("could not stop tmux: {}", ran.detail().unwrap_or(""));
-                    return Some(fail(json, "internal", &message));
-                }
-                Ok(_) => {}
+            if let Err(code) = kill_server(json, name)? {
+                return Some(code);
             }
-            // deleteSecrets: the model keys, then every source's connection.
-            let keys = crate::keyed::keys_service(name);
-            let sources = format!("mesa.{name}.sources");
-            let items = ["typesafe", "cloudflare"]
-                .iter()
-                .map(|p| (keys.as_str(), *p))
-                .chain(
-                    crate::connection::SOURCES
-                        .iter()
-                        .map(|(id, _)| (sources.as_str(), *id)),
-                );
-            for (service, account) in items {
-                if let Err(message) = crate::keychain::delete(service, account)? {
-                    return Some(crate::keychain::failed(json, &message));
-                }
+            if let Err(message) = delete_secrets(name)? {
+                return Some(crate::keychain::failed(json, &message));
             }
             let _ = std::fs::remove_dir_all(root);
             let vault_deleted =
@@ -263,6 +230,175 @@ pub fn admin(call: &Call) -> Option<ExitCode> {
         }
         _ => None,
     }
+}
+
+/// `refuseWhileRunning`: why `doing` must wait, while windows run or the scheduler is installed.
+fn running(home: &str, name: &str, doing: &str) -> Option<Option<String>> {
+    let live = live_sessions(name)?;
+    if live > 0 {
+        let (s, them) = if live == 1 { ("", "it") } else { ("s", "them") };
+        return Some(Some(format!(
+            "cannot {doing} profile {name}: {live} session{s} still running; stop {them} first"
+        )));
+    }
+    let plist = format!("{home}/Library/LaunchAgents/com.mesa.automations.{name}.plist");
+    Some(Path::new(&plist).exists().then(|| {
+        format!(
+            "cannot {doing} profile {name}: its automation scheduler is installed; run mesa --profile {name} automations uninstall first"
+        )
+    }))
+}
+
+/// tmux `killServer` of the profile's socket: nothing there is no failure.
+fn kill_server(json: bool, name: &str) -> Option<Result<(), ExitCode>> {
+    let socket = format!("mesa-{name}");
+    Some(match crate::tmux::run(&socket, &["kill-server"], None) {
+        Err(failed) => Err(failed.print(json)),
+        Ok(ran) if !ran.ok && !crate::tmux::nothing_there(ran.detail().unwrap_or("")) => {
+            let message = format!("could not stop tmux: {}", ran.detail().unwrap_or(""));
+            Err(fail(json, "internal", &message))
+        }
+        Ok(_) => Ok(()),
+    })
+}
+
+/// `KEY_PROVIDERS` then `SOURCE_IDS`: every Keychain item a profile's name is in.
+fn items(name: &str) -> Vec<(String, &'static str)> {
+    let keys = crate::keyed::keys_service(name);
+    let sources = format!("mesa.{name}.sources");
+    ["typesafe", "cloudflare"]
+        .iter()
+        .map(|p| (keys.clone(), *p))
+        .chain(
+            crate::connection::SOURCES
+                .iter()
+                .map(|(id, _)| (sources.clone(), *id)),
+        )
+        .collect()
+}
+
+/// `deleteSecrets`: the model keys, then every source's connection.
+fn delete_secrets(name: &str) -> Option<Result<(), String>> {
+    for (service, account) in items(name) {
+        if let Err(message) = crate::keychain::delete(&service, account)? {
+            return Some(Err(message));
+        }
+    }
+    Some(Ok(()))
+}
+
+/// `copySecrets`: each model key (its addedAt, else now) and each connection that reads, written
+/// under `to`.
+fn copy_secrets(from: &str, to: &str) -> Option<Result<(), String>> {
+    for provider in ["typesafe", "cloudflare"] {
+        match crate::keyed::read_key(from, provider)? {
+            Err(message) => return Some(Err(message)),
+            Ok(None) => {}
+            Ok(Some((key, added))) => {
+                let added = added.unwrap_or_else(crate::state::now_iso);
+                let text = crate::js_json::compact(&json!({"key": key, "addedAt": added}));
+                if let Err(message) =
+                    crate::keychain::set(&crate::keyed::keys_service(to), provider, &text)?
+                {
+                    return Some(Err(message));
+                }
+            }
+        }
+    }
+    for (source, _) in crate::connection::SOURCES {
+        match crate::connection::read(from, source)? {
+            Err(message) => return Some(Err(message)),
+            Ok(None) => {}
+            Ok(Some(connection)) => {
+                if let Err(message) = crate::connection::write(to, source, &connection)? {
+                    return Some(Err(message));
+                }
+            }
+        }
+    }
+    Some(Ok(()))
+}
+
+/// `profile rename`: the folder, its tmux server and its Keychain items moved to the new name,
+/// absolute paths under the old folder rewritten in the registry and session records.
+pub fn rename(call: &Call) -> Option<ExitCode> {
+    let json = call.json;
+    let home = std::env::var("HOME").ok().filter(|h| !h.is_empty())?;
+    let (from, to) = (call.one("old")?, call.one("new")?);
+    let old = match existing(json, &home, from)? {
+        Ok(paths) => paths,
+        Err(code) => return Some(code),
+    };
+    if !valid(to) {
+        let quoted = serde_json::to_string(to).ok()?;
+        let message =
+            format!("{quoted} is not a profile name: use 1 to 64 letters, digits, - or _");
+        return Some(usage_error(json, &message));
+    }
+    let next = paths(&home, to)?;
+    let (old_root, next_root) = (old["root"].as_str()?, next["root"].as_str()?);
+    if Path::new(next_root).exists() {
+        return Some(usage_error(json, &format!("profile {to} already exists")));
+    }
+    if let Some(message) = running(&home, from, "rename")? {
+        return Some(usage_error(json, &message));
+    }
+    // Project folders only: Finder leaves a .DS_Store beside them.
+    let worktrees = Path::new(old["worktrees"].as_str()?);
+    if worktrees.exists() {
+        for entry in std::fs::read_dir(worktrees).ok()? {
+            let entry = entry.ok()?;
+            if entry.file_type().ok()?.is_dir()
+                && std::fs::read_dir(entry.path()).ok()?.next().is_some()
+            {
+                let message = format!(
+                    "cannot rename profile {from}: it has worktrees, which git knows by their folder; remove them first"
+                );
+                return Some(usage_error(json, &message));
+            }
+        }
+    }
+    if let Err(code) = kill_server(json, from)? {
+        return Some(code);
+    }
+    // Copied before the move and deleted after it, so a failure loses no key.
+    if let Err(message) = copy_secrets(from, to)? {
+        return Some(crate::keychain::failed(json, &message));
+    }
+    std::fs::rename(old_root, next_root).ok()?;
+    let sessions = Path::new(next["sessions"].as_str()?);
+    let mut files = vec![std::path::PathBuf::from(next["registry"].as_str()?)];
+    if sessions.exists() {
+        for entry in std::fs::read_dir(sessions).ok()? {
+            let path = entry.ok()?.path();
+            if path.to_str()?.ends_with(".json") {
+                files.push(path);
+            }
+        }
+    }
+    for file in files.iter().filter(|f| f.exists()) {
+        let text = String::from_utf8(std::fs::read(file).ok()?).ok()?;
+        let moved = text.replace(&format!("{old_root}/"), &format!("{next_root}/"));
+        if moved != text {
+            crate::state::write_atomic(file, moved.as_bytes(), 0o600)?;
+        }
+    }
+    if let Err(message) = delete_secrets(from)? {
+        return Some(crate::keychain::failed(json, &message));
+    }
+    let app_file = Path::new(&home).join(".mesa/.app-profile");
+    if app_file.exists() {
+        let text = String::from_utf8(std::fs::read(&app_file).ok()?).ok()?;
+        if crate::schema::js_trim(&text) == from {
+            crate::state::write_atomic(&app_file, format!("{to}\n").as_bytes(), 0o600)?;
+        }
+    }
+    let data = json!({"from": from, "to": to, "dir": next_root});
+    Some(say_data(
+        json,
+        &data,
+        &format!("renamed profile {from} to {to}"),
+    ))
 }
 
 fn paths(home: &str, name: &str) -> Option<Value> {

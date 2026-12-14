@@ -319,8 +319,9 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "files create" | "files rename" | "files delete" => crate::files::answer(call),
         "init" => crate::profile_init::init(call),
         "profile create" => crate::profile_init::profile_create(call),
-        "profile rename" | "projects update" | "adopt" | "grid save" | "grid remove"
-        | "projects discover" => crate::opened::answer(call),
+        "projects update" | "adopt" | "grid save" | "grid remove" | "projects discover" => {
+            crate::opened::answer(call)
+        }
         "browser clear"
         | "commands"
         | "chat"
@@ -363,6 +364,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "windows" => crate::tmux::answer(call),
         "profile list" => crate::profiles::answer(call),
         "profile use" | "profile open" | "profile remove" => crate::profiles::admin(call),
+        "profile rename" => crate::profiles::rename(call),
         "statusline" | "decide" | "decisions evaluate" => crate::piped::answer(call),
         "log" => crate::daily::log(call),
         "daily" => crate::daily::daily(call),
