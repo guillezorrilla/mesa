@@ -186,7 +186,7 @@ pub fn clean_title(title: &str, site: &str) -> (String, String) {
     if title.is_empty() {
         return (String::new(), String::new());
     }
-    const SEPARATORS: &str = r"[|\-–—/·]";
+    const SEPARATORS: &str = r"[|\-–\u2014/·]";
     if !site.is_empty() && site.to_lowercase() != title.to_lowercase() && count_words(site) <= 6 {
         let site_lower = site.to_lowercase();
         let escaped: String = site
@@ -207,7 +207,7 @@ pub fn clean_title(title: &str, site: &str) -> (String, String) {
                 return (trim(&cut).to_owned(), site.to_owned());
             }
         }
-        let all: Vec<(usize, usize)> = re!(r"\s+[|\-–—/·]\s+", "g")
+        let all: Vec<(usize, usize)> = re!(r"\s+[|\-–\u2014/·]\s+", "g")
             .find_iter(title)
             .map(|m| (m.start(), m.end()))
             .collect();
@@ -244,7 +244,7 @@ pub fn clean_title(title: &str, site: &str) -> (String, String) {
     if let Some(r) = strong {
         return r;
     }
-    let dash = separator_split(title, re!(r"\s+[-–—]\s+", "g"), true, |t, s| {
+    let dash = separator_split(title, re!(r"\s+[-–\u2014]\s+", "g"), true, |t, s| {
         s <= 2 && t >= 2 && t > s
     });
     if let Some(r) = dash {
@@ -307,7 +307,7 @@ fn clean_author(s: &str) -> String {
     let s = re!(r"^by\s+", "i").replace(s, "");
     let s = re!(r"\(?\s*https?:\/\/\S+\s*\)?", "gi").replace_all(&s, "");
     let s = re!(r",?\s+and\s+", "gi").replace_all(&s, ", ");
-    let s = re!(r"\s*[-–—|]\s*$", "g").replace_all(&s, "");
+    let s = re!(r"\s*[-–\u2014|]\s*$", "g").replace_all(&s, "");
     trim(&s).to_owned()
 }
 
