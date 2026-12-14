@@ -166,7 +166,10 @@ fn log_moment(
             return None;
         }
         if let Some(p) = probabilities.get(answer) {
-            m.insert("confidence".into(), crate::yaml::number(p.as_f64()?)?);
+            m.insert(
+                "confidence".into(),
+                crate::yaml::number(crate::js_json::num(p)?)?,
+            );
         }
     }
     let note = e.text("note");

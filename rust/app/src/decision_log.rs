@@ -147,19 +147,70 @@ fn month(name: &str) -> bool {
             .all(|(i, c)| i == 4 || c.is_ascii_digit())
 }
 
-/// `parse`: `Some(Some(entry))`, `Some(None)` for a line core skips, `None` for a value
-/// serde_json cannot hold (js_json::parse).
+/// The keys DecisionSchema, OpenedSchema and MarkedSchema keep; zod's objects leave the rest aside.
+const DECISION: [&str; 18] = [
+    "id",
+    "at",
+    "site",
+    "session",
+    "project",
+    "question",
+    "rules",
+    "answer",
+    "by",
+    "status",
+    "changed",
+    "margin",
+    "probabilities",
+    "latencyMs",
+    "note",
+    "repeat",
+    "reason",
+    "override",
+];
+const OPENED: [&str; 6] = ["id", "at", "session", "project", "status", "note"];
+const MARKED: [&str; 7] = ["id", "at", "session", "project", "status", "moment", "mark"];
+
+/// `parse`: `Some(Some(entry))` with the keys EntrySchema keeps, `Some(None)` for a line core
+/// skips, `None` for an entry holding a string with a lone surrogate or a marker-shaped object
+/// (js_json::parse_js), which the readers here take as text apart from JS.
 fn parse(line: &str) -> Option<Option<Map<String, Value>>> {
-    let Some(Value::Object(fields)) = crate::js_json::parse(line)? else {
+    let Some(value) = crate::js_json::parse_js(line) else {
         return Some(None);
     };
-    Some(valid(&fields).then_some(fields))
+    let Some(all) = crate::js_json::entries(&value) else {
+        return Some(None);
+    };
+    if !valid(all) {
+        return Some(None);
+    }
+    let keys: &[&str] = match all.get("status").and_then(Value::as_str) {
+        Some("opened") => &OPENED,
+        Some("marked") => &MARKED,
+        _ => &DECISION,
+    };
+    let fields: Map<String, Value> = all
+        .iter()
+        .filter(|(k, _)| keys.contains(&k.as_str()))
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect();
+    fn held(v: &Value) -> bool {
+        match crate::js_json::marker(v) {
+            Some(crate::js_json::Marker::Num(_)) => true,
+            Some(_) => false,
+            None => v.as_object().is_none_or(|m| m.values().all(held)),
+        }
+    }
+    fields.values().all(held).then_some(Some(fields))
 }
 
 /// EntrySchema: DecisionSchema, OpenedSchema or MarkedSchema; unknown keys are left aside.
 fn valid(f: &Map<String, Value>) -> bool {
-    let text = |k: &str| f.get(k).is_some_and(Value::is_string);
-    let nullable = |k: &str| f.get(k).is_some_and(|v| v.is_string() || v.is_null());
+    let string = |v: &Value| crate::js_json::units(v).is_some();
+    // z.number(): a finite number, -0 too.
+    let number = |v: &Value| crate::js_json::num(v).is_some_and(f64::is_finite);
+    let text = |k: &str| f.get(k).is_some_and(string);
+    let nullable = |k: &str| f.get(k).is_some_and(|v| string(v) || v.is_null());
     let optional = |k: &str, ok: &dyn Fn(&Value) -> bool| f.get(k).is_none_or(ok);
     let one_of = |k: &str, set: &[&str]| {
         f.get(k)
@@ -190,15 +241,14 @@ fn valid(f: &Map<String, Value>) -> bool {
                 && one_of("by", &BY)
                 && one_of("status", &STATUSES)
                 && f.get("changed").is_some_and(Value::is_boolean)
-                && optional("margin", &Value::is_number)
+                && optional("margin", &number)
                 && optional("probabilities", &|p| {
-                    p.as_object()
-                        .is_some_and(|m| m.values().all(Value::is_number))
+                    crate::js_json::entries(p).is_some_and(|m| m.values().all(number))
                 })
-                && optional("latencyMs", &Value::is_number)
-                && optional("note", &Value::is_string)
+                && optional("latencyMs", &number)
+                && optional("note", &string)
                 && optional("repeat", &|r| r == true)
-                && optional("reason", &Value::is_string)
+                && optional("reason", &string)
                 && optional("override", &|o| {
                     o.as_str()
                         .is_some_and(|o| ["yes", "confirmed", "force"].contains(&o))
@@ -210,6 +260,62 @@ fn valid(f: &Map<String, Value>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn canon(v: &Value) -> Value {
+        match v {
+            Value::Array(items) => Value::Array(items.iter().map(canon).collect()),
+            Value::Object(map) => {
+                let mut keys: Vec<&String> = map.keys().collect();
+                keys.sort();
+                Value::Object(
+                    keys.into_iter()
+                        .map(|k| (k.clone(), canon(&map[k])))
+                        .collect(),
+                )
+            }
+            other => other.clone(),
+        }
+    }
+
+    /// The fuzz twin against core's decisionLog read: `DECLOG_TWIN=<cases.jsonl>`, each
+    /// `[log folder, session filter, project filter, JSON of the entries, keys sorted]`. A read
+    /// unsure of a line (None) counts apart, never as an answer.
+    #[test]
+    #[ignore]
+    fn twin_against_core() {
+        let path = std::env::var("DECLOG_TWIN").unwrap();
+        let (mut ok, mut unsure, mut bad) = (0, 0, Vec::new());
+        for line in std::fs::read_to_string(path).unwrap().lines() {
+            let (dir, session, project, node): (String, Option<String>, Option<String>, String) =
+                serde_json::from_str(line).unwrap();
+            let filter = Filter {
+                since: None,
+                session: session.as_deref(),
+                project: project.as_deref(),
+            };
+            match read(Path::new(&dir), &filter) {
+                None => unsure += 1,
+                Some(entries) => {
+                    let got = crate::js_json::compact(&canon(&Value::Array(
+                        entries
+                            .into_iter()
+                            .map(|e| Value::Object(e.fields))
+                            .collect(),
+                    )));
+                    if got == node {
+                        ok += 1;
+                    } else {
+                        bad.push(format!("{dir}: rust {got} node {node}"));
+                    }
+                }
+            }
+        }
+        eprintln!(
+            "{}",
+            serde_json::json!({"ok": ok, "unsure": unsure, "bad": bad.len()})
+        );
+        assert!(bad.is_empty(), "{:#?}", &bad[..bad.len().min(12)]);
+    }
 
     #[test]
     fn lines_as_entry_schema_reads_them() {
