@@ -2,8 +2,7 @@
 //! `openSession`): the refusals in core's order (validateOpenInput, readGoal, the profile), then
 //! the start itself (open_session.rs), a worker's planned task claimed first (task_start.rs). A
 //! start from an item (--from) builds its goal from the item (imports.rs) and keeps the item on the
-//! record; an item not imported yet is imported first with --no-notes; Write notes, --attach and
-//! --checkout go to the original.
+//! record; an item not imported yet is imported first, its Write notes run's failure a warning.
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -46,14 +45,14 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             return Some(usage_error(json, message));
         }
     }
-    // The goal a start from an imported item gets, and the item; one imported first is the original's.
-    let (from_goal, from) = if !worker && call.values.given("from") {
+    // The goal a start from an imported item gets, the item, and a failed notes run's warning.
+    let (from_goal, from, notes_warning) = if !worker && call.values.given("from") {
         match crate::imports::open_goal(call)? {
-            Ok((goal, item)) => (Some(goal), Some(item)),
+            Ok((goal, item, warning)) => (Some(goal), Some(item), warning),
             Err(code) => return Some(code),
         }
     } else {
-        (None, None)
+        (None, None, None)
     };
     // A planned task: the CLI's check, then tasks.start claims it, which needs it in tasks.json.
     if worker && call.values.given("task") && call.one("task").is_some() {
@@ -284,7 +283,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 crate::open_session::opened(call, config, &open)
             })
         }
-        None => crate::open_session::open(call, config, &open),
+        None => crate::open_session::open(call, config, &open, notes_warning),
     }
 }
 

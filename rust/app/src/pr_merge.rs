@@ -90,9 +90,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             Err(code) => return Some(code),
         },
     };
-    let (provider, repo) = match reach(call, &project)? {
-        Ok(found) => found,
-        Err(code) => return Some(code),
+    let (provider, repo) = match crate::pr_reach::reach(call, &project)? {
+        Ok(at) => (at.provider, at.repo),
+        Err(failure) => return Some(failure.answer(json)),
     };
     if provider != "github" {
         let message = format!("{project} is on Bitbucket; Mesa merges through gh only");
@@ -285,28 +285,6 @@ fn merge_state(raw: &Value) -> Option<(String, String, Value, String)> {
         _ => Value::Null,
     };
     Some((state.to_lowercase(), mergeable.to_lowercase(), checks, head))
-}
-
-/// `reach`: the project's provider and repo from its origin; refused when it has none.
-fn reach(call: &Call, project: &str) -> Option<Result<(&'static str, String), ExitCode>> {
-    let rows = match crate::prs::projects(call, None)? {
-        Ok(rows) => rows,
-        Err(code) => return Some(Err(code)),
-    };
-    let Some((_, found)) = rows.into_iter().find(|(n, _)| n == project) else {
-        return Some(Err(fail(
-            call.json,
-            "not_found",
-            &format!("no project named {project}"),
-        )));
-    };
-    match found {
-        Some(found) => Some(Ok(found)),
-        None => {
-            let message = format!("{project}'s origin remote is not on GitHub or Bitbucket");
-            Some(Err(usage_error(call.json, &message)))
-        }
-    }
 }
 
 /// `targetOf` a URL: WHATWG's parse (the url crate), a github.com host, and a path

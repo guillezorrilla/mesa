@@ -111,10 +111,6 @@ fn read_item(vault: &str, path: &str) -> Option<(Value, String)> {
     Some((fields, body.to_owned()))
 }
 
-fn counted(n: usize, noun: &str) -> String {
-    format!("{n} {noun}{}", if n == 1 { "" } else { "s" })
-}
-
 /// What the overview left out.
 #[derive(Default, Clone)]
 struct Left {
@@ -149,7 +145,7 @@ fn hint_of(project: &str, left: &Left, empty: bool, vault: bool) -> String {
     ] {
         let n = left.lists.get(list).copied().unwrap_or(0);
         if n > 0 {
-            parts.push(counted(n, noun));
+            parts.push(crate::impact::counted(n, noun));
         }
     }
     let said = match parts.len() {

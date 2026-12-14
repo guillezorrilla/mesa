@@ -273,29 +273,125 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         .map(adoption_text)
         .collect::<Vec<_>>()
         .join("\n");
-    let mut data = if given.len() > 1 {
+    // The action's own warning: each folder's, once (joinWarnings over a Set), or the one's.
+    let (data, warning) = if given.len() > 1 {
         let mut warnings: Vec<&str> = Vec::new();
         for w in items.iter().filter_map(|i| i["warning"].as_str()) {
             if !warnings.contains(&w) {
                 warnings.push(w);
             }
         }
-        let mut data = json!({"items": items});
-        if !warnings.is_empty() {
-            data["warning"] = json!(warnings.join("; "));
-        }
-        data
+        let warning = (!warnings.is_empty()).then(|| warnings.join("; "));
+        (json!({"items": items}), warning)
     } else {
-        items.into_iter().next()?
+        let data = items.into_iter().next()?;
+        let warning = data["warning"].as_str().map(str::to_owned);
+        (data, warning)
     };
-    data["receipt"] = Value::Null;
-    let text = match data["warning"].as_str() {
-        Some(w) => format!("{text}\nwarning: {w}"),
-        None => text,
-    };
-    let code = crate::output::say_data(json, &data, &text);
+    let (receipt, unkept) = receipt(call, &ctx, &given, days, ids.as_deref(), &data)?;
+    let warning = crate::launch::join_warnings(warning, unkept);
+    let code = crate::receipt_write::recorded(json, data, &text, (receipt, warning));
     // bulkExit: 2 when any item failed.
     Some(if failed { ExitCode::from(2) } else { code })
+}
+
+/// The service's `record` of an adoption (kind guardrail): kept only when its first reopened
+/// session launched with its checks off (`reopenedLaunch`); its `{id, path}` or null, and the
+/// warning when it could not be written.
+fn receipt(
+    call: &Call,
+    ctx: &crate::launch::Ctx,
+    given: &[&str],
+    days: u64,
+    ids: Option<&[&str]>,
+    data: &Value,
+) -> Option<(Value, Option<String>)> {
+    let items: Vec<&Value> = match data["items"].as_array() {
+        Some(items) => items.iter().collect(),
+        None => vec![data],
+    };
+    let first = items
+        .iter()
+        .flat_map(|i| i["reopened"].as_array().into_iter().flatten())
+        .find_map(|r| r["id"].as_str());
+    let Some(first) = first else {
+        return Some((Value::Null, None));
+    };
+    let record = crate::records::find(Path::new(&ctx.sessions), first)?.ok()??;
+    let guard = crate::open_session::launch_guardrail(&ctx.config["agents"], &record);
+    if guard.is_empty() {
+        return Some((Value::Null, None));
+    }
+    // adoptionOutputs: the ids adopted and reopened.
+    let outputs_of = |i: &Value| {
+        let ids = |k: &str| -> Value {
+            i[k].as_array()
+                .into_iter()
+                .flatten()
+                .map(|a| a["id"].clone())
+                .collect()
+        };
+        json!({"registered": i["registered"], "adopted": ids("adopted"), "reopened": ids("reopened"), "failed": i["failed"]})
+    };
+    let count: usize = items
+        .iter()
+        .map(|i| {
+            ["adopted", "reopened"]
+                .map(|k| i[k].as_array().map_or(0, Vec::len))
+                .iter()
+                .sum::<usize>()
+        })
+        .sum();
+    let projects: Vec<&str> = items.iter().filter_map(|i| i["project"].as_str()).collect();
+    let live = call.values.given("live").then_some(true);
+    let paths: Vec<String> = given
+        .iter()
+        .map(|p| crate::opened::absolute(p))
+        .collect::<Option<_>>()?;
+    let (inputs, mut outputs, project) = if data["items"].is_array() {
+        let mut inputs = json!({"paths": paths, "days": days});
+        if let Some(live) = live {
+            inputs["live"] = json!(live);
+        }
+        let outputs = json!({"items": items.iter().map(|i| outputs_of(i)).collect::<Vec<_>>()});
+        (inputs, outputs, None)
+    } else {
+        let mut inputs = json!({"days": days});
+        if let Some(live) = live {
+            inputs["live"] = json!(live);
+        }
+        if let Some(ids) = ids {
+            inputs["ids"] = json!(ids);
+        }
+        inputs["path"] = json!(paths[0]);
+        (
+            inputs,
+            outputs_of(data),
+            Some(projects.first()?.to_string()),
+        )
+    };
+    outputs.as_object_mut()?.extend(guard);
+    let action = crate::receipt_write::Action {
+        kind_type: "session",
+        kind: "guardrail",
+        summary: format!(
+            "Adopted {} on {}",
+            crate::impact::counted(count, "session"),
+            projects.join(", ")
+        ),
+        project,
+        inputs,
+        outputs,
+        ..Default::default()
+    };
+    let vault = crate::receipt_write::vault_for(call)?;
+    let profile = crate::profile::name(call)?;
+    Some(crate::receipt_write::kept(
+        vault,
+        &profile,
+        &crate::dispatch::argv()?,
+        action,
+    ))
 }
 
 /// The ids of conversations a session of any profile holds already.

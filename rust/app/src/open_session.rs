@@ -441,12 +441,14 @@ pub enum Opened {
     Said(ExitCode),
 }
 
-/// `lifecycle.open` past the CLI's checks and readGoal: the answer, or `None` for the original.
-pub fn open(call: &Call, config: Value, o: &Open) -> Option<ExitCode> {
+/// `lifecycle.open` past the CLI's checks and readGoal: the answer, with `also` joined after the
+/// start's own warning (itemSessions.open's notes warning); `None` for the original.
+pub fn open(call: &Call, config: Value, o: &Open, also: Option<String>) -> Option<ExitCode> {
     let json = call.json;
     let natural = config["terminal"]["naturalSelection"] == true;
     Some(match opened(call, config, o)? {
         Opened::Started(record, receipt, warning, agent_reads) => {
+            let warning = crate::launch::join_warnings(warning, also);
             answered(call, natural, o, record, agent_reads, receipt, warning)?
         }
         Opened::Refused(failure) => failure.answer(json),
@@ -863,6 +865,32 @@ pub(crate) struct Receipt<'a> {
     pub decided: Option<(&'a Value, Option<&'static str>)>,
 }
 
+/// session-receipt.ts `launchGuardrail`: an interactive agent's launch flags that turn off its
+/// checks, and the sandbox widened for its additional projects, under the profile's `agents`.
+pub(crate) fn launch_guardrail(agents_config: &Value, r: &Record) -> Map<String, Value> {
+    let mut out = Map::new();
+    let agent = r["agent"].as_str().unwrap_or_default();
+    if r["kind"] != "interactive" || agent == "terminal" || r["lastState"]["state"] == "queued" {
+        return out;
+    }
+    let truthy = |k: &str| r.get(k).is_some_and(crate::js_json::truthy);
+    if truthy("resumedFrom") && truthy("backgroundId") {
+        return out;
+    }
+    let mode = r.get("mode").and_then(Value::as_str);
+    let flags = agents::dangerous_flags(agent, agents_config, mode);
+    if !flags.is_empty() {
+        out.insert("dangerousFlags".into(), json!(flags.join(" ")));
+    }
+    if agents::sandbox_override(agent, agents_config, &crate::additional::dirs(r)) {
+        out.insert(
+            "sandboxOverride".into(),
+            json!("read-only to workspace-write"),
+        );
+    }
+    out
+}
+
 /// recorder.ts `failed` for `open` stopped by the guardrail on its goal: its blocked receipt, with
 /// the decision, written or not; best effort.
 pub fn blocked_receipt(call: &Call, o: &Open, decision: &Value, message: &str) -> Option<()> {
@@ -938,20 +966,8 @@ fn kept_receipt(
         decided,
     } = *receipt;
     let how = decided.and_then(|(_, how)| how);
-    let agent = r["agent"].as_str()?;
-    let queued = r["lastState"]["state"] == "queued";
-    let flags = if queued {
-        Vec::new()
-    } else {
-        agents::dangerous_flags(
-            agent,
-            &ctx.config["agents"],
-            r.get("mode").and_then(Value::as_str),
-        )
-    };
-    let dirs = crate::additional::dirs(r);
-    let widened = !queued && agents::sandbox_override(agent, &ctx.config["agents"], &dirs);
-    if flags.is_empty() && !widened && how.is_none() {
+    let guard = launch_guardrail(&ctx.config["agents"], r);
+    if guard.is_empty() && how.is_none() {
         return Some((Value::Null, None));
     }
     let Some(vault) = ctx.config["vault"].as_str().map(str::to_owned) else {
@@ -972,15 +988,7 @@ fn kept_receipt(
     // receiptText: the goal the person gave, redacted and cut to 80 characters, in inputs and argv.
     let (short, argv) = crate::receipt_write::receipt_text(given.unwrap_or_default(), &secrets)?;
     let short = given.map(|_| short);
-    if !flags.is_empty() {
-        outputs.insert("dangerousFlags".into(), json!(flags.join(" ")));
-    }
-    if widened {
-        outputs.insert(
-            "sandboxOverride".into(),
-            json!("read-only to workspace-write"),
-        );
-    }
+    outputs.extend(guard);
     if let Some(how) = how {
         outputs.insert("override".into(), json!(how));
     }

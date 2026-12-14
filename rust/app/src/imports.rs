@@ -259,14 +259,15 @@ fn goal_for(
 }
 
 /// itemSessions.open's goal for `mesa open --from`, after the CLI's and its own flag checks: the
-/// item's goal (or `--goal` alone with `--exact-goal`), or a refusal. An item not imported yet is
-/// imported first with `--no-notes`; with Write notes, the original's.
-/// The goal a start from an item gets, and the item as the record keeps it (`from`).
-pub fn open_goal(call: &Call) -> Option<Result<(Option<String>, Value), ExitCode>> {
+/// item's goal (or `--goal` alone with `--exact-goal`), the item as the record keeps it (`from`),
+/// and the warning a failed Write notes run gives when the item was imported first (with notes
+/// unless `--no-notes`); or a refusal.
+pub fn open_goal(call: &Call) -> Option<Result<(Option<String>, Value, Option<String>), ExitCode>> {
     let json = call.json;
     let project = call.one("project")?;
     let from = call.values.value("from")?;
     let kind = call.values.value("as");
+    let mut warning = None;
     let found = match find(call, project, from)? {
         Err(code) => return Some(Err(code)),
         Ok(Found::Item(row)) => row,
@@ -279,10 +280,6 @@ pub fn open_goal(call: &Call) -> Option<Result<(Option<String>, Value), ExitCode
                 );
                 return Some(Err(usage_error(json, &message)));
             }
-            // Write notes is a headless import-notes run: the original's.
-            if !call.values.given("no-notes") {
-                return None;
-            }
             // prepare: the project, then log.md; then the recorded import of the item alone.
             let vault = vault_of(call)?;
             if let Err(code) = crate::daily::require_log(json, Path::new(&vault))? {
@@ -290,10 +287,17 @@ pub fn open_goal(call: &Call) -> Option<Result<(Option<String>, Value), ExitCode
             }
             let urls = [item.url.clone()];
             let options = crate::import_refresh::Options::default();
+            let notes = !call.values.given("no-notes");
             let imported =
-                crate::import_refresh::tracked(call, &vault, project, &urls, false, &options)?;
-            if let Err(failure) = imported {
-                return Some(Err(failure.answer(json)));
+                crate::import_refresh::tracked(call, &vault, project, &urls, notes, &options)?;
+            let done = match imported {
+                Ok(done) => done,
+                Err(failure) => return Some(Err(failure.answer(json))),
+            };
+            let run = &done.result["notes"];
+            if run["ok"] == false {
+                let reason = run["reason"].as_str().unwrap_or("undefined");
+                warning = Some(format!("notes not written for {} ({reason})", item.id));
             }
             let listed = crate::snapshots::list(&vault, project)?;
             let found = listed
@@ -314,7 +318,7 @@ pub fn open_goal(call: &Call) -> Option<Result<(Option<String>, Value), ExitCode
     }
     let goal = call.values.value("goal");
     if call.values.given("exact-goal") {
-        return Some(Ok((goal.map(str::to_owned), item)));
+        return Some(Ok((goal.map(str::to_owned), item, warning)));
     }
-    Some(goal_for(call, project, &found, goal, None, kind)?.map(|g| (Some(g), item)))
+    Some(goal_for(call, project, &found, goal, None, kind)?.map(|g| (Some(g), item, warning)))
 }
