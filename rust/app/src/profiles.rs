@@ -14,7 +14,7 @@ use crate::output::{fail, say_data, usage_error};
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let home = std::env::var("HOME").ok().filter(|h| !h.is_empty())?;
     let dir = Path::new(&home).join(".mesa");
-    let current = crate::profile::name(call)?;
+    let current = crate::profile::current(call);
     // appProfile: the file's text trimmed, when there is one.
     let app_file = dir.join(".app-profile");
     let app = if app_file.exists() {
@@ -124,7 +124,7 @@ fn existing(json: bool, home: &str, name: &str) -> Option<Result<Value, ExitCode
 /// `vaultOf`: the config's vault, null when it does not read.
 fn vault_of(paths: &Value) -> Option<Value> {
     Some(
-        match crate::config::read(Path::new(paths["config"].as_str()?))? {
+        match crate::config::read(Path::new(paths["config"].as_str()?)) {
             Ok(Some(config)) => config["vault"].clone(),
             _ => Value::Null,
         },
@@ -182,7 +182,7 @@ pub fn admin(call: &Call) -> Option<ExitCode> {
             )),
         },
         "profile remove" => {
-            if name == crate::profile::name(call)? {
+            if name == crate::profile::current(call) {
                 let message = format!(
                     "cannot remove profile {name} while using it; switch to another profile first"
                 );
@@ -324,7 +324,7 @@ fn copy_secrets(from: &str, to: &str) -> Option<Result<(), String>> {
 pub fn rename(call: &Call) -> Option<ExitCode> {
     let json = call.json;
     let home = std::env::var("HOME").ok().filter(|h| !h.is_empty())?;
-    let (from, to) = (call.one("old")?, call.one("new")?);
+    let (from, to) = (call.arg("old"), call.arg("new"));
     let old = match existing(json, &home, from)? {
         Ok(paths) => paths,
         Err(code) => return Some(code),

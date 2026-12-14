@@ -14,7 +14,7 @@ use crate::schema::*;
 pub fn answer(call: &Call) -> Option<ExitCode> {
     match call.name.as_str() {
         "logs asks" => {
-            let asks = read_asks(Path::new(&crate::profile::path(call, "cloudAsks")?))?;
+            let asks = read_asks(Path::new(&crate::profile::path_of(call, "cloudAsks")))?;
             let text: Vec<String> = asks
                 .iter()
                 .map(|a| {
@@ -39,11 +39,11 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             Some(say_data(call.json, &json!({"asks": asks}), &text))
         }
         "logs asking" => {
-            let token = call.one("token")?;
+            let token = call.arg("token");
             if let Some(refused) = token_refusal(call, token) {
                 return Some(refused);
             }
-            let runs = crate::profile::path(call, "runs")?;
+            let runs = crate::profile::path_of(call, "runs");
             let file = Path::new(&runs).join(format!("{token}.ask"));
             let session = match std::fs::read(&file) {
                 Ok(bytes) => crate::schema::js_trim(&String::from_utf8(bytes).ok()?).to_owned(),

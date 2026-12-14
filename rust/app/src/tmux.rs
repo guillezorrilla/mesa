@@ -48,7 +48,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
 
 /// The profile's tmux socket name (`paths.tmuxSocket`).
 pub fn socket(call: &Call) -> Option<String> {
-    Some(format!("mesa-{}", crate::profile::name(call)?))
+    Some(format!("mesa-{}", crate::profile::current(call)))
 }
 
 /// A tmux write that failed, as core's MesaError: its code, message and details.

@@ -408,7 +408,8 @@ pub(crate) fn project(call: &Call, name: &str) -> Option<Result<(String, Value),
     if let Err(code) = crate::projects::registered(call, name)? {
         return Some(Err(code));
     }
-    let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
+    let registry =
+        crate::projects::registry(Path::new(&crate::profile::path_of(call, "registry")))?;
     let dir = registry.iter().find(|e| e["name"] == name)?["path"]
         .as_str()?
         .to_owned();
@@ -854,7 +855,7 @@ pub(crate) struct Receipt<'a> {
 /// the decision, written or not; best effort.
 pub fn blocked_receipt(call: &Call, o: &Open, decision: &Value, message: &str) -> Option<()> {
     let goal = o.goal.as_deref().unwrap_or_default();
-    let config = crate::config::open(call)?.ok()?;
+    let config = crate::config::loaded(call).ok()?;
     let secrets = crate::guardrail::secrets(Some(&config))?;
     let (short, argv) = crate::receipt_write::receipt_text(goal, &secrets)?;
     let vault = crate::receipt_write::vault_for(call)?.ok()?;
@@ -877,7 +878,7 @@ pub fn blocked_receipt(call: &Call, o: &Open, decision: &Value, message: &str) -
         outputs: json!({"error": error}),
         cost: None,
     };
-    let profile = crate::profile::name(call)?;
+    let profile = crate::profile::current(call);
     crate::receipt_write::write(&vault, &profile, &argv, action, crate::state::now_ms());
     Some(())
 }

@@ -28,7 +28,7 @@ struct Parts {
 
 impl Parts {
     fn new(call: &Call, text: Option<&str>) -> Option<Parts> {
-        let config = crate::config::open(call)?.ok()?;
+        let config = crate::config::loaded(call).ok()?;
         let secrets = crate::config::secrets(&config);
         let kept = match text {
             Some(text) => Some(crate::receipt_write::receipt_text(text, &secrets)?),
@@ -40,7 +40,7 @@ impl Parts {
         };
         Some(Parts {
             vault: crate::receipt_write::vault_for(call)?,
-            profile: crate::profile::name(call)?,
+            profile: crate::profile::current(call),
             secrets,
             kept,
             argv,
@@ -179,7 +179,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     if let Some(code) = crate::lookups::session(call, id) {
         return Some(code);
     }
-    let dir = crate::profile::path(call, "sessions")?;
+    let dir = crate::profile::path_of(call, "sessions");
     let r = Value::Object(crate::records::get(Path::new(&dir), id)?);
     if r["view"] == "structured" {
         return structured(call, &r, typed.as_deref());

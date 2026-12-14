@@ -48,7 +48,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             }
         },
     };
-    if let Err(code) = crate::config::open(call)? {
+    if let Err(code) = crate::config::loaded(call) {
         return Some(code);
     }
     if !(1..=365).contains(&days) {
@@ -269,7 +269,7 @@ fn renamed(pid: Option<f64>, id: &str) -> Option<String> {
 
 /// discoverNative over every folder: the scan's data, or `None` for the original.
 fn scan(call: &Call, home: &str, now: i64, start: i64, days: u64) -> Option<Value> {
-    let sessions = crate::profile::path(call, "sessions")?;
+    let sessions = crate::profile::path_of(call, "sessions");
     let (records, unreadable) = crate::records::scan(Path::new(&sessions))?;
     if unreadable > 0 {
         return None;
@@ -345,7 +345,8 @@ fn scan(call: &Call, home: &str, now: i64, start: i64, days: u64) -> Option<Valu
         live.push(row);
     }
 
-    let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
+    let registry =
+        crate::projects::registry(Path::new(&crate::profile::path_of(call, "registry")))?;
     let registered: HashSet<&str> = registry.iter().filter_map(|e| e["path"].as_str()).collect();
     let mut projects: Vec<Value> = Vec::new();
     let mut count = |at: Option<String>, key: &str| -> Option<()> {

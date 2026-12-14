@@ -581,7 +581,7 @@ pub fn evaluate_with(
         Err(message) => return Some(Done::Refused("usage", message)),
     };
     let (model, opted) = crate::decision_status::model_of(call)?;
-    let dir = crate::profile::path(call, "decisions")?;
+    let dir = crate::profile::path_of(call, "decisions");
     let state = if model == "none" {
         None
     } else {
@@ -613,7 +613,7 @@ pub fn evaluate_with(
             ));
         };
         // vaultOf; read without a word printed, as the MCP server's stdout is JSON-RPC.
-        let file = crate::profile::path(call, "config")?;
+        let file = crate::profile::path_of(call, "config");
         let config = crate::config::load(std::path::Path::new(&file))??;
         let vault = config["vault"].as_str()?;
         let found = match crate::decision_context::sources_of(call, vault, session, &query)? {
@@ -670,7 +670,7 @@ pub fn evaluate_with(
                     e
                 }
                 None => {
-                    let file = crate::profile::path(call, "config")?;
+                    let file = crate::profile::path_of(call, "config");
                     let config = crate::config::load(std::path::Path::new(&file))?;
                     let state_text = json!(text);
                     let questions = [question.clone()];

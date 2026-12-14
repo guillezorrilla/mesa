@@ -33,9 +33,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     } else {
         None
     };
-    let sessions = crate::profile::path(call, "sessions")?;
+    let sessions = crate::profile::path_of(call, "sessions");
     let (session, _) = crate::records::caller(
-        &crate::profile::name(call)?,
+        &crate::profile::current(call),
         std::path::Path::new(&sessions),
     )?;
     let text = |k: &str| {
@@ -44,7 +44,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             .and_then(|s| s.get(k))
             .and_then(Value::as_str)
     };
-    let (pr, number) = (call.one("pr")?, call.one("number"));
+    let (pr, number) = (call.arg("pr"), call.one("number"));
     // prOrUrl: a URL alone (URL.canParse, WHATWG); else prTarget, where a number alone names the
     // caller session's project (callerProject), then wholeNumber.
     let url = number.is_none() && url::Url::parse(pr).is_ok();
@@ -162,7 +162,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         .to_owned();
     // The receipt's vault, settled before gh merges anything.
     let vault = crate::receipt_write::vault_for(call)?;
-    let profile = crate::profile::name(call)?;
+    let profile = crate::profile::current(call);
     let argv = crate::dispatch::argv()?;
     let n = crate::js_json::number_text(number);
     let mut merge = vec!["pr", "merge", &n, "--repo", &repo];

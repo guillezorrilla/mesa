@@ -83,7 +83,7 @@ pub struct Status {
 /// `launchAgent`'s label and plist: `com.mesa.<name>.<profile>` in ~/Library/LaunchAgents.
 pub fn place(call: &Call, name: &str) -> Option<(String, PathBuf)> {
     let home = std::env::var("HOME").ok().filter(|h| !h.is_empty())?;
-    let label = format!("com.mesa.{name}.{}", crate::profile::name(call)?);
+    let label = format!("com.mesa.{name}.{}", crate::profile::current(call));
     let plist = Path::new(&home)
         .join("Library/LaunchAgents")
         .join(format!("{label}.plist"));
@@ -94,12 +94,12 @@ impl Agent {
     /// The phone listener's agent (`phoneListener`): `mesa phone serve`, kept alive.
     pub fn phone(call: &Call) -> Option<Agent> {
         let home = std::env::var("HOME").ok().filter(|h| !h.is_empty())?;
-        let profile = crate::profile::name(call)?;
+        let profile = crate::profile::current(call);
         let (label, plist) = place(call, "phone")?;
         Some(Agent {
             label,
             plist,
-            root: crate::profile::path(call, "root")?,
+            root: crate::profile::path_of(call, "root"),
             home,
             profile,
             command: &["phone", "serve"],
@@ -116,9 +116,9 @@ impl Agent {
         Some(Agent {
             label,
             plist,
-            root: crate::profile::path(call, "root")?,
+            root: crate::profile::path_of(call, "root"),
             home,
-            profile: crate::profile::name(call)?,
+            profile: crate::profile::current(call),
             command: &["automations", "tick"],
             log: "automation",
             what: "scheduler",

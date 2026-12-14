@@ -45,6 +45,11 @@ impl Call {
         })
     }
 
+    /// A required one-word argument: the prelude has refused a call without it.
+    pub fn arg(&self, name: &str) -> &str {
+        self.one(name).unwrap_or_default()
+    }
+
     /// A `words...` argument; empty when none were given.
     pub fn rest(&self, name: &str) -> &[String] {
         self.args

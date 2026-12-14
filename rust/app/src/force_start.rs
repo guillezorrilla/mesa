@@ -23,12 +23,12 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     if let Some(code) = crate::lookups::session(call, id) {
         return Some(code);
     }
-    let sessions = crate::profile::path(call, "sessions")?;
+    let sessions = crate::profile::path_of(call, "sessions");
     let queued = crate::records::find(Path::new(&sessions), id)?.ok()??;
     if queued["lastState"]["state"] != "queued" {
         return Some(usage_error(json, &format!("session {id} is not queued")));
     }
-    let config = match crate::config::open(call)? {
+    let config = match crate::config::loaded(call) {
         Ok(config) => config,
         Err(code) => return Some(code),
     };
@@ -280,7 +280,8 @@ pub fn prepare(
     agent: &str,
 ) -> Option<Result<Prepared, Refusal>> {
     // launchProject's findProject, which a General session's name never matches.
-    let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
+    let registry =
+        crate::projects::registry(Path::new(&crate::profile::path_of(call, "registry")))?;
     let Some(entry) = registry.iter().find(|e| e["name"] == project) else {
         let message = format!("no project named {project}; see mesa projects");
         return Some(Err(("not_found", message)));

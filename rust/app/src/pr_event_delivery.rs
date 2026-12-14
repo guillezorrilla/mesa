@@ -16,7 +16,7 @@ use crate::untrusted::FENCE;
 const PER_PROMPT: usize = 10;
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
-    let config = match crate::config::open(call)? {
+    let config = match crate::config::loaded(call) {
         Err(code) => return Some(code),
         Ok(config) => config,
     };
@@ -27,7 +27,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         ));
     }
     let threshold = config["decisions"]["threshold"].as_f64()?;
-    let ledger = crate::profile::path(call, "prEvents")?;
+    let ledger = crate::profile::path_of(call, "prEvents");
     let ledger = Path::new(&ledger);
     let (rows, found) = crate::pr_events::scan(call)?;
     // A background session's new view, which a send may open, is the original's.

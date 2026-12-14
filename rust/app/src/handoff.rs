@@ -147,7 +147,7 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
     } else {
         None
     };
-    let handoffs = crate::profile::path(call, "handoffs")?;
+    let handoffs = crate::profile::path_of(call, "handoffs");
     let launch = agents::Launch {
         defaults: &ctx.config["agents"],
         model: None,

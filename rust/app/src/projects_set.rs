@@ -38,7 +38,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     if let Err(code) = crate::projects::opened(call, name)? {
         return Some(code);
     }
-    let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
+    let registry =
+        crate::projects::registry(Path::new(&crate::profile::path_of(call, "registry")))?;
     let dir = registry.iter().find(|e| e["name"] == name)?["path"].as_str()?;
     let file = Path::new(dir).join("mesa.yaml");
     // readProjectFile: a mesa.yaml that is gone or does not load is refused before any write.
@@ -123,7 +124,7 @@ fn set(file: &Path, keys: &[String], value: Option<&Value>) -> Option<Result<Val
     let lock = PathBuf::from(format!("{}.lock", file.display()));
     let done = crate::state::waited(&lock, 400, 5, || {
         let text = String::from_utf8(std::fs::read(file).ok()?).ok()?;
-        let mut doc = match crate::yaml::document(file, &text)? {
+        let mut doc = match crate::yaml::document(file, &text) {
             Ok(doc) => doc,
             Err(failure) => return Some(Err(failure)),
         };

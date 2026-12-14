@@ -110,7 +110,7 @@ const REGISTERED: &str = "/usr/local/bin/obsidian";
 /// knows twice by name refused.
 pub fn open(call: &Call) -> Option<ExitCode> {
     let json = call.json;
-    let config = match crate::config::open(call)? {
+    let config = match crate::config::loaded(call) {
         Ok(config) => config,
         Err(code) => return Some(code),
     };

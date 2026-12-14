@@ -22,7 +22,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let ids = call.rest("ids");
     // prepare: the project, then log.md, then the items.
     or_code!(crate::projects::opened(call, project));
-    let vault = crate::config::open(call)?.ok()?["vault"]
+    let vault = crate::config::loaded(call).ok()?["vault"]
         .as_str()?
         .to_owned();
     or_code!(crate::daily::require_log(json, Path::new(&vault)));
@@ -76,7 +76,7 @@ pub fn tracked(
     urls: &[String],
     changed: bool,
 ) -> Option<Result<Imported, ExitCode>> {
-    let dir = crate::profile::path(call, "importProgress")?;
+    let dir = crate::profile::path_of(call, "importProgress");
     let dir = Path::new(&dir);
     if crate::import_progress::read(dir, project)?.is_some() {
         let message = format!(

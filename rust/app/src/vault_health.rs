@@ -65,7 +65,7 @@ impl Finding {
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
-    let config = match crate::config::open(call)? {
+    let config = match crate::config::loaded(call) {
         Ok(config) => config,
         Err(code) => return Some(code),
     };
@@ -194,7 +194,7 @@ fn note(text: &str) -> Option<Option<(&str, usize)>> {
     };
     let mapping = yaml.chars().all(|c| matches!(c, ' ' | '\n' | '\r'))
         || matches!(
-            crate::yaml::caught(yaml, false)?,
+            crate::yaml::caught(yaml),
             Ok(Value::Object(_) | Value::Null)
         );
     let offset = text[..text.len() - body.len()].matches('\n').count();

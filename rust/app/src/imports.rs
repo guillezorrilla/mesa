@@ -35,7 +35,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         }
         "import status" => {
             or_code!(crate::projects::opened(call, project));
-            let dir = crate::profile::path(call, "importProgress")?;
+            let dir = crate::profile::path_of(call, "importProgress");
             let progress = crate::import_progress::read(Path::new(&dir), project)?;
             let text = match &progress {
                 None => format!("no import running in {project}"),
@@ -59,7 +59,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 return Some(usage_error(json, "pass --prompt or --no-prompt, not both"));
             }
             let kind = or_code!(kind_of(call));
-            let from = call.one("item")?;
+            let from = call.arg("item");
             let found = match or_code!(find(call, project, from)) {
                 Found::Item(row) => row,
                 Found::Import(_) => {
@@ -113,7 +113,7 @@ fn listed(call: &Call, project: &str) -> Option<Result<Vec<Value>, ExitCode>> {
 
 fn vault_of(call: &Call) -> Option<String> {
     Some(
-        crate::config::open(call)?.ok()?["vault"]
+        crate::config::loaded(call).ok()?["vault"]
             .as_str()?
             .to_owned(),
     )
@@ -173,7 +173,7 @@ fn ticket_prompt(
     project: &str,
     over: Option<Option<&str>>,
 ) -> Option<Result<Option<String>, ExitCode>> {
-    let saved = || crate::prompts::list(Path::new(&crate::profile::path(call, "prompts")?));
+    let saved = || crate::prompts::list(Path::new(&crate::profile::path_of(call, "prompts")));
     let find = |all: &[Value], name: &str| {
         all.iter()
             .find(|p| crate::ticket_views::same(s(&p["name"]), name))

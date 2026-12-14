@@ -429,7 +429,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
     let exclude =
         crate::record_scope::caller(call)?.and_then(|r| Some(r.get("id")?.as_str()?.to_owned()));
-    let config = match crate::config::open(call)? {
+    let config = match crate::config::loaded(call) {
         Ok(config) => config,
         Err(code) => return Some(code),
     };
@@ -437,7 +437,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         Ok(p) => p,
         Err(code) => return Some(code),
     };
-    let dir = crate::profile::path(call, "sessions")?;
+    let dir = crate::profile::path_of(call, "sessions");
     let context = match project_context(
         Path::new(&dir),
         config["vault"].as_str()?,

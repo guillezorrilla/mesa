@@ -356,7 +356,7 @@ fn reviews(r: &Map<String, Value>) -> Vec<Value> {
 
 /// The record of the session the call names, whose file lookups found.
 fn record(call: &Call) -> Option<Map<String, Value>> {
-    let sessions = crate::profile::path(call, "sessions")?;
+    let sessions = crate::profile::path_of(call, "sessions");
     crate::records::get(Path::new(&sessions), call.one("session")?)
 }
 
@@ -369,7 +369,7 @@ pub fn list(call: &Call) -> Option<ExitCode> {
         Ok(read) => read,
         Err(code) => return Some(code),
     };
-    let profile = crate::profile::name(call)?;
+    let profile = crate::profile::current(call);
     let rows: Vec<Value> = read
         .rows
         .iter()

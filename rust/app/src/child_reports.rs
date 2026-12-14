@@ -14,7 +14,7 @@ use crate::report_ledger as ledger;
 
 /// `deliver` with nothing due: every report held, so no parent is typed into.
 fn deliver(call: &Call, dir: &Path) -> Option<ExitCode> {
-    let config = match crate::config::open(call)? {
+    let config = match crate::config::loaded(call) {
         Ok(config) => config,
         Err(code) => return Some(code),
     };
@@ -23,8 +23,8 @@ fn deliver(call: &Call, dir: &Path) -> Option<ExitCode> {
             "child reports are off; turn them on with mesa config set sessions.childReports true";
         return Some(fail(call.json, "usage", message));
     }
-    let file = PathBuf::from(crate::profile::path(call, "reports")?);
-    let events = PathBuf::from(crate::profile::path(call, "events")?);
+    let file = PathBuf::from(crate::profile::path_of(call, "reports"));
+    let events = PathBuf::from(crate::profile::path_of(call, "events"));
     let records = ledger::reporting_records(dir)?;
     let hold = config["sessions"]["reportHoldSeconds"].as_f64()?;
     // shortcut: a due report needs the board's Faro placement of its parent and a typed send;
@@ -73,7 +73,7 @@ fn line(r: &Value) -> String {
 }
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
-    let dir = PathBuf::from(crate::profile::path(call, "sessions")?);
+    let dir = PathBuf::from(crate::profile::path_of(call, "sessions"));
     if call.values.given("deliver") {
         return deliver(call, &dir);
     }
@@ -88,15 +88,15 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             Err(()) => return None,
         }
     }
-    let config = match crate::config::open(call)? {
+    let config = match crate::config::loaded(call) {
         Ok(config) => config,
         Err(code) => return Some(code),
     };
     let enabled = config["sessions"]["childReports"].as_bool()?;
-    let file = PathBuf::from(crate::profile::path(call, "reports")?);
+    let file = PathBuf::from(crate::profile::path_of(call, "reports"));
     let read = if enabled {
         let records = ledger::reporting_records(&dir)?;
-        let events = crate::profile::path(call, "events")?;
+        let events = crate::profile::path_of(call, "events");
         let hold = config["sessions"]["reportHoldSeconds"].as_f64()?;
         crate::report_delivery::collect_all(&file, Path::new(&events), &records, hold)?
     } else {

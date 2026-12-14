@@ -52,7 +52,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             return Some(usage_error(json, &message));
         }
     };
-    let config = match crate::config::open(call)? {
+    let config = match crate::config::loaded(call) {
         Ok(config) => config,
         Err(code) => return Some(code),
     };
@@ -85,7 +85,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         let message = format!("{}; the key was not saved", f.message);
         return Some(Failure::new(f.code, message).answer(json));
     }
-    let profile = crate::profile::name(call)?;
+    let profile = crate::profile::current(call);
     let added_at = crate::state::iso(crate::state::now_ms());
     let stored = json!({"key": key, "addedAt": added_at});
     let service = crate::keyed::keys_service(&profile);

@@ -26,7 +26,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         return Some(crate::output::usage_error(json, message));
     };
     // configIfAny: the key values to redact, none when the profile has no config yet.
-    let file = crate::profile::path(call, "config")?;
+    let file = crate::profile::path_of(call, "config");
     let r = Redactor::of(&crate::config::load(Path::new(&file))?.unwrap_or(Value::Null));
     let text =
         crate::vault_save::text_of(call, piped.as_deref(), "summary", whom.actor.as_ref(), &r)?;
@@ -34,7 +34,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         Ok(text) => text,
         Err(code) => return Some(code),
     };
-    let config = match crate::config::open(call)? {
+    let config = match crate::config::loaded(call) {
         Ok(config) => config,
         Err(code) => return Some(code),
     };
@@ -42,7 +42,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     if let Err(code) = crate::daily::require_log(json, vault)? {
         return Some(code);
     }
-    let profile = crate::profile::name(call)?;
+    let profile = crate::profile::current(call);
     let path = format!("wiki/sessions/{about}.md");
     crate::vault_save::scope(vault.to_str()?, &path)?.ok()?;
     crate::daily::under_lock(vault, || {

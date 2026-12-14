@@ -120,7 +120,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     };
     let exclude =
         crate::record_scope::caller(call)?.and_then(|r| Some(r.get("id")?.as_str()?.to_owned()));
-    let config = match crate::config::open(call)? {
+    let config = match crate::config::loaded(call) {
         Ok(config) => config,
         Err(code) => return Some(code),
     };
@@ -132,7 +132,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         let message = format!("the limit must be a positive whole number, not {limit}");
         return Some(crate::output::usage_error(json, &message));
     }
-    let dir = crate::profile::path(call, "sessions")?;
+    let dir = crate::profile::path_of(call, "sessions");
     let goals = match session_goals(
         Path::new(&dir),
         config["vault"].as_str()?,

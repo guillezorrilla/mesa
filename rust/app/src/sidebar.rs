@@ -32,7 +32,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     if given == 1 {
         return None;
     }
-    let config = match crate::config::open(call)? {
+    let config = match crate::config::loaded(call) {
         Ok(config) => config,
         Err(code) => return Some(code),
     };

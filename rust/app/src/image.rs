@@ -20,14 +20,14 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let id = call.one("session")?;
     let send = call.name == "image send";
     // sessionImagePrompt checks the profile before it reads the record.
-    if send && call.values.value("profile")? != crate::profile::name(call)? {
+    if send && call.values.value("profile")? != crate::profile::current(call) {
         let message = "the selected image belongs to another Mesa profile";
         return Some(usage_error(json, message));
     }
     if let Some(code) = crate::lookups::session(call, id) {
         return Some(code);
     }
-    let sessions = crate::profile::path(call, "sessions")?;
+    let sessions = crate::profile::path_of(call, "sessions");
     let session = crate::records::find(Path::new(&sessions), id)?.ok()??;
     let live = session.get("agent").and_then(|a| a.as_str()) == Some("claude")
         && session.get("kind").and_then(|k| k.as_str()) == Some("interactive")
@@ -66,7 +66,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     }
     let data_url = format!("data:{mime};base64,{}", crate::base64url::standard(&bytes));
     let data = json!({
-        "profile": crate::profile::name(call)?,
+        "profile": crate::profile::current(call),
         "session": id,
         "path": path,
         "name": name,

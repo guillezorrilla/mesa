@@ -23,7 +23,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             Some(details),
         ));
     }
-    let config = match crate::config::open(call)? {
+    let config = match crate::config::loaded(call) {
         Ok(config) => config,
         Err(code) => return Some(code),
     };

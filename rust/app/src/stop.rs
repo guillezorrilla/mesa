@@ -144,7 +144,7 @@ pub fn stop_live(
 /// `mesa stop` of a session: over already (nothing changes), or live, its agent asked to quit.
 pub fn stop(call: &Call) -> Option<ExitCode> {
     let id = call.one("session")?;
-    let dir = crate::profile::path(call, "sessions")?;
+    let dir = crate::profile::path_of(call, "sessions");
     let dir = Path::new(&dir);
     let found = Value::Object(crate::records::get(dir, id)?);
     // agentReads: a session's agent sees the record without its goal, events and capture.
@@ -189,7 +189,7 @@ pub fn stop_first(call: &Call, dir: &Path, r: &Value) -> Option<Result<(), ExitC
 /// receipt (none: a stop keeps no receipt); `None` when any item's stop is the original's.
 pub fn descendants(call: &Call, expected: &str) -> Option<ExitCode> {
     let id = call.one("session")?;
-    let dir = crate::profile::path(call, "sessions")?;
+    let dir = crate::profile::path_of(call, "sessions");
     let dir = Path::new(&dir);
     let ordered = crate::descendants::order(dir, id)?;
     if ordered.is_empty() {
@@ -260,7 +260,7 @@ fn may_sleep(
 /// `mesa sleep` (sessions/service/sleep.ts `sleepIdle`): every session idle long enough marked
 /// sleeping, then its agent quit.
 pub fn sleep(call: &Call) -> Option<ExitCode> {
-    let config = crate::config::load(Path::new(&crate::profile::path(call, "config")?))?;
+    let config = crate::config::load(Path::new(&crate::profile::path_of(call, "config")))?;
     let minutes = config
         .as_ref()
         .map_or(Some(0.0), |c| c["sessions"]["sleepAfterMinutes"].as_f64())?;
@@ -280,7 +280,7 @@ pub fn sleep(call: &Call) -> Option<ExitCode> {
     if minutes <= 0.0 {
         return said(Vec::new(), None);
     }
-    let dir = crate::profile::path(call, "sessions")?;
+    let dir = crate::profile::path_of(call, "sessions");
     let dir = Path::new(&dir);
     let readable = || -> Option<Vec<Value>> {
         Some(

@@ -164,7 +164,7 @@ pub fn journal_prompt(lines: &[&str], id: &str, agent: &str) -> Option<Option<Va
 
 /// The host socket of session `id`.
 fn socket(call: &Call, id: &str) -> Option<std::path::PathBuf> {
-    Some(Path::new(&crate::profile::path(call, "hosts")?).join(format!("{id}.sock")))
+    Some(Path::new(&crate::profile::path_of(call, "hosts")).join(format!("{id}.sock")))
 }
 
 /// `structuredPrompt`: the request session `r` waits on and its prompt, while its host runs;

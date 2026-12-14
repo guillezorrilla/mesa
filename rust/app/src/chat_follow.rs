@@ -157,8 +157,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     };
     let agent = record.get("agent")?.as_str()?.to_owned();
     let file = crate::host_session::journal_file(call, &id)?;
-    let socket = Path::new(&crate::profile::path(call, "hosts")?).join(format!("{id}.sock"));
-    let sessions = crate::profile::path(call, "sessions")?;
+    let socket = Path::new(&crate::profile::path_of(call, "hosts")).join(format!("{id}.sock"));
+    let sessions = crate::profile::path_of(call, "sessions");
     let record = Value::Object(record);
     emit(&Value::Object(first));
     let open = Arc::new(AtomicBool::new(true));

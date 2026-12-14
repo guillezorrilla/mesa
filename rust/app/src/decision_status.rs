@@ -129,7 +129,7 @@ fn measured_text(m: &Value) -> String {
 
 /// The profile's model and its experimental opt-in (configIfAny, else none and the default).
 pub fn model_of(call: &Call) -> Option<(String, bool)> {
-    let file = crate::profile::path(call, "config")?;
+    let file = crate::profile::path_of(call, "config");
     let config = crate::config::load(std::path::Path::new(&file))?;
     let d = config.as_ref().map(|c| &c["decisions"]);
     Some((
@@ -148,7 +148,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     };
     let id = session["id"].as_str()?;
     let (model, opted) = model_of(call)?;
-    let dir = crate::profile::path(call, "decisions")?;
+    let dir = crate::profile::path_of(call, "decisions");
     let state = match crate::session_decisions::read(&dir, id)? {
         Ok(s) => s,
         Err(message) => return Some(fail(json, "invalid_config", &message)),

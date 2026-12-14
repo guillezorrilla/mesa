@@ -36,7 +36,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     }
     let project = call.one("project")?;
     // ctx.open(), then each action's own checks before resolveCheckout.
-    if let Err(code) = crate::config::open(call)? {
+    if let Err(code) = crate::config::loaded(call) {
         return Some(code);
     }
     let hunk = call.values.value("hunk").and_then(crate::lookups::whole);
@@ -203,14 +203,14 @@ fn branch(call: &Call, checkout: Value, root: &str) -> Option<ExitCode> {
         }
         "checkout" => {
             // checkoutHolder: the newest unfinished session using the checkout (store.list()).
-            let sessions = crate::profile::path(call, "sessions")?;
+            let sessions = crate::profile::path_of(call, "sessions");
             let records: Vec<Value> = match crate::session_goals::list(Path::new(&sessions))? {
                 Ok(records) => records.into_iter().map(Value::Object).collect(),
                 Err(failed) => return Some(failed.answer(json)),
             };
             let project = checkout["project"].as_str()?;
             let registry =
-                crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
+                crate::projects::registry(Path::new(&crate::profile::path_of(call, "registry")))?;
             let entry = registry.iter().find(|e| e["name"] == project)?;
             let holders =
                 crate::holders::checkout_holders(&records, project, entry["path"].as_str()?, root);

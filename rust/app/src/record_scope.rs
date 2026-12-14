@@ -39,12 +39,12 @@ fn id(r: Option<&Record>) -> Option<String> {
 
 /// The profile's sessions folder.
 fn sessions(call: &Call) -> Option<PathBuf> {
-    Some(PathBuf::from(crate::profile::path(call, "sessions")?))
+    Some(PathBuf::from(crate::profile::path_of(call, "sessions")))
 }
 
 /// `callerOf(...).session`: this profile's session whose window this runs in.
 pub fn caller(call: &Call) -> Option<Option<Record>> {
-    let profile = crate::profile::name(call)?;
+    let profile = crate::profile::current(call);
     Some(crate::records::caller(&profile, &sessions(call)?)?.0)
 }
 
@@ -127,7 +127,7 @@ pub fn own_folders(call: &Call, s: &Record) -> Option<Result<Vec<String>, ExitCo
                 if let Err(code) = crate::projects::opened(call, project)? {
                     return Some(Err(code));
                 }
-                let registry = crate::profile::path(call, "registry")?;
+                let registry = crate::profile::path_of(call, "registry");
                 let entries = crate::projects::registry(Path::new(&registry))?;
                 let entry = entries.iter().find(|e| e["name"] == project)?;
                 folders.push(entry["path"].as_str()?.to_owned());

@@ -58,7 +58,7 @@ fn pending(project: &Value, entry: &Value) -> Vec<(&'static str, Vec<String>, St
 /// any approval dropped when `argv` runs nothing (or is not given); `approved` then goes last,
 /// or goes when empty. A project the registry does not hold is left as it is.
 pub fn approve(call: &Call, name: &str, script: &str, argv: Option<Vec<String>>) -> Option<()> {
-    let registry = crate::profile::path(call, "registry")?;
+    let registry = crate::profile::path_of(call, "registry");
     crate::projects::change_registry(Path::new(&registry), |entries| {
         for entry in entries.iter_mut().filter(|e| e["name"] == name) {
             let mut approved = entry["approved"].as_object().cloned().unwrap_or_default();
@@ -169,7 +169,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         .into_iter()
         .map(str::to_owned)
         .collect();
-    if let Err(code) = crate::config::open(call)? {
+    if let Err(code) = crate::config::loaded(call) {
         return Some(code);
     }
     // trustProject: a person approves, never an agent inside a Mesa window.
@@ -180,7 +180,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     if let Err(code) = crate::projects::registered(call, name)? {
         return Some(code);
     }
-    let registry_file = crate::profile::path(call, "registry")?;
+    let registry_file = crate::profile::path_of(call, "registry");
     let registry = crate::projects::registry(Path::new(&registry_file))?;
     let entry = registry.iter().find(|e| e["name"] == name)?.clone();
     let dir = entry["path"].as_str()?.to_owned();

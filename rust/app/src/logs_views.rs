@@ -17,7 +17,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         "logs views export" => export(call),
         "logs views import" => {
             // importViews reads the file before anything opens.
-            let file = crate::opened::absolute(call.one("file")?)?;
+            let file = crate::opened::absolute(call.arg("file"))?;
             let text = match std::fs::read(&file) {
                 // readFileSync(file, 'utf8'): bytes that are not UTF-8 read as U+FFFD.
                 Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
@@ -28,13 +28,13 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             };
             // readYaml: a file that does not parse or pass is refused as core words it.
             let schema = obj(vec![("views", list(obj(view_fields(true))))]);
-            let read = match crate::yaml::read(Path::new(&file), &text)? {
+            let read = match crate::yaml::read(Path::new(&file), &text) {
                 Ok(read) => read,
                 Err(failure) => return Some(failure.answer(call.json)),
             };
             let read = match check(&schema, Some(&read)) {
                 Ok(read) => read?,
-                Err(issues) => return Some(invalid_config(&file, &issues)?.answer(call.json)),
+                Err(issues) => return Some(invalid_config(&file, &issues).answer(call.json)),
             };
             save(call, read["views"].as_array()?.clone())
         }
@@ -80,7 +80,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
 
 /// `saveViews`: `views` merged into the saved ones (`mergeViews`), through config set.
 fn save(call: &Call, views: Vec<Value>) -> Option<ExitCode> {
-    let config = match crate::config::open(call)? {
+    let config = match crate::config::loaded(call) {
         Ok(config) => config,
         Err(code) => return Some(code),
     };
@@ -105,8 +105,8 @@ fn save(call: &Call, views: Vec<Value>) -> Option<ExitCode> {
 }
 
 fn export(call: &Call) -> Option<ExitCode> {
-    let given = call.one("file")?;
-    let config = match crate::config::open(call)? {
+    let given = call.arg("file");
+    let config = match crate::config::loaded(call) {
         Ok(config) => config,
         Err(code) => return Some(code),
     };
@@ -116,7 +116,7 @@ fn export(call: &Call) -> Option<ExitCode> {
         return None;
     }
     let views = config["logs"]["views"].as_array()?;
-    let text = crate::yaml::write(&json!({"views": views}), None)?;
+    let text = crate::yaml::write(&json!({"views": views}), None);
     crate::state::write_atomic(path, text.as_bytes(), 0o666)?;
     let data = json!({"file": file, "views": views.len()});
     let text = format!("wrote {} views to {file}", views.len());

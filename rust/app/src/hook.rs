@@ -47,12 +47,12 @@ fn said(call: &Call, event: Option<&str>, instruction: &str) -> ExitCode {
 
 /// The profile's config as `configIfAny` reads it: `Some(None)` with none, `None` when unsure.
 pub(crate) fn config_if_any(call: &Call) -> Option<Option<Value>> {
-    crate::config::load(Path::new(&crate::profile::path(call, "config")?))
+    crate::config::load(Path::new(&crate::profile::path_of(call, "config")))
 }
 
 /// `mesa hook <agent>`: `hookEvent`, the event logged and what follows from it.
 fn agent_hook(call: &Call, input: &str, fired: &str) -> Option<ExitCode> {
-    let agent = call.one("agent")?;
+    let agent = call.arg("agent");
     if agent == "antigravity" {
         return crate::antigravity_hook::answer(call, input);
     }
@@ -77,7 +77,7 @@ fn agent_hook(call: &Call, input: &str, fired: &str) -> Option<ExitCode> {
         .as_str()
         .unwrap_or("unknown")
         .to_owned();
-    let dir = crate::profile::path(call, "sessions")?;
+    let dir = crate::profile::path_of(call, "sessions");
     let dir = Path::new(&dir);
     // findRecord: one that does not read is none to core, which then fails on it later.
     let mut record = match crate::records::find(dir, &id)? {
@@ -141,9 +141,9 @@ fn agent_hook(call: &Call, input: &str, fired: &str) -> Option<ExitCode> {
         record = Some(chosen);
     }
     // secretsOrRefuse: a config that does not read refuses the event.
-    let config_file = crate::profile::path(call, "config")?;
+    let config_file = crate::profile::path_of(call, "config");
     let secrets = if Path::new(&config_file).exists() {
-        match crate::config::open(call)? {
+        match crate::config::loaded(call) {
             Ok(config) => crate::config::secrets(&config),
             Err(code) => return Some(code),
         }
@@ -187,7 +187,7 @@ fn agent_hook(call: &Call, input: &str, fired: &str) -> Option<ExitCode> {
     }
     let plan = plan(call, agent, &line, &after, dir, input, &home)?;
     // Written now: nothing below goes to the original.
-    let events = crate::profile::path(call, "events")?;
+    let events = crate::profile::path_of(call, "events");
     std::fs::DirBuilder::new()
         .recursive(true)
         .mode(0o700)

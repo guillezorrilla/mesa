@@ -135,11 +135,11 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
 /// `doctorService().doctor`: the report, recorded in the inbox when the profile has a config.
 pub(crate) fn report(call: &Call) -> Option<Value> {
     let home = std::env::var("HOME").ok().filter(|h| !h.is_empty())?;
-    let profile = crate::profile::name(call)?;
-    let root = crate::profile::path(call, "root")?;
-    let config_file = crate::profile::path(call, "config")?;
+    let profile = crate::profile::current(call);
+    let root = crate::profile::path_of(call, "root");
+    let config_file = crate::profile::path_of(call, "config");
     // A Command server answers this call in the app, whose mesa (its hooks' command) is not this one.
-    if Path::new(&crate::profile::path(call, "commandSocket")?).exists() {
+    if Path::new(&crate::profile::path_of(call, "commandSocket")).exists() {
         return None;
     }
     let config = crate::config::load(Path::new(&config_file))?;
@@ -194,7 +194,7 @@ pub(crate) fn report(call: &Call) -> Option<Value> {
         rest.push(vault(config["vault"].as_str()?)?);
     }
     // sessionRecordsCheck: each record that does not read, named in core's words.
-    let sessions = crate::profile::path(call, "sessions")?;
+    let sessions = crate::profile::path_of(call, "sessions");
     let reasons = crate::records::reasons(Path::new(&sessions))?;
     rest.push(if reasons.is_empty() {
         json!({"name": "session records", "ok": true, "hint": ""})
@@ -290,7 +290,7 @@ pub(crate) fn report(call: &Call) -> Option<Value> {
     let report = json!({"healthy": healthy, "summary": summary, "checks": checks});
     // A profile that was never initialised has no inbox: doctor must not create its folder.
     if config.is_some() {
-        let file = crate::profile::path(call, "notifications")?;
+        let file = crate::profile::path_of(call, "notifications");
         crate::inbox_doctor::record(Path::new(&file), report["checks"].as_array()?)?;
     }
     Some(report)

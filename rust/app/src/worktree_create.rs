@@ -17,9 +17,9 @@ use crate::output::{Failure, say_data, usage_error};
 
 pub fn create(call: &Call) -> Option<ExitCode> {
     let json = call.json;
-    let (project, branch) = (call.one("project")?, call.one("branch")?);
+    let (project, branch) = (call.one("project")?, call.arg("branch"));
     let base = call.values.value("base");
-    let config = match crate::config::open(call)? {
+    let config = match crate::config::loaded(call) {
         Ok(config) => config,
         Err(code) => return Some(code),
     };
@@ -213,7 +213,8 @@ fn prepare(
     base: Option<&str>,
 ) -> Option<Result<Planned, Failure>> {
     let refuse = |code: &'static str, message: String| Some(Err(Failure::new(code, message)));
-    let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
+    let registry =
+        crate::projects::registry(Path::new(&crate::profile::path_of(call, "registry")))?;
     let Some(entry) = registry.iter().find(|e| e["name"] == project) else {
         return refuse(
             "not_found",
@@ -236,7 +237,7 @@ fn prepare(
     let path = format!("{root}/{name}");
     // refuseHeld reads the session store first: the newest session holding a worktree there.
     if Path::new(&path).symlink_metadata().is_ok() && crate::lookups::has_records(call)? {
-        let sessions = crate::profile::path(call, "sessions")?;
+        let sessions = crate::profile::path_of(call, "sessions");
         let records: Vec<serde_json::Value> =
             match crate::session_goals::list(Path::new(&sessions))? {
                 Ok(records) => records.into_iter().map(serde_json::Value::Object).collect(),
@@ -324,7 +325,7 @@ fn prepare(
         return None;
     }
     let fetch = if settings["fetch"] == true {
-        Some(crate::profile::path(call, "fetches")?)
+        Some(crate::profile::path_of(call, "fetches"))
     } else {
         None
     };
@@ -421,11 +422,11 @@ fn root(
     repo: &str,
     project: &str,
 ) -> Option<Result<String, String>> {
-    let profile_root = crate::profile::path(call, "root")?;
+    let profile_root = crate::profile::path_of(call, "root");
     let profile = Path::new(&profile_root).file_name()?.to_str()?;
     let parent = Path::new(repo).parent()?.to_str()?.trim_end_matches('/');
     Some(Ok(match config["worktrees"]["location"].as_str()? {
-        "profile" => format!("{}/{project}", crate::profile::path(call, "worktrees")?),
+        "profile" => format!("{}/{project}", crate::profile::path_of(call, "worktrees")),
         "sibling" => format!("{parent}/.mesa-worktrees/{profile}/{project}"),
         "nested" => format!("{repo}/.mesa-worktrees/{profile}"),
         "custom" => {
@@ -583,7 +584,8 @@ pub fn checkout(
     project: &str,
     selected: &str,
 ) -> Option<Result<serde_json::Value, (&'static str, String)>> {
-    let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
+    let registry =
+        crate::projects::registry(Path::new(&crate::profile::path_of(call, "registry")))?;
     let path = match crate::git::resolve_checkout(&registry, project, Some(selected)) {
         Ok(path) => path,
         Err(failed) => return Some(Err((failed.code, failed.message))),
@@ -598,7 +600,7 @@ pub fn checkout(
         let message = format!("{path} is the project's own checkout: drop --checkout");
         return Some(Err(("usage", message)));
     }
-    let sessions = crate::profile::path(call, "sessions")?;
+    let sessions = crate::profile::path_of(call, "sessions");
     let records: Vec<serde_json::Value> = crate::records::readable(Path::new(&sessions))?
         .into_iter()
         .map(serde_json::Value::Object)

@@ -27,10 +27,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let s = |k: &str| target[k].as_str().unwrap_or_default().to_owned();
     let (branch, remote, upstream) = (s("branch"), s("remote"), s("upstream"));
     // The receipt's place and words, settled before the gate logs.
-    let config = crate::config::open(call)?.ok()?;
+    let config = crate::config::loaded(call).ok()?;
     let secrets = crate::config::secrets(&config);
     let vault = crate::receipt_write::vault_for(call)?;
-    let profile = crate::profile::name(call)?;
+    let profile = crate::profile::current(call);
     let argv = crate::dispatch::argv()?;
     let mut inputs = Map::new();
     inputs.insert("project".into(), json!(project));

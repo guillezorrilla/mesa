@@ -256,7 +256,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         Some(l) => crate::schema::js_trim(l).parse::<usize>().ok()?,
         None => DEFAULT_LIMIT,
     };
-    let config = match crate::config::open(call)? {
+    let config = match crate::config::loaded(call) {
         Ok(config) => config,
         Err(code) => return Some(code),
     };

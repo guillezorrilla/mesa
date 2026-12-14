@@ -18,7 +18,7 @@ use crate::task_file::{is_live, valid, with_states};
 pub fn task(call: &Call, file: &Path) -> Option<ExitCode> {
     let json = call.json;
     let deps = call.values.value("deps").map(comma_list);
-    let text = crate::schema::js_trim(call.one("spec")?);
+    let text = crate::schema::js_trim(call.arg("spec"));
     if text.is_empty() {
         return Some(usage_error(json, "say what the task is"));
     }
@@ -94,7 +94,7 @@ pub fn task(call: &Call, file: &Path) -> Option<ExitCode> {
 pub fn gate(call: &Call, file: &Path) -> Option<ExitCode> {
     let json = call.json;
     let task = call.values.value("task")?;
-    let question = crate::schema::js_trim(call.one("question")?);
+    let question = crate::schema::js_trim(call.arg("question"));
     let options = comma_list(call.values.value("options")?);
     if crate::profile::window_id().is_some() {
         return None;

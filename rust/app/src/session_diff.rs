@@ -15,16 +15,17 @@ use crate::output::{fail, say_data, usage_error};
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
     let id = call.one("session")?;
-    let dir = crate::profile::path(call, "sessions")?;
+    let dir = crate::profile::path_of(call, "sessions");
     let (r, project, folder) = match crate::merge::working_folder(Path::new(&dir), id)? {
         Ok(found) => found,
         Err(failed) => return Some(failed.print(json)),
     };
     // ctx.open(), then readSessionDiff.
-    if let Err(code) = crate::config::open(call)? {
+    if let Err(code) = crate::config::loaded(call) {
         return Some(code);
     }
-    let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
+    let registry =
+        crate::projects::registry(Path::new(&crate::profile::path_of(call, "registry")))?;
     let no_project = || {
         let message = format!("no project named {project}; see mesa projects");
         Some(fail(json, "not_found", &message))

@@ -111,7 +111,7 @@ pub fn daily(call: &Call) -> Option<ExitCode> {
 
 /// The profile's vault, from its config.
 pub(crate) fn vault(call: &Call) -> Option<Result<PathBuf, ExitCode>> {
-    let config = match crate::config::open(call)? {
+    let config = match crate::config::loaded(call) {
         Ok(config) => config,
         Err(code) => return Some(Err(code)),
     };
@@ -244,7 +244,7 @@ fn preflight(json: bool, file: &Path, raw: &[u8]) -> Option<Result<(), ExitCode>
     let frontmatter = if yaml.trim().is_empty() {
         Value::Null
     } else {
-        match crate::yaml::caught(yaml, true)? {
+        match crate::yaml::caught(yaml) {
             Ok(value) => value,
             Err(why) => return malformed(&why),
         }

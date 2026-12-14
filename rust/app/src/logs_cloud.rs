@@ -66,7 +66,7 @@ fn person_only(call: &Call, what: &str) -> Option<ExitCode> {
 
 /// `gcpConfig`: the profile's config and its `logs.gcp`; not_found when unset.
 pub fn gcp_config(call: &Call) -> Option<Result<(Value, Value), ExitCode>> {
-    let config = match crate::config::open(call)? {
+    let config = match crate::config::loaded(call) {
         Ok(config) => config,
         Err(code) => return Some(Err(code)),
     };
@@ -144,7 +144,7 @@ fn setup(call: &Call) -> Option<ExitCode> {
         .into_iter()
         .map(str::to_owned)
         .collect();
-    let config = match crate::config::open(call)? {
+    let config = match crate::config::loaded(call) {
         Ok(config) => config,
         Err(code) => return Some(code),
     };

@@ -84,7 +84,7 @@ pub fn from_words(call: &Call, config: Value, gcp: &Value, query: &Query) -> Opt
             }
         }
     }
-    let sentence = js_trim(call.one("sentence")?);
+    let sentence = js_trim(call.arg("sentence"));
     if sentence.is_empty() {
         return Some(usage_error(json, "say in words what to find"));
     }
@@ -180,7 +180,7 @@ pub fn ask(call: &Call) -> Option<ExitCode> {
     {
         return Some(code);
     }
-    let runs = crate::profile::path(call, "runs")?;
+    let runs = crate::profile::path_of(call, "runs");
     let stream = call.values.value("stream");
     if let Some(token) = stream {
         if let Some(refused) = crate::logs_asks::token_refusal(call, token) {
@@ -196,7 +196,7 @@ pub fn ask(call: &Call) -> Option<ExitCode> {
         let message = "Naming the code an Ask reads (--code) is a person's to do: from the app, or a terminal outside a Mesa session";
         return Some(usage_error(json, message));
     }
-    let asks_file = crate::profile::path(call, "cloudAsks")?;
+    let asks_file = crate::profile::path_of(call, "cloudAsks");
     let conversation = call.values.value("conversation");
     let earlier: Vec<Value> = crate::logs_asks::read_asks(Path::new(&asks_file))?
         .into_iter()
@@ -243,7 +243,7 @@ pub fn ask(call: &Call) -> Option<ExitCode> {
         None => None,
         Some(name) => {
             let registry =
-                crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
+                crate::projects::registry(Path::new(&crate::profile::path_of(call, "registry")))?;
             match registry.into_iter().find(|e| e["name"] == name.as_str()) {
                 Some(e) => Some((name.clone(), e["path"].as_str()?.to_owned())),
                 None => {
@@ -253,7 +253,7 @@ pub fn ask(call: &Call) -> Option<ExitCode> {
             }
         }
     };
-    let question = call.one("question")?;
+    let question = call.arg("question");
     if js_trim(question).is_empty() {
         return Some(usage_error(json, "ask a question about the logs"));
     }
@@ -518,7 +518,7 @@ fn read_range(call: &Call, gcp: &Value, query: &Query, mask: bool) -> Option<Val
         since: query.since.clone(),
         ..Query::default()
     };
-    let file = crate::profile::path(call, "cloudDeploys")?;
+    let file = crate::profile::path_of(call, "cloudDeploys");
     let deploys = crate::logs_deploys::cached(Path::new(&file), &deploy_query, || {
         crate::logs_deploys::read(gcp, &deploy_query)
     })?

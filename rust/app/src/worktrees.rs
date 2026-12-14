@@ -33,12 +33,12 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         Err(code) => return Some(code),
     };
     let root = checkout["path"].as_str()?.to_owned();
-    let sessions = crate::profile::path(call, "sessions")?;
+    let sessions = crate::profile::path_of(call, "sessions");
     let records: Vec<Value> = match crate::session_goals::list(Path::new(&sessions))? {
         Ok(records) => records.into_iter().map(Value::Object).collect(),
         Err(failed) => return Some(failed.answer(json)),
     };
-    let recycle = format!("{}/recycle/", crate::profile::path(call, "root")?);
+    let recycle = format!("{}/recycle/", crate::profile::path_of(call, "root"));
     let mut rows = Vec::new();
     for listed in list(&root)? {
         let path = listed.path.as_str();
@@ -199,8 +199,9 @@ pub(crate) fn listing(root: &str) -> Result<Vec<Listed>, crate::tmux::Failed> {
 /// `defaultBranchRef`: mesa.yaml's worktrees.base over the profile's, else origin's default
 /// branch, else the branch the root is on. A mesa.yaml Rust cannot read goes to the original.
 pub(crate) fn default_branch(call: &Call, project: &str, root: &str) -> Option<Option<String>> {
-    let config = crate::config::open(call)?.ok()?;
-    let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
+    let config = crate::config::loaded(call).ok()?;
+    let registry =
+        crate::projects::registry(Path::new(&crate::profile::path_of(call, "registry")))?;
     let dir = registry.iter().find(|e| e["name"] == project)?["path"]
         .as_str()?
         .to_owned();

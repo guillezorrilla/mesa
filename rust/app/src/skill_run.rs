@@ -30,7 +30,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     if let Some(refused) = crate::lookups::whole_flag(call, "timeout") {
         return Some(refused);
     }
-    let config = match crate::config::open(call)? {
+    let config = match crate::config::loaded(call) {
         Ok(config) => config,
         Err(code) => return Some(code),
     };
@@ -43,7 +43,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         return Some(usage_error(json, message));
     }
     let input = RunInput {
-        skill: call.one("skill")?,
+        skill: call.arg("skill"),
         project: call.values.value("project"),
         session: call.values.value("session"),
         agent: call.values.value("agent"),
@@ -59,7 +59,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         Ok(started) => started,
         Err(code) => return Some(code),
     };
-    let runs = crate::profile::path(call, "runs")?;
+    let runs = crate::profile::path_of(call, "runs");
     crate::run_end::wait_and_say(call, &ctx, &runs, started, timeout)
 }
 
@@ -101,7 +101,7 @@ pub fn run_text(
         return Some(Ok(data));
     }
     on_start(started.record["id"].as_str()?)?;
-    let runs = crate::profile::path(call, "runs")?;
+    let runs = crate::profile::path_of(call, "runs");
     crate::run_end::wait(call, &ctx, &runs, started, RUN_TIMEOUT)
 }
 
@@ -234,10 +234,10 @@ fn start(
     } else {
         None
     };
-    let runs = crate::profile::path(call, "runs")?;
+    let runs = crate::profile::path_of(call, "runs");
     let folder = match dir {
         Some(dir) => dir.to_owned(),
-        None => crate::profile::path(call, "generalRuns")?,
+        None => crate::profile::path_of(call, "generalRuns"),
     };
     let command = |id: &str| {
         headless(

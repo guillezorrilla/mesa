@@ -27,7 +27,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
     match call.name.as_str() {
         "automations approve" | "automations cancel" => {
-            let file = crate::profile::path(call, "automationState")?;
+            let file = crate::profile::path_of(call, "automationState");
             let file = Path::new(&file);
             if let Some(code) = no_folder(json, file)? {
                 return Some(code);
@@ -46,11 +46,11 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         }
         // automationRules' update: the profile, then the rules file under its lock.
         "automations remove" | "automations enable" | "automations disable" => {
-            if let Err(code) = crate::config::open(call)? {
+            if let Err(code) = crate::config::loaded(call) {
                 return Some(code);
             }
             let name = call.one("name")?;
-            let file = crate::profile::path(call, "automations")?;
+            let file = crate::profile::path_of(call, "automations");
             let file = Path::new(&file);
             if !crate::state::locked(file, || !file.exists())? {
                 return None;
@@ -58,11 +58,11 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             Some(fail(json, "not_found", &format!("no automation {name}")))
         }
         "queue remove" => {
-            if let Err(code) = crate::config::open(call)? {
+            if let Err(code) = crate::config::loaded(call) {
                 return Some(code);
             }
             let id = call.one("id")?;
-            let root = crate::profile::path(call, "root")?;
+            let root = crate::profile::path_of(call, "root");
             let file = Path::new(&root).join("phone-queue.json");
             let none = change_json::<(), ()>(&file, |current| match current {
                 None => Change::Fail(()),

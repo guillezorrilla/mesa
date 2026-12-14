@@ -15,11 +15,11 @@ use crate::output::{say_data, usage_error};
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
     let id = call.one("session")?;
-    let config = match crate::config::open(call)? {
+    let config = match crate::config::loaded(call) {
         Ok(config) => config,
         Err(code) => return Some(code),
     };
-    let dir = crate::profile::path(call, "sessions")?;
+    let dir = crate::profile::path_of(call, "sessions");
     let about = crate::records::get(Path::new(&dir), id)?;
     let kind = about["kind"].as_str()?;
     if kind != "interactive" {

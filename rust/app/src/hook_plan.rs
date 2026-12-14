@@ -53,8 +53,8 @@ pub(crate) fn turn_reports(
         return Some(None);
     }
     let hold = sessions["reportHoldSeconds"].as_f64()?;
-    let file = crate::profile::path(call, "reports")?;
-    let events = crate::profile::path(call, "events")?;
+    let file = crate::profile::path_of(call, "reports");
+    let events = crate::profile::path_of(call, "events");
     let (file, events) = (Path::new(&file), Path::new(&events));
     let due = crate::report_delivery::due_dry(file, events, &records, hold, Some(parent))?;
     // Its prompt is written once claimed: one this port cannot word is the original's.
@@ -141,7 +141,7 @@ pub(crate) fn plan(
             }
             if let Some(turned) = owner {
                 let config = config()?;
-                let events = crate::profile::path(call, "events")?;
+                let events = crate::profile::path_of(call, "events");
                 if capture_due(&config, turned, Path::new(&events))? {
                     // startCapture, after the event and its readings are written.
                     crate::capture_land::ready(config.as_ref()?["vault"].as_str()?)?;
@@ -176,7 +176,7 @@ pub(crate) fn plan(
             let id = line["mesaSessionId"].as_str()?;
             if state.is_some() && !quitting && queued_after(dir, id)? {
                 // A config that does not open starts nothing, as startQueue's failed start does.
-                plan.queue = crate::config::open(call)?.ok().and_then(|config| {
+                plan.queue = crate::config::loaded(call).ok().and_then(|config| {
                     let ctx = crate::launch::Ctx::new(call, config)?;
                     let due = crate::queue_start::plan(call, &ctx, id)?;
                     Some((ctx, due))

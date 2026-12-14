@@ -45,7 +45,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     if let Err(e) = crate::google::access_token()? {
         return Some(q::fail(call, e));
     }
-    let file = crate::profile::path(call, "cloudDeploys")?;
+    let file = crate::profile::path_of(call, "cloudDeploys");
     let found = match cached(Path::new(&file), &query, || read(&gcp, &query))? {
         Ok(found) => found,
         Err(e) => return Some(q::fail(call, e)),

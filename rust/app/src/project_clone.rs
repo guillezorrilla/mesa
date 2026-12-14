@@ -92,7 +92,7 @@ fn decode_uri_component(text: &str) -> Option<String> {
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
-    let (url, slug) = match repository_url(call.one("url")?) {
+    let (url, slug) = match repository_url(call.arg("url")) {
         Ok(found) => found,
         Err(message) => return Some(usage_error(json, message)),
     };
@@ -102,11 +102,11 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     if slug.len() > 252 || !plain {
         return None;
     }
-    if let Err(code) = crate::config::open(call)? {
+    if let Err(code) = crate::config::loaded(call) {
         return Some(code);
     }
-    let checkouts = crate::profile::path(call, "checkouts")?;
-    let registry = crate::profile::path(call, "registry")?;
+    let checkouts = crate::profile::path_of(call, "checkouts");
+    let registry = crate::profile::path_of(call, "registry");
     {
         use std::os::unix::fs::DirBuilderExt;
         std::fs::DirBuilder::new()

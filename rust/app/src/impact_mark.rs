@@ -14,8 +14,8 @@ use crate::output::{fail, say_data};
 
 /// `impact mark`: `momentOf`, then one `marked` line appended to the Decision log.
 pub fn answer(call: &Call) -> Option<ExitCode> {
-    let moment = call.one("moment")?;
-    let dir = crate::profile::path(call, "decisionLog")?;
+    let moment = call.arg("moment");
+    let dir = crate::profile::path_of(call, "decisionLog");
     let none = Filter {
         since: None,
         session: None,
@@ -33,7 +33,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             e.fields.get("project")?.clone(),
         ),
         None => {
-            let config = match crate::config::open(call)? {
+            let config = match crate::config::loaded(call) {
                 Ok(config) => config,
                 Err(code) => return Some(code),
             };

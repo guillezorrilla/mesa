@@ -25,7 +25,7 @@ const ATTACHMENTS: [&str; 20] = [
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
-    let config = match crate::config::open(call)? {
+    let config = match crate::config::loaded(call) {
         Ok(config) => config,
         Err(code) => return Some(code),
     };
@@ -260,7 +260,7 @@ fn path_project(path: &str) -> Option<String> {
 pub fn frontmatter(text: &str) -> Option<Value> {
     let (yaml, _) = fenced(text)?;
     // inventory.ts: frontmatter that does not parse reads as none.
-    match crate::yaml::caught(yaml, false)? {
+    match crate::yaml::caught(yaml) {
         Ok(Value::Null) | Err(_) => Some(json!({})),
         Ok(value) => Some(value),
     }
@@ -326,7 +326,7 @@ pub fn parse_note(text: &str) -> Option<(Value, &str)> {
         return Some((json!({}), body));
     }
     // noteOf: YAML that throws makes the whole note its body.
-    match crate::yaml::caught(yaml, false)? {
+    match crate::yaml::caught(yaml) {
         Ok(Value::Null) => Some((json!({}), body)),
         Ok(value) => Some((crate::js_json::as_js(&value), body)),
         Err(_) => Some((json!({}), text)),

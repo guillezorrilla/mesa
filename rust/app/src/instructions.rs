@@ -21,7 +21,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             if let Err(code) = crate::projects::opened(call, name)? {
                 return Some(code);
             }
-            let file = crate::profile::path(call, "registry")?;
+            let file = crate::profile::path_of(call, "registry");
             let registry = crate::projects::registry(Path::new(&file))?;
             let entry = registry.iter().find(|e| e["name"] == name)?;
             Some(PathBuf::from(entry["path"].as_str()?))

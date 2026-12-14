@@ -28,13 +28,13 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     if let Some(code) = crate::lookups::session(call, id) {
         return Some(code);
     }
-    let dir = crate::profile::path(call, "sessions")?;
+    let dir = crate::profile::path_of(call, "sessions");
     // ensureBackgroundView, then the config the attach reads, then the record again.
     let found = crate::records::get(Path::new(&dir), id)?;
     if let Err(code) = crate::claude_background::ensure_view(call, &found)? {
         return Some(code);
     }
-    let config = match crate::config::open(call)? {
+    let config = match crate::config::loaded(call) {
         Ok(config) => config,
         Err(code) => return Some(code),
     };
@@ -75,7 +75,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         return Some(crate::process::become_argv(&argv));
     }
     let terminal = config["terminal"]["app"].as_str()?;
-    let scripts = crate::profile::path(call, "attachScripts")?;
+    let scripts = crate::profile::path_of(call, "attachScripts");
     let new_tab = config["terminal"]["wezTermNewTab"] == true;
     if let Err(message) = open_in_app(Path::new(&scripts), terminal, new_tab, id, &argv)? {
         return Some(fail(json, "internal", &message));

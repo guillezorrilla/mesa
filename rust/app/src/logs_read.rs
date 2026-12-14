@@ -27,7 +27,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
     match call.name.as_str() {
         "logs" => {
-            let source = call.one("source")?;
+            let source = call.arg("source");
             let tail = match call.values.value("tail") {
                 Some(v) => usize::try_from(crate::lookups::whole(v)?).ok()?,
                 None => DEFAULT_TAIL,
@@ -139,8 +139,8 @@ fn raw_lines(
             if !crate::profile::has_record(call, id)? {
                 return mesa("not_found", format!("no session {id}"));
             }
-            crate::records::get(Path::new(&crate::profile::path(call, "sessions")?), id)?;
-            let logs = crate::profile::path(call, "logs")?;
+            crate::records::get(Path::new(&crate::profile::path_of(call, "sessions")), id)?;
+            let logs = crate::profile::path_of(call, "logs");
             match crate::run_result::output_tail(&logs, id, Some(lines)) {
                 Some(text) => Some(Ok(text
                     .into_iter()
@@ -179,7 +179,7 @@ fn raw_lines(
                 }
                 format!(
                     "{}/{named}/{name}.log",
-                    crate::profile::path(call, "serverLogs")?
+                    crate::profile::path_of(call, "serverLogs")
                 )
             };
             if !Path::new(&file).exists() {

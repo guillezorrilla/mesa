@@ -549,7 +549,7 @@ fn keep(call: &Call, vault: &Path, save: Save) -> Option<ExitCode> {
     if let Err(code) = crate::daily::require_log(json, vault)? {
         return Some(code);
     }
-    let profile = crate::profile::name(call)?;
+    let profile = crate::profile::current(call);
     crate::daily::under_lock(vault, || {
         let file = vault.join(&save.path);
         let previous = existing(vault, &save.path)?;
@@ -625,7 +625,7 @@ pub(crate) fn write_note(
     frontmatter.insert("updated".into(), json!(time));
     frontmatter.insert("source".into(), json!("mesa"));
     frontmatter.extend(own_fields(&fields));
-    let yaml = crate::yaml::write(&Value::Object(frontmatter), None)?;
+    let yaml = crate::yaml::write(&Value::Object(frontmatter), None);
     fs::create_dir_all(file.parent()?).ok()?;
     crate::state::write_atomic(&file, format!("---\n{yaml}---\n{body}").as_bytes(), 0o666)
 }

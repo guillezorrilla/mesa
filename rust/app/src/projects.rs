@@ -28,7 +28,7 @@ pub fn registry_read(file: &Path) -> Option<Result<Vec<Value>, Failure>> {
         return Some(Ok(Vec::new()));
     }
     let text = String::from_utf8(std::fs::read(file).ok()?).ok()?;
-    match crate::yaml::read(file, &text)? {
+    match crate::yaml::read(file, &text) {
         Ok(input) => parse_registry(file, &input),
         Err(failure) => Some(Err(failure)),
     }
@@ -45,7 +45,7 @@ pub fn change_registry<R, E>(
         let changed = change(&mut entries)?;
         if changed.is_ok() {
             let entries = parse_registry(file, &json!({"projects": entries}))?.ok()?;
-            let text = crate::yaml::write(&json!({"projects": entries}), Some(HEADER))?;
+            let text = crate::yaml::write(&json!({"projects": entries}), Some(HEADER));
             crate::state::write_atomic(file, text.as_bytes(), 0o600)?;
         }
         Some(changed)
@@ -83,7 +83,7 @@ fn parse_registry(file: &Path, input: &Value) -> Option<Result<Vec<Value>, Failu
     Some(
         match check(&obj(vec![("projects", list(entry))]), Some(input)) {
             Ok(parsed) => Ok(parsed?["projects"].as_array()?.clone()),
-            Err(issues) => Err(invalid_config(&file.display().to_string(), &issues)?),
+            Err(issues) => Err(invalid_config(&file.display().to_string(), &issues)),
         },
     )
 }
@@ -243,7 +243,7 @@ pub fn project_full(dir: &str) -> Option<Result<Value, Failure>> {
 /// the original's.
 pub fn load(file: &Path, full: bool) -> Option<Result<Value, Failure>> {
     let text = String::from_utf8(std::fs::read(file).ok()?).ok()?;
-    match crate::yaml::read(file, &text)? {
+    match crate::yaml::read(file, &text) {
         Ok(input) => parsed(file, input, full),
         Err(failure) => Some(Err(failure)),
     }
@@ -254,7 +254,7 @@ pub fn load(file: &Path, full: bool) -> Option<Result<Value, Failure>> {
 pub fn parsed(file: &Path, input: Value, full: bool) -> Option<Result<Value, Failure>> {
     Some(match checked(input, full) {
         Ok(project) => Ok(project),
-        Err(issues) => Err(invalid_config(&file.display().to_string(), &issues)?),
+        Err(issues) => Err(invalid_config(&file.display().to_string(), &issues)),
     })
 }
 
@@ -386,7 +386,7 @@ pub fn sorted(
 /// `ctx.open()` then `findProject(name)`: `Ok` when it is registered, else the config's or the
 /// project's not_found as the answer; `None` when the original must judge.
 pub fn opened(call: &Call, name: &str) -> Option<Result<(), ExitCode>> {
-    if let Err(code) = crate::config::open(call)? {
+    if let Err(code) = crate::config::loaded(call) {
         return Some(Err(code));
     }
     registered(call, name)
@@ -394,7 +394,7 @@ pub fn opened(call: &Call, name: &str) -> Option<Result<(), ExitCode>> {
 
 /// `findProject(name)` alone: `Ok` when the registry has it, else core's not_found as the answer.
 pub fn registered(call: &Call, name: &str) -> Option<Result<(), ExitCode>> {
-    let file = crate::profile::path(call, "registry")?;
+    let file = crate::profile::path_of(call, "registry");
     let registry = match registry_read(Path::new(&file))? {
         Ok(registry) => registry,
         Err(failure) => return Some(Err(failure.answer(call.json))),
@@ -409,7 +409,7 @@ pub fn registered(call: &Call, name: &str) -> Option<Result<(), ExitCode>> {
 /// `runCheck` after `findProject`: a project whose `mesa.yaml` is missing or sets no check is
 /// refused before anything runs; one with a check (a script to approve) goes to the original.
 pub fn no_check(call: &Call, name: &str) -> Option<ExitCode> {
-    let registry = registry(Path::new(&crate::profile::path(call, "registry")?))?;
+    let registry = registry(Path::new(&crate::profile::path_of(call, "registry")))?;
     let dir = registry.iter().find(|e| e["name"] == name)?["path"].as_str()?;
     let message = if !Path::new(dir).join("mesa.yaml").exists() {
         let message = format!("no mesa.yaml in {dir}; add one or run mesa register {dir} --create");
@@ -430,7 +430,7 @@ pub fn no_check(call: &Call, name: &str) -> Option<ExitCode> {
 /// this mesa (`callerOf`), else the one the working folder is in (`projectOf`); its registry
 /// entry, or core's usage or not_found.
 pub fn logs_entry(call: &Call, given: Option<&str>) -> Option<Result<Value, ExitCode>> {
-    let registry = match registry_read(Path::new(&crate::profile::path(call, "registry")?))? {
+    let registry = match registry_read(Path::new(&crate::profile::path_of(call, "registry")))? {
         Ok(registry) => registry,
         Err(failure) => return Some(Err(failure.answer(call.json))),
     };
@@ -460,7 +460,7 @@ fn caller_project(call: &Call) -> Option<Option<String>> {
     let Some(id) = crate::profile::window_id() else {
         return Some(None);
     };
-    let profile = crate::profile::name(call)?;
+    let profile = crate::profile::current(call);
     let window_profile = match std::env::var("MESA_PROFILE") {
         Ok(p) => p,
         Err(std::env::VarError::NotPresent) => profile.clone(),
@@ -469,7 +469,7 @@ fn caller_project(call: &Call) -> Option<Option<String>> {
     if window_profile != profile {
         return Some(None);
     }
-    let dir = crate::profile::path(call, "sessions")?;
+    let dir = crate::profile::path_of(call, "sessions");
     let record = crate::records::find(Path::new(&dir), &id)?.ok()?;
     Some(record.and_then(|r| r.get("project")?.as_str().map(str::to_owned)))
 }

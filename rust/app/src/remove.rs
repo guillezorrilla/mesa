@@ -37,7 +37,7 @@ struct Ctx {
 impl Ctx {
     fn new(call: &Call) -> Option<Ctx> {
         let p = |k: &str| crate::profile::path(call, k);
-        crate::config::open(call)?.ok()?;
+        crate::config::loaded(call).ok()?;
         Some(Ctx {
             dir: p("sessions")?.into(),
             events: p("events")?,

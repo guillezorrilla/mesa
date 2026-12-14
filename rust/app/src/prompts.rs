@@ -22,10 +22,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 return Some(code);
             }
             let replace = call.values.given("replace");
-            if let Err(code) = crate::config::open(call)? {
+            if let Err(code) = crate::config::loaded(call) {
                 return Some(code);
             }
-            let file = crate::profile::path(call, "prompts")?;
+            let file = crate::profile::path_of(call, "prompts");
             let prompt = json!({"name": name, "text": text});
             let saved = change_json(Path::new(&file), |current| {
                 let mut list = match current {
@@ -52,11 +52,11 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             })
         }
         "prompts remove" => {
-            if let Err(code) = crate::config::open(call)? {
+            if let Err(code) = crate::config::loaded(call) {
                 return Some(code);
             }
             let name = call.one("name")?;
-            let file = crate::profile::path(call, "prompts")?;
+            let file = crate::profile::path_of(call, "prompts");
             let found = change_json::<(), ()>(Path::new(&file), |current| match current {
                 None => Change::Fail(()),
                 Some(list) => match saved(list) {

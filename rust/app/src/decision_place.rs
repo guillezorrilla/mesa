@@ -451,9 +451,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let Some(provider) = supervising(call)? else {
         return Some(say_data(json, &json!({"placed": []}), "nothing to place"));
     };
-    let file = std::path::PathBuf::from(crate::profile::path(call, "placements")?);
-    let logs = crate::profile::path(call, "decisionLog")?;
-    let config_file = crate::profile::path(call, "config")?;
+    let file = std::path::PathBuf::from(crate::profile::path_of(call, "placements"));
+    let logs = crate::profile::path_of(call, "decisionLog");
+    let config_file = crate::profile::path_of(call, "config");
     let config = crate::config::load(Path::new(&config_file))?;
     if let Ok(text) = std::fs::read_to_string(&file)
         && crate::js_json::parse(&text)?.is_none()
@@ -481,7 +481,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             .map(|h| h.join().ok().flatten())
             .collect()
     });
-    let profile = crate::profile::name(call)?;
+    let profile = crate::profile::current(call);
     let key_name = if provider == "clef" {
         "cloudflare"
     } else {

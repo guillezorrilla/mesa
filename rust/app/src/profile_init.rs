@@ -38,7 +38,7 @@ fn create(
         let file = config_file.to_str()?;
         let config = match crate::config::checked(&Value::Object(input)) {
             Ok(config) => config,
-            Err(issues) => return Some(Err(crate::schema::invalid_config(file, &issues)?)),
+            Err(issues) => return Some(Err(crate::schema::invalid_config(file, &issues))),
         };
         let sessions = Path::new(paths["sessions"].as_str()?);
         std::fs::DirBuilder::new()
@@ -46,7 +46,7 @@ fn create(
             .mode(0o700)
             .create(sessions)
             .ok()?;
-        let text = crate::yaml::write(&config, Some(HEADER))?;
+        let text = crate::yaml::write(&config, Some(HEADER));
         created = crate::state::create_atomic(config_file, text.as_bytes(), 0o600)?;
     }
     let vault_created = if accepts {
@@ -67,7 +67,7 @@ pub fn init(call: &Call) -> Option<ExitCode> {
     let json = call.json;
     let vault = crate::opened::absolute(call.values.value("vault")?)?;
     let home = std::env::var("HOME").ok().filter(|h| !h.is_empty())?;
-    let profile = crate::profile::name(call)?;
+    let profile = crate::profile::current(call);
     let paths = profile_paths::port::profile_paths(home, profile.clone()).ok()?;
     let (created, vault_created) = match create(&paths, &vault, call.values.value("agent"), None)? {
         Ok(done) => done,
@@ -120,7 +120,7 @@ pub fn profile_create(call: &Call) -> Option<ExitCode> {
         return Some(usage_error(json, &message));
     }
     let settings = if call.values.given("copy-settings") {
-        let mut config = match crate::config::open(call)? {
+        let mut config = match crate::config::loaded(call) {
             Ok(config) => config.as_object()?.clone(),
             Err(code) => return Some(code),
         };

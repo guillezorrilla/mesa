@@ -92,7 +92,7 @@ fn notes_in(path: &Path, file: Option<&Value>) -> Option<Result<Vec<Map<String, 
     };
     if let Err(issues) = crate::schema::check(&notes_schema(), Some(file)) {
         return Some(Err(
-            crate::schema::invalid_config(path.to_str()?, &issues)?.into()
+            crate::schema::invalid_config(path.to_str()?, &issues).into()
         ));
     }
     match file.get("notes") {
@@ -155,13 +155,13 @@ struct Notes<'a> {
 impl<'a> Notes<'a> {
     /// `notesAt`: workingFolder of session `id`, or its refusal printed.
     fn at(call: &'a Call, id: &str) -> Option<Result<Self, ExitCode>> {
-        let dir = crate::profile::path(call, "sessions")?;
+        let dir = crate::profile::path_of(call, "sessions");
         let (found, project, folder) = match crate::merge::working_folder(Path::new(&dir), id)? {
             Ok(w) => w,
             Err(failed) => return Some(Err(failed.print(call.json))),
         };
         let file =
-            Path::new(&crate::profile::path(call, "reviewNotes")?).join(format!("{id}.json"));
+            Path::new(&crate::profile::path_of(call, "reviewNotes")).join(format!("{id}.json"));
         Some(Ok(Self {
             call,
             id: id.to_owned(),
@@ -177,8 +177,8 @@ impl<'a> Notes<'a> {
     /// as core reads it.
     fn checkout(&mut self) -> Option<Result<String, Failed>> {
         if self.checkout.is_none() {
-            let config = crate::profile::path(self.call, "config")?;
-            let opened = match crate::config::read(Path::new(&config))? {
+            let config = crate::profile::path_of(self.call, "config");
+            let opened = match crate::config::read(Path::new(&config)) {
                 Ok(Some(_)) => Ok(()),
                 Ok(None) => Err(Failed::new(
                     "not_found",
@@ -186,9 +186,9 @@ impl<'a> Notes<'a> {
                 )),
                 Err(failure) => Err(Failed::new(failure.code, failure.message.clone())),
             };
-            let registry = crate::projects::registry(Path::new(&crate::profile::path(
+            let registry = crate::projects::registry(Path::new(&crate::profile::path_of(
                 self.call, "registry",
-            )?))?;
+            )))?;
             self.checkout = Some(opened.and_then(|()| {
                 crate::git::resolve_checkout(&registry, &self.project, self.folder.as_deref())
             }));
@@ -755,7 +755,7 @@ fn send(call: &Call, notes: &mut Notes) -> Option<ExitCode> {
     let sent: Vec<String> = batch.iter().map(|n| s(n, "id").to_owned()).collect();
     if asked == NEW_SESSION {
         // A new session in the same checkout, the prompt its goal.
-        let config = match crate::config::open(call)? {
+        let config = match crate::config::loaded(call) {
             Ok(config) => config,
             Err(code) => return Some(code),
         };

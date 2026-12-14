@@ -36,19 +36,19 @@ const ACTIONS: &[(&str, &[&str], &[&str])] = &[
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
     // The CLI's parseDocument: a definition this reader does not take is the original's.
-    let input = crate::yaml::parse(call.one("definition")?)?;
+    let input = crate::yaml::parse(call.arg("definition"))?;
     let rule = match check(&rule_schema(), Some(&input)) {
         Ok(rule) => rule?,
-        Err(issues) => return Some(invalid_config("automation", &issues)?.answer(json)),
+        Err(issues) => return Some(invalid_config("automation", &issues).answer(json)),
     };
-    if let Err(code) = crate::config::open(call)? {
+    if let Err(code) = crate::config::loaded(call) {
         return Some(code);
     }
     let name = rule["name"].as_str()?.to_owned();
     if let Err(code) = crate::projects::registered(call, rule["project"].as_str()?)? {
         return Some(code);
     }
-    let file = crate::profile::path(call, "automations")?;
+    let file = crate::profile::path_of(call, "automations");
     let file = Path::new(&file);
     let shown = file.to_str()?.to_owned();
     // changeYaml: the rules read, the rule added, all checked again, then written.
@@ -70,9 +70,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         let next = Value::Array(rules);
         let next = match check(&rules_schema(), Some(&next)) {
             Ok(next) => next?,
-            Err(issues) => return Some(Err(invalid_config(&shown, &issues)?.answer(json))),
+            Err(issues) => return Some(Err(invalid_config(&shown, &issues).answer(json))),
         };
-        let text = crate::yaml::write(&next, Some(HEADER))?;
+        let text = crate::yaml::write(&next, Some(HEADER));
         crate::state::write_atomic(file, text.as_bytes(), 0o600)?;
         Some(Ok(()))
     })??;
@@ -93,7 +93,7 @@ pub fn read(file: &Path) -> Option<Result<Vec<Value>, crate::output::Failure>> {
     let read = crate::yaml::parse(&String::from_utf8(bytes).ok()?)?;
     Some(match check(&rules_schema(), Some(&read)) {
         Ok(rules) => Ok(rules?.as_array()?.clone()),
-        Err(issues) => Err(invalid_config(file.to_str()?, &issues)?),
+        Err(issues) => Err(invalid_config(file.to_str()?, &issues)),
     })
 }
 

@@ -193,7 +193,7 @@ fn run(call: &Call, session: &Map<String, Value>, name: &str, args: &Value) -> O
     let opt = |k: &str, v: Option<String>| v.map(|v| (k.to_owned(), Some(v)));
     match name {
         "project_context" | "session_goals" => {
-            let config = match crate::config::open(call)? {
+            let config = match crate::config::loaded(call) {
                 Ok(config) => config,
                 Err(code) => return Some(code),
             };
@@ -207,7 +207,7 @@ fn run(call: &Call, session: &Map<String, Value>, name: &str, args: &Value) -> O
             {
                 return Some(code);
             }
-            let dir = crate::profile::path(call, "sessions")?;
+            let dir = crate::profile::path_of(call, "sessions");
             let vault = config["vault"].as_str()?;
             let answered = if name == "project_context" {
                 crate::project_context::project_context(
@@ -236,7 +236,7 @@ fn run(call: &Call, session: &Map<String, Value>, name: &str, args: &Value) -> O
             })
         }
         "read_note" => {
-            let config = match crate::config::open(call)? {
+            let config = match crate::config::loaded(call) {
                 Ok(config) => config,
                 Err(code) => return Some(code),
             };

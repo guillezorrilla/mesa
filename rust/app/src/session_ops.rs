@@ -36,7 +36,7 @@ const TAIL_BYTES: u64 = 64 * 1024;
 
 /// The session's record as store.get reads it; `None` when it does not read here.
 fn record(call: &Call, id: &str) -> Option<(String, Map<String, Value>)> {
-    let dir = crate::profile::path(call, "sessions")?;
+    let dir = crate::profile::path_of(call, "sessions");
     let found = crate::records::get(Path::new(&dir), id)?;
     Some((dir, found))
 }
@@ -55,7 +55,7 @@ fn goal(call: &Call) -> Option<ExitCode> {
 
 /// `mesa logs <session>`: its journal for a Structured session, else its output log as plain text.
 fn logs(call: &Call) -> Option<ExitCode> {
-    let id = call.one("source")?;
+    let id = call.arg("source");
     if id.contains(':') {
         return None;
     }
@@ -78,7 +78,7 @@ fn logs(call: &Call) -> Option<ExitCode> {
             (None, None)
         }
     } else {
-        let file = Path::new(&crate::profile::path(call, "logs")?).join(format!("{id}.log"));
+        let file = Path::new(&crate::profile::path_of(call, "logs")).join(format!("{id}.log"));
         if file.exists() {
             let lines = output_tail(&file, tail)?;
             (Some(file), Some(lines))
@@ -177,7 +177,7 @@ fn unarchive(call: &Call) -> Option<ExitCode> {
     let (dir, found) = record(call, id)?;
     // --resume: what decides the original's settled before archivedAt is cleared.
     let resuming = if call.values.given("resume") {
-        let ctx = crate::launch::Ctx::new(call, crate::config::open(call)?.ok()?)?;
+        let ctx = crate::launch::Ctx::new(call, crate::config::loaded(call).ok()?)?;
         crate::resume::ours(&found)?;
         Some(ctx)
     } else {
@@ -239,7 +239,7 @@ pub fn rename(call: &Call) -> Option<ExitCode> {
     if let Some(code) = crate::lookups::session(call, id) {
         return Some(code);
     }
-    let dir = crate::profile::path(call, "sessions")?;
+    let dir = crate::profile::path_of(call, "sessions");
     let written =
         match crate::records::update(Path::new(&dir), id, |_| vec![("name", Some(json!(name)))])? {
             Ok(written) => written,
@@ -267,7 +267,7 @@ fn interrupt(call: &Call) -> Option<ExitCode> {
         );
         return Some(usage_error(call.json, &message));
     }
-    let socket = Path::new(&crate::profile::path(call, "hosts")?).join(format!("{id}.sock"));
+    let socket = Path::new(&crate::profile::path_of(call, "hosts")).join(format!("{id}.sock"));
     let unavailable = |why: &str| {
         Some(fail(
             call.json,
@@ -307,7 +307,7 @@ fn awake(call: &Call) -> Option<ExitCode> {
     {
         return Some(code);
     }
-    let config = match crate::config::open(call)? {
+    let config = match crate::config::loaded(call) {
         Ok(config) => config,
         Err(code) => return Some(code),
     };

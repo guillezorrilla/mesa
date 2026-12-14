@@ -65,7 +65,7 @@ pub fn refuse(call: &Call) -> Option<ExitCode> {
             format!("unknown model {model}; one of jev, clef, none")
         }
         "sources browse" | "sources connect" | "sources disconnect" => {
-            let source = call.one("source")?;
+            let source = call.arg("source");
             if ["atlassian", "notion", "clickup", "linear", "github"].contains(&source) {
                 return None;
             }
@@ -73,41 +73,41 @@ pub fn refuse(call: &Call) -> Option<ExitCode> {
         }
         // A ref with a provider: prefix is read apart; a bare one is a Jira key.
         "tickets assign" | "tickets progress" | "tickets show" => {
-            let key = call.one("key")?;
+            let key = call.arg("key");
             if key.contains(':') || jira_key(crate::schema::js_trim(key)) {
                 return None;
             }
             format!("{key} is not a Jira issue key")
         }
         "tickets repo" => {
-            let repo = call.one("repo")?;
+            let repo = call.arg("repo");
             if repo_name(repo) {
                 return None;
             }
             format!("{repo} is not a repo: owner/repo")
         }
         // nativeDeps() opens the profile first.
-        "history search" if call.rest("words").is_empty() => match crate::config::open(call)? {
+        "history search" if call.rest("words").is_empty() => match crate::config::loaded(call) {
             Err(code) => return Some(code),
             Ok(_) => "conversation search needs 2-200 characters".into(),
         },
         "import" if call.rest("links").is_empty() => "give one link or more to import".into(),
         // `new URL` throws on any string without a scheme.
-        "browser external" if !call.one("url")?.contains(':') => {
+        "browser external" if !call.arg("url").contains(':') => {
             "browser URL must be complete".into()
         }
-        "projects clone" if !call.one("url")?.contains(':') => {
+        "projects clone" if !call.arg("url").contains(':') => {
             "expected an HTTPS or SSH repository URL".into()
         }
         "workflow" => {
-            let status = call.one("status")?;
+            let status = call.arg("status");
             if ["todo", "in-progress", "review", "done", "clear"].contains(&status) {
                 return None;
             }
             "workflow status must be todo, in-progress, review, done, or clear".into()
         }
         "report" => {
-            let kind = call.one("kind")?;
+            let kind = call.arg("kind");
             if ["done", "failed", "blocked", "question"].contains(&kind) {
                 return None;
             }
@@ -124,14 +124,14 @@ pub fn refuse(call: &Call) -> Option<ExitCode> {
             "not in a Mesa session: name one with --session <id>".into()
         }
         "decisions advise" => {
-            let site = call.one("site")?;
+            let site = call.arg("site");
             if site == "next-step" || site == "evidence" {
                 return None;
             }
             format!("advise next-step or evidence, not {site}")
         }
         "sessions view" => {
-            let view = call.one("view")?;
+            let view = call.arg("view");
             if view == "terminal" || view == "structured" {
                 return None;
             }
@@ -156,7 +156,7 @@ pub fn refuse(call: &Call) -> Option<ExitCode> {
                 return None;
             }
         }
-        "resize" => [("cols", call.one("cols")?), ("rows", call.one("rows")?)]
+        "resize" => [("cols", call.arg("cols")), ("rows", call.arg("rows"))]
             .into_iter()
             .find(|(_, v)| !whole_number(v))
             .map(|(name, v)| format!("{name} must be a whole number, not {v}"))?,
@@ -178,7 +178,7 @@ pub fn refuse(call: &Call) -> Option<ExitCode> {
                 "--disable-auto takes no merge method".into()
             } else if !caller.is_empty() && !["cli", "app", "phone"].contains(&caller) {
                 "--caller must be one of cli, app, phone".into()
-            } else if call.one("number").is_none() && call.one("pr")?.contains(':') {
+            } else if call.one("number").is_none() && call.arg("pr").contains(':') {
                 // A pull request's URL (URL.canParse) is pr_merge.rs's to read.
                 return None;
             } else {
@@ -187,7 +187,7 @@ pub fn refuse(call: &Call) -> Option<ExitCode> {
         }
         // gates.create's checks, before it reads the caller or the tasks file.
         "gates create" => {
-            let question = crate::schema::js_trim(call.one("question")?);
+            let question = crate::schema::js_trim(call.arg("question"));
             let options: Vec<&str> = call
                 .values
                 .value("options")?

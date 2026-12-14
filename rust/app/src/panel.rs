@@ -91,8 +91,8 @@ fn panel_lines(screen: &[&str], command: &str) -> Vec<String> {
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let id = call.one("session")?;
-    let command = call.one("command")?;
-    let dir = crate::profile::path(call, "sessions")?;
+    let command = call.arg("command");
+    let dir = crate::profile::path_of(call, "sessions");
     let r = Value::Object(crate::records::get(std::path::Path::new(&dir), id)?);
     let pane = crate::tmux::find_window(call, &r)?;
     if r.get("endedAt").is_some() || pane.is_none_or(|p| p["dead"] == true) {

@@ -87,7 +87,7 @@ fn mark(on: bool) -> &'static str {
 
 fn status(call: &Call, home: &Path, me: &[String], agents: [Value; 3]) -> Option<ExitCode> {
     let mounts = antigravity::mounts(home)?;
-    let profile = crate::profile::name(call)?;
+    let profile = crate::profile::current(call);
     let socket = format!("mesa-{profile}");
     let (server, pane_died) = pane_died(&socket, me, &profile)?;
     let [claude, codex, agy] = agents.clone();

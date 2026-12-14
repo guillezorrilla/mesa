@@ -60,7 +60,7 @@ fn ran_detail(ran: &crate::process::Ran) -> Option<String> {
 /// original.
 pub fn read(call: &Call, id: &str, path: &str, staged: bool) -> Option<Result<Value, ExitCode>> {
     let json = call.json;
-    let dir = crate::profile::path(call, "sessions")?;
+    let dir = crate::profile::path_of(call, "sessions");
     let record = crate::records::get(std::path::Path::new(&dir), id)?;
     let project = record
         .get("project")
@@ -77,12 +77,12 @@ pub fn read(call: &Call, id: &str, path: &str, staged: bool) -> Option<Result<Va
     if path.is_empty() {
         return Some(Err(usage_error(json, "select a changed file")));
     }
-    if let Err(code) = crate::config::open(call)? {
+    if let Err(code) = crate::config::loaded(call) {
         return Some(Err(code));
     }
-    let registry = crate::projects::registry(std::path::Path::new(&crate::profile::path(
+    let registry = crate::projects::registry(std::path::Path::new(&crate::profile::path_of(
         call, "registry",
-    )?))?;
+    )))?;
     let selected = record
         .get("cwd")
         .or_else(|| record.get("worktree").map(|w| &w["path"]))
@@ -148,7 +148,7 @@ pub fn read(call: &Call, id: &str, path: &str, staged: bool) -> Option<Result<Va
         let source = sha(&patch);
         let revision = sha(&format!("{base_kind}\0{base}\0{patch}"));
         Some(Ok(
-            json!({"profile": crate::profile::name(call)?, "session": id,
+            json!({"profile": crate::profile::current(call), "session": id,
             "project": project, "checkout": checkout, "path": path, "staged": staged,
             "baseKind": base_kind, "base": base, "source": source, "revision": revision,
             "hunks": hunks(&patch)}),

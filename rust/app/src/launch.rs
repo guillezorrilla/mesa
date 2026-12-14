@@ -30,7 +30,7 @@ impl Ctx {
     pub fn new(call: &crate::dispatch::Call, config: Value) -> Option<Ctx> {
         let path = |k: &str| crate::profile::path(call, k);
         Some(Ctx {
-            profile: crate::profile::name(call)?,
+            profile: crate::profile::current(call),
             me: crate::self_path::me()?,
             config,
             home: std::env::var("HOME").ok()?,
@@ -292,7 +292,8 @@ pub fn project_dir(
     if project == GENERAL {
         return Some(Ok(None));
     }
-    let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
+    let registry =
+        crate::projects::registry(Path::new(&crate::profile::path_of(call, "registry")))?;
     Some(match registry.iter().find(|e| e["name"] == project) {
         Some(entry) => Ok(Some(entry["path"].as_str()?.to_owned())),
         None => Err((

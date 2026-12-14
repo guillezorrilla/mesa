@@ -34,7 +34,7 @@ pub fn period(ms: i64) -> &'static str {
 /// `errorSamples` behind the service's checks: the project configured, an agent's read past the
 /// prod gate, its events masked for an agent.
 pub fn samples(call: &Call) -> Option<ExitCode> {
-    let (project, id) = (call.one("project")?, call.one("group")?);
+    let (project, id) = (call.one("project")?, call.arg("group"));
     let (config, gcp) = match crate::logs_cloud::configured(call, &[project])? {
         Ok(found) => found,
         Err(code) => return Some(code),

@@ -321,7 +321,7 @@ fn jira_read(s: &Sources, view: &Value) -> Got<Value> {
 
 /// `liveSessions`: the live sessions started from each ticket, by its provider and item id.
 pub(crate) fn live_sessions(call: &Call) -> Option<Vec<(String, Value)>> {
-    let dir = crate::profile::path(call, "sessions")?;
+    let dir = crate::profile::path_of(call, "sessions");
     let mut out = Vec::new();
     for record in crate::records::readable(std::path::Path::new(&dir))? {
         let from = &record.get("from").cloned().unwrap_or(Value::Null);
@@ -619,7 +619,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             Some(say_data(json, &json!(teams), &text))
         }
         "tickets team" => {
-            let data = or_fail!(json, crate::linear::team_info(&src, call.one("team")?));
+            let data = or_fail!(json, crate::linear::team_info(&src, call.arg("team")));
             let cycle = |c: &Value| -> Option<String> {
                 if !c.is_object() {
                     return Some("none".into());
@@ -678,7 +678,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             Some(say_data(json, &data, &lines.join("\n")))
         }
         "tickets repo" => {
-            let data = or_fail!(json, crate::github_tickets::repo(&src, call.one("repo")?));
+            let data = or_fail!(json, crate::github_tickets::repo(&src, call.arg("repo")));
             let labels: Vec<&str> = data["labels"]
                 .as_array()?
                 .iter()

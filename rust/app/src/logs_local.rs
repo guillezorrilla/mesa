@@ -166,7 +166,7 @@ fn file(call: &Call, entry: &Value, name: &str, make: bool) -> Option<Result<Val
         );
         return Some(Err(usage_error(call.json, &message)));
     }
-    let dir = Path::new(&crate::profile::path(call, "serverLogs")?).join(entry["name"].as_str()?);
+    let dir = Path::new(&crate::profile::path_of(call, "serverLogs")).join(entry["name"].as_str()?);
     let path = dir.join(format!("{name}.log"));
     if make {
         use std::os::unix::fs::DirBuilderExt;
@@ -259,7 +259,7 @@ fn suggested(dir: &str, known: &[String]) -> Vec<String> {
 
 /// log-files.ts `changeLogFiles` through `updateRegistry`: the list the project has after.
 fn change_log_files(call: &Call, name: &str, path: &str, add: bool) -> Option<Vec<String>> {
-    let registry = crate::profile::path(call, "registry")?;
+    let registry = crate::profile::path_of(call, "registry");
     crate::projects::change_registry(Path::new(&registry), |entries| {
         let mut files = Vec::new();
         for entry in entries.iter_mut().filter(|e| e["name"] == name) {
@@ -394,7 +394,7 @@ pub fn sources(call: &Call, entry: &Value) -> Option<Result<Vec<Value>, ExitCode
     let project = entry["name"].as_str()?;
     let now = crate::state::now_ms();
     let mut found = containers(now);
-    let sessions = crate::profile::path(call, "sessions")?;
+    let sessions = crate::profile::path_of(call, "sessions");
     let (records, unreadable) = crate::records::scan(Path::new(&sessions))?;
     // store.list throws the first unreadable record's reason.
     if unreadable > 0 {
@@ -407,7 +407,7 @@ pub fn sources(call: &Call, entry: &Value) -> Option<Result<Vec<Value>, ExitCode
             &reason,
         )));
     }
-    let logs = crate::profile::path(call, "logs")?;
+    let logs = crate::profile::path_of(call, "logs");
     for r in &records {
         let id = r.get("id")?.as_str()?;
         let log = Path::new(&logs).join(format!("{id}.log"));
@@ -432,7 +432,7 @@ pub fn sources(call: &Call, entry: &Value) -> Option<Result<Vec<Value>, ExitCode
             last,
         ));
     }
-    let dir = Path::new(&crate::profile::path(call, "serverLogs")?).join(project);
+    let dir = Path::new(&crate::profile::path_of(call, "serverLogs")).join(project);
     if dir.exists() {
         let mut files = Vec::new();
         for f in std::fs::read_dir(&dir).ok()? {

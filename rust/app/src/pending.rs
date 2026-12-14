@@ -44,7 +44,7 @@ pub struct Read {
 /// `readPrompt`: refusals as core throws them (`Err`), else what the pane shows; `None` for
 /// the original.
 pub fn read(call: &Call, id: &str) -> Option<Result<Read, Failure>> {
-    let dir = crate::profile::path(call, "sessions")?;
+    let dir = crate::profile::path_of(call, "sessions");
     let r = Value::Object(crate::records::get(Path::new(&dir), id)?);
     if r["agent"] == "terminal" {
         let message = format!("session {id} is a plain terminal; it waits on no agent prompt");
@@ -59,7 +59,7 @@ pub fn read(call: &Call, id: &str) -> Option<Result<Read, Failure>> {
     if !crate::tmux::find_window(call, &r)?.is_some_and(|p| p["dead"] != true) {
         return Some(Err(crate::records::ended()));
     }
-    let events = crate::profile::path(call, "events")?;
+    let events = crate::profile::path_of(call, "events");
     let event = crate::hook_events::read_tail(Path::new(&events), id, Some(EVENT_BYTES))?
         .into_iter()
         .rfind(|e| crate::hook_events::parent(e) && e["event"] != "Notification");
@@ -147,7 +147,7 @@ fn said(data: &Value) -> Option<String> {
 /// `pendingPrompt`: session `id`'s pending prompt with its answers, `unsupported` when it waits
 /// on one its agent's reader does not qualify, or the refusal core throws; `None` for the original.
 pub fn prompt(call: &Call, id: &str) -> Option<Result<Value, Failure>> {
-    let dir = crate::profile::path(call, "sessions")?;
+    let dir = crate::profile::path_of(call, "sessions");
     let r = Value::Object(crate::records::get(Path::new(&dir), id)?);
     let not_waiting = || Failure::new("usage", format!("session {id} is not waiting on a prompt"));
     if r["view"] == "structured" {

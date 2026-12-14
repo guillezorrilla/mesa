@@ -62,7 +62,7 @@ pub fn delivery(
 ) -> Option<Result<Value, ExitCode>> {
     let json = call.json;
     let key = checked["id"].as_str()?;
-    let dir = crate::profile::path(call, "sessions")?;
+    let dir = crate::profile::path_of(call, "sessions");
     let dir = Path::new(&dir);
     let answer = |data: Value| Some(Ok(data));
     let uncertain =

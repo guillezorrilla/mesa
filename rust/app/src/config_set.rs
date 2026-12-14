@@ -66,7 +66,7 @@ fn set_path(
     guarded: bool,
 ) -> Option<Result<Value, ExitCode>> {
     let json = call.json;
-    let file = crate::profile::path(call, "config")?;
+    let file = crate::profile::path_of(call, "config");
     let file = Path::new(&file);
     let keys = path(given);
     if keys[0] == "board" {
@@ -135,7 +135,7 @@ fn write(
 /// `None` for a document the original must change (an edit through a list or a scalar throws).
 fn change(file: &Path, keys: &[String], value: Value) -> Option<Result<(Value, String), Failure>> {
     let text = String::from_utf8(std::fs::read(file).ok()?).ok()?;
-    let mut doc = match crate::yaml::document(file, &text)? {
+    let mut doc = match crate::yaml::document(file, &text) {
         Ok(doc) => doc,
         Err(failure) => return Some(Err(failure)),
     };
@@ -145,13 +145,13 @@ fn change(file: &Path, keys: &[String], value: Value) -> Option<Result<(Value, S
         Err(issues) => Err(crate::schema::invalid_config(
             &file.display().to_string(),
             &issues,
-        )?),
+        )),
     })
 }
 
 /// Whether `set_value(call, given, value)` answers here, for a caller that must know before an
 /// effect of its own; the config is one that loads.
 pub fn settles(call: &Call, given: &str, value: Value) -> Option<()> {
-    let file = crate::profile::path(call, "config")?;
+    let file = crate::profile::path_of(call, "config");
     change(Path::new(&file), &path(given), value).map(drop)
 }

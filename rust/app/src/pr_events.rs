@@ -43,7 +43,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         return crate::pr_event_delivery::answer(call);
     }
     let (_, found) = scan(call)?;
-    let config = crate::config::load(Path::new(&crate::profile::path(call, "config")?))??;
+    let config = crate::config::load(Path::new(&crate::profile::path_of(call, "config")))??;
     let enabled = config["sessions"]["prEvents"].as_bool()?;
     let on = if enabled {
         "on"
@@ -112,7 +112,7 @@ pub fn watched(row: &Value) -> bool {
 
 /// The service's `scan`: the board's watched rows, and what gh finds on their pull requests.
 pub fn scan(call: &Call) -> Option<(Vec<Value>, Scan)> {
-    let told = crate::pr_event_ledger::read(Path::new(&crate::profile::path(call, "prEvents")?))?;
+    let told = crate::pr_event_ledger::read(Path::new(&crate::profile::path_of(call, "prEvents")))?;
     let rows = match crate::board::empty(call) {
         Some(()) => Vec::new(),
         None => crate::board_look::rows(call, "board")?,

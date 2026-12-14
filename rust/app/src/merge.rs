@@ -155,10 +155,11 @@ fn merge(
         );
         return Some(Err(Ok(usage(message))));
     }
-    if let Err(code) = crate::config::open(call)? {
+    if let Err(code) = crate::config::loaded(call) {
         return Some(Err(Err(code)));
     }
-    let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
+    let registry =
+        crate::projects::registry(Path::new(&crate::profile::path_of(call, "registry")))?;
     let run = || -> Result<Map<String, Value>, Failed> {
         let source =
             crate::git::resolve_checkout(&registry, &from_project, from_folder.as_deref())?;
@@ -183,13 +184,13 @@ fn merge(
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
-    let child = call.one("child")?;
-    let dir = crate::profile::path(call, "sessions")?;
+    let child = call.arg("child");
+    let dir = crate::profile::path_of(call, "sessions");
     let dir = Path::new(&dir);
     let worker = Value::Object(crate::records::get(dir, child)?);
     // What the receipt needs is settled before anything is written.
     let vault = crate::receipt_write::vault_for(call)?;
-    let profile = crate::profile::name(call)?;
+    let profile = crate::profile::current(call);
     let argv = crate::dispatch::argv()?;
     let mut r = match merge(call, dir, child, &worker)? {
         Ok(r) => r,

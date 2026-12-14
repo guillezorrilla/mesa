@@ -13,18 +13,18 @@ use crate::output::say_data;
 /// The answer for `call` when what it reads is absent, or `None`.
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let flagged = |names: &[&str]| names.iter().any(|n| call.values.given(n));
-    let absent = |key: &str| Some(!Path::new(&crate::profile::path(call, key)?).exists());
+    let absent = |key: &str| Some(!Path::new(&crate::profile::path_of(call, key)).exists());
     let (data, text) = match call.name.as_str() {
         // These open the profile (ctx.open()) first.
         "prompts" | "queue list" | "grid" | "tickets views" | "automations list"
         | "automations tick" => {
-            if let Err(code) = crate::config::open(call)? {
+            if let Err(code) = crate::config::loaded(call) {
                 return Some(code);
             }
             match call.name.as_str() {
                 "prompts" if absent("prompts")? => (json!([]), String::new()),
                 "queue list" if call.one("session").is_none() => {
-                    let root = crate::profile::path(call, "root")?;
+                    let root = crate::profile::path_of(call, "root");
                     if Path::new(&root).join("phone-queue.json").exists() {
                         return None;
                     }
@@ -39,7 +39,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 // No scheduler installed, or no enabled rule: the tick is inert once the rules and
                 // the ledger read (its text is the data as YAML).
                 "automations tick" => {
-                    let file = crate::profile::path(call, "automations")?;
+                    let file = crate::profile::path_of(call, "automations");
                     let rules = match crate::automation_rules::read(Path::new(&file))? {
                         Ok(rules) => rules,
                         Err(failure) => return Some(failure.answer(call.json)),
@@ -69,7 +69,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         ),
         // prs/voice.ts `reviewVoice`: no file is no voice.
         "prs voice" => {
-            let path = crate::profile::path(call, "prVoice")?;
+            let path = crate::profile::path_of(call, "prVoice");
             let voice = match crate::text_file::read(&path, "review voice") {
                 Ok(text) => {
                     Some(crate::schema::js_trim(&text).to_owned()).filter(|t| !t.is_empty())
@@ -97,7 +97,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
 
 /// Whether the sessions folder is absent or holds nothing.
 fn empty_dir(call: &Call) -> Option<bool> {
-    let dir = crate::profile::path(call, "sessions")?;
+    let dir = crate::profile::path_of(call, "sessions");
     Some(match std::fs::read_dir(dir) {
         Ok(mut entries) => entries.next().is_none(),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => true,

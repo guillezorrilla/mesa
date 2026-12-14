@@ -12,11 +12,12 @@ use crate::output::{say_data, usage_error};
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
     let (project, selected) = (call.one("project")?, call.one("checkout")?);
-    let config = match crate::config::open(call)? {
+    let config = match crate::config::loaded(call) {
         Ok(config) => config,
         Err(code) => return Some(code),
     };
-    let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
+    let registry =
+        crate::projects::registry(Path::new(&crate::profile::path_of(call, "registry")))?;
     // The CLI hands the folder on as typed: realpath reads it from the working folder.
     let path = match crate::git::resolve_checkout(&registry, project, Some(selected)) {
         Ok(path) => path,

@@ -122,10 +122,11 @@ pub fn opened_checkout(
     call: &crate::dispatch::Call,
     project: &str,
 ) -> Option<Result<Value, std::process::ExitCode>> {
-    if let Err(code) = crate::config::open(call)? {
+    if let Err(code) = crate::config::loaded(call) {
         return Some(Err(code));
     }
-    let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
+    let registry =
+        crate::projects::registry(Path::new(&crate::profile::path_of(call, "registry")))?;
     Some(
         root_checkout(&registry, project)?
             .map_err(|(code, message)| crate::output::fail(call.json, code, &message)),
@@ -141,10 +142,11 @@ pub fn selected_checkout(
     let Some(selected) = call.values.value("checkout").filter(|s| !s.is_empty()) else {
         return opened_checkout(call, project);
     };
-    if let Err(code) = crate::config::open(call)? {
+    if let Err(code) = crate::config::loaded(call) {
         return Some(Err(code));
     }
-    let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
+    let registry =
+        crate::projects::registry(Path::new(&crate::profile::path_of(call, "registry")))?;
     let selected = crate::opened::absolute(selected)?;
     Some(
         match resolve_checkout(&registry, project, Some(&selected)) {

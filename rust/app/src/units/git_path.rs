@@ -59,10 +59,11 @@ fn answer(call: &Call) -> Option<ExitCode> {
         return None;
     }
     // ctx.open(): the profile's config loads first.
-    if let Err(code) = crate::config::open(call)? {
+    if let Err(code) = crate::config::loaded(call) {
         return Some(code);
     }
-    let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
+    let registry =
+        crate::projects::registry(Path::new(&crate::profile::path_of(call, "registry")))?;
     let project = call.one("project")?;
     let checkout = match crate::git::root_checkout(&registry, project)? {
         Ok(checkout) => checkout,
@@ -81,7 +82,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "git insight" => return crate::git_insight::answer(call, project, checkout),
         "git fix" => return crate::hook_fix::answer(call, checkout),
         "git compare" => {
-            let (base, head) = (call.one("base")?, call.one("head")?);
+            let (base, head) = (call.arg("base"), call.arg("head"));
             let text = |c: &Value| {
                 format!(
                     "{} behind, {} ahead\n{}",

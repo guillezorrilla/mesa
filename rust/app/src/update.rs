@@ -84,7 +84,7 @@ fn channel_command(call: &Call) -> Option<ExitCode> {
 /// `channel()`: the config's, else one that follows the running version; `configIfAny`'s
 /// missing config is the default, one Rust cannot judge goes to the original.
 fn channel(call: &Call) -> Option<String> {
-    let file = crate::profile::path(call, "config")?;
+    let file = crate::profile::path_of(call, "config");
     let config = crate::config::load(std::path::Path::new(&file))?;
     let chosen = config
         .as_ref()

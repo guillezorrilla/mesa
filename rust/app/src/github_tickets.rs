@@ -66,7 +66,7 @@ pub fn origin(
     if let Err(code) = crate::projects::opened(call, project)? {
         return Some(Err(code));
     }
-    let file = crate::profile::path(call, "registry")?;
+    let file = crate::profile::path_of(call, "registry");
     let registry = crate::projects::registry(std::path::Path::new(&file))?;
     let path = registry.iter().find(|e| e["name"] == project)?["path"]
         .as_str()?

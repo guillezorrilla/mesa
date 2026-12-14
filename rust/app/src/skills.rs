@@ -129,7 +129,7 @@ type Scope = (Option<String>, Vec<String>);
 /// `scope`: the project's folder and the enabled names, in their order, deduplicated; `Err`
 /// with core's answer (no config, no project, no mesa.yaml).
 fn scope(call: &Call, project: Option<&str>) -> Option<Result<Scope, ExitCode>> {
-    let config = match crate::config::open(call)? {
+    let config = match crate::config::loaded(call) {
         Ok(config) => config,
         Err(code) => return Some(Err(code)),
     };
@@ -137,7 +137,7 @@ fn scope(call: &Call, project: Option<&str>) -> Option<Result<Scope, ExitCode>> 
     let mut extras = Vec::new();
     if let Some(name) = project {
         let registry =
-            crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
+            crate::projects::registry(Path::new(&crate::profile::path_of(call, "registry")))?;
         let Some(entry) = registry.iter().find(|e| e["name"] == name) else {
             let message = format!("no project named {name}; see mesa projects");
             return Some(Err(fail(call.json, "not_found", &message)));

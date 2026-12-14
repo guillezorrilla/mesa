@@ -178,7 +178,7 @@ fn read(
         return Some(Ok(default()));
     }
     let text = String::from_utf8(std::fs::read(file).ok()?).ok()?;
-    let read = match crate::yaml::read(file, &text)? {
+    let read = match crate::yaml::read(file, &text) {
         Ok(read) => read,
         Err(failure) => return Some(Err(failure)),
     };
@@ -212,7 +212,7 @@ fn read(
 
 /// `state.read().installed`, runs and all; `None` for a ledger only the original reads.
 pub fn installed(call: &Call) -> Option<bool> {
-    let file = crate::profile::path(call, "automationState")?;
+    let file = crate::profile::path_of(call, "automationState");
     Some(run_ledger(Path::new(&file))?["installed"] == true)
 }
 
@@ -244,7 +244,7 @@ pub fn save(file: &Path, ledger: &Map<String, Value>) -> Option<()> {
         .filter_map(|k| Some((k.to_string(), ledger.get(*k)?.clone())))
         .collect();
     ordered.insert("runs".into(), runs(ordered.get("runs")?)?);
-    let text = crate::yaml::write(&Value::Object(ordered), None)?;
+    let text = crate::yaml::write(&Value::Object(ordered), None);
     crate::state::write_atomic(file, text.as_bytes(), 0o600)
 }
 
@@ -291,7 +291,7 @@ fn locked(message: &str) -> Threw {
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
-    let file = PathBuf::from(crate::profile::path(call, "automationState")?);
+    let file = PathBuf::from(crate::profile::path_of(call, "automationState"));
     let agent = Agent::scheduler(call)?;
     if call.name == "automations status" {
         let ledger = match ledger(&file)? {
@@ -302,7 +302,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             Ok(data) => data,
             Err(threw) => return Some(print(json, &threw)),
         };
-        let text = crate::yaml::write(&data, None)?;
+        let text = crate::yaml::write(&data, None);
         return Some(say_data(json, &data, text.trim_end()));
     }
     if let Some(code) = crate::locked::no_folder(json, &file)? {
@@ -310,7 +310,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     }
     let install = call.name == "automations install";
     // ctx.open(), read before the mark so a config Rust cannot judge goes to the original whole.
-    let config = crate::config::read(&PathBuf::from(crate::profile::path(call, "config")?))?;
+    let config = crate::config::read(&PathBuf::from(crate::profile::path_of(call, "config")));
     let me = crate::self_path::me()?;
     // `lifecycle`: the operation is marked under the lock, the action runs, the mark goes.
     let token = crate::receipt_write::ulid(crate::state::now_ms())?;
@@ -342,8 +342,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             // Printed whole, details and all, once the mark is gone.
             Err(_) => return Some(Err(Threw("config", String::new()))),
             Ok(None) => {
-                let message =
-                    crate::config::not_found(&PathBuf::from(crate::profile::path(call, "config")?));
+                let message = crate::config::not_found(&PathBuf::from(crate::profile::path_of(
+                    call, "config",
+                )));
                 return Some(Err(Threw("not_found", message)));
             }
             Ok(Some(_)) => {}

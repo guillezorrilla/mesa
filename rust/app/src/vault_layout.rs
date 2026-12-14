@@ -87,7 +87,7 @@ pub fn init(vault: &Path, force: bool) -> Option<Result<Vec<&'static str>, Failu
 }
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
-    let config = match crate::config::open(call)? {
+    let config = match crate::config::loaded(call) {
         Ok(config) => config,
         Err(code) => return Some(code),
     };

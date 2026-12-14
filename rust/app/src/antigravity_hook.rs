@@ -29,8 +29,8 @@ pub fn answer(call: &Call, payload: &str) -> Option<ExitCode> {
 
 /// `antigravityInstruction`: `Some(None)` when there is none, `None` for the original.
 fn instruction(call: &Call, payload: &str) -> Option<Option<String>> {
-    let dir = crate::profile::path(call, "sessions")?;
-    let profile = crate::profile::name(call)?;
+    let dir = crate::profile::path_of(call, "sessions");
+    let profile = crate::profile::current(call);
     let Some(started) = crate::records::caller(&profile, Path::new(&dir))?.0 else {
         return Some(None);
     };
@@ -46,7 +46,7 @@ fn instruction(call: &Call, payload: &str) -> Option<Option<String>> {
     let owned = match started["agentSessionId"].as_str() {
         Some(owned) => Some(owned.to_owned()),
         None => {
-            let logs = crate::profile::path(call, "logs")?;
+            let logs = crate::profile::path_of(call, "logs");
             first_conversation(&format!("{logs}/{id}.agy.log"))
         }
     };

@@ -247,8 +247,8 @@ pub fn line(r: &Value) -> Vec<String> {
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
-    let profile = crate::profile::name(call)?;
-    let config = match crate::config::open(call)? {
+    let profile = crate::profile::current(call);
+    let config = match crate::config::loaded(call) {
         Ok(config) => config,
         Err(code) => return Some(code),
     };
@@ -280,7 +280,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             Some(say_data(json, &json!({"sources": rows}), &text))
         }
         "sources disconnect" => {
-            let source = call.one("source")?;
+            let source = call.arg("source");
             let removed = match connection::remove(&profile, source)? {
                 Err(message) => return Some(failed(json, &message)),
                 Ok(removed) => removed,

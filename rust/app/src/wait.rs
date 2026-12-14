@@ -59,7 +59,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             return Some(code);
         }
     }
-    let dir = crate::profile::path(call, "sessions")?;
+    let dir = crate::profile::path_of(call, "sessions");
     let dir = Path::new(&dir);
     let records: Vec<Value> = wanted
         .iter()
@@ -77,7 +77,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     }
     let start = crate::state::now_ms();
     let start_iso = crate::state::iso(start);
-    let events = crate::profile::path(call, "events")?;
+    let events = crate::profile::path_of(call, "events");
     let log = |id: &str| Path::new(&events).join(format!("{id}.jsonl"));
     let mut offsets: Vec<u64> = wanted
         .iter()

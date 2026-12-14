@@ -16,7 +16,7 @@ use crate::output::say_data;
 const RETAIN: usize = 5;
 
 pub fn create(call: &Call) -> Option<ExitCode> {
-    let mut settings = match crate::config::open(call)? {
+    let mut settings = match crate::config::loaded(call) {
         Ok(config) => config,
         Err(code) => return Some(code),
     };
@@ -25,8 +25,9 @@ pub fn create(call: &Call) -> Option<ExitCode> {
     // shift_remove: `remove` would swap the last field into the gap.
     fields.shift_remove("vault");
     fields.shift_remove("keys");
-    let projects = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
-    let prompts = crate::prompts::list(Path::new(&crate::profile::path(call, "prompts")?))?;
+    let projects =
+        crate::projects::registry(Path::new(&crate::profile::path_of(call, "registry")))?;
+    let prompts = crate::prompts::list(Path::new(&crate::profile::path_of(call, "prompts")))?;
     let ms = crate::state::now_ms();
     let created_at = crate::state::iso(ms);
     let archive = json!({
@@ -36,7 +37,7 @@ pub fn create(call: &Call) -> Option<ExitCode> {
         "projects": projects,
         "prompts": prompts,
     });
-    let dir = crate::profile::path(call, "backups")?;
+    let dir = crate::profile::path_of(call, "backups");
     let dir = Path::new(&dir);
     let name = format!(
         "backup-{}-{}.json",

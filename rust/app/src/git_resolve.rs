@@ -20,7 +20,7 @@ const CONFLICTS_FILE: &str = "mesa-conflicts.md";
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
-    let config = match crate::config::open(call)? {
+    let config = match crate::config::loaded(call) {
         Ok(config) => config,
         Err(code) => return Some(code),
     };

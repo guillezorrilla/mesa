@@ -21,7 +21,7 @@ const WARNING: &str =
 /// Past the config and the id's shape (opened.rs).
 pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
     let json = call.json;
-    let id = call.one("agentSessionId")?;
+    let id = call.arg("agentSessionId");
     let asked = call.values.value("project");
     let raw_name = call.values.value("name");
     let no_resume = call.values.given("no-resume");
@@ -68,7 +68,8 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
         Some(name) => Some(name.to_owned()),
         None => native_name(&home, agent, id)?,
     };
-    let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
+    let registry =
+        crate::projects::registry(Path::new(&crate::profile::path_of(call, "registry")))?;
     let found = project_of(&cwd, &registry);
     if let (Some(found), Some(asked)) = (found, asked)
         && asked != found

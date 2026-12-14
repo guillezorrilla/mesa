@@ -105,8 +105,8 @@ fn user_command(project: &Path) -> Option<String> {
 /// `callerCost`: the calling Mesa session and its estimated cost, each null when unknown.
 fn caller_cost(call: &Call) -> (Option<String>, Option<f64>) {
     let found = (|| {
-        let profile = crate::profile::name(call)?;
-        let sessions = PathBuf::from(crate::profile::path(call, "sessions")?);
+        let profile = crate::profile::current(call);
+        let sessions = PathBuf::from(crate::profile::path_of(call, "sessions"));
         let record = Value::Object(crate::records::caller(&profile, &sessions)?.0?);
         Some((record, sessions))
     })();
@@ -114,10 +114,8 @@ fn caller_cost(call: &Call) -> (Option<String>, Option<f64>) {
         return (None, None);
     };
     let id = record["id"].as_str().map(str::to_owned);
-    let cost = (|| {
-        let costs = crate::profile::path(call, "costs")?;
-        let config = crate::profile::path(call, "config")?;
-        crate::session_cost::cost(&sessions, Path::new(&costs), Path::new(&config), &record)
-    })();
+    let costs = crate::profile::path_of(call, "costs");
+    let config = crate::profile::path_of(call, "config");
+    let cost = crate::session_cost::cost(&sessions, Path::new(&costs), Path::new(&config), &record);
     (id, cost)
 }

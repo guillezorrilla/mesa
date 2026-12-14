@@ -279,22 +279,19 @@ fn load(file: &std::path::Path) -> Option<Result<Value, Failure>> {
         return Some(Ok(empty()));
     }
     let text = String::from_utf8(std::fs::read(file).ok()?).ok()?;
-    let read = match crate::yaml::read(file, &text)? {
+    let read = match crate::yaml::read(file, &text) {
         Ok(read) => read,
         Err(failure) => return Some(Err(failure)),
     };
     Some(match parse_file(&read) {
         Ok(tickets) => Ok(tickets),
-        Err(issues) => Err(schema::invalid_config(
-            &file.display().to_string(),
-            &issues,
-        )?),
+        Err(issues) => Err(schema::invalid_config(&file.display().to_string(), &issues)),
     })
 }
 
 /// `read`: ctx.open(), then the file, or EMPTY with none.
 pub fn read(call: &Call) -> Option<Result<Value, ExitCode>> {
-    if let Err(code) = crate::config::open(call)? {
+    if let Err(code) = crate::config::loaded(call) {
         return Some(Err(code));
     }
     Some(load(&file(call)?)?.map_err(|f| f.answer(call.json)))
@@ -307,7 +304,7 @@ pub fn update<R>(
     call: &Call,
     change: impl FnOnce(&mut Value) -> Result<R, Option<ExitCode>>,
 ) -> Option<Result<R, ExitCode>> {
-    if let Err(code) = crate::config::open(call)? {
+    if let Err(code) = crate::config::loaded(call) {
         return Some(Err(code));
     }
     let file = file(call)?;
@@ -324,11 +321,11 @@ pub fn update<R>(
         let next = match parse_file(&current) {
             Ok(next) => next,
             Err(issues) => {
-                let failure = schema::invalid_config(&file.display().to_string(), &issues)?;
+                let failure = schema::invalid_config(&file.display().to_string(), &issues);
                 return Some(Err(failure.answer(call.json)));
             }
         };
-        let text = crate::yaml::write(&next, Some(HEADER))?;
+        let text = crate::yaml::write(&next, Some(HEADER));
         crate::state::write_atomic(&file, text.as_bytes(), 0o600)?;
         Some(Ok(result))
     })?;
@@ -594,7 +591,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             Some(say_data(json, &Value::Array(rows), &text))
         }
         "tickets views rename" => {
-            let (name, to) = (call.one("name")?, call.one("to")?);
+            let (name, to) = (call.one("name")?, call.arg("to"));
             let done = update(call, |tickets| {
                 let Some(at) = view_at(tickets, name) else {
                     return Err(Some(not_found_view(json, name)));
@@ -665,7 +662,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             })
         }
         "tickets follow" => {
-            let (name, wanted) = (call.one("project")?, call.one("view")?);
+            let (name, wanted) = (call.one("project")?, call.arg("view"));
             let key = match project(call, name)? {
                 Ok(key) => key,
                 Err(code) => return Some(code),
@@ -702,7 +699,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             settle(done, |names| following(json, key, names))
         }
         "tickets unfollow" => {
-            let (name, wanted) = (call.one("project")?, call.one("view")?);
+            let (name, wanted) = (call.one("project")?, call.arg("view"));
             let key = match project(call, name)? {
                 Ok(key) => key,
                 Err(code) => return Some(code),
@@ -840,10 +837,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 None
             } else {
                 let name = call.one("name")?;
-                if let Err(code) = crate::config::open(call)? {
+                if let Err(code) = crate::config::loaded(call) {
                     return Some(code);
                 }
-                let file = crate::profile::path(call, "prompts")?;
+                let file = crate::profile::path_of(call, "prompts");
                 let saved = crate::prompts::list(std::path::Path::new(&file))?;
                 let Some(found) = saved
                     .iter()

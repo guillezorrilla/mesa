@@ -44,8 +44,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let masks = crate::js_json::truthy(&config["logs"]["mask"]);
     let goal = match (conversation, group) {
         (Some(id), _) => {
-            let asks =
-                crate::logs_asks::read_asks(Path::new(&crate::profile::path(call, "cloudAsks")?))?;
+            let asks = crate::logs_asks::read_asks(Path::new(&crate::profile::path_of(
+                call,
+                "cloudAsks",
+            )))?;
             let Some(ask) = asks.into_iter().find(|a| a["id"] == id) else {
                 return Some(fail(
                     json,

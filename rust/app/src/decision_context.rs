@@ -66,7 +66,7 @@ pub fn sources_of(
     let project = session.get("project").and_then(Value::as_str)?;
     let scope = (project != crate::launch::GENERAL).then_some(project);
     let id = session.get("id").and_then(Value::as_str);
-    let dir = crate::profile::path(call, "sessions")?;
+    let dir = crate::profile::path_of(call, "sessions");
     let overview =
         match crate::project_context::project_context(Path::new(&dir), vault, project, id)? {
             Ok(o) => o,

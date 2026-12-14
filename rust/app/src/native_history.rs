@@ -100,7 +100,7 @@ pub fn history(call: &Call) -> Option<ExitCode> {
 /// where the project has no native conversations; any to search are the original's.
 pub fn search(call: &Call) -> Option<ExitCode> {
     // nativeDeps() opens the profile first.
-    if let Err(code) = crate::config::open(call)? {
+    if let Err(code) = crate::config::loaded(call) {
         return Some(code);
     }
     let query = call.rest("words").join(" ");
@@ -173,10 +173,11 @@ fn listed(call: &Call) -> Option<Result<Vec<Row>, ExitCode>> {
     if let Err(code) = crate::projects::opened(call, name)? {
         return Some(Err(code));
     }
-    let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
+    let registry =
+        crate::projects::registry(Path::new(&crate::profile::path_of(call, "registry")))?;
     let root = registry.iter().find(|e| e["name"] == name)?["path"].as_str()?;
     let root = crate::js_json::hold(root);
-    let sessions = crate::profile::path(call, "sessions")?;
+    let sessions = crate::profile::path_of(call, "sessions");
     let (records, unreadable) = crate::records::scan(Path::new(&sessions))?;
     if unreadable > 0 {
         return None;
@@ -212,7 +213,7 @@ fn listed(call: &Call) -> Option<Result<Vec<Row>, ExitCode>> {
 /// otherProfilesSessions: the agent session ids the records of this home's other profiles hold.
 pub(crate) fn elsewhere(call: &Call) -> Option<Vec<String>> {
     let home = home()?;
-    let profile = crate::profile::name(call)?;
+    let profile = crate::profile::current(call);
     let mut ids = Vec::new();
     let Ok(entries) = fs::read_dir(Path::new(&home).join(".mesa")) else {
         return Some(ids);

@@ -26,14 +26,14 @@ pub fn caller(call: &Call) -> Option<Caller> {
             run: None,
         });
     };
-    let profile = crate::profile::name(call)?;
+    let profile = crate::profile::current(call);
     let window_profile = match std::env::var_os("MESA_PROFILE") {
         Some(p) => p.into_string().ok()?,
         None => profile.clone(),
     };
     let mut run = None;
     if window_profile == profile {
-        let dir = crate::profile::path(call, "sessions")?;
+        let dir = crate::profile::path_of(call, "sessions");
         let record = crate::records::find(std::path::Path::new(&dir), &id)?.ok()?;
         if record.is_some_and(|r| r.get("kind").and_then(Value::as_str) == Some("run")) {
             run = Some(id);
@@ -139,7 +139,7 @@ pub fn keep_queries(
     let Some(run) = &caller.run else {
         return Some(());
     };
-    let dir = crate::profile::path(call, "runs")?;
+    let dir = crate::profile::path_of(call, "runs");
     let file = std::path::Path::new(&dir).join(format!("{run}.queries.jsonl"));
     use std::os::unix::fs::OpenOptionsExt;
     let mut out = std::fs::OpenOptions::new()

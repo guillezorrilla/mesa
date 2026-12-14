@@ -14,7 +14,7 @@ use crate::schema::{self, is_js_space, js_trim};
 use crate::vault_links::{Resolution, index, resolve_links};
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
-    let config = match crate::config::open(call)? {
+    let config = match crate::config::loaded(call) {
         Ok(config) => config,
         Err(code) => return Some(code),
     };
@@ -312,7 +312,7 @@ fn parse_canvas(input: &Value) -> Option<Value> {
 /// named that note to this very session; once per advice.
 pub fn note_opened(call: &Call, session: &Map<String, Value>, note: &str) -> Option<()> {
     const ADVICE_MS: i64 = 30 * 86_400_000;
-    let dir = crate::profile::path(call, "decisionLog")?;
+    let dir = crate::profile::path_of(call, "decisionLog");
     let id = session.get("id")?.as_str()?;
     let since = crate::state::iso(crate::state::now_ms() - ADVICE_MS);
     let filter = crate::decision_log::Filter {

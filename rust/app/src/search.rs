@@ -17,11 +17,12 @@ const GROUP_LIMIT: usize = 50;
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     // projects.list() opens the profile first, then the board is looked at, then the config read.
-    let config = match crate::config::open(call)? {
+    let config = match crate::config::loaded(call) {
         Ok(config) => config,
         Err(code) => return Some(code),
     };
-    let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
+    let registry =
+        crate::projects::registry(Path::new(&crate::profile::path_of(call, "registry")))?;
     let projects = crate::projects::rows(&registry, &config)?;
     // mesa.sessions.tree(): the board as `mesa sessions --tree` reads it.
     let sessions = match crate::board::empty(call) {

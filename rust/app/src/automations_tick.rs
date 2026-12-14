@@ -64,7 +64,8 @@ fn observe(
         .get("observedAt")
         .and_then(Value::as_str)
         .map(str::to_owned);
-    let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
+    let registry =
+        crate::projects::registry(Path::new(&crate::profile::path_of(call, "registry")))?;
     let mut observed = Vec::new();
     for rule in rules {
         let key = hex(Sha256::digest(crate::js_json::compact(rule).as_bytes()).as_slice());
@@ -230,7 +231,7 @@ fn to_stop(call: &Call, interrupted: &[Value]) -> Option<Vec<Value>> {
     if interrupted.is_empty() {
         return Some(Vec::new());
     }
-    let dir = crate::profile::path(call, "sessions")?;
+    let dir = crate::profile::path_of(call, "sessions");
     let dir = Path::new(&dir);
     let mut stops = Vec::new();
     for r in crate::records::readable(dir)? {
@@ -248,7 +249,7 @@ fn to_stop(call: &Call, interrupted: &[Value]) -> Option<Vec<Value>> {
 /// would act, or when unsure, before anything is written.
 pub fn answer(call: &Call, rules: &[Value]) -> Option<ExitCode> {
     let enabled: Vec<&Value> = rules.iter().filter(|r| r["enabled"] == true).collect();
-    let file = crate::profile::path(call, "automationState")?;
+    let file = crate::profile::path_of(call, "automationState");
     let file = Path::new(&file);
     let now = crate::state::now_ms();
     let token = crate::receipt_write::ulid(now)?;
@@ -287,7 +288,7 @@ pub fn answer(call: &Call, rules: &[Value]) -> Option<ExitCode> {
     let stops = to_stop(call, &interrupted)?;
     // A ledger yaml.rs cannot write (a character past U+FFFF) is the original's, found before the
     // notices are sent; a failed run's notice says no more than the ledger does.
-    crate::yaml::write(&Value::Object(before.clone()), None)?;
+    crate::yaml::write(&Value::Object(before.clone()), None);
     // The notices as `notifications deliver` sends them (a busy tick sends none): before the
     // claim when it fails no run, after the failures otherwise, when a helper to run is the
     // original's.
@@ -325,7 +326,7 @@ pub fn answer(call: &Call, rules: &[Value]) -> Option<ExitCode> {
     };
     // A worker that came up meanwhile: busy, with the notices already sent.
     let data = if claimed.is_some() {
-        let dir = crate::profile::path(call, "sessions")?;
+        let dir = crate::profile::path_of(call, "sessions");
         for r in &stops {
             if let Err(failed) = crate::stop::stop_live(call, Path::new(&dir), r, true) {
                 release()?;
@@ -428,7 +429,7 @@ pub fn answer(call: &Call, rules: &[Value]) -> Option<ExitCode> {
     };
     let text = match call.json {
         true => String::new(),
-        false => crate::yaml::write(&data, None)?,
+        false => crate::yaml::write(&data, None),
     };
     Some(crate::output::say_data(call.json, &data, text.trim_end()))
 }

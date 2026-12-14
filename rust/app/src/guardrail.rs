@@ -38,7 +38,8 @@ pub(crate) fn secrets(config: Option<&Value>) -> Option<Vec<String>> {
 /// faro.ts's `level`: the project's `guardrail` from its mesa.yaml through the registry, none
 /// when the registry, the entry or the file does not read (its catch).
 fn level(call: &Call, project: &str) -> Option<String> {
-    let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
+    let registry =
+        crate::projects::registry(Path::new(&crate::profile::path_of(call, "registry")))?;
     let entry = registry.iter().find(|e| e["name"] == project)?;
     let project = crate::projects::project_full(entry["path"].as_str()?)?.ok()?;
     Some(project["guardrail"].as_str()?.to_owned())
@@ -83,7 +84,7 @@ impl Check {
 /// be read, asks; else it allows. `None` for the original to judge.
 pub fn check(call: &Call, text: &str, project: Option<&str>) -> Option<Check> {
     let started = crate::state::now_ms();
-    let config = crate::config::load(Path::new(&crate::profile::path(call, "config")?))?;
+    let config = crate::config::load(Path::new(&crate::profile::path_of(call, "config")))?;
     let held = secrets(config.as_ref())?
         .iter()
         .any(|s| s.encode_utf16().count() >= 4 && text.contains(s.as_str()));

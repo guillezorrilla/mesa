@@ -223,7 +223,7 @@ pub fn read(call: &Call) -> Option<Result<Read, ExitCode>> {
         Some(value) => usize::try_from(crate::lookups::whole(value)?).ok()?,
         None => CHAT_COUNT,
     };
-    let sessions = crate::profile::path(call, "sessions")?;
+    let sessions = crate::profile::path_of(call, "sessions");
     let record = crate::records::get(Path::new(&sessions), id)?;
     let read = match crate::responses::read(&record, id, count.checked_add(1)?, json)? {
         Ok(read) => read,

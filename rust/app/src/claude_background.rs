@@ -111,7 +111,7 @@ pub fn ensure_view(
     if pane.as_ref().is_some_and(|p| p["dead"] != true) {
         return Some(Ok(()));
     }
-    let ctx = Ctx::new(call, crate::config::open(call)?.ok()?)?;
+    let ctx = Ctx::new(call, crate::config::loaded(call).ok()?)?;
     let agent = r.get("agent")?.as_str()?;
     let project = r.get("project")?.as_str()?;
     let (dir, skills) = if project == crate::launch::GENERAL {

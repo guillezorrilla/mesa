@@ -13,7 +13,7 @@ use crate::output::say_data;
 pub fn answer(call: &Call, project: &str, checkout: Value) -> Option<ExitCode> {
     // worktreeCount's store.list() throws on a record that does not read (beside git's reads,
     // which settle first is the original's); the sessions holding a branch of this project's.
-    let sessions = crate::profile::path(call, "sessions")?;
+    let sessions = crate::profile::path_of(call, "sessions");
     let (records, unreadable) = crate::records::scan(std::path::Path::new(&sessions))?;
     if unreadable > 0 {
         return None;

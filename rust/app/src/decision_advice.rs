@@ -39,7 +39,7 @@ fn model_for(call: &Call, session: &Map<String, Value>) -> Option<String> {
     if model == "none" {
         return None;
     }
-    let dir = crate::profile::path(call, "decisions")?;
+    let dir = crate::profile::path_of(call, "decisions");
     let state = crate::session_decisions::read(&dir, session["id"].as_str()?)?.ok()?;
     (state.get("off") != Some(&Value::Bool(true))).then_some(model)
 }
@@ -99,13 +99,13 @@ pub fn advise(
             clip(&words, ADVICE_CHARS)
         });
     let id = session["id"].as_str()?;
-    let log = crate::profile::path(call, "decisionLog")?;
+    let log = crate::profile::path_of(call, "decisionLog");
     let note = top.and_then(|t| note_path(&t["id"]));
     let advised = advice.is_some();
     let repeat = advised && note.is_some_and(|n| already_sent(Path::new(&log), id, n));
     let text = advice.filter(|_| !repeat);
     if text.is_some() {
-        saw(&crate::profile::path(call, "decisions")?, id, "advice")?;
+        saw(&crate::profile::path_of(call, "decisions"), id, "advice")?;
     }
     if !ready_only {
         // adviceEntry: the note advised when sent or held back; the prompt is never kept.
@@ -222,7 +222,7 @@ pub fn check_done(call: &Call, session: &Map<String, Value>, reply: &str) -> Opt
     });
     let id = session["id"].as_str()?;
     if text.is_some() {
-        saw(&crate::profile::path(call, "decisions")?, id, "advice")?;
+        saw(&crate::profile::path_of(call, "decisions"), id, "advice")?;
     }
     // doneEntry: the reply is never kept.
     let mut entry = Map::new();
@@ -256,7 +256,7 @@ pub fn check_done(call: &Call, session: &Map<String, Value>, reply: &str) -> Opt
     if e["latencyMs"].as_f64().is_some_and(|l| l != 0.0) {
         entry.insert("latencyMs".into(), e["latencyMs"].clone());
     }
-    let log = crate::profile::path(call, "decisionLog")?;
+    let log = crate::profile::path_of(call, "decisionLog");
     crate::decision_log::append(Path::new(&log), entry);
     text
 }

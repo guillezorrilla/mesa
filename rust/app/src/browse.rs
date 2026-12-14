@@ -134,11 +134,11 @@ fn descendants(
 /// `mesa sources browse <source> [node]`.
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
-    let source = call.one("source")?;
+    let source = call.arg("source");
     let node = call.one("node");
     let flag = |name: &str| call.values.value(name).filter(|v| !v.is_empty());
     let (cursor, search) = (flag("cursor"), flag("search"));
-    if let Err(code) = crate::config::open(call)? {
+    if let Err(code) = crate::config::loaded(call) {
         return Some(code);
     }
     let src = Sources::of(call)?;

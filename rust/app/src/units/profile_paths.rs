@@ -43,7 +43,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
     }
     let json = call.json;
     match call.name.as_str() {
-        "config" => match crate::config::open(call)? {
+        "config" => match crate::config::loaded(call) {
             Err(code) => Some(code),
             Ok(config) => {
                 let data = crate::config::redacted(config);
@@ -52,7 +52,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
             }
         },
         "projects" => {
-            let config = match crate::config::open(call)? {
+            let config = match crate::config::loaded(call) {
                 Ok(config) => config,
                 Err(code) => return Some(code),
             };
@@ -63,7 +63,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
                     .unwrap_or_default()
                     .to_owned()
             });
-            let file = crate::profile::path(call, "registry")?;
+            let file = crate::profile::path_of(call, "registry");
             let registry = match crate::projects::registry_read(Path::new(&file))? {
                 Ok(registry) => registry,
                 Err(failure) => return Some(failure.answer(json)),
@@ -87,7 +87,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
                 ));
             }
             let sessions = if sort == "last-session" || sort == "active-sessions" {
-                let dir = crate::profile::path(call, "sessions")?;
+                let dir = crate::profile::path_of(call, "sessions");
                 crate::records::readable(Path::new(&dir))?
             } else {
                 Vec::new()
@@ -157,7 +157,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
             let ids: Vec<&str> = std::iter::once(call.one("session")?)
                 .chain(call.rest("more").iter().map(String::as_str))
                 .collect();
-            let dir = crate::profile::path(call, "sessions")?;
+            let dir = crate::profile::path_of(call, "sessions");
             let dir = Path::new(&dir);
             let mut unknown = Vec::new();
             for id in &ids {
@@ -280,22 +280,22 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "review responses" => crate::lookups::session(call, call.one("session")?)
             .or_else(|| crate::responses::list(call)),
         "merge" => {
-            crate::lookups::session(call, call.one("child")?).or_else(|| crate::merge::answer(call))
+            crate::lookups::session(call, call.arg("child")).or_else(|| crate::merge::answer(call))
         }
         // openDeps() runs ctx.open() first: the config loads before the record is read.
-        "fork" => match crate::config::open(call)? {
+        "fork" => match crate::config::loaded(call) {
             Err(code) => Some(code),
             Ok(config) => crate::fork::answer(call, config),
         },
-        "wake" => match crate::config::open(call)? {
+        "wake" => match crate::config::loaded(call) {
             Err(code) => Some(code),
             Ok(config) => crate::wake::answer(call, config),
         },
-        "swap" => match crate::config::open(call)? {
+        "swap" => match crate::config::loaded(call) {
             Err(code) => Some(code),
             Ok(config) => crate::swap::answer(call, config),
         },
-        "handoff" => match crate::config::open(call)? {
+        "handoff" => match crate::config::loaded(call) {
             Err(code) => Some(code),
             Ok(config) => crate::handoff::answer(call, config),
         },
@@ -328,8 +328,8 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "decisions place" => crate::decision_place::answer(call),
         // mesa.info(): the profile's name and folder, read from nothing.
         "profile" => {
-            let name = crate::profile::name(call)?;
-            let dir = crate::profile::path(call, "root")?;
+            let name = crate::profile::current(call);
+            let dir = crate::profile::path_of(call, "root");
             Some(say_data(json, &json!({"profile": name, "dir": dir}), &name))
         }
         "check" if !call.values.given("checkout") && !call.values.given("timeout") => {

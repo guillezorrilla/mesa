@@ -59,7 +59,7 @@ fn key_of(provider: &str, input: &str) -> Option<Result<String, Failure>> {
 /// The tickets commands on one ticket.
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
-    let (provider, given) = ticket_ref(call.one("key")?);
+    let (provider, given) = ticket_ref(call.arg("key"));
     let key = or_fail!(json, key_of(provider, given));
     let src = Sources::of(call)?;
     let at = call.values.value("site");

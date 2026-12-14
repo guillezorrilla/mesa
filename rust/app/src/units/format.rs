@@ -26,7 +26,7 @@ pub fn run(_command: &str, _matches: &ArgMatches) -> ExitCode {
 }
 
 fn answer(call: &Call) -> Option<ExitCode> {
-    let file = crate::profile::path(call, "tasks")?;
+    let file = crate::profile::path_of(call, "tasks");
     let file = Path::new(&file);
     match call.name.as_str() {
         "tasks" => list_tasks(call, file),
@@ -193,7 +193,7 @@ fn resolve_gate(call: &Call, file: &Path) -> Option<ExitCode> {
     let id = call.one("id")?;
     if let Some(window) = crate::profile::window_id() {
         // callerOf reads this profile's record of the window's session, which may not read.
-        let profile = crate::profile::name(call)?;
+        let profile = crate::profile::current(call);
         let window_profile = std::env::var("MESA_PROFILE").unwrap_or_else(|_| profile.clone());
         if window_profile == profile && crate::profile::has_record(call, &window)? {
             return None;

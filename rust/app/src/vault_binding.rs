@@ -23,8 +23,8 @@ pub fn binding(
     id: &str,
     window_profile: Option<&str>,
 ) -> Option<Result<Record, Unbound>> {
-    let profile = crate::profile::name(call)?;
-    let dir = crate::profile::path(call, "sessions")?;
+    let profile = crate::profile::current(call);
+    let dir = crate::profile::path_of(call, "sessions");
     let dir = Path::new(&dir);
     // callerOf: the window's profile, else this one.
     let session = if window_profile.unwrap_or(&profile) == profile {

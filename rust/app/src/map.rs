@@ -19,7 +19,7 @@ const LAYOUT_FOLDERS: [&str; 5] = ["raw", "wiki", "projects", "receipts", "daily
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
-    let config = match crate::config::open(call)? {
+    let config = match crate::config::loaded(call) {
         Ok(config) => config,
         Err(code) => return Some(code),
     };
@@ -39,8 +39,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     if std::fs::symlink_metadata(&file).is_ok_and(|m| !m.is_file()) {
         return None;
     }
-    let records = crate::records::readable(Path::new(&crate::profile::path(call, "sessions")?))?;
-    let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
+    let records = crate::records::readable(Path::new(&crate::profile::path_of(call, "sessions")))?;
+    let registry =
+        crate::projects::registry(Path::new(&crate::profile::path_of(call, "registry")))?;
     let items = if records.is_empty() {
         Vec::new()
     } else {
@@ -48,7 +49,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     };
     let now = crate::state::now_ms();
     let options = Options {
-        profile: &crate::profile::name(call)?,
+        profile: &crate::profile::current(call),
         from: now - 30 * DAY_MS,
         through: now,
         all: call.values.given("all"),

@@ -23,14 +23,14 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         ))
     };
     // Any other event, and any window that is no session's, is not Mesa's.
-    if call.one("event")? != "pane-died" {
+    if call.arg("event") != "pane-died" {
         return none();
     }
-    let (project, window) = (call.one("project")?, call.one("window")?);
+    let (project, window) = (call.one("project")?, call.arg("window"));
     let Some(id) = id_of_window(window) else {
         return none();
     };
-    let dir = crate::profile::path(call, "sessions")?;
+    let dir = crate::profile::path_of(call, "sessions");
     let dir = Path::new(&dir);
     let found = match crate::records::find(dir, id)? {
         Ok(Some(r)) => Value::Object(r),
@@ -51,7 +51,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         return none();
     }
     let queue = if crate::hook_due::queued_after(dir, id)? {
-        let ctx = crate::launch::Ctx::new(call, crate::config::open(call)?.ok()?)?;
+        let ctx = crate::launch::Ctx::new(call, crate::config::loaded(call).ok()?)?;
         let due = crate::queue_start::plan(call, &ctx, id)?;
         Some((ctx, due))
     } else {
@@ -101,9 +101,9 @@ struct Run {
 /// A run whose wait is gone: `None` when its output lands in the vault (a note or a Vault
 /// capture, finishRun's), the original's to write.
 fn settle(call: &Call, run: &Value, pane: Option<&Value>) -> Option<Run> {
-    let config = crate::config::open(call)?.ok()?;
+    let config = crate::config::loaded(call).ok()?;
     let ctx = crate::launch::Ctx::new(call, config)?;
-    let runs = crate::profile::path(call, "runs")?;
+    let runs = crate::profile::path_of(call, "runs");
     let exit = pane
         .filter(|p| p["dead"] == true)
         .map(crate::run_result::Exit::of_pane);
@@ -217,7 +217,7 @@ fn exit(e: &Ending) -> Option<bool> {
 /// (a run ended, a receipt marked). `Some(true)` when this call recorded it; `None` when the
 /// record does not read.
 pub(crate) fn board_exit(call: &Call, row: &Value) -> Option<bool> {
-    let dir = crate::profile::path(call, "sessions")?;
+    let dir = crate::profile::path_of(call, "sessions");
     let dir = Path::new(&dir);
     let (project, window) = (
         row["tmux"]["session"].as_str()?,

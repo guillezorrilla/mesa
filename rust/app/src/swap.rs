@@ -16,7 +16,7 @@ use crate::output::{fail, usage_error};
 pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
     let json = call.json;
     let id = call.one("session")?;
-    let to = call.one("agent")?;
+    let to = call.arg("agent");
     if let Some(code) = crate::lookups::session(call, id) {
         return Some(code);
     }

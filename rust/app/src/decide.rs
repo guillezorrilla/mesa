@@ -270,8 +270,8 @@ pub(crate) fn scope(
     session: Option<&str>,
 ) -> Option<Result<Scope, ExitCode>> {
     let json = call.json;
-    let profile = crate::profile::name(call)?;
-    let dir = std::path::PathBuf::from(crate::profile::path(call, "sessions")?);
+    let profile = crate::profile::current(call);
+    let dir = std::path::PathBuf::from(crate::profile::path_of(call, "sessions"));
     let (actor, _) = crate::records::caller(&profile, &dir)?;
     let on = |r: &Map<String, Value>, p: &str| projects_of(r).iter().any(|x| x == p);
     let session = match session.filter(|s| !s.is_empty()) {
@@ -348,7 +348,7 @@ pub fn answer(call: &Call, text: &str) -> Option<ExitCode> {
         return Some(usage_error(json, "a project decision needs a rationale"));
     }
     // configIfAny: before init, or a config that does not read, the rules alone and no vault.
-    let file = crate::profile::path(call, "config")?;
+    let file = crate::profile::path_of(call, "config");
     let config = crate::config::load(std::path::Path::new(&file))?;
     let questions = match questions(raw) {
         Ok(q) => q,
@@ -430,7 +430,7 @@ pub(crate) fn ask_unruled(
         .unwrap_or("none")
         .to_owned();
     if model != "none" {
-        let profile = crate::profile::name(call)?;
+        let profile = crate::profile::current(call);
         let config = config?;
         match asked(&profile, config, &model, state, questions, seconds)? {
             Ok(reply) => {
@@ -515,7 +515,7 @@ pub(crate) fn keep(
         ..Default::default()
     };
     let vault = crate::receipt_write::vault_of(config)?;
-    let profile = crate::profile::name(call)?;
+    let profile = crate::profile::current(call);
     Some(crate::receipt_write::kept(
         vault,
         &profile,

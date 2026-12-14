@@ -71,7 +71,7 @@ fn bases() -> [(&'static str, Value); 2] {
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
-    let config = match crate::config::open(call)? {
+    let config = match crate::config::loaded(call) {
         Ok(config) => config,
         Err(code) => return Some(code),
     };
@@ -90,7 +90,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 Ok(meta) if meta.is_file() => Some(fs::read_to_string(&file).ok()?),
                 Ok(_) => return None,
             };
-            let text = format!("{OWNER}{}", crate::yaml::write(&definition, None)?);
+            let text = format!("{OWNER}{}", crate::yaml::write(&definition, None));
             files.push((path, file, current, text));
         }
         let (mut written, mut kept) = (Vec::new(), Vec::new());

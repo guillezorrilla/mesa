@@ -18,7 +18,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     if let Some(code) = crate::lookups::session(call, id) {
         return Some(code);
     }
-    let dir = crate::profile::path(call, "sessions")?;
+    let dir = crate::profile::path_of(call, "sessions");
     let dir = Path::new(&dir);
     if call.name == "browser clear" {
         let written = crate::records::update(dir, id, |_| vec![("browserSelection", None)])?;
@@ -163,7 +163,7 @@ fn selection(
     {
         return refuse("browser feedback needs an interactive agent session");
     }
-    if call.values.value("selection-profile")? != crate::profile::name(call)? {
+    if call.values.value("selection-profile")? != crate::profile::current(call) {
         return refuse("the browser selection belongs to another Mesa profile");
     }
     let selector = call.values.value("selector")?;

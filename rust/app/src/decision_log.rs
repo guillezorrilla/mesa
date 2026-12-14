@@ -232,7 +232,7 @@ pub fn answer(call: &crate::dispatch::Call) -> Option<std::process::ExitCode> {
         return Some(crate::output::fail(json, "internal", "Invalid time value"));
     };
     let session = call.values.value("session").filter(|s| !s.is_empty());
-    let dir = crate::profile::path(call, "decisionLog")?;
+    let dir = crate::profile::path_of(call, "decisionLog");
     let filter = Filter {
         since: Some(&from),
         session,

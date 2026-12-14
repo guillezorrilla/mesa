@@ -12,7 +12,7 @@ type Record = Map<String, Value>;
 /// `decisionBinding(ctx, given)`: the live session, or why none (a usage refusal). `None` for
 /// a record this port cannot read.
 pub fn binding(call: &Call, given: Option<&str>) -> Option<Result<Record, String>> {
-    let profile = crate::profile::name(call)?;
+    let profile = crate::profile::current(call);
     let given = given.filter(|g| !g.is_empty());
     let caller = crate::profile::window_id();
     if let (Some(c), Some(g)) = (&caller, given)

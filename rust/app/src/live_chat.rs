@@ -525,7 +525,7 @@ pub fn folder(call: &Call, r: &Map<String, Value>) -> Option<Result<String, Exit
     let dir = if project == crate::records::GENERAL_PROJECT {
         None
     } else {
-        if let Err(code) = crate::config::open(call)? {
+        if let Err(code) = crate::config::loaded(call) {
             return Some(Err(code));
         }
         match crate::launch::project_dir(call, project)? {

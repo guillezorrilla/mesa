@@ -16,12 +16,13 @@ use crate::schema::js_trim;
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
-    let config = match crate::config::open(call)? {
+    let config = match crate::config::loaded(call) {
         Ok(config) => config,
         Err(code) => return Some(code),
     };
     let project = call.one("project")?;
-    let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
+    let registry =
+        crate::projects::registry(Path::new(&crate::profile::path_of(call, "registry")))?;
     // findProject, then resolveCheckout.
     let Some(entry) = registry.iter().find(|e| e["name"] == project) else {
         let message = format!("no project named {project}; see mesa projects");

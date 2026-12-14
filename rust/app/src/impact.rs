@@ -385,7 +385,7 @@ pub fn report(call: &Call) -> Option<ExitCode> {
     {
         return Some(code);
     }
-    let sessions = crate::profile::path(call, "sessions")?;
+    let sessions = crate::profile::path_of(call, "sessions");
     if let Some(session) = session {
         // store.get: an unknown id is not_found; a record that does not read is the original's.
         if let Some(code) = crate::lookups::session(call, session) {
@@ -398,7 +398,7 @@ pub fn report(call: &Call) -> Option<ExitCode> {
         return None;
     }
     let since = crate::state::iso(since_ms);
-    let dir = crate::profile::path(call, "decisionLog")?;
+    let dir = crate::profile::path_of(call, "decisionLog");
     let filter = Filter {
         since: Some(&since),
         session,
@@ -406,9 +406,9 @@ pub fn report(call: &Call) -> Option<ExitCode> {
     };
     let entries = crate::decision_log::read(Path::new(&dir), &filter)?;
     // configIfAny: no config, no receipts.
-    let config = crate::config::load(Path::new(&crate::profile::path(call, "config")?))?;
+    let config = crate::config::load(Path::new(&crate::profile::path_of(call, "config")))?;
     let vault = config.as_ref().and_then(|c| c["vault"].as_str());
-    let profile = crate::profile::name(call)?;
+    let profile = crate::profile::current(call);
     let receipts = match vault {
         Some(vault) if Path::new(vault).exists() => {
             receipts(Path::new(vault), &since, &profile, session, project)?
@@ -428,7 +428,7 @@ pub fn report(call: &Call) -> Option<ExitCode> {
         .chain(receipt_sessions.iter().map(String::as_str))
         .filter(|id| crate::js_json::held_plain(id).as_deref() == Some(*id))
         .collect();
-    let events = crate::profile::path(call, "events")?;
+    let events = crate::profile::path_of(call, "events");
     let records =
         crate::impact_records::gather(&named, Path::new(&sessions), Path::new(&events), vault)?;
 

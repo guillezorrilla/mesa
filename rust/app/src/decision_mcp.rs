@@ -35,7 +35,7 @@ fn ready(call: &Call) -> Option<Result<Map<String, Value>, String>> {
         ));
     }
     let id = session["id"].as_str()?;
-    let dir = crate::profile::path(call, "decisions")?;
+    let dir = crate::profile::path_of(call, "decisions");
     match crate::session_decisions::read(&dir, id)? {
         Ok(s) if s.get("off") == Some(&Value::Bool(true)) => {
             Some(Err(format!("decision assistance is off for session {id}")))

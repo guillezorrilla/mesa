@@ -1,7 +1,6 @@
 //! The parts of zod core's schemas use, for the front door's validators: a value passes as zod
 //! parses it (its output, keys in the shape's order, defaults filled in), or fails with the issues
-//! zod 4 gives, in its order and its words (`check`). An issue this port cannot word (`Matches`,
-//! `Only`) is unworded, for the original to report.
+//! zod 4 gives, in its order and its words (`check`); a regex's issue does not quote the regex.
 
 use serde_json::{Map, Value, json};
 
@@ -33,7 +32,7 @@ pub enum S {
     AbsPath,
     /// `z.iso.datetime()`.
     Time,
-    /// `z.string().regex(re)`, the regex as a test; its issue unworded.
+    /// `z.string().regex(re)`, the regex as a test; its issue names no regex.
     Matches(fn(&str) -> bool),
     /// `z.string().regex(re, message)` or `.refine(test, message)`: the test and its issue's words.
     Pattern(fn(&str) -> bool, &'static str),
@@ -51,7 +50,7 @@ pub enum S {
     /// A missing field takes this value (`.default`), or `{}` parsed (`.prefault({})`).
     Default(Box<S>, Value),
     Prefault(Box<S>),
-    /// Only this exact value or none: a shape this port leaves to the original (unworded).
+    /// Only this exact value or none (`z.literal`).
     Only(Value),
     /// `.nullable()`: null passes as itself.
     Nullable(Box<S>),
@@ -129,8 +128,6 @@ pub struct Issue {
     pub message: String,
     cont: Option<bool>,
     pub keys: Vec<String>,
-    /// False for an issue only the original words.
-    pub worded: bool,
 }
 
 impl Issue {
@@ -140,14 +137,6 @@ impl Issue {
             message: message.into(),
             cont,
             keys: Vec::new(),
-            worded: true,
-        }
-    }
-
-    fn unworded() -> Issue {
-        Issue {
-            worded: false,
-            ..Issue::new("", None)
         }
     }
 
@@ -442,7 +431,11 @@ fn run(s: &S, value: Option<&Value>) -> Run {
             iso_datetime,
             Issue::new("Invalid ISO datetime", Some(true)),
         ),
-        Matches(test) => string_check(value, test, Issue::unworded()),
+        Matches(test) => string_check(
+            value,
+            test,
+            Issue::new("Invalid string: must match pattern", Some(true)),
+        ),
         Pattern(test, message) => string_check(value, test, Issue::new(*message, Some(true))),
         List(item) => Run::of(value.cloned()).with_items(item, value),
         Items(item, min, max) => {
@@ -519,7 +512,10 @@ fn run(s: &S, value: Option<&Value>) -> Run {
         Only(expected) => {
             let mut r = Run::of(value.cloned());
             if value != Some(expected) {
-                r.push(Issue::unworded());
+                r.push(Issue::new(
+                    format!("Invalid input: expected {expected}"),
+                    None,
+                ));
             }
             r
         }
@@ -687,12 +683,12 @@ pub fn parse(s: &S, value: Option<&Value>) -> Option<Option<Value>> {
 }
 
 /// lib/schema.ts `parseWith`'s failure: `<file>: <path or (root)>: <message>` with every issue as
-/// `{path, message}`; `None` when an issue is the original's to word.
-pub fn invalid_config(file: &str, issues: &[Issue]) -> Option<crate::output::Failure> {
-    if issues.iter().any(|i| !i.worded) {
-        return None;
-    }
-    let first = issues.first()?;
+/// `{path, message}`.
+pub fn invalid_config(file: &str, issues: &[Issue]) -> crate::output::Failure {
+    let first = issues
+        .first()
+        .cloned()
+        .unwrap_or_else(|| Issue::new("Invalid input", None));
     let path = first.dotted();
     let shown = if path.is_empty() { "(root)" } else { &path };
     let message = format!("{file}: {shown}: {}", first.message);
@@ -700,7 +696,7 @@ pub fn invalid_config(file: &str, issues: &[Issue]) -> Option<crate::output::Fai
         .iter()
         .map(|i| json!({"path": i.dotted(), "message": i.message}))
         .collect();
-    Some(crate::output::Failure::new("invalid_config", message).with(json!({"issues": listed})))
+    crate::output::Failure::new("invalid_config", message).with(json!({"issues": listed}))
 }
 
 /// `String.prototype.trim`.

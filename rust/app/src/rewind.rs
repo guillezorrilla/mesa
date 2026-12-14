@@ -22,7 +22,7 @@ pub fn rewind(call: &Call) -> Option<ExitCode> {
     let start = crate::local_time::midnight(today - 6)?;
     let within = |at: i64| at >= start && at <= now;
     let timezone = crate::local_time::zone_name()?;
-    let profile = crate::profile::name(call)?;
+    let profile = crate::profile::current(call);
     let available = vault.exists();
     let mut notes = Vec::new();
     if available {

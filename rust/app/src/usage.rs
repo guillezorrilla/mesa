@@ -210,7 +210,7 @@ pub(crate) fn mtime_ms(meta: &std::fs::Metadata) -> Option<f64> {
 
 /// `list(session)`: the synced report, its ledger written. `None` for the original.
 pub fn list(call: &Call, session: Option<&str>) -> Option<Listed> {
-    let config_file = PathBuf::from(crate::profile::path(call, "config")?);
+    let config_file = PathBuf::from(crate::profile::path_of(call, "config"));
     let config = if config_file.exists() {
         Some(crate::config::load(&config_file)??)
     } else {
@@ -220,10 +220,10 @@ pub fn list(call: &Call, session: Option<&str>) -> Option<Listed> {
         .as_ref()
         .map(|c| c["usage"].clone())
         .unwrap_or(Value::Null);
-    let ledger_file = PathBuf::from(crate::profile::path(call, "usage")?);
+    let ledger_file = PathBuf::from(crate::profile::path_of(call, "usage"));
     let cached = ledger_of(crate::state::read_json(&ledger_file)?.as_ref())?;
-    let sessions = PathBuf::from(crate::profile::path(call, "sessions")?);
-    let events = PathBuf::from(crate::profile::path(call, "events")?);
+    let sessions = PathBuf::from(crate::profile::path_of(call, "sessions"));
+    let events = PathBuf::from(crate::profile::path_of(call, "events"));
     let (records, _) = crate::records::scan(&sessions)?;
     let records: Vec<Value> = records.into_iter().map(Value::Object).collect();
     let mut fresh: Vec<Value> = Vec::new();

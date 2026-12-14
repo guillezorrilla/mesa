@@ -144,11 +144,11 @@ fn setup_row(project: &str, found: Option<(&str, &Value)>) -> Value {
 pub type Providers = Vec<(String, Option<(&'static str, String)>)>;
 
 pub fn projects(call: &Call, only: Option<&str>) -> Option<Result<Providers, ExitCode>> {
-    let config = match crate::config::open(call)? {
+    let config = match crate::config::loaded(call) {
         Ok(config) => config,
         Err(code) => return Some(Err(code)),
     };
-    let file = crate::profile::path(call, "registry")?;
+    let file = crate::profile::path_of(call, "registry");
     let registry = crate::projects::registry(std::path::Path::new(&file))?;
     // listProjects reads every project's mesa.yaml; one it would refuse goes to the original.
     let registry = crate::projects::rows(&registry, &config)?;
