@@ -55,8 +55,17 @@ fn main() {
                     Ok(p) => {
                         let mut d = p.doc.clone();
                         d.normalize(html_markdown::dom::BODY);
+                        let small = defuddle::removals::small_images::find_small_images(&p.doc);
                         let main = defuddle::defuddle::find_main_content(&d).unwrap();
+                        if !p.metadata.published.is_empty() || !p.metadata.author.is_empty() {
+                            defuddle::removals::metadata_block::remove_metadata_block(&mut d, main);
+                        }
+                        for w in html_markdown::css::parse("wbr").unwrap().all(&d, main) {
+                            d.remove(w);
+                        }
+                        defuddle::removals::small_images::remove_small_images(&mut d, &small);
                         defuddle::removals::hidden::remove_hidden_elements(&mut d);
+                        defuddle::removals::content_patterns::remove_eyebrow_label(&mut d, main);
                         defuddle::removals::selectors::remove_by_selector(
                             &mut d, true, true, main, false,
                         );

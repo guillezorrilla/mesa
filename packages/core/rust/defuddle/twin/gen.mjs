@@ -55,6 +55,11 @@ const clutter = () => pick([
   '<section><h2>Related articles</h2><ul><li><a href="/r1">' + title() + '</a></li><li><a href="/r2">' + title() + '</a></li><li><a href="/r3">' + title() + '</a></li></ul></section>',
   '<div class="wp-block-group"><p>' + inline() + '</p></div>',
   '<div><!-- note --><p>' + inline() + '</p></div>',
+  '<p>' + word() + '<wbr>' + word() + ' <img src="/icons/' + word() + '.png" width="16" height="16" alt=""> ' + esc(sentence()) + '</p>',
+  '<p><img alt="' + word() + '"> <img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt=""> ' + esc(sentence()) + '</p>',
+  '<p><svg width="12" height="12" viewBox="0 0 12 12"><path d="M0 0h12v12H0z"/></svg> ' + esc(sentence()) + '</p>',
+  '<p><img src="/media/' + word() + '.jpg" style="width: 24px" alt="' + word() + '"> <img src="/media/' + word() + '.jpg" width="640" height="360" alt="' + word() + '"></p>',
+  '<p><img src="/media/' + word() + '.png" alt="\\frac{a}{b}" width="20" height="10"></p>',
   '<p>It&#39;s ' + word() + ' &mdash; ' + word() + '&nbsp;' + word() + ' &copy; ' + word() + '</p>',
 ]);
 const blocks = (a, b) => Array.from({ length: int(a, b) }, () => (chance(0.15) ? clutter() : block())).join('\n');
@@ -77,7 +82,7 @@ const families = {
   docs() {
     const t = title(), s = site();
     const side = '<div class="' + pick(['sidebar', 'docs-sidebar', 'toc']) + '"><ul>' + Array.from({ length: int(3, 8) }, () => '<li><a href="/docs/' + slug(word()) + '">' + title() + '</a></li>').join('') + '</ul></div>';
-    const body = '<header class="topbar">' + nav() + '</header>\n<div class="layout">' + side + '\n<main' + (chance(0.5) ? ' class="content"' : '') + '>\n<h1>' + esc(t) + '</h1>\n' + blocks(4, 20) + '\n</main></div>\n' + footer();
+    const body = '<header class="topbar">' + nav() + '</header>\n<div class="layout">' + side + '\n<main' + (chance(0.5) ? ' class="content"' : '') + '>\n' + (chance(0.4) ? '<p class="eyebrow">' + words(3) + '</p>' : '') + '<h1>' + esc(t) + '</h1>\n' + blocks(4, 20) + '\n</main></div>\n' + footer();
     return { url: 'https://docs.example.' + pick(['com', 'org', 'dev']) + '/guide/' + slug(t), html: page(head(t + ' - ' + s), body) };
   },
   news() {
@@ -101,7 +106,7 @@ const families = {
   },
   plain() {
     const t = title();
-    return { url: 'https://example.com/' + slug(t), html: page(head(t), '<h1>' + esc(t) + '</h1>\n' + blocks(1, 12)) };
+    return { url: 'https://example.com/' + slug(t), html: page(head(t), (chance(0.4) ? '<div>' + words(2) + '</div>' : '') + '<h1>' + esc(t) + '</h1>\n' + blocks(1, 12)) };
   },
 };
 const names = Object.keys(families);

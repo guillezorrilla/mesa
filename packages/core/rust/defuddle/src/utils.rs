@@ -112,3 +112,18 @@ pub fn has_responsive_show_class(class: &str) -> bool {
         )
     })
 }
+
+/// `s.split(re)` for a pattern with no capture groups.
+pub fn split<'a>(re: &regress::Regex, s: &'a str) -> Vec<&'a str> {
+    let mut out = Vec::new();
+    let mut at = 0;
+    for m in re.find_iter(s) {
+        if m.end() == m.start() {
+            continue;
+        }
+        out.push(&s[at..m.start()]);
+        at = m.end();
+    }
+    out.push(&s[at..]);
+    out
+}
