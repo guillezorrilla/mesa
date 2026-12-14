@@ -124,7 +124,9 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "history search" => crate::native_history::search(call),
         "panel" | "prompt" => crate::lookups::session(call, call.one("session")?)
             .or_else(|| crate::session_ops::answer(call)),
-        "show" | "goal" | "diff" => crate::lookups::session(call, call.one("session")?),
+        "show" => crate::lookups::session(call, call.one("session")?),
+        "goal" | "diff" => crate::lookups::session(call, call.one("session")?)
+            .or_else(|| crate::session_ops::answer(call)),
         "interrupt" => crate::lookups::session(call, call.one("session")?)
             .or_else(|| crate::session_ops::answer(call)),
         "unarchive" => crate::lookups::session(call, call.one("session")?)

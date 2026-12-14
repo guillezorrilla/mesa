@@ -20,7 +20,7 @@ type Working = (Value, String, Option<String>);
 
 /// readings.ts `workingFolder`: the record with its readings refreshed, its project and the
 /// folder its agent works in; `None` when the record or its readings do not read here.
-fn working_folder(dir: &Path, id: &str) -> Option<Result<Working, Failed>> {
+pub(crate) fn working_folder(dir: &Path, id: &str) -> Option<Result<Working, Failed>> {
     let path = dir.join(format!("{id}.json"));
     if !crate::profile::is_session_id(id) || !path.exists() {
         return Some(Err(Failed::new("not_found", format!("no session {id}"))));

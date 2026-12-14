@@ -203,6 +203,7 @@ mod semver;
 mod semver_range;
 mod send;
 mod session_decisions;
+mod session_diff;
 mod session_goals;
 mod session_ops;
 mod session_receipt;

@@ -191,6 +191,7 @@ fn pr_input(
         merge_base,
         ahead,
         patch,
+        ..
     } = diff;
     let range = format!("{merge_base}..HEAD");
     if ahead == 0.0 && js_trim(&patch).is_empty() {

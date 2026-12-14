@@ -23,6 +23,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         "panel" => crate::panel::answer(call),
         "awake" => awake(call),
         "sleep" => crate::stop::sleep(call),
+        "goal" => goal(call),
+        "diff" => crate::session_diff::answer(call),
         _ => None,
     }
 }
@@ -39,6 +41,18 @@ fn record(call: &Call, id: &str) -> Option<(String, Map<String, Value>)> {
     let dir = crate::profile::path(call, "sessions")?;
     let found = crate::records::get(Path::new(&dir), id)?;
     Some((dir, found))
+}
+
+/// `mesa goal` (start/goal.ts `sessionGoal`): the goal it was started with, or not_found.
+fn goal(call: &Call) -> Option<ExitCode> {
+    let id = call.one("session")?;
+    let (_, found) = record(call, id)?;
+    let Some(goal) = found.get("goal") else {
+        let message = format!("session {id} has no goal");
+        return Some(crate::output::fail(call.json, "not_found", &message));
+    };
+    let goal = goal.as_str()?;
+    Some(say_data(call.json, &json!({"id": id, "goal": goal}), goal))
 }
 
 /// `mesa logs <session>`: its journal for a Structured session, else its output log as plain text.

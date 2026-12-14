@@ -17,6 +17,8 @@ pub struct BranchDiff {
     pub merge_base: String,
     /// Commits on HEAD since the merge-base.
     pub ahead: f64,
+    /// Untracked files past MAX_UNTRACKED, left out of the patch.
+    pub omitted: usize,
     pub patch: String,
 }
 
@@ -82,6 +84,7 @@ pub fn read(cwd: &str, base: &str) -> Option<Result<BranchDiff, Refusal>> {
         branch,
         merge_base,
         ahead,
+        omitted: untracked.len().saturating_sub(MAX_UNTRACKED),
         patch,
     }))
 }
