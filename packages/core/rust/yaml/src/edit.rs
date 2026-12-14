@@ -322,6 +322,9 @@ impl Document {
         if let Some(u) = &self.unsupported {
             return Err(format!("unsupported: {u}"));
         }
+        if self.yaml11 {
+            return Err("unsupported: the text of a YAML 1.1 document".into());
+        }
         crate::stringify::stringify_document(self)
     }
 }
@@ -345,6 +348,9 @@ impl Document {
     /// block (a map written `{}` would stay a flow map as it gains entries), or with no value the
     /// key removed along with each map that leaves empty, so no `worktrees: {}` stays behind.
     pub fn set_path(&mut self, keys: &[&str], value: Option<&Js>) -> Result<(), String> {
+        if self.yaml11 {
+            return Err("unsupported: an edit of a YAML 1.1 document".into());
+        }
         let Some(value) = value else {
             if self.has_in(keys) {
                 self.delete_in(keys)?;

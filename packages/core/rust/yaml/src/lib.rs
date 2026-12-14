@@ -18,6 +18,7 @@ mod nodes;
 mod parser;
 mod scalar;
 mod stringify;
+mod yaml11;
 
 pub use document::{Document, ToJsError, js_number, parse_document};
 pub use edit::{create_node, stringify, write_text};

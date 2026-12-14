@@ -1323,3 +1323,12 @@
 {"fn":"yamlValue","args":["/p/config.yaml","# Me\tsa profile config. Edit with `mesa config set <path> <va'lue>`.\n\nvault: /Users/a/vault\nskills:\n  - mesa\n  - other\ndecisions:\n  model: jev\n  threshold: 0.7\nlogs:\n  gcp: []\n  mask: true\n"]}
 {"fn":"yamlValue","args":["/p/config.yaml","- ['NULL': '4294967295''']\n...\n"]}
 {"fn":"yamlValue","args":["/p/config.yaml","# Mesa profile config. Edi[t with `mesa config set <path> <value>`.\n\nvault: /Users/a/vault\nskills:\n  - mesa\n  - other\ndecisions:\n  model: jev\n  threshold: 0.7\nlogs:\n  gcp: []\n  m!ask: tr@ue\n"]}
+{"fn":"yamlValue","args":["/p/config.yaml","%YAML 1.1\n---\nflags: {a: yes, b: Off, c: y, d: N}\nmode: on\n"]}
+{"fn":"yamlValue","args":["/p/config.yaml","%YAML 1.1\n---\nports: [010, 0b101, 0x1F, 1_000, -0x_f, 08]\n"]}
+{"fn":"yamlValue","args":["/p/config.yaml","%YAML 1.1\n---\nt: 190:20:30\nf: 1:30.5\nn: -1:30\nbad: 1:60\n"]}
+{"fn":"yamlValue","args":["/p/config.yaml","%YAML 1.1\n---\n- !!str 010\n- \"yes\"\n- 'off'\n"]}
+{"fn":"yamlValue","args":["/p/config.yaml","%YAML 1.1\n---\non: 1\nyes: 2\n010: 3\n"]}
+{"fn":"yamlValue","args":["/p/config.yaml","%YAML 1.1\n---\n0o17\n"]}
+{"fn":"yamlValue","args":["/p/config.yaml","%YAML 1.1\n---\n- y\n- n\n- ~\n-\n"]}
+{"fn":"yamlValue","args":["/p/config.yaml","%YAML 1.1\n--- yes\n"]}
+{"fn":"yamlValue","args":["/p/config.yaml","%YAML 1.1\n---\nx: [., 1., .5, 1.e2, 1_0.0_0, .NaN, -.nan, 0_]\n"]}

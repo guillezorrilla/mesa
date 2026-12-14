@@ -161,7 +161,7 @@ impl Tag {
 }
 
 /// The yaml-1.1 timestamp test: `yyyy-m-d`, then optionally a time and a zone.
-fn is_timestamp(s: &str) -> bool {
+pub(crate) fn is_timestamp(s: &str) -> bool {
     let b = s.as_bytes();
     let mut i = 0;
     let digits = |i: &mut usize, min: usize, max: usize| -> bool {
@@ -303,9 +303,39 @@ impl Composer<'_> {
         };
         let tag_name = tag_token.and_then(|t| self.tag_name(t));
         let text = String::from_utf16_lossy(&r.value);
-        let tag = if let Some(name) = &tag_name {
+        let yaml11 = self.doc_directives.explicit && self.doc_directives.version == "1.1";
+        let plain = matches!(token, Token::FlowScalar { ty: Ty::Scalar, .. });
+        let tag = if yaml11 {
+            // The yaml-1.1 schema: a plain scalar by its tests; a tag other than str is not ported.
+            match &tag_name {
+                Some(name) if name != "!" && name != STR => {
+                    self.unsupported(format!("the {name} tag in a YAML 1.1 document"));
+                }
+                Some(_) => {}
+                None if plain => match crate::yaml11::resolve(&text) {
+                    Ok(Some(value)) => {
+                        let mut node = Node::new(crate::nodes::Kind::Scalar(Scalar {
+                            value,
+                            source: Some(r.value),
+                            ty: r.ty,
+                            format: None,
+                            min_fraction_digits: None,
+                        }));
+                        node.range = Some(r.range);
+                        if !r.comment.is_empty() {
+                            node.comment = Some(r.comment);
+                        }
+                        return node;
+                    }
+                    Ok(None) => {}
+                    Err(what) => self.unsupported(format!("{what} in a YAML 1.1 document")),
+                },
+                None => {}
+            }
+            Tag::Str
+        } else if let Some(name) = &tag_name {
             self.find_scalar_tag_by_name(&text, name, tag_token.unwrap()) // INFALLIBLE: tag_name comes from tag_token
-        } else if matches!(token, Token::FlowScalar { ty: Ty::Scalar, .. }) {
+        } else if plain {
             DEFAULT_TESTED
                 .into_iter()
                 .find(|t| t.test(&text))

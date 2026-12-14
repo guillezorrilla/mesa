@@ -77,7 +77,7 @@ pub struct Composer<'a> {
     at_directives: bool,
     directives: Directives,
     /// The directives of the document being composed, for its tags.
-    doc_directives: Directives,
+    pub(crate) doc_directives: Directives,
     pub at_root: bool,
     pub at_key: bool,
     unsupported: Option<String>,
@@ -365,9 +365,7 @@ impl<'a> Composer<'a> {
             unreachable!() // INFALLIBLE: the caller passes a document token
         };
         let mut doc = Document::new(self.directives.at_document());
-        if doc.directives.explicit && doc.directives.version == "1.1" {
-            self.unsupported("the YAML 1.1 schema".into());
-        }
+        doc.yaml11 = doc.directives.explicit && doc.directives.version == "1.1";
         self.doc_directives = doc.directives.clone();
         self.at_key = false;
         self.at_root = true;

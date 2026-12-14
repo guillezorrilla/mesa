@@ -25,6 +25,8 @@ pub struct Document {
     pub unsupported: Option<String>,
     /// The LineCounter's `lineStarts`, in UTF-16 units: where the parser saw each line begin.
     pub line_starts: Vec<usize>,
+    /// A `%YAML 1.1` document: read with the yaml-1.1 schema; its edits and text are not ported.
+    pub yaml11: bool,
 }
 
 impl Document {
@@ -39,6 +41,7 @@ impl Document {
             range: [0, 0, 0],
             unsupported: None,
             line_starts: Vec::new(),
+            yaml11: false,
         }
     }
 }
