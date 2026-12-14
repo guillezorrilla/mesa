@@ -1,4 +1,5 @@
-//! defuddle.ts's image passes over the content: `_deduplicateImages` and `_removeCoverImage`.
+//! defuddle.ts's image passes: `_resolveNoscriptImages` over the page, then `_deduplicateImages`
+//! and `_removeCoverImage` over the content.
 
 use html_markdown::dom::Dom;
 
@@ -7,6 +8,83 @@ use crate::utils::{parse_int, re, trim};
 
 fn is_noscript_or(d: &Dom, el: usize, tags: &[&str]) -> bool {
     d.closest(el, |x| tags.contains(&d.tag(x))).is_some()
+}
+
+/// `_resolveNoscriptImages`: a placeholder image takes the src (and srcset) of the image in the
+/// noscript beside it, matched by alt; in a lazy-loading wrapper with no real image, the noscript's
+/// image is copied out before it. `Err` for image markup a noscript holds as text, which Defuddle
+/// parses apart.
+pub fn resolve_noscript_images(d: &mut Dom) -> Result<(), &'static str> {
+    for noscript in sel!("noscript").all(d, html_markdown::dom::BODY) {
+        let Some(img) = sel!("img").first(d, noscript) else {
+            if d.text_content(noscript).contains("<img") {
+                return Err("image markup a <noscript> holds as text");
+            }
+            continue;
+        };
+        let real = d.attr(img, "src").unwrap_or_default().to_owned();
+        if real.is_empty() || real.starts_with("data:") {
+            continue;
+        }
+        let alt = d.attr(img, "alt").map(str::to_owned);
+        let Some(parent) = d.parent(noscript) else {
+            continue;
+        };
+        let mut matched = false;
+        for sibling in d.element_children(parent) {
+            if d.tag(sibling) != "img"
+                || !d
+                    .attr(sibling, "src")
+                    .unwrap_or_default()
+                    .starts_with("data:")
+            {
+                continue;
+            }
+            match &alt {
+                Some(a) if !a.is_empty() && d.attr(sibling, "alt") == Some(a) => {}
+                _ => continue,
+            }
+            d.set_attr(sibling, "src", &real);
+            let srcset = d.attr(img, "srcset").unwrap_or_default().to_owned();
+            if !srcset.is_empty() {
+                d.set_attr(sibling, "srcset", &srcset);
+            }
+            matched = true;
+            break;
+        }
+        if !matched && lazy_image_context(d, noscript, parent) {
+            let container = d
+                .closest(noscript, |x| d.tag(x) == "figure")
+                .unwrap_or(parent);
+            let real_image = sel!("img").all(d, container).into_iter().any(|i| {
+                !is_noscript_or(d, i, &["noscript"])
+                    && usable_src(d.attr(i, "src").unwrap_or_default())
+            });
+            if !real_image {
+                let copy = d.clone_node(img);
+                d.insert_before(parent, copy, Some(noscript));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// `_isLazyImageContext`.
+fn lazy_image_context(d: &Dom, noscript: usize, parent: usize) -> bool {
+    if d.closest(noscript, |x| d.tag(x) == "figure").is_some() {
+        return true;
+    }
+    let class = |x: usize| d.attr(x, "class").unwrap_or_default().to_lowercase();
+    if d.element_children(parent)
+        .into_iter()
+        .any(|s| s != noscript && class(s).contains("lazy"))
+    {
+        return true;
+    }
+    let p = class(parent);
+    ["image", "img", "picture", "photo", "media"]
+        .iter()
+        .any(|k| p.contains(k))
 }
 
 fn usable_src(src: &str) -> bool {

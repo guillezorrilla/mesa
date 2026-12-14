@@ -31,6 +31,21 @@ mod tests {
     }
 
     #[test]
+    fn noscript_images_and_react_srcset() {
+        let words = "river lantern orbit cedar maple ".repeat(50);
+        let html = format!(
+            "<!DOCTYPE html><html><head><title>Copper notes</title></head><body><article><h1>Copper notes</h1><p>{words}</p><p><img src=\"data:image/gif;base64,R0lG\" alt=\"lamp\"><noscript><img src=\"/real.jpg\" alt=\"lamp\"></noscript></p><p><img srcSet=\"https://example.org/b.jpg 2x\" src=\"/b.jpg\" alt=\"bulb\"></p></article></body></html>"
+        );
+        let (_, md) = readable_page(&html, "https://example.org/a/b").unwrap();
+        assert!(
+            md.ends_with(
+                "![lamp](https://example.org/real.jpg)\n\n![bulb](https://example.org/b.jpg)"
+            ),
+            "{md}"
+        );
+    }
+
+    #[test]
     fn callouts_as_obsidian_callouts() {
         let words = "river lantern orbit cedar maple ".repeat(50);
         let html = format!(

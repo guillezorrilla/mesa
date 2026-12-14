@@ -122,6 +122,11 @@ fn attribute_ok(d: &Dom, el: usize, name: &str, value: &str) -> bool {
             .filter(|c| !c.is_empty())
             .all(|c| {
                 CLASSES.contains(&c)
+                    // WordPress captions: only `p:has([class*="caption"])` and a figure's
+                    // caption search read the word, and neither reaches one outside p and figure.
+                    || (["wp-caption", "wp-caption-text"].contains(&c)
+                        && d.closest(el, |x| matches!(d.tag(x), "p" | "figure") && x != el)
+                            .is_none())
                     || (matches!(tag, "pre" | "code")
                         && c.strip_prefix("language-").is_some_and(|l| {
                             !l.is_empty()

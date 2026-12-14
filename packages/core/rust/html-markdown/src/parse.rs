@@ -377,13 +377,13 @@ impl Parser<'_> {
             }
             self_closing = false;
             let attr = self.name(|c| ws(c) || c == '/' || c == '>' || c == '=');
-            let in_svg = self.foreign.last() == Some(&true) || name == "svg";
+            // linkedom keeps an attribute's case (React's `srcSet`); a fragment's are lower case.
             let char_ok = |c: char| {
                 c.is_ascii_lowercase()
                     || c.is_ascii_digit()
                     || c == '-'
                     || c == '_'
-                    || (self.document && (c == ':' || (in_svg && c.is_ascii_uppercase())))
+                    || (self.document && (c == ':' || c.is_ascii_uppercase()))
             };
             if attr.is_empty()
                 || !attr.chars().all(char_ok)

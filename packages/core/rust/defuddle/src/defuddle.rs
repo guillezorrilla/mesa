@@ -30,11 +30,13 @@ impl Defuddle {
         let domain = crate::url::hostname(url).ok_or("a page URL whose host is not read")?;
         let schema = crate::schema::extract(&doc)?;
         crate::extractor_registry::unclaimed(&doc, url, &domain)?;
-        if sel!("noscript, body base").first(&doc, 0).is_some() {
-            return Err(
-                "a <noscript>, or a <base> in the body, which Defuddle reads before its steps",
-            );
+        if sel!("body base").first(&doc, 0).is_some() {
+            return Err("a <base> in the body, which Defuddle reads before its steps");
         }
+        let mut doc = doc;
+        // parse() first: _normalizeAttributes, then _resolveNoscriptImages, on the page itself.
+        normalize_attributes(&mut doc);
+        images::resolve_noscript_images(&mut doc)?;
         if sel!("script")
             .all(&doc, 0)
             .iter()
@@ -52,6 +54,16 @@ impl Defuddle {
             metadata,
             small_images: None,
         })
+    }
+}
+
+/// `_normalizeAttributes`: React's `srcSet` on an img or source renamed `srcset`.
+fn normalize_attributes(d: &mut Dom) {
+    for el in sel!("img, source").all(d, BODY) {
+        if let Some(v) = d.attr(el, "srcSet").map(str::to_owned) {
+            d.remove_attr(el, "srcSet");
+            d.set_attr(el, "srcset", &v);
+        }
     }
 }
 
