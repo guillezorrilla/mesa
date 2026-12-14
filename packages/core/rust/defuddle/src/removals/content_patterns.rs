@@ -301,7 +301,10 @@ fn url_parts(base: &Base, href: &str) -> Result<(String, String), &'static str> 
     let resolved = base
         .resolve(href)
         .ok_or("a link URL the port does not resolve")?;
-    if let Some(rest) = resolved.strip_prefix("mailto:") {
+    // An opaque URL (mailto:, javascript:): no hostname, the rest is the pathname.
+    if !resolved.contains("://")
+        && let Some((_, rest)) = resolved.split_once(':')
+    {
         return Ok((
             String::new(),
             rest.split(['?', '#']).next().unwrap_or_default().to_owned(),

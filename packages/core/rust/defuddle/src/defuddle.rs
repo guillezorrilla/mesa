@@ -30,8 +30,10 @@ impl Defuddle {
         let domain = crate::url::hostname(url).ok_or("a page URL whose host is not read")?;
         let schema = crate::schema::extract(&doc)?;
         crate::extractor_registry::unclaimed(&doc, url, &domain)?;
-        if sel!("base, noscript").first(&doc, 0).is_some() {
-            return Err("a <base> or <noscript>, which Defuddle reads before its steps");
+        if sel!("noscript, body base").first(&doc, 0).is_some() {
+            return Err(
+                "a <noscript>, or a <base> in the body, which Defuddle reads before its steps",
+            );
         }
         if sel!("script")
             .all(&doc, 0)
@@ -418,7 +420,8 @@ impl Defuddle {
         if o.standardize {
             crate::standardize::standardize_content(&mut d, main, &self.metadata.title)?;
         }
-        resolve_relative_urls(&mut d, main, &self.url)?;
+        let base_url = base_url(&self.doc, &self.url)?;
+        resolve_relative_urls(&mut d, main, &base_url)?;
         images::deduplicate_images(&mut d, main);
         if let Some(best) = images::remove_cover_image(&mut d, main, &self.metadata.image)
             && !best.is_empty()
@@ -439,7 +442,21 @@ impl Defuddle {
     }
 }
 
-/// `resolveRelativeUrls` with the page URL as the base (a `<base>` is not vouched for).
+/// `resolveRelativeUrls`' base: the first `base[href]` resolved against the page URL, or the page URL.
+fn base_url(doc: &Dom, url: &str) -> Result<String, &'static str> {
+    let href = sel!("base[href]")
+        .first(doc, 0)
+        .and_then(|b| doc.attr(b, "href"))
+        .filter(|h| !h.is_empty());
+    match href {
+        None => Ok(url.to_owned()),
+        Some(h) => Base::parse(url)
+            .and_then(|b| b.resolve(h))
+            .ok_or("a <base> href the resolver does not vouch for"),
+    }
+}
+
+/// `resolveRelativeUrls` against `base_url`.
 fn resolve_relative_urls(d: &mut Dom, el: usize, url: &str) -> Result<(), &'static str> {
     let base = Base::parse(url).ok_or("a page URL the resolver does not read")?;
     let resolve = |u: &str| -> Result<String, &'static str> {
