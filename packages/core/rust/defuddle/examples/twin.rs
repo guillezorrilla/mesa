@@ -49,6 +49,23 @@ fn main() {
                     Err(e) => json!({"name": v["name"], "fallback": e}),
                 }
             }
+            "steps" => {
+                let (html, url) = (v["html"].as_str().unwrap(), v["url"].as_str().unwrap());
+                match defuddle::defuddle::Defuddle::new(html, url) {
+                    Ok(p) => {
+                        let mut d = p.doc.clone();
+                        d.normalize(html_markdown::dom::BODY);
+                        let main = defuddle::defuddle::find_main_content(&d).unwrap();
+                        defuddle::removals::hidden::remove_hidden_elements(&mut d);
+                        defuddle::removals::selectors::remove_by_selector(
+                            &mut d, true, true, main, false,
+                        );
+                        defuddle::removals::scoring::score_and_remove(&mut d, 0, main);
+                        json!({"name": v["name"], "body": html_markdown::serialize::outer_html(&d, html_markdown::dom::BODY)})
+                    }
+                    Err(e) => json!({"name": v["name"], "fallback": e}),
+                }
+            }
             _ => {
                 let (html, url) = (v["html"].as_str().unwrap(), v["url"].as_str().unwrap());
                 match defuddle::web::readable_page(html, url) {

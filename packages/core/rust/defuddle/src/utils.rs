@@ -102,3 +102,13 @@ pub fn by_tag(d: &Dom, el: usize, tag: &str) -> Vec<usize> {
         .filter(|&n| d.is_element(n) && d.tag(n) == tag)
         .collect()
 }
+
+/// utils/dom.ts `hasResponsiveShowClass`.
+pub fn has_responsive_show_class(class: &str) -> bool {
+    class.split(html_markdown::js::is_space).any(|t| {
+        test(
+            re!(r"^(sm|md|lg|xl|2xl|min-\[|max-\[):(?:block|flex|grid|inline|table|contents)"),
+            t,
+        )
+    })
+}

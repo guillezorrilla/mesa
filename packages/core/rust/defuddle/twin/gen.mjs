@@ -41,7 +41,23 @@ const block = () => {
   if (r < 0.95) return '<div class="' + pick(['note', 'callout', 'tip', 'warning', 'admonition note']) + '"><p>' + inline() + '</p></div>';
   return '<p>' + inline() + '<br>' + inline() + '</p>';
 };
-const blocks = (a, b) => Array.from({ length: int(a, b) }, block).join('\n');
+const clutter = () => pick([
+  '<div style="display:none"><p>' + esc(sentence()) + '</p></div>',
+  '<div class="hidden md:block"><p>' + esc(sentence()) + '</p></div>',
+  '<span class="sm:hidden">' + words(2) + '</span>',
+  '<div aria-hidden="true">' + words(3) + '</div>',
+  '<div class="ad-slot"><a href="https://ads.example/x">' + words(3) + '</a></div>',
+  '<div id="cookie-banner" role="dialog"><p>We use cookies.</p><button>Accept</button></div>',
+  '<div class="share"><a href="https://twitter.com/' + word() + '">Twitter</a> <a href="https://facebook.com/' + word() + '">Facebook</a></div>',
+  '<p>' + esc(sentence()) + ' <button class="tooltip">' + word() + '</button> ' + esc(sentence()) + '</p>',
+  '<div class="author-bio"><p>' + title() + ' writes about ' + words(3) + '.</p><a href="https://linkedin.com/in/' + word() + '">LinkedIn</a></div>',
+  '<div class="promo"><p>' + esc(sentence()) + '</p></div>',
+  '<section><h2>Related articles</h2><ul><li><a href="/r1">' + title() + '</a></li><li><a href="/r2">' + title() + '</a></li><li><a href="/r3">' + title() + '</a></li></ul></section>',
+  '<div class="wp-block-group"><p>' + inline() + '</p></div>',
+  '<div><!-- note --><p>' + inline() + '</p></div>',
+  '<p>It&#39;s ' + word() + ' &mdash; ' + word() + '&nbsp;' + word() + ' &copy; ' + word() + '</p>',
+]);
+const blocks = (a, b) => Array.from({ length: int(a, b) }, () => (chance(0.15) ? clutter() : block())).join('\n');
 const nav = () => '<nav' + (chance(0.5) ? ' class="site-nav"' : '') + '><ul>' + Array.from({ length: int(3, 6) }, () => '<li><a href="/' + slug(word()) + '">' + title() + '</a></li>').join('') + '</ul></nav>';
 const footer = () => '<footer' + (chance(0.5) ? ' class="site-footer"' : '') + '><p>' + esc(sentence()) + '</p><p><a href="/privacy">Privacy</a> <a href="/terms">Terms</a></p></footer>';
 const head = (t, extra) => '<head><meta charset="utf-8"><title>' + esc(t) + '</title>' + (chance(0.6) ? '<meta name="description" content="' + esc(sentence()) + '">' : '') + (chance(0.4) ? '<meta property="og:title" content="' + esc(t) + '">' : '') + (chance(0.3) ? '<link rel="stylesheet" href="/site.css">' : '') + (chance(0.3) ? '<script>window.x = 1;</script>' : '') + (extra || '') + '</head>';
