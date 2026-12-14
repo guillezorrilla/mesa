@@ -2,7 +2,8 @@
 //! `openSession`): the refusals in core's order (validateOpenInput, readGoal, the profile), then
 //! the start itself (open_session.rs), a worker's planned task claimed first (task_start.rs). A
 //! start from an item (--from) builds its goal from the item (imports.rs) and keeps the item on the
-//! record; an item not imported yet, --attach and --checkout go to the original.
+//! record; an item not imported yet is imported first with --no-notes; Write notes, --attach and
+//! --checkout go to the original.
 
 use std::path::Path;
 use std::process::ExitCode;

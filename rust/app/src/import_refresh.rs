@@ -59,18 +59,34 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         .iter()
         .map(|r| r["url"].as_str().map(str::to_owned))
         .collect::<Option<_>>()?;
-    // progress.track: refused while another import runs.
+    let changed = call.values.given("changed-only");
+    let (result, text, kept) = or_code!(tracked(call, &vault, project, &urls, changed));
+    Some(crate::receipt_write::recorded(json, result, &text, kept))
+}
+
+/// An import's result, its text and its receipt.
+pub type Imported = (Value, String, (Value, Option<String>));
+
+/// import-service.ts `run` with Write notes off: progress.track (refused while another import
+/// runs) around the recorded import of `urls`.
+pub fn tracked(
+    call: &Call,
+    vault: &str,
+    project: &str,
+    urls: &[String],
+    changed: bool,
+) -> Option<Result<Imported, ExitCode>> {
     let dir = crate::profile::path(call, "importProgress")?;
     let dir = Path::new(&dir);
     if crate::import_progress::read(dir, project)?.is_some() {
         let message = format!(
             "an import into {project} is running; wait for it (mesa import status --project {project})"
         );
-        return Some(fail(json, "locked", &message));
+        return Some(Err(fail(call.json, "locked", &message)));
     }
     let started = crate::state::now_iso();
     crate::import_progress::write(dir, project, &started, 0, 0)?;
-    let answered = run(call, &vault, project, &urls, |done, total| {
+    let answered = run(call, vault, project, urls, changed, |done, total| {
         crate::import_progress::write(dir, project, &started, done, total)
     });
     crate::import_progress::clear(dir, project);
@@ -83,11 +99,11 @@ fn run(
     vault: &str,
     project: &str,
     urls: &[String],
+    changed: bool,
     step: impl Fn(usize, usize) -> Option<()>,
-) -> Option<ExitCode> {
+) -> Option<Result<Imported, ExitCode>> {
     let json = call.json;
-    let changed = call.values.given("changed-only");
-    let answer = |f: crate::output::Failure| Some(f.answer(json));
+    let answer = |f: crate::output::Failure| Some(Err(f.answer(json)));
     // A changed-only refresh compares each item's latest snapshot revision.
     let mut revisions: Vec<(String, String)> = Vec::new();
     if changed {
@@ -187,12 +203,7 @@ fn run(
             refreshed.len()
         ));
     }
-    Some(crate::receipt_write::recorded(
-        json,
-        result,
-        &lines.join("\n"),
-        kept,
-    ))
+    Some(Ok((result, lines.join("\n"), kept)))
 }
 
 /// connectors.ts `CONNECTORS`: each kind of item's fetch, over its source's connection.
