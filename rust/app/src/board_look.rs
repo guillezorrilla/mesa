@@ -43,10 +43,6 @@ fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Vec<Value>> {
         .into_iter()
         .map(Value::Object)
         .collect();
-    // A record file the store cannot read fails the queue's store.list(): the original says so.
-    if record_files(&sessions)? != every.len() || !every.iter().all(canonical) {
-        return None;
-    }
     let config = crate::config::load(&root.join("config.yaml"))?;
     // The chosen model, if it runs supervision automatically, places unsure rows beside the look.
     let placements = PathBuf::from(crate::profile::path(call, "placements")?);
@@ -126,7 +122,7 @@ fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Vec<Value>> {
     };
     let mut writes = Vec::new();
     // The listing: Claude's from the kept file while every running Claude session's window lives
-    // and its last hook is no wait; any listed session is the original's.
+    // and its last hook is no wait.
     let mut reuse = false;
     {
         let running: Vec<&Value> = in_scope
@@ -312,7 +308,7 @@ fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Vec<Value>> {
         managed.push(row);
     }
     // ends.board: a row over by this look records its exit (receipts, the pane-died signal), and a
-    // queued session whose wait is over starts; both are the original's.
+    // queued session whose wait is over starts, once this look's writes are done.
     let over = |r: &Value| {
         r.get("endedAt").is_some()
             || ["done", "failed", "stopped"]
@@ -397,37 +393,38 @@ fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Vec<Value>> {
     for row in &mut rows {
         *row = crate::js_json::normalize(row);
     }
-    // Every write, once nothing is left to refuse: a held lock is the original's.
-    let mut files: Vec<PathBuf> = Vec::new();
-    for write in &writes {
-        let file = match write {
+    // Every write. A file another process holds locked is not waited for or written (store.update
+    // with wait: false): this look still shows what it learned, and the next one tries again.
+    for write in writes {
+        let file = match &write {
             Write::Record(id, _) => sessions.join(format!("{id}.json")),
             Write::Listing(_) => listing_file.clone(),
             Write::Prs(_) => root.join("pr-branches.json"),
         };
         if Path::new(&format!("{}.lock", file.display())).exists() {
-            return None;
+            continue;
         }
-        // An update keeps a record's unknown keys (StoredRecordSchema is loose): the original's.
-        if let Write::Record(..) = write {
-            let raw = crate::js_json::parse(&std::fs::read_to_string(&file).ok()?)??;
-            if crate::records::parse_record(&raw)?.len() != raw.as_object()?.len() {
-                return None;
-            }
-        }
-        files.push(file);
-    }
-    for (write, file) in writes.into_iter().zip(files) {
         match write {
             Write::Listing(text) => {
                 let _ = crate::state::write_atomic(&file, text.as_bytes(), 0o600);
             }
-            Write::Record(_, value) | Write::Prs(value) => {
+            Write::Record(id, value) => {
+                let before = every.iter().find(|r| r["id"] == id.as_str());
+                let _ = crate::state::change_json::<(), ()>(&file, |raw| {
+                    // Removed meanwhile (an open whose window failed): shown, not saved.
+                    let Some(Value::Object(raw)) = raw else {
+                        return crate::state::Change::Fail(());
+                    };
+                    let mut next = raw.clone();
+                    merge_into(&mut next, before, &value);
+                    crate::state::Change::Next(Value::Object(next), ())
+                });
+            }
+            Write::Prs(value) => {
                 let value = crate::js_json::normalize(&value);
-                crate::state::change_json::<(), ()>(&file, |_| {
+                let _ = crate::state::change_json::<(), ()>(&file, |_| {
                     crate::state::Change::Next(value, ())
-                })?
-                .ok()?;
+                });
             }
         }
     }
@@ -456,6 +453,23 @@ fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Vec<Value>> {
         look(call, scope, false)
     } else {
         Some(rows)
+    }
+}
+
+/// store.update's `{...current, ...patch}` of what a look changed: each field `value` sets apart
+/// from the record as the look read it (`before`), and each one it dropped, over the file as it is
+/// now, so the keys this port does not know stay as they are.
+fn merge_into(raw: &mut Map<String, Value>, before: Option<&Value>, value: &Value) {
+    let old = before.and_then(Value::as_object);
+    for (k, v) in value.as_object().into_iter().flatten() {
+        if old.and_then(|o| o.get(k)) != Some(v) {
+            raw.insert(k.clone(), crate::js_json::normalize(v));
+        }
+    }
+    for k in old.into_iter().flat_map(|o| o.keys()) {
+        if value.get(k).is_none() {
+            raw.shift_remove(k);
+        }
     }
 }
 
@@ -1970,82 +1984,4 @@ pub(crate) fn duration(seconds: f64) -> String {
 /// A record value as an update leaves it (StoredRecordSchema): validated, its keys in shape order.
 fn stored(value: &Value) -> Option<Value> {
     Some(Value::Object(crate::records::parse_record(value)?))
-}
-
-/// How many files the store would read as records (`RECORD_FILE`).
-fn record_files(dir: &Path) -> Option<usize> {
-    let mut n = 0;
-    for entry in std::fs::read_dir(dir).ok()? {
-        let entry = entry.ok()?;
-        let name = entry.file_name().into_string().ok()?;
-        if name
-            .strip_suffix(".json")
-            .is_some_and(crate::profile::is_session_id)
-            && entry.file_type().ok()?.is_file()
-        {
-            n += 1;
-        }
-    }
-    Some(n)
-}
-
-/// Whether `keys` come in `order`'s order, each one of them.
-fn in_order(value: &Value, order: &[&str]) -> bool {
-    let Some(map) = value.as_object() else {
-        return false;
-    };
-    let mut at = 0;
-    map.keys()
-        .all(|k| match order[at..].iter().position(|o| o == k) {
-            Some(i) => {
-                at += i + 1;
-                true
-            }
-            None => false,
-        })
-}
-
-/// A record's objects in the order zod's parse gives them, as core writes them; one with a nested
-/// shape this port does not check (a capture, an automation, a review event) is the original's.
-fn canonical(r: &Value) -> bool {
-    let nested: [(&str, &[&str]); 11] = [
-        ("tmux", &["socket", "session", "window"]),
-        ("worktree", &["path", "branch", "base"]),
-        (
-            "lastState",
-            &["state", "confidence", "at", "source", "basis"],
-        ),
-        (
-            "context",
-            &["used", "window", "at", "source", "model", "effort"],
-        ),
-        ("progress", &["text", "at"]),
-        ("finalReply", &["text", "at"]),
-        ("review", &["pr", "round", "mode", "head"]),
-        ("pending", &["branch", "base", "with", "claimedAt"]),
-        ("from", &["source", "id", "title"]),
-        ("sleeping", &["at"]),
-        ("switching", &["at"]),
-    ];
-    let unchecked = ["automation", "capture", "browserSelection", "additional"];
-    let events: [(&str, &[&str]); 6] = [
-        ("send", &["type", "at", "chars", "from"]),
-        ("exited", &["type", "at", "status", "signal"]),
-        ("sent", &["type", "at", "chars", "to"]),
-        ("woke", &["type", "at"]),
-        ("switched", &["type", "at", "to"]),
-        ("handoff", &["type", "at", "from", "to", "note"]),
-    ];
-    !unchecked.iter().any(|k| r.get(*k).is_some())
-        && nested
-            .iter()
-            .all(|(k, order)| r.get(*k).is_none_or(|v| v.is_null() || in_order(v, order)))
-        && r["events"].as_array().is_some_and(|list| {
-            list.iter().all(|e| {
-                events
-                    .iter()
-                    .find(|(t, _)| e["type"] == *t)
-                    .is_some_and(|(_, order)| in_order(e, order))
-            })
-        })
 }
