@@ -209,7 +209,7 @@ fn value_of(js: &::yaml::Js, lenient: bool) -> Option<Value> {
         ),
         // A !!timestamp's Date, a !!binary's Buffer, an !!omap's Map, a !!set's Set: core's
         // readers of these are not ported, so the original reads them.
-        Js::Date(_) | Js::Buffer(_) | Js::Map(_) | Js::Set(_) => return None,
+        Js::Undefined | Js::Date(_) | Js::Buffer(_) | Js::Map(_) | Js::Set(_) => return None,
     })
 }
 

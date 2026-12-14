@@ -9,6 +9,8 @@ use std::collections::HashMap;
 /// A value `JSON.parse` returns. Strings are UTF-16, as in JS, so lone surrogates survive.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Js {
+    /// undefined, as a yaml merge reads a !!set source's string item of one character.
+    Undefined,
     Null,
     Bool(bool),
     Num(f64),
@@ -58,6 +60,7 @@ impl Js {
     /// The value as the bridge sends it back to JS.
     pub fn to_value(&self) -> Value {
         match self {
+            Js::Undefined => json!({ "$undefined": true }),
             Js::Null => Value::Null,
             Js::Bool(b) => Value::Bool(*b),
             Js::Num(n) => number(*n),

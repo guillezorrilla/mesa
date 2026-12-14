@@ -180,22 +180,7 @@ impl<'n> ToJs<'n> {
                 self.ordered_pairs(node.tag.as_deref() == Some(OMAP), items)?
             }
             Kind::Map(pairs) if node.tag.as_deref() == Some(SET) && all_null(pairs) => {
-                // YAMLSet.toJSON: addPairToJSMap into a Set, the keys alone.
-                let mut out: Vec<(Js, Id)> = Vec::new();
-                for p in pairs {
-                    let keys: Vec<(Js, Id)> = if self.yaml11() && merge_key(&p.key) {
-                        let sources = self.merge_sources(p.value.as_ref())?;
-                        sources.into_iter().flatten().map(|(k, _)| k).collect()
-                    } else {
-                        vec![self.keyed(&p.key)?]
-                    };
-                    for k in keys {
-                        if !out.iter().any(|e| same(e, &k)) {
-                            out.push(k);
-                        }
-                    }
-                }
-                Js::Set(out.into_iter().map(|(k, _)| k).collect())
+                Js::Set(self.set_items(pairs)?.into_iter().map(|(k, _)| k).collect())
             }
             Kind::Seq(items) => {
                 let mut out = Vec::with_capacity(items.len());
@@ -426,20 +411,41 @@ impl<'n> ToJs<'n> {
                     "Merge sources must be maps or map aliases".into(),
                 ));
             };
-            if source.tag.as_deref() == Some(SET) && all_null(pairs) {
-                // YAMLSet.toJSON gives a Set, whose items mergeValue destructures as entries.
-                return Err(ToJsError::Unsupported("a !!set as a merge source".into()));
-            }
             if self.merging.len() > 1000 {
                 // A map merged into itself ends at the alias count; this guards the stack.
                 return Err(ToJsError::Unsupported("a merge nested past 1000".into()));
             }
             self.merging.push(source);
-            let entries = self.map_entries(pairs);
+            let entries = if source.tag.as_deref() == Some(SET) && all_null(pairs) {
+                // YAMLSet.toJSON gives a Set, whose items mergeValue destructures as entries.
+                self.set_items(pairs)
+                    .and_then(|items| items.into_iter().map(|(item, _)| set_entry(item)).collect())
+            } else {
+                self.map_entries(pairs)
+            };
             self.merging.pop();
             sources.push(entries?);
         }
         Ok(sources)
+    }
+
+    /// `YAMLSet.toJSON`: addPairToJSMap into a Set, the keys alone with their identity.
+    fn set_items(&mut self, pairs: &'n [crate::nodes::Pair]) -> Result<Vec<(Js, Id)>, ToJsError> {
+        let mut out: Vec<(Js, Id)> = Vec::new();
+        for p in pairs {
+            let keys: Vec<(Js, Id)> = if self.yaml11() && merge_key(&p.key) {
+                let sources = self.merge_sources(p.value.as_ref())?;
+                sources.into_iter().flatten().map(|(k, _)| k).collect()
+            } else {
+                vec![self.keyed(&p.key)?]
+            };
+            for k in keys {
+                if !out.iter().any(|e| same(e, &k)) {
+                    out.push(k);
+                }
+            }
+        }
+        Ok(out)
     }
 
     /// merge.js `resolveAliasValue`: `node` with an alias resolved to its anchor and counted
@@ -567,6 +573,49 @@ fn merge_key(node: &Node) -> bool {
             && matches!(&s.value, Value::Str(u) if *u == [u16::from(b'<'), u16::from(b'<')]))
 }
 
+/// mergeValue's `const [key, value]` of a !!set item: a string's first two code points, an
+/// array's or a Buffer's first two items, `undefined` past the end; V8's TypeError for an item
+/// that is not iterable.
+fn set_entry(item: Js) -> Result<((Js, Id), Js), ToJsError> {
+    let two: Vec<Js> = match item {
+        Js::Str(units) => char::decode_utf16(units.iter().copied())
+            .scan(0, |at, c| {
+                let n = c.map_or(1, char::len_utf16);
+                let unit = units[*at..*at + n].to_vec();
+                *at += n;
+                Some(Js::Str(unit))
+            })
+            .take(2)
+            .collect(),
+        Js::Arr(items) => items.into_iter().take(2).collect(),
+        Js::Buffer(bytes) => bytes
+            .iter()
+            .take(2)
+            .map(|b| Js::Num(f64::from(*b)))
+            .collect(),
+        Js::Set(_) | Js::Map(_) => {
+            // A !!set or !!omap as a set's key: iterable in JS, its items not tracked by identity.
+            return Err(ToJsError::Unsupported(
+                "a collection key in a !!set merge source".into(),
+            ));
+        }
+        _ => return Err(ToJsError::Error(".for is not iterable".into())),
+    };
+    let mut two = two.into_iter();
+    let key = two.next().unwrap_or(Js::Undefined);
+    let value = two.next().unwrap_or(Js::Undefined);
+    if matches!(
+        key,
+        Js::Arr(_) | Js::Obj(_) | Js::Map(_) | Js::Set(_) | Js::Date(_) | Js::Buffer(_)
+    ) {
+        // An object key's identity (a Map target dedups by it) is not tracked through an array.
+        return Err(ToJsError::Unsupported(
+            "an object key in a !!set merge source".into(),
+        ));
+    }
+    Ok(((key, Id::Fresh), value))
+}
+
 /// The property key `Object.defineProperty` makes of a merged map's JS key (ToPropertyKey).
 fn property_key(key: &Js) -> Result<Vec<u16>, ToJsError> {
     Ok(match key {
@@ -586,7 +635,7 @@ fn property_key(key: &Js) -> Result<Vec<u16>, ToJsError> {
 /// object `[object Object]`.
 fn js_string(v: &Js) -> Result<Vec<u16>, ToJsError> {
     Ok(match v {
-        Js::Null => Vec::new(),
+        Js::Null | Js::Undefined => Vec::new(),
         Js::Arr(items) => {
             let mut out = Vec::new();
             for (n, item) in items.iter().enumerate() {
@@ -627,7 +676,7 @@ fn same(a: &(Js, Id), b: &(Js, Id)) -> bool {
         (Js::Num(x), Js::Num(y)) => x == y || (x.is_nan() && y.is_nan()),
         (Js::Str(x), Js::Str(y)) => x == y,
         (Js::Bool(x), Js::Bool(y)) => x == y,
-        (Js::Null, Js::Null) => true,
+        (Js::Null, Js::Null) | (Js::Undefined, Js::Undefined) => true,
         _ => a.1 != Id::Fresh && a.1 == b.1,
     }
 }
@@ -652,6 +701,7 @@ const PAIRS: &str = "tag:yaml.org,2002:pairs";
 /// `stringifyKey(key, jsKey)` for a key that is not a collection.
 fn string_key(key: &Js) -> Vec<u16> {
     match key {
+        Js::Undefined => "undefined".encode_utf16().collect(),
         Js::Null => Vec::new(),
         Js::Bool(b) => (if *b { "true" } else { "false" }).encode_utf16().collect(),
         Js::Num(n) => js_number(*n).encode_utf16().collect(),

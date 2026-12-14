@@ -245,6 +245,15 @@ mod tests {
             js("o: !!omap [&x [1]: 1, *x : 2]\n"),
             Err(crate::ToJsError::Error(_))
         ));
+        // A !!set source: each item destructured as an entry, undefined past its end.
+        assert_eq!(
+            js("%YAML 1.1\n---\nc: &c !!set {m, ab, [1, 2]}\nk: {<<: *c}\n").unwrap(),
+            r#"{"c":{"$set":["m","ab",[1,2]]},"k":{"1":2,"m":{"$undefined":true},"a":"b"}}"#
+        );
+        assert_eq!(
+            js("%YAML 1.1\n---\nc: &c !!set {1}\nk: {<<: *c}\n"),
+            Err(crate::ToJsError::Error(".for is not iterable".into()))
+        );
         // YAML 1.2: a key like any other.
         assert_eq!(js("<<: 1\n").unwrap(), r#"{"<<":1}"#);
     }

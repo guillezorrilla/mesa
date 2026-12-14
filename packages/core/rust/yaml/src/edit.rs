@@ -28,7 +28,7 @@ pub fn create_node(v: &Js) -> Node {
         )),
         // INFALLIBLE: callers build values from JSON and the bridge's JSON markers, which port.rs
         // declines for these.
-        Js::Date(_) | Js::Buffer(_) | Js::Map(_) | Js::Set(_) => unreachable!(),
+        Js::Undefined | Js::Date(_) | Js::Buffer(_) | Js::Map(_) | Js::Set(_) => unreachable!(),
     }
 }
 
