@@ -14,6 +14,22 @@ pub fn encode(bytes: &[u8]) -> String {
     out
 }
 
+/// Buffer's `base64`: the standard alphabet, padded.
+pub fn standard(bytes: &[u8]) -> String {
+    let mut out: String = encode(bytes)
+        .chars()
+        .map(|c| match c {
+            '-' => '+',
+            '_' => '/',
+            c => c,
+        })
+        .collect();
+    while !out.len().is_multiple_of(4) {
+        out.push('=');
+    }
+    out
+}
+
 /// `fromBase64url`: `None` when `text` is not base64url (a character outside its alphabet, or a
 /// length one past a multiple of four); leftover bits are dropped, as atob drops them.
 pub fn decode(text: &str) -> Option<Vec<u8>> {

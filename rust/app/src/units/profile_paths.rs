@@ -193,8 +193,8 @@ fn answer(call: &Call) -> Option<ExitCode> {
         // Each reads the session's record first (`store.get`) and nothing before it shows.
         "force-start" => crate::force_start::answer(call),
         "files link" => crate::files::answer(call),
-        "image preview"
-        | "image send"
+        "image preview" => crate::image::answer(call),
+        "image send"
         | "review changes"
         | "review notes"
         | "review notes clear"

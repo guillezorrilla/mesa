@@ -77,6 +77,7 @@ mod hooks;
 mod host;
 mod html_markdown;
 mod http;
+mod image;
 mod impact;
 mod impact_mark;
 mod impact_records;
