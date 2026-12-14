@@ -7,7 +7,7 @@ use std::process::ExitCode;
 use serde_json::json;
 
 use crate::dispatch::Call;
-use crate::output::{Failure, fail, say_data, usage_error};
+use crate::output::{fail, say_data, usage_error};
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     Some(rerun(call).unwrap_or_else(|code| code))
@@ -40,15 +40,7 @@ fn rerun(call: &Call) -> Result<ExitCode, ExitCode> {
             format!("no mesa.yaml in {repo}; add one or run mesa register {repo} --create");
         return Ok(fail(json, "not_found", &message));
     }
-    let own = crate::projects::project_full(repo)
-        .unwrap_or_else(|| {
-            // What the port declines: readFileSync's error, else the file as invalid.
-            Err(crate::state::read_text(&file).err().unwrap_or_else(|| {
-                let message = format!("{} does not read as a project", file.display());
-                Failure::new("invalid_config", message)
-            }))
-        })
-        .map_err(|f| f.answer(json))?;
+    let own = crate::projects::project_full(repo).map_err(|f| f.answer(json))?;
     let setup = crate::worktree_create::script(&config, &own, entry, "setup")
         .map_err(|f| f.answer(json))?;
     let ran = crate::worktree_create::run_script(&path, &setup, "setup")

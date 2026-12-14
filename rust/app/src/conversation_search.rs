@@ -9,7 +9,7 @@ use std::path::PathBuf;
 
 use serde_json::{Value, json};
 
-use crate::native_history::{Row, codex_home, env_dir, home, rollout_files, sorted};
+use crate::native_history::{Row, codex_home, env_dir, rollout_files, sorted};
 
 const FILES: usize = 100;
 const HITS: usize = 30;
@@ -20,7 +20,7 @@ pub fn search(rows: &[Row], total: usize, needle: &str) -> Option<Value> {
     let mut hits = Vec::new();
     let mut searched = 0;
     let mut truncated = total > FILES;
-    let home = home()?;
+    let home = crate::profile::home();
     for row in rows.iter().take(FILES) {
         let Some(file) = transcript(&home, row.agent, &row.id)? else {
             continue;

@@ -293,7 +293,7 @@ pub fn prepare(
         if !Path::new(dir).join("mesa.yaml").exists() {
             return None;
         }
-        if let Err(failure) = crate::projects::project_full(dir)? {
+        if let Err(failure) = crate::projects::project_full(dir) {
             return Some(Err((failure.code, failure.message)));
         }
     }

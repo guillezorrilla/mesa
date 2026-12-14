@@ -185,12 +185,7 @@ fn clone_and_register(
         crate::projects::checked(minimal, true)
             .map_err(|issues| crate::schema::invalid_config(&file.display().to_string(), &issues))?
     } else {
-        crate::projects::project_full(&real).unwrap_or_else(|| {
-            Err(Failure::internal(format!(
-                "{}: does not read",
-                file.display()
-            )))
-        })?
+        crate::projects::project_full(&real)?
     };
     let name = project["name"].as_str().unwrap_or_default().to_owned();
     let changed = crate::projects::change_registry(Path::new(registry), |entries| {
@@ -198,22 +193,19 @@ fn clone_and_register(
             .iter()
             .find(|e| e["name"] == name.as_str() || e["path"] == real.as_str())
         {
-            let (n, p) = (clash["name"].as_str()?, clash["path"].as_str()?);
+            // RegistrySchema keeps name and path strings.
+            let text = |k: &str| clash[k].as_str().unwrap_or_default().to_owned();
+            let (n, p) = (text("name"), text("path"));
             let message = format!("already registered: {n} at {p}; run mesa unregister {n} first");
-            return Some(Err(Failure::new("invalid_config", message)));
+            return Err(Failure::new("invalid_config", message));
         }
         if created {
             crate::projects::restore(&real, &name)?;
         }
         entries.push(json!({"name": name, "path": real}));
-        Some(Ok(()))
+        Ok(())
     });
-    let changed = changed.unwrap_or_else(|| {
-        Err(Failure::internal(format!(
-            "{registry}: the registry could not be changed"
-        )))
-    });
-    changed.map(|()| (project, real, created))
+    changed.and_then(|r| r).map(|()| (project, real, created))
 }
 
 #[cfg(test)]

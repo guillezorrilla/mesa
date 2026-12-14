@@ -57,7 +57,12 @@ fn pending(project: &Value, entry: &Value) -> Vec<(&'static str, Vec<String>, St
 /// `approveScripts` of one script: its fingerprint approved in the project's registry entry, or
 /// any approval dropped when `argv` runs nothing (or is not given); `approved` then goes last,
 /// or goes when empty. A project the registry does not hold is left as it is.
-pub fn approve(call: &Call, name: &str, script: &str, argv: Option<Vec<String>>) -> Option<()> {
+pub fn approve(
+    call: &Call,
+    name: &str,
+    script: &str,
+    argv: Option<Vec<String>>,
+) -> Result<(), crate::output::Failure> {
     let registry = crate::profile::path_of(call, "registry");
     crate::projects::change_registry(Path::new(&registry), |entries| {
         for entry in entries.iter_mut().filter(|e| e["name"] == name) {
@@ -66,15 +71,16 @@ pub fn approve(call: &Call, name: &str, script: &str, argv: Option<Vec<String>>)
                 Some(argv) => approved.insert(script.to_owned(), json!(fingerprint(argv))),
                 None => approved.shift_remove(script),
             };
-            let map = entry.as_object_mut()?;
-            map.shift_remove("approved");
-            if !approved.is_empty() {
-                map.insert("approved".into(), Value::Object(approved));
+            // RegistrySchema keeps each entry an object.
+            if let Some(map) = entry.as_object_mut() {
+                map.shift_remove("approved");
+                if !approved.is_empty() {
+                    map.insert("approved".into(), Value::Object(approved));
+                }
             }
         }
-        Some(Ok::<(), ()>(()))
+        Ok::<(), crate::output::Failure>(())
     })?
-    .ok()
 }
 
 /// `describePending`.
@@ -191,16 +197,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         .find(|e| e["name"] == name)
         .unwrap_or_default();
     let dir = entry["path"].as_str().unwrap_or_default().to_owned();
-    let read = || -> Option<Result<Value, ExitCode>> {
-        if !Path::new(&dir).join("mesa.yaml").exists() {
-            let message =
-                format!("no mesa.yaml in {dir}; add one or run mesa register {dir} --create");
-            return Some(Err(fail(json, "not_found", &message)));
-        }
-        Some(crate::projects::project_full(&dir)?.map_err(|f| f.answer(json)))
-    };
+    // readProjectFile: a missing mesa.yaml is its not_found.
+    let read = || crate::projects::project_full(&dir).map_err(|f| f.answer(json));
     if expected.is_empty() {
-        let project = match read()? {
+        let project = match read() {
             Ok(project) => project,
             Err(code) => return Some(code),
         };
@@ -234,12 +234,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let changed = crate::projects::change_registry(Path::new(&registry_file), |entries| {
         let Some(entry) = entries.iter_mut().find(|e| e["name"] == name) else {
             let message = format!("no project named {name}; see mesa projects");
-            return Some(Err(fail(json, "not_found", &message)));
+            return Err(fail(json, "not_found", &message));
         };
-        let project = match read()? {
-            Ok(project) => project,
-            Err(code) => return Some(Err(code)),
-        };
+        let project = read()?;
         let chosen: Vec<(&str, Vec<String>, String)> = SCRIPTS
             .iter()
             .filter_map(|s| {
@@ -263,7 +260,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             );
             let data = json!({"project": name, "scripts": pending_data(&waiting)});
             let failure = crate::output::Failure::new("usage", message).with(data);
-            return Some(Err(failure.answer(json)));
+            return Err(failure.answer(json));
         }
         // approveScripts: each approved fingerprint set, after those already there.
         let mut approved = entry["approved"].as_object().cloned().unwrap_or_default();
@@ -274,11 +271,12 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             map.shift_remove("approved");
             map.insert("approved".into(), Value::Object(approved));
         }
-        Some(Ok(scripts_of(&chosen)))
-    })?;
+        Ok(scripts_of(&chosen))
+    });
     let scripts = match changed {
-        Ok(scripts) => scripts,
-        Err(code) => return Some(code),
+        Ok(Ok(scripts)) => scripts,
+        Ok(Err(code)) => return Some(code),
+        Err(failure) => return Some(failure.answer(json)),
     };
     let mut outputs = Map::new();
     outputs.insert("override".into(), json!("trusted"));

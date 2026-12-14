@@ -56,11 +56,10 @@ impl Ctx {
     /// `store.list()`, every record as a guard sees it, or the invalid_config of one that does
     /// not read.
     fn list(&self) -> Result<Vec<Value>, Failure> {
-        let listed = crate::session_goals::list(&self.dir).unwrap_or_else(|| {
-            let message = format!("{}: a session record does not read", self.dir.display());
-            Err(Failure::new("invalid_config", message))
-        });
-        Ok(listed?.into_iter().map(Value::Object).collect())
+        Ok(crate::records::listed(&self.dir)?
+            .into_iter()
+            .map(Value::Object)
+            .collect())
     }
 }
 

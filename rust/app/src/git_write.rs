@@ -213,7 +213,7 @@ fn branch(call: &Call, checkout: Value, root: &str) -> Result<ExitCode, Failure>
         "checkout" => {
             // checkoutHolder: the newest unfinished session using the checkout (store.list()).
             let sessions = crate::profile::path_of(call, "sessions");
-            let records: Vec<Value> = crate::units::profile_paths::listed(Path::new(&sessions))?
+            let records: Vec<Value> = crate::records::listed(Path::new(&sessions))?
                 .into_iter()
                 .map(Value::Object)
                 .collect();

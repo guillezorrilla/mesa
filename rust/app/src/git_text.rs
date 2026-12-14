@@ -117,14 +117,7 @@ fn text_of(result: &Map<String, Value>) -> Result<(String, Value), String> {
 fn recipe(json: bool, config: &Value, dir: &str, key: &str) -> Result<String, ExitCode> {
     let file = Path::new(dir).join("mesa.yaml");
     let own = match file.exists() {
-        true => crate::projects::load(&file, true)
-            .unwrap_or_else(|| {
-                Err(crate::state::read_text(&file).err().unwrap_or_else(|| {
-                    let message = format!("{}: does not read as a project", file.display());
-                    crate::output::Failure::new("invalid_config", message)
-                }))
-            })
-            .map_err(|f| f.answer(json))?,
+        true => crate::projects::load(&file, true).map_err(|f| f.answer(json))?,
         false => Value::Null,
     };
     let found = own["git"][key].as_str().or(config["git"][key].as_str());

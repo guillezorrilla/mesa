@@ -32,7 +32,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     // A resolved checkout always has its path.
     let root = checkout["path"].as_str().unwrap_or_default().to_owned();
     let sessions = crate::profile::path_of(call, "sessions");
-    let records: Vec<Value> = match crate::session_goals::listed(Path::new(&sessions)) {
+    let records: Vec<Value> = match crate::records::listed(Path::new(&sessions)) {
         Ok(records) => records.into_iter().map(Value::Object).collect(),
         Err(failed) => return Some(failed.answer(json)),
     };
@@ -256,8 +256,7 @@ pub(crate) fn default_ref(
         let message = format!("no mesa.yaml in {dir}; add one or run mesa register {dir} --create");
         return Err(Failed::new("not_found", message));
     }
-    let file =
-        crate::projects::project_full(dir).unwrap_or_else(|| Err(crate::fresh::unread(&yaml)))?;
+    let file = crate::projects::project_full(dir)?;
     let base = file["worktrees"]["base"]
         .as_str()
         .or(config["worktrees"]["base"].as_str());

@@ -133,6 +133,22 @@ pub fn read_text(file: &Path) -> Result<String, Failure> {
     }
 }
 
+/// `path.resolve(path)` (opened.rs `absolute`), or what process.cwd() throws when the working
+/// folder is gone.
+pub fn absolute(path: &str) -> Result<String, Failure> {
+    crate::opened::absolute(path).ok_or_else(|| {
+        let e = std::env::current_dir()
+            .err()
+            .unwrap_or_else(|| std::io::Error::from_raw_os_error(2));
+        // process.cwd() names no path: `ENOENT: no such file or directory, uv_cwd`.
+        Failure::internal(
+            node_error(&e, "uv_cwd", "")
+                .trim_end_matches(" ''")
+                .to_owned(),
+        )
+    })
+}
+
 /// A Node fs error's message (`EACCES: permission denied, mkdir '<path>'`).
 pub fn node_error(e: &std::io::Error, syscall: &str, path: &str) -> String {
     let (code, what) = match e.raw_os_error() {

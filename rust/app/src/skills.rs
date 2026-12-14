@@ -162,11 +162,7 @@ fn scope(call: &Call, project: Option<&str>) -> Result<Scope, Failure> {
                 format!("no mesa.yaml in {path}; add one or run mesa register {path} --create");
             return Err(Failure::new("not_found", message));
         }
-        let own = crate::projects::project_full(&path).unwrap_or_else(|| {
-            Err(Failure::internal(format!(
-                "{path}/mesa.yaml: does not read"
-            )))
-        })?;
+        let own = crate::projects::project_full(&path)?;
         extras = own["skills"].as_array().cloned().unwrap_or_default();
         dir = Some(path);
     }

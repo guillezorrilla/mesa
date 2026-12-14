@@ -102,7 +102,7 @@ fn logs(call: &Call) -> Option<ExitCode> {
     };
     let (path, lines) = if found.get("view").and_then(Value::as_str) == Some("structured") {
         // INFALLIBLE: journal_file always names the file.
-        let file = crate::host_session::journal_file(call, id).unwrap_or_default();
+        let file = crate::host_session::journal_file(call, id);
         if file.exists() {
             let bytes = match fs::read(&file) {
                 Ok(bytes) => bytes,

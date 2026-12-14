@@ -254,7 +254,7 @@ fn claude_listing(list: &[Value]) -> Option<Vec<Listed>> {
 /// state file under Claude Code's sessions folder; none for a derived name, another session's
 /// file, or one that does not read.
 fn renamed(pid: Option<f64>, id: &str) -> Option<String> {
-    let home = crate::native_history::home()?;
+    let home = crate::profile::home();
     let dir =
         crate::native_history::env_dir("CLAUDE_CONFIG_DIR", &home, ".claude").join("sessions");
     let text = std::fs::read_to_string(dir.join(format!("{}.json", pid? as i64))).ok()?;

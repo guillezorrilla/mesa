@@ -61,13 +61,7 @@ fn set_override(call: &Call) -> Result<ExitCode, ExitCode> {
         let message = format!("no mesa.yaml in {dir}; add one or run mesa register {dir} --create");
         return Ok(fail(json, "not_found", &message));
     }
-    let loaded = crate::projects::load(&file, true).unwrap_or_else(|| {
-        Err(crate::state::read_text(&file).err().unwrap_or_else(|| {
-            let message = format!("{}: does not read as a project", file.display());
-            Failure::new("invalid_config", message)
-        }))
-    });
-    loaded.map_err(|failure| failure.answer(json))?;
+    crate::projects::load(&file, true).map_err(|failure| failure.answer(json))?;
     if !OVERRIDES.contains(&dotted) {
         let message = format!(
             "{dotted} is not a project override: {}",
@@ -101,10 +95,7 @@ fn set_override(call: &Call) -> Result<ExitCode, ExitCode> {
     let script = dotted.strip_prefix("worktrees.").unwrap_or(dotted);
     if ["setup", "teardown", "check"].contains(&script) {
         let argv = crate::project_trust::argv(&next, script).filter(|_| approve);
-        crate::project_trust::approve(call, name, script, argv).ok_or_else(|| {
-            let message = format!("could not record the approval of {name}'s {script}");
-            fail(json, "internal", &message)
-        })?;
+        crate::project_trust::approve(call, name, script, argv).map_err(|f| f.answer(json))?;
     }
     // A setup or teardown written as one command string (#1033).
     let mut warning = None;

@@ -14,27 +14,6 @@ use crate::output::Failure;
 const GOAL_CHARS: usize = 300;
 pub const DEFAULT_GOALS: usize = 20;
 
-/// `store.list()`: every record, oldest first; one that does not read fails it (invalid_config).
-pub fn list(dir: &Path) -> Option<Result<Vec<Map<String, Value>>, Failure>> {
-    Some(listed(dir))
-}
-
-/// `list` as a Result: a sessions folder that does not list is readdir's error in Node's words.
-pub fn listed(dir: &Path) -> Result<Vec<Map<String, Value>>, Failure> {
-    let shown = dir.display().to_string();
-    let Some((records, unreadable)) = crate::records::scan(dir) else {
-        return Err(crate::fresh::unlisted(dir));
-    };
-    if unreadable > 0 {
-        // reasons words each file as core does, but for a schema issue inside a record.
-        let reason = crate::records::reasons(dir)
-            .and_then(|r| r.into_iter().next())
-            .unwrap_or_else(|| format!("{shown}: a session record is invalid"));
-        return Err(Failure::new("invalid_config", reason));
-    }
-    Ok(records)
-}
-
 /// `holds`: the vault holds a file at `path`, in its scope; a link on the way holds none.
 fn holds(vault: &str, path: &str) -> bool {
     Path::new(vault).exists() && crate::vault_save::scope(vault, path) == Some(Ok(true))
@@ -59,7 +38,7 @@ pub fn goals(
     limit: usize,
     exclude: Option<&str>,
 ) -> Result<Vec<Value>, Failure> {
-    let records = listed(dir)?;
+    let records = crate::records::listed(dir)?;
     let text = |r: &Map<String, Value>, k: &str| r.get(k).and_then(Value::as_str).map(String::from);
     let mut chosen: Vec<_> = records
         .into_iter()

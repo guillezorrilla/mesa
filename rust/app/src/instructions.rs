@@ -27,7 +27,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         let dir = entry.and_then(|e| e["path"].as_str()).unwrap_or_default();
         project = Some(PathBuf::from(dir));
     }
-    let home = PathBuf::from(crate::native_history::home_dir());
+    let home = PathBuf::from(crate::profile::home());
     let rows = inventory(&home, project.as_deref());
     let text = if rows.is_empty() {
         "no instruction files found".to_string()

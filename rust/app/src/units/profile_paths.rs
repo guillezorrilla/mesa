@@ -53,22 +53,6 @@ pub fn unreadable(dir: &Path, id: &str) -> crate::output::Failure {
     crate::output::Failure::new("invalid_config", message)
 }
 
-/// `store.list()`: every record, oldest first; the first that does not read refuses them all
-/// (invalid_config in store.unreadable()'s words).
-pub fn listed(dir: &Path) -> Result<Vec<serde_json::Map<String, Value>>, crate::output::Failure> {
-    let shown = dir.display().to_string();
-    let Some((records, unreadable)) = crate::records::scan(dir) else {
-        return Err(crate::output::Failure::internal(unlisted(&shown)));
-    };
-    if unreadable == 0 {
-        return Ok(records);
-    }
-    let reason = crate::records::reasons(dir)
-        .and_then(|r| r.into_iter().next())
-        .unwrap_or_else(|| format!("{shown}: a session record does not read"));
-    Err(crate::output::Failure::new("invalid_config", reason))
-}
-
 /// Why `store.readable()` failed on the sessions folder: readdirSync's error in Node's words,
 /// else a record file that does not read.
 pub fn unlisted(dir: &str) -> String {

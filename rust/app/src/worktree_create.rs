@@ -205,7 +205,7 @@ fn words(v: &serde_json::Value) -> Vec<String> {
 /// `setupBesideFor`: whether a session's start on a new branch of the project at `repo` leaves
 /// its setup to a Setup session (`setupWhile: parallel`); `None` for a mesa.yaml not read here.
 pub fn beside(config: &serde_json::Value, repo: &str) -> Option<bool> {
-    let own = crate::projects::project_full(repo)?.ok()?;
+    let own = crate::projects::project_full(repo).ok()?;
     let at = own["worktrees"]
         .get("setupWhile")
         .unwrap_or(&config["worktrees"]["setupWhile"]);
@@ -243,11 +243,10 @@ fn prepare(
     // refuseHeld reads the session store first: the newest session holding a worktree there.
     if Path::new(&path).symlink_metadata().is_ok() && crate::lookups::has_records(call)? {
         let sessions = crate::profile::path_of(call, "sessions");
-        let records: Vec<serde_json::Value> =
-            match crate::session_goals::list(Path::new(&sessions))? {
-                Ok(records) => records.into_iter().map(serde_json::Value::Object).collect(),
-                Err(failure) => return Some(Err(failure)),
-            };
+        let records: Vec<serde_json::Value> = match crate::records::listed(Path::new(&sessions)) {
+            Ok(records) => records.into_iter().map(serde_json::Value::Object).collect(),
+            Err(failure) => return Some(Err(failure)),
+        };
         if let Some(id) = crate::holders::worktree_holders(&records).get(&path) {
             let holder = records.iter().find(|r| r["id"] == id.as_str())?;
             let held = crate::holders::held(holder)
@@ -265,7 +264,7 @@ fn prepare(
             format!("no mesa.yaml in {repo}; add one or run mesa register {repo} --create");
         return refuse("not_found", message);
     }
-    let own = match crate::projects::project_full(repo)? {
+    let own = match crate::projects::project_full(repo) {
         Ok(own) => own,
         Err(failure) => return Some(Err(failure)),
     };

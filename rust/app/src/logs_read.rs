@@ -316,7 +316,7 @@ fn request(call: &Call) -> Option<ExitCode> {
         Ok(entry) => entry,
         Err(code) => return Some(code),
     };
-    let sources = match crate::logs_local::sources(call, &entry)? {
+    let sources = match crate::logs_local::sources(call, &entry) {
         Ok(sources) => sources,
         Err(code) => return Some(code),
     };

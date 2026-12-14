@@ -32,20 +32,21 @@ pub fn registry_read(file: &Path) -> Result<Vec<Value>, Failure> {
 }
 
 /// `updateRegistry` (changeYaml under `registry.yaml.lock`): `change` on the entries, which are
-/// parsed again and written only when it is `Ok`.
+/// parsed again and written only when it is `Ok`; the outer `Err` is what the lock, the read
+/// or the write throws.
 pub fn change_registry<R, E>(
     file: &Path,
-    change: impl FnOnce(&mut Vec<Value>) -> Option<Result<R, E>>,
-) -> Option<Result<R, E>> {
-    crate::state::locked(file, || {
-        let mut entries = registry(file)?;
-        let changed = change(&mut entries)?;
+    change: impl FnOnce(&mut Vec<Value>) -> Result<R, E>,
+) -> Result<Result<R, E>, Failure> {
+    crate::locked::with_file_lock(file, || {
+        let mut entries = registry_read(file)?;
+        let changed = change(&mut entries);
         if changed.is_ok() {
-            let entries = parse_registry(file, &json!({"projects": entries})).ok()?;
+            let entries = parse_registry(file, &json!({"projects": entries}))?;
             let text = crate::yaml::write(&json!({"projects": entries}), Some(HEADER));
-            crate::state::write_atomic(file, text.as_bytes(), 0o600)?;
+            crate::state::written(file, text.as_bytes(), 0o600)?;
         }
-        Some(changed)
+        Ok(changed)
     })?
 }
 
@@ -202,38 +203,43 @@ fn project_schema(full: bool) -> S {
 }
 
 /// `restoreProjectFile`: a registered folder's missing `mesa.yaml` written back as the minimal
-/// project (its name and the schema's defaults) as writeYaml writes it, never over one; `None`
-/// when it cannot be written.
-pub fn restore(dir: &str, name: &str) -> Option<()> {
+/// project (its name and the schema's defaults) as writeYaml writes it, never over one, or what
+/// createFileAtomic throws: the folder's error, else permission denied.
+pub fn restore(dir: &str, name: &str) -> Result<(), Failure> {
     if !Path::new(dir).exists() {
-        return Some(());
+        return Ok(());
     }
     let file = Path::new(dir).join("mesa.yaml");
     let minimal = json!({"name": name, "priority": 0.5, "guardrail": "normal"});
     let text = crate::yaml::write(&minimal, None);
-    crate::state::create_atomic(&file, text.as_bytes(), 0o666).map(|_| ())
+    crate::state::create_atomic(&file, text.as_bytes(), 0o666)
+        .map(drop)
+        .ok_or_else(|| {
+            let e = std::fs::metadata(dir)
+                .err()
+                .unwrap_or_else(|| std::io::Error::from_raw_os_error(13));
+            Failure::internal(crate::state::node_error(
+                &e,
+                "open",
+                &file.display().to_string(),
+            ))
+        })
 }
 
 /// A project's `mesa.yaml` as `load` reads it, `None` when it does not load: one with
 /// scripts, carried files or a sparse checkout among them.
 pub fn project(dir: &str) -> Option<Value> {
-    load(&Path::new(dir).join("mesa.yaml"), false)?.ok()
+    load(&Path::new(dir).join("mesa.yaml"), false).ok()
 }
 
-/// `readProjectFile`'s project, scripts and paths included, or its invalid_config (`None` for
-/// a file or an issue the original words).
-pub fn project_full(dir: &str) -> Option<Result<Value, Failure>> {
+/// `readProjectFile`'s project, scripts and paths included, or what it throws.
+pub fn project_full(dir: &str) -> Result<Value, Failure> {
     load(&Path::new(dir).join("mesa.yaml"), true)
 }
 
 /// `readProjectFile`: `readYaml(file, ProjectSchema)`, or its not_found for a missing file,
 /// Node's read error, or its invalid_config. Unless `full`, scripts and paths are the original's.
-pub fn load(file: &Path, full: bool) -> Option<Result<Value, Failure>> {
-    Some(load_read(file, full))
-}
-
-/// `load`'s answer, never `None`.
-fn load_read(file: &Path, full: bool) -> Result<Value, Failure> {
+pub fn load(file: &Path, full: bool) -> Result<Value, Failure> {
     if !file.exists() {
         let dir = file.parent().unwrap_or(Path::new("")).display();
         let message = format!("no mesa.yaml in {dir}; add one or run mesa register {dir} --create");
@@ -289,7 +295,7 @@ pub fn rows_read(registry: &[Value], config: &Value) -> Result<Vec<Value>, Failu
             let more = if !Path::new(path).join("mesa.yaml").exists() {
                 json!({"agent": null, "priority": null, "skills": [], "overrides": {}, "terminalTheme": null, "logsPanel": panel, "unapproved": {}, "exists": false})
             } else {
-                let p = load_read(&Path::new(path).join("mesa.yaml"), false)?;
+                let p = load(&Path::new(path).join("mesa.yaml"), false)?;
                 let mut overrides = serde_json::Map::new();
                 for key in ["worktrees", "git", "terminal", "logs", "check"] {
                     if let Some(v) = p.get(key) {
@@ -415,7 +421,7 @@ pub fn no_check(call: &Call, name: &str) -> Option<ExitCode> {
     };
     let dir = entry["path"].as_str().unwrap_or_default();
     // project_schema refuses a check, so a file that loads has none.
-    if let Err(failure) = load_read(&Path::new(dir).join("mesa.yaml"), false) {
+    if let Err(failure) = load(&Path::new(dir).join("mesa.yaml"), false) {
         return Some(failure.answer(call.json));
     }
     let message = format!(

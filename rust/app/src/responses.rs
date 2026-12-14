@@ -148,7 +148,7 @@ pub fn read(
         // An agent with no transcripts here has none to show.
         _ => return none("Native transcript is not available"),
     };
-    let home = crate::native_history::home()?;
+    let home = crate::profile::home();
     let Some(file) = crate::conversation_search::transcript(&home, agent, native)? else {
         return none("Native transcript is not available");
     };

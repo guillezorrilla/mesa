@@ -64,7 +64,7 @@ fn last_resume(dir: &Path, record: Record) -> Option<Result<Record, String>> {
     let next = match record.get("resumedBy").and_then(Value::as_str) {
         Some(id) => Some(id.to_owned()),
         None => {
-            let all = match crate::session_goals::list(dir)? {
+            let all = match crate::records::listed(dir) {
                 Ok(all) => all,
                 Err(failed) => return Some(Err(failed.message)),
             };

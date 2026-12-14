@@ -55,8 +55,8 @@ impl Session {
 }
 
 /// journal.ts `journalPath`: the journal file of session `id`, which the host appends to.
-pub fn journal_file(call: &Call, id: &str) -> Option<PathBuf> {
-    Some(Path::new(&crate::profile::path_of(call, "journals")).join(format!("{id}.jsonl")))
+pub fn journal_file(call: &Call, id: &str) -> PathBuf {
+    Path::new(&crate::profile::path_of(call, "journals")).join(format!("{id}.jsonl"))
 }
 
 /// readJournal's text, empty when there is none.
@@ -172,7 +172,7 @@ pub fn host(call: &Call) -> Option<ExitCode> {
     let socket = Path::new(&crate::profile::path_of(call, "hosts")).join(format!("{id}.sock"));
     let session = Arc::new(Session {
         id: id.to_owned(),
-        journal: journal_file(call, id)?,
+        journal: journal_file(call, id),
         sessions,
     });
     let goal = noted_goal(text("goal"), text("setupSession")).filter(|_| !resume);

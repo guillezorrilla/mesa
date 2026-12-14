@@ -830,7 +830,7 @@ pub fn refused(
     };
     // readProjectFile: none without a mesa.yaml, else the project or its invalid_config.
     let file = match dir.filter(|d| Path::new(d).join("mesa.yaml").exists()) {
-        Some(dir) => match crate::projects::project_full(dir)? {
+        Some(dir) => match crate::projects::project_full(dir) {
             Ok(file) => file,
             Err(failure) => return Some(Err(failure.answer(call.json))),
         },

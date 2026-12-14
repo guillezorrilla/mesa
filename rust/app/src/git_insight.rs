@@ -14,7 +14,7 @@ pub fn answer(call: &Call, project: &str, checkout: Value) -> Option<ExitCode> {
     // which settle first is the original's); the sessions holding a branch of this project's.
     let json = call.json;
     let sessions = crate::profile::path_of(call, "sessions");
-    let records = match crate::session_goals::listed(std::path::Path::new(&sessions)) {
+    let records = match crate::records::listed(std::path::Path::new(&sessions)) {
         Ok(records) => records,
         Err(failure) => return Some(failure.answer(json)),
     };

@@ -560,7 +560,7 @@ pub fn fold(
         Ok(folder) => folder,
         Err(code) => return Some(Err(code)),
     };
-    let text = crate::host_session::read_journal(&crate::host_session::journal_file(call, id)?)?;
+    let text = crate::host_session::read_journal(&crate::host_session::journal_file(call, id))?;
     Some(Ok(folded(
         &crate::host_session::journal_lines(&text),
         &folder,

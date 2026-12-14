@@ -17,7 +17,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         "logs views export" => export(call),
         "logs views import" => {
             // importViews reads the file before anything opens.
-            let file = crate::opened::absolute(call.arg("file"))?;
+            let file = match crate::state::absolute(call.arg("file")) {
+                Ok(file) => file,
+                Err(failure) => return Some(failure.answer(call.json)),
+            };
             let text = match std::fs::read(&file) {
                 // readFileSync(file, 'utf8'): bytes that are not UTF-8 read as U+FFFD.
                 Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
@@ -115,7 +118,10 @@ fn export(call: &Call) -> Option<ExitCode> {
         Ok(config) => config,
         Err(code) => return Some(code),
     };
-    let file = crate::opened::absolute(given)?;
+    let file = match crate::state::absolute(given) {
+        Ok(file) => file,
+        Err(failure) => return Some(failure.answer(call.json)),
+    };
     let path = Path::new(&file);
     let views = config["logs"]["views"]
         .as_array()

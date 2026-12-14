@@ -42,7 +42,7 @@ fn adopted(call: &Call, config: Value) -> Result<ExitCode, Failure> {
     };
     let ctx = Ctx::new(call, config).ok_or_else(|| unsure("the profile"))?;
     let dir = Path::new(&ctx.sessions);
-    let records = crate::units::profile_paths::listed(dir)?;
+    let records = crate::records::listed(dir)?;
     if let Some(held) = records.iter().rfind(|r| r["agentSessionId"] == id) {
         let held = held["id"].as_str().unwrap_or_default();
         let message = format!("Mesa has {id} already, as session {held}");

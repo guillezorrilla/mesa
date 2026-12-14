@@ -43,7 +43,7 @@ fn level(call: &Call, project: &str) -> Option<String> {
     let registry =
         crate::projects::registry(Path::new(&crate::profile::path_of(call, "registry")))?;
     let entry = registry.iter().find(|e| e["name"] == project)?;
-    let project = crate::projects::project_full(entry["path"].as_str()?)?.ok()?;
+    let project = crate::projects::project_full(entry["path"].as_str()?).ok()?;
     Some(project["guardrail"].as_str()?.to_owned())
 }
 

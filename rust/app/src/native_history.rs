@@ -40,7 +40,7 @@ pub fn history(call: &Call) -> Option<ExitCode> {
         Ok(rows) => rows,
         Err(code) => return Some(code),
     };
-    let home = home_dir();
+    let home = crate::profile::home();
     let shown: Vec<Value> = rows
         .iter()
         .take(LIMIT)
@@ -155,17 +155,9 @@ fn unsupported() -> Value {
     json!([{"agent": "antigravity", "reason": UNSUPPORTED}])
 }
 
+/// `profile::home` for board_look.rs, which still takes an Option.
 pub(crate) fn home() -> Option<String> {
-    Some(home_dir())
-}
-
-/// node's `homedir()`: HOME, else the account's home.
-pub(crate) fn home_dir() -> String {
-    std::env::var("HOME")
-        .ok()
-        .filter(|h| !h.is_empty())
-        .or_else(|| std::env::home_dir().map(|h| h.to_string_lossy().into_owned()))
-        .unwrap_or_default()
+    Some(crate::profile::home())
 }
 
 /// An agent's folder: var from the environment when set, else <home>/<default>.
@@ -218,7 +210,7 @@ fn listed(call: &Call) -> Result<Vec<Row>, ExitCode> {
     }
     let lost = |what: &str| crate::output::fail(json, "internal", what);
     let elsewhere = elsewhere(call).ok_or_else(|| lost("other profiles' records do not read"))?;
-    let home = home_dir();
+    let home = crate::profile::home();
     let mut rows =
         conversations(&home, None).ok_or_else(|| lost("the native conversations do not read"))?;
     let prefix = format!("{root}/");
@@ -237,7 +229,7 @@ fn listed(call: &Call) -> Result<Vec<Row>, ExitCode> {
 
 /// otherProfilesSessions: the agent session ids the records of this home's other profiles hold.
 pub(crate) fn elsewhere(call: &Call) -> Option<Vec<String>> {
-    let home = home()?;
+    let home = crate::profile::home();
     let profile = crate::profile::current(call);
     let mut ids = Vec::new();
     let Ok(entries) = fs::read_dir(Path::new(&home).join(".mesa")) else {

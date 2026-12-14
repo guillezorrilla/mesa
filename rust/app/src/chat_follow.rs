@@ -161,7 +161,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         .and_then(Value::as_str)
         .unwrap_or_default()
         .to_owned();
-    let file = crate::host_session::journal_file(call, &id)?;
+    let file = crate::host_session::journal_file(call, &id);
     let socket = Path::new(&crate::profile::path_of(call, "hosts")).join(format!("{id}.sock"));
     let sessions = crate::profile::path_of(call, "sessions");
     let record = Value::Object(record);

@@ -93,7 +93,7 @@ fn agent_hook(call: &Call, input: &str, fired: &str) -> Result<ExitCode, Failure
     }
     // agentSessionHolder over store.list(), which a record that does not read fails.
     let holder = |eligible: &dyn Fn(&Record) -> bool| -> Result<Option<Record>, Failure> {
-        let records = crate::units::profile_paths::listed(dir)?;
+        let records = crate::records::listed(dir)?;
         let asid = agent_session.as_deref();
         Ok(records
             .into_iter()

@@ -201,7 +201,7 @@ pub fn descendants(call: &Call, expected: &str) -> Option<ExitCode> {
     let dir = Path::new(&dir);
     let Some(ordered) = crate::descendants::order(dir, id) else {
         // store.list threw: a record that does not read.
-        let failure = crate::session_goals::listed(dir).err();
+        let failure = crate::records::listed(dir).err();
         let failure = failure.unwrap_or_else(|| crate::fresh::unlisted(dir));
         return Some(failure.answer(call.json));
     };

@@ -449,17 +449,15 @@ fn located(call: &Call, name: &str) -> Result<(String, Value), ExitCode> {
     let yaml = Path::new(&dir).join("mesa.yaml");
     if !yaml.exists() {
         let restored = crate::projects::restore(&dir, name);
-        if restored.is_none() || !yaml.exists() {
+        if restored.is_err() || !yaml.exists() {
             let message =
                 format!("no mesa.yaml in {dir}; add one or run mesa register {dir} --create");
             return Err(fail(json, "not_found", &message));
         }
     }
-    match crate::projects::project_full(&dir) {
-        Some(Ok(file)) => Ok((dir, file)),
-        Some(Err(failure)) => Err(failure.answer(json)),
-        None => Err(unread(json, &yaml.display().to_string())),
-    }
+    crate::projects::project_full(&dir)
+        .map(|file| (dir, file))
+        .map_err(|failure| failure.answer(json))
 }
 
 /// What `lifecycle.open` came to: the session started (its record, receipt and warning, and
