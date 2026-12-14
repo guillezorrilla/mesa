@@ -102,7 +102,6 @@ mod hook_signals;
 mod hooks;
 mod host;
 mod host_session;
-mod html_markdown;
 mod http;
 mod idle_delivery;
 mod image;

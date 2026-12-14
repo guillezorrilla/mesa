@@ -1,6 +1,7 @@
 //! linkedom's `toString` (`outerHTML`) of an element: text escaped as its text-escaper does
 //! (`&`, `<`, `>` and no-break space), attribute values with only `"` escaped, void elements
-//! with no end tag, and the text of script, style and title as it is.
+//! with no end tag, SVG elements with no children closed with ` />`, and the text of script, style
+//! and title as it is.
 
 use crate::dom::Dom;
 
@@ -48,20 +49,25 @@ const EMPTY: &[&str] = &[
 /// Elements whose text linkedom writes unescaped.
 const RAW: &[&str] = &["script", "style", "title", "textarea", "xmp"];
 
-/// `el.outerHTML`; `None` inside svg or math, whose elements linkedom writes as XML.
-pub fn outer_html(d: &Dom, el: usize) -> Option<String> {
+/// `el.outerHTML`.
+pub fn outer_html(d: &Dom, el: usize) -> String {
     let mut out = String::new();
-    write(d, el, &mut out)?;
-    Some(out)
+    write(d, el, &mut out);
+    out
 }
 
 /// `el.innerHTML`.
-pub fn inner_html(d: &Dom, el: usize) -> Option<String> {
+pub fn inner_html(d: &Dom, el: usize) -> String {
     let mut out = String::new();
     for c in d.children(el) {
-        write(d, c, &mut out)?;
+        write(d, c, &mut out);
     }
-    Some(out)
+    out
+}
+
+/// linkedom's SVGElement: svg and every element inside it.
+pub fn in_svg(d: &Dom, el: usize) -> bool {
+    d.closest(el, |x| d.tag(x) == "svg").is_some()
 }
 
 pub fn escape_text(text: &str, out: &mut String) {
@@ -76,7 +82,7 @@ pub fn escape_text(text: &str, out: &mut String) {
     }
 }
 
-fn write(d: &Dom, node: usize, out: &mut String) -> Option<()> {
+fn write(d: &Dom, node: usize, out: &mut String) {
     if d.is_text(node) {
         let raw = d.parent(node).is_some_and(|p| RAW.contains(&d.tag(p)));
         if raw {
@@ -84,14 +90,9 @@ fn write(d: &Dom, node: usize, out: &mut String) -> Option<()> {
         } else {
             escape_text(d.data(node), out);
         }
-        return Some(());
+        return;
     }
     let tag = d.tag(node);
-    // linkedom writes math and svg as XML: the vouched fraction (every element with children,
-    // nothing to escape) reads the same either way.
-    if tag == "svg" || (tag == "math" && !crate::math::is_frac_element(d, node)) {
-        return None;
-    }
     out.push('<');
     out.push_str(tag);
     for (name, value) in d.attrs(node) {
@@ -109,15 +110,19 @@ fn write(d: &Dom, node: usize, out: &mut String) -> Option<()> {
         out.push_str(&value.replace('"', "&quot;"));
         out.push('"');
     }
+    // An SVG element with no children closes itself.
+    if d.first_child(node).is_none() && in_svg(d, node) {
+        out.push_str(" />");
+        return;
+    }
     out.push('>');
     if VOID.contains(&tag) {
-        return Some(());
+        return;
     }
     for c in d.children(node) {
-        write(d, c, out)?;
+        write(d, c, out);
     }
     out.push_str("</");
     out.push_str(tag);
     out.push('>');
-    Some(())
 }

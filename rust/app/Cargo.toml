@@ -26,7 +26,6 @@ git-path = { path = "../../packages/core/rust/git-path" }
 diff-lines = { path = "../../packages/core/rust/diff-lines" }
 claude-stream-events = { path = "../../packages/core/rust/claude-stream-events" }
 codex-appserver-events = { path = "../../packages/core/rust/codex-appserver-events" }
-html-markdown = { path = "../../packages/core/rust/html-markdown" }
 js-json = { path = "../../packages/core/rust/js-json" }
 yaml = { path = "../../packages/core/rust/yaml" }
 tungstenite = { version = "=0.30.0", features = ["rustls-tls-webpki-roots"] }

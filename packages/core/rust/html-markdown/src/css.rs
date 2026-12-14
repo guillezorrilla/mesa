@@ -4,6 +4,15 @@
 
 use crate::dom::Dom;
 
+/// A selector Defuddle writes, parsed once.
+macro_rules! sel {
+    ($s:expr) => {{
+        static SEL: std::sync::OnceLock<crate::css::Selector> = std::sync::OnceLock::new();
+        SEL.get_or_init(|| crate::css::parse($s).expect("a supported selector"))
+    }};
+}
+pub(crate) use sel;
+
 /// A selector list.
 #[derive(Clone, Debug)]
 pub struct Selector(Vec<Complex>);
@@ -532,8 +541,7 @@ mod tests {
     fn matches_what_defuddle_writes() {
         let d = crate::parse::parse(
             r#"<div class="Ad-x post"><p>a</p><p>b</p></div><span id="ad-1">x</span><a rel="Author" href="/p">y</a>"#,
-        )
-        .unwrap();
+        );
         let body = crate::dom::BODY;
         let n = |s: &str| parse(s).unwrap().all(&d, body).len();
         assert_eq!(n("div:has(p + p)"), 1);

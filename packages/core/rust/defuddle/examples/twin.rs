@@ -17,60 +17,34 @@ fn main() {
         let out = match mode.as_str() {
             "parse" => {
                 let html = v["html"].as_str().unwrap();
-                match html_markdown::parse::parse_document(html) {
-                    Some(d) => {
-                        json!({"name": v["name"], "body": html_markdown::serialize::outer_html(&d, html_markdown::dom::BODY)})
-                    }
-                    None => json!({"name": v["name"], "body": null}),
-                }
+                let d = html_markdown::parse::parse_document(html);
+                json!({"name": v["name"], "body": html_markdown::serialize::outer_html(&d, html_markdown::dom::BODY)})
             }
             "hm" => {
                 let a = &v["args"];
-                let got = html_markdown::convert::html_to_markdown(
-                    a[0].as_str().unwrap(),
-                    a[1].as_str().unwrap(),
-                );
-                match got {
-                    Ok(md) => {
-                        json!({"same": v.get("ok").and_then(Value::as_str) == Some(md.as_str())})
-                    }
-                    Err(_) => json!({"same": null}),
-                }
+                let md =
+                    defuddle::web::html_to_markdown(a[0].as_str().unwrap(), a[1].as_str().unwrap());
+                json!({"same": v.get("ok").and_then(Value::as_str) == Some(md.as_str())})
             }
             "select" => {
                 let (html, url) = (v["html"].as_str().unwrap(), v["url"].as_str().unwrap());
-                match defuddle::defuddle::Defuddle::new(html, url) {
-                    Ok(p) => {
-                        let mut clone = p.doc.clone();
-                        clone.normalize(html_markdown::dom::BODY);
-                        let main = defuddle::defuddle::find_main_content(&clone);
-                        json!({"name": v["name"], "title": p.metadata.title, "selector": main.map(|m| format!("html > {}", defuddle::defuddle::element_selector(&clone, m)))})
-                    }
-                    Err(e) => json!({"name": v["name"], "fallback": e}),
-                }
+                let p = defuddle::defuddle::Defuddle::new(html, url);
+                let mut clone = p.doc.clone();
+                clone.normalize(html_markdown::dom::BODY);
+                let main = defuddle::defuddle::find_main_content(&clone);
+                json!({"name": v["name"], "title": p.metadata.title, "selector": main.map(|m| format!("html > {}", defuddle::defuddle::element_selector(&clone, m)))})
             }
             "steps" => steps(&v),
             "content" | "content-std" => {
                 let (html, url) = (v["html"].as_str().unwrap(), v["url"].as_str().unwrap());
-                let got = defuddle::defuddle::Defuddle::new(html, url).and_then(|mut p| {
-                    p.parse(mode == "content-std")
-                        .map(|r| (p.metadata.title.clone(), r))
-                });
-                match got {
-                    Ok((title, r)) => {
-                        json!({"name": v["name"], "title": title, "content": r.content, "words": r.word_count})
-                    }
-                    Err(e) => json!({"name": v["name"], "fallback": e}),
-                }
+                let mut p = defuddle::defuddle::Defuddle::new(html, url);
+                let r = p.parse(mode == "content-std");
+                json!({"name": v["name"], "title": p.metadata.title, "content": r.content, "words": r.word_count})
             }
             _ => {
                 let (html, url) = (v["html"].as_str().unwrap(), v["url"].as_str().unwrap());
-                match defuddle::web::readable_page(html, url) {
-                    Ok((title, markdown)) => {
-                        json!({"name": v["name"], "title": title, "markdown": markdown})
-                    }
-                    Err(e) => json!({"name": v["name"], "fallback": e}),
-                }
+                let (title, markdown) = defuddle::web::readable_page(html, url);
+                json!({"name": v["name"], "title": title, "markdown": markdown})
             }
         };
         println!("{out}");
@@ -80,10 +54,7 @@ fn main() {
 /// Defuddle's parseInternal steps on the clone up to removeByContentPattern; the body after them.
 fn steps(v: &Value) -> Value {
     let (html, url) = (v["html"].as_str().unwrap(), v["url"].as_str().unwrap());
-    let p = match defuddle::defuddle::Defuddle::new(html, url) {
-        Ok(p) => p,
-        Err(e) => return json!({"name": v["name"], "fallback": e}),
-    };
+    let p = defuddle::defuddle::Defuddle::new(html, url);
     let mut d = p.doc.clone();
     d.normalize(html_markdown::dom::BODY);
     let small = defuddle::removals::small_images::find_small_images(&p.doc);
@@ -99,14 +70,12 @@ fn steps(v: &Value) -> Value {
     defuddle::removals::content_patterns::remove_eyebrow_label(&mut d, main);
     defuddle::removals::selectors::remove_by_selector(&mut d, true, true, main, false);
     defuddle::removals::scoring::score_and_remove(&mut d, 0, main);
-    if let Err(e) = defuddle::removals::content_patterns::remove_by_content_pattern(
+    defuddle::removals::content_patterns::remove_by_content_pattern(
         &mut d,
         main,
         url,
         &p.metadata.title,
         &p.metadata.description,
-    ) {
-        return json!({"name": v["name"], "fallback": e});
-    }
+    );
     json!({"name": v["name"], "body": html_markdown::serialize::outer_html(&d, html_markdown::dom::BODY)})
 }

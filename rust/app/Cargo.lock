@@ -790,7 +790,6 @@ dependencies = [
  "diff-lines",
  "format",
  "git-path",
- "html-markdown",
  "icu_collator",
  "icu_normalizer",
  "icu_properties",

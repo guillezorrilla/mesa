@@ -187,19 +187,17 @@ pub fn index_of(haystack: &[u16], needle: &str) -> i64 {
     html_markdown::utf16::index_of(haystack, &needle, 0).map_or(-1, |i| i as i64)
 }
 
-/// `s.substring(0, n)`; `Err` when the cut would split a surrogate pair.
-pub fn js_prefix(s: &str, n: usize) -> Result<&str, &'static str> {
+/// `s.substring(0, n)`. shortcut: a cut inside a surrogate pair stops before the pair, where
+/// JavaScript keeps its lone first half.
+pub fn js_prefix(s: &str, n: usize) -> &str {
     let mut units = 0;
     for (i, c) in s.char_indices() {
-        if units == n {
-            return Ok(&s[..i]);
-        }
         units += c.len_utf16();
         if units > n {
-            return Err("a text cut inside a surrogate pair");
+            return &s[..i];
         }
     }
-    Ok(s)
+    s
 }
 
 /// `s.split(/\s+/).filter(Boolean)`.

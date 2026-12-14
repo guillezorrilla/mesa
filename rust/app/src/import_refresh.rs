@@ -2,9 +2,7 @@
 //! all) fetched again through connectors.ts, a new snapshot each, then, with Write notes on, their
 //! notes written by import-notes runs (import_notes.rs) in batches of 50; a changed-only refresh
 //! skips an unchanged revision and retries the notes still owed (pending_notes.rs). Kept in a
-//! receipt; for `mesa import refresh`, `mesa open --from` and the automations' refresh action. A
-//! web page the Defuddle port does not vouch for (web_page.rs) and HTML the converter does not
-//! vouch for (html_markdown.rs) are the original's.
+//! receipt; for `mesa import refresh`, `mesa open --from` and the automations' refresh action.
 
 use std::path::Path;
 use std::process::ExitCode;
