@@ -296,7 +296,7 @@ fn fenced(text: &str) -> Option<(&str, &str)> {
     } else {
         yaml
     };
-    Some((yaml, &text[3 + at + 5..]))
+    Some((yaml, body))
 }
 
 /// `parseNote` with CRLF fences too, as reader.ts `noteOf` reads a note: the frontmatter (any
