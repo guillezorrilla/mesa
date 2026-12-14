@@ -28,14 +28,14 @@ fn answer(call: &Call) -> Option<ExitCode> {
     }
     let json = call.json;
     match call.name.as_str() {
-        "config" => {
-            // Printed as YAML (the `yaml` package's stringify) only by the original.
-            match crate::config::open(call)? {
-                Err(code) => Some(code),
-                Ok(config) if json => Some(say_data(json, &crate::config::redacted(config), "")),
-                Ok(_) => None,
+        "config" => match crate::config::open(call)? {
+            Err(code) => Some(code),
+            Ok(config) => {
+                let data = crate::config::redacted(config);
+                let text = crate::yaml::stringify(&data)?;
+                Some(say_data(json, &data, text.trim_end()))
             }
-        }
+        },
         "projects" => {
             let config = match crate::config::open(call)? {
                 Ok(config) => config,
@@ -49,12 +49,11 @@ fn answer(call: &Call) -> Option<ExitCode> {
                     .to_owned()
             });
             let file = crate::profile::path(call, "registry")?;
-            let read = crate::projects::registry_read(Path::new(&file))?;
-            let rows = match read.map(|registry| crate::projects::rows_read(&registry, &config)) {
-                Ok(rows) => rows?,
-                Err(failure) => Err(failure),
+            let registry = match crate::projects::registry_read(Path::new(&file))? {
+                Ok(registry) => registry,
+                Err(failure) => return Some(failure.answer(json)),
             };
-            let rows = match rows {
+            let rows = match crate::projects::rows_read(&registry, &config)? {
                 Ok(rows) => rows,
                 Err(failure) => return Some(failure.answer(json)),
             };
@@ -65,16 +64,23 @@ fn answer(call: &Call) -> Option<ExitCode> {
                 "active-sessions",
                 "most-visited",
             ];
-            if !SORTS.contains(&sort.as_str()) {
+            // `list(sort)` keeps the registry's order for an empty --sort.
+            if !sort.is_empty() && !SORTS.contains(&sort.as_str()) {
                 return Some(usage_error(
                     json,
                     &format!("--sort must be {}", SORTS.join(", ")),
                 ));
             }
-            let rows = if sort == "name" {
-                crate::projects::by_name(rows)?
+            let sessions = if sort == "last-session" || sort == "active-sessions" {
+                let dir = crate::profile::path(call, "sessions")?;
+                crate::records::readable(Path::new(&dir))?
             } else {
-                return None;
+                Vec::new()
+            };
+            let rows = if sort.is_empty() {
+                rows
+            } else {
+                crate::projects::sorted(rows, &registry, &sessions, &sort)?
             };
             let text = if rows.is_empty() {
                 "no projects registered; run mesa register <path>".to_owned()

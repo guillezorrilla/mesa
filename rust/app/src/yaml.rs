@@ -128,6 +128,11 @@ pub fn read(file: &Path, text: &str) -> Option<Result<Value, Failure>> {
     })
 }
 
+/// The `yaml` package's `stringify(data)`, keys in JavaScript's order.
+pub fn stringify(data: &Value) -> Option<String> {
+    ::yaml::stringify(&js_of(&crate::js_json::as_js(data))).ok()
+}
+
 /// writeYaml's text: `stringify(data)`, with `header` as the comment before it.
 pub fn write(data: &Value, header: Option<&str>) -> Option<String> {
     let mut doc = ::yaml::parse_document(&::yaml::stringify(&js_of(data)).ok()?);

@@ -336,6 +336,53 @@ pub fn by_name(mut rows: Vec<Value>) -> Option<Vec<Value>> {
     Some(rows)
 }
 
+/// `sortProjects` (projects/sort.ts) for a sort already checked: pinned first, then by label for
+/// name, else by the sort's score, highest first. `sessions` is `store.readable()` for
+/// last-session and active-sessions; `None` for a start time this port does not read.
+pub fn sorted(
+    mut rows: Vec<Value>,
+    registry: &[Value],
+    sessions: &[serde_json::Map<String, Value>],
+    sort: &str,
+) -> Option<Vec<Value>> {
+    if sort == "name" {
+        return by_name(rows);
+    }
+    let mut activity: std::collections::HashMap<String, (i64, i64)> =
+        std::collections::HashMap::new();
+    for s in sessions {
+        let started = crate::schema::iso_offset_ms(s.get("startedAt")?.as_str()?)?;
+        let truthy = |k: &str| s.get(k).is_some_and(crate::js_json::truthy);
+        let active =
+            !crate::open_session::is_over(s) && !truthy("archivedAt") && !truthy("resumedBy");
+        for project in crate::record_scope::session_projects(s) {
+            let value = activity.entry(project).or_insert((0, 0));
+            value.0 = value.0.max(started);
+            value.1 += i64::from(active);
+        }
+    }
+    let visit = |name: &Value| registry.iter().find(|e| e["name"] == *name);
+    let score = |row: &Value| -> i64 {
+        let name = &row["name"];
+        let active = name.as_str().and_then(|n| activity.get(n));
+        match sort {
+            "recent" => visit(name)
+                .and_then(|e| crate::schema::iso_ms(e["visitedAt"].as_str()?))
+                .unwrap_or(0),
+            "last-session" => active.map_or(0, |a| a.0),
+            "active-sessions" => active.map_or(0, |a| a.1),
+            _ => visit(name).and_then(|e| e["visits"].as_i64()).unwrap_or(0),
+        }
+    };
+    rows.sort_by(|a, b| {
+        b["pinned"]
+            .as_bool()
+            .cmp(&a["pinned"].as_bool())
+            .then_with(|| score(b).cmp(&score(a)))
+    });
+    Some(rows)
+}
+
 /// `ctx.open()` then `findProject(name)`: `Ok` when it is registered, else the config's or the
 /// project's not_found as the answer; `None` when the original must judge.
 pub fn opened(call: &Call, name: &str) -> Option<Result<(), ExitCode>> {
