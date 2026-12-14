@@ -60,6 +60,7 @@ jobs:
             node rust/app-shard.mjs new rust/app-inputs.jsonl rust/app-cases "$RUNNER_TEMP/all.jsonl"
           else
             cp rust/app-inputs.jsonl "$RUNNER_TEMP/all.jsonl"
+            touch "$RUNNER_TEMP/full"
           fi
           mv rust/app-cases "$RUNNER_TEMP/committed"
           node rust/app-shard.mjs inputs ${{ matrix.shard }} 4 "$RUNNER_TEMP/all.jsonl" "$RUNNER_TEMP/inputs.jsonl"
@@ -71,6 +72,8 @@ jobs:
             --normalize 'file-time=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}-[0-9]{2}-[0-9]{2}([.][0-9]+)?Z' \
             --normalize 'date=[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}-[0-9]{2}-[0-9]{2}([.][0-9]+)?Z)?' \
             --timeout 60 -- node packages/cli/dist/mesa.js
+          # Tells merge whether the committed cases still count.
+          [ -e "$RUNNER_TEMP/full" ] && touch rust/app-cases/FULL || true
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: app-cases-${{ matrix.shard }}
@@ -92,8 +95,14 @@ jobs:
         with:
           pattern: app-cases-*
           path: shards
-      # The new recordings first, then the committed cases for every input not recorded again.
-      - run: node rust/app-shard.mjs merge app-cases shards/app-cases-* rust/app-cases
+      # A full run replaces the cases. Otherwise the committed cases stay as they are (the docs examples,
+      # recorded in every run, keep their committed recording) and the new inputs' cases are added.
+      - run: |
+          if [ -e shards/app-cases-0/FULL ]; then
+            node rust/app-shard.mjs merge app-cases shards/app-cases-*
+          else
+            node rust/app-shard.mjs merge app-cases rust/app-cases shards/app-cases-*
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: app-cases
