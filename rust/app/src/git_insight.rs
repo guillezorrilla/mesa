@@ -1,7 +1,7 @@
-//! `git insight` (git/insight.ts `readRepositoryInsight`) of a project's root checkout in a
-//! profile with no session records, so no session's branch can match a pull request and gh is
-//! only asked its version. Records, a git read that fails, or a gh that does not answer in time go
-//! to the original.
+//! `git insight` (git/insight.ts `readRepositoryInsight`) of a project's root checkout when no
+//! session holds a branch of it, or gh is missing or fails, so gh is only asked its version. A
+//! branch to match with a working gh (its pull request list), an unreadable record, a git read
+//! that fails, or a gh that does not answer in time go to the original.
 
 use std::process::ExitCode;
 
@@ -11,9 +11,18 @@ use crate::dispatch::Call;
 use crate::output::say_data;
 
 pub fn answer(call: &Call, project: &str, checkout: Value) -> Option<ExitCode> {
-    if crate::lookups::has_records(call)? {
+    // worktreeCount's store.list() throws on a record that does not read (beside git's reads,
+    // which settle first is the original's); the sessions holding a branch of this project's.
+    let sessions = crate::profile::path(call, "sessions")?;
+    let (records, unreadable) = crate::records::scan(std::path::Path::new(&sessions))?;
+    if unreadable > 0 {
         return None;
     }
+    let branched = records.into_iter().any(|r| {
+        crate::holders::held(&Value::Object(r))
+            .iter()
+            .any(|(p, w)| p == project && w["branch"].as_str().is_some_and(|b| !b.is_empty()))
+    });
     let root = checkout["path"].as_str()?.to_owned();
     let status = crate::git::status(checkout)?;
     let head = crate::git::git(&root, &["rev-parse", "HEAD"])?.ok()?;
@@ -44,6 +53,10 @@ pub fn answer(call: &Call, project: &str, checkout: Value) -> Option<ExitCode> {
     } else {
         None
     };
+    // A branch to match and a gh that answers: the pull request list is the original's.
+    if branched && matches!(version, Some(Some(_))) {
+        return None;
+    }
     let mut prs = json!({
         "source": "gh",
         "observedAt": observed,
