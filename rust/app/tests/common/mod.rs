@@ -37,10 +37,9 @@ const UUID: &str =
     r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b";
 // Tools the recorder had that would act here, refused; the ones it lacked (claude, codex, agy,
 // gcloud) stay absent, as there.
-const REFUSED: [&str; 9] = [
+const REFUSED: [&str; 8] = [
     "curl",
     "security",
-    "launchctl",
     "open",
     "caffeinate",
     "brew",
@@ -48,10 +47,18 @@ const REFUSED: [&str; 9] = [
     "afplay",
     "say",
 ];
-// Tools scripted to answer as the recorder's did: gh installed and signed out, and an empty
-// Keychain (keychain.rs's JXA get and delete find no item, errSecItemNotFound); anything else
-// they are asked is refused.
-const SCRIPTED: [(&str, &str); 2] = [
+// Tools scripted to answer as the recorder's did: gh installed and signed out, an empty
+// Keychain (keychain.rs's JXA get and delete find no item, errSecItemNotFound), and a launchd
+// that holds no Mesa agent yet and takes bootstrap and bootout (the runner's real one did);
+// anything else they are asked is refused.
+const SCRIPTED: [(&str, &str); 3] = [
+    (
+        "launchctl",
+        "case \"$1\" in\n\
+         \x20 print) exit 113 ;;\n\
+         \x20 bootstrap|bootout|kickstart|enable) exit 0 ;;\n\
+         esac\n",
+    ),
     (
         "gh",
         "case \"$1 $2\" in\n\
