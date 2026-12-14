@@ -1,10 +1,128 @@
 //! `mesa hook antigravity`: its PreInvocation hook's transient instruction (end-signals.ts
-//! `antigravityInstruction`), printed as hook JSON.
+//! `antigravityInstruction`), printed as hook JSON: for the native conversation this window owns,
+//! the Mesa pointer; the Decision model's ready advice after it is the original's.
 
+use std::io::Read;
+use std::path::Path;
 use std::process::ExitCode;
 
-use crate::dispatch::Call;
+use serde_json::{Value, json};
 
-pub fn answer(_call: &Call, _payload: &str) -> Option<ExitCode> {
-    None
+use crate::dispatch::Call;
+use crate::hook_pointer::{cwd_of, started_pointer};
+use crate::output::say_data;
+
+pub fn answer(call: &Call, payload: &str) -> Option<ExitCode> {
+    let instruction = instruction(call, payload)?;
+    let data = json!({"delivered": instruction.is_some()});
+    let text = match &instruction {
+        Some(words) => json!({"injectSteps": [{"ephemeralMessage": words}]}),
+        None => json!({}),
+    };
+    Some(say_data(
+        call.json,
+        &data,
+        &serde_json::to_string(&text).ok()?,
+    ))
+}
+
+/// `antigravityInstruction`: `Some(None)` when there is none, `None` for the original.
+fn instruction(call: &Call, payload: &str) -> Option<Option<String>> {
+    let dir = crate::profile::path(call, "sessions")?;
+    let profile = crate::profile::name(call)?;
+    let Some(started) = crate::records::caller(&profile, Path::new(&dir))?.0 else {
+        return Some(None);
+    };
+    let started = Value::Object(started);
+    if started["agent"] != "antigravity" || started.get("endedAt").is_some() {
+        return Some(None);
+    }
+    let conversation = match crate::js_json::parse(payload)? {
+        Some(Value::Object(p)) => p.get("conversationId").cloned(),
+        _ => None,
+    };
+    let id = started["id"].as_str()?;
+    let owned = match started["agentSessionId"].as_str() {
+        Some(owned) => Some(owned.to_owned()),
+        None => {
+            let logs = crate::profile::path(call, "logs")?;
+            first_conversation(&format!("{logs}/{id}.agy.log"))
+        }
+    };
+    let Some(owned) = owned.filter(|o| conversation.as_ref().and_then(Value::as_str) == Some(o))
+    else {
+        return Some(None);
+    };
+    let Some(cwd) = cwd_of(call, &started)? else {
+        return Some(None);
+    };
+    let config = crate::hook::config_if_any(call)?;
+    // advise(held, undefined, {readyOnly}): with a model, a ready answer may be waiting.
+    if config
+        .as_ref()
+        .and_then(|c| c["decisions"]["model"].as_str())
+        .is_some_and(|m| m != "none")
+    {
+        return None;
+    }
+    let held = if started.get("agentSessionId").is_some() {
+        started
+    } else {
+        let updated = crate::records::update(Path::new(&dir), id, |current| {
+            if current.contains_key("agentSessionId") || current.contains_key("endedAt") {
+                Vec::new()
+            } else {
+                vec![("agentSessionId", Some(json!(owned)))]
+            }
+        })?;
+        Value::Object(updated.ok()?)
+    };
+    if held.get("endedAt").is_some() || held["agentSessionId"] != owned.as_str() {
+        return Some(None);
+    }
+    Some(Some(started_pointer(call, &held, &cwd, &config)?))
+}
+
+/// antigravity/log.ts `antigravitySessionId`: the first conversation the window's log says it
+/// created, within its first MiB.
+fn first_conversation(log: &str) -> Option<String> {
+    let mut bytes = Vec::new();
+    std::fs::File::open(log)
+        .ok()?
+        .take(1024 * 1024)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    let text = String::from_utf8_lossy(&bytes);
+    const MARK: &str = "Created conversation ";
+    text.match_indices(MARK).find_map(|(at, _)| {
+        let id = text.get(at + MARK.len()..at + MARK.len() + 36)?;
+        let shape = id.char_indices().all(|(i, c)| match i {
+            8 | 13 | 18 | 23 => c == '-',
+            _ => c.is_ascii_digit() || ('a'..='f').contains(&c),
+        });
+        shape.then(|| id.to_owned())
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_first_created_conversation_owns_the_window() {
+        let dir = std::env::temp_dir().join(format!("agy-log-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let log = dir.join("x.agy.log");
+        let a = "0123abcd-0000-4000-8000-00000000000a";
+        let text = format!(
+            "Created conversation 0123ABCD-x\nCreated conversation {a}\nCreated conversation 0123abcd-0000-4000-8000-00000000000b\n"
+        );
+        std::fs::write(&log, text).unwrap();
+        assert_eq!(
+            first_conversation(log.to_str().unwrap()).as_deref(),
+            Some(a)
+        );
+        assert_eq!(first_conversation("/nonexistent/x.agy.log"), None);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }
