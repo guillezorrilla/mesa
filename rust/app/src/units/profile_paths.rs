@@ -37,6 +37,70 @@ pub fn captured(args: &[String], extra: &[(&str, &str)]) -> Option<Value> {
     })
 }
 
+/// What `store.get(id)` throws for a record that does not read: not_found with no file, else
+/// readJson's or `own`'s message as store.unreadable() words it, else a plain invalid_config.
+pub fn unreadable(dir: &Path, id: &str) -> crate::output::Failure {
+    let path = dir.join(format!("{id}.json"));
+    if !path.exists() {
+        return crate::output::Failure::new("not_found", format!("no session {id}"));
+    }
+    let file = path.display().to_string();
+    let message = crate::records::reasons(dir)
+        .unwrap_or_default()
+        .into_iter()
+        .find(|r| r.starts_with(&format!("{file}: ")))
+        .unwrap_or_else(|| format!("{file}: not a session record"));
+    crate::output::Failure::new("invalid_config", message)
+}
+
+/// Why `store.readable()` failed on the sessions folder: readdirSync's error in Node's words,
+/// else a record file that does not read.
+fn unlisted(dir: &str) -> String {
+    match std::fs::read_dir(dir) {
+        Err(e) => crate::state::node_error(&e, "scandir", dir),
+        Ok(_) => format!("{dir}: a session record does not read"),
+    }
+}
+
+/// agent-view.ts `agentRow`: a board row as an agent in a window reads it (a field the row
+/// lacks stays out, as JSON.stringify drops undefined).
+fn agent_row(s: &Value) -> Value {
+    let managed = s["managed"] == true;
+    let truthy = crate::js_json::truthy;
+    let mut row = serde_json::Map::new();
+    let mut put = |key: &str, v: Option<&Value>| {
+        if let Some(v) = v {
+            row.insert(key.into(), v.clone());
+        }
+    };
+    let field = |key: &str| s.get(key);
+    let given = |key: &str| s.get(key).filter(|v| truthy(v));
+    put("id", field("id"));
+    put("name", given("name"));
+    put("project", field("project"));
+    put("agent", field("agent"));
+    put("kind", field("kind").filter(|_| managed));
+    put("state", s.pointer("/lastState/state"));
+    put("confidence", s.pointer("/lastState/confidence"));
+    put("parent", given("parent").filter(|_| managed));
+    // labels.ts `sessionBranch`.
+    let branch = [
+        &s["gitBranch"],
+        &s["worktree"]["branch"],
+        &s["pending"]["branch"],
+    ]
+    .into_iter()
+    .find(|b| truthy(b))
+    .filter(|_| managed);
+    put("branch", branch);
+    put("alive", field("alive"));
+    put("startedAt", field("startedAt"));
+    put("endedAt", given("endedAt").filter(|_| managed));
+    put("progress", given("progress").filter(|_| managed));
+    put("depth", field("depth").filter(|d| d.is_number()));
+    Value::Object(row)
+}
+
 fn answer(call: &Call) -> Option<ExitCode> {
     if let Some(code) = crate::checks::refuse(call) {
         return Some(code);
@@ -47,7 +111,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
             Err(code) => Some(code),
             Ok(config) => {
                 let data = crate::config::redacted(config);
-                let text = crate::yaml::stringify(&data)?;
+                let text = crate::yaml::write(&data, None);
                 Some(say_data(json, &data, text.trim_end()))
             }
         },
@@ -64,11 +128,11 @@ fn answer(call: &Call) -> Option<ExitCode> {
                     .to_owned()
             });
             let file = crate::profile::path_of(call, "registry");
-            let registry = match crate::projects::registry_read(Path::new(&file))? {
+            let registry = match crate::projects::registry_read(Path::new(&file)) {
                 Ok(registry) => registry,
                 Err(failure) => return Some(failure.answer(json)),
             };
-            let rows = match crate::projects::rows_read(&registry, &config)? {
+            let rows = match crate::projects::rows_read(&registry, &config) {
                 Ok(rows) => rows,
                 Err(failure) => return Some(failure.answer(json)),
             };
@@ -88,14 +152,17 @@ fn answer(call: &Call) -> Option<ExitCode> {
             }
             let sessions = if sort == "last-session" || sort == "active-sessions" {
                 let dir = crate::profile::path_of(call, "sessions");
-                crate::records::readable(Path::new(&dir))?
+                match crate::records::readable(Path::new(&dir)) {
+                    Some(sessions) => sessions,
+                    None => return Some(fail(json, "internal", &unlisted(&dir))),
+                }
             } else {
                 Vec::new()
             };
             let rows = if sort.is_empty() {
                 rows
             } else {
-                crate::projects::sorted(rows, &registry, &sessions, &sort)?
+                crate::projects::sorted(rows, &registry, &sessions, &sort)
             };
             let text = if rows.is_empty() {
                 "no projects registered; run mesa register <path>".to_owned()
@@ -137,32 +204,35 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "rewind" => crate::rewind::rewind(call),
         "history" => crate::native_history::history(call),
         "history search" => crate::native_history::search(call),
-        "panel" | "prompt" => crate::lookups::session(call, call.one("session")?)
+        "panel" | "prompt" => crate::lookups::session(call, call.arg("session"))
             .or_else(|| crate::session_ops::answer(call)),
-        "show" => crate::lookups::session(call, call.one("session")?)
-            .or_else(|| crate::show::answer(call)),
-        "goal" | "diff" => crate::lookups::session(call, call.one("session")?)
+        "show" => {
+            crate::lookups::session(call, call.arg("session")).or_else(|| crate::show::answer(call))
+        }
+        "goal" | "diff" => crate::lookups::session(call, call.arg("session"))
             .or_else(|| crate::session_ops::answer(call)),
-        "interrupt" => crate::lookups::session(call, call.one("session")?)
+        "interrupt" => crate::lookups::session(call, call.arg("session"))
             .or_else(|| crate::session_ops::answer(call)),
-        "unarchive" => crate::lookups::session(call, call.one("session")?)
+        "unarchive" => crate::lookups::session(call, call.arg("session"))
             .or_else(|| crate::session_ops::answer(call)),
         "archive" if call.rest("more").is_empty() => {
-            crate::lookups::session(call, call.one("session")?)
+            crate::lookups::session(call, call.arg("session"))
                 .or_else(|| crate::session_ops::answer(call))
         }
         "read" | "unread" => {
             // markEach: `store.find` on each id, an unknown one refusing them all, then each
             // id once marked; markedOutput prints the one mark, or each one's when several.
-            let ids: Vec<&str> = std::iter::once(call.one("session")?)
+            let ids: Vec<&str> = std::iter::once(call.arg("session"))
                 .chain(call.rest("more").iter().map(String::as_str))
                 .collect();
             let dir = crate::profile::path_of(call, "sessions");
             let dir = Path::new(&dir);
             let mut unknown = Vec::new();
             for id in &ids {
-                if crate::records::find(dir, id)?.ok()?.is_none() {
-                    unknown.push(*id);
+                match crate::records::find(dir, id) {
+                    Some(Ok(None)) => unknown.push(*id),
+                    Some(Ok(Some(_))) => {}
+                    _ => return Some(unreadable(dir, id).answer(json)),
                 }
             }
             if !unknown.is_empty() {
@@ -176,14 +246,17 @@ fn answer(call: &Call) -> Option<ExitCode> {
                 if ids[..i].contains(id) {
                     continue;
                 }
-                let written = crate::records::update(dir, id, |_| {
+                let written = match crate::records::update(dir, id, |_| {
                     if unread {
                         vec![("unread", Some(json!(true)))]
                     } else {
                         vec![("unread", None), ("seenAt", Some(json!(now)))]
                     }
-                })?
-                .ok()?;
+                }) {
+                    Some(Ok(written)) => written,
+                    Some(Err(message)) => return Some(fail(json, "not_found", &message)),
+                    None => return Some(unreadable(dir, id).answer(json)),
+                };
                 marks.push(json!({"id": written["id"], "unread": unread}));
             }
             let shown: Vec<&str> = marks.iter().filter_map(|m| m["id"].as_str()).collect();
@@ -203,10 +276,17 @@ fn answer(call: &Call) -> Option<ExitCode> {
         }
         "search" => crate::search::answer(call),
         "sessions" => {
-            // agentReads() reads the caller's record first, which the original does.
-            if crate::profile::window_id().is_some() {
-                return None;
-            }
+            // agentReads(): an agent in this profile's session window reads agent-view rows.
+            let sessions = crate::profile::path_of(call, "sessions");
+            let profile = crate::profile::current(call);
+            let agent_view = !call.values.given("full")
+                && match crate::records::caller(&profile, Path::new(&sessions)) {
+                    Some((caller, _)) => caller.is_some(),
+                    None => {
+                        let id = crate::profile::window_id().unwrap_or_default();
+                        return Some(unreadable(Path::new(&sessions), &id).answer(json));
+                    }
+                };
             let id = call.one("id");
             let children = call.values.given("children");
             if id.is_none() && !children {
@@ -224,7 +304,10 @@ fn answer(call: &Call) -> Option<ExitCode> {
                 // An empty board (board.rs), else a look over the records (board_look.rs).
                 let rows = match crate::board::empty(call) {
                     Some(()) => Vec::new(),
-                    None => crate::board_look::rows(call, scope)?,
+                    None => match crate::board_look::rows(call, scope) {
+                        Some(rows) => rows,
+                        None => return Some(fail(json, "internal", &unlisted(&sessions))),
+                    },
                 };
                 let rows = if call.values.given("tree") {
                     crate::board_look::tree(rows)
@@ -232,13 +315,19 @@ fn answer(call: &Call) -> Option<ExitCode> {
                     rows
                 };
                 let text = if !rows.is_empty() {
-                    crate::board_look::text(&rows, archived)?
+                    // Every row boardLook gives has its id and state as strings.
+                    crate::board_look::text(&rows, archived).unwrap_or_default()
                 } else if archived {
                     "no archived sessions".into()
                 } else {
                     "no sessions; run mesa open <project>".into()
                 };
-                return Some(say_data(json, &json!(rows), &text));
+                let data: Vec<Value> = if agent_view {
+                    rows.iter().map(agent_row).collect()
+                } else {
+                    rows
+                };
+                return Some(say_data(json, &json!(data), &text));
             }
             let crew = id.filter(|_| {
                 children
@@ -258,7 +347,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "force-start" => crate::force_start::answer(call),
         "files link" => crate::files::answer(call),
         "image preview" | "image send" => crate::image::answer(call),
-        "review changes" => crate::lookups::session(call, call.one("session")?)
+        "review changes" => crate::lookups::session(call, call.arg("session"))
             .or_else(|| crate::change_review::changes(call)),
         "review notes"
         | "review notes add"
@@ -266,18 +355,18 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "review notes edit"
         | "review notes remove"
         | "review notes resolve"
-        | "review notes send" => crate::lookups::session(call, call.one("session")?)
+        | "review notes send" => crate::lookups::session(call, call.arg("session"))
             .or_else(|| crate::review_notes::answer(call)),
         "sessions config" | "sessions controls" | "sessions mode" | "sessions model" => {
-            crate::lookups::session(call, call.one("session")?)
+            crate::lookups::session(call, call.arg("session"))
         }
-        "vault capture" => crate::lookups::session(call, call.one("session")?)
+        "vault capture" => crate::lookups::session(call, call.arg("session"))
             .or_else(|| crate::vault_capture::answer(call)),
         "browser select"
         | "browser clear"
         | "browser annotate-preview"
         | "browser annotate-send" => crate::browser::answer(call),
-        "review responses" => crate::lookups::session(call, call.one("session")?)
+        "review responses" => crate::lookups::session(call, call.arg("session"))
             .or_else(|| crate::responses::list(call)),
         "merge" => {
             crate::lookups::session(call, call.arg("child")).or_else(|| crate::merge::answer(call))
@@ -304,9 +393,9 @@ fn answer(call: &Call) -> Option<ExitCode> {
             // descendantOrder finds the session among every record itself.
             Ok(Some(expected)) if call.name == "stop" => crate::stop::descendants(call, &expected),
             Ok(Some(expected)) => crate::remove::descendants(call, &expected),
-            Ok(None) if call.name == "rm" => crate::lookups::session(call, call.one("session")?)
+            Ok(None) if call.name == "rm" => crate::lookups::session(call, call.arg("session"))
                 .or_else(|| crate::remove::answer(call)),
-            Ok(None) => crate::lookups::session(call, call.one("session")?)
+            Ok(None) => crate::lookups::session(call, call.arg("session"))
                 .or_else(|| crate::session_ops::answer(call)),
         },
         // --tail is read first, and a source with a colon is a log source, not a session.
@@ -315,14 +404,15 @@ fn answer(call: &Call) -> Option<ExitCode> {
             .or_else(|| crate::logs_read::answer(call)),
         "answer" => crate::answer::answer(call),
         "wait" => crate::wait::answer(call),
-        "send" => crate::lookups::session(call, call.one("session")?)
-            .or_else(|| crate::send::answer(call)),
+        "send" => {
+            crate::lookups::session(call, call.arg("session")).or_else(|| crate::send::answer(call))
+        }
         "keys" => crate::terminal_input::keys(call),
         "type" => crate::terminal_input::type_line(call),
         "rename" => crate::session_ops::rename(call),
         "projects set" => crate::projects_set::answer(call),
         // ctx.open(), then findProject: the first thing each does with the name.
-        "unregister" => crate::projects::opened(call, call.one("name")?)?.err(),
+        "unregister" => crate::projects::opened(call, call.arg("name")).and_then(Result::err),
         "projects trust" => crate::project_trust::answer(call),
         "projects clone" => crate::project_clone::answer(call),
         "decisions place" => crate::decision_place::answer(call),
@@ -333,10 +423,10 @@ fn answer(call: &Call) -> Option<ExitCode> {
             Some(say_data(json, &json!({"profile": name, "dir": dir}), &name))
         }
         "check" if !call.values.given("checkout") && !call.values.given("timeout") => {
-            let project = call.one("project")?;
-            match crate::projects::opened(call, project)? {
-                Err(code) => Some(code),
-                Ok(()) => crate::projects::no_check(call, project),
+            let project = call.arg("project");
+            match crate::projects::opened(call, project) {
+                Some(Err(code)) => Some(code),
+                _ => crate::projects::no_check(call, project),
             }
         }
         "instructions list" => crate::instructions::answer(call),

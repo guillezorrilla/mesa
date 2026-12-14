@@ -90,18 +90,30 @@ fn panel_lines(screen: &[&str], command: &str) -> Vec<String> {
 }
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
-    let id = call.one("session")?;
+    let id = call.arg("session");
     let command = call.arg("command");
     let dir = crate::profile::path_of(call, "sessions");
-    let r = Value::Object(crate::records::get(std::path::Path::new(&dir), id)?);
-    let pane = crate::tmux::find_window(call, &r)?;
+    let dir = std::path::Path::new(&dir);
+    let Some(r) = crate::records::get(dir, id) else {
+        return Some(crate::units::profile_paths::unreadable(dir, id).answer(call.json));
+    };
+    let r = Value::Object(r);
+    // INFALLIBLE: socket() always names the profile's socket.
+    let socket = crate::tmux::socket(call).expect("the profile's tmux socket");
+    let Some(pane) = crate::tmux::find_window(call, &r) else {
+        // findWindow's listWindows met a tmux that is missing or does not answer.
+        return Some(match crate::tmux::run(&socket, &["list-sessions"], None) {
+            Err(failed) => failed.print(call.json),
+            Ok(_) => crate::output::fail(call.json, "tmux_unavailable", "tmux did not answer"),
+        });
+    };
     if r.get("endedAt").is_some() || pane.is_none_or(|p| p["dead"] == true) {
         return Some(crate::records::session_ended(call.json));
     }
-    let socket = crate::tmux::socket(call)?;
+    // A record's window is two strings (RecordSchema).
     let target = (
-        r["tmux"]["session"].as_str()?,
-        r["tmux"]["window"].as_str()?,
+        r["tmux"]["session"].as_str().unwrap_or_default(),
+        r["tmux"]["window"].as_str().unwrap_or_default(),
     );
     let start = format!("-{PANEL_LINES}");
     let out = match crate::tmux::on_window(
