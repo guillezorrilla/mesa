@@ -393,6 +393,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "phone unpair" => crate::keyed::answer(call),
         "phone pair" => crate::phone_pair::start(call),
         "phone serve" => crate::phone_pair::serve(call),
+        "attach" => crate::attach::answer(call),
         "phone beta" => crate::phone_beta::answer(call),
         "phone push-test" => crate::phone_push::test(call),
         "phone push" => crate::phone_push::push(call),

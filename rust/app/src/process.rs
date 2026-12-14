@@ -246,9 +246,16 @@ pub fn alive(pid: f64) -> bool {
     std::io::Error::last_os_error().raw_os_error() == Some(1)
 }
 
+/// A command's `exec` (mesa.ts): this process becomes `argv`; exit 1 with the reason when it
+/// cannot start.
+pub fn become_argv(argv: &[String]) -> std::process::ExitCode {
+    eprintln!("{}", replace_with(argv));
+    std::process::ExitCode::from(1)
+}
+
 /// mesa.ts's `exec`: what was said flushed, then this process replaced by `argv` through
 /// /usr/bin/env, which finds it on PATH; back only when that cannot start.
-pub fn replace_with(argv: &[String]) -> std::io::Error {
+fn replace_with(argv: &[String]) -> std::io::Error {
     use std::io::Write;
     use std::os::unix::process::CommandExt;
     let _ = std::io::stdout().flush();

@@ -8,6 +8,7 @@ mod antigravity_hook;
 mod args;
 mod ask_secret;
 mod atlassian_tree;
+mod attach;
 mod backup;
 mod base64url;
 mod board;

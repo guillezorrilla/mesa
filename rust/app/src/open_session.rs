@@ -300,14 +300,13 @@ fn answered(
             &crate::tmux::socket(call)?,
             record["tmux"]["session"].as_str()?,
             record["tmux"]["window"].as_str()?,
-            &crate::receipt_write::ulid(crate::state::now_ms())?[18..].to_ascii_lowercase(),
+            &crate::tmux::view_id()?,
             natural,
+            false,
         ),
     };
     let _ = said(call.json, record, agent_reads, receipt, warning)?;
-    let error = crate::process::replace_with(&argv);
-    eprintln!("{error}");
-    Some(ExitCode::from(1))
+    Some(crate::process::become_argv(&argv))
 }
 
 /// The CLI's answer for a started session (recordedOutput): the record, as an agent reads it when

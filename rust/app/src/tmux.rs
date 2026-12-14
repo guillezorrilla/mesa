@@ -96,14 +96,21 @@ pub fn exact(project: &str, window: &str) -> String {
     format!("={project}:={window}")
 }
 
+/// A terminal's fresh view id: `shortId(newId)`, a new ULID's last 8 characters lowercased.
+pub fn view_id() -> Option<String> {
+    Some(crate::receipt_write::ulid(crate::state::now_ms())?[18..].to_ascii_lowercase())
+}
+
 /// backend.ts `attachArgv`: a view session (`_view-<view>`) grouped with the window's tmux session,
-/// that window selected, the mouse off under `naturalSelection`, gone once detached.
+/// that window selected, the mouse off under `naturalSelection`, one line a wheel report in the
+/// app's own terminal (`embedded`), gone once detached.
 pub fn attach_argv(
     socket: &str,
     project: &str,
     window: &str,
     view: &str,
     natural: bool,
+    embedded: bool,
 ) -> Vec<String> {
     let session = format!("_view-{view}");
     let mut argv = vec![
@@ -129,6 +136,14 @@ pub fn attach_argv(
     if natural {
         argv.extend([";", "set-option", "-t"].map(str::to_owned));
         argv.extend([format!("={session}:"), "mouse".into(), "off".into()]);
+    }
+    if embedded {
+        argv.extend([";", "set-option", "-t"].map(str::to_owned));
+        argv.extend([
+            format!("={session}:"),
+            "@mesa-wheel-lines".into(),
+            "1".into(),
+        ]);
     }
     argv.extend([";", "set-option", "destroy-unattached", "on"].map(str::to_owned));
     argv
