@@ -43,22 +43,14 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let file = root.join("map.canvas");
     let saved = crate::daily::vault_lock(root, || {
         let sessions = crate::profile::path_of(call, "sessions");
-        let records = crate::records::readable(Path::new(&sessions)).ok_or_else(|| {
-            let e = std::fs::read_dir(&sessions)
-                .err()
-                .unwrap_or_else(|| std::io::Error::from_raw_os_error(13));
-            Failure::internal(crate::state::node_error(&e, "scandir", &sessions))
-        })?;
+        let records = crate::records::readable(Path::new(&sessions))
+            .ok_or_else(|| crate::fresh::unlisted(Path::new(&sessions)))?;
         let registry_file = crate::profile::path_of(call, "registry");
         let registry = crate::projects::registry_read(Path::new(&registry_file))
             .unwrap_or_else(|| Err(crate::fresh::unread(Path::new(&registry_file))))?;
         // listVault: every item, an unavailable one with why.
-        let items = crate::vault_list::inventory_all(vault).ok_or_else(|| {
-            let e = std::fs::read_dir(vault)
-                .err()
-                .unwrap_or_else(|| std::io::Error::from_raw_os_error(13));
-            Failure::internal(crate::state::node_error(&e, "scandir", vault))
-        })?;
+        let items =
+            crate::vault_list::inventory_all(vault).ok_or_else(|| crate::fresh::unlisted(root))?;
         let now = crate::state::now_ms();
         let options = Options {
             profile: &crate::profile::current(call),

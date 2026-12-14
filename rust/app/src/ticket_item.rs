@@ -61,17 +61,13 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
     let (provider, given) = ticket_ref(call.arg("key"));
     let key = or_fail!(json, key_of(provider, given));
-    let src = Sources::of(call)?;
+    let src = Sources::of(call).expect("INFALLIBLE: Sources::of always gives the profile's");
     let at = call.values.value("site");
-    match call.name.as_str() {
-        "tickets show" => show(call, &src, provider, &key, at),
-        "tickets assign" | "tickets progress" => {
-            // A receipt the original would word apart (no vault yet) is settled before any write.
-            receipt_write::ready(call)?;
-            write(call, &src, provider, &key, at)
-        }
-        _ => None,
+    if call.name == "tickets show" {
+        return show(call, &src, provider, &key, at);
     }
+    // tickets assign and tickets progress.
+    write(call, &src, provider, &key, at)
 }
 
 /// `show`: the ticket's panel, its id, its provider and its live sessions, and the CLI's text.
@@ -95,7 +91,11 @@ fn show(
         _ => or_fail!(json, clickup::show(src, key, at)),
     };
     let item = format!("{provider}:{}", key.replacen('#', "/", 1));
-    let sessions: Vec<Value> = crate::tickets::live_sessions(call)?
+    let dir = crate::profile::path_of(call, "sessions");
+    let Some(live) = crate::tickets::live_sessions(call) else {
+        return Some(crate::fresh::unlisted(std::path::Path::new(&dir)).answer(json));
+    };
+    let sessions: Vec<Value> = live
         .into_iter()
         .filter(|(id, _)| *id == item)
         .map(|(_, s)| s)
@@ -103,8 +103,7 @@ fn show(
     data["id"] = json!(format!("{provider}:{key}"));
     data["provider"] = json!(provider);
     data["sessions"] = json!(sessions);
-    let text = text(&data)?;
-    Some(say_data(json, &data, &text))
+    Some(say_data(json, &data, &text(&data)))
 }
 
 fn s(v: &Value) -> &str {
@@ -112,9 +111,10 @@ fn s(v: &Value) -> &str {
 }
 
 /// The CLI's text for a ticket's panel.
-fn text(data: &Value) -> Option<String> {
+fn text(data: &Value) -> String {
+    let list = |k: &str| data[k].as_array().map_or(&[][..], Vec::as_slice);
     let assignees: Vec<&Value> = match data.get("assignees") {
-        Some(all) => all.as_array()?.iter().collect(),
+        Some(_) => list("assignees").iter().collect(),
         None if data["assignee"].is_object() => vec![&data["assignee"]],
         None => Vec::new(),
     };
@@ -128,7 +128,7 @@ fn text(data: &Value) -> Option<String> {
     let mut facts = vec![s(&data["status"]).to_owned()];
     facts.push(s(&data["priority"]).to_owned());
     facts.push(people);
-    for label in data["labels"].as_array()? {
+    for label in list("labels") {
         facts.push(
             label
                 .as_str()
@@ -142,7 +142,7 @@ fn text(data: &Value) -> Option<String> {
         facts.join(" \u{b7} "),
         s(&data["url"]).to_owned(),
     ];
-    for live in data["sessions"].as_array()? {
+    for live in list("sessions") {
         lines.push(format!(
             "Live in {} ({})",
             s(&live["project"]),
@@ -159,7 +159,7 @@ fn text(data: &Value) -> Option<String> {
         }
         .to_owned(),
     );
-    let comments = data["comments"].as_array()?;
+    let comments = list("comments");
     if !comments.is_empty() {
         lines.push(String::new());
     }
@@ -171,7 +171,7 @@ fn text(data: &Value) -> Option<String> {
             s(&c["markdown"])
         ));
     }
-    Some(lines.join("\n"))
+    lines.join("\n")
 }
 
 /// The row's `place`: where the ticket is, as its receipt names it.
@@ -200,7 +200,22 @@ fn write(
     at: Option<&str>,
 ) -> Option<ExitCode> {
     let json = call.json;
-    let name = PROVIDERS.iter().find(|(id, _)| *id == provider)?.1;
+    let config = match crate::config::loaded(call) {
+        Ok(config) => config,
+        Err(code) => return Some(code),
+    };
+    // ticket_ref gives one of PROVIDERS.
+    let name = PROVIDERS
+        .iter()
+        .find(|(id, _)| *id == provider)
+        .map_or(provider, |p| p.1);
+    // The recorder's `succeeded`: a vault whose folder does not read takes no receipt, warned.
+    let record = |action: Action| {
+        let vault = receipt_write::vault_of(Some(&config))
+            .unwrap_or_else(|| Err("no receipt: the vault does not read".into()));
+        let argv = crate::dispatch::argv().unwrap_or_default();
+        receipt_write::kept(vault, &crate::profile::current(call), &argv, action)
+    };
     let place = or_fail!(json, place(src, provider, at));
     let id = format!("{provider}:{key}");
     let mut outputs = json!({"id": id, "where": place});
@@ -225,7 +240,7 @@ fn write(
             outputs,
             ..Default::default()
         };
-        let kept = receipt_write::record(call, action)?;
+        let kept = record(action);
         let text = format!("Assigned {key} to {assignee}");
         return Some(receipt_write::recorded(
             json,
@@ -245,7 +260,7 @@ fn write(
         }
     );
     let mut data = json!({"key": key});
-    for (k, v) in result.as_object()? {
+    for (k, v) in result.as_object().into_iter().flatten() {
         data[k] = v.clone();
     }
     let status = data["status"].as_str().map(str::to_owned);
@@ -263,10 +278,7 @@ fn write(
             outputs,
             ..Default::default()
         };
-        (
-            receipt_write::record(call, action)?,
-            format!("Moved {key} to {status}"),
-        )
+        (record(action), format!("Moved {key} to {status}"))
     } else {
         let tail = status
             .filter(|t| !t.is_empty())

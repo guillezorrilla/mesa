@@ -271,6 +271,18 @@ pub fn unread(file: &Path) -> Failure {
     Failure::new("invalid_config", format!("{shown}: (root): Invalid input"))
 }
 
+/// What readdirSync throws for a folder `dir` a reader here could not list, in Node's words.
+pub fn unlisted(dir: &Path) -> Failure {
+    let e = std::fs::read_dir(dir)
+        .err()
+        .unwrap_or_else(|| std::io::Error::from_raw_os_error(13));
+    Failure::internal(crate::state::node_error(
+        &e,
+        "scandir",
+        &dir.display().to_string(),
+    ))
+}
+
 /// What core's changeJson (or a store's update) of `file` throws when the change here gives up:
 /// the lock another mesa holds (withFileLock's lockedBy, `what` the file's name), else what its
 /// read throws.

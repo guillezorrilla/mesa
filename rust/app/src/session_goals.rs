@@ -23,12 +23,7 @@ pub fn list(dir: &Path) -> Option<Result<Vec<Map<String, Value>>, Failure>> {
 pub fn listed(dir: &Path) -> Result<Vec<Map<String, Value>>, Failure> {
     let shown = dir.display().to_string();
     let Some((records, unreadable)) = crate::records::scan(dir) else {
-        let e = std::fs::read_dir(dir)
-            .err()
-            .unwrap_or_else(|| std::io::Error::from_raw_os_error(13));
-        return Err(Failure::internal(crate::state::node_error(
-            &e, "scandir", &shown,
-        )));
+        return Err(crate::fresh::unlisted(dir));
     };
     if unreadable > 0 {
         // reasons words each file as core does, but for a schema issue inside a record.
