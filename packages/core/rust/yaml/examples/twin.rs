@@ -20,6 +20,7 @@ fn main() {
             Ok(v) => v.to_value(),
             Err(yaml::ToJsError::Reference(m)) => serde_json::json!({ "$throws": m }),
             Err(yaml::ToJsError::Unsupported(m)) => serde_json::json!({ "$unsupported": m }),
+            Err(yaml::ToJsError::Error(m)) => serde_json::json!({ "$throws": m }),
         };
         let row = serde_json::json!({ "first": first, "errors": codes, "warnings": warnings, "value": value });
         writeln!(out, "{row}").unwrap();

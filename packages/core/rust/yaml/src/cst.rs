@@ -1,5 +1,7 @@
 //! parse/cst.ts: the token types the lexer emits and the parser builds its tree from.
 
+#![forbid(unsafe_code)]
+
 /// The lexer's control characters; the buffer keeps them past the input, so every token is a range.
 pub const DOCUMENT: u16 = 0x02;
 pub const FLOW_END: u16 = 0x18;

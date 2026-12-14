@@ -2,6 +2,8 @@
 //! resolve-props.ts, resolve-end.ts, resolve-block-map.ts, resolve-block-seq.ts,
 //! resolve-flow-collection.ts and their util-* helpers): the syntax tree to documents and errors.
 
+#![forbid(unsafe_code)]
+
 use crate::cst::{St, Token, Ty};
 use crate::directives::Directives;
 use crate::document::Document;
@@ -223,7 +225,7 @@ impl<'a> Composer<'a> {
             {
                 doc.comment_before = Some(comment);
             } else {
-                let dc = doc.contents.as_mut().unwrap();
+                let dc = doc.contents.as_mut().unwrap(); // INFALLIBLE: the branch above takes a document with no contents
                 let first = match &mut dc.kind {
                     Kind::Map(items) if dc.flow != Some(true) && !items.is_empty() => {
                         Some(&mut items[0].key)
@@ -360,7 +362,7 @@ impl<'a> Composer<'a> {
             end,
         } = token
         else {
-            unreachable!()
+            unreachable!() // INFALLIBLE: the caller passes a document token
         };
         let mut doc = Document::new(self.directives.at_document());
         if doc.directives.explicit && doc.directives.version == "1.1" {
@@ -781,7 +783,7 @@ impl<'a> Composer<'a> {
             offset, src, end, ..
         } = token
         else {
-            unreachable!()
+            unreachable!() // INFALLIBLE: the caller passes an alias token
         };
         let source = text(self.b, (src.0 + 1, src.1));
         let len = src.1 - src.0;
@@ -973,7 +975,7 @@ impl<'a> Composer<'a> {
             items,
         } = bm
         else {
-            unreachable!()
+            unreachable!() // INFALLIBLE: the caller passes a block map token
         };
         let mut pairs: Vec<Pair> = Vec::new();
         let mut map_comment: Option<String> = None;
@@ -1028,7 +1030,7 @@ impl<'a> Composer<'a> {
                 if key_props.newline_after_prop.is_some() || contains_newline(self.b, key) {
                     let pos = match key {
                         Some(k) => self.pos_token(k),
-                        None => self.pos_st(start.last().unwrap()),
+                        None => self.pos_st(start.last().unwrap()), // INFALLIBLE: a newline after a prop means start holds that prop
                     };
                     self.on_error(
                         pos,
@@ -1150,7 +1152,7 @@ impl<'a> Composer<'a> {
             items,
         } = bs
         else {
-            unreachable!()
+            unreachable!() // INFALLIBLE: the caller passes a block sequence token
         };
         let mut nodes = Vec::new();
         let mut seq_comment = None;
@@ -1218,7 +1220,7 @@ impl<'a> Composer<'a> {
             end: fc_end,
         } = fc
         else {
-            unreachable!()
+            unreachable!() // INFALLIBLE: the caller passes a flow collection token
         };
         let is_map = fc_start.ty == Ty::FlowMapStart;
         let fc_name = if is_map { "flow map" } else { "flow sequence" };
@@ -1276,7 +1278,7 @@ impl<'a> Composer<'a> {
                     continue;
                 }
                 if !is_map && contains_newline(self.b, key) {
-                    let pos = self.pos_token(key.unwrap());
+                    let pos = self.pos_token(key.unwrap()); // INFALLIBLE: contains_newline is false for no key
                     self.on_error(
                         pos,
                         "MULTILINE_IMPLICIT_KEY",
@@ -1478,7 +1480,7 @@ impl<'a> Composer<'a> {
         let ce = fc_end.first();
         let mut ce_pos = offset;
         if ce.is_some_and(|ce| ce.len() == 1 && self.b[ce.src.0] == expected_end) {
-            let ce = ce.unwrap();
+            let ce = ce.unwrap(); // INFALLIBLE: is_some_and just checked it
             ce_pos = ce.offset + ce.len();
         } else {
             let name = if is_map { "Flow map" } else { "Flow sequence" };

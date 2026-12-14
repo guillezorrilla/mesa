@@ -1,6 +1,8 @@
 //! doc/Document.ts and public-api.ts's parseDocument: a parsed document, its errors, and its
 //! value as `toJS()` gives it.
 
+#![forbid(unsafe_code)]
+
 use crate::compose::Composer;
 use crate::directives::Directives;
 use crate::errors::{LinePos, YamlError, line_pos};
@@ -45,7 +47,7 @@ pub fn parse_document(source: &str) -> Document {
     let parser = Parser::parse(&b, n);
     let line_starts = parser.line_starts.clone();
     let mut docs = Composer::compose(&b, parser.out, n).into_iter();
-    let mut doc = docs.next().expect("compose always yields a document");
+    let mut doc = docs.next().expect("compose always yields a document"); // INFALLIBLE: compose yields at least one document, an empty one for empty text
     if let Some(second) = docs.next() {
         doc.errors.push(YamlError {
             code: "MULTIPLE_DOCS",
@@ -77,8 +79,10 @@ impl YamlError {
 pub enum ToJsError {
     /// A ReferenceError with this message.
     Reference(String),
-    /// A value this port does not build (a map key that is a collection, an alias to itself).
+    /// A value this port does not build (an alias to itself).
     Unsupported(String),
+    /// An Error with this message, as writing a collection key can throw.
+    Error(String),
 }
 
 struct Anchor<'n> {
@@ -90,6 +94,7 @@ struct Anchor<'n> {
 }
 
 struct ToJs<'n> {
+    dirs: &'n Directives,
     /// Every anchored node and alias in document order, as `Alias.resolve` lists them.
     order: Vec<&'n Node>,
     anchors: Vec<Anchor<'n>>,
@@ -107,6 +112,7 @@ impl Document {
         let mut order = Vec::new();
         visit(contents, &mut order);
         let mut cx = ToJs {
+            dirs: &self.directives,
             order,
             anchors: Vec::new(),
         };
@@ -164,8 +170,19 @@ impl<'n> ToJs<'n> {
             Kind::Map(pairs) => {
                 let mut entries: Vec<(Vec<u16>, Js)> = Vec::new();
                 for p in pairs {
-                    let key = self.node(&p.key)?;
-                    let key = string_key(&key)?;
+                    let key = match self.node(&p.key)? {
+                        // addPairToJSMap's stringifyKey: a collection key is written as flow text.
+                        Js::Arr(_) | Js::Obj(_) => {
+                            let names = self.anchors.iter().map(|a| a.name.to_string()).collect();
+                            crate::stringify::key_string(self.dirs, &p.key, names).map_err(|m| {
+                                match m.strip_prefix("unsupported: ") {
+                                    Some(u) => ToJsError::Unsupported(u.into()),
+                                    None => ToJsError::Error(m),
+                                }
+                            })?
+                        }
+                        key => string_key(&key),
+                    };
                     let value = match &p.value {
                         Some(v) => self.node(v)?,
                         None => Js::Null,
@@ -174,7 +191,7 @@ impl<'n> ToJs<'n> {
                 }
                 Js::Obj(entries)
             }
-            Kind::Alias(_) => unreachable!(),
+            Kind::Alias(_) => unreachable!(), // INFALLIBLE: an alias returns at the top of node
         };
         if anchored
             && let Some(a) = self
@@ -212,7 +229,7 @@ impl<'n> ToJs<'n> {
             .anchors
             .iter()
             .rposition(|a| std::ptr::eq(a.node, found))
-            .unwrap();
+            .unwrap(); // INFALLIBLE: node(found) just above registered found as an anchor
         if self.anchors[i].value.is_none() {
             return Err(ToJsError::Unsupported(format!(
                 "an alias inside its own anchor {}",
@@ -228,7 +245,7 @@ impl<'n> ToJs<'n> {
                 "Excessive alias count indicates a resource exhaustion attack".into(),
             ));
         }
-        Ok(self.anchors[i].value.clone().unwrap())
+        Ok(self.anchors[i].value.clone().unwrap()) // INFALLIBLE: is_none returned above
     }
 
     /// `getAliasCount(doc, node, anchors)`.
@@ -263,18 +280,14 @@ impl<'n> ToJs<'n> {
 }
 
 /// `stringifyKey(key, jsKey)` for a key that is not a collection.
-fn string_key(key: &Js) -> Result<Vec<u16>, ToJsError> {
-    Ok(match key {
+fn string_key(key: &Js) -> Vec<u16> {
+    match key {
         Js::Null => Vec::new(),
         Js::Bool(b) => (if *b { "true" } else { "false" }).encode_utf16().collect(),
         Js::Num(n) => js_number(*n).encode_utf16().collect(),
         Js::Str(s) => s.clone(),
-        Js::Arr(_) | Js::Obj(_) => {
-            return Err(ToJsError::Unsupported(
-                "a map key that is a collection".into(),
-            ));
-        }
-    })
+        Js::Arr(_) | Js::Obj(_) => unreachable!("a collection key is written by key_string"), // INFALLIBLE: the caller matches collections first
+    }
 }
 
 /// A JS object's own keys in V8's order: array indexes ascending first, then the rest as added;
@@ -324,10 +337,10 @@ pub fn js_number(n: f64) -> String {
     let sign = if n < 0.0 { "-" } else { "" };
     // Shortest round-trip digits and exponent, as V8 picks them.
     let sci = format!("{:e}", n.abs());
-    let (mantissa, exp) = sci.split_once('e').unwrap();
+    let (mantissa, exp) = sci.split_once('e').unwrap(); // INFALLIBLE: Rust's {:e} always writes an e
     let digits: String = mantissa.chars().filter(|c| *c != '.').collect();
     let k = digits.len() as i32;
-    let e: i32 = exp.parse().unwrap();
+    let e: i32 = exp.parse().unwrap(); // INFALLIBLE: Rust's {:e} exponent is an integer
     let point = e + 1;
     let body = if k <= point && point <= 21 {
         format!("{digits}{}", "0".repeat((point - k) as usize))

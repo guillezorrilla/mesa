@@ -2,6 +2,8 @@
 //! getIn, over YAMLMap's and YAMLSeq's get, set, has and delete. Keys are strings, as core's
 //! dotted paths give them.
 
+#![forbid(unsafe_code)]
+
 use crate::document::Document;
 use crate::nodes::{Kind, Node, Pair, Value};
 use crate::stringify::str_to_number;
@@ -56,7 +58,7 @@ fn collection_from_path(path: &[&str], mut value: Node) -> Node {
 }
 
 /// asItemIndex
-fn item_index(key: &str) -> Option<usize> {
+pub(crate) fn item_index(key: &str) -> Option<usize> {
     if key.is_empty() {
         return None;
     }
@@ -90,7 +92,7 @@ impl Node {
                 (!(v.raw && matches!(&v.kind, Kind::Scalar(s) if s.value == Value::Null)))
                     .then_some(v)
             }
-            Kind::Seq(items) => items.get(item_index(key)?),
+            Kind::Seq(items) => items.get(item_index(key)?).filter(|n| !n.hole),
             _ => None,
         }
     }
@@ -151,7 +153,12 @@ impl Node {
                     return Ok(());
                 }
                 if i > items.len() {
-                    return Err(format!("unsupported: a hole before index {key}"));
+                    let mut hole = Node::scalar(Value::Null);
+                    hole.raw = true;
+                    hole.hole = true;
+                    items.resize(i, hole);
+                    items.push(value);
+                    return Ok(());
                 }
                 let prev = &mut items[i];
                 if prev.is_scalar_node() && is_scalar_value(&value) {
@@ -179,7 +186,7 @@ impl Node {
             return self.set(key, value);
         }
         match self.get(key) {
-            Some(n) if n.is_collection_node() => self.get_mut(key).unwrap().set_in(rest, value),
+            Some(n) if n.is_collection_node() => self.get_mut(key).unwrap().set_in(rest, value), // INFALLIBLE: get just found this key
             None => self.set(key, collection_from_path(rest, value)),
             Some(_) => Err(not_collection(key, rest)),
         }
@@ -322,4 +329,45 @@ impl Document {
 /// `stringify(value)`.
 pub fn stringify(value: &Js) -> Result<String, String> {
     Document::from_value(value).to_string()
+}
+
+/// yaml-text.ts `yamlText` (writeYaml's text): `data` as YAML under an optional header comment.
+pub fn write_text(data: &Js, header: Option<&str>) -> Result<String, String> {
+    let mut doc = crate::parse_document(&stringify(data)?);
+    if let Some(h) = header.filter(|h| !h.is_empty()) {
+        doc.comment_before = Some(format!(" {h}"));
+    }
+    doc.to_string()
+}
+
+impl Document {
+    /// yaml-text.ts `setYamlText`'s edit: `keys` set to `value` with its parent map written as a
+    /// block (a map written `{}` would stay a flow map as it gains entries), or with no value the
+    /// key removed along with each map that leaves empty, so no `worktrees: {}` stays behind.
+    pub fn set_path(&mut self, keys: &[&str], value: Option<&Js>) -> Result<(), String> {
+        let Some(value) = value else {
+            if self.has_in(keys) {
+                self.delete_in(keys)?;
+            }
+            for depth in (1..keys.len()).rev() {
+                let empty = matches!(
+                    self.get_in(&keys[..depth]),
+                    Some(n) if !n.raw && matches!(&n.kind, Kind::Map(m) if m.is_empty())
+                );
+                if !empty {
+                    break;
+                }
+                self.delete_in(&keys[..depth])?;
+            }
+            return Ok(());
+        };
+        self.set_in(keys, value)?;
+        if let Some(parent) = self.get_in_mut(&keys[..keys.len().saturating_sub(1)])
+            && !parent.raw
+            && matches!(parent.kind, Kind::Map(_))
+        {
+            parent.flow = Some(false);
+        }
+        Ok(())
+    }
 }

@@ -1,5 +1,7 @@
 //! nodes/: the document's nodes (Scalar, Alias, YAMLMap, YAMLSeq, Pair) as composed or created.
 
+#![forbid(unsafe_code)]
+
 /// A JS string: UTF-16, as in JS, so a lone surrogate from a double-quoted escape survives.
 pub type U16 = Vec<u16>;
 
@@ -71,6 +73,9 @@ pub struct Node {
     /// A plain JS value `setIn` stored as it was given, not as a node: yaml makes a node of it
     /// only as it writes it, and some of stringifyPair's choices tell the two apart.
     pub raw: bool,
+    /// A slot `seq.set` skipped past (a sparse array's empty one): written as null, read as
+    /// undefined. It is also `raw`.
+    pub hole: bool,
 }
 
 impl Node {
@@ -85,6 +90,7 @@ impl Node {
             space_before: false,
             range: None,
             raw: false,
+            hole: false,
         }
     }
 

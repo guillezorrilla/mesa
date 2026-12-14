@@ -3,6 +3,8 @@
 //! stringifyPair, stringifyString, foldFlowLines, stringifyComment, stringifyNumber, and the core
 //! schema's own stringify functions. Text is UTF-16, as yaml measures it.
 
+#![forbid(unsafe_code)]
+
 use crate::directives::{Directives, is_js_space};
 use crate::document::{Document, js_number};
 use crate::nodes::{Format, Kind, Node, Pair, Scalar, ScalarType, U16, Value};
@@ -286,6 +288,15 @@ impl TagObj {
 
 /// getTagObject
 fn tag_object(node: &Node) -> Result<TagObj, String> {
+    // yaml may have added these yaml-1.1 tags to the schema as it composed: not ported.
+    if let Some(t) = node
+        .tag
+        .as_deref()
+        .and_then(|t| t.strip_prefix("tag:yaml.org,2002:"))
+        && ["binary", "omap", "pairs", "set", "timestamp"].contains(&t)
+    {
+        return Err(format!("unsupported: the tag:yaml.org,2002:{t} tag"));
+    }
     let format = match &node.kind {
         Kind::Scalar(s) => s.format,
         _ => None,
@@ -409,6 +420,20 @@ fn directives_string(dirs: &Directives, contents: Option<&Node>) -> S {
 }
 
 /// stringifyDocument(doc, {})
+/// addPairToJSMap's stringifyKey for a collection key: `key.toString(strCtx)` in flow, with the
+/// anchors toJS has met. toString writes the key without its own anchor and tag.
+pub(crate) fn key_string(dirs: &Directives, key: &Node, anchors: Vec<String>) -> Result<S, String> {
+    let mut w = Writer { dirs, anchors };
+    let mut bare = key.clone();
+    bare.anchor = None;
+    bare.tag = None;
+    let mut ctx = Ctx {
+        in_flow: Some(true),
+        ..Ctx::default()
+    };
+    Ok(w.stringify(&bare, &mut ctx)?.0)
+}
+
 pub fn stringify_document(doc: &Document) -> Result<String, String> {
     let mut lines: Vec<S> = Vec::new();
     let mut has_directives = false;
@@ -461,7 +486,7 @@ pub fn stringify_document(doc: &Document) -> Result<String, String> {
             }
             let block = matches!(body.first(), Some(&ch) if ch == c('|') || ch == c('>'));
             if block && lines.last().is_some_and(|l| *l == u("---")) {
-                let last = lines.last_mut().unwrap();
+                let last = lines.last_mut().unwrap(); // INFALLIBLE: is_some_and just checked it
                 *last = cat(&[&u("--- "), &body]);
             } else {
                 lines.push(body);
@@ -559,6 +584,23 @@ impl Writer<'_> {
             ctx.indent_at_start = Some(ctx.indent_at_start.unwrap_or(0) + props.len() as i64 + 1);
         }
         let (s, done) = match (&node.kind, tag_obj) {
+            // A scalar's tag on a collection: that tag's stringify gets the collection, whose
+            // `value` is undefined (String: "undefined", Number: NaN, falsy).
+            (Kind::Map(_) | Kind::Seq(_), t) if !matches!(t, TagObj::Map | TagObj::Seq) => {
+                let value = match t {
+                    TagObj::Str => Value::Str(u("undefined")),
+                    TagObj::Null | TagObj::Bool => Value::Null,
+                    _ => Value::Num(f64::NAN),
+                };
+                let s = Scalar::new(value);
+                if t == TagObj::Str {
+                    let mut sctx = ctx.clone();
+                    sctx.actual_string = true;
+                    string(&s, some(&node.comment), &mut sctx)
+                } else {
+                    (scalar_tag(t, &s, node.tag.as_deref())?, Done::default())
+                }
+            }
             (Kind::Map(pairs), _) => {
                 let mut mctx = ctx.clone();
                 if !ctx.all_null_values && pairs.iter().all(value_is_null) {
@@ -581,7 +623,7 @@ impl Writer<'_> {
             // A collection's tag on a scalar has no stringify: stringifyString takes ctx itself.
             (Kind::Scalar(s), TagObj::Map | TagObj::Seq) => string(s, some(&node.comment), ctx),
             (Kind::Scalar(s), t) => (scalar_tag(t, s, node.tag.as_deref())?, Done::default()),
-            (Kind::Alias(_), _) => unreachable!(),
+            (Kind::Alias(_), _) => unreachable!(), // INFALLIBLE: an alias returns at the top of stringify
         };
         if props.is_empty() {
             return Ok((s, done));
@@ -1011,7 +1053,7 @@ pub(crate) fn str_to_number(s: &str) -> f64 {
                 return f64::NAN;
             }
             return d.chars().fold(0.0, |n, ch| {
-                n * f64::from(radix) + f64::from(ch.to_digit(radix).unwrap())
+                n * f64::from(radix) + f64::from(ch.to_digit(radix).unwrap()) // INFALLIBLE: every digit was checked against radix above
             });
         }
     }
@@ -1103,7 +1145,7 @@ fn radix_string(n: f64, bits: u32) -> String {
         .chunks(bits as usize)
         .map(|ch| {
             let d = ch.iter().fold(0u32, |a, &b| a * 2 + u32::from(b - b'0'));
-            char::from_digit(d, 16).unwrap()
+            char::from_digit(d, 16).unwrap() // INFALLIBLE: a nibble is under 16
         })
         .collect()
 }
@@ -1162,7 +1204,7 @@ fn scalar_tag(t: TagObj, s: &Scalar, tag: Option<&str>) -> Result<S, String> {
             }
         }
         TagObj::Int | TagObj::FloatNaN | TagObj::Float => stringify_number(s, tag),
-        TagObj::Str | TagObj::Map | TagObj::Seq => unreachable!(),
+        TagObj::Str | TagObj::Map | TagObj::Seq => unreachable!(), // INFALLIBLE: the caller writes strings and collections itself
     })
 }
 

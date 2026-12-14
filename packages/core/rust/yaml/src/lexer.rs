@@ -1,6 +1,8 @@
 //! parse/lexer.ts: splits the input into lexemes, always lexing the whole input at once
 //! (`atEnd`), so the states that wait for more input never run.
 
+#![forbid(unsafe_code)]
+
 use crate::cst::{BOM, DOCUMENT, FLOW_END, SCALAR};
 
 #[derive(Clone, Copy, PartialEq, Eq)]

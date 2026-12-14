@@ -1,6 +1,8 @@
 //! parse/parser.ts: builds the concrete syntax tree from the lexemes, and the line starts the
 //! LineCounter records as it goes (`onNewLine`), in the order yaml records them.
 
+#![forbid(unsafe_code)]
+
 use crate::cst::{Item, St, Token, Ty, includes, token_type};
 use crate::lexer::Lexer;
 
@@ -325,7 +327,7 @@ impl<'a> Parser<'a> {
                 return;
             }
             Token::BlockMap { items, .. } => {
-                let it = items.last_mut().expect("block map item");
+                let it = items.last_mut().expect("block map item"); // INFALLIBLE: a block map token always holds an item, as in parser.ts
                 if it.value.is_some() {
                     items.push(Item {
                         key: Some(Box::new(token)),
@@ -347,7 +349,7 @@ impl<'a> Parser<'a> {
             }
             Token::BlockSeq { items, .. } => {
                 let moved = split(&mut token);
-                let it = items.last_mut().expect("block seq item");
+                let it = items.last_mut().expect("block seq item"); // INFALLIBLE: a block sequence token always holds an item, as in parser.ts
                 if it.value.is_some() {
                     items.push(Item {
                         value: Some(Box::new(token)),
@@ -421,7 +423,7 @@ impl<'a> Parser<'a> {
 
     fn document(&mut self, doc: &mut Token) -> Then {
         let Token::Document { start, value, .. } = doc else {
-            unreachable!()
+            unreachable!() // INFALLIBLE: the caller passes a document token
         };
         if value.is_some() {
             return self.line_end(doc);
@@ -457,7 +459,7 @@ impl<'a> Parser<'a> {
         if self.ty == Ty::MapValueInd {
             let start = get_first_key_start_props(get_prev_props(self.stack.last_mut()));
             let Token::FlowScalar { end, .. } = scalar else {
-                unreachable!()
+                unreachable!() // INFALLIBLE: the caller passes a flow scalar token
             };
             let sep = match end.take() {
                 Some(mut sep) => {
@@ -474,7 +476,7 @@ impl<'a> Parser<'a> {
 
     fn block_scalar(&mut self, scalar: &mut Token) -> Then {
         let Token::BlockScalar { props, src, .. } = scalar else {
-            unreachable!()
+            unreachable!() // INFALLIBLE: the caller passes a block scalar token
         };
         match self.ty {
             Ty::Space | Ty::Comment | Ty::Newline => {
@@ -520,7 +522,7 @@ impl<'a> Parser<'a> {
             ..
         } = map
         else {
-            unreachable!()
+            unreachable!() // INFALLIBLE: the caller passes a block map token
         };
         let map_indent = *map_indent;
         let n = items.len();
@@ -547,7 +549,7 @@ impl<'a> Parser<'a> {
                 if it.value.is_some() {
                     items.push(Item::start(vec![st]));
                 } else if it.sep.is_some() {
-                    items[n - 1].sep.as_mut().unwrap().push(st);
+                    items[n - 1].sep.as_mut().unwrap().push(st); // INFALLIBLE: it.sep.is_some() just checked it
                 } else {
                     if self.at_indented_comment(&it.start, map_indent) && n >= 2 {
                         let start = items[n - 1].start.clone();
@@ -661,23 +663,27 @@ impl<'a> Parser<'a> {
                                 sep: Some(vec![st]),
                                 ..Item::default()
                             });
-                        } else if includes(it.sep.as_ref().unwrap(), Ty::MapValueInd) {
+                        } else if it
+                            .sep
+                            .as_ref()
+                            .is_some_and(|s| includes(s, Ty::MapValueInd))
+                        {
                             then = Then::Push(new_map(start, None, vec![st]));
                         } else if it.key.as_deref().is_some_and(Token::is_flow)
-                            && !includes(it.sep.as_ref().unwrap(), Ty::Newline)
+                            && !it.sep.as_ref().is_some_and(|s| includes(s, Ty::Newline))
                         {
                             let start = get_first_key_start_props(Some(&mut it.start));
                             let key = it.key.take();
-                            let mut sep = it.sep.take().unwrap();
+                            let mut sep = it.sep.take().unwrap(); // INFALLIBLE: an earlier branch took the item with no sep
                             sep.push(st);
                             then = Then::Push(new_map(start, key, sep));
                         } else if !start.is_empty() {
                             // Not actually at next item
-                            let sep = it.sep.as_mut().unwrap();
+                            let sep = it.sep.as_mut().unwrap(); // INFALLIBLE: an earlier branch took the item with no sep
                             sep.extend(start);
                             sep.push(st);
                         } else {
-                            it.sep.as_mut().unwrap().push(st);
+                            it.sep.as_mut().unwrap().push(st); // INFALLIBLE: an earlier branch took the item with no sep
                         }
                     } else if it.sep.is_none() {
                         it.key = None;
@@ -689,10 +695,14 @@ impl<'a> Parser<'a> {
                             sep: Some(vec![st]),
                             ..Item::default()
                         });
-                    } else if includes(it.sep.as_ref().unwrap(), Ty::MapValueInd) {
+                    } else if it
+                        .sep
+                        .as_ref()
+                        .is_some_and(|s| includes(s, Ty::MapValueInd))
+                    {
                         then = Then::Push(new_map(Vec::new(), None, vec![st]));
                     } else {
-                        it.sep.as_mut().unwrap().push(st);
+                        it.sep.as_mut().unwrap().push(st); // INFALLIBLE: an earlier branch took the item with no sep
                     }
                     self.on_key_line = true;
                     return then;
@@ -700,7 +710,7 @@ impl<'a> Parser<'a> {
                 Ty::Alias | Ty::Scalar | Ty::SingleQuotedScalar | Ty::DoubleQuotedScalar => {
                     let fs = self.flow_scalar();
                     let Token::BlockMap { items, .. } = map else {
-                        unreachable!()
+                        unreachable!() // INFALLIBLE: the caller passes a block map token
                     };
                     let it = &mut items[n - 1];
                     if at_next_item || it.value.is_some() {
@@ -723,7 +733,7 @@ impl<'a> Parser<'a> {
                 _ => {
                     if let Some(bv) = self.start_block_value(Some(map)) {
                         let Token::BlockMap { items, .. } = map else {
-                            unreachable!()
+                            unreachable!() // INFALLIBLE: the caller passes a block map token
                         };
                         let it = &items[items.len() - 1];
                         if matches!(bv, Token::BlockSeq { .. }) {
@@ -759,7 +769,7 @@ impl<'a> Parser<'a> {
             ..
         } = seq
         else {
-            unreachable!()
+            unreachable!() // INFALLIBLE: the caller passes a block sequence token
         };
         let seq_indent = *seq_indent;
         let n = items.len();
@@ -834,7 +844,7 @@ impl<'a> Parser<'a> {
             ..
         } = fc
         else {
-            unreachable!()
+            unreachable!() // INFALLIBLE: the caller passes a flow collection token
         };
         let fc_indent = *fc_indent;
         if end.is_empty() {
@@ -857,7 +867,7 @@ impl<'a> Parser<'a> {
                             ..Item::default()
                         });
                     } else {
-                        let it = items.last_mut().unwrap();
+                        let it = items.last_mut().unwrap(); // INFALLIBLE: open(items) holds only with a last item
                         match &mut it.sep {
                             Some(sep) => sep.push(st),
                             None => {
@@ -872,7 +882,7 @@ impl<'a> Parser<'a> {
                     if !open(items) {
                         items.push(Item::start(vec![st]));
                     } else {
-                        let it = items.last_mut().unwrap();
+                        let it = items.last_mut().unwrap(); // INFALLIBLE: open(items) holds only with a last item
                         match &mut it.sep {
                             Some(sep) => sep.push(st),
                             None => it.start.push(st),
@@ -883,7 +893,7 @@ impl<'a> Parser<'a> {
                 Ty::Alias | Ty::Scalar | Ty::SingleQuotedScalar | Ty::DoubleQuotedScalar => {
                     let fs = self.flow_scalar();
                     let Token::Flow { items, .. } = fc else {
-                        unreachable!()
+                        unreachable!() // INFALLIBLE: the caller passes a flow collection token
                     };
                     if !open(items) {
                         items.push(Item {
@@ -892,7 +902,7 @@ impl<'a> Parser<'a> {
                             ..Item::default()
                         });
                     } else {
-                        let it = items.last_mut().unwrap();
+                        let it = items.last_mut().unwrap(); // INFALLIBLE: open(items) holds only with a last item
                         if it.sep.is_some() {
                             return Then::Push(fs);
                         }
@@ -928,7 +938,7 @@ impl<'a> Parser<'a> {
             let start = get_first_key_start_props(get_prev_props(self.stack.last_mut()));
             fix_flow_seq_items(fc);
             let Token::Flow { end, .. } = fc else {
-                unreachable!()
+                unreachable!() // INFALLIBLE: the caller passes a flow collection token
             };
             let mut sep = end.split_off(1.min(end.len()));
             sep.push(st);
@@ -1007,7 +1017,7 @@ impl<'a> Parser<'a> {
     fn document_end(&mut self, doc_end: &mut Token) -> Then {
         if self.ty != Ty::DocMode {
             let Token::DocEnd { end, .. } = doc_end else {
-                unreachable!()
+                unreachable!() // INFALLIBLE: the caller passes a document end token
             };
             end.get_or_insert_with(Vec::new).push(self.st());
             if self.ty == Ty::Newline {

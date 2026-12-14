@@ -1,0 +1,33 @@
+{
+  "unit": "src/lib/yaml-text.ts",
+  "files": 2,
+  "fingerprint": "ab5636100f87f92e",
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": true
+  },
+  "cases": 2030,
+  "cases_hash": "61610f8a615cd0cd",
+  "coverage": {
+    "lines": 101,
+    "reached": 89,
+    "files": [
+      {
+        "file": "src/lib/result.ts",
+        "lines": 49,
+        "reached": 37,
+        "missed": "40-41, 44-48, 52-54, 57-58"
+      },
+      {
+        "file": "src/lib/yaml-text.ts",
+        "lines": 52,
+        "reached": 52,
+        "missed": ""
+      }
+    ]
+  },
+  "generated": 2030,
+  "dropped": 0,
+  "inapplicable": 0
+}

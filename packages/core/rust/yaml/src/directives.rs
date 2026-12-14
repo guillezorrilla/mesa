@@ -1,5 +1,7 @@
 //! doc/directives.ts: %YAML and %TAG directives, and resolving a tag's name.
 
+#![forbid(unsafe_code)]
+
 #[derive(Clone, Debug)]
 pub struct Directives {
     /// The directives-end marker `---`; `None` when the document did not say.

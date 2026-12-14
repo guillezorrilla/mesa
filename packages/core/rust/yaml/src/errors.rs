@@ -1,5 +1,7 @@
 //! errors.ts and parse/line-counter.ts: a parse error, its code and where it is.
 
+#![forbid(unsafe_code)]
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct YamlError {
     pub code: &'static str,

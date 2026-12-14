@@ -1,6 +1,8 @@
 //! compose/compose-scalar.ts, resolve-flow-scalar.ts and resolve-block-scalar.ts, with the core
 //! schema's scalar tags (schema/core, schema/common): a scalar token to its value.
 
+#![forbid(unsafe_code)]
+
 use crate::compose::Composer;
 use crate::cst::{St, Token, Ty};
 use crate::nodes::{Format, Node, Scalar, ScalarType, U16, Value};
@@ -302,7 +304,7 @@ impl Composer<'_> {
         let tag_name = tag_token.and_then(|t| self.tag_name(t));
         let text = String::from_utf16_lossy(&r.value);
         let tag = if let Some(name) = &tag_name {
-            self.find_scalar_tag_by_name(&text, name, tag_token.unwrap())
+            self.find_scalar_tag_by_name(&text, name, tag_token.unwrap()) // INFALLIBLE: tag_name comes from tag_token
         } else if matches!(token, Token::FlowScalar { ty: Ty::Scalar, .. }) {
             DEFAULT_TESTED
                 .into_iter()
@@ -572,7 +574,7 @@ impl Composer<'_> {
             src,
         } = token
         else {
-            unreachable!()
+            unreachable!() // INFALLIBLE: the caller passes a block scalar token
         };
         let start = *offset;
         let Some(header) = self.parse_block_scalar_header(start, props) else {
