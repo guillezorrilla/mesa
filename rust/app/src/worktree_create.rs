@@ -46,17 +46,22 @@ pub fn create(call: &Call) -> Option<ExitCode> {
 /// `worktreeCommand` of the setup `createWorktree` runs last, when there is one: setup may write
 /// user data, so a failure leaves the checkout for a rerun, in core's usage message.
 pub fn setup(p: &Planned) -> Option<Result<(), String>> {
-    let Some((program, args)) = p.setup.split_first() else {
+    if p.setup.is_empty() {
         return Some(Ok(()));
-    };
-    let path = &p.path;
+    }
+    run_setup(&p.path, &p.setup)
+}
+
+/// `worktreeCommand(run, path, argv, 'setup')` of a configured, non-empty argv.
+pub fn run_setup(path: &str, argv: &[String]) -> Option<Result<(), String>> {
+    let (program, args) = argv.split_first()?;
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let (detail, missing) = match crate::process::exec_at(program, &args, 120, None, Some(path))? {
         crate::process::Outcome::Done(_) => return Some(Ok(())),
         crate::process::Outcome::Missing(d) => (d, true),
         crate::process::Outcome::TimedOut(d) | crate::process::Outcome::Failed(d) => (d, false),
     };
-    let words: Vec<&str> = p.setup.iter().map(String::as_str).collect();
+    let words: Vec<&str> = argv.iter().map(String::as_str).collect();
     let hint = missing
         .then(|| crate::project_trust::one_string_hint(&words))
         .flatten()
@@ -131,6 +136,33 @@ pub fn plan(
     }
 }
 
+/// `worktreeScript(profile, project, 'setup')`: the project's own setup once approved, else the
+/// profile's; core's needs_approval otherwise.
+pub fn setup_argv(
+    config: &serde_json::Value,
+    own: &serde_json::Value,
+    entry: &serde_json::Value,
+) -> Result<Vec<String>, Failure> {
+    let script = match own["worktrees"].get("setup") {
+        Some(script) => {
+            if let Some(failure) = crate::project_trust::unapproved(own, entry, "setup") {
+                return Err(failure);
+            }
+            script
+        }
+        None => &config["worktrees"]["setup"],
+    };
+    Ok(words(script))
+}
+
+fn words(v: &serde_json::Value) -> Vec<String> {
+    v.as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|w| w.as_str().map(str::to_owned))
+        .collect()
+}
+
 /// `setupBesideFor`: whether a session's start on a new branch of the project at `repo` leaves
 /// its setup to a Setup session (`setupWhile: parallel`); `None` for a mesa.yaml not read here.
 pub fn beside(config: &serde_json::Value, repo: &str) -> Option<bool> {
@@ -189,21 +221,9 @@ fn prepare(
     for (key, value) in own["worktrees"].as_object().into_iter().flatten() {
         settings[key] = value.clone();
     }
-    let words = |v: &serde_json::Value| -> Vec<String> {
-        v.as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|w| w.as_str().map(str::to_owned))
-            .collect()
-    };
-    // worktreeScript: the project's own setup once approved, else the profile's.
-    let setup = if own["worktrees"].get("setup").is_some() {
-        if let Some(failure) = crate::project_trust::unapproved(&own, entry, "setup") {
-            return Some(Err(failure));
-        }
-        words(&own["worktrees"]["setup"])
-    } else {
-        words(&config["worktrees"]["setup"])
+    let setup = match setup_argv(config, &own, entry) {
+        Ok(setup) => setup,
+        Err(failure) => return Some(Err(failure)),
     };
     let default_base = settings["base"].as_str();
     // requireGitTop.
