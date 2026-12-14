@@ -49,7 +49,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             if call.name == "review preview" || call.name == "review send" {
                 return found.or_else(|| crate::responses::preview(call));
             }
-            found
+            found.or_else(|| crate::change_review::preview(call))
         }
         // The report ledger: with no file, no question.
         "reports reply" => {

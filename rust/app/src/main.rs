@@ -17,6 +17,7 @@ mod browse;
 mod browser;
 mod browser_open;
 mod carry;
+mod change_review;
 mod chat;
 mod checks;
 mod child_reports;

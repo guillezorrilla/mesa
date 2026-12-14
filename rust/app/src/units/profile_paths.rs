@@ -194,8 +194,9 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "force-start" => crate::force_start::answer(call),
         "files link" => crate::files::answer(call),
         "image preview" | "image send" => crate::image::answer(call),
-        "review changes"
-        | "review notes"
+        "review changes" => crate::lookups::session(call, call.one("session")?)
+            .or_else(|| crate::change_review::changes(call)),
+        "review notes"
         | "review notes clear"
         | "review notes edit"
         | "review notes remove"
