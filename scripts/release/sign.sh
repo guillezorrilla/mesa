@@ -21,7 +21,10 @@ xcrun stapler staple "$dmg"
 xcrun stapler validate "$dmg"
 spctl -a -vv -t install "$dmg"
 want=$(plutil -convert json -o - apps/desktop/src-tauri/Entitlements.plist | jq -r 'keys | join(" ")')
-for binary in "$app" "$app/Contents/MacOS/mesa"; do
+# The Rust mesa too, when build.sh bundled it (MESA_RUST_CLI=1).
+set -- "$app" "$app/Contents/MacOS/mesa"
+[ ! -e "$app/Contents/MacOS/mesa-rs" ] || set -- "$@" "$app/Contents/MacOS/mesa-rs"
+for binary in "$@"; do
   codesign -dv --entitlements - "$binary" 2>&1 | grep -q 'flags=.*(runtime)' ||
     { echo "release: $binary lacks the hardened runtime" >&2; exit 1; }
   got=$(codesign -d --entitlements - --xml "$binary" 2>/dev/null | plutil -convert json -o - - |

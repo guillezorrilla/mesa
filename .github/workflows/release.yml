@@ -91,6 +91,8 @@ jobs:
       - name: Build, sign and notarise
         run: pnpm release:build
         env:
+          # 1 bundles the Rust mesa beside the Node one as Contents/MacOS/mesa-rs (rust/CUTOVER.md).
+          MESA_RUST_CLI: '0'
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}

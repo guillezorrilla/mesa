@@ -97,11 +97,27 @@ cp "$work/mesa-arm64" "$bin-aarch64-apple-darwin"
 cp "$work/mesa-x64" "$bin-x86_64-apple-darwin"
 lipo -create "$work/mesa-arm64" "$work/mesa-x64" -output "$bin-universal-apple-darwin"
 
+# --- The Rust mesa beside it, with MESA_RUST_CLI=1 (rust/CUTOVER.md) -------------------------
+# Contents/MacOS/mesa-rs, the binary the cutover names mesa. The app still runs the Node one, and
+# mesa-rs has no original to fall back to inside the bundle: it answers what is ported and fails
+# on the rest.
+rustup target add aarch64-apple-darwin x86_64-apple-darwin >/dev/null
+rust_cli=${MESA_RUST_CLI:-0}
+case $rust_cli in 0 | 1) ;; *) echo "release: MESA_RUST_CLI is 0 or 1, not $rust_cli" >&2; exit 1 ;; esac
+if [ "$rust_cli" = 1 ]; then
+  for target in aarch64-apple-darwin x86_64-apple-darwin; do
+    cargo build --release --locked --quiet --manifest-path rust/app/Cargo.toml --target "$target"
+    cp "rust/app/target/$target/release/mesa" "$bin-rs-$target"
+  done
+  lipo -create "$bin-rs-aarch64-apple-darwin" "$bin-rs-x86_64-apple-darwin" \
+    -output "$bin-rs-universal-apple-darwin"
+fi
+
 # --- The app, its DMG and its update archive -----------------------------------------------
 overrides="\"macOS\":{\"bundleVersion\":\"$build_number\"}"
 # An ad-hoc build without the updater key makes no update archive.
 [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ] || overrides="$overrides,\"createUpdaterArtifacts\":false"
-rustup target add aarch64-apple-darwin x86_64-apple-darwin >/dev/null
+[ "$rust_cli" = 0 ] || overrides="$overrides,\"externalBin\":[\"binaries/mesa\",\"binaries/mesa-rs\"]"
 # Tauri would import APPLE_CERTIFICATE into a keychain of its own; the one above is used instead.
 (cd apps/desktop && env -u APPLE_CERTIFICATE -u APPLE_CERTIFICATE_PASSWORD \
   pnpm exec tauri build --target universal-apple-darwin --ci \
@@ -121,6 +137,14 @@ for arch in arm64 x86_64; do
   # A start must say nothing on stderr: a rejected code cache warns there.
   [ ! -s "$work/smoke-$arch.err" ] || { echo "release: $arch mesa warned: $(cat "$work/smoke-$arch.err")" >&2; exit 1; }
 done
+if [ "$rust_cli" = 1 ]; then
+  rs="$BUNDLE/macos/Mesa.app/Contents/MacOS/mesa-rs"
+  [ "$(lipo -archs "$rs")" = "x86_64 arm64" ] || { echo "release: $rs is not universal" >&2; exit 1; }
+  for arch in arm64 x86_64; do
+    got=$(arch -"$arch" "$rs" --version)
+    [ "$got" = "$version" ] || { echo "release: $arch mesa-rs --version says $got, not $version" >&2; exit 1; }
+  done
+fi
 echo "release: built Mesa $version (build $build_number) into $DIST"
 
 [ $adhoc = 1 ] || sh scripts/release/sign.sh
