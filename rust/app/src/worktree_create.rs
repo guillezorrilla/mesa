@@ -192,9 +192,28 @@ fn prepare(
         return None;
     }
     let path = format!("{root}/{name}");
-    // refuseHeld reads the session store first.
+    // refuseHeld reads the session store first: the newest session holding a worktree there.
     if Path::new(&path).symlink_metadata().is_ok() && crate::lookups::has_records(call)? {
-        return None;
+        if !full {
+            return None;
+        }
+        let sessions = crate::profile::path(call, "sessions")?;
+        let records: Vec<serde_json::Value> =
+            match crate::session_goals::list(Path::new(&sessions))? {
+                Ok(records) => records.into_iter().map(serde_json::Value::Object).collect(),
+                Err(failure) => return Some(Err(failure)),
+            };
+        if let Some(id) = crate::holders::worktree_holders(&records).get(&path) {
+            let holder = records.iter().find(|r| r["id"] == id.as_str())?;
+            let held = crate::holders::held(holder)
+                .into_iter()
+                .find(|(_, w)| w["path"] == path.as_str())?;
+            let message = format!(
+                "session {id} has {}'s worktree at {path}: use that session, or pick another branch",
+                held.1["branch"].as_str()?
+            );
+            return refuse("usage", message);
+        }
     }
     if !Path::new(repo).join("mesa.yaml").exists() {
         let message =
