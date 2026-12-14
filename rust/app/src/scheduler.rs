@@ -91,6 +91,12 @@ fn ledger(file: &Path) -> Option<Map<String, Value>> {
     )
 }
 
+/// `state.read().installed`; `None` for a ledger only the original reads.
+pub fn installed(call: &Call) -> Option<bool> {
+    let file = crate::profile::path(call, "automationState")?;
+    Some(ledger(Path::new(&file))?["installed"] == true)
+}
+
 fn default() -> Map<String, Value> {
     let mut m = Map::new();
     m.insert("installed".into(), json!(false));
