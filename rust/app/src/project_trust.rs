@@ -135,7 +135,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 format!("no mesa.yaml in {dir}; add one or run mesa register {dir} --create");
             return Some(Err(fail(json, "not_found", &message)));
         }
-        Some(Ok(crate::projects::project_full(&dir)?))
+        Some(crate::projects::project_full(&dir)?.map_err(|f| f.answer(json)))
     };
     if expected.is_empty() {
         let project = match read()? {

@@ -278,6 +278,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         // ctx.open(), then findProject: the first thing each does with the name.
         "unregister" => crate::projects::opened(call, call.one("name")?)?.err(),
         "projects trust" => crate::project_trust::answer(call),
+        "projects clone" => crate::project_clone::answer(call),
         // placeUnsure: with no model (decisions.model none) nothing is asked or claimed.
         "decisions place" => match crate::config::open(call)? {
             Ok(config) if config["decisions"]["model"] == "none" => {

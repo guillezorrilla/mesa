@@ -83,7 +83,10 @@ fn project_schema(full: bool) -> S {
     let paths = || {
         let relative = |p: &str| git_path::port::relative_file_path(p.to_owned()).is_ok();
         if full {
-            opt(list(Matches(relative)))
+            opt(list(Pattern(
+                relative,
+                "must be a repository-relative path",
+            )))
         } else {
             only_empty()
         }
@@ -111,14 +114,29 @@ fn project_schema(full: bool) -> S {
     obj(vec![
         (
             "name",
-            Matches(|n| {
-                n.len() <= 252
-                    && n.split('-').all(|p| {
-                        !p.is_empty()
-                            && p.bytes()
-                                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
-                    })
-            }),
+            refine(
+                text(),
+                vec![
+                    (
+                        |n| n.as_str().is_some_and(|n| n.encode_utf16().count() <= 252),
+                        "must fit projects/<name>.md: at most 252 ASCII characters",
+                        &[],
+                    ),
+                    (
+                        |n| {
+                            n.as_str().is_some_and(|n| {
+                                n.split('-').all(|p| {
+                                    !p.is_empty()
+                                        && p.bytes()
+                                            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+                                })
+                            })
+                        },
+                        "must be a slug: lowercase letters, digits, and hyphens",
+                        &[],
+                    ),
+                ],
+            ),
         ),
         ("agent", opt(Enum(AGENTS))),
         ("priority", def(num(0.0, 1.0), json!(0.5))),
@@ -197,16 +215,18 @@ pub fn restore(dir: &str, name: &str) -> Option<()> {
 /// A project's `mesa.yaml`, with the old name of worktrees.carry read as carry; one with scripts,
 /// carried files or a sparse checkout is `None`.
 pub fn project(dir: &str) -> Option<Value> {
-    read_project(dir, false)
+    read_project(dir, false)?.ok()
 }
 
-/// `readProjectFile`'s project, scripts and paths included.
-pub fn project_full(dir: &str) -> Option<Value> {
+/// `readProjectFile`'s project, scripts and paths included, or its invalid_config (`None` for
+/// a file or an issue the original words).
+pub fn project_full(dir: &str) -> Option<Result<Value, crate::output::Failure>> {
     read_project(dir, true)
 }
 
-fn read_project(dir: &str, full: bool) -> Option<Value> {
-    let text = String::from_utf8(std::fs::read(Path::new(dir).join("mesa.yaml")).ok()?).ok()?;
+fn read_project(dir: &str, full: bool) -> Option<Result<Value, crate::output::Failure>> {
+    let file = Path::new(dir).join("mesa.yaml");
+    let text = String::from_utf8(std::fs::read(&file).ok()?).ok()?;
     let mut input = crate::yaml::parse(&text)?;
     if let Some(Value::Object(worktrees)) = input.get_mut("worktrees")
         && let Some(old) = worktrees.remove("carryIgnoredDirectories")
@@ -214,7 +234,10 @@ fn read_project(dir: &str, full: bool) -> Option<Value> {
     {
         worktrees.insert("carry".into(), old);
     }
-    parse(&project_schema(full), Some(&input))?
+    match check(&project_schema(full), Some(&input)) {
+        Ok(project) => Some(Ok(project?)),
+        Err(issues) => Some(Err(invalid_config(&file.display().to_string(), &issues)?)),
+    }
 }
 
 /// `listProjects`: each entry's row, in registry order.

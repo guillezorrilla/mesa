@@ -140,6 +140,7 @@ mod process;
 mod profile;
 mod profile_init;
 mod profiles;
+mod project_clone;
 mod project_folder;
 mod project_trust;
 mod projects;
