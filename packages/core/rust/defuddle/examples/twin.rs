@@ -37,6 +37,18 @@ fn main() {
                     Err(_) => json!({"same": null}),
                 }
             }
+            "select" => {
+                let (html, url) = (v["html"].as_str().unwrap(), v["url"].as_str().unwrap());
+                match defuddle::defuddle::Defuddle::new(html, url) {
+                    Ok(p) => {
+                        let mut clone = p.doc.clone();
+                        clone.normalize(html_markdown::dom::BODY);
+                        let main = defuddle::defuddle::find_main_content(&clone);
+                        json!({"name": v["name"], "title": p.metadata.title, "selector": main.map(|m| format!("html > {}", defuddle::defuddle::element_selector(&clone, m)))})
+                    }
+                    Err(e) => json!({"name": v["name"], "fallback": e}),
+                }
+            }
             _ => {
                 let (html, url) = (v["html"].as_str().unwrap(), v["url"].as_str().unwrap());
                 match defuddle::web::readable_page(html, url) {

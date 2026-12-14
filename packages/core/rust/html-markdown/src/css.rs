@@ -1,5 +1,5 @@
-//! css-select over linkedom: \`querySelectorAll\`, \`querySelector\`, \`matches\` and \`closest\` for the
-//! selectors Defuddle writes. \`parse\` is \`None\` for syntax outside them (pseudo-classes other than
+//! css-select over linkedom: `querySelectorAll`, `querySelector`, `matches` and `closest` for the
+//! selectors Defuddle writes. `parse` is `None` for syntax outside them (pseudo-classes other than
 //! :not, :has, :scope and :last-of-type, namespaces, escapes), which callers name as not vouched for.
 
 use crate::dom::Dom;
@@ -401,7 +401,7 @@ fn prev_element(d: &Dom, el: usize) -> Option<usize> {
     None
 }
 
-/// Does \`el\` match parts[..=at], right to left?
+/// Does `el` match parts[..=at], right to left?
 fn matches_at(
     d: &Dom,
     el: usize,
@@ -449,7 +449,7 @@ fn complex_matches(d: &Dom, el: usize, c: &Complex, scope: Option<usize>) -> boo
     matches_at(d, el, &c.0, c.0.len() - 1, scope)
 }
 
-/// \`:has(relative)\`: some element in reach of \`scope\` through the first combinator matches.
+/// `:has(relative)`: some element in reach of `scope` through the first combinator matches.
 fn has(d: &Dom, scope: usize, rel: &Complex) -> bool {
     let first = rel.0[0].0;
     let pool: Vec<usize> = match first {
@@ -489,12 +489,12 @@ fn anchored(d: &Dom, el: usize, rel: &Complex, scope: usize) -> bool {
 }
 
 impl Selector {
-    /// \`el.matches(selector)\`.
+    /// `el.matches(selector)`.
     pub fn matches(&self, d: &Dom, el: usize) -> bool {
         self.0.iter().any(|c| complex_matches(d, el, c, None))
     }
 
-    /// \`root.querySelectorAll(selector)\`: descendants in document order, \`:scope\` being \`root\`.
+    /// `root.querySelectorAll(selector)`: descendants in document order, `:scope` being `root`.
     pub fn all(&self, d: &Dom, root: usize) -> Vec<usize> {
         d.descendants(root)
             .into_iter()
@@ -504,14 +504,14 @@ impl Selector {
             .collect()
     }
 
-    /// \`root.querySelector(selector)\`.
+    /// `root.querySelector(selector)`.
     pub fn first(&self, d: &Dom, root: usize) -> Option<usize> {
         d.descendants(root).into_iter().find(|&n| {
             d.is_element(n) && self.0.iter().any(|c| complex_matches(d, n, c, Some(root)))
         })
     }
 
-    /// \`el.closest(selector)\`, \`el\` itself first.
+    /// `el.closest(selector)`, `el` itself first.
     pub fn closest(&self, d: &Dom, el: usize) -> Option<usize> {
         let mut n = Some(el);
         while let Some(x) = n {

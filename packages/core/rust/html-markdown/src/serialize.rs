@@ -1,16 +1,16 @@
-//! linkedom's \`toString\` (\`outerHTML\`) of an element: text escaped as its text-escaper does
-//! (\`&\`, \`<\`, \`>\` and no-break space), attribute values with only \`"\` escaped, void elements
+//! linkedom's `toString` (`outerHTML`) of an element: text escaped as its text-escaper does
+//! (`&`, `<`, `>` and no-break space), attribute values with only `"` escaped, void elements
 //! with no end tag, and the text of script, style and title as it is.
 
 use crate::dom::Dom;
 
-/// linkedom's text/html \`voidElements\`.
+/// linkedom's text/html `voidElements`.
 const VOID: &[&str] = &[
     "area", "base", "br", "col", "embed", "hr", "img", "input", "keygen", "link", "menuitem",
     "meta", "param", "source", "track", "wbr",
 ];
 
-/// linkedom's \`emptyAttributes\`: written bare when empty.
+/// linkedom's `emptyAttributes`: written bare when empty.
 const EMPTY: &[&str] = &[
     "allowfullscreen",
     "allowpaymentrequest",
@@ -48,14 +48,14 @@ const EMPTY: &[&str] = &[
 /// Elements whose text linkedom writes unescaped.
 const RAW: &[&str] = &["script", "style", "title", "textarea", "xmp"];
 
-/// \`el.outerHTML\`; \`None\` inside svg or math, whose elements linkedom writes as XML.
+/// `el.outerHTML`; `None` inside svg or math, whose elements linkedom writes as XML.
 pub fn outer_html(d: &Dom, el: usize) -> Option<String> {
     let mut out = String::new();
     write(d, el, &mut out)?;
     Some(out)
 }
 
-/// \`el.innerHTML\`.
+/// `el.innerHTML`.
 pub fn inner_html(d: &Dom, el: usize) -> Option<String> {
     let mut out = String::new();
     for c in d.children(el) {
@@ -94,7 +94,7 @@ fn write(d: &Dom, node: usize, out: &mut String) -> Option<()> {
     out.push_str(tag);
     for (name, value) in d.attrs(node) {
         if value.is_empty() && EMPTY.contains(&name.as_str()) {
-            // \` id\`, \` class\` and \` style\` are dropped altogether.
+            // ` id`, ` class` and ` style` are dropped altogether.
             if !matches!(name.as_str(), "id" | "class" | "style") {
                 out.push(' ');
                 out.push_str(name);

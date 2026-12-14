@@ -6,4 +6,11 @@
 
 #![forbid(unsafe_code)]
 
+mod constants;
+pub mod defuddle;
+mod extractor_registry;
+pub mod metadata;
+pub mod removals;
+mod url;
+mod utils;
 pub mod web;
