@@ -15,33 +15,41 @@ use crate::output::{fail, fail_with, say_data, usage_error};
 use crate::schema::js_trim;
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
+    Some(write_text(call).unwrap_or_else(|code| code))
+}
+
+/// An internal failure naming the step a shared helper could not take.
+fn lost(json: bool, what: &str) -> ExitCode {
+    fail(
+        json,
+        "internal",
+        &format!("could not write the git text: {what}"),
+    )
+}
+
+/// `writeCommitMessage` / `writePullRequestText`: the answer, or the error that ends it.
+fn write_text(call: &Call) -> Result<ExitCode, ExitCode> {
     let json = call.json;
-    let config = match crate::config::loaded(call) {
-        Ok(config) => config,
-        Err(code) => return Some(code),
-    };
-    let project = call.one("project")?;
-    let registry =
-        crate::projects::registry(Path::new(&crate::profile::path_of(call, "registry")))?;
+    let config = crate::config::loaded(call)?;
+    let project = call.arg("project");
+    let file = crate::profile::path_of(call, "registry");
+    let registry = crate::projects::registry(Path::new(&file)).ok_or_else(|| {
+        let message = format!("{file} does not read as the project registry");
+        fail(json, "invalid_config", &message)
+    })?;
     // findProject, then resolveCheckout.
     let Some(entry) = registry.iter().find(|e| e["name"] == project) else {
         let message = format!("no project named {project}; see mesa projects");
-        return Some(fail(json, "not_found", &message));
+        return Err(fail(json, "not_found", &message));
     };
-    let dir = entry["path"].as_str()?.to_owned();
-    let checkout = match crate::git::selected_checkout(call, project)? {
-        Ok(checkout) => checkout,
-        Err(code) => return Some(code),
-    };
-    let cwd = checkout["path"].as_str()?.to_owned();
-    let filled = if call.name == "git message" {
-        message_input(json, &config, &dir, &cwd)
+    let dir = entry["path"].as_str().unwrap_or_default().to_owned();
+    let checkout = crate::git::selected_checkout(call, project)
+        .ok_or_else(|| lost(json, "its checkout does not read"))??;
+    let cwd = checkout["path"].as_str().unwrap_or_default().to_owned();
+    let input = if call.name == "git message" {
+        message_input(json, &config, &dir, &cwd)?
     } else {
-        pr_input(call, &config, project, &dir, &cwd)
-    };
-    let input = match filled? {
-        Ok(input) => input,
-        Err(code) => return Some(code),
+        pr_input(call, &config, project, &dir, &cwd)?
     };
     // textOf passes an agent only when one is named.
     let run = crate::skill_run::RunInput {
@@ -56,26 +64,24 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         flags: false,
         detached: false,
     };
-    let result = match crate::skill_run::run_text(call, config, &run, &|_| Some(()))? {
-        Ok(result) => result,
-        Err(code) => return Some(code),
-    };
+    let result = crate::skill_run::run_text(call, config, &run, &|_| Some(()))
+        .ok_or_else(|| lost(json, "the git-text run did not start"))??;
     let (message, run) = match text_of(&result) {
         Ok(found) => found,
         Err(message) => {
             let details = json!({"run": crate::skill_run::run_info(&result)});
-            return Some(fail_with(json, "internal", &message, Some(details)));
+            return Ok(fail_with(json, "internal", &message, Some(details)));
         }
     };
     if call.name == "git message" {
         let data = json!({"message": message, "run": run});
-        return Some(say_data(json, &data, &message));
+        return Ok(say_data(json, &data, &message));
     }
     let (title, body) = crate::recipes::split_title(&message);
     let text = format!("{title}\n\n{body}");
     let text = text.trim_end_matches(crate::schema::is_js_space);
     let data = json!({"title": title, "body": body, "run": run});
-    Some(say_data(json, &data, text))
+    Ok(say_data(json, &data, text))
 }
 
 /// `textOf`'s answer: the output trimmed and the run, or why the run wrote no text.
@@ -106,14 +112,23 @@ fn text_of(result: &Map<String, Value>) -> Result<(String, Value), String> {
     Ok((message, Value::Object(crate::skill_run::run_info(result))))
 }
 
-/// The recipe a project's runs follow: its mesa.yaml's, else the profile's.
-fn recipe(config: &Value, dir: &str, key: &str) -> Option<String> {
-    let own = crate::projects::project(dir)?;
-    let found = match own["git"][key].as_str() {
-        Some(r) => r.to_owned(),
-        None => config["git"][key].as_str()?.to_owned(),
+/// The recipe a project's runs follow: its mesa.yaml's, else the profile's; a mesa.yaml that
+/// does not load is its error.
+fn recipe(json: bool, config: &Value, dir: &str, key: &str) -> Result<String, ExitCode> {
+    let file = Path::new(dir).join("mesa.yaml");
+    let own = match file.exists() {
+        true => crate::projects::load(&file, true)
+            .unwrap_or_else(|| {
+                Err(crate::state::read_text(&file).err().unwrap_or_else(|| {
+                    let message = format!("{}: does not read as a project", file.display());
+                    crate::output::Failure::new("invalid_config", message)
+                }))
+            })
+            .map_err(|f| f.answer(json))?,
+        false => Value::Null,
     };
-    Some(found)
+    let found = own["git"][key].as_str().or(config["git"][key].as_str());
+    Ok(found.unwrap_or_default().to_owned())
 }
 
 /// `mustGit`'s output, or its refusal printed.
@@ -122,32 +137,23 @@ fn must(cwd: &str, args: &[&str], why: &str, json: bool) -> Result<String, ExitC
 }
 
 /// `writeCommitMessage`'s recipe filled with the staged change; refused when nothing is staged.
-fn message_input(
-    json: bool,
-    config: &Value,
-    dir: &str,
-    cwd: &str,
-) -> Option<Result<String, ExitCode>> {
+fn message_input(json: bool, config: &Value, dir: &str, cwd: &str) -> Result<String, ExitCode> {
     let staged = ["diff", "--cached", "--name-status"];
-    let files = match must(cwd, &staged, "cannot read the staged files", json) {
-        Ok(files) => files,
-        Err(code) => return Some(Err(code)),
-    };
+    let files = must(cwd, &staged, "cannot read the staged files", json)?;
     if js_trim(&files).is_empty() {
         let message = format!("nothing is staged in {cwd}; stage a change first");
-        return Some(Err(usage_error(json, &message)));
+        return Err(usage_error(json, &message));
     }
     let patch_args = ["diff", "--cached", "--no-color", "--no-ext-diff"];
-    let patch = match must(cwd, &patch_args, "cannot read the staged patch", json) {
-        Ok(patch) => patch,
-        Err(code) => return Some(Err(code)),
-    };
-    let recipe = recipe(config, dir, "commitMessageRecipe")?;
+    let patch = must(cwd, &patch_args, "cannot read the staged patch", json)?;
+    let recipe = recipe(json, config, dir, "commitMessageRecipe")?;
     let branch = crate::git::current_branch(cwd)
-        .ok()?
+        .map_err(|failed| failed.print(json))?
         .unwrap_or_else(|| "(detached HEAD)".into());
-    // recentSubjects: the last 10, or (none yet) before the first commit.
-    let log = git(cwd, &["log", "-10", "--format=%s"])?.unwrap_or_default();
+    // recentSubjects: the last 10, or (none yet) before the first commit or when git fails.
+    let log = git(cwd, &["log", "-10", "--format=%s"])
+        .and_then(Result::ok)
+        .unwrap_or_default();
     let recent = Some(js_trim(&log))
         .filter(|l| !l.is_empty())
         .unwrap_or("(none yet)");
@@ -161,7 +167,7 @@ fn message_input(
         ("branch", fence("text", &branch)),
         ("recentCommits", fence("text", recent)),
     ];
-    Some(Ok(crate::recipes::fill(&recipe, &values)))
+    Ok(crate::recipes::fill(&recipe, &values))
 }
 
 /// `writePullRequestText`'s recipe filled with the branch's diff against its base (readBranchDiff);
@@ -172,20 +178,23 @@ fn pr_input(
     project: &str,
     dir: &str,
     cwd: &str,
-) -> Option<Result<String, ExitCode>> {
+) -> Result<String, ExitCode> {
     let json = call.json;
-    let usage = |message: String| Some(Err(usage_error(json, &message)));
+    let usage = |message: String| Err(usage_error(json, &message));
     let base = match call.values.value("base") {
         Some(base) => Some(base.to_owned()),
-        None => crate::worktrees::default_branch(call, project, dir)?,
+        None => crate::worktrees::default_branch(call, project, dir)
+            .ok_or_else(|| lost(json, "the default branch does not read"))?,
     };
     let Some(base) = base.filter(|b| !b.is_empty()) else {
         return usage(format!("{project} has no default branch to compare with"));
     };
-    let diff = match crate::branch_diff::read(cwd, &base)? {
+    let read = crate::branch_diff::read(cwd, &base)
+        .ok_or_else(|| lost(json, "the branch's diff does not read"))?;
+    let diff = match read {
         Ok(diff) => diff,
         Err(Refusal::Usage(message)) => return usage(message),
-        Err(Refusal::Failed(failed)) => return Some(Err(failed.print(json))),
+        Err(Refusal::Failed(failed)) => return Err(failed.print(json)),
     };
     let BranchDiff {
         branch,
@@ -202,11 +211,8 @@ fn pr_input(
         ));
     }
     let log_args = ["log", "--reverse", "--format=%s%n%n%b", &range];
-    let commits = match must(cwd, &log_args, "cannot read the branch commits", json) {
-        Ok(commits) => commits,
-        Err(code) => return Some(Err(code)),
-    };
-    let recipe = recipe(config, dir, "pullRequestRecipe")?;
+    let commits = must(cwd, &log_args, "cannot read the branch commits", json)?;
+    let recipe = recipe(json, config, dir, "pullRequestRecipe")?;
     let commits = Some(js_trim(&commits))
         .filter(|c| !c.is_empty())
         .unwrap_or("(none yet: the changes are not committed)");
@@ -220,5 +226,5 @@ fn pr_input(
         ),
         ("base", fence("text", &base)),
     ];
-    Some(Ok(crate::recipes::fill(&recipe, &values)))
+    Ok(crate::recipes::fill(&recipe, &values))
 }

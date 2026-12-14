@@ -1,8 +1,8 @@
 //! The Decision log as decisions/log.ts `decisionLog(...).read` reads it: the profile's
 //! `decision-log/<YYYY-MM>.jsonl` files from the filter's month on, each complete line that parses
 //! as one of its three entries (EntrySchema), newest first, every value held as JS holds it. A
-//! file that is not a file, or ties across files (whose order the directory decides) go to the
-//! original. `append` adds one line, as `decisionLog(...).append` does.
+//! file that does not read is Node's error; ties across files (whose order the directory decides
+//! in core) keep the months' order. `append` adds one line, as `decisionLog(...).append` does.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -25,7 +25,6 @@ const BY: [&str; 3] = ["rules", "jev", "clef"];
 pub struct Entry {
     pub fields: Map<String, Value>,
     texts: HashMap<String, String>,
-    file: usize,
 }
 
 impl Entry {
@@ -124,15 +123,28 @@ pub fn append(dir: &Path, entry: Map<String, Value>) {
         .and_then(|mut file| file.write_all(text.as_bytes()));
 }
 
-/// `read(filter)`: the entries matching `filter`, newest first.
+/// `read(filter)`: the entries matching `filter`, newest first; `None` when the log does not read.
 pub fn read(dir: &Path, filter: &Filter) -> Option<Vec<Entry>> {
+    read_all(dir, filter).ok()
+}
+
+/// `read(filter)`, or what reading the log throws, in Node's words. A line that is not UTF-8
+/// reads as readFileSync decodes it.
+pub fn read_all(dir: &Path, filter: &Filter) -> Result<Vec<Entry>, crate::output::Failure> {
     if !dir.exists() {
-        return Some(Vec::new());
+        return Ok(Vec::new());
     }
+    let thrown = |e: std::io::Error, syscall: &str, path: &Path| {
+        let shown = path.display().to_string();
+        crate::output::Failure::internal(crate::state::node_error(&e, syscall, &shown))
+    };
     let mut months: Vec<String> = Vec::new();
-    for entry in std::fs::read_dir(dir).ok()? {
-        let name = entry.ok()?.file_name().into_string().ok();
-        if let Some(name) = name.filter(|n| month(n))
+    for entry in std::fs::read_dir(dir)
+        .map_err(|e| thrown(e, "scandir", dir))?
+        .flatten()
+    {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if month(&name)
             && filter
                 .since
                 .is_none_or(|from| name[..7] >= from[..7.min(from.len())])
@@ -142,30 +154,23 @@ pub fn read(dir: &Path, filter: &Filter) -> Option<Vec<Entry>> {
     }
     months.sort();
     let mut entries = Vec::new();
-    for (file, name) in months.iter().enumerate() {
+    for name in &months {
         let path = dir.join(name);
-        if !std::fs::metadata(&path).ok()?.is_file() {
-            return None;
-        }
-        let bytes = std::fs::read(&path).ok()?;
+        let bytes = std::fs::read(&path).map_err(|e| thrown(e, "read", &path))?;
         let complete = bytes.iter().rposition(|b| *b == b'\n').map_or(0, |n| n + 1);
         for line in bytes[..complete].split(|b| *b == b'\n') {
-            let line = std::str::from_utf8(line).ok()?;
+            let line = String::from_utf8_lossy(line);
             if filter.session.is_some_and(|s| !line.contains(s)) {
                 continue;
             }
-            let Some(fields) = parse(line) else {
+            let Some(fields) = parse(&line) else {
                 continue;
             };
             let texts = fields
                 .iter()
                 .filter_map(|(k, v)| Some((k.clone(), crate::js_json::text_of(v)?)))
                 .collect();
-            let entry = Entry {
-                fields,
-                texts,
-                file,
-            };
+            let entry = Entry { fields, texts };
             let field = |name: &str| entry.text(name);
             if filter.since.is_none_or(|from| entry.at() >= from)
                 && filter
@@ -182,13 +187,7 @@ pub fn read(dir: &Path, filter: &Filter) -> Option<Vec<Entry>> {
     // Later lines first, so entries of the same instant read newest first too.
     entries.reverse();
     entries.sort_by(|a, b| b.at().cmp(a.at()));
-    if entries
-        .windows(2)
-        .any(|w| w[0].at() == w[1].at() && w[0].file != w[1].file)
-    {
-        return None;
-    }
-    Some(entries)
+    Ok(entries)
 }
 
 /// `new Date(ms).toISOString()` for any year a Date holds: past 9999 or before 0, six digits
@@ -219,8 +218,9 @@ pub fn answer(call: &crate::dispatch::Call) -> Option<std::process::ExitCode> {
     let json = call.json;
     let days = match call.values.value("days") {
         None => 7.0,
+        // whole_number: trimmed digits, which parse.
         Some(d) if crate::checks::whole_number(d) => {
-            crate::schema::js_trim(d).parse::<f64>().ok()?
+            crate::schema::js_trim(d).parse::<f64>().unwrap_or_default()
         }
         Some(d) => {
             let message = format!("--days must be a whole number, not {d}");
@@ -238,14 +238,19 @@ pub fn answer(call: &crate::dispatch::Call) -> Option<std::process::ExitCode> {
         session,
         project: None,
     };
-    let entries = read(Path::new(&dir), &filter)?;
+    let entries = match read_all(Path::new(&dir), &filter) {
+        Ok(entries) => entries,
+        Err(failure) => return Some(failure.answer(json)),
+    };
     let rows: Vec<Vec<String>> = entries
         .iter()
         .map(|e| {
-            let at =
-                crate::receipt_write::note_time(crate::schema::iso_ms(e.at())?)?.replace('T', " ");
+            // A time that does not read as one is shown as written.
+            let at = crate::schema::iso_ms(e.at())
+                .and_then(crate::receipt_write::note_time)
+                .map_or_else(|| e.at().to_owned(), |t| t.replace('T', " "));
             let t = |k: &str| e.text(k).unwrap_or_default().to_owned();
-            Some(match e.status() {
+            match e.status() {
                 "opened" => vec![at, "opened".into(), t("session"), String::new(), t("note")],
                 "marked" => vec![
                     at,
@@ -274,9 +279,9 @@ pub fn answer(call: &crate::dispatch::Call) -> Option<std::process::ExitCode> {
                         why.to_owned(),
                     ]
                 }
-            })
+            }
         })
-        .collect::<Option<_>>()?;
+        .collect();
     let text = if rows.is_empty() {
         "no decisions logged in this period".to_owned()
     } else {
