@@ -215,28 +215,23 @@ pub fn terminal(call: &Call, config: Value, o: &Open, run: Option<&str>) -> Opti
         }
     };
     let cwd = inherited.or_else(|| o.general.then(|| ctx.home.clone()));
-    let shell = std::env::var("SHELL").ok().filter(|s| !s.is_empty());
-    let shell = format!(
-        "exec {} -l",
-        crate::process::shell_word(shell.as_deref().unwrap_or("/bin/zsh"))
-    );
-    let line = match run.map(crate::schema::js_trim).filter(|r| !r.is_empty()) {
-        Some(first) => format!("{first}; {shell}"),
-        None => shell,
-    };
+    let line = login_line(run);
     if let Some(message) = crate::launch::command_refusal(&line) {
         return refuse("usage", &message);
     }
-    // shortcut: a Setup session beside the agent (setupWhile: parallel) is the original's.
-    if let (Some(_), Some((dir, _))) = (&o.branch, &selected)
-        && crate::worktree_create::beside(&ctx.config, dir)?
-    {
-        return None;
-    }
+    let beside = match (&o.branch, &selected) {
+        (Some(_), Some((dir, _))) => crate::worktree_create::beside(&ctx.config, dir)?,
+        _ => false,
+    };
     let worktree = match (&o.branch, o.project.filter(|_| selected.is_some())) {
         (Some(branch), Some(name)) => {
             match crate::worktree_create::plan(call, &ctx.config, name, branch, o.base)? {
-                Ok(planned) => Some(planned),
+                Ok(mut planned) => {
+                    if beside {
+                        planned.leave_setup();
+                    }
+                    Some(planned)
+                }
                 Err((code, message)) => return refuse(code, &message),
             }
         }
@@ -281,6 +276,19 @@ pub fn terminal(call: &Call, config: Value, o: &Open, run: Option<&str>) -> Opti
         Value::Null,
         warning,
     )
+}
+
+/// openSession's terminal line: `run`'s first, then a login shell (`deps.shell`, `$SHELL`).
+pub fn login_line(run: Option<&str>) -> String {
+    let shell = std::env::var("SHELL").ok().filter(|s| !s.is_empty());
+    let shell = format!(
+        "exec {} -l",
+        crate::process::shell_word(shell.as_deref().unwrap_or("/bin/zsh"))
+    );
+    match run.map(crate::schema::js_trim).filter(|r| !r.is_empty()) {
+        Some(first) => format!("{first}; {shell}"),
+        None => shell,
+    }
 }
 
 /// The start said, then with --attach this terminal replaced by an attach to its window
@@ -583,20 +591,24 @@ pub fn opened(call: &Call, config: Value, o: &Open) -> Option<Opened> {
             },
         )
     };
-    // shortcut: a Setup session beside the agent (setupWhile: parallel), its note in the goal, is
-    // the original's.
-    if let (Some(_), Some((dir, _))) = (&o.branch, &selected)
-        && crate::worktree_create::beside(&ctx.config, dir)?
-    {
-        return None;
-    }
+    // setupBesideFor: a parallel setup's Setup session is named in the goal the agent is given.
+    let beside = match (&o.branch, &selected) {
+        (Some(_), Some((dir, _))) => crate::worktree_create::beside(&ctx.config, dir)?,
+        _ => false,
+    };
+    let given = match goal.as_deref() {
+        Some(g) if beside => {
+            Some(crate::setup_session::noted_goal(Some(g), Some("xxxxxxxx")).unwrap_or_default())
+        }
+        _ => goal.clone(),
+    };
     // requireCommandFits, for a start whose window runs the agent (not a background job's attach).
     if !o.background {
-        let preparing = crate::launch::goal_preparing(&ctx, "interactive", goal.as_deref());
+        let preparing = crate::launch::goal_preparing(&ctx, "interactive", given.as_deref());
         let line = crate::launch::window_command(
             &agent,
             "interactive",
-            &command("xxxxxxxx", goal.as_deref(), &planned_dirs)?,
+            &command("xxxxxxxx", given.as_deref(), &planned_dirs)?,
             &preparing,
         );
         if let Some(message) = crate::launch::command_refusal(&line) {
@@ -682,7 +694,12 @@ pub fn opened(call: &Call, config: Value, o: &Open) -> Option<Opened> {
         let worktree = match (&o.branch, project_name) {
             (Some(branch), Some(name)) => {
                 match crate::worktree_create::plan(call, &ctx.config, name, branch, o.base)? {
-                    Ok(planned) => Some(planned),
+                    Ok(mut planned) => {
+                        if beside {
+                            planned.leave_setup();
+                        }
+                        Some(planned)
+                    }
                     Err((code, message)) => return refuse(code, &message),
                 }
             }
@@ -691,7 +708,12 @@ pub fn opened(call: &Call, config: Value, o: &Open) -> Option<Opened> {
         let additional = match (&o.branch, o.with.is_empty()) {
             (Some(branch), false) => {
                 match crate::additional::plan(call, &ctx.config, &o.with, branch, o.base)? {
-                    Ok(extras) => extras,
+                    Ok(mut extras) => {
+                        if beside {
+                            extras.iter_mut().for_each(|e| e.planned.leave_setup());
+                        }
+                        extras
+                    }
                     Err((code, message)) => return refuse(code, &message),
                 }
             }

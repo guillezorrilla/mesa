@@ -185,6 +185,7 @@ mod semver_range;
 mod send;
 mod session_ops;
 mod session_receipt;
+mod setup_session;
 mod sidebar;
 mod skill_run;
 mod skills;

@@ -195,12 +195,12 @@ fn undo(start: &Start, (own, extras): (bool, usize), refusal: Refusal) -> Refusa
         .into_iter()
         .chain(start.additional[..extras].iter().map(|e| &e.planned))
         .collect();
-    for planned in made.iter().rev().filter(|p| !p.keeps) {
+    for planned in made.iter().rev().filter(|p| !p.keeps.get()) {
         crate::worktree_create::discard(planned);
     }
     let kept: Vec<&str> = made
         .iter()
-        .filter(|p| p.keeps)
+        .filter(|p| p.keeps.get())
         .map(|p| p.path.as_str())
         .collect();
     if kept.is_empty() {
@@ -253,7 +253,16 @@ pub fn launch_prepared(
     Some(started.map_err(|refusal| {
         // What the start made goes with the record, so a retry makes it again.
         let refusal = undo(start, made.get(), refusal);
-        crate::records::remove(Path::new(&ctx.sessions), &id);
+        let sessions = Path::new(&ctx.sessions);
+        // Its Setup sessions go on in the kept worktrees, with no parent left to name.
+        for child in crate::records::readable(sessions).unwrap_or_default() {
+            if child.get("parent").and_then(Value::as_str) == Some(id.as_str())
+                && let Some(child) = child.get("id").and_then(Value::as_str)
+            {
+                let _ = crate::records::update(sessions, child, |_| vec![("parent", None)]);
+            }
+        }
+        crate::records::remove(sessions, &id);
         refusal
     }))
 }
@@ -299,9 +308,10 @@ fn start_session(
     start: &Start,
     made: &Made,
 ) -> Option<Started> {
-    // sessionWorktree: made, then its setup run; one whose setup fails stays, out of `made`.
+    // sessionWorktree: made, then its setup run, or left to a Setup session; one whose setup
+    // fails stays, out of `made`.
     let mut warnings: Vec<String> = Vec::new();
-    let mut worktree_of = |planned: &crate::worktree_create::Planned| {
+    let worktree_of = |planned: &crate::worktree_create::Planned, warnings: &mut Vec<String>| {
         let (worktree, warning) = match crate::worktree_create::make(planned)? {
             Ok(made) => made,
             Err(failure) => return Some(Err((failure.code, failure.message))),
@@ -312,28 +322,54 @@ fn start_session(
         warnings.extend(warning);
         Some(Ok(worktree))
     };
+    let sessions = Path::new(&ctx.sessions);
+    let id = record.get("id")?.as_str()?.to_owned();
+    let mut setup_session = None;
     // Its own worktree first, kept on the record at once.
     if let Some(planned) = &start.worktree {
-        let worktree = match worktree_of(planned)? {
+        let worktree = match worktree_of(planned, &mut warnings)? {
             Ok(worktree) => worktree,
             Err(refusal) => return Some(Err(refusal)),
         };
         made.set((true, 0));
         record.insert("worktree".into(), worktree);
         record = crate::records::parse_record(&Value::Object(record))?;
-        crate::records::write(Path::new(&ctx.sessions), &record)?;
+        crate::records::write(sessions, &record)?;
+        // At once, so a launch that fails later has setup running, as the kept worktree says.
+        if planned.beside {
+            let project = record.get("project")?.as_str()?.to_owned();
+            let cwd = folder_of(&record, start.project).unwrap_or_else(|_| planned.path.clone());
+            let at = (project.as_str(), start.project?, cwd.as_str());
+            setup_session = beside(ctx, &id, at, planned, "Setup", &mut warnings)?;
+            if let Some(child) = &setup_session {
+                record.insert("setupSession".into(), json!(child));
+                record = crate::records::parse_record(&Value::Object(record))?;
+                crate::records::write(sessions, &record)?;
+            }
+        }
     }
-    // createAdditional: each on the record as it is made.
+    // createAdditional: each on the record as it is made, then its Setup session.
     for (i, extra) in start.additional.iter().enumerate() {
-        let worktree = match worktree_of(&extra.planned)? {
+        let planned = &extra.planned;
+        let worktree = match worktree_of(planned, &mut warnings)? {
             Ok(worktree) => worktree,
             Err(refusal) => return Some(Err(refusal)),
         };
         made.set((made.get().0, i + 1));
         crate::additional::added(&mut record, &extra.project, worktree);
         record = crate::records::parse_record(&Value::Object(record))?;
-        crate::records::write(Path::new(&ctx.sessions), &record)?;
+        crate::records::write(sessions, &record)?;
+        if planned.beside {
+            let at = (
+                extra.project.as_str(),
+                planned.repo.as_str(),
+                planned.path.as_str(),
+            );
+            let name = format!("Setup {}", extra.project);
+            beside(ctx, &id, at, planned, &name, &mut warnings)?;
+        }
     }
+    let setup_session = setup_session.as_deref();
     let text = |k: &str| record.get(k).and_then(Value::as_str);
     let kind = text("kind")?;
     let cwd = match folder_of(&record, start.project) {
@@ -379,7 +415,7 @@ fn start_session(
     let mut job = None;
     if record.get("background") == Some(&Value::Bool(true)) && !record.contains_key("backgroundId")
     {
-        let id = match crate::claude_background::start(ctx, &record, &cwd)? {
+        let id = match crate::claude_background::start(ctx, &given(&record, setup_session), &cwd)? {
             Ok(id) => id,
             Err(refusal) => return Some(Err(refusal)),
         };
@@ -393,23 +429,61 @@ fn start_session(
         };
         record = kept;
     }
-    let opened = open_started(ctx, record, start, &cwd, warnings);
+    let opened = open_started(ctx, record, setup_session, start, &cwd, warnings);
     if let Some(id) = job.filter(|_| !matches!(opened, Some(Ok(_)))) {
         crate::claude_background::stop(&id);
     }
     opened
 }
 
+/// `openSetupBeside`: the Setup session that runs `planned`'s setup in `(project, dir, cwd)`, child
+/// of `owner`, its id, the worktree kept once it opens; one that cannot open is a warning, and the
+/// worktree waits for its setup to be run by hand.
+fn beside(
+    ctx: &Ctx,
+    owner: &str,
+    (project, dir, cwd): (&str, &str, &str),
+    planned: &crate::worktree_create::Planned,
+    name: &str,
+    warnings: &mut Vec<String>,
+) -> Option<Option<String>> {
+    let opened = crate::setup_session::open(ctx, owner, project, dir, cwd, &planned.setup, name)?;
+    Some(match opened {
+        Ok(id) => Some(id),
+        Err((_, message)) => {
+            planned.keeps.set(false);
+            let path = &planned.path;
+            warnings.push(format!(
+                "setup did not start: {message}; run mesa worktrees rerun {project} {path}"
+            ));
+            None
+        }
+    })
+}
+
+/// The record as its agent is given it: its goal names its Setup session (notedGoal); the record
+/// keeps its own.
+fn given(r: &Map<String, Value>, setup_session: Option<&str>) -> Map<String, Value> {
+    let mut given = r.clone();
+    let goal = r.get("goal").and_then(Value::as_str);
+    if let Some(noted) = crate::setup_session::noted_goal(goal, setup_session) {
+        given.insert("goal".into(), json!(noted));
+    }
+    given
+}
+
 /// The rest of startSession: the record kept, its window opened.
 fn open_started(
     ctx: &Ctx,
     record: Map<String, Value>,
+    setup_session: Option<&str>,
     start: &Start,
     cwd: &str,
     warnings: Vec<String>,
 ) -> Option<Started> {
     let text = |k: &str| record.get(k).and_then(Value::as_str);
     let (id, agent, kind) = (text("id")?, text("agent")?, text("kind")?);
+    let given = given(&record, setup_session);
     let structured = text("view") == Some("structured");
     let command = if structured {
         format!("{} host {id}", words(&ctx.me))
@@ -419,9 +493,9 @@ fn open_started(
         && kind == "interactive"
         && ctx.config["sessions"]["statusLineCost"] == true
     {
-        with_status_line(&(start.command)(&record)?, &ctx.me)
+        with_status_line(&(start.command)(&given)?, &ctx.me)
     } else {
-        (start.command)(&record)?
+        (start.command)(&given)?
     };
     let path = mesa_on_path(ctx)?;
     let env = vec![
@@ -443,7 +517,7 @@ fn open_started(
         agent,
         kind,
         &command,
-        &goal_preparing(ctx, kind, text("goal")),
+        &goal_preparing(ctx, kind, given.get("goal").and_then(Value::as_str)),
     );
     let spec = crate::tmux::Spec {
         project: record["tmux"]["session"].as_str()?,

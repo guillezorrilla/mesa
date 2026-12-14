@@ -46,7 +46,7 @@ pub fn create(call: &Call) -> Option<ExitCode> {
 /// `worktreeCommand` of the setup `createWorktree` runs last, when there is one: setup may write
 /// user data, so a failure leaves the checkout for a rerun, in core's usage message.
 pub fn setup(p: &Planned) -> Option<Result<(), String>> {
-    if p.setup.is_empty() {
+    if p.setup.is_empty() || p.beside {
         return Some(Ok(()));
     }
     run_setup(&p.path, &p.setup)
@@ -101,7 +101,7 @@ fn settle(p: &Planned) -> Option<Result<Option<String>, Failure>> {
 
 /// A worktree `createWorktree` would add, every check made.
 pub struct Planned {
-    repo: String,
+    pub repo: String,
     root: String,
     pub path: String,
     pub branch: String,
@@ -115,9 +115,21 @@ pub struct Planned {
     nested: bool,
     sparse: Vec<String>,
     carry: Vec<String>,
-    setup: Vec<String>,
-    /// Its setup runs, so a failed start keeps the worktree (launchWorktrees' `kept`).
-    pub keeps: bool,
+    pub setup: Vec<String>,
+    /// Its settings' `setupWhile: parallel`.
+    parallel: bool,
+    /// Its setup left to a Setup session beside the agent (`setupBeside`), not run here.
+    pub beside: bool,
+    /// Its setup runs, or its Setup session opened, so a failed start keeps the worktree
+    /// (launchWorktrees' `kept` and `keep`).
+    pub keeps: std::cell::Cell<bool>,
+}
+
+impl Planned {
+    /// createWorktree with `setupBeside`: a `setupWhile: parallel` setup is left to a Setup session.
+    pub fn leave_setup(&mut self) {
+        self.beside = self.parallel && !self.setup.is_empty();
+    }
 }
 
 /// `createWorktree`'s checks before git adds anything for a session's start: `Err` with core's
@@ -295,7 +307,9 @@ fn prepare(
         nested: config["worktrees"]["location"] == "nested",
         sparse: words(&settings["sparseDirectories"]),
         carry: words(&settings["carry"]),
-        keeps: !setup.is_empty(),
+        keeps: std::cell::Cell::new(!setup.is_empty()),
+        parallel: settings["setupWhile"] == "parallel",
+        beside: false,
         setup,
     }))
 }
