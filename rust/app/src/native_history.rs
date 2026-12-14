@@ -36,11 +36,11 @@ pub(crate) struct Row {
 
 /// mesa history <project>.
 pub fn history(call: &Call) -> Option<ExitCode> {
-    let rows = match listed(call)? {
+    let rows = match listed(call) {
         Ok(rows) => rows,
         Err(code) => return Some(code),
     };
-    let home = home()?;
+    let home = home_dir();
     let shown: Vec<Value> = rows
         .iter()
         .take(LIMIT)
@@ -48,11 +48,12 @@ pub fn history(call: &Call) -> Option<ExitCode> {
             let cwd = crate::js_json::held_text(&row.cwd);
             let mut out =
                 json!({"agent": row.agent, "id": row.id, "cwd": cwd, "updatedAt": row.updated_at});
+            // A name line serde_json cannot read is no name.
             let name = match row.agent {
                 "claude" => claude_name(&row.file),
                 _ => codex_name(&codex_home(&home).join("session_index.jsonl"), &row.id),
-            }?;
-            if let Some(name) = name {
+            };
+            if let Some(name) = name.flatten() {
                 out["name"] = crate::js_json::held_text(&name);
             }
             if let Some(id) = &row.imported_as {
@@ -61,9 +62,9 @@ pub fn history(call: &Call) -> Option<ExitCode> {
             if row.held_elsewhere {
                 out["heldElsewhere"] = json!(true);
             }
-            Some(out)
+            out
         })
-        .collect::<Option<_>>()?;
+        .collect();
     let marks: Vec<String> = rows
         .iter()
         .take(LIMIT)
@@ -112,12 +113,18 @@ pub fn search(call: &Call) -> Option<ExitCode> {
             "conversation search needs 2-200 characters",
         ));
     }
-    let rows = match listed(call)? {
+    let rows = match listed(call) {
         Ok(rows) => rows,
         Err(code) => return Some(code),
     };
-    let data = crate::conversation_search::search(&rows, rows.len(), needle)?;
-    let hits = data["hits"].as_array()?;
+    let Some(data) = crate::conversation_search::search(&rows, rows.len(), needle) else {
+        let message = "the conversations do not read for a search";
+        return Some(crate::output::fail(call.json, "internal", message));
+    };
+    let hits = data["hits"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default();
     // An excerpt holding half a pair is written with U+FFFD, as Node writes it.
     let cells: Vec<Vec<String>> = hits
         .iter()
@@ -174,37 +181,46 @@ pub(crate) fn codex_home(home: &str) -> PathBuf {
 }
 
 /// nativeHistory's rows for the project the call names, newest first: ctx.open(), then
-/// findProject, then this profile's records (store.list, which refuses one that does not read:
-/// the original's to say), other profiles' agent session ids, and the conversations whose cwd is
-/// in the project's folder.
-fn listed(call: &Call) -> Option<Result<Vec<Row>, ExitCode>> {
-    let name = call.one("project")?;
-    if let Err(code) = crate::projects::opened(call, name)? {
-        return Some(Err(code));
-    }
-    let registry =
-        crate::projects::registry(Path::new(&crate::profile::path_of(call, "registry")))?;
-    let root = registry.iter().find(|e| e["name"] == name)?["path"].as_str()?;
-    let root = crate::js_json::hold(root);
+/// findProject, then this profile's records (store.list, which refuses one that does not read),
+/// other profiles' agent session ids, and the conversations whose cwd is in the project's folder.
+fn listed(call: &Call) -> Result<Vec<Row>, ExitCode> {
+    let json = call.json;
+    let name = call.arg("project");
+    let file = crate::profile::path_of(call, "registry");
+    let unread = |what: String| crate::output::fail(json, "invalid_config", &what);
+    let no_registry = || unread(format!("{file} does not read as the project registry"));
+    crate::projects::opened(call, name).ok_or_else(no_registry)??;
+    let registry = crate::projects::registry(Path::new(&file)).ok_or_else(no_registry)?;
+    // INFALLIBLE: opened found the project in this registry.
+    let entry = registry
+        .iter()
+        .find(|e| e["name"] == name)
+        .expect("a registered project");
+    let root = crate::js_json::hold(entry["path"].as_str().unwrap_or_default());
     let sessions = crate::profile::path_of(call, "sessions");
-    let (records, unreadable) = crate::records::scan(Path::new(&sessions))?;
-    if unreadable > 0 {
-        return None;
-    }
+    let scanned =
+        crate::records::scan(Path::new(&sessions)).filter(|(_, unreadable)| *unreadable == 0);
+    let Some((records, _)) = scanned else {
+        return Err(unread(format!(
+            "a session record in {sessions} does not read"
+        )));
+    };
     let mut imported: Vec<(String, String)> = Vec::new();
     for r in &records {
         let Some(native) = r["agentSessionId"].as_str().filter(|s| !s.is_empty()) else {
             continue;
         };
-        let id = r["id"].as_str()?.to_owned();
+        let id = r["id"].as_str().unwrap_or_default().to_owned();
         match imported.iter_mut().find(|(n, _)| n == native) {
             Some(slot) => slot.1 = id,
             None => imported.push((native.to_owned(), id)),
         }
     }
-    let elsewhere = elsewhere(call)?;
-    let home = home()?;
-    let mut rows = conversations(&home, None)?;
+    let lost = |what: &str| crate::output::fail(json, "internal", what);
+    let elsewhere = elsewhere(call).ok_or_else(|| lost("other profiles' records do not read"))?;
+    let home = home_dir();
+    let mut rows =
+        conversations(&home, None).ok_or_else(|| lost("the native conversations do not read"))?;
     let prefix = format!("{root}/");
     rows.retain(|r| r.cwd == root || r.cwd.starts_with(&prefix));
     // A stable sort, as Array.prototype.sort; ISO times of one shape compare as bytes.
@@ -216,7 +232,7 @@ fn listed(call: &Call) -> Option<Result<Vec<Row>, ExitCode>> {
             .map(|(_, id)| id.clone());
         row.held_elsewhere = elsewhere.contains(&row.id);
     }
-    Some(Ok(rows))
+    Ok(rows)
 }
 
 /// otherProfilesSessions: the agent session ids the records of this home's other profiles hold.
