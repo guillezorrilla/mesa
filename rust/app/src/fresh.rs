@@ -271,6 +271,21 @@ pub fn unread(file: &Path) -> Failure {
     Failure::new("invalid_config", format!("{shown}: (root): Invalid input"))
 }
 
+/// What core's changeJson (or a store's update) of `file` throws when the change here gives up:
+/// the lock another mesa holds (withFileLock's lockedBy, `what` the file's name), else what its
+/// read throws.
+pub fn unchanged(file: &Path) -> Failure {
+    let lock = std::path::PathBuf::from(format!("{}.lock", file.display()));
+    if lock.exists() {
+        let what = file
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        return crate::state::locked_by(&what, &lock, &what);
+    }
+    unread(file)
+}
+
 /// Whether the sessions folder is absent or holds nothing; one that does not list holds some.
 fn empty_dir(call: &Call) -> bool {
     let dir = crate::profile::path_of(call, "sessions");

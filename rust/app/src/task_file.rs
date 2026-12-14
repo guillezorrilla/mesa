@@ -6,8 +6,7 @@ use serde_json::{Value, json};
 use crate::schema::{Enum, Time, def, int, list, obj, opt, parse, text};
 
 /// `tasks retry` and `tasks cancel` (tasks/tasks.ts `retry`, `cancel`): task `id` changed under
-/// the lock, as its store reads; not_found for an id `file` lacks. `None` (the original's) while
-/// a task runs, whose worker's news settles the file first.
+/// the lock, the file settled first as its store reads; not_found for an id `file` lacks.
 pub fn unknown(
     call: &crate::dispatch::Call,
     file: &std::path::Path,
@@ -20,15 +19,16 @@ pub fn unknown(
         let Some((tasks, gates)) = valid(current) else {
             return Change::Fail(crate::fresh::unread(file));
         };
+        let tasks = match settle(call, tasks) {
+            Ok(tasks) => tasks,
+            Err(failure) => return Change::Fail(failure),
+        };
         let Some(found) = tasks.iter().find(|t| t["id"] == id).cloned() else {
             return Change::Fail(Failure::new(
                 "not_found",
                 format!("no task {id}; see mesa tasks"),
             ));
         };
-        if !settled(&tasks) {
-            return Change::Original;
-        }
         let next = if retry {
             if found["state"] != "failed" && found["state"] != "cancelled" {
                 return Change::Fail(state_error(&found, "retry", "failed or cancelled"));
@@ -60,7 +60,8 @@ pub fn unknown(
             .find(|t| t["id"] == id)
             .unwrap_or_default();
         Change::Next(json!({"tasks": tasks, "gates": gates}), shown)
-    })?;
+    })
+    .unwrap_or_else(|| Err(crate::fresh::unchanged(file)));
     Some(match changed {
         Ok(task) => {
             let text = format!(
@@ -94,9 +95,104 @@ fn state_error(task: &Value, verb: &str, wanted: &str) -> crate::output::Failure
     crate::output::Failure::new("usage", message)
 }
 
-/// No task running: the store's settle() then only works out the waiting tasks' states.
-pub fn settled(tasks: &[Value]) -> bool {
-    !tasks.iter().any(|t| t["state"] == "running")
+/// START_GRACE_MS: how long a claim may wait for its worker to open.
+const START_GRACE_MS: i64 = 30 * 60_000;
+/// START_LIMIT: the failed starts in a row that fail a task.
+const START_LIMIT: i64 = 3;
+
+/// task-file.ts `settle` with task-store.ts `newsOf`: each running task settled by its worker (its
+/// kept explicit report, else whether its record ended; a claim whose worker never opened within
+/// the grace is a failed start), then the waiting ones' states worked out (withStates).
+pub fn settle(
+    call: &crate::dispatch::Call,
+    tasks: Vec<Value>,
+) -> Result<Vec<Value>, crate::output::Failure> {
+    let sessions = std::path::PathBuf::from(crate::profile::path_of(call, "sessions"));
+    let reports = std::path::PathBuf::from(crate::profile::path_of(call, "reports"));
+    settle_at(tasks, &sessions, &reports, crate::state::now_ms())
+}
+
+/// `settle` over the profile's `sessions` folder and `reports` ledger at `now`.
+fn settle_at(
+    tasks: Vec<Value>,
+    sessions: &std::path::Path,
+    reports: &std::path::Path,
+    now: i64,
+) -> Result<Vec<Value>, crate::output::Failure> {
+    use crate::output::Failure;
+    let mut ledger: Option<Value> = None;
+    let mut settled = Vec::new();
+    for task in tasks {
+        if task["state"] != "running" {
+            settled.push(task);
+            continue;
+        }
+        let Some(worker) = task["worker"].as_str().map(str::to_owned) else {
+            let since = task["startedAt"].as_str().or(task["createdAt"].as_str());
+            // Date.parse of a time that does not read is NaN, never past the grace.
+            let late = since
+                .and_then(crate::schema::iso_ms)
+                .is_some_and(|since| now - since > START_GRACE_MS);
+            settled.push(if late {
+                failed_start(&task, "its worker never opened")
+            } else {
+                task
+            });
+            continue;
+        };
+        // keptReport: the ledger's explicit report, read once.
+        if ledger.is_none() {
+            ledger = Some(match crate::report_ledger::read(reports) {
+                Some(Ok(state)) => state.unwrap_or_default(),
+                Some(Err(message)) => return Err(Failure::new("invalid_config", message)),
+                None => return Err(crate::fresh::unread(reports)),
+            });
+        }
+        let report = ledger
+            .as_ref()
+            .map_or(&Value::Null, |l| &l["explicit"][&worker]);
+        let mut next = task;
+        if report["kind"] == "done" {
+            next["state"] = json!("succeeded");
+        } else if report["kind"] == "failed" {
+            next["state"] = json!("failed");
+            next["reason"] = json!(report["message"].as_str().unwrap_or_default());
+        } else {
+            let ended = match crate::records::find(sessions, &worker) {
+                Some(Ok(Some(record))) => record.get("endedAt").is_some_and(crate::js_json::truthy),
+                Some(Ok(None)) => true,
+                _ => {
+                    let file = sessions.join(format!("{worker}.json"));
+                    return Err(crate::fresh::unread(&file));
+                }
+            };
+            if ended {
+                next["state"] = json!("failed");
+                next["reason"] = json!("ended without a report");
+            }
+        }
+        settled.push(next);
+    }
+    Ok(with_states(settled))
+}
+
+/// `failedStart`: one more failed start, the task back to waiting, or failed at START_LIMIT.
+pub fn failed_start(t: &Value, why: &str) -> Value {
+    let mut next = t.as_object().cloned().unwrap_or_default();
+    next.shift_remove("startedAt");
+    next.shift_remove("worker");
+    let count = t["startFailures"].as_i64().unwrap_or(0) + 1;
+    if count >= START_LIMIT {
+        next.insert("state".into(), json!("failed"));
+        next.insert(
+            "reason".into(),
+            json!(format!("start failed {count} times: {why}")),
+        );
+    } else {
+        next.insert("state".into(), json!("pending"));
+    }
+    next.insert("startFailures".into(), json!(count));
+    Value::Object(next)
 }
 
 pub fn is_open(t: &Value) -> bool {
@@ -194,4 +290,30 @@ pub fn valid(file: Option<&Value>) -> Option<(Vec<Value>, Vec<Value>)> {
     let parsed = parse(&shape, Some(file))??;
     let take = |key: &str| parsed[key].as_array().cloned().unwrap_or_default();
     Some((take("tasks"), take("gates")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn settle_fails_a_worker_gone_and_a_claim_past_its_grace() {
+        let dir = std::env::temp_dir().join(format!("mesa-settle-{}", std::process::id()));
+        let at = |ms: i64| crate::state::iso(ms);
+        let now = 1_800_000_000_000;
+        let tasks = vec![
+            json!({"id": "t-a", "deps": [], "state": "running", "worker": "a1b2c3d4", "createdAt": at(now)}),
+            json!({"id": "t-b", "deps": [], "state": "running", "createdAt": at(now - 31 * 60_000)}),
+            json!({"id": "t-c", "deps": [], "state": "running", "createdAt": at(now)}),
+        ];
+        let settled = settle_at(tasks, &dir.join("sessions"), &dir.join("reports.json"), now)
+            .unwrap_or_default();
+        let states: Vec<&Value> = settled.iter().map(|t| &t["state"]).collect();
+        assert_eq!(
+            states,
+            [&json!("failed"), &json!("ready"), &json!("running")]
+        );
+        assert_eq!(settled[0]["reason"], "ended without a report");
+        assert_eq!(settled[1]["startFailures"], 1);
+    }
 }
