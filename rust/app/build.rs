@@ -1,6 +1,7 @@
 //! What the binary carries so it needs no checkout (as build.sh's single executable did): the
 //! skills/ library, and the third-party attributions of the crates it links and the skills it
-//! ships (scripts/release/licenses.mjs's shape), written to OUT_DIR for src/assets.rs.
+//! ships, with the app's own (scripts/release/licenses.mjs's file, which build.sh names in
+//! MESA_APP_ATTRIBUTIONS), written to OUT_DIR for src/assets.rs.
 
 use std::fmt::Write as _;
 use std::fs;
@@ -16,10 +17,20 @@ fn main() {
     println!("cargo:rerun-if-changed={}", skills.display());
     println!("cargo:rerun-if-changed=Cargo.lock");
     println!("cargo:rerun-if-env-changed=MESA_BUILD");
+    println!("cargo:rerun-if-env-changed=MESA_APP_ATTRIBUTIONS");
     let files = skill_files(&skills);
     fs::write(out.join("assets.rs"), assets_rs(&skills, &files)).expect("assets.rs");
     let mut attributions = crates(&manifest);
     attributions.extend(skill_attributions(&skills));
+    if let Some(app) = std::env::var_os("MESA_APP_ATTRIBUTIONS") {
+        println!("cargo:rerun-if-changed={}", Path::new(&app).display());
+        let text = fs::read_to_string(&app).expect("MESA_APP_ATTRIBUTIONS");
+        let listed: Vec<Value> = serde_json::from_str(&text).expect("MESA_APP_ATTRIBUTIONS JSON");
+        // A crate both mesa and the app link is listed once.
+        let id = |v: &Value| (v["source"].clone(), v["name"].clone(), v["version"].clone());
+        let known: Vec<_> = attributions.iter().map(id).collect();
+        attributions.extend(listed.into_iter().filter(|a| !known.contains(&id(a))));
+    }
     attributions.sort_by(|a, b| {
         let key = |v: &Value, k: &str| {
             v[k].as_str()

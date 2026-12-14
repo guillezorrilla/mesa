@@ -5,9 +5,11 @@ and `/phone` stay TypeScript (ADR-0034, PR #1277). Measured state: `rust-anythin
 
 ## Rules
 
-- `app record` and `app replay` run only in CI (`rust-app-record.yml`, `rust-app-replay.yml`): both
-  run the original `mesa` with the environment they get. Locally, build `rust/app` and run it with
-  `node` off `PATH`, so a fallback fails instead of running.
+- The app cases are `rust/app/tests/cases` (first recorded from the Node CLI, now kept by hand),
+  run by `cargo test` as `rust/app/tests/app_<family>.rs` over `tests/common/mod.rs`, in an
+  invented home with no `node` and refusing fakes. A new case is a `.toml` and its expected
+  files written by hand, then `node rust/app-tests.mjs` regenerates the test files. Nothing
+  records or replays any more: `app record`, `app replay` and their workflows are gone.
 - `app wire` writes absolute crate paths into `rust/app/Cargo.toml` and `rust-anything.json`:
   make them relative to `rust/app` before committing.
 - `rust/app/commands.json` is the command table as data, written by `commands.mjs` from
@@ -37,7 +39,7 @@ and `/phone` stay TypeScript (ADR-0034, PR #1277). Measured state: `rust-anythin
 | Session starts | packages/core/rust/profile-paths | open and worker (agent checks, --after, --branch/--base, --terminal, --background, --with), worker --task, run (every path but the vault-landing skills), agents, history search, discover's full scan, adopt, fork, wake, swap, force-start, handoff --keep (start.rs, open_session.rs, launch.rs, agent_command.rs, skill_run.rs, run_end.rs, run_land.rs, guardrail_gate.rs, guardrail_patterns.rs, adopt.rs, fork.rs, wake.rs, swap.rs, force_start.rs, handoff.rs, task_start.rs) | wired |
 | Hooks and live sessions | packages/core/rust/profile-paths | every `hook` path but Antigravity and a capture due, logs <session>, send (terminal and Structured, past a guardrail), prompt and answer (terminal and Structured), stop, sleep, archive, unarchive, interrupt, panel, awake, wait, rm, merge, stop --descendants, child reports, notifications and doctor with session records, pane-died receipts and run ends (hook*.rs, send.rs, answer.rs, stop.rs, panel.rs, wait.rs, remove.rs, merge.rs, structured.rs, report_ledger.rs, pane_died.rs, session_receipt.rs) | wired |
 | Keychain, sources, tickets | packages/core/rust/profile-paths | sources list, connect, browse, disconnect; decisions key list|set|remove, decisions use; phone status|unpair; tickets for Jira, GitHub, Linear and ClickUp (views, preview, boards, filters, fields, repos, teams, show, assign, progress); import (keychain.rs, keyed.rs, connection.rs, http.rs over /usr/bin/curl, jira.rs, github_tickets.rs, tickets.rs, ticket_views.rs) | wired |
-| Sources, tickets, import (all providers) | packages/core/rust/profile-paths, packages/core/rust/html-markdown | tickets (every subcommand, Jira, GitHub, Linear, ClickUp), import list/status/goal/refresh --no-notes (GitHub, Linear, ClickUp, Notion, Jira, Confluence), open --from checks, sources connect/browse, decisions key set, phone status/unpair with a pairing; zod issue lists (schema.rs), JS number literals (js_json.rs), Atlassian HTML to Markdown (html_markdown.rs over the html-markdown unit) | wired |
+| Sources, tickets, import (all providers) | packages/core/rust/profile-paths, packages/core/rust/defuddle | tickets (every subcommand, Jira, GitHub, Linear, ClickUp), import list/status/goal/refresh --no-notes (GitHub, Linear, ClickUp, Notion, Jira, Confluence), open --from checks, sources connect/browse, decisions key set, phone status/unpair with a pairing; zod issue lists (schema.rs), JS number literals (js_json.rs), web pages and Atlassian HTML to Markdown (web_page.rs and defuddle::web::html_to_markdown, over the defuddle unit) | wired |
 | Session wiring | packages/core/rust/profile-paths | open --from/--attach/--checkout, send to sleeping and background sessions, unarchive --resume, handoff without --keep, the queued session after a run | wired |
 | Logs | packages/core/rust/profile-paths | logs ask, query, session, sources and request, gcp, errors, volume, counts, deploys, setup, views, local logs (logs_*.rs, gcp_config.rs, google.rs) | wired |
 | Phone | packages/core/rust/profile-paths | phone beta, pair, push, push-test, serve (unpaired end); notifications deliver's push (qr.rs, phone_beta.rs, phone_pair.rs, phone_push.rs, phone_seal.rs, inbox.rs) | wired |

@@ -41,9 +41,12 @@ build_number=$(git rev-list --count HEAD)
 bin=apps/desktop/src-tauri/binaries/mesa
 mkdir -p "$(dirname "$bin")"
 rustup target add aarch64-apple-darwin x86_64-apple-darwin >/dev/null
+# The app's own attributions (its frontend's npm packages, its shell's crates), which build.rs
+# embeds beside the crates mesa links and the skills it ships.
+node scripts/release/licenses.mjs "$work/app-attributions.json"
 for target in aarch64-apple-darwin x86_64-apple-darwin; do
   # MESA_BUILD makes it a release: `mesa about` gives this build number and its attributions.
-  MESA_BUILD=$build_number cargo build --release --locked --quiet --manifest-path rust/app/Cargo.toml --target "$target"
+  MESA_BUILD=$build_number MESA_APP_ATTRIBUTIONS="$PWD/$work/app-attributions.json" cargo build --release --locked --quiet --manifest-path rust/app/Cargo.toml --target "$target"
   cp "rust/app/target/$target/release/mesa" "$bin-$target"
 done
 lipo -create "$bin-aarch64-apple-darwin" "$bin-x86_64-apple-darwin" -output "$bin-universal-apple-darwin"

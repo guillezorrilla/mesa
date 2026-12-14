@@ -1,11 +1,12 @@
-// Writes the third-party attributions a release ships (#478) to one JSON file, which build.sh
-// embeds in the CLI's single executable: [{ name, version, license, source, text }] for the Node
-// running this script (build.sh runs the pinned one), the production npm packages bundled into
-// the CLI and the app, the Rust crates of the macOS app, and each vendored skill with a license.
+// Writes the app's own third-party attributions (#478) to one JSON file: [{ name, version,
+// license, source, text }] for the production npm packages bundled into the app's frontend and
+// the Rust crates of the macOS app shell (apps/desktop/src-tauri). build.sh hands the file to
+// rust/app's build.rs as MESA_APP_ATTRIBUTIONS, which embeds it in the mesa binary beside the
+// crates mesa links and the skills it ships, so `mesa about` lists everything a release ships.
 //
 //   node scripts/release/licenses.mjs <out.json>
 import { execFileSync } from 'node:child_process';
-import { readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 const out = process.argv[2];
@@ -28,30 +29,10 @@ function licenseText(dir) {
     .join('\n\n');
 }
 
-/** This Node, from the folder its tarball unpacked to (the LICENSE beside bin/). */
-function node() {
-  const dir = dirname(dirname(realpathSync(process.execPath)));
-  const text = licenseText(dir);
-  if (!text) throw new Error(`no LICENSE in ${dir}: run this with a Node from nodejs.org`);
-  return [{ name: 'node', version: process.versions.node, license: 'MIT', source: 'node', text }];
-}
-
-/** @mesa/cli with the workspace packages it bundles (core), and the app's frontend. */
+/** The app's frontend. */
 function npm() {
-  const listed = run(
-    'pnpm',
-    [
-      'licenses',
-      'list',
-      '--prod',
-      '--json',
-      '--filter',
-      '@mesa/cli...',
-      '--filter',
-      '@mesa/desktop',
-    ],
-    root,
-  );
+  const args = ['licenses', 'list', '--prod', '--json', '--filter', '@mesa/desktop'];
+  const listed = run('pnpm', args, root);
   return Object.values(listed)
     .flat()
     .filter((p) => !p.name.startsWith('@mesa/'))
@@ -103,23 +84,8 @@ function crates() {
   });
 }
 
-/** Each vendored skill with a LICENSE or NOTICE; its version is the upstream commit it names. */
-function skills() {
-  const dir = join(root, 'skills');
-  return readdirSync(dir).flatMap((name) => {
-    const text = licenseText(join(dir, name));
-    if (!text) return [];
-    const license = /MIT License/.test(text)
-      ? 'MIT'
-      : /Apache License/.test(text)
-        ? 'Apache-2.0'
-        : '';
-    const version = text.match(/commit ([0-9a-f]{7})/)?.[1] ?? 'vendored';
-    return [{ name, version, license, source: 'skill', text }];
-  });
-}
 
-const attributions = [...node(), ...npm(), ...crates(), ...skills()];
+const attributions = [...npm(), ...crates()];
 const unlicensed = attributions.filter((a) => !a.license);
 if (unlicensed.length) {
   throw new Error(`no license for ${unlicensed.map((a) => `${a.source} ${a.name}`).join(', ')}`);
@@ -128,5 +94,5 @@ attributions.sort((a, b) => a.name.localeCompare(b.name) || a.version.localeComp
 writeFileSync(out, JSON.stringify(attributions));
 const count = (source) => attributions.filter((a) => a.source === source).length;
 console.log(
-  `licenses: ${count('node')} node, ${count('npm')} npm, ${count('crate')} crate, ${count('skill')} skill into ${out}`,
+  `licenses: ${count('npm')} npm, ${count('crate')} crate into ${out}`,
 );
