@@ -14,6 +14,6 @@ pub fn run_with_stdin(args: &[OsString], _input: &[u8]) -> ExitCode {
 
 /// Says the call is unanswered and gives no output to use.
 pub fn capture_with_stdin(args: &[OsString], _input: &[u8]) -> Option<(u8, Vec<u8>)> {
-    crate::unanswered::run(args);
+    let _ = crate::unanswered::run(args);
     None
 }
