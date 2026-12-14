@@ -1,9 +1,10 @@
 //! The Decision log as decisions/log.ts `decisionLog(...).read` reads it: the profile's
 //! `decision-log/<YYYY-MM>.jsonl` files from the filter's month on, each complete line that parses
-//! as one of its three entries (EntrySchema), newest first. A line JSON.parse and serde_json could
-//! read apart, a file that is not a file, or ties across files (whose order the directory decides)
-//! go to the original. `append` adds one line, as `decisionLog(...).append` does.
+//! as one of its three entries (EntrySchema), newest first, every value held as JS holds it. A
+//! file that is not a file, or ties across files (whose order the directory decides) go to the
+//! original. `append` adds one line, as `decisionLog(...).append` does.
 
+use std::collections::HashMap;
 use std::path::Path;
 
 use serde_json::{Map, Value};
@@ -19,15 +20,24 @@ const STATUSES: [&str; 6] = [
 ];
 const BY: [&str; 3] = ["rules", "jev", "clef"];
 
-/// One entry as EntrySchema reads it: a decision, an `opened` line or a `marked` one.
+/// One entry as EntrySchema reads it: a decision, an `opened` line or a `marked` one. `fields`
+/// hold JS values as js_json::parse_js does, a string with a lone surrogate as its marker.
 pub struct Entry {
     pub fields: Map<String, Value>,
+    texts: HashMap<String, String>,
     file: usize,
 }
 
+/// A Rust string as js_json::text_of holds a JS string, to compare with `Entry::text`.
+pub fn held(text: &str) -> String {
+    crate::js_json::key_of(&text.encode_utf16().collect::<Vec<_>>())
+}
+
 impl Entry {
+    /// A string field as js_json::text_of holds it: compare it with `held`, write it with
+    /// js_json::held_text (JSON) or held_lossy (a terminal).
     pub fn text(&self, name: &str) -> Option<&str> {
-        self.fields.get(name).and_then(Value::as_str)
+        self.texts.get(name).map(String::as_str)
     }
 
     pub fn at(&self) -> &str {
@@ -110,14 +120,26 @@ pub fn read(dir: &Path, filter: &Filter) -> Option<Vec<Entry>> {
             if filter.session.is_some_and(|s| !line.contains(s)) {
                 continue;
             }
-            let Some(fields) = parse(line)? else {
+            let Some(fields) = parse(line) else {
                 continue;
             };
-            let entry = Entry { fields, file };
-            let field = |name: &str| entry.fields.get(name).and_then(Value::as_str);
+            let texts = fields
+                .iter()
+                .filter_map(|(k, v)| Some((k.clone(), crate::js_json::text_of(v)?)))
+                .collect();
+            let entry = Entry {
+                fields,
+                texts,
+                file,
+            };
+            let field = |name: &str| entry.text(name);
             if filter.since.is_none_or(|from| entry.at() >= from)
-                && filter.session.is_none_or(|s| field("session") == Some(s))
-                && filter.project.is_none_or(|p| field("project") == Some(p))
+                && filter
+                    .session
+                    .is_none_or(|s| field("session") == Some(&held(s)))
+                && filter
+                    .project
+                    .is_none_or(|p| field("project") == Some(&held(p)))
             {
                 entries.push(entry);
             }
@@ -171,37 +193,25 @@ const DECISION: [&str; 18] = [
 const OPENED: [&str; 6] = ["id", "at", "session", "project", "status", "note"];
 const MARKED: [&str; 7] = ["id", "at", "session", "project", "status", "moment", "mark"];
 
-/// `parse`: `Some(Some(entry))` with the keys EntrySchema keeps, `Some(None)` for a line core
-/// skips, `None` for an entry holding a string with a lone surrogate or a marker-shaped object
-/// (js_json::parse_js), which the readers here take as text apart from JS.
-fn parse(line: &str) -> Option<Option<Map<String, Value>>> {
-    let Some(value) = crate::js_json::parse_js(line) else {
-        return Some(None);
-    };
-    let Some(all) = crate::js_json::entries(&value) else {
-        return Some(None);
-    };
+/// `parse`: the entry with the keys EntrySchema keeps, every value held as js_json::parse_js
+/// holds it; none for a line core skips.
+fn parse(line: &str) -> Option<Map<String, Value>> {
+    let value = crate::js_json::parse_js(line)?;
+    let all = crate::js_json::entries(&value)?;
     if !valid(all) {
-        return Some(None);
+        return None;
     }
     let keys: &[&str] = match all.get("status").and_then(Value::as_str) {
         Some("opened") => &OPENED,
         Some("marked") => &MARKED,
         _ => &DECISION,
     };
-    let fields: Map<String, Value> = all
-        .iter()
-        .filter(|(k, _)| keys.contains(&k.as_str()))
-        .map(|(k, v)| (k.clone(), v.clone()))
-        .collect();
-    fn held(v: &Value) -> bool {
-        match crate::js_json::marker(v) {
-            Some(crate::js_json::Marker::Num(_)) => true,
-            Some(_) => false,
-            None => v.as_object().is_none_or(|m| m.values().all(held)),
-        }
-    }
-    fields.values().all(held).then_some(Some(fields))
+    Some(
+        all.iter()
+            .filter(|(k, _)| keys.contains(&k.as_str()))
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect(),
+    )
 }
 
 /// EntrySchema: DecisionSchema, OpenedSchema or MarkedSchema; unknown keys are left aside.
@@ -319,7 +329,7 @@ mod tests {
 
     #[test]
     fn lines_as_entry_schema_reads_them() {
-        let ok = |l: &str| parse(l).unwrap().is_some();
+        let ok = |l: &str| parse(l).is_some();
         assert!(ok(
             r#"{"id":"a","at":"2026-12-01T10:00:00.000Z","session":null,"project":null,"status":"marked","moment":"m","mark":null}"#
         ));
@@ -335,7 +345,12 @@ mod tests {
         assert!(!ok(
             r#"{"id":"a","at":"2026-12-01","session":null,"project":null,"status":"marked","moment":"m","mark":null}"#
         ));
-        assert!(parse("{nope").unwrap().is_none());
+        assert!(parse("{nope").is_none());
+        let lone = r#"{"id":"a","at":"2026-12-01T10:00:00.000Z","session":"s","project":null,"status":"opened","note":"n\ud800"}"#;
+        assert_eq!(
+            crate::js_json::compact(&parse(lone).unwrap()["note"]),
+            r#""n\ud800""#
+        );
         assert!(month("2026-12.jsonl") && !month("2026-1.jsonl"));
     }
 }
