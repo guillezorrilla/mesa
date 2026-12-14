@@ -1,9 +1,9 @@
 //! `mesa worktrees create` (worktrees/create.ts `createWorktree` through sessions/start/worktree.ts
 //! `addWorktree`): a linked worktree for a branch under the profile's location, a new branch
 //! started from its base, its base fetched first, then its sparse checkout, carried files
-//! (carry.rs) and setup; a session's start (`plan`, then `make` and `setup`) the same. Both
-//! leave a path a session record could hold, a held lock, and git that does not answer to it; a
-//! session's start also a `setupWhile: parallel` setup and an unapproved one.
+//! (carry.rs) and setup; a session's start (`plan`, then `make` and `setup`) the same. Git that
+//! does not answer is an internal error; a session's start leaves a `setupWhile: parallel` setup
+//! and an unapproved one to its caller.
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -17,22 +17,31 @@ use crate::output::{Failure, say_data, usage_error};
 
 pub fn create(call: &Call) -> Option<ExitCode> {
     let json = call.json;
-    let (project, branch) = (call.one("project")?, call.arg("branch"));
+    let (project, branch) = (call.arg("project"), call.arg("branch"));
     let base = call.values.value("base");
     let config = match crate::config::loaded(call) {
         Ok(config) => config,
         Err(code) => return Some(code),
     };
-    let planned = match prepare(call, &config, project, branch, base)? {
-        Ok(planned) => planned,
-        Err(failure) => return Some(failure.answer(json)),
+    // What git or a file under the worktree did not answer as core expects.
+    let unsure = |what: &str| {
+        let message = format!("mesa worktrees create could not {what} for {project}");
+        Some(crate::output::fail(json, "internal", &message))
     };
-    let (mut data, warning) = match make(&planned)? {
-        Ok(made) => made,
-        Err(failure) => return Some(failure.answer(json)),
+    let planned = match prepare(call, &config, project, branch, base) {
+        Some(Ok(planned)) => planned,
+        Some(Err(failure)) => return Some(failure.answer(json)),
+        None => return unsure("read the project or its repository"),
     };
-    if let Err(message) = setup(&planned)? {
-        return Some(usage_error(json, &message));
+    let (mut data, warning) = match make(&planned) {
+        Some(Ok(made)) => made,
+        Some(Err(failure)) => return Some(failure.answer(json)),
+        None => return unsure("add the worktree"),
+    };
+    match setup(&planned) {
+        Some(Ok(())) => {}
+        Some(Err(message)) => return Some(usage_error(json, &message)),
+        None => return unsure("run the setup"),
     }
     let mut text = format!("created {}", planned.path);
     if let Some(warning) = warning {
@@ -221,19 +230,15 @@ fn prepare(
             format!("no project named {project}; see mesa projects"),
         );
     };
-    let repo = entry["path"].as_str()?;
-    // path.join and resolve normalise; a registered path they would change is the original's.
-    if absolute(repo)? != repo || base == Some("") {
-        return None;
-    }
+    // path.join and resolve normalise the registered path.
+    let registered = entry["path"].as_str().unwrap_or_default();
+    let repo = &absolute(registered).unwrap_or_else(|| registered.to_owned());
     let root = match root(call, config, repo, project)? {
         Ok(root) => root,
         Err(message) => return refuse("usage", message),
     };
+    // A branch named . or .. is refused by check-ref-format below.
     let name = branch.replace('/', "-");
-    if [".", ".."].contains(&name.as_str()) {
-        return None;
-    }
     let path = format!("{root}/{name}");
     // refuseHeld reads the session store first: the newest session holding a worktree there.
     if Path::new(&path).symlink_metadata().is_ok() && crate::lookups::has_records(call)? {
@@ -317,13 +322,6 @@ fn prepare(
         );
         return refuse("usage", message);
     }
-    // withLock waits on a held lock: the original's, before anything is fetched.
-    if Path::new(&format!("{path}.lock"))
-        .symlink_metadata()
-        .is_ok()
-    {
-        return None;
-    }
     let fetch = if settings["fetch"] == true {
         Some(crate::profile::path_of(call, "fetches"))
     } else {
@@ -377,11 +375,23 @@ pub fn make(p: &Planned) -> Option<Result<(serde_json::Value, Option<String>), F
         (Some(stamps), Some(start)) => crate::worktree_fetch::fetch_base(repo, stamps, start)?,
         _ => None,
     };
-    std::fs::create_dir_all(&p.root).ok()?;
+    if let Err(e) = std::fs::create_dir_all(&p.root) {
+        let message = crate::state::node_error(&e, "mkdir", &p.root);
+        return Some(Err(Failure::internal(message)));
+    }
     let lock = format!("{}.lock", p.path);
     let added = crate::state::locked_at(Path::new(&lock), || {
         add(repo, &p.root, &p.path, &p.branch, start.as_deref())
-    })?;
+    });
+    // withLock: the path's lock held by another mesa through its wait.
+    let Some(added) = added else {
+        let what = format!("the worktree {}", p.path);
+        return Some(Err(crate::state::locked_by(
+            &what,
+            Path::new(&lock),
+            "worktree",
+        )));
+    };
     if let Err(message) = added? {
         return Some(Err(Failure::new("usage", message)));
     }

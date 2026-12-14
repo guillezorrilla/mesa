@@ -103,12 +103,13 @@ fn changed(
             Err(failure) => Change::Fail(failure),
         }
     });
-    done.unwrap_or_else(|| Err(unchanged(file, "saved prompts")))
+    done.unwrap_or_else(|| Err(change_failure(file, "saved prompts")))
 }
 
-/// Why `change_json` on `file` changed nothing: readJson's invalid_config for text that is not
-/// JSON, withFileLock's locked for a lock another mesa holds, else the write's failure.
-fn unchanged(file: &Path, what: &str) -> Failure {
+/// Why state.rs `change_json` on `file` changed nothing (changeJson's throw): readJson's
+/// invalid_config for text that is not JSON, withFileLock's locked for a lock another mesa holds
+/// (`what` names the file), else the write's failure.
+pub(crate) fn change_failure(file: &Path, what: &str) -> Failure {
     let shown = file.display().to_string();
     let lock = std::path::PathBuf::from(format!("{shown}.lock"));
     if crate::state::read_json(file).is_none() {
@@ -133,7 +134,7 @@ pub fn list_read(file: &Path) -> Result<Vec<Value>, Failure> {
     match crate::state::read_json(file) {
         Some(None) => Ok(Vec::new()),
         Some(Some(value)) => parsed(&value, &shown),
-        None => Err(unchanged(file, "saved prompts")),
+        None => Err(change_failure(file, "saved prompts")),
     }
 }
 
