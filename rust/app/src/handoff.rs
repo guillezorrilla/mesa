@@ -27,31 +27,35 @@ const AGENT_STATES: [&str; 6] = [
 
 pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
     let json = call.json;
-    let id = call.one("session")?;
+    let id = call.arg("session");
     if let Some(code) = crate::lookups::session(call, id) {
         return Some(code);
     }
     let keep = call.values.given("keep");
     let requested = call.values.value("agent");
     // absolute(): the note from the working folder.
-    let given = call.values.value("note")?;
+    // --note is required: the prelude has refused a call without it.
+    let given = call.values.value("note").unwrap_or_default();
     let note = if given.starts_with('/') {
         crate::project_folder::normalize(given)
     } else {
-        let cwd = std::env::current_dir().ok()?;
-        crate::project_folder::normalize(&format!("{}/{given}", cwd.to_str()?))
+        let cwd = std::env::current_dir().unwrap_or_default();
+        crate::project_folder::normalize(&format!("{}/{given}", cwd.to_string_lossy()))
     };
     let ctx = Ctx::new(call, config)?;
-    let from = crate::open_session::find(&ctx, id)??;
+    let Some(from) = crate::open_session::find(&ctx, id)? else {
+        return Some(fail(json, "not_found", &format!("no session {id}")));
+    };
     let text = |k: &str| from.get(k).and_then(Value::as_str);
     let refuse = |message: String| Some(usage_error(json, &message));
-    let project = text("project")?.to_owned();
+    // The record schema requires a project, an agent and a state.
+    let project = text("project").unwrap_or_default().to_owned();
     if project == GENERAL {
         return refuse(format!(
             "session {id} is General; handoff requires a project"
         ));
     }
-    let own = text("agent")?.to_owned();
+    let own = text("agent").unwrap_or_default().to_owned();
     if own == "terminal" {
         return refuse(format!(
             "session {id} is a plain terminal; it has no agent work to hand off"
@@ -78,7 +82,7 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
             "session {id} is a skill run (mesa run), which has no work to hand off: its agent reads no input and ends by itself"
         ));
     }
-    let state = from["lastState"]["state"].as_str()?;
+    let state = from["lastState"]["state"].as_str().unwrap_or_default();
     if !AGENT_STATES.contains(&state) {
         return refuse(format!(
             "session {id} never ran ({state}): no work to hand off"
@@ -123,8 +127,8 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
     {
         return refuse(format!(
             "the worktree at {} is session {}'s now: two sessions never share one",
-            taken["worktree"].as_str()?,
-            taken["holder"].as_str()?
+            taken["worktree"].as_str().unwrap_or_default(),
+            taken["holder"].as_str().unwrap_or_default()
         ));
     }
     // stopHandedOff's way, settled before the successor starts: later from the server when it
@@ -142,11 +146,8 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
     if let Some(why) = crate::open_session::probe(&agent) {
         return Some(fail(json, "agent_unavailable", &why));
     }
-    let agent_session_id = if agent == "claude" {
-        Some(crate::state::uuid()?)
-    } else {
-        None
-    };
+    // INFALLIBLE: a UUID only needs /dev/urandom.
+    let agent_session_id = (agent == "claude").then(|| crate::state::uuid().expect("a UUID"));
     let handoffs = crate::profile::path_of(call, "handoffs");
     let launch = agents::Launch {
         defaults: &ctx.config["agents"],
@@ -217,8 +218,10 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
             true
         })
     };
-    let start_command =
-        |r: &Map<String, Value>| command(r.get("id")?.as_str()?, r.get("goal")?.as_str()?);
+    let start_command = |r: &Map<String, Value>| {
+        let text = |k: &str| r.get(k).and_then(Value::as_str).unwrap_or_default();
+        command(text("id"), text("goal"))
+    };
     let start = crate::launch::Start {
         additional: Vec::new(),
         worktree: None,
@@ -238,9 +241,10 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
             return Some(fail(json, code, &message));
         }
     };
-    let path = path?;
-    let to_id = to["id"].as_str()?.to_owned();
-    // The successor runs now, so marking the session is best effort.
+    // A started successor has had its note copied (`prepare`).
+    let path = path.unwrap_or_default();
+    let to_id = to["id"].as_str().unwrap_or_default().to_owned();
+    // The successor runs now, so marking the session is best effort: a failure is a warning.
     let marked = crate::records::edit(Path::new(&ctx.sessions), id, |r| {
         if let Some(Value::Array(events)) = r.get_mut("events") {
             events.push(json!({"type": "handoff", "at": at, "to": to_id, "note": path}));
@@ -249,7 +253,16 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
     });
     let warning = match marked {
         Some(_) => warning,
-        None => return None,
+        None => {
+            let why = crate::record_scope::record(Path::new(&ctx.sessions), id)
+                .err()
+                .map_or_else(
+                    || "the record could not be written".to_owned(),
+                    |f| f.message,
+                );
+            let why = format!("session {id} not marked handed off: {why}");
+            crate::launch::join_warnings(warning, Some(why))
+        }
     };
     let (stop, stopped) = stop_handed_off(call, &ctx, id, keep, itself);
     let warning = crate::launch::join_warnings(warning, stopped);

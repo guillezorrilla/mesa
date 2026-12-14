@@ -138,14 +138,14 @@ fn serve(session: String, open: Arc<AtomicBool>) {
 /// `mesa chat <session> --follow`. What core's follow throws before its first line (a folder
 /// refused, a transcript that does not read) is said as `mesa chat` says it.
 pub fn answer(call: &Call) -> Option<ExitCode> {
-    let id = call.one("session")?.to_owned();
+    let id = call.arg("session").to_owned();
     let read = match crate::chat::read(call)? {
         Ok(read) => read,
         Err(code) => return Some(code),
     };
     let mut first = Map::new();
     first.insert("type".into(), json!("chat"));
-    first.extend(read.data.as_object()?.clone());
+    first.extend(read.data.as_object().cloned().unwrap_or_default());
     let record = read.record;
     if record.get("view") != Some(&json!("structured")) {
         emit(&Value::Object(first));
@@ -155,7 +155,12 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         Ok(folder) => folder,
         Err(code) => return Some(code),
     };
-    let agent = record.get("agent")?.as_str()?.to_owned();
+    // The record schema requires an agent.
+    let agent = record
+        .get("agent")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned();
     let file = crate::host_session::journal_file(call, &id)?;
     let socket = Path::new(&crate::profile::path_of(call, "hosts")).join(format!("{id}.sock"));
     let sessions = crate::profile::path_of(call, "sessions");
@@ -167,8 +172,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         move || serve(id, open)
     });
     let mut shown: HashMap<String, String> = read.data["messages"]
-        .as_array()?
-        .iter()
+        .as_array()
+        .into_iter()
+        .flatten()
         .map(|item| (crate::host::js_string(&item["id"]), compact(item)))
         .collect();
     let mut suggested = read.data.get("suggestion").cloned().unwrap_or(Value::Null);
