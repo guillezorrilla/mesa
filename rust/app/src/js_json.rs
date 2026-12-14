@@ -57,17 +57,81 @@ fn value_of(js: &::js_json::Js) -> Option<Value> {
         Js::Obj(entries) => Value::Object(
             entries
                 .iter()
-                .map(|(k, v)| Some((String::from_utf16(k).ok()?, value_of(v)?)))
+                .map(|(k, v)| {
+                    let k = String::from_utf16(k)
+                        .ok()
+                        .filter(|k| !k.contains(KEY_ESC))?;
+                    Some((k, value_of(v)?))
+                })
                 .collect::<Option<_>>()?,
         ),
     })
 }
 
 /// `JSON.parse(text)` holding every value JS reads: a lone surrogate, a number past f64
-/// (Infinity) and a marker-shaped object as the js-json unit's bridge markers (`marker`), which
-/// the writers here and in yaml.rs print as JS does. `None` where it throws.
+/// (Infinity) and a marker-shaped object as the js-json unit's bridge markers (`marker`), a key
+/// with a lone surrogate as `key_of` holds it, all of which the writers here and in yaml.rs print
+/// as JS does. `None` where it throws.
 pub fn parse_js(text: &str) -> Option<Value> {
-    ::js_json::parse(text).map(|js| js.to_value())
+    ::js_json::parse(text).map(|js| held(&js))
+}
+
+fn held(js: &::js_json::Js) -> Value {
+    use ::js_json::Js;
+    match js {
+        Js::Null => Value::Null,
+        Js::Bool(b) => Value::Bool(*b),
+        Js::Num(n) => ::js_json::number(*n),
+        Js::Str(units) => ::js_json::string(units),
+        Js::Arr(items) => Value::Array(items.iter().map(held).collect()),
+        Js::Obj(entries) => {
+            let map = object_order(entries.iter().map(|(k, v)| (key_of(k), held(v))).collect());
+            let shaped = map.len() == 1
+                && map
+                    .keys()
+                    .all(|k| ::js_json::MARKER_KEYS.contains(&k.as_str()));
+            if shaped {
+                serde_json::json!({ "$object": map })
+            } else {
+                Value::Object(map)
+            }
+        }
+    }
+}
+
+/// What stands for a lone surrogate in an object key (`key_of`): a noncharacter.
+const KEY_ESC: char = '\u{10FFFE}';
+
+/// An object key of UTF-16 units as a Rust string: a lone surrogate as `KEY_ESC` and its four hex
+/// digits, `KEY_ESC` itself as `KEY_ESC` and `0000` (no surrogate's digits), the rest as it is.
+pub fn key_of(units: &[u16]) -> String {
+    let mut out = String::new();
+    for c in char::decode_utf16(units.iter().copied()) {
+        match c {
+            Ok(KEY_ESC) => out.push_str(&format!("{KEY_ESC}0000")),
+            Ok(c) => out.push(c),
+            Err(e) => out.push_str(&format!("{KEY_ESC}{:04x}", e.unpaired_surrogate())),
+        }
+    }
+    out
+}
+
+/// The UTF-16 units of a key `key_of` made.
+pub fn key_units(key: &str) -> Vec<u16> {
+    let mut out = Vec::new();
+    let mut rest = key;
+    while let Some(at) = rest.find(KEY_ESC) {
+        out.extend(rest[..at].encode_utf16());
+        let hex = &rest[at + KEY_ESC.len_utf8()..];
+        match u16::from_str_radix(hex.get(..4).unwrap_or_default(), 16) {
+            Ok(0) => out.extend(KEY_ESC.encode_utf16(&mut [0; 2]).iter()),
+            Ok(unit) => out.push(unit),
+            Err(_) => out.extend(KEY_ESC.encode_utf16(&mut [0; 2]).iter()),
+        }
+        rest = hex.get(4..).unwrap_or_default();
+    }
+    out.extend(rest.encode_utf16());
+    out
 }
 
 /// A value JSON cannot write as it is, as the js-json unit's `to_value` marks it.
@@ -112,6 +176,29 @@ pub fn units(v: &Value) -> Option<Vec<u16>> {
         (_, Some(Marker::Utf16(units))) => Some(units),
         _ => None,
     }
+}
+
+/// `typeof v === 'number'`: its value, a `$num` marker's too.
+pub fn num(v: &Value) -> Option<f64> {
+    match (v, marker(v)) {
+        (Value::Number(n), _) => n.as_f64(),
+        (_, Some(Marker::Num(n))) => Some(n),
+        _ => None,
+    }
+}
+
+/// A plain object's entries, a marker-shaped one's (`$object`) too; `None` for anything else.
+pub fn entries(v: &Value) -> Option<&serde_json::Map<String, Value>> {
+    match marker(v) {
+        Some(Marker::Object(map)) => Some(map),
+        Some(_) => None,
+        None => v.as_object(),
+    }
+}
+
+/// A JS string of UTF-16 units: a plain string, or its marker with a lone surrogate.
+pub fn string(units: &[u16]) -> Value {
+    ::js_json::string(units)
 }
 
 /// A JS string as Node writes it to a terminal or a file: a lone surrogate as U+FFFD.
@@ -369,7 +456,11 @@ fn write_plain(value: &Value, gap: &str, indent: &str, out: &mut String) {
             out.push_str(&inner);
         }
         if let Some(key) = key {
-            quote(key, out);
+            if key.contains(KEY_ESC) {
+                quote_units(&key_units(key), out);
+            } else {
+                quote(key, out);
+            }
             out.push_str(if gap.is_empty() { ":" } else { ": " });
         }
         write(item, gap, &inner, out);
@@ -414,8 +505,11 @@ fn quote_char(c: char, out: &mut String) {
     }
 }
 
-/// x.toFixed(places) for a finite x below 1e21: the exact decimal value, rounded half up.
+/// x.toFixed(places): the exact decimal value, rounded half up; `String(x)` past 1e21 or not finite.
 pub fn to_fixed(x: f64, places: usize) -> String {
+    if !x.is_finite() || x.abs() >= 1e21 {
+        return number_text(x);
+    }
     // Rust prints a double's exact decimal expansion given enough places.
     let exact = format!("{:.1100}", x.abs());
     let (whole, fraction) = exact.split_once('.').unwrap_or((&exact, ""));

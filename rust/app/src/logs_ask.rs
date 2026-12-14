@@ -126,7 +126,9 @@ pub fn from_words(call: &Call, config: Value, gcp: &Value, query: &Query) -> Opt
     };
     let done = Value::Object(done);
     let info = run_info(&done);
-    let found = answer_query(done["output"].as_str().unwrap_or_default());
+    // shortcut: an answer holding a lone surrogate reads with U+FFFD for it, which JSON then prints where JS escapes the half; carry it as a JS string (js_json::units) through answer_query and the turn to close it.
+    let output = crate::js_json::lossy(&done["output"]).unwrap_or_default();
+    let found = answer_query(&output);
     let problem = match &found {
         Some(query) => crate::gcp_config::filter_problem(query),
         None => Some("is missing"),
@@ -139,8 +141,9 @@ pub fn from_words(call: &Call, config: Value, gcp: &Value, query: &Query) -> Opt
         )),
         _ => {
             let why = problem
-                .or_else(|| done["reason"].as_str())
-                .unwrap_or("undefined");
+                .map(str::to_owned)
+                .or_else(|| crate::js_json::lossy(&done["reason"]))
+                .unwrap_or("undefined".into());
             let message = format!(
                 "the {SKILL} run {} gave no usable query: it {why}",
                 done["session"].as_str().unwrap_or_default()
@@ -298,9 +301,11 @@ pub fn ask(call: &Call) -> Option<ExitCode> {
     if let Some(model) = &ask_model {
         info.insert("model".into(), json!(model));
     }
-    let answer = js_trim(done["output"].as_str().unwrap_or_default()).to_owned();
+    // shortcut: as in from_words, a lone surrogate in the answer reads as U+FFFD.
+    let output = crate::js_json::lossy(&done["output"]).unwrap_or_default();
+    let answer = js_trim(&output).to_owned();
     if done["ok"] != true || answer.is_empty() {
-        let why = done["reason"].as_str().unwrap_or("its answer was empty");
+        let why = crate::js_json::lossy(&done["reason"]).unwrap_or("its answer was empty".into());
         let message = format!("the {SKILL} run {session} gave no answer: {why}");
         return Some(fail_with(
             json,

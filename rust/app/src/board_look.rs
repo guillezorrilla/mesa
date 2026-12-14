@@ -1357,7 +1357,7 @@ pub fn text(rows: &[Value], archived: bool) -> Option<String> {
             format!("{}%", js_round(confidence * 100.0)),
             crate::js_json::to_fixed(s["attention"].as_f64()?, 2),
             context,
-            duration(seconds),
+            duration(seconds as f64),
             last,
         ]);
     }
@@ -1375,14 +1375,21 @@ fn js_round(x: f64) -> i64 {
 }
 
 /// duration: `42s`, `5m03s`, `2h07m`.
-pub(crate) fn duration(seconds: i64) -> String {
-    let (h, m, s) = (seconds / 3600, (seconds / 60) % 60, seconds % 60);
-    if h != 0 {
-        format!("{h}h{m:02}m")
-    } else if m != 0 {
-        format!("{m}m{s:02}s")
+pub(crate) fn duration(seconds: f64) -> String {
+    use crate::js_json::number_text as t;
+    let (h, m, s) = (
+        (seconds / 3600.0).floor(),
+        (seconds / 60.0).floor() % 60.0,
+        seconds % 60.0,
+    );
+    let two = |n: f64| format!("{:0>2}", t(n));
+    let truthy = |n: f64| n != 0.0 && !n.is_nan();
+    if truthy(h) {
+        format!("{}h{}m", t(h), two(m))
+    } else if truthy(m) {
+        format!("{}m{}s", t(m), two(s))
     } else {
-        format!("{s}s")
+        format!("{}s", t(s))
     }
 }
 

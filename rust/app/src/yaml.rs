@@ -229,7 +229,7 @@ fn js_plain(value: &Value) -> ::yaml::Js {
             crate::js_json::object_order(map.clone())
                 .iter()
                 .filter(|(_, v)| !matches!(marker(v), Some(Marker::Undefined)))
-                .map(|(k, v)| (k.encode_utf16().collect(), js_of(v)))
+                .map(|(k, v)| (crate::js_json::key_units(k), js_of(v)))
                 .collect(),
         ),
     }
@@ -250,6 +250,27 @@ pub fn number(n: f64) -> Option<Value> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn writes_markers_as_stringify_does() {
+        // stringify({a: lone+'x', n: -0, inf: Infinity, nan: NaN, l: [undefined, 1], u: undefined, e: '\u{1F600}'+lone}) (2.9.1).
+        let data = json!({
+            "a": ::js_json::string(&[0xd800, 0x78]),
+            "n": ::js_json::number(-0.0),
+            "inf": ::js_json::number(f64::INFINITY),
+            "nan": ::js_json::number(f64::NAN),
+            "l": [::js_json::undefined(), 1],
+            "u": ::js_json::undefined(),
+            "e": ::js_json::string(&[0xd83d, 0xde00, 0xd800]),
+        });
+        let bs = '\\';
+        assert_eq!(
+            write(&data, None).unwrap(),
+            format!(
+                "a: \"{bs}ud800x\"\nn: -0\ninf: .inf\nnan: .nan\nl:\n  - null\n  - 1\ne: \"\u{1F600}{bs}ud800\"\n"
+            )
+        );
+    }
 
     #[test]
     fn reads_what_core_reads() {

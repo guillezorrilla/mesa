@@ -412,6 +412,14 @@ fn run(s: &S, value: Option<&Value>) -> Run {
                     r.value = Some(Value::String(js_trim(t).to_owned()));
                 }
                 Some(Value::String(_)) => {}
+                // A string with a lone surrogate (js_json::parse_js), where nothing reads its length.
+                Some(v)
+                    if !*trim
+                        && (*min, *max) == (0, usize::MAX)
+                        && matches!(
+                            crate::js_json::marker(v),
+                            Some(crate::js_json::Marker::Utf16(_))
+                        ) => {}
                 _ => r.push(invalid_type("string", value)),
             }
             lengths(&mut r, *min, *max);

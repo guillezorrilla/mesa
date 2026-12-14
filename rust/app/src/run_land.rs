@@ -60,8 +60,12 @@ fn mark_ended(
         "output".into(),
         redact(&crate::run_result::output_file(runs, id)),
     );
-    if let Some(reason) = r.get("reason").and_then(Value::as_str) {
-        outputs.insert("reason".into(), redact(reason));
+    if let Some(reason) = r
+        .get("reason")
+        .filter(|v| crate::js_json::units(v).is_some())
+    {
+        let redacted = crate::redact::whole_js(reason, &ctx.home, &secrets);
+        outputs.insert("reason".into(), redacted);
     }
     let status = if r["ok"] == true { "ok" } else { "failed" };
     let ended = run.get("endedAt")?.as_str()?;

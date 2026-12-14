@@ -45,6 +45,39 @@ pub fn whole(text: &str, home_dir: &str, secrets: &[String]) -> String {
     self::text(&home(text, home_dir), secrets)
 }
 
+/// `redactWhole` of a JS string (crate::js_json::units): a lone surrogate is in no match (a home
+/// folder or a key is well-formed) and stops the home folder's lookahead as a character other than
+/// `/` or `-` does.
+pub fn whole_js(v: &Value, home_dir: &str, secrets: &[String]) -> Value {
+    let Some(units) = crate::js_json::units(v) else {
+        return v.clone();
+    };
+    let mut out: Vec<u16> = Vec::new();
+    let mut seg = String::new();
+    let flush = |seg: &mut String, out: &mut Vec<u16>, last: bool| {
+        // A NUL after a cut segment stands for the lone surrogate there.
+        let homed = if last {
+            home(seg, home_dir)
+        } else {
+            let h = home(&format!("{seg}\0"), home_dir);
+            h[..h.len() - 1].to_owned()
+        };
+        out.extend(text(&homed, secrets).encode_utf16());
+        seg.clear();
+    };
+    for c in char::decode_utf16(units) {
+        match c {
+            Ok(c) => seg.push(c),
+            Err(e) => {
+                flush(&mut seg, &mut out, false);
+                out.push(e.unpaired_surrogate());
+            }
+        }
+    }
+    flush(&mut seg, &mut out, true);
+    crate::js_json::string(&out)
+}
+
 /// `text.slice(0, max)` in UTF-16 units, `...` after it when it was longer: a JS string, its
 /// bridge marker when the cut splits a surrogate pair.
 fn cut(text: String, max: usize) -> Value {
@@ -92,9 +125,8 @@ pub fn payload(value: &Value, home_dir: &str, secrets: &[String], max: Option<us
                 } else {
                     payload(&v, home_dir, secrets, max)
                 };
-                // shortcut: a key past max units whose cut splits a surrogate pair keeps U+FFFD
-                // where JS keeps the half (a serde key is UTF-8); no hook payload has such a key.
-                out.insert(crate::js_json::lossy(&text_of(&k)).unwrap_or_default(), v);
+                let key = crate::js_json::units(&text_of(&k)).unwrap_or_default();
+                out.insert(crate::js_json::key_of(&key), v);
             }
             Value::Object(crate::js_json::object_order(out))
         }
@@ -132,5 +164,19 @@ mod tests {
             format!("\"{}{escape}...\"", "a".repeat(199))
         );
         assert_eq!(cut("abc".into(), 2), "ab...");
+        let out = payload(&json!({ long.clone(): 1 }), "", &[], Some(200));
+        assert_eq!(
+            crate::js_json::compact(&out),
+            format!("{{\"{}{escape}...\":1}}", "a".repeat(199))
+        );
+        // '/h' + lone + '/h/x sk-1234' with home /h: the first is followed by no / or end.
+        let mut units: Vec<u16> = "/h".encode_utf16().collect();
+        units.push(0xd800);
+        units.extend("/h/x sk-1234".encode_utf16());
+        let out = whole_js(&crate::js_json::string(&units), "/h", &secrets);
+        let mut want: Vec<u16> = "/h".encode_utf16().collect();
+        want.push(0xd800);
+        want.extend("~/x ***".encode_utf16());
+        assert_eq!(crate::js_json::units(&out), Some(want));
     }
 }
