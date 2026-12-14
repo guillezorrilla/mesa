@@ -1,7 +1,7 @@
 //! `mesa chat` without --follow (sessions/native/chat.ts sessionChat and chatMessages, over
 //! sessions/native/responses.ts sessionResponses): a session's newest replies with the person's
-//! prompts and commands among them and the runs of steps between, oldest first. A Structured
-//! session with a journal, whose stream folds in (host/live-chat.ts), is the original's.
+//! prompts and commands among them and the runs of steps between, oldest first; a Structured
+//! session's with its journal folded in (live_chat.rs).
 
 use std::cmp::Ordering;
 use std::path::Path;
@@ -114,7 +114,7 @@ fn run_sentence(steps: &[&Step]) -> String {
 }
 
 /// chatRun: a run of steps (time order) as one item, none when there are none.
-fn chat_run(steps: &[&Step], at: Option<&str>) -> Option<Value> {
+pub fn chat_run(steps: &[&Step], at: Option<&str>) -> Option<Value> {
     let first = steps.first()?;
     let mut run = json!({
         "id": format!("steps:{}", first.id),
@@ -224,22 +224,27 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     };
     let sessions = crate::profile::path(call, "sessions")?;
     let record = crate::records::get(Path::new(&sessions), id)?;
-    // liveChat folds a Structured session's journal in; with none there is nothing to fold.
-    if record.get("view") == Some(&json!("structured")) {
-        let journals = crate::profile::path(call, "journals")?;
-        if Path::new(&journals).join(format!("{id}.jsonl")).exists() {
-            return None;
-        }
-    }
     let read = match crate::responses::read(&record, id, count.checked_add(1)?, json)? {
         Ok(read) => read,
         Err(code) => return Some(code),
     };
     let (mut messages, more) = chat_messages(&read, count)?;
     messages.reverse();
+    let mut suggestion = None;
+    if record.get("view") == Some(&json!("structured")) {
+        (messages, suggestion) = match crate::live_chat::fold(call, &record, id, messages)? {
+            Ok(folded) => folded,
+            Err(code) => return Some(code),
+        };
+    }
     let mut data = json!({"messages": messages, "count": messages.len(), "more": more});
     if let Some(why) = read.unavailable {
         data["unavailable"] = json!(why);
+    }
+    if let Some(suggestion) = suggestion {
+        data["suggestion"] = json!(suggestion);
+    }
+    if let Some(why) = read.unavailable {
         return Some(say_data(json, &data, why));
     }
     let said: Vec<String> = messages

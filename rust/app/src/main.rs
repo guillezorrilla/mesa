@@ -101,6 +101,7 @@ mod launch_agent;
 mod leftovers;
 mod linear;
 mod linear_tree;
+mod live_chat;
 mod local_time;
 mod locked;
 mod log_entries;

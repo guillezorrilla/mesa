@@ -18,7 +18,7 @@ use crate::schema::{is_js_space, js_trim};
 const TAIL: u64 = 2 << 20;
 /// STEP_TEXT and HUNK_LINES.
 const STEP_TEXT: usize = 32 << 10;
-const HUNK_LINES: usize = 2000;
+pub const HUNK_LINES: usize = 2000;
 
 /// One message: who wrote it, its text, when, the line that holds it, and whether it is only
 /// tool results.
@@ -62,7 +62,7 @@ pub struct Step {
 pub type Placed = Vec<(Step, usize)>;
 
 /// What one line says about steps: a step it starts, or a result of an earlier one.
-enum Event {
+pub enum Event {
     Start(Step),
     Result {
         id: String,
@@ -123,18 +123,8 @@ pub fn turns(lines: &[String], agent: &str, with_steps: bool) -> Option<(Vec<Mes
                     steps.push((step, messages.len()));
                 }
                 Event::Result { id, failed, output } => {
-                    let prefix = format!("{id}:");
                     for &at in by_id.values() {
-                        let step = &mut steps[at].0;
-                        if (step.id != id && !step.id.starts_with(&prefix))
-                            || matches!(step.kind, StepKind::Thought { .. })
-                        {
-                            continue;
-                        }
-                        step.status = if failed { "failed" } else { "done" };
-                        if let StepKind::Tool { output: kept, .. } = &mut step.kind {
-                            *kept = keep(&output)?;
-                        }
+                        finish(&mut steps[at].0, &id, failed, &output)?;
                     }
                 }
             }
@@ -272,7 +262,7 @@ pub fn first_line_of(text: &str) -> String {
 }
 
 /// `keep`: `text` cut to what a step keeps, saying so when cut.
-fn keep(text: &str) -> Option<String> {
+pub fn keep(text: &str) -> Option<String> {
     let units = text.encode_utf16().count();
     if units <= STEP_TEXT {
         return Some(text.to_owned());
@@ -301,7 +291,7 @@ fn result_text(content: Option<&Value>) -> Option<String> {
 }
 
 /// `editHunk`: an edit replacing `before` with `after` as hunk lines, added and removed counted.
-fn edit_hunk(before: &str, after: &str) -> (usize, usize, Vec<String>) {
+pub fn edit_hunk(before: &str, after: &str) -> (usize, usize, Vec<String>) {
     let split = |s: &str| -> Vec<String> {
         if s.is_empty() {
             Vec::new()
@@ -382,7 +372,22 @@ fn claude_events(entry: &Map<String, Value>) -> Option<Vec<Event>> {
         return Some(Vec::new());
     }
     let role = entry.get("type").and_then(Value::as_str);
-    let cwd = text(entry.get("cwd"));
+    block_events(
+        role,
+        blocks,
+        text(entry.get("cwd")),
+        text(entry.get("uuid")),
+    )
+}
+
+/// claudeBlockEvents: a user message's tool_result blocks finish tool calls, an assistant
+/// message's tool_use and thinking blocks start steps; a thought is `<prefix>:<block>`.
+pub fn block_events(
+    role: Option<&str>,
+    blocks: &[Value],
+    cwd: &str,
+    prefix: &str,
+) -> Option<Vec<Event>> {
     let mut events = Vec::new();
     for (at, block) in blocks.iter().enumerate() {
         let kind = block.get("type").and_then(Value::as_str);
@@ -401,7 +406,7 @@ fn claude_events(entry: &Map<String, Value>) -> Option<Vec<Event>> {
                 events.extend(claude_tool(block, cwd)?.map(Event::Start));
             } else if kind == Some("thinking") && !js_trim(text(block.get("thinking"))).is_empty() {
                 events.push(Event::Start(Step {
-                    id: format!("{}:{at}", text(entry.get("uuid"))),
+                    id: format!("{prefix}:{at}"),
                     status: "done",
                     kind: StepKind::Thought {
                         text: keep(text(block.get("thinking")))?,
@@ -411,6 +416,20 @@ fn claude_events(entry: &Map<String, Value>) -> Option<Vec<Event>> {
         }
     }
     Some(events)
+}
+
+/// finishSteps for one step: a call's result finishes the step it started (a patch's edits are
+/// `<id>:<n>`); a thought has none.
+pub fn finish(step: &mut Step, id: &str, failed: bool, output: &str) -> Option<()> {
+    let ours = step.id == id || step.id.strip_prefix(id).is_some_and(|r| r.starts_with(':'));
+    if !ours || matches!(step.kind, StepKind::Thought { .. }) {
+        return Some(());
+    }
+    step.status = if failed { "failed" } else { "done" };
+    if let StepKind::Tool { output: kept, .. } = &mut step.kind {
+        *kept = keep(output)?;
+    }
+    Some(())
 }
 
 /// Claude Code's tools by kind, and which input field names their target.
