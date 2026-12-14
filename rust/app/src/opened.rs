@@ -71,29 +71,6 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             }
             not_a_folder(call, call.one("path")?)
         }
-        "git stash apply" | "git stash pop" | "git stash drop" | "git discard"
-            if !given("checkout") =>
-        {
-            let checkout = match crate::git::opened_checkout(call, call.one("project")?)? {
-                Ok(checkout) => checkout,
-                Err(code) => return Some(code),
-            };
-            if call.name == "git discard" {
-                // readGitStatus runs before the paths are picked.
-                crate::git::status(checkout)?;
-                if given("all") != !call.rest("paths").is_empty() {
-                    return None;
-                }
-                return Some(usage_error(
-                    json,
-                    "name the paths to discard, or pass --all, not both",
-                ));
-            }
-            if stash_ref(call.one("ref")?) {
-                return None;
-            }
-            Some(usage_error(json, "select a stash ref from git stash list"))
-        }
         _ => None,
     }
 }
@@ -156,26 +133,15 @@ fn uuid(id: &str) -> bool {
         })
 }
 
-/// `/^stash@\{\d+\}$/`, a ref from git stash list.
-fn stash_ref(r: &str) -> bool {
-    r.strip_prefix("stash@{")
-        .and_then(|rest| rest.strip_suffix('}'))
-        .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{absolute, stash_ref, uuid};
+    use super::{absolute, uuid};
 
     #[test]
     fn ids_and_refs_as_core_reads_them() {
         assert!(uuid("36c173f2-803e-4845-bd97-a032b37c6d6d"));
         assert!(!uuid("36C173F2-803e-4845-bd97-a032b37c6d6d"));
         assert!(!uuid("x"));
-        assert!(stash_ref("stash@{0}"));
-        assert!(stash_ref("stash@{12}"));
-        assert!(!stash_ref("stash@{}"));
-        assert!(!stash_ref("x"));
         assert_eq!(absolute("/a/./b/../c/").as_deref(), Some("/a/c"));
         assert_eq!(absolute("/..").as_deref(), Some("/"));
     }

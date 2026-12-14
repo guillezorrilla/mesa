@@ -592,7 +592,7 @@ pub fn tracking(checkout: Value) -> Option<Result<Value, String>> {
 const UNMERGED: [&str; 7] = ["DD", "AU", "UD", "UA", "DU", "AA", "UU"];
 
 /// `changesOf`: `git status --porcelain=v1 -z` as changes.
-fn changes(output: &str) -> Vec<Value> {
+pub(crate) fn changes(output: &str) -> Vec<Value> {
     let fields: Vec<&str> = output.split('\0').collect();
     let mut out = Vec::new();
     let mut i = 0;
