@@ -1,5 +1,8 @@
 //! lib/untrusted-text.ts: text that reaches an agent, as Mesa types it.
 
+/// `UNTRUSTED_FENCE`: the code fence GitHub text is quoted in.
+pub const FENCE: &str = "untrusted-github-text";
+
 /// What `typeable` drops (\p{Cc}, \p{Cf} and the fillers that show as nothing, but newline and
 /// tab), as node 26's ICU lists them.
 const DROPPED: [(u32, u32); 30] = [

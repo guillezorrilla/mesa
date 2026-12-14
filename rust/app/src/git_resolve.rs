@@ -1,14 +1,13 @@
 //! `git resolve` (git/resolve.ts `resolveConflicts` over agent-handoff.ts `handToAgent`): a
 //! checkout's merge, rebase or cherry-pick conflicts, every hunk written to its git dir's
-//! mesa-conflicts.md and an excerpt handed to a new session (open_session.rs) as its goal.
-//! shortcut: a board (`sessions.list`) with a session record or a live agent listing, which may
-//! hold the session to type into, is the original's, decided before anything is written, as is a
-//! new session in an unregistered checkout (a worktree's own goal).
+//! mesa-conflicts.md and an excerpt sent to the idle session working there (idle_delivery.rs,
+//! after a board look), or handed to a new session (open_session.rs) as its goal, in the checkout
+//! itself when it is not a registered project's.
 
 use std::path::Path;
 use std::process::ExitCode;
 
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::dispatch::Call;
 use crate::output::{fail, say_data, usage_error};
@@ -51,12 +50,16 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     };
     let (session, fresh) = (call.values.value("session"), call.values.given("new"));
     let registered = checkout["registered"] == true;
-    // handToAgent's choice of session, settled here before anything is written.
+    // handToAgent's look at the board, taken before anything else is written.
     let both = session.is_some() && fresh;
-    let looks = !both && !fresh;
-    if !both && (!registered || (looks && !crate::pr_events::empty_board(call)?)) {
-        return None;
-    }
+    let rows = if both || fresh {
+        None
+    } else {
+        Some(match crate::board::empty(call) {
+            Some(()) => Vec::new(),
+            None => crate::board_look::rows(call, "board")?,
+        })
+    };
     let mut diff = vec!["--literal-pathspecs", "diff", "--no-color", "--"];
     diff.extend(&paths);
     let hunks = match crate::git::must(&path, &diff, "cannot read the conflict hunks", 60) {
@@ -89,13 +92,6 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     if both {
         return Some(usage_error(json, "pass --session or --new, not both"));
     }
-    if looks {
-        crate::pr_events::keep_empty_listing(call)?;
-    }
-    if let Some(id) = session {
-        // No record at all: the board has no live session `id`.
-        return Some(fail(json, "not_found", &format!("no live session {id}")));
-    }
     let resume = match operation {
         "merge" => "git commit --no-edit",
         "rebase" => "GIT_EDITOR=true git rebase --continue",
@@ -118,9 +114,81 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         data(diff, EXCERPT_BYTES),
     ]
     .join("\n");
+    let rows = rows.unwrap_or_default();
+    let there: Vec<&Value> = rows.iter().filter(|r| works_in(r, &checkout)).collect();
+    let target = match session {
+        Some(id) => match rows.iter().find(|r| r["managed"] == true && r["id"] == id) {
+            Some(r) if !crate::js_json::truthy(&r["endedAt"]) => Some(r),
+            _ => return Some(fail(json, "not_found", &format!("no live session {id}"))),
+        },
+        None if there.len() > 1 => {
+            let ids: Vec<&str> = there.iter().filter_map(|r| r["id"].as_str()).collect();
+            let message = format!(
+                "several sessions work in {path} ({}): pass --session <id>, or --new",
+                ids.join(", ")
+            );
+            return Some(usage_error(json, &message));
+        }
+        None => there.first().copied(),
+    };
+    if let Some(target) = target {
+        let id = target["id"].as_str()?;
+        let threshold = config["decisions"]["threshold"].as_f64()?;
+        let placement = match crate::idle_delivery::idle_placement(target, threshold)? {
+            Ok(placement) => placement,
+            Err(waiting) => {
+                let reason = waiting
+                    .get("reason")
+                    .and_then(Value::as_str)
+                    .map(|r| format!(" ({r})"))
+                    .unwrap_or_default();
+                let message = format!(
+                    "session {id} is {}{reason}, so nothing was sent: try again once it is idle, or pass --new",
+                    waiting["state"].as_str()?
+                );
+                return Some(usage_error(json, &message));
+            }
+        };
+        let what = crate::idle_delivery::What {
+            summary: format!("Handed the {operation} conflicts in {path} to an agent"),
+            inputs: json!({"checkout": path, "session": id}),
+            prompt,
+        };
+        let delivered = crate::idle_delivery::deliver_idle(call, target, &placement, what)?;
+        let status = delivered["status"].as_str()?;
+        if status != "delivered" {
+            let why = delivered["reason"].as_str().unwrap_or(status);
+            let message = if status == "uncertain" {
+                format!(
+                    "the send to session {id} broke partway, so some of it may have been typed: {why}"
+                )
+            } else {
+                format!("nothing was handed to session {id}: {why}")
+            };
+            let code = if status == "blocked" {
+                "guardrail_blocked"
+            } else {
+                "usage"
+            };
+            return Some(fail(json, code, &message));
+        }
+        let data = json!({"session": id, "how": "sent", "conflictsFile": conflicts});
+        let text = format!("the conflicts were sent to session {id}; every hunk is in {conflicts}");
+        return Some(say_data(json, &data, &text));
+    }
+    // checkoutWorktree: a new session in an unregistered checkout runs in it.
+    let project = checkout["project"].as_str()?;
+    let worktree = if registered {
+        None
+    } else {
+        match crate::worktree_create::checkout(call, project, &path)? {
+            Ok(worktree) => Some(worktree),
+            Err((code, message)) => return Some(fail(json, code, &message)),
+        }
+    };
     let open = crate::open_session::Open {
         worker: false,
-        project: Some(checkout["project"].as_str()?),
+        project: Some(project),
         general: false,
         agent: None,
         mode: None,
@@ -137,8 +205,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         with: Vec::new(),
         from: None,
         attach: false,
-        checkout: None,
-        worktree: None,
+        checkout: (!registered).then_some(path.as_str()),
+        worktree,
         decided: None,
     };
     let id = match crate::open_session::opened(call, config, &open)? {
@@ -152,6 +220,22 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let text =
         format!("the conflicts were handed to new session {id}; every hunk is in {conflicts}");
     Some(say_data(json, &data, &text))
+}
+
+/// `sessionsIn`: an unended Mesa agent session working in `checkout`, in it as a worktree it
+/// holds, or for a registered main checkout, on its project with none.
+fn works_in(row: &Value, checkout: &Value) -> bool {
+    let path = checkout["path"].as_str().unwrap_or_default();
+    row["managed"] == true
+        && !crate::js_json::truthy(&row["endedAt"])
+        && row["kind"] != "run"
+        && row["agent"] != "terminal"
+        && (crate::holders::held(row)
+            .iter()
+            .any(|(_, w)| crate::holders::real(w["path"].as_str().unwrap_or_default()) == path)
+            || (checkout["registered"] == true
+                && row["project"] == checkout["project"]
+                && row.get("worktree").is_none()))
 }
 
 /// Bytes `text` takes once shell-quoted into a goal: each `'` grows to four.

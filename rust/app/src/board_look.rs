@@ -1041,16 +1041,55 @@ fn pull_requests(
         .collect();
     let mut write = None;
     if !stale.is_empty() {
-        if crate::which::on_path("gh") {
-            return None;
-        }
         let names: HashSet<&str> = registry.iter().filter_map(|e| e["name"].as_str()).collect();
         known.retain(|project, entry| {
             names.contains(project.as_str()) && age(entry).unwrap_or(0) < 24 * 60 * 60_000
         });
         let at = crate::state::iso(now_ms);
+        // claimStale dates each entry now, keeping the rest of it, before gh is asked; each write
+        // is in the schema's key order.
         for project in &stale {
-            known.insert(project.clone(), json!({"at": at, "pullRequests": []}));
+            let mut entry = Map::new();
+            entry.insert("at".into(), json!(at));
+            entry.insert("pullRequests".into(), json!([]));
+            if let Some(Value::Object(old)) = known.get(project) {
+                for key in ["pullRequests", "limited", "asked"] {
+                    if let Some(v) = old.get(key) {
+                        entry.insert(key.into(), v.clone());
+                    }
+                }
+            }
+            known.insert(project.clone(), Value::Object(entry));
+        }
+        let ready = crate::cli_state::cli_state("gh", &["auth", "status"])?["state"] == "ready";
+        for project in &stale {
+            let path = registry
+                .iter()
+                .find(|e| e["name"] == project.as_str())
+                .and_then(|e| e["path"].as_str());
+            let listed = match (ready, path) {
+                (true, Some(path)) => Some(crate::pull_requests::list(path)?),
+                _ => None,
+            };
+            let entry = match listed {
+                Some(Ok((prs, limited))) => {
+                    let mut entry = json!({"at": at, "pullRequests": prs.iter().map(|pr| json!({
+                        "number": pr["number"],
+                        "state": crate::pull_requests::card_state(pr),
+                        "url": pr["url"],
+                        "headRefName": pr["headRefName"],
+                        "isCrossRepository": pr["isCrossRepository"],
+                    })).collect::<Vec<_>>()});
+                    if limited {
+                        entry["limited"] = json!(true);
+                    }
+                    entry
+                }
+                // A list that failed (or no checkout to list in) keeps the last good one.
+                _ if ready => known.get(project).cloned()?,
+                _ => json!({"at": at, "pullRequests": []}),
+            };
+            known.insert(project.clone(), entry);
         }
         write = Some(Value::Object(known.clone()));
     }
