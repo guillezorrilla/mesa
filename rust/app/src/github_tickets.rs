@@ -414,20 +414,12 @@ pub fn github_repos(s: &Sources) -> Got<Vec<Value>> {
             repos.push(json!({"fullName": r["full_name"], "private": r["private"].as_bool().unwrap_or(false), "url": r["html_url"]}));
         }
     }
-    let mut unsure = false;
     repos.sort_by(|a, b| {
         crate::collate::locale_cmp(
             a["fullName"].as_str().unwrap_or_default(),
             b["fullName"].as_str().unwrap_or_default(),
         )
-        .unwrap_or_else(|| {
-            unsure = true;
-            std::cmp::Ordering::Equal
-        })
     });
-    if unsure {
-        return None;
-    }
     Some(Ok(repos))
 }
 

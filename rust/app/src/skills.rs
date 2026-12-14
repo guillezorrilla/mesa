@@ -1,9 +1,8 @@
 //! `mesa skills list` and `mesa skills sync` (skills/service.ts over library.ts, sync.ts and
 //! inventory.ts): Mesa's library (the repo's `skills/`, beside the original this front door runs),
 //! what the profile and a project enable, the agents' own skill folders, and the links a sync makes.
-//! A Codex config.toml toml.rs does not read, a name or path outside printable
-//! ASCII (ICU's order), frontmatter yaml.rs leaves to the original, or a library that would fail
-//! goes to the original.
+//! A Codex config.toml toml.rs does not read, frontmatter yaml.rs leaves to the original, or a
+//! library that would fail goes to the original.
 
 use std::fs;
 use std::path::Path;
@@ -80,7 +79,7 @@ fn read_library(dir: &str) -> Option<Vec<Skill>> {
             path,
         });
     }
-    sort_by_locale(&mut skills, |s| &s.name)?;
+    sort_by_locale(&mut skills, |s| &s.name);
     Some(skills)
 }
 
@@ -125,18 +124,9 @@ fn entries_or_none(dir: &str) -> Option<Vec<(String, fs::FileType)>> {
     entries(dir)
 }
 
-/// `list.sort((a, b) => key(a).localeCompare(key(b)))`; `None` outside printable ASCII.
-fn sort_by_locale<T>(list: &mut [T], key: impl Fn(&T) -> &str) -> Option<()> {
-    if list
-        .iter()
-        .any(|t| crate::collate::locale_cmp(key(t), "").is_none())
-    {
-        return None;
-    }
-    list.sort_by(|a, b| {
-        crate::collate::locale_cmp(key(a), key(b)).unwrap_or(std::cmp::Ordering::Equal)
-    });
-    Some(())
+/// `list.sort((a, b) => key(a).localeCompare(key(b)))`.
+fn sort_by_locale<T>(list: &mut [T], key: impl Fn(&T) -> &str) {
+    list.sort_by(|a, b| crate::collate::locale_cmp(key(a), key(b)));
 }
 
 /// A project's folder (none without one) and the skill names enabled for it.
@@ -790,17 +780,8 @@ fn list(call: &Call) -> Option<ExitCode> {
     }
     let text_of =
         |row: &Map<String, Value>, key: &str| row[key].as_str().unwrap_or_default().to_owned();
-    if rows.iter().any(|r| {
-        crate::collate::locale_cmp(&text_of(r, "name"), "").is_none()
-            || crate::collate::locale_cmp(&text_of(r, "path"), "").is_none()
-    }) {
-        return None;
-    }
     rows.sort_by(|a, b| {
-        let cmp = |k: &str| {
-            crate::collate::locale_cmp(&text_of(a, k), &text_of(b, k))
-                .unwrap_or(std::cmp::Ordering::Equal)
-        };
+        let cmp = |k: &str| crate::collate::locale_cmp(&text_of(a, k), &text_of(b, k));
         cmp("name").then_with(|| cmp("path"))
     });
     let cells: Vec<Vec<String>> = rows

@@ -56,7 +56,9 @@ pub fn session_goals(
         })
         .collect();
     for r in &chosen {
-        crate::collate::locale_cmp(&text(r, "startedAt")?, &text(r, "id")?)?;
+        // `localeCompare` throws on a record without either.
+        text(r, "startedAt")?;
+        text(r, "id")?;
     }
     chosen.sort_by(|a, b| {
         let cmp = |k: &str| {
@@ -64,7 +66,6 @@ pub fn session_goals(
                 &text(b, k).unwrap_or_default(),
                 &text(a, k).unwrap_or_default(),
             )
-            .unwrap_or(std::cmp::Ordering::Equal)
         };
         cmp("startedAt").then_with(|| cmp("id"))
     });

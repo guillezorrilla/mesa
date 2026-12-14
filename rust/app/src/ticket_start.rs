@@ -43,7 +43,7 @@ fn item_id(key: &str) -> String {
     key.replacen('#', "/", 1)
 }
 
-/// `ticketBranch`; `None` for a title past ASCII, whose accents the original folds.
+/// `ticketBranch`.
 pub(crate) fn ticket_branch(key: &str, title: &str) -> Option<String> {
     let own = crate::slug::slugify(&branch_of(key));
     let keyed = title

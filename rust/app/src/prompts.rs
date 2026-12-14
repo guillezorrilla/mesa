@@ -18,9 +18,6 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         "prompts save" => {
             let name = js_trim(call.one("name")?);
             let text = call.one("text")?;
-            if !name.is_ascii() {
-                return None;
-            }
             if let Some(code) = invalid(json, name, text) {
                 return Some(code);
             }
@@ -38,9 +35,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                         None => return Change::Original,
                     },
                 };
-                let key = name.to_ascii_lowercase();
+                let key = name.to_lowercase();
                 let at = list.iter().position(|item| {
-                    item["name"].as_str().map(str::to_ascii_lowercase) == Some(key.clone())
+                    item["name"].as_str().map(str::to_lowercase) == Some(key.clone())
                 });
                 match at {
                     Some(_) if !replace => return Change::Fail(()),
@@ -59,9 +56,6 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 return Some(code);
             }
             let name = call.one("name")?;
-            if !name.is_ascii() {
-                return None;
-            }
             let file = crate::profile::path(call, "prompts")?;
             let found = change_json::<(), ()>(Path::new(&file), |current| match current {
                 None => Change::Fail(()),
@@ -70,7 +64,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                         if !list.iter().any(|item| {
                             item["name"]
                                 .as_str()
-                                .is_some_and(|n| n.eq_ignore_ascii_case(name))
+                                .is_some_and(|n| n.to_lowercase() == name.to_lowercase())
                         }) =>
                     {
                         Change::Fail(())
@@ -136,7 +130,8 @@ fn valid(name: &str, text: &str) -> bool {
 }
 
 /// The saved prompts as ListSchema parses them (names trimmed, `{name, text}` in that order);
-/// `None` for a list this does not judge: off the schema, or a name outside ASCII.
+/// `None` for a list this does not judge: off the schema. toLocaleLowerCase is toLowerCase in
+/// the default locale (collate.rs).
 fn saved(list: &Value) -> Option<Vec<Value>> {
     let mut parsed = Vec::new();
     let mut names: Vec<String> = Vec::new();
@@ -147,10 +142,10 @@ fn saved(list: &Value) -> Option<Vec<Value>> {
         }
         let name = js_trim(item.get("name")?.as_str()?);
         let text = item.get("text")?.as_str()?;
-        if !name.is_ascii() || !valid(name, text) {
+        if !valid(name, text) {
             return None;
         }
-        let key = name.to_ascii_lowercase();
+        let key = name.to_lowercase();
         if names.contains(&key) {
             return None;
         }
@@ -175,7 +170,9 @@ mod tests {
             saved(&json!([{"name": "a", "text": "x"}, {"name": "A", "text": "y"}])),
             None
         );
-        assert_eq!(saved(&json!([{"name": "é", "text": "x"}])), None);
+        // Names that differ only past ASCII by case are one name, as toLowerCase reads them.
+        let greek = json!([{"name": "\u{3a3}A", "text": "x"}, {"name": "\u{3c3}a", "text": "y"}]);
+        assert_eq!(saved(&greek), None);
         assert_eq!(saved(&json!([{"name": "a", "text": ""}])), None);
     }
 }

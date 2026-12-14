@@ -285,8 +285,8 @@ fn month(name: &str) -> bool {
             .all(|(i, c)| i == 4 || c.is_ascii_digit())
 }
 
-/// `parse`: `Some(Some(entry))`, `Some(None)` for a line core skips, `None` where serde_json
-/// and JSON.parse could disagree (a lone surrogate, nesting past serde's limit).
+/// `parse`: `Some(Some(entry))`, `Some(None)` for a line core skips, `None` for a value
+/// serde_json cannot hold (js_json::parse).
 fn parse(line: &str) -> Option<Option<Map<String, Value>>> {
     let Some(Value::Object(fields)) = crate::js_json::parse(line)? else {
         return Some(None);

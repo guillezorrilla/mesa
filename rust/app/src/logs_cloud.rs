@@ -288,13 +288,8 @@ fn projects(call: &Call) -> Option<ExitCode> {
         found.push(p);
     }
     let key = |p: &Value, k: &str| p[k].as_str().unwrap_or_default().to_owned();
-    for p in &found {
-        crate::collate::locale_cmp(&key(p, "name"), &key(p, "id"))?;
-    }
     found.sort_by(|a, b| {
-        let by = |k| {
-            crate::collate::locale_cmp(&key(a, k), &key(b, k)).unwrap_or(std::cmp::Ordering::Equal)
-        };
+        let by = |k| crate::collate::locale_cmp(&key(a, k), &key(b, k));
         by("name").then_with(|| by("id"))
     });
     let current_ok = !current.is_empty()

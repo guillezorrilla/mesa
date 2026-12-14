@@ -301,12 +301,7 @@ pub(crate) fn volume(gcp: &Value, query: &Query) -> Option<Result<Value, Error>>
         .iter()
         .map(|(s, c)| json!({"severity": s, "count": crate::js_json::number(*c)}))
         .collect();
-    for (t, _, _) in &by_time {
-        crate::collate::locale_cmp(t, "")?;
-    }
-    by_time.sort_by(|a, b| {
-        crate::collate::locale_cmp(&a.0, &b.0).unwrap_or(std::cmp::Ordering::Equal)
-    });
+    by_time.sort_by(|a, b| crate::collate::locale_cmp(&a.0, &b.0));
     let series: Vec<Value> = by_time
         .iter()
         .map(|(t, c, e)| json!({"start": t, "count": crate::js_json::number(*c), "errors": crate::js_json::number(*e)}))

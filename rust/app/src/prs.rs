@@ -280,14 +280,13 @@ pub fn list(call: &Call) -> Option<ExitCode> {
     quiet.sort_by(|a, b| crate::collate::js_cmp(a, b));
     let rank = |b: &Value| BUCKETS.iter().position(|(k, _)| b["bucket"] == *k);
     for p in &prs {
-        // localeCompare of each updatedAt, read here only in printable ASCII.
-        crate::collate::locale_cmp(p["updatedAt"].as_str()?, "")?;
+        // `updatedAt.localeCompare` throws on a pull request without one.
+        p["updatedAt"].as_str()?;
     }
     prs.sort_by(|a, b| {
         rank(a).cmp(&rank(b)).then_with(|| {
             let (x, y) = (b["updatedAt"].as_str(), a["updatedAt"].as_str());
             crate::collate::locale_cmp(x.unwrap_or_default(), y.unwrap_or_default())
-                .unwrap_or(std::cmp::Ordering::Equal)
         })
     });
     let s = |v: &Value, k: &str| v[k].as_str().unwrap_or_default().to_owned();

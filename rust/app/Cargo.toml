@@ -17,6 +17,8 @@ profile-paths = { path = "../../packages/core/rust/profile-paths" }
 release-notes = { path = "../../packages/core/rust/release-notes" }
 format = { path = "../../packages/core/rust/format" }
 yaml-rust2 = "0.13.2"
+regress = { version = "=0.12.0", features = ["utf16"] }
+icu_collator = "=2.3.0"
 icu_normalizer = "=2.3.0"
 icu_properties = "=2.3.0"
 sha2 = "0.10"
@@ -26,5 +28,6 @@ diff-lines = { path = "../../packages/core/rust/diff-lines" }
 claude-stream-events = { path = "../../packages/core/rust/claude-stream-events" }
 codex-appserver-events = { path = "../../packages/core/rust/codex-appserver-events" }
 html-markdown = { path = "../../packages/core/rust/html-markdown" }
+js-json = { path = "../../packages/core/rust/js-json" }
 
 [workspace]
