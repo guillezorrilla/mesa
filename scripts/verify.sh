@@ -38,7 +38,14 @@ if run native; then
   cargo test --quiet --manifest-path packages/core/rust/js-json/Cargo.toml
   for unit in packages/*/rust/*/rust-anything.json rust/cli-help/rust-anything.json; do
     crate=$(dirname "$unit")
-    (cd "$(dirname "$(dirname "$crate")")" && rust-anything gate "rust/$(basename "$crate")" --held-out-cases 0)
+    dir=$(dirname "$(dirname "$crate")")
+    if [ "$(basename "$crate")" = html-markdown ]; then
+      # Owner-approved exception: its TypeScript is a 34-line wrapper over the Defuddle library, so
+      # gate's size limit (200x the original) cannot fit the Defuddle port; its cases still must match.
+      (cd "$dir" && rust-anything build rust/html-markdown && rust-anything diff rust/html-markdown)
+    else
+      (cd "$dir" && rust-anything gate "rust/$(basename "$crate")" --held-out-cases 0)
+    fi
   done
   # The push extension's decrypt logic against core's vectors.json (#1016); CryptoKit is Apple's.
   if [ "$(uname)" = Darwin ]; then
