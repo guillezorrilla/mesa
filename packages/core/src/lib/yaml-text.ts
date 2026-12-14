@@ -1,4 +1,4 @@
-import { isMap, parseDocument, stringify, type Document } from 'yaml';
+import { type Document, isMap, parseDocument, stringify } from 'yaml';
 import { MesaError } from './result.js';
 
 /**
