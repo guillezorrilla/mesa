@@ -1,6 +1,6 @@
 //! resolveRelativeUrls' `resolve` with `new URL(href, base).href` (WHATWG) for the URLs this port
 //! vouches for: http(s) with a plain host and no port, `mailto:` with plain characters, and paths
-//! relative to the base. `None` for any other.
+//! relative to the base or query-only. `None` for any other.
 
 /// A page URL: `scheme://host` and its path.
 pub struct Base {
@@ -173,7 +173,8 @@ impl Base {
             return Some(format!("{origin}{}", tail(path, more)));
         }
         if s.starts_with('?') {
-            return None;
+            // Query-only: the base's path, the new query and fragment.
+            return Some(format!("{}{}", self.origin, tail(&self.path, s)));
         }
         let (path, more) = split_rest(s);
         let full = if path.starts_with('/') {
@@ -203,5 +204,19 @@ mod tests {
             Some("https://cdn.example.com/x/?q#f")
         );
         assert_eq!(b.resolve("data:/x"), None);
+    }
+
+    #[test]
+    fn query_only_hrefs_keep_the_base_path() {
+        let b = Base::parse("https://example.com/a/b?x=1#h").unwrap();
+        assert_eq!(
+            b.resolve("?page=2").as_deref(),
+            Some("https://example.com/a/b?page=2")
+        );
+        assert_eq!(b.resolve("?").as_deref(), Some("https://example.com/a/b?"));
+        assert_eq!(
+            b.resolve("?q=a b#f").as_deref(),
+            Some("https://example.com/a/b?q=a%20b#f")
+        );
     }
 }

@@ -87,7 +87,6 @@ mod hook_pointer;
 mod hook_signals;
 mod hooks;
 mod host;
-mod html_markdown;
 mod http;
 mod impact;
 mod impact_mark;

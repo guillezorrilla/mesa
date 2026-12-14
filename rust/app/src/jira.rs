@@ -517,13 +517,12 @@ fn joined_text(values: &[Value], separator: &str) -> Option<String> {
 }
 
 /// `htmlToMarkdown` of a rendered field (`?? ''`), links resolved against `url`.
-fn markdown(html: &Value, url: &str) -> Option<String> {
-    crate::html_markdown::to_markdown(html.as_str().unwrap_or_default(), url)
+fn markdown(html: &Value, url: &str) -> String {
+    defuddle::web::html_to_markdown(html.as_str().unwrap_or_default(), url)
 }
 
 /// `readJiraIssue`: issue `key` on `site`, every page of its comments followed, its HTML as
-/// Markdown with links resolved against `url`, and the values of `fields`. `None` when its
-/// description or a comment holds HTML the converter does not vouch for.
+/// Markdown with links resolved against `url`, and the values of `fields`.
 fn read_issue(s: &Sources, site: &Value, key: &str, url: &str, fields: &[Value]) -> Got<Value> {
     let base = format!("{}/issue/{}", jira_api(site["id"].as_str()?), enc(key));
     let what = format!("Jira issue {key}");
@@ -604,13 +603,13 @@ fn read_issue(s: &Sources, site: &Value, key: &str, url: &str, fields: &[Value])
         .map_or(json!([]), Value::Array);
     optional(&mut out, "created", &raw["created"]);
     optional(&mut out, "updated", &raw["updated"]);
-    out["description"] = json!(markdown(&body["renderedFields"]["description"], url)?);
+    out["description"] = json!(markdown(&body["renderedFields"]["description"], url));
     let mut said = Vec::new();
     for c in &comments {
         said.push(json!({
             "author": c["author"]["displayName"].as_str().unwrap_or("Someone"),
             "created": c["created"],
-            "markdown": markdown(&c["renderedBody"], url)?,
+            "markdown": markdown(&c["renderedBody"], url),
         }));
     }
     out["comments"] = json!(said);

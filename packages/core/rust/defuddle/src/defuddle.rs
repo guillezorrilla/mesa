@@ -29,7 +29,11 @@ impl Defuddle {
     pub fn new(html: &str, url: &str) -> Defuddle {
         // The comment that closes a streamed boundary, which the parse would drop, kept as a mark.
         let html = html.replace("<!--/$-->", &format!("<{BOUNDARY_END}></{BOUNDARY_END}>"));
-        let mut doc = html_markdown::parse::parse_document(&html);
+        Defuddle::from_doc(html_markdown::parse::parse_document(&html), url)
+    }
+
+    /// `new Defuddle(document, { url })` of a document already parsed.
+    pub fn from_doc(mut doc: Dom, url: &str) -> Defuddle {
         let domain = crate::url::hostname(url).unwrap_or_default();
         let schema = crate::schema::extract(&doc);
         let github = crate::extractor_registry::github(&doc, url, &domain);

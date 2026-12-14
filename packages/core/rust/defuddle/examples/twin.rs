@@ -22,16 +22,9 @@ fn main() {
             }
             "hm" => {
                 let a = &v["args"];
-                let got = html_markdown::convert::html_to_markdown(
-                    a[0].as_str().unwrap(),
-                    a[1].as_str().unwrap(),
-                );
-                match got {
-                    Ok(md) => {
-                        json!({"same": v.get("ok").and_then(Value::as_str) == Some(md.as_str())})
-                    }
-                    Err(_) => json!({"same": null}),
-                }
+                let md =
+                    defuddle::web::html_to_markdown(a[0].as_str().unwrap(), a[1].as_str().unwrap());
+                json!({"same": v.get("ok").and_then(Value::as_str) == Some(md.as_str())})
             }
             "select" => {
                 let (html, url) = (v["html"].as_str().unwrap(), v["url"].as_str().unwrap());

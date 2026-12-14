@@ -11,23 +11,24 @@ pub fn readable_page(html: &str, url: &str) -> (String, String) {
     (title, html_to_markdown(&content, url))
 }
 
-/// html-markdown.ts `htmlToMarkdown` of a first pass's content: the same Defuddle, FAITHFUL, on a
-/// page holding it, then its Markdown. keepTaskBoxes has nothing to do: the first pass keeps no
-/// task item marks and no inputs.
-fn html_to_markdown(content: &str, url: &str) -> String {
-    if html_markdown::js::trim(content).is_empty() {
+/// html-markdown.ts `htmlToMarkdown`: `html` as Markdown, all of it, its relative links made
+/// absolute against `url`: keepTaskBoxes, then Defuddle FAITHFUL on a page holding it.
+pub fn html_to_markdown(html: &str, url: &str) -> String {
+    if html_markdown::js::trim(html).is_empty() {
         return String::new();
     }
-    let page = format!("<!doctype html><html><head></head><body>{content}</body></html>");
-    let html = Defuddle::new(&page, url)
+    let page = format!("<!doctype html><html><head></head><body>{html}</body></html>");
+    let mut doc = html_markdown::parse::parse_document(&page);
+    html_markdown::convert::keep_task_boxes(&mut doc);
+    let content = Defuddle::from_doc(doc, url)
         .parse_with(Options::faithful())
         .content;
-    html_markdown::convert::content_markdown(&html)
+    html_markdown::convert::content_markdown(&content)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::readable_page;
+    use super::{html_to_markdown, readable_page};
 
     #[test]
     fn a_page_as_markdown() {
@@ -72,6 +73,22 @@ mod tests {
         assert!(
             md.ends_with("> [!warning] Mind the gap\n> Keep left.\n\n> [!tip] Tip\n> Go slow."),
             "{md}"
+        );
+    }
+
+    #[test]
+    fn task_boxes_as_node_writes_them() {
+        let html = r#"<ul class="contains-task-list"><li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" disabled> Todo</li><li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" checked disabled> Done</li></ul><ol><li class="task-list-item"><input type="checkbox" checked=""> one</li></ol><p>Mid <input type="checkbox"> box</p>"#;
+        assert_eq!(
+            html_to_markdown(html, "https://github.com/o/r/issues/1"),
+            "- [ ] Todo\n- [x] Done\n1. \\[x\\] one\n\nMid \\[ \\] box"
+        );
+        assert_eq!(
+            html_to_markdown(
+                r##"<p><a href="?page=2">next</a> <a href="#top">top</a> <a href="?">q</a></p>"##,
+                "https://acme.atlassian.net/wiki/spaces/S/pages/1?x=1#h"
+            ),
+            "[next](https://acme.atlassian.net/wiki/spaces/S/pages/1?page=2) [top](#top) [q](https://acme.atlassian.net/wiki/spaces/S/pages/1?)"
         );
     }
 

@@ -68,7 +68,7 @@ pub fn content_markdown(content: &str) -> String {
 }
 
 /// keepTaskBoxes: Atlassian's task items and HTML checkboxes as `[x] ` and `[ ] `.
-fn keep_task_boxes(d: &mut Dom) {
+pub fn keep_task_boxes(d: &mut Dom) {
     for li in d.select(BODY, &["li"]) {
         if d.attr(li, "data-inline-task-id").is_some() {
             let mark = if d.has_class(li, "checked") {
