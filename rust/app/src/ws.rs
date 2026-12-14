@@ -99,15 +99,16 @@ impl Drop for Server {
     }
 }
 
-/// A WebSocket server on a free port of every interface (`::`, IPv4 peers too), refusing a peer
+/// A WebSocket server on a free port at `on` (`[::]:0`: every interface, IPv4 peers too), refusing a peer
 /// `admit` does not and any message over `max` bytes; each socket a peer opens goes to `accept`,
 /// which gives the handler of its events (each text frame, its close), run on its own thread.
 pub fn serve(
+    on: &str,
     max: usize,
     admit: fn(IpAddr) -> bool,
     accept: impl Fn(Socket) -> Box<dyn FnMut(Event) + Send> + Send + 'static,
 ) -> std::io::Result<Server> {
-    let listener = TcpListener::bind("[::]:0")?;
+    let listener = TcpListener::bind(on)?;
     let port = listener.local_addr()?.port();
     listener.set_nonblocking(true)?;
     let stop = Arc::new(AtomicBool::new(false));

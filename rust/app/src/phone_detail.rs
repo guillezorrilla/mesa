@@ -50,7 +50,7 @@ pub fn watched(
 /// session gone from the store or one with no agent conversation.
 pub fn chat_file(call: &Call, id: &str) -> Option<std::path::PathBuf> {
     let dir = crate::profile::path(call, "sessions")?;
-    let record = crate::records::get(std::path::Path::new(&dir), id)?;
+    let record = Value::Object(crate::records::get(std::path::Path::new(&dir), id)?);
     if record["view"] == "structured" {
         return crate::host_session::journal_file(call, id);
     }

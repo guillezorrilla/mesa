@@ -48,6 +48,11 @@ fn slug_name(reply: &str) -> Option<String> {
     crate::slug::word_slug(first, NAME_CHARS).filter(|s| !s.is_empty() && s != "none")
 }
 
+/// A record's field, `null` when it has none.
+fn at<'a>(r: &'a Map<String, Value>, key: &str) -> &'a Value {
+    r.get(key).unwrap_or(&Value::Null)
+}
+
 /// labels.ts `nameable`: an interactive session no person, or its agent, has named, and no review.
 fn nameable(r: &Map<String, Value>) -> bool {
     let set = |k: &str| r.get(k).is_some_and(crate::js_json::truthy);
@@ -59,20 +64,20 @@ fn nameable(r: &Map<String, Value>) -> bool {
 
 /// labels.ts `nameAsk`: one ask for a session named from its item's title, else one per turn.
 fn name_ask(r: &Map<String, Value>) -> Value {
-    if crate::js_json::truthy(&r["from"]["title"]) {
+    if crate::js_json::truthy(&at(r, "from")["title"]) {
         json!("title")
     } else {
-        r["lastState"]["at"].clone()
+        at(r, "lastState")["at"].clone()
     }
 }
 
 /// `sourceOf`: its ticket's title, else the person's first prompts in its transcript, else
 /// those its prompt hook logged, else its goal.
 fn source_of(call: &Call, r: &Map<String, Value>) -> Option<Vec<String>> {
-    if let Some(title) = r["from"]["title"].as_str().filter(|t| !t.is_empty()) {
+    if let Some(title) = at(r, "from")["title"].as_str().filter(|t| !t.is_empty()) {
         return Some(vec![title.to_owned()]);
     }
-    let agent = r["agent"].as_str().unwrap_or_default();
+    let agent = at(r, "agent").as_str().unwrap_or_default();
     if agent != "terminal"
         && let Some(conversation) = r.get("agentSessionId").and_then(Value::as_str)
         && let Some(Some(file)) = crate::usage_readers::transcript(agent, conversation)
@@ -83,7 +88,7 @@ fn source_of(call: &Call, r: &Map<String, Value>) -> Option<Vec<String>> {
         }
     }
     let events = crate::profile::path(call, "events")?;
-    let id = r["id"].as_str()?;
+    let id = at(r, "id").as_str()?;
     let hooked: Vec<String> = crate::hook_events::read(Path::new(&events), id)
         .unwrap_or_default()
         .iter()
@@ -96,7 +101,7 @@ fn source_of(call: &Call, r: &Map<String, Value>) -> Option<Vec<String>> {
     if !hooked.is_empty() {
         return Some(hooked);
     }
-    let goal = r["goal"].as_str().unwrap_or_default();
+    let goal = at(r, "goal").as_str().unwrap_or_default();
     Some(if crate::schema::js_trim(goal).is_empty() {
         vec![]
     } else {
@@ -207,7 +212,7 @@ fn name(
     if said.is_empty() {
         return Some(record);
     }
-    let from = &record["from"];
+    let from = at(&record, "from");
     let title = from["title"].as_str().filter(|t| !t.is_empty());
     let ticket = match (title, from["source"].as_str(), from["id"].as_str()) {
         (Some(_), Some(source), Some(item)) if crate::imports::is_ticket(source, item) => {

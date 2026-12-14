@@ -15,7 +15,13 @@ const HOSTS_MAX: usize = 8;
 /// cannot start (the phone stays on the relay until the listener restarts).
 pub fn listen(mailbox: &Mailbox) -> Option<crate::ws::Server> {
     let mailbox = mailbox.clone();
-    crate::ws::serve(FRAME_MAX, nearby, move |peer| mailbox.accept(peer)).ok()
+    // A debug build under test fakes listens on loopback only.
+    let on = if cfg!(debug_assertions) && std::env::var_os("MESA_TEST_BIN").is_some() {
+        "127.0.0.1:0"
+    } else {
+        "[::]:0"
+    };
+    crate::ws::serve(on, FRAME_MAX, nearby, move |peer| mailbox.accept(peer)).ok()
 }
 
 /// `isNearby`: loopback, a LAN's private ranges, link-local and a tailnet; an IPv4 peer of the
@@ -46,11 +52,8 @@ pub fn nearby(address: IpAddr) -> bool {
 /// link-local or a proxy's fake 198.18/15), Tailscale's first, at most HOSTS_MAX.
 /// shortcut: the interfaces are read from `ifconfig`, as std has no getifaddrs; IPv4 only, as core.
 pub fn hosts() -> Vec<String> {
-    let listed = std::process::Command::new("/sbin/ifconfig")
-        .output()
-        .map(|out| String::from_utf8_lossy(&out.stdout).into_owned())
-        .unwrap_or_default();
-    dialable(&listed)
+    let listed = crate::process::run("/sbin/ifconfig", &[], 5).map(|ran| ran.stdout);
+    dialable(&listed.unwrap_or_default())
 }
 
 fn dialable(ifconfig: &str) -> Vec<String> {

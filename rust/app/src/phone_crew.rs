@@ -43,7 +43,7 @@ fn tasks(call: &Call, coordinator: Option<&str>) -> Result<Vec<Value>, String> {
     let mut words = vec!["tasks"];
     words.extend(flag.as_deref());
     let listed = command(call, &words, &[])?;
-    Ok(listed.as_array().cloned().unwrap_or_default())
+    Ok(listed["tasks"].as_array().cloned().unwrap_or_default())
 }
 
 /// `gates.open`: the open gates, oldest first.
