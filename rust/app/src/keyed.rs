@@ -246,30 +246,40 @@ pub fn line(r: &Value) -> Vec<String> {
 }
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
+    Some(keyed(call).unwrap_or_else(|code| code))
+}
+
+/// The Keychain's answer that this port did not read (`None` from keychain.rs) as an error.
+fn unread<T>(json: bool, read: Option<Result<T, String>>) -> Result<T, ExitCode> {
+    match read {
+        Some(Ok(value)) => Ok(value),
+        Some(Err(message)) => Err(failed(json, &message)),
+        None => Err(failed(json, "the Keychain's answer could not be read")),
+    }
+}
+
+fn keyed(call: &Call) -> Result<ExitCode, ExitCode> {
     let json = call.json;
     let profile = crate::profile::current(call);
-    let config = match crate::config::loaded(call) {
-        Ok(config) => config,
-        Err(code) => return Some(code),
-    };
+    let config = crate::config::loaded(call)?;
+    // ConfigSchema defaults the model; a config that loaded has one.
+    let model_now = config["decisions"]["model"]
+        .as_str()
+        .unwrap_or("none")
+        .to_owned();
     match call.name.as_str() {
         "sources list" => {
             // Promise.all: every row's read starts before the first failure answers.
             let reads: Vec<_> = SOURCES
                 .iter()
                 .map(|(id, _)| connection::read(&profile, id))
-                .collect::<Option<_>>()?;
+                .collect();
             let mut rows = Vec::new();
-            let src = crate::source_fetch::Sources::of(call)?;
+            let src = crate::source_fetch::Sources::of(call)
+                .ok_or_else(|| failed(json, "the sources' settings could not be read"))?;
             for ((id, _), stored) in SOURCES.iter().zip(reads) {
-                let row = match stored {
-                    Err(message) => return Some(failed(json, &message)),
-                    Ok(stored) => row_of(&src, id, stored)?,
-                };
-                match row {
-                    Err(message) => return Some(failed(json, &message)),
-                    Ok(row) => rows.push(row),
-                }
+                let stored = unread(json, stored)?;
+                rows.push(unread(json, row_of(&src, id, stored))?);
             }
             let cells: Vec<Vec<String>> = rows.iter().map(line).collect();
             let refs: Vec<Vec<&str>> = cells
@@ -277,14 +287,11 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 .map(|r| r.iter().map(String::as_str).collect())
                 .collect();
             let text = crate::columns::columns(&refs).join("\n");
-            Some(say_data(json, &json!({"sources": rows}), &text))
+            Ok(say_data(json, &json!({"sources": rows}), &text))
         }
         "sources disconnect" => {
             let source = call.arg("source");
-            let removed = match connection::remove(&profile, source)? {
-                Err(message) => return Some(failed(json, &message)),
-                Ok(removed) => removed,
-            };
+            let removed = unread(json, connection::remove(&profile, source))?;
             let kept = if removed {
                 let action = crate::receipt_write::Action {
                     kind_type: "action",
@@ -295,7 +302,11 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                     outputs: json!({"source": source}),
                     ..Default::default()
                 };
-                crate::receipt_write::record(call, action)?
+                // A receipt that cannot be written is the warning recorder.ts gives.
+                crate::receipt_write::record(call, action).unwrap_or_else(|| {
+                    let warning = "no receipt: the receipt could not be written";
+                    (Value::Null, Some(warning.to_owned()))
+                })
             } else {
                 (Value::Null, None)
             };
@@ -305,34 +316,33 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 format!("{source} was not connected")
             };
             let data = json!({"source": source, "removed": removed});
-            Some(crate::receipt_write::recorded(json, data, &text, kept))
+            Ok(crate::receipt_write::recorded(json, data, &text, kept))
         }
         "decisions key list" => {
-            let (keys, cells) = match key_rows(&profile)? {
-                Err(message) => return Some(failed(json, &message)),
-                Ok(rows) => rows,
-            };
-            let model = config["decisions"]["model"].as_str()?;
+            let (keys, cells) = unread(json, key_rows(&profile))?;
+            let model = &model_now;
             let refs: Vec<Vec<&str>> = cells
                 .iter()
                 .map(|r| r.iter().map(String::as_str).collect())
                 .collect();
             let mut lines = crate::columns::columns(&refs);
             lines.push(format!("model {model}"));
-            Some(say_data(json, &json!({"keys": keys}), &lines.join("\n")))
+            Ok(say_data(json, &json!({"keys": keys}), &lines.join("\n")))
         }
         "decisions key remove" => {
-            let provider = call.one("provider")?;
-            let model = KEYS.iter().find(|(k, _)| *k == provider)?.1;
-            let before = config["decisions"]["model"].as_str()?.to_owned();
-            let removed = match crate::keychain::delete(&keys_service(&profile), provider)? {
-                Err(message) => return Some(failed(json, &message)),
-                Ok(removed) => removed,
+            let provider = call.arg("provider");
+            // keys.ts `keyProvider`.
+            let Some(&(_, model)) = KEYS.iter().find(|(k, _)| *k == provider) else {
+                let names: Vec<&str> = KEYS.iter().map(|(k, _)| *k).collect();
+                let message = format!("unknown key {provider}; one of {}", names.join(", "));
+                return Err(crate::output::usage_error(json, &message));
             };
-            let other_set = match has_key(&profile, other(model))? {
-                Err(message) => return Some(failed(json, &message)),
-                Ok(set) => set,
-            };
+            let before = model_now.clone();
+            let removed = unread(
+                json,
+                crate::keychain::delete(&keys_service(&profile), provider),
+            )?;
+            let other_set = unread(json, has_key(&profile, other(model)))?;
             let next = if before != model {
                 before.clone()
             } else if other_set {
@@ -340,11 +350,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             } else {
                 "none".to_owned()
             };
-            if next != before
-                && let Err(code) =
-                    crate::config_set::set_value(call, "decisions.model", json!(next))?
-            {
-                return Some(code);
+            if next != before {
+                set_model(call, &next)?;
             }
             let done = if removed {
                 format!("removed {provider}")
@@ -352,48 +359,54 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 format!("{provider} was not set")
             };
             let data = json!({"provider": provider, "removed": removed, "model": next});
-            Some(say_data(json, &data, &format!("{done}\nmodel {next}")))
+            Ok(say_data(json, &data, &format!("{done}\nmodel {next}")))
         }
         "decisions use" => {
-            let model = call.one("model")?;
-            if model != "none" {
+            let model = call.arg("model");
+            if model != "none" && !unread(json, has_key(&profile, model))? {
                 let key = key_of(model);
-                match has_key(&profile, model)? {
-                    Err(message) => return Some(failed(json, &message)),
-                    Ok(true) => {}
-                    Ok(false) => {
-                        let message =
-                            format!("{model} has no key: run mesa decisions key set {key}");
-                        return Some(crate::output::usage_error(json, &message));
-                    }
-                }
+                let message = format!("{model} has no key: run mesa decisions key set {key}");
+                return Err(crate::output::usage_error(json, &message));
             }
-            let changed = config["decisions"]["model"] != model;
-            if let Err(code) = crate::config_set::set_value(call, "decisions.model", json!(model))?
-            {
-                return Some(code);
-            }
-            Some(say_data(
+            let changed = model_now != model;
+            set_model(call, model)?;
+            Ok(say_data(
                 json,
                 &json!({"model": model, "changed": changed}),
                 &format!("model {model}"),
             ))
         }
-        // unpair finds no pairing: nothing changed, so no receipt. One kept goes to the broker.
-        "phone unpair" | "phone status" => match pairing(&profile)? {
-            Err(message) => Some(failed(json, &message)),
-            Ok(Some(kept)) if call.name == "phone unpair" => {
-                crate::phone_pair::unpair(call, &profile, &kept)
+        // "phone unpair" and "phone status", the rest the unit routes here. unpair finds no
+        // pairing: nothing changed, so no receipt. One kept goes to the broker.
+        _ => match unread(json, pairing(&profile))? {
+            Some(kept) => {
+                let answered = if call.name == "phone unpair" {
+                    crate::phone_pair::unpair(call, &profile, &kept)
+                } else {
+                    crate::phone_pair::status(call, &profile, &kept)
+                };
+                answered.ok_or_else(|| failed(json, "the phone's broker could not be reached"))
             }
-            Ok(Some(kept)) => crate::phone_pair::status(call, &profile, &kept),
-            Ok(None) if call.name == "phone unpair" => Some(say_data(
+            None if call.name == "phone unpair" => Ok(say_data(
                 json,
                 &json!({"unpaired": false, "receipt": null}),
                 "not paired",
             )),
-            Ok(None) => Some(say_data(json, &json!({"paired": false}), "not paired")),
+            None => Ok(say_data(json, &json!({"paired": false}), "not paired")),
         },
-        _ => None,
+    }
+}
+
+/// `config.set('decisions.model', model)` as the decision models set it.
+fn set_model(call: &Call, model: &str) -> Result<(), ExitCode> {
+    match crate::config_set::set_value(call, "decisions.model", json!(model)) {
+        Some(Ok(_)) => Ok(()),
+        Some(Err(code)) => Err(code),
+        None => {
+            let file = crate::profile::path_of(call, "config");
+            let message = format!("{file}: decisions.model could not be set");
+            Err(crate::output::fail(call.json, "internal", &message))
+        }
     }
 }
 
