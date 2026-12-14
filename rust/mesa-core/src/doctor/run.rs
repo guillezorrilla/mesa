@@ -377,7 +377,7 @@ fn obsidian_check() -> Option<Value> {
     let bundle = "/Applications/Obsidian.app/Contents/MacOS/obsidian-cli";
     let Some(path) = [registered, bundle]
         .into_iter()
-        .find(|p| Path::new(p).exists())
+        .find(|p| Path::new(&crate::shared::process::program(p)).exists())
     else {
         return Some(json!({
             "name": "obsidian",

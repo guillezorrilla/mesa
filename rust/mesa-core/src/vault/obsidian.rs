@@ -162,7 +162,7 @@ pub fn open(call: &Call) -> Option<ExitCode> {
             "/Applications/Obsidian.app/Contents/MacOS/obsidian-cli",
         ]
         .iter()
-        .any(|p| Path::new(p).exists());
+        .any(|p| Path::new(&crate::shared::process::program(p)).exists());
         let message = format!(
             "Obsidian does not know the vault {vault} yet: open it once with \"Open folder as vault\" in Obsidian, then retry"
         );

@@ -308,6 +308,8 @@ fn fake_tools(bin: &Path, root: &Path) {
         // rust's tmux-safe guard: this case's TMUX_TMPDIR only, and no -S outside the case.
         Some(real) => format!(
             "[ \"$TMUX_TMPDIR\" = '{tmp}' ] && [ -d \"$TMUX_TMPDIR\" ] || {{ echo 'app case tmux: refused, TMUX_TMPDIR is not the case' >&2; exit 1; }}\n\
+             # The recorder's tmux was 3.8; doctor shows the version, so every host answers as it did.\n\
+             [ \"$1\" = -V ] && {{ echo 'tmux 3.8'; exit 0; }}\n\
              prev=\n\
              for a in \"$@\"; do\n\
              \x20 case \"$prev\" in\n\
