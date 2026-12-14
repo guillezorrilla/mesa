@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["projects", "clone", "mesa://other?url=https://example.test/x.git", "--json"]
+status.code = 2
+fs.sandbox = true

@@ -1,0 +1,4 @@
+bin.name = "mesa"
+args = ["projects", "set", "lantern-cove", "worktrees.fetch", "true", "--json"]
+status.code = 0
+fs.sandbox = true

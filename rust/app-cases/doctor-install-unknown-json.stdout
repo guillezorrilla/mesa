@@ -1,0 +1,1 @@
+{"ok":false,"error":{"code":"usage","message":"cannot install nope; one of: tmux, claude, codex, gh, twg, obsidian"}}

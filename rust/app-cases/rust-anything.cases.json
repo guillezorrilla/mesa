@@ -710,8 +710,16 @@
       "digest": "e7029e41285dc5475076ff3a8f84273723e802e8bc0d97db8daddf2372fac0e2",
       "wild": []
     },
+    "doctor-fix-json": {
+      "digest": "2a97af35c769ca11cc822fa0c877a215323d776855b9c54238e9bbcfdec741fd",
+      "wild": []
+    },
     "doctor-help": {
       "digest": "523bb165a57a9393dc621cd10bf34735ffb11251669f728cd4edb20b2c2255ae",
+      "wild": []
+    },
+    "doctor-install-unknown-json": {
+      "digest": "119f363ef730823950a59e151985621a9158e311aba5db3e8044ec07e75258b8",
       "wild": []
     },
     "doctor-json": {
@@ -1800,6 +1808,14 @@
       "digest": "91e09d689330d3354c57f880a580d09262d91c968cc26960935c18037d055527",
       "wild": []
     },
+    "installs-off-json": {
+      "digest": "3cf91ca25a1998696891e8db809d3c00b81dc9aa40c5458f940c7d20c42080f9",
+      "wild": []
+    },
+    "installs-on-json": {
+      "digest": "583e62d77cc1e49ce6ab9b4af01a28b1b95e80644c1601d07d633b2b42506dc0",
+      "wild": []
+    },
     "installs-text": {
       "digest": "cef3422bf56ed177b39e2e24edcabc96154c2d64aaafa418bd96ae2a12f43312",
       "wild": []
@@ -2564,6 +2580,10 @@
       "digest": "b6f25627e2e60a2b1621811b0e6bda3ab38b5f3ce8383bad98e397f8f51accdb",
       "wild": []
     },
+    "profile-remove-self-json": {
+      "digest": "4800b8d96808a929fcccaaa3904aa7d439329cfc0c322da11049987b749001a5",
+      "wild": []
+    },
     "profile-remove-text": {
       "digest": "a2d5aa1ed832c7b48a0a9e8bf447d370f2c5cbe425bcf6877e99582ff60d741d",
       "wild": []
@@ -2576,12 +2596,20 @@
       "digest": "509ccb121c5583334b529e371e7472b3ec9c37b816e0ef3da721f2eb79826354",
       "wild": []
     },
+    "profile-rename-taken-json": {
+      "digest": "cc78ab5a3ec03b7ede98dbe78a5a255902df2f1883fa7764f7d2c29587191dd0",
+      "wild": []
+    },
     "profile-rename-text": {
       "digest": "86f05db12095547ec14149372585c9a8f951cdb3de948858898927f4ed4e3456",
       "wild": []
     },
     "profile-text": {
       "digest": "4263c96c96e88035aeaafa71976866f1e678f2f46f1d1b5de93353651c891338",
+      "wild": []
+    },
+    "profile-use-missing-json": {
+      "digest": "72508be108db2a6a59b5f946fac2f50d5f012ca0057d4328067b6f6f6773917f",
       "wild": []
     },
     "progress-both-text": {
@@ -2594,6 +2622,14 @@
     },
     "progress-json": {
       "digest": "7993ab0fd21b703bbdb2c49d475b32ce51e310cd7f00b05d772b480a7b4d6077",
+      "wild": []
+    },
+    "projects-clone-bad-link-json": {
+      "digest": "b7c6b485e31ce306c039bdf74e42266d24d36e8ef0d12f632e3a97f9e6b1e605",
+      "wild": []
+    },
+    "projects-clone-credentials-json": {
+      "digest": "057f35c9f0da2ed28098f77c642624d1fd41676ff176a44f10a6294ddd2f33aa",
       "wild": []
     },
     "projects-clone-help": {
@@ -2632,12 +2668,24 @@
       "digest": "42587d987d8ce7ba8a11415752d0371f112229ebff7c2a4ed290d126c6108218",
       "wild": []
     },
+    "projects-set-fetch-json": {
+      "digest": "1a6e6076533b5c2ddef390d920eb7b4a45c4e2865e6a265d06be44d7d77f82a5",
+      "wild": []
+    },
     "projects-set-help": {
       "digest": "d1c0ce998817718d08aaad1e0ca9eecf856e170ac820058d507f3c6f3af3f932",
       "wild": []
     },
     "projects-set-json": {
       "digest": "394d2c6cf5f8d2eb12497283b310a24c74bda9b2d52f9f94c648768806806fd9",
+      "wild": []
+    },
+    "projects-set-unknown-path-json": {
+      "digest": "b4f88e872b9b4954af475240bc805e9528444a902602c1f16fdd2411c0cd8d63",
+      "wild": []
+    },
+    "projects-set-unset-json": {
+      "digest": "000e9a2e924f9f12c0429146440cf9be11458ab0176bb1e53f4b3f82c3866237",
       "wild": []
     },
     "projects-sort-bogus-json": {
@@ -2658,6 +2706,10 @@
     },
     "projects-trust-json": {
       "digest": "b5194062e1d0937fb672c08cef530af1542d681c2aebe0a649c923c10236e776",
+      "wild": []
+    },
+    "projects-trust-stale-expect-json": {
+      "digest": "d0535c3b33251d87cc66a0964cd2e1f5dc8b6cb1acb406a07e9077b8e781dd72",
       "wild": []
     },
     "projects-trust-text": {
@@ -2714,6 +2766,10 @@
     },
     "prompts-remove-none-text": {
       "digest": "cd649615ab11cdfb3a57f16a422cbf6597296bc06ded3759f238bd271db0f9c6",
+      "wild": []
+    },
+    "prompts-save-accented-json": {
+      "digest": "52f9f7aabb575ad78719dc6648f2968232db98b68db21ea7d3b03849bf90eba9",
       "wild": []
     },
     "prompts-save-empty-json": {
@@ -4048,6 +4104,10 @@
     },
     "update-channel-json": {
       "digest": "5ad0c56f6bff9c669d75f3cbb8cc359d46b8ab9c9400e8085ab02ec3f17ef673",
+      "wild": []
+    },
+    "update-channel-set-beta-json": {
+      "digest": "6db6d46e494fbe4cf4f3e2a9b4026d3b4553749761ec6455f43c138bac6dc70c",
       "wild": []
     },
     "update-channel-text": {
