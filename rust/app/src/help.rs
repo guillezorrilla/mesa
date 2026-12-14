@@ -7,22 +7,27 @@ use cli_help::port;
 use serde_json::{Map, Value, json};
 
 use crate::dispatch::Call;
-use crate::output::say_data;
+use crate::output::{fail, say_data};
 use crate::table::table;
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
+    // What the help port throws on a table it cannot read (JS's TypeError) is internal.
+    Some(help(call).unwrap_or_else(|e| fail(call.json, "internal", &e)))
+}
+
+fn help(call: &Call) -> Result<ExitCode, String> {
     let table = table();
     let reference: Vec<Value> = table
         .commands()
         .iter()
         .map(reference)
-        .collect::<Option<_>>()?;
+        .collect::<Result<_, _>>()?;
     let text = if call.values.given("agent") {
         markdown(&reference, &table.globals)?
     } else {
-        port::main_help(table.commands.clone(), table.globals.clone()).ok()?
+        port::main_help(table.commands.clone(), table.globals.clone())?
     };
-    Some(say_data(call.json, &Value::Array(reference), &text))
+    Ok(say_data(call.json, &Value::Array(reference), &text))
 }
 
 /// `flagEntries`: each flag's name, type, whether it is required, and its description.
@@ -48,17 +53,22 @@ fn flag_entries(flags: Option<&Value>) -> Vec<Value> {
         .collect()
 }
 
-fn flag_word(f: &Value) -> Option<String> {
-    let word = port::flag_word(f["name"].as_str()?.to_owned(), f["type"].clone()).ok()?;
-    Some(word.as_str()?.to_owned())
+fn flag_word(f: &Value) -> Result<String, String> {
+    let word = port::flag_word(text(&f["name"]), f["type"].clone())?;
+    Ok(text(&word))
+}
+
+/// A string of the command table, empty where it holds none.
+fn text(v: &Value) -> String {
+    v.as_str().unwrap_or_default().to_owned()
 }
 
 /// `commandReference` for one command: its synopsis with every flag, args and flags as data.
-fn reference(c: &Value) -> Option<Value> {
+fn reference(c: &Value) -> Result<Value, String> {
     let flags = flag_entries(c.get("flags"));
-    let mut words = vec!["mesa".to_owned(), c["name"].as_str()?.to_owned()];
-    for w in port::arg_words(c.clone()).ok()?.as_array()? {
-        words.push(w.as_str()?.to_owned());
+    let mut words = vec!["mesa".to_owned(), text(&c["name"])];
+    for w in port::arg_words(c.clone())?.as_array().into_iter().flatten() {
+        words.push(text(w));
     }
     for f in &flags {
         let word = flag_word(f)?;
@@ -75,14 +85,14 @@ fn reference(c: &Value) -> Option<Value> {
         .unwrap_or_default()
         .iter()
         .map(|spec| {
-            let spec = spec.as_str()?;
+            let spec = spec.as_str().unwrap_or_default();
             let (name, optional) = match (spec.strip_suffix("..."), spec.strip_suffix('?')) {
                 (Some(name), _) | (None, Some(name)) => (name, true),
                 (None, None) => (spec, false),
             };
-            Some(json!({"name": name, "required": !optional}))
+            json!({"name": name, "required": !optional})
         })
-        .collect::<Option<_>>()?;
+        .collect();
     let mut entry = Map::new();
     entry.insert("name".into(), c["name"].clone());
     entry.insert("usage".into(), json!(words.join(" ")));
@@ -94,7 +104,7 @@ fn reference(c: &Value) -> Option<Value> {
     if let Some(example) = c.get("example") {
         entry.insert("example".into(), example.clone());
     }
-    Some(Value::Object(entry))
+    Ok(Value::Object(entry))
 }
 
 /// JS template interpolation of a string that may be missing.
@@ -103,7 +113,7 @@ fn shown(v: &Value) -> String {
         .map_or_else(|| "undefined".to_owned(), str::to_owned)
 }
 
-fn flag_items(flags: &[Value]) -> Option<Vec<String>> {
+fn flag_items(flags: &[Value]) -> Result<Vec<String>, String> {
     flags
         .iter()
         .map(|f| {
@@ -112,7 +122,7 @@ fn flag_items(flags: &[Value]) -> Option<Vec<String>> {
             } else {
                 ""
             };
-            Some(format!(
+            Ok(format!(
                 "- `{}`{required}: {}",
                 flag_word(f)?,
                 shown(&f["description"])
@@ -122,10 +132,11 @@ fn flag_items(flags: &[Value]) -> Option<Vec<String>> {
 }
 
 /// `referenceMarkdown`: the preamble, the global flags, then one section per first word.
-fn markdown(reference: &[Value], globals: &Value) -> Option<String> {
+fn markdown(reference: &[Value], globals: &Value) -> Result<String, String> {
     let mut groups: Vec<(String, Vec<&Value>)> = Vec::new();
     for c in reference {
-        let group = c["name"].as_str()?.split(' ').next()?.to_owned();
+        let name = text(&c["name"]);
+        let group = name.split(' ').next().unwrap_or_default().to_owned();
         match groups.iter_mut().find(|(g, _)| *g == group) {
             Some((_, members)) => members.push(c),
             None => groups.push((group, vec![c])),
@@ -153,7 +164,7 @@ fn markdown(reference: &[Value], globals: &Value) -> Option<String> {
                 shown(&c["description"]),
                 String::new(),
             ];
-            let flags = c["flags"].as_array()?;
+            let flags = c["flags"].as_array().map(Vec::as_slice).unwrap_or_default();
             if !flags.is_empty() {
                 section.extend(flag_items(flags)?);
                 section.push(String::new());
@@ -163,5 +174,5 @@ fn markdown(reference: &[Value], globals: &Value) -> Option<String> {
         }
     }
     lines.push(String::new());
-    Some(lines.join("\n"))
+    Ok(lines.join("\n"))
 }

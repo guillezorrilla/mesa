@@ -47,7 +47,7 @@ const BINARIES: [(&str, &str, &str, &str); 6] = [
 /// Homebrew command, run with 15 minutes for a cask download.
 pub fn install(call: &Call) -> Option<ExitCode> {
     let json = call.json;
-    let name = call.one("name")?;
+    let name = call.arg("name");
     let installable: Vec<(&str, &str)> = BINARIES
         .iter()
         .filter(|b| b.3.starts_with("brew "))
@@ -60,7 +60,14 @@ pub fn install(call: &Call) -> Option<ExitCode> {
         return Some(crate::output::usage_error(json, &message));
     };
     let args: Vec<&str> = command.split(' ').skip(1).collect();
-    Some(match crate::process::exec("brew", &args, 15 * 60, None)? {
+    let Some(ran) = crate::process::exec("brew", &args, 15 * 60, None) else {
+        return Some(crate::output::fail(
+            json,
+            "internal",
+            &format!("`{command}` failed"),
+        ));
+    };
+    Some(match ran {
         Ok(_) => crate::output::say_data(
             json,
             &json!({"name": name, "installed": true}),
@@ -78,20 +85,29 @@ pub fn install(call: &Call) -> Option<ExitCode> {
 }
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
-    let home = std::env::var("HOME").ok().filter(|h| !h.is_empty())?;
-    let stopped = if call.values.given("fix") {
-        Some(crate::leftovers::stop(&home)?)
-    } else {
-        None
+    let json = call.json;
+    let fixed = call
+        .values
+        .given("fix")
+        .then(|| crate::leftovers::stop(&crate::profiles::home()));
+    if fixed.as_ref().is_some_and(Option::is_none) {
+        let message = "the tmux servers of deleted profiles could not be listed";
+        return Some(crate::output::fail(json, "internal", message));
+    }
+    let stopped = fixed.flatten();
+    let Some(mut report) = report(call) else {
+        let message = "a doctor check could not be read";
+        return Some(crate::output::fail(json, "internal", message));
     };
-    let mut report = report(call)?;
     let mark = |s: &str| match s {
         "ok" => "ok",
         "warn" => "warn",
         _ => "FAIL",
     };
     let cells: Vec<[String; 4]> = report["checks"]
-        .as_array()?
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default()
         .iter()
         .map(|c| {
             let text = |k: &str| c[k].as_str().unwrap_or_default().to_string();
@@ -134,14 +150,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
 
 /// `doctorService().doctor`: the report, recorded in the inbox when the profile has a config.
 pub(crate) fn report(call: &Call) -> Option<Value> {
-    let home = std::env::var("HOME").ok().filter(|h| !h.is_empty())?;
+    let home = crate::profiles::home();
     let profile = crate::profile::current(call);
     let root = crate::profile::path_of(call, "root");
     let config_file = crate::profile::path_of(call, "config");
-    // A Command server answers this call in the app, whose mesa (its hooks' command) is not this one.
-    if Path::new(&crate::profile::path_of(call, "commandSocket")).exists() {
-        return None;
-    }
     let config = crate::config::load(Path::new(&config_file))?;
     let socket = format!("mesa-{profile}");
     let env = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());

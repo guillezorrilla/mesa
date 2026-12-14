@@ -9,7 +9,7 @@ use std::process::ExitCode;
 use serde_json::{Map, Value, json};
 
 use crate::dispatch::Call;
-use crate::output::say_data;
+use crate::output::{Failure, say_data};
 use crate::pr_event_ledger::Told;
 use crate::schema::iso_ms;
 
@@ -42,61 +42,70 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     if call.values.given("deliver") {
         return crate::pr_event_delivery::answer(call);
     }
-    let (_, found) = scan(call)?;
-    let config = crate::config::load(Path::new(&crate::profile::path_of(call, "config")))??;
-    let enabled = config["sessions"]["prEvents"].as_bool()?;
+    let json = call.json;
+    let found = match scan(call) {
+        Ok((_, found)) => found,
+        Err(failure) => return Some(failure.answer(json)),
+    };
+    // ctx.config(): the profile opened, its config read.
+    let config = match crate::config::loaded(call) {
+        Ok(config) => config,
+        Err(code) => return Some(code),
+    };
+    let enabled = config["sessions"]["prEvents"] != false;
     let on = if enabled {
         "on"
     } else {
         "off (sessions.prEvents)"
     };
-    let mut lines = vec![format!("{}; forwarding {on}", gh_line(&found.gh)?)];
+    let mut lines = vec![format!("{}; forwarding {on}", gh_line(&found.gh))];
     for e in &found.events {
+        let text = |k: &str| e[k].as_str().unwrap_or_default();
         lines.push(format!(
             "{} #{} {} {} {}",
-            e["session"].as_str()?,
-            number(&e["pr"]["number"])?,
-            e["kind"].as_str()?,
-            e["at"].as_str()?,
-            e["url"].as_str()?
+            text("session"),
+            number(&e["pr"]["number"]),
+            text("kind"),
+            text("at"),
+            text("url")
         ));
     }
-    lines.extend(problem_lines(&found.problems)?);
+    lines.extend(problem_lines(&found.problems));
     let data = json!({"enabled": enabled, "gh": found.gh, "events": found.events, "problems": found.problems});
     Some(say_data(call.json, &data, &lines.join("\n")))
 }
 
 /// The CLI's `ghLine`.
-pub fn gh_line(gh: &Value) -> Option<String> {
-    Some(match gh["state"].as_str()? {
-        "ready" => format!("gh: ready ({})", gh["version"].as_str()?),
+pub fn gh_line(gh: &Value) -> String {
+    let text = |k: &str| gh[k].as_str().unwrap_or_default();
+    match text("state") {
+        "ready" => format!("gh: ready ({})", text("version")),
         "unauthenticated" => "gh: not logged in; run gh auth login".to_owned(),
         "missing" => "gh: not installed".to_owned(),
-        _ => format!("gh: unavailable ({})", gh["reason"].as_str()?),
-    })
+        _ => format!("gh: unavailable ({})", text("reason")),
+    }
 }
 
 /// Each problem as the CLI prints it: `<project>[ #<pr>]: <reason>`.
-pub fn problem_lines(problems: &[Value]) -> Option<Vec<String>> {
+pub fn problem_lines(problems: &[Value]) -> Vec<String> {
     problems
         .iter()
         .map(|p| {
             let pr = match p.get("pr") {
-                Some(n) => format!(" #{}", number(n)?),
+                Some(n) => format!(" #{}", number(n)),
                 None => String::new(),
             };
-            Some(format!(
-                "{}{pr}: {}",
-                p["project"].as_str()?,
-                p["reason"].as_str()?
-            ))
+            let text = |k: &str| p[k].as_str().unwrap_or_default();
+            format!("{}{pr}: {}", text("project"), text("reason"))
         })
         .collect()
 }
 
-/// A JSON number as JavaScript prints it.
-fn number(n: &Value) -> Option<String> {
-    Some(crate::js_json::number_text(n.as_f64()?))
+/// A JSON number as JavaScript prints it (gh's numbers; anything else as empty).
+pub fn number(n: &Value) -> String {
+    n.as_f64()
+        .map(crate::js_json::number_text)
+        .unwrap_or_default()
 }
 
 /// `sendable` with a worktree (`watched`): a live Mesa agent session, or a sleeping one, in a
@@ -111,27 +120,31 @@ pub fn watched(row: &Value) -> bool {
 }
 
 /// The service's `scan`: the board's watched rows, and what gh finds on their pull requests.
-pub fn scan(call: &Call) -> Option<(Vec<Value>, Scan)> {
-    let told = crate::pr_event_ledger::read(Path::new(&crate::profile::path_of(call, "prEvents")))?;
+pub fn scan(call: &Call) -> Result<(Vec<Value>, Scan), Failure> {
+    let broken = |what: &str| Failure::internal(format!("{what} does not read"));
+    let ledger = crate::profile::path_of(call, "prEvents");
+    let told = crate::pr_event_ledger::read(Path::new(&ledger)).ok_or_else(|| broken(&ledger))?;
     let rows = match crate::board::empty(call) {
         Some(()) => Vec::new(),
-        None => crate::board_look::rows(call, "board")?,
+        None => crate::board_look::rows(call, "board").ok_or_else(|| broken("the board"))?,
     };
     let rows: Vec<Value> = rows.into_iter().filter(watched).collect();
     let mut watches = Vec::new();
     for row in &rows {
         for (project, worktree) in crate::holders::held(row) {
+            let text = |v: &Value| v.as_str().unwrap_or_default().to_owned();
             watches.push(Watch {
-                session: row["id"].as_str()?.to_owned(),
+                session: text(&row["id"]),
                 project,
-                branch: worktree["branch"].as_str()?.to_owned(),
-                cwd: worktree["path"].as_str()?.to_owned(),
-                since: row["startedAt"].as_str()?.to_owned(),
+                branch: text(&worktree["branch"]),
+                cwd: text(&worktree["path"]),
+                since: text(&row["startedAt"]),
             });
         }
     }
-    let found = scan_prs(&watches, &told)?;
-    Some((rows, found))
+    let found = scan_prs(&watches, &told)
+        .ok_or_else(|| Failure::internal("the pull requests could not be read with gh"))?;
+    Ok((rows, found))
 }
 
 /// `scanPrEvents`: one `gh pr list` per project, then one `gh pr view` and one `gh api` per
@@ -176,7 +189,7 @@ fn scan_prs(watches: &[Watch], told: &Told) -> Option<Scan> {
             }
         }
         for (pr, ids) in crate::pull_requests::match_branches(&prs, &branches) {
-            let n = number(&pr["number"])?;
+            let n = number(&pr["number"]);
             if pr["state"] != "OPEN" {
                 for session in ids {
                     found.checked.push(Checked {

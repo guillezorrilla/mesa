@@ -1,8 +1,7 @@
 //! Glue from the front door to `git-path`: the `mesa git` commands, each on a registered project's
 //! checkout (git.rs). `git status`, `git diff`, `git tracking`, `git branches`, `git stashes` and
-//! `git graph` (every branch) of a project's root are
-//! answered; a selected worktree (`--checkout`), every other git command and anything git.rs
-//! leaves go to the original.
+//! `git graph` of a project's root or the checkout `--checkout` selects are answered here; the
+//! other git commands by their owners.
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -11,7 +10,7 @@ use clap::ArgMatches;
 use serde_json::Value;
 
 use crate::dispatch::{self, Call, Step};
-use crate::output::{fail, say_data};
+use crate::output::{Failure, fail, say_data};
 
 pub fn run(_command: &str, _matches: &ArgMatches) -> ExitCode {
     let argv: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
@@ -21,20 +20,6 @@ pub fn run(_command: &str, _matches: &ArgMatches) -> ExitCode {
         None => crate::original::run(&argv),
     }
 }
-
-/// The git commands answered here, of a project's root checkout.
-const ANSWERED: [&str; 10] = [
-    "git status",
-    "git insight",
-    "git compare",
-    "git fix",
-    "git pr-text",
-    "git diff",
-    "git tracking",
-    "git branches",
-    "git stashes",
-    "git graph",
-];
 
 fn answer(call: &Call) -> Option<ExitCode> {
     if crate::git_write::ANSWERED.contains(&call.name.as_str()) {
@@ -52,24 +37,22 @@ fn answer(call: &Call) -> Option<ExitCode> {
     if call.name == "git pr-text" || call.name == "git message" {
         return crate::git_text::answer(call);
     }
-    if !ANSWERED.contains(&call.name.as_str())
-        || call.values.given("checkout")
-        || (call.values.given("branch") && call.name != "git graph")
-    {
-        return None;
-    }
-    // ctx.open(): the profile's config loads first.
-    if let Err(code) = crate::config::loaded(call) {
-        return Some(code);
-    }
-    let registry =
-        crate::projects::registry(Path::new(&crate::profile::path_of(call, "registry")))?;
-    let project = call.one("project")?;
-    let checkout = match crate::git::root_checkout(&registry, project)? {
-        Ok(checkout) => checkout,
-        Err((code, message)) => return Some(fail(call.json, code, &message)),
-    };
+    Some(read(call).unwrap_or_else(|code| code))
+}
+
+/// The reading commands (status, insight, compare, fix, diff, tracking, branches, stashes,
+/// graph) of the project's root, or of the checkout `--checkout` selects.
+fn read(call: &Call) -> Result<ExitCode, ExitCode> {
+    let json = call.json;
+    let broken = |what: &str| Failure::internal(format!("{what} could not be read")).answer(json);
+    let project = call.arg("project");
+    // ctx.open(), the registry, then resolveCheckout.
+    let checkout = crate::git::selected_checkout(call, project)
+        .ok_or_else(|| broken(&format!("the checkout of {project}")))??;
+    let path = checkout["path"].as_str().unwrap_or_default().to_owned();
+    let in_checkout = |what: &str| broken(&format!("{what} in {path}"));
     let s = |v: &Value| v.as_str().unwrap_or_default().to_owned();
+    let list = |v: &Value| v.as_array().cloned().unwrap_or_default();
     let short = |v: &Value| s(v).chars().take(7).collect::<String>();
     let table = |rows: Vec<Vec<String>>| {
         let refs: Vec<Vec<&str>> = rows
@@ -79,8 +62,13 @@ fn answer(call: &Call) -> Option<ExitCode> {
         crate::columns::columns(&refs).join("\n")
     };
     match call.name.as_str() {
-        "git insight" => return crate::git_insight::answer(call, project, checkout),
-        "git fix" => return crate::hook_fix::answer(call, checkout),
+        "git insight" => {
+            return crate::git_insight::answer(call, project, checkout)
+                .ok_or_else(|| in_checkout("the insight"));
+        }
+        "git fix" => {
+            return crate::hook_fix::answer(call, checkout).ok_or_else(|| in_checkout("the hooks"));
+        }
         "git compare" => {
             let (base, head) = (call.arg("base"), call.arg("head"));
             let text = |c: &Value| {
@@ -91,20 +79,25 @@ fn answer(call: &Call) -> Option<ExitCode> {
                     s(&c["patch"])
                 )
             };
-            return Some(match crate::git::compare(checkout, base, head)? {
-                Ok(compared) => say_data(call.json, &compared, &text(&compared)),
-                Err(message) => crate::output::usage_error(call.json, &message),
+            let compared = crate::git::compare(checkout, base, head)
+                .ok_or_else(|| in_checkout(&format!("{base}...{head}")))?;
+            return Ok(match compared {
+                Ok(compared) => say_data(json, &compared, &text(&compared)),
+                Err(message) => crate::output::usage_error(json, &message),
             });
         }
         _ => {}
     }
     if call.name == "git branches" {
-        let root = registry.iter().find(|e| e["name"] == project)?["path"]
-            .as_str()?
-            .to_owned();
-        let listed = crate::git::branches(checkout, &root)?;
-        let rows: Vec<Vec<String>> = listed["branches"]
-            .as_array()?
+        let file = crate::profile::path_of(call, "registry");
+        let registry = crate::projects::registry(Path::new(&file)).ok_or_else(|| broken(&file))?;
+        let root = registry
+            .iter()
+            .find(|e| e["name"] == project)
+            .map_or(String::new(), |e| s(&e["path"]));
+        let listed =
+            crate::git::branches(checkout, &root).ok_or_else(|| in_checkout("the branches"))?;
+        let rows: Vec<Vec<String>> = list(&listed["branches"])
             .iter()
             .map(|b| {
                 let mark = if b["current"] == true { "*" } else { " " };
@@ -122,11 +115,12 @@ fn answer(call: &Call) -> Option<ExitCode> {
         } else {
             table(rows)
         };
-        return Some(say_data(call.json, &listed, &text));
+        return Ok(say_data(json, &listed, &text));
     }
     if call.name == "git tracking" {
-        return Some(match crate::git::tracking(checkout)? {
-            Err(message) => crate::output::usage_error(call.json, &message),
+        let tracked = crate::git::tracking(checkout).ok_or_else(|| in_checkout("the upstream"))?;
+        return Ok(match tracked {
+            Err(message) => crate::output::usage_error(json, &message),
             Ok(t) => {
                 let text = format!(
                     "{} tracks {}/{}",
@@ -134,34 +128,33 @@ fn answer(call: &Call) -> Option<ExitCode> {
                     s(&t["remote"]),
                     s(&t["upstream"])
                 );
-                say_data(call.json, &t, &text)
+                say_data(json, &t, &text)
             }
         });
     }
     if call.name == "git diff" {
         let path = call.one("path");
         let pathspec = match path.map(|p| git_path::port::literal_path(p.to_owned())) {
-            Some(Err(message)) => return Some(crate::output::usage_error(call.json, &message)),
+            Some(Err(message)) => return Err(crate::output::usage_error(json, &message)),
             Some(Ok(spec)) => Some(spec),
             None => None,
         };
         let (staged, full) = (call.values.given("staged"), call.values.given("full"));
-        let diff = crate::git::diff(checkout, pathspec.as_deref(), path, staged, full)?;
+        let diff = crate::git::diff(checkout, pathspec.as_deref(), path, staged, full)
+            .ok_or_else(|| in_checkout("the diff"))?;
         let patch = s(&diff["patch"]);
         let text = if patch.is_empty() {
             "no changes".to_owned()
         } else {
             patch
         };
-        return Some(say_data(call.json, &diff, &text));
+        return Ok(say_data(json, &diff, &text));
     }
     if call.name == "git graph" {
-        let graph = match crate::git::graph(checkout, call.values.value("branch"))? {
-            Ok(graph) => graph,
-            Err((code, message)) => return Some(fail(call.json, code, &message)),
-        };
-        let lines: Vec<String> = graph["rows"]
-            .as_array()?
+        let graph = crate::git::graph(checkout, call.values.value("branch"))
+            .ok_or_else(|| in_checkout("the commit graph"))?;
+        let graph = graph.map_err(|(code, message)| fail(json, code, &message))?;
+        let lines: Vec<String> = list(&graph["rows"])
             .iter()
             .map(|r| match r.get("commit") {
                 Some(c) => format!(
@@ -178,12 +171,11 @@ fn answer(call: &Call) -> Option<ExitCode> {
         } else {
             lines.join("\n")
         };
-        return Some(say_data(call.json, &graph, &text));
+        return Ok(say_data(json, &graph, &text));
     }
     if call.name == "git stashes" {
-        let listed = crate::git::stashes(checkout)?;
-        let rows: Vec<Vec<String>> = listed["stashes"]
-            .as_array()?
+        let listed = crate::git::stashes(checkout).ok_or_else(|| in_checkout("the stashes"))?;
+        let rows: Vec<Vec<String>> = list(&listed["stashes"])
             .iter()
             .map(|r| vec![s(&r["ref"]), short(&r["oid"]), s(&r["message"])])
             .collect();
@@ -192,11 +184,11 @@ fn answer(call: &Call) -> Option<ExitCode> {
         } else {
             table(rows)
         };
-        return Some(say_data(call.json, &listed, &text));
+        return Ok(say_data(json, &listed, &text));
     }
-    let status = crate::git::status(checkout)?;
-    let rows: Vec<Vec<String>> = status["changes"]
-        .as_array()?
+    // "git status".
+    let status = crate::git::status(checkout).ok_or_else(|| in_checkout("git status"))?;
+    let rows: Vec<Vec<String>> = list(&status["changes"])
         .iter()
         .map(|c| {
             let path = match c.get("oldPath") {
@@ -213,5 +205,5 @@ fn answer(call: &Call) -> Option<ExitCode> {
     let branch = status["branch"].as_str().unwrap_or("(detached)");
     let mut lines = vec![format!("{branch} at {}", s(&status["checkout"]["path"]))];
     lines.extend(crate::columns::columns(&refs));
-    Some(say_data(call.json, &status, &lines.join("\n")))
+    Ok(say_data(json, &status, &lines.join("\n")))
 }

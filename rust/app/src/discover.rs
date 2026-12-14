@@ -1,7 +1,6 @@
 //! `mesa discover` (sessions/native/discovery.ts `discoverNative`, the CLI's commands/discover.ts):
 //! the project folders, running sessions and recent Claude Code and Codex conversations no profile
-//! holds. A listing that does not answer in time, a record or line that does not read, and a
-//! mesa.yaml that does not go to the original.
+//! holds. A session record that does not read is skipped, as store.readable() skips it.
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -20,27 +19,23 @@ const DAY_MS: i64 = 86_400_000;
 /// How many conversations a scan lists.
 const LIMIT: usize = 300;
 
-/// `wholeNumber` in the CLI's input/flags.ts: `Ok` the number, `Err` for its usage error; `None` for
-/// whitespace, which JavaScript trims by its own rules.
-fn whole_number(value: &str) -> Option<Result<u64, ()>> {
-    if value.chars().any(char::is_whitespace) || value.contains('\u{feff}') {
-        return None;
-    }
+/// `wholeNumber` in the CLI's input/flags.ts: `Ok` the number, `Err` for its usage error. The
+/// digits are read trimmed, as `Number` and `.trim()` read them.
+fn whole_number(value: &str) -> Result<u64, ()> {
+    let value = crate::schema::js_trim(value);
     let digits = !value.is_empty() && value.bytes().all(|b| b.is_ascii_digit());
-    Some(
-        value
-            .parse::<u64>()
-            .ok()
-            .filter(|n| digits && *n < (1 << 53))
-            .ok_or(()),
-    )
+    value
+        .parse::<u64>()
+        .ok()
+        .filter(|n| digits && *n < (1 << 53))
+        .ok_or(())
 }
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
     let days = match call.values.value("days") {
         None => DAYS,
-        Some(flag) => match whole_number(flag)? {
+        Some(flag) => match whole_number(flag) {
             Ok(days) => days,
             Err(()) => {
                 let message = format!("--days must be a whole number, not {flag}");
@@ -55,18 +50,21 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         let message = format!("days must be a whole number from 1 to 365, not {days}");
         return Some(usage_error(json, &message));
     }
-    let home = std::env::var("HOME").ok().filter(|h| !h.is_empty())?;
+    let home = crate::profiles::home();
     let now = crate::state::now_ms();
     let start = now - days as i64 * DAY_MS;
-    let data = scan(call, &home, now, start, days)?;
-    Some(say_data(json, &data, &text(&data, days)?))
+    let Some(data) = scan(call, &home, now, start, days) else {
+        let message = "the agents' sessions or conversations could not be read";
+        return Some(crate::output::fail(json, "internal", message));
+    };
+    Some(say_data(json, &data, &text(&data, days)))
 }
 
 /// What a scan's rows show as text (the CLI's discover).
-fn text(data: &Value, days: u64) -> Option<String> {
+fn text(data: &Value, days: u64) -> String {
+    let list = |k: &str| data[k].as_array().map(Vec::as_slice).unwrap_or_default();
     let counted = |n: u64, noun: &str| format!("{n} {noun}{}", if n == 1 { "" } else { "s" });
-    let projects: Vec<[String; 4]> = data["projects"]
-        .as_array()?
+    let projects: Vec<[String; 4]> = list("projects")
         .iter()
         .map(|p| {
             let live = p["live"].as_u64().unwrap_or(0);
@@ -90,8 +88,7 @@ fn text(data: &Value, days: u64) -> Option<String> {
             ]
         })
         .collect();
-    let live: Vec<[String; 4]> = data["live"]
-        .as_array()?
+    let live: Vec<[String; 4]> = list("live")
         .iter()
         .map(|s| {
             let shown = s.get("name").or(s.get("prompt")).unwrap_or(&s["id"]);
@@ -112,7 +109,7 @@ fn text(data: &Value, days: u64) -> Option<String> {
     };
     let mut lines = rows(&projects);
     lines.extend(rows(&live));
-    let unplaced = data["unplaced"].as_u64()?;
+    let unplaced = data["unplaced"].as_u64().unwrap_or(0);
     if unplaced > 0 {
         lines.push(format!(
             "{} in no project folder",
@@ -120,15 +117,15 @@ fn text(data: &Value, days: u64) -> Option<String> {
         ));
     }
     if data["truncated"] == true {
-        let shown = data["conversations"].as_array()?.len();
+        let shown = list("conversations").len();
         lines.push(format!("showing newest {shown} of {}", data["total"]));
     }
     lines.retain(|l| !l.is_empty());
-    Some(if lines.is_empty() {
+    if lines.is_empty() {
         format!("nothing found in the last {}", counted(days, "day"))
     } else {
         lines.join("\n")
-    })
+    }
 }
 
 /// One listed agent session (listAgentProcesses), those discovery reads.
@@ -270,10 +267,8 @@ fn renamed(pid: Option<f64>, id: &str) -> Option<String> {
 /// discoverNative over every folder: the scan's data, or `None` for the original.
 fn scan(call: &Call, home: &str, now: i64, start: i64, days: u64) -> Option<Value> {
     let sessions = crate::profile::path_of(call, "sessions");
-    let (records, unreadable) = crate::records::scan(Path::new(&sessions))?;
-    if unreadable > 0 {
-        return None;
-    }
+    // store.readable(): a record that does not read is skipped.
+    let (records, _) = crate::records::scan(Path::new(&sessions))?;
     let mut held: HashSet<String> = records
         .iter()
         .filter_map(|r| r["agentSessionId"].as_str())
@@ -405,12 +400,12 @@ mod tests {
 
     #[test]
     fn days_read_as_whole_numbers() {
-        assert_eq!(whole_number("7"), Some(Ok(7)));
-        assert_eq!(whole_number("007"), Some(Ok(7)));
-        assert_eq!(whole_number("-1"), Some(Err(())));
-        assert_eq!(whole_number("1.5"), Some(Err(())));
-        assert_eq!(whole_number(""), Some(Err(())));
-        assert_eq!(whole_number("99999999999999999999"), Some(Err(())));
-        assert_eq!(whole_number(" 7"), None);
+        assert_eq!(whole_number("7"), Ok(7));
+        assert_eq!(whole_number("007"), Ok(7));
+        assert_eq!(whole_number("-1"), Err(()));
+        assert_eq!(whole_number("1.5"), Err(()));
+        assert_eq!(whole_number(""), Err(()));
+        assert_eq!(whole_number("99999999999999999999"), Err(()));
+        assert_eq!(whole_number(" 7 "), Ok(7));
     }
 }
