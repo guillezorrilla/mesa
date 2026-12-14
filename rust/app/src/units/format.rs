@@ -367,7 +367,7 @@ pub(crate) fn open_gates(file: &Path) -> Result<Vec<Value>, Failure> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::task_file::{failed_start, with_states};
+    use crate::task_file::with_states;
 
     #[test]
     fn waiting_tasks_follow_their_deps_and_gates_block_live_ones() {
@@ -386,11 +386,14 @@ mod tests {
     #[test]
     fn a_failed_start_waits_again_until_the_third() {
         let task = json!({"id": "t", "state": "running", "worker": "w", "startedAt": "x"});
-        let once = failed_start(&task, "gone");
+        let once = crate::task_file::failed_start(&task, "gone");
         assert_eq!(once["state"], "pending");
         assert_eq!(once["startFailures"], 1);
         assert!(once.get("worker").is_none() && once.get("startedAt").is_none());
-        let third = failed_start(&json!({"state": "running", "startFailures": 2}), "gone");
+        let third = crate::task_file::failed_start(
+            &json!({"state": "running", "startFailures": 2}),
+            "gone",
+        );
         assert_eq!(third["state"], "failed");
         assert_eq!(third["reason"], "start failed 3 times: gone");
     }

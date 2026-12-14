@@ -220,10 +220,8 @@ fn answer(call: &Call) -> Option<ExitCode> {
             .or_else(|| crate::session_ops::answer(call)),
         "unarchive" => crate::lookups::session(call, call.arg("session"))
             .or_else(|| crate::session_ops::answer(call)),
-        "archive" if call.rest("more").is_empty() => {
-            crate::lookups::session(call, call.arg("session"))
-                .or_else(|| crate::session_ops::answer(call))
-        }
+        "archive" => crate::lookups::session(call, call.arg("session"))
+            .or_else(|| crate::session_ops::answer(call)),
         "read" | "unread" => {
             // markEach: `store.find` on each id, an unknown one refusing them all, then each
             // id once marked; markedOutput prints the one mark, or each one's when several.
@@ -363,9 +361,16 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "review notes resolve"
         | "review notes send" => crate::lookups::session(call, call.arg("session"))
             .or_else(|| crate::review_notes::answer(call)),
-        "sessions config" | "sessions controls" | "sessions mode" | "sessions model" => {
-            crate::lookups::session(call, call.arg("session"))
-        }
+        "sessions config" => crate::lookups::session(call, call.arg("session"))
+            .or_else(|| crate::config_values::answer(call)),
+        "sessions controls" => crate::lookups::session(call, call.arg("session"))
+            .or_else(|| Some(crate::session_controls::controls(call))),
+        "sessions mode" | "sessions model" => crate::lookups::session(call, call.arg("session"))
+            .or_else(|| Some(crate::session_controls::set(call))),
+        "sessions view" => match crate::config::loaded(call) {
+            Err(code) => Some(code),
+            Ok(config) => crate::switch_view::answer(call, config),
+        },
         "vault capture" => crate::lookups::session(call, call.arg("session"))
             .or_else(|| crate::vault_capture::answer(call)),
         "browser external" => Some(match crate::browser_open::open_external(call.arg("url")) {
@@ -428,9 +433,10 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "keys" => crate::terminal_input::keys(call),
         "type" => crate::terminal_input::type_line(call),
         "rename" => crate::session_ops::rename(call),
+        "progress" => crate::session_ops::progress(call),
         "projects set" => crate::projects_set::answer(call),
         // ctx.open(), then findProject: the first thing each does with the name.
-        "unregister" => crate::projects::open_project(call, call.arg("name")).err(),
+        "unregister" => crate::projects::unregister(call, call.arg("name")),
         "projects trust" => crate::project_trust::answer(call),
         "projects clone" => crate::project_clone::answer(call),
         "decisions place" => crate::decision_place::answer(call),
@@ -440,18 +446,14 @@ fn answer(call: &Call) -> Option<ExitCode> {
             let dir = crate::profile::path_of(call, "root");
             Some(say_data(json, &json!({"profile": name, "dir": dir}), &name))
         }
-        "check" if !call.values.given("checkout") && !call.values.given("timeout") => {
-            let project = call.arg("project");
-            match crate::projects::open_project(call, project) {
-                Err(code) => Some(code),
-                Ok(()) => crate::projects::no_check(call, project),
-            }
-        }
+        "check" => crate::check_run::answer(call),
+        "worktrees preview" => crate::worktree_preview::answer(call),
+        "worktrees apply" => crate::worktree_apply::answer(call),
         "instructions list" | "instructions read" | "instructions write" => {
             crate::instructions::answer(call)
         }
         "import list" | "import status" | "import goal" => crate::imports::answer(call),
-        "import refresh" => crate::import_refresh::answer(call),
+        "import" | "import refresh" => crate::import_refresh::answer(call),
         // logs reads the registry without opening the profile.
         "logs sources" | "logs files" | "logs modules" | "logs file" | "logs run" | "logs add"
         | "logs remove" => crate::logs_local::answer(call),
@@ -515,6 +517,10 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "decisions log" => crate::decision_log::answer(call),
         "decisions mcp" => crate::decision_mcp::answer_call(call),
         "decisions status" => crate::decision_status::answer(call),
+        "ports" => crate::ports::answer(call),
+        "diagnostics" => crate::diagnostics::answer(call),
+        "decisions off" | "decisions on" | "decisions prepare" | "decisions context"
+        | "decisions advise" => crate::decision_session::answer(call),
         "log" => crate::daily::log(call),
         "daily" => crate::daily::daily(call),
         "worktrees list" => crate::worktrees::answer(call),

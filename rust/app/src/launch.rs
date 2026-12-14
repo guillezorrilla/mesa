@@ -232,6 +232,8 @@ pub struct Start<'a> {
     pub codex_untrusted: Option<Result<bool, String>>,
     /// The agent's command line for the record as it stands.
     pub command: &'a dyn Fn(&Map<String, Value>) -> Option<String>,
+    /// Run in the window the session has, which stays (a view switch, ADR-0029).
+    pub in_place: bool,
 }
 
 /// `launchSession`: the record written, then started; when the start fails the record goes again
@@ -553,7 +555,12 @@ fn open_started(
         env: &env,
         log: log.as_deref(),
     };
-    if let Err(refusal) = crate::tmux::open_window(&ctx.socket, &ctx.me, &ctx.profile, &spec) {
+    let opened = if start.in_place {
+        crate::tmux::respawn_window(&ctx.socket, &spec)
+    } else {
+        crate::tmux::open_window(&ctx.socket, &ctx.me, &ctx.profile, &spec)
+    };
+    if let Err(refusal) = opened {
         return Some(Err(refusal));
     }
     let warning = (!warnings.is_empty()).then(|| warnings.join("; "));

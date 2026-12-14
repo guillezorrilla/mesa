@@ -385,6 +385,7 @@ fn start(
         skills,
         codex_untrusted,
         command: &start_command,
+        in_place: false,
     };
     let written = std::cell::RefCell::new(None::<String>);
     let prepare = |r: Map<String, Value>| {
@@ -895,9 +896,13 @@ fn own_entry(dir: &str, skill: &str) -> Option<bool> {
         if !meta.is_dir() {
             return None;
         }
-        match std::fs::symlink_metadata(folder.join(skill)) {
+        let entry = folder.join(skill);
+        match std::fs::symlink_metadata(&entry) {
             Err(_) => {}
-            Ok(m) if m.file_type().is_symlink() => return None,
+            // A link Mesa made into its library is the library's skill, not the project's own.
+            Ok(m) if m.file_type().is_symlink() => {
+                own |= !crate::skills::mesa_link(&entry.to_string_lossy());
+            }
             Ok(_) => own = true,
         }
     }

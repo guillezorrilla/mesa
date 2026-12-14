@@ -20,7 +20,10 @@ pub fn hash20(text: &str) -> String {
 /// read as Date.parse does.
 pub fn hook_item(session: &str, e: &Map<String, Value>) -> Option<Option<Value>> {
     let at = e.get("at")?.as_str()?;
-    crate::schema::iso_ms(at)?;
+    // inbox-items.ts: an event whose time does not parse is no notice.
+    if crate::cloud_query::date_parse(at).is_none() {
+        return Some(None);
+    }
     let empty = Map::new();
     let payload = match e.get("payload") {
         Some(Value::Object(p)) => p,

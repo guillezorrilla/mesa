@@ -131,7 +131,10 @@ pub(crate) type Adopted = (Map<String, Value>, String, Option<String>);
 pub(crate) fn adopt_session(call: &Call, ctx: &Ctx, a: Adopt) -> Result<Adopted, Failure> {
     let id = a.id;
     let records = crate::records::listed(Path::new(&ctx.sessions))?;
-    if let Some(held) = records.iter().rfind(|r| r["agentSessionId"] == id) {
+    if let Some(held) = records
+        .iter()
+        .rfind(|r| r.get("agentSessionId").is_some_and(|s| s == id))
+    {
         let held = held["id"].as_str().unwrap_or_default();
         let message = format!("Mesa has {id} already, as session {held}");
         return Err(Failure::new("usage", message));
@@ -243,6 +246,7 @@ pub(crate) fn adopt_session(call: &Call, ctx: &Ctx, a: Adopt) -> Result<Adopted,
         codex_untrusted: crate::open_session::codex_untrusted(ctx, agent)
             .ok_or_else(|| unsure("Codex's hooks"))?,
         command: &command,
+        in_place: false,
     };
     let (record, warning) = crate::launch::launch(ctx, fields, &start)
         .ok_or_else(|| unsure("the new session's start"))?

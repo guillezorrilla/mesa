@@ -163,6 +163,7 @@ fn swap(call: &Call, config: Value) -> Result<ExitCode, ExitCode> {
         skills,
         codex_untrusted,
         command: &command,
+        in_place: false,
     };
     let (record, warning) = match crate::launch::start(&ctx, swapped, &start) {
         Ok(done) => done,

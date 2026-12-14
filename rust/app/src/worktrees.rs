@@ -25,72 +25,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         return Some(usage_error(json, "--refresh needs --sizes"));
     }
     let project = call.arg("project");
-    let checkout = match crate::git::opened_checkout(call, project)? {
-        Ok(checkout) => checkout,
+    let Inventory { root, mut rows, .. } = match inventory(call, project) {
+        Ok(inventory) => inventory,
         Err(code) => return Some(code),
     };
-    // A resolved checkout always has its path.
-    let root = checkout["path"].as_str().unwrap_or_default().to_owned();
-    let sessions = crate::profile::path_of(call, "sessions");
-    let records: Vec<Value> = match crate::records::listed(Path::new(&sessions)) {
-        Ok(records) => records.into_iter().map(Value::Object).collect(),
-        Err(failed) => return Some(failed.answer(json)),
-    };
-    let recycle = format!("{}/recycle/", crate::profile::path_of(call, "root"));
-    let listed = match listing(&root) {
-        Ok(listed) => listed,
-        Err(failed) => return Some(failed.print(json)),
-    };
-    let mut rows = Vec::new();
-    for listed in listed {
-        let path = listed.path.as_str();
-        let available = Path::new(path).exists();
-        let path = if available {
-            match std::fs::canonicalize(path) {
-                Ok(real) => real.to_string_lossy().into_owned(),
-                Err(e) => {
-                    let message = crate::state::node_error(&e, "realpath", path);
-                    return Some(crate::output::fail(json, "internal", &message));
-                }
-            }
-        } else {
-            path.to_owned()
-        };
-        let state = if !available || listed.prunable {
-            "stale"
-        } else if listed.locked.is_some() {
-            "locked"
-        } else if path.starts_with(&recycle) {
-            "recycled"
-        } else if listed.detached {
-            "detached"
-        } else {
-            "ready"
-        };
-        let mut row = json!({"path": path});
-        if let Some(branch) = listed.branch.filter(|b| !b.is_empty()) {
-            row["branch"] = json!(branch);
-        }
-        if let Some(head) = listed.head.filter(|h| !h.is_empty()) {
-            row["head"] = json!(head);
-        }
-        row["main"] = json!(path == root);
-        row["state"] = json!(state);
-        let holders: Vec<Value> = crate::holders::checkout_holders(&records, project, &root, &path)
-            .into_iter()
-            .map(|r| {
-                let mut holder = json!({"id": r["id"]});
-                if crate::js_json::truthy(&r["name"]) {
-                    holder["name"] = r["name"].clone();
-                }
-                holder["state"] = r["lastState"]["state"].clone();
-                holder["at"] = r["lastState"]["at"].clone();
-                holder
-            })
-            .collect();
-        row["holders"] = Value::Array(holders);
-        rows.push(row);
-    }
     let (branch, holder) = (flag("branch"), flag("holder"));
     rows.retain(|r| {
         branch.is_none_or(|b| r["branch"].as_str().is_some_and(|x| x.contains(b)))
@@ -163,6 +101,95 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         text
     };
     Some(say_data(json, &Value::Array(rows), &text))
+}
+
+/// `listWorktrees` unfiltered: Git's inventory of `project`'s checkouts, each with its state and
+/// the unfinished sessions holding it, beside the root and the records read; or core's answer.
+pub(crate) struct Inventory {
+    pub root: String,
+    pub records: Vec<Value>,
+    pub rows: Vec<Value>,
+}
+
+pub(crate) fn inventory(call: &Call, project: &str) -> Result<Inventory, ExitCode> {
+    let json = call.json;
+    let checkout = match crate::git::opened_checkout(call, project) {
+        Some(checkout) => checkout?,
+        None => {
+            return Err(crate::output::fail(
+                json,
+                "internal",
+                "the checkout did not resolve",
+            ));
+        }
+    };
+    // A resolved checkout always has its path.
+    let root = checkout["path"].as_str().unwrap_or_default().to_owned();
+    let sessions = crate::profile::path_of(call, "sessions");
+    let records: Vec<Value> = match crate::records::listed(Path::new(&sessions)) {
+        Ok(records) => records.into_iter().map(Value::Object).collect(),
+        Err(failed) => return Err(failed.answer(json)),
+    };
+    let recycle = format!("{}/recycle/", crate::profile::path_of(call, "root"));
+    let listed = match listing(&root) {
+        Ok(listed) => listed,
+        Err(failed) => return Err(failed.print(json)),
+    };
+    let mut rows = Vec::new();
+    for listed in listed {
+        let path = listed.path.as_str();
+        let available = Path::new(path).exists();
+        let path = if available {
+            match std::fs::canonicalize(path) {
+                Ok(real) => real.to_string_lossy().into_owned(),
+                Err(e) => {
+                    let message = crate::state::node_error(&e, "realpath", path);
+                    return Err(crate::output::fail(json, "internal", &message));
+                }
+            }
+        } else {
+            path.to_owned()
+        };
+        let state = if !available || listed.prunable {
+            "stale"
+        } else if listed.locked.is_some() {
+            "locked"
+        } else if path.starts_with(&recycle) {
+            "recycled"
+        } else if listed.detached {
+            "detached"
+        } else {
+            "ready"
+        };
+        let mut row = json!({"path": path});
+        if let Some(branch) = listed.branch.filter(|b| !b.is_empty()) {
+            row["branch"] = json!(branch);
+        }
+        if let Some(head) = listed.head.filter(|h| !h.is_empty()) {
+            row["head"] = json!(head);
+        }
+        row["main"] = json!(path == root);
+        row["state"] = json!(state);
+        let holders: Vec<Value> = crate::holders::checkout_holders(&records, project, &root, &path)
+            .into_iter()
+            .map(|r| {
+                let mut holder = json!({"id": r["id"]});
+                if crate::js_json::truthy(&r["name"]) {
+                    holder["name"] = r["name"].clone();
+                }
+                holder["state"] = r["lastState"]["state"].clone();
+                holder["at"] = r["lastState"]["at"].clone();
+                holder
+            })
+            .collect();
+        row["holders"] = Value::Array(holders);
+        rows.push(row);
+    }
+    Ok(Inventory {
+        root,
+        records,
+        rows,
+    })
 }
 
 pub(crate) struct Listed {

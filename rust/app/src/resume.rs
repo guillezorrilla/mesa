@@ -191,6 +191,7 @@ pub fn resume(
         skills,
         codex_untrusted,
         command: &command,
+        in_place: false,
     };
     let started = crate::launch::launch_prepared(ctx, fields, &start, &prepare)?;
     let (record, warning) = match started {
@@ -276,17 +277,20 @@ fn resumed_view(old: &Map<String, Value>) -> Option<&str> {
         return view;
     };
     let file = crate::usage_readers::transcript("claude", conversation).flatten();
-    let code_mode = file.is_some_and(|file| {
-        let read = crate::native_history::last_matching_line(&file, None, |line| {
-            if !line.contains("\"repl-mode\"") {
-                return Some(None);
-            }
-            let parsed = serde_json::from_str::<Value>(line).ok();
-            Some(parsed.map(|v| v["replMode"] == true))
-        });
-        matches!(read, Ok(Some(Some(true))))
+    (!file.is_some_and(|file| in_code_mode(&file))).then_some("structured")
+}
+
+/// transcripts.ts `inCodeMode`: whether the conversation in transcript `file` runs in Claude's
+/// Code Mode (its last `repl-mode` line), which only the interactive TUI resumes.
+pub fn in_code_mode(file: &Path) -> bool {
+    let read = crate::native_history::last_matching_line(file, None, |line| {
+        if !line.contains("\"repl-mode\"") {
+            return Some(None);
+        }
+        let parsed = serde_json::from_str::<Value>(line).ok();
+        Some(parsed.map(|v| v["replMode"] == true))
     });
-    (!code_mode).then_some("structured")
+    matches!(read, Ok(Some(Some(true))))
 }
 
 /// record.ts `ending`: a final state keeps its time, else done now.

@@ -386,6 +386,31 @@ pub fn open_project(call: &Call, name: &str) -> Result<(), ExitCode> {
     registered(call, name)
 }
 
+/// `mesa unregister` (projects.ts `unregisterProject`): the project's entry taken out of the
+/// registry; no receipt, as its record names no kind.
+pub fn unregister(call: &Call, name: &str) -> Option<ExitCode> {
+    if let Err(code) = open_project(call, name) {
+        return Some(code);
+    }
+    let file = crate::profile::path_of(call, "registry");
+    let removed = change_registry(Path::new(&file), |entries| {
+        let entry = entries.iter().find(|e| e["name"] == name).cloned();
+        entries.retain(|e| e["name"] != name);
+        entry.ok_or(())
+    });
+    Some(match removed {
+        Err(failure) => failure.answer(call.json),
+        Ok(Err(())) => {
+            let message = format!("no project named {name}; see mesa projects");
+            fail(call.json, "not_found", &message)
+        }
+        Ok(Ok(entry)) => {
+            let text = format!("unregistered {name}");
+            crate::receipt_write::recorded(call.json, entry, &text, (Value::Null, None))
+        }
+    })
+}
+
 /// `findProject(name)` alone: `Ok` when the registry has it, else core's not_found as the answer.
 pub fn registered(call: &Call, name: &str) -> Result<(), ExitCode> {
     registered_failure(call, name).map_err(|f| f.answer(call.json))
@@ -400,28 +425,6 @@ pub fn registered_failure(call: &Call, name: &str) -> Result<(), Failure> {
     }
     let message = format!("no project named {name}; see mesa projects");
     Err(Failure::new("not_found", message))
-}
-
-/// `runCheck` after `findProject`: a project whose `mesa.yaml` is missing or sets no check is
-/// refused before anything runs; one with a check (a script to approve) goes to the original.
-pub fn no_check(call: &Call, name: &str) -> Option<ExitCode> {
-    let registry = match registry_read(Path::new(&crate::profile::path_of(call, "registry"))) {
-        Ok(registry) => registry,
-        Err(failure) => return Some(failure.answer(call.json)),
-    };
-    let Some(entry) = registry.iter().find(|e| e["name"] == name) else {
-        let message = format!("no project named {name}; see mesa projects");
-        return Some(fail(call.json, "not_found", &message));
-    };
-    let dir = entry["path"].as_str().unwrap_or_default();
-    // project_schema refuses a check, so a file that loads has none.
-    if let Err(failure) = load(&Path::new(dir).join("mesa.yaml"), false) {
-        return Some(failure.answer(call.json));
-    }
-    let message = format!(
-        "project {name} has no check: set one with mesa projects set {name} check \"<command>\""
-    );
-    Some(fail(call.json, "usage", &message))
 }
 
 /// logs/service.ts `projectEntry`: `given`, else the project of the session whose window runs

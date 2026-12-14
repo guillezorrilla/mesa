@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use crate::dispatch::Call;
 use crate::js_json::number;
-use crate::output::{Failure, fail, say_data, usage_error};
+use crate::output::{Failure, fail, say_data};
 
 /// request.ts REQUEST_SITES.
 pub const REQUEST_SITES: [&str; 3] = ["relevance", "next-step", "evidence"];
@@ -151,18 +151,9 @@ pub fn model_of(call: &Call) -> Option<(String, bool)> {
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
     let given = call.values.value("session");
-    let session = match crate::decision_scope::binding(call, given) {
-        Some(Ok(s)) => s,
-        Some(Err(why)) => return Some(usage_error(json, &why)),
-        // vaultBinding's store.find threw on the session's record.
-        None => {
-            let id = crate::profile::window_id().or(given.map(str::to_owned));
-            let dir = crate::profile::path_of(call, "sessions");
-            let failure =
-                crate::units::profile_paths::unreadable(Path::new(&dir), &id.unwrap_or_default());
-            let message = format!("session binding failed: {}", failure.message);
-            return Some(usage_error(json, &message));
-        }
+    let session = match crate::decision_scope::bound(call, given) {
+        Ok(s) => s,
+        Err(failure) => return Some(failure.answer(json)),
     };
     // A bound session's record has its id.
     let id = session["id"].as_str().unwrap_or_default();

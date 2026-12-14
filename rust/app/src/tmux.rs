@@ -547,6 +547,47 @@ pub struct Spec<'a> {
     pub log: Option<&'a str>,
 }
 
+/// backend.ts `launch` and `logPipe`: the pane's folder, environment and command, then its output
+/// piped to its log with `pipe`'s flags (`-o` keeps a pipe already there).
+fn launch_words(spec: &Spec, pipe: &[&str]) -> Vec<String> {
+    let mut launch: Vec<String> = vec!["-c".into(), spec.cwd.into()];
+    for (k, v) in spec.env {
+        launch.extend(["-e".into(), format!("{k}={v}")]);
+    }
+    launch.extend(["/usr/bin/env".into(), "-C".into(), spec.cwd.into()]);
+    if let Some((_, path)) = spec.env.iter().find(|(k, _)| k == "PATH") {
+        launch.push(format!("PATH={path}"));
+    }
+    launch.extend(["/bin/sh".into(), "-c".into(), spec.command.into()]);
+    if let Some(log) = spec.log {
+        let line = format!("cat >> {}", crate::process::shell_word(log)).replace('#', "##");
+        launch.extend([";".into(), "pipe-pane".into()]);
+        launch.extend(pipe.iter().map(|f| (*f).to_owned()));
+        launch.extend([
+            "-t".into(),
+            format!("={}:={}", spec.project, spec.window),
+            line,
+        ]);
+    }
+    launch
+}
+
+/// `respawnWindow`: the window's pane started again in place with `spec`'s command, so every view
+/// attached to the window goes on showing it (a view switch); `Err` with core's code and message.
+pub fn respawn_window(socket: &str, spec: &Spec) -> Result<(), (&'static str, String)> {
+    let launch = launch_words(spec, &[]);
+    let mut rest = vec!["-k"];
+    rest.extend(launch.iter().map(String::as_str));
+    on_window(socket, (spec.project, spec.window), "respawn-pane", &rest)
+        .map(|_| ())
+        .map_err(|failed| (failed.code, failed.message))
+}
+
+/// `endPane`: what runs in the window's pane ended, the window kept with its pane dead.
+pub fn end_pane(socket: &str, target: (&str, &str)) -> Result<(), Failed> {
+    on_window(socket, target, "respawn-pane", &["-k", "/usr/bin/true"]).map(|_| ())
+}
+
 /// `openWindow`: the window in the project's tmux session, made with it when missing, its output
 /// piped to `log`; `Err` with core's code and message.
 pub fn open_window(
@@ -558,27 +599,7 @@ pub fn open_window(
     ensure_server(socket, me, profile)?;
     let session = format!("={}", spec.project);
     let in_session_target = format!("={}:", spec.project);
-    let exact = format!("={}:={}", spec.project, spec.window);
-    let mut launch: Vec<String> = vec!["-c".into(), spec.cwd.into()];
-    for (k, v) in spec.env {
-        launch.extend(["-e".into(), format!("{k}={v}")]);
-    }
-    launch.extend(["/usr/bin/env".into(), "-C".into(), spec.cwd.into()]);
-    if let Some((_, path)) = spec.env.iter().find(|(k, _)| k == "PATH") {
-        launch.push(format!("PATH={path}"));
-    }
-    launch.extend(["/bin/sh".into(), "-c".into(), spec.command.into()]);
-    if let Some(log) = spec.log {
-        let pipe = format!("cat >> {}", crate::process::shell_word(log)).replace('#', "##");
-        launch.extend([
-            ";".into(),
-            "pipe-pane".into(),
-            "-o".into(),
-            "-t".into(),
-            exact.clone(),
-            pipe,
-        ]);
-    }
+    let launch = launch_words(spec, &["-o"]);
     let open = |in_session: bool| {
         let mut args: Vec<String> = if in_session {
             vec![

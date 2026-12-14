@@ -127,6 +127,11 @@ fn library_dir() -> Result<String, Failure> {
     })
 }
 
+/// `isMesaLink` of `entry` against Mesa's library; false when the library does not unpack.
+pub(crate) fn mesa_link(entry: &str) -> bool {
+    library_dir().is_ok_and(|library| is_mesa_link(entry, &library))
+}
+
 /// Whether Mesa's library has `skill` (`requireSkill`); `None` when readLibrary refuses a folder.
 pub(crate) fn in_library(skill: &str) -> Option<bool> {
     let library = read_library(&library_dir().ok()?).ok()?;

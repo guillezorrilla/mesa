@@ -199,7 +199,11 @@ fn listed(call: &Call) -> Result<Vec<Row>, ExitCode> {
     };
     let mut imported: Vec<(String, String)> = Vec::new();
     for r in &records {
-        let Some(native) = r["agentSessionId"].as_str().filter(|s| !s.is_empty()) else {
+        let Some(native) = r
+            .get("agentSessionId")
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+        else {
             continue;
         };
         let id = r["id"].as_str().unwrap_or_default().to_owned();
