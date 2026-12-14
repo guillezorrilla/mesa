@@ -7,7 +7,7 @@ import { homedir } from 'node:os';
 import { profilePaths } from '../../packages/core/dist/profile/paths.js';
 
 /** The worktree's debug build of the Rust mesa (ADR-0035), which `pnpm dev:cli` builds. */
-export const CLI = new URL('../../rust/app/target/debug/mesa', import.meta.url).pathname;
+export const CLI = new URL('../../rust/target/debug/mesa', import.meta.url).pathname;
 
 /** A wrong argument, before anything is set up. */
 export const usage = (message) => {

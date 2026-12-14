@@ -103,7 +103,7 @@
     {
       "name": "cli-help",
       "crate": "cli-help",
-      "path": "../cli-help",
+      "path": "../crates/cli-help",
       "commands": [
         "mesa",
         "help",
@@ -114,7 +114,7 @@
     {
       "name": "profile-paths",
       "crate": "profile-paths",
-      "path": "../../packages/core/rust/profile-paths",
+      "path": "../crates/profile-paths",
       "commands": [
         "show",
         "archive",
@@ -211,7 +211,7 @@
     {
       "name": "release-notes",
       "crate": "release-notes",
-      "path": "../../packages/core/rust/release-notes",
+      "path": "../crates/release-notes",
       "commands": [
         "about",
         "whats-new"
@@ -221,7 +221,7 @@
     {
       "name": "format",
       "crate": "format",
-      "path": "../../packages/core/rust/format",
+      "path": "../crates/format",
       "commands": [
         "tasks",
         "gates"
@@ -231,7 +231,7 @@
     {
       "name": "git-path",
       "crate": "git-path",
-      "path": "../../packages/core/rust/git-path",
+      "path": "../crates/git-path",
       "commands": [
         "git"
       ],

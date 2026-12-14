@@ -15,7 +15,7 @@ fn main() {
     let out = PathBuf::from(std::env::var("OUT_DIR").expect("out dir"));
     let skills = manifest.join("../../skills");
     println!("cargo:rerun-if-changed={}", skills.display());
-    println!("cargo:rerun-if-changed=Cargo.lock");
+    println!("cargo:rerun-if-changed=../Cargo.lock");
     println!("cargo:rerun-if-env-changed=MESA_BUILD");
     println!("cargo:rerun-if-env-changed=MESA_APP_ATTRIBUTIONS");
     let files = skill_files(&skills);

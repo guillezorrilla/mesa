@@ -3,7 +3,7 @@
 # (cargo build --release --manifest-path rust/app/Cargo.toml). Development only (ADR-0035).
 set -eu
 cd "$(dirname "$0")/.."
-mesa="$PWD/rust/app/target/release/mesa"
+mesa="$PWD/rust/target/release/mesa"
 [ -x "$mesa" ] || { echo "no $mesa: cargo build --release --manifest-path rust/app/Cargo.toml" >&2; exit 1; }
 bin="$HOME/.local/bin"
 mkdir -p "$bin"

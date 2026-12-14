@@ -13,7 +13,7 @@
     "typecheck": "pnpm -r typecheck",
     "lint": "biome ci . && pnpm check:dashes && pnpm check:writes",
     "format": "biome format --write .",
-    "mesa": "rust/app/target/debug/mesa",
+    "mesa": "rust/target/debug/mesa",
     "check:dashes": "sh scripts/check-dashes.sh",
     "check:writes": "sh scripts/check-writes.sh",
     "check:version": "sh scripts/release/version.sh --check",
