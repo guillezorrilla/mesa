@@ -5,14 +5,16 @@ use napi_derive::napi;
 
 mod code;
 pub mod convert;
-mod dom;
+pub mod css;
+pub mod dom;
 mod entities;
-mod js;
-mod parse;
+pub mod js;
+pub mod parse;
 pub mod port;
-mod standardize;
+pub mod serialize;
+pub mod standardize;
 mod turndown;
-mod url;
+pub mod url;
 pub mod utf16;
 mod vouch;
 

@@ -1,0 +1,9 @@
+//! Defuddle 0.19.4 as `src/sources/web.ts` runs it (`Defuddle(parseHTML(html).document, url, {
+//! useAsync: false })`), then its content through the html-markdown unit. Modules follow Defuddle's
+//! own: `defuddle.rs` (the Defuddle class), `metadata.rs`, `constants.rs`, `removals/`, and the
+//! rest. Every step either runs as Defuddle runs it or names, as `Err`, the input it does not
+//! vouch for; the caller then runs the original.
+
+#![forbid(unsafe_code)]
+
+pub mod web;

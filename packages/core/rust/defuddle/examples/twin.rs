@@ -1,0 +1,52 @@
+//! The twin's Rust side: JSON lines in, JSON lines out.
+//! `twin parse`: each page's body as linkedom writes it. `twin hm`: html-markdown's recorded cases.
+//! `twin page`: each page through `readable_page`.
+
+use std::io::BufRead;
+
+use serde_json::{Value, json};
+
+fn main() {
+    let mode = std::env::args().nth(1).unwrap_or_default();
+    for line in std::io::stdin().lock().lines() {
+        let line = line.unwrap();
+        if line.trim().is_empty() {
+            continue;
+        }
+        let v: Value = serde_json::from_str(&line).unwrap();
+        let out = match mode.as_str() {
+            "parse" => {
+                let html = v["html"].as_str().unwrap();
+                match html_markdown::parse::parse_document(html) {
+                    Some(d) => {
+                        json!({"name": v["name"], "body": html_markdown::serialize::outer_html(&d, html_markdown::dom::BODY)})
+                    }
+                    None => json!({"name": v["name"], "body": null}),
+                }
+            }
+            "hm" => {
+                let a = &v["args"];
+                let got = html_markdown::convert::html_to_markdown(
+                    a[0].as_str().unwrap(),
+                    a[1].as_str().unwrap(),
+                );
+                match got {
+                    Ok(md) => {
+                        json!({"same": v.get("ok").and_then(Value::as_str) == Some(md.as_str())})
+                    }
+                    Err(_) => json!({"same": null}),
+                }
+            }
+            _ => {
+                let (html, url) = (v["html"].as_str().unwrap(), v["url"].as_str().unwrap());
+                match defuddle::web::readable_page(html, url) {
+                    Ok((title, markdown)) => {
+                        json!({"name": v["name"], "title": title, "markdown": markdown})
+                    }
+                    Err(e) => json!({"name": v["name"], "fallback": e}),
+                }
+            }
+        };
+        println!("{out}");
+    }
+}
