@@ -148,6 +148,7 @@ mod panel;
 mod pending;
 mod phone_answer;
 mod phone_beta;
+mod phone_history;
 mod phone_mailbox;
 mod phone_message;
 mod phone_pair;

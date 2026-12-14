@@ -44,17 +44,26 @@ pub fn answer(call: &Call, kept: &Kept, asked: &Value) -> Result<Value, String> 
             .map(|log| json!({"lines": log["lines"]})),
         "screen" => screen(call, text("id"), &asked["cols"], &asked["rows"]),
         "usage" => usage(call, kept),
-        // start.ts `projects`: those not hidden, by their last session (`mesa projects`).
-        "projects" => command(call, &["projects", "--sort=last-session"], &[]).map(|rows| {
+        "projects" => shown(call).map(|rows| {
             let shown: Vec<Value> = rows
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter(|p| !crate::js_json::truthy(&p["hidden"]))
+                .iter()
                 .map(|p| json!({"name": p["name"], "label": p["label"]}))
                 .collect();
             json!({"projects": shown})
         }),
+        "history" => {
+            let names: Vec<String> = shown(call)?
+                .iter()
+                .filter_map(|p| p["name"].as_str().map(str::to_owned))
+                .collect();
+            let query = Some(crate::schema::js_trim(text("query"))).filter(|q| !q.is_empty());
+            crate::phone_history::phone_history(
+                &names,
+                query,
+                |project| run(call, &["history"], &[project], &[]),
+                |project, query| run(call, &["history", "search"], &[project, query], &[]),
+            )
+        }
         "pushes" => pushes(call, &asked["set"]),
         "noticesRead" => command(call, &["notifications", "read", "--all"], &[]),
         // The command refuses an empty id as usage; markRead finds no such item.
@@ -253,6 +262,18 @@ fn screen(call: &Call, id: &str, cols: &Value, rows: &Value) -> Result<Value, St
         .replace('\n', "\r\n");
     let screen = format!("{lines}\x1b[{};{}H", cy + 1, cx + 1);
     Ok(json!({"text": screen, "at": at}))
+}
+
+/// start.ts `shown`: the projects not hidden, by their last session (`mesa projects`).
+fn shown(call: &Call) -> Result<Vec<Value>, String> {
+    let rows = command(call, &["projects", "--sort=last-session"], &[])?;
+    Ok(rows
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|p| !crate::js_json::truthy(&p["hidden"]))
+        .cloned()
+        .collect())
 }
 
 /// answer.ts `usage`: `mesa usage`'s report (usage.rs list), then the board's Mesa sessions.
