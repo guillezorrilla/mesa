@@ -97,7 +97,7 @@ pub fn find(dir: &Path, id: &str) -> Result<Option<Record>, Failure> {
 /// that does not read here: readFileSync's error, else invalid_config.
 pub fn registry(call: &Call) -> Result<Vec<Value>, Failure> {
     let file = PathBuf::from(crate::profile::path_of(call, "registry"));
-    crate::projects::registry_read(&file).unwrap_or_else(|| Err(unread_registry(&file)))
+    crate::projects::registry_read(&file)
 }
 
 fn unread_registry(file: &Path) -> Failure {

@@ -156,19 +156,6 @@ fn checkout_value(registry: &[Value], project: &str, path: String) -> Value {
     json!({"project": project, "path": path, "registered": registered})
 }
 
-/// `resolveCheckout` for a project's registered root (no `--checkout`): `Err` with core's
-/// message and code.
-pub fn root_checkout(
-    registry: &[Value],
-    project: &str,
-) -> Option<Result<Value, (&'static str, String)>> {
-    Some(
-        resolve_checkout(registry, project, None)
-            .map(|path| checkout_value(registry, project, path))
-            .map_err(|f| (f.code, f.message)),
-    )
-}
-
 /// `gitWorktrees`: each worktree's path and branch, from git's NUL-delimited inventory; a
 /// failed listing (core's usage error) is `None`.
 pub fn worktrees(root: &str) -> Option<Vec<(String, Option<String>)>> {

@@ -130,11 +130,6 @@ fn day_of(ms: i64) -> String {
     crate::local_time::at(ms).map_or_else(|| crate::state::iso(ms)[..10].to_owned(), |l| l.day())
 }
 
-/// `vault_of` for callers that still take an Option.
-pub(crate) fn vault(call: &Call) -> Option<Result<PathBuf, ExitCode>> {
-    Some(vault_of(call))
-}
-
 /// The profile's vault, from its config, resolved as `vaultFile` resolves it.
 fn vault_of(call: &Call) -> Result<PathBuf, ExitCode> {
     let config = crate::config::loaded(call)?;

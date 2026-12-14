@@ -239,8 +239,7 @@ pub(crate) fn default_ref(
     let config = crate::config::read(Path::new(&crate::profile::path_of(call, "config")))?
         .unwrap_or_default();
     let file = crate::profile::path_of(call, "registry");
-    let registry = crate::projects::registry_read(Path::new(&file))
-        .unwrap_or_else(|| Err(crate::fresh::unread(Path::new(&file))))?;
+    let registry = crate::projects::registry_read(Path::new(&file))?;
     // findProject, then readProjectFile.
     let entry = registry
         .iter()

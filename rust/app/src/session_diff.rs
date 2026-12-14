@@ -29,9 +29,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     }
     let file = crate::profile::path_of(call, "registry");
     let registry = match crate::projects::registry_read(Path::new(&file)) {
-        Some(Ok(registry)) => registry,
-        Some(Err(failure)) => return Some(failure.answer(json)),
-        None => return Some(crate::fresh::unread(Path::new(&file)).answer(json)),
+        Ok(registry) => registry,
+        Err(failure) => return Some(failure.answer(json)),
     };
     let no_project = || {
         let message = format!("no project named {project}; see mesa projects");

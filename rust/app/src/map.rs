@@ -46,8 +46,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         let records = crate::records::readable(Path::new(&sessions))
             .ok_or_else(|| crate::fresh::unlisted(Path::new(&sessions)))?;
         let registry_file = crate::profile::path_of(call, "registry");
-        let registry = crate::projects::registry_read(Path::new(&registry_file))
-            .unwrap_or_else(|| Err(crate::fresh::unread(Path::new(&registry_file))))?;
+        let registry = crate::projects::registry_read(Path::new(&registry_file))?;
         // listVault: every item, an unavailable one with why.
         let items =
             crate::vault_list::inventory_all(vault).ok_or_else(|| crate::fresh::unlisted(root))?;

@@ -127,11 +127,7 @@ fn run(call: &Call) -> ExitCode {
 /// state.ts `automationState`'s read inside `update`: the default with no file, else the ledger
 /// with its runs, or the file's error.
 fn ledger(file: &Path) -> Result<Map<String, Value>, Failure> {
-    if let Some(Err(failure)) = crate::scheduler::ledger(file) {
-        return Err(failure);
-    }
-    crate::scheduler::run_ledger(file)
-        .ok_or_else(|| crate::schema::invalid_config(&file.display().to_string(), &[]))
+    crate::scheduler::ledger(file)
 }
 
 /// phone/service.ts `queue.remove`: the profile opened, then the message taken out.
