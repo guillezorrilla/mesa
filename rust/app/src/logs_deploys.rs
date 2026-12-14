@@ -38,7 +38,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     };
     query.env = Some(env.clone().unwrap_or_else(|| q::ALL_ENVS.into()));
     let caller = crate::cloud_agent::caller(call)?;
-    let gate = crate::logs_gcp::agent_gate(call, &caller, &config, &gcp, &query, env.as_deref())?;
+    let gate = crate::logs_gcp::agent_gate(call, &caller, &config, &gcp, &query, env.as_deref());
     if let Err(code) = gate {
         return Some(code);
     }
@@ -46,7 +46,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         return Some(q::fail(call, e));
     }
     let file = crate::profile::path_of(call, "cloudDeploys");
-    let found = match cached(Path::new(&file), &query, || read(&gcp, &query))? {
+    let found = match cached(Path::new(&file), &query, || read(&gcp, &query)) {
         Ok(found) => found,
         Err(e) => return Some(q::fail(call, e)),
     };
@@ -57,8 +57,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         .map(|n| format!("note: {}", n["message"].as_str().unwrap_or_default()))
         .collect();
     let rows: Vec<Vec<String>> = found["deploys"]
-        .as_array()?
-        .iter()
+        .as_array()
+        .into_iter()
+        .flatten()
         .map(|d| {
             let s = |k: &str| d[k].as_str().unwrap_or_default().to_owned();
             vec![
@@ -82,12 +83,11 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     Some(crate::output::say_data(call.json, &found, &text))
 }
 
-/// deploy-cache.ts `fresh`: two minutes for a clean read, one for a read with notes; `None`
-/// where its time reads apart.
-fn fresh(kept: &Value, now: i64) -> Option<bool> {
-    let at = q::date_parse(kept["at"].as_str()?);
+/// deploy-cache.ts `fresh`: two minutes for a clean read, one for a read with notes.
+fn fresh(kept: &Value, now: i64) -> bool {
+    let at = q::date_parse(kept["at"].as_str().unwrap_or_default());
     let notes = kept["notes"].as_array().is_some_and(|n| !n.is_empty());
-    Some(at.is_some_and(|at| now - at < if notes { FAILED_MS } else { FRESH_MS }))
+    at.is_some_and(|at| now - at < if notes { FAILED_MS } else { FRESH_MS })
 }
 
 /// The cache's schema (deploy-cache.ts `Cache`): each range a strict `{at, deploys, notes}`, notes
@@ -141,23 +141,16 @@ fn valid_cache(value: &Value) -> Option<Map<String, Value>> {
 }
 
 /// deploy-cache.ts `readCache`: the cache, or none (removed) when it does not read.
-fn read_cache(file: &Path) -> Option<Map<String, Value>> {
+fn read_cache(file: &Path) -> Map<String, Value> {
     match crate::state::read_json(file) {
-        Some(None) => Some(Map::new()),
-        Some(Some(value)) => match valid_cache(&value) {
-            Some(cache) => Some(cache),
-            None => {
-                let _ = std::fs::remove_file(file);
-                Some(Map::new())
-            }
-        },
-        // Not UTF-8 JSON, or JSON serde_json and JSON.parse could read apart.
-        None => {
-            let text = std::fs::read(file).ok()?;
-            let text = String::from_utf8(text).ok()?;
-            crate::js_json::parse(&text)?;
+        Some(None) => Map::new(),
+        Some(Some(value)) => valid_cache(&value).unwrap_or_else(|| {
             let _ = std::fs::remove_file(file);
-            Some(Map::new())
+            Map::new()
+        }),
+        None => {
+            let _ = std::fs::remove_file(file);
+            Map::new()
         }
     }
 }
@@ -167,8 +160,8 @@ fn read_cache(file: &Path) -> Option<Map<String, Value>> {
 pub(crate) fn cached(
     file: &Path,
     query: &Query,
-    read: impl FnOnce() -> Option<Result<Value, Error>>,
-) -> Option<Result<Value, Error>> {
+    read: impl FnOnce() -> Result<Value, Error>,
+) -> Result<Value, Error> {
     let sorted = |v: &Option<Vec<String>>| {
         let mut v = v.clone().unwrap_or_default();
         v.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
@@ -181,60 +174,41 @@ pub(crate) fn cached(
         query.since.as_deref().unwrap_or("1h")
     ]));
     let now = crate::state::now_ms();
-    let cache = read_cache(file)?;
+    let cache = read_cache(file);
     if let Some(hit) = cache.get(&key)
-        && fresh(hit, now)?
+        && fresh(hit, now)
     {
-        return Some(Ok(
-            json!({"deploys": hit["deploys"], "notes": hit["notes"]}),
-        ));
+        return Ok(json!({"deploys": hit["deploys"], "notes": hit["notes"]}));
     }
-    let found = match read()? {
-        Ok(found) => found,
-        Err(e) => return Some(Err(e)),
-    };
+    let found = read()?;
     let at = crate::state::iso(now);
-    let kept = crate::state::change_json::<(), ()>(file, |current| {
-        let current = match current {
-            None => Map::new(),
-            Some(value) => match valid_cache(value) {
-                Some(cache) => cache,
-                None => return crate::state::Change::Original,
-            },
-        };
-        let mut next = Map::new();
-        for (k, v) in current {
-            match fresh(&v, now) {
-                Some(true) => {
-                    next.insert(k, v);
-                }
-                Some(false) => {}
-                None => return crate::state::Change::Original,
-            }
-        }
+    // The cache only saves a read: one that cannot be kept still answers.
+    let _ = crate::state::change_json::<(), ()>(file, |current| {
+        let current = current.and_then(valid_cache).unwrap_or_default();
+        let mut next: Map<String, Value> =
+            current.into_iter().filter(|(_, v)| fresh(v, now)).collect();
         let entry = json!({"at": at, "deploys": found["deploys"], "notes": found["notes"]});
         next.insert(key.clone(), entry);
         crate::state::Change::Next(Value::Object(next), ())
-    })?;
-    kept.ok()?;
-    Some(Ok(found))
+    });
+    Ok(found)
+}
+
+/// A thread's answer, or internal for one that panicked.
+fn joined<T>(handle: std::thread::ScopedJoinHandle<'_, Result<T, Error>>) -> Result<T, Error> {
+    handle
+        .join()
+        .unwrap_or_else(|_| Err(("internal", "a read failed".into(), None)))
 }
 
 /// `readDeploys`: each project's listings and the range's entries at once, those in range and shown.
-pub(crate) fn read(gcp: &Value, query: &Query) -> Option<Result<Value, Error>> {
+pub(crate) fn read(gcp: &Value, query: &Query) -> Result<Value, Error> {
     let now = crate::state::now_ms();
-    let from = match q::since_time(query.since.as_deref().unwrap_or("1h"), now) {
-        Ok(at) => q::date_parse(&at).unwrap_or_default(),
-        Err(e) => return Some(Err(e)),
-    };
-    let picked = match q::services_by_project(gcp, query.services.as_deref()) {
-        Ok(p) => p,
-        Err(e) => return Some(Err(e)),
-    };
-    let filters = match q::cloud_filters(gcp, query, now) {
-        Ok(f) => f,
-        Err(e) => return Some(Err(e)),
-    };
+    // since_time's ISO time always parses.
+    let from = q::date_parse(&q::since_time(query.since.as_deref().unwrap_or("1h"), now)?)
+        .unwrap_or_default();
+    let picked = q::services_by_project(gcp, query.services.as_deref())?;
+    let filters = q::cloud_filters(gcp, query, now)?;
     let from_iso = crate::state::iso(from);
     let (entries, lists) = std::thread::scope(|s| {
         let entries = s.spawn(|| entry_deploys(gcp, &filters));
@@ -245,20 +219,24 @@ pub(crate) fn read(gcp: &Value, query: &Query) -> Option<Result<Value, Error>> {
                 s.spawn(move || listed_deploys(p, from_iso))
             })
             .collect();
-        let lists: Vec<Option<(Vec<Value>, Vec<Value>)>> =
-            lists.into_iter().map(|h| h.join().ok().flatten()).collect();
-        (entries.join().ok().flatten(), lists)
+        let lists: Vec<(Vec<Value>, Vec<Value>)> = lists
+            .into_iter()
+            .map(|h| h.join().unwrap_or_default())
+            .collect();
+        (entries.join().unwrap_or_default(), lists)
     });
-    let (services, mut deploys, mut notes) = entries?;
-    for list in lists {
-        let (d, n) = list?;
+    let (services, mut deploys, mut notes) = entries;
+    for (d, n) in lists {
         deploys.extend(d);
         notes.extend(n);
     }
     let mut kept: Vec<(Option<i64>, Value)> = Vec::new();
     for d in deploys {
-        let at = q::date_parse(d["at"].as_str()?);
-        let (project, service) = (d["project"].as_str()?, d["service"].as_str()?);
+        // The deploys made here: at, project and service strings.
+        let text = |k: &str| d[k].as_str().unwrap_or_default().to_owned();
+        let at = q::date_parse(&text("at"));
+        let (project, service) = (text("project"), text("service"));
+        let (project, service) = (project.as_str(), service.as_str());
         let shown = match &picked {
             Some(_) => {
                 q::picked_in(&picked, project).is_some_and(|n| n.iter().any(|x| x == service))
@@ -271,7 +249,7 @@ pub(crate) fn read(gcp: &Value, query: &Query) -> Option<Result<Value, Error>> {
     }
     q::sort_by_time(&mut kept, false);
     let deploys: Vec<Value> = kept.into_iter().map(|(_, d)| d).collect();
-    Some(Ok(json!({"deploys": deploys, "notes": notes})))
+    Ok(json!({"deploys": deploys, "notes": notes}))
 }
 
 /// pod-deploys.ts `entryDeploys`: the services the newest entries name and the GKE deploys they show,
@@ -280,8 +258,8 @@ pub(crate) fn read(gcp: &Value, query: &Query) -> Option<Result<Value, Error>> {
 fn entry_deploys(
     gcp: &Value,
     filters: &Map<String, Value>,
-) -> Option<(Vec<String>, Vec<Value>, Vec<Value>)> {
-    let read: Vec<Option<Result<Vec<Value>, Error>>> = std::thread::scope(|s| {
+) -> (Vec<String>, Vec<Value>, Vec<Value>) {
+    let read: Vec<Result<Vec<Value>, Error>> = std::thread::scope(|s| {
         let handles: Vec<_> = filters
             .iter()
             .map(|(project, filter)| {
@@ -291,35 +269,29 @@ fn entry_deploys(
                     let args = [
                         "logging",
                         "read",
-                        filter.as_str()?,
+                        filter.as_str().unwrap_or_default(),
                         &flag,
                         "--format",
                         "json",
                         "--limit",
                         &limit,
                     ];
-                    match crate::gcloud::gcloud(project, &args) {
-                        Ok(out) => Some(crate::gcloud::json_list(&out)),
-                        Err(e) => Some(Err(e)),
-                    }
+                    crate::gcloud::json_list(&crate::gcloud::gcloud(project, &args)?)
                 })
             })
             .collect();
-        handles
-            .into_iter()
-            .map(|h| h.join().ok().flatten())
-            .collect()
+        handles.into_iter().map(joined).collect()
     });
     let (mut services, mut pods, mut notes) = (Vec::new(), Vec::new(), Vec::new());
     for (project, rows) in filters.keys().zip(read) {
-        match rows? {
+        match rows {
             Ok(rows) => {
                 for raw in &rows {
                     let entry = q::cloud_entry(raw, gcp, project);
                     let service = entry["service"].as_str().filter(|s| !s.is_empty());
                     if let Some(service) = service {
                         services.push(format!("{project}/{service}"));
-                        if let Some(pod) = pod_template(raw, project, service)? {
+                        if let Some(pod) = pod_template(raw, project, service) {
                             pods.push(pod);
                         }
                     }
@@ -332,11 +304,11 @@ fn entry_deploys(
             }
         }
     }
-    Some((services, pod_deploys(pods)?, notes))
+    (services, pod_deploys(pods), notes)
 }
 
 /// pod-deploys.ts `podTemplateOf`: a GKE container entry's pod template, its workload and time.
-fn pod_template(raw: &Value, project: &str, service: &str) -> Option<Option<(Option<i64>, Value)>> {
+fn pod_template(raw: &Value, project: &str, service: &str) -> Option<(Option<i64>, Value)> {
     let labels = raw.get("labels");
     let label = |k: &str| {
         labels
@@ -345,11 +317,9 @@ fn pod_template(raw: &Value, project: &str, service: &str) -> Option<Option<(Opt
             .filter(|s| !s.is_empty())
             .map(str::to_owned)
     };
-    let Some(revision) = label("k8s-pod/pod-template-hash") else {
-        return Some(None);
-    };
+    let revision = label("k8s-pod/pod-template-hash")?;
     if q::value_at(raw, "resource.type") != Some(json!("k8s_container")) {
-        return Some(None);
+        return None;
     }
     let workload = [
         q::text_of(q::value_at(raw, "resource.labels.cluster_name")).unwrap_or_default(),
@@ -363,17 +333,19 @@ fn pod_template(raw: &Value, project: &str, service: &str) -> Option<Option<(Opt
     };
     let at = q::date_parse(&time);
     let pod = json!({"project": project, "service": service, "workload": workload, "revision": revision, "time": time});
-    Some(Some((at, pod)))
+    Some((at, pod))
 }
 
 /// pod-deploys.ts `podDeploys`: each workload's first entry of a new hash, LEAD_MS after it first logged.
-fn pod_deploys(mut pods: Vec<(Option<i64>, Value)>) -> Option<Vec<Value>> {
+fn pod_deploys(mut pods: Vec<(Option<i64>, Value)>) -> Vec<Value> {
     q::sort_by_time(&mut pods, false);
     let mut seen: Vec<(String, Option<i64>, Vec<String>)> = Vec::new();
     let mut found = Vec::new();
     for (at, pod) in &pods {
-        let key = format!("{}/{}", pod["project"].as_str()?, pod["workload"].as_str()?);
-        let revision = pod["revision"].as_str()?.to_owned();
+        // pod_template's pods: project, workload and revision strings.
+        let text = |k: &str| pod[k].as_str().unwrap_or_default().to_owned();
+        let key = format!("{}/{}", text("project"), text("workload"));
+        let revision = text("revision");
         match seen.iter_mut().find(|(k, _, _)| *k == key) {
             None => seen.push((key, *at, vec![revision])),
             Some((_, since, hashes)) => {
@@ -388,7 +360,7 @@ fn pod_deploys(mut pods: Vec<(Option<i64>, Value)>) -> Option<Vec<Value>> {
             }
         }
     }
-    Some(found)
+    found
 }
 
 /// deploy-sources.ts `NOT_USED`: a source gcloud says this project does not use.
@@ -419,15 +391,15 @@ fn region(r: &str) -> bool {
 }
 
 /// deploy-sources.ts `listed`: gcloud's JSON list in `project`; none when it does not use the source.
-fn listed(project: &str, argv: &[&str]) -> Option<Result<Vec<Value>, Error>> {
+fn listed(project: &str, argv: &[&str]) -> Result<Vec<Value>, Error> {
     match crate::gcloud::run(argv, crate::gcloud::TIMEOUT) {
-        Ok(out) => Some(crate::gcloud::json_list(&out)),
+        Ok(out) => crate::gcloud::json_list(&out),
         Err(Fail::Failed { detail, output })
             if not_used(if output.is_empty() { &detail } else { &output }) =>
         {
-            Some(Ok(Vec::new()))
+            Ok(Vec::new())
         }
-        Err(fail) => Some(Err(crate::gcloud::error(&fail, project))),
+        Err(fail) => Err(crate::gcloud::error(&fail, project)),
     }
 }
 
@@ -445,9 +417,9 @@ fn label(row: &Value, key: &str) -> Option<String> {
 }
 
 /// deploy-sources.ts `cloudRun`: the regions `services list` names, then each region's revisions.
-fn cloud_run(project: &str, from: &str) -> Option<Result<Vec<Value>, Error>> {
+fn cloud_run(project: &str, from: &str) -> Result<Vec<Value>, Error> {
     let flag = format!("--project={project}");
-    let services = match listed(
+    let services = listed(
         project,
         &[
             "run",
@@ -457,10 +429,7 @@ fn cloud_run(project: &str, from: &str) -> Option<Result<Vec<Value>, Error>> {
             "--format",
             "json(metadata.labels)",
         ],
-    )? {
-        Ok(rows) => rows,
-        Err(e) => return Some(Err(e)),
-    };
+    )?;
     let mut regions: Vec<String> = Vec::new();
     for s in &services {
         if let Some(r) = label(s, "cloud.googleapis.com/location").filter(|r| region(r))
@@ -470,7 +439,7 @@ fn cloud_run(project: &str, from: &str) -> Option<Result<Vec<Value>, Error>> {
         }
     }
     let filter = format!("--filter=metadata.creationTimestamp>=\"{from}\"");
-    let read: Vec<Option<Result<Vec<Value>, Error>>> = std::thread::scope(|s| {
+    let read: Vec<Result<Vec<Value>, Error>> = std::thread::scope(|s| {
         let handles: Vec<_> = regions
             .iter()
             .map(|r| {
@@ -494,17 +463,11 @@ fn cloud_run(project: &str, from: &str) -> Option<Result<Vec<Value>, Error>> {
                 })
             })
             .collect();
-        handles
-            .into_iter()
-            .map(|h| h.join().ok().flatten())
-            .collect()
+        handles.into_iter().map(joined).collect()
     });
     let mut deploys = Vec::new();
     for rows in read {
-        let rows = match rows? {
-            Ok(rows) => rows,
-            Err(e) => return Some(Err(e)),
-        };
+        let rows = rows?;
         for row in &rows {
             let service = label(row, "serving.knative.dev/service");
             let (revision, at) = (
@@ -516,50 +479,45 @@ fn cloud_run(project: &str, from: &str) -> Option<Result<Vec<Value>, Error>> {
             }
         }
     }
-    Some(Ok(deploys))
+    Ok(deploys)
 }
 
 /// deploy-sources.ts `appEngine`: App Engine's versions, each at its creation time (else its last deploy).
-fn app_engine(project: &str, from: &str) -> Option<Result<Vec<Value>, Error>> {
+fn app_engine(project: &str, from: &str) -> Result<Vec<Value>, Error> {
     let flag = format!("--project={project}");
     let filter = format!("--filter=version.createTime>=\"{from}\"");
     let format = "json(id,service,version.createTime,last_deployed_time.datetime)";
-    let rows = match listed(
+    let rows = listed(
         project,
         &[
             "app", "versions", "list", &flag, "--format", format, &filter,
         ],
-    )? {
-        Ok(rows) => rows,
-        Err(e) => return Some(Err(e)),
-    };
+    )?;
     let mut deploys = Vec::new();
     for row in &rows {
         let (service, revision) = (text_at(row, "service"), text_at(row, "id"));
         let at = text_at(row, "version.createTime")
             .or_else(|| text_at(row, "last_deployed_time.datetime"));
-        let time = match &at {
-            Some(at) => q::date_parse(at),
-            None => None,
-        };
+        // A time Date cannot hold (NaN, or past year 9999) is no deploy time.
+        let time = at.as_deref().and_then(q::date_parse).and_then(q::iso);
         if let (Some(service), Some(revision), Some(time)) = (service, revision, time) {
-            deploys.push(json!({"project": project, "service": service, "revision": revision, "at": q::iso(time)?, "source": "app-engine"}));
+            deploys.push(json!({"project": project, "service": service, "revision": revision, "at": time, "source": "app-engine"}));
         }
     }
-    Some(Ok(deploys))
+    Ok(deploys)
 }
 
 /// deploy-sources.ts `listedDeploys`: every deploy GCP lists in `project` since `from`, a note for each
 /// source that failed.
-fn listed_deploys(project: &str, from: &str) -> Option<(Vec<Value>, Vec<Value>)> {
+fn listed_deploys(project: &str, from: &str) -> (Vec<Value>, Vec<Value>) {
     let (run, app) = std::thread::scope(|s| {
         let run = s.spawn(|| cloud_run(project, from));
         let app = s.spawn(|| app_engine(project, from));
-        (run.join().ok().flatten(), app.join().ok().flatten())
+        (joined(run), joined(app))
     });
     let (mut deploys, mut notes) = (Vec::new(), Vec::new());
     for (what, read) in [("Cloud Run revisions", run), ("App Engine versions", app)] {
-        match read? {
+        match read {
             Ok(d) => deploys.extend(d),
             Err(e) => {
                 let mut note = q::warning_of(project, &e);
@@ -568,7 +526,7 @@ fn listed_deploys(project: &str, from: &str) -> Option<(Vec<Value>, Vec<Value>)>
             }
         }
     }
-    Some((deploys, notes))
+    (deploys, notes)
 }
 
 #[cfg(test)]

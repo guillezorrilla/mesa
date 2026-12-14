@@ -32,7 +32,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let caller = cloud_agent::caller(call)?;
     let mut read_query = query.clone();
     read_query.env = Some(env.clone().unwrap_or_else(|| q::ALL_ENVS.into()));
-    if let Err(code) = agent_gate(call, &caller, &config, &gcp, &read_query, env.as_deref())? {
+    if let Err(code) = agent_gate(call, &caller, &config, &gcp, &read_query, env.as_deref()) {
         return Some(code);
     }
     if let Err(e) = crate::google::access_token() {
@@ -54,17 +54,11 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         .map(|w| format!("warning: {}", w["message"].as_str().unwrap_or_default()))
         .collect();
     for e in &entries {
+        // cloud_entry's entries: time, severity, project and message strings.
+        let field = |k: &str| e[k].as_str().unwrap_or_default();
         let service = e["service"].as_str().unwrap_or("-");
-        let message = e["message"]
-            .as_str()?
-            .split('\n')
-            .next()
-            .unwrap_or_default();
-        let (time, severity, project) = (
-            e["time"].as_str()?,
-            e["severity"].as_str()?,
-            e["project"].as_str()?,
-        );
+        let message = field("message").split('\n').next().unwrap_or_default();
+        let (time, severity, project) = (field("time"), field("severity"), field("project"));
         text.push(format!("{time} {severity} {project}/{service} {message}"));
     }
     let text = if text.is_empty() {
@@ -91,16 +85,14 @@ pub fn agent_gate(
     gcp: &Value,
     query: &Query,
     env: Option<&str>,
-) -> Option<Result<(), ExitCode>> {
+) -> Result<(), ExitCode> {
     if !caller.in_window {
-        return Some(Ok(()));
+        return Ok(());
     }
-    let filters = match q::cloud_filters(gcp, query, crate::state::now_ms()) {
-        Ok(f) => f,
-        Err(e) => return Some(Err(q::fail(call, e))),
-    };
+    let filters =
+        q::cloud_filters(gcp, query, crate::state::now_ms()).map_err(|e| q::fail(call, e))?;
     let prod = cloud_agent::reads_prod(gcp, env);
-    Some(cloud_agent::prod_gate(call, config, &filters, prod))
+    cloud_agent::prod_gate(call, config, &filters, prod)
 }
 
 /// `logs query` (cloud-service.ts `query`): the entries read, then the query a `cloud-logs` run
@@ -154,14 +146,15 @@ fn services(call: &Call) -> Option<ExitCode> {
                 Some(h) => h.join().unwrap_or_default(),
                 None => Vec::new(),
             };
-            let logged = logged?;
-            let mut found: Vec<Value> = Vec::new();
-            for service in logged.into_iter().chain(listed) {
-                if !found.iter().any(|f| f["name"] == service["name"]) {
-                    found.push(service);
+            logged.map(|logged| {
+                let mut found: Vec<Value> = Vec::new();
+                for service in logged.into_iter().chain(listed) {
+                    if !found.iter().any(|f| f["name"] == service["name"]) {
+                        found.push(service);
+                    }
                 }
-            }
-            Ok(found)
+                found
+            })
         })
     });
     let (done, warnings) = match found {

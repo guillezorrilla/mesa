@@ -118,7 +118,7 @@ pub fn errors(call: &Call) -> Option<ExitCode> {
     let caller = cloud_agent::caller(call)?;
     let mut query = asked.clone();
     query.env = Some(env.clone().unwrap_or_else(|| q::ALL_ENVS.into()));
-    let gate = crate::logs_gcp::agent_gate(call, &caller, &config, &gcp, &query, env.as_deref())?;
+    let gate = crate::logs_gcp::agent_gate(call, &caller, &config, &gcp, &query, env.as_deref());
     if let Err(code) = gate {
         return Some(code);
     }

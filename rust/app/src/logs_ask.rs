@@ -521,7 +521,7 @@ fn read_range(call: &Call, gcp: &Value, query: &Query, mask: bool) -> Option<Val
     let file = crate::profile::path_of(call, "cloudDeploys");
     let deploys = crate::logs_deploys::cached(Path::new(&file), &deploy_query, || {
         crate::logs_deploys::read(gcp, &deploy_query)
-    })?
+    })
     .unwrap_or_else(failed);
     let since = query.since.clone().unwrap_or_else(|| "1h".into());
     Some(json!({"since": since, "errors": errors, "volume": volume, "deploys": deploys}))
