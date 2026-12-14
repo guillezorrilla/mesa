@@ -217,3 +217,16 @@ pub fn is_node_before(d: &Dom, node: usize, other: usize) -> bool {
     }
     false
 }
+
+/// `text.replace(re, rep)` for a global pattern that never matches empty, `rep` taken literally.
+pub fn replace_all(re: &regress::Regex, text: &str, rep: &str) -> String {
+    let mut out = String::new();
+    let mut at = 0;
+    for m in re.find_iter(text) {
+        out.push_str(&text[at..m.start()]);
+        out.push_str(rep);
+        at = m.end();
+    }
+    out.push_str(&text[at..]);
+    out
+}

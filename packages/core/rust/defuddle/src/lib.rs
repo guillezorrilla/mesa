@@ -10,6 +10,7 @@ mod constants;
 mod content_boundary;
 pub mod defuddle;
 mod extractor_registry;
+mod images;
 pub mod metadata;
 pub mod removals;
 mod url;

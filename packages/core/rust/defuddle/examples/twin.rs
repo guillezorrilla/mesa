@@ -50,6 +50,19 @@ fn main() {
                 }
             }
             "steps" => steps(&v),
+            "content" | "content-std" => {
+                let (html, url) = (v["html"].as_str().unwrap(), v["url"].as_str().unwrap());
+                let got = defuddle::defuddle::Defuddle::new(html, url).and_then(|mut p| {
+                    p.parse(mode == "content-std")
+                        .map(|r| (p.metadata.title.clone(), r))
+                });
+                match got {
+                    Ok((title, r)) => {
+                        json!({"name": v["name"], "title": title, "content": r.content, "words": r.word_count})
+                    }
+                    Err(e) => json!({"name": v["name"], "fallback": e}),
+                }
+            }
             _ => {
                 let (html, url) = (v["html"].as_str().unwrap(), v["url"].as_str().unwrap());
                 match defuddle::web::readable_page(html, url) {

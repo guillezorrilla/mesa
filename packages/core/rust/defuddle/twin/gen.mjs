@@ -42,6 +42,18 @@ const block = () => {
   return '<p>' + inline() + '<br>' + inline() + '</p>';
 };
 const clutter = () => pick([
+  '<figure><img src="https://cdn.example.com/cover.jpg" srcset="https://cdn.example.com/cover-480.jpg 480w, https://cdn.example.com/cover-1200.jpg 1200w" alt="' + word() + '"></figure>',
+  '<p><img src="https://cdn.example.com/cover.jpg" alt="' + word() + '"> ' + esc(sentence()) + '</p>',
+  '<figure><img src="/m/' + word() + '.jpg" alt="Same"><img src="/m/' + word() + '.jpg?w=1200" alt="Same"><figcaption>' + words(3) + '</figcaption></figure>',
+  '<figure><img src="/m/a.jpg"><img src="/m/b.jpg" srcset="/m/b-2.jpg 2x"></figure>',
+  '<p><img src="/m/y.jpg" alt="Twin"> <img src="/m/y.jpg?width=900" alt="Twin"></p>',
+  '<p><img src="/m/z.jpg" alt=""><a href="/m/z.jpg"><img src="/m/z-thumb.jpg" alt=""></a> ' + esc(sentence()) + '</p>',
+  '<p><a href="javascript:void(0)" onclick="go()">' + word() + '</a> ' + esc(sentence()) + '</p>',
+  '<p><img srcset="/m/s-480.jpg 480w, /m/s-960.jpg 960w" src="/m/s.jpg" alt="' + word() + '"></p>',
+  '<p><img srcset="/m/t.jpg, /m/t-2.jpg 2x" alt="' + word() + '"></p>',
+  '<video poster="/m/p.jpg" src="/m/v.mp4"></video>',
+  '<p><a href="\'/quoted/' + word() + '\'">' + word() + '</a> <a href="#sec">' + word() + '</a> <a href="?page=2">' + word() + '</a> <a href="../up/' + word() + '">' + word() + '</a></p>',
+  '<p><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==" alt="dot"> ' + esc(sentence()) + '</p>',
   '<div style="display:none"><p>' + esc(sentence()) + '</p></div>',
   '<div class="hidden md:block"><p>' + esc(sentence()) + '</p></div>',
   '<span class="sm:hidden">' + words(2) + '</span>',
@@ -104,7 +116,7 @@ const blocks = (a, b) => blocks0(a, b);
 const blocks1 = (a, b) => Array.from({ length: int(a, b) }, () => (chance(0.15) ? clutter() : block())).join('\n');
 const nav = () => '<nav' + (chance(0.5) ? ' class="site-nav"' : '') + '><ul>' + Array.from({ length: int(3, 6) }, () => '<li><a href="/' + slug(word()) + '">' + title() + '</a></li>').join('') + '</ul></nav>';
 const footer = () => '<footer' + (chance(0.5) ? ' class="site-footer"' : '') + '><p>' + esc(sentence()) + '</p><p><a href="/privacy">Privacy</a> <a href="/terms">Terms</a></p></footer>';
-const head = (t, extra) => '<head><meta charset="utf-8"><title>' + esc(t) + '</title>' + (chance(0.6) ? '<meta name="description" content="' + esc(sentence()) + '">' : '') + (chance(0.4) ? '<meta property="og:title" content="' + esc(t) + '">' : '') + (chance(0.3) ? '<link rel="stylesheet" href="/site.css">' : '') + (chance(0.3) ? '<script>window.x = 1;</script>' : '') + (extra || '') + '</head>';
+const head = (t, extra) => '<head><meta charset="utf-8"><title>' + esc(t) + '</title>' + (chance(0.6) ? '<meta name="description" content="' + esc(sentence()) + '">' : '') + (chance(0.4) ? '<meta property="og:title" content="' + esc(t) + '">' : '') + (chance(0.3) ? '<link rel="stylesheet" href="/site.css">' : '') + (chance(0.3) ? '<meta property="og:image" content="https://cdn.example.com/cover.jpg?w=1200">' : '') + (chance(0.3) ? '<script>window.x = 1;</script>' : '') + (extra || '') + '</head>';
 const page = (h, b) => '<!DOCTYPE html>\n<html lang="en">\n' + h + '\n<body' + (chance(0.3) ? ' class="' + pick(['home', 'post-template', 'page']) + '"' : '') + '>\n' + b + '\n</body>\n</html>\n';
 const site = () => pick(['Copper Notes', 'Harbor Weekly', 'Ember Docs', 'Quartz Journal']);
 

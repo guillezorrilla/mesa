@@ -1,17 +1,22 @@
 //! defuddle.ts `Defuddle`: the page's metadata, then its main content found and cleaned.
 
 use html_markdown::dom::{BODY, Dom};
+use html_markdown::url::Base;
 
-use crate::constants::{ENTRY_POINT_ELEMENTS, sel};
+use crate::constants::{ENTRY_POINT_ELEMENTS, HIDDEN_EXACT_SKIP_SELECTOR, sel};
+use crate::images;
 use crate::metadata::{MetaTag, Metadata};
-use crate::removals::scoring;
-use crate::utils::{by_tag, class_name, count_words, id, parse_int, text};
+use crate::removals::{content_patterns, hidden, metadata_block, scoring, selectors, small_images};
+use crate::utils::{
+    by_tag, class_name, count_words, id, js_len, parse_int, re, replace_all, split, text,
+};
 
 pub struct Defuddle {
     pub doc: Dom,
     pub url: String,
     pub meta_tags: Vec<MetaTag>,
     pub metadata: Metadata,
+    small_images: Option<std::collections::HashSet<String>>,
 }
 
 impl Defuddle {
@@ -28,6 +33,16 @@ impl Defuddle {
             return Err("schema.org data, which Defuddle reads for metadata and content");
         }
         crate::extractor_registry::unclaimed(&doc, url, &domain)?;
+        if sel!("base, noscript").first(&doc, 0).is_some() {
+            return Err("a <base> or <noscript>, which Defuddle reads before its steps");
+        }
+        if sel!("script")
+            .all(&doc, 0)
+            .iter()
+            .any(|&s| doc.text_content(s).contains("$RC("))
+        {
+            return Err("streamed React content, which Defuddle swaps in");
+        }
         let meta_tags = crate::metadata::collect_meta_tags(&doc)?;
         let metadata = crate::metadata::extract(&doc, &meta_tags, url)?;
         Ok(Defuddle {
@@ -35,6 +50,7 @@ impl Defuddle {
             url: url.to_owned(),
             meta_tags,
             metadata,
+            small_images: None,
         })
     }
 }
@@ -165,4 +181,351 @@ pub fn element_selector(d: &Dom, el: usize) -> String {
         current = d.parent(c);
     }
     parts.join(" > ")
+}
+
+/// parseInternal's options, as `parse` and its retries set them.
+#[derive(Clone)]
+pub struct Options {
+    pub remove_exact_selectors: bool,
+    pub remove_partial_selectors: bool,
+    pub remove_hidden_elements: bool,
+    pub remove_low_scoring: bool,
+    pub remove_small_images: bool,
+    pub remove_content_patterns: bool,
+    pub standardize: bool,
+    pub content_selector: Option<String>,
+}
+
+impl Options {
+    pub fn new(standardize: bool) -> Options {
+        Options {
+            remove_exact_selectors: true,
+            remove_partial_selectors: true,
+            remove_hidden_elements: true,
+            remove_low_scoring: true,
+            remove_small_images: true,
+            remove_content_patterns: true,
+            standardize,
+            content_selector: None,
+        }
+    }
+}
+
+/// The two fields of Defuddle's response this port fills: `content` and `wordCount`.
+pub struct Parsed {
+    pub content: String,
+    pub word_count: usize,
+}
+
+impl Defuddle {
+    /// `parse()`: parseInternal, then its retries when the content is thin.
+    pub fn parse(&mut self, standardize: bool) -> Result<Parsed, &'static str> {
+        let base = Options::new(standardize);
+        let mut result = self.parse_internal(&base)?;
+        if result.word_count < 200 {
+            let retry = self.parse_internal(&Options {
+                remove_partial_selectors: false,
+                ..base.clone()
+            })?;
+            if retry.word_count > result.word_count * 2 {
+                result = retry;
+            }
+        }
+        if result.word_count < 50 {
+            let hidden = self.parse_internal(&Options {
+                remove_hidden_elements: false,
+                ..base.clone()
+            })?;
+            if hidden.word_count > result.word_count * 2 {
+                result = hidden;
+            }
+            if let Some(selector) = self.largest_hidden_content_selector() {
+                let retry = self.parse_internal(&Options {
+                    remove_hidden_elements: false,
+                    remove_partial_selectors: false,
+                    content_selector: Some(selector),
+                    ..base.clone()
+                })?;
+                if retry.word_count > result.word_count
+                    || (retry.word_count as f64 > (20f64).max(result.word_count as f64 * 0.7)
+                        && js_len(&retry.content) < js_len(&result.content))
+                {
+                    result = retry;
+                }
+            }
+        }
+        if result.word_count < 50 {
+            let index = self.parse_internal(&Options {
+                remove_low_scoring: false,
+                remove_partial_selectors: false,
+                remove_content_patterns: false,
+                ..base.clone()
+            })?;
+            if index.word_count > result.word_count {
+                result = index;
+            }
+        }
+        Ok(result)
+    }
+
+    /// `findLargestHiddenContentSelector`.
+    fn largest_hidden_content_selector(&self) -> Option<String> {
+        let d = &self.doc;
+        let mut best = None;
+        let mut best_words = 0;
+        for el in sel!(HIDDEN_EXACT_SKIP_SELECTOR).all(d, BODY) {
+            if d.attr(el, "class").unwrap_or_default().contains("math") {
+                continue;
+            }
+            let words = count_words(&text(d, el));
+            if words > best_words {
+                best = Some(el);
+                best_words = words;
+            }
+        }
+        best.filter(|_| best_words >= 30)
+            .map(|b| element_selector(d, b))
+    }
+
+    /// `parseInternal` past the extractor and metadata, which `new` settled.
+    pub fn parse_internal(&mut self, o: &Options) -> Result<Parsed, &'static str> {
+        let small = self
+            .small_images
+            .get_or_insert_with(|| small_images::find_small_images(&self.doc))
+            .clone();
+        let mut d = self.doc.clone();
+        d.normalize(BODY);
+        let mut found = None;
+        if let Some(s) = &o.content_selector {
+            let selector = html_markdown::css::parse(s)
+                .ok_or("a content selector the selector engine does not read")?;
+            found = select_document(&d, &selector).first().copied();
+        }
+        let mut main = match found {
+            Some(m) => m,
+            None => find_main_content(&d).ok_or("a page with no main content")?,
+        };
+        if let Some(a) = sel!("[data-defuddle]").closest(&d, main) {
+            main = a;
+        }
+        if !self.metadata.published.is_empty() || !self.metadata.author.is_empty() {
+            metadata_block::remove_metadata_block(&mut d, main);
+        }
+        for w in sel!("wbr").all(&d, main) {
+            d.remove(w);
+        }
+        if o.standardize {
+            return Err(
+                "footnotes, callouts and standardizeContent, not ported for the first pass yet",
+            );
+        }
+        if o.remove_small_images {
+            small_images::remove_small_images(&mut d, &small);
+        }
+        if o.remove_hidden_elements {
+            hidden::remove_hidden_elements(&mut d);
+        }
+        if o.remove_content_patterns {
+            content_patterns::remove_eyebrow_label(&mut d, main);
+        }
+        if o.remove_exact_selectors || o.remove_partial_selectors {
+            selectors::remove_by_selector(
+                &mut d,
+                o.remove_exact_selectors,
+                o.remove_partial_selectors,
+                main,
+                !o.remove_hidden_elements,
+            );
+        }
+        if o.remove_low_scoring {
+            scoring::score_and_remove(&mut d, 0, main);
+        }
+        if o.remove_content_patterns {
+            content_patterns::remove_by_content_pattern(
+                &mut d,
+                main,
+                &self.url,
+                &self.metadata.title,
+                &self.metadata.description,
+            )?;
+        }
+        resolve_relative_urls(&mut d, main, &self.url)?;
+        images::deduplicate_images(&mut d, main);
+        if let Some(best) = images::remove_cover_image(&mut d, main, &self.metadata.image)
+            && !best.is_empty()
+        {
+            self.metadata.image = best;
+        }
+        let content = if strip_unsafe_elements(&mut d, main) {
+            String::new()
+        } else {
+            html_markdown::serialize::outer_html(&d, main)
+                .ok_or("svg or math in the content, which the serializer does not write")?
+        };
+        let word_count = count_html_words(&content);
+        Ok(Parsed {
+            content,
+            word_count,
+        })
+    }
+}
+
+/// `resolveRelativeUrls` with the page URL as the base (a `<base>` is not vouched for).
+fn resolve_relative_urls(d: &mut Dom, el: usize, url: &str) -> Result<(), &'static str> {
+    let base = Base::parse(url).ok_or("a page URL the resolver does not read")?;
+    let resolve = |u: &str| -> Result<String, &'static str> {
+        let t = html_markdown::js::trim(u);
+        let t = re!(r#"^\\?["']+"#).find(t).map_or(t, |m| &t[m.end()..]);
+        let t = re!(r#"\\?["']+$"#).find(t).map_or(t, |m| &t[..m.start()]);
+        if t.starts_with('#') {
+            return Ok(t.to_owned());
+        }
+        base.resolve(t)
+            .ok_or("a URL the resolver does not vouch for")
+    };
+    for name in ["href", "src"] {
+        for x in select_document(
+            d,
+            &html_markdown::css::parse(&format!("[{name}]")).expect("selector"),
+        ) {
+            if x == el || !d.contains(el, x) {
+                continue;
+            }
+            let v = d.attr(x, name).unwrap_or_default().to_owned();
+            if !v.is_empty() {
+                let r = resolve(&v)?;
+                d.set_attr(x, name, &r);
+            }
+        }
+    }
+    for x in sel!("[srcset]").all(d, el) {
+        let srcset = d.attr(x, "srcset").unwrap_or_default().to_owned();
+        if srcset.is_empty() {
+            continue;
+        }
+        let mut entries = Vec::new();
+        for m in re!(r"(.+?)\s+(\d+(?:\.\d+)?[wx])").find_iter(&srcset) {
+            let first = m.group(1).map(|g| &srcset[g]).unwrap_or_default();
+            let mut u = html_markdown::js::trim(first);
+            if !entries.is_empty() {
+                u = re!(r"^,\s*").find(u).map_or(u, |c| &u[c.end()..]);
+            }
+            let descriptor = m.group(2).map(|g| &srcset[g]).unwrap_or_default();
+            entries.push(format!("{} {}", resolve(u)?, descriptor));
+        }
+        let value = if entries.is_empty() {
+            let mut parts = Vec::new();
+            for entry in srcset.split(',') {
+                let mut words: Vec<String> = split(re!(r"\s+"), html_markdown::js::trim(entry))
+                    .into_iter()
+                    .map(str::to_owned)
+                    .collect();
+                if !words[0].is_empty() {
+                    words[0] = resolve(&words[0])?;
+                }
+                parts.push(words.join(" "));
+            }
+            parts.join(", ")
+        } else {
+            entries.join(", ")
+        };
+        d.set_attr(x, "srcset", &value);
+    }
+    for x in sel!("[poster]").all(d, el) {
+        let v = d.attr(x, "poster").unwrap_or_default().to_owned();
+        if !v.is_empty() {
+            let r = resolve(&v)?;
+            d.set_attr(x, "poster", &r);
+        }
+    }
+    Ok(())
+}
+
+/// `_stripUnsafeElements`: whether `el` itself was unsafe (and emptied).
+fn strip_unsafe_elements(d: &mut Dom, el: usize) -> bool {
+    let tag = d.tag(el);
+    let unsafe_root = if tag == "script" {
+        !d.attr(el, "type")
+            .unwrap_or_default()
+            .to_lowercase()
+            .starts_with("math/")
+    } else {
+        matches!(
+            tag,
+            "style"
+                | "noscript"
+                | "template"
+                | "frame"
+                | "frameset"
+                | "object"
+                | "embed"
+                | "applet"
+                | "base"
+                | "animate"
+                | "set"
+                | "animatemotion"
+                | "animatetransform"
+                | "animatecolor"
+                | "discard"
+        )
+    };
+    if unsafe_root {
+        for (n, _) in d.attrs(el).to_vec() {
+            d.remove_attr(el, &n);
+        }
+        for c in d.children(el) {
+            d.remove(c);
+        }
+    }
+    let dangerous = sel!(
+        r#"script:not([type^="math/"]), style, noscript, template, frame, frameset, object, embed, applet, base, animate, set, animatemotion, animatetransform, animatecolor, discard"#
+    );
+    for x in dangerous.all(d, el) {
+        d.remove(x);
+    }
+    let mut all = vec![el];
+    all.extend(d.descendants(el));
+    for x in all {
+        let iframe = d.tag(x) == "iframe";
+        for (n, v) in d.attrs(x).to_vec() {
+            let name = n.to_lowercase();
+            let drop = name.starts_with("on")
+                || name == "srcdoc"
+                || (["href", "src", "action", "formaction", "xlink:href"].contains(&name.as_str())
+                    && dangerous_url(&v, !(name == "src" && iframe)));
+            if drop {
+                d.remove_attr(x, &n);
+            }
+        }
+    }
+    unsafe_root
+}
+
+/// utils/dom.ts `isDangerousUrl`.
+fn dangerous_url(url: &str, allow_inline_image: bool) -> bool {
+    let n: String = url
+        .chars()
+        .filter(|&c| !html_markdown::js::is_space(c) && c > '\u{1f}')
+        .collect::<String>()
+        .to_lowercase();
+    if n.starts_with("javascript:") || n.starts_with("blob:") {
+        return true;
+    }
+    if n.starts_with("data:") {
+        return !(allow_inline_image && n.starts_with("data:image/"));
+    }
+    false
+}
+
+/// `countHtmlWords`.
+pub fn count_html_words(content: &str) -> usize {
+    let t = replace_all(re!(r"<[^>]*>"), content, " ");
+    let t = replace_all(re!(r"&nbsp;", "i"), &t, " ");
+    let t = replace_all(re!(r"&amp;", "i"), &t, "&");
+    let t = replace_all(re!(r"&lt;", "i"), &t, "<");
+    let t = replace_all(re!(r"&gt;", "i"), &t, ">");
+    let t = replace_all(re!(r"&quot;", "i"), &t, "\"");
+    let t = replace_all(re!(r"&#\d+;"), &t, " ");
+    let t = replace_all(re!(r"&\w+;"), &t, " ");
+    count_words(&t)
 }
