@@ -175,10 +175,8 @@ fn answer_prompt(call: &Call, asked: &Value) -> Result<Value, String> {
     }
 }
 
-/// session-steer.ts `act`: the action on the session through its command; the session a resume
-/// or fork started.
-/// shortcut: stop (core's sessions.stop, not the command's descendants) and handoff (its note) are
-/// not answered here yet.
+/// session-steer.ts `act`: the action on the session through its command (`mesa stop` without
+/// --descendants is sessions.stop); the session a resume, fork or handoff started.
 fn act(call: &Call, asked: &Value) -> Result<Value, String> {
     let id = asked["id"].as_str().unwrap_or_default();
     let action = asked["action"].as_str().unwrap_or_default();
@@ -187,11 +185,29 @@ fn act(call: &Call, asked: &Value) -> Result<Value, String> {
     match action {
         "resume" | "fork" => command(call, &[action], &[id]).map(started),
         "rename" => command(call, &["rename"], &[id, text]).map(|_| json!({})),
-        "archive" | "unarchive" => command(call, &[action], &[id]).map(|_| json!({})),
+        "stop" | "archive" | "unarchive" => command(call, &[action], &[id]).map(|_| json!({})),
+        "handoff" => handoff(call, id, text).map(|data| json!({"session": data["to"]})),
         _ => Err(format!(
             "mesa phone serve does not {action} sessions in Rust yet"
         )),
     }
+}
+
+/// session-steer.ts `act` handoff: the phone's note written to handoffs/phone-<id>.md for
+/// `mesa handoff` to copy, and removed after, whatever the handoff did.
+fn handoff(call: &Call, id: &str, text: &str) -> Result<Value, String> {
+    let unsure = || "mesa phone serve does not write this handoff note in Rust yet".to_owned();
+    let dir = crate::profile::path(call, "handoffs").ok_or("no profile")?;
+    let note = format!(
+        "{dir}/phone-{}.md",
+        crate::state::uuid().ok_or_else(unsure)?
+    );
+    std::fs::create_dir_all(&dir).map_err(|_| unsure())?;
+    crate::state::write_atomic(std::path::Path::new(&note), text.as_bytes(), 0o666)
+        .ok_or_else(unsure)?;
+    let done = command(call, &["handoff", &format!("--note={note}")], &[id]);
+    let _ = std::fs::remove_file(&note);
+    done
 }
 
 /// store.ts `get`'s refusal of an id that names no readable record; `Err` when this port is
