@@ -67,7 +67,18 @@ const TAGS: &[&str] = &[
 /// Class names checked against every selector of standardize, footnotes, callouts, code, math,
 /// images and headings: none of them is one those steps act on.
 const CLASSES: &[&str] = &[
-    "note", "tip", "warning", "callout", "byline", "eyebrow", "content",
+    "note",
+    "tip",
+    "warning",
+    "callout",
+    "byline",
+    "eyebrow",
+    "content",
+    "share",
+    "hidden",
+    "sm:hidden",
+    "md:block",
+    "wp-block-group",
 ];
 
 const HEADINGS: &[&str] = &["h1", "h2", "h3", "h4", "h5", "h6"];

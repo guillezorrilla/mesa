@@ -167,9 +167,6 @@ pub fn input(d: &Dom, base: &crate::url::Base) -> Result<String, &'static str> {
     let all = d.descendants(BODY);
     // _deduplicateImages: images sharing an alt but not a src, or one beside a linked image.
     let mut alts: Vec<(String, String)> = Vec::new();
-    let linked_image = all
-        .iter()
-        .any(|&a| d.tag(a) == "a" && !d.select(a, &["img"]).is_empty());
     for &el in &all {
         let tag = d.tag(el);
         for (n, v) in d.attrs(el) {
@@ -213,7 +210,7 @@ pub fn input(d: &Dom, base: &crate::url::Base) -> Result<String, &'static str> {
                     || latex_like(d.attr(el, "alt").unwrap_or_default())
                     || !lone_in_span(d, el)
                     || (!alt.is_empty() && alts.iter().any(|(a, s)| a == alt && s != src))
-                    || (d.closest(el, |x| d.tag(x) == "a").is_none() && linked_image)
+                    || beside_linked_image(d, el)
                 {
                     return Err(
                         "an image Defuddle treats apart (a span around it with more in it, a caption, embed, LaTeX, an alt shared with another src, an image beside a linked one, or a src the URL subset cannot resolve)",
@@ -287,6 +284,18 @@ pub fn input(d: &Dom, base: &crate::url::Base) -> Result<String, &'static str> {
         return Err("a title cleanTitle would cut");
     }
     Ok(title)
+}
+
+/// _deduplicateImages' last loop reads an image outside links, figures and noscript whose parent
+/// holds a linked image directly: it goes when the link's href is its src.
+fn beside_linked_image(d: &Dom, img: usize) -> bool {
+    d.closest(img, |x| matches!(d.tag(x), "a" | "figure" | "noscript"))
+        .is_none()
+        && d.parent(img).is_some_and(|p| {
+            d.element_children(p).into_iter().any(|a| {
+                d.tag(a) == "a" && d.attr(a, "href").is_some() && !d.select(a, &["img"]).is_empty()
+            })
+        })
 }
 
 /// An image outside spans, or alone in one (the only span around it) whose caption search finds
