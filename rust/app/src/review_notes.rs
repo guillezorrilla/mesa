@@ -21,6 +21,9 @@ const KEYS: [&str; 11] = [
     "id", "path", "line", "end", "scope", "text", "quoted", "blob", "at", "sentAt", "sentTo",
 ];
 
+/// NEW_SESSION: `--to new` starts a session for the notes.
+const NEW_SESSION: &str = "new";
+
 fn sha(text: &str) -> String {
     Sha256::digest(text.as_bytes())
         .iter()
@@ -639,10 +642,6 @@ fn send(call: &Call, notes: &mut Notes) -> Option<ExitCode> {
         .filter(|t| !t.is_empty())
         .unwrap_or(&id)
         .to_owned();
-    // shortcut: --to new starts a session through open(); left to the original's start owner.
-    if asked == "new" {
-        return None;
-    }
     let next = notes.next(call.values.value("path").filter(|p| !p.is_empty()))?;
     let only = call.values.value("note").filter(|n| !n.is_empty());
     let ready: Vec<_> = next
@@ -685,6 +684,85 @@ fn send(call: &Call, notes: &mut Notes) -> Option<ExitCode> {
     };
     let source = json!({"id": id, "name": crate::records::label(&notes.found), "branch": branch, "path": path});
     let text = prompt(&ready, &source, &repeats);
+    // markSent: a note edited since keeps its new, unsent text; whether the file took it.
+    let mark = |notes: &Notes, to: &str| {
+        let at = crate::state::now_iso();
+        let marked = notes.change(|list| {
+            Ok(list
+                .into_iter()
+                .map(|mut n| {
+                    if batch
+                        .iter()
+                        .any(|b| b["id"] == n["id"] && b["text"] == n["text"])
+                    {
+                        n.insert("sentAt".into(), json!(at));
+                        n.insert("sentTo".into(), json!(to));
+                    }
+                    n
+                })
+                .collect())
+        });
+        matches!(marked, Some(Ok(_)))
+    };
+    let sent: Vec<String> = batch.iter().map(|n| s(n, "id").to_owned()).collect();
+    if asked == NEW_SESSION {
+        // A new session in the same checkout, the prompt its goal.
+        let config = match crate::config::open(call)? {
+            Ok(config) => config,
+            Err(code) => return Some(code),
+        };
+        let folder = notes.folder.clone();
+        let open = crate::open_session::Open {
+            worker: false,
+            project: Some(&notes.project),
+            general: false,
+            agent: None,
+            mode: None,
+            model: None,
+            effort: None,
+            view: None,
+            goal: Some(text),
+            parent: None,
+            no_parent: false,
+            after: None,
+            branch: None,
+            base: None,
+            background: false,
+            with: Vec::new(),
+            from: None,
+            attach: false,
+            checkout: None,
+            worktree: None,
+            decided: None,
+            cwd: folder.as_deref(),
+        };
+        let (to, mut warning) = match crate::open_session::opened(call, config, &open)? {
+            crate::open_session::Opened::Started(record, _, warning, _) => {
+                (record.get("id")?.as_str()?.to_owned(), warning)
+            }
+            crate::open_session::Opened::Refused(code, message) => {
+                return Some(crate::output::fail(json, &code, &message));
+            }
+            crate::open_session::Opened::Said(code) => return Some(code),
+        };
+        if !mark(notes, &to) {
+            // shortcut: core names its own error here; the words differ, the advice is the same.
+            warning = Some(format!(
+                "Session {to} has the notes, but they could not be marked sent: Error: the review notes file could not be written. Do not send them again."
+            ));
+        }
+        let mut data = json!({"to": to, "sent": sent, "stale": stale});
+        let warned = warning.map(|w| {
+            data["warning"] = json!(w);
+            format!("\n{w}")
+        });
+        let text = format!(
+            "Sent {} notes to {to}, a new session{left}{}",
+            sent.len(),
+            warned.unwrap_or_default()
+        );
+        return Some(say_data(json, &data, &text));
+    }
     let keyed: Vec<Value> = batch
         .iter()
         .map(|n| {
@@ -722,28 +800,10 @@ fn send(call: &Call, notes: &mut Notes) -> Option<ExitCode> {
         Ok(d) => d,
         Err(code) => return Some(code),
     };
-    let sent: Vec<String> = batch.iter().map(|n| s(n, "id").to_owned()).collect();
     let data = if delivery["status"] != "delivered" {
         json!({"to": asked, "sent": [], "stale": stale, "delivery": delivery})
     } else {
-        // markSent: a note edited since keeps its new, unsent text.
-        let at = crate::state::now_iso();
-        let marked = notes.change(|list| {
-            Ok(list
-                .into_iter()
-                .map(|mut n| {
-                    if batch
-                        .iter()
-                        .any(|b| b["id"] == n["id"] && b["text"] == n["text"])
-                    {
-                        n.insert("sentAt".into(), json!(at));
-                        n.insert("sentTo".into(), json!(asked));
-                    }
-                    n
-                })
-                .collect())
-        });
-        if !matches!(marked, Some(Ok(_))) {
+        if !mark(notes, &asked) {
             // shortcut: core names its own error here; the words differ, the advice is the same.
             delivery["warning"] = json!(
                 "Notes were sent, but could not be marked sent: Error: the review notes file could not be written. Do not retry."

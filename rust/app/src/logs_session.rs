@@ -123,6 +123,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         checkout: None,
         worktree: None,
         decided: None,
+        cwd: None,
     };
     let how = match gate {
         crate::guardrail_gate::Gate::Through(how) => how,

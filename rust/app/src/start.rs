@@ -238,6 +238,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         checkout: value("checkout"),
         worktree,
         decided: None,
+        cwd: None,
     };
     if terminal {
         return crate::open_session::terminal(call, config, &open, value("run"));

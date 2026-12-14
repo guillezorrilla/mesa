@@ -44,6 +44,8 @@ pub struct Open<'a> {
     /// The guardrail's decision on its goal and the override that let it through, when a person
     /// starts it from elsewhere (lifecycle.ts `open`'s `guardrail`): its receipt keeps both.
     pub decided: Option<(&'a Value, Option<&'static str>)>,
+    /// Another session's folder it runs in (OpenInput.cwd), as a review notes send to a new one.
+    pub cwd: Option<&'a str>,
 }
 
 type Record = Map<String, Value>;
@@ -638,6 +640,8 @@ pub fn opened(call: &Call, config: Value, o: &Open) -> Option<Opened> {
     }
     if o.general {
         fields.insert("cwd".into(), json!(ctx.home));
+    } else if let Some(cwd) = o.cwd {
+        fields.insert("cwd".into(), json!(cwd));
     }
     if let Some(item) = &o.from {
         fields.insert("from".into(), item.clone());
@@ -760,6 +764,9 @@ fn open_inputs(o: &Open, short: Option<&str>) -> Map<String, Value> {
     }
     if let Some(c) = o.checkout {
         inputs.insert("checkout".into(), json!(c));
+    }
+    if let Some(c) = o.cwd {
+        inputs.insert("cwd".into(), json!(c));
     }
     if !o.with.is_empty() {
         inputs.insert("with".into(), json!(o.with));
