@@ -120,6 +120,19 @@ impl JsRegex {
         String::from_utf16_lossy(&out)
     }
 
+    /// `text.replace(regex, f)` without the `g` flag: the first match replaced by `f` of its groups.
+    pub fn replace_first(&self, text: &str, f: impl FnOnce(&Exec) -> String) -> String {
+        let units: Vec<u16> = text.encode_utf16().collect();
+        let Some(e) = self.exec(&units) else {
+            return text.to_owned();
+        };
+        let whole = e.groups[0].clone().unwrap_or(0..0);
+        let mut out = units[..whole.start].to_vec();
+        out.extend(f(&e).encode_utf16());
+        out.extend_from_slice(&units[whole.end..]);
+        String::from_utf16_lossy(&out)
+    }
+
     /// `text.split(regex)` for a regex with no groups: the pieces between its non-empty matches.
     pub fn split(&self, text: &str) -> Vec<String> {
         let units: Vec<u16> = text.encode_utf16().collect();
@@ -160,6 +173,11 @@ mod tests {
             "#a##b#"
         );
         assert_eq!(JsRegex::new(r"\s+", "").split(" a  b "), ["", "a", "b", ""]);
+        assert_eq!(
+            JsRegex::new(r"(\d)", "")
+                .replace_first("a1b2", |e| format!("<{}>", e.text(1).unwrap())),
+            "a<1>b2"
+        );
     }
 
     /// The fuzz twin: `JS_REGEX_TWIN=<cases.jsonl>`, each `{source, flags, units, expect}` with

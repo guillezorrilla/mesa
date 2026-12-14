@@ -1,11 +1,11 @@
 //! node-semver 7.8.5's `satisfies(version, range, { includePrerelease: true })`
 //! (classes/range.js, classes/comparator.js): the range desugared step for step as range.js does,
-//! with internal/re.js's own patterns (its `safeRe` sources) run by regress, which keeps
-//! JavaScript's regular expression semantics; then each comparator tested with semver.rs.
+//! with internal/re.js's own patterns (its `safeRe` sources) run as JavaScript runs them
+//! (js_regex.rs); then each comparator tested with semver.rs.
 
 use std::sync::LazyLock;
 
-use regress::{Match, Regex};
+use crate::js_regex::{Exec, JsRegex};
 
 use crate::semver::{Version, compare, parse};
 
@@ -35,23 +35,23 @@ const COMPARATOR: &str = "^((?:<|>)?=?)\\s{0,1}(v?(0|[1-9]\\d{0,256})\\.(0|[1-9]
 const BUILD_STRIP: &str = "(?:\\+([a-zA-Z0-9-]+(?:\\.[a-zA-Z0-9-]+)*))";
 
 struct Patterns {
-    build: Regex,
-    build_strip: Regex,
-    hyphen: Regex,
-    comparator_trim: Regex,
-    tilde_trim: Regex,
-    caret_trim: Regex,
-    tilde: Regex,
-    caret: Regex,
-    xrange: Regex,
-    star: Regex,
-    gte0: Regex,
-    comparator: Regex,
-    spaces: Regex,
+    build: JsRegex,
+    build_strip: JsRegex,
+    hyphen: JsRegex,
+    comparator_trim: JsRegex,
+    tilde_trim: JsRegex,
+    caret_trim: JsRegex,
+    tilde: JsRegex,
+    caret: JsRegex,
+    xrange: JsRegex,
+    star: JsRegex,
+    gte0: JsRegex,
+    comparator: JsRegex,
+    spaces: JsRegex,
 }
 
 static RE: LazyLock<Patterns> = LazyLock::new(|| {
-    let re = |src: &str| Regex::new(src).expect("node-semver's pattern compiles");
+    let re = |src: &str| JsRegex::new(src, "");
     Patterns {
         build: re(BUILD),
         build_strip: re(BUILD_STRIP),
@@ -86,20 +86,13 @@ fn trim(s: &str) -> &str {
 }
 
 /// `s.split(/\s+/)`.
-fn split_ws(s: &str) -> Vec<&str> {
-    let mut parts = Vec::new();
-    let mut at = 0;
-    for m in RE.spaces.find_iter(s) {
-        parts.push(&s[at..m.start()]);
-        at = m.end();
-    }
-    parts.push(&s[at..]);
-    parts
+fn split_ws(s: &str) -> Vec<String> {
+    RE.spaces.split(s)
 }
 
-/// A capture group's text; `None` when it took no part, as JavaScript's `undefined`.
-fn group<'t>(m: &Match, text: &'t str, i: usize) -> Option<&'t str> {
-    m.group(i).map(|r| &text[r])
+/// Each capture group's text; `None` for one that took no part, as JavaScript's `undefined`.
+fn groups(m: &Exec) -> Vec<Option<String>> {
+    (0..m.groups.len()).map(|i| m.text(i)).collect()
 }
 
 /// `isX`.
@@ -113,8 +106,9 @@ fn given(id: Option<&str>) -> bool {
 }
 
 /// `hyphenReplace(true)`.
-fn hyphen(m: &Match, text: &str) -> String {
-    let g = |i| group(m, text, i);
+fn hyphen(m: &Exec) -> String {
+    let gs = groups(m);
+    let g = |i: usize| gs[i].as_deref();
     let (from, f_maj, f_min, f_pat, f_pre) = (g(1), g(2), g(3), g(4), g(5));
     let (t_maj, t_min, t_pat, t_pre) = (g(8), g(9), g(10), g(11));
     let s = |v: Option<&str>| v.unwrap_or_default().to_owned();
@@ -145,8 +139,9 @@ fn hyphen(m: &Match, text: &str) -> String {
 
 /// `replaceCaret` (includePrerelease).
 fn caret(comp: &str) -> String {
-    RE.caret.replace_with(comp, |m| {
-        let g = |i| group(m, comp, i);
+    RE.caret.replace_first(comp, |m| {
+        let gs = groups(m);
+        let g = |i: usize| gs[i].as_deref();
         let (maj, min, pat, pre) = (g(1), g(2), g(3), g(4));
         let (big, mid, low) = (
             maj.unwrap_or_default(),
@@ -185,8 +180,9 @@ fn caret(comp: &str) -> String {
 
 /// `replaceTilde` (includePrerelease).
 fn tilde(comp: &str) -> String {
-    RE.tilde.replace_with(comp, |m| {
-        let g = |i| group(m, comp, i);
+    RE.tilde.replace_first(comp, |m| {
+        let gs = groups(m);
+        let g = |i: usize| gs[i].as_deref();
         let (maj, min, pat, pre) = (g(1), g(2), g(3), g(4));
         let (big, mid, low) = (
             maj.unwrap_or_default(),
@@ -211,8 +207,9 @@ fn tilde(comp: &str) -> String {
 /// `replaceXRange` (includePrerelease).
 fn xrange(comp: &str) -> String {
     let comp = trim(comp);
-    RE.xrange.replace_with(comp, |m| {
-        let g = |i| group(m, comp, i);
+    RE.xrange.replace_first(comp, |m| {
+        let gs = groups(m);
+        let g = |i: usize| gs[i].as_deref();
         let (op, maj, min, pat) = (g(1).unwrap_or_default(), g(2), g(3), g(4));
         if (is_x(maj) && !is_x(min)) || (is_x(min) && given(pat) && !is_x(pat)) {
             return comp.to_owned();
@@ -263,21 +260,25 @@ fn xrange(comp: &str) -> String {
         } else if x_pat {
             format!(">={big}.{mid}.0-0 <{big}.{}.0-0", inc(mid))
         } else {
-            m.as_str(comp).to_owned()
+            m.text(0).unwrap_or_default()
         }
     })
 }
 
 /// `parseComparator`.
 fn desugar(comp: &str) -> String {
-    let comp = RE.build.replace(comp, "");
-    let comp: Vec<String> = split_ws(trim(&comp)).into_iter().map(caret).collect();
+    let comp = RE.build.replace_first(comp, |_| String::new());
+    let comp: Vec<String> = split_ws(trim(&comp)).iter().map(|c| caret(c)).collect();
     let comp: Vec<String> = split_ws(trim(&comp.join(" ")))
-        .into_iter()
-        .map(tilde)
+        .iter()
+        .map(|c| tilde(c))
         .collect();
-    let comp: Vec<String> = split_ws(&comp.join(" ")).into_iter().map(xrange).collect();
-    RE.star.replace(trim(&comp.join(" ")), "")
+    let comp: Vec<String> = split_ws(&comp.join(" "))
+        .iter()
+        .map(|c| xrange(c))
+        .collect();
+    RE.star
+        .replace_first(trim(&comp.join(" ")), |_| String::new())
 }
 
 /// A Comparator: an operator and a version, or none (ANY).
@@ -287,10 +288,11 @@ impl Comparator {
     /// `new Comparator(comp)`; `None` where it throws.
     fn new(comp: &str) -> Option<Self> {
         let comp = split_ws(trim(comp)).join(" ");
-        let m = RE.comparator.find(&comp)?;
-        let op = group(&m, &comp, 1).unwrap_or_default();
+        let units: Vec<u16> = comp.encode_utf16().collect();
+        let gs = groups(&RE.comparator.exec(&units)?);
+        let op = gs[1].as_deref().unwrap_or_default();
         let op = if op == "=" { "" } else { op };
-        let version = match group(&m, &comp, 2).filter(|v| !v.is_empty()) {
+        let version = match gs[2].as_deref().filter(|v| !v.is_empty()) {
             None => None,
             Some(v) => Some(parse(v)?),
         };
@@ -314,15 +316,19 @@ impl Comparator {
 
 /// `parseRange`: one `||` part's comparators; `None` where one throws.
 fn part(range: &str) -> Option<Vec<Comparator>> {
-    let range = RE.build_strip.replace_all(range, "");
-    let range = RE.hyphen.replace_with(&range, |m| hyphen(m, &range));
-    let range = RE.comparator_trim.replace_all(&range, "$1$2$3");
-    let range = RE.tilde_trim.replace_all(&range, "$1~");
-    let range = RE.caret_trim.replace_all(&range, "$1^");
+    // `$n` of a group that took no part is empty.
+    let group = |m: &Exec, i: usize| m.text(i).unwrap_or_default();
+    let range = RE.build_strip.replace_all(range, |_| String::new());
+    let range = RE.hyphen.replace_first(&range, hyphen);
+    let range = RE
+        .comparator_trim
+        .replace_all(&range, |m| group(m, 1) + &group(m, 2) + &group(m, 3));
+    let range = RE.tilde_trim.replace_all(&range, |m| group(m, 1) + "~");
+    let range = RE.caret_trim.replace_all(&range, |m| group(m, 1) + "^");
     let desugared: Vec<String> = range.split(' ').map(desugar).collect();
     split_ws(&desugared.join(" "))
         .into_iter()
-        .map(|c| Comparator::new(&RE.gte0.replace(trim(c), "")))
+        .map(|c| Comparator::new(&RE.gte0.replace_first(trim(&c), |_| String::new())))
         .collect()
 }
 
