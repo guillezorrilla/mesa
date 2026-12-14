@@ -7,11 +7,14 @@
 #![forbid(unsafe_code)]
 
 mod callouts;
+mod comments;
 mod constants;
 mod content_boundary;
 pub mod defuddle;
+mod extractor_output;
 mod extractor_registry;
 mod footnotes;
+mod github;
 mod image_rules;
 mod images;
 pub mod metadata;

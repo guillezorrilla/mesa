@@ -675,7 +675,7 @@ fn unwrap_bare_spans(d: &mut Dom, el: usize) {
 }
 
 /// removeEmptyElements.
-fn remove_empty_elements(d: &mut Dom, el: usize) {
+pub fn remove_empty_elements(d: &mut Dom, el: usize) {
     let empty = |d: &Dom, n: usize| {
         if ALLOWED_EMPTY.contains(&d.tag(n)) {
             return false;
@@ -801,7 +801,7 @@ fn skip_ws(d: &Dom, n: usize, forward: bool) -> Option<usize> {
 }
 
 /// stripExtraBrElements.
-fn strip_extra_br_elements(d: &mut Dom, el: usize) {
+pub fn strip_extra_br_elements(d: &mut Dom, el: usize) {
     let brs = d.select(el, &["br"]);
     let mut run: Vec<usize> = Vec::new();
     let flush = |d: &mut Dom, run: &mut Vec<usize>| {

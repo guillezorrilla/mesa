@@ -131,6 +131,7 @@ fn attribute_ok(d: &Dom, el: usize, name: &str, value: &str) -> bool {
             .filter(|c| !c.is_empty())
             .all(|c| {
                 CLASSES.contains(&c)
+                    || crate::comments::written_class(c)
                     || (tag == "img" && ["lazy", "lazyload"].contains(&c))
                     // WordPress captions: only `p:has([class*="caption"])` and a figure's
                     // caption search read the word, and neither reaches one outside p and figure.
@@ -165,6 +166,8 @@ fn attribute_ok(d: &Dom, el: usize, name: &str, value: &str) -> bool {
                         .starts_with("javascript:"))
         }
         "datetime" => tag == "time",
+        // buildContentHtml's mark: only parseInternal's closest() reads it.
+        "data-defuddle" => tag == "article" && value.is_empty(),
         // codeBlockRules' own mark, on a second pass.
         "data-lang" => tag == "code",
         "data-callout" | "data-callout-fold" => tag == "div",
