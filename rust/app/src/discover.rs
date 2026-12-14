@@ -138,22 +138,16 @@ pub(crate) struct Listed {
     pub cwd: String,
     status: Option<String>,
     /// Claude Code's native lifecycle: `stopped` for a background handle that ended.
-    stopped: bool,
+    pub stopped: bool,
+    /// The live process, when the listing names one (Claude Code's).
+    pub pid: Option<f64>,
 }
 
 /// The running Claude Code and Codex sessions: `claude agents --json --all` (2 s; a run that fails or
 /// output ListingSchema refuses lists none), then the Codex threads
 /// written in the last 10 minutes. `None` when unsure.
 pub(crate) fn listing(home: &str, now: i64) -> Option<Vec<Listed>> {
-    let mut rows = Vec::new();
-    if crate::which::on_path("claude") {
-        let ran = crate::process::run("claude", &["agents", "--json", "--all"], 2)?;
-        if ran.ok
-            && let Some(Value::Array(list)) = crate::js_json::parse(&ran.stdout)?
-        {
-            rows.extend(claude_listing(&list)?);
-        }
-    }
+    let mut rows = claude_listed()?;
     for row in crate::native_history::conversations_codex(home, now - 10 * 60 * 1000)? {
         rows.push(Listed {
             agent: "codex",
@@ -161,9 +155,26 @@ pub(crate) fn listing(home: &str, now: i64) -> Option<Vec<Listed>> {
             cwd: row.cwd,
             status: None,
             stopped: false,
+            pid: None,
         });
     }
     Some(rows)
+}
+
+/// listClaudeProcesses: `claude agents --json --all` (2 s); a run that fails, or output that is
+/// not a list ListingSchema takes, lists none. `None` when unsure.
+pub(crate) fn claude_listed() -> Option<Vec<Listed>> {
+    if !crate::which::on_path("claude") {
+        return Some(Vec::new());
+    }
+    let ran = crate::process::run("claude", &["agents", "--json", "--all"], 2)?;
+    if !ran.ok {
+        return Some(Vec::new());
+    }
+    match crate::js_json::parse(&ran.stdout)? {
+        Some(Value::Array(list)) => claude_listing(&list),
+        _ => Some(Vec::new()),
+    }
 }
 
 /// ListingSchema over `claude agents`' list: every entry valid, or none listed.
@@ -196,6 +207,7 @@ fn claude_listing(list: &[Value]) -> Option<Vec<Listed>> {
             cwd: text("cwd")?,
             status: text("status").filter(|s| !s.is_empty()),
             stopped: text("state").as_deref() == Some("stopped"),
+            pid: e.get("pid").and_then(Value::as_f64),
         });
     }
     Some(rows)

@@ -1,6 +1,7 @@
 mod additional;
 mod adopt;
 mod agent_command;
+mod agent_runner;
 mod agents;
 mod answer;
 mod antigravity;
@@ -75,6 +76,7 @@ mod hook_pointer;
 mod hook_signals;
 mod hooks;
 mod host;
+mod host_session;
 mod html_markdown;
 mod http;
 mod impact;
