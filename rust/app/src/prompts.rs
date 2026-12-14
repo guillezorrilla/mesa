@@ -132,7 +132,7 @@ fn valid(name: &str, text: &str) -> bool {
 /// The saved prompts as ListSchema parses them (names trimmed, `{name, text}` in that order);
 /// `None` for a list this does not judge: off the schema. toLocaleLowerCase is toLowerCase in
 /// the default locale (collate.rs).
-fn saved(list: &Value) -> Option<Vec<Value>> {
+pub(crate) fn saved(list: &Value) -> Option<Vec<Value>> {
     let mut parsed = Vec::new();
     let mut names: Vec<String> = Vec::new();
     for item in list.as_array()? {

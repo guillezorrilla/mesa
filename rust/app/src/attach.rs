@@ -90,7 +90,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
 
 /// terminal-app.ts `openInApp`: `argv` in a one-line script, `<scripts>/<name>.command`, opened
 /// with `open -a <app>` (or a WezTerm tab); core's internal failure as `Err`.
-fn open_in_app(
+pub(crate) fn open_in_app(
     scripts: &Path,
     app: &str,
     wezterm_new_tab: bool,

@@ -23,7 +23,7 @@ pub fn empty(call: &Call) -> Option<()> {
     // either one that does not validate fails the look.
     let tasks = crate::profile::path(call, "tasks")?;
     crate::task_file::valid(crate::state::read_json(Path::new(&tasks))?.as_ref())?;
-    crate::board_look::crew_reports(call)?;
+    crate::board_look::crew_reports(call)?.ok()?;
     // keptListing: the listing kept for the next look, only where sessions/ exists; a write that
     // fails costs that look a listing, not this one.
     let file = Path::new(&sessions).join("listing.json");

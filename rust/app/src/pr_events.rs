@@ -120,7 +120,7 @@ pub fn scan(call: &Call) -> Option<(Vec<Value>, Scan)> {
     let told = crate::pr_event_ledger::read(Path::new(&crate::profile::path(call, "prEvents")?))?;
     let rows = match crate::board::empty(call) {
         Some(()) => Vec::new(),
-        None => crate::board_look::rows(call, "board")?,
+        None => crate::board_look::rows(call, "board")?.ok()?,
     };
     let rows: Vec<Value> = rows.into_iter().filter(watched).collect();
     let mut watches = Vec::new();

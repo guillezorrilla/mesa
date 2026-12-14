@@ -16,8 +16,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let absent = |key: &str| Some(!Path::new(&crate::profile::path(call, key)?).exists());
     let (data, text) = match call.name.as_str() {
         // These open the profile (ctx.open()) first.
-        "prompts" | "queue list" | "grid" | "tickets views" | "automations list"
-        | "automations tick" => {
+        "prompts" | "queue list" | "tickets views" | "automations list" | "automations tick" => {
             if let Err(code) = crate::config::open(call)? {
                 return Some(code);
             }
@@ -30,8 +29,6 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                     }
                     (json!([]), "nothing queued".into())
                 }
-                // config.rs loads grid.groups only when it is empty.
-                "grid" => (json!([]), "no grid groups".into()),
                 "tickets views" if absent("tickets")? => (json!([]), "No ticket views.".into()),
                 "automations list" if absent("automations")? => {
                     (json!([]), "No automations.".into())

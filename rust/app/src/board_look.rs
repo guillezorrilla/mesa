@@ -13,6 +13,7 @@ use serde_json::{Map, Value, json};
 use crate::dispatch::Call;
 use crate::faro::{self, Signals, Window, ms};
 use crate::hook_signals::{self as hooks, Event};
+use crate::tmux::Failed;
 
 const RECENT_MS: i64 = 24 * 60 * 60 * 1000;
 const FRESH_MS: i64 = 60_000;
@@ -28,14 +29,19 @@ enum Write {
     Prs(Value),
 }
 
-/// The rows of `mesa sessions` in `scope` (board, all or archived), as boardLook gives them.
-pub fn rows(call: &Call, scope: &str) -> Option<Vec<Value>> {
+/// The rows of `mesa sessions` in `scope` (board, all or archived), as boardLook gives them, or
+/// the tmux failure that fails the look.
+pub fn rows(call: &Call, scope: &str) -> Option<Result<Vec<Value>, Failed>> {
     look(call, scope, true)
 }
 
 /// One look; with `reconcile`, the exits and queued starts it finds due follow it.
-fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Vec<Value>> {
-    let registry = crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
+fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Result<Vec<Value>, Failed>> {
+    let registry_file = crate::profile::path(call, "registry")?;
+    let registry = match crate::projects::registry_read(Path::new(&registry_file))? {
+        Ok(registry) => registry,
+        Err(failure) => return Some(Err(failure.into())),
+    };
     let sessions = PathBuf::from(crate::profile::path(call, "sessions")?);
     let root = sessions.parent()?.to_path_buf();
     let profile = crate::profile::name(call)?;
@@ -43,13 +49,18 @@ fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Vec<Value>> {
         .into_iter()
         .map(Value::Object)
         .collect();
-    let config = crate::config::load(&root.join("config.yaml"))?;
+    let config = match crate::config::read(&root.join("config.yaml"))? {
+        Ok(config) => config,
+        Err(failure) => return Some(Err(failure.into())),
+    };
     // The chosen model, if it runs supervision automatically, places unsure rows beside the look.
     let placements = PathBuf::from(crate::profile::path(call, "placements")?);
     let supervisor = crate::decision_place::supervising(call)?;
     let supervise = supervisor.as_deref().map(|p| (p, placements.as_path()));
-    let tasks =
-        crate::task_file::valid(crate::state::read_json(&root.join("tasks.json"))?.as_ref())?.0;
+    let tasks = match crate::task_file::read(&root.join("tasks.json"))? {
+        Ok((tasks, _)) => tasks,
+        Err(failure) => return Some(Err(failure.into())),
+    };
     let now_ms = crate::state::now_ms();
     let now = crate::state::iso(now_ms);
     let mut in_scope = Vec::new();
@@ -80,21 +91,22 @@ fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Vec<Value>> {
     }
     // The tmux look: the pane-died hook as this mesa sets it, then the windows.
     let socket = format!("mesa-{profile}");
-    if !crate::which::on_path("tmux") {
-        return None;
-    }
-    // Any record at all, so a stale hook heals even when only old sessions are left.
-    if !every.is_empty() && !hook_set(&socket, &profile)? {
-        // setPaneDiedHook: a running server gets this mesa's hook, as the original sets it.
+    // Any record at all, so a stale hook heals even when only old sessions are left; tmux missing
+    // or hung fails the look (tmux_unavailable), a set-hook tmux refuses does not.
+    if !every.is_empty() && !hook_set(&socket, &profile).unwrap_or(false) {
         let hook = crate::tmux::pane_died_hook(&crate::self_path::me()?, &profile);
-        crate::tmux::run(&socket, &["set-hook", "-g", "pane-died", &hook], None).ok()?;
+        if let Err(failed) =
+            crate::tmux::run(&socket, &["set-hook", "-g", "pane-died", &hook], None)
+        {
+            return Some(Err(failed));
+        }
     }
     let windows = if in_scope.is_empty() {
         Vec::new()
     } else {
-        match crate::tmux::list_windows(&socket, None)? {
-            crate::tmux::Listed::Rows(rows) => rows,
-            crate::tmux::Listed::Missing => return None,
+        match crate::tmux::windows(&socket, None) {
+            Ok(rows) => rows,
+            Err(failed) => return Some(Err(failed)),
         }
     };
     let label = |w: &Value| {
@@ -373,11 +385,14 @@ fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Vec<Value>> {
         });
     }
     let (rows, counted) = line_counts(call, &root, &registry, config.is_some(), managed)?;
-    let (rows, prs) = pull_requests(&root, &registry, rows, now_ms)?;
+    let (rows, prs) = pull_requests(&root, &registry, rows, now_ms);
     if let Some(prs) = prs {
         writes.push(Write::Prs(prs));
     }
-    let (latest, asking) = crew_reports(call)?;
+    let (latest, asking) = match crew_reports(call)? {
+        Ok(reports) => reports,
+        Err(failure) => return Some(Err(failure.into())),
+    };
     let rows = crew_news(rows, &tasks, &latest, &asking);
     let logs_dir = sessions.join("logs");
     let mut rows: Vec<Value> = rows
@@ -430,7 +445,7 @@ fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Vec<Value>> {
     }
     keep_line_counts(&root, counted);
     if !reconcile || (ended_now.is_empty() && due_after.is_empty()) {
-        return Some(rows);
+        return Some(Ok(rows));
     }
     // end-signals.ts `board`: each exit a missed signal left, then what was queued after a
     // session over now; when either changed anything, the board as it is after them.
@@ -452,7 +467,7 @@ fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Vec<Value>> {
     if changed {
         look(call, scope, false)
     } else {
-        Some(rows)
+        Some(Ok(rows))
     }
 }
 
@@ -1482,14 +1497,46 @@ fn branch_of(row: &Value) -> Option<&str> {
     .find(|b| !b.is_empty())
 }
 
-/// withPullRequests, where gh needs no asking: a fresh cached list, or gh not on PATH (each stale
-/// project then kept with none for 60 s). The rows, and the cache to write.
+/// withPullRequests: each managed row on a branch with a pull request in its project's
+/// repository gets the newest one. One `gh pr list` per stale project (kept 60 s), the branches a
+/// list cut at gh's limit misses asked one by one (at most 5 a look); gh missing or logged out
+/// lists none. The rows, and the cache to write; anything that fails gives the rows none.
 fn pull_requests(
     root: &Path,
     registry: &[Value],
     rows: Vec<Value>,
     now_ms: i64,
-) -> Option<(Vec<Value>, Option<Value>)> {
+) -> (Vec<Value>, Option<Value>) {
+    // A pull request is never worth failing the board over.
+    match with_pull_requests(root, registry, &rows, now_ms) {
+        Some((pr_of, write)) => {
+            let rows = rows
+                .into_iter()
+                .map(|mut row| {
+                    if let Some(pr) = row["id"].as_str().and_then(|id| pr_of.get(id)) {
+                        row["pr"] = pr.clone();
+                    }
+                    row
+                })
+                .collect();
+            (rows, write)
+        }
+        None => (rows, None),
+    }
+}
+
+/// How long a pull request cache entry is kept at all (pull-requests.ts KEEP_MS).
+const KEEP_MS: i64 = 24 * 60 * 60_000;
+/// At most this many branches are asked one by one per look (ASK_AT_ONCE).
+const ASK_AT_ONCE: usize = 5;
+
+/// `withPullRequests`' body: each session's pull request by id, and the cache to write.
+fn with_pull_requests(
+    root: &Path,
+    registry: &[Value],
+    rows: &[Value],
+    now_ms: i64,
+) -> Option<(HashMap<String, Value>, Option<Value>)> {
     let mut branches: Vec<(String, Branches)> = Vec::new();
     for row in rows.iter().filter(|r| r["managed"] == true) {
         let (Some(branch), Some(project)) = (
@@ -1506,36 +1553,65 @@ fn pull_requests(
             }
         };
         let own = &mut branches[at].1;
+        let id = row["id"].as_str().unwrap_or_default().to_owned();
         match own.iter_mut().find(|(b, _)| b == branch) {
-            Some((_, ids)) => ids.push(row["id"].as_str()?.to_owned()),
-            None => own.push((branch.to_owned(), vec![row["id"].as_str()?.to_owned()])),
+            Some((_, ids)) => ids.push(id),
+            None => own.push((branch.to_owned(), vec![id])),
         }
     }
     if branches.is_empty() {
-        return Some((rows, None));
+        return Some((HashMap::new(), None));
     }
     let file = root.join("pr-branches.json");
-    let mut known = match crate::state::read_json(&file)? {
-        None => Map::new(),
-        Some(cache) => crate::schema::parse(&pr_cache(), Some(&cache))??
-            .as_object()?
-            .clone(),
+    // readCache: a cache that does not read or validate is removed and read as none.
+    let cached = crate::state::read_json(&file)
+        .and_then(|c| crate::schema::parse(&pr_cache(), c.as_ref())?)
+        .and_then(|c| c.as_object().cloned());
+    let mut known = match cached {
+        Some(known) => known,
+        None => {
+            if file.exists() {
+                let _ = std::fs::remove_file(&file);
+            }
+            Map::new()
+        }
     };
-    let age = |entry: &Value| Some(now_ms - ms(entry["at"].as_str()?)?);
-    for entry in known.values() {
-        age(entry)?;
-    }
+    // `now - Date.parse(at)`: a date that does not parse is NaN, never stale and never kept.
+    let age = |entry: &Value| ms(entry["at"].as_str()?).map(|t| now_ms - t);
+    let names: HashSet<&str> = registry.iter().filter_map(|e| e["name"].as_str()).collect();
+    // saveCache: projects no longer registered and entries a day old are dropped at each write.
+    let prune = |known: &mut Map<String, Value>| {
+        known.retain(|project, entry| {
+            names.contains(project.as_str()) && age(entry).is_some_and(|a| a < KEEP_MS)
+        });
+    };
+    let path_of = |project: &str| {
+        registry
+            .iter()
+            .find(|e| e["name"] == project)
+            .and_then(|e| e["path"].as_str())
+            .map(str::to_owned)
+    };
+    // ghState, asked once a look and only once the look has gh work of its own.
+    let mut ready: Option<bool> = None;
+    let mut gh_ready = || {
+        *ready.get_or_insert_with(|| {
+            crate::cli_state::cli_state("gh", &["auth", "status"])
+                .is_some_and(|s| s["state"] == "ready")
+        })
+    };
     let stale: Vec<String> = branches
         .iter()
         .map(|(p, _)| p.clone())
-        .filter(|p| known.get(p).is_none_or(|e| age(e).unwrap_or(0) >= FRESH_MS))
+        .filter(|p| {
+            known
+                .get(p)
+                .is_none_or(|e| age(e).is_some_and(|a| a >= FRESH_MS))
+        })
         .collect();
-    let mut write = None;
+    let mut write = false;
     if !stale.is_empty() {
-        let names: HashSet<&str> = registry.iter().filter_map(|e| e["name"].as_str()).collect();
-        known.retain(|project, entry| {
-            names.contains(project.as_str()) && age(entry).unwrap_or(0) < 24 * 60 * 60_000
-        });
+        prune(&mut known);
         let at = crate::state::iso(now_ms);
         // claimStale dates each entry now, keeping the rest of it, before gh is asked; each write
         // is in the schema's key order.
@@ -1552,56 +1628,85 @@ fn pull_requests(
             }
             known.insert(project.clone(), Value::Object(entry));
         }
-        let ready = crate::cli_state::cli_state("gh", &["auth", "status"])?["state"] == "ready";
+        let ready = gh_ready();
         for project in &stale {
-            let path = registry
-                .iter()
-                .find(|e| e["name"] == project.as_str())
-                .and_then(|e| e["path"].as_str());
-            let listed = match (ready, path) {
-                (true, Some(path)) => Some(crate::pull_requests::list(path)?),
+            let listed = match (ready, path_of(project)) {
+                (true, Some(path)) => crate::pull_requests::list(&path).and_then(Result::ok),
                 _ => None,
             };
             let entry = match listed {
-                Some(Ok((prs, limited))) => {
-                    let mut entry = json!({"at": at, "pullRequests": prs.iter().map(|pr| json!({
-                        "number": pr["number"],
-                        "state": crate::pull_requests::card_state(pr),
-                        "url": pr["url"],
-                        "headRefName": pr["headRefName"],
-                        "isCrossRepository": pr["isCrossRepository"],
-                    })).collect::<Vec<_>>()});
+                Some((prs, limited)) => {
+                    let mut entry = json!({"at": at, "pullRequests": prs.iter().map(listed_of).collect::<Vec<_>>()});
                     if limited {
                         entry["limited"] = json!(true);
                     }
                     entry
                 }
                 // A list that failed (or no checkout to list in) keeps the last good one.
-                _ if ready => known.get(project).cloned()?,
-                _ => json!({"at": at, "pullRequests": []}),
+                None if ready => known
+                    .get(project)
+                    .cloned()
+                    .unwrap_or_else(|| json!({"at": at, "pullRequests": []})),
+                None => json!({"at": at, "pullRequests": []}),
             };
             known.insert(project.clone(), entry);
         }
-        write = Some(Value::Object(known.clone()));
+        write = true;
     }
-    // A list cut at gh's limit asks again, one branch at a time: the original's.
-    for (project, by_branch) in &branches {
-        let Some(entry) = known.get(project) else {
-            continue;
-        };
-        if entry.get("limited").is_some() {
-            let listed: Vec<&str> = entry["pullRequests"]
-                .as_array()?
-                .iter()
+    // A list cut at gh's limit: the branches it misses, asked one by one (askMissed), each
+    // claimed in its project's `asked` first.
+    let asks: Vec<(String, String)> = branches
+        .iter()
+        .flat_map(|(project, by_branch)| {
+            let entry = known.get(project).filter(|e| e.get("limited").is_some());
+            let listed: Vec<&str> = entry
+                .and_then(|e| e["pullRequests"].as_array())
+                .into_iter()
+                .flatten()
                 .filter(|pr| pr["isCrossRepository"] != true)
                 .filter_map(|pr| pr["headRefName"].as_str())
                 .collect();
-            let asked = entry["asked"].as_array().cloned().unwrap_or_default();
-            if by_branch
+            let asked = entry.and_then(|e| e["asked"].as_array());
+            by_branch
                 .iter()
-                .any(|(b, _)| !listed.contains(&b.as_str()) && !asked.contains(&json!(b)))
-            {
-                return None;
+                .filter(|(b, _)| {
+                    entry.is_some()
+                        && !listed.contains(&b.as_str())
+                        && !asked.is_some_and(|a| a.contains(&json!(b)))
+                })
+                .map(|(b, _)| (project.clone(), b.clone()))
+                .collect::<Vec<_>>()
+        })
+        .take(ASK_AT_ONCE)
+        .collect();
+    if !asks.is_empty() {
+        prune(&mut known);
+        let mut claimed = Vec::new();
+        for (project, branch) in asks {
+            let Some(Value::Object(entry)) = known.get_mut(&project) else {
+                continue;
+            };
+            let asked = entry.entry("asked").or_insert_with(|| json!([]));
+            if asked.as_array().is_some_and(|a| a.contains(&json!(branch))) {
+                continue;
+            }
+            if let Value::Array(asked) = asked {
+                asked.push(json!(branch));
+            }
+            claimed.push((project, branch));
+            write = true;
+        }
+        if !claimed.is_empty() && gh_ready() {
+            for (project, branch) in claimed {
+                let prs = path_of(&project)
+                    .and_then(|path| crate::pull_requests::of_branch(&path, &branch).ok())
+                    .unwrap_or_default();
+                if let Some(list) = known
+                    .get_mut(&project)
+                    .and_then(|e| e["pullRequests"].as_array_mut())
+                {
+                    list.extend(prs.iter().map(listed_of));
+                }
             }
         }
     }
@@ -1629,32 +1734,27 @@ fn pull_requests(
             }
         }
     }
-    let rows = rows
-        .into_iter()
-        .map(|mut row| {
-            if let Some(pr) = row["id"].as_str().and_then(|id| pr_of.get(id)) {
-                row["pr"] = pr.clone();
-            }
-            row
-        })
-        .collect();
-    Some((rows, write))
+    Some((pr_of, write.then(|| Value::Object(known))))
+}
+
+/// `listedOf`: a pull request as the cache keeps it.
+fn listed_of(pr: &Value) -> Value {
+    json!({
+        "number": pr["number"],
+        "state": crate::pull_requests::card_state(pr),
+        "url": pr["url"],
+        "headRefName": pr["headRefName"],
+        "isCrossRepository": pr["isCrossRepository"],
+    })
 }
 
 /// A project's branches, each with the sessions on it, in the order rows name them.
 type Branches = Vec<(String, Vec<String>)>;
 
-/// The pull request cache's schema (pull-requests.ts `Cache`); a URL past the plainest is the original's.
+/// The pull request cache's schema (pull-requests.ts `Cache`), its URLs read as `HttpsUrl`.
 fn pr_cache() -> crate::schema::S {
     use crate::schema::*;
-    let url = Matches(|s| {
-        s.strip_prefix("https://").is_some_and(|rest| {
-            !rest.is_empty()
-                && rest
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b"./_-".contains(&b))
-        })
-    });
+    let url = Matches(crate::pr_list::https_url);
     record(obj(vec![
         ("at", text()),
         (
@@ -1672,14 +1772,22 @@ fn pr_cache() -> crate::schema::S {
     ]))
 }
 
+/// Each child's newest report that says something, and the children asking a question.
+pub(crate) type CrewReports = (Map<String, Value>, Vec<String>);
+
 /// withCrewNews with no reports ledger: a coordinator's settled progress hidden, a child's task title.
 /// reports/report-delivery.ts `latestReports(ctx, false)` and `askingChildren`: each child's newest
 /// report as last written (an explicit one from before `latest` was kept still counts), and the
 /// children with a question no one answered; `None` when the ledger does not read.
-pub(crate) fn crew_reports(call: &Call) -> Option<(Map<String, Value>, Vec<String>)> {
+pub(crate) fn crew_reports(call: &Call) -> Option<Result<CrewReports, crate::output::Failure>> {
     let file = crate::profile::path(call, "reports")?;
-    let Some(state) = crate::report_ledger::read(Path::new(&file))?.ok()? else {
-        return Some((Map::new(), Vec::new()));
+    let state = match crate::report_ledger::read(Path::new(&file))? {
+        Ok(Some(state)) => state,
+        Ok(None) => return Some(Ok((Map::new(), Vec::new()))),
+        Err(message) => {
+            let failure = crate::output::Failure::new("invalid_config", message);
+            return Some(Err(failure));
+        }
     };
     let mut latest = state["explicit"].as_object().cloned().unwrap_or_default();
     for (child, report) in state["latest"].as_object().into_iter().flatten() {
@@ -1692,7 +1800,7 @@ pub(crate) fn crew_reports(call: &Call) -> Option<(Map<String, Value>, Vec<Strin
         .filter(|q| !crate::js_json::truthy(&q["answeredAt"]))
         .filter_map(|q| q["child"].as_str().map(str::to_owned))
         .collect();
-    Some((latest, asking))
+    Some(Ok((latest, asking)))
 }
 
 fn crew_news(

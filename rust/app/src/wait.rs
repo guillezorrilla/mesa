@@ -85,7 +85,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         .collect();
     let rows = match crate::board::empty(call) {
         Some(()) => Vec::new(),
-        None => crate::board_look::rows(call, "board")?,
+        None => match crate::board_look::rows(call, "board")? {
+            Ok(rows) => rows,
+            Err(failed) => return Some(failed.print(call.json)),
+        },
     };
     let mut states: Vec<String> = wanted
         .iter()

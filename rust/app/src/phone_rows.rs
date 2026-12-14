@@ -151,7 +151,7 @@ impl Kept {
         let rows = if crate::board::empty(call).is_some() {
             Some(Vec::new())
         } else {
-            crate::board_look::rows(call, "board")
+            crate::board_look::rows(call, "board").and_then(Result::ok)
         };
         let Some(rows) = rows else {
             look.fresh = false;

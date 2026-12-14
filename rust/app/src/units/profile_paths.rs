@@ -229,7 +229,10 @@ fn answer(call: &Call) -> Option<ExitCode> {
                 // An empty board (board.rs), else a look over the records (board_look.rs).
                 let rows = match crate::board::empty(call) {
                     Some(()) => Vec::new(),
-                    None => crate::board_look::rows(call, scope)?,
+                    None => match crate::board_look::rows(call, scope)? {
+                        Ok(rows) => rows,
+                        Err(failed) => return Some(failed.print(call.json)),
+                    },
                 };
                 let rows = if call.values.given("tree") {
                     crate::board_look::tree(rows)
@@ -344,7 +347,9 @@ fn answer(call: &Call) -> Option<ExitCode> {
                 Ok(()) => crate::projects::no_check(call, project),
             }
         }
-        "instructions list" => crate::instructions::answer(call),
+        "instructions list" | "instructions read" | "instructions write" => {
+            crate::instructions::answer(call)
+        }
         "import list" | "import status" | "import goal" => crate::imports::answer(call),
         "import refresh" => crate::import_refresh::answer(call),
         // logs reads the registry without opening the profile.
@@ -364,7 +369,10 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "files create" | "files rename" | "files delete" => crate::files::answer(call),
         "init" => crate::profile_init::init(call),
         "profile create" => crate::profile_init::profile_create(call),
-        "projects update" | "adopt" | "grid save" | "grid remove" | "projects discover" => {
+        "projects update" => crate::project_update::update(call),
+        "projects visit" => crate::project_update::visit(call),
+        "register" => crate::project_register::answer(call),
+        "adopt" | "grid" | "grid save" | "grid remove" | "projects discover" => {
             crate::opened::answer(call)
         }
         "commands"
@@ -375,14 +383,8 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "review change-preview"
         | "review change-send"
         | "reports reply"
-        | "projects visit"
-        | "register"
         | "discover adopt"
-        | "backup restore"
-        | "instructions read"
-        | "instructions write"
-        | "skills read"
-        | "skills write" => crate::lookups::answer(call),
+        | "backup restore" => crate::lookups::answer(call),
         "vault read" => crate::vault_read::answer(call),
         "vault search" => crate::vault_search::answer(call),
         "vault goals" => crate::session_goals::answer(call),
@@ -419,7 +421,9 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "worktrees list" => crate::worktrees::answer(call),
         "backup create" => crate::backup::create(call),
         "worktrees create" => crate::worktree_create::create(call),
-        "skills list" | "skills sync" => crate::skills::answer(call),
+        "skills list" | "skills sync" | "skills read" | "skills write" => {
+            crate::skills::answer(call)
+        }
         "sources list"
         | "decisions key list"
         | "phone status"

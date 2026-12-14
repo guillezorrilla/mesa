@@ -22,7 +22,7 @@ const LIMIT: usize = 300;
 
 /// `wholeNumber` in the CLI's input/flags.ts: `Ok` the number, `Err` for its usage error; `None` for
 /// whitespace, which JavaScript trims by its own rules.
-fn whole_number(value: &str) -> Option<Result<u64, ()>> {
+pub(crate) fn whole_number(value: &str) -> Option<Result<u64, ()>> {
     if value.chars().any(char::is_whitespace) || value.contains('\u{feff}') {
         return None;
     }
@@ -58,7 +58,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let home = std::env::var("HOME").ok().filter(|h| !h.is_empty())?;
     let now = crate::state::now_ms();
     let start = now - days as i64 * DAY_MS;
-    let data = scan(call, &home, now, start, days)?;
+    let data = scan(call, &home, now, start, days, LIMIT)?;
     Some(say_data(json, &data, &text(&data, days)?))
 }
 
@@ -268,7 +268,15 @@ fn renamed(pid: Option<f64>, id: &str) -> Option<String> {
 }
 
 /// discoverNative over every folder: the scan's data, or `None` for the original.
-fn scan(call: &Call, home: &str, now: i64, start: i64, days: u64) -> Option<Value> {
+/// `limit`: how many conversations the scan lists (`LIMIT` for `mesa discover`).
+pub(crate) fn scan(
+    call: &Call,
+    home: &str,
+    now: i64,
+    start: i64,
+    days: u64,
+    limit: usize,
+) -> Option<Value> {
     let sessions = crate::profile::path(call, "sessions")?;
     let (records, unreadable) = crate::records::scan(Path::new(&sessions))?;
     if unreadable > 0 {
@@ -353,7 +361,7 @@ fn scan(call: &Call, home: &str, now: i64, start: i64, days: u64) -> Option<Valu
         let row = match projects.iter_mut().position(|p| p["path"] == at.as_str()) {
             Some(i) => &mut projects[i],
             None => {
-                let Some(mut candidate) = crate::project_folder::candidate(&at)? else {
+                let Some(mut candidate) = crate::project_folder::candidate(&at) else {
                     return Some(());
                 };
                 candidate["registered"] = json!(registered.contains(at.as_str()));
@@ -377,7 +385,7 @@ fn scan(call: &Call, home: &str, now: i64, start: i64, days: u64) -> Option<Valu
             unplaced += 1;
         }
         count(project.clone(), "conversations")?;
-        if i < LIMIT {
+        if i < limit {
             let mut row = json!({"agent": r.agent, "id": r.id, "cwd": r.cwd, "project": project, "updatedAt": r.updated_at});
             if let Some(name) = named(r.agent, &r.id)? {
                 row["name"] = json!(name);
@@ -393,7 +401,7 @@ fn scan(call: &Call, home: &str, now: i64, start: i64, days: u64) -> Option<Valu
         "conversations": conversations,
         "total": recent.len(),
         "unplaced": unplaced,
-        "truncated": recent.len() > LIMIT,
+        "truncated": recent.len() > limit,
         "unsupported": [{"agent": "antigravity", "reason": "No qualified native CLI history source"}],
     }))
 }

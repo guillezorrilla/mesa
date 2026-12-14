@@ -1,6 +1,7 @@
-//! `instructions list`: `instructionInventory`, the provider instruction files already on disk:
+//! `instructions list`, `read` and `write`: `instructionInventory`, the provider instruction files already on disk:
 //! each provider's home (Claude's and Codex's where the environment puts them), the project's
-//! folder when one is given, and Antigravity's plugins.
+//! folder when one is given, and Antigravity's plugins; one of them read or saved through the
+//! editor (files.rs) in its folder.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -15,6 +16,7 @@ use crate::output::say_data;
 const ALL: &[&str] = &["claude", "codex", "antigravity"];
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
+    let json = call.json;
     let project = match call.values.value("project") {
         None => None,
         Some(name) => {
@@ -29,6 +31,41 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     };
     let home = PathBuf::from(std::env::var("HOME").ok().filter(|h| !h.is_empty())?);
     let rows = inventory(&home, project.as_deref())?;
+    if call.name != "instructions list" {
+        // selected: the listed file, its folder as an unregistered checkout.
+        let id = call.one("id")?;
+        let Some(file) = rows.iter().find(|r| r["id"] == id) else {
+            let message = format!("instruction file {id} is unavailable");
+            return Some(crate::output::fail(json, "not_found", &message));
+        };
+        let path = Path::new(file["path"].as_str()?);
+        let checkout = json!({
+            "project": call.values.value("project").unwrap_or("global"),
+            "path": path.parent()?.to_str()?,
+            "registered": false,
+        });
+        let name = file["name"].as_str()?;
+        if call.name == "instructions read" {
+            return Some(match crate::files::read(checkout, name, None)? {
+                Ok(read) => say_data(json, &read, read["text"].as_str().unwrap_or_default()),
+                Err((code, message)) => crate::output::fail(json, code, &message),
+            });
+        }
+        if file["writable"] != true {
+            let why = file["readOnlyReason"]
+                .as_str()
+                .unwrap_or("Instruction file is read-only");
+            return Some(crate::output::usage_error(json, why));
+        }
+        let text = call.values.value("text").unwrap_or_default();
+        let revision = call.values.value("revision").unwrap_or_default();
+        let changed = crate::files::change("write", checkout, name, "", text, revision);
+        return Some(crate::files::changed_answer(
+            json,
+            changed,
+            &format!("saved {id}"),
+        ));
+    }
     let text = if rows.is_empty() {
         "no instruction files found".to_string()
     } else {

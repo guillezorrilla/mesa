@@ -43,7 +43,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         // The gh calls took a while: the board looks again, so a turn begun meanwhile is seen.
         let now: Vec<Value> = match crate::board::empty(call) {
             Some(()) => Vec::new(),
-            None => crate::board_look::rows(call, "board")?,
+            None => match crate::board_look::rows(call, "board")? {
+                Ok(rows) => rows,
+                Err(failed) => return Some(failed.print(call.json)),
+            },
         };
         let now: Vec<Value> = now.into_iter().filter(crate::pr_events::watched).collect();
         for row in &rows {

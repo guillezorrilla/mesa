@@ -69,8 +69,11 @@ fn board(call: &Call) -> Result<Vec<Value>, String> {
     if crate::board::empty(call).is_some() {
         return Ok(Vec::new());
     }
-    crate::board_look::rows(call, "board")
-        .ok_or_else(|| "mesa phone serve cannot read the board".into())
+    match crate::board_look::rows(call, "board") {
+        Some(Ok(rows)) => Ok(rows),
+        Some(Err(failed)) => Err(failed.message),
+        None => Err("mesa phone serve cannot read the board".into()),
+    }
 }
 
 /// `ownerOf`: the live session working on `branch` of `project`, not a review: a failed check

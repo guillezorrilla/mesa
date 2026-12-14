@@ -14,7 +14,10 @@ use crate::output::{fail, say_data};
 
 /// The crew of session `id`, whose record lookups.rs found.
 pub fn answer(call: &Call, id: &str) -> Option<ExitCode> {
-    let rows = crate::board_look::rows(call, "all")?;
+    let rows = match crate::board_look::rows(call, "all")? {
+        Ok(rows) => rows,
+        Err(failed) => return Some(failed.print(call.json)),
+    };
     let latest = match latest_reports(call)? {
         Ok(latest) => latest,
         Err(message) => return Some(fail(call.json, "invalid_config", &message)),

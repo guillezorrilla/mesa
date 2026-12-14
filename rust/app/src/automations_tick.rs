@@ -261,7 +261,10 @@ pub fn answer(call: &Call, rules: &[Value]) -> Option<ExitCode> {
     let rows = if enabled.iter().any(|r| r["when"] == "state") {
         match crate::board::empty(call) {
             Some(()) => Vec::new(),
-            None => crate::board_look::rows(call, "board")?,
+            None => match crate::board_look::rows(call, "board")? {
+                Ok(rows) => rows,
+                Err(failed) => return Some(failed.print(call.json)),
+            },
         }
     } else {
         Vec::new()

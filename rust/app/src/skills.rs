@@ -24,6 +24,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     match call.name.as_str() {
         "skills list" => list(call),
         "skills sync" => sync(call),
+        "skills read" | "skills write" => document(call),
         _ => None,
     }
 }
@@ -502,7 +503,7 @@ fn native_roots(home: &str, claude: &str, project: Option<&str>) -> Option<Vec<R
             ));
         }
     }
-    for (install, disabled) in installed_plugins(claude, project)? {
+    for (_, install, disabled) in installed_plugins(claude, project)? {
         roots.push(Root {
             path: format!("{install}/skills"),
             scope: "plugin",
@@ -513,9 +514,12 @@ fn native_roots(home: &str, claude: &str, project: Option<&str>) -> Option<Vec<R
     Some(roots)
 }
 
-/// `installedPlugins` (agents/claude/plugins.ts): each install's folder and whether Claude's
+/// `installedPlugins` (agents/claude/plugins.ts): each install's plugin, folder and whether Claude's
 /// `enabledPlugins` turns it off.
-fn installed_plugins(claude: &str, project: Option<&str>) -> Option<Vec<(String, bool)>> {
+pub(crate) fn installed_plugins(
+    claude: &str,
+    project: Option<&str>,
+) -> Option<Vec<(String, String, bool)>> {
     let file = format!("{claude}/plugins/installed_plugins.json");
     if !Path::new(&file).exists() {
         return Some(Vec::new());
@@ -555,7 +559,11 @@ fn installed_plugins(claude: &str, project: Option<&str>) -> Option<Vec<(String,
                         _ => false,
                     });
             if path.starts_with('/') && applies {
-                found.push((path.to_owned(), enabled.get(name) == Some(&json!(false))));
+                found.push((
+                    name.clone(),
+                    path.to_owned(),
+                    enabled.get(name) == Some(&json!(false)),
+                ));
             }
         }
     }
@@ -580,14 +588,72 @@ fn read_skill(folder: &str, require_name: bool) -> Option<Option<(String, String
     Some(frontmatter_skill(&frontmatter, Some(base)))
 }
 
+/// `skills read` and `skills write`: the listed skill's SKILL.md or one of its support files,
+/// read or saved through the editor (files.rs) in the skill's folder.
+fn document(call: &Call) -> Option<ExitCode> {
+    let json = call.json;
+    let project = call.values.value("project");
+    let rows = match inventory(call, project)? {
+        Ok(rows) => rows,
+        Err(code) => return Some(code),
+    };
+    let id = call.one("id")?;
+    let file = call.values.value("file").unwrap_or("SKILL.md");
+    let Some(row) = rows.iter().find(|r| r["id"] == id) else {
+        let message = format!("skill {id} is unavailable");
+        return Some(crate::output::fail(json, "not_found", &message));
+    };
+    let listed = row["supportFiles"]
+        .as_array()
+        .is_some_and(|f| f.iter().any(|f| f == file));
+    if file != "SKILL.md" && !listed {
+        let name = row["name"].as_str().unwrap_or_default();
+        let message = format!("{file} is not a listed support file of {name}");
+        return Some(crate::output::usage_error(json, &message));
+    }
+    let checkout =
+        json!({"project": project.unwrap_or("global"), "path": row["path"], "registered": false});
+    if call.name == "skills read" {
+        return Some(match crate::files::read(checkout, file, None)? {
+            Ok(read) => say_data(json, &read, read["text"].as_str().unwrap_or_default()),
+            Err((code, message)) => crate::output::fail(json, code, &message),
+        });
+    }
+    if row["writable"] != true {
+        let why = row["readOnlyReason"]
+            .as_str()
+            .unwrap_or("Skill is read-only");
+        return Some(crate::output::usage_error(json, why));
+    }
+    let text = call.values.value("text").unwrap_or_default();
+    let revision = call.values.value("revision").unwrap_or_default();
+    let changed = crate::files::change("write", checkout, file, "", text, revision);
+    Some(crate::files::changed_answer(
+        json,
+        changed,
+        &format!("saved {file}"),
+    ))
+}
+
 /// `skills list [project]`: `skillInventory`.
 fn list(call: &Call) -> Option<ExitCode> {
+    let rows = match inventory(call, call.one("project"))? {
+        Ok(rows) => rows,
+        Err(code) => return Some(code),
+    };
+    list_answer(call, rows)
+}
+
+/// `skillInventory` for `project`: the library's skills and the providers' own, sorted.
+fn inventory(
+    call: &Call,
+    project: Option<&str>,
+) -> Option<Result<Vec<Map<String, Value>>, ExitCode>> {
     let library_dir = library_dir()?;
     let library = read_library(&library_dir)?;
-    let project = call.one("project");
     let (dir, enabled) = match scope(call, project)? {
         Ok(scope) => scope,
-        Err(code) => return Some(code),
+        Err(code) => return Some(Err(code)),
     };
     let home = std::env::var("HOME").ok().filter(|h| !h.is_empty())?;
     let codex = env_or("CODEX_HOME", format!("{home}/.codex"))?;
@@ -778,6 +844,13 @@ fn list(call: &Call) -> Option<ExitCode> {
         let cmp = |k: &str| crate::collate::locale_cmp(&text_of(a, k), &text_of(b, k));
         cmp("name").then_with(|| cmp("path"))
     });
+    Some(Ok(rows))
+}
+
+/// `skills list`'s answer: the rows, and a table of name, status, providers and path.
+fn list_answer(call: &Call, rows: Vec<Map<String, Value>>) -> Option<ExitCode> {
+    let text_of =
+        |row: &Map<String, Value>, key: &str| row[key].as_str().unwrap_or_default().to_owned();
     let cells: Vec<Vec<String>> = rows
         .iter()
         .map(|s| {
