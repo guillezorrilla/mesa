@@ -275,6 +275,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
                 format!("{what}: pass Escape, Tab, Enter, Up, Down, Left, Right or C-<letter>");
             Some(usage_error(json, &message))
         }
+        "projects set" => crate::projects_set::answer(call),
         // ctx.open(), then findProject: the first thing each does with the name.
         "unregister" => crate::projects::opened(call, call.one("name")?)?.err(),
         // pendingScripts: a mesa.yaml naming no setup, teardown or check has none to approve.

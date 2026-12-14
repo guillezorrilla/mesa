@@ -139,7 +139,7 @@ fn change(file: &Path, keys: &[String], value: Value) -> Option<Result<(Value, S
         Ok(doc) => doc,
         Err(failure) => return Some(Err(failure)),
     };
-    doc.set(keys, &value)?;
+    doc.set(keys, Some(&value))?;
     Some(match crate::config::checked(&doc.value()?) {
         Ok(config) => Ok((config, doc.text()?)),
         Err(issues) => Err(crate::schema::invalid_config(

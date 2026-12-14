@@ -139,17 +139,22 @@ pub fn restore(dir: &str, name: &str) -> Option<()> {
     .map(|_| ())
 }
 
-/// A project's `mesa.yaml`, with the old name of worktrees.carry read as carry.
+/// A project's `mesa.yaml` as `checked` reads it.
 pub fn project(dir: &str) -> Option<Value> {
     let text = String::from_utf8(std::fs::read(Path::new(dir).join("mesa.yaml")).ok()?).ok()?;
-    let mut input = crate::yaml::parse(&text)?;
+    checked(crate::yaml::parse(&text)?).ok()
+}
+
+/// `ProjectSchema.safeParse(input)`, the old name of worktrees.carry read as carry
+/// (`withCarryRenamed`): the project, or zod's issues.
+pub fn checked(mut input: Value) -> Result<Value, Vec<Issue>> {
     if let Some(Value::Object(worktrees)) = input.get_mut("worktrees")
         && let Some(old) = worktrees.remove("carryIgnoredDirectories")
         && !worktrees.contains_key("carry")
     {
         worktrees.insert("carry".into(), old);
     }
-    parse(&project_schema(), Some(&input))?
+    check(&project_schema(), Some(&input)).map(|p| p.unwrap_or(Value::Null))
 }
 
 /// `listProjects`: each entry's row, in registry order.

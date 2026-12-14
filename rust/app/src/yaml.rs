@@ -79,9 +79,10 @@ impl Doc {
         self.0.to_string().ok()
     }
 
-    /// setPath's set (yaml-text.ts `setYamlText`).
-    pub fn set(&mut self, keys: &[String], value: &Value) -> Option<()> {
-        self.0.set_path(&refs(keys), Some(&js_of(value))).ok()
+    /// setPath's change (yaml-text.ts `setYamlText`): `keys` set to `value`, or removed with
+    /// the maps that leaves empty when it is `None`.
+    pub fn set(&mut self, keys: &[String], value: Option<&Value>) -> Option<()> {
+        self.0.set_path(&refs(keys), value.map(js_of).as_ref()).ok()
     }
 }
 
@@ -179,9 +180,9 @@ mod tests {
         let Some(Ok(mut doc)) = document(Path::new("c.yaml"), text) else {
             panic!()
         };
-        doc.set(&["logs".into(), "panel".into()], &json!(true))
+        doc.set(&["logs".into(), "panel".into()], Some(&json!(true)))
             .unwrap();
-        doc.set(&["vault".into()], &json!("~/w")).unwrap();
+        doc.set(&["vault".into()], Some(&json!("~/w"))).unwrap();
         assert_eq!(
             doc.text().unwrap(),
             "# Mesa config\n\nvault: ~/w # notes\nlogs:\n  panel: true\n"

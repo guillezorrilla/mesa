@@ -140,6 +140,7 @@ mod profile;
 mod profiles;
 mod project_folder;
 mod projects;
+mod projects_set;
 mod prompt_readers;
 mod prompts;
 mod prs;
