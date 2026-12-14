@@ -53,6 +53,7 @@ mod connection;
 mod conversation_search;
 mod daily;
 mod decide;
+mod decision_advice;
 mod decision_context;
 mod decision_evaluate;
 mod decision_log;

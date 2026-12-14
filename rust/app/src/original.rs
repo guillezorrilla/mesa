@@ -116,12 +116,6 @@ pub fn run(args: &[OsString]) -> ExitCode {
     run_with(args, None)
 }
 
-/// For glue that read stdin and then declines the case: runs the original with `input` as its
-/// stdin. Each call is one fallback.
-pub fn run_with_stdin(args: &[OsString], input: &[u8]) -> ExitCode {
-    run_with(args, Some(input))
-}
-
 fn run_with(args: &[OsString], input: Option<&[u8]>) -> ExitCode {
     // Under `mesa serve`, the server's original or the call's caller runs it.
     if crate::served::hand_back() {
