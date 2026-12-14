@@ -117,9 +117,11 @@ fn project_counts(
         Some(Value::Array(series)) => match series.first().and_then(|s| s.get("points")) {
             None | Some(Value::Null) => Vec::new(),
             Some(Value::Array(points)) => points.clone(),
-            Some(_) => return None,
+            // A shape Google does not send reads as none, as JS's `?? []` would pass it on.
+            Some(_) => Vec::new(),
         },
-        Some(_) => return None,
+        // A shape Google does not send reads as none, as JS's `?? []` would pass it on.
+        Some(_) => Vec::new(),
     };
     let mut out = Vec::new();
     for point in &points {
@@ -128,7 +130,8 @@ fn project_counts(
         let start = match at("startTime").or_else(|| at("endTime")) {
             None => String::new(),
             Some(Value::String(s)) => s.clone(),
-            Some(_) => return None,
+            // A shape Google does not send reads as none, as JS's `?? []` would pass it on.
+            Some(_) => String::new(),
         };
         let value = point.get("value");
         let pick = |k: &str| value.and_then(|v| v.get(k)).filter(|v| !v.is_null());

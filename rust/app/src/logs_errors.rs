@@ -70,7 +70,8 @@ pub fn samples(call: &Call) -> Option<ExitCode> {
     {
         None => Vec::new(),
         Some(Value::Array(events)) => events.clone(),
-        Some(_) => return None,
+        // A shape Google does not send reads as none, as JS's `?? []` would pass it on.
+        Some(_) => Vec::new(),
     };
     let mask = crate::cloud_agent::masks(&caller, &config);
     let mut out = Vec::new();
@@ -364,7 +365,8 @@ fn reported_groups(
     let stats = match present(body.as_object()?.get("errorGroupStats")) {
         None => Vec::new(),
         Some(Value::Array(stats)) => stats,
-        Some(_) => return None,
+        // A shape Google does not send reads as none, as JS's `?? []` would pass it on.
+        Some(_) => Vec::new(),
     };
     let mut groups = Vec::new();
     for stat in &stats {
@@ -372,12 +374,14 @@ fn reported_groups(
         let group = match present(stat.get("group")) {
             None => serde_json::Map::new(),
             Some(Value::Object(group)) => group,
-            Some(_) => return None,
+            // A shape Google does not send reads as none, as JS's `?? []` would pass it on.
+            Some(_) => serde_json::Map::new(),
         };
         let representative = match present(stat.get("representative")) {
             None => serde_json::Map::new(),
             Some(Value::Object(r)) => r,
-            Some(_) => return None,
+            // A shape Google does not send reads as none, as JS's `?? []` would pass it on.
+            Some(_) => serde_json::Map::new(),
         };
         let message = text(representative.get("message"))?;
         let first_seen = text(stat.get("firstSeenTime"))?;
@@ -385,7 +389,8 @@ fn reported_groups(
         let affected = match present(stat.get("affectedServices")) {
             None => Vec::new(),
             Some(Value::Array(a)) => a,
-            Some(_) => return None,
+            // A shape Google does not send reads as none, as JS's `?? []` would pass it on.
+            Some(_) => Vec::new(),
         };
         for s in &affected {
             let s = text(s.as_object()?.get("service"))?;

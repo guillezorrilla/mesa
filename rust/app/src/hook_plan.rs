@@ -65,7 +65,6 @@ pub(crate) fn turn_reports(
         parent: parent.to_owned(),
         records,
         hold,
-        continues: !due.is_empty(),
     }))
 }
 
@@ -81,6 +80,12 @@ pub(crate) struct Plan {
     /// startCapture's session, when a Vault capture is due at this turn's end, and whether its
     /// reports are read again after it (its run is a child the reports then see).
     pub(crate) capture: Option<(String, bool)>,
+    /// checkDone's session and reply, asked when no report continues the turn.
+    pub(crate) done: Option<(Record, String)>,
+    /// advise's session and prompt, for a UserPromptSubmit of the conversation Mesa holds.
+    pub(crate) advise: Option<(Record, Option<String>)>,
+    /// startAfter: what was queued after a session whose agent ended.
+    pub(crate) queue: Option<(crate::launch::Ctx, Vec<crate::queue_start::Due>)>,
 }
 
 /// A parent's turn end with children reporting to it.
@@ -88,7 +93,6 @@ pub(crate) struct TurnReports {
     pub(crate) parent: String,
     pub(crate) records: Vec<Value>,
     pub(crate) hold: f64,
-    pub(crate) continues: bool,
 }
 
 /// Everything `hookEvent` does after the event, for a record as it will be (`after`); `None`
@@ -109,6 +113,9 @@ pub(crate) fn plan(
         instruction: String::new(),
         reports: None,
         capture: None,
+        done: None,
+        advise: None,
+        queue: None,
     };
     // owner: the live record whose own native conversation sent the event.
     let owner = after.as_ref().filter(|r| {
@@ -147,18 +154,12 @@ pub(crate) fn plan(
                 if continues && !active {
                     // reportsAtTurnEnd, then checkDone when no report is due.
                     plan.reports = turn_reports(call, &config, dir, turned["id"].as_str()?)?;
-                    let continued = plan.reports.as_ref().is_some_and(|r| r.continues);
-                    // StopContinued is logged from the payload as an object.
-                    if continued && !line["payload"].is_object() {
-                        return None;
-                    }
                     // checkDone asks the model only of a reply that calls the work done.
                     let reply = crate::js_json::lossy(&line["payload"]["last_assistant_message"]);
-                    if !continued
-                        && reply.as_deref().is_some_and(claims_done)
+                    if let Some(reply) = reply.filter(|r| claims_done(r))
                         && model(&config) != "none"
                     {
-                        return None;
+                        plan.done = Some((turned.clone(), reply));
                     }
                 }
             }
@@ -172,8 +173,14 @@ pub(crate) fn plan(
             let quitting = after
                 .as_ref()
                 .is_some_and(|r| r.get("sleeping").is_some() || r.get("switching").is_some());
-            if state.is_some() && !quitting && queued_after(dir, line["mesaSessionId"].as_str()?)? {
-                return None;
+            let id = line["mesaSessionId"].as_str()?;
+            if state.is_some() && !quitting && queued_after(dir, id)? {
+                // A config that does not open starts nothing, as startQueue's failed start does.
+                plan.queue = crate::config::open(call)?.ok().and_then(|config| {
+                    let ctx = crate::launch::Ctx::new(call, config)?;
+                    let due = crate::queue_start::plan(call, &ctx, id)?;
+                    Some((ctx, due))
+                });
             }
         }
         "PreToolUse" if agent == "claude" => {
@@ -185,13 +192,8 @@ pub(crate) fn plan(
                     Some(v) => v["prompt"].as_str().map(str::to_owned),
                     None => None,
                 };
-                let asked =
-                    |s: Option<&str>| s.is_some_and(|s| !crate::schema::js_trim(s).is_empty());
-                let config = config()?;
-                if (asked(prompt.as_deref()) || asked(asking["goal"].as_str()))
-                    && model(&config) != "none"
-                {
-                    return None;
+                if model(&config()?) != "none" {
+                    plan.advise = Some((asking.clone(), prompt));
                 }
             }
         }

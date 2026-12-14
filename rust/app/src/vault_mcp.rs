@@ -52,7 +52,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         tools: &listed,
         call: &called,
     };
-    crate::mcp_server::serve(VAULT_SERVER, &["vault", "mcp"], &handlers);
+    crate::mcp_server::serve(VAULT_SERVER, &handlers);
     Some(ExitCode::SUCCESS)
 }
 

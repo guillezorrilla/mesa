@@ -23,7 +23,7 @@ pub fn run(_command: &str, _matches: &ArgMatches) -> ExitCode {
             crate::help::answer(&call).unwrap_or_else(|| crate::original::run(&argv))
         }
         Some(Step::Run(call)) if call.name.split(' ').next() == Some("hook") => {
-            crate::hook::run(&call, &argv)
+            crate::hook::run(&call)
         }
         _ => crate::original::run(&argv),
     }

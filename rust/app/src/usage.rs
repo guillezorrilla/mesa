@@ -177,7 +177,7 @@ fn source_of(v: &Value) -> Option<Value> {
     )
 }
 
-fn hook_of(v: &Value) -> Option<Value> {
+pub(crate) fn hook_of(v: &Value) -> Option<Value> {
     let strings = |v: &Value| v.as_array().is_some_and(|a| a.iter().all(Value::is_string));
     pick(
         v,
@@ -236,52 +236,15 @@ pub fn list(call: &Call, session: Option<&str>) -> Option<Listed> {
         if session.is_some_and(|s| s != id) || agent == "terminal" {
             continue;
         }
-        // sessionNativeIds
-        let prior_hook = cached.hooks.get(id);
-        let list = |k: &str| -> Vec<String> {
-            prior_hook
-                .and_then(|h| h[k].as_array())
-                .map(|a| {
-                    a.iter()
-                        .filter_map(|x| x.as_str().map(str::to_owned))
-                        .collect()
-                })
-                .unwrap_or_default()
-        };
-        let (mut discovered, mut changed) = (list("nativeIds"), list("changedIds"));
-        let offset = prior_hook.and_then(|h| h["offset"].as_f64()).unwrap_or(0.0) as u64;
-        let (found, offset) = crate::hook_events::scan(&events, id, offset)?;
-        for event in found {
-            if event.get("agent").and_then(Value::as_str) != Some(agent) {
-                continue;
-            }
-            let native = match event.get("agentSessionId") {
-                None | Some(Value::Null) | Some(Value::Bool(false)) => continue,
-                Some(Value::String(s)) if s.is_empty() => continue,
-                Some(Value::String(s)) => s.clone(),
-                Some(_) => return None,
-            };
-            if event.get("event").and_then(Value::as_str) == Some("SessionIdentityChanged") {
-                add(&mut changed, &native);
-            } else {
-                add(&mut discovered, &native);
-            }
-        }
-        let mut native_ids: Vec<String> = Vec::new();
-        if let Some(own) = record["agentSessionId"].as_str().filter(|s| !s.is_empty()) {
-            add(&mut native_ids, own);
-        }
-        for source in cached.sources.values().filter(|s| s["session"] == id) {
-            add(&mut native_ids, text(source, "nativeSessionId"));
-        }
-        for d in &discovered {
-            add(&mut native_ids, d);
-        }
-        let lost = changed.iter().any(|c| !native_ids.contains(c));
-        scanned_hooks.insert(
-            id.to_owned(),
-            json!({"offset": offset, "nativeIds": discovered, "changedIds": changed}),
-        );
+        let previous: Vec<String> = cached
+            .sources
+            .values()
+            .filter(|s| s["session"] == id)
+            .map(|s| text(s, "nativeSessionId").to_owned())
+            .collect();
+        let (native_ids, hook, lost) =
+            native_ids(&events, record, cached.hooks.get(id), &previous)?;
+        scanned_hooks.insert(id.to_owned(), hook);
         if lost {
             unknown.push((id.to_owned(), "native session identity changed".into()));
         }
@@ -438,10 +401,62 @@ pub fn list(call: &Call, session: Option<&str>) -> Option<Listed> {
     })
 }
 
+/// usage/sources.ts `sessionNativeIds`: the record's own native id, `previous`, then those its
+/// hook events name past the stamp `hook`; the new stamp, and whether an identity was lost.
+pub(crate) fn native_ids(
+    events: &Path,
+    record: &Value,
+    hook: Option<&Value>,
+    previous: &[String],
+) -> Option<(Vec<String>, Value, bool)> {
+    let (id, agent) = (text(record, "id"), text(record, "agent"));
+    let list = |k: &str| -> Vec<String> {
+        hook.and_then(|h| h[k].as_array())
+            .map(|a| {
+                a.iter()
+                    .filter_map(|x| x.as_str().map(str::to_owned))
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let (mut discovered, mut changed) = (list("nativeIds"), list("changedIds"));
+    let offset = hook.and_then(|h| h["offset"].as_f64()).unwrap_or(0.0) as u64;
+    let (found, offset) = crate::hook_events::scan(events, id, offset)?;
+    for event in found {
+        if event.get("agent").and_then(Value::as_str) != Some(agent) {
+            continue;
+        }
+        let native = match event.get("agentSessionId") {
+            None | Some(Value::Null) | Some(Value::Bool(false)) => continue,
+            Some(Value::String(s)) if s.is_empty() => continue,
+            Some(Value::String(s)) => s.clone(),
+            Some(_) => return None,
+        };
+        if event.get("event").and_then(Value::as_str) == Some("SessionIdentityChanged") {
+            add(&mut changed, &native);
+        } else {
+            add(&mut discovered, &native);
+        }
+    }
+    let mut native_ids: Vec<String> = Vec::new();
+    if let Some(own) = record["agentSessionId"].as_str().filter(|s| !s.is_empty()) {
+        add(&mut native_ids, own);
+    }
+    for p in previous.iter().chain(&discovered) {
+        add(&mut native_ids, p);
+    }
+    let lost = changed.iter().any(|c| !native_ids.contains(c));
+    let stamp = json!({"offset": offset, "nativeIds": discovered, "changedIds": changed});
+    Some((native_ids, stamp, lost))
+}
+
 /// usage/sources.ts `sessionWindow`: from its start until it ended or was resumed. `Ok(Err)` when
 /// its resumer's record does not read (store.find throws).
 #[allow(clippy::type_complexity)]
-fn window(sessions: &Path, record: &Value) -> Option<Result<Box<dyn Fn(i64) -> bool>, ()>> {
+pub(crate) fn window(
+    sessions: &Path,
+    record: &Value,
+) -> Option<Result<Box<dyn Fn(i64) -> bool>, ()>> {
     let resumed = match record["resumedBy"].as_str().filter(|s| !s.is_empty()) {
         None => None,
         Some(by) => match crate::records::find(sessions, by)? {

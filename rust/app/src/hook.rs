@@ -1,11 +1,9 @@
 //! `mesa hook`: what an agent's hooks run, Claude Code's on every tool use (commands/hook.ts over
 //! sessions/end/end-signals.ts `hookEvent` and `tmuxEvent`, sessions/signals/hook-events.ts
 //! `recordHookEvent`, and logs/ask-guard.ts). Every case is settled before its event is written:
-//! one this port does not finish (child reports due at a turn's end, a Decision
-//! model to ask, a queued session to start, readings from a transcript) goes to the original with
-//! the same stdin, so the event is written once.
+//! one that cannot be (a record, config or log that does not read) fails before anything is
+//! written, so the event is written once or not at all.
 
-use std::ffi::OsString;
 use std::io::Write;
 use std::os::unix::fs::DirBuilderExt;
 use std::path::Path;
@@ -21,22 +19,24 @@ use crate::output::{fail, say_data};
 /// A session record, as a value: a field it lacks reads as null.
 pub(crate) type Record = Value;
 
-pub fn run(call: &Call, argv: &[OsString]) -> ExitCode {
+pub fn run(call: &Call) -> ExitCode {
     // When the hook fired: an event's `at` (processStartedAt).
     let fired = crate::served::started_iso().unwrap_or_else(crate::state::now_iso);
+    let failed = |what: &str| {
+        let message = format!("mesa {}: {what} could not be recorded", call.name);
+        fail(call.json, "internal", &message)
+    };
     if call.name == "hook tmux" {
-        return crate::pane_died::answer(call).unwrap_or_else(|| crate::original::run(argv));
+        return crate::pane_died::answer(call).unwrap_or_else(|| failed("the pane's exit"));
     }
-    let Some(input) = crate::piped::read_stdin() else {
-        return crate::original::run(argv);
-    };
+    // A terminal on stdin pipes nothing: a payload that is not JSON still marks the hook fired.
+    let input = crate::piped::read_stdin().unwrap_or_default();
     let text = String::from_utf8_lossy(&input);
-    let answered = match call.name.as_str() {
+    match call.name.as_str() {
         "hook ask-guard" => ask_guard(call, &text),
-        "hook" => agent_hook(call, &text, &fired),
-        _ => None,
-    };
-    answered.unwrap_or_else(|| crate::original::run_with_stdin(argv, &input))
+        _ => agent_hook(call, &text, &fired),
+    }
+    .unwrap_or_else(|| failed("the event"))
 }
 
 /// What the hook prints: whether it recorded an event, and the words its agent gets.
@@ -229,13 +229,23 @@ fn agent_hook(call: &Call, input: &str, fired: &str) -> Option<ExitCode> {
         }
     }
     let mut instruction = plan.instruction;
-    // A parent's turn ended with child reports due: its agent goes on with them (stopContinuation),
-    // StopContinued logged so the session reads working.
-    if let Some(turn) = reports
-        && let Some(reason) =
+    // A parent's turn ended with child reports due, else a done claim the model is sure the turn
+    // does not show: its agent goes on with them (stopContinuation), StopContinued logged so the
+    // session reads working.
+    let reason = reports
+        .and_then(|turn| {
             crate::report_delivery::at_turn_end(call, dir, &turn.parent, &turn.records, turn.hold)
-    {
-        let mut payload = payload.clone();
+        })
+        .or_else(|| {
+            let (turned, reply) = plan.done.as_ref()?;
+            crate::decision_advice::check_done(call, turned.as_object()?, reply)
+        });
+    if let Some(reason) = reason {
+        // The payload as an object: one that is not continues with its event name alone.
+        let mut payload = match &payload {
+            Value::Object(_) => payload.clone(),
+            _ => json!({}),
+        };
         payload["hook_event_name"] = json!(STOP_CONTINUED);
         let mut next = line.clone();
         next.insert("at".into(), json!(crate::state::now_iso()));
@@ -246,6 +256,23 @@ fn agent_hook(call: &Call, input: &str, fired: &str) -> Option<ExitCode> {
         );
         let _ = append(&next);
         instruction = crate::js_json::compact(&json!({"decision": "block", "reason": reason}));
+    }
+    // startAfter, once the event is written; what it prints the agent never reads.
+    if let Some((ctx, due)) = plan.queue {
+        crate::queue_start::start(&ctx, due);
+    }
+    // A UserPromptSubmit answers with the prompt's advice as additionalContext (promptContext).
+    let advice = plan.advise.and_then(|(asking, prompt)| {
+        crate::decision_advice::advise(call, asking.as_object()?, prompt.as_deref(), false)
+    });
+    if let Some(advice) = advice {
+        let context = json!({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": advice}});
+        let data = json!({"recorded": true, "event": event, "advised": true});
+        return Some(say_data(
+            call.json,
+            &data,
+            &crate::js_json::compact(&context),
+        ));
     }
     Some(said(call, Some(&event), &instruction))
 }

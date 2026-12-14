@@ -2,13 +2,12 @@
 //! `--tools` prints the definitions; otherwise decision_evaluate is served on stdio, newline-delimited
 //! JSON-RPC 2.0, to the live session the environment binds, asked again on every request.
 
-use std::ffi::OsString;
 use std::io::Write;
 use std::process::ExitCode;
 
 use serde_json::{Map, Value, json};
 
-use crate::decision_evaluate::{Done, evaluate, saw};
+use crate::decision_evaluate::{Done, evaluate};
 use crate::dispatch::Call;
 use crate::js_json::compact;
 use crate::mcp_server::tool_text;
@@ -55,29 +54,14 @@ fn call_tool(call: &Call, session: &Map<String, Value>, args: &Value) -> Value {
             Done::Printed(_) => tool_text("only an on-demand decision is kept", true),
         };
     }
-    // shortcut: what evaluate leaves to the original (a config or vault note it cannot read) is
-    // asked of it per call, as `mesa decisions evaluate --session <id> --json`.
-    let id = session["id"].as_str().unwrap_or_default();
-    let words: Vec<OsString> = ["decisions", "evaluate", "--session", id, "--json"]
-        .iter()
-        .map(OsString::from)
-        .collect();
-    let input = compact(args);
-    let Some((_, out)) = crate::original::capture_with_stdin(&words, input.as_bytes()) else {
-        return tool_text("the original mesa could not run", true);
-    };
-    let said: Value = serde_json::from_slice(&out).unwrap_or(Value::Null);
-    if said["ok"] == true {
-        if let Some(dir) = crate::profile::path(call, "decisions") {
-            saw(&dir, id);
-        }
-        return tool_text(&compact(&said["data"]), false);
-    }
-    let message = said["error"]["message"].as_str();
-    tool_text(message.unwrap_or("the original mesa failed"), true)
+    // What evaluate cannot answer (a config or vault that does not read): the throw's tool error.
+    tool_text(
+        "decision_evaluate failed: the profile's config or vault could not be read",
+        true,
+    )
 }
 
-/// `mesa decisions mcp`; `None` for the original.
+/// `mesa decisions mcp`.
 pub fn answer_call(call: &Call) -> Option<ExitCode> {
     if call.values.given("tools") {
         return crate::mcp_server::say_tools(call.json, &tools());
@@ -112,7 +96,7 @@ pub fn answer_call(call: &Call) -> Option<ExitCode> {
         tools: &listed,
         call: &called,
     };
-    crate::mcp_server::serve(SERVER, &["decisions", "mcp"], &handlers);
+    crate::mcp_server::serve(SERVER, &handlers);
     Some(ExitCode::SUCCESS)
 }
 

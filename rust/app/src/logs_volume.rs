@@ -226,7 +226,8 @@ pub(crate) fn volume(gcp: &Value, query: &Query) -> Option<Result<Value, Error>>
         let series = match body.get("timeSeries").filter(|v| !v.is_null()) {
             None => Vec::new(),
             Some(Value::Array(s)) => s.clone(),
-            Some(_) => return None,
+            // A shape Google does not send reads as none, as JS's `?? []` would pass it on.
+            Some(_) => Vec::new(),
         };
         for s in &series {
             let severity = match s
@@ -236,7 +237,8 @@ pub(crate) fn volume(gcp: &Value, query: &Query) -> Option<Result<Value, Error>>
             {
                 None | Some(Value::Null) => "DEFAULT".to_owned(),
                 Some(Value::String(v)) => v.clone(),
-                Some(_) => return None,
+                // A shape Google does not send reads as none, as JS's `?? []` would pass it on.
+                Some(_) => "DEFAULT".to_owned(),
             };
             let rtype = s.get("resource").and_then(|r| r.get("type"));
             let kind = SERVICE_LABELS
@@ -250,12 +252,14 @@ pub(crate) fn volume(gcp: &Value, query: &Query) -> Option<Result<Value, Error>>
                 None | Some(Value::Null) => None,
                 Some(Value::String(n)) if n.is_empty() => None,
                 Some(Value::String(n)) => Some(n),
-                Some(_) => return None,
+                // A shape Google does not send reads as none, as JS's `?? []` would pass it on.
+                Some(_) => None,
             };
             let points = match s.get("points").filter(|v| !v.is_null()) {
                 None => Vec::new(),
                 Some(Value::Array(p)) => p.clone(),
-                Some(_) => return None,
+                // A shape Google does not send reads as none, as JS's `?? []` would pass it on.
+                Some(_) => Vec::new(),
             };
             for point in &points {
                 let count =
@@ -278,7 +282,8 @@ pub(crate) fn volume(gcp: &Value, query: &Query) -> Option<Result<Value, Error>>
                 let at = match point.get("interval").and_then(|i| i.get("startTime")) {
                     None | Some(Value::Null) => String::new(),
                     Some(Value::String(t)) => t.clone(),
-                    Some(_) => return None,
+                    // A shape Google does not send reads as none, as JS's `?? []` would pass it on.
+                    Some(_) => String::new(),
                 };
                 let errors = if severity_rank(&severity) <= error_rank {
                     count

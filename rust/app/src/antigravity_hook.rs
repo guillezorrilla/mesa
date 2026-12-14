@@ -13,7 +13,8 @@ use crate::hook_pointer::{cwd_of, started_pointer};
 use crate::output::say_data;
 
 pub fn answer(call: &Call, payload: &str) -> Option<ExitCode> {
-    let instruction = instruction(call, payload)?;
+    // Hook failures must not block the provider's model call: one is no instruction.
+    let instruction = instruction(call, payload).flatten();
     let data = json!({"delivered": instruction.is_some()});
     let text = match &instruction {
         Some(words) => json!({"injectSteps": [{"ephemeralMessage": words}]}),
@@ -57,10 +58,6 @@ fn instruction(call: &Call, payload: &str) -> Option<Option<String>> {
         return Some(None);
     };
     let config = crate::hook::config_if_any(call)?;
-    // advise(held, undefined, {readyOnly}) reads only ready answers, which a session's decisions
-    // file keeps; with none kept, a miss, it adds nothing and writes nothing.
-    // shortcut: a kept ready answer is not matched to the goal's packet key (decisions/context.ts
-    // scopedContext), so the pointer goes without it; port once decision_context.rs lands here.
     let held = if started.get("agentSessionId").is_some() {
         started
     } else {
@@ -76,12 +73,18 @@ fn instruction(call: &Call, payload: &str) -> Option<Option<String>> {
     if held.get("endedAt").is_some() || held["agentSessionId"] != owned.as_str() {
         return Some(None);
     }
-    Some(Some(started_pointer(call, &held, &cwd, &config)?))
+    let pointer = started_pointer(call, &held, &cwd, &config)?;
+    // The saved goal's ready answer after it: read only, never asked (advise's readyOnly).
+    let advice = crate::decision_advice::advise(call, held.as_object()?, None, true);
+    Some(Some(match advice {
+        Some(advice) => format!("{pointer}\n{advice}"),
+        None => pointer,
+    }))
 }
 
 /// antigravity/log.ts `antigravitySessionId`: the first conversation the window's log says it
 /// created, within its first MiB.
-fn first_conversation(log: &str) -> Option<String> {
+pub(crate) fn first_conversation(log: &str) -> Option<String> {
     let mut bytes = Vec::new();
     std::fs::File::open(log)
         .ok()?

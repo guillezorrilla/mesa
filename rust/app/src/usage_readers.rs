@@ -170,7 +170,7 @@ fn claude(lines: &[String], session: &str, native: &str) -> Option<Vec<Value>> {
 }
 
 /// `claudeReading` through `usageLine`.
-fn claude_reading(line: &str, session: &str, native: &str) -> Option<Option<Value>> {
+pub(crate) fn claude_reading(line: &str, session: &str, native: &str) -> Option<Option<Value>> {
     if !line.contains("compact_boundary")
         && !(line.contains("\"assistant\"") && line.contains("\"usage\""))
     {

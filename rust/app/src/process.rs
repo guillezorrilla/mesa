@@ -142,6 +142,17 @@ pub fn run_input(program: &str, args: &[&str], seconds: u64, input: Option<&[u8]
     )
 }
 
+/// `/bin/sh -c line` with `env` set beside this process's environment and `input` on its stdin;
+/// `None` when it does not start or outlives `seconds` (killed).
+pub fn shell(line: &str, seconds: u64, env: &[(&str, &str)], input: &[u8]) -> Option<Ran> {
+    let mut command = Command::new("/bin/sh");
+    command.args(["-c", line]).envs(env.iter().copied());
+    ran(
+        launch(&mut command, seconds, Some(input), SIGKILL)?,
+        command_failed("/bin/sh", &["-c", line]),
+    )
+}
+
 /// `run` in folder `cwd`, with the variables `unset` left out of its environment.
 pub fn run_in(
     program: &str,

@@ -20,12 +20,10 @@ pub fn empty(call: &Call) -> Option<()> {
         return None;
     }
     // withCrewNews reads both files eagerly (taskStore.peek, latestReports, askingChildren), and
-    // either one that does not validate fails the look; a reports ledger is left to the original.
+    // either one that does not validate fails the look.
     let tasks = crate::profile::path(call, "tasks")?;
     crate::task_file::valid(crate::state::read_json(Path::new(&tasks))?.as_ref())?;
-    if Path::new(&crate::profile::path(call, "reports")?).exists() {
-        return None;
-    }
+    crate::board_look::crew_reports(call)?;
     // keptListing: the listing kept for the next look, only where sessions/ exists; a write that
     // fails costs that look a listing, not this one.
     let file = Path::new(&sessions).join("listing.json");
