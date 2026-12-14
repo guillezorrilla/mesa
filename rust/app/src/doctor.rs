@@ -1,6 +1,7 @@
 //! `mesa doctor` (doctor/doctor.ts `runDoctor`, doctor/service.ts, the CLI's commands/doctor.ts): every
 //! check in core's order, its text and JSON, exit 3 when Mesa cannot run, and the findings
-//! recorded in the inbox (inbox_doctor.rs). `--fix`, a probe that times out, and every check this port
+//! recorded in the inbox (inbox_doctor.rs), `--fix` first stopping leftover servers (leftovers.rs). A probe
+//! that times out, and every check this port
 //! does not read as core would (hook_file.rs, codex_hooks.rs, antigravity.rs, records.rs) go to the
 //! original.
 
@@ -42,11 +43,48 @@ const BINARIES: [(&str, &str, &str, &str); 6] = [
     ),
 ];
 
+/// `doctor install` (doctor/install.ts `installRequirement`): an installable requirement's
+/// Homebrew command, run with 15 minutes for a cask download.
+pub fn install(call: &Call) -> Option<ExitCode> {
+    let json = call.json;
+    let name = call.one("name")?;
+    let installable: Vec<(&str, &str)> = BINARIES
+        .iter()
+        .filter(|b| b.3.starts_with("brew "))
+        .map(|b| (b.0, b.3))
+        .chain([("obsidian", OBSIDIAN_INSTALL)])
+        .collect();
+    let Some((_, command)) = installable.iter().find(|(n, _)| *n == name) else {
+        let names: Vec<&str> = installable.iter().map(|(n, _)| *n).collect();
+        let message = format!("cannot install {name}; one of: {}", names.join(", "));
+        return Some(crate::output::usage_error(json, &message));
+    };
+    let args: Vec<&str> = command.split(' ').skip(1).collect();
+    Some(match crate::process::exec("brew", &args, 15 * 60, None)? {
+        Ok(_) => crate::output::say_data(
+            json,
+            &json!({"name": name, "installed": true}),
+            &format!("installed {name}"),
+        ),
+        Err(detail) if detail == "spawn brew ENOENT" => crate::output::fail(
+            json,
+            "not_found",
+            &format!("Homebrew is not installed; see https://brew.sh, then run `{command}`"),
+        ),
+        Err(detail) => {
+            crate::output::fail(json, "internal", &format!("`{command}` failed: {detail}"))
+        }
+    })
+}
+
 pub fn answer(call: &Call) -> Option<ExitCode> {
-    if call.values.given("fix") {
-        return None;
-    }
-    let report = report(call)?;
+    let home = std::env::var("HOME").ok().filter(|h| !h.is_empty())?;
+    let stopped = if call.values.given("fix") {
+        Some(crate::leftovers::stop(&home)?)
+    } else {
+        None
+    };
+    let mut report = report(call)?;
     let mark = |s: &str| match s {
         "ok" => "ok",
         "warn" => "warn",
@@ -78,6 +116,14 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     if !healthy {
         lines.push(format!("doctor: {REQUIREMENT}"));
     }
+    if let Some(stopped) = stopped {
+        let line = format!(
+            "stopped {} tmux server(s) of deleted profiles",
+            stopped.len()
+        );
+        lines.insert(0, line);
+        report["stopped"] = json!(stopped);
+    }
     let _ = crate::output::say_data(call.json, &report, &lines.join("\n"));
     Some(if healthy {
         ExitCode::SUCCESS
@@ -101,7 +147,7 @@ pub(crate) fn report(call: &Call) -> Option<Value> {
     let env = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
     let codex_home = env("CODEX_HOME").unwrap_or_else(|| format!("{home}/.codex"));
 
-    let me = crate::original::self_words();
+    let me = crate::original::me();
     let me = me.as_deref();
     let (binaries, obsidian, tmux_hook, leftovers) = std::thread::scope(|s| {
         let probes: Vec<_> = BINARIES
@@ -110,7 +156,7 @@ pub(crate) fn report(call: &Call) -> Option<Value> {
             .collect();
         let obsidian = s.spawn(obsidian_check);
         let tmux_hook = s.spawn(|| tmux_hook(&socket, &profile, me));
-        let leftovers = s.spawn(|| leftovers(&home));
+        let leftovers = s.spawn(|| crate::leftovers::check(&crate::leftovers::servers(&home)?));
         let binaries: Option<Vec<Map<String, Value>>> =
             probes.into_iter().map(|p| p.join().ok()?).collect();
         (
@@ -465,33 +511,6 @@ fn pane_died_hook(me: &[String], profile: &str) -> String {
         })
         .collect();
     format!("run-shell -b \"{escaped}\"")
-}
-
-/// `leftoverServersCheck` of `leftoverServers`: tmux sockets named for profiles whose folder is gone.
-fn leftovers(home: &str) -> Option<Value> {
-    use std::os::unix::fs::FileTypeExt;
-    let uid = crate::process::run("id", &["-u"], 2)?;
-    let tmpdir = std::env::var("TMUX_TMPDIR")
-        .ok()
-        .filter(|d| !d.is_empty())
-        .unwrap_or_else(|| "/tmp".into());
-    let folder = Path::new(&tmpdir).join(format!("tmux-{}", uid.stdout.trim()));
-    if uid.ok && folder.exists() {
-        for entry in std::fs::read_dir(&folder).ok()? {
-            let name = entry.ok()?.file_name().into_string().ok()?;
-            let gone = name
-                .strip_prefix("mesa-")
-                .filter(|p| !p.is_empty())
-                .is_some_and(|p| !Path::new(home).join(".mesa").join(p).exists());
-            let socket = std::fs::symlink_metadata(folder.join(&name))
-                .is_ok_and(|m| m.file_type().is_socket());
-            // What each still runs, and since when, is the original's to read and say.
-            if gone && socket {
-                return None;
-            }
-        }
-    }
-    Some(json!({"name": "tmux servers", "ok": true, "hint": ""}))
 }
 
 #[cfg(test)]

@@ -9,8 +9,18 @@ use serde_json::{Value, json};
 use crate::dispatch::Call;
 use crate::process::Ran;
 
-/// What a failed look or change throws, which its callers catch.
-pub struct Threw;
+/// What a failed look or change throws (core's MesaError code and message), which the phone
+/// listener's callers catch and the scheduler's print.
+pub struct Threw(pub &'static str, pub String);
+
+impl Threw {
+    fn internal(message: impl Into<String>) -> Self {
+        Threw("internal", message.into())
+    }
+    fn usage(message: impl Into<String>) -> Self {
+        Threw("usage", message.into())
+    }
+}
 
 type Step<T> = Option<Result<T, Threw>>;
 
@@ -21,9 +31,12 @@ pub struct Agent {
     root: String,
     home: String,
     profile: String,
-    /// `spec.command` and `spec.log`; `keep-alive` is the only run this port needs.
+    /// `spec.command`, `spec.log`, `spec.what`, and `spec.run`: every so many seconds, or
+    /// kept alive (`None`).
     command: &'static [&'static str],
     log: &'static str,
+    what: &'static str,
+    every: Option<u32>,
 }
 
 /// `ctx.run` for launchd's tools: a run that does not start is `ok: false`.
@@ -90,19 +103,50 @@ impl Agent {
             profile,
             command: &["phone", "serve"],
             log: "phone",
+            what: "phone listener",
+            every: None,
         })
+    }
+
+    /// The profile's scheduler (automations/launchd.ts): `automations tick` every 30 seconds.
+    pub fn scheduler(call: &Call) -> Option<Agent> {
+        let home = std::env::var("HOME").ok().filter(|h| !h.is_empty())?;
+        let (label, plist) = place(call, "automations")?;
+        Some(Agent {
+            label,
+            plist,
+            root: crate::profile::path(call, "root")?,
+            home,
+            profile: crate::profile::name(call)?,
+            command: &["automations", "tick"],
+            log: "automation",
+            what: "scheduler",
+            every: Some(30),
+        })
+    }
+
+    /// The look `status` answers: `{ label, plist, loaded, pid? }`.
+    pub fn look(&self, found: &Status) -> Option<Value> {
+        let mut out =
+            json!({"label": self.label, "plist": self.plist.to_str()?, "loaded": found.loaded});
+        if let Some(pid) = found.pid {
+            out["pid"] = crate::js_json::number(pid);
+        }
+        Some(out)
     }
 
     fn domain(&self) -> Result<String, Threw> {
         let uid = run("/usr/bin/id", &["-u"]);
         let id = crate::schema::js_trim(&uid.stdout);
         if !uid.ok || id.is_empty() || !id.bytes().all(|b| b.is_ascii_digit()) {
-            return Err(Threw);
+            return Err(Threw::internal(
+                "cannot resolve the logged-in user for launchd",
+            ));
         }
         Ok(format!("gui/{id}"))
     }
 
-    fn exists(&self) -> bool {
+    pub fn exists(&self) -> bool {
         self.plist.exists()
     }
 
@@ -166,16 +210,22 @@ impl Agent {
     }
 
     /// `install`; `None` when this Mesa CLI's words are unknown, which the original knows.
-    fn install(&self, me: Option<&[String]>) -> Step<Status> {
+    pub fn install(&self, me: Option<&[String]>) -> Step<Status> {
         if self.exists() {
-            return Some(Err(Threw));
+            let plist = self.plist.to_str()?;
+            let message = format!(
+                "{plist} already exists and is not owned by this {}",
+                self.what
+            );
+            return Some(Err(Threw::usage(message)));
         }
         let me = me?;
         if me
             .first()
             .is_none_or(|first| !Path::new(first).is_absolute())
         {
-            return Some(Err(Threw));
+            let message = format!("{} needs an absolute Mesa CLI executable", self.what);
+            return Some(Err(Threw::usage(message)));
         }
         let var = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
         let path = std::env::var("PATH").unwrap_or_else(|_| {
@@ -193,7 +243,9 @@ impl Agent {
         }
         if let Some(helper) = var("MESA_NOTIFICATION_HELPER") {
             if !Path::new(&helper).is_absolute() {
-                return Some(Err(Threw));
+                return Some(Err(Threw::usage(
+                    "MESA_NOTIFICATION_HELPER must be an absolute bundled Mesa executable",
+                )));
             }
             env.push(("MESA_NOTIFICATION_HELPER", helper));
         }
@@ -207,12 +259,15 @@ impl Agent {
             self.program_arguments(me),
             format!("<key>WorkingDirectory</key>{}", string(&self.root)),
             format!("<key>EnvironmentVariables</key><dict>{vars}</dict>"),
-            "<key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict><key>RunAtLoad</key><true/>".into(),
+            match self.every {
+                None => "<key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict><key>RunAtLoad</key><true/>".into(),
+                Some(every) => format!("<key>StartInterval</key><integer>{every}</integer><key>RunAtLoad</key><true/>"),
+            },
             format!("<key>StandardOutPath</key>{}", string(&log("stdout"))),
             format!("<key>StandardErrorPath</key>{}", string(&log("stderr"))),
         ];
-        if std::fs::create_dir_all(self.plist.parent()?).is_err() {
-            return Some(Err(Threw));
+        if let Err(e) = std::fs::create_dir_all(self.plist.parent()?) {
+            return Some(Err(Threw::internal(e.to_string())));
         }
         let user = match self.domain() {
             Ok(user) => user,
@@ -222,13 +277,14 @@ impl Agent {
             "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\"><dict>{}</dict></plist>\n",
             fields.concat()
         );
-        if crate::state::write_atomic(&self.plist, text.as_bytes(), 0o600).is_none() {
-            return Some(Err(Threw));
-        }
+        crate::state::write_atomic(&self.plist, text.as_bytes(), 0o600)?;
         let plist = self.plist.to_str()?;
-        if !run("/bin/launchctl", &["bootstrap", &user, plist]).ok {
+        if let Err(detail) =
+            crate::process::exec("/bin/launchctl", &["bootstrap", &user, plist], 5, None)?
+        {
             let _ = std::fs::remove_file(&self.plist);
-            return Some(Err(Threw));
+            let message = format!("cannot install {}: {detail}", self.what);
+            return Some(Err(Threw::internal(message)));
         }
         Some(self.status())
     }
@@ -236,8 +292,16 @@ impl Agent {
     /// `uninstall`: launchd lets it go, then the plist goes.
     pub fn uninstall(&self) -> Result<(), Threw> {
         let target = format!("{}/{}", self.domain()?, self.label);
-        if !run("/bin/launchctl", &["bootout", &target]).ok && self.status()?.loaded {
-            return Err(Threw);
+        // A run this process cannot wait on reads as one that failed with no detail.
+        let ran = crate::process::exec("/bin/launchctl", &["bootout", &target], 5, None)
+            .unwrap_or_else(|| Err(String::new()));
+        if let Err(detail) = ran
+            && self.status()?.loaded
+        {
+            return Err(Threw::internal(format!(
+                "cannot unload {}: {detail}",
+                self.what
+            )));
         }
         let _ = std::fs::remove_file(&self.plist);
         Ok(())
@@ -273,7 +337,7 @@ impl Agent {
         if !self.exists() {
             return Some(match self.install(me)? {
                 Ok(found) => self.fields(&found),
-                Err(Threw) => not(),
+                Err(_) => not(),
             });
         }
         let Ok(found) = self.status() else {

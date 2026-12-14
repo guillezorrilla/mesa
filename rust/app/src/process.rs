@@ -182,6 +182,30 @@ pub fn exec(
     seconds: u64,
     input: Option<&str>,
 ) -> Option<Result<String, String>> {
+    Some(match exec_at(program, args, seconds, input, None)? {
+        Outcome::Done(out) => Ok(out),
+        Outcome::Missing(detail) | Outcome::TimedOut(detail) | Outcome::Failed(detail) => {
+            Err(detail)
+        }
+    })
+}
+
+/// How an `envRunner` run ended, as its `reason`, each failure with its `detail`.
+pub enum Outcome {
+    Done(String),
+    Missing(String),
+    TimedOut(String),
+    Failed(String),
+}
+
+/// `exec` in folder `cwd` when given, with the run's `reason` kept.
+pub fn exec_at(
+    program: &str,
+    args: &[&str],
+    seconds: u64,
+    input: Option<&str>,
+    cwd: Option<&str>,
+) -> Option<Outcome> {
     const SIGTERM: i32 = 15;
     let file = self::program(program);
     let command = || {
@@ -192,6 +216,9 @@ pub fn exec(
     let text = |b: Vec<u8>| String::from_utf8_lossy(&b).into_owned();
     let mut cmd = Command::new(&file);
     cmd.args(args);
+    if let Some(cwd) = cwd {
+        cmd.current_dir(cwd);
+    }
     Some(
         match launch(&mut cmd, seconds, input.map(str::as_bytes), SIGTERM)? {
             Launched::NoStart(e) => {
@@ -202,13 +229,18 @@ pub fn exec(
                     Some(20) => "ENOTDIR",
                     _ => return None,
                 };
-                Err(format!("spawn {file} {code}"))
+                let detail = format!("spawn {file} {code}");
+                if code == "ENOENT" {
+                    Outcome::Missing(detail)
+                } else {
+                    Outcome::Failed(detail)
+                }
             }
-            Launched::TimedOut(err) => Err(command() + &text(err)),
+            Launched::TimedOut(err) => Outcome::TimedOut(command() + &text(err)),
             Launched::Done(status, out, err) => {
                 let (out, err) = (text(out), text(err));
                 if status.success() {
-                    Ok(out)
+                    Outcome::Done(out)
                 } else {
                     let shown = if !err.is_empty() {
                         err.clone()
@@ -217,7 +249,7 @@ pub fn exec(
                     } else {
                         command()
                     };
-                    Err(crate::schema::js_trim(&shown).to_owned())
+                    Outcome::Failed(crate::schema::js_trim(&shown).to_owned())
                 }
             }
         },

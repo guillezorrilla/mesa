@@ -1,8 +1,7 @@
 //! `mesa hooks status|install|uninstall` as core's agents/hooks-service.ts runs them: Claude
 //! Code's and Codex's hook files, Antigravity's, the old MCP entries install removes, and the
 //! pane-died hook on the profile's tmux server. Every file is read and checked before any is
-//! written; install needs this mesa's command words (original.rs), the others only where an entry
-//! or a running server is compared with them.
+//! written, each entry compared with this mesa's command words (original.rs `me`).
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -43,17 +42,16 @@ pub(crate) fn claude(home: &Path) -> HookFile {
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let home = PathBuf::from(std::env::var("HOME").ok().filter(|h| !h.is_empty())?);
-    let found = crate::original::self_words();
-    let known = found.is_some();
-    let me = found.unwrap_or_default();
+    // `MesaDeps.self`: the original's words while it is there, else this binary (original.rs).
+    let me = crate::original::me()?;
     let json = call.json;
     let checked = match statuses(&home, &me)? {
         Ok(checked) => checked,
         Err(message) => return Some(fail(json, "invalid_config", &message)),
     };
     match call.name.as_str() {
-        "hooks status" => status(call, &home, &me, known, checked),
-        "hooks install" if known => change(json, &home, &me, true),
+        "hooks status" => status(call, &home, &me, checked),
+        "hooks install" => change(json, &home, &me, true),
         // Uninstalling compares no entry with this mesa: whatever it is, none is left.
         "hooks uninstall" => change(json, &home, &me, false),
         _ => None,
@@ -87,24 +85,11 @@ fn mark(on: bool) -> &'static str {
     if on { "ok  " } else { "MISS" }
 }
 
-fn status(
-    call: &Call,
-    home: &Path,
-    me: &[String],
-    known: bool,
-    agents: [Value; 3],
-) -> Option<ExitCode> {
+fn status(call: &Call, home: &Path, me: &[String], agents: [Value; 3]) -> Option<ExitCode> {
     let mounts = antigravity::mounts(home)?;
     let profile = crate::profile::name(call)?;
     let socket = format!("mesa-{profile}");
     let (server, pane_died) = pane_died(&socket, me, &profile)?;
-    let compared = server
-        || agents
-            .iter()
-            .any(|a| a["installed"] == true || a["stale"] == true);
-    if compared && !known {
-        return None;
-    }
     let [claude, codex, agy] = agents.clone();
     let update = needs_update(&agents, &mounts);
     let mut data = claude;

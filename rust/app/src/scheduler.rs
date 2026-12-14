@@ -1,8 +1,6 @@
-//! `mesa automations status|install|uninstall` as core's automations/service.ts runs them, up to
-//! launchd: the run ledger (automations/state.ts) with no runs, and the profile's LaunchAgent
-//! plist (lib/launch-agent.ts) when it is not there. A plist that is there is read through
-//! `launchctl`, and an install that would bootstrap one runs it: both are the original's, as is a
-//! ledger with runs or an operation in progress.
+//! `mesa automations status|install|uninstall` as core's automations/service.ts runs them: the
+//! run ledger (automations/state.ts) with no runs, and the profile's scheduler LaunchAgent
+//! (automations/launchd.ts over launch_agent.rs). A ledger with runs is the original's.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -10,6 +8,7 @@ use std::process::ExitCode;
 use serde_json::{Map, Value, json};
 
 use crate::dispatch::Call;
+use crate::launch_agent::{Agent, Threw};
 use crate::output::{fail, say_data, usage_error};
 
 /// `StateSchema`'s keys, in the order its parse writes them.
@@ -100,35 +99,66 @@ fn default() -> Map<String, Value> {
     m
 }
 
-/// `status`: the ledger, then launchd's view of a plist that is not there.
-fn status(ledger: &Map<String, Value>, label: &str, plist: &Path) -> Option<Value> {
+/// `status`: the ledger, then launchd's look at the plist.
+fn status(ledger: &Map<String, Value>, agent: &Agent) -> Result<Value, Threw> {
+    let found = agent.status()?;
     let mut data = ledger.clone();
-    data.insert("label".into(), json!(label));
-    data.insert("plist".into(), json!(plist.to_str()?));
-    data.insert("loaded".into(), json!(false));
-    Some(Value::Object(data))
+    let look = agent
+        .look(&found)
+        .ok_or_else(|| Threw("internal", String::new()))?;
+    for (k, v) in look.as_object().into_iter().flatten() {
+        data.insert(k.clone(), v.clone());
+    }
+    Ok(Value::Object(data))
 }
 
 /// The ledger written as `changeYaml` writes it: the schema's order, 0600.
 fn save(file: &Path, ledger: &Map<String, Value>) -> Option<()> {
-    let text = crate::yaml_out::document(&Value::Object(ledger.clone()), None)?;
+    let ordered: Map<String, Value> = KEYS
+        .iter()
+        .filter_map(|k| Some((k.to_string(), ledger.get(*k)?.clone())))
+        .collect();
+    let text = crate::yaml_out::document(&Value::Object(ordered), None)?;
     crate::state::write_atomic(file, text.as_bytes(), 0o600)
 }
 
-enum Outcome {
-    Fail(&'static str, String),
-    Uninstalled,
+/// `state.update`: the ledger changed under its lock, waited for as core waits.
+fn update<R>(file: &Path, mut change: impl FnMut(&mut Map<String, Value>) -> R) -> Option<R> {
+    for _ in 0..50 {
+        let done = crate::state::locked(file, || {
+            let mut ledger = ledger(file)?;
+            let out = change(&mut ledger);
+            save(file, &ledger)?;
+            Some(out)
+        });
+        if let Some(done) = done {
+            return done;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    None
+}
+
+fn print(json: bool, threw: &Threw) -> ExitCode {
+    match threw.0 {
+        "usage" => usage_error(json, &threw.1),
+        code => fail(json, code, &threw.1),
+    }
+}
+
+fn locked(message: &str) -> Threw {
+    Threw("locked", message.into())
 }
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
     let file = PathBuf::from(crate::profile::path(call, "automationState")?);
-    let (label, plist) = crate::launch_agent::place(call, "automations")?;
+    let agent = Agent::scheduler(call)?;
     if call.name == "automations status" {
-        if plist.exists() {
-            return None;
-        }
-        let data = status(&ledger(&file)?, &label, &plist)?;
+        let data = match status(&ledger(&file)?, &agent) {
+            Ok(data) => data,
+            Err(threw) => return Some(print(json, &threw)),
+        };
         let text = crate::yaml_out::document(&data, None)?;
         return Some(say_data(json, &data, text.trim_end()));
     }
@@ -136,75 +166,132 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         return Some(code);
     }
     let install = call.name == "automations install";
-    let config = PathBuf::from(crate::profile::path(call, "config")?);
+    // ctx.open(), read before the mark so a config Rust cannot judge goes to the original whole.
+    let config = crate::config::read(&PathBuf::from(crate::profile::path(call, "config")?))?;
+    let me = crate::original::me()?;
     // `lifecycle`: the operation is marked under the lock, the action runs, the mark goes.
     let token = crate::receipt_write::ulid(crate::state::now_ms())?;
     let pid = std::process::id();
-    let marked = crate::state::locked(&file, || -> Option<(Map<String, Value>, Outcome)> {
-        let before = ledger(&file)?;
-        if before.contains_key("operation") {
-            return None;
+    let marked = crate::state::locked(&file, || -> Option<Result<(), Threw>> {
+        let mut before = ledger(&file)?;
+        let alive = before
+            .get("operation")
+            .and_then(|op| op["pid"].as_f64())
+            .is_some_and(crate::process::alive);
+        if alive {
+            return Some(Err(locked(
+                "another scheduler install or uninstall is still running",
+            )));
         }
-        let flag = |k: &str| before.get(k) == Some(&json!(true));
-        let outcome = match crate::config::load(&config)? {
-            None => Outcome::Fail("not_found", crate::config::not_found(&config)),
-            Some(_) if !install => {
-                if flag("installed") || flag("stopping") || plist.exists() {
-                    return None;
+        before.insert("operation".into(), json!({"token": token, "pid": pid}));
+        save(&file, &before)?;
+        Some(Ok(()))
+    })??;
+    if let Err(threw) = marked {
+        return Some(print(json, &threw));
+    }
+    let flag = |m: &Map<String, Value>, k: &str| m.get(k) == Some(&json!(true));
+    let action = || -> Option<Result<Value, Threw>> {
+        match &config {
+            // Printed whole, details and all, once the mark is gone.
+            Err(_) => return Some(Err(Threw("config", String::new()))),
+            Ok(None) => {
+                let message =
+                    crate::config::not_found(&PathBuf::from(crate::profile::path(call, "config")?));
+                return Some(Err(Threw("not_found", message)));
+            }
+            Ok(Some(_)) => {}
+        }
+        let now = ledger(&file)?;
+        if !install {
+            if !flag(&now, "installed") && !flag(&now, "stopping") {
+                return Some(status(&now, &agent));
+            }
+            update(&file, |s| {
+                s.insert("installed".into(), json!(false));
+                s.insert("stopping".into(), json!(true));
+            })?;
+            if let Err(threw) = agent.uninstall() {
+                return Some(Err(threw));
+            }
+            for _ in 0..50 {
+                let s = ledger(&file)?;
+                let worker = s.get("worker").and_then(|w| w["pid"].as_f64());
+                if worker.is_none_or(|pid| !crate::process::alive(pid)) {
+                    let after = update(&file, |next| {
+                        next.shift_remove("worker");
+                        next.shift_remove("stopping");
+                        next.clone()
+                    })?;
+                    return Some(status(&after, &agent));
                 }
-                Outcome::Uninstalled
+                std::thread::sleep(std::time::Duration::from_millis(100));
             }
-            Some(_) if flag("stopping") => {
-                Outcome::Fail("locked", "finish uninstalling before reinstalling".into())
+            return Some(Err(locked(
+                "scheduler unloaded, but an owned tick is still stopping; retry uninstall after it exits",
+            )));
+        }
+        if flag(&now, "stopping") {
+            return Some(Err(locked("finish uninstalling before reinstalling")));
+        }
+        if flag(&now, "installed") {
+            let existing = match status(&now, &agent) {
+                Ok(existing) => existing,
+                Err(threw) => return Some(Err(threw)),
+            };
+            if existing["loaded"] != true {
+                return Some(Err(locked(
+                    "scheduler is marked installed but is not loaded; run automations uninstall, then install again",
+                )));
             }
-            Some(_) if flag("installed") => {
-                if plist.exists() {
-                    return None;
-                }
-                let m = "scheduler is marked installed but is not loaded; run automations uninstall, then install again";
-                Outcome::Fail("locked", m.into())
-            }
-            Some(_) if plist.exists() => Outcome::Fail(
+            return Some(Ok(existing));
+        }
+        if agent.exists() {
+            return Some(Err(Threw(
                 "usage",
                 "scheduler plist already exists and is not owned by this profile".into(),
-            ),
-            Some(_) if before.contains_key("worker") => Outcome::Fail(
-                "locked",
-                "uninstall the existing scheduler before reinstalling".into(),
-            ),
-            Some(_) => return None,
-        };
-        let mut next = Map::new();
-        for k in KEYS {
-            if k == "operation" {
-                next.insert(k.into(), json!({"token": token, "pid": pid}));
-            } else if let Some(v) = before.get(k) {
-                next.insert(k.into(), v.clone());
+            )));
+        }
+        if now.contains_key("worker") {
+            return Some(Err(locked(
+                "uninstall the existing scheduler before reinstalling",
+            )));
+        }
+        let started = update(&file, |s| {
+            if flag(s, "installed") || flag(s, "stopping") {
+                return Err(locked("scheduler installation is already in progress"));
             }
+            s.insert("installed".into(), json!(true));
+            Ok(())
+        })?;
+        if let Err(threw) = started {
+            return Some(Err(threw));
         }
-        save(&file, &next)?;
-        Some((next, outcome))
-    })??;
-    let (during, outcome) = marked;
-    let mut after = during.clone();
-    after.shift_remove("operation");
-    // The mark goes under the lock again, waited for as core waits.
-    let mut cleared = None;
-    for _ in 0..50 {
-        cleared = crate::state::locked(&file, || save(&file, &after));
-        if cleared.is_some() {
-            break;
+        if let Err(threw) = agent.install(Some(&me))? {
+            update(&file, |s| {
+                s.insert("installed".into(), json!(false));
+            })?;
+            return Some(Err(threw));
         }
-        std::thread::sleep(std::time::Duration::from_millis(100));
-    }
-    cleared??;
-    Some(match outcome {
-        Outcome::Fail("usage", message) => usage_error(json, &message),
-        Outcome::Fail(code, message) => fail(json, code, &message),
-        Outcome::Uninstalled => say_data(
-            json,
-            &status(&during, &label, &plist)?,
-            "Scheduler uninstalled.",
-        ),
+        Some(status(&ledger(&file)?, &agent))
+    };
+    let outcome = action();
+    // The mark goes whatever the action did.
+    update(&file, |s| {
+        if s.get("operation").is_some_and(|op| op["token"] == token) {
+            s.shift_remove("operation");
+        }
+    })?;
+    Some(match outcome? {
+        Err(Threw("config", _)) => config.err()?.answer(json),
+        Err(threw) => print(json, &threw),
+        Ok(data) => {
+            let text = if install {
+                "Scheduler installed."
+            } else {
+                "Scheduler uninstalled."
+            };
+            say_data(json, &data, text)
+        }
     })
 }

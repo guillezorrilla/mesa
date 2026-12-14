@@ -278,27 +278,8 @@ fn answer(call: &Call) -> Option<ExitCode> {
         }
         // ctx.open(), then findProject: the first thing each does with the name.
         "unregister" => crate::projects::opened(call, call.one("name")?)?.err(),
-        // pendingScripts: a mesa.yaml naming no setup, teardown or check has none to approve.
-        "projects trust" if !call.values.given("expect") => {
-            let name = call.one("project")?;
-            if let Err(code) = crate::projects::opened(call, name)? {
-                return Some(code);
-            }
-            let registry =
-                crate::projects::registry(Path::new(&crate::profile::path(call, "registry")?))?;
-            let dir = registry.iter().find(|e| e["name"] == name)?["path"].as_str()?;
-            let file = crate::projects::project(dir)?;
-            let worktrees = &file["worktrees"];
-            if !file["check"].is_null()
-                || !worktrees["setup"].is_null()
-                || !worktrees["teardown"].is_null()
-            {
-                return None;
-            }
-            let text =
-                format!("{name}'s mesa.yaml has no setup, teardown or check waiting for approval");
-            Some(say_data(json, &json!({"project": name}), &text))
-        }
+        "projects trust" => crate::project_trust::answer(call),
+        "projects clone" => crate::project_clone::answer(call),
         "decisions place" => crate::decision_place::answer(call),
         // mesa.info(): the profile's name and folder, read from nothing.
         "profile" => {
@@ -331,8 +312,11 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "logs query" => crate::logs_gcp::query(call),
         "files read" | "files open" | "files tree" | "files search" | "files write"
         | "files create" | "files rename" | "files delete" => crate::files::answer(call),
-        "profile create" | "profile rename" | "projects update" | "adopt" | "grid save"
-        | "grid remove" | "projects discover" => crate::opened::answer(call),
+        "init" => crate::profile_init::init(call),
+        "profile create" => crate::profile_init::profile_create(call),
+        "projects update" | "adopt" | "grid save" | "grid remove" | "projects discover" => {
+            crate::opened::answer(call)
+        }
         "browser clear"
         | "commands"
         | "chat"
@@ -371,9 +355,13 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "automations disable"
         | "queue remove" => crate::locked::answer(call),
         "prompts save" | "prompts remove" => crate::prompts::answer(call),
-        "update channel" => crate::update::answer(call),
+        "update channel" | "update check" | "update revoked" | "update install" => {
+            crate::update::answer(call)
+        }
         "windows" => crate::tmux::answer(call),
         "profile list" => crate::profiles::answer(call),
+        "profile use" | "profile open" | "profile remove" => crate::profiles::admin(call),
+        "profile rename" => crate::profiles::rename(call),
         "statusline" | "decide" | "decisions evaluate" => crate::piped::answer(call),
         "decisions log" => crate::decision_log::answer(call),
         "decisions mcp" => crate::decision_mcp::answer_call(call),
@@ -460,6 +448,8 @@ fn answer(call: &Call) -> Option<ExitCode> {
             crate::scheduler::answer(call)
         }
         "doctor" => crate::doctor::answer(call),
+        "doctor install" => crate::doctor::install(call),
+        "installs" => crate::installs::answer(call),
         "agents" => crate::agents::answer(call),
         "awake" | "sleep" => crate::session_ops::answer(call),
         "discover" => crate::discover::answer(call),

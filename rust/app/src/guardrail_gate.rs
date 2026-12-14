@@ -95,7 +95,7 @@ fn sentence(text: &str) -> String {
 
 /// confirm.ts `terminalConfirm`: `<question> [y/N] ` on stderr, one line of stdin; y or yes is
 /// yes, anything else, or no line, is no.
-fn confirm(question: &str) -> bool {
+pub fn confirm(question: &str) -> bool {
     let _ = write!(std::io::stderr(), "{question} [y/N] ");
     let mut line = String::new();
     std::io::stdin()

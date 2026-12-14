@@ -266,6 +266,13 @@ pub fn command() -> Command {
                 .arg(rest()),
         )
         .subcommand(
+            Command::new("init")
+                .disable_help_flag(true)
+                .arg(Arg::new("help").long("help").action(ArgAction::Count))
+                .arg(Arg::new("json").long("json").action(ArgAction::Count))
+                .arg(rest()),
+        )
+        .subcommand(
             Command::new("installs")
                 .disable_help_flag(true)
                 .arg(Arg::new("help").long("help").action(ArgAction::Count))
