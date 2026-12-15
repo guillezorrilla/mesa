@@ -31,9 +31,9 @@ pub fn open(file: &Path) -> Option<(String, bool)> {
     })
 }
 
-/// The attempt `id` settled as `failed` when its only try spent nothing: whether it was. One
+/// Settles the attempt `id` as `failed`, its only try having spent nothing: whether it did. One
 /// that was tried before stays open, as that try may have spent the credit.
-pub fn nothing_spent(file: &Path, id: &str) -> bool {
+pub fn settle_unspent(file: &Path, id: &str) -> bool {
     change_object(file, |all| {
         let only = all
             .get_mut("codex")

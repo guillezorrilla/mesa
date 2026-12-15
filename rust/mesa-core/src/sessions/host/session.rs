@@ -25,7 +25,7 @@ struct Status {
     recorded: Option<String>,
     /// The turn's Codex `rateLimits` snapshots: one that ends on a limit of the plan or of its
     /// model marks the session `limited`.
-    limits: crate::usage::limit_message::CodexTurn,
+    limits: crate::usage::codex_turn::CodexTurn,
 }
 
 /// Where the host writes: the session's journal and record, and the profile's Plan limits.

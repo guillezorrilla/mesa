@@ -79,7 +79,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         Ok(outcome) => outcome,
         Err(no_result) => {
             let (_, reason) = no_result.why;
-            let unspent = !no_result.may_have_acted && reset_attempts::nothing_spent(&resets, &id);
+            let unspent = !no_result.may_have_acted && reset_attempts::settle_unspent(&resets, &id);
             let message = if unspent {
                 format!("No credit was spent: {reason}")
             } else {
