@@ -3,6 +3,7 @@
 pub mod action;
 pub mod pr_trigger;
 pub mod rules;
+pub mod run_event;
 pub mod scheduler;
 pub mod tick;
 pub mod ticket_trigger;

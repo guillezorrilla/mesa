@@ -463,6 +463,8 @@ fn tick(call: &Call, rules: &[Value]) -> Result<Option<ExitCode>, ExitCode> {
             .ok_or_else(lost)?;
         }
         let mut completed = Vec::new();
+        // Runs put back to wait this tick (a busy session on their branch): tried next tick.
+        let mut waiting: Vec<Value> = Vec::new();
         loop {
             let at = crate::shared::state::now_iso();
             let next = crate::automations::scheduler::update_runs(file, |l| -> Option<Value> {
@@ -473,7 +475,7 @@ fn tick(call: &Call, rules: &[Value]) -> Result<Option<ExitCode>, ExitCode> {
                 let next = l["runs"]
                     .as_array_mut()?
                     .iter_mut()
-                    .find(|r| r["status"] == "queued")?;
+                    .find(|r| r["status"] == "queued" && !waiting.contains(&r["id"]))?;
                 next["status"] = json!("running");
                 next["startedAt"] = json!(at);
                 Some(next.clone())
@@ -506,15 +508,20 @@ fn tick(call: &Call, rules: &[Value]) -> Result<Option<ExitCode>, ExitCode> {
                     .find(|r| r["id"] == run["id"])?;
                 match &outcome {
                     Ok(result) => {
+                        r.as_object_mut()?.shift_remove("reason");
                         r["status"] = json!("done");
                         r["endedAt"] = json!(ended);
                         r["result"] = result.clone();
                     }
-                    Err((ask, reason)) => {
-                        r["status"] = json!(if *ask { "pending" } else { "failed" });
+                    Err((status, reason)) => {
+                        r["status"] = json!(status);
                         r["reason"] = json!(reason);
-                        if !ask {
-                            r["endedAt"] = json!(ended);
+                        match *status {
+                            "failed" => r["endedAt"] = json!(ended),
+                            "queued" => {
+                                r.as_object_mut()?.shift_remove("startedAt");
+                            }
+                            _ => {}
                         }
                     }
                 }
@@ -529,6 +536,9 @@ fn tick(call: &Call, rules: &[Value]) -> Result<Option<ExitCode>, ExitCode> {
                 );
                 return Err(crate::cli::output::fail(json, "not_found", &message));
             };
+            if changed["status"] == "queued" {
+                waiting.push(changed["id"].clone());
+            }
             completed.push(changed);
         }
         release()?;

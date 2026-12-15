@@ -6,12 +6,16 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
+use crate::automations::run_event::{
+    Done, WAITING, event_of, quiet_failure, to_holder, with_event,
+};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 
-/// `automationAction` for `run`: what the ledger keeps as its result, or the failure's message
-/// redacted and whether the guardrail asked; `None` before anything is done for the original's.
-pub fn automation(call: &Call, run: &Value) -> Option<Result<Value, (bool, String)>> {
+/// `automationAction` for `run`: what the ledger keeps as its result, or the status the run takes
+/// (`pending` when the guardrail asked, `queued` while it waits for a busy session, else
+/// `failed`) with the failure's message redacted; `None` before anything is done for the original's.
+pub fn automation(call: &Call, run: &Value) -> Option<Result<Value, (&'static str, String)>> {
     let rule = &run["rule"];
     let (name, action) = (rule["name"].as_str()?, rule["run"].as_str()?);
     let project = rule["project"].as_str()?;
@@ -26,6 +30,16 @@ pub fn automation(call: &Call, run: &Value) -> Option<Result<Value, (bool, Strin
     if crate::shared::js_json::truthy(&run["trigger"]["decision"]) {
         decisions = crate::receipts::write::decision_entries(&run["trigger"]["decision"]);
     }
+    let mut inputs = json!({
+        "automation": {"rule": name, "run": run["id"]},
+        "trigger": run["trigger"],
+        "action": action,
+        "approved": approved,
+    });
+    // An event rule's receipt names the event it ran for.
+    if let Some(event) = event_of(&run["trigger"]) {
+        inputs["event"] = json!(event);
+    }
     let receipt = |status: &'static str, summary: String, outputs: Value, decisions: Vec<Value>| {
         crate::receipts::write::Action {
             kind_type: "action",
@@ -37,12 +51,7 @@ pub fn automation(call: &Call, run: &Value) -> Option<Result<Value, (bool, Strin
             actor: None,
             status,
             decisions,
-            inputs: json!({
-                "automation": {"rule": name, "run": run["id"]},
-                "trigger": run["trigger"],
-                "action": action,
-                "approved": approved,
-            }),
+            inputs: inputs.clone(),
             outputs,
             cost: None,
         }
@@ -55,6 +64,7 @@ pub fn automation(call: &Call, run: &Value) -> Option<Result<Value, (bool, Strin
             rule["skill"].as_str().unwrap_or("imported items")
         ),
     };
+    let text = with_event(&text, &run["trigger"]);
     let target = rule["session"].as_str().unwrap_or(project);
     let done = match action {
         "send" => send(call, rule, approved, &text, target, &mut decisions)?,
@@ -85,6 +95,10 @@ pub fn automation(call: &Call, run: &Value) -> Option<Result<Value, (bool, Strin
         }
         Err(failure) => {
             let message = crate::shared::redact::whole(&failure.message, &home, &secrets);
+            // Nothing was done yet: no receipt until the run is tried again.
+            if failure.code == WAITING {
+                return Some(Err(("queued", message)));
+            }
             if let Ok(vault) = &vault {
                 let blocked = failure.code == "guardrail_blocked";
                 let status = if blocked { "blocked" } else { "failed" };
@@ -108,12 +122,10 @@ pub fn automation(call: &Call, run: &Value) -> Option<Result<Value, (bool, Strin
                 .as_ref()
                 .is_some_and(|d| d["verdict"] == "ask")
                 && failure.code == "guardrail_blocked";
-            Some(Err((ask, message)))
+            Some(Err((if ask { "pending" } else { "failed" }, message)))
         }
     }
 }
-
-type Done = Result<(Value, Option<String>), Failure>;
 
 /// The guardrail's gate on the action, its Decision kept; a stop as the failure.
 fn gate(
@@ -156,6 +168,31 @@ fn open(
         return Some(Err(failure));
     }
     let config = crate::profile::config::loaded(call).ok()?;
+    let trigger = &run["trigger"];
+    let project = rule["project"].as_str()?;
+    // A pull request's branch: its holder is told, else a worktree on it starts.
+    let branch = trigger["branch"]
+        .as_str()
+        .filter(|_| trigger["kind"] == "pr");
+    if let Some(branch) = branch
+        && let Some(told) = to_holder(call, &config, run, project, branch, text)?
+    {
+        return Some(told);
+    }
+    // A ticket's session starts as `mesa open --from <id>` does, the rule's goal after it.
+    let (goal, from, notes) = match event_of(trigger).filter(|_| trigger["kind"] == "ticket") {
+        Some(id) => {
+            let goal = rule["goal"].as_str();
+            let built = crate::cli::output::quietly(|| {
+                crate::sources::imports::from_item(call, project, id, goal, None, false, true)
+            })?;
+            match built {
+                Ok((goal, item, warning)) => (goal, Some(item), warning),
+                Err(_) => return Some(Err(quiet_failure())),
+            }
+        }
+        None => (Some(text.to_owned()), None, None),
+    };
     let o = crate::sessions::start::open::Open {
         worker: false,
         project: Some(rule["project"].as_str()?),
@@ -165,15 +202,15 @@ fn open(
         model: None,
         effort: None,
         view: None,
-        goal: Some(rule["goal"].as_str()?.to_owned()),
+        goal,
         parent: None,
         no_parent: false,
         after: None,
-        branch: None,
+        branch: branch.map(str::to_owned),
         base: None,
         background: false,
         with: Vec::new(),
-        from: None,
+        from,
         attach: false,
         checkout: None,
         worktree: None,
@@ -186,7 +223,7 @@ fn open(
         match crate::sessions::start::open::opened(call, config, &o)? {
             crate::sessions::start::open::Opened::Started(record, receipt, warning, _) => Ok((
                 json!({"session": record.get("id")?, "receipt": receipt}),
-                warning,
+                crate::sessions::start::launch::join_warnings(notes, warning),
             )),
             crate::sessions::start::open::Opened::Refused(failure) => Err(failure),
             // Said only for --with, which an automation never gives.
@@ -233,13 +270,7 @@ fn send(
         asks: false,
     };
     Some(
-        match crate::sessions::input::send::sent_with(
-            call,
-            id,
-            rule["prompt"].as_str()?,
-            None,
-            flags,
-        )? {
+        match crate::sessions::input::send::sent_with(call, id, text, None, flags)? {
             Ok(done) => Ok((
                 json!({"session": id, "receipt": done.receipt}),
                 done.warning,

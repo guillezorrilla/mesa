@@ -26,6 +26,8 @@ A pull request rule reads the project's forge from its `origin` remote: GitHub w
 
 A ticket rule reads the project's followed ticket views through its tracker, as the Tickets tab does (`mesa tickets <project>`). Each view's first read records what it lists and queues nothing; each ticket that newly appears in a watched view then queues one run, once. A project that follows no view, or whose source is not connected or needs a reconnect, queues nothing, and `automations status --json` shows it under `trackers`.
 
+An event rule's run knows its event. A `pr` run's goal or prompt is followed by the block PR events write: the pull request's link, the event, the check's name or the author, and quoted text only from a trusted author (GitHub's owners, members and collaborators) inside the untrusted-text fence; a Bitbucket author is named but never quoted. `run: open` on a `pr` rule starts the session in a worktree on the pull request's branch, unless an unended session already holds that branch: then the event is typed into it as a PR event would be, only while it is idle, with a decision receipt of the board's placement, and the run fails saying why when it is not. `run: open` on a `ticket` rule starts as `mesa open --from <ticket id>` does, the rule's goal after the ticket's. The run's receipt names the event id under `event`.
+
 Cron supports numeric values, `*`, comma lists, inclusive ranges and positive steps. Weekday 0 or 7 means Sunday. It uses local time. Invalid ranges, missing detail, unknown fields and details for a different trigger or action are refused before writes.
 
 | Action | Details |
