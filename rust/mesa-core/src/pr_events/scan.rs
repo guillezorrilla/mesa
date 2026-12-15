@@ -238,22 +238,22 @@ fn scan_prs(watches: &[Watch], told: &Told) -> Option<Scan> {
 }
 
 /// One check run or commit status (`checkOf`).
-struct Check {
-    name: String,
-    outcome: String,
-    at: Option<String>,
-    url: Option<String>,
+pub(crate) struct Check {
+    pub(crate) name: String,
+    pub(crate) outcome: String,
+    pub(crate) at: Option<String>,
+    pub(crate) url: Option<String>,
 }
 
 /// A review, comment, or inline review comment, as its schema reads it.
-struct Note {
-    id: String,
+pub(crate) struct Note {
+    pub(crate) id: String,
     login: Option<String>,
     association: Option<String>,
     body: String,
     at: Option<String>,
     state: Option<String>,
-    url: Option<String>,
+    pub(crate) url: Option<String>,
     path: Option<String>,
 }
 
@@ -340,7 +340,8 @@ fn body(o: &Map<String, Value>) -> Option<String> {
     Some(opt_text(o, "body", false)?.unwrap_or_default())
 }
 
-fn view_of(v: &Value) -> Option<(Vec<Check>, Vec<Note>, Vec<Note>)> {
+/// gh's `statusCheckRollup`, `reviews` and `comments` of one pull request, as their schemas read them.
+pub(crate) fn view_of(v: &Value) -> Option<(Vec<Check>, Vec<Note>, Vec<Note>)> {
     let o = v.as_object()?;
     let rollup = match o.get("statusCheckRollup") {
         None | Some(Value::Null) => Vec::new(),
@@ -439,7 +440,7 @@ fn inline_of(v: &Value) -> Option<Note> {
 }
 
 /// Check conclusions that mean a failure; CANCELLED is left out, since a newer push cancels.
-const FAILED: [&str; 5] = [
+pub(crate) const FAILED: [&str; 5] = [
     "FAILURE",
     "ERROR",
     "TIMED_OUT",
@@ -455,7 +456,7 @@ pub fn failing_key(session: &str, project: &str, pr: &str, check: &str) -> Strin
 }
 
 /// `linkOr`: `value` when it is an HTTPS link, else `fallback`.
-fn link_or(value: Option<&String>, fallback: &Value) -> Value {
+pub(crate) fn link_or(value: Option<&String>, fallback: &Value) -> Value {
     match value {
         Some(v) if crate::prs::list::https_url(v) => json!(v),
         _ => fallback.clone(),

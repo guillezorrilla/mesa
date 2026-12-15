@@ -15,13 +15,17 @@ import {
  * description, the dialog's own fields, and a footer with Cancel and its submit, which is
  * disabled while an action runs or the fields are not ready. It is one form, so Enter in a text
  * field submits and `onSubmit` reads the fields from it. It fits the window: fields too tall for it
- * scroll between the title and the buttons.
+ * scroll between the title and the buttons. `split` is its widest size, about 1080 px, for a
+ * two-pane form whose children draw their own panes edge to edge between ruled header and footer.
  */
 export function ActionDialog(props: {
   testId: string;
   title: ReactNode;
   description: ReactNode;
   wide?: boolean;
+  split?: boolean;
+  /** A line at the footer's start, beside the buttons. */
+  note?: ReactNode;
   submit: {
     label: ReactNode;
     testId: string;
@@ -40,7 +44,11 @@ export function ActionDialog(props: {
         data-testid={props.testId}
         className={cn(
           'max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)]',
-          props.wide ? 'sm:max-w-lg' : 'sm:max-w-md',
+          props.split
+            ? 'gap-0 p-0 sm:max-w-[min(1080px,calc(100%-2rem))]'
+            : props.wide
+              ? 'sm:max-w-lg'
+              : 'sm:max-w-md',
         )}
         onCloseAutoFocus={
           props.returnFocus
@@ -51,22 +59,32 @@ export function ActionDialog(props: {
             : undefined
         }
       >
-        <DialogHeader>
+        <DialogHeader className={cn(props.split && 'border-b px-6 py-4')}>
           <DialogTitle>{props.title}</DialogTitle>
           <DialogDescription>{props.description}</DialogDescription>
         </DialogHeader>
         <form
-          className="grid min-h-0 grid-rows-[minmax(0,1fr)_auto] gap-4"
+          className={cn('grid min-h-0 grid-rows-[minmax(0,1fr)_auto]', !props.split && 'gap-4')}
           onSubmit={(e) => {
             e.preventDefault();
             props.onSubmit(e.currentTarget);
           }}
         >
           {/* Taller fields scroll here, so the title and the buttons stay in the window. */}
-          <div className="-mx-6 -my-1 grid min-h-0 content-start gap-4 overflow-y-auto px-6 py-1">
+          <div
+            className={cn(
+              'grid min-h-0 content-start overflow-y-auto',
+              !props.split && '-mx-6 -my-1 gap-4 px-6 py-1',
+            )}
+          >
             {props.children}
           </div>
-          <DialogFooter>
+          <DialogFooter className={cn(props.split && 'items-center border-t px-6 py-4')}>
+            {props.note && (
+              <p className="mr-auto flex items-center gap-2 text-xs text-muted-foreground">
+                {props.note}
+              </p>
+            )}
             <Button type="button" variant="outline" onClick={props.onCancel}>
               Cancel
             </Button>

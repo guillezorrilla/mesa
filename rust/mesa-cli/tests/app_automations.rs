@@ -3,7 +3,8 @@
 
 mod common;
 
-use common::case;
+use common::{Live, case};
+use serde_json::{Value, json};
 
 #[test]
 fn automations_add_boolean_json() {
@@ -424,5 +425,188 @@ fn example_019_profile() {
         "example-019-profile",
         &["--profile", "work", "automations", "uninstall", "--json"],
         1,
+    );
+}
+
+/// A gh that is signed in and lists the pull requests in `$HOME/gh-prs.json`, or one signed out.
+const GH_PRS: &str = r#"case "$1 $2" in
+  '--version ') echo 'gh version 2.83.10 (2025-11-04)'; exit 0 ;;
+  'auth status') [ -f "$HOME/gh-out" ] && exit 1; exit 0 ;;
+  'pr list') cat "$HOME/gh-prs.json"; exit 0 ;;
+esac
+echo 'fake gh: refused' >&2; exit 97
+"#;
+
+/// A twg that is signed in, finds PR 4 open and reads it from `$HOME/twg-pr.json`.
+const TWG_PRS: &str = r#"case "$1 $2 $3" in
+  '--version  ') echo '1.0.0'; exit 0 ;;
+  whoami*) [ -f "$HOME/twg-out" ] && exit 1; echo '{"data": {"accountId": "me"}}'; exit 0 ;;
+  'bitbucket pull-requests query') echo '[{"id": 4}]'; exit 0 ;;
+  'bitbucket pull-requests get') cat "$HOME/twg-pr.json"; exit 0 ;;
+esac
+echo 'fake twg: refused' >&2; exit 97
+"#;
+
+/// lantern-cove with `origin` at `remote`, the scheduler marked installed and one pr rule on
+/// `event` that asks first, so a run waits as pending and nothing is started.
+fn pr_rule(remote: &str, event: &str) -> Live {
+    let live = Live::new();
+    let project = live.home.join("code/lantern-cove");
+    live.git(&project, &["remote", "add", "origin", remote]);
+    live.tool("gh", GH_PRS);
+    live.tool("twg", TWG_PRS);
+    live.write(
+        ".mesa/default/automation-state.yaml",
+        "installed: true\nobservations: {}\nruns: []\n",
+    );
+    let rule = format!(
+        "{{name: ci-triage, project: lantern-cove, when: pr, pr: {event}, run: open, goal: 'Say if this failure is flaky or real', guardrail: ask}}"
+    );
+    live.json(&["automations", "add", &rule, "--json"], &[]);
+    live
+}
+
+fn status(live: &Live) -> Value {
+    let (_, out, err) = live.run(&["automations", "status", "--json"], "", &[]);
+    serde_json::from_str::<Value>(&out).unwrap_or_else(|e| panic!("{e}\n{out}\n{err}"))["data"]
+        .clone()
+}
+
+fn tick(live: &Live) {
+    live.json(&["automations", "tick", "--json"], &[]);
+}
+
+/// A GitHub pull request `n` whose check `ci` failed at `at`, from a fork or not.
+fn gh_pr(n: u64, at: &str, fork: bool) -> Value {
+    json!({"number": n, "url": format!("https://github.com/acme/lantern-cove/pull/{n}"), "isCrossRepository": fork,
+        "statusCheckRollup": [{"__typename": "CheckRun", "name": "ci", "workflowName": "", "conclusion": "FAILURE",
+            "completedAt": at, "detailsUrl": format!("https://github.com/acme/lantern-cove/actions/runs/{n}")}],
+        "reviews": [], "comments": []})
+}
+
+/// `when: pr` takes one of the four events and only on a pr trigger.
+#[test]
+fn a_pr_rule_names_one_of_four_events() {
+    let live = Live::new();
+    let add = |rule: &str| live.run(&["automations", "add", rule, "--json"], "", &[]).0;
+    let rule = |when: &str, pr: &str| {
+        format!(
+            "{{name: r, project: lantern-cove, when: {when}, {pr}, run: open, goal: g, guardrail: ask}}"
+        )
+    };
+    assert_ne!(add(&rule("pr", "pr: merged")), Some(0));
+    assert_ne!(add(&rule("cron", "cron: '* * * * *', pr: opened")), Some(0));
+    assert_ne!(add(&rule("pr", "state: idle")), Some(0));
+    assert_eq!(add(&rule("pr", "pr: check-failed")), Some(0));
+}
+
+/// The first tick is a baseline; a new failed check then queues one run, once, and a fork's
+/// pull request never does.
+#[test]
+fn a_pr_rule_runs_once_per_new_github_event() {
+    let live = pr_rule("https://github.com/acme/lantern-cove.git", "check-failed");
+    let at1 = "2026-01-02T09:00:00Z";
+    live.write("gh-prs.json", &json!([gh_pr(7, at1, false)]).to_string());
+    tick(&live);
+    let first = status(&live);
+    assert_eq!(first["runs"], json!([]), "{first}");
+    assert_eq!(first["forges"]["lantern-cove"]["state"], "ready", "{first}");
+    let at2 = "2026-01-02T10:00:00Z";
+    let prs = json!([gh_pr(7, at2, false), gh_pr(8, at2, true)]);
+    live.write("gh-prs.json", &prs.to_string());
+    tick(&live);
+    tick(&live);
+    let runs = status(&live)["runs"].clone();
+    assert_eq!(runs.as_array().map(Vec::len), Some(1), "{runs}");
+    let trigger = &runs[0]["trigger"];
+    assert_eq!(
+        (
+            &trigger["kind"],
+            &trigger["pr"],
+            &trigger["event"],
+            &trigger["url"],
+            &runs[0]["status"]
+        ),
+        (
+            &json!("pr"),
+            &json!(7),
+            &json!("check-failed"),
+            &json!("https://github.com/acme/lantern-cove/actions/runs/7"),
+            &json!("pending")
+        ),
+        "{runs}"
+    );
+}
+
+/// A signed-out gh queues nothing and is reported; no baseline is taken until it reads.
+#[test]
+fn a_signed_out_forge_queues_nothing_and_says_so() {
+    let live = pr_rule("https://github.com/acme/lantern-cove.git", "opened");
+    live.write("gh-out", "");
+    live.write(
+        "gh-prs.json",
+        &json!([gh_pr(7, "2026-01-02T09:00:00Z", false)]).to_string(),
+    );
+    tick(&live);
+    let seen = status(&live);
+    assert_eq!(
+        seen["forges"]["lantern-cove"],
+        json!({"provider": "github", "cli": "gh", "state": "unauthenticated"})
+    );
+    assert_eq!(seen["runs"], json!([]));
+    assert_eq!(seen["observations"], json!({}), "{seen}");
+}
+
+/// Bitbucket Cloud through twg: a new comment after the baseline queues one run.
+#[test]
+fn a_pr_rule_reads_bitbucket_through_twg() {
+    let live = pr_rule("git@bitbucket.org:ws/lantern-cove.git", "comment");
+    let pr = |comments: Value| {
+        json!({"id": 4, "links": {"html": {"href": "https://bitbucket.org/ws/lantern-cove/pull-requests/4"}},
+            "source": {"repository": {"full_name": "ws/lantern-cove"}}, "destination": {"repository": {"full_name": "ws/lantern-cove"}},
+            "participants": [], "_statuses": [], "_comments": comments})
+    };
+    let comment = |id: u64| json!({"id": id, "deleted": false, "pending": false, "links": {"html": {"href": format!("https://bitbucket.org/ws/lantern-cove/pull-requests/4#comment-{id}")}}});
+    live.write("twg-pr.json", &pr(json!([comment(1)])).to_string());
+    tick(&live);
+    assert_eq!(status(&live)["runs"], json!([]));
+    live.write(
+        "twg-pr.json",
+        &pr(json!([comment(1), comment(2)])).to_string(),
+    );
+    tick(&live);
+    let runs = status(&live)["runs"].clone();
+    assert_eq!(runs.as_array().map(Vec::len), Some(1), "{runs}");
+    assert_eq!(runs[0]["trigger"]["value"], "comment:4:2");
+    assert_eq!(
+        runs[0]["trigger"]["url"],
+        "https://bitbucket.org/ws/lantern-cove/pull-requests/4#comment-2"
+    );
+}
+
+/// A twg that is signed out, or not installed, queues nothing and is reported; no baseline.
+#[test]
+fn a_signed_out_or_missing_twg_queues_nothing_and_says_so() {
+    let live = pr_rule("git@bitbucket.org:ws/lantern-cove.git", "comment");
+    live.write("twg-out", "");
+    tick(&live);
+    let seen = status(&live);
+    assert_eq!(
+        seen["forges"]["lantern-cove"],
+        json!({"provider": "bitbucket", "cli": "twg", "state": "unauthenticated"})
+    );
+    assert_eq!(
+        (&seen["runs"], &seen["observations"]),
+        (&json!([]), &json!({})),
+        "{seen}"
+    );
+    std::fs::remove_file(live.bin.join("twg")).unwrap();
+    tick(&live);
+    let seen = status(&live);
+    assert_eq!(seen["forges"]["lantern-cove"]["state"], "missing", "{seen}");
+    assert_eq!(
+        (&seen["runs"], &seen["observations"]),
+        (&json!([]), &json!({})),
+        "{seen}"
     );
 }

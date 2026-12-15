@@ -1,10 +1,10 @@
 import { z } from 'zod';
 import { DecisionSchema } from '../decisions/types.js';
 import { ULID } from '../lib/ids.js';
-import { AutomationRuleSchema } from './schema.js';
+import { AutomationRuleSchema, PR_EVENTS } from './schema.js';
 
 const TriggerSchema = z.strictObject({
-  kind: z.enum(['cron', 'file', 'state']),
+  kind: z.enum(['cron', 'file', 'state', 'pr']),
   at: z.iso.datetime(),
   session: z.string().optional(),
   previous: z.string().optional(),
@@ -12,6 +12,9 @@ const TriggerSchema = z.strictObject({
   confidence: z.number().min(0).max(1).optional(),
   source: z.string().optional(),
   decision: DecisionSchema.optional(),
+  pr: z.number().int().positive().optional(),
+  event: z.enum(PR_EVENTS).optional(),
+  url: z.string().optional(),
 });
 const RunSchema = z.strictObject({
   id: z.string().regex(ULID),
@@ -31,6 +34,18 @@ const StateSchema = z.strictObject({
   operation: z.strictObject({ token: z.string(), pid: z.number().int().positive() }).optional(),
   observations: z.record(z.string(), z.string()),
   observedAt: z.iso.datetime().optional(),
+  // Each pr rule's project: its forge and whether its CLI read on the last tick.
+  forges: z
+    .record(
+      z.string(),
+      z.object({
+        provider: z.enum(['github', 'bitbucket']).nullable(),
+        cli: z.enum(['gh', 'twg']).optional(),
+        state: z.string(),
+        reason: z.string().optional(),
+      }),
+    )
+    .optional(),
   worker: z.strictObject({ token: z.string(), pid: z.number().int().positive() }).optional(),
   // ponytail: full profile ledger; partition if its size makes reads expensive.
   runs: z.array(RunSchema),

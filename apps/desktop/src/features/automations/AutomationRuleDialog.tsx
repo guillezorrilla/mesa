@@ -1,7 +1,18 @@
 import type { AutomationRule } from '@mesa/core';
-import { AGENT_LABELS, AGENT_STATES } from '@mesa/core/browser';
-import { useState } from 'react';
+import { AGENT_LABELS, AGENT_STATES, describeAutomation } from '@mesa/core/browser';
+import {
+  Info,
+  type LucideIcon,
+  Quote,
+  RefreshCw,
+  Send,
+  SquareTerminal,
+  WandSparkles,
+} from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { ActionDialog } from '@/components/ActionDialog';
+import { SectionLabel } from '@/components/SectionLabel';
+import { SegmentedControl } from '@/components/SegmentedControl';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
@@ -9,11 +20,63 @@ import { Textarea } from '@/components/ui/textarea';
 import { ProjectField } from '@/features/sessions/fields/ProjectField';
 import { useAct } from '@/lib/useAct';
 import { useCommand, useRun } from '@/lib/useCommand';
+import { AutomationWhenField, type PrEvent } from './AutomationWhenField';
 
 /** The agents an automation can run, as core's rule schema allows them. */
 const AUTOMATION_AGENTS: NonNullable<AutomationRule['agent']>[] = ['claude', 'codex'];
 
-/** A rule's trigger, action and explicit permission choice. Saving never starts it. */
+const ACTIONS: [AutomationRule['run'], string, LucideIcon][] = [
+  ['open', 'Open a session', SquareTerminal],
+  ['send', 'Send a prompt', Send],
+  ['skill', 'Run a skill', WandSparkles],
+  ['refresh', 'Refresh items', RefreshCw],
+];
+
+/** The fields of the form `el` is in. */
+const fieldsOf = (el: HTMLElement | null) => {
+  const form = el?.closest('form');
+  return form ? new FormData(form) : undefined;
+};
+
+/** The rule the form's fields and the chosen trigger, event and action make. */
+function ruleOf(
+  data: FormData,
+  when: AutomationRule['when'],
+  pr: PrEvent,
+  action: AutomationRule['run'],
+): AutomationRule {
+  const value = (name: string) => String(data.get(name) ?? '');
+  const rule: AutomationRule = {
+    name: value('name'),
+    project: value('project'),
+    enabled: true,
+    when,
+    run: action,
+    guardrail: value('guardrail') === 'allow' ? 'allow' : 'ask',
+  };
+  if (when === 'cron') rule.cron = value('cron');
+  if (when === 'file') rule.file = value('file');
+  if (when === 'state') rule.state = AGENT_STATES.find((s) => s === value('state'));
+  if (when === 'pr') rule.pr = pr;
+  if (action === 'skill') {
+    rule.skill = value('skill');
+    rule.args = value('args').split('\n').filter(Boolean);
+  }
+  if (action === 'send') {
+    rule.session = value('session');
+    rule.prompt = value('prompt');
+  }
+  if (action === 'open') rule.goal = value('goal');
+  if (action === 'refresh') rule.notes = data.get('notes') === 'on';
+  if (action !== 'send') rule.agent = value('agent') === 'codex' ? 'codex' : 'claude';
+  return rule;
+}
+
+/**
+ * A rule's trigger, action and explicit permission choice, in two panes: the name, the action
+ * and its details on the left with the sentence the rule reads as; the project, the trigger, the
+ * agent and the permission in a sidebar. Saving never starts it.
+ */
 export function AutomationRuleDialog(props: {
   /** The project chosen at first. */
   project?: string;
@@ -21,15 +84,30 @@ export function AutomationRuleDialog(props: {
   onChanged: () => void;
 }) {
   const [when, setWhen] = useState<AutomationRule['when']>('cron');
+  const [pr, setPr] = useState<PrEvent>('check-failed');
   const [action, setAction] = useState<AutomationRule['run']>('refresh');
+  // The fields as last typed, for the sentence; taken again on each change.
+  const [fields, setFields] = useState<FormData>();
   const projects = useCommand('projects.list');
   const run = useRun();
   const { act, acting } = useAct();
+  const pane = useRef<HTMLDivElement>(null);
+  // The project select starts on its default once its options are in.
+  useEffect(() => {
+    if (projects.data) setFields(fieldsOf(pane.current));
+  }, [projects.data]);
+  const sentence = fields && describeAutomation(ruleOf(fields, when, pr, action));
   const field = (id: string, label: string, multiline = false) => (
     <div className="space-y-1">
       <Label htmlFor={`automation-${id}`}>{label}</Label>
       {multiline ? (
-        <Textarea id={`automation-${id}`} name={id} required maxLength={20000} />
+        <Textarea
+          id={`automation-${id}`}
+          name={id}
+          required
+          maxLength={20000}
+          className="min-h-40"
+        />
       ) : (
         <Input id={`automation-${id}`} name={id} required />
       )}
@@ -39,7 +117,15 @@ export function AutomationRuleDialog(props: {
     <ActionDialog
       testId="automation-rule-dialog"
       title="Add automation"
-      description="Rules belong to this profile. Saving does not install the scheduler."
+      description="Rules belong to this profile."
+      split
+      note={
+        <>
+          <Info aria-hidden className="size-3.5 shrink-0" />
+          Saving does not install the scheduler. Event rules start after a first look that queues
+          nothing.
+        </>
+      }
       submit={{
         label: 'Add rule',
         testId: 'automation-add',
@@ -47,30 +133,7 @@ export function AutomationRuleDialog(props: {
       }}
       onCancel={props.onClose}
       onSubmit={(form) => {
-        const data = new FormData(form);
-        const value = (name: string) => String(data.get(name) ?? '');
-        const rule: AutomationRule = {
-          name: value('name'),
-          project: value('project'),
-          enabled: true,
-          when,
-          run: action,
-          guardrail: value('guardrail') === 'allow' ? 'allow' : 'ask',
-        };
-        if (when === 'cron') rule.cron = value('cron');
-        if (when === 'file') rule.file = value('file');
-        if (when === 'state') rule.state = AGENT_STATES.find((s) => s === value('state'));
-        if (action === 'skill') {
-          rule.skill = value('skill');
-          rule.args = value('args').split('\n').filter(Boolean);
-        }
-        if (action === 'send') {
-          rule.session = value('session');
-          rule.prompt = value('prompt');
-        }
-        if (action === 'open') rule.goal = value('goal');
-        if (action === 'refresh') rule.notes = data.get('notes') === 'on';
-        if (action !== 'send') rule.agent = value('agent') === 'codex' ? 'codex' : 'claude';
+        const rule = ruleOf(new FormData(form), when, pr, action);
         void act(async () => {
           if (await run('automations.add', { rule })) {
             props.onChanged();
@@ -80,102 +143,121 @@ export function AutomationRuleDialog(props: {
         });
       }}
     >
-      {field('name', 'Name')}
-      <div className="space-y-1">
-        <Label htmlFor="automation-project">Project</Label>
-        {/* Mounted with its options, so the uncontrolled select starts on `project`. */}
-        {projects.data && (
-          <ProjectField
-            id="automation-project"
-            projects={projects.data}
-            defaultValue={props.project}
-          />
-        )}
-      </div>
-      {projects.error && (
-        <p role="alert" className="text-sm text-destructive">
-          {projects.error.message}
-        </p>
-      )}
-      <div className="space-y-1">
-        <Label htmlFor="automation-when">When</Label>
-        <NativeSelect
-          id="automation-when"
-          value={when}
-          onChange={(e) => setWhen(e.currentTarget.value as AutomationRule['when'])}
-        >
-          <option value="cron">Schedule</option>
-          <option value="file">File changes</option>
-          <option value="state">Session enters state</option>
-        </NativeSelect>
-      </div>
-      {when === 'cron' && field('cron', 'Cron (minute hour day month weekday)')}
-      {when === 'file' && field('file', 'File path within the project')}
-      {when === 'state' && (
-        <div className="space-y-1">
-          <Label htmlFor="automation-state">State</Label>
-          <NativeSelect id="automation-state" name="state">
-            {AGENT_STATES.map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </NativeSelect>
-        </div>
-      )}
-      <div className="space-y-1">
-        <Label htmlFor="automation-run">Action</Label>
-        <NativeSelect
-          id="automation-run"
-          value={action}
-          onChange={(e) => setAction(e.currentTarget.value as AutomationRule['run'])}
-        >
-          <option value="refresh">Refresh imported items</option>
-          <option value="skill">Run skill</option>
-          <option value="send">Send prompt</option>
-          <option value="open">Open session</option>
-        </NativeSelect>
-      </div>
-      {action === 'skill' && (
-        <>
-          {field('skill', 'Skill name')}
-          <div className="space-y-1">
-            <Label htmlFor="automation-args">Arguments (one per line)</Label>
-            <Textarea id="automation-args" name="args" />
+      <div
+        ref={pane}
+        onChange={(e) => setFields(fieldsOf(e.currentTarget))}
+        className="grid md:grid-cols-[minmax(0,1fr)_20rem]"
+      >
+        <div className="min-w-0 space-y-5 p-6">
+          <div>
+            <Label htmlFor="automation-name" className="sr-only">
+              Name
+            </Label>
+            <Input
+              id="automation-name"
+              name="name"
+              required
+              placeholder="Rule name"
+              className="h-auto border-transparent px-0 text-2xl font-semibold shadow-none md:text-2xl dark:bg-transparent"
+            />
           </div>
-        </>
-      )}
-      {action === 'send' && (
-        <>
-          {field('session', 'Session ID')}
-          {field('prompt', 'Prompt', true)}
-        </>
-      )}
-      {action === 'open' && field('goal', 'Goal', true)}
-      {action === 'refresh' && (
-        <Label className="flex items-center gap-2">
-          <input type="checkbox" name="notes" />
-          Write notes for changed items
-        </Label>
-      )}
-      {action !== 'send' && (
-        <div className="space-y-1">
-          <Label htmlFor="automation-agent">Agent</Label>
-          <NativeSelect id="automation-agent" name="agent">
-            {AUTOMATION_AGENTS.map((agent) => (
-              <option key={agent} value={agent}>
-                {AGENT_LABELS[agent]}
-              </option>
-            ))}
-          </NativeSelect>
+          <div className="space-y-2">
+            <SectionLabel>What should it do?</SectionLabel>
+            <SegmentedControl
+              label="Action"
+              value={action}
+              onChange={setAction}
+              className="w-fit"
+              options={ACTIONS.map(([value, label, Icon]) => [
+                value,
+                <span key={value} className="flex items-center gap-1.5">
+                  <Icon aria-hidden className="size-3.5" />
+                  {label}
+                </span>,
+              ])}
+            />
+          </div>
+          {action === 'open' && field('goal', 'Goal', true)}
+          {action === 'send' && (
+            <>
+              {field('session', 'Session ID')}
+              {field('prompt', 'Prompt', true)}
+            </>
+          )}
+          {action === 'skill' && (
+            <>
+              {field('skill', 'Skill name')}
+              <div className="space-y-1">
+                <Label htmlFor="automation-args">Arguments (one per line)</Label>
+                <Textarea id="automation-args" name="args" />
+              </div>
+            </>
+          )}
+          {action === 'refresh' && (
+            <Label className="flex items-center gap-2">
+              <input type="checkbox" name="notes" />
+              Write notes for changed items
+            </Label>
+          )}
+          {sentence && (
+            <p
+              data-testid="automation-sentence"
+              className="flex items-start gap-2 rounded-md border bg-muted/50 px-3 py-2 text-sm"
+            >
+              <Quote aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+              {sentence}
+            </p>
+          )}
         </div>
-      )}
-      <div className="space-y-1">
-        <Label htmlFor="automation-guardrail">Permission</Label>
-        <NativeSelect id="automation-guardrail" name="guardrail">
-          <option value="ask">Ask before each run</option>
-          <option value="allow">Allow unattended runs</option>
-        </NativeSelect>
+        <aside className="min-w-0 space-y-5 border-t bg-muted/40 p-6 md:border-t-0 md:border-l">
+          <div className="space-y-2">
+            <SectionLabel>
+              <label htmlFor="automation-project">Project</label>
+            </SectionLabel>
+            {/* Mounted with its options, so the uncontrolled select starts on `project`. */}
+            {projects.data && (
+              <ProjectField
+                id="automation-project"
+                projects={projects.data}
+                defaultValue={props.project}
+              />
+            )}
+            {projects.error && (
+              <p role="alert" className="text-sm text-destructive">
+                {projects.error.message}
+              </p>
+            )}
+          </div>
+          <div className="space-y-2">
+            <SectionLabel>When</SectionLabel>
+            <AutomationWhenField when={when} onWhen={setWhen} pr={pr} onPr={setPr} />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            {action !== 'send' && (
+              <div className="space-y-2">
+                <SectionLabel>
+                  <label htmlFor="automation-agent">Agent</label>
+                </SectionLabel>
+                <NativeSelect id="automation-agent" name="agent">
+                  {AUTOMATION_AGENTS.map((agent) => (
+                    <option key={agent} value={agent}>
+                      {AGENT_LABELS[agent]}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </div>
+            )}
+            <div className="space-y-2">
+              <SectionLabel>
+                <label htmlFor="automation-guardrail">Permission</label>
+              </SectionLabel>
+              <NativeSelect id="automation-guardrail" name="guardrail">
+                <option value="ask">Ask first</option>
+                <option value="allow">Run unattended</option>
+              </NativeSelect>
+            </div>
+          </div>
+        </aside>
       </div>
     </ActionDialog>
   );

@@ -27,6 +27,14 @@ function cronWords(expression: string) {
   return `On cron ${expression}`;
 }
 
+/** A pull request event in a project, in words. */
+function prWords(event: AutomationRule['pr'], project: string) {
+  if (event === 'opened') return `When a pull request opens in ${project}`;
+  if (event === 'check-failed') return `When a check fails on a pull request in ${project}`;
+  if (event === 'review') return `When a pull request in ${project} gets a review`;
+  return `When a pull request in ${project} gets a comment`;
+}
+
 /** A rule as one sentence: when it fires, what it does, and whether it asks first. */
 export function describeAutomation(rule: AutomationRule): string {
   const when =
@@ -34,7 +42,9 @@ export function describeAutomation(rule: AutomationRule): string {
       ? cronWords(rule.cron ?? '')
       : rule.when === 'file'
         ? `When ${rule.file} changes`
-        : `When a session becomes ${rule.state}`;
+        : rule.when === 'pr'
+          ? prWords(rule.pr, rule.project)
+          : `When a session becomes ${rule.state}`;
   const action = {
     skill: `run skill ${rule.skill}`,
     send: `message session ${rule.session}`,
@@ -43,5 +53,5 @@ export function describeAutomation(rule: AutomationRule): string {
   }[rule.run];
   const agent = rule.agent ? ` with ${AGENT_LABELS[rule.agent]}` : '';
   const guardrail = rule.guardrail === 'ask' ? 'asks first' : 'runs without asking';
-  return `${when}: ${action}${agent}, ${guardrail}`;
+  return `${when}, ${action}${agent}, ${guardrail}`;
 }

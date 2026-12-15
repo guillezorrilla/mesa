@@ -167,6 +167,7 @@ fn listed(rule: &Value) -> String {
     let when = match s("when") {
         "cron" => cron_words(s("cron")),
         "file" => format!("When {} changes", s("file")),
+        "pr" => pr_words(s("pr"), s("project")),
         _ => format!("When a session becomes {}", s("state")),
     };
     let action = match s("run") {
@@ -190,10 +191,20 @@ fn listed(rule: &Value) -> String {
         "disabled"
     };
     format!(
-        "{} ({}, {enabled}): {when}: {action}{agent}, {guardrail}",
+        "{} ({}, {enabled}): {when}, {action}{agent}, {guardrail}",
         s("name"),
         s("project")
     )
+}
+
+/// describe.ts `prWords`: a pull request event in `project`, in words.
+fn pr_words(event: &str, project: &str) -> String {
+    match event {
+        "opened" => format!("When a pull request opens in {project}"),
+        "check-failed" => format!("When a check fails on a pull request in {project}"),
+        "review" => format!("When a pull request in {project} gets a review"),
+        _ => format!("When a pull request in {project} gets a comment"),
+    }
 }
 
 /// describe.ts `cronWords`: a cron schedule's common shapes in words, else its expression.

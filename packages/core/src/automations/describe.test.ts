@@ -13,7 +13,7 @@ test('a rule reads as its trigger, action and guardrail', () => {
       skill: 'standup',
       guardrail: 'ask',
     }),
-  ).toBe('Weekdays at 09:00: run skill standup, asks first');
+  ).toBe('Weekdays at 09:00, run skill standup, asks first');
   expect(
     describeAutomation({
       ...base,
@@ -24,7 +24,7 @@ test('a rule reads as its trigger, action and guardrail', () => {
       agent: 'codex',
       guardrail: 'allow',
     }),
-  ).toBe('When docs/plan.md changes: open a session with Codex, runs without asking');
+  ).toBe('When docs/plan.md changes, open a session with Codex, runs without asking');
   expect(
     describeAutomation({
       ...base,
@@ -35,13 +35,30 @@ test('a rule reads as its trigger, action and guardrail', () => {
       prompt: 'next',
       guardrail: 'ask',
     }),
-  ).toBe('When a session becomes done: message session lantern-cove-1, asks first');
+  ).toBe('When a session becomes done, message session lantern-cove-1, asks first');
+});
+
+test('a pull request rule reads as its event in its project', () => {
+  const rule = (pr: 'opened' | 'check-failed' | 'review' | 'comment') =>
+    describeAutomation({ ...base, when: 'pr', pr, run: 'open', goal: 'g', guardrail: 'ask' });
+  expect(rule('check-failed')).toBe(
+    'When a check fails on a pull request in lantern-cove, open a session, asks first',
+  );
+  expect(rule('opened')).toBe(
+    'When a pull request opens in lantern-cove, open a session, asks first',
+  );
+  expect(rule('review')).toBe(
+    'When a pull request in lantern-cove gets a review, open a session, asks first',
+  );
+  expect(rule('comment')).toBe(
+    'When a pull request in lantern-cove gets a comment, open a session, asks first',
+  );
 });
 
 test('common cron shapes read as words, any other as the expression', () => {
   const when = (cron: string) =>
     describeAutomation({ ...base, when: 'cron', cron, run: 'refresh', guardrail: 'ask' }).replace(
-      ': refresh sources, asks first',
+      ', refresh sources, asks first',
       '',
     );
   expect(when('* * * * *')).toBe('Every minute');
