@@ -27,6 +27,7 @@ import { UnreadContext, useUnread } from '@/features/sessions/useUnread';
 import { OpenSettingsContext } from '@/features/settings/useOpenSettings';
 import { useSidebarTabs } from '@/features/sidebar/useSidebarTabs';
 import { useCostAlerts } from '@/features/usage/useCostAlerts';
+import { usePlanLimits } from '@/features/usage/usePlanLimits';
 import { AddVaultProvider } from '@/features/vault/AddVaultProvider';
 import { useOpenInObsidian } from '@/features/vault/useOpenInObsidian';
 import { useAct } from '@/lib/useAct';
@@ -43,10 +44,14 @@ import { useWorkspaceNavigation } from './hooks/useWorkspaceNavigation';
 import { LoadingScreen } from './LoadingScreen';
 import { paletteView } from './navigation';
 import { QuitDialog } from './QuitDialog';
+import { StatusBar } from './StatusBar';
 import { WorkspaceSidebar } from './sidebar/WorkspaceSidebar';
 import { TitleBar } from './TitleBar';
 import { type SessionRequest, WorkspaceMain } from './WorkspaceMain';
 import { WorkspaceOverlays } from './WorkspaceOverlays';
+
+/** How often the app reads the plan limits, which also raises their Inbox notice. */
+const PLAN_LIMITS_EVERY_MS = 120_000;
 
 /** The app, with the add-vault guide around it, so the palette's Open vault has it too. */
 export function App() {
@@ -151,6 +156,8 @@ function AppShell() {
     navigateLatest,
   });
   useCostAlerts(navigateLatest);
+  // Read with the bar hidden too, so a limit at its warning percent still reaches the Inbox.
+  const planLimits = usePlanLimits(PLAN_LIMITS_EVERY_MS);
   const delivery: IdleDeliveryCommand[] = [];
   if (config.data?.sessions?.prEvents) delivery.push('prEvents.deliver');
   if (config.data?.sessions?.childReports) delivery.push('reports.deliver');
@@ -302,6 +309,9 @@ function AppShell() {
             </OpenSettingsContext.Provider>
           </div>
         </PrsContext.Provider>
+        {config.data?.appearance?.statusBar !== false && (
+          <StatusBar limits={planLimits} onUsage={() => navigateLatest({ kind: 'usage' })} />
+        )}
         <CommandPalette
           mode={search.mode}
           onMode={search.openSearch}

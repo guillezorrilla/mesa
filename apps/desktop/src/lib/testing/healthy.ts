@@ -143,6 +143,7 @@ export const HEALTHY: Record<string, (args: string[]) => unknown> = {
         fileTreeFontSize: 14,
         density: 'comfortable',
         colorVision: 'normal',
+        statusBar: true,
       },
       sidebar: { tabStyle: 'compact' },
       logs: {

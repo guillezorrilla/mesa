@@ -167,6 +167,8 @@ const ConfigShape = z.strictObject({
         .default(DEFAULT_APPEARANCE.fileTreeFontSize),
       density: z.enum(INTERFACE_DENSITIES).default(DEFAULT_APPEARANCE.density),
       colorVision: z.enum(COLOR_VISION_MODES).default(DEFAULT_APPEARANCE.colorVision),
+      /** The status bar of plan limit chips along the window's bottom edge (#1315). */
+      statusBar: z.boolean().default(true),
     })
     .prefault({}),
   terminal: z

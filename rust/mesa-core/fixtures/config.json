@@ -65,7 +65,8 @@
     "diffFontSize": 13,
     "fileTreeFontSize": 14,
     "density": "comfortable",
-    "colorVision": "normal"
+    "colorVision": "normal",
+    "statusBar": true
   },
   "terminal": {
     "app": "Terminal",

@@ -225,6 +225,7 @@ fn shape() -> S {
                     "colorVision",
                     pick(&["normal", "red-green", "blue-yellow"], "normal"),
                 ),
+                ("statusBar", boolean(true)),
             ])),
         ),
         (

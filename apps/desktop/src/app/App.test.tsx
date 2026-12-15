@@ -2985,6 +2985,7 @@ test('shortcut settings validate conflicts and update the active profile key', a
       fileTreeFontSize: 14,
       density: 'comfortable',
       colorVision: 'normal',
+      statusBar: true,
     },
     terminal: { app: 'Terminal', ...DEFAULT_TERMINAL_PREFERENCES },
     editor: { fontSize: 13, tabSize: 2, wordWrap: false, vim: false, external: [] },
