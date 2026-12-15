@@ -2932,6 +2932,7 @@ test('shortcut settings validate conflicts and update the active profile key', a
       childReports: true,
       reportHoldSeconds: 120,
       sleepAfterMinutes: 0,
+      workerSleepMinutes: 0,
       guidelines: true,
       keepAwake: 'off',
     },

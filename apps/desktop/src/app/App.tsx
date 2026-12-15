@@ -156,7 +156,11 @@ function AppShell() {
   if (config.data?.sessions?.childReports) delivery.push('reports.deliver');
   useIdleDelivery(delivery, sessions);
   const awake = useKeepAwake(config.data?.sessions?.keepAwake, sessions);
-  useSleepIdle(view, config.data?.sessions?.sleepAfterMinutes);
+  useSleepIdle(
+    view,
+    config.data?.sessions?.sleepAfterMinutes,
+    config.data?.sessions?.workerSleepMinutes,
+  );
   const linkGuidance = useMesaLinks({
     session: (id) => navigateLatest({ kind: 'session', id }),
     clone: (url) => {

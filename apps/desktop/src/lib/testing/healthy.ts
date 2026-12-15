@@ -103,6 +103,7 @@ export const HEALTHY: Record<string, (args: string[]) => unknown> = {
         childReports: true,
         reportHoldSeconds: 120,
         sleepAfterMinutes: 0,
+        workerSleepMinutes: 0,
         guidelines: true,
         keepAwake: 'off',
       },

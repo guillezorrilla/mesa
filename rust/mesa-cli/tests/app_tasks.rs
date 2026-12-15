@@ -249,3 +249,18 @@ fn tasks_show_succeeded_json() {
         0,
     );
 }
+
+#[test]
+fn tasks_create_spec_file_missing_json() {
+    case(
+        "tasks-create-spec-file-missing-json",
+        &[
+            "tasks",
+            "create",
+            "--spec-file",
+            "/nonexistent/spec.md",
+            "--json",
+        ],
+        2,
+    );
+}

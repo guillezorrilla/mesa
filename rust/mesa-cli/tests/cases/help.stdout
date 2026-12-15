@@ -189,7 +189,7 @@ Commands:
   notifications delivery                   Get the next profile-local macOS notification or digest without requesting permission
   notifications delivered <ids>            Record inbox item IDs accepted by macOS notification delivery
   open [project]                           Start an agent session for a project in a new tmux window
-  worker <project> [task]                  Start a worker: a child of this session in its own worktree, with the task as its goal and the worker brief
+  worker [project] [task]                  Start a worker: a child of this session in its own worktree, with the task as its goal and the worker brief
   merge <child>                            Merge a worker's branch into its parent's checkout with git merge --no-ff; on a conflict it aborts, names the files and exits 1
   wait [ids...]                            Block until each session is idle, waiting on a person, or over (--any: one of them), for scripts that cannot end a turn; past --timeout it returns the states so far with timeout and exits 1
   ports [session]                          List the local URLs sessions' dev servers printed in their windows, listening first, or one session's
@@ -199,8 +199,8 @@ Commands:
   reports reply <question> <answer>        Answer a worker's question (mesa report question): types the answer into the worker as mesa send does, and marks it answered
   check <project>                          Run the project's check (mesa.yaml check) and print one line when it passes, or only its errors and the log path when it fails
   tasks                                    List the planned tasks, oldest first, with their graph and state; --ready only those ready to start
-  tasks create <spec>                      Plan a task in a task graph: ready when it has no deps or all succeeded, else pending; its coordinator is your session, or --coordinator
-  tasks show <id>                          One task, with each task it waits on and that one's state
+  tasks create [spec]                      Plan a task in a task graph: ready when it has no deps or all succeeded, else pending; its coordinator is your session, or --coordinator
+  tasks show <id>                          One task, with each task it waits on and that one's state, and each earlier attempt's worker and how it ended
   tasks retry <id>                         Return a failed or cancelled task to ready or pending, clearing its worker, reason and failed starts
   tasks cancel <id>                        Cancel a pending or ready task; a running one needs its worker stopped first
   gates                                    List the open decision gates, oldest first; only a person resolves one
@@ -293,7 +293,7 @@ Commands:
   sources disconnect <source>              Remove a source's token from the Keychain
   sources browse <source> [node]           List a node's children in a source's tree, the sites when none is given: pages and issues with the URL mesa import takes, and the containers to browse into; --search looks under the node
   statusline                               Print Claude's status line with the Mesa session's estimated cost (run by Claude in Mesa sessions)
-  sleep                                    Put to sleep every finished, read session idle for sessions.sleepAfterMinutes (0 is off): its agent quits, its session stays, mesa wake reopens it
+  sleep                                    Put to sleep every finished, read session idle for sessions.sleepAfterMinutes (0 is off), and every worker that reported done or failed idle for sessions.workerSleepMinutes: its agent quits, its session stays, mesa wake reopens it
   stop <session>                           End a session: its agent is asked to quit (up to 5 s), then its window is closed; a queued one is cancelled; with --descendants, exits 2 when any item failed
   unregister <name>                        Remove a project from this profile by name
   unarchive <session>                      Show an archived session in history again without restarting it; with --resume, reopen its conversation as a new session too (one with none to resume stays ended, with a warning)

@@ -34,7 +34,7 @@ pub fn unknown(
             if found["state"] != "failed" && found["state"] != "cancelled" {
                 return Change::Fail(state_error(&found, "retry", "failed or cancelled"));
             }
-            let mut next = found;
+            let mut next = with_attempt(found);
             if let Some(task) = next.as_object_mut() {
                 for key in ["worker", "reason", "startFailures", "startedAt"] {
                     task.remove(key);
@@ -96,6 +96,26 @@ fn state_error(task: &Value, verb: &str, wanted: &str) -> crate::cli::output::Fa
     crate::cli::output::Failure::new("usage", message)
 }
 
+/// A retried task's history: the attempt that ended (its worker, state, reason, start and the
+/// retry's time) added to `attempts`; a start that never had a worker leaves none.
+fn with_attempt(mut task: Value) -> Value {
+    let Some(worker) = task.get("worker").cloned() else {
+        return task;
+    };
+    // The schema's key order: worker, state, reason, startedAt, endedAt.
+    let mut attempt = json!({"worker": worker, "state": task["state"]});
+    for key in ["reason", "startedAt"] {
+        if let Some(v) = task.get(key).filter(|v| v.is_string()) {
+            attempt[key] = v.clone();
+        }
+    }
+    attempt["endedAt"] = json!(crate::shared::state::now_iso());
+    let mut attempts = task["attempts"].as_array().cloned().unwrap_or_default();
+    attempts.push(attempt);
+    task["attempts"] = Value::Array(attempts);
+    task
+}
+
 /// START_GRACE_MS: how long a claim may wait for its worker to open.
 const START_GRACE_MS: i64 = 30 * 60_000;
 /// START_LIMIT: the failed starts in a row that fail a task.
@@ -152,6 +172,12 @@ fn settle_at(
         let report = ledger
             .as_ref()
             .map_or(&Value::Null, |l| &l["explicit"][&worker]);
+        // A follow-up's worker reported before it was given the task: that report is the last one's.
+        let report = if reported_before(report, &task) {
+            &Value::Null
+        } else {
+            report
+        };
         let mut next = task;
         if report["kind"] == "done" {
             next["state"] = json!("succeeded");
@@ -177,6 +203,12 @@ fn settle_at(
         settled.push(next);
     }
     Ok(with_states(settled))
+}
+
+/// Whether `report` came before `task` started (a follow-up given to a worker that had reported).
+fn reported_before(report: &Value, task: &Value) -> bool {
+    let at = |v: &Value| v.as_str().and_then(crate::shared::schema::iso_ms);
+    matches!((at(&report["at"]), at(&task["startedAt"])), (Some(r), Some(s)) if r < s)
 }
 
 /// `failedStart`: one more failed start, the task back to waiting, or failed at START_LIMIT.
@@ -310,6 +342,17 @@ fn schema() -> S {
         ("worker", opt(text())),
         ("reason", opt(text())),
         ("startFailures", opt(int(1.0, 9_007_199_254_740_991.0))),
+        ("follows", opt(text())),
+        (
+            "attempts",
+            opt(list(obj(vec![
+                ("worker", text()),
+                ("state", text()),
+                ("reason", opt(text())),
+                ("startedAt", opt(Time)),
+                ("endedAt", Time),
+            ]))),
+        ),
     ]);
     let gate = obj(vec![
         ("id", text()),
@@ -361,5 +404,38 @@ mod tests {
         );
         assert_eq!(settled[0]["reason"], "ended without a report");
         assert_eq!(settled[1]["startFailures"], 1);
+    }
+
+    #[test]
+    fn a_follow_up_is_settled_only_by_a_report_after_it_started() {
+        let task = json!({"startedAt": "2026-12-15T10:00:00.000Z"});
+        assert!(reported_before(
+            &json!({"at": "2026-12-15T09:59:00.000Z"}),
+            &task
+        ));
+        assert!(!reported_before(
+            &json!({"at": "2026-12-15T10:01:00.000Z"}),
+            &task
+        ));
+        assert!(!reported_before(&Value::Null, &task));
+    }
+
+    #[test]
+    fn a_retry_keeps_the_attempt_that_ended() {
+        let failed = json!({"id": "t", "state": "failed", "worker": "a1b2c3d4", "reason": "tests red",
+            "startedAt": "2026-12-15T10:00:00.000Z"});
+        let kept = with_attempt(failed);
+        let attempt = &kept["attempts"][0];
+        assert_eq!(
+            (attempt["worker"].as_str(), attempt["state"].as_str()),
+            (Some("a1b2c3d4"), Some("failed"))
+        );
+        assert_eq!(attempt["reason"], "tests red");
+        assert!(attempt["endedAt"].is_string());
+        assert!(
+            with_attempt(json!({"state": "failed"}))
+                .get("attempts")
+                .is_none()
+        );
     }
 }

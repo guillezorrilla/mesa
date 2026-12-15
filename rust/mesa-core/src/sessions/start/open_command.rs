@@ -13,6 +13,17 @@ use crate::cli::output::{fail, usage_error};
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
     let worker = call.name == "worker";
+    // A worker's text from --task-file, read before anything else.
+    let task_file = match call.values.value("task-file").filter(|_| worker) {
+        Some(path) => match crate::tasks::spec_file::read(path) {
+            Ok(text) => Some(text),
+            Err(message) => return Some(usage_error(json, &message)),
+        },
+        None => None,
+    };
+    if worker && let Some(code) = worker_mode(call, task_file.as_deref()) {
+        return Some(code);
+    }
     if !worker {
         // --attach (requireTty) and --as (ticketStartOf) in the CLI, then itemSessions.open's
         // checks, all before the profile opens; a start from an item is the original's.
@@ -55,7 +66,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         (None, None, None)
     };
     // A planned task: the CLI's check, then tasks.start claims it, which needs it in tasks.json.
-    if worker && call.values.given("task") && call.one("task").is_some() {
+    if worker && call.values.given("task") && (call.one("task").is_some() || task_file.is_some()) {
         let message = "pass a task text or --task <id>, not both";
         return Some(usage_error(json, message));
     }
@@ -77,7 +88,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let goal = if let Some((_, _, spec)) = &task {
         Some(spec.as_str())
     } else if worker {
-        let Some(task) = call.one("task") else {
+        let Some(task) = task_file.as_deref().or(call.one("task")) else {
             let message = "say what the worker does, or start a planned task with --task <id>";
             return Some(usage_error(json, message));
         };
@@ -216,6 +227,22 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         }
         _ => None,
     };
+    // --reuse: the task's last worker's worktree and branch, and a goal that says what it left.
+    let mut goal = goal;
+    let (branch, worktree, reused) = match (&task, call.values.given("reuse")) {
+        (Some((file, id, _)), true) => {
+            match crate::tasks::reuse::last_worktree(call, Path::new(file), id, project?)? {
+                Ok((worktree, paragraph)) => {
+                    goal = goal.map(|g| format!("{paragraph}\n\n{g}"));
+                    let path = worktree["path"].as_str().map(str::to_owned);
+                    (None, Some(worktree), path)
+                }
+                Err(message) => return Some(usage_error(json, &message)),
+            }
+        }
+        (None, true) => return Some(usage_error(json, "--reuse needs --task <id>")),
+        _ => (branch, worktree, None),
+    };
     let mut open = crate::sessions::start::open::Open {
         worker,
         project,
@@ -235,7 +262,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         with: call.values.values("with"),
         from,
         attach: given("attach"),
-        checkout: value("checkout"),
+        checkout: reused.as_deref().or(value("checkout")),
         worktree,
         decided: None,
         cwd: None,
@@ -284,12 +311,59 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     match &task {
         Some((file, id, _)) => {
             let sessions = crate::profile::context::path(call, "sessions")?;
-            crate::tasks::start::start(call, Path::new(file), Path::new(&sessions), id, || {
-                crate::sessions::start::open::opened(call, config, &open)
-            })
+            crate::tasks::start::start(
+                call,
+                Path::new(file),
+                Path::new(&sessions),
+                id,
+                reused.as_deref(),
+                || crate::sessions::start::open::opened(call, config, &open),
+            )
         }
         None => crate::sessions::start::open::open(call, config, &open, notes_warning),
     }
+}
+
+/// `mesa worker`'s modes other than a start: --follow, --ready and --keep-awake, one at a time;
+/// `None` for a start.
+fn worker_mode(call: &Call, task_file: Option<&str>) -> Option<ExitCode> {
+    let json = call.json;
+    let given = |flag: &str| call.values.given(flag);
+    let modes = ["follow", "ready", "keep-awake"]
+        .into_iter()
+        .filter(|m| given(m))
+        .count();
+    if modes > 1 {
+        return Some(usage_error(
+            json,
+            "pass one of --follow, --ready or --keep-awake",
+        ));
+    }
+    if given("interrupt") && !given("follow") {
+        return Some(usage_error(json, "--interrupt needs --follow <worker>"));
+    }
+    if given("follow") {
+        // `mesa worker --follow <worker> "<task>"`: the text is the one word given.
+        let text = task_file
+            .or(call.one("task"))
+            .or(call.one("project"))
+            .unwrap_or_default();
+        return crate::tasks::follow::answer(call, text);
+    }
+    if given("keep-awake") {
+        return crate::sessions::end::worker_sleep::keep_awake(call);
+    }
+    if given("ready") {
+        return crate::tasks::ready::answer(call);
+    }
+    if (given("graph") || given("max")) && !given("ready") {
+        return Some(usage_error(json, "--graph and --max need --ready"));
+    }
+    if call.one("project").is_none() {
+        let message = "say which project: mesa worker <project> \"<task>\"";
+        return Some(usage_error(json, message));
+    }
+    None
 }
 
 /// `readTextFile(absolute(file), 'goal file')`: the file's text, or core's refusal.

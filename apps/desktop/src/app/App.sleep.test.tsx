@@ -57,6 +57,17 @@ test('with sessions.sleepAfterMinutes on, the app runs the sleep pass at once an
   }
 });
 
+test('with only sessions.workerSleepMinutes on, the app still runs the sleep pass', async () => {
+  const healthy = (await fakeBridge().bridge(['--json', 'config'])) as { data: Config };
+  const { bridge, calls } = fakeBridge({
+    config: () =>
+      envelope({ ...healthy.data, sessions: { ...healthy.data.sessions, workerSleepMinutes: 5 } }),
+    sleep: () => envelope({ slept: [] }),
+  });
+  await renderWithMesa(<App />, bridge);
+  expect(sleeps(calls)).toEqual([['--json', 'sleep']]);
+});
+
 test('opening a sleeping session wakes it, and its terminal attaches once it is awake', async () => {
   let sleeping = true;
   const { bridge, calls } = fakeBridge({

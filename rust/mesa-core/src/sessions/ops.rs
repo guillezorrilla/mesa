@@ -496,21 +496,9 @@ fn interrupt(call: &Call) -> Option<ExitCode> {
         );
         return Some(usage_error(call.json, &message));
     }
-    let socket =
-        Path::new(&crate::profile::context::path_of(call, "hosts")).join(format!("{id}.sock"));
-    let unavailable = |why: &str| {
-        Some(fail(
-            call.json,
-            "agent_unavailable",
-            &format!("session {id}: {why}"),
-        ))
-    };
-    let reply = match crate::sessions::host::client::ask(&socket, "{\"type\":\"interrupt\"}") {
-        None | Some(Value::Null) => return unavailable("its host does not answer"),
-        Some(reply) => reply,
-    };
-    if !crate::shared::js_json::truthy(&reply["ok"]) {
-        return unavailable(&crate::sessions::host::client::js_string(&reply["error"]));
+    if let Err(why) = interrupt_host(call, id) {
+        let message = format!("session {id}: {why}");
+        return Some(fail(call.json, "agent_unavailable", &message));
     }
     let data = json!({"session": id, "interrupted": true, "receipt": null});
     Some(say_data(
@@ -518,6 +506,19 @@ fn interrupt(call: &Call) -> Option<ExitCode> {
         &data,
         &format!("Interrupted {id}'s agent"),
     ))
+}
+
+/// A Structured session's agent stopped mid-turn through its host's socket, or why it was not.
+pub(crate) fn interrupt_host(call: &Call, id: &str) -> Result<(), String> {
+    let socket =
+        Path::new(&crate::profile::context::path_of(call, "hosts")).join(format!("{id}.sock"));
+    match crate::sessions::host::client::ask(&socket, "{\"type\":\"interrupt\"}") {
+        None | Some(Value::Null) => Err("its host does not answer".into()),
+        Some(reply) if !crate::shared::js_json::truthy(&reply["ok"]) => {
+            Err(crate::sessions::host::client::js_string(&reply["error"]))
+        }
+        Some(_) => Ok(()),
+    }
 }
 
 /// `mesa awake` with no mode: sessions.keepAwake, whether it wants the Mac awake, and how many of

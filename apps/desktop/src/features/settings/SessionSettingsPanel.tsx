@@ -1,6 +1,7 @@
 import { AGENT_LABELS, AGENT_NAMES, KEEP_AWAKE_LABELS, KEEP_AWAKE_MODES } from '@mesa/core/browser';
 import {
   BookMarked,
+  Bot,
   CircleDollarSign,
   Coffee,
   EyeOff,
@@ -25,6 +26,14 @@ const SLEEP_AFTER = [
   ['30', 'After 30 min'],
   ['120', 'After 2 h'],
   ['480', 'After 8 h'],
+] as const;
+
+/** How long a worker that reported stays awake before it sleeps. */
+const WORKER_SLEEP = [
+  ['0', 'Off'],
+  ['1', 'After 1 min'],
+  ['5', 'After 5 min'],
+  ['30', 'After 30 min'],
 ] as const;
 
 /** How long a child's finished turn waits for it to stay idle before its parent hears (#1004). */
@@ -103,6 +112,22 @@ export function SessionSettingsPanel(props: { onSavedPrompts: () => void }) {
               path="sessions.sleepAfterMinutes"
               value={String(config.sessions.sleepAfterMinutes ?? 0)}
               options={SLEEP_AFTER}
+              toValue={Number}
+            />
+          }
+        />
+        <SettingRow
+          icon={Bot}
+          title="Sleep finished workers"
+          description="A worker that reported done or failed quits its agent after this long idle, read or not. One shown, with a child running or an open question stays awake; Keep awake on its card exempts it."
+          htmlFor="sessions-worker-sleep"
+          keywords="hibernate memory idle sleep wake worker crew"
+          control={
+            <ChoiceField
+              id="sessions-worker-sleep"
+              path="sessions.workerSleepMinutes"
+              value={String(config.sessions.workerSleepMinutes ?? 5)}
+              options={WORKER_SLEEP}
               toValue={Number}
             />
           }

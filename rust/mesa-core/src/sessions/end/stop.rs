@@ -391,7 +391,7 @@ fn may_sleep(
     records: &[Value],
     running: &[String],
     shown: Option<&str>,
-    minutes: f64,
+    rule: &Rule,
 ) -> Option<bool> {
     let parents = crate::sessions::board::look::parents_now(records);
     let label = format!(
@@ -413,11 +413,26 @@ fn may_sleep(
             && !truthy(&r["sleeping"])
             && running.contains(&label)
             && (r["lastState"]["state"] == "idle" || r["lastState"]["state"] == "done")
-            && !truthy(&r["unread"])
             && shown != r["id"].as_str()
             && !awake_child
-            && idle as f64 >= minutes * 60_000.0,
+            && ((rule.minutes > 0.0
+                && !truthy(&r["unread"])
+                && idle as f64 >= rule.minutes * 60_000.0)
+                || crate::sessions::end::worker_sleep::reported(
+                    r,
+                    rule.ledger,
+                    rule.worker_minutes,
+                    idle,
+                )),
     )
+}
+
+/// The pass's minutes: `sleepAfterMinutes` for a read session, `workerSleepMinutes` for a
+/// worker that reported, by the reports ledger.
+struct Rule<'a> {
+    minutes: f64,
+    worker_minutes: f64,
+    ledger: &'a Value,
 }
 
 /// `mesa sleep` (sessions/service/sleep.ts `sleepIdle`): every session idle long enough marked
@@ -435,6 +450,10 @@ pub fn sleep(call: &Call) -> Option<ExitCode> {
         .as_ref()
         .and_then(|c| c["sessions"]["sleepAfterMinutes"].as_f64())
         .unwrap_or(0.0);
+    let worker_minutes = config
+        .as_ref()
+        .and_then(|c| c["sessions"]["workerSleepMinutes"].as_f64())
+        .unwrap_or(crate::sessions::end::worker_sleep::WORKER_SLEEP_MINUTES);
     let said = |slept: Vec<String>, warning: Option<String>| {
         let mut text = if slept.is_empty() {
             "no session to put to sleep".to_owned()
@@ -448,9 +467,19 @@ pub fn sleep(call: &Call) -> Option<ExitCode> {
         }
         Some(say_data(call.json, &data, &text))
     };
-    if minutes <= 0.0 {
+    if minutes <= 0.0 && worker_minutes <= 0.0 {
         return said(Vec::new(), None);
     }
+    let reports = crate::profile::context::path_of(call, "reports");
+    let ledger = match crate::reports::ledger::read(Path::new(&reports)) {
+        Some(Ok(state)) => state.unwrap_or_default(),
+        _ => Value::Null,
+    };
+    let rule = Rule {
+        minutes,
+        worker_minutes,
+        ledger: &ledger,
+    };
     let dir = crate::profile::context::path_of(call, "sessions");
     let dir = Path::new(&dir);
     let readable = || -> Option<Vec<Value>> {
@@ -491,7 +520,7 @@ pub fn sleep(call: &Call) -> Option<ExitCode> {
     let mut sleepers = Vec::new();
     for r in &records {
         // A record short of a window or a state's time is one sleepBlocker keeps awake.
-        if may_sleep(r, &records, &running, shown, minutes) == Some(true) {
+        if may_sleep(r, &records, &running, shown, &rule) == Some(true) {
             sleepers.push(r["id"].as_str().unwrap_or_default().to_owned());
         }
     }
@@ -503,7 +532,7 @@ pub fn sleep(call: &Call) -> Option<ExitCode> {
         let mut marked = false;
         let record = crate::sessions::record::store::update(dir, &id, |current| {
             let current = Value::Object(current.clone());
-            if may_sleep(&current, &now, &running, shown, minutes) != Some(true) {
+            if may_sleep(&current, &now, &running, shown, &rule) != Some(true) {
                 return Vec::new();
             }
             marked = true;

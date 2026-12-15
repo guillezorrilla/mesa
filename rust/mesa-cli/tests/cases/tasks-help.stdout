@@ -1,8 +1,8 @@
 Usage: mesa tasks [flags]
 
 Subcommands:
-  tasks create <spec>  Plan a task in a task graph: ready when it has no deps or all succeeded, else pending; its coordinator is your session, or --coordinator
-  tasks show <id>      One task, with each task it waits on and that one's state
+  tasks create [spec]  Plan a task in a task graph: ready when it has no deps or all succeeded, else pending; its coordinator is your session, or --coordinator
+  tasks show <id>      One task, with each task it waits on and that one's state, and each earlier attempt's worker and how it ended
   tasks retry <id>     Return a failed or cancelled task to ready or pending, clearing its worker, reason and failed starts
   tasks cancel <id>    Cancel a pending or ready task; a running one needs its worker stopped first
 

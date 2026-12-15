@@ -82,6 +82,7 @@ fn fields() -> Vec<(&'static str, S)> {
         ("view", o(Enum(&["terminal", "structured"]))),
         ("goal", o(text())),
         ("brief", only(true.into())),
+        ("keepAwake", only(true.into())),
         ("task", o(text())),
         (
             "automation",

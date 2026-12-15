@@ -7,17 +7,23 @@ import type { WorkspaceView } from '@/lib/workspaceView';
 export const SLEEP_PASS_MS = 60_000;
 
 /**
- * While `sessions.sleepAfterMinutes` is on, puts finished, read sessions to sleep (mesa sleep)
- * now and every minute, keeping awake the one shown in a focused window, as Unread reads it.
- * A failed pass is quiet; the next one tries again.
+ * While `sessions.sleepAfterMinutes` or `sessions.workerSleepMinutes` is on, runs the sleep pass
+ * (mesa sleep) now and every minute: finished, read sessions and workers that reported go to
+ * sleep, the one shown in a focused window kept awake, as Unread reads it. A failed pass is quiet;
+ * the next one tries again.
  */
-export function useSleepIdle(view: WorkspaceView, afterMinutes: number | undefined) {
+export function useSleepIdle(
+  view: WorkspaceView,
+  afterMinutes: number | undefined,
+  workerMinutes: number | undefined,
+) {
   const call = useCall();
   const focused = useWindowFocused();
   const shown = useRef<string | undefined>(undefined);
   shown.current = focused && view.kind === 'session' ? view.id : undefined;
+  const on = Boolean(afterMinutes || workerMinutes);
   useEffect(() => {
-    if (!afterMinutes) return;
+    if (!on) return;
     const pass = () =>
       void call('sessions.sleep', shown.current ? { shown: shown.current } : {}).catch(
         () => undefined,
@@ -25,5 +31,5 @@ export function useSleepIdle(view: WorkspaceView, afterMinutes: number | undefin
     pass();
     const timer = window.setInterval(pass, SLEEP_PASS_MS);
     return () => window.clearInterval(timer);
-  }, [afterMinutes, call]);
+  }, [on, call]);
 }

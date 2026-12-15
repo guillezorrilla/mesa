@@ -30,6 +30,8 @@ export const phoneTask = z.object({
   state: z.string(),
   deps: z.array(z.string()),
   worker: z.string().optional(),
+  /** The task a follow-up gives its worker more work on (mesa worker --follow). */
+  follows: z.string().optional(),
   gate: z.string().optional(),
 });
 export type PhoneTask = z.infer<typeof phoneTask>;

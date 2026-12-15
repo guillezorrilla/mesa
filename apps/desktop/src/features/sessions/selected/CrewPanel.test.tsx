@@ -239,6 +239,85 @@ test('a gate option resolves it; Merge into parent says merged; a refused Start 
   );
 });
 
+test("a done worker's Follow up gives it a follow-up task, and its card says it is asleep", async () => {
+  const { bridge, calls } = harbor({
+    sessions: () =>
+      envelope([
+        worker('cccccccc', {
+          lastState: state('done', 360),
+          sleeping: { at: ago(60) },
+          report: { kind: 'done', at: ago(360), message: 'Legend lists all berth classes.' },
+        }),
+      ]),
+    tasks: () =>
+      envelope({
+        tasks: [
+          task('t-legend00', 'Harbor map legend', { state: 'succeeded', worker: 'cccccccc' }),
+        ],
+      }),
+    gates: () => envelope({ gates: [] }),
+    worker: () => envelope({ task: 't-follow00', worker: 'cccccccc', delivery: 'woke' }),
+  });
+  await crew(bridge);
+  expect(text('crew-card-state')).toEqual(['Done 6m ago, asleep']);
+  await click(all('crew-follow-up')[0]);
+  const box = document.querySelector<HTMLTextAreaElement>(
+    '[aria-label="Follow-up for Harbor map legend"]',
+  );
+  if (!box) throw new Error('no follow-up box');
+  box.value = 'Also show depth contours';
+  await click(
+    document.querySelector<HTMLElement>('[aria-label="Give Harbor map legend the follow-up"]') ??
+      undefined,
+  );
+  expect(calls).toContainEqual([
+    '--json',
+    'worker',
+    '--follow',
+    'cccccccc',
+    '--',
+    'Also show depth contours',
+  ]);
+  expect(all('crew-card')[0]?.querySelector('[role="status"]')?.textContent).toBe(
+    'Follow-up t-follow00: woke',
+  );
+});
+
+test("a failed task's Retry here retries it in its worker's worktree", async () => {
+  const { bridge, calls } = harbor({
+    sessions: () =>
+      envelope([worker('ffffffff', { lastState: state('failed', 120), endedAt: ago(120) })]),
+    tasks: () =>
+      envelope({
+        tasks: [
+          task('t-moor0000', 'Mooring import', {
+            state: 'failed',
+            worker: 'ffffffff',
+            reason: 'empty berth rows',
+          }),
+        ],
+      }),
+    gates: () => envelope({ gates: [] }),
+    'tasks retry': () => envelope(task('t-moor0000', 'Mooring import')),
+    worker: () =>
+      envelope({ task: task('t-moor0000', 'Mooring import'), worker: {}, receipt: null }),
+  });
+  await crew(bridge);
+  await click(all('crew-retry-here')[0]);
+  expect(calls).toContainEqual(['--json', 'tasks', 'retry', '--', 't-moor0000']);
+  expect(calls).toContainEqual([
+    '--json',
+    'worker',
+    '--task',
+    't-moor0000',
+    '--parent',
+    'aaaaaaaa',
+    '--reuse',
+    '--',
+    'lantern-cove',
+  ]);
+});
+
 test("a worker's open question waits in Your choice with a reply box, and its card says so", async () => {
   const question = {
     id: 'q-units000',

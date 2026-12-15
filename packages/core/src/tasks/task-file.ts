@@ -39,6 +39,20 @@ const TaskSchema = z.strictObject({
   reason: z.string().optional(),
   /** Starts in a row whose session never opened; three fail the task. */
   startFailures: z.number().int().positive().optional(),
+  /** The task a follow-up (`mesa worker --follow`) gives its worker more work on. */
+  follows: z.string().optional(),
+  /** Each earlier attempt a retry ended: its worker, how it ended and when. */
+  attempts: z
+    .array(
+      z.strictObject({
+        worker: z.string(),
+        state: z.string(),
+        reason: z.string().optional(),
+        startedAt: z.iso.datetime().optional(),
+        endedAt: z.iso.datetime(),
+      }),
+    )
+    .optional(),
 });
 export type Task = z.infer<typeof TaskSchema>;
 

@@ -148,7 +148,7 @@ pub fn resume(
             fields.insert(key.into(), v.clone());
         }
     }
-    for key in ["brief", "adopted"] {
+    for key in ["brief", "adopted", "keepAwake"] {
         if let Some(v) = old.get(key).filter(|v| crate::shared::js_json::truthy(v)) {
             fields.insert(key.into(), v.clone());
         }
