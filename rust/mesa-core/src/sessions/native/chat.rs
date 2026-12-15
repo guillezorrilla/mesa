@@ -41,17 +41,13 @@ fn clip(text: &str, max: usize) -> String {
     )
 }
 
-/// stepLine: a step as its run lists it, with the workers a `mesa worker` call started.
-fn step_line(step: &Step) -> Value {
-    if let StepKind::Tool { target, output, .. } = &step.kind {
-        let workers = crate::sessions::native::worker_starts::started(target, output);
-        if !workers.is_empty() {
-            let mut line = plain_step_line(step);
-            line["workers"] = json!(workers);
-            return line;
-        }
+/// stepLine: a step as its run lists it, with the workers its `mesa worker` call started.
+fn step_line(step: &Step, workers: Vec<String>) -> Value {
+    let mut line = plain_step_line(step);
+    if !workers.is_empty() {
+        line["workers"] = json!(workers);
     }
-    plain_step_line(step)
+    line
 }
 
 fn plain_step_line(step: &Step) -> Value {
@@ -140,12 +136,20 @@ fn run_sentence(steps: &[&Step]) -> String {
 /// chatRun: a run of steps (time order) as one item, none when there are none.
 pub fn chat_run(steps: &[&Step], at: Option<&str>) -> Option<Value> {
     let first = steps.first()?;
+    let tools: Vec<Option<(&str, &str)>> = steps
+        .iter()
+        .map(|s| match &s.kind {
+            StepKind::Tool { target, output, .. } => Some((target.as_str(), output.as_str())),
+            _ => None,
+        })
+        .collect();
+    let workers = crate::sessions::native::worker_starts::by_step(&tools);
     let mut run = json!({
         "id": format!("steps:{}", first.id),
         "at": at,
         "text": run_sentence(steps),
         "from": "steps",
-        "steps": steps.iter().map(|s| step_line(s)).collect::<Vec<_>>(),
+        "steps": steps.iter().zip(workers).map(|(s, w)| step_line(s, w)).collect::<Vec<_>>(),
     });
     // sumFileEdits: one per file, its lines summed, in first-edit order.
     let mut edits: Vec<(String, usize, usize)> = Vec::new();
