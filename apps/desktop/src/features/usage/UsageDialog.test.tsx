@@ -149,6 +149,7 @@ test('cost alerts show progress, save every changed limit, and preview without s
       dailyAlertUsd: 1,
       weeklyAlertUsd: 0,
       monthlyAlertUsd: 0,
+      limitWarnAt: 80,
       limits: { antigravity: 'on' },
       prices: {},
     },
@@ -281,4 +282,66 @@ test('weekly rewind loads when opened, then opens the exact note and session evi
   ).toBe(true);
   expect(opened).toEqual(['aaaaaaaa']);
   expect(byTestId('weekly-rewind')[0]?.textContent).toContain('Missing data');
+});
+
+test('plan limits show a column per agent, a stale reading with Refresh, and no reading yet', async () => {
+  const now = Date.now();
+  const iso = (ms: number) => new Date(now + ms).toISOString();
+  const limits = {
+    agents: [
+      {
+        agent: 'claude',
+        name: 'Claude Code',
+        plan: 'max',
+        at: iso(-2 * 60_000),
+        limits: [
+          {
+            label: 'Current session',
+            kind: '5h',
+            window: '5-hour',
+            percent: 38,
+            resets: iso(2 * 3_600_000 + 14 * 60_000 + 30_000),
+          },
+          {
+            label: 'Current week (Opus)',
+            kind: 'weekly-model',
+            model: 'Opus',
+            window: 'Opus weekly',
+            percent: 82,
+            resets: iso(4 * 86_400_000),
+          },
+        ],
+      },
+      {
+        agent: 'codex',
+        name: 'Codex',
+        at: iso(-42 * 60_000),
+        balance: '140',
+        limits: [{ label: '5-hour limit', kind: '5h', window: '5-hour', percent: 12 }],
+      },
+      { agent: 'antigravity', name: 'Antigravity', status: 'not-signed-in' },
+    ],
+  };
+  const { bridge, calls } = fakeBridge({
+    usage: () => envelope(used),
+    'usage limits': () => envelope(limits),
+  });
+  await renderWithMesa(<UsageDialog open onOpenChange={() => {}} onSession={() => {}} />, bridge);
+  const column = (agent: string) =>
+    document.querySelector(`[data-testid="limits-${agent}"]`)?.textContent ?? '';
+  expect(column('claude')).toContain('Claude Codemax');
+  expect(column('claude')).toContain('5-hour38% used');
+  expect(column('claude')).toContain('Resets in 2h 14m');
+  expect(column('claude')).not.toContain('Refresh');
+  const opus = document.querySelector('[aria-label="Opus weekly: 82% used"]');
+  expect(opus?.className).toContain('bg-state-waiting');
+  expect(column('codex')).toContain('Balance 140 credits');
+  expect(column('codex')).toContain('Read 42m ago.Refresh');
+  expect(column('antigravity')).toContain('AntigravityNo reading yetNot signed in');
+  await click(
+    [...document.querySelectorAll<HTMLButtonElement>('[data-testid="limits-codex"] button')].find(
+      (item) => item.textContent === 'Refresh',
+    ),
+  );
+  expect(calls.some((args) => args.join(' ').includes('usage limits --refresh'))).toBe(true);
 });

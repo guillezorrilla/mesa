@@ -118,6 +118,7 @@ export function TitleBar(props: {
           onSession={(id) => navigate({ kind: 'session', id })}
           onDoctor={() => navigate({ kind: 'doctor' })}
           onAutomations={() => navigate({ kind: 'automations' })}
+          onUsage={() => navigate({ kind: 'usage' })}
           onSettings={() => props.onSettings('notifications')}
           onRecheck={props.onRecheck}
           doctor={props.doctor}

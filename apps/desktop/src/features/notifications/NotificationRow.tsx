@@ -1,9 +1,13 @@
 import type { InboxFix, InboxItem } from '@mesa/core';
-import { timeAgo } from '@mesa/core/browser';
-import { CircleAlert, CircleCheck, Info, ShieldCheck, X } from 'lucide-react';
+import { limitTone, timeAgo } from '@mesa/core/browser';
+import { CircleAlert, CircleCheck, Info, ShieldCheck, TriangleAlert, X } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
 import { Muted } from '@/components/Muted';
+import { Progress } from '@/components/ui/progress';
+import { toneIndicator } from '@/features/sessions/ContextBar';
+import { useOpenSettings } from '@/features/settings/useOpenSettings';
 import { GateOptions } from '@/features/tasks/GateOptions';
+import { useCommand } from '@/lib/useCommand';
 import { cn } from '@/lib/utils';
 import { ReleaseNotesPanel } from './ReleaseNotesPanel';
 
@@ -23,7 +27,11 @@ const ICON = {
   subagent: [Info, 'text-muted-foreground'],
   release: [Info, 'text-state-working'],
   coordinator: [ShieldCheck, 'text-muted-foreground'],
+  limit: [TriangleAlert, 'text-state-waiting'],
 } as const;
+
+const PILL =
+  'rounded-full bg-accent px-3 py-1 text-xs font-medium hover:bg-accent/70 disabled:opacity-50';
 
 /**
  * One notice: what happened, why it matters, and the action that resolves it. A release notice
@@ -41,8 +49,7 @@ export function NotificationRow(props: {
 }) {
   const { item } = props;
   const [Icon, tone] = ICON[item.kind];
-  const pill =
-    'rounded-full bg-accent px-3 py-1 text-xs font-medium hover:bg-accent/70 disabled:opacity-50';
+  const pill = PILL;
   return (
     <li
       data-testid="inbox-item"
@@ -89,6 +96,7 @@ export function NotificationRow(props: {
           </div>
         )}
         {item.gate && <GateOptions gate={item.gate} onDone={props.onGateDone} />}
+        {item.kind === 'limit' && <LimitNotice item={item} onOpen={() => props.onOpen(item)} />}
         {item.kind === 'automation' && (
           <button type="button" className={pill} onClick={() => props.onOpen(item)}>
             Review automation
@@ -108,5 +116,36 @@ export function NotificationRow(props: {
         />
       </div>
     </li>
+  );
+}
+
+/** A plan limit notice's bar, Open Usage, and whether sessions continue after the reset (#1315). */
+function LimitNotice(props: { item: InboxItem; onOpen: () => void }) {
+  const openSettings = useOpenSettings();
+  const config = useCommand('config.get');
+  const percent = props.item.percent ?? 0;
+  return (
+    <div className="space-y-2 pt-1">
+      <Progress
+        value={percent}
+        aria-label={`${Math.round(percent)}% used`}
+        className={cn('h-1.5', toneIndicator(limitTone(percent)))}
+      />
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="button" className={PILL} onClick={props.onOpen}>
+          Open Usage
+        </button>
+        {config.data && (
+          <button
+            type="button"
+            className="text-xs text-muted-foreground hover:text-foreground hover:underline disabled:no-underline"
+            disabled={!openSettings}
+            onClick={() => openSettings?.('sessions')}
+          >
+            Continue after reset: {config.data.sessions.continueAfterLimit ? 'on' : 'off'}
+          </button>
+        )}
+      </div>
+    </div>
   );
 }

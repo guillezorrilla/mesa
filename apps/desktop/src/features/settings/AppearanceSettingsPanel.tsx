@@ -14,6 +14,7 @@ import { RangeField } from './controls/RangeField';
 import { TextField } from './controls/TextField';
 import { SettingRow } from './SettingRow';
 import { SettingSection } from './SettingSection';
+import { StatusBarSettings } from './StatusBarSettings';
 import { TerminalPaletteSection } from './terminal/TerminalPaletteSection';
 import { useSettings } from './useSettings';
 
@@ -152,6 +153,7 @@ export function AppearanceSettingsPanel() {
           </div>
         </SettingRow>
       </SettingSection>
+      <StatusBarSettings />
       <TerminalPaletteSection />
       <SettingSection
         id="accessibility"

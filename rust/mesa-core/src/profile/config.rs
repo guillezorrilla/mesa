@@ -153,6 +153,7 @@ fn shape() -> S {
                 ("dailyAlertUsd", def(price(), json!(0))),
                 ("weeklyAlertUsd", def(price(), json!(0))),
                 ("monthlyAlertUsd", def(price(), json!(0))),
+                ("limitWarnAt", def(int(0.0, 100.0), json!(80))),
                 (
                     "limits",
                     pre(obj(vec![("antigravity", pick(&["on", "off"], "on"))])),
@@ -223,6 +224,16 @@ fn shape() -> S {
                 (
                     "colorVision",
                     pick(&["normal", "red-green", "blue-yellow"], "normal"),
+                ),
+                ("statusBar", boolean(true)),
+                (
+                    "statusBarLayout",
+                    pick(&["detailed", "compact"], "detailed"),
+                ),
+                ("statusBarPercent", pick(&["used", "remaining"], "used")),
+                (
+                    "statusBarHidden",
+                    def(list(Enum(&["claude", "codex", "antigravity"])), json!([])),
                 ),
             ])),
         ),

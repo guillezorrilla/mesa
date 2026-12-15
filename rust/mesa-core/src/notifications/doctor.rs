@@ -282,7 +282,7 @@ fn merged(
 
 /// One stored notice as CandidateSchema reads it, its fields in the schema's order.
 fn candidate(item: &Value) -> Option<Value> {
-    const KEYS: [&str; 9] = [
+    const KEYS: [&str; 10] = [
         "session",
         "at",
         "kind",
@@ -290,10 +290,11 @@ fn candidate(item: &Value) -> Option<Value> {
         "detail",
         "fix",
         "gate",
+        "percent",
         "fingerprint",
         "target",
     ];
-    const KINDS: [&str; 7] = [
+    const KINDS: [&str; 8] = [
         "input-required",
         "finished",
         "subagent",
@@ -301,6 +302,7 @@ fn candidate(item: &Value) -> Option<Value> {
         "automation",
         "release",
         "gate",
+        "limit",
     ];
     let item = item.as_object()?;
     if !item.keys().all(|k| KEYS.contains(&k.as_str())) {
@@ -311,7 +313,9 @@ fn candidate(item: &Value) -> Option<Value> {
     }
     iso_ms(item.get("at")?.as_str()?)?;
     KINDS.contains(&item.get("kind")?.as_str()?).then_some(())?;
-    if item.get("detail").is_some_and(|d| !d.is_string()) {
+    if item.get("detail").is_some_and(|d| !d.is_string())
+        || item.get("percent").is_some_and(|p| !p.is_number())
+    {
         return None;
     }
     if let Some(fix) = item.get("fix") {
@@ -330,7 +334,7 @@ fn candidate(item: &Value) -> Option<Value> {
     let shape: &[&str] = match target.get("kind")?.as_str()? {
         "session" => &["kind", "id", "window"],
         "release" => &["kind", "version"],
-        "doctor" | "automations" | "inbox" => &["kind"],
+        "doctor" | "automations" | "inbox" | "usage" => &["kind"],
         _ => return None,
     };
     let mut ordered_target = Map::new();

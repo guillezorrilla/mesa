@@ -107,6 +107,8 @@ const ConfigShape = z.strictObject({
       dailyAlertUsd: z.number().finite().nonnegative().default(0),
       weeklyAlertUsd: z.number().finite().nonnegative().default(0),
       monthlyAlertUsd: z.number().finite().nonnegative().default(0),
+      /** The percent of a plan limit that raises its Inbox notice, once per window; 0 is off. */
+      limitWarnAt: z.number().int().min(0).max(100).default(80),
       /** Plan limits (CONTEXT.md): `off` stops Antigravity's background `agy -p /usage` reads. */
       limits: z.strictObject({ antigravity: z.enum(['on', 'off']).default('on') }).prefault({}),
       /** List prices by model id, for a model Mesa has none for or one whose price changed. */
@@ -165,6 +167,14 @@ const ConfigShape = z.strictObject({
         .default(DEFAULT_APPEARANCE.fileTreeFontSize),
       density: z.enum(INTERFACE_DENSITIES).default(DEFAULT_APPEARANCE.density),
       colorVision: z.enum(COLOR_VISION_MODES).default(DEFAULT_APPEARANCE.colorVision),
+      /** The status bar of plan limit chips along the window's bottom edge (#1315). */
+      statusBar: z.boolean().default(true),
+      /** Detailed: every window with its bar; Compact: each agent's tightest window. */
+      statusBarLayout: z.enum(['detailed', 'compact']).default('detailed'),
+      /** Whether a plan limit's percent counts what is used or what is left. */
+      statusBarPercent: z.enum(['used', 'remaining']).default('used'),
+      /** The agents whose chip is hidden; a hidden Antigravity is not read in the background. */
+      statusBarHidden: z.array(AgentSchema).default([]),
     })
     .prefault({}),
   terminal: z

@@ -458,3 +458,41 @@ test('a gate notice shows its question and one button per option; a click resolv
     'gate g-metres00 was resolved',
   );
 });
+
+test('a plan limit notice shows its bar, opens Usage, and says whether sessions continue after the reset', async () => {
+  const limit: InboxItem = {
+    id: '2026-09-23T11:00:00.000Z:limit',
+    session: '',
+    at: '2026-09-23T11:00:00.000Z',
+    kind: 'limit',
+    title: 'Claude Opus weekly limit at 82%, resets Sat 6pm',
+    percent: 82,
+    read: false,
+    target: { kind: 'usage' },
+  };
+  const { bridge } = fakeBridge({
+    notifications: () => envelope([limit]),
+    'notifications read': () => envelope({ id: limit.id, read: true }),
+  });
+  const opened: string[] = [];
+  const byTestId = await renderWithMesa(
+    <NotificationsMenu
+      open
+      onOpenChange={() => {}}
+      onSession={() => {}}
+      onDoctor={() => {}}
+      onAutomations={() => {}}
+      onUsage={() => opened.push('usage')}
+      onSettings={() => {}}
+      onRecheck={async () => {}}
+    />,
+    bridge,
+  );
+  const panel = byTestId('inbox-panel')[0];
+  expect(panel?.textContent).toContain('Claude Opus weekly limit at 82%, resets Sat 6pm');
+  expect(panel?.textContent).toContain('Continue after reset: off');
+  const bar = panel?.querySelector('[aria-label="82% used"]');
+  expect(bar?.className).toContain('bg-state-waiting');
+  await click(button('Open Usage'));
+  expect(opened).toEqual(['usage']);
+});

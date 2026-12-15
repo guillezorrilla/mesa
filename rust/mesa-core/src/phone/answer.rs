@@ -294,7 +294,8 @@ fn shown(call: &Call) -> Result<Vec<Value>, String> {
         .collect())
 }
 
-/// answer.ts `usage`: `mesa usage`'s report (usage/service.rs list), then the board's Mesa sessions.
+/// answer.ts `usage`: `mesa usage`'s report (usage/service.rs list), then the board's Mesa sessions
+/// and each agent's Plan limits as `mesa usage limits` reads them.
 fn usage(call: &Call, kept: &Kept) -> Result<Value, String> {
     let unsure = || "mesa phone serve does not answer usage in Rust yet".to_owned();
     let listed = crate::cli::output::quietly(|| crate::usage::service::list(call, None))
@@ -303,7 +304,10 @@ fn usage(call: &Call, kept: &Kept) -> Result<Value, String> {
     let rows: Vec<Value> = crate::phone::rows::managed(&board)
         .map(crate::phone::rows::to_phone_row)
         .collect();
-    crate::phone::usage::phone_usage(&listed.report, &rows).ok_or_else(unsure)
+    let limits = crate::profile::config::opened(call)
+        .map(|config| crate::usage::limits::read(call, &config, false).0)
+        .unwrap_or_default();
+    crate::phone::usage::phone_usage(&listed.report, &rows, limits).ok_or_else(unsure)
 }
 
 /// pushes.ts `answerPushes`: each of `set` as `mesa config set phone.<key>` sets it, in the

@@ -5,6 +5,7 @@ import { Muted } from '@/components/Muted';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { useCommand } from '@/lib/useCommand';
 import { CostAlerts } from './CostAlerts';
+import { PlanLimitsSection } from './PlanLimitsSection';
 import { UsageByAgent } from './UsageByAgent';
 import { UsageByDay } from './UsageByDay';
 import { type ChartDays, type ChartMode, UsageChart } from './UsageChart';
@@ -66,6 +67,7 @@ function UsageBody(props: { onClose: () => void; onSession: (id: string) => void
         </span>
       </div>
       <div className="max-h-[70vh] space-y-4 overflow-y-auto p-4">
+        {!session && <PlanLimitsSection />}
         {!report && (
           <Muted className="py-12 text-center">
             {usage.busy ? 'Loading cost data...' : 'No usage data found'}

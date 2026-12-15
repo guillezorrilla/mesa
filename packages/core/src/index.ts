@@ -184,6 +184,11 @@ export type { ProviderId, TicketView, ViewInput, ViewQuery } from './tickets/pro
 export type { FollowedView, Ticket } from './tickets/service.js';
 export type { TicketStart } from './tickets/ticket-start.js';
 export type { UpdateChannel } from './update/feeds.js';
+export type {
+  AgentLimits,
+  PlanLimitsReport,
+  PlanLimitWindow,
+} from './usage/limits.js';
 export type { UsageBreakdown, UsageReport, UsageTotals } from './usage/records.js';
 export type { WeeklyRewind } from './usage/rewind.js';
 export type { BasesWritten } from './vault/bases.js';

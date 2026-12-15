@@ -2,6 +2,7 @@
 
 pub mod antigravity_limits;
 pub mod limit_message;
+pub mod limit_notice;
 pub mod limits;
 pub mod plan_limits;
 pub mod plan_usage;

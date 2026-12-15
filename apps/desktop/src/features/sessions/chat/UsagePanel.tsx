@@ -1,8 +1,6 @@
 import type { PlanUsage } from '@mesa/core';
 import { Muted } from '@/components/Muted';
-import { Progress } from '@/components/ui/progress';
-import { cn } from '@/lib/utils';
-import { limitTone, toneIndicator } from '../ContextBar';
+import { PlanLimitList } from '@/features/usage/PlanLimitList';
 
 /**
  * Claude Code's `/usage` as a panel (#1218): each limit a bar with its percent and when it resets,
@@ -18,22 +16,7 @@ export function UsagePanel(props: { report: PlanUsage }) {
           {note}
         </Muted>
       ))}
-      <ul className="flex flex-col gap-3">
-        {limits.map((limit) => (
-          <li key={limit.label} className="grid gap-1">
-            <div className="flex items-baseline justify-between gap-3">
-              <span className="font-medium">{limit.label}</span>
-              <span className="text-muted-foreground tabular-nums">{limit.percent}% used</span>
-            </div>
-            <Progress
-              value={limit.percent}
-              aria-label={`${limit.label}: ${limit.percent}% used`}
-              className={cn('h-1.5', toneIndicator(limitTone(limit.percent)))}
-            />
-            {limit.resets && <Muted size="xs">Resets {limit.resets}</Muted>}
-          </li>
-        ))}
-      </ul>
+      <PlanLimitList limits={limits} />
       {contributors.windows.length > 0 && (
         <details className="group rounded-md border px-3 py-2">
           <summary className="cursor-pointer text-muted-foreground text-xs" data-card-control>

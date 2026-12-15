@@ -185,6 +185,7 @@ export {
 } from './tickets/ticket-start.js';
 export { UPDATE_LINK } from './update/feeds.js';
 export { costAlertText } from './usage/alert.js';
+export { limitStatusText, limitTone, spanText } from './usage/limits.js';
 export { matchesVaultFilter, VAULT_CATEGORIES, VAULT_KINDS } from './vault/item.js';
 export { MAP_PATH } from './vault/layout.js';
 export { branchLabel, worktreeName } from './worktrees/name.js';

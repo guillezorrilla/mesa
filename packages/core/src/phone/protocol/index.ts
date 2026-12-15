@@ -15,6 +15,8 @@ export { promptTitle, typedAnswerHint } from '../../sessions/answer/title.js';
 export { BUSY_STATES, FINAL_STATES, WAITING_STATES } from '../../sessions/record/states.js';
 export { withoutChrome } from '../../sessions/window/screen-chrome.js';
 export { groupByStatus } from '../../tickets/status-groups.js';
+export type { AgentLimits } from '../../usage/limits.js';
+export { limitStatusText, limitTone, spanText } from '../../usage/limits.js';
 export { PHONE_PUSH_LABELS, PHONE_PUSH_MODES } from '../away.js';
 export type { ChangedFile, NoteDelivery, StatusFile } from './changes.js';
 export { type Fetch, PairingError, type PairingInfo, pairingClient } from './client.js';

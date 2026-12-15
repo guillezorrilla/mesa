@@ -24,6 +24,8 @@ export function NotificationsMenu(props: {
   onSession: (id: string) => void;
   onDoctor: () => void;
   onAutomations: () => void;
+  /** Opens Usage, where a plan limit notice points. */
+  onUsage?: () => void;
   onSettings: () => void;
   /** Runs Doctor again, which records what a fix resolved. */
   onRecheck: () => Promise<void>;
@@ -92,6 +94,7 @@ export function NotificationsMenu(props: {
     if (item.target.kind === 'session') props.onSession(item.target.id);
     else if (item.target.kind === 'automations') props.onAutomations();
     else if (item.target.kind === 'doctor') props.onDoctor();
+    else if (item.target.kind === 'usage') props.onUsage?.();
   };
   /** A hooks fix, and the Codex note when it changed Codex's hooks, as the card shows it. */
   const updateHooks = async () => {
