@@ -1,13 +1,13 @@
 import { doingNow, inTurn, sendable, stoppable } from '@mesa/core/browser';
-import { GitMerge, Play, Send, Square } from 'lucide-react';
+import { GitMerge, Play, Square } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
 import { Stat } from '@/components/Stat';
 import { Button } from '@/components/ui/button';
-import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import { StateIcon } from '../StateIcon';
 import { stateTone } from '../stateTone';
 import { type CrewCard, PHASE_STATE, phaseWords } from './crewPlan';
+import { WorkerMessageField } from './WorkerMessageField';
 
 /** What happened to the card's last Start or Merge into parent, said on it. */
 export type CardOutcome = { text: string; failed: boolean };
@@ -164,26 +164,7 @@ export function CrewTaskCard(props: {
         </p>
       )}
       {props.composing && worker && (
-        <form
-          className="ml-6.5 flex gap-1.5"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const text = String(new FormData(event.currentTarget).get('prompt') ?? '');
-            if (text.trim()) props.onSend(text, event.currentTarget);
-          }}
-        >
-          <Textarea
-            name="prompt"
-            aria-label={`Message for ${card.title}`}
-            placeholder={`Message ${card.title}`}
-            rows={2}
-            autoFocus
-            className="min-h-9 flex-1 resize-y text-xs"
-          />
-          <Button type="submit" size="sm" aria-label={`Send to ${card.title}`}>
-            <Send aria-hidden />
-          </Button>
-        </form>
+        <WorkerMessageField title={card.title} onSend={props.onSend} className="ml-6.5" />
       )}
     </article>
   );

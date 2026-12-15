@@ -18,9 +18,15 @@ use crate::shared::schema::js_trim;
 const CHAT_COUNT: usize = 20;
 const LINE: usize = 160;
 
-/// One chat message.
-fn message(id: &str, at: Option<&str>, text: &str, from: &str) -> Value {
-    json!({"id": id, "at": at, "text": text, "from": from})
+/// One chat message; a news prompt of Child reports carries them read back (`reports`).
+pub fn message(id: &str, at: Option<&str>, text: &str, from: &str) -> Value {
+    let mut m = json!({"id": id, "at": at, "text": text, "from": from});
+    if from == "you"
+        && let Some(reports) = crate::reports::delivery::read_prompt(text)
+    {
+        m["reports"] = json!(reports);
+    }
+    m
 }
 
 /// `clip`: at most `max` code points, cut and ended with `...`.
@@ -35,8 +41,20 @@ fn clip(text: &str, max: usize) -> String {
     )
 }
 
-/// stepLine: a step as its run lists it.
+/// stepLine: a step as its run lists it, with the workers a `mesa worker` call started.
 fn step_line(step: &Step) -> Value {
+    if let StepKind::Tool { target, output, .. } = &step.kind {
+        let workers = crate::sessions::native::worker_starts::started(target, output);
+        if !workers.is_empty() {
+            let mut line = plain_step_line(step);
+            line["workers"] = json!(workers);
+            return line;
+        }
+    }
+    plain_step_line(step)
+}
+
+fn plain_step_line(step: &Step) -> Value {
     let (status, line) = match &step.kind {
         StepKind::Thought { text } => ("done", crate::agents::turns::first_line_of(text)),
         StepKind::Edit {
