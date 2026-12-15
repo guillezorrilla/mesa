@@ -326,6 +326,8 @@ const SessionRecordFields = z.strictObject({
     .optional(),
   /** The session it continues, which handed off to it (CONTEXT.md, Handoff). */
   handoffFrom: z.string().regex(SHORT_ID).optional(),
+  /** Its parent, when the parent's own `mesa stop` ended it: its ended news then rides quietly. */
+  stoppedBy: z.string().regex(SHORT_ID).optional(),
   resumedFrom: z.string().optional(),
   resumedBy: z.string().optional(),
   /**

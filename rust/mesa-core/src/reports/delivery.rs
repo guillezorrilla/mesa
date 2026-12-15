@@ -55,8 +55,21 @@ fn held_until(
     Some((until > now).then(|| crate::shared::state::iso(until.trunc() as i64)))
 }
 
+/// Whether an `ended` report says nothing its parent needs: its child already reported done or
+/// failed, or the parent stopped it (`stoppedBy`). It never wakes the parent alone (#1445).
+fn ended_quietly(report: &Value, state: &Value, records: &[Value]) -> bool {
+    let child = report["child"].as_str().unwrap_or_default();
+    let said = state["explicit"][child]["kind"].as_str();
+    report["kind"] == "ended"
+        && (matches!(said, Some("done" | "failed"))
+            || records
+                .iter()
+                .any(|r| r["id"] == child && r["stoppedBy"] == report["parent"]))
+}
+
 /// `collectAll`'s holds over what `collect` gave: each held report with `heldUntil`, and
-/// `rides` when it is a quiet one that goes beside its parent's next news.
+/// `rides` when it is a quiet one that goes beside its parent's next news; a quiet `ended` one
+/// rides with no `heldUntil`, as it never goes alone.
 fn with_holds(
     pending: Vec<Value>,
     state: &Value,
@@ -64,8 +77,15 @@ fn with_holds(
     hold: f64,
     now: &str,
 ) -> Option<Vec<Value>> {
+    let (quiet_ended, pending): (Vec<Value>, Vec<Value>) = pending
+        .into_iter()
+        .partition(|r| ended_quietly(r, state, records));
+    let riding = quiet_ended.into_iter().map(|mut r| {
+        r["rides"] = json!(true);
+        r
+    });
     if hold <= 0.0 {
-        return Some(pending);
+        return Some(pending.into_iter().chain(riding).collect());
     }
     let now_ms = crate::shared::schema::iso_ms(now)? as f64;
     let briefed = |child: &str| {
@@ -90,6 +110,7 @@ fn with_holds(
             }
             Some(report)
         })
+        .chain(riding.map(Some))
         .collect()
 }
 
@@ -113,18 +134,18 @@ pub fn collect_all(
     Some(Ok((with_holds(pending, &next, records, hold, &now)?, next)))
 }
 
-/// `dueNow`: each report not held, and each held one that rides with its parent's due news.
+/// `dueNow`: each report not held, and each held or riding one that rides with its parent's due
+/// news.
 pub fn due_now(reports: &[Value]) -> Vec<Value> {
+    let alone = |r: &Value| r.get("heldUntil").is_none() && r["rides"] != true;
     let woken: Vec<&Value> = reports
         .iter()
-        .filter(|r| r.get("heldUntil").is_none())
+        .filter(|r| alone(r))
         .map(|r| &r["parent"])
         .collect();
     reports
         .iter()
-        .filter(|r| {
-            r.get("heldUntil").is_none() || (r["rides"] == true && woken.contains(&&r["parent"]))
-        })
+        .filter(|r| alone(r) || (r["rides"] == true && woken.contains(&&r["parent"])))
         .cloned()
         .collect()
 }

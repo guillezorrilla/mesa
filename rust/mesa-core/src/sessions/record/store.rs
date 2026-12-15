@@ -219,6 +219,7 @@ fn fields() -> Vec<(&'static str, S)> {
             ])),
         ),
         ("handoffFrom", o(Matches(is_session_id))),
+        ("stoppedBy", o(Matches(is_session_id))),
         ("resumedFrom", o(text())),
         ("resumedBy", o(text())),
         ("sleeping", o(obj(vec![("at", text())]))),
