@@ -5136,6 +5136,46 @@
       "example": "mesa worktrees list lantern-cove"
     },
     {
+      "name": "worktrees stale",
+      "summary": "List the finished worktrees: merged, no session, nothing uncommitted and idle, each with why and its size",
+      "args": [
+        "project"
+      ],
+      "flags": {
+        "idle": {
+          "type": "string",
+          "description": "Days with no commit or file change (default 7)"
+        }
+      },
+      "example": "mesa worktrees stale lantern-cove --idle 14"
+    },
+    {
+      "name": "worktrees pin",
+      "summary": "Keep a worktree out of every cleanup",
+      "args": [
+        "project",
+        "checkout"
+      ],
+      "example": "mesa worktrees pin lantern-cove /path/to/worktree"
+    },
+    {
+      "name": "worktrees unpin",
+      "summary": "Let a cleanup list a pinned worktree again",
+      "args": [
+        "project",
+        "checkout"
+      ],
+      "example": "mesa worktrees unpin lantern-cove /path/to/worktree"
+    },
+    {
+      "name": "worktrees progress",
+      "summary": "Show how far a running worktrees stale or apply --stale is",
+      "args": [
+        "project"
+      ],
+      "example": "mesa worktrees progress lantern-cove"
+    },
+    {
       "name": "worktrees rerun",
       "summary": "Rerun the configured setup in a linked worktree",
       "args": [
@@ -5156,6 +5196,19 @@
           "type": "string",
           "description": "remove, recycle, trash, or cleanup",
           "required": true
+        },
+        "stale": {
+          "type": "boolean",
+          "description": "Remove: every finished worktree under one token (see worktrees stale)"
+        },
+        "idle": {
+          "type": "string",
+          "description": "With --stale: days with no commit or file change (default 7)"
+        },
+        "only": {
+          "type": "string",
+          "multiple": true,
+          "description": "With --stale: only this worktree, once per worktree"
         }
       },
       "example": "mesa worktrees preview lantern-cove /path/to/worktree --action remove"
@@ -5185,6 +5238,10 @@
         "delete-branch": {
           "type": "boolean",
           "description": "Recycle: also delete the old branch, if it is merged (git branch -d)"
+        },
+        "stale": {
+          "type": "boolean",
+          "description": "Remove the finished worktrees a --stale preview listed, each with its merged branch, up to the first that changed"
         }
       },
       "example": "mesa worktrees apply lantern-cove /path/to/worktree --action remove --token abc123"

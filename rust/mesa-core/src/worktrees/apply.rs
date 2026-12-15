@@ -19,6 +19,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
 fn apply(call: &Call) -> Result<ExitCode, ExitCode> {
     let json = call.json;
     let (project, action) = (call.arg("project"), call.flag("action"));
+    if call.values.given("stale") {
+        return crate::worktrees::batch::apply(call);
+    }
     let (preview, root) = preview(call, project, action, call.one("checkout"))?;
     if preview["token"] != call.flag("token") {
         return Err(usage_error(
@@ -68,44 +71,9 @@ fn apply(call: &Call) -> Result<ExitCode, ExitCode> {
             put("remaining", json!(remaining));
         }
         "remove" => {
-            let teardown = words(&preview["teardown"]);
-            // The teardown the preview showed, which its token covers.
-            let ran = !teardown.is_empty();
-            if ran {
-                match crate::worktrees::create::run_script(&path, &teardown, "teardown") {
-                    Some(Ok(())) => {}
-                    Some(Err(message)) => return Err(usage_error(json, &message)),
-                    None => {
-                        let message = format!("teardown could not run in {path}");
-                        return Err(Failure::internal(message).answer(json));
-                    }
-                }
-                let (after, _) = self::preview(call, project, "remove", Some(&path))?;
-                let still = after["allowed"] == true || (forced && after["forceable"] == true);
-                let work = |key: &str| after[key].as_array().is_some_and(|a| !a.is_empty());
-                if !still || (!forced && (work("changes") || work("ignored"))) {
-                    let message = format!("teardown ran, but {path} changed; worktree preserved");
-                    return Err(usage_error(json, &message));
-                }
-            }
-            let mut args = vec!["worktree", "remove"];
-            if forced {
-                args.push("--force");
-            }
-            args.extend(["--", path.as_str()]);
-            if let Err(failure) = git(&root, &args) {
-                let prefix = if ran { "teardown ran, but " } else { "" };
-                let state = partial_state(call, project, &path, None);
-                let message = format!("{prefix}{}; {state}", failure.message);
-                return Err(usage_error(json, &message));
-            }
-            put("paths", json!([path]));
-            if let Some(b) = branch {
-                put("branch", b);
-            }
-            put("teardownRan", json!(ran));
-            if forced {
-                put("forced", json!(true));
+            let force = if forced { Past::Force } else { Past::Nothing };
+            for (key, v) in remove(call, project, &root, &preview, force)? {
+                put(&key, v);
             }
         }
         "recycle" => {
@@ -188,6 +156,84 @@ fn apply(call: &Call) -> Result<ExitCode, ExitCode> {
         &text,
         (Value::Null, warning),
     ))
+}
+
+/// What a remove goes past.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Past {
+    Nothing,
+    /// A finished worktree's ignored files and unpublished commits, as its branch is merged
+    /// (worktrees/stale.rs); Git itself still refuses a change.
+    Merged,
+    /// Every local work the preview listed.
+    Force,
+}
+
+/// How long Git gets to delete a worktree's folder: a large node_modules takes minutes, and a
+/// remove killed half way leaves a worktree with files missing.
+const REMOVE_SECONDS: u64 = 600;
+
+/// The remove `preview` showed: its teardown first, which must leave the worktree as it was, then
+/// Git's remove. The result's `paths`, `branch`, `teardownRan` and `forced`.
+pub(crate) fn remove(
+    call: &Call,
+    project: &str,
+    root: &str,
+    preview: &Value,
+    past: Past,
+) -> Result<Map<String, Value>, ExitCode> {
+    let json = call.json;
+    let path = words(&preview["paths"])
+        .first()
+        .cloned()
+        .unwrap_or_default();
+    let teardown = words(&preview["teardown"]);
+    // The teardown the preview showed, which its token covers.
+    let ran = !teardown.is_empty();
+    if ran {
+        match crate::worktrees::create::run_script(&path, &teardown, "teardown") {
+            Some(Ok(())) => {}
+            Some(Err(message)) => return Err(usage_error(json, &message)),
+            None => {
+                let message = format!("teardown could not run in {path}");
+                return Err(Failure::internal(message).answer(json));
+            }
+        }
+        let (after, _) = self::preview(call, project, "remove", Some(&path))?;
+        let still =
+            after["allowed"] == true || (past != Past::Nothing && after["forceable"] == true);
+        let work = |key: &str| after[key].as_array().is_some_and(|a| !a.is_empty());
+        let lost =
+            (past != Past::Force && work("changes")) || (past == Past::Nothing && work("ignored"));
+        if !still || lost {
+            let message = format!("teardown ran, but {path} changed; worktree preserved");
+            return Err(usage_error(json, &message));
+        }
+    }
+    let mut args = vec!["worktree", "remove"];
+    if past == Past::Force {
+        args.push("--force");
+    }
+    args.extend(["--", path.as_str()]);
+    if let Err(failed) =
+        crate::git::command::must(root, &args, "git worktree failed", REMOVE_SECONDS)
+    {
+        let prefix = if ran { "teardown ran, but " } else { "" };
+        let state = partial_state(call, project, &path, None);
+        let message = format!("{prefix}{}; {state}", failed.message);
+        return Err(usage_error(json, &message));
+    }
+    crate::worktrees::marks::forget(call, &path);
+    let mut result = Map::new();
+    result.insert("paths".into(), json!([path]));
+    if let Some(b) = preview.get("branch") {
+        result.insert("branch".into(), b.clone());
+    }
+    result.insert("teardownRan".into(), json!(ran));
+    if past == Past::Force {
+        result.insert("forced".into(), json!(true));
+    }
+    Ok(result)
 }
 
 /// apply.ts `partialState`: what is left after a Git move or remove that failed part way.

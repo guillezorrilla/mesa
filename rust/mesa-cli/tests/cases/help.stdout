@@ -330,6 +330,10 @@ Commands:
   workflow <session> <status>              Set a session workflow label, separate from its agent state
   worktrees create <project> <branch>      Create a linked worktree using this profile's location and carryover settings
   worktrees list <project>                 List Git worktrees and their current Mesa session holders
+  worktrees stale <project>                List the finished worktrees: merged, no session, nothing uncommitted and idle, each with why and its size
+  worktrees pin <project> <checkout>       Keep a worktree out of every cleanup
+  worktrees unpin <project> <checkout>     Let a cleanup list a pinned worktree again
+  worktrees progress <project>             Show how far a running worktrees stale or apply --stale is
   worktrees rerun <project> <checkout>     Rerun the configured setup in a linked worktree
   worktrees preview <project> [checkout]   Preview a guarded worktree remove, recycle (reset for reuse), trash, or stale cleanup
   worktrees apply <project> [checkout]     Apply a worktree action using its exact preview token

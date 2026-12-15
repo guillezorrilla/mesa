@@ -282,3 +282,225 @@ fn worktrees_apply_refuses_while_a_session_holds_it() {
     assert!(std::path::Path::new(path).join("README.md").exists());
     assert!(!live.home.join(".mesa/default/recycle").exists());
 }
+
+/// A linked worktree of lantern-cove on `branch` with one commit, every file and the commit dated
+/// `days` back; its path. Merged into main when `merged`.
+fn worktree(live: &Live, branch: &str, days: u64, merged: bool) -> String {
+    let made = live.json(
+        &["worktrees", "create", "lantern-cove", branch, "--json"],
+        &[],
+    );
+    let path = made["data"]["path"].as_str().unwrap().to_owned();
+    let dir = std::path::Path::new(&path);
+    std::fs::write(dir.join("tide.txt"), branch).unwrap();
+    live.git(dir, &["add", "."]);
+    let then = std::time::SystemTime::now() - std::time::Duration::from_secs(days * 86_400);
+    let at = then
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let done = std::process::Command::new("git")
+        .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
+        .args(["commit", "-qm", branch])
+        .current_dir(dir)
+        .envs(["GIT_AUTHOR_DATE", "GIT_COMMITTER_DATE"].map(|k| (k, format!("@{at} +0000"))))
+        .status()
+        .unwrap();
+    assert!(done.success());
+    for entry in std::fs::read_dir(dir).unwrap().flatten() {
+        if entry.file_type().unwrap().is_file() && entry.file_name() != ".git" {
+            let file = std::fs::File::options().append(true).open(entry.path());
+            file.unwrap().set_modified(then).unwrap();
+        }
+    }
+    if merged {
+        let root = live.home.join("code/lantern-cove");
+        live.git(&root, &["merge", "-q", "--no-edit", branch]);
+    }
+    path
+}
+
+fn branches(rows: &serde_json::Value) -> Vec<&str> {
+    let rows = rows.as_array().unwrap();
+    rows.iter().map(|r| r["branch"].as_str().unwrap()).collect()
+}
+
+const STALE: [&str; 4] = ["worktrees", "stale", "lantern-cove", "--json"];
+const PREVIEW: [&str; 7] = [
+    "worktrees",
+    "preview",
+    "lantern-cove",
+    "--action",
+    "remove",
+    "--stale",
+    "--json",
+];
+
+fn apply(live: &Live, token: &serde_json::Value) -> serde_json::Value {
+    let token = format!("--token={}", token.as_str().unwrap());
+    let args = [
+        "worktrees",
+        "apply",
+        "lantern-cove",
+        "--action=remove",
+        "--stale",
+        &token,
+        "--json",
+    ];
+    live.json(&args, &[])["data"].clone()
+}
+
+/// `worktrees stale` lists the merged, clean, idle and unpinned worktree only.
+#[test]
+fn worktrees_stale_lists_only_the_finished_ones() {
+    let live = Live::new();
+    let merged = worktree(&live, "feat/merged", 9, true);
+    worktree(&live, "feat/unmerged", 9, false);
+    worktree(&live, "feat/recent", 2, true);
+    let dirty = worktree(&live, "feat/dirty", 9, true);
+    std::fs::write(format!("{dirty}/note.txt"), "x").unwrap();
+    let held = worktree(&live, "feat/held", 9, true);
+    live.session(
+        "ee000006",
+        serde_json::json!({"worktree": {"path": held, "branch": "feat/held"}}),
+    );
+    let pinned = worktree(&live, "feat/pinned", 9, true);
+    let pin = |verb| live.json(&["worktrees", verb, "lantern-cove", &pinned, "--json"], &[]);
+    pin("pin");
+
+    let data = live.json(&STALE, &[])["data"].clone();
+    assert_eq!(branches(&data["rows"]), ["feat/merged"], "{data}");
+    let row = &data["rows"][0];
+    assert_eq!(row["path"], merged.as_str());
+    assert_eq!(row["reason"], "merged");
+    assert!(row["lastActivity"].is_string());
+    assert!(row["sizeBytes"].as_f64().unwrap() > 0.0);
+    assert_eq!(data["totalBytes"], row["sizeBytes"]);
+    assert_eq!(data["unknown"], 0);
+
+    let listed = live.json(&["worktrees", "list", "lantern-cove", "--json"], &[]);
+    let of = |path: &str| {
+        let rows = listed["data"].as_array().unwrap();
+        rows.iter().find(|r| r["path"] == path).unwrap()["pinned"].clone()
+    };
+    assert_eq!((of(&pinned), of(&merged)), (true.into(), ().into()));
+    pin("unpin");
+    let args = [&STALE[..], &["--idle", "1"]].concat();
+    let data = live.json(&args, &[])["data"].clone();
+    let mut found = branches(&data["rows"]);
+    found.sort_unstable();
+    assert_eq!(found, ["feat/merged", "feat/pinned", "feat/recent"]);
+}
+
+/// A squash merge is finished by its pull request, when that took every commit; a gh that does
+/// not answer leaves the worktree out and counts it.
+#[test]
+fn worktrees_stale_reads_squash_merges_from_gh() {
+    let live = Live::new();
+    let root = live.home.join("code/lantern-cove");
+    live.git(
+        &root,
+        &[
+            "remote",
+            "add",
+            "origin",
+            "https://github.com/acme/lantern-cove.git",
+        ],
+    );
+    let squashed = worktree(&live, "feat/squashed", 9, false);
+    worktree(&live, "feat/more-since", 9, false);
+    let data = live.json(&STALE, &[])["data"].clone();
+    assert_eq!(
+        (branches(&data["rows"]).len(), &data["unknown"]),
+        (0, &2.into())
+    );
+
+    let head = std::process::Command::new("git")
+        .args(["rev-parse", "HEAD"])
+        .current_dir(&squashed)
+        .output()
+        .unwrap();
+    let head = String::from_utf8(head.stdout).unwrap();
+    let pr = |branch: &str, tip: &str| {
+        serde_json::json!({
+            "number": 7, "title": "Tides", "url": "https://github.com/acme/lantern-cove/pull/7",
+            "state": "MERGED", "isDraft": false, "headRefName": branch, "headRefOid": tip,
+            "isCrossRepository": false, "updatedAt": "2026-01-01T00:00:00Z",
+            "mergedAt": "2026-01-01T00:00:00Z", "closedAt": "2026-01-01T00:00:00Z",
+        })
+    };
+    let prs = serde_json::json!([
+        pr("feat/squashed", head.trim()),
+        pr(
+            "feat/more-since",
+            "0000000000000000000000000000000000000001"
+        ),
+    ]);
+    live.tool("gh", &format!("echo '{prs}'\n"));
+    let data = live.json(&STALE, &[])["data"].clone();
+    assert_eq!(branches(&data["rows"]), ["feat/squashed"], "{data}");
+    assert_eq!(data["rows"][0]["reason"], "pr-merged");
+    assert_eq!(data["unknown"], 0);
+
+    // -d would keep it: the branch is merged by the pull request only.
+    let preview = live.json(&PREVIEW, &[])["data"].clone();
+    let done = apply(&live, &preview["token"]);
+    assert_eq!(branches(&done["rows"]), ["feat/squashed"], "{done}");
+    assert!(done["rows"][0]["branchKept"].is_null());
+}
+
+/// One token removes every finished worktree with its branch, ignored files too, and stops at the
+/// first whose facts changed since the preview.
+#[test]
+fn worktrees_apply_stale_stops_at_the_first_that_changed() {
+    let live = Live::new();
+    let root = live.home.join("code/lantern-cove");
+    std::fs::write(root.join(".git/info/exclude"), "cache/\n").unwrap();
+    let paths = ["feat/a", "feat/b", "feat/c"].map(|b| worktree(&live, b, 9, true));
+    std::fs::create_dir(format!("{}/cache", paths[0])).unwrap();
+    std::fs::write(format!("{}/cache/x", paths[0]), "x").unwrap();
+    let preview = live.json(&[&PREVIEW[..], &["--idle", "0"]].concat(), &[])["data"].clone();
+    assert_eq!(branches(&preview["rows"]), ["feat/a", "feat/b", "feat/c"]);
+    std::fs::write(format!("{}/new.txt", paths[1]), "x").unwrap();
+
+    let done = apply(&live, &preview["token"]);
+    assert_eq!(branches(&done["rows"]), ["feat/a"], "{done}");
+    assert_eq!(done["freedBytes"], done["rows"][0]["sizeBytes"]);
+    assert_eq!(done["failed"]["path"], paths[1].as_str());
+    assert_eq!(done["failed"]["message"], "1 file changed since the scan");
+    assert_eq!(done["left"], serde_json::json!([paths[2]]));
+    let there = paths.each_ref().map(|p| std::path::Path::new(p).exists());
+    assert_eq!(there, [false, true, true]);
+    let left = std::process::Command::new("git")
+        .args(["branch", "--format=%(refname:short)"])
+        .current_dir(&root)
+        .output()
+        .unwrap();
+    let left = String::from_utf8(left.stdout).unwrap();
+    assert_eq!(
+        left.split_whitespace().collect::<Vec<_>>(),
+        ["feat/b", "feat/c", "main"]
+    );
+    let progress = live.json(&["worktrees", "progress", "lantern-cove", "--json"], &[]);
+    assert_eq!(
+        progress["data"],
+        serde_json::json!({"scan": null, "remove": null})
+    );
+
+    // The rest in a new run; the changed one is left out, with why.
+    let only = [&PREVIEW[..], &["--only", &paths[1], "--only", &paths[2]]].concat();
+    let preview = live.json(&only, &[])["data"].clone();
+    assert_eq!(branches(&preview["rows"]), ["feat/c"]);
+    assert_eq!(
+        preview["leftOut"],
+        serde_json::json!([{"path": paths[1], "reason": "1 file changed since the scan"}])
+    );
+    live.session(
+        "ee000007",
+        serde_json::json!({"worktree": {"path": paths[2], "branch": "feat/c"}}),
+    );
+    let done = apply(&live, &preview["token"]);
+    assert_eq!(branches(&done["rows"]).len(), 0);
+    let message = done["failed"]["message"].as_str().unwrap();
+    assert!(message.contains("ee000007"), "{message}");
+}
