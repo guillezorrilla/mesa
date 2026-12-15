@@ -14,8 +14,14 @@ export type ChatMessage = {
   error?: true;
 };
 
-/** One step of a run as its list shows it: a line, and whether it is still going or failed. */
-export type ChatStepLine = { id: string; line: string; status: string };
+/** One step of a run as its list shows it: a line, whether it is still going or failed, and the workers it started. */
+export type ChatStepLine = {
+  id: string;
+  line: string;
+  status: string;
+  /** The ids of the workers a `mesa worker` call started, read from what it printed; none for another step. */
+  workers?: string[];
+};
 
 /**
  * What the agent did between two replies (#1171): its steps in time order and `text`, their

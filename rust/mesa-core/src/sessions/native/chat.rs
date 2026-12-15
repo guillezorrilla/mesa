@@ -35,8 +35,20 @@ fn clip(text: &str, max: usize) -> String {
     )
 }
 
-/// stepLine: a step as its run lists it.
+/// stepLine: a step as its run lists it, with the workers a `mesa worker` call started.
 fn step_line(step: &Step) -> Value {
+    if let StepKind::Tool { target, output, .. } = &step.kind {
+        let workers = crate::sessions::native::worker_starts::started(target, output);
+        if !workers.is_empty() {
+            let mut line = plain_step_line(step);
+            line["workers"] = json!(workers);
+            return line;
+        }
+    }
+    plain_step_line(step)
+}
+
+fn plain_step_line(step: &Step) -> Value {
     let (status, line) = match &step.kind {
         StepKind::Thought { text } => ("done", crate::agents::turns::first_line_of(text)),
         StepKind::Edit {

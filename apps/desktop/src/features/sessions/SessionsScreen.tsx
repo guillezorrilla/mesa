@@ -17,6 +17,8 @@ import { useDialogRequest } from './dialogs/useDialogRequest';
 import { GridToolbar } from './grid/GridToolbar';
 import { useGrid } from './grid/useGrid';
 import { SessionStart } from './SessionStart';
+import type { CrewActions } from './selected/CrewPanel';
+import { crewStamp } from './selected/crewPlan';
 import { SelectedSessionBar } from './selected/SelectedSessionBar';
 import { SessionActionsMenu } from './selected/SessionActionsMenu';
 import { SessionRecovery } from './selected/SessionRecovery';
@@ -112,6 +114,13 @@ export function SessionsScreen(
     },
   });
   const grid = useGrid({ panels, act, onGroupsChanged: props.onGridGroupsChanged });
+  /** What the Crew panel and a coordinator's chat cards do to a worker. */
+  const crew: CrewActions = {
+    send: (id, text, form) => prompt.send(id, text, form),
+    stop: commands.stop,
+    select: (id) => props.onSelectSession?.(id),
+    setupsOf: (id) => setupSessionsOf(data ?? [], id),
+  };
 
   const emptyStart = !props.selectedSession && !props.gridMode;
   return (
@@ -248,6 +257,8 @@ export function SessionsScreen(
                 : undefined
             }
             terminal={props.terminalPreferences}
+            crew={crew}
+            crewStamp={crewStamp(selected, data)}
           />
         )}
         <TerminalTiles
@@ -280,12 +291,7 @@ export function SessionsScreen(
           panels={side.panels}
           selectedSession={props.selectedSession}
           onClose={side.close}
-          crew={{
-            send: (id, text, form) => prompt.send(id, text, form),
-            stop: commands.stop,
-            select: (id) => props.onSelectSession?.(id),
-            setupsOf: (id) => setupSessionsOf(data ?? [], id),
-          }}
+          crew={crew}
           logs={logs.panel}
           fill={!chat && !panels.liveRows.some((row) => row.id === props.selectedSession)}
         />

@@ -7,6 +7,7 @@ import { DiffPanel } from '../diff/DiffPanel';
 import { BrowserPanel } from '../review/BrowserPanel';
 import { RepliesPanel } from '../review/RepliesPanel';
 import { type CrewActions, CrewPanel } from './CrewPanel';
+import { crewStamp as stampOf } from './crewPlan';
 import type { OpenPanel } from './useSidePanel';
 
 /**
@@ -32,15 +33,7 @@ export function SidePanels(props: {
     if (!open || !row) return null;
     const mine = row.managed ? row : undefined;
     // Its children's states, so the Crew reads again when one changes.
-    const crewStamp =
-      mine && open.panel === 'crew'
-        ? mine.children
-            .map(
-              (child) =>
-                `${child}:${props.rows?.find((each) => each.id === child)?.lastState.state}`,
-            )
-            .join(' ')
-        : '';
+    const crewStamp = open.panel === 'crew' ? stampOf(mine, props.rows) : '';
     return (
       <SessionPanel
         key={id}

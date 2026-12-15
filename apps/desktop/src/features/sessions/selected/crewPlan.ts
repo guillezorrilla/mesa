@@ -1,4 +1,4 @@
-import type { CrewRow, SessionState, Task } from '@mesa/core';
+import type { CrewRow, SessionState, Task, TreeRow } from '@mesa/core';
 import { crewTitle, duration, isInternalSession, relativeAgo, taskTitle } from '@mesa/core/browser';
 
 /** Where a Crew card stands, as its icon, its colour on the bar and the header's count say it. */
@@ -167,3 +167,11 @@ export function phaseWords(card: CrewCard, now: number, merged = false): string 
       return 'Cancelled';
   }
 }
+
+/** A parent's children with their states, one text: a new one (a child's state changed on the Board) reads its crew again. */
+export const crewStamp = (row: TreeRow | undefined, rows: readonly TreeRow[] | undefined) =>
+  row?.managed
+    ? row.children
+        .map((child) => `${child}:${rows?.find((each) => each.id === child)?.lastState.state}`)
+        .join(' ')
+    : '';

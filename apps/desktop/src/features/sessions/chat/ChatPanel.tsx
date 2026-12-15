@@ -9,17 +9,23 @@ import { useAct } from '@/lib/useAct';
 import { cn } from '@/lib/utils';
 import { PendingPromptCard } from '../answer/PendingPromptCard';
 import { awaitsAnswer, PromptCard } from '../answer/PromptCard';
+import type { CrewActions } from '../selected/CrewPanel';
 import type { SentPrompt } from '../selected/useSessionPrompt';
 import { ChatComposer } from './ChatComposer';
 import { ChatRow, YOU } from './ChatRow';
 import { CommandRow } from './CommandRow';
+import { CrewChat } from './CrewChat';
+import { CrewStrip } from './CrewStrip';
+import { childReports } from './childReports';
 import { commandCards } from './commandCards';
 import { EditedFiles } from './EditedFiles';
+import { ReportCard } from './ReportCard';
 import { SessionControlsPanel } from './SessionControlsPanel';
 import { turnEdits } from './turnEdits';
 import { type ChatRead, useChat } from './useChat';
 import { useFollowedChat } from './useFollowedChat';
 import { useInterrupt } from './useInterrupt';
+import { WorkerStartCard } from './WorkerStartCard';
 
 /** How near an end of the list counts as at it, in pixels. */
 const NEAR = 40;
@@ -46,6 +52,9 @@ type ChatPanelProps = {
   onOpenDiff?: () => void;
   /** The profile's terminal settings, whose colours a command's output draws in. */
   terminal?: Config['terminal'];
+  /** The Crew panel's actions, for a coordinator's worker cards and crew strip, and its children's states (crewStamp). */
+  crew?: CrewActions;
+  crewStamp?: string;
 };
 
 /** Whether a session's chat comes from its host's live stream: a Structured one (ADR-0029). */
@@ -62,7 +71,15 @@ const followedRow = (row?: TreeRow) => Boolean(row?.managed && row.view === 'str
  * stream. A view switch swaps the source, as the two are separate components.
  */
 export function ChatPanel(props: ChatPanelProps) {
-  return followedRow(props.row) ? <FollowedChat {...props} /> : <TranscriptChat {...props} />;
+  const chat = followedRow(props.row) ? <FollowedChat {...props} /> : <TranscriptChat {...props} />;
+  // A coordinator's chat reads its crew once, for its cards and strip.
+  return props.crew && props.row?.managed && props.row.children.length ? (
+    <CrewChat sessionId={props.sessionId} stamp={props.crewStamp ?? ''} actions={props.crew}>
+      {chat}
+    </CrewChat>
+  ) : (
+    chat
+  );
 }
 
 function FollowedChat(props: ChatPanelProps) {
@@ -163,6 +180,7 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead & { card
           {messages.map((message, index) => {
             if (cards.folded.has(message)) return null;
             const files = edited.get(message);
+            const reports = message.from === 'you' ? childReports(message.text) : undefined;
             return (
               // Two prompts with the same words share an id: the place tells them apart.
               // biome-ignore lint/suspicious/noArrayIndexKey: messages are stateless and only prepend.
@@ -176,9 +194,18 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead & { card
                     terminal={props.terminal}
                     onFocusComposer={focusComposer}
                   />
+                ) : reports ? (
+                  <ReportCard reports={reports} text={message.text} />
                 ) : (
                   <ChatRow message={message} onCopyCode={copy} />
                 )}
+                {message.from === 'steps' &&
+                  message.steps.map(
+                    (step) =>
+                      step.workers && (
+                        <WorkerStartCard key={step.id} workers={step.workers} command={step.line} />
+                      ),
+                  )}
                 {files && (
                   <li>
                     <EditedFiles files={files} onSeeAll={props.onOpenDiff} />
@@ -238,6 +265,7 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead & { card
             {props.refused}
           </p>
         )}
+        <CrewStrip />
         <ChatComposer
           fieldRef={composer}
           sessionId={props.sessionId}

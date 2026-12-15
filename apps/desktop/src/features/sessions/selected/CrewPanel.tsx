@@ -1,17 +1,18 @@
 import type { TreeRow } from '@mesa/core';
 import { RefreshCw, Users, X } from 'lucide-react';
 import { useState } from 'react';
-import { ActionDialog } from '@/components/ActionDialog';
 import { IconButton } from '@/components/IconButton';
 import { Muted } from '@/components/Muted';
 import { SectionLabel } from '@/components/SectionLabel';
-import { useCall, useCommand } from '@/lib/useCommand';
+import { useCall } from '@/lib/useCommand';
 import { cn } from '@/lib/utils';
 import { stateTone } from '../stateTone';
 import { CrewChoices } from './CrewChoices';
 import { CrewSetups } from './CrewSetups';
 import { type CardOutcome, CrewTaskCard } from './CrewTaskCard';
-import { type CrewCard, crewCards, crewSummary, PHASE_STATE } from './crewPlan';
+import { type CrewCard, crewSummary, PHASE_STATE } from './crewPlan';
+import { StopWorkerDialog } from './StopWorkerDialog';
+import { useCrew } from './useCrew';
 import { useRefreshOnStamp } from './useRefreshOnStamp';
 
 /** What the Crew panel does to a child: the Sessions screen's own send, stop and select. */
@@ -39,10 +40,9 @@ export function CrewPanel(props: {
   actions: CrewActions;
   onClose: () => void;
 }) {
-  const crew = useCommand('sessions.crew', { id: props.sessionId });
-  const listed = useCommand('tasks.list', { coordinator: props.sessionId });
-  const gates = useCommand('gates.list');
-  const asked = useCommand('reports.questions', { session: props.sessionId });
+  const { crew, listed, tasks, open, questions, cards, refresh, answered } = useCrew(
+    props.sessionId,
+  );
   const call = useCall();
   const [composing, setComposing] = useState<string>();
   const [stopping, setStopping] = useState<CrewCard>();
@@ -51,23 +51,10 @@ export function CrewPanel(props: {
   const [outcomes, setOutcomes] = useState<Record<string, CardOutcome>>({});
   /** Why the last gate option did not resolve its gate (resolved elsewhere first). */
   const [gateRefused, setGateRefused] = useState<string>();
-  const refresh = async () => {
-    await Promise.all([crew.refresh(), listed.refresh(), gates.refresh(), asked.refresh()]);
-  };
   useRefreshOnStamp(props.stamp, refresh);
   const said = (key: string, outcome?: CardOutcome) =>
     setOutcomes(({ [key]: _gone, ...rest }) => (outcome ? { ...rest, [key]: outcome } : rest));
-  const tasks = listed.data?.tasks ?? [];
-  const mine = new Set(tasks.map((task) => task.id));
-  const open = (gates.data?.gates ?? []).filter((gate) => mine.has(gate.task));
-  const questions = (asked.data?.questions ?? []).filter((question) => !question.answer);
   const rows = crew.data;
-  const cards = crewCards(
-    tasks,
-    rows ?? [],
-    new Set(open.map((gate) => gate.task)),
-    new Set(questions.map((question) => question.child)),
-  );
   // One segment per task, or per worker when there are no tasks.
   const bar = tasks.length ? cards.filter((card) => card.task) : cards;
   const merge = async (card: CrewCard) => {
@@ -149,12 +136,7 @@ export function CrewPanel(props: {
             setGateRefused(refused);
             await refresh();
           }}
-          onAnswered={(id) =>
-            asked.mutate((list) => ({
-              ...list,
-              questions: list.questions.filter((question) => question.id !== id),
-            }))
-          }
+          onAnswered={answered}
         />
         {gateRefused && (
           <p role="alert" className="mx-3 text-xs text-state-failed">
@@ -196,17 +178,9 @@ export function CrewPanel(props: {
         />
       </div>
       {stopping?.worker && (
-        <ActionDialog
-          testId="crew-stop-dialog"
-          title={`Stop ${stopping.title}?`}
-          description="Its agent ends now. Its worktree, branch and reports stay."
-          submit={{
-            label: 'Stop',
-            testId: 'crew-stop-confirm',
-            disabled: false,
-            variant: 'destructive',
-          }}
-          onSubmit={() => {
+        <StopWorkerDialog
+          title={stopping.title}
+          onStop={() => {
             if (stopping.worker) props.actions.stop(stopping.worker.id);
             setStopping(undefined);
           }}
