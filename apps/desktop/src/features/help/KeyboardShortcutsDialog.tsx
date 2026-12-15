@@ -10,6 +10,7 @@ import { warningOf } from '@/components/Toast';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { useAct } from '@/lib/useAct';
 import { useRun } from '@/lib/useCommand';
+import { SIDE_PANELS } from '../sessions/pane/sidePanels';
 
 /** The profile's shortcuts, each customizable, global ones in this order: one label per key. */
 const LABELS: Record<keyof Shortcuts, string> = {
@@ -28,13 +29,18 @@ const PROJECT = [
   ['Find in files', FIXED_SHORTCUTS.findInFiles],
   ['Start session from the goal box', FIXED_SHORTCUTS.startSession],
 ] as const;
+const SIDE_PANE: (readonly [string, string])[] = [
+  ...SIDE_PANELS.map(({ label, shortcut }) => [`Open ${label}`, shortcut] as const),
+  ['Move between the session and the pane', FIXED_SHORTCUTS.focusPane],
+  ['Full width, and back', FIXED_SHORTCUTS.fullPane],
+];
 /** Every fixed shortcut by its name, so a customized one cannot take it. */
 const FIXED: (readonly [string, string])[] = [
   ['Keyboard shortcuts', FIXED_SHORTCUTS.keyboardShortcuts],
   ['Send feedback', FIXED_SHORTCUTS.sendFeedback],
   ['Switch session between Terminal and Chat (beta)', FIXED_SHORTCUTS.toggleChat],
-  ['Maximize the Logs panel, and back', FIXED_SHORTCUTS.maximizeLogs],
   ...PROJECT,
+  ...SIDE_PANE,
 ];
 
 /** Every Mesa shortcut as key caps; hover a customizable one and press its pencil to record keys. */
@@ -95,23 +101,28 @@ export function KeyboardShortcutsDialog(props: {
               label="Switch session between Terminal and Chat (beta)"
               shortcut={FIXED_SHORTCUTS.toggleChat}
             />
-            <ShortcutRow
-              label="Maximize the Logs panel, and back"
-              shortcut={FIXED_SHORTCUTS.maximizeLogs}
-            />
           </section>
-          <section aria-label="Project view">
-            <SectionLabel className="mb-3">Project view</SectionLabel>
-            {PROJECT.map(([label, shortcut]) => (
-              <ShortcutRow key={label} label={label} shortcut={shortcut} />
-            ))}
-          </section>
+          <div className="grid content-start gap-8">
+            <FixedSection title="Side pane" shortcuts={SIDE_PANE} />
+            <FixedSection title="Project view" shortcuts={PROJECT} />
+          </div>
         </div>
         <Muted size="xs" className="border-t px-4 py-3 text-center">
           Hover over a shortcut and click the pencil to customize it
         </Muted>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function FixedSection(props: { title: string; shortcuts: readonly (readonly [string, string])[] }) {
+  return (
+    <section aria-label={props.title}>
+      <SectionLabel className="mb-3">{props.title}</SectionLabel>
+      {props.shortcuts.map(([label, shortcut]) => (
+        <ShortcutRow key={label} label={label} shortcut={shortcut} />
+      ))}
+    </section>
   );
 }
 

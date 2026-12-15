@@ -68,7 +68,7 @@ test('Replies opens the Replies pane on the latest reply', async () => {
   const { terminal } = await setup();
   await hover(terminal);
   await click(button('Replies'));
-  const replies = document.querySelector('aside[aria-label="Replies"]') as HTMLElement;
+  const replies = document.querySelector('section[aria-label="Replies"]') as HTMLElement;
   expect(replies).not.toBeNull();
   const heads = [...replies.querySelectorAll('button[aria-expanded]')];
   expect(heads.map((head) => head.getAttribute('aria-expanded'))).toEqual(['true', 'false']);

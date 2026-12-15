@@ -2,6 +2,7 @@ import type { TreeRow } from '@mesa/core';
 import { useState } from 'react';
 import { Muted } from '@/components/Muted';
 import { SectionLabel } from '@/components/SectionLabel';
+import { PanelBody } from '../pane/PanelBody';
 import { CrewChoices } from './CrewChoices';
 import { CrewHeader } from './CrewHeader';
 import { CrewSetups } from './CrewSetups';
@@ -22,7 +23,7 @@ export type CrewActions = {
 };
 
 /**
- * A parent's crew beside its terminal (CONTEXT.md, Crew), at a glance: a header counting its
+ * A parent's crew (CONTEXT.md, Crew), at a glance: a header counting its
  * cards by state over a bar with one segment per task (per worker with no tasks; CrewHeader); what
  * waits on the person first (CrewChoices: open decision gates on its tasks, open questions from
  * its workers); then one card per task in plan order with its worker folded in, and one per
@@ -36,7 +37,6 @@ export function CrewPanel(props: {
   project?: string;
   stamp: string;
   actions: CrewActions;
-  onClose: () => void;
 }) {
   const read = useCrew(props.sessionId);
   const { crew, tasks, open, questions, cards, refresh, answered } = read;
@@ -54,17 +54,13 @@ export function CrewPanel(props: {
     );
   const now = Date.now();
   return (
-    <aside
-      aria-label="Crew"
-      className="flex h-full w-96 min-h-0 shrink-0 flex-col border-l bg-card"
-    >
+    <PanelBody label="Crew">
       <CrewHeader
         cards={cards}
         // One segment per task, or per worker when there are no tasks.
         bar={tasks.length ? cards.filter((card) => card.task) : cards}
         refreshing={crew.busy}
         onRefresh={() => void refresh()}
-        onClose={props.onClose}
       />
       <div className="grid min-h-0 flex-1 content-start gap-3 overflow-auto pb-3">
         <CrewChoices
@@ -126,6 +122,6 @@ export function CrewPanel(props: {
           onOpen={props.actions.select}
         />
       </div>
-    </aside>
+    </PanelBody>
   );
 }

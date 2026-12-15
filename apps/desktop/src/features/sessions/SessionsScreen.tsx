@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { useSessionLogs } from '@/features/logs/local/useSessionLogs';
 import type { ProjectAddRequest } from '@/features/projects/AddProjectMenu';
 import { useRun } from '@/lib/useCommand';
+import { cn } from '@/lib/utils';
 import { PromptCard } from './answer/PromptCard';
 import { ChatPanel } from './chat/ChatPanel';
 import { SwitchViewDialog } from './chat/SwitchViewDialog';
@@ -16,16 +17,17 @@ import { type OpenDialog, SessionDialogs } from './dialogs/SessionDialogs';
 import { useDialogRequest } from './dialogs/useDialogRequest';
 import { GridToolbar } from './grid/GridToolbar';
 import { useGrid } from './grid/useGrid';
+import { SidePane } from './pane/SidePane';
+import { useSidePane } from './pane/useSidePane';
+import { useSidePanel } from './pane/useSidePanel';
 import { SessionStart } from './SessionStart';
 import type { CrewActions } from './selected/CrewPanel';
 import { crewStamp } from './selected/crewPlan';
 import { SelectedSessionBar } from './selected/SelectedSessionBar';
 import { SessionActionsMenu } from './selected/SessionActionsMenu';
 import { SessionRecovery } from './selected/SessionRecovery';
-import { SidePanels } from './selected/SidePanels';
 import { usePromptInsert } from './selected/usePromptInsert';
 import { useSessionPrompt } from './selected/useSessionPrompt';
-import { useSidePanel } from './selected/useSidePanel';
 import { TerminalTiles } from './terminals/TerminalTiles';
 import { useTerminalPanels } from './terminals/useTerminalPanels';
 import { useLookForSelected } from './useLookForSelected';
@@ -109,10 +111,14 @@ export function SessionsScreen(
     prompt: { put: insert.putPrompt, show: insert.showPrompt },
     openSession: commands.open,
     onHidden: () => {
-      if (props.selectedSession) side.close(props.selectedSession);
+      side.close();
       props.onProjectsChanged?.();
     },
   });
+  const pane = useSidePane({ row: selected, side, logs });
+  // No terminal or chat to sit beside (queued, ended, no window): the pane fills under the bar.
+  const fill =
+    Boolean(pane.open) && !chat && !panels.liveRows.some((row) => row.id === props.selectedSession);
   const grid = useGrid({ panels, act, onGroupsChanged: props.onGridGroupsChanged });
   /** What the Crew panel and a coordinator's chat cards do to a worker. */
   const crew: CrewActions = {
@@ -127,175 +133,183 @@ export function SessionsScreen(
     <section
       data-testid="session-workspace"
       data-returns-focus
-      className={props.selectedSession || emptyStart ? 'flex h-full min-h-0 flex-col' : 'space-y-4'}
+      className={cn(
+        (props.selectedSession || emptyStart) && 'relative flex h-full min-h-0',
+        fill ? 'flex-col' : pane.layout.left && 'flex-row-reverse',
+      )}
     >
-      {emptyStart ? (
-        <SessionStart
-          projects={props.projects}
-          projectsError={props.projectsError}
-          onRetryProjects={props.onRetryProjects}
-          disabled={acting}
-          onOpen={commands.open}
-          onAddProject={props.onAddProject}
-        />
-      ) : props.selectedSession ? (
-        <SelectedSessionBar
-          sessionId={props.selectedSession}
-          row={selected}
-          projects={props.projects}
-          acting={acting}
-          panel={side.open}
-          onProject={props.onProject}
-          onSessions={props.onSessions}
-          onSwap={commands.swap}
-          onTogglePanel={side.toggle}
-          onDialog={setDialog}
-          view={view.available ? view.view : undefined}
-          switching={view.switching}
-          onView={view.choose}
-          logs={logs.bar}
-        >
-          {selected && (
-            <SessionActionsMenu
-              row={selected}
-              acting={acting}
-              commands={commands}
-              prompt={prompt}
-              insert={insert}
-              savedPrompts={props.savedPrompts}
-              onDialog={setDialog}
-            />
-          )}
-        </SelectedSessionBar>
-      ) : props.gridMode ? (
-        <PageHeader
-          title="Terminal grid"
-          description="Live sessions in separate tiles, grouped by project."
-        >
-          <Button variant="outline" onClick={props.onSessions}>
-            <ArrowLeft aria-hidden /> Sessions
-          </Button>
-        </PageHeader>
-      ) : null}
-      {props.gridMode && (
-        <>
-          <GridToolbar
-            live={panels.liveRows}
-            panels={panels.panels}
-            groups={props.gridGroups ?? []}
-            project={grid.project}
-            busy={acting}
-            onProject={grid.chooseProject}
-            onAdd={panels.add}
-            onAddProject={grid.addProject}
-            onSave={grid.saveGroup}
-            onOpenGroup={grid.openGroup}
-            onRemoveGroup={grid.removeGroup}
-          />
-          {grid.notice && <Muted role="status">{grid.notice}</Muted>}
-        </>
-      )}
-      {view.asking && (
-        <SwitchViewDialog
-          to={view.asking}
-          disabled={acting}
-          onConfirm={view.confirm}
-          onCancel={view.cancel}
-        />
-      )}
-      <SessionDialogs
-        dialog={dialog}
-        rows={data ?? []}
-        selectedSession={props.selectedSession}
-        acting={acting}
-        commands={commands}
-        onSend={prompt.send}
-        onClose={close}
-      />
-      {props.selectedSession ? (
-        <SessionRecovery
-          row={selected}
-          loaded={Boolean(data)}
-          acting={acting}
-          onResume={commands.resume}
-          onWake={commands.wake}
-          onDialog={setDialog}
-        />
-      ) : null}
-      {/* In chat the card sits at the chat's bottom. */}
-      <PromptCard row={chat ? undefined : selected} />
-      {props.gridMode && panels.panels.length === 0 && (
-        <Muted>No tiles open. Choose a live session or reopen a saved group.</Muted>
-      )}
       <div
+        ref={pane.session}
+        inert={pane.covers}
         className={
-          props.selectedSession
-            ? // relative: the Diff panel's Expand covers this area.
-              'relative flex min-h-0 flex-1'
-            : props.gridMode
-              ? 'grid gap-3 lg:grid-cols-2'
-              : 'space-y-4'
+          props.selectedSession || emptyStart
+            ? cn('flex min-h-0 min-w-0 flex-col', fill ? 'shrink-0' : 'flex-1')
+            : 'space-y-4'
         }
       >
-        {chat && props.selectedSession && (
-          <ChatPanel
-            key={props.selectedSession}
+        {emptyStart ? (
+          <SessionStart
+            projects={props.projects}
+            projectsError={props.projectsError}
+            onRetryProjects={props.onRetryProjects}
+            disabled={acting}
+            onOpen={commands.open}
+            onAddProject={props.onAddProject}
+          />
+        ) : props.selectedSession ? (
+          <SelectedSessionBar
             sessionId={props.selectedSession}
             row={selected}
+            projects={props.projects}
             acting={acting}
-            sent={prompt.sent}
-            refused={prompt.refused?.id === props.selectedSession ? prompt.refused.text : undefined}
-            onSend={(text, form, image) =>
-              prompt.send(props.selectedSession ?? '', text, form, false, image)
-            }
-            image={prompt.image}
-            onPickImage={() => prompt.pickImage(props.selectedSession ?? '')}
-            onClearImage={prompt.clearImage}
-            onOpenDiff={
-              selected && diffable(selected)
-                ? () => side.open !== 'diff' && side.toggle('diff')
-                : undefined
-            }
-            terminal={props.terminalPreferences}
-            crew={crew}
-            crewStamp={crewStamp(selected, data)}
+            pane={pane.button}
+            onProject={props.onProject}
+            onSessions={props.onSessions}
+            onSwap={commands.swap}
+            onDialog={setDialog}
+            view={view.available ? view.view : undefined}
+            switching={view.switching}
+            onView={view.choose}
+          >
+            {selected && (
+              <SessionActionsMenu
+                row={selected}
+                acting={acting}
+                commands={commands}
+                prompt={prompt}
+                insert={insert}
+                savedPrompts={props.savedPrompts}
+                onDialog={setDialog}
+              />
+            )}
+          </SelectedSessionBar>
+        ) : props.gridMode ? (
+          <PageHeader
+            title="Terminal grid"
+            description="Live sessions in separate tiles, grouped by project."
+          >
+            <Button variant="outline" onClick={props.onSessions}>
+              <ArrowLeft aria-hidden /> Sessions
+            </Button>
+          </PageHeader>
+        ) : null}
+        {props.gridMode && (
+          <>
+            <GridToolbar
+              live={panels.liveRows}
+              panels={panels.panels}
+              groups={props.gridGroups ?? []}
+              project={grid.project}
+              busy={acting}
+              onProject={grid.chooseProject}
+              onAdd={panels.add}
+              onAddProject={grid.addProject}
+              onSave={grid.saveGroup}
+              onOpenGroup={grid.openGroup}
+              onRemoveGroup={grid.removeGroup}
+            />
+            {grid.notice && <Muted role="status">{grid.notice}</Muted>}
+          </>
+        )}
+        {view.asking && (
+          <SwitchViewDialog
+            to={view.asking}
+            disabled={acting}
+            onConfirm={view.confirm}
+            onCancel={view.cancel}
           />
         )}
-        <TerminalTiles
-          rows={data}
-          panels={panels}
+        <SessionDialogs
+          dialog={dialog}
+          rows={data ?? []}
           selectedSession={props.selectedSession}
-          covered={chat}
-          gridMode={props.gridMode}
-          gridProject={grid.project}
-          terminalPreferences={props.terminalPreferences}
-          projects={props.projects}
           acting={acting}
-          onFileLink={props.onFileLink}
-          onWebLink={(session, url) => {
-            if (props.terminalPreferences?.webLinks === 'default') {
-              void run('browser.external', { url });
-              return;
-            }
-            side.requestBrowser(session, url);
-            props.onSelectSession?.(session);
-          }}
-          onOpenTerminal={commands.openTerminal}
-          onReviewResponse={(id, response) => {
-            side.requestReview(response);
-            props.onSelectSession?.(id);
-          }}
+          commands={commands}
+          onSend={prompt.send}
+          onClose={close}
         />
-        <SidePanels
-          rows={data}
-          panels={side.panels}
-          selectedSession={props.selectedSession}
-          onClose={side.close}
-          crew={crew}
-          logs={logs.panel}
-          fill={!chat && !panels.liveRows.some((row) => row.id === props.selectedSession)}
-        />
+        {props.selectedSession ? (
+          <SessionRecovery
+            row={selected}
+            loaded={Boolean(data)}
+            acting={acting}
+            onResume={commands.resume}
+            onWake={commands.wake}
+            onDialog={setDialog}
+          />
+        ) : null}
+        {/* In chat the card sits at the chat's bottom. */}
+        <PromptCard row={chat ? undefined : selected} />
+        {props.gridMode && panels.panels.length === 0 && (
+          <Muted>No tiles open. Choose a live session or reopen a saved group.</Muted>
+        )}
+        <div
+          className={
+            props.selectedSession
+              ? 'flex min-h-0 flex-1'
+              : props.gridMode
+                ? 'grid gap-3 lg:grid-cols-2'
+                : 'space-y-4'
+          }
+        >
+          {chat && props.selectedSession && (
+            <ChatPanel
+              key={props.selectedSession}
+              sessionId={props.selectedSession}
+              row={selected}
+              acting={acting}
+              sent={prompt.sent}
+              refused={
+                prompt.refused?.id === props.selectedSession ? prompt.refused.text : undefined
+              }
+              onSend={(text, form, image) =>
+                prompt.send(props.selectedSession ?? '', text, form, false, image)
+              }
+              image={prompt.image}
+              onPickImage={() => prompt.pickImage(props.selectedSession ?? '')}
+              onClearImage={prompt.clearImage}
+              onOpenDiff={selected && diffable(selected) ? () => side.show('diff') : undefined}
+              terminal={props.terminalPreferences}
+              crew={crew}
+              crewStamp={crewStamp(selected, data)}
+            />
+          )}
+          <TerminalTiles
+            rows={data}
+            panels={panels}
+            selectedSession={props.selectedSession}
+            covered={chat}
+            gridMode={props.gridMode}
+            gridProject={grid.project}
+            terminalPreferences={props.terminalPreferences}
+            projects={props.projects}
+            acting={acting}
+            onFileLink={props.onFileLink}
+            onWebLink={(session, url) => {
+              if (props.terminalPreferences?.webLinks === 'default') {
+                void run('browser.external', { url });
+                return;
+              }
+              side.requestBrowser(session, url);
+              props.onSelectSession?.(session);
+            }}
+            onOpenTerminal={commands.openTerminal}
+            onReviewResponse={(id, response) => {
+              side.requestReview(response);
+              props.onSelectSession?.(id);
+            }}
+          />
+        </div>
       </div>
+      <SidePane
+        view={pane}
+        rows={data}
+        panes={side.panes}
+        selectedSession={props.selectedSession}
+        crew={crew}
+        logs={logs}
+        fill={fill}
+      />
     </section>
   );
 }

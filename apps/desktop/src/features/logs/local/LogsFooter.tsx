@@ -40,7 +40,10 @@ export function LogsFooter(props: {
           onChange={(event) => setQuestion(event.currentTarget.value)}
           onKeyDown={(event) => {
             if (event.key === 'Enter') ask();
-            if (event.key === 'Escape') setAsking(false);
+            if (event.key !== 'Escape') return;
+            // Used here, so the side pane keeps the keyboard.
+            event.preventDefault();
+            setAsking(false);
           }}
         />
         <Button size="sm" disabled={!question.trim()} onClick={ask}>

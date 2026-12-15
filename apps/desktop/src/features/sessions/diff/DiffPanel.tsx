@@ -2,18 +2,14 @@ import type { ListedNote } from '@mesa/core';
 import { counted, DEFAULT_APPEARANCE, notesPrompt } from '@mesa/core/browser';
 import {
   GitBranch,
-  Maximize2,
   MessageSquarePlus,
-  Minimize2,
   NotebookPen,
   RefreshCw,
   SquareArrowOutUpRight,
-  X,
 } from 'lucide-react';
-import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { IconButton } from '@/components/IconButton';
 import { Muted } from '@/components/Muted';
-import { ResizeHandle } from '@/components/ResizeHandle';
 import { Stat } from '@/components/Stat';
 import { useToast } from '@/components/Toast';
 import { Button } from '@/components/ui/button';
@@ -23,32 +19,29 @@ import { GitDiffFiles } from '@/features/git/diff/GitDiffFiles';
 import { useDiffView } from '@/features/git/diff/useDiffView';
 import { usePlatform } from '@/lib/MesaRoot';
 import { useCommand, useRun } from '@/lib/useCommand';
-import { useKeptWidth } from '@/lib/useKeptWidth';
 import { cn } from '@/lib/utils';
 import { GuardrailDialog } from '../dialogs/GuardrailDialog';
+import { PanelBody } from '../pane/PanelBody';
 import { DiffBasePicker } from './DiffBasePicker';
 import { NotesListPanel } from './NotesListPanel';
 import { SendNotesMenu } from './SendNotesMenu';
 import { useDiffNotes } from './useDiffNotes';
 import { useLineNotes } from './useLineNotes';
 
-/** The panel's width bounds beside the terminal, which always keeps TERMINAL_MIN pixels. */
-const DIFF_WIDTH = { min: 360, max: 1600, initial: 720, step: 32 };
-const TERMINAL_MIN = 256;
-
 /**
  * Everything the selected session changed since it left its base branch, beside its terminal:
  * the changed files and the open one's diff. A new session `state` (it went idle, or started
  * working) reads the changes again.
  */
-export function DiffPanel(props: {
+export const DiffPanel = memo(function DiffPanel(props: {
   sessionId: string;
   /** The session's project and checkout (none: the main one), whose branches the base menu offers. */
   project: string;
   checkout?: string | undefined;
   branch?: string;
   state: string;
-  onClose: () => void;
+  /** Over the whole session area: side by side, with a wider file list. */
+  full?: boolean;
 }) {
   // The ref picked to compare with; none: the session's own base (sessions.diff).
   const [base, setBase] = useState<string>();
@@ -58,8 +51,6 @@ export function DiffPanel(props: {
   const shownBase = base ?? data?.base;
   const appearance = useCommand('config.get').data?.appearance ?? DEFAULT_APPEARANCE;
   const run = useRun();
-  const [width, resize] = useKeptWidth('mesa.diff.width', DIFF_WIDTH);
-  const [expanded, setExpanded] = useState(false);
   const seenState = useRef<string | undefined>(props.state);
   // biome-ignore lint/correctness/useExhaustiveDependencies: only a new session state reads again.
   useEffect(() => {
@@ -79,6 +70,12 @@ export function DiffPanel(props: {
   const files = useMemo(() => diffFiles(data?.rows ?? []), [data]);
   const view = useDiffView(files);
   const { file } = view;
+  const full = Boolean(props.full);
+  const [wasFull, setWasFull] = useState(false);
+  if (full !== wasFull) {
+    setWasFull(full);
+    view.setLayout(full ? 'side-by-side' : 'inline');
+  }
   const notes = useDiffNotes(props.sessionId);
   const lineNotes = useLineNotes(file?.path, file?.rows ?? [], notes);
   const [showNotes, setShowNotes] = useState(true);
@@ -117,34 +114,9 @@ export function DiffPanel(props: {
   const label = props.branch ? (data?.branch ?? props.branch) : 'This checkout';
   const added = files.reduce((sum, each) => sum + each.added, 0);
   const removed = files.reduce((sum, each) => sum + each.removed, 0);
-  const expand = (next: boolean) => {
-    setExpanded(next);
-    view.setLayout(next ? 'side-by-side' : 'inline');
-  };
-  const onKeyDown = (event: KeyboardEvent) => {
-    if (!view.walk(event) && event.key === 'Escape' && expanded) expand(false);
-  };
 
   return (
-    <aside
-      aria-label="Session changes"
-      onKeyDown={onKeyDown}
-      className={cn(
-        'flex h-full min-h-0 flex-col border-l bg-card',
-        expanded ? 'absolute inset-0 z-20 border-l-0' : 'relative shrink-0',
-      )}
-      style={expanded ? undefined : { width, maxWidth: `calc(100% - ${TERMINAL_MIN}px)` }}
-    >
-      {!expanded && (
-        <ResizeHandle
-          label="Resize changes panel"
-          edge="left"
-          width={width}
-          bounds={DIFF_WIDTH}
-          keep={TERMINAL_MIN}
-          onWidth={resize}
-        />
-      )}
+    <PanelBody label="Session changes" onKeyDown={view.walk}>
       <header className="shrink-0 border-b">
         <div className="flex items-center gap-2 px-3 pt-2.5 pb-2">
           <GitBranch aria-hidden className="size-4 shrink-0 text-state-working" />
@@ -191,12 +163,6 @@ export function DiffPanel(props: {
             onClick={refresh}
           />
           <DiffViewToggles view={view} />
-          <IconButton
-            label={expanded ? 'Shrink beside terminal' : 'Expand over terminal'}
-            icon={expanded ? Minimize2 : Maximize2}
-            onClick={() => expand(!expanded)}
-          />
-          <IconButton label="Close changes" icon={X} onClick={props.onClose} />
         </div>
         {data && (
           <div className="flex items-center gap-3 px-3 pb-2.5 text-xs text-muted-foreground">
@@ -229,7 +195,7 @@ export function DiffPanel(props: {
         <GitDiffFiles
           view={view}
           fontSize={appearance.diffFontSize}
-          wide={expanded}
+          wide={full}
           before={lineNotes.before}
           slots={lineNotes.slots}
           listFooter={
@@ -282,9 +248,9 @@ export function DiffPanel(props: {
           onCancel={notes.cancelAsk}
         />
       )}
-    </aside>
+    </PanelBody>
   );
-}
+});
 
 /** The whole change's weight as one thin bar: green for added lines, red for removed. */
 function SplitBar(props: { added: number; removed: number }) {

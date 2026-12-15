@@ -1,11 +1,12 @@
 import type { LogAsk } from '@mesa/core';
 import { errorGroups, isMuted, logMessage, sourceLabel } from '@mesa/core/browser';
+import { Radio } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { ResizeHandle } from '@/components/ResizeHandle';
+import { IconButton } from '@/components/IconButton';
+import { PanelBody } from '@/features/sessions/pane/PanelBody';
 import { useKept } from '@/lib/keptValue';
 import { pressed } from '@/lib/shortcutKeys';
 import { useToggleSet } from '@/lib/useToggleSet';
-import { cn } from '@/lib/utils';
 import { clockTime, levelCounts, shownEntries } from '../shared/logLines';
 import { useCopy } from '../shared/useCopy';
 import { AddLogSourceDialog } from './AddLogSourceDialog';
@@ -13,11 +14,9 @@ import { LogFilters } from './LogFilters';
 import { LogList } from './LogList';
 import { LogSourcePicker } from './LogSourcePicker';
 import { LogsFooter } from './LogsFooter';
-import { LogsLayoutButtons } from './LogsLayoutButtons';
 import { LogsMenu } from './LogsMenu';
 import { LogsToolbar } from './LogsToolbar';
 import { RequestView } from './RequestView';
-import { LOGS_WIDTH, TERMINAL_MIN, useLogsLayout } from './useLogsLayout';
 import { useMutes } from './useMutes';
 import { useRowActions } from './useRowActions';
 import type { LogsActions } from './useSessionLogs';
@@ -25,14 +24,12 @@ import { useWholeRequest } from './useWholeRequest';
 
 /**
  * A session's Logs panel (CONTEXT.md, Logs panel): its project's local servers' entries under one
- * header row (source, levels, filter, Live, Maximize, menu), Errors grouped, mutes, a request
+ * header row (source, levels, filter, Live, menu), Errors grouped, mutes, a request
  * filter, a request shown or sent across the project's sources; picked entries go to the agent
- * with an ask, or start a session. Beside the terminal it
- * is resizable; maximized it covers the session area (Esc to return).
+ * with an ask, or start a session.
  */
-export function LogsPanel(props: { logs: LogsActions; onClose: () => void }) {
+export function LogsPanel(props: { logs: LogsActions }) {
   const { watch } = props.logs;
-  const layout = useLogsLayout(watch.project);
   const mutes = useMutes(watch.project);
   // The text filter is kept per project too, so it is there after a restart.
   const [keptText, keepText] = useKept(watch.project && `mesa.logs.text.${watch.project}`);
@@ -96,19 +93,11 @@ export function LogsPanel(props: { logs: LogsActions; onClose: () => void }) {
   });
   /** The picked entries, in the stream's order. */
   const pickedEntries = () => entries.filter((entry) => picked.has(entry.key));
-  const { maximized } = layout;
   return (
-    <aside
-      aria-label="Logs"
-      data-maximized={maximized || undefined}
-      style={maximized ? undefined : { width: layout.width }}
-      className={cn(
-        '@container flex h-full min-h-0 flex-col border-l bg-card',
-        maximized ? 'absolute inset-0 z-20 border-l-0' : 'relative max-w-full shrink-0',
-      )}
+    <PanelBody
+      label="Logs"
+      className="@container"
       onKeyDown={(event) => {
-        if (event.key === 'Escape' && maximized && !event.defaultPrevented)
-          layout.setMaximized(false);
         // Mod+C copies the picked lines, unless the person selected text to copy themselves.
         const typing = (event.target as HTMLElement).closest('input, textarea');
         if (
@@ -122,16 +111,6 @@ export function LogsPanel(props: { logs: LogsActions; onClose: () => void }) {
         }
       }}
     >
-      {!maximized && (
-        <ResizeHandle
-          label="Resize logs panel"
-          edge="left"
-          width={layout.width}
-          bounds={LOGS_WIDTH}
-          keep={TERMINAL_MIN}
-          onWidth={layout.resize}
-        />
-      )}
       <LogsToolbar
         source={
           <LogSourcePicker
@@ -155,12 +134,12 @@ export function LogsPanel(props: { logs: LogsActions; onClose: () => void }) {
             onSendRequest={actions.onSendRequest}
           />
         }
-        layout={
-          <LogsLayoutButtons
-            live={watch.live}
-            maximized={maximized}
-            onLive={watch.setLive}
-            onMaximize={layout.toggle}
+        live={
+          <IconButton
+            label={watch.live ? 'Live: new lines every 2 s (pause)' : 'Paused (go live)'}
+            icon={Radio}
+            active={watch.live}
+            onClick={() => watch.setLive(!watch.live)}
           />
         }
         menu={
@@ -174,7 +153,6 @@ export function LogsPanel(props: { logs: LogsActions; onClose: () => void }) {
             onHide={props.logs.hide}
           />
         }
-        onClose={props.onClose}
       />
       {whole.shown ? (
         <RequestView
@@ -217,6 +195,6 @@ export function LogsPanel(props: { logs: LogsActions; onClose: () => void }) {
           onClose={() => setAddingSource(false)}
         />
       )}
-    </aside>
+    </PanelBody>
   );
 }

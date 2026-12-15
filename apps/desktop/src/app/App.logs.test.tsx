@@ -5,7 +5,9 @@ import { click, envelope, fakeBridge, managedRow, PROJECTS, renderWithMesa } fro
 import { App } from './App';
 
 const logsButton = () =>
-  document.querySelector<HTMLElement>('[aria-pressed][title^="The output of"]');
+  document.querySelector<HTMLElement>('[aria-label="Side panels"] [aria-label^="Logs"]');
+const openPane = () =>
+  click(document.querySelector<HTMLElement>('button[aria-label^="Side pane"]') ?? undefined);
 
 function bridgeFor(logsPanel: boolean) {
   return fakeBridge({
@@ -46,9 +48,10 @@ test("Logs opens beside a project's session; Send to agent fills its prompt fiel
   try {
     const { bridge, calls } = bridgeFor(true);
     await renderWithMesa(<App />, bridge);
+    await openPane();
     await click(logsButton() ?? undefined);
     await act(async () => vi.advanceTimersByTimeAsync(10));
-    expect(document.querySelector('[aria-label="Logs"]')).not.toBeNull();
+    expect(document.querySelector('section[aria-label="Logs"]')).not.toBeNull();
     // No source picked for the project yet: the panel asks, and the person picks one.
     await click(
       document.querySelector<HTMLElement>('button[aria-label="Show Docker · harbour-api"]') ??
@@ -78,6 +81,7 @@ test("Logs opens beside a project's session; Send to agent fills its prompt fiel
 test('a project with logs.panel false shows no Logs button', async () => {
   const { bridge } = bridgeFor(false);
   await renderWithMesa(<App />, bridge);
-  expect(document.querySelector('[data-testid="selected-session"]')).not.toBeNull();
+  await openPane();
+  expect(document.querySelector('[aria-label="Side panels"]')).not.toBeNull();
   expect(logsButton()).toBeNull();
 });

@@ -58,7 +58,7 @@ test('browser annotation previews its target, rechecks the element, and sends on
       envelope({ id: preview.id, target: 'aaaaaaaa', status: 'delivered' }),
   });
   const byTestId = await renderWithMesa(
-    <BrowserPanel sessionId="aaaaaaaa" onClose={() => {}} />,
+    <BrowserPanel sessionId="aaaaaaaa" />,
     bridge,
     fakePlatform({ browser }),
   );
