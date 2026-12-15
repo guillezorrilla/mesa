@@ -115,26 +115,27 @@ fn observe(
                 }
             }
             // A forge or tracker that did not read queues nothing and keeps the baseline as it was.
-            "pr" | "ticket" => {
-                let triggers = if rule["when"] == "pr" {
-                    let Some(events) = project_read::of(forges, rule)? else {
-                        continue;
-                    };
-                    let observations = ledger.get_mut("observations")?.as_object_mut()?;
-                    crate::automations::pr_trigger::triggers(observations, rule, &key, events, &at)
-                } else {
-                    let Some(views) = project_read::of(trackers, rule)? else {
-                        continue;
-                    };
-                    let observations = ledger.get_mut("observations")?.as_object_mut()?;
-                    crate::automations::ticket_trigger::triggers(
-                        observations,
-                        rule,
-                        &key,
-                        views,
-                        &at,
-                    )
+            "pr" => {
+                let Some(events) = project_read::of(forges, rule)? else {
+                    continue;
                 };
+                let observations = ledger.get_mut("observations")?.as_object_mut()?;
+                let triggers =
+                    crate::automations::pr_trigger::triggers(observations, rule, &key, events, &at);
+                observed.extend(triggers.into_iter().map(|t| ((*rule).clone(), t)));
+            }
+            "ticket" => {
+                let Some(views) = project_read::of(trackers, rule)? else {
+                    continue;
+                };
+                let observations = ledger.get_mut("observations")?.as_object_mut()?;
+                let triggers = crate::automations::ticket_trigger::triggers(
+                    observations,
+                    rule,
+                    &key,
+                    views,
+                    &at,
+                );
                 observed.extend(triggers.into_iter().map(|t| ((*rule).clone(), t)));
             }
             _ => return None,
