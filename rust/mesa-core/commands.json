@@ -4784,6 +4784,17 @@
       "example": "mesa usage"
     },
     {
+      "name": "usage limits",
+      "summary": "Show each agent's plan limits from its newest reading: each limit's percent used and when it resets, tightest first; an agent with no reading has none, never zero",
+      "flags": {
+        "refresh": {
+          "type": "boolean",
+          "description": "Read Claude Code's /usage again through an idle Structured session first"
+        }
+      },
+      "example": "mesa usage limits --json"
+    },
+    {
       "name": "vault health",
       "summary": "Report vault navigation and metadata findings without changing files",
       "example": "mesa vault health"

@@ -206,6 +206,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
             Some(say_data(json, &Value::Array(rows), &text))
         }
         "usage" => crate::usage::service::usage(call),
+        "usage limits" => crate::usage::limits::answer(call),
         "rewind" => crate::usage::rewind::rewind(call),
         "history" => crate::sessions::native::history::history(call),
         "history search" => crate::sessions::native::history::search(call),

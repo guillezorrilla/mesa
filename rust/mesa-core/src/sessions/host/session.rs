@@ -25,11 +25,12 @@ struct Status {
     recorded: Option<String>,
 }
 
-/// Where the host writes: the session's journal and record.
+/// Where the host writes: the session's journal and record, and the profile's Plan limits.
 struct Session {
     id: String,
     journal: PathBuf,
     sessions: PathBuf,
+    limits: PathBuf,
 }
 
 impl Session {
@@ -180,6 +181,7 @@ pub fn host(call: &Call) -> Option<ExitCode> {
         id: id.to_owned(),
         journal: journal_file(call, id),
         sessions,
+        limits: crate::usage::plan_limits::file(call),
     });
     let goal = noted_goal(text("goal"), text("setupSession")).filter(|_| !resume);
     // The socket first: a second host is refused before it starts an agent on the conversation.
@@ -210,7 +212,7 @@ pub fn host(call: &Call) -> Option<ExitCode> {
         }
         show(&s);
     }
-    let (on_status, on_session) = (status.clone(), session.clone());
+    let (on_status, on_session, watched) = (status.clone(), session.clone(), agent.clone());
     let exited = runner.watch(move |line, signal| {
         let mut s = lock(&on_status);
         // Kept as the text it was when it is not JSON (or JSON serde_json is unsure of).
@@ -218,7 +220,8 @@ pub fn host(call: &Call) -> Option<ExitCode> {
             Some(Some(value)) => crate::shared::js_json::as_js(&value),
             _ => json!(line),
         };
-        on_session.journal("event", raw);
+        on_session.journal("event", raw.clone());
+        crate::usage::plan_limits::observe(&on_session.limits, &watched, &raw, &on_session.id);
         let Some(signal) = signal else { return };
         apply(&mut s, &on_session, signal);
         show(&s);

@@ -239,6 +239,24 @@ const USAGE = [
   'Last 24h · 594 requests · 24 sessions',
   '  93%  Start fresh when you switch tasks · run /clear',
 ].join('\n');
+// What rust usage/plan_usage.rs reads USAGE as; the chat item carries it as `usage`.
+const USAGE_REPORT = {
+  notes: ['You are paying for the harbour with a lantern plan'],
+  limits: [
+    { label: 'Current session', percent: 14, resets: 'Nov 16 at 2:10pm (Harbour/Time)' },
+    { label: 'Current week (all models)', percent: 92, resets: 'Nov 22 at 6pm (Harbour/Time)' },
+  ],
+  contributors: {
+    heading: "What's contributing to your usage?",
+    notes: [],
+    windows: [
+      {
+        title: 'Last 24h · 594 requests · 24 sessions',
+        lines: [{ percent: 93, text: 'Start fresh when you switch tasks · run /clear' }],
+      },
+    ],
+  },
+};
 const CONTEXT = [
   '## Context Usage',
   '**Model:** claude-haiku-5-5',
@@ -249,7 +267,8 @@ const CONTEXT = [
 ].join('\n');
 
 test('/usage reads as bars with their resets, the contributors collapsed, the raw text one click away', async () => {
-  await structuredChat([command('c1', '/usage', USAGE)]);
+  const usage: ChatItem = { id: 'c1', at: null, text: '/usage', from: 'command', output: USAGE };
+  await structuredChat([{ ...usage, usage: USAGE_REPORT }]);
   const bars = [...(card()?.querySelectorAll('[role="progressbar"]') ?? [])];
   expect(bars.map((b) => b.getAttribute('aria-label'))).toEqual([
     'Current session: 14% used',

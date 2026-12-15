@@ -210,6 +210,13 @@ fn chat_messages(read: &Responses, count: usize) -> Option<(Vec<Value>, bool)> {
                     let from = if s.command { "command" } else { "you" };
                     let mut m = message(&s.revision, s.at.as_deref(), &s.text, from);
                     if let Some(output) = &s.output {
+                        if let Some(report) = s
+                            .command
+                            .then(|| crate::usage::plan_usage::command_report(&s.text, output))
+                            .flatten()
+                        {
+                            m["usage"] = report;
+                        }
                         m["output"] = json!(output);
                     }
                     if s.error {

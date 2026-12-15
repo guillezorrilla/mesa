@@ -81,7 +81,7 @@ fn effort_set(text: &str) -> Option<&str> {
 }
 
 /// `syntheticText`: a reply Claude Code wrote itself for a slash command, its text blocks joined.
-fn synthetic_text(e: &Value) -> Option<String> {
+pub(crate) fn synthetic_text(e: &Value) -> Option<String> {
     if e["type"] != "assistant" || e["message"]["model"] != "<synthetic>" {
         return None;
     }
@@ -250,6 +250,11 @@ pub fn read_controls(
         }
         let asked = asked.take();
         if asked.as_deref() == Some("/usage") {
+            if let Some(report) = crate::usage::plan_usage::parse(&text) {
+                c.insert("usageReport".into(), report);
+            } else {
+                c.remove("usageReport");
+            }
             c.insert("usage".into(), json!(text));
         }
         let models = if asked.as_deref() == Some("/model") {
@@ -595,6 +600,7 @@ mod tests {
         assert_eq!(c["defaultMode"], "manual");
         assert_eq!(c["effort"], "high");
         assert_eq!(c["usage"], "5% used");
+        assert!(c.get("usageReport").is_none());
         assert_eq!(c["modes"], json!(["auto", "manual", "acceptEdits", "plan"]));
         assert_eq!(
             controls_text(&c),

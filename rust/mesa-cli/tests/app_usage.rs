@@ -25,6 +25,11 @@ fn usage_session_json() {
 }
 
 #[test]
+fn usage_limits_json() {
+    case("usage-limits-json", &["usage", "limits", "--json"], 0);
+}
+
+#[test]
 fn usage_text() {
     case("usage-text", &["usage"], 0);
 }

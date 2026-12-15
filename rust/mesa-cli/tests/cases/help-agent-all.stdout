@@ -2719,6 +2719,14 @@ Show native provider token usage, with unknown cost left unknown
 
 Example: `mesa usage`
 
+### `mesa usage limits [--refresh]`
+
+Show each agent's plan limits from its newest reading: each limit's percent used and when it resets, tightest first; an agent with no reading has none, never zero
+
+- `--refresh`: Read Claude Code's /usage again through an idle Structured session first
+
+Example: `mesa usage limits --json`
+
 ## vault
 
 ### `mesa vault health`

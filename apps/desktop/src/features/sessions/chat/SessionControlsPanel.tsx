@@ -1,5 +1,4 @@
 import type { ManagedRow } from '@mesa/core';
-import { parsePlanUsage } from '@mesa/core/browser';
 import { Gauge, Loader2 } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -30,7 +29,7 @@ export function SessionControlsPanel(props: {
   );
   const [checking, setChecking] = useState(false);
   if (!controls) return null;
-  const usage = controls.usage ? parsePlanUsage(controls.usage) : undefined;
+  const usage = controls.usageReport;
   return (
     <div
       data-testid="session-controls"

@@ -1,5 +1,8 @@
 Usage: mesa usage [flags]
 
+Subcommands:
+  usage limits  Show each agent's plan limits from its newest reading: each limit's percent used and when it resets, tightest first; an agent with no reading has none, never zero
+
 Show native provider token usage, with unknown cost left unknown
 
 Flags:

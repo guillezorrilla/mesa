@@ -47,9 +47,21 @@ pub fn offset_ms(utc_ms: i64) -> Option<i64> {
 /// The UTC instant of local wall-clock time `local_ms` (as if it were UTC), as V8 reads a time
 /// with no zone: a time a clock change skips or repeats takes the offset in effect before it.
 pub fn utc_of_local(local_ms: i64) -> Option<i64> {
+    utc_of_wall(local_ms, offset_ms)
+}
+
+/// Zone `zone`'s offset from UTC (`America/Vancouver`), in milliseconds, at `utc_ms`; `None`
+/// for a name that is not a plain zone name or has no zone file.
+pub fn zone_offset_ms(zone: &str, utc_ms: i64) -> Option<i64> {
+    let file = zone_file(zone)?;
+    Some(tzif(&std::fs::read(file).ok()?, utc_ms.div_euclid(1000))? * 1000)
+}
+
+/// `utc_of_local` in the zone `offset` gives the offset of, in milliseconds, at a UTC instant.
+pub fn utc_of_wall(local_ms: i64, offset: impl Fn(i64) -> Option<i64>) -> Option<i64> {
     const DAY: i64 = 86_400_000;
-    let (before, after) = (offset_ms(local_ms - DAY)?, offset_ms(local_ms + DAY)?);
-    let fits = |offset: i64| Some(offset_ms(local_ms - offset)? == offset);
+    let (before, after) = (offset(local_ms - DAY)?, offset(local_ms + DAY)?);
+    let fits = |o: i64| Some(offset(local_ms - o)? == o);
     Some(if !fits(before)? && fits(after)? {
         local_ms - after
     } else {
@@ -204,20 +216,22 @@ fn offset_secs(t: i64) -> Option<i64> {
     let file = match std::env::var("TZ") {
         Err(std::env::VarError::NotPresent) => PathBuf::from("/etc/localtime"),
         Err(_) => return None,
-        Ok(tz) => {
-            let name = tz.strip_prefix(':').unwrap_or(&tz);
-            let plain = |c: char| c.is_ascii_alphanumeric() || "_+-/".contains(c);
-            if name.is_empty()
-                || name.starts_with('/')
-                || name.split('/').any(|part| part.is_empty() || part == "..")
-                || !name.chars().all(plain)
-            {
-                return None;
-            }
-            PathBuf::from("/usr/share/zoneinfo").join(name)
-        }
+        Ok(tz) => zone_file(tz.strip_prefix(':').unwrap_or(&tz))?,
     };
     tzif(&std::fs::read(file).ok()?, t)
+}
+
+/// The zone file of zone `name`; none for a name that could leave the zone folder.
+fn zone_file(name: &str) -> Option<PathBuf> {
+    let plain = |c: char| c.is_ascii_alphanumeric() || "_+-/".contains(c);
+    if name.is_empty()
+        || name.starts_with('/')
+        || name.split('/').any(|part| part.is_empty() || part == "..")
+        || !name.chars().all(plain)
+    {
+        return None;
+    }
+    Some(PathBuf::from("/usr/share/zoneinfo").join(name))
 }
 
 /// RFC 8536: the UTC offset a TZif file gives at `t`.

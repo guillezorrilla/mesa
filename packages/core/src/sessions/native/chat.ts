@@ -1,3 +1,4 @@
+import type { PlanUsage } from '../../agents/claude/plan-usage.js';
 import type { ChatFileEdit } from './file-edits.js';
 
 /**
@@ -12,6 +13,8 @@ export type ChatMessage = {
   from: 'agent' | 'you' | 'command';
   output?: string;
   error?: true;
+  /** A `/usage` command's reply read as a report, when it names a limit. */
+  usage?: PlanUsage;
   /** A news prompt's Child reports, read back by Rust (reports/delivery.rs read_prompt); none for any other message. */
   reports?: ChildReport[];
 };
