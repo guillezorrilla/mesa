@@ -92,7 +92,7 @@ fn in_progress(r: &Record) -> bool {
 
 /// The live review named, as `start` names one already running.
 fn existing(r: &Record) -> Value {
-    json!({"session": r["id"], "existing": true, "mode": r["review"]["mode"],
+    json!({"session": r["id"], "existing": true, "mode": r.get("review").map(|v| &v["mode"]),
         "guard": guard_of(r["agent"].as_str().unwrap_or_default())})
 }
 
@@ -165,7 +165,7 @@ pub fn start(call: &Call, project: &str, pr: f64, post: bool) -> Option<Result<V
                 .filter(|h| !h.is_empty())
         });
         match remote {
-            Some(h) if l["review"]["head"] != h.as_str() => {
+            Some(h) if l.get("review").and_then(|r| r["head"].as_str()) != Some(h.as_str()) => {
                 if let Err(failure) = stop(call, l["id"].as_str()?)? {
                     return Some(Err(failure));
                 }

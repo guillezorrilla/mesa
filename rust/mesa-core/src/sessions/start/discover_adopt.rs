@@ -399,7 +399,7 @@ fn held(call: &Call, ctx: &crate::sessions::start::launch::Ctx) -> Option<HashSe
     let (records, _) = crate::sessions::record::store::scan(Path::new(&ctx.sessions))?;
     let mut held: HashSet<String> = records
         .iter()
-        .filter_map(|r| r["agentSessionId"].as_str())
+        .filter_map(|r| r.get("agentSessionId")?.as_str())
         .map(str::to_owned)
         .collect();
     held.extend(crate::sessions::native::history::elsewhere(call)?);

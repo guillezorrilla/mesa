@@ -49,7 +49,10 @@ pub fn binding(
         session
     };
     if ended(&served) {
-        let at = served["endedAt"].as_str().unwrap_or_default();
+        let at = served
+            .get("endedAt")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
         let id = served["id"].as_str().unwrap_or_default();
         return Some(Err(Unbound::Refused(format!("session {id} ended at {at}"))));
     }

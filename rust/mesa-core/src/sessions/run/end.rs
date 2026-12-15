@@ -150,7 +150,7 @@ pub fn wait(
             // A timeout commits the failed end before its error: its queue still starts.
             queued = start_after(call, ctx, &id);
             if f.result["ok"] != true {
-                let goal = run["goal"].as_str().unwrap_or_default();
+                let goal = run.get("goal").and_then(Value::as_str).unwrap_or_default();
                 let message = format!(
                     "session {id} ran {goal} past its {timeout} s timeout: its window was closed and the session marked failed"
                 );

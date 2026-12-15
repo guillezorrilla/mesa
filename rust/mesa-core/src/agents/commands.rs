@@ -96,7 +96,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let own_folder = record.and_then(|r| {
         r.get("cwd")
             .and_then(Value::as_str)
-            .or_else(|| r["worktree"]["path"].as_str())
+            .or_else(|| r.get("worktree")?["path"].as_str())
             .map(str::to_owned)
     });
     let project_dir = match (own_folder, scope) {
@@ -112,8 +112,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         _ => "claude",
     };
     let catalog = slash_commands(chosen.unwrap_or(own), project_dir.as_deref())?;
-    let structured_claude =
-        record.is_some_and(|r| r["view"] == "structured" && r["agent"] == "claude");
+    let structured_claude = record.is_some_and(|r| {
+        r.get("view").is_some_and(|v| v == "structured") && r["agent"] == "claude"
+    });
     let rows = match record {
         Some(r) if structured_claude && chosen.is_none() => {
             let file = crate::sessions::host::session::journal_file(call, r["id"].as_str()?);

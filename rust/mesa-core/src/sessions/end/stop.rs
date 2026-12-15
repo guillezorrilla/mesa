@@ -218,8 +218,9 @@ fn cancel_queued(dir: &Path, id: &str) -> Result<Map<String, Value>, Failed> {
             )
         })?;
         let after = cancelled.get("after").cloned();
-        let waits =
-            |r: &Map<String, Value>| r["after"] == id && r["lastState"]["state"] == "queued";
+        let waits = |r: &Map<String, Value>| {
+            r.get("after").is_some_and(|a| a == id) && r["lastState"]["state"] == "queued"
+        };
         let records = crate::sessions::record::store::readable(dir).unwrap_or_default();
         for next in records.iter().filter(|r| waits(r)) {
             let next = next["id"].as_str().unwrap_or_default();
@@ -304,7 +305,7 @@ pub fn stop(call: &Call) -> Option<ExitCode> {
         return Some(crate::profile::fresh::unread(&dir.join(format!("{own}.json"))).answer(json));
     };
     let mut stop_warning = None;
-    let (mut record, outcome) = if truthy(&found["endedAt"]) {
+    let (mut record, outcome) = if found.get("endedAt").is_some_and(truthy) {
         (found, "already-ended")
     } else {
         let found = Value::Object(found);
@@ -524,7 +525,10 @@ pub fn sleep(call: &Call) -> Option<ExitCode> {
             Ok(_) => slept.push(id),
             Err(error) => {
                 let _ = crate::sessions::record::store::update(dir, &id, |current| {
-                    if current["sleeping"]["at"] == at.as_str() {
+                    if current
+                        .get("sleeping")
+                        .is_some_and(|s| s["at"] == at.as_str())
+                    {
                         vec![("sleeping", None)]
                     } else {
                         Vec::new()
