@@ -293,7 +293,7 @@ pub fn prepare(
     if let Some(why) = crate::sessions::start::open::probe(agent) {
         return Some(Err(("agent_unavailable", why)));
     }
-    let pending = &queued["pending"];
+    let pending = queued.get("pending").unwrap_or(&Value::Null);
     let worktree = match pending["branch"].as_str() {
         Some(branch) => {
             let base = pending["base"].as_str();
@@ -338,8 +338,9 @@ fn extras(
     project: &str,
     dir: Option<&str>,
 ) -> Option<Result<Vec<crate::sessions::start::additional::Extra>, Refusal>> {
-    let names: Vec<&str> = queued["pending"]["with"]
-        .as_array()
+    let names: Vec<&str> = queued
+        .get("pending")
+        .and_then(|p| p["with"].as_array())
         .into_iter()
         .flatten()
         .filter_map(Value::as_str)
@@ -352,7 +353,7 @@ fn extras(
     }
     let made = crate::sessions::start::additional::carried_projects(queued);
     let names: Vec<&str> = names.into_iter().filter(|n| !made.contains(n)).collect();
-    let pending = &queued["pending"];
+    let pending = queued.get("pending").unwrap_or(&Value::Null);
     let Some(branch) = pending["branch"]
         .as_str()
         .or_else(|| queued.get("worktree")?["branch"].as_str())

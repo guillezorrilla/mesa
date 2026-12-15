@@ -73,7 +73,12 @@ pub fn end_of(record: &Map<String, Value>) -> (&'static str, Map<String, Value>)
         "ok"
     };
     let mut counts = Map::new();
-    for e in record["events"].as_array().into_iter().flatten() {
+    for e in record
+        .get("events")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
         let kind = e["type"].as_str().unwrap_or_default().to_owned();
         let n = counts.get(&kind).and_then(Value::as_u64).unwrap_or(0);
         counts.insert(kind, json!(n + 1));

@@ -257,3 +257,27 @@ fn sessions_children_in_the_agent_view() {
     let full = live.json(&["sessions", parent, "--children", "--json"], &[]);
     assert!(full["data"][0]["decision"].is_object(), "{full}");
 }
+
+/// A record in another profile without `agentSessionId` (a queued or never-started session) does
+/// not stop `mesa sessions` from listing this profile's sessions.
+#[test]
+fn sessions_read_another_profile_record_without_agent_session_id() {
+    let live = Live::new();
+    live.session("aa000001", serde_json::json!({}));
+    let queued = serde_json::json!({
+        "id": "bb000002", "kind": "interactive", "project": "tide-pool", "agent": "claude",
+        "tmux": {"socket": "mesa", "session": "mesa", "window": "@bb000002"},
+        "startedAt": "2026-01-01T10:00:00.000Z",
+        "lastState": {"state": "queued", "confidence": 1, "at": "2026-01-01T10:00:00.000Z", "source": "hook"},
+        "events": [],
+    });
+    live.write(".mesa/other/sessions/bb000002.json", &queued.to_string());
+    let listed = live.json(&["sessions", "--json"], &[]);
+    let ids: Vec<&str> = listed["data"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|s| s["id"].as_str())
+        .collect();
+    assert_eq!(ids, ["aa000001"], "{listed}");
+}

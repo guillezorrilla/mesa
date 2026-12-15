@@ -34,7 +34,11 @@ fn reported(call: &Call) -> Result<ExitCode, Failure> {
     let name = ledger::name_of(&Value::Object(child.clone())).ok_or_else(lost)?;
     let (id, parent) = (
         child["id"].as_str().unwrap_or_default().to_owned(),
-        child["parent"].as_str().unwrap_or_default().to_owned(),
+        child
+            .get("parent")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned(),
     );
     if kind == "question" {
         if crate::shared::schema::js_trim(text).is_empty() {

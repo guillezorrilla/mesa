@@ -79,7 +79,8 @@ fn impact_record(
 ) -> Option<ImpactRecord> {
     let at = |e: &Map<String, Value>| e["at"].as_str().unwrap_or_default().to_owned();
     let event = |e: &Map<String, Value>| e["event"].as_str().unwrap_or_default().to_owned();
-    let mut prompts: Vec<String> = record["events"]
+    let mut prompts: Vec<String> = record
+        .get("events")?
         .as_array()?
         .iter()
         .filter(|e| e["type"] == "send")

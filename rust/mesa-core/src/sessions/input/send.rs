@@ -105,7 +105,7 @@ pub fn deliver(call: &Call, id: &str, prompt: &str, plain: bool) -> Option<ExitC
         Some(_) if !plain => format!("woke {id}, then sent {chars} characters to {id}"),
         _ => format!("sent {chars} characters to {id}"),
     };
-    if let Some(from) = r["from"].as_str().filter(|_| !plain) {
+    if let Some(from) = r.get("from").and_then(Value::as_str).filter(|_| !plain) {
         text.push_str(&format!(" from {from}"));
     }
     if r.contains_key("queued") && !plain {

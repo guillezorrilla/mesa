@@ -43,7 +43,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             Ok(claim) => claim,
             Err(refused) => return Some(usage_error(json, &refused)),
         };
-    let claimed_at = claimed["capture"]["at"].clone();
+    let claimed_at = claimed
+        .get("capture")
+        .map(|c| c["at"].clone())
+        .unwrap_or_default();
     // runSkill(VAULT_CAPTURE, { session: id, input, yes: true }), as `mesa run` builds its call.
     let run_call = Call {
         name: "run".into(),
@@ -58,7 +61,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         json,
     };
     let unclaimed = |r: &Map<String, Value>| {
-        let c = &r["capture"];
+        let c = r.get("capture").unwrap_or(&Value::Null);
         c["state"] == "running" && c.get("run").is_none() && c["at"] == claimed_at
     };
     let run = crate::sessions::run::skill::RunInput {

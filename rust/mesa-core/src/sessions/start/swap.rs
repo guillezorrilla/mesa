@@ -78,8 +78,9 @@ fn swap(call: &Call, config: Value) -> Result<ExitCode, ExitCode> {
     let events_dir = Path::new(&ctx.sessions).join("events");
     let hooked = crate::hooks::events::read(&events_dir, id)
         .ok_or_else(|| lost(json, id, "its hook events do not read"))?;
-    let sent = found["events"]
-        .as_array()
+    let sent = found
+        .get("events")
+        .and_then(Value::as_array)
         .into_iter()
         .flatten()
         .any(|e| e["type"] == "send");
