@@ -5,12 +5,13 @@ import { Button } from '@/components/ui/button';
 import { CrewNextStep, type NextStep } from './CrewNextStep';
 import type { CrewCard } from './crewPlan';
 import { StopWorkerButton } from './StopWorkerButton';
+import type { ComposerKind } from './WorkerMessageField';
 
 export type CrewCardActionsProps = {
   card: CrewCard;
   /** Its open composer: a Message, or a Follow up's task. */
-  composing?: 'message' | 'follow';
-  onCompose: (follow: boolean) => void;
+  composing?: ComposerKind;
+  onCompose: (kind: ComposerKind) => void;
   next: NextStep;
   onOpen: (id: string) => void;
   /** Stop its worker, once the person confirmed. */
@@ -46,7 +47,7 @@ export function CrewCardActions(props: CrewCardActionsProps) {
             aria-pressed={props.composing === 'message'}
             disabled={!sendable(worker)}
             className="text-state-working hover:underline disabled:text-muted-foreground disabled:no-underline"
-            onClick={() => props.onCompose(false)}
+            onClick={() => props.onCompose('message')}
           >
             Message
           </button>

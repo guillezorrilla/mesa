@@ -56,7 +56,7 @@ export function CrewTaskCard(props: CrewTaskCardProps) {
       {props.composing && worker && (
         <WorkerMessageField
           title={card.title}
-          follow={following}
+          kind={props.composing}
           onSend={onSend}
           className="ml-6.5"
         />

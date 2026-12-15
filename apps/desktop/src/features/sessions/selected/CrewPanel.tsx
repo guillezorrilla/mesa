@@ -10,6 +10,7 @@ import type { CrewCard } from './crewPlan';
 import { useCrew } from './useCrew';
 import { useCrewCardActions } from './useCrewCardActions';
 import { useRefreshOnStamp } from './useRefreshOnStamp';
+import type { ComposerKind } from './WorkerMessageField';
 
 /** What the Crew panel does to a child: the Sessions screen's own send, stop and select. */
 export type CrewActions = {
@@ -41,17 +42,15 @@ export function CrewPanel(props: {
   const { crew, tasks, open, questions, cards, refresh, answered } = read;
   const act = useCrewCardActions(read, { sessionId: props.sessionId, project: props.project });
   /** The card whose composer is open, and whether it writes a follow-up or a message. */
-  const [composing, setComposing] = useState<{ key: string; follow: boolean }>();
+  const [composing, setComposing] = useState<{ key: string; kind: ComposerKind }>();
   /** Why the last gate option did not resolve its gate (resolved elsewhere first). */
   const [gateRefused, setGateRefused] = useState<string>();
   useRefreshOnStamp(props.stamp, refresh);
   const rows = crew.data;
   /** Opens a card's composer, a Message or a Follow up, or closes it when it is the open one. */
-  const toggleComposer = (card: CrewCard, follow: boolean) =>
+  const toggleComposer = (card: CrewCard, kind: ComposerKind) =>
     setComposing(
-      composing?.key === card.key && composing.follow === follow
-        ? undefined
-        : { key: card.key, follow },
+      composing?.key === card.key && composing.kind === kind ? undefined : { key: card.key, kind },
     );
   const now = Date.now();
   return (
@@ -95,21 +94,15 @@ export function CrewPanel(props: {
                 key={card.key}
                 card={card}
                 now={now}
-                composing={
-                  composing?.key === card.key
-                    ? composing.follow
-                      ? 'follow'
-                      : 'message'
-                    : undefined
-                }
-                onCompose={(follow) => toggleComposer(card, follow)}
+                composing={composing?.key === card.key ? composing.kind : undefined}
+                onCompose={(kind) => toggleComposer(card, kind)}
                 next={{
-                  onFollow: () => toggleComposer(card, true),
+                  onFollow: () => toggleComposer(card, 'follow'),
                   onRetry: (reuse) => void act.retry(card, reuse),
                   onKeepAwake: () => void act.keepAwake(card),
                 }}
                 onSend={(text, form) =>
-                  composing?.follow
+                  composing?.kind === 'follow'
                     ? void act.followUp(card, text, () => {
                         form.reset();
                         setComposing(undefined);

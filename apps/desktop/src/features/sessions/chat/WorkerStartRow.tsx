@@ -71,6 +71,7 @@ export function WorkerStartRow(props: { card: CrewCard; actions: CrewChatValue['
       {composing && (
         <WorkerMessageField
           title={card.title}
+          kind="message"
           className="ml-6.5"
           onSend={(text, form) => {
             actions.send(worker.id, text, form);

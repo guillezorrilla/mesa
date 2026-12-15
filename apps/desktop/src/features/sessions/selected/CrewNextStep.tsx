@@ -11,50 +11,53 @@ export type NextStep = {
   onKeepAwake: () => void;
 };
 
-/**
- * A settled card's one next step (design #1359 B): Follow up when its worker is done, Retry here
- * (in the worktree its worker left) when its task failed, Retry fresh in the menu; Keep awake in
- * the menu for a worker. Nothing for a card still under way.
- */
-export function CrewNextStep(props: NextStep & { card: CrewCard; busy: boolean }) {
-  const { card } = props;
-  const worker = card.worker;
-  const keep = worker && !worker.keepAwake && (
-    <DropdownMenuItem onSelect={props.onKeepAwake}>
-      Keep awake <span className="text-muted-foreground">skips its sleep</span>
-    </DropdownMenuItem>
-  );
-  const step = nextStep(props, keep);
-  if (!step) return null;
+type StepProps = NextStep & { card: CrewCard; busy: boolean };
+
+/** The frame every next step shares: one outlined split button, its menu titled by the card. */
+function NextStepButton(props: {
+  card: CrewCard;
+  busy: boolean;
+  testId: string;
+  onClick: () => void;
+  menu: ReactNode;
+  children: ReactNode;
+}) {
   return (
     <SplitButton
       size="xs"
       variant="outline"
       disabled={props.busy}
-      testId={step.testId}
+      testId={props.testId}
       menuTestId="crew-next-menu"
-      menuLabel={`More ways on for ${card.title}`}
-      onClick={step.onClick}
-      menu={step.menu}
+      menuLabel={`More ways on for ${props.card.title}`}
+      onClick={props.onClick}
+      menu={props.menu}
     >
-      {step.label}
+      {props.children}
     </SplitButton>
   );
 }
 
-/** The step a settled card offers, its button and its menu; none for a card still under way. */
-function nextStep(props: NextStep & { card: CrewCard }, keep: ReactNode) {
-  const { card } = props;
-  if (card.phase === 'failed' && card.task?.state === 'failed') {
-    return {
-      testId: 'crew-retry-here',
-      onClick: () => props.onRetry(true),
-      label: (
-        <>
-          <RotateCcw aria-hidden /> Retry here
-        </>
-      ),
-      menu: (
+/** Keep awake in a step's menu, for a worker not kept awake yet. */
+function KeepAwakeItem(props: StepProps) {
+  const worker = props.card.worker;
+  if (!worker || worker.keepAwake) return null;
+  return (
+    <DropdownMenuItem onSelect={props.onKeepAwake}>
+      Keep awake <span className="text-muted-foreground">skips its sleep</span>
+    </DropdownMenuItem>
+  );
+}
+
+/** A failed task's step: Retry here (in the worktree its worker left), Retry fresh in the menu. */
+function RetryStep(props: StepProps) {
+  return (
+    <NextStepButton
+      card={props.card}
+      busy={props.busy}
+      testId="crew-retry-here"
+      onClick={() => props.onRetry(true)}
+      menu={
         <>
           <DropdownMenuItem onSelect={() => props.onRetry(true)}>
             Retry here <span className="text-muted-foreground">keeps its worktree</span>
@@ -62,22 +65,54 @@ function nextStep(props: NextStep & { card: CrewCard }, keep: ReactNode) {
           <DropdownMenuItem data-testid="crew-retry-fresh" onSelect={() => props.onRetry(false)}>
             Retry fresh <span className="text-muted-foreground">new branch</span>
           </DropdownMenuItem>
-          {keep}
+          <KeepAwakeItem {...props} />
         </>
-      ),
-    };
-  }
-  if (card.phase === 'done' && card.worker) {
-    return {
-      testId: 'crew-follow-up',
-      onClick: props.onFollow,
-      label: (
-        <>
-          <CornerDownRight aria-hidden /> Follow up
-        </>
-      ),
-      menu: keep || <DropdownMenuItem disabled>Kept awake</DropdownMenuItem>,
-    };
-  }
-  return undefined;
+      }
+    >
+      <RotateCcw aria-hidden /> Retry here
+    </NextStepButton>
+  );
+}
+
+/** A done worker's step: Follow up, with Keep awake (or Kept awake) in the menu. */
+function FollowUpStep(props: StepProps) {
+  const kept = props.card.worker?.keepAwake;
+  return (
+    <NextStepButton
+      card={props.card}
+      busy={props.busy}
+      testId="crew-follow-up"
+      onClick={props.onFollow}
+      menu={
+        kept ? (
+          <DropdownMenuItem disabled>Kept awake</DropdownMenuItem>
+        ) : (
+          <KeepAwakeItem {...props} />
+        )
+      }
+    >
+      <CornerDownRight aria-hidden /> Follow up
+    </NextStepButton>
+  );
+}
+
+const STEPS = { retry: RetryStep, follow: FollowUpStep } as const;
+
+/** Which step a card offers: none while it is still under way. */
+const stepOf = (card: CrewCard): keyof typeof STEPS | undefined =>
+  card.phase === 'failed' && card.task?.state === 'failed'
+    ? 'retry'
+    : card.phase === 'done' && card.worker
+      ? 'follow'
+      : undefined;
+
+/**
+ * A settled card's one next step (design #1359 B): Follow up when its worker is done, Retry here
+ * when its task failed; Keep awake in the menu for a worker. Nothing for a card still under way.
+ */
+export function CrewNextStep(props: StepProps) {
+  const step = stepOf(props.card);
+  if (!step) return null;
+  const Step = STEPS[step];
+  return <Step {...props} />;
 }
