@@ -7,11 +7,14 @@ export const resetsText = (count: number) => `${count} reset${count === 1 ? '' :
 export const hitWindow = (agent: AgentLimits) =>
   agent.limits?.find((limit) => !limit.model && limit.percent >= 100);
 
-/** `2 resets available, next expires Fri`. */
+/** `2 resets available, next expires Fri`; past this week, its date (`Dec 26`). */
 export function availableText(credits: NonNullable<AgentLimits['resetCredits']>) {
-  const day =
-    credits.nextExpires &&
-    new Date(credits.nextExpires).toLocaleDateString([], { weekday: 'short' });
+  const at = credits.nextExpires ? new Date(credits.nextExpires) : undefined;
+  const thisWeek = at && at.getTime() - Date.now() < 6 * 86_400_000;
+  const day = at?.toLocaleDateString(
+    [],
+    thisWeek ? { weekday: 'short' } : { month: 'short', day: 'numeric' },
+  );
   return `${resetsText(credits.available)} available${day ? `, next expires ${day}` : ''}`;
 }
 
