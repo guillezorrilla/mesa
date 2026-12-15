@@ -3,8 +3,9 @@ import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { useToast } from '@/components/Toast';
 import { useClient } from '@/lib/MesaRoot';
 import { useCall } from '@/lib/useCommand';
+import { forgetLost } from './forgetLost';
 import { removalMessage } from './removalMessage';
-import { forgetLost, removeFinished } from './removeFinished';
+import { removeFinished } from './removeFinished';
 import { reviewOf, without } from './reviewStore';
 import { watchProgress } from './watchProgress';
 

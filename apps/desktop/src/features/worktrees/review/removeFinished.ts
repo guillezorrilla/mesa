@@ -1,21 +1,9 @@
 import type { StaleRemoved, WorktreeProgress } from '@mesa/core';
-import type { useCall } from '@/lib/useCommand';
+import type { Call } from '@/lib/useCommand';
 import { watchProgress } from './watchProgress';
-
-type Call = ReturnType<typeof useCall>;
 
 /** What a batch removed, why each one that stopped it stays, by path, or why it did not start. */
 export type Removal = { removed?: StaleRemoved; failed: Record<string, string>; error?: string };
-
-/** Forgets the project's registrations whose folder is gone; why not, when it is refused. */
-export async function forgetLost(call: Call, project: string) {
-  const preview = await call('worktrees.preview', { project, action: 'cleanup' });
-  if (!preview.ok) return preview.error.message;
-  if (!preview.data.allowed) return preview.data.reasons.join('; ');
-  const { token } = preview.data;
-  const done = await call('worktrees.apply', { project, action: 'cleanup', token });
-  return done.ok ? done.data.warning : done.error.message;
-}
 
 /** Removes the finished worktrees at `paths` under one token; `onStep` hears how far it is. */
 export async function removeFinished(

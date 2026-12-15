@@ -31,6 +31,9 @@ export function useCall() {
   );
 }
 
+/** What `useCall` returns, for a function that calls commands outside a component. */
+export type Call = ReturnType<typeof useCall>;
+
 /** Calls a command and resolves with its data; a failure goes to the toast and resolves undefined. */
 export function useRun() {
   const call = useCall();
