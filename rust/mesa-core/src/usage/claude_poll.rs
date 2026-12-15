@@ -87,11 +87,14 @@ pub fn reading(answer: &Value) -> Option<Value> {
     .into_iter()
     .filter_map(|(label, kind, key)| limit(label, kind, None, &answer[key]))
     .collect();
-    let mut models: Vec<(String, &Value)> =
-        [("Opus", "seven_day_opus"), ("Sonnet", "seven_day_sonnet")]
-            .into_iter()
-            .map(|(model, key)| (model.to_owned(), &answer[key]))
-            .collect();
+    let mut models: Vec<(String, &Value)> = [
+        ("Opus", "seven_day_opus"),
+        ("Sonnet", "seven_day_sonnet"),
+        ("Fable", "seven_day_fable"),
+    ]
+    .into_iter()
+    .map(|(model, key)| (model.to_owned(), &answer[key]))
+    .collect();
     for scoped in answer["limits"].as_array().into_iter().flatten() {
         let name = scoped["scope"]["model"]["display_name"]
             .as_str()
@@ -111,8 +114,13 @@ pub fn reading(answer: &Value) -> Option<Value> {
         let label = format!("Current week ({model})");
         limits.extend(limit(&label, "weekly-model", Some(model), window));
     }
+    // Overage credits: `spend` now, `extra_usage` on older answers.
+    let spend = &answer["spend"];
     let extra = &answer["extra_usage"];
-    if extra["is_enabled"] == true {
+    if spend["enabled"] == true {
+        let window = json!({"utilization": spend["percent"]});
+        limits.extend(limit("Extra usage", "monthly", None, &window));
+    } else if extra["is_enabled"] == true {
         limits.extend(limit("Extra usage", "monthly", None, extra));
     }
     (!limits.is_empty()).then(|| json!({"limits": limits}))
@@ -166,6 +174,11 @@ mod tests {
         );
         assert!(
             reading(&json!({"extra_usage": {"is_enabled": false, "utilization": 3}})).is_none()
+        );
+        let spend = json!({"spend": {"enabled": true, "used": 500, "limit": 2000, "percent": 25}});
+        assert_eq!(
+            reading(&spend).unwrap()["limits"],
+            json!([{"label": "Extra usage", "kind": "monthly", "percent": 25}])
         );
         assert_eq!(
             token_in(r#"{"claudeAiOauth":{"accessToken":"tok"}}"#).as_deref(),

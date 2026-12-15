@@ -4,7 +4,7 @@ import type { AgentLimits } from '@mesa/core';
 export const resetsText = (count: number) => `${count} reset${count === 1 ? '' : 's'}`;
 
 /** The plan-wide limit a Codex reset credit refills that is hit, if any. */
-export const hitLimit = (agent: AgentLimits) =>
+export const hitWindow = (agent: AgentLimits) =>
   agent.limits?.find((limit) => !limit.model && limit.percent >= 100);
 
 /** `2 resets available, next expires Fri`. */

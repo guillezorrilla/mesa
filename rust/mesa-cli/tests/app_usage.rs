@@ -503,6 +503,17 @@ fn a_reset_spends_once_with_each_outcome_in_words() {
     assert_eq!(data["outcome"], "already-applied");
     assert_eq!(data["retried"], true);
     assert_eq!(live.read("consumed").lines().count(), 4);
+    // An attempt left unanswered over an hour ago is not retried: a new reset gets a new key.
+    live.write(
+        ".mesa/default/usage-resets.json",
+        r#"{"codex":{"id":"stale-attempt","at":"2026-01-01T00:00:00.000Z"}}"#,
+    );
+    let (code, out, _) = reset("reset");
+    assert_eq!(code, Some(0));
+    let data = &serde_json::from_str::<serde_json::Value>(&out).unwrap()["data"];
+    assert_eq!(data["retried"], false);
+    assert_ne!(data["attempt"], "stale-attempt");
+    assert_eq!(live.read("consumed").lines().count(), 5);
     // Polling off: no request at all.
     live.json(
         &["config", "set", "usage.polling.codex", "off", "--json"],
@@ -511,5 +522,5 @@ fn a_reset_spends_once_with_each_outcome_in_words() {
     let (code, out, _) = reset("reset");
     assert_eq!(code, Some(2));
     assert!(out.contains("usage.polling.codex is off"));
-    assert_eq!(live.read("consumed").lines().count(), 4);
+    assert_eq!(live.read("consumed").lines().count(), 5);
 }

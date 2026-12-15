@@ -94,7 +94,8 @@ pub fn poll(file: &Path, agent: &str, forced: bool) -> Value {
     }
     let result = match agent {
         "claude" => crate::usage::claude_poll::read(),
-        _ => crate::usage::codex_account::read(),
+        "codex" => crate::usage::codex_account::read(),
+        _ => Err(("unavailable", format!("Mesa does not poll {agent}"))),
     };
     let failed = result.as_ref().err().map(|(_, reason)| reason.clone());
     let _ = crate::shared::state::change_json::<(), ()>(file, |current| {

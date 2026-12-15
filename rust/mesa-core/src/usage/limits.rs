@@ -212,7 +212,8 @@ fn line(e: &Value) -> String {
     let from = match e["source"].as_str() {
         Some("poll") => " (polled)",
         Some("/usage" | "rateLimits") => " (from a session)",
-        Some(_) => " (from agy)",
+        Some(s) if s.starts_with("agy") => " (from agy)",
+        Some(_) => "",
         None => "",
     };
     let poll = e["poll"]["reason"]

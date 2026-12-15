@@ -5,7 +5,7 @@ import { useToast } from '@/components/Toast';
 import { Button } from '@/components/ui/button';
 import { useRun } from '@/lib/useCommand';
 import { ResetDialog } from './ResetDialog';
-import { availableText, hitLimit, OUTCOME_TITLES } from './resetText';
+import { availableText, hitWindow, OUTCOME_TITLES } from './resetText';
 
 /**
  * A Codex row's reset credits (#1355, B, orca's Use reset): shown only while a limit a credit can
@@ -18,7 +18,7 @@ export function ResetCallout(props: { agent: AgentLimits; onChanged: () => void 
   const run = useRun();
   const toast = useToast();
   const credits = props.agent.resetCredits;
-  const hit = hitLimit(props.agent);
+  const hit = hitWindow(props.agent);
   if (!credits?.available || !hit) return null;
   const use = async () => {
     setBusy(true);

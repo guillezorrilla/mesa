@@ -428,7 +428,7 @@ Not: Usage ledger, a session's own report.
 
 ## Reset credit
 
-An earned Codex credit that refills its hit rate-limit windows at once (`resetCredits: {available, nextExpires}` on a Polled reading). `mesa usage reset codex` spends one after confirmation (`--yes` in a script; the Usage popover's Codex row offers Use reset only while a limit it can refill is hit); each attempt is written to `usage-resets.json` with a fresh id, Codex's idempotency key, before the call, and an unanswered attempt is retried with the same id, so a credit is never spent twice. Outcomes: `reset`, `nothing-eligible`, `no-credit`, `already-applied`. Mesa never spends one by itself.
+An earned Codex credit that refills its hit rate-limit windows at once (`resetCredits: {available, nextExpires}` on a Polled reading). `mesa usage reset codex` spends one after confirmation (`--yes` in a script; the Usage popover's Codex row offers Use reset only while a limit it can refill is hit); each attempt is written to `usage-resets.json` with a fresh id, Codex's idempotency key, before the call, and an unanswered attempt is retried with the same id for an hour, so a retry never spends a second credit. Outcomes: `reset`, `nothing-eligible`, `no-credit`, `already-applied`. Mesa never spends one by itself.
 Not: Codex credit balance (`balance`), Continue after a limit resets.
 
 ## Limited session

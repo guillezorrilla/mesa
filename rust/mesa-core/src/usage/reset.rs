@@ -25,19 +25,34 @@ pub fn words(outcome: &str) -> &'static str {
             "Nothing to reset: no Codex limit a credit can refill is hit. No credit was spent."
         }
         "no-credit" => "No reset credit is left on this Codex account. Nothing was spent.",
-        _ => "This reset was already applied; no second credit was spent.",
+        "already-applied" => "This reset was already applied; no second credit was spent.",
+        _ => {
+            "Codex answered with an outcome Mesa does not know; read the limits to see what changed."
+        }
     }
 }
 
 /// The attempt to make: the unsettled one again, else a new one written now. Its id, and
 /// whether it is a retry.
+/// How long an unanswered attempt is retried with its key: an hour.
+const RETRY_MS: i64 = 60 * 60 * 1000;
+
 fn attempt(file: &Path) -> Option<(String, bool)> {
     crate::shared::state::change_json::<(String, bool), ()>(file, |current| {
         let mut all = current
             .and_then(Value::as_object)
             .cloned()
             .unwrap_or_default();
-        if let Some(open) = all.get("codex").filter(|a| a.get("outcome").is_none())
+        // An unanswered attempt is retried with its key only while it is recent, so a new reset
+        // days later is not read as the old one already applied.
+        let recent = |a: &&Value| {
+            let at = a["at"].as_str().and_then(crate::shared::schema::iso_ms);
+            at.is_some_and(|at| crate::shared::state::now_ms() - at < RETRY_MS)
+        };
+        if let Some(open) = all
+            .get("codex")
+            .filter(|a| a.get("outcome").is_none())
+            .filter(recent)
             && let Some(id) = open["id"].as_str()
         {
             return Change::Next(Value::Object(all.clone()), (id.to_owned(), true));
