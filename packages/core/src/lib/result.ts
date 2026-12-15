@@ -35,20 +35,3 @@ export class MesaError extends Error {
     this.details = details;
   }
 }
-
-export function ok<T>(data: T): Ok<T> {
-  return { ok: true, data };
-}
-
-export function fail(code: ErrorCode, message: string, details?: unknown): Fail {
-  return {
-    ok: false,
-    error: details === undefined ? { code, message } : { code, message, details },
-  };
-}
-
-/** A thrown MesaError keeps its code; anything else is `internal`. */
-export function toFail(error: unknown): Fail {
-  if (error instanceof MesaError) return fail(error.code, error.message, error.details);
-  return fail('internal', error instanceof Error ? error.message : String(error));
-}

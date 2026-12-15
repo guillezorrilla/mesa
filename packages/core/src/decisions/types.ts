@@ -59,8 +59,6 @@ export const QuestionsSchema = z
   .min(1)
   .refine((qs) => distinct(qs.map((q) => q.id)), 'question ids must differ');
 
-export type Choice = z.infer<typeof ChoiceSchema>;
-export type Score = z.infer<typeof ScoreSchema>;
 export type Question = z.infer<typeof QuestionSchema>;
 
 const probability = z.number().min(0).max(1);

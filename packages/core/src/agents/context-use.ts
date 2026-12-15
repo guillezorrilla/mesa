@@ -15,4 +15,3 @@ export const ContextUseSchema = z.strictObject({
   /** The native per-turn reasoning effort, when recorded with this reading. */
   effort: z.string().optional(),
 });
-export type ContextUse = z.infer<typeof ContextUseSchema>;

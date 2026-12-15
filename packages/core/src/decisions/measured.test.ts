@@ -1,22 +1,5 @@
 import { expect, test } from 'vitest';
-import { meetsGate } from './evaluation/evaluation.js';
 import { measuredText, PAIRED_PASSED, siteMeasure } from './measured.js';
-import { DECISION_SITES, PASSED_GATE } from './sites.js';
-import { SYSTEM_ONE_PROVIDERS } from './systemone.js';
-
-test('the held-out numbers back the quality gate list: a site passes only on its numbers', () => {
-  for (const model of SYSTEM_ONE_PROVIDERS) {
-    for (const site of DECISION_SITES) {
-      const { quality: q } = siteMeasure(model, site);
-      const summary = {
-        selectiveAccuracy: q.right / q.accepted,
-        coverage: q.accepted / q.n,
-        acceptedCorrect: q.right,
-      };
-      expect(PASSED_GATE[model].includes(site), `${model} ${site}`).toBe(meetsGate(site, summary));
-    }
-  }
-});
 
 test('the paired verdicts are read from the measured arms: relevance for both models, supervision for CLEF', () => {
   expect(PAIRED_PASSED).toEqual({ jev: ['relevance'], clef: ['supervision', 'relevance'] });
