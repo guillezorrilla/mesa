@@ -48,7 +48,7 @@ test('the Help screen lists every command from mesa help --agent, with its flags
     ),
   );
 
-  expect(calls).toContainEqual(['--json', 'help', '--agent']);
+  expect(calls).toContainEqual(['--json', 'help', '--agent', '--all']);
   const commands = byTestId('help-command');
   expect(commands.map((c) => c.querySelector('h3')?.textContent)).toEqual([
     'mesa send <session> <prompt> [--force]',

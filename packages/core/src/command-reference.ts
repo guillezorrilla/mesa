@@ -1,5 +1,5 @@
 /**
- * One mesa command as `mesa help --agent --json` prints it: what agents and the Help screen read.
+ * One mesa command as `mesa help --agent --all --json` prints it: what agents and the Help screen read.
  * The Rust mesa builds it (rust/mesa-core/src/cli/help.rs) from its command table (rust/mesa-core/commands.json,
  * ADR-0035); core holds only the shape, so the app can render it. Help has no core function.
  */

@@ -27,7 +27,7 @@ export const doctorCommands = {
     'diagnostics',
     ...(event ? ['--event', event] : []),
   ]),
-  'help.reference': command<CommandReference[]>('help', '--agent'),
+  'help.reference': command<CommandReference[]>('help', '--agent', '--all'),
   'hooks.status': command<HooksStatus>('hooks', 'status'),
   /** Codex's `hint` says how to review its hooks, which Codex asks after their commands change. */
   'hooks.install': command<

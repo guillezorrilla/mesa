@@ -411,11 +411,13 @@ pub(crate) fn worker_receipt(
     data.insert("agent".into(), record["agent"].clone());
     data.insert("model".into(), record["model"].clone());
     data.insert("state".into(), record["lastState"]["state"].clone());
-    let facts = ["worker", "task", "branch", "agent", "model", "state"]
-        .into_iter()
-        .filter_map(|k| Some(format!("{k} {}", data.get(k)?.as_str()?)))
-        .collect::<Vec<_>>()
-        .join("  ");
+    let facts = [
+        "worker", "task", "branch", "worktree", "agent", "model", "state",
+    ]
+    .into_iter()
+    .filter_map(|k| Some(format!("{k} {}", data.get(k)?.as_str()?)))
+    .collect::<Vec<_>>()
+    .join("  ");
     let mut lines = vec![facts];
     for (key, value) in extra {
         if let Some(v) = value {
@@ -1137,7 +1139,7 @@ mod tests {
     #[test]
     fn a_worker_start_says_a_short_receipt_with_next_last() {
         let record = json!({"id": "a1b2c3d4", "agent": "claude", "model": "opus", "goal": "Chart the tides",
-            "worktree": {"path": "/w/lantern-cove/session-calm-cove-a1", "branch": "session/calm-cove-a1"},
+            "worktree": {"path": "/Users/someone/.mesa/default/worktrees/lantern-cove/session-calm-cove-a1b2", "branch": "session/calm-cove-a1"},
             "lastState": {"state": "working", "confidence": 0.85}, "tmux": {"session": "mesa", "window": "a1b2c3d4"}});
         let record = record.as_object().unwrap();
         let (data, text) = worker_receipt(
@@ -1162,7 +1164,7 @@ mod tests {
         let lines: Vec<&str> = text.lines().collect();
         assert_eq!(
             lines[0],
-            "worker a1b2c3d4  task t-a1  branch session/calm-cove-a1  agent claude  model opus  state working"
+            "worker a1b2c3d4  task t-a1  branch session/calm-cove-a1  worktree /Users/someone/.mesa/default/worktrees/lantern-cove/session-calm-cove-a1b2  agent claude  model opus  state working"
         );
         assert_eq!(lines[1], "warning: slow");
         assert!(lines[2].starts_with("next: end your turn"));

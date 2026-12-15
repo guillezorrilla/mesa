@@ -49,12 +49,22 @@ fn help(call: &Call) -> Result<ExitCode, String> {
         let data = Value::Array(members.into_iter().cloned().collect());
         return Ok(say_data(call.json, &data, &text));
     }
-    let text = if !agent {
-        port::main_help(table.commands.clone(), table.globals.clone())?
-    } else if call.values.given("all") {
+    if agent && !call.values.given("all") {
+        // The index's data is the families too, so --json never carries the whole reference.
+        let data: Vec<Value> = families(&reference)
+            .into_iter()
+            .map(|(family, members)| {
+                let names: Vec<&Value> = members.iter().map(|c| &c["name"]).collect();
+                json!({"family": family, "commands": names})
+            })
+            .collect();
+        let text = index(&reference, &table.globals);
+        return Ok(say_data(call.json, &Value::Array(data), &text));
+    }
+    let text = if agent {
         markdown(&reference, &table.globals)?
     } else {
-        index(&reference, &table.globals)
+        port::main_help(table.commands.clone(), table.globals.clone())?
     };
     Ok(say_data(call.json, &Value::Array(reference), &text))
 }

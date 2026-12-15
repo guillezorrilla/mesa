@@ -51,8 +51,8 @@ pub fn started(target: &str, output: &str) -> Vec<String> {
 }
 
 /// The worker ids each step of one turn started: a `mesa worker` step's own, or, when it printed
-/// none (a script tool's dispatch receipt), the receipts in the first later step that has any,
-/// before the next `mesa worker` step. `steps` are each tool step's command and output.
+/// none (a script tool's dispatch receipt), the receipts in the first later step that has any and
+/// runs no other mesa command (a poll's result), before the next `mesa worker` step. `steps` are each tool step's command and output.
 pub fn by_step(steps: &[Option<(&str, &str)>]) -> Vec<Vec<String>> {
     let mut found = vec![Vec::new(); steps.len()];
     let mut waiting = None;
@@ -63,7 +63,7 @@ pub fn by_step(steps: &[Option<(&str, &str)>]) -> Vec<Vec<String>> {
         if runs_worker(target) {
             found[at] = started(target, output);
             waiting = found[at].is_empty().then_some(at);
-        } else if let Some(start) = waiting {
+        } else if let Some(start) = waiting.filter(|_| !target.contains("mesa ")) {
             found[start] = receipts(output);
             if !found[start].is_empty() {
                 waiting = None;
