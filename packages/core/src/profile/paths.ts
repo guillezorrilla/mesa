@@ -1,8 +1,5 @@
 import { join } from 'node:path';
 
-// Node builtins only: the `mesa` entrypoint reads it (`@mesa/core/paths`) before loading core
-// (ADR-0032).
-
 /**
  * Where a profile keeps its files, `<home>/.mesa/<profile>/`, and the name of its tmux socket. The
  * only module that knows the layout.
