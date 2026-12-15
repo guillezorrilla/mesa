@@ -108,6 +108,7 @@ fn fields() -> Vec<(&'static str, S)> {
                 ("run", Matches(ulid)),
             ])),
         ),
+        ("bot", o(text())),
         ("parent", o(Matches(is_session_id))),
         ("about", o(Matches(is_session_id))),
         ("runFailure", o(text())),

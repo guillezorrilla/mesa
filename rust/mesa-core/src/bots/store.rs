@@ -1,0 +1,84 @@
+//! The profile's `bots.yaml`: each bot's record as its schema reads it, changed under the file's
+//! lock. A bot's purpose and memory are its vault note's (bots/note.rs).
+
+use std::path::{Path, PathBuf};
+
+use serde_json::Value;
+
+use crate::cli::dispatch::Call;
+use crate::cli::output::Failure;
+use crate::shared::schema::*;
+
+const HEADER: &str = "Mesa bots: change them with mesa bots set.";
+/// The agents a bot runs on.
+pub(crate) const AGENTS: &[&str] = &["claude", "codex"];
+const NAME_CHARS: usize = 40;
+
+fn file(call: &Call) -> PathBuf {
+    Path::new(&crate::profile::context::path_of(call, "root")).join("bots.yaml")
+}
+
+/// Whether `name` can name a bot: a slug, as its vault note and its branch are named by it.
+pub(crate) fn is_name(name: &str) -> bool {
+    !name.is_empty() && name.len() <= NAME_CHARS && crate::shared::slug::slugify(name) == name
+}
+
+fn schema() -> S {
+    let line = || Text {
+        trim: true,
+        min: 1,
+        max: 200,
+    };
+    let bot = obj(vec![
+        ("id", line()),
+        ("name", Pattern(is_name, "a bot's name is a slug")),
+        ("project", opt(line())),
+        ("agent", Enum(AGENTS)),
+        ("model", opt(line())),
+        ("effort", opt(line())),
+    ]);
+    refine(
+        List(Box::new(bot)),
+        vec![(unique, "bot names must be unique", &[])],
+    )
+}
+
+fn unique(bots: &Value) -> bool {
+    let bots = bots.as_array().map(Vec::as_slice).unwrap_or_default();
+    (0..bots.len())
+        .all(|i| position(&bots[..i], bots[i]["name"].as_str().unwrap_or_default()).is_none())
+}
+
+/// Every bot, in the order they were made; none with no file.
+pub(crate) fn list(call: &Call) -> Result<Vec<Value>, Failure> {
+    crate::shared::yaml_list::read(&file(call), &schema())
+}
+
+/// Where the bot named `name` is in `bots`, case aside.
+pub(crate) fn position(bots: &[Value], name: &str) -> Option<usize> {
+    let lower = js_trim(name).to_lowercase();
+    bots.iter().position(|b| {
+        b["name"]
+            .as_str()
+            .is_some_and(|n| n.to_lowercase() == lower)
+    })
+}
+
+pub(crate) fn unknown(name: &str) -> Failure {
+    Failure::new("not_found", format!("no bot {name}; see mesa bots list"))
+}
+
+/// The bot named `name`.
+pub(crate) fn get(call: &Call, name: &str) -> Result<Value, Failure> {
+    let mut bots = list(call)?;
+    let at = position(&bots, name).ok_or_else(|| unknown(name))?;
+    Ok(bots.swap_remove(at))
+}
+
+/// `change` made to the bots under the file's lock.
+pub(crate) fn update<T>(
+    call: &Call,
+    change: impl FnOnce(&mut Vec<Value>) -> Result<T, Failure>,
+) -> Result<T, Failure> {
+    crate::shared::yaml_list::update(&file(call), &schema(), HEADER, change)
+}

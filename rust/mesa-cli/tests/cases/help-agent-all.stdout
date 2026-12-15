@@ -372,6 +372,46 @@ Restore portable data into a new --profile with a new --vault path
 
 Example: `mesa --profile restored backup restore --vault /tmp/restored-vault /tmp/backup.json`
 
+## bots
+
+### `mesa bots create <name> [--purpose <string>] [--project <string>] [--agent <string>] [--model <string>] [--effort <string>]`
+
+Make a bot: a named agent with a purpose and a memory of its own, kept in the vault note bots/<name>.md
+
+- `--purpose <string>`: What the bot is for, in your words; it goes in its vault note
+- `--project <string>`: The project it works on; default: none (General)
+- `--agent <string>`: claude or codex; default: the project mesa.yaml, else the profile default
+- `--model <string>`: The model of its Home session; default: the agent's own
+- `--effort <string>`: The effort of its Home session; default: the agent's own
+
+Example: `mesa bots create scout --project lantern-cove --purpose "Watch the tide-table issues"`
+
+### `mesa bots list`
+
+The profile's bots
+
+Example: `mesa bots list`
+
+### `mesa bots show <name>`
+
+One bot: its settings and the purpose in its vault note
+
+Example: `mesa bots show scout`
+
+### `mesa bots set <name> [pairs...]`
+
+Change a bot: name, purpose, project, agent, model, effort; several at once, all or none. An empty value clears one. Says whether each applies now or from its next Home session
+
+Example: `mesa bots set scout model sonnet effort high`
+
+### `mesa bots remove <name> [--stop]`
+
+Remove a bot; its vault note stays
+
+- `--stop`: Stop its sessions first; without it a bot with one that has not ended stays
+
+Example: `mesa bots remove scout`
+
 ## browser
 
 ### `mesa browser annotate-preview <session> --url <string> --title <string> --selector <string> --text <string> --comment <string> --selection-profile <string>`

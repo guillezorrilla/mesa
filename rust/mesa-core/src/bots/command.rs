@@ -1,0 +1,217 @@
+//! `mesa bots create`, `list`, `show` and `set`: a bot's record and its note, made, read and
+//! changed together.
+
+use std::process::ExitCode;
+
+use serde_json::{Value, json};
+
+use crate::bots::crew::{self, Crew};
+use crate::bots::note::{self, Change, Recorded};
+use crate::bots::{fields, store};
+use crate::cli::dispatch::Call;
+use crate::cli::output::{Failure, say_data};
+
+pub fn answer(call: &Call) -> Option<ExitCode> {
+    let done = match call.name.as_str() {
+        "bots list" => list(call),
+        "bots show" => show(call),
+        "bots create" => create(call),
+        "bots set" => set(call),
+        "bots remove" => crate::bots::remove::remove(call),
+        _ => return None,
+    };
+    Some(done.unwrap_or_else(|failure| failure.answer(call.json)))
+}
+
+fn list(call: &Call) -> Result<ExitCode, Failure> {
+    let bots = store::list(call)?;
+    let rows: Vec<Vec<&str>> = bots
+        .iter()
+        .map(|b| {
+            let text = |key: &str| b[key].as_str();
+            vec![
+                text("name").unwrap_or_default(),
+                text("agent").unwrap_or_default(),
+                text("project").unwrap_or("General"),
+                text("model").unwrap_or_default(),
+            ]
+        })
+        .collect();
+    let text = if rows.is_empty() {
+        "no bots".to_owned()
+    } else {
+        crate::cli::columns::columns(&rows).join("\n")
+    };
+    Ok(say_data(call.json, &json!(bots), &text))
+}
+
+fn show(call: &Call) -> Result<ExitCode, Failure> {
+    let config = crate::profile::config::opened(call)?;
+    let bot = store::get(call, call.arg("name"))?;
+    let data = shown(&config, bot)?;
+    let text = crate::shared::yaml::write(&data, None);
+    Ok(say_data(call.json, &data, text.trim_end()))
+}
+
+/// The record `bot` with what its note says.
+fn shown(config: &Value, mut bot: Value) -> Result<Value, Failure> {
+    let name = bot["name"].as_str().unwrap_or_default().to_owned();
+    let body = note::body(config, &name)?;
+    bot["purpose"] = json!(note::purpose(&body));
+    bot["note"] = json!(note::path(&name));
+    Ok(bot)
+}
+
+/// The agent a new bot runs on with none given: its project's, else the profile's, when a bot
+/// can run on it.
+fn default_agent(call: &Call, config: &Value, project: Option<&str>) -> Result<String, Failure> {
+    let own = match project.filter(|p| !p.is_empty()) {
+        Some(project) => {
+            let dir = crate::receipts::record_scope::project_path(call, project)?;
+            crate::projects::registry::project_full(&dir)?["agent"].clone()
+        }
+        None => Value::Null,
+    };
+    let agent = own.as_str().or(config["defaultAgent"].as_str());
+    let agent = agent.filter(|a| store::AGENTS.contains(a));
+    Ok(agent.unwrap_or("claude").to_owned())
+}
+
+fn create(call: &Call) -> Result<ExitCode, Failure> {
+    let config = crate::profile::config::opened(call)?;
+    crew::refuse_from_a_bot(&Crew::load(call)?, "making a bot")?;
+    let given = |flag: &str| call.values.value(flag);
+    let id = crate::shared::state::uuid().ok_or_else(|| Failure::internal("no random id"))?;
+    let agent = match given("agent") {
+        Some(agent) => agent.to_owned(),
+        None => default_agent(call, &config, given("project"))?,
+    };
+    let purpose = given("purpose")
+        .map(|text| note::checked_purpose(&config, text))
+        .transpose()?;
+    let (bot, kept, recorded) = store::update(call, |bots| {
+        let name = call.arg("name");
+        if store::position(bots, name).is_some() {
+            return Err(taken(name));
+        }
+        let mut bot = json!({"id": id});
+        fields::put(&mut bot, "name", name)?;
+        fields::put(&mut bot, "agent", &agent)?;
+        for key in ["project", "model", "effort"] {
+            if let Some(value) = given(key) {
+                fields::put(&mut bot, key, value)?;
+            }
+        }
+        fields::check(call, &bot)?;
+        let name = bot["name"].as_str().unwrap_or_default().to_owned();
+        let kept = note::exists(&config, &name);
+        let of = Change {
+            bot: &name,
+            renamed: None,
+            said: &format!("Made bot {name}"),
+        };
+        let ((), recorded) = note::change(call, &config, &of, |body| {
+            if let Some(purpose) = &purpose {
+                note::set_purpose(body, purpose);
+            }
+            Ok(())
+        })?;
+        bots.push(bot.clone());
+        Ok((bot, kept, recorded))
+    })?;
+    let data = shown(&config, bot)?;
+    let (name, path) = (words(&data["name"]), words(&data["note"]));
+    let text = if kept {
+        format!("made bot {name}; it keeps the memory in {path}, which was there already")
+    } else {
+        format!("made bot {name}; its purpose and memory are in {path}")
+    };
+    Ok(crate::receipts::write::recorded(
+        call.json, data, &text, recorded,
+    ))
+}
+
+fn words(value: &Value) -> String {
+    value.as_str().unwrap_or_default().to_owned()
+}
+
+fn taken(name: &str) -> Failure {
+    Failure::new("usage", format!("there is a bot named {name} already"))
+}
+
+fn set(call: &Call) -> Result<ExitCode, Failure> {
+    let pairs = fields::pairs(call.rest("pairs"))?;
+    let config = crate::profile::config::opened(call)?;
+    let crew = Crew::load(call)?;
+    crew::refuse_from_a_bot(&crew, "changing a bot")?;
+    let purpose = pairs
+        .iter()
+        .find(|(key, _)| *key == "purpose")
+        .map(|(_, text)| note::checked_purpose(&config, text))
+        .transpose()?;
+    // shortcut: a full disk between the note and bots.yaml keeps the note's half, put it back
+    // when that is ever seen.
+    let (was, bot, recorded) = store::update(call, |bots| {
+        let name = call.arg("name");
+        let at = store::position(bots, name).ok_or_else(|| store::unknown(name))?;
+        let mut next = bots[at].clone();
+        for (key, value) in pairs.iter().filter(|(key, _)| *key != "purpose") {
+            fields::put(&mut next, key, value)?;
+        }
+        let (was, now) = (words(&bots[at]["name"]), words(&next["name"]));
+        if store::position(bots, &now).is_some_and(|other| other != at) {
+            return Err(taken(&now));
+        }
+        fields::check(call, &next)?;
+        let renamed = (was != now).then_some(now.as_str());
+        let mut recorded: Recorded = (Value::Null, None);
+        if purpose.is_some() || renamed.is_some() {
+            let said = match renamed {
+                Some(now) => format!("Renamed bot {was} to {now}"),
+                None => format!("Changed the purpose of bot {was}"),
+            };
+            let of = Change {
+                bot: &was,
+                renamed,
+                said: &said,
+            };
+            ((), recorded) = note::change(call, &config, &of, |body| {
+                if let Some(purpose) = &purpose {
+                    note::set_purpose(body, purpose);
+                }
+                Ok(())
+            })?;
+        }
+        bots[at] = next.clone();
+        Ok((was, next, recorded))
+    })?;
+    let name = words(&bot["name"]);
+    if name != was {
+        crew::rename(&crew::sessions(call), &crew, &was, &name)?;
+    }
+    let mut data = shown(&config, bot)?;
+    let changes: Vec<Value> = pairs
+        .iter()
+        .map(|(key, _)| json!({"key": key, "applies": fields::applies(key)}))
+        .collect();
+    let next = changes.iter().any(|c| c["applies"] == fields::NEXT);
+    data["applies"] = json!(if next { fields::NEXT } else { fields::NOW });
+    let text: Vec<String> = changes
+        .iter()
+        .map(|c| {
+            let when = if c["applies"] == fields::NEXT {
+                "from its next Home session"
+            } else {
+                "now"
+            };
+            format!("{name}: {} applies {when}", words(&c["key"]))
+        })
+        .collect();
+    data["changes"] = json!(changes);
+    Ok(crate::receipts::write::recorded(
+        call.json,
+        data,
+        &text.join("\n"),
+        recorded,
+    ))
+}

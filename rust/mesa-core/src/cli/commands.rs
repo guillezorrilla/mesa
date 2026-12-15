@@ -503,6 +503,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "vault context" => crate::vault::project_context::answer(call),
         "vault mcp" => crate::vault::mcp::answer(call),
         "automations add" => crate::automations::rules::answer(call),
+        name if name.starts_with("bots ") => crate::bots::command::answer(call),
         "worktrees rerun" => crate::worktrees::rerun::answer(call),
         "logs projects" | "logs envs" | "logs setup" | "logs login" | "logs enable" => {
             crate::logs::cloud::answer(call)

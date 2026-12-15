@@ -613,6 +613,73 @@
       "example": "mesa --profile restored backup restore --vault /tmp/restored-vault /tmp/backup.json"
     },
     {
+      "name": "bots create",
+      "summary": "Make a bot: a named agent with a purpose and a memory of its own, kept in the vault note bots/<name>.md",
+      "args": [
+        "name"
+      ],
+      "flags": {
+        "purpose": {
+          "type": "string",
+          "description": "What the bot is for, in your words; it goes in its vault note"
+        },
+        "project": {
+          "type": "string",
+          "description": "The project it works on; default: none (General)"
+        },
+        "agent": {
+          "type": "string",
+          "description": "claude or codex; default: the project mesa.yaml, else the profile default"
+        },
+        "model": {
+          "type": "string",
+          "description": "The model of its Home session; default: the agent's own"
+        },
+        "effort": {
+          "type": "string",
+          "description": "The effort of its Home session; default: the agent's own"
+        }
+      },
+      "example": "mesa bots create scout --project lantern-cove --purpose \"Watch the tide-table issues\""
+    },
+    {
+      "name": "bots list",
+      "summary": "The profile's bots",
+      "args": [],
+      "example": "mesa bots list"
+    },
+    {
+      "name": "bots show",
+      "summary": "One bot: its settings and the purpose in its vault note",
+      "args": [
+        "name"
+      ],
+      "example": "mesa bots show scout"
+    },
+    {
+      "name": "bots set",
+      "summary": "Change a bot: name, purpose, project, agent, model, effort; several at once, all or none. An empty value clears one. Says whether each applies now or from its next Home session",
+      "args": [
+        "name",
+        "pairs..."
+      ],
+      "example": "mesa bots set scout model sonnet effort high"
+    },
+    {
+      "name": "bots remove",
+      "summary": "Remove a bot; its vault note stays",
+      "args": [
+        "name"
+      ],
+      "flags": {
+        "stop": {
+          "type": "boolean",
+          "description": "Stop its sessions first; without it a bot with one that has not ended stays"
+        }
+      },
+      "example": "mesa bots remove scout"
+    },
+    {
       "name": "browser annotate-preview",
       "summary": "Preview the exact page element and user comment for a session",
       "args": [

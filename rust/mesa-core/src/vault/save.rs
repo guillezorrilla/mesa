@@ -348,7 +348,7 @@ fn note(call: &Call, piped: Option<String>) -> Result<ExitCode, ExitCode> {
 type Odds = (Map<String, Value>, Option<f64>);
 
 /// A note's frontmatter and body.
-type Note = (Map<String, Value>, String);
+pub(crate) type Note = (Map<String, Value>, String);
 
 /// The CLI's `decimal(value, name)`: `Number(value)`, finite and not blank.
 fn decimal(json: bool, value: &str, name: &str) -> Result<f64, ExitCode> {

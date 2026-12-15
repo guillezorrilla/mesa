@@ -10,6 +10,7 @@ Mesa laid out this vault. Agents that read or write it follow this file. Every n
   - `wiki/decisions/<YYYY-MM-DD>-<slug>.md`: a decision with its rationale, and Faro's probabilities and confidence when it has them.
   - `wiki/sessions/<id>.md`: a session's summary.
   - `wiki/notes/`: any other note: a fact, a finding, how something works.
+- `bots/<name>.md`: one note per bot, with its Purpose and Memory. Yours to edit; a bot saves to its own with `mesa bots remember`.
 - `receipts/`: written by Mesa only for what is worth keeping: a deliberate decision with its rationale, a material guardrail block or override, and a substantive change to a vault note. Routine session events, sends, reads, retries, and writes that change nothing have none. Each is markdown with YAML frontmatter (times as `YYYY-MM-DDTHH:mm`, which Obsidian shows as dates). Read them; never write or edit one.
 - `daily/`: one note per day.
 - `index.md`: a catalog of the notes in `wiki/` and `projects/`, one line each: `- [[wiki/notes/tide-sources]]: one-line summary`. Update it when you add, rename, or remove a note.

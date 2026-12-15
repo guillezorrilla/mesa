@@ -45,6 +45,11 @@ Commands:
   tickets team <team>                      List a Linear team's current and next cycles, its open projects, and the custom views a view can follow
   backup create                            Back up profile settings, registered projects, and saved prompts; retain the latest five
   backup restore <file>                    Restore portable data into a new --profile with a new --vault path
+  bots create <name>                       Make a bot: a named agent with a purpose and a memory of its own, kept in the vault note bots/<name>.md
+  bots list                                The profile's bots
+  bots show <name>                         One bot: its settings and the purpose in its vault note
+  bots set <name> [pairs...]               Change a bot: name, purpose, project, agent, model, effort; several at once, all or none. An empty value clears one. Says whether each applies now or from its next Home session
+  bots remove <name>                       Remove a bot; its vault note stays
   browser annotate-preview <session>       Preview the exact page element and user comment for a session
   browser annotate-send <session>          Recheck and send a page annotation through the session guardrail
   browser select <session>                 Register the current browser element for a session
