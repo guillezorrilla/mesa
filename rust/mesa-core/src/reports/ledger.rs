@@ -49,6 +49,8 @@ fn report_schema() -> S {
         ("files", opt(list(text()))),
         ("details", opt(text())),
         ("tool", opt(text())),
+        ("summary", opt(text())),
+        ("prompt", opt(text())),
         ("state", opt(Enum(STATES))),
     ])
 }
@@ -219,6 +221,18 @@ fn event_report(child: &Value, e: &Map<String, Value>) -> Option<Option<Value>> 
             .and_then(Value::as_str)
     {
         report["tool"] = json!(short(tool, 60)?);
+        if tool != "AskUserQuestion" {
+            let input = crate::agents::prompt_readers::field(e.get("payload"), "tool_input");
+            let summary = crate::agents::prompt_readers::tool_summary(tool, input);
+            report["summary"] = json!(short(&summary.replace(['\n', '\r'], " "), 160)?);
+        }
+        // The id mesa prompt gives it, so the parent can deny it without reading the pane.
+        if child["agent"] == "claude"
+            && child["view"] != "structured"
+            && let Some(prompt) = crate::sessions::answer::pending::claude_permission_id(e)
+        {
+            report["prompt"] = json!(prompt);
+        }
     }
     Some(Some(report))
 }

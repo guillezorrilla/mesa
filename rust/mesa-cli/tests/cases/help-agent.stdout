@@ -1769,6 +1769,24 @@ Answer a worker's question (mesa report question): types the answer into the wor
 
 Example: `mesa reports reply q-7k2m "Metres"`
 
+### `mesa reports deny <worker> --prompt <string> --reason <string>`
+
+From a worker's parent: turn down the worker's permission prompt with a reason, which it gets as its next message; the person can still answer first, and the first answer wins
+
+- `--prompt <string>` (required): The prompt's id, from the waiting report or mesa prompt <worker>
+- `--reason <string>` (required): What the worker should do instead
+
+Example: `mesa reports deny a1b2c3d4 --prompt 0a1b2c3d4e5f --reason "Do not push; commit and report"`
+
+### `mesa reports allow <worker> --prompt <string> --reason <string>`
+
+From a worker's parent, with sessions.coordinatorAllows on: allow the worker's permission prompt once, with a reason; refused when a project's mesa.yaml sets coordinatorAllows: false or the guardrail blocks or asks
+
+- `--prompt <string>` (required): The prompt's id, from the waiting report or mesa prompt <worker>
+- `--reason <string>` (required): Why the task needs it
+
+Example: `mesa reports allow a1b2c3d4 --prompt 0a1b2c3d4e5f --reason "The task runs the tide tests"`
+
 ## check
 
 ### `mesa check <project> [--checkout <string>] [--timeout <string>]`

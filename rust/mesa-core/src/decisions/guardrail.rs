@@ -40,11 +40,7 @@ pub(crate) fn secrets(config: Option<&Value>) -> Option<Vec<String>> {
 /// faro.ts's `level`: the project's `guardrail` from its mesa.yaml through the registry, none
 /// when the registry, the entry or the file does not read (its catch).
 fn level(call: &Call, project: &str) -> Option<String> {
-    let registry = crate::projects::registry::registry(Path::new(
-        &crate::profile::context::path_of(call, "registry"),
-    ))?;
-    let entry = registry.iter().find(|e| e["name"] == project)?;
-    let project = crate::projects::registry::project_full(entry["path"].as_str()?).ok()?;
+    let project = crate::projects::registry::project_named(call, project)?;
     Some(project["guardrail"].as_str()?.to_owned())
 }
 

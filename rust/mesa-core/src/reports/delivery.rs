@@ -188,13 +188,23 @@ fn report_lines(r: &Value) -> Vec<String> {
             vec![format!("- {who} ended ({state}).")]
         }
         "waiting" => {
-            let what = match r["tool"].as_str() {
-                Some("AskUserQuestion") => "a question".to_owned(),
-                tool => format!("a {} permission prompt", tool.unwrap_or("permission")),
+            let child = text(r, "child");
+            let tool = r["tool"].as_str();
+            if tool == Some("AskUserQuestion") {
+                return vec![format!(
+                    "- {who} is waiting on a person to answer a question; only a person answers it there: mesa attach {child}"
+                )];
+            }
+            let what = format!("a {} permission prompt", tool.unwrap_or("permission"));
+            let (named, id) = match r["prompt"].as_str() {
+                Some(id) => (format!(" {id}"), id.to_owned()),
+                None => (String::new(), format!("<id from mesa prompt {child}>")),
             };
+            let summary = r["summary"]
+                .as_str()
+                .map_or(String::new(), |s| format!(": {s}"));
             vec![format!(
-                "- {who} is waiting on a person to answer {what}; only a person answers it there: mesa attach {}",
-                text(r, "child")
+                "- {who} is waiting on a person to answer {what}{named}{summary}; a person may answer it, or turn it down so it goes another way: mesa reports deny {child} --prompt {id} --reason \"<what to do instead>\""
             )]
         }
         _ => match r["message"].as_str().filter(|m| !m.is_empty()) {
@@ -297,7 +307,9 @@ fn who_said(rest: &str, words: String) -> Option<Value> {
         let state = state.trim_end_matches(").");
         ("ended".to_owned(), format!("Ended ({state})"))
     } else if let Some(waits) = what.strip_prefix("is waiting on a person to answer ") {
-        let waits = waits.split("; only").next().unwrap_or_default();
+        let waits = ["; only", "; a person may"]
+            .iter()
+            .fold(waits, |w, m| w.split(m).next().unwrap_or_default());
         (
             "waiting".to_owned(),
             format!("Waits on a person to answer {waits}"),
@@ -482,5 +494,26 @@ mod tests {
         );
         assert_eq!(read[5]["text"], "Ended (stopped)");
         assert!(read_prompt("Split the berth planner rework.").is_none());
+    }
+
+    #[test]
+    fn a_waiting_report_names_its_prompt_and_how_to_deny_it() {
+        let waiting = json!({"child": "ab12cd34", "childName": "tide (tests)", "kind": "waiting", "at": "2026-09-28T12:00:00.000Z", "tool": "Bash", "summary": "pnpm test; rm -rf dist", "prompt": "0a1b2c3d4e5f"});
+        let sent = prompt(std::slice::from_ref(&waiting)).unwrap();
+        assert!(sent.contains(
+            "a Bash permission prompt 0a1b2c3d4e5f: pnpm test; rm -rf dist; a person may answer it"
+        ));
+        assert!(sent.contains(
+            "mesa reports deny ab12cd34 --prompt 0a1b2c3d4e5f --reason \"<what to do instead>\""
+        ));
+        let read = read_prompt(&sent).unwrap();
+        assert_eq!(
+            read[0]["text"],
+            "Waits on a person to answer a Bash permission prompt 0a1b2c3d4e5f: pnpm test; rm -rf dist"
+        );
+        let mut unnamed = waiting;
+        unnamed.as_object_mut().unwrap().remove("prompt");
+        let sent = prompt(&[unnamed]).unwrap();
+        assert!(sent.contains("--prompt <id from mesa prompt ab12cd34>"));
     }
 }

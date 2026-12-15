@@ -63,6 +63,19 @@ const SessionRecordFields = z.strictObject({
   brief: z.literal(true).optional(),
   /** A worker kept awake after it reports (`mesa worker --keep-awake`), not put to sleep. */
   keepAwake: z.literal(true).optional(),
+  /**
+   * Its coordinator's latest answer to its permission prompt for the person (`mesa reports
+   * deny|allow`, ADR-0003): the answer, the coordinator, its reason, the tool and when.
+   */
+  coordinatorAnswer: z
+    .strictObject({
+      answer: z.enum(['allow', 'deny']),
+      by: z.string(),
+      reason: z.string(),
+      tool: z.string().optional(),
+      at: z.string(),
+    })
+    .optional(),
   /** The task it was started for (`mesa worker --task`; CONTEXT.md, Task). */
   task: z.string().optional(),
   /** Provenance assigned before an automation's agent starts. */

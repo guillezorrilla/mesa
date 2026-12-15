@@ -409,7 +409,7 @@ pub(crate) fn without_brief(goal: &str) -> &str {
 /// `workerBrief`: the paragraph a worker's goal ends with.
 pub fn worker_brief(parent: &str) -> String {
     format!(
-        "{BRIEF_START} {parent}. When your work is done, run mesa report done \"<what you did, found, and left>\" exactly once; mesa report failed \"<why>\" when it is not done, never hiding a failure in prose; mesa report blocked \"<what you need>\" when {parent} must act. Keep a report to about three sentences; put more in a file and pass it with --details <file>. Until then your last reply each turn reaches it. To ask it something, run mesa report question \"<question>\" and end your turn; its answer comes as your next prompt. Do not poll, sleep, or loop waiting for it. Start no workers of your own unless your task asks you to. Send your parent no progress messages; your report is the one message."
+        "{BRIEF_START} {parent}. When your work is done, run mesa report done \"<what you did, found, and left>\" exactly once; mesa report failed \"<why>\" only when you could not finish (a check that fails is a result: report done with the problems listed), never hiding a failure in prose; mesa report blocked \"<what you need>\" when {parent} must act. Keep a report to about three sentences; put more in a file and pass it with --details <file>. Until then your last reply each turn reaches it. To ask it something, run mesa report question \"<question>\" and end your turn; its answer comes as your next prompt. Do not poll, sleep, or loop waiting for it. Start no workers of your own unless your task asks you to. Send your parent no progress messages; your report is the one message."
     )
 }
 
@@ -1075,4 +1075,20 @@ fn kept_receipt(
     let written =
         crate::receipts::write::write(Path::new(&vault), &ctx.profile, &argv, action, ms)?;
     Some((written, None))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_brief_names_the_parent_and_keeps_failed_for_work_not_finished() {
+        let brief = worker_brief("pa12rent");
+        assert!(brief.starts_with("[mesa] You are a worker started by session pa12rent."));
+        assert!(brief.contains(
+            "mesa report failed \"<why>\" only when you could not finish (a check that fails is a result: report done with the problems listed)"
+        ));
+        let goal = format!("Chart the tides\n\n{brief}");
+        assert_eq!(without_brief(&goal), "Chart the tides");
+    }
 }

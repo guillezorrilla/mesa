@@ -277,6 +277,7 @@ fn send(
         from: None,
         no_from: true,
         asks: false,
+        answered: false,
     };
     Some(
         match crate::sessions::input::send::sent_with(call, id, text, None, flags)? {

@@ -12,7 +12,16 @@ export type InboxItem = {
   id: string;
   session: string;
   at: string;
-  kind: 'input-required' | 'finished' | 'subagent' | 'doctor' | 'automation' | 'release' | 'gate';
+  kind:
+    | 'input-required'
+    | 'finished'
+    | 'subagent'
+    | 'doctor'
+    | 'automation'
+    | 'release'
+    | 'gate'
+    /** A coordinator allowed its worker's prompt (ADR-0003); kept read, for the person to review. */
+    | 'coordinator';
   title: string;
   /**
    * What a session's notice calls it: its card's title (sessionTitle), else `Session <id>`. Read

@@ -3146,6 +3146,46 @@
       "example": "mesa reports reply q-7k2m \"Metres\""
     },
     {
+      "name": "reports deny",
+      "summary": "From a worker's parent: turn down the worker's permission prompt with a reason, which it gets as its next message; the person can still answer first, and the first answer wins",
+      "args": [
+        "worker"
+      ],
+      "flags": {
+        "prompt": {
+          "type": "string",
+          "required": true,
+          "description": "The prompt's id, from the waiting report or mesa prompt <worker>"
+        },
+        "reason": {
+          "type": "string",
+          "required": true,
+          "description": "What the worker should do instead"
+        }
+      },
+      "example": "mesa reports deny a1b2c3d4 --prompt 0a1b2c3d4e5f --reason \"Do not push; commit and report\""
+    },
+    {
+      "name": "reports allow",
+      "summary": "From a worker's parent, with sessions.coordinatorAllows on: allow the worker's permission prompt once, with a reason; refused when a project's mesa.yaml sets coordinatorAllows: false or the guardrail blocks or asks",
+      "args": [
+        "worker"
+      ],
+      "flags": {
+        "prompt": {
+          "type": "string",
+          "required": true,
+          "description": "The prompt's id, from the waiting report or mesa prompt <worker>"
+        },
+        "reason": {
+          "type": "string",
+          "required": true,
+          "description": "Why the task needs it"
+        }
+      },
+      "example": "mesa reports allow a1b2c3d4 --prompt 0a1b2c3d4e5f --reason \"The task runs the tide tests\""
+    },
+    {
       "name": "check",
       "summary": "Run the project's check (mesa.yaml check) and print one line when it passes, or only its errors and the log path when it fails",
       "args": [

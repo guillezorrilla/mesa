@@ -2935,6 +2935,7 @@ test('shortcut settings validate conflicts and update the active profile key', a
       workerSleepMinutes: 0,
       guidelines: true,
       keepAwake: 'off',
+      coordinatorAllows: false,
     },
     usage: { dailyAlertUsd: 0, weeklyAlertUsd: 0, monthlyAlertUsd: 0, prices: {} },
     sidebar: { tabStyle: 'compact' },

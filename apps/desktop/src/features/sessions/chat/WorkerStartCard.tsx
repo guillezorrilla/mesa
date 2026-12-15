@@ -6,7 +6,7 @@ import { Muted } from '@/components/Muted';
 import { Stat } from '@/components/Stat';
 import { cn } from '@/lib/utils';
 import { StateIcon } from '../StateIcon';
-import { type CrewCard, PHASE_STATE, phaseWords } from '../selected/crewPlan';
+import { type CrewCard, coordinatorWords, PHASE_STATE, phaseWords } from '../selected/crewPlan';
 import { StopWorkerDialog } from '../selected/StopWorkerDialog';
 import { WorkerMessageField } from '../selected/WorkerMessageField';
 import { stateTone } from '../stateTone';
@@ -119,6 +119,11 @@ function WorkerRow(props: { card: CrewCard }) {
         </span>
         {worker.diff && <Stat className="shrink-0 text-[11px]" {...worker.diff} />}
       </div>
+      {coordinatorWords(worker) && (
+        <Muted size="xs" data-testid="worker-start-coordinator" className="ml-6.5 truncate">
+          {coordinatorWords(worker)}
+        </Muted>
+      )}
       {composing && (
         <WorkerMessageField
           title={card.title}

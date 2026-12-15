@@ -112,6 +112,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         from: None,
         no_from: false,
         asks: true,
+        answered: false,
     };
     let refused = match crate::sessions::input::send::sent_with(call, &child, &prompt, None, flags)?
     {

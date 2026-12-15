@@ -129,6 +129,25 @@ fn prompt_id(event: Option<&Map<String, Value>>, p: &Prompt) -> String {
     hash.iter().map(|b| format!("{b:02x}")).collect::<String>()[..12].to_owned()
 }
 
+/// The id `read` gives the Claude Code permission prompt hook event `event` raised, read
+/// without its pane, so a Child report can name it; none for any other event.
+pub fn claude_permission_id(event: &Map<String, Value>) -> Option<String> {
+    let payload = event.get("payload");
+    let tool = crate::agents::prompt_readers::field(payload, "tool_name")?.as_str()?;
+    if event.get("event")? != "PermissionRequest" || tool == "AskUserQuestion" {
+        return None;
+    }
+    let input = crate::agents::prompt_readers::field(payload, "tool_input");
+    let prompt = Prompt {
+        kind: "permission",
+        tool: Some(tool.to_owned()),
+        summary: crate::agents::prompt_readers::tool_summary(tool, input),
+        options: crate::agents::prompt_readers::allow_deny("1"),
+        free_text: None,
+    };
+    Some(prompt_id(Some(event), &prompt))
+}
+
 /// The CLI's text of a pending prompt: why Mesa cannot answer it, or the prompt, its options,
 /// and how to answer.
 fn said(data: &Value) -> String {

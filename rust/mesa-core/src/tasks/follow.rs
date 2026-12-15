@@ -165,6 +165,7 @@ fn followed(call: &Call, text: &str) -> Result<ExitCode, Failure> {
         from: None,
         no_from: false,
         asks: true,
+        answered: false,
     };
     match crate::sessions::input::send::sent_with(call, &to, &prompt, None, flags) {
         Some(Ok(done)) => warnings.extend(done.warning),

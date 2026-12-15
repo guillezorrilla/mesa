@@ -9,6 +9,7 @@ import {
   Hourglass,
   Moon,
   ScrollText,
+  ShieldCheck,
   SquareTerminal,
 } from 'lucide-react';
 import { Muted } from '@/components/Muted';
@@ -151,6 +152,20 @@ export function SessionSettingsPanel(props: { onSavedPrompts: () => void }) {
               value={String(config.sessions.reportHoldSeconds ?? 120)}
               options={REPORT_HOLD}
               toValue={Number}
+            />
+          }
+        />
+        <SettingRow
+          icon={ShieldCheck}
+          title="Let coordinators allow their workers' permission prompts"
+          description="A coordinator may allow its own worker's prompt once, with a reason, when the guardrail allows what it runs. You give up being the only one who allows a prompt: you still see it with Allow and Deny, the first answer wins, and the Inbox keeps each allow for you to review. A project's mesa.yaml coordinatorAllows: false keeps it off there."
+          htmlFor="sessions-coordinator-allows"
+          keywords="worker coordinator crew permission prompt allow approve"
+          control={
+            <ToggleField
+              id="sessions-coordinator-allows"
+              path="sessions.coordinatorAllows"
+              checked={config.sessions.coordinatorAllows}
             />
           }
         />

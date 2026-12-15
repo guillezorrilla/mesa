@@ -1,6 +1,7 @@
 import Bot from 'lucide-react-native/icons/bot';
 import CircleCheck from 'lucide-react-native/icons/circle-check';
 import MessageCircleQuestion from 'lucide-react-native/icons/message-circle-question';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
 import Signpost from 'lucide-react-native/icons/signpost';
 import Sparkles from 'lucide-react-native/icons/sparkles';
 import Stethoscope from 'lucide-react-native/icons/stethoscope';
@@ -17,6 +18,7 @@ const KINDS = {
   subagent: [Bot, 'text-muted-foreground'],
   doctor: [Stethoscope, 'text-muted-foreground'],
   release: [Sparkles, 'text-muted-foreground'],
+  coordinator: [ShieldCheck, 'text-muted-foreground'],
 } as const;
 
 /** A notice's kind as a mark in a soft round tile; decoration, its title says what it is. */

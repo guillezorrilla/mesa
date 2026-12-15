@@ -1,6 +1,6 @@
 # ADR-0003: Session state comes from agent hooks first, agent listings second, tmux tail last
 
-Status: accepted, amended 2026-11-14 (Structured view, #1186)
+Status: accepted, amended 2026-12-15 (a coordinator answers its worker's prompt, #1349)
 Date: 2026-09-24
 
 ## Context
@@ -154,3 +154,14 @@ The 2026-09-24 line "never relayed through Mesa" now reads: never relayed by an 
 ## Amendment 2026-11-14: hooks in Structured view (#1186, ADR-0029)
 
 The hooks fire in `mesa host`'s stream-json mode (SessionStart, UserPromptSubmit, PreToolUse, Stop and SessionEnd measured; PermissionRequest and Notification not yet), with the window's `MESA_SESSION_ID`, so the first signal source is unchanged. The host's own turn start and end are a second signal; the tmux tail is not read for a Structured session.
+
+## Amendment 2026-12-15: a coordinator may deny, and by opt-in allow, its own worker's prompt (#1349)
+
+"Never relayed by an agent" (2026-11-12) has one exception, decided by the owner on 2026-12-12 in epic #1346, after orca's orchestration (https://orca.dev/docs/cli/orchestration): a crew stalled overnight on one worker's permission prompt that only a person could answer.
+
+- **Deny, always.** A worker's parent now (`parentNow`, so a resumed or handed-off coordinator still counts) may deny that worker's permission prompt with a reason: `mesa reports deny <worker> --prompt <id> --reason "<what to do instead>"`. A pane's prompt is denied as a person's Deny (Escape), then the reason is typed as the worker's next message, past the waiting state the record still shows, since a denial fires no hook; a Structured session's deny carries the reason to the agent. Any other caller, a person included, is refused: a person uses `mesa answer`.
+- **Allow, opt-in.** With `sessions.coordinatorAllows` on (Settings > Sessions, default off), the parent may allow the prompt once with a reason: `mesa reports allow`. It answers `allow`, never "always allow", and never a question, plan approval or folder trust. The command or path the prompt names passes the guardrail first, as a sent prompt does: `block` refuses the allow whatever the setting, and `ask` leaves it for the person. A project's mesa.yaml `coordinatorAllows: false` wins over the profile. Only the direct parent, one level up: a grandparent is refused.
+- **The person keeps the prompt.** The desktop and the phone still show it with Allow and Deny, and the first answer wins: a later one, the coordinator's or the person's, is stale by the prompt id, as before. The `answer` receipt names the coordinator (`by`), the reason, the tool and, for an allow, the guardrail's verdict with its Decision; the worker's record keeps `coordinatorAnswer`, which its crew card shows, and an allow leaves a read notice in the Inbox for the person to review.
+- **The waiting report names the prompt.** A `waiting` Child report carries the tool, its command or path, and, for a Claude Code pane, the prompt id (`claude_permission_id`, the id `mesa prompt` gives, worked out from the hook event alone), so the coordinator can decide without attaching.
+
+Evidence: unit tests in `reports/coordinator.rs` (parent, stranger, setting off, project override, guardrail block and ask) and `reports/delivery.rs` (the waiting line), the app cases in `app_reports.rs`, and the live check on a throwaway profile recorded in #1349's pull request.

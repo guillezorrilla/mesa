@@ -134,6 +134,7 @@ pub fn sent(
         from: call.values.value("from"),
         no_from: call.values.given("no-from"),
         asks: true,
+        answered: false,
     };
     sent_with(call, id, prompt, notes, flags)
 }
@@ -146,6 +147,9 @@ pub struct Flags<'a> {
     pub no_from: bool,
     /// A person may be asked at the terminal (`confirm`).
     pub asks: bool,
+    /// This call just answered the prompt the record still shows (`mesa reports deny`), so a
+    /// waiting state is no refusal: a denial fires no hook to clear it (ADR-0003).
+    pub answered: bool,
 }
 
 /// `sent` with its options given.
@@ -162,6 +166,7 @@ pub fn sent_with(
         from,
         no_from,
         asks,
+        answered,
     } = flags;
     // The surface a person sent it from, set by a caller in this process (the phone's listener).
     let via = call.values.value("via");
@@ -297,7 +302,7 @@ pub fn sent_with(
         return Some(Err(Refused::Failed(Failure::new("usage", &message))));
     }
     let agent = sender.is_some() || window.is_some() || in_window;
-    if waiting(&r) && (agent || !force) {
+    if waiting(&r) && !answered && (agent || !force) {
         let state = r["lastState"]["state"].as_str().unwrap_or_default();
         let message = if agent {
             format!("session {id} is {state}; a person answers it there (mesa attach {id})")

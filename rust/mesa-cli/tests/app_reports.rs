@@ -20,6 +20,52 @@ fn reports_deliver_text() {
 }
 
 #[test]
+fn reports_deny_empty_reason_json() {
+    case(
+        "reports-deny-empty-reason-json",
+        &[
+            "reports", "deny", "b2c3d4e5", "--prompt", "p1", "--reason", " ", "--json",
+        ],
+        2,
+    );
+}
+
+#[test]
+fn reports_deny_unknown_json() {
+    case(
+        "reports-deny-unknown-json",
+        &[
+            "reports",
+            "deny",
+            "nope",
+            "--prompt",
+            "p1",
+            "--reason",
+            "Run the tide tests instead",
+            "--json",
+        ],
+        3,
+    );
+}
+
+#[test]
+fn reports_allow_unknown_text() {
+    case(
+        "reports-allow-unknown-text",
+        &[
+            "reports",
+            "allow",
+            "nope",
+            "--prompt",
+            "p1",
+            "--reason",
+            "The task runs the tide tests",
+        ],
+        3,
+    );
+}
+
+#[test]
 fn reports_help() {
     case("reports-help", &["reports", "--help"], 0);
 }

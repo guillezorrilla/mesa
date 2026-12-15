@@ -83,6 +83,16 @@ fn fields() -> Vec<(&'static str, S)> {
         ("goal", o(text())),
         ("brief", only(true.into())),
         ("keepAwake", only(true.into())),
+        (
+            "coordinatorAnswer",
+            o(obj(vec![
+                ("answer", Enum(&["allow", "deny"])),
+                ("by", text()),
+                ("reason", text()),
+                ("tool", opt(text())),
+                ("at", Time),
+            ])),
+        ),
         ("task", o(text())),
         (
             "automation",

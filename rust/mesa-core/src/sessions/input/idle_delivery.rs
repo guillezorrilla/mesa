@@ -92,6 +92,7 @@ pub fn deliver_idle(
         from: None,
         no_from: true,
         asks: true,
+        answered: false,
     };
     let mut out = placed(row);
     match crate::sessions::input::send::sent_with(call, id, &what.prompt, None, flags)? {
