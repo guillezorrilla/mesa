@@ -14,10 +14,10 @@ import { importProgress } from './import-progress.js';
 import type { ItemSource } from './items.js';
 import { resolveLink } from './links.js';
 import { pendingImportNotes } from './pending-notes.js';
-import { snapshotRows } from './snapshots.js';
+import { type SnapshotRow, snapshotRows } from './snapshots.js';
 
 /** An imported item as `mesa import list` shows it: its latest snapshot, and its note if any. */
-export type ImportListRow = ReturnType<typeof snapshotRows>[number] & { note?: string };
+export type ImportListRow = SnapshotRow & { note?: string };
 
 /** What a project's imports take beyond the context: the sources, and a Skill run. */
 type ImportServiceDeps = Pick<ImportDeps, 'fetch' | 'sites' | 'run'>;

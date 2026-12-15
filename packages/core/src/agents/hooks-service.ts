@@ -9,7 +9,12 @@ import { codexHome } from './codex/paths.js';
 export type TmuxHookStatus = { socket: string; server: boolean; paneDied: boolean };
 export type HooksStatus = ClaudeHooksStatus & {
   codex: codex.CodexHooksStatus;
-  antigravity: ReturnType<typeof antigravity.hooksStatus>;
+  antigravity: {
+    path: string;
+    installed: boolean;
+    stale: boolean;
+    events: { PreInvocation: boolean };
+  };
   /** Antigravity's mesa-vault and mesa-decisions entries, which install now removes (ADR-0031). */
   antigravityMounts: antigravityMount.MesaMountStatus;
   tmux: TmuxHookStatus;

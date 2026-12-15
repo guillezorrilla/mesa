@@ -1,21 +1,30 @@
 import type {
   MergeMethod,
-  Mesa,
   PrDetail,
   PrList,
   PrPatch,
   PrSetupRow,
   Recorded,
   ReviewVoice,
+  SessionReview,
 } from '@mesa/core';
 import { command, commandWith } from './spec';
 
 /** What `mesa prs start` answers: the session it opened, or the review of that PR already running. */
-export type ReviewStarted = Awaited<ReturnType<Mesa['prs']['start']>>;
+export type ReviewStarted = { session: string; guard: 'deny-rules' | 'prompt' } & (
+  | { existing: true; mode: 'drafts' | 'post' }
+  | { existing: false; round: number; mode: SessionReview['mode']; worktree: string; head: string }
+);
 
 /** What `mesa prs merge` answers: the PR, its method and the head it merged, with the receipt. */
-export type PrMerged = Awaited<ReturnType<Mesa['prs']['merge']>>['result'] &
-  Pick<Recorded<unknown>, 'receipt'>;
+export type PrMerged = {
+  project: string;
+  number: number;
+  method: MergeMethod;
+  head: string;
+  checks: 'failing' | 'passing' | 'pending' | null;
+  autoMerge: MergeMethod | null;
+} & Pick<Recorded<unknown>, 'receipt'>;
 
 /** One pull request: its project and number. */
 export type PrRef = { project: string; number: number };

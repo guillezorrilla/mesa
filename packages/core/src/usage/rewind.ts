@@ -1,7 +1,11 @@
 import { existsSync } from 'node:fs';
 import type { MesaContext } from '../context.js';
 import { localDay } from '../lib/time.js';
+import type { RecordKind } from '../receipts/policy.js';
 import { listReceipts } from '../receipts/store.js';
+import type { SessionRecord } from '../sessions/record/record.js';
+import type { SessionState } from '../sessions/record/states.js';
+import type { UsageTotals } from './records.js';
 import type { usageService } from './service.js';
 import { usageTotals } from './summary.js';
 
@@ -78,4 +82,20 @@ export function rewindService(ctx: MesaContext, usage: ReturnType<typeof usageSe
   };
 }
 
-export type WeeklyRewind = Awaited<ReturnType<ReturnType<typeof rewindService>['week']>>;
+/** The week `mesa usage rewind` answers: its receipts' notes, the sessions that ended, and usage. */
+export type WeeklyRewind = {
+  from: string;
+  through: string;
+  timezone: string;
+  notes: { id: string; kind: RecordKind; at: string; summary: string; path: string }[];
+  sessions: {
+    id: string;
+    name: string;
+    project: string;
+    agent: SessionRecord['agent'];
+    endedAt: string;
+    state: SessionState;
+  }[];
+  usage: UsageTotals;
+  missing: string[];
+};

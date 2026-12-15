@@ -28,16 +28,16 @@ import {
   NO_MODEL,
 } from './evaluate.js';
 import type { Faro } from './faro.js';
-import { siteMeasure } from './measured.js';
+import { type SiteMeasure, siteMeasure } from './measured.js';
 import { PER_TURN_MS, TURN_EXIT_MS } from './models.js';
 import { PACKET_CHARS, type Packet } from './packet.js';
 import { answerRequest, type DecisionAnswer, decisionRequest, REQUEST_SITES } from './request.js';
 import { decisionBinding } from './scope.js';
 import { DECISION_TOOLS, serveDecisions } from './server.js';
-import { sessionDecisions } from './session-decisions.js';
-import { siteMode } from './site-mode.js';
+import { type DecisionUse, sessionDecisions } from './session-decisions.js';
+import { type SiteMode, siteMode } from './site-mode.js';
 import { ACCEPT_AT } from './sites.js';
-import type { Decision } from './types.js';
+import type { Decision, DecisionsModel } from './types.js';
 
 // Decision assistance for sessions (ADR-0019, CONTEXT.md Decision assistance): scoped context and
 // advice for one live session, through `mesa decisions evaluate|context|advise` (which a session's
@@ -314,4 +314,21 @@ export function decisionAssistance(ctx: MesaContext, faro: Pick<Faro, 'ask' | 'd
 
 export type DecisionAssistance = ReturnType<typeof decisionAssistance>;
 
-export type DecisionStatus = ReturnType<DecisionAssistance['status']>;
+/** What a session's details show of its decision assistance (`mesa decisions status`). */
+export type DecisionStatus = {
+  session: string;
+  project: string;
+  model: DecisionsModel;
+  off: boolean;
+  sites: {
+    site: (typeof REQUEST_SITES)[number];
+    mode: SiteMode;
+    acceptAt?: number;
+    experimental?: true;
+    measured?: SiteMeasure;
+  }[];
+  deadlines: Record<AssistMode, number>;
+  packetChars: number;
+  ready: number;
+  use: DecisionUse[];
+};

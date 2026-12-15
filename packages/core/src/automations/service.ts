@@ -7,7 +7,7 @@ import { isOver } from '../sessions/record/lifecycle.js';
 import { type AutomationActions, automationAction } from './actions.js';
 import { automationLaunchd } from './launchd.js';
 import { automationRules } from './rules.js';
-import { type AutomationRun, automationState } from './state.js';
+import { type AutomationRun, type AutomationState, automationState } from './state.js';
 import { observeRules } from './triggers.js';
 
 /** Explicit installation, durable approvals and serial execution for one profile. */
@@ -238,4 +238,10 @@ export function automationsService(
       }),
   };
 }
-export type AutomationStatus = Awaited<ReturnType<ReturnType<typeof automationsService>['status']>>;
+/** The scheduler's state and its launchd job, as `mesa automations status` answers. */
+export type AutomationStatus = AutomationState & {
+  label: string;
+  plist: string;
+  loaded: boolean;
+  pid?: number;
+};

@@ -134,7 +134,7 @@ export function decisionStatus(
   };
 }
 
-export type DecisionDeliveryStatus = ReturnType<typeof decisionStatus>;
+export type DecisionDeliveryStatus = { tool: DeliveryStatus; advice: DeliveryStatus };
 
 /** Whether a pointer carries the `Decisions:` line: while the decision command is configured. */
 export const decisionsReach = (tool: DeliveryStatus) => tool.state === 'configured';
