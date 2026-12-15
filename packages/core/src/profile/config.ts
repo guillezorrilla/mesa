@@ -111,6 +111,13 @@ const ConfigShape = z.strictObject({
       limitWarnAt: z.number().int().min(0).max(100).default(80),
       /** Plan limits (CONTEXT.md): `off` stops Antigravity's background `agy -p /usage` reads. */
       limits: z.strictObject({ antigravity: z.enum(['on', 'off']).default('on') }).prefault({}),
+      /** ADR-0038: `off` stops every request Mesa makes to the provider for that agent's limits. */
+      polling: z
+        .strictObject({
+          claude: z.enum(['on', 'off']).default('on'),
+          codex: z.enum(['on', 'off']).default('on'),
+        })
+        .prefault({}),
       /** List prices by model id, for a model Mesa has none for or one whose price changed. */
       prices: z.record(z.string(), PriceRatesSchema).default({}),
     })

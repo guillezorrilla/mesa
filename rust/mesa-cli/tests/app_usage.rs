@@ -40,7 +40,7 @@ fn agy(live: &common::Live, version: &str, usage: &str) {
     live.tool(
         "agy",
         &format!(
-            "[ \"$1\" = --version ] && {{ echo {version}; exit 0; }}\necho read >> \"$HOME/agy-reads\"\n{usage}\n"
+            "[ \"$1\" = --version ] && {{ echo {version}; exit 0; }}\necho \"$* $AGY_CLI_DISABLE_AUTO_UPDATE\" >> \"$HOME/agy-reads\"\n{usage}\n"
         ),
     );
 }
@@ -57,10 +57,13 @@ fn limits(live: &common::Live, args: &[&str]) -> Vec<serde_json::Value> {
 }
 
 #[test]
-fn antigravity_is_read_from_agy_at_most_every_15_minutes() {
+fn antigravity_is_read_from_agy_on_the_poll_at_most_every_5_minutes() {
     let live = common::Live::new();
     agy(&live, "1.5.30", &format!("echo '{AGY_USAGE}'"));
-    let agents = limits(&live, &[]);
+    // A plain read asks no provider.
+    assert_eq!(limits(&live, &[])[0]["status"], "no-data");
+    assert!(!live.home.join("agy-reads").exists());
+    let agents = limits(&live, &["--poll"]);
     assert_eq!(agents.len(), 1, "{agents:?}");
     let ag = &agents[0];
     assert_eq!(ag["agent"], "antigravity");
@@ -72,7 +75,9 @@ fn antigravity_is_read_from_agy_at_most_every_15_minutes() {
     assert_eq!(ag["limits"][0]["resets"], "2099-01-05T06:00:00.000Z");
     assert!(ag["limits"][0]["resetsIn"].as_i64().unwrap() > 0);
     assert_eq!(ag["tightest"]["percent"], 25);
-    limits(&live, &[]);
+    // As orca runs it: agy usage on 1.5.22 or newer, with its auto-update off.
+    assert_eq!(live.read("agy-reads"), "usage --output-format json true\n");
+    limits(&live, &["--poll"]);
     assert_eq!(live.read("agy-reads").lines().count(), 1);
     let refreshed = live.json(&["usage", "limits", "--refresh", "--json"], &[]);
     assert_eq!(
@@ -125,11 +130,11 @@ fn an_old_or_signed_out_agy_says_why_it_has_no_numbers() {
         ".mesa/default/usage-limits.json",
         r#"{"antigravity":{"at":"2026-01-01T00:00:00.000Z","source":"agy /usage","limits":[{"label":"Weekly Limit (Tide Models)","kind":"weekly-model","percent":40}]}}"#,
     );
-    let kept = &limits(&live, &[])[0];
+    let kept = &limits(&live, &["--poll"])[0];
     assert_eq!(kept["limits"][0]["percent"], 40, "{kept}");
     assert_eq!(kept["stale"], true);
     live.write(".mesa/default/usage-limits.json", "{}");
-    let old = &limits(&live, &[])[0];
+    let old = &limits(&live, &["--poll"])[0];
     assert_eq!(old["status"], "unavailable");
     assert!(
         old["reason"]
@@ -148,9 +153,19 @@ fn an_old_or_signed_out_agy_says_why_it_has_no_numbers() {
         "echo 'Authentication required. Please visit the URL to log in:'\nsleep 60",
     );
     let started = std::time::Instant::now();
-    let out = &limits(&live, &[])[0];
+    let out = &limits(&live, &["--poll"])[0];
     assert!(started.elapsed().as_secs() < 20);
     assert_eq!(out["status"], "not-signed-in");
+    // It waits for a refresh, as orca holds a sign-in read: no browser opens in the background.
+    live.write(
+        ".mesa/default/usage-limits.json",
+        r#"{"antigravity":{"at":"2026-01-01T00:00:00.000Z","status":"not-signed-in","reason":"agy is not signed in; run agy login"}}"#,
+    );
+    let held = live.json(&["usage", "limits", "--poll", "--json"], &[]);
+    assert_eq!(
+        held["data"]["refreshed"][0]["reason"],
+        "agy is not signed in; refresh to try again"
+    );
 }
 
 #[test]
@@ -165,7 +180,7 @@ fn installed_agents_come_tightest_first_each_with_a_status_without_numbers() {
         "[ \"$1\" = login ] && { echo 'Logged in using ChatGPT'; exit 0; }; exit 1",
     );
     agy(&live, "1.5.30", &format!("echo '{AGY_USAGE}'"));
-    let agents = limits(&live, &[]);
+    let agents = limits(&live, &["--poll"]);
     let words: Vec<_> = agents
         .iter()
         .map(|a| (a["agent"].as_str().unwrap(), a["status"].as_str()))
@@ -175,7 +190,7 @@ fn installed_agents_come_tightest_first_each_with_a_status_without_numbers() {
         [
             ("antigravity", None),
             ("claude", Some("not-signed-in")),
-            ("codex", Some("no-data"))
+            ("codex", Some("unavailable"))
         ]
     );
     // A tighter Codex reading moves it first.
@@ -252,4 +267,249 @@ fn a_limit_at_the_warning_percent_raises_one_inbox_notice_per_window() {
     );
     limits(&live, &[]);
     assert_eq!(notices().len(), 1);
+}
+
+/// An invented Claude Code token; the test fails if it shows anywhere Mesa writes.
+const TOKEN: &str = "sk-ant-oat01-invented-7f3a9c";
+
+/// Claude Code signed in, its login in a fake Keychain item, and a fake curl answering `status`
+/// with `body`: it logs each request's URL line, and `auth` when the token came as a bearer.
+fn claude_provider(live: &common::Live, status: &str, body: &str) {
+    live.tool(
+        "claude",
+        r#"[ "$1" = auth ] && { echo '{"loggedIn":true,"subscriptionType":"max"}'; exit 0; }; exit 1"#,
+    );
+    live.tool(
+        "security",
+        &format!(
+            "[ \"$1 $3\" = 'find-generic-password Claude Code-credentials' ] && {{ echo '{{\"claudeAiOauth\":{{\"accessToken\":\"{TOKEN}\"}}}}'; exit 0; }}; exit 44"
+        ),
+    );
+    live.tool(
+        "curl",
+        &format!(
+            "cfg=$(cat)\nprintf '%s\\n' \"$cfg\" | grep '^url' >> \"$HOME/curl-urls\"\ncase \"$cfg\" in *'Bearer {TOKEN}'*) echo auth >> \"$HOME/curl-auth\" ;; esac\nprintf 'HTTP/1.1 {status}\\r\\ncontent-type: application/json\\r\\n\\r\\n%s' '{body}'\n"
+        ),
+    );
+}
+
+const CLAUDE_USAGE: &str = r#"{"five_hour":{"utilization":42,"resets_at":"2099-01-01T05:00:00Z"},"seven_day":{"utilization":17,"resets_at":"2099-01-05T00:00:00Z"},"seven_day_opus":{"utilization":64,"resets_at":"2099-01-05T00:00:00Z"}}"#;
+
+/// Every file under the home and the case's folder, with the binary's outputs, holds no token.
+fn assert_no_token(live: &common::Live, outputs: &[String]) {
+    fn walk(dir: &std::path::Path, found: &mut Vec<String>) {
+        for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                walk(&path, found);
+            } else if std::fs::read(&path)
+                .is_ok_and(|b| String::from_utf8_lossy(&b).contains(TOKEN))
+            {
+                found.push(path.display().to_string());
+            }
+        }
+    }
+    let mut found = Vec::new();
+    walk(&live.home, &mut found);
+    walk(&live.cwd, &mut found);
+    assert!(found.is_empty(), "the token was written to {found:?}");
+    assert!(
+        outputs.iter().all(|o| !o.contains(TOKEN)),
+        "the token was printed"
+    );
+}
+
+#[test]
+fn claude_is_polled_with_its_own_login_and_the_token_goes_nowhere_else() {
+    let live = common::Live::new();
+    claude_provider(&live, "200 OK", CLAUDE_USAGE);
+    let (code, out, err) = live.run(&["usage", "limits", "--poll", "--json"], "", &[]);
+    assert_eq!(code, Some(0), "{err}");
+    let answer: serde_json::Value = serde_json::from_str(&out).unwrap();
+    let claude = &answer["data"]["agents"][0];
+    assert_eq!(claude["source"], "poll");
+    assert_eq!(claude["plan"], "max");
+    assert_eq!(claude["tightest"]["window"], "Opus weekly");
+    assert_eq!(claude["limits"][0]["percent"], 42);
+    assert_eq!(live.read("curl-auth"), "auth\n");
+    assert_eq!(
+        live.read("curl-urls"),
+        "url = \"https://api.anthropic.com/api/oauth/usage\"\n"
+    );
+    // Polled 5 minutes ago or less: not again; a refresh asks now.
+    let (_, again, _) = live.run(&["usage", "limits", "--poll", "--json"], "", &[]);
+    assert_eq!(live.read("curl-urls").lines().count(), 1);
+    let (_, text, _) = live.run(&["usage", "limits", "--refresh"], "", &[]);
+    assert_eq!(live.read("curl-urls").lines().count(), 2);
+    assert!(text.contains("(polled)"), "{text}");
+    assert_no_token(&live, &[out, err, again, text]);
+}
+
+#[test]
+fn polling_off_sends_nothing_and_keeps_only_what_sessions_report() {
+    let live = common::Live::new();
+    claude_provider(&live, "200 OK", CLAUDE_USAGE);
+    limits(&live, &["--poll"]);
+    live.json(
+        &["config", "set", "usage.polling.claude", "off", "--json"],
+        &[],
+    );
+    live.write(
+        ".mesa/default/usage-limits.json",
+        r#"{"claude":{"at":"2026-01-01T00:00:00.000Z","source":"/usage","limits":[{"label":"Current session","kind":"5h","percent":7}]}}"#,
+    );
+    let claude = &limits(&live, &["--refresh"])[0];
+    assert_eq!(claude["source"], "/usage");
+    assert_eq!(claude["limits"][0]["percent"], 7);
+    assert_eq!(live.read("curl-urls").lines().count(), 1);
+    assert!(
+        !live
+            .read(".mesa/default/usage-polled.json")
+            .contains("claude")
+    );
+}
+
+#[test]
+fn a_401_reads_not_signed_in_and_waits_for_a_refresh_and_a_failure_backs_off() {
+    let live = common::Live::new();
+    claude_provider(&live, "401 Unauthorized", r#"{"error":"invalid"}"#);
+    let claude = &limits(&live, &["--poll"])[0];
+    assert_eq!(claude["status"], "not-signed-in");
+    assert_eq!(claude["poll"]["reason"], "Not signed in");
+    // Long past 5 minutes, the poll still waits for a refresh.
+    let polled = live.read(".mesa/default/usage-polled.json");
+    live.write(
+        ".mesa/default/usage-polled.json",
+        &polled.replace("\"triedAt\": \"20", "\"triedAt\": \"19"),
+    );
+    limits(&live, &["--poll"]);
+    assert_eq!(live.read("curl-urls").lines().count(), 1);
+    limits(&live, &["--refresh"]);
+    assert_eq!(live.read("curl-urls").lines().count(), 2);
+    // A server error backs off past the 5 minutes, keeping what the session reported.
+    claude_provider(&live, "500 Internal Server Error", "{}");
+    live.write(
+        ".mesa/default/usage-limits.json",
+        r#"{"claude":{"at":"2026-01-01T00:00:00.000Z","source":"/usage","limits":[{"label":"Current session","kind":"5h","percent":7}]}}"#,
+    );
+    let claude = &limits(&live, &["--refresh"])[0];
+    assert_eq!(claude["source"], "/usage");
+    assert_eq!(claude["poll"]["reason"], "Anthropic answered 500");
+    let polled = live.read(".mesa/default/usage-polled.json");
+    live.write(
+        ".mesa/default/usage-polled.json",
+        &polled.replace("\"triedAt\": \"20", "\"triedAt\": \"19"),
+    );
+    let skipped = live.json(&["usage", "limits", "--poll", "--json"], &[]);
+    assert_eq!(
+        skipped["data"]["refreshed"][0]["reason"],
+        "backing off after a failed read"
+    );
+    assert_eq!(live.read("curl-urls").lines().count(), 3);
+}
+
+/// A fake Codex whose app-server answers a limits read (a 5-hour limit hit, two reset credits)
+/// and spends a credit per new key as `$HOME/outcome` says, logging each key; `drop` in it
+/// answers nothing, as a dropped connection.
+fn codex_provider(live: &common::Live) {
+    live.tool(
+        "codex",
+        r#"[ "$1" = login ] && { echo 'Logged in using ChatGPT'; exit 0; }
+while IFS= read -r line; do
+  case "$line" in
+    *'"method":"initialize"'*) echo '{"id":1,"result":{"userAgent":"codex/0.0.0-invented"}}' ;;
+    *'account/rateLimits/read'*) echo '{"id":2,"result":{"rateLimits":{"limitId":"codex","planType":"plus","primary":{"usedPercent":100,"windowDurationMins":300,"resetsAt":4070908800},"secondary":{"usedPercent":30,"windowDurationMins":10080}},"rateLimitResetCredits":{"availableCount":2,"credits":[{"id":"c1","status":"available","grantedAt":1,"expiresAt":4071000000,"resetType":"codexRateLimits"}]}}}' ;;
+    *'account/rateLimitResetCredit/consume'*)
+      key=$(printf '%s' "$line" | sed 's/.*"idempotencyKey":"\([^"]*\)".*/\1/')
+      if grep -qx "$key" "$HOME/consumed" 2>/dev/null; then echo '{"id":2,"result":{"outcome":"alreadyRedeemed"}}'; continue; fi
+      echo "$key" >> "$HOME/consumed"
+      outcome=$(cat "$HOME/outcome")
+      [ "$outcome" = drop ] && exit 0
+      echo "{\"id\":2,\"result\":{\"outcome\":\"$outcome\"}}" ;;
+  esac
+done
+"#,
+    );
+}
+
+#[test]
+fn codex_is_polled_through_its_app_server_with_its_reset_credits() {
+    let live = common::Live::new();
+    codex_provider(&live);
+    let codex = &limits(&live, &["--poll"])[0];
+    assert_eq!(codex["source"], "poll");
+    assert_eq!(codex["plan"], "plus");
+    assert_eq!(codex["tightest"]["percent"], 100);
+    assert_eq!(
+        codex["resetCredits"],
+        serde_json::json!({"available": 2, "nextExpires": "2099-01-02T01:20:00.000Z"})
+    );
+}
+
+#[test]
+fn a_reset_spends_once_with_each_outcome_in_words() {
+    let live = common::Live::new();
+    codex_provider(&live);
+    let refused = live.run(&["usage", "reset", "codex", "--json"], "", &[]);
+    assert_eq!(refused.0, Some(2), "{refused:?}");
+    assert!(
+        refused
+            .1
+            .contains("confirm with mesa usage reset codex --yes")
+    );
+    let reset = |outcome: &str| {
+        live.write("outcome", outcome);
+        live.run(&["usage", "reset", "codex", "--yes", "--json"], "", &[])
+    };
+    for (said, outcome, words) in [
+        (
+            "reset",
+            "reset",
+            "Codex's limits are reset; one reset credit was spent.",
+        ),
+        (
+            "nothingToReset",
+            "nothing-eligible",
+            "Nothing to reset: no Codex limit a credit can refill is hit. No credit was spent.",
+        ),
+        (
+            "noCredit",
+            "no-credit",
+            "No reset credit is left on this Codex account. Nothing was spent.",
+        ),
+    ] {
+        let (code, out, err) = reset(said);
+        assert_eq!(code, Some(0), "{err}");
+        let data = &serde_json::from_str::<serde_json::Value>(&out).unwrap()["data"];
+        assert_eq!(data["outcome"], outcome);
+        assert_eq!(data["words"], words);
+        assert_eq!(data["retried"], false);
+    }
+    // After a reset, the limits were read again.
+    assert!(
+        live.read(".mesa/default/usage-polled.json")
+            .contains("resetCredits")
+    );
+    // A dropped answer: the retry reuses the attempt's key, so the credit is spent once.
+    let (code, out, _) = reset("drop");
+    assert_eq!(code, Some(1));
+    assert!(
+        out.contains("it retries this attempt, so no second credit is spent"),
+        "{out}"
+    );
+    let (code, out, _) = reset("reset");
+    assert_eq!(code, Some(0));
+    let data = &serde_json::from_str::<serde_json::Value>(&out).unwrap()["data"];
+    assert_eq!(data["outcome"], "already-applied");
+    assert_eq!(data["retried"], true);
+    assert_eq!(live.read("consumed").lines().count(), 4);
+    // Polling off: no request at all.
+    live.json(
+        &["config", "set", "usage.polling.codex", "off", "--json"],
+        &[],
+    );
+    let (code, out, _) = reset("reset");
+    assert_eq!(code, Some(2));
+    assert!(out.contains("usage.polling.codex is off"));
+    assert_eq!(live.read("consumed").lines().count(), 4);
 }

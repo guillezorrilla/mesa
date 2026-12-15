@@ -1,6 +1,9 @@
-//! Antigravity's Plan limits (#1314 part 3): read by running `agy -p /usage --output-format json`
-//! headlessly, as orca does (it needs `agy` 1.1.11 or newer), at most every 15 minutes and on
-//! `--refresh`, never per session. agy 1.5.30 answers (numbers invented):
+//! Antigravity's Plan limits (#1314 part 3, #1454): read by running agy headlessly as orca does
+//! (docs/spikes/usage-polling.md): `agy usage --output-format json` on agy 1.5.22 or newer, which
+//! signs in silently only, else `agy -p /usage --output-format json --print-timeout 20s` (1.1.11
+//! or newer), with agy's auto-update off. Read on the app's poll (`--poll`, at most every 5
+//! minutes) and on `--refresh`, never per session; a read that asks to sign in waits for a
+//! refresh. agy 1.5.30 answers (numbers invented):
 //!
 //! ```json
 //! {"status":"SUCCESS","response":"Gemini Models\tWeekly Limit Remaining\t80%\t2026-12-22T06:00:00Z\n",
@@ -21,6 +24,8 @@ use serde_json::{Value, json};
 
 /// The oldest agy whose `/usage` this reads.
 const MIN_VERSION: [u64; 3] = [1, 1, 11];
+/// The first agy with `agy usage`, which never opens a browser sign-in.
+const USAGE_VERSION: [u64; 3] = [1, 5, 22];
 /// How long one read may run.
 const READ_S: u64 = 30;
 /// What agy prints when it is not signed in.
@@ -77,7 +82,10 @@ pub fn parse(output: &str) -> Result<Value, NoReading> {
     {
         let model = group["name"].as_str().filter(|n| !n.is_empty());
         for bucket in group["buckets"].as_array().into_iter().flatten() {
-            let Some(left) = bucket["remaining_fraction"].as_f64() else {
+            let Some(left) = bucket["remaining_fraction"]
+                .as_f64()
+                .filter(|_| bucket["disabled"] != true)
+            else {
                 continue;
             };
             // Each group shares one limit among its models: a weekly one is that group's.
@@ -109,13 +117,27 @@ pub fn parse(output: &str) -> Result<Value, NoReading> {
     Ok(json!({"limits": limits}))
 }
 
-/// `1.5.30` from `agy --version`, compared with MIN_VERSION: why it is too old, if it is.
-fn too_old(version: &str) -> Option<String> {
-    let parts: Vec<u64> = version
+/// `1.5.30` from `agy --version` as its three numbers.
+fn parts(version: &str) -> Vec<u64> {
+    version
         .trim()
         .split('.')
         .map_while(|p| p.trim().parse().ok())
-        .collect();
+        .collect()
+}
+
+/// The words agy is run with: `agy usage` when it has it (orca's choice).
+fn usage_args(version: &str) -> &'static str {
+    if parts(version)[..] >= USAGE_VERSION[..] {
+        "agy usage --output-format json"
+    } else {
+        "agy -p /usage --output-format json --print-timeout 20s"
+    }
+}
+
+/// `1.5.30` from `agy --version`, compared with MIN_VERSION: why it is too old, if it is.
+fn too_old(version: &str) -> Option<String> {
+    let parts = parts(version);
     (parts.len() == 3 && parts[..] < MIN_VERSION[..]).then(|| {
         format!(
             "agy {} is older than 1.1.11, the first with a headless /usage; update agy",
@@ -126,9 +148,11 @@ fn too_old(version: &str) -> Option<String> {
 
 /// agy's output until it ends, asks to sign in, or runs past READ_S (killed then); stdout and
 /// stderr as one, in `cwd`.
-fn run_usage(cwd: &Path) -> Result<String, NoReading> {
+fn run_usage(cwd: &Path, words: &str) -> Result<String, NoReading> {
     let mut child = Command::new("/bin/sh")
-        .args(["-c", "exec agy -p /usage --output-format json 2>&1"])
+        .args(["-c", &format!("exec {words} 2>&1")])
+        // No agy update during a read (orca's ANTIGRAVITY_PROBE_ENV).
+        .env("AGY_CLI_DISABLE_AUTO_UPDATE", "true")
         .current_dir(cwd)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -165,10 +189,7 @@ fn run_usage(cwd: &Path) -> Result<String, NoReading> {
             Err(mpsc::RecvTimeoutError::Timeout) => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err((
-                    "unavailable",
-                    format!("agy -p /usage did not answer in {READ_S} s"),
-                ));
+                return Err(("unavailable", format!("agy did not answer in {READ_S} s")));
             }
         }
     }
@@ -177,8 +198,8 @@ fn run_usage(cwd: &Path) -> Result<String, NoReading> {
     Ok(text)
 }
 
-/// How often Antigravity is read without `--refresh`.
-const EVERY_MS: i64 = 15 * 60_000;
+/// A read this recent is not repeated without `--refresh`.
+const EVERY_MS: i64 = 5 * 60_000;
 /// A lock older than this belongs to a read that died; the next read takes it.
 const LOCK_MS: i64 = (READ_S as i64 + 30) * 1000;
 
@@ -197,8 +218,8 @@ pub fn loading(file: &Path) -> bool {
 }
 
 /// Reads Antigravity into `file` when `forced` (`--refresh`), or when `on` and its newest
-/// reading (or failed read) is 15 minutes old, unless another call is reading it. What happened,
-/// for `--refresh`'s answer.
+/// reading (or failed read) is 5 minutes old and did not ask to sign in, unless another call is
+/// reading it. What happened.
 pub fn keep_fresh(file: &Path, on: bool, forced: bool) -> Value {
     let readings = crate::usage::plan_limits::read(file);
     let at = readings
@@ -206,8 +227,14 @@ pub fn keep_fresh(file: &Path, on: bool, forced: bool) -> Value {
         .and_then(|r| r["triedAt"].as_str().or(r["at"].as_str()))
         .and_then(crate::shared::schema::iso_ms);
     let due = at.is_none_or(|at| crate::shared::state::now_ms() - at >= EVERY_MS);
+    let held = readings
+        .get("antigravity")
+        .is_some_and(|r| r["status"] == "not-signed-in" || r["triedStatus"] == "not-signed-in");
+    if !forced && held {
+        return json!({"agent": "antigravity", "read": false, "reason": "agy is not signed in; refresh to try again"});
+    }
     if !(forced || on && due) {
-        return json!({"agent": "antigravity", "read": false, "reason": "read in the last 15 minutes"});
+        return json!({"agent": "antigravity", "read": false, "reason": "read in the last 5 minutes"});
     }
     let lock = lock_of(file);
     if !loading(file) {
@@ -236,7 +263,7 @@ pub fn read(cwd: &Path) -> Result<Value, NoReading> {
     if let Some(why) = too_old(&version.stdout) {
         return Err(("unavailable", why));
     }
-    parse(&run_usage(cwd)?)
+    parse(&run_usage(cwd, usage_args(&version.stdout))?)
 }
 
 #[cfg(test)]
