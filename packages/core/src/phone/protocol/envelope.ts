@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import { partMessage } from './chunk.js';
-import type { Delivery } from './client.js';
 import { directMessage } from './direct.js';
 import { requestMessage, responseMessage, updateMessage } from './rpc.js';
 import { open, type SideKeys, seal } from './seal.js';
@@ -58,25 +57,4 @@ export function openMessage(
   if (!head.success || !message.success) return 'unreadable';
   if (head.data.seq <= lastSeq) return 'replayed';
   return { seq: head.data.seq, at: head.data.at, message: message.data };
-}
-
-/**
- * Opens what the broker delivered, oldest first: the messages that open and move `seq` on, the new
- * last seq taken, and the delivery id to ack (the last one, read or dropped), if any.
- */
-export function openDeliveries(
-  keys: SideKeys,
-  deliveries: Delivery[],
-  takenSeq: number,
-): { opened: Opened[]; takenSeq: number; ackUpTo?: number } {
-  const opened: Opened[] = [];
-  let last = takenSeq;
-  for (const delivery of deliveries) {
-    const result = openMessage(keys, delivery.box, last);
-    if (typeof result === 'string') continue;
-    opened.push(result);
-    last = result.seq;
-  }
-  const ackUpTo = deliveries.at(-1)?.id;
-  return { opened, takenSeq: last, ...(ackUpTo === undefined ? {} : { ackUpTo }) };
 }

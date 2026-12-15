@@ -6,10 +6,6 @@ export const slugify = (text: string) =>
     // One dash each end at most, as runs are one dash now: a `-+$` would backtrack on many dashes.
     .replace(/^-|-$/g, '');
 
-/** `text`'s slug cut to `max` characters (80, so a file system takes it as a name). */
-export const truncatedSlug = (text: string, max = 80) =>
-  slugify(text).slice(0, max).replace(/-$/, '');
-
 /**
  * `text` as words for a name (a session's, a branch's): accents folded to their letters, then its
  * slug cut at a word within `max`, or within its one word when that alone is longer.

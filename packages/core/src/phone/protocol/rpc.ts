@@ -218,13 +218,5 @@ export const updateMessage = z.object({
 
 export type UpdateMessage = z.infer<typeof updateMessage>;
 
-/** How long one `sessions` or `watch` request keeps updates coming. */
-export const WATCH_MS = 120_000;
-
 /** How often the phone asks for its watch again, well inside WATCH_MS so it never lapses while open. */
 export const REWATCH_MS = 60_000;
-
-export type WatchCall = Extract<PhoneCall, { method: 'watch' | 'unwatch' }>;
-
-export const isWatchCall = (call: PhoneCall): call is WatchCall =>
-  call.method === 'watch' || call.method === 'unwatch';

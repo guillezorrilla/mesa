@@ -1,5 +1,4 @@
 import type { Http } from '../lib/http.js';
-import type { CallbackListen } from '../sources/callback-listener.js';
 
 /** One request fakeHttp saw, its header names lowercase. */
 export type FakeRequest = {
@@ -48,30 +47,4 @@ export function fakeHttp(
     });
   };
   return { http, requests, routes };
-}
-
-/**
- * A person signing in: `open` is the runner's `/usr/bin/open`, which, given the broker's
- * authorize URL, comes back to `listen`'s listener (port 49152) as the broker's callback would,
- * with `answer(state)` as its query: a code and the same state unless told otherwise.
- */
-export function fakeSignIn(
-  answer: (state: string) => Record<string, string> = (state) => ({ code: 'code-1', state }),
-) {
-  let deliver: ((query: URLSearchParams) => void) | undefined;
-  const world = { opened: [] as string[], closed: 0 };
-  const listen: CallbackListen = async () => ({
-    port: 49152,
-    callback: new Promise((resolve) => {
-      deliver = resolve;
-    }),
-    close: () => void world.closed++,
-  });
-  const open = (args: string[]) => {
-    const url = args[0] ?? '';
-    world.opened.push(url);
-    deliver?.(new URLSearchParams(answer(new URL(url).searchParams.get('state') ?? '')));
-    return '';
-  };
-  return Object.assign(world, { listen, open });
 }

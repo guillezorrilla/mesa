@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { MesaError } from '../lib/result.js';
 import type { SecretStore } from '../lib/secret-store.js';
 import type { SystemOneProvider } from './systemone.js';
 
@@ -16,22 +15,8 @@ export const KEY_OF: Record<SystemOneProvider, KeyProvider> = {
   clef: 'cloudflare',
 };
 
-/** The model each key is for. */
-export const MODEL_OF: Record<KeyProvider, SystemOneProvider> = {
-  typesafe: 'jev',
-  cloudflare: 'clef',
-};
-
 /** A key as Mesa shows it: whether it is set, when it was added, and its last 4 characters. */
 export type KeyRow = { provider: KeyProvider; set: boolean; addedAt?: string; last4?: string };
-
-/** The provider `input` names, or a usage error listing them. */
-export function keyProvider(input: string): KeyProvider {
-  const found = KEY_PROVIDERS.find((p) => p === input);
-  if (!found)
-    throw new MesaError('usage', `unknown key ${input}; one of ${KEY_PROVIDERS.join(', ')}`);
-  return found;
-}
 
 // The item holds the key and when it was added, so the date needs no file beside the secret.
 const StoredSchema = z.object({ key: z.string().min(1), addedAt: z.string().optional() });
@@ -72,5 +57,3 @@ export function decisionKeys(store: SecretStore, profile: string) {
       ),
   };
 }
-
-export type DecisionKeys = ReturnType<typeof decisionKeys>;

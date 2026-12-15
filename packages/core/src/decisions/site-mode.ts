@@ -1,5 +1,5 @@
 import { PAIRED_PASSED } from './measured.js';
-import { DECISION_SITES, type DecisionSite, PASSED_GATE } from './sites.js';
+import { type DecisionSite, PASSED_GATE } from './sites.js';
 import type { SystemOneProvider } from './systemone.js';
 import type { DecisionsModel } from './types.js';
 
@@ -37,12 +37,3 @@ export function siteMode(
   if (site === 'supervision') return { mode: 'off', experimental: false };
   return { mode: 'on-demand', experimental: !passed };
 }
-
-/** The sites each model runs automatically, as the supervision gate reads it. */
-export const automaticGate = (
-  experimental: boolean,
-): Record<SystemOneProvider, readonly DecisionSite[]> => {
-  const automatic = (model: SystemOneProvider) =>
-    DECISION_SITES.filter((site) => siteMode(model, site, experimental).mode === 'automatic');
-  return { jev: automatic('jev'), clef: automatic('clef') };
-};

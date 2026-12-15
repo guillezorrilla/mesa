@@ -1,9 +1,6 @@
-import { existsSync } from 'node:fs';
 import { z } from 'zod';
 import { DecisionSchema } from '../decisions/types.js';
 import { ULID } from '../lib/ids.js';
-import type { LockDeps } from '../lib/lock-file.js';
-import { changeYaml, readYaml } from '../lib/yaml-file.js';
 import { AutomationRuleSchema } from './schema.js';
 
 const TriggerSchema = z.strictObject({
@@ -16,7 +13,6 @@ const TriggerSchema = z.strictObject({
   source: z.string().optional(),
   decision: DecisionSchema.optional(),
 });
-export type AutomationTrigger = z.infer<typeof TriggerSchema>;
 const RunSchema = z.strictObject({
   id: z.string().regex(ULID),
   rule: AutomationRuleSchema,
@@ -40,27 +36,3 @@ const StateSchema = z.strictObject({
   runs: z.array(RunSchema),
 });
 export type AutomationState = z.infer<typeof StateSchema>;
-
-/** Durable observations, approvals and run ledger. Short writes are separate from dispatch. */
-export function automationState(file: string, deps: LockDeps) {
-  const read = (): AutomationState =>
-    existsSync(file)
-      ? readYaml(file, StateSchema)
-      : { installed: false, observations: {}, runs: [] };
-  return {
-    read,
-    update: <T>(change: (state: AutomationState) => T): T => {
-      let result: T | undefined;
-      changeYaml(
-        file,
-        StateSchema,
-        (state = { installed: false, observations: {}, runs: [] }) => {
-          result = change(state);
-          return state;
-        },
-        deps,
-      );
-      return result as T;
-    },
-  };
-}

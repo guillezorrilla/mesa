@@ -9,14 +9,6 @@ export type LogSourceKind = (typeof LOG_SOURCE_KINDS)[number];
 /** The id of source `name` of `kind`. */
 export const sourceId = (kind: LogSourceKind, name: string) => `${kind}:${name}`;
 
-/** An id's kind and name; undefined for one that names no kind of source or no name. */
-export function parseSourceId(id: string): { kind: LogSourceKind; name: string } | undefined {
-  const colon = id.indexOf(':');
-  const kind = id.slice(0, colon) as LogSourceKind;
-  const name = id.slice(colon + 1);
-  return colon > 0 && name && LOG_SOURCE_KINDS.includes(kind) ? { kind, name } : undefined;
-}
-
 /** Whether a source printed lately: a line in the last minute, none since, or its container exited. */
 export type LogSourceState = 'live' | 'quiet' | 'stopped';
 
@@ -41,9 +33,6 @@ const KIND_NAMES: Record<LogSourceKind, string> = {
 /** A source as a person reads it: its kind, then its name ("IntelliJ · api-2"). */
 export const sourceLabel = (source: Pick<LogSource, 'kind' | 'name'>) =>
   `${KIND_NAMES[source.kind]} · ${source.name}`;
-
-/** How long a source may go without a line and still read as live. */
-export const LIVE_MS = 60_000;
 
 /** A source's state in words: live, or when it printed last, and stopped when its container exited. */
 export function sourceStateText(source: Pick<LogSource, 'state' | 'lastLine'>, now: number) {

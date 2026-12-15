@@ -31,20 +31,3 @@ export type GithubViewInput = Omit<
   GithubView,
   'provider' | 'repo' | 'milestone' | 'milestoneTitle'
 > & { provider: 'github'; repo?: string; project?: string; milestone?: string };
-
-/**
- * `view` in a line, as the view switcher's second line shows it: the repo's owner, then its
- * labels, milestone, and whose, or that it lists open issues.
- */
-export function describeGithubView(view: GithubView): string {
-  const owner = view.repo.split('/')[0];
-  const milestone =
-    view.milestone === 'none' ? 'no milestone' : (view.milestoneTitle ?? view.milestone);
-  const narrowing = [
-    ...(view.labels ?? []),
-    ...(milestone === undefined ? [] : [String(milestone)]),
-    ...(view.everyone ? [] : ['assigned to me']),
-  ];
-  const which = narrowing.length ? narrowing : [view.showDone ? 'all issues' : 'open issues'];
-  return [owner, ...which, ...(view.showDone && narrowing.length ? ['closed too'] : [])].join(', ');
-}

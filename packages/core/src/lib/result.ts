@@ -52,7 +52,3 @@ export function toFail(error: unknown): Fail {
   if (error instanceof MesaError) return fail(error.code, error.message, error.details);
   return fail('internal', error instanceof Error ? error.message : String(error));
 }
-
-export function exitCode(result: Result<unknown>): number {
-  return result.ok ? EXIT_CODES.ok : EXIT_CODES[result.error.code];
-}

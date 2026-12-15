@@ -1,4 +1,3 @@
-import { MesaError } from '../lib/result.js';
 
 /** One version's section of CHANGELOG.md: its notes as plain text, without `(#123)` references. */
 export type ReleaseNotes = {
@@ -66,18 +65,3 @@ export function parseChangelog(changelog: string): ReleaseNotes[] {
   });
 }
 
-/** The sections of the changelog `read` returns; none when there is none or it does not read. */
-export function changelogNotes(read: (() => string) | undefined): ReleaseNotes[] {
-  try {
-    return read ? parseChangelog(read()) : [];
-  } catch {
-    return [];
-  }
-}
-
-/** `version`'s notes in the changelog `read` returns; not_found, naming it, when it has none. */
-export function whatsNew(read: (() => string) | undefined, version: string): ReleaseNotes {
-  const notes = changelogNotes(read).find((section) => section.version === version);
-  if (!notes) throw new MesaError('not_found', `no release notes for ${version}`);
-  return notes;
-}

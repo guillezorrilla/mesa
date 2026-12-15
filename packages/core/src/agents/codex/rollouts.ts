@@ -63,13 +63,6 @@ export function rolloutForThread(deps: { env: Env; home: string }, id: string) {
   return rolloutFiles(deps).find((file) => basename(file).endsWith(`-${id}.jsonl`));
 }
 
-/** The exact interactive thread's native folder, including an older rollout. */
-export function threadForId(deps: { env: Env; home: string }, id: string): CodexThread | undefined {
-  const file = rolloutForThread(deps, id);
-  const thread = file ? threadOf(file) : undefined;
-  return thread?.id === id ? thread : undefined;
-}
-
 /**
  * Native interactive Codex conversations on disk, each with its rollout `file`, including older
  * rollouts; with `since` (epoch ms), only those last written then or later, the others not opened.

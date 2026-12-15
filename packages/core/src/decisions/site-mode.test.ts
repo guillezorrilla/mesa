@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { automaticGate, type SiteGates, siteMode } from './site-mode.js';
+import { type SiteGates, siteMode } from './site-mode.js';
 import { DECISION_SITES } from './sites.js';
 
 // Settings, the session details, `mesa decisions status`, evaluate and the Board all read siteMode,
@@ -35,15 +35,4 @@ test('a site is automatic where both gates passed, experimental when only opted 
   });
   for (const site of DECISION_SITES)
     expect(siteMode('none', site, true)).toEqual({ mode: 'off', experimental: false });
-});
-
-test('with the measured gates, relevance is automatic for both models and supervision for CLEF; the rest need the opt-in', () => {
-  expect(automaticGate(false)).toEqual({ jev: ['relevance'], clef: ['supervision', 'relevance'] });
-  expect(automaticGate(true)).toEqual({ jev: DECISION_SITES, clef: DECISION_SITES });
-  expect(siteMode('jev', 'supervision', false)).toEqual({ mode: 'off', experimental: false });
-  expect(siteMode('clef', 'supervision', false)).toEqual({
-    mode: 'automatic',
-    experimental: false,
-  });
-  expect(siteMode('clef', 'evidence', false)).toEqual({ mode: 'on-demand', experimental: false });
 });

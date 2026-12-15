@@ -41,21 +41,3 @@ export type LinearViewInput = Pick<
   LinearView,
   'name' | 'team' | 'cycle' | 'project' | 'everyone' | 'showDone'
 > & { provider: 'linear'; view?: string };
-
-/**
- * `view` in a line, as the view switcher's second line shows it: what it follows, then whose, and
- * completed too.
- */
-export function describeLinearView(view: LinearView): string {
-  const what =
-    view.team !== undefined
-      ? `${view.teamName ?? view.teamKey ?? view.team}, ${view.cycle === 'next' ? 'next' : 'current'} cycle`
-      : view.project !== undefined
-        ? `Project ${view.projectName ?? view.project}`
-        : `Saved view ${view.customViewName ?? view.customView}`;
-  return [
-    what,
-    ...(view.everyone ? [] : ['assigned to me']),
-    ...(view.showDone ? ['completed too'] : []),
-  ].join(', ');
-}

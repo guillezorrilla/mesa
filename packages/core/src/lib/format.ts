@@ -38,10 +38,6 @@ export function unreadNote(unread: readonly { reason: string }[]): string {
   return parts.length > 0 ? `Not read: ${parts.join(', ')}.` : '';
 }
 
-/** What a run or a decision cost at list price, as ` (list price $0.0123)`; nothing when free. */
-export const listPrice = (costUsd: number | undefined) =>
-  costUsd === undefined ? '' : ` (list price ${usd(costUsd, 4)})`;
-
 /** A Faro probability, confidence or score to two places: `0.80`. */
 export const odds = (value: number) => value.toFixed(2);
 

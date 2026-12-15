@@ -1,9 +1,5 @@
 import { expect, test } from 'vitest';
-import { EXIT_CODES, exitCode, fail, MesaError, ok, toFail } from './result.js';
-
-test('ok wraps data', () => {
-  expect(ok({ profile: 'default' })).toEqual({ ok: true, data: { profile: 'default' } });
-});
+import { fail, MesaError, toFail } from './result.js';
 
 test('fail carries code, message, and optional details', () => {
   expect(fail('usage', 'bad')).toEqual({ ok: false, error: { code: 'usage', message: 'bad' } });
@@ -20,23 +16,4 @@ test('toFail keeps a MesaError code and maps anything else to internal', () => {
   });
   expect(toFail(new Error('boom')).error).toEqual({ code: 'internal', message: 'boom' });
   expect(toFail('text').error.code).toBe('internal');
-});
-
-test('exit code map', () => {
-  expect(EXIT_CODES).toEqual({
-    ok: 0,
-    internal: 1,
-    usage: 2,
-    not_found: 3,
-    invalid_config: 4,
-    guardrail_blocked: 5,
-    tmux_unavailable: 6,
-    agent_unavailable: 7,
-    locked: 8,
-    timeout: 9,
-    needs_approval: 10,
-  });
-  expect(exitCode(ok(null))).toBe(0);
-  expect(exitCode(fail('usage', 'x'))).toBe(2);
-  expect(exitCode(fail('agent_unavailable', 'x'))).toBe(7);
 });

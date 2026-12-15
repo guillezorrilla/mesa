@@ -1,4 +1,4 @@
-import { counted, firstLine, odds } from '../../lib/format.js';
+import { firstLine, odds } from '../../lib/format.js';
 import type { SessionRow } from '../board/rows.js';
 import { projectLabel } from './general.js';
 import type { SessionRecord, SessionReview } from './record.js';
@@ -164,15 +164,9 @@ export const wantsName = (s: SessionRow) =>
   ) &&
   Boolean(s.goal?.trim() || s.conversation);
 
-/** A number of sessions as it reads: `1 session`, `2 sessions`. */
-export const sessionCount = (n: number) => counted(n, 'session');
-
 /** Said with every adoption (CONTEXT.md, Adopted session): two agents on one transcript interleave it. */
 export const ADOPTION_WARNING =
   'end the session in its original terminal first: both hold the same transcript';
-
-/** What a queued session shows in place of its output. */
-export const waitingOn = (after: string | undefined) => `waiting on ${after}`;
 
 /** Why a session may have no output log, as `mesa logs` and the Board's Log say it. */
 export const NO_OUTPUT_LOG =

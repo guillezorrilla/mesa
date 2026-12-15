@@ -125,4 +125,3 @@ export function pairedVerdict(runs: readonly PairedRun[], arm: string, baseline 
         : on.msPerSuccess / off.msPerSuccess - 1,
   };
 }
-export type PairedVerdict = ReturnType<typeof pairedVerdict>;
