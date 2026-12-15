@@ -10,6 +10,7 @@ use serde_json::Value;
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data, usage_error};
+use crate::sessions::record::store::GENERAL_PROJECT;
 use crate::shared::schema::*;
 use crate::shared::yaml_list::parsed;
 
@@ -35,6 +36,7 @@ const ACTIONS: &[(&str, &[&str], &[&str])] = &[
     ("send", &["session", "prompt"], &["session", "prompt"]),
     ("open", &["goal", "agent"], &["goal"]),
     ("refresh", &["notes", "agent"], &[]),
+    ("ask", &["bot", "prompt"], &["bot", "prompt"]),
 ];
 
 /// `mesa automations add`: the CLI's parseDocument, then rules.ts `add`.
@@ -44,13 +46,22 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
 
 fn add(call: &Call) -> Result<ExitCode, ExitCode> {
     let json = call.json;
-    let input = crate::shared::yaml::caught(call.arg("definition"))
+    let mut input = crate::shared::yaml::caught(call.arg("definition"))
         .map_err(|_| usage_error(json, "automation definition is not valid YAML"))?;
+    if input["run"] == "ask" {
+        for_bot(call, &mut input).map_err(|f| f.answer(json))?;
+    }
     let rule = parsed(&rule_schema(), &input, "automation").map_err(|f| f.answer(json))?;
     crate::profile::config::loaded(call)?;
     let name = rule["name"].as_str().unwrap_or_default().to_owned();
     let project = rule["project"].as_str().unwrap_or_default();
-    crate::projects::registry::registered(call, project)?;
+    // A bot of no project runs in General, whose sessions and clock a rule can watch too.
+    let general = project == GENERAL_PROJECT
+        && rule["run"] == "ask"
+        && (rule["when"] == "cron" || rule["when"] == "state");
+    if !general {
+        crate::projects::registry::registered(call, project)?;
+    }
     if let Some(view) = rule["view"].as_str() {
         followed_view(call, project, view).map_err(|f| f.answer(json))?;
     }
@@ -71,6 +82,72 @@ fn add(call: &Call) -> Result<ExitCode, ExitCode> {
     .map_err(|f| f.answer(json))?;
     let text = format!("Added {name}; install the scheduler explicitly to run rules.");
     Ok(say_data(json, &rule, &text))
+}
+
+/// What a bot's rule takes from its bot: its name as the bot spells it, its project when none is
+/// given, and no question before a run, as bots start trusted.
+fn for_bot(call: &Call, rule: &mut Value) -> Result<(), Failure> {
+    let Some(name) = rule["bot"].as_str().map(str::to_owned) else {
+        return Ok(());
+    };
+    let bot = crate::bots::store::get(call, &name)?;
+    rule["bot"] = bot["name"].clone();
+    if rule.get("project").is_none() {
+        rule["project"] = bot["project"].as_str().unwrap_or(GENERAL_PROJECT).into();
+    }
+    if rule.get("guardrail").is_none() {
+        rule["guardrail"] = "allow".into();
+    }
+    Ok(())
+}
+
+/// The rules that ask the bot `name`.
+pub(crate) fn of_bot(call: &Call, name: &str) -> Result<Vec<Value>, Failure> {
+    let file = crate::profile::context::path_of(call, "automations");
+    let mut rules = rules(Path::new(&file))?;
+    rules.retain(|r| r["bot"] == name);
+    Ok(rules)
+}
+
+/// `change` made to each rule of the bot `name`: how many there are.
+fn change_of_bot(call: &Call, name: &str, change: impl Fn(&mut Value)) -> Result<usize, Failure> {
+    if of_bot(call, name)?.is_empty() {
+        return Ok(0);
+    }
+    let file = crate::profile::context::path_of(call, "automations");
+    update(Path::new(&file), |rules| {
+        let own = rules.iter_mut().filter(|r| r["bot"] == name);
+        Ok(own.map(change).count())
+    })
+}
+
+/// Every rule of the bot `name` turned off: how many it has.
+pub(crate) fn disable_of_bot(call: &Call, name: &str) -> Result<usize, Failure> {
+    change_of_bot(call, name, |rule| rule["enabled"] = Value::Bool(false))
+}
+
+/// The rules of the bot `was` follow it to its new name, and so do their waiting runs.
+/// shortcut: a pull request or ticket that arrives between the last tick and the rename is taken
+/// as seen; carry the observations over if a rename ever loses one.
+pub(crate) fn rename_bot(call: &Call, was: &str, now: &str) -> Result<(), Failure> {
+    if change_of_bot(call, was, |rule| rule["bot"] = now.into())? == 0 {
+        return Ok(());
+    }
+    let file = crate::profile::context::path_of(call, "automationState");
+    let file = Path::new(&file);
+    if !file.exists() {
+        return Ok(());
+    }
+    crate::automations::scheduler::update_runs(file, |ledger| {
+        let runs = ledger.get_mut("runs").and_then(Value::as_array_mut);
+        for run in runs.into_iter().flatten() {
+            let waits = run["status"] == "queued" || run["status"] == "pending";
+            if waits && run["rule"]["bot"] == was {
+                run["rule"]["bot"] = now.into();
+            }
+        }
+    })
+    .ok_or_else(|| crate::automations::scheduler::refusal(file))
 }
 
 /// The projects the `enabled` rules on trigger `when` name, each once, in their order.
@@ -214,7 +291,8 @@ pub(crate) fn rule_schema() -> S {
         ("state", opt(Enum(AGENT_STATES))),
         ("pr", opt(Enum(PR_EVENTS))),
         ("view", opt(trimmed(60))),
-        ("run", Enum(&["skill", "send", "open", "refresh"])),
+        ("run", Enum(&["skill", "send", "open", "refresh", "ask"])),
+        ("bot", opt(trimmed(40))),
         ("skill", opt(trimmed(usize::MAX))),
         ("args", opt(list(text()))),
         (

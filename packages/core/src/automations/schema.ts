@@ -26,12 +26,14 @@ const ACTION_FIELDS = {
   send: ['session', 'prompt'],
   open: ['goal', 'agent'],
   refresh: ['notes', 'agent'],
+  ask: ['bot', 'prompt'],
 } as const;
 const REQUIRED_ACTION = {
   skill: ['skill'],
   send: ['session', 'prompt'],
   open: ['goal'],
   refresh: [],
+  ask: ['bot', 'prompt'],
 } as const;
 
 /** Profile-local rules. Trigger and action details exist only for the selected kinds. */
@@ -56,7 +58,9 @@ export const AutomationRuleSchema = z
     pr: z.enum(PR_EVENTS).optional(),
     // One followed ticket view by name; none watches every view the project follows.
     view: text.max(60).optional(),
-    run: z.enum(['skill', 'send', 'open', 'refresh']),
+    run: z.enum(['skill', 'send', 'open', 'refresh', 'ask']),
+    // The bot a `run: ask` rule asks, in its Home chat.
+    bot: text.max(40).optional(),
     skill: text.optional(),
     args: z.array(z.string()).optional(),
     session: z.string().regex(SESSION_ID_PATTERN).optional(),

@@ -26,14 +26,18 @@ pub(crate) fn remove(call: &Call, bot: &Value) -> Result<ExitCode, Failure> {
     for record in &live {
         stop(call, record)?;
     }
+    let rules = crate::automations::rules::disable_of_bot(call, name)?;
     store::update(call, |bots| {
         let at = store::position(bots, name).ok_or_else(|| store::unknown(name))?;
         bots.remove(at);
         Ok(())
     })?;
     let path = note::path(name);
-    let mut data = json!({"bot": bot, "note": path, "stopped": ids});
+    let mut data = json!({"bot": bot, "note": path, "stopped": ids, "rulesDisabled": rules});
     let mut text = format!("removed {name}; its note {path} stays in the vault");
+    if rules > 0 {
+        text.push_str(&format!(", and its {rules} rules are turned off"));
+    }
     match crate::bots::worktree::remove(call, bot) {
         Ok(None) => {}
         Ok(Some(worktree)) => {

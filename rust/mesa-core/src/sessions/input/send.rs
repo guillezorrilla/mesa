@@ -128,15 +128,19 @@ pub fn sent(
     prompt: &str,
     notes: Option<&Value>,
 ) -> Option<Result<Delivered, Refused>> {
-    let flags = Flags {
+    sent_with(call, id, prompt, notes, flags(call))
+}
+
+/// The options `mesa send`'s flags say.
+pub fn flags(call: &Call) -> Flags<'_> {
+    Flags {
         force: call.values.given("force"),
         yes: call.values.given("yes"),
         from: call.values.value("from"),
         no_from: call.values.given("no-from"),
         asks: true,
         answered: false,
-    };
-    sent_with(call, id, prompt, notes, flags)
+    }
 }
 
 /// input.ts `send`'s options: what the call's flags say, or what an automation passes.

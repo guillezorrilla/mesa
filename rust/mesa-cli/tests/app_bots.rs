@@ -3,6 +3,7 @@
 
 mod common;
 
+use common::bots::{CLAUDE, chat, close, inside, once, record, refused, scout, set, with_claude};
 use common::{Live, case};
 use serde_json::{Value, json};
 
@@ -17,32 +18,6 @@ fn bots_create_help() {
 #[test]
 fn bots_set_help() {
     case("bots-set-help", &["bots", "set", "--help"], 0);
-}
-
-/// The bot `scout` on lantern-cove, with a purpose.
-fn scout(live: &Live) -> Value {
-    let purpose = "Watch the tide tables.";
-    let args = [
-        "bots",
-        "create",
-        "scout",
-        "--project",
-        "lantern-cove",
-        "--purpose",
-        purpose,
-        "--json",
-    ];
-    live.json(&args, &[])["data"].clone()
-}
-
-/// `mesa <args> --json` that must fail: its code and message.
-fn refused(live: &Live, args: &[&str], env: &[(&str, &str)]) -> (String, String) {
-    let args = [args, &["--json"]].concat();
-    let (status, out, err) = live.run(&args, "", env);
-    assert_ne!(status, Some(0), "mesa {args:?}: {out}");
-    let said: Value = serde_json::from_str(&out).unwrap_or_else(|e| panic!("{e}: {out}{err}"));
-    let text = |key: &str| said["error"][key].as_str().unwrap().to_owned();
-    (text("code"), text("message"))
 }
 
 #[test]
@@ -210,61 +185,6 @@ fn bots_are_changed_by_no_bot() {
         let (code, message) = refused(&live, args, &inside);
         assert_eq!(code, "usage", "{args:?}");
         assert!(message.contains("a bot"), "{message}");
-    }
-}
-
-/// A claude that keeps its argv by session, logs its SessionStart as the real one's hook does, then
-/// takes what is typed.
-const CLAUDE: &str = r#"case "$1" in
-  --version) echo '2.1.400 (Claude Code)'; exit 0 ;;
-  agents) echo '[]'; exit 0 ;;
-  --help) echo '(choices: "acceptEdits", "auto", "manual")'; exit 0 ;;
-esac
-printf '%s\n' "$@" > "$HOME/argv-$MESA_SESSION_ID"
-for arg in "$@"; do
-  case "$was" in --session-id|--resume) conversation=$arg ;; esac
-  case "$arg" in --session-id=*|--resume=*) conversation=${arg#*=} ;; esac
-  was=$arg
-done
-printf '{"hook_event_name":"SessionStart","source":"startup","session_id":"%s"}' "$conversation" | mesa hook claude
-exec cat > "$HOME/typed-$MESA_SESSION_ID"
-"#;
-
-/// A home with the bot `scout` and a claude its Home can run.
-fn with_claude() -> Live {
-    let live = Live::new();
-    live.tool("claude", CLAUDE);
-    scout(&live);
-    live
-}
-
-/// `mesa bots chat scout`: the Home's id and what opening it did.
-fn chat(live: &Live) -> (String, String) {
-    let home = live.json(&["bots", "chat", "scout", "--json"], &[])["data"].clone();
-    let text = |key: &str| home[key].as_str().unwrap().to_owned();
-    (text("id"), text("home"))
-}
-
-/// The window of session `id` closed.
-fn close(live: &Live, project: &str, id: &str) {
-    let window = format!("={project}:=claude-{id}");
-    let killed = live.tmux(&["-L", "mesa-default", "kill-window", "-t", &window]);
-    assert!(killed.status.success(), "{killed:?}");
-}
-
-fn record(live: &Live, id: &str) -> Value {
-    serde_json::from_str(&live.read(&format!(".mesa/default/sessions/{id}.json"))).unwrap()
-}
-
-/// What `path` holds once it has `text`, or after 10 s.
-fn once(live: &Live, path: &str, text: &str) -> String {
-    let since = std::time::Instant::now();
-    loop {
-        let read = std::fs::read_to_string(live.home.join(path)).unwrap_or_default();
-        if read.contains(text) || since.elapsed().as_secs() > 10 {
-            return read;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(50));
     }
 }
 
@@ -492,16 +412,6 @@ fn bots_memory_is_written_by_the_bot_and_the_person_alone() {
         }
     }
     assert!(!live.read(NOTE).contains("a fact"));
-}
-
-/// The environment of a command run in session `id`.
-fn inside(id: &str) -> [(&str, &str); 2] {
-    [("MESA_SESSION_ID", id), ("MESA_PROFILE", "default")]
-}
-
-fn set(live: &Live, pairs: &[&str]) -> Value {
-    let args = [&["bots", "set", "scout"], pairs, &["--json"]].concat();
-    live.json(&args, &[])["data"].clone()
 }
 
 /// The words claude started session `id` with, one a line.

@@ -73,8 +73,11 @@ fn observe(
     ))?;
     let mut observed = Vec::new();
     for rule in rules {
+        let waits = rule["run"] == "ask" && waits(ledger, rule);
         let key = hex(Sha256::digest(crate::shared::js_json::compact(rule).as_bytes()).as_slice());
         match rule["when"].as_str()? {
+            // A bot still to be asked for the last occurrence is asked once, not once for each.
+            "cron" if waits => {}
             "cron" => {
                 let after = match &observed_at {
                     Some(at) => crate::shared::schema::iso_ms(at)?,
@@ -148,6 +151,15 @@ fn observe(
         ledger.insert("observedAt".into(), json!(at));
     }
     Some(observed)
+}
+
+/// Whether a run of `rule` waits already.
+fn waits(ledger: &Map<String, Value>, rule: &Value) -> bool {
+    let mut runs = ledger["runs"].as_array().into_iter().flatten();
+    runs.any(|run| {
+        (run["status"] == "queued" || run["status"] == "pending")
+            && run["rule"]["name"] == rule["name"]
+    })
 }
 
 /// What a tick saw before it observes: the board's rows, the forges and the trackers.

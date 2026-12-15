@@ -16,14 +16,14 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         "bots list" => list(call),
         "bots show" => show(call),
         "bots create" => create(call),
-        "bots set" => crate::bots::home::alone(call, |_| set(call)),
+        "bots set" => crate::bots::home::alone(call, call.arg("name"), |_| set(call)),
         "bots chat" => crate::bots::home::chat(call),
         "bots ask" => crate::bots::home::ask(call),
         "bots remember" => crate::bots::memory::remember(call),
         "bots forget" => crate::bots::memory::forget(call),
-        "bots remove" => {
-            crate::bots::home::alone(call, |bot| crate::bots::remove::remove(call, bot))
-        }
+        "bots remove" => crate::bots::home::alone(call, call.arg("name"), |bot| {
+            crate::bots::remove::remove(call, bot)
+        }),
         _ => return None,
     };
     Some(done.unwrap_or_else(|failure| failure.answer(call.json)))
@@ -63,6 +63,7 @@ fn show(call: &Call) -> Result<ExitCode, Failure> {
         .map_or(Value::Null, |home| home["id"].clone());
     let sessions: Vec<Value> = crew.live(&name).into_iter().map(session_row).collect();
     data["sessions"] = json!(sessions);
+    data["rules"] = json!(crate::automations::rules::of_bot(call, &name)?);
     let text = crate::shared::yaml::write(&data, None);
     Ok(say_data(call.json, &data, text.trim_end()))
 }
@@ -218,6 +219,7 @@ fn set(call: &Call) -> Result<ExitCode, Failure> {
     let name = words(&bot["name"]);
     if name != was {
         crew::rename(&crew::sessions(call), &crew, &was, &name)?;
+        crate::automations::rules::rename_bot(call, &was, &name)?;
     }
     let keep = if pairs.iter().any(|(key, _)| *key == "permissionMode") {
         let mode = crate::bots::workers::permission(&bot);

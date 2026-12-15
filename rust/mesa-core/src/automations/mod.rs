@@ -11,4 +11,5 @@ pub mod run_event;
 pub mod scheduler;
 pub mod tick;
 pub mod ticket_trigger;
+pub mod to_bot;
 pub mod trackers;

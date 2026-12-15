@@ -1,6 +1,6 @@
 //! One bot's sessions never control another's: what `mesa` refuses when a bot's session runs it.
 
-use crate::bots::crew::Crew;
+use crate::bots::crew::{self, Crew};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 
@@ -18,23 +18,42 @@ const READS: &[&str] = &[
     "show",
 ];
 
-/// Refuses `call` from a bot's session when it acts on another bot, or changes a permission mode.
+/// What only the person decides about a bot's rules: it proposes one in its chat instead.
+const PERSONS: &[&str] = &[
+    "automations add",
+    "automations approve",
+    "automations cancel",
+    "automations disable",
+    "automations enable",
+    "automations install",
+    "automations remove",
+    "automations uninstall",
+];
+
+/// Refuses `call` from a bot's session when it is the person's to decide, when it acts on another bot, or changes a permission mode.
 pub(crate) fn check(call: &Call) -> Result<(), Failure> {
     let name = call.name.as_str();
+    let persons = PERSONS.contains(&name);
     let to_bot = matches!(name, "bots ask" | "bots chat" | "bots show");
     let target = if to_bot {
         call.one("name")
     } else {
         call.one("session").filter(|_| !READS.contains(&name))
     };
-    let Some(target) = target else {
+    if target.is_none() && !persons {
         return Ok(());
-    };
+    }
     if crate::profile::context::window_id().is_none() || crate::bots::store::list(call)?.is_empty()
     {
         return Ok(());
     }
     let crew = Crew::load(call)?;
+    if persons {
+        return crew::refuse_from_a_bot(&crew, &format!("mesa {name}"));
+    }
+    let Some(target) = target else {
+        return Ok(());
+    };
     let Some(own) = crew.caller_bot() else {
         return Ok(());
     };

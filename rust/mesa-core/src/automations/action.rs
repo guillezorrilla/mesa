@@ -1,6 +1,6 @@
 //! automations/actions.ts `automationAction`: a queued run's action through its owner, behind the
 //! guardrail with the run's approval and no force, kept in an `automation` receipt with the
-//! trigger's Decision and the guardrail's: `send`, `open`, `skill` and `refresh`.
+//! trigger's Decision and the guardrail's: `send`, `open`, `skill`, `refresh` and `ask`.
 
 use std::path::Path;
 
@@ -54,7 +54,7 @@ pub fn automation(call: &Call, run: &Value) -> Option<Result<Value, (&'static st
             kind_type: "action",
             kind: "automation",
             summary,
-            project: Some(project.to_owned()),
+            project: scope(project).map(str::to_owned),
             session: None,
             agent: None,
             actor: None,
@@ -80,6 +80,7 @@ pub fn automation(call: &Call, run: &Value) -> Option<Result<Value, (&'static st
         "open" => open(call, run, approved, &text, target, &mut decisions)?,
         "skill" => skill(call, run, approved, &text, target, &mut decisions)?,
         "refresh" => refresh(call, run, approved, &text, target, &mut decisions)?,
+        "ask" => ask(call, rule, approved, &text, &mut decisions)?,
         _ => return None,
     };
     match done {
@@ -136,6 +137,31 @@ pub fn automation(call: &Call, run: &Value) -> Option<Result<Value, (&'static st
     }
 }
 
+/// The project a rule's action is checked and kept under: none in General.
+fn scope(project: &str) -> Option<&str> {
+    Some(project).filter(|p| *p != crate::sessions::record::store::GENERAL_PROJECT)
+}
+
+/// The `ask` action: the rule's prompt to its bot, once the bot's Home can take it.
+fn ask(
+    call: &Call,
+    rule: &Value,
+    approved: bool,
+    text: &str,
+    decisions: &mut Vec<Value>,
+) -> Option<Done> {
+    let bot = rule["bot"].as_str()?;
+    if let Err(failure) = crate::automations::to_bot::ready(call, bot) {
+        return Some(Err(failure));
+    }
+    if let Err(failure) = gate(call, rule, approved, text, bot, decisions)? {
+        return Some(Err(failure));
+    }
+    let asked =
+        crate::cli::output::quietly(|| crate::automations::to_bot::ask(call, bot, text, approved));
+    Some(asked)
+}
+
 /// The guardrail's gate on the action, its Decision kept; a stop as the failure.
 fn gate(
     call: &Call,
@@ -151,7 +177,7 @@ fn gate(
         action,
         target,
         text,
-        Some(project),
+        scope(project),
         [false, approved, false],
     )?;
     decisions.extend(crate::receipts::write::decision_entries(&check.decision));

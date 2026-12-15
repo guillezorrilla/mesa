@@ -1,4 +1,4 @@
-import { describeAutomation } from '@mesa/core/browser';
+import { describeAutomation, projectLabel } from '@mesa/core/browser';
 import { useState } from 'react';
 import { ActionDialog } from '@/components/ActionDialog';
 import { Muted } from '@/components/Muted';
@@ -43,7 +43,7 @@ export function AutomationRulesPanel(props: { automations: Automations; project?
                 <p className="font-medium">
                   {rule.name}
                   {!props.project && (
-                    <span className="font-normal text-muted-foreground"> · {rule.project}</span>
+                    <span className="font-normal text-muted-foreground"> · {projectLabel(rule.project)}</span>
                   )}
                   {!rule.enabled && (
                     <span className="font-normal text-muted-foreground"> · disabled</span>

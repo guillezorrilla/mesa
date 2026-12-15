@@ -176,10 +176,34 @@ fn failure_items(runs: &[Value]) -> Option<Vec<Value>> {
         .collect()
 }
 
-/// inbox.ts `projected`: the failed runs the run ledger holds, then the open gates of tasks.json.
+/// One notice per run of a bot's rule that waits for the person's yes, for as long as it waits.
+fn approval_items(runs: &[Value]) -> Vec<Value> {
+    let asks = |r: &&Value| r["status"] == "pending" && r["rule"]["run"] == "ask";
+    let text = |v: &Value| v.as_str().unwrap_or_default().to_owned();
+    runs.iter()
+        .filter(asks)
+        .map(|run| {
+            let rule = &run["rule"];
+            json!({
+                "session": "",
+                "at": run["trigger"]["at"],
+                "kind": "automation",
+                "title": format!("{} asks before it runs {}", text(&rule["bot"]), text(&rule["name"])),
+                "detail": "Approve or cancel it in Automations.",
+                "fingerprint": format!("approve:{}", text(&run["id"])),
+                "target": {"kind": "automations"},
+            })
+        })
+        .collect()
+}
+
+/// inbox.ts `projected`: the failed runs the run ledger holds, the runs of bots' rules that wait
+/// for a yes, then the open gates of tasks.json.
 fn projected(ledger: &Path, tasks: &Path) -> Option<Vec<Value>> {
     let ledger = crate::automations::scheduler::run_ledger(ledger)?;
-    let mut items = failure_items(ledger["runs"].as_array()?)?;
+    let runs = ledger["runs"].as_array()?;
+    let mut items = failure_items(runs)?;
+    items.extend(approval_items(runs));
     items.extend(gate_items(read_json(tasks)?.as_ref())?);
     Some(items)
 }
