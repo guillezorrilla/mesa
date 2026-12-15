@@ -4,7 +4,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 stage=${1:-all}
-case $stage in all | checks | test | mobile | native) ;; *) echo "usage: pnpm verify [checks|test|mobile|native] [vitest args]" >&2; exit 2 ;; esac
+case $stage in all | checks | test | mobile | rust-lint | rust-test | native) ;; *) echo "usage: pnpm verify [checks|test|mobile|rust-lint|rust-test|native] [vitest args]" >&2; exit 2 ;; esac
 [ $# -gt 0 ] && shift
 run() { [ "$stage" = all ] || [ "$stage" = "$1" ]; }
 
@@ -24,13 +24,18 @@ if run mobile; then
   # The phone app's dependencies and config against its Expo SDK (ADR-0027).
   pnpm --filter @mesa/mobile doctor
 fi
-if run native; then
-  cargo test --quiet --manifest-path apps/desktop/src-tauri/Cargo.toml
-  # The Rust mesa (ADR-0035) and its crates, one workspace (ADR-0036). Its tests hold the app cases
-  # (rust/mesa-cli/tests, which need tmux) and each ported crate's recorded cases (tests/cases.rs).
+# The Rust mesa (ADR-0035) and its crates, one workspace (ADR-0036).
+if run rust-lint; then
   cargo fmt --all --check --manifest-path rust/Cargo.toml
   cargo clippy --quiet --workspace --all-targets --manifest-path rust/Cargo.toml -- -D warnings
+fi
+if run rust-test; then
+  # The app cases (rust/mesa-cli/tests, which need tmux) and each ported crate's recorded cases
+  # (tests/cases.rs).
   cargo test --quiet --workspace --no-fail-fast --manifest-path rust/Cargo.toml
+fi
+if run native; then
+  cargo test --quiet --manifest-path apps/desktop/src-tauri/Cargo.toml
   # The push extension's decrypt logic against core's vectors.json (#1016); CryptoKit is Apple's.
   if [ "$(uname)" = Darwin ]; then
     swift test --quiet --package-path apps/mobile/targets/notifications
