@@ -169,6 +169,12 @@ const ConfigShape = z.strictObject({
       colorVision: z.enum(COLOR_VISION_MODES).default(DEFAULT_APPEARANCE.colorVision),
       /** The status bar of plan limit chips along the window's bottom edge (#1315). */
       statusBar: z.boolean().default(true),
+      /** Detailed: every window with its bar; Compact: each agent's tightest window. */
+      statusBarLayout: z.enum(['detailed', 'compact']).default('detailed'),
+      /** Whether a plan limit's percent counts what is used or what is left. */
+      statusBarPercent: z.enum(['used', 'remaining']).default('used'),
+      /** The agents whose chip is hidden; a hidden Antigravity is not read in the background. */
+      statusBarHidden: z.array(AgentSchema).default([]),
     })
     .prefault({}),
   terminal: z

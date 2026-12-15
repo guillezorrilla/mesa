@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import type { AgentLimits, Config } from '@mesa/core';
-import { expect, test } from 'vitest';
+import { act } from 'react';
+import { afterEach, expect, test } from 'vitest';
 import { click, envelope, fakeBridge, renderWithMesa } from '@/lib/testing';
 import { App } from './App';
 
@@ -21,6 +22,7 @@ const codex: AgentLimits = {
   agent: 'codex',
   name: 'Codex',
   at: iso(-42 * 60_000),
+  balance: '140',
   limits: [{ label: '5-hour limit', kind: '5h', window: '5-hour', percent: 12 }],
   tightest: { label: '5-hour limit', kind: '5h', window: '5-hour', percent: 12 },
 };
@@ -30,40 +32,67 @@ const signedOut: AgentLimits = {
   status: 'not-signed-in',
 };
 const chip = (agent: string) =>
-  document.querySelector<HTMLButtonElement>(`[data-testid="limit-chip-${agent}"]`);
+  document.querySelector<HTMLButtonElement>(`[data-testid="limit-chip-${agent}"]`) ?? undefined;
 const button = (label: string) =>
   [...document.querySelectorAll<HTMLButtonElement>('button')].find(
     (item) => item.textContent?.trim() === label || item.getAttribute('aria-label') === label,
   );
+const text = (testId: string) =>
+  document.querySelector(`[data-testid="${testId}"]`)?.textContent ?? '';
+const width = window.innerWidth;
+const atWidth = (px: number) =>
+  Object.defineProperty(window, 'innerWidth', { value: px, configurable: true });
+afterEach(() => atWidth(width));
+const withAppearance = async (appearance: Partial<Config['appearance']>) => {
+  const base = ((await fakeBridge().bridge(['--json', 'config'])) as { data: Config }).data;
+  return { ...base, appearance: { ...base.appearance, ...appearance } };
+};
 
-test('the status bar shows a chip per agent with a reading, under the workspace, on every screen', async () => {
+test('the status bar shows a chip per agent with a reading; focus shows its details, a click the roster', async () => {
   const { bridge, calls } = fakeBridge({
     'usage limits': () => envelope({ agents: [claude, codex, signedOut] }),
+    'config set': (args) => envelope({ path: args.at(-2), value: args.at(-1) }),
   });
   await renderWithMesa(<App />, bridge);
-  const bar = document.querySelector('[data-testid="status-bar"]');
-  expect(bar?.className).toContain('h-6');
+  expect(document.querySelector('[data-testid="status-bar"]')?.className).toContain('h-6');
   expect(chip('claude')?.getAttribute('aria-label')).toBe(
     'Claude Code plan limit, 38 percent used',
   );
+  // Below 1100 px the bar is Compact: the tightest window alone.
+  expect(chip('claude')?.textContent).toBe('C38%');
   expect(chip('codex')?.textContent).toBe('X12%');
   // An agent with no reading shows no chip.
-  expect(chip('antigravity')).toBeNull();
+  expect(chip('antigravity')).toBeUndefined();
   // A stale reading is dimmed, and its details give its age.
   expect(chip('claude')?.className).not.toContain('opacity-60');
   expect(chip('codex')?.className).toContain('opacity-60');
-  await click(chip('codex'));
-  const details = document.querySelector('[data-testid="limit-details-codex"]');
-  expect(details?.textContent).toContain('5-hour12% used');
-  expect(details?.textContent).toContain('Read 42m ago');
+  await act(async () => {
+    chip('codex')?.focus();
+    await new Promise((done) => setTimeout(done, 200));
+  });
+  expect(text('limit-details-codex')).toContain('5-hour12% used');
+  expect(text('limit-details-codex')).toContain('Balance 140 credits');
+  expect(text('limit-details-codex')).toContain('Read 42m ago');
   await click(button('Refresh Codex'));
   expect(calls.some((args) => args.join(' ').includes('usage limits --refresh'))).toBe(true);
+
   await click(chip('claude'));
-  const claudeDetails = document.querySelector('[data-testid="limit-details-claude"]');
-  expect(claudeDetails?.textContent).toContain('Claude Codemax');
-  expect(claudeDetails?.textContent).toContain('5-hour38% used');
-  expect(claudeDetails?.textContent).toContain('Resets in 2h 0m');
-  expect(claudeDetails?.textContent).toContain('Weekly21% used');
+  const rows = [...document.querySelectorAll('[data-testid^="roster-"]')].map((row) =>
+    row.getAttribute('data-testid'),
+  );
+  expect(rows).toEqual(['roster-claude', 'roster-codex', 'roster-antigravity']);
+  expect(text('roster-claude')).toContain('resets in 2h 0m');
+  expect(text('roster-claude')).toContain('5-hour38%');
+  expect(text('roster-claude')).toContain('Weekly21%');
+  expect(text('roster-antigravity')).toContain('Not signed in');
+  expect(text('limit-roster')).toContain('Tightest first · read 1 to 42m ago');
+  expect(button('Refresh all')).toBeDefined();
+  await click(document.querySelector<HTMLElement>('[role="radio"][value="compact"]') ?? undefined);
+  expect(
+    calls.some((args) =>
+      args.join(' ').includes('config set -- appearance.statusBarLayout "compact"'),
+    ),
+  ).toBe(true);
   await click(button('Open Usage'));
   expect(document.querySelector('[aria-label="Plan limits"]')).not.toBeNull();
 });
@@ -80,13 +109,42 @@ test('a limit at 80 percent takes the warning tint and mark', async () => {
   expect(chip('claude')?.querySelector('svg')).not.toBeNull();
 });
 
+test('wide and Detailed, a chip shows every window; % left counts what is left; a hidden agent has no chip', async () => {
+  atWidth(1400);
+  const config = await withAppearance({
+    statusBarPercent: 'remaining',
+    statusBarHidden: ['codex'],
+  });
+  const { bridge } = fakeBridge({
+    config: () => envelope(config),
+    'usage limits': () => envelope({ agents: [claude, codex] }),
+  });
+  await renderWithMesa(<App />, bridge);
+  expect(chip('claude')?.textContent).toBe('C5-hour62%Weekly79%');
+  expect(chip('claude')?.getAttribute('aria-label')).toBe(
+    'Claude Code plan limit, 62 percent left',
+  );
+  expect(chip('codex')).toBeUndefined();
+  await click(chip('claude'));
+  expect(text('roster-codex')).toContain('5-hour88%');
+});
+
+test('in a narrow window the bars go, then chips fold into +N, the tightest kept', async () => {
+  atWidth(110);
+  const { bridge } = fakeBridge({ 'usage limits': () => envelope({ agents: [claude, codex] }) });
+  await renderWithMesa(<App />, bridge);
+  expect(chip('claude')?.textContent).toBe('C38%');
+  expect(chip('codex')).toBeUndefined();
+  await click(button("1 more agents' plan limits"));
+  expect(text('limit-roster')).toContain('Codex');
+});
+
 test('no reading leaves the bar empty, and the setting off hides it while limits are still read', async () => {
   const { bridge } = fakeBridge({ 'usage limits': () => envelope({ agents: [signedOut] }) });
   await renderWithMesa(<App />, bridge);
   expect(document.querySelector('[data-testid="status-bar"]')?.children.length).toBe(0);
 
-  const base = ((await fakeBridge().bridge(['--json', 'config'])) as { data: Config }).data;
-  const off = { ...base, appearance: { ...base.appearance, statusBar: false } };
+  const off = await withAppearance({ statusBar: false });
   const hidden = fakeBridge({
     config: () => envelope(off),
     'usage limits': () => envelope({ agents: [claude] }),

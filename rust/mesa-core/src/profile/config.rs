@@ -226,6 +226,15 @@ fn shape() -> S {
                     pick(&["normal", "red-green", "blue-yellow"], "normal"),
                 ),
                 ("statusBar", boolean(true)),
+                (
+                    "statusBarLayout",
+                    pick(&["detailed", "compact"], "detailed"),
+                ),
+                ("statusBarPercent", pick(&["used", "remaining"], "used")),
+                (
+                    "statusBarHidden",
+                    def(list(Enum(&["claude", "codex", "antigravity"])), json!([])),
+                ),
             ])),
         ),
         (

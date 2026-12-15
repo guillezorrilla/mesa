@@ -309,8 +309,15 @@ function AppShell() {
             </OpenSettingsContext.Provider>
           </div>
         </PrsContext.Provider>
-        {config.data?.appearance?.statusBar !== false && (
-          <StatusBar limits={planLimits} onUsage={() => navigateLatest({ kind: 'usage' })} />
+        {config.data?.appearance?.statusBar && (
+          <StatusBar
+            limits={planLimits}
+            appearance={config.data.appearance}
+            onSave={(path, value) =>
+              void run('config.set', { path, value }).then((saved) => saved && config.refresh())
+            }
+            onUsage={() => navigateLatest({ kind: 'usage' })}
+          />
         )}
         <CommandPalette
           mode={search.mode}

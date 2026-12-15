@@ -728,3 +728,42 @@ test('cancelling the vault picker, selecting the same folder, or a failed save k
     ).toContain(folder === '/h/refused' ? 'cannot write config' : '');
   }
 });
+
+test('Status bar previews the chips and saves its switch, layout, percent and hidden agents', async () => {
+  const { bridge, calls } = fakeBridge({
+    'config set': () => envelope({}),
+    'usage limits': () =>
+      envelope({
+        agents: [
+          {
+            agent: 'codex',
+            name: 'Codex',
+            at: new Date().toISOString(),
+            limits: [{ label: '5-hour limit', kind: '5h', window: '5-hour', percent: 47 }],
+            tightest: { label: '5-hour limit', kind: '5h', window: '5-hour', percent: 47 },
+          },
+        ],
+      }),
+  });
+  await render(bridge);
+  const section = document.querySelector('[aria-label="Status bar"]');
+  expect(section?.querySelector('[data-testid="status-bar-preview"]')?.textContent).toBe(
+    'X5-hour47%',
+  );
+  await click(section?.querySelector<HTMLElement>('#appearance-status-bar') ?? undefined);
+  await click(section?.querySelector<HTMLElement>('[role="radio"][value="compact"]') ?? undefined);
+  await click(
+    section?.querySelector<HTMLElement>('[role="radio"][value="remaining"]') ?? undefined,
+  );
+  await click(
+    [...(section?.querySelectorAll<HTMLButtonElement>('button[aria-pressed]') ?? [])].find(
+      (button) => button.textContent === 'Antigravity CLI',
+    ),
+  );
+  expect(sets(calls)).toEqual([
+    ['appearance.statusBar', 'false'],
+    ['appearance.statusBarLayout', '"compact"'],
+    ['appearance.statusBarPercent', '"remaining"'],
+    ['appearance.statusBarHidden', '["antigravity"]'],
+  ]);
+});

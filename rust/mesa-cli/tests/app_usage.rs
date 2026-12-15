@@ -93,6 +93,27 @@ fn antigravity_is_read_from_agy_at_most_every_15_minutes() {
     assert_eq!(live.read("agy-reads").lines().count(), 2);
     limits(&live, &["--refresh"]);
     assert_eq!(live.read("agy-reads").lines().count(), 3);
+    // On again, but its status bar chip hidden: no background read either.
+    live.json(
+        &["config", "set", "usage.limits.antigravity", "on", "--json"],
+        &[],
+    );
+    live.json(
+        &[
+            "config",
+            "set",
+            "appearance.statusBarHidden",
+            r#"["antigravity"]"#,
+            "--json",
+        ],
+        &[],
+    );
+    live.write(".mesa/default/usage-limits.json", "{}");
+    assert_eq!(
+        limits(&live, &[])[0]["reason"],
+        "its status bar chip is hidden; mesa usage limits --refresh reads it once"
+    );
+    assert_eq!(live.read("agy-reads").lines().count(), 3);
 }
 
 #[test]

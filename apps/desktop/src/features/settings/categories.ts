@@ -42,6 +42,7 @@ export const CATEGORIES: {
       ['application', 'Application'],
       ['vault', 'Vault'],
       ['appearance', 'Appearance'],
+      ['status-bar', 'Status bar'],
       ['terminal-palette', 'Terminal palette'],
       ['accessibility', 'Accessibility'],
       ['doctor', 'Doctor'],

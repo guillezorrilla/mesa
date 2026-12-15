@@ -4,7 +4,7 @@ import {
   INTERFACE_FONTS,
   INTERFACE_THEMES,
 } from '@mesa/core/browser';
-import { Eye, Palette, PanelBottom, PanelLeft, Type } from 'lucide-react';
+import { Eye, Palette, PanelLeft, Type } from 'lucide-react';
 import { SegmentedControl } from '@/components/SegmentedControl';
 import { SidebarTabsPanel } from '@/features/sidebar/SidebarTabsPanel';
 import { useSidebarTabs } from '@/features/sidebar/useSidebarTabs';
@@ -12,9 +12,9 @@ import { ChoiceField } from './controls/ChoiceField';
 import { options } from './controls/options';
 import { RangeField } from './controls/RangeField';
 import { TextField } from './controls/TextField';
-import { ToggleField } from './controls/ToggleField';
 import { SettingRow } from './SettingRow';
 import { SettingSection } from './SettingSection';
+import { StatusBarSettings } from './StatusBarSettings';
 import { TerminalPaletteSection } from './terminal/TerminalPaletteSection';
 import { useSettings } from './useSettings';
 
@@ -143,20 +143,6 @@ export function AppearanceSettingsPanel() {
           }
         />
         <SettingRow
-          icon={PanelBottom}
-          title="Status bar"
-          description="Claude Code, Codex and Antigravity plan limits along the window's bottom edge"
-          keywords="status bar usage plan limit gauge"
-          htmlFor="appearance-status-bar"
-          control={
-            <ToggleField
-              id="appearance-status-bar"
-              path="appearance.statusBar"
-              checked={appearance.statusBar}
-            />
-          }
-        />
-        <SettingRow
           icon={PanelLeft}
           title="Sidebar"
           description="The sidebar's tabs, their order, and how they look. Sessions and Projects always show; drag a tab by its handle to move it; a style too wide for the sidebar falls back to a denser one. Right-click the tab bar for the same."
@@ -167,6 +153,7 @@ export function AppearanceSettingsPanel() {
           </div>
         </SettingRow>
       </SettingSection>
+      <StatusBarSettings />
       <TerminalPaletteSection />
       <SettingSection
         id="accessibility"

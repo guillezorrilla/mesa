@@ -66,7 +66,10 @@
     "fileTreeFontSize": 14,
     "density": "comfortable",
     "colorVision": "normal",
-    "statusBar": true
+    "statusBar": true,
+    "statusBarLayout": "detailed",
+    "statusBarPercent": "used",
+    "statusBarHidden": []
   },
   "terminal": {
     "app": "Terminal",

@@ -144,6 +144,9 @@ export const HEALTHY: Record<string, (args: string[]) => unknown> = {
         density: 'comfortable',
         colorVision: 'normal',
         statusBar: true,
+        statusBarLayout: 'detailed',
+        statusBarPercent: 'used',
+        statusBarHidden: [],
       },
       sidebar: { tabStyle: 'compact' },
       logs: {

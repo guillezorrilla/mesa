@@ -216,8 +216,9 @@ fn claude_account() -> Option<Value> {
     serde_json::from_str(&ran.stdout).ok()
 }
 
-/// Why an installed agent with no reading has none: its `status` and `reason`.
-fn missing(agent: &str, claude: Option<&Value>, file: &Path, on: bool) -> Value {
+/// Why an installed agent with no reading has none: its `status` and `reason`; `off` says why
+/// Antigravity is not read in the background, when it is not.
+fn missing(agent: &str, claude: Option<&Value>, file: &Path, off: Option<&str>) -> Value {
     let status = match agent {
         "claude" if claude.is_some_and(|a| a["loggedIn"] == false) => "not-signed-in",
         "codex"
@@ -227,8 +228,9 @@ fn missing(agent: &str, claude: Option<&Value>, file: &Path, on: bool) -> Value 
             "not-signed-in"
         }
         "antigravity" if crate::usage::antigravity_limits::loading(file) => "loading",
-        "antigravity" if !on => {
-            return json!({"status": "unavailable", "reason": "usage.limits.antigravity is off; mesa usage limits --refresh reads it once"});
+        "antigravity" if let Some(off) = off => {
+            let reason = format!("{off}; mesa usage limits --refresh reads it once");
+            return json!({"status": "unavailable", "reason": reason});
         }
         _ => "no-data",
     };
@@ -238,7 +240,15 @@ fn missing(agent: &str, claude: Option<&Value>, file: &Path, on: bool) -> Value 
 /// Each installed agent's entry, tightest first, and what `forced` (`--refresh`) read; each limit
 /// at `usage.limitWarnAt` raises its Inbox notice (usage/limit_notice.rs).
 pub fn read(call: &Call, config: &Value, forced: bool) -> (Vec<Value>, Vec<Value>) {
-    let on = config["usage"]["limits"]["antigravity"] != "off";
+    let hidden = config["appearance"]["statusBarHidden"]
+        .as_array()
+        .is_some_and(|h| h.iter().any(|a| a == "antigravity"));
+    let off = match (config["usage"]["limits"]["antigravity"] == "off", hidden) {
+        (true, _) => Some("usage.limits.antigravity is off"),
+        (false, true) => Some("its status bar chip is hidden"),
+        (false, false) => None,
+    };
+    let on = off.is_none();
     let file = crate::usage::plan_limits::file(call);
     let found: Vec<&str> = AGENTS
         .iter()
@@ -262,7 +272,7 @@ pub fn read(call: &Call, config: &Value, forced: bool) -> (Vec<Value>, Vec<Value
         .map(|agent| {
             let why = match readings.get(*agent) {
                 Some(_) => Value::Null,
-                None => missing(agent, claude.as_ref(), &file, on),
+                None => missing(agent, claude.as_ref(), &file, off),
             };
             (*agent, why)
         })
