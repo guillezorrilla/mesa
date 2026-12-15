@@ -99,6 +99,15 @@ fn antigravity_is_read_from_agy_at_most_every_15_minutes() {
 fn an_old_or_signed_out_agy_says_why_it_has_no_numbers() {
     let live = common::Live::new();
     agy(&live, "1.1.10", "exit 1");
+    // A failed read keeps the last numbers it had.
+    live.write(
+        ".mesa/default/usage-limits.json",
+        r#"{"antigravity":{"at":"2026-01-01T00:00:00.000Z","source":"agy /usage","limits":[{"label":"Weekly Limit (Tide Models)","kind":"weekly-model","percent":40}]}}"#,
+    );
+    let kept = &limits(&live, &[])[0];
+    assert_eq!(kept["limits"][0]["percent"], 40, "{kept}");
+    assert_eq!(kept["stale"], true);
+    live.write(".mesa/default/usage-limits.json", "{}");
     let old = &limits(&live, &[])[0];
     assert_eq!(old["status"], "unavailable");
     assert!(

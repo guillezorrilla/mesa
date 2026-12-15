@@ -111,10 +111,7 @@ fn js_string(v: &Value) -> Option<String> {
 /// Whether a Claude Code `StopFailure` ended its turn on a usage limit: its `error`, or its last
 /// message (usage/limit_message.rs).
 fn limited(error: &Option<String>, said: &Option<String>) -> bool {
-    error.as_deref() == Some("rate_limit")
-        || said
-            .as_deref()
-            .is_some_and(|s| crate::usage::limit_message::claude(s, 0).is_some())
+    crate::usage::limit_message::claude_turn(error.as_deref(), said.as_deref(), 0).is_some()
 }
 
 /// The state one hook event of `agent` means: `Some(None)` for none, `None` for the original.

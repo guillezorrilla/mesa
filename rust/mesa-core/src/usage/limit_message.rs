@@ -21,9 +21,19 @@ pub fn mark(resets: Option<i64>) -> Value {
 fn hit(part: &str) -> bool {
     let part = part.trim().replace('\u{2019}', "'");
     let lower = part.to_lowercase();
-    (lower.starts_with("you've hit your ") && lower.ends_with(" limit"))
-        || lower.ends_with("limit reached")
-        || lower.starts_with("claude usage limit reached")
+    // Only an agent's own limit: `5-hour limit reached`, not `Retry limit reached`.
+    let reached = lower.strip_suffix(" limit reached").is_some_and(|what| {
+        let what = what.trim_start_matches("claude ");
+        ["usage", "session", "weekly", "5-hour", "opus", "sonnet"].contains(&what)
+    });
+    (lower.starts_with("you've hit your ") && lower.ends_with(" limit")) || reached
+}
+
+/// Whether a Claude Code turn ended on a usage limit, from its hook's `error` (`rate_limit` on a
+/// `StopFailure`) or its last message: `Some(resets)` when it did.
+pub fn claude_turn(error: Option<&str>, said: Option<&str>, now_ms: i64) -> Option<Option<i64>> {
+    let read = said.and_then(|s| claude(s, now_ms));
+    read.or_else(|| (error == Some("rate_limit")).then_some(None))
 }
 
 /// Claude Code's limit message: `Some(resets)` (when it names when, in milliseconds since 1970)
@@ -102,6 +112,12 @@ mod tests {
         );
         assert_eq!(claude("You've hit your weekly limit", now), Some(None));
         assert_eq!(claude("Done. The limit tests pass.", now), None);
+        assert_eq!(claude("Retry limit reached", now), None);
+        assert_eq!(claude_turn(Some("rate_limit"), Some(""), now), Some(None));
+        assert_eq!(
+            claude_turn(Some("server_error"), Some("Overloaded"), now),
+            None
+        );
         assert_eq!(
             claude(
                 "I raised the rate limit reached alert threshold.\nresets 2pm",

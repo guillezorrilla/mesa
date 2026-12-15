@@ -172,6 +172,13 @@ pub fn record(
             .and_then(Value::as_object)
             .cloned()
             .unwrap_or_default();
+        // A failed read keeps the last numbers (they go stale), noting when it was tried.
+        if reading.get("status").is_some()
+            && let Some(old) = all.get_mut(agent).filter(|old| old.get("limits").is_some())
+        {
+            old["triedAt"] = json!(crate::shared::state::now_iso());
+            return Change::Next(Value::Object(all), ());
+        }
         let mut next = json!({"at": crate::shared::state::now_iso(), "source": source});
         if let Some(session) = session {
             next["session"] = json!(session);

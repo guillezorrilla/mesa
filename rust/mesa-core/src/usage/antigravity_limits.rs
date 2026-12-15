@@ -29,12 +29,17 @@ const SIGN_IN: &str = "Authentication required";
 /// Why there is no reading: a status the app shows as text, and its reason.
 pub type NoReading = (&'static str, String);
 
-/// A bucket's window kind, and the model group a weekly one is for.
-fn kind(window: &str) -> &'static str {
-    match window.to_lowercase() {
-        w if w.contains("week") => "weekly-model",
-        w if w.contains("day") || w.contains("daily") => "daily",
-        _ => "5h",
+/// A bucket's window kind: Mesa's word for one it knows, else agy's own.
+fn kind(window: &str) -> String {
+    let w = window.to_lowercase();
+    if w.contains("week") {
+        "weekly".into()
+    } else if w.contains("day") || w.contains("daily") {
+        "daily".into()
+    } else if w == "5h" || w.contains("5-hour") || w.contains("5 hour") {
+        "5h".into()
+    } else {
+        w
     }
 }
 
@@ -75,8 +80,9 @@ pub fn parse(output: &str) -> Result<Value, NoReading> {
             let Some(left) = bucket["remaining_fraction"].as_f64() else {
                 continue;
             };
+            // Each group shares one limit among its models: a weekly one is that group's.
             let kind = match kind(bucket["window"].as_str().unwrap_or_default()) {
-                "weekly-model" if model.is_none() => "weekly",
+                k if k == "weekly" && model.is_some() => "weekly-model".to_owned(),
                 k => k,
             };
             let name = bucket["name"].as_str().unwrap_or("Limit");
@@ -197,7 +203,7 @@ pub fn keep_fresh(file: &Path, on: bool, forced: bool) -> Value {
     let readings = crate::usage::plan_limits::read(file);
     let at = readings
         .get("antigravity")
-        .and_then(|r| r["at"].as_str())
+        .and_then(|r| r["triedAt"].as_str().or(r["at"].as_str()))
         .and_then(crate::shared::schema::iso_ms);
     let due = at.is_none_or(|at| crate::shared::state::now_ms() - at >= EVERY_MS);
     if !(forced || on && due) {
@@ -243,6 +249,15 @@ mod tests {
         assert_eq!(
             parse(answer).unwrap()["limits"],
             json!([{"label": "Weekly Limit (Tide Models)", "kind": "weekly-model", "model": "Tide Models", "percent": 25, "resets": "2026-12-22T06:00:00.000Z"}])
+        );
+    }
+
+    #[test]
+    fn a_window_mesa_has_no_word_for_keeps_agy_s() {
+        let answer = r#"{"status":"SUCCESS","command":{"data":{"groups":[{"buckets":[{"name":"Monthly Limit Remaining","window":"monthly","remaining_fraction":0.5}]}]}}}"#;
+        assert_eq!(
+            parse(answer).unwrap()["limits"],
+            json!([{"label": "Monthly Limit", "kind": "monthly", "percent": 50}])
         );
     }
 
