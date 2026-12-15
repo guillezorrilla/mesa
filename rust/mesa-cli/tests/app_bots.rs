@@ -402,3 +402,71 @@ fn sessions_name_the_bot_they_belong_to() {
     assert_eq!(bot("work0001"), Some(json!("scout")));
     assert_eq!(bot("mine0001"), None);
 }
+
+#[test]
+fn bots_remember_adds_dated_lines_and_forget_takes_one_out() {
+    let live = Live::new();
+    scout(&live);
+    live.session("home0001", json!({"bot": "scout"}));
+    live.session("work0001", json!({"parent": "home0001"}));
+    let own = [("MESA_SESSION_ID", "work0001"), ("MESA_PROFILE", "default")];
+    let said = live.json(
+        &[
+            "bots",
+            "remember",
+            "scout",
+            "Heights are in\nmetres",
+            "--json",
+        ],
+        &[],
+    );
+    assert!(said["data"]["receipt"]["id"].is_string());
+    assert_eq!(said["data"]["line"], 1);
+    live.json(&["bots", "remember", "Be brief", "--json"], &own);
+    let memory = || live.json(&["bots", "show", "scout", "--json"], &[])["data"]["memory"].clone();
+    let lines = memory();
+    let first = lines[0].as_str().unwrap();
+    assert!(
+        first.starts_with("20") && first.ends_with(": Heights are in metres"),
+        "{first}"
+    );
+    assert!(lines[1].as_str().unwrap().ends_with(": Be brief"));
+    assert_eq!(
+        refused(&live, &["bots", "forget", "scout", "3"], &[]).0,
+        "not_found"
+    );
+    assert_eq!(
+        refused(&live, &["bots", "forget", "scout", "x"], &[]).0,
+        "usage"
+    );
+    let forgot = live.json(&["bots", "forget", "scout", "1", "--json"], &[]);
+    assert_eq!(forgot["data"]["forgot"], first);
+    assert_eq!(memory().as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn bots_memory_is_written_by_the_bot_and_the_person_alone() {
+    let live = Live::new();
+    scout(&live);
+    live.json(&["bots", "create", "tide", "--json"], &[]);
+    live.session("home0001", json!({"bot": "tide"}));
+    live.session("mine0001", json!({}));
+    let long = "x".repeat(501);
+    for args in [
+        &["bots", "remember", "scout", &long][..],
+        &["bots", "remember", "a fact"],
+        &["bots", "remember", "scout", " "],
+    ] {
+        assert_eq!(refused(&live, args, &[]).0, "usage", "{args:?}");
+    }
+    for id in ["home0001", "mine0001", "gone0001"] {
+        let inside = [("MESA_SESSION_ID", id), ("MESA_PROFILE", "default")];
+        for args in [
+            &["bots", "remember", "scout", "a fact"][..],
+            &["bots", "forget", "scout", "1"],
+        ] {
+            assert_eq!(refused(&live, args, &inside).0, "usage", "{id} {args:?}");
+        }
+    }
+    assert!(!live.read(NOTE).contains("a fact"));
+}

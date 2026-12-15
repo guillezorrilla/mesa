@@ -19,6 +19,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         "bots set" => set(call),
         "bots chat" => crate::bots::home::chat(call),
         "bots ask" => crate::bots::home::ask(call),
+        "bots remember" => crate::bots::memory::remember(call),
+        "bots forget" => crate::bots::memory::forget(call),
         "bots remove" => crate::bots::remove::remove(call),
         _ => return None,
     };
@@ -74,6 +76,7 @@ fn shown(config: &Value, mut bot: Value) -> Result<Value, Failure> {
     let name = bot["name"].as_str().unwrap_or_default().to_owned();
     let body = note::body(config, &name)?;
     bot["purpose"] = json!(note::purpose(&body));
+    bot["memory"] = json!(note::memory(&body));
     bot["note"] = json!(note::path(&name));
     Ok(bot)
 }

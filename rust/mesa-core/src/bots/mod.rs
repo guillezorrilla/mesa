@@ -5,6 +5,7 @@ pub mod command;
 pub mod crew;
 pub mod fields;
 pub mod home;
+pub mod memory;
 pub mod note;
 pub mod remove;
 pub mod store;

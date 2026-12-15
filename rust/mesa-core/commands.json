@@ -650,7 +650,7 @@
     },
     {
       "name": "bots show",
-      "summary": "One bot: its settings, the purpose in its vault note, its Home session, and the sessions under it that have not ended",
+      "summary": "One bot: its settings, the purpose and numbered memory in its vault note, its Home session, and the sessions under it that have not ended",
       "args": [
         "name"
       ],
@@ -705,6 +705,23 @@
         }
       },
       "example": "mesa bots ask scout \"what changed in the tide tables this week?\""
+    },
+    {
+      "name": "bots remember",
+      "summary": "Add one dated fact to a bot's memory in its vault note, at most 500 characters; inside the bot's own sessions its name may be left out",
+      "args": [
+        "words..."
+      ],
+      "example": "mesa bots remember scout \"tide heights are in metres\""
+    },
+    {
+      "name": "bots forget",
+      "summary": "Take one line out of a bot's memory, by its number in mesa bots show",
+      "args": [
+        "name",
+        "line"
+      ],
+      "example": "mesa bots forget scout 2"
     },
     {
       "name": "browser annotate-preview",

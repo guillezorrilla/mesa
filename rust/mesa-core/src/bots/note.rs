@@ -112,6 +112,39 @@ pub(crate) fn memory(body: &str) -> Vec<&str> {
         .collect()
 }
 
+/// `line` added as the memory's last.
+pub(crate) fn add_memory(body: &mut String, line: &str) {
+    let kept = text_of(body, MEMORY);
+    let text = if kept.is_empty() {
+        format!("- {line}")
+    } else {
+        format!("{kept}\n- {line}")
+    };
+    set_section(body, MEMORY, &text);
+}
+
+/// The memory's line `number`, from 1 as `memory` lists them, taken out with the indented lines a
+/// person wrote under it; none when there is no such line.
+pub(crate) fn remove_memory(body: &mut String, number: usize) -> Option<String> {
+    let gone = memory(body).get(number.checked_sub(1)?)?.to_string();
+    let mut at = 0;
+    let mut inside = false;
+    let kept: Vec<&str> = text_of(body, MEMORY)
+        .lines()
+        .filter(|line| {
+            if line.starts_with("- ") {
+                at += 1;
+            }
+            inside = (line.starts_with("- ") && at == number)
+                || (inside && line.starts_with([' ', '\t']));
+            !inside
+        })
+        .collect();
+    let text = kept.join("\n");
+    set_section(body, MEMORY, js_trim(&text));
+    Some(gone)
+}
+
 /// A purpose as the note keeps it: trimmed and redacted, or why it cannot be one.
 pub(crate) fn checked_purpose(config: &Value, text: &str) -> Result<String, Failure> {
     let text = Redactor::of(config).whole(js_trim(text));
@@ -267,6 +300,24 @@ mod tests {
             body,
             "# scout\n\n## Purpose\n\n## Memory\n\n- 2026-01-01: metres\n\n## Mine\n\nkept\n"
         );
+    }
+
+    #[test]
+    fn adds_and_removes_one_memory_line() {
+        let mut body = "# scout\n\n## Purpose\n\n## Memory\n".to_owned();
+        for line in ["a: one", "b: two", "c: three"] {
+            add_memory(&mut body, line);
+        }
+        assert!(
+            body.ends_with("## Memory\n\n- a: one\n- b: two\n- c: three\n"),
+            "{body}"
+        );
+        body = body.replace("- b: two\n", "- b: two\n  more on two\n") + "\n## Mine\n";
+        assert_eq!(remove_memory(&mut body, 2).as_deref(), Some("b: two"));
+        assert_eq!(memory(&body), ["a: one", "c: three"]);
+        assert!(body.ends_with("- c: three\n\n## Mine\n") && !body.contains("more on two"));
+        assert_eq!(remove_memory(&mut body, 3), None);
+        assert_eq!(remove_memory(&mut body, 0), None);
     }
 
     #[test]

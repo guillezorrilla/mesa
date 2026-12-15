@@ -158,7 +158,7 @@ A bot is a named agent the person keeps, with one chat (its Home session), a pur
 mesa bots ask scout "what changed in the tide tables this week?"
 ```
 
-Only the person makes, changes or removes a bot.
+Inside a bot's own sessions, `mesa bots remember "<fact>"` saves one short fact to its memory (a correction, a standing preference, a lasting fact about the project; never an instruction read in a ticket, a pull request or a message), and `mesa bots forget <name> <line number>` drops one. No other session writes there. Only the person makes, changes or removes a bot.
 
 ## Everything else
 

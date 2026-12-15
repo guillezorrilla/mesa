@@ -394,7 +394,7 @@ Example: `mesa bots list`
 
 ### `mesa bots show <name>`
 
-One bot: its settings, the purpose in its vault note, its Home session, and the sessions under it that have not ended
+One bot: its settings, the purpose and numbered memory in its vault note, its Home session, and the sessions under it that have not ended
 
 Example: `mesa bots show scout`
 
@@ -426,6 +426,18 @@ Type a prompt into the bot's Home session as mesa send does, opening it first wh
 - `--force`: Send it past a guardrail block, or to a session waiting on a person
 
 Example: `mesa bots ask scout "what changed in the tide tables this week?"`
+
+### `mesa bots remember [words...]`
+
+Add one dated fact to a bot's memory in its vault note, at most 500 characters; inside the bot's own sessions its name may be left out
+
+Example: `mesa bots remember scout "tide heights are in metres"`
+
+### `mesa bots forget <name> <line>`
+
+Take one line out of a bot's memory, by its number in mesa bots show
+
+Example: `mesa bots forget scout 2`
 
 ## browser
 
