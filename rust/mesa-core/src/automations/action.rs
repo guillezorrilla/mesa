@@ -6,11 +6,20 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
-use crate::automations::run_event::{
-    Done, WAITING, event_of, quiet_failure, to_holder, with_event,
-};
+use crate::automations::holder::{WAITING, to_holder};
+use crate::automations::run_event::{event_of, with_event};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
+
+/// What an action did: its result and warning, or its failure.
+pub type Done = Result<(Value, Option<String>), Failure>;
+
+/// The failure a quiet call said, as the run's.
+pub fn quiet_failure() -> Failure {
+    let (_, message) = crate::cli::output::last_failure()
+        .unwrap_or_else(|| (String::new(), "the ticket could not be read".to_owned()));
+    Failure::internal(message)
+}
 
 /// `automationAction` for `run`: what the ledger keeps as its result, or the status the run takes
 /// (`pending` when the guardrail asked, `queued` while it waits for a busy session, else

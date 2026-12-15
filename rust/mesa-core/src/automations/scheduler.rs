@@ -90,10 +90,7 @@ fn run_schema() -> S {
                 ("confidence", opt(num(0.0, 1.0))),
                 ("source", opt(text())),
                 ("pr", opt(int(1.0, 9_007_199_254_740_991.0))),
-                (
-                    "event",
-                    opt(Enum(crate::automations::pr_trigger::PR_EVENTS)),
-                ),
+                ("event", opt(Enum(crate::automations::rules::PR_EVENTS))),
                 ("url", opt(text())),
                 // A pr event's pull request, branch, check, review state and author.
                 ("prUrl", opt(text())),
