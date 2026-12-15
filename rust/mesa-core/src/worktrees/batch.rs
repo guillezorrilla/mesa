@@ -14,7 +14,7 @@ use crate::worktrees::list::{format_bytes, measure_sizes};
 use crate::worktrees::stale::{Rule, Scan, changed, idle_days, scan, total};
 
 /// One worktree the token covers: its path, and its own remove preview's token.
-type Item = (String, String);
+pub(crate) type Item = (String, String);
 
 /// The batch's token: every worktree's path and its preview's token, so the apply knows what was
 /// shown and which one changed since.
@@ -28,7 +28,7 @@ fn items_of(token: &str) -> Option<Vec<Item>> {
 }
 
 /// `f`'s value, or the message of the failure it would have said.
-fn attempt<T>(f: impl FnOnce() -> Result<T, ExitCode>) -> Result<T, String> {
+pub(crate) fn attempt<T>(f: impl FnOnce() -> Result<T, ExitCode>) -> Result<T, String> {
     quietly(f).map_err(|_| last_failure().map_or("it could not be read".into(), |(_, m)| m))
 }
 
@@ -75,6 +75,7 @@ pub(crate) fn preview(call: &Call) -> Result<ExitCode, ExitCode> {
     let rule = Rule {
         idle_days: idle_days(call)?,
         only: &call.values.values("only"),
+        unattended: false,
     };
     let mut scan = scan(call, project, &rule, |_, _, _| {})?;
     let items = items(call, project, &mut scan);
@@ -137,23 +138,44 @@ pub(crate) fn remove_all(
 }
 
 /// One finished worktree and its merged branch removed, its facts still those of its token.
-fn remove_one(call: &Call, project: &str, (path, token): &Item) -> Result<Value, String> {
+fn remove_one(call: &Call, project: &str, item: &Item) -> Result<Value, String> {
+    let (preview, root) = still(call, project, item)?;
+    remove_still(call, project, &item.0, &preview, &root)
+}
+
+/// `removable` with the facts of the item's token, or what changed since.
+pub(crate) fn still(
+    call: &Call,
+    project: &str,
+    (path, token): &Item,
+) -> Result<(Value, String), String> {
     let (preview, root) = removable(call, project, path)?;
     if preview["token"] != token.as_str() {
         return Err("it changed since the scan".into());
     }
+    Ok((preview, root))
+}
+
+/// The worktree `still` found unchanged removed, with its merged branch.
+pub(crate) fn remove_still(
+    call: &Call,
+    project: &str,
+    path: &str,
+    preview: &Value,
+    root: &str,
+) -> Result<Value, String> {
     let sizes = crate::profile::context::path_of(call, "worktreeSizes");
-    let bytes = measure_sizes(Path::new(&sizes), std::slice::from_ref(path), false)
+    let bytes = measure_sizes(Path::new(&sizes), &[path.to_owned()], false)
         .map_err(|f| f.message)?
         .first()
         .and_then(|(bytes, _)| *bytes);
-    attempt(|| remove(call, project, &root, &preview, Past::Merged))?;
+    attempt(|| remove(call, project, root, preview, Past::Merged))?;
     let mut row = json!({
         "path": path,
         "branch": preview["branch"],
         "sizeBytes": bytes.map_or(Value::Null, crate::shared::js_json::number),
     });
-    if let Err(why) = delete_branch(&root, &preview) {
+    if let Err(why) = delete_branch(root, preview) {
         row["branchKept"] = json!(why);
     }
     Ok(row)

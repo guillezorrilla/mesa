@@ -52,6 +52,9 @@ fn refusal(call: &Call) -> Result<Option<String>, ExitCode> {
         "vault context" | "vault goals" if truthy("project") == given("general") => {
             "pass a project or --general, not both".into()
         }
+        "worktrees sweep" if given("after") && !given("preview") => {
+            "--after needs --preview".into()
+        }
         "worktrees apply" | "worktrees preview" => {
             let action = required(call, "action");
             if !["remove", "recycle", "trash", "cleanup"].contains(&action) {

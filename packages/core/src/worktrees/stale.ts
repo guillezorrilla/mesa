@@ -50,3 +50,23 @@ export type WorktreeProgress = {
   scan: { done: number; total: number; rows: StaleWorktree[] } | null;
   remove: { done: number; total: number; rows: RemovedWorktree[]; current: string } | null;
 };
+
+/** `mesa worktrees sweep`: what it removed, by project; `swept` is false within an hour of the last. */
+export type Sweep = {
+  swept: boolean;
+  projects: { project: string; rows: RemovedWorktree[]; freedBytes: number }[];
+};
+
+/** `mesa worktrees sweep --preview`: what a sweep would remove now, by project. */
+export type SweepPreview = {
+  projects: {
+    project: string;
+    /** Its `worktrees.cleanupAfterDays`, its own or the profile's. */
+    afterDays: number;
+    rows: StaleWorktree[];
+    totalBytes: number;
+    unknown: number;
+  }[];
+  /** The projects that could not be read. */
+  errors: { project: string; message: string }[];
+};

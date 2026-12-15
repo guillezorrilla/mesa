@@ -228,10 +228,12 @@ test('a removal shows each row as it goes, and the one that stopped it names why
   ]);
   expect(dialog()?.textContent).toContain('Removed 1 worktree, freed 1.3 GB. Stopped at one');
   expect(dialog()?.textContent).toContain('Not removed: 1 file changed since the scan');
-  expect(removeButton()?.textContent).toBe('Remove the other 1, frees 600.0 MB');
+  expect(removeButton()?.textContent).toBe('Remove the other one, frees 600.0 MB');
   expect(toasts(byTestId)).toEqual([['confirmation', 'Removed 1 worktree, freed 1.3 GB']]);
   await click(removeButton());
   expect(only(calls.filter((args) => args[2] === 'preview').at(-1) ?? [])).toEqual([ROWS[2]?.path]);
+  // The one that stopped the first run was not in the second, and still says why.
+  expect(phases()[0]).toEqual(['feature/harbour', 'failed']);
   await click(button('Open worktree'));
   expect(opened).toBe('/h/w/feature/harbour');
 });

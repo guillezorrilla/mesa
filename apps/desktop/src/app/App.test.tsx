@@ -3002,6 +3002,7 @@ test('shortcut settings validate conflicts and update the active profile key', a
       setupWhile: 'block',
       teardown: [],
       deleteBranch: false,
+      cleanupAfterDays: 0,
     },
     shortcuts,
     projects: { sort: 'name' },

@@ -504,3 +504,128 @@ fn worktrees_apply_stale_stops_at_the_first_that_changed() {
     let message = done["failed"]["message"].as_str().unwrap();
     assert!(message.contains("ee000007"), "{message}");
 }
+
+/// `worktrees sweep` removes what is idle for the setting's days, with a receipt and one Inbox
+/// notice, at most once an hour; one pinned or opened within a day stays, and so does a project
+/// whose mesa.yaml turns it off.
+#[test]
+fn worktrees_sweep_cleans_once_an_hour_and_says_so() {
+    let live = Live::new();
+    let sweep = |args: &[&str]| {
+        let args = [&["worktrees", "sweep", "--json"], args].concat();
+        live.json(&args, &[])["data"].clone()
+    };
+    let due_again = || live.write(".mesa/default/worktree-sweep.json", "{}");
+    let [gone, opened, pinned] =
+        ["feat/gone", "feat/opened", "feat/pinned"].map(|branch| worktree(&live, branch, 8, true));
+    worktree(&live, "feat/recent", 5, true);
+    live.json(
+        &["worktrees", "visit", "lantern-cove", &opened, "--json"],
+        &[],
+    );
+    live.json(
+        &["worktrees", "pin", "lantern-cove", &pinned, "--json"],
+        &[],
+    );
+
+    let off = sweep(&[]);
+    assert_eq!((&off["swept"], &off["nextAt"]), (&false.into(), &().into()));
+    let preview = sweep(&["--preview", "--after", "7"]);
+    assert_eq!(
+        preview["projects"][0]["project"], "lantern-cove",
+        "{preview}"
+    );
+    assert_eq!(branches(&preview["projects"][0]["rows"]), ["feat/gone"]);
+    assert!(std::path::Path::new(&gone).exists());
+
+    let set = |args: &[&str]| live.json(&[args, &["--json"]].concat(), &[]);
+    set(&["config", "set", "worktrees.cleanupAfterDays", "7"]);
+    let own = [
+        "projects",
+        "set",
+        "lantern-cove",
+        "worktrees.cleanupAfterDays",
+    ];
+    set(&[&own[..], &["0"]].concat());
+    let others = sweep(&[]);
+    let names = others["projects"].as_array().unwrap();
+    assert!(
+        names.iter().all(|p| p["project"] != "lantern-cove"),
+        "{others}"
+    );
+    due_again();
+    set(&[&own[..], &["--unset"]].concat());
+
+    let done = sweep(&[]);
+    assert_eq!(done["swept"], true, "{done}");
+    let project = &done["projects"][0];
+    assert_eq!(branches(&project["rows"]), ["feat/gone"]);
+    assert_eq!(project["failed"], serde_json::json!([]));
+    assert!(project["receipt"]["path"].is_string(), "{done}");
+    let there = [&gone, &opened, &pinned].map(|p| std::path::Path::new(p).exists());
+    assert_eq!(there, [false, true, true]);
+
+    let inbox = live.json(&["notifications", "--json"], &[])["data"].clone();
+    let notices: Vec<_> = inbox
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|n| n["kind"] == "cleanup")
+        .collect();
+    assert_eq!(notices.len(), 1, "{inbox}");
+    let title = notices[0]["title"].as_str().unwrap();
+    assert!(
+        title.starts_with("Cleaned 1 worktree in lantern-cove, freed "),
+        "{title}"
+    );
+    assert_eq!(notices[0]["detail"], "feat/gone");
+    let receipts =
+        live.json(&["receipts", "--kind", "worktree-cleanup", "--json"], &[])["data"].clone();
+    assert_eq!(receipts.as_array().unwrap().len(), 1, "{receipts}");
+
+    // The hour is not over, then it is and nothing is left to clean: no second notice.
+    worktree(&live, "feat/later", 8, true);
+    let early = sweep(&[]);
+    assert_eq!(early["swept"], false);
+    assert!(early["nextAt"].is_string());
+    due_again();
+    assert_eq!(branches(&sweep(&[])["projects"][0]["rows"]), ["feat/later"]);
+    due_again();
+    assert_eq!(branches(&sweep(&[])["projects"][0]["rows"]).len(), 0);
+    let inbox = live.json(&["notifications", "--json"], &[])["data"].clone();
+    let cleaned = inbox
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|n| n["kind"] == "cleanup");
+    assert_eq!(cleaned.count(), 2);
+}
+
+/// A worktree the sweep cannot remove does not hold the others up, and is left alone for a day.
+#[test]
+fn worktrees_sweep_goes_past_one_that_fails() {
+    let live = Live::new();
+    let paths = ["feat/a", "feat/b"].map(|branch| worktree(&live, branch, 8, true));
+    let set = |key: &str, value: &str| live.json(&["config", "set", key, value, "--json"], &[]);
+    set("worktrees.cleanupAfterDays", "7");
+    set(
+        "worktrees.teardown",
+        r#"["/bin/sh", "-c", "case $PWD in */*a) echo stuck >&2; exit 1;; esac"]"#,
+    );
+    let sweep = || {
+        live.write(".mesa/default/worktree-sweep.json", "{}");
+        let done = live.json(&["worktrees", "sweep", "--json"], &[])["data"].clone();
+        let projects = done["projects"].as_array().unwrap().clone();
+        let found = projects
+            .into_iter()
+            .find(|p| p["project"] == "lantern-cove");
+        found.unwrap()
+    };
+    let done = sweep();
+    assert_eq!(branches(&done["rows"]), ["feat/b"], "{done}");
+    assert_eq!(done["failed"][0]["path"], paths[0].as_str(), "{done}");
+    assert!(std::path::Path::new(&paths[0]).exists());
+    let again = sweep();
+    assert_eq!(again["failed"], serde_json::json!([]), "{again}");
+    assert!(again["receipt"].is_null());
+}

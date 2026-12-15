@@ -14,6 +14,7 @@ use crate::cli::dispatch::Call;
 use crate::cli::output::say_data;
 use crate::shared::schema::js_trim;
 use crate::worktrees::list::{Inventory, format_bytes, inventory};
+use crate::worktrees::marks::resting_at;
 
 /// `--idle` when it is not given.
 const IDLE_DAYS: u64 = 7;
@@ -26,6 +27,8 @@ pub(crate) struct Rule<'a> {
     pub idle_days: u64,
     /// These checkouts only, every linked one when empty.
     pub only: &'a [&'a str],
+    /// No one looks at the list first (worktrees/sweep.rs): one opened in the last day stays too.
+    pub unattended: bool,
 }
 
 /// A project's scan.
@@ -85,6 +88,7 @@ fn stale(call: &Call) -> Result<ExitCode, ExitCode> {
         &Rule {
             idle_days,
             only: &[],
+            unattended: false,
         },
         |done, total, rows| progress.step(json!({"done": done, "total": total, "rows": rows})),
     )?;
@@ -146,6 +150,8 @@ pub(crate) fn scan(
     let base = crate::worktrees::list::default_ref(call, project, &root)
         .map_err(|failed| failed.print(json))?;
     let marks = crate::worktrees::marks::read(call).map_err(|f| f.answer(json))?;
+    let registry = crate::receipts::record_scope::registry(call).map_err(|f| f.answer(json))?;
+    let now = crate::shared::state::now_ms();
     let linked: Vec<&Value> = rows
         .iter()
         .filter(|r| r["main"] != true)
@@ -156,7 +162,14 @@ pub(crate) fn scan(
         root: &root,
         base: base.as_deref(),
         marks: &marks,
-        before_ms: crate::shared::state::now_ms() - rule.idle_days as i64 * DAY_MS,
+        projects: registry.iter().filter_map(|e| e["path"].as_str()).collect(),
+        unattended: rule.unattended,
+        now,
+        before_ms: i64::try_from(rule.idle_days)
+            .unwrap_or(i64::MAX)
+            .saturating_mul(DAY_MS)
+            .saturating_neg()
+            .saturating_add(now),
         pull_requests: OnceLock::new(),
     };
     let sizes = crate::profile::context::path_of(call, "worktreeSizes");
@@ -235,6 +248,10 @@ struct Look<'a> {
     base: Option<&'a str>,
     kept: Vec<String>,
     marks: &'a Map<String, Value>,
+    /// Every registered project's folder.
+    projects: Vec<&'a str>,
+    unattended: bool,
+    now: i64,
     /// The latest activity that still counts as idle.
     before_ms: i64,
     /// The project's pull requests and whether gh's list was cut, asked for once, when needed.
@@ -255,8 +272,16 @@ impl Look<'_> {
         if self.kept.iter().any(|b| b == branch) {
             return Found::Not(format!("{branch} is the default branch"));
         }
-        if self.marks.get(path).is_some_and(|m| m["pinned"] == true) {
-            return Found::Not("it is pinned".into());
+        if self.projects.contains(&path) {
+            return Found::Not("it is a registered project's folder".into());
+        }
+        if let Some(mark) = self.marks.get(path) {
+            if mark["pinned"] == true {
+                return Found::Not("it is pinned".into());
+            }
+            if let Some(why) = resting_at(mark, self.now).filter(|_| self.unattended) {
+                return Found::Not(why);
+            }
         }
         if let Some(holder) = row["holders"].as_array().and_then(|h| h.first()) {
             let id = holder["id"].as_str().unwrap_or_default();

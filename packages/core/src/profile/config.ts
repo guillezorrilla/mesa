@@ -270,6 +270,7 @@ const ConfigShape = z.strictObject({
           teardown: WORKTREE_OVERRIDE_FIELDS.teardown.default([]),
           // Pre-checks "also delete branch" when the app removes a session's worktree.
           deleteBranch: z.boolean().default(false),
+          cleanupAfterDays: WORKTREE_OVERRIDE_FIELDS.cleanupAfterDays.default(0),
         })
         .refine(
           (settings) => settings.location !== 'custom' || settings.customRoot,

@@ -2,13 +2,15 @@ import type {
   StalePreview,
   StaleRemoved,
   StaleWorktrees,
+  Sweep,
+  SweepPreview,
   WorktreeAction,
   WorktreeDetails,
   WorktreePreview,
   WorktreeProgress,
   WorktreeRow,
 } from '@mesa/core';
-import { commandWith, type Recorded } from './spec';
+import { command, commandWith, type Recorded } from './spec';
 
 /** Worktree commands: a project's linked worktrees and their actions. */
 export const worktreesCommands = {
@@ -99,4 +101,17 @@ export const worktreesCommands = {
     { project: string; path: string; pinned: boolean },
     { path: string; pinned: boolean }
   >(({ project, path, pinned }) => ['worktrees', pinned ? 'pin' : 'unpin', '--', project, path]),
+  /** A worktree was opened, which keeps the sweep from it for a day. */
+  'worktrees.visit': commandWith<{ project: string; path: string }, { openedAt: string }>(
+    ({ project, path }) => ['worktrees', 'visit', '--', project, path],
+  ),
+  /** Removes what cleanupAfterDays says, at most once an hour. */
+  'worktrees.sweep': command<Sweep>('worktrees', 'sweep'),
+  /** What it would remove now were the profile's cleanupAfterDays `after`. */
+  'worktrees.previewSweep': commandWith<{ after: number }, SweepPreview>(({ after }) => [
+    'worktrees',
+    'sweep',
+    '--preview',
+    `--after=${after}`,
+  ]),
 };

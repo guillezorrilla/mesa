@@ -213,5 +213,7 @@ export type {
   StaleRemoved,
   StaleWorktree,
   StaleWorktrees,
+  Sweep,
+  SweepPreview,
   WorktreeProgress,
 } from './worktrees/stale.js';

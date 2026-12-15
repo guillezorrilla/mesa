@@ -9,7 +9,7 @@ use std::path::Path;
 use serde_json::{Map, Value};
 
 const TYPES: [&str; 4] = ["session", "skill", "decision", "action"];
-const KINDS: [&str; 10] = [
+const KINDS: [&str; 11] = [
     "decision",
     "guardrail",
     "vault-change",
@@ -20,6 +20,7 @@ const KINDS: [&str; 10] = [
     "merge",
     "phone",
     "answer",
+    "worktree-cleanup",
 ];
 const FIELDS: [&str; 16] = [
     "type",

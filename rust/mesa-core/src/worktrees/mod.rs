@@ -12,3 +12,4 @@ pub mod preview;
 pub mod progress;
 pub mod rerun;
 pub mod stale;
+pub mod sweep;

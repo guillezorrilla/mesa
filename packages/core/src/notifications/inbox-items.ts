@@ -23,7 +23,9 @@ export type InboxItem = {
     /** A coordinator allowed its worker's prompt (ADR-0003); kept read, for the person to review. */
     | 'coordinator'
     /** A plan limit reached `usage.limitWarnAt` percent, once per window (#1315). */
-    | 'limit';
+    | 'limit'
+    /** A sweep removed a project's finished worktrees (`mesa worktrees sweep`); `detail` is their branches. */
+    | 'cleanup';
   title: string;
   /**
    * What a session's notice calls it: its card's title (sessionTitle), else `Session <id>`. Read

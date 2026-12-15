@@ -176,6 +176,7 @@ fn project_schema(full: bool) -> S {
                 ("carry", paths()),
                 ("setup", argv()),
                 ("teardown", argv()),
+                ("cleanupAfterDays", opt(int(0.0, 3650.0))),
             ])),
         ),
         (

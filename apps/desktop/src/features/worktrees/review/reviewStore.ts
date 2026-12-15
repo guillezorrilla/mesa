@@ -17,6 +17,8 @@ export type Review = {
   removing?: { total: number; rows: RemovedWorktree[]; current?: string };
   /** Why each one a removal stopped at stayed, by path. */
   failed: Readonly<Record<string, string>>;
+  /** How many cleanup sweeps removed some of the project's worktrees, so its cards reload. */
+  swept: number;
   /** What the removal that stopped had removed. */
   stopped?: { count: number; freedBytes: number };
 };
@@ -28,7 +30,7 @@ export type ReviewStore = {
 };
 
 function createReview(): ReviewStore {
-  let review: Review = { open: false, unchecked: new Set(), forget: true, failed: {} };
+  let review: Review = { open: false, unchecked: new Set(), forget: true, failed: {}, swept: 0 };
   const listeners = new Set<() => void>();
   return {
     get: () => review,
@@ -42,6 +44,10 @@ function createReview(): ReviewStore {
     },
   };
 }
+
+/** `scan` less the worktrees that are gone from it. */
+export const without = (scan: StaleWorktrees | undefined, gone: ReadonlySet<string>) =>
+  scan && { ...scan, rows: scan.rows.filter((row) => !gone.has(row.path)) };
 
 /** Each project's review for as long as the app runs, so a closed dialog's scan and boxes stay. */
 const reviews = new WeakMap<Client, Map<string, ReviewStore>>();

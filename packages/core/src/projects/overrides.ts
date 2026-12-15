@@ -24,6 +24,8 @@ export const WORKTREE_OVERRIDE_FIELDS = {
   carry: z.array(relativePath),
   setup: argv,
   teardown: argv,
+  // Days idle after which `mesa worktrees sweep` removes a finished worktree; 0 is off.
+  cleanupAfterDays: z.number().int().min(0).max(3650),
 };
 
 /**

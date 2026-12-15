@@ -31,6 +31,8 @@ import { usePlanLimits } from '@/features/usage/usePlanLimits';
 import { useUsagePolling } from '@/features/usage/useUsagePolling';
 import { AddVaultProvider } from '@/features/vault/AddVaultProvider';
 import { useOpenInObsidian } from '@/features/vault/useOpenInObsidian';
+import { useCleanupPass } from '@/features/worktrees/cleanup/useCleanupPass';
+import { openWorktrees, useWorktreeVisits } from '@/features/worktrees/cleanup/useWorktreeVisits';
 import { useAct } from '@/lib/useAct';
 import { useCommand, useRun } from '@/lib/useCommand';
 import { NavigateContext } from '@/lib/useNavigate';
@@ -171,6 +173,13 @@ function AppShell() {
     config.data?.sessions?.sleepAfterMinutes,
     config.data?.sessions?.workerSleepMinutes,
   );
+  useCleanupPass(
+    [
+      config.data?.worktrees?.cleanupAfterDays,
+      ...(projects.data ?? []).map((p) => p.overrides?.worktrees?.cleanupAfterDays),
+    ].some(Boolean),
+  );
+  useWorktreeVisits(openWorktrees(view, sessions));
   const linkGuidance = useMesaLinks({
     session: (id) => navigateLatest({ kind: 'session', id }),
     clone: (url) => {
@@ -205,25 +214,28 @@ function AppShell() {
       {/* Mounted while loading, so the session tree it reads loads behind the loading screen. */}
       {/* Fixed to the window: a focus or a wheel that scrolls the document cannot move the shell. */}
       <div hidden={!ready} className="fixed inset-0 flex min-h-[480px] flex-col overflow-hidden">
-        <TitleBar
-          view={view}
-          navigate={navigate}
-          overlay={overlay}
-          onOverlay={setOverlay}
-          onSettings={workspace.openSettings}
-          searchShortcut={shortcuts.search}
-          onSearch={() => search.openSearch()}
-          projects={projects.data}
-          currentProject={project?.name}
-          canStart={canStart}
-          onNewSession={requestNewSession}
-          doctor={doctor.data}
-          onRecheck={doctor.refresh}
-          profileMenu={profileMenu}
-          awake={awake}
-          hiddenCounts={hiddenCounts}
-          onTab={openSidebarTab}
-        />
+        {/* Its notices link to Settings too. */}
+        <OpenSettingsContext.Provider value={workspace.openSettings}>
+          <TitleBar
+            view={view}
+            navigate={navigate}
+            overlay={overlay}
+            onOverlay={setOverlay}
+            onSettings={workspace.openSettings}
+            searchShortcut={shortcuts.search}
+            onSearch={() => search.openSearch()}
+            projects={projects.data}
+            currentProject={project?.name}
+            canStart={canStart}
+            onNewSession={requestNewSession}
+            doctor={doctor.data}
+            onRecheck={doctor.refresh}
+            profileMenu={profileMenu}
+            awake={awake}
+            hiddenCounts={hiddenCounts}
+            onTab={openSidebarTab}
+          />
+        </OpenSettingsContext.Provider>
         {linkGuidance && (
           <p role="status" data-testid="mesa-link-guidance" className="px-6 py-2 text-sm">
             {linkGuidance}

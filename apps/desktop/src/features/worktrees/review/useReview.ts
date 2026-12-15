@@ -1,10 +1,10 @@
 import type { StaleRemoved, StaleWorktree, WorktreeProgress } from '@mesa/core';
 import { counted, formatBytes } from '@mesa/core/browser';
-import { useMemo, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { said, useToast } from '@/components/Toast';
 import { useClient } from '@/lib/MesaRoot';
 import { useCall } from '@/lib/useCommand';
-import { reviewOf } from './reviewStore';
+import { reviewOf, without } from './reviewStore';
 
 /** How often a running scan's or removal's progress is read. */
 const LOOK_MS = 1_000;
@@ -25,6 +25,12 @@ export function useReview(project: string, onChanged: () => Promise<unknown>) {
   const review = useSyncExternalStore(store.subscribe, store.get);
   const changed = useRef(onChanged);
   changed.current = onChanged;
+  const swept = useRef(review.swept);
+  useEffect(() => {
+    if (swept.current === review.swept) return;
+    swept.current = review.swept;
+    void changed.current();
+  }, [review.swept]);
 
   const actions = useMemo(() => {
     /** `work`, with the project's progress read while it runs. */
@@ -58,15 +64,10 @@ export function useReview(project: string, onChanged: () => Promise<unknown>) {
       store.set({ scan: found.data, scannedAt: new Date().toISOString() });
     };
 
-    const without = (gone: ReadonlySet<string>) => {
-      const { scan } = store.get();
-      return scan && { ...scan, rows: scan.rows.filter((row) => !gone.has(row.path)) };
-    };
-
     const pin = async (row: StaleWorktree) => {
       const kept = await call('worktrees.pin', { project, path: row.path, pinned: true });
       if (!kept.ok) return toast(kept.error.message);
-      store.set({ scan: without(new Set([row.path])) });
+      store.set({ scan: without(store.get().scan, new Set([row.path])) });
       void changed.current();
       toast(`Pinned ${row.branch}: Cleanup leaves it out until you unpin its card`, 'confirmation');
     };
@@ -108,9 +109,10 @@ export function useReview(project: string, onChanged: () => Promise<unknown>) {
 
     const remove = async (rows: readonly StaleWorktree[], lost: number) => {
       if (store.get().removing) return;
+      // One that stopped an earlier run, and is not in this one, keeps saying why.
+      const before = store.get().failed;
       store.set({
         removing: { total: rows.length, rows: [], current: rows[0]?.path },
-        failed: {},
         stopped: undefined,
       });
       const notForgotten = lost > 0 ? await forgetLost() : undefined;
@@ -125,8 +127,8 @@ export function useReview(project: string, onChanged: () => Promise<unknown>) {
       const stays = stuck.length > 0 || error !== undefined || notForgotten !== undefined;
       store.set({
         removing: undefined,
-        scan: without(new Set(gone.map((row) => row.path))),
-        failed,
+        scan: without(store.get().scan, new Set(gone.map((row) => row.path))),
+        failed: { ...before, ...failed },
         stopped: stuck.length > 0 ? { count: gone.length, freedBytes } : undefined,
         open: wasOpen && stays,
       });
@@ -136,7 +138,7 @@ export function useReview(project: string, onChanged: () => Promise<unknown>) {
           ? [`Removed ${counted(gone.length, 'worktree')}, freed ${formatBytes(freedBytes)}`]
           : []),
         ...(lost > 0 && notForgotten === undefined
-          ? [`Forgot ${counted(lost, 'lost registration')}`]
+          ? [`${gone.length > 0 ? 'forgot' : 'Forgot'} ${counted(lost, 'lost registration')}`]
           : []),
       ].join('; ');
       const branchOf = (path: string) => rows.find((row) => row.path === path)?.branch ?? path;

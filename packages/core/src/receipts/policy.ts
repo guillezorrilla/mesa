@@ -15,5 +15,7 @@ export const RECORD_KINDS = [
   'phone',
   // A person's answer to a session's permission or question prompt (`mesa answer`, CONTEXT.md, Pending prompt).
   'answer',
+  // The finished worktrees `mesa worktrees sweep` removed from one project.
+  'worktree-cleanup',
 ] as const;
 export type RecordKind = (typeof RECORD_KINDS)[number];

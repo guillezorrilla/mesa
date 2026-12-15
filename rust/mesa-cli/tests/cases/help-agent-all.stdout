@@ -2142,7 +2142,7 @@ List meaningful decisions and vault changes, or historical receipts
 - `--limit <string>`: How many to list (default 20)
 - `--session <string>`: Only the receipts of this Mesa session id
 - `--project <string>`: Only the receipts of this project
-- `--kind <string>`: Only one kind: decision, guardrail, vault-change, connection, refresh, automation, capture, merge, phone, answer
+- `--kind <string>`: Only one kind: decision, guardrail, vault-change, connection, refresh, automation, capture, merge, phone, answer, worktree-cleanup
 - `--type <string>`: Only the receipts of one type: session, skill, decision, action
 
 Example: `mesa receipts --project lantern-cove --kind decision`
@@ -2954,6 +2954,21 @@ Example: `mesa worktrees pin lantern-cove /path/to/worktree`
 Let a cleanup list a pinned worktree again
 
 Example: `mesa worktrees unpin lantern-cove /path/to/worktree`
+
+### `mesa worktrees visit <project> <checkout>`
+
+Record that a worktree was opened, which keeps worktrees sweep from it for a day
+
+Example: `mesa worktrees visit lantern-cove /path/to/worktree`
+
+### `mesa worktrees sweep [--preview] [--after <string>]`
+
+Remove, at most once an hour, the finished worktrees of every project with worktrees.cleanupAfterDays on (0 is off), but none pinned or opened in the last day
+
+- `--preview`: List what a sweep would remove, and remove nothing
+- `--after <string>`: With --preview: as if the profile's worktrees.cleanupAfterDays were this
+
+Example: `mesa worktrees sweep --preview --after 7`
 
 ### `mesa worktrees progress <project>`
 

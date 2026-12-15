@@ -50,7 +50,7 @@ export function ReviewFooter(props: {
   const stopped = able.length < props.rows.length;
   const label =
     chosen.length > 0
-      ? `Remove ${stopped ? `the other ${chosen.length}` : counted(chosen.length, 'worktree')}, ${frees}`
+      ? `Remove ${stopped ? `the other ${chosen.length === 1 ? 'one' : chosen.length}` : counted(chosen.length, 'worktree')}, ${frees}`
       : lost > 0
         ? `Forget ${counted(lost, 'lost registration')}`
         : 'Remove';

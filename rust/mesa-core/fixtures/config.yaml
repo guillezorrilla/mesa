@@ -83,6 +83,7 @@ worktrees:
   setupWhile: block
   teardown: []
   deleteBranch: false
+  cleanupAfterDays: 0
 shortcuts:
   search: Mod+K
   board: Mod+1

@@ -43,7 +43,7 @@ export function ReviewDialog(props: {
         data-testid="review-worktrees"
         className="max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)_auto] gap-0 p-0 sm:max-w-[640px]"
       >
-        <DialogHeader className="px-6 pt-6 pb-4">
+        <DialogHeader className="px-6 pt-4 pb-4">
           <div className="flex h-5 items-center gap-2 pr-8">
             <DialogTitle>Review worktrees</DialogTitle>
             <ScanState review={review} onScan={() => void scan()} />

@@ -1,6 +1,7 @@
 import { Folder } from 'lucide-react';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { cn } from '@/lib/utils';
+import { useWorktreeVisits } from './cleanup/useWorktreeVisits';
 import { useCheckouts } from './useCheckouts';
 
 const MAIN = 'Main checkout';
@@ -20,6 +21,7 @@ export function CheckoutPicker(props: {
   onChange: (path: string) => void;
 }) {
   const rows = useCheckouts(props.project);
+  useWorktreeVisits(props.value ? [{ project: props.project, path: props.value }] : []);
   const linked = rows.filter((row) => !row.main);
   const main = rows.find((row) => row.main);
   const paths = linked.map((row) => row.path);

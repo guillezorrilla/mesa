@@ -3789,7 +3789,7 @@
         },
         "kind": {
           "type": "string",
-          "description": "Only one kind: decision, guardrail, vault-change, connection, refresh, automation, capture, merge, phone, answer"
+          "description": "Only one kind: decision, guardrail, vault-change, connection, refresh, automation, capture, merge, phone, answer, worktree-cleanup"
         },
         "type": {
           "type": "string",
@@ -5166,6 +5166,30 @@
         "checkout"
       ],
       "example": "mesa worktrees unpin lantern-cove /path/to/worktree"
+    },
+    {
+      "name": "worktrees visit",
+      "summary": "Record that a worktree was opened, which keeps worktrees sweep from it for a day",
+      "args": [
+        "project",
+        "checkout"
+      ],
+      "example": "mesa worktrees visit lantern-cove /path/to/worktree"
+    },
+    {
+      "name": "worktrees sweep",
+      "summary": "Remove, at most once an hour, the finished worktrees of every project with worktrees.cleanupAfterDays on (0 is off), but none pinned or opened in the last day",
+      "flags": {
+        "preview": {
+          "type": "boolean",
+          "description": "List what a sweep would remove, and remove nothing"
+        },
+        "after": {
+          "type": "string",
+          "description": "With --preview: as if the profile's worktrees.cleanupAfterDays were this"
+        }
+      },
+      "example": "mesa worktrees sweep --preview --after 7"
     },
     {
       "name": "worktrees progress",
