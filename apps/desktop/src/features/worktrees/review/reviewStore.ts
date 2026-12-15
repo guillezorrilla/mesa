@@ -1,0 +1,55 @@
+import type { RemovedWorktree, StaleWorktree, StaleWorktrees } from '@mesa/core';
+import type { Client } from '@/lib/client';
+
+/** A project's Review worktrees: its scan, what is checked, and the removal that runs. */
+export type Review = {
+  open: boolean;
+  /** The last scan that ended, less what was removed or pinned since. */
+  scan?: StaleWorktrees;
+  scannedAt?: string;
+  /** The scan that runs, its rows as they arrive. */
+  scanning?: { done: number; total: number; rows: StaleWorktree[] };
+  /** Checked is the default, so only what was unchecked is kept. */
+  unchecked: ReadonlySet<string>;
+  /** Whether the lost registrations go too. */
+  forget: boolean;
+  /** The removal that runs. */
+  removing?: { total: number; rows: RemovedWorktree[]; current?: string };
+  /** Why each one a removal stopped at stayed, by path. */
+  failed: Readonly<Record<string, string>>;
+  /** What the removal that stopped had removed. */
+  stopped?: { count: number; freedBytes: number };
+};
+
+export type ReviewStore = {
+  get: () => Review;
+  set: (change: Partial<Review>) => void;
+  subscribe: (listener: () => void) => () => void;
+};
+
+function createReview(): ReviewStore {
+  let review: Review = { open: false, unchecked: new Set(), forget: true, failed: {} };
+  const listeners = new Set<() => void>();
+  return {
+    get: () => review,
+    set: (change) => {
+      review = { ...review, ...change };
+      for (const listener of listeners) listener();
+    },
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+}
+
+/** Each project's review for as long as the app runs, so a closed dialog's scan and boxes stay. */
+const reviews = new WeakMap<Client, Map<string, ReviewStore>>();
+
+export function reviewOf(client: Client, project: string): ReviewStore {
+  const all = reviews.get(client) ?? new Map<string, ReviewStore>();
+  reviews.set(client, all);
+  const found = all.get(project) ?? createReview();
+  all.set(project, found);
+  return found;
+}

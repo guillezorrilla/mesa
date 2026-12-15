@@ -8,6 +8,8 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { useAct } from '@/lib/useAct';
 import type { CommandState } from '@/lib/useCommand';
 import { useCommand, useRun } from '@/lib/useCommand';
+import { ReviewDialog } from './review/ReviewDialog';
+import { useReview } from './review/useReview';
 import { sortedCards, useWorktreeSort, WORKTREE_SORTS, type WorktreeSort } from './useWorktreeSort';
 import { type Card, WorktreeCard } from './WorktreeCard';
 import { WorktreeDialog } from './WorktreeDialog';
@@ -22,8 +24,8 @@ const SORT_LABELS: Record<WorktreeSort, string> = {
  * A project's Worktrees: a card per checkout whose hover actions start a session in it,
  * recycle it (reset for reuse, detached at the default branch), or remove it, each after the
  * guarded preview (CONTEXT.md, Worktree): a remove with local work lists it and asks Delete
- * anyway. Cleanup prunes missing registrations. Sizes on disk load after the cards, which a menu
- * orders by name, size or age.
+ * anyway. Cleanup opens Review worktrees, the finished ones to remove together. Sizes on disk load
+ * after the cards, which a menu orders by name, size or age.
  */
 export function WorktreesSection(props: {
   project: string;
@@ -35,10 +37,12 @@ export function WorktreesSection(props: {
   onNewSession: (checkout?: string) => void;
   /** A session in a new worktree. */
   onNewWorktree: () => void;
+  /** Shows the changes in a worktree. */
+  onChanges: (checkout: string) => void;
 }) {
   const run = useRun();
   const { acting, act } = useAct();
-  const [asked, setAsked] = useState<{ tree?: WorktreeRow; preview: WorktreePreview }>();
+  const [asked, setAsked] = useState<{ tree: WorktreeRow; preview: WorktreePreview }>();
   const [deleteBranch, setDeleteBranch] = useState(false);
   // The card an apply is changing, which says so until the list reloads.
   const [applying, setApplying] = useState<{ path: string; action: WorktreeAction }>();
@@ -53,13 +57,14 @@ export function WorktreesSection(props: {
     sort,
   );
   const total = sized.data && rows.reduce((sum, row) => sum + (row.sizeBytes ?? 0), 0);
-  const stale = rows.some((row) => row.state === 'stale');
-  const ask = (action: WorktreeAction, tree?: WorktreeRow) =>
+  const reload = () => Promise.all([props.worktrees.refresh(), sized.refresh()]);
+  const review = useReview(props.project, reload);
+  const ask = (action: WorktreeAction, tree: WorktreeRow) =>
     act(async () => {
       const preview = await run('worktrees.preview', {
         project: props.project,
         action,
-        path: tree?.path,
+        path: tree.path,
       });
       if (preview) {
         setDeleteBranch(false);
@@ -72,25 +77,33 @@ export function WorktreesSection(props: {
       if (!asked) return undefined;
       const { preview, tree } = asked;
       setAsked(undefined);
-      if (tree) setApplying({ path: tree.path, action: preview.action });
+      setApplying({ path: tree.path, action: preview.action });
       const done = await run('worktrees.apply', {
         project: props.project,
         action: preview.action,
         token: preview.token,
-        path: tree?.path,
+        path: tree.path,
         force,
         deleteBranch: preview.action === 'recycle' && deleteBranch,
       });
-      await Promise.all([props.worktrees.refresh(), sized.refresh()]);
+      await reload();
       setApplying(undefined);
       if (!done) return undefined;
       const what =
-        preview.action === 'cleanup'
-          ? `Cleaned up ${done.paths.length} missing worktree(s)`
-          : preview.action === 'recycle'
-            ? `Recycled ${tree ? worktreeName(tree) : 'worktree'} to ${done.base}${done.fetchFailed ? ' (could not fetch origin first; it may be behind)' : ''}${done.branchKept ? `; kept branch ${done.branch}: ${done.branchKept}` : ''}`
-            : `Removed worktree ${tree ? worktreeName(tree) : ''}`;
+        preview.action === 'recycle'
+          ? `Recycled ${worktreeName(tree)} to ${done.base}${done.fetchFailed ? ' (could not fetch origin first; it may be behind)' : ''}${done.branchKept ? `; kept branch ${done.branch}: ${done.branchKept}` : ''}`
+          : `Removed worktree ${worktreeName(tree)}`;
       return said(what, done);
+    });
+  const unpin = (tree: WorktreeRow) =>
+    act(async () => {
+      const done = await run('worktrees.pin', {
+        project: props.project,
+        path: tree.path,
+        pinned: false,
+      });
+      await props.worktrees.refresh();
+      return done && said(`Unpinned ${worktreeName(tree)}`);
     });
   return (
     <section className="space-y-3">
@@ -101,10 +114,9 @@ export function WorktreesSection(props: {
         </SectionLabel>
         <button
           type="button"
-          className="text-xs text-muted-foreground hover:text-foreground disabled:opacity-50"
-          disabled={!stale || acting}
-          title={stale ? 'Prune missing worktrees' : 'No missing worktrees'}
-          onClick={() => ask('cleanup')}
+          className="text-xs text-muted-foreground hover:text-foreground"
+          title="Review the finished worktrees"
+          onClick={review.open}
         >
           Cleanup
         </button>
@@ -135,6 +147,7 @@ export function WorktreesSection(props: {
             onNewSession={() => props.onNewSession(tree.main ? undefined : tree.path)}
             onRecycle={() => ask('recycle', tree)}
             onRemove={() => ask('remove', tree)}
+            onUnpin={() => unpin(tree)}
           />
         ))}
         <button
@@ -148,13 +161,21 @@ export function WorktreesSection(props: {
       </div>
       {asked && (
         <WorktreeDialog
-          name={asked.tree ? worktreeName(asked.tree) : props.project}
+          name={worktreeName(asked.tree)}
           preview={asked.preview}
           busy={acting}
           deleteBranch={deleteBranch}
           onDeleteBranch={setDeleteBranch}
           onConfirm={apply}
           onCancel={() => setAsked(undefined)}
+        />
+      )}
+      {review.review.open && (
+        <ReviewDialog
+          project={props.project}
+          review={review}
+          lost={rows.filter((row) => row.state === 'stale')}
+          onOpen={props.onChanges}
         />
       )}
     </section>

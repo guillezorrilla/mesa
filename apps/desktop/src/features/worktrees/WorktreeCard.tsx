@@ -1,6 +1,15 @@
 import type { WorktreeAction, WorktreeDetails, WorktreeRow } from '@mesa/core';
 import { branchLabel, formatBytes, timeAgo, worktreeName } from '@mesa/core/browser';
-import { Folder, FolderGit2, GitBranch, LoaderCircle, Play, RefreshCw, Trash2 } from 'lucide-react';
+import {
+  Folder,
+  FolderGit2,
+  GitBranch,
+  LoaderCircle,
+  PinOff,
+  Play,
+  RefreshCw,
+  Trash2,
+} from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { CardAction } from './CardAction';
 import { statusOf } from './worktreeStatus';
@@ -11,7 +20,7 @@ export type Card = WorktreeRow & WorktreeDetails;
 /**
  * One checkout's card: with a session in it, a click opens that session and there is no
  * New session; otherwise a click, or the play action, starts one. A linked worktree adds Recycle and
- * Remove, its commits ahead of the default branch, and its age; its size on disk once measured. The
+ * Remove (Unpin too when no cleanup may remove it), its commits ahead of the default branch, and its age; its size on disk once measured. The
  * actions cover those on hover.
  */
 export function WorktreeCard(props: {
@@ -23,6 +32,7 @@ export function WorktreeCard(props: {
   onNewSession: () => void;
   onRecycle: () => void;
   onRemove: () => void;
+  onUnpin: () => void;
 }) {
   const { tree } = props;
   const held = tree.holders[0];
@@ -97,6 +107,15 @@ export function WorktreeCard(props: {
           )}
           {!tree.main && (
             <>
+              {tree.pinned && (
+                <CardAction
+                  label={`Unpin ${name}`}
+                  disabled={props.disabled}
+                  onClick={props.onUnpin}
+                >
+                  <PinOff aria-hidden />
+                </CardAction>
+              )}
               <CardAction
                 label={`Recycle ${name}`}
                 disabled={props.disabled}

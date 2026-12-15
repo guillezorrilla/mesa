@@ -1,4 +1,13 @@
-import type { WorktreeAction, WorktreeDetails, WorktreePreview, WorktreeRow } from '@mesa/core';
+import type {
+  StalePreview,
+  StaleRemoved,
+  StaleWorktrees,
+  WorktreeAction,
+  WorktreeDetails,
+  WorktreePreview,
+  WorktreeProgress,
+  WorktreeRow,
+} from '@mesa/core';
 import { commandWith, type Recorded } from './spec';
 
 /** Worktree commands: a project's linked worktrees and their actions. */
@@ -49,4 +58,45 @@ export const worktreesCommands = {
     project,
     ...(path ? [path] : []),
   ]),
+  /** The finished worktrees, each with why and what removing it frees. */
+  'worktrees.stale': commandWith<{ project: string }, StaleWorktrees>(({ project }) => [
+    'worktrees',
+    'stale',
+    '--',
+    project,
+  ]),
+  /** One token for the finished worktrees among `paths`. */
+  'worktrees.previewStale': commandWith<{ project: string; paths: string[] }, StalePreview>(
+    ({ project, paths }) => [
+      'worktrees',
+      'preview',
+      '--action=remove',
+      '--stale',
+      ...paths.map((path) => `--only=${path}`),
+      '--',
+      project,
+    ],
+  ),
+  'worktrees.applyStale': commandWith<{ project: string; token: string }, Recorded<StaleRemoved>>(
+    ({ project, token }) => [
+      'worktrees',
+      'apply',
+      '--action=remove',
+      '--stale',
+      `--token=${token}`,
+      '--',
+      project,
+    ],
+  ),
+  'worktrees.progress': commandWith<{ project: string }, WorktreeProgress>(({ project }) => [
+    'worktrees',
+    'progress',
+    '--',
+    project,
+  ]),
+  /** Keeps a worktree out of every cleanup, or lets one list it again. */
+  'worktrees.pin': commandWith<
+    { project: string; path: string; pinned: boolean },
+    { path: string; pinned: boolean }
+  >(({ project, path, pinned }) => ['worktrees', pinned ? 'pin' : 'unpin', '--', project, path]),
 };
