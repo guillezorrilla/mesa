@@ -1,4 +1,5 @@
 import type { AgentLimits } from '@mesa/core';
+import { timeAgo } from '@mesa/core/browser';
 
 /** `1 reset`, `2 resets`. */
 export const resetsText = (count: number) => `${count} reset${count === 1 ? '' : 's'}`;
@@ -7,7 +8,8 @@ export const resetsText = (count: number) => `${count} reset${count === 1 ? '' :
 export const hitWindow = (agent: AgentLimits) =>
   agent.limits?.find((limit) => !limit.model && limit.percent >= 100);
 
-/** `2 resets available, next expires Fri`; past this week, its date (`Dec 26`). */
+/** `2 resets available, next expires Fri`; past this week, its date (`Dec 26`); then when they were
+ * read, when that was before the limits. */
 export function availableText(credits: NonNullable<AgentLimits['resetCredits']>) {
   const at = credits.nextExpires ? new Date(credits.nextExpires) : undefined;
   const thisWeek = at && at.getTime() - Date.now() < 6 * 86_400_000;
@@ -15,7 +17,8 @@ export function availableText(credits: NonNullable<AgentLimits['resetCredits']>)
     [],
     thisWeek ? { weekday: 'short' } : { month: 'short', day: 'numeric' },
   );
-  return `${resetsText(credits.available)} available${day ? `, next expires ${day}` : ''}`;
+  const read = credits.at ? `, read ${timeAgo(credits.at, Date.now())}` : '';
+  return `${resetsText(credits.available)} available${day ? `, next expires ${day}` : ''}${read}`;
 }
 
 /** Each outcome's title in the toast, before the CLI's words. */

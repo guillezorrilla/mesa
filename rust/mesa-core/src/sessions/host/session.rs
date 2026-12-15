@@ -23,9 +23,9 @@ struct Status {
     busy: bool,
     /// The conversation id on the record (Codex picks its thread's).
     recorded: Option<String>,
-    /// Codex's newest `rateLimits` snapshot read as a limit hit (usage/limit_message.rs), and
-    /// when it resets: the turn that ends with it marks the session `limited`.
-    limit: Option<Option<i64>>,
+    /// The turn's Codex `rateLimits` snapshots: one that ends on a limit of the plan or of its
+    /// model marks the session `limited`.
+    limits: crate::usage::codex_turn::CodexTurn,
 }
 
 /// Where the host writes: the session's journal and record, and the profile's Plan limits.
@@ -198,7 +198,7 @@ pub fn host(call: &Call) -> Option<ExitCode> {
         cost: 0.0,
         busy: false,
         recorded: session_id.map(str::to_owned),
-        limit: None,
+        limits: Default::default(),
     }));
     let launched = crate::agents::runner::Launch {
         session_id,
@@ -227,7 +227,7 @@ pub fn host(call: &Call) -> Option<ExitCode> {
         on_session.journal("event", raw.clone());
         crate::usage::plan_limits::observe(&on_session.limits, &watched, &raw, &on_session.id);
         if let Some(snapshot) = crate::usage::codex_snapshot::rate_limits(&raw) {
-            s.limit = crate::usage::limit_message::codex(snapshot);
+            s.limits.saw(snapshot);
         }
         let Some(signal) = signal else { return };
         apply(&mut s, &on_session, signal);
@@ -258,7 +258,12 @@ pub fn host(call: &Call) -> Option<ExitCode> {
                 }
                 "deny" => on_runner.deny(request_id, text("message").unwrap_or_default()),
                 "interrupt" => on_runner.interrupt(),
-                "model" => on_runner.set_model(text("model"), text("effort")),
+                "model" => {
+                    if let Some(model) = text("model") {
+                        s.model = model.to_owned();
+                    }
+                    on_runner.set_model(text("model"), text("effort"))
+                }
                 "mode" => on_runner.set_permission_mode(text("mode").unwrap_or_default()),
                 _ => on_runner.stop(),
             }
@@ -297,7 +302,7 @@ fn apply(s: &mut Status, session: &Session, signal: Signal) {
     if signal.turn_ended {
         s.busy = false;
         // Claude's turn ends reach the record through its hooks; Codex's limit is in its stream.
-        let limit = s.limit.take();
+        let limit = s.limits.ended(&s.model);
         let _ =
             crate::sessions::record::store::update(
                 &session.sessions,

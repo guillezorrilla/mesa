@@ -59,12 +59,13 @@ pub fn kind_words(kind: &str) -> String {
     }
 }
 
-/// What a person calls a limit's window: `5-hour`, `Daily`, `Weekly`, or the model's `Opus weekly`.
+/// What a person calls a limit's window: `5-hour`, `Daily`, `Weekly`, or a model's own, `Opus
+/// weekly`, `Tide 5-hour`.
 pub fn window(limit: &Value) -> String {
-    match (limit["kind"].as_str(), limit["model"].as_str()) {
-        (Some("weekly-model"), Some(model)) => format!("{model} weekly"),
-        (Some("monthly"), Some(model)) => format!("{model} monthly"),
-        (kind, _) => kind_words(kind.unwrap_or("5h")),
+    let words = kind_words(limit["kind"].as_str().unwrap_or("5h"));
+    match limit["model"].as_str() {
+        Some(model) => format!("{model} {}", words.to_lowercase()),
+        None => words,
     }
 }
 
@@ -77,5 +78,13 @@ mod tests {
         assert_eq!(kind_words("monthly"), "Monthly");
         assert_eq!(kind_words("établi"), "Établi");
         assert_eq!(window(&json!({"kind": "", "percent": 50})), "Plan");
+    }
+
+    #[test]
+    fn a_model_s_window_names_the_model() {
+        let of = |kind: &str| window(&json!({"kind": kind, "model": "Tide"}));
+        assert_eq!(of("5h"), "Tide 5-hour");
+        assert_eq!(of("weekly-model"), "Tide weekly");
+        assert_eq!(window(&json!({"kind": "5h"})), "5-hour");
     }
 }

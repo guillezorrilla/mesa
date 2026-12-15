@@ -1,7 +1,7 @@
 //! Claude Code's Plan limits asked of Anthropic with Claude Code's own login (ADR-0038,
 //! docs/spikes/usage-polling.md): the access token read from the Keychain item Claude Code keeps
 //! (else its credentials file), held in memory for one `GET /api/oauth/usage`, sent to curl on
-//! stdin, and never written, logged or put in an error.
+//! stdin, never sent on to a redirect's host, and never written, logged or put in an error.
 
 use serde_json::{Value, json};
 
@@ -130,7 +130,7 @@ pub fn read() -> Result<Value, NoReading> {
         ("anthropic-beta", "oauth-2025-04-20"),
         ("User-Agent", "claude-code/2.1.0"),
     ];
-    let answered = crate::shared::http::request_within("GET", URL, &headers, None, Some(REQUEST_S))
+    let answered = crate::shared::http::get_no_redirect(URL, &headers, REQUEST_S)
         .ok_or(("unavailable", "curl did not start".to_owned()))?
         .map_err(|e| ("unavailable", format!("Anthropic did not answer ({e})")))?;
     match answered.status {

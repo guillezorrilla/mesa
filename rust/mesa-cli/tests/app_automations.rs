@@ -808,24 +808,7 @@ fn an_idle_session_holding_the_branch_is_told_with_its_placement() {
 /// Session ab12cd34 holding fix-tide, its agent's window alive in the case's own tmux and named
 /// by its own id, as the record's tmux target reads both; `fields` over its record's.
 fn hold_branch(live: &Live, fields: Value) {
-    let tmux = |args: &[&str]| {
-        let mut all = vec!["-L", "mesa-default", "-f", "/dev/null"];
-        all.extend_from_slice(args);
-        let made = live.tmux(&all);
-        assert!(made.status.success(), "{made:?}");
-        String::from_utf8_lossy(&made.stdout).trim().to_owned()
-    };
-    let window = tmux(&[
-        "new-session",
-        "-d",
-        "-s",
-        "mesa",
-        "-P",
-        "-F",
-        "#{window_id}",
-        "sleep 60",
-    ]);
-    tmux(&["rename-window", "-t", &window, &window]);
+    let window = live.window("sleep 60");
     let path = live.home.join("code/lantern-cove").display().to_string();
     let mut record = json!({"worktree": {"path": path, "branch": "fix-tide"},
         "tmux": {"socket": "mesa", "session": "mesa", "window": window}});

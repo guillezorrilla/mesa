@@ -6,6 +6,7 @@ import { SectionLabel } from '@/components/SectionLabel';
 import { AgentGauges } from './AgentGauges';
 import { AgentLabel } from './AgentLabel';
 import { isStale } from './agentLimits';
+import { LimitNotes } from './LimitNotes';
 import { NO_AGENTS } from './limitText';
 import { RefreshLimitsButton } from './RefreshLimitsButton';
 import { usePlanLimits } from './usePlanLimits';
@@ -59,9 +60,10 @@ function AgentColumn(props: { agent: AgentLimits; now: number; onRefresh: () => 
       ) : (
         <div className="space-y-1">
           <p>No reading yet</p>
-          {agent.status && agent.status !== 'no-data' && (
+          {(agent.reason || (agent.status && agent.status !== 'no-data')) && (
             <Muted size="xs">{limitStatusText(agent)}</Muted>
           )}
+          <LimitNotes agent={agent} windows={[]} now={now} />
         </div>
       )}
     </div>

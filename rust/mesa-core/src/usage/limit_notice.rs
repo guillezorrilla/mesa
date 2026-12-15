@@ -27,7 +27,7 @@ fn clock(utc_ms: i64) -> Option<String> {
 fn title(agent: &str, limit: &Value) -> String {
     let window = crate::usage::reading::window(limit);
     // A model's name keeps its case; "Weekly" reads "weekly" mid-sentence.
-    let window = match limit["kind"] == "weekly-model" && limit.get("model").is_some() {
+    let window = match limit.get("model").is_some() {
         true => window,
         false => window.to_lowercase(),
     };
@@ -44,8 +44,26 @@ fn title(agent: &str, limit: &Value) -> String {
     )
 }
 
-/// Each limit at or over `warn_at` percent as its Inbox notice, keyed by agent, limit and reset,
-/// so a window warns once and the next window warns again; 0 is off.
+/// The keys `limit`'s window may have warned under, its own first: agent, limit and the hour it
+/// resets, with the hours beside it, as a reset read again can differ by a little and fall in the
+/// next hour. No window is shorter than 5 hours, so none of them is another window's.
+fn keys(agent: &str, limit: &Value) -> Vec<String> {
+    let hour = limit["resets"]
+        .as_str()
+        .and_then(crate::shared::schema::iso_ms)
+        .map(|at| at.div_euclid(3_600_000));
+    let hours = hour.map_or(vec![String::new()], |h| {
+        [h, h - 1, h + 1].map(|h| h.to_string()).to_vec()
+    });
+    let label = limit["label"].as_str().unwrap_or_default();
+    hours
+        .iter()
+        .map(|h| crate::notifications::hook_notice::hash20(&format!("limit:{agent}:{label}:{h}")))
+        .collect()
+}
+
+/// Each plan limit at or over `warn_at` percent as its Inbox notice, once per window (`keys`);
+/// extra usage is money past the plan, not a plan limit, and warns of nothing. 0 is off.
 pub fn raise(call: &Call, agents: &[Value], warn_at: f64) {
     if warn_at <= 0.0 {
         return;
@@ -54,19 +72,16 @@ pub fn raise(call: &Call, agents: &[Value], warn_at: f64) {
         let agent = entry["agent"].as_str().unwrap_or_default();
         for limit in entry["limits"].as_array().into_iter().flatten() {
             let percent = limit["percent"].as_f64().unwrap_or_default();
-            if percent < warn_at {
+            if percent < warn_at || limit["kind"] == "extra-usage" {
                 continue;
             }
-            let key = format!(
-                "limit:{agent}:{}:{}",
-                limit["label"].as_str().unwrap_or_default(),
-                limit["resets"].as_str().unwrap_or_default()
-            );
-            let fingerprint = crate::notifications::hook_notice::hash20(&key);
+            let mut same = keys(agent, limit);
+            let fingerprint = same.remove(0);
             // A notice the Inbox cannot write is no reason to fail the read.
             let _ = crate::notifications::inbox::limit_notice(
                 call,
                 &fingerprint,
+                same,
                 &title(agent, limit),
                 percent,
             );
@@ -78,6 +93,15 @@ pub fn raise(call: &Call, agents: &[Value], warn_at: f64) {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_reset_that_drifts_between_reads_is_the_same_window() {
+        let key = |resets: &str| keys("codex", &json!({"label": "Weekly limit", "resets": resets}));
+        let first = key("2026-12-19T17:59:59.000Z");
+        assert!(key("2026-12-19T18:00:01.000Z").contains(&first[0]));
+        assert!(!key("2026-12-19T23:00:00.000Z").contains(&first[0]));
+        assert_eq!(keys("codex", &json!({"label": "Weekly limit"})).len(), 1);
+    }
 
     #[test]
     fn a_notice_names_the_agent_window_percent_and_reset() {

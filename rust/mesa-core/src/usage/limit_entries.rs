@@ -1,5 +1,7 @@
 //! Each installed agent's entry in `mesa usage limits`' answer (#1314): its newest reading with when
-//! each limit resets and which is tightest, or a `status` saying why it has none, never zero.
+//! each limit resets and which is tightest, or a `status` saying why it has none, never zero. A
+//! limit whose reset has passed since its reading has no known percent: it is named in
+//! `resetSince` and is no longer one of the `limits`.
 
 use serde_json::{Map, Value, json};
 
@@ -22,7 +24,8 @@ fn tightest(limits: &[Value]) -> Option<&Value> {
 }
 
 /// One agent's answer at `now`: its reading with each limit's `resetsIn` seconds and its
-/// `tightest`; with none, `missing` (its `status` and `reason`), or a failed read's.
+/// `tightest`; with none, `missing` (its `status` and `reason`), or a failed read's. A read that
+/// failed since the numbers were taken is its `poll`.
 fn entry(agent: &str, reading: Option<&Value>, missing: &Value, now: i64) -> Value {
     let mut e = json!({"agent": agent, "name": crate::usage::limit_agents::name(agent)});
     let Some(r) = reading else {
@@ -33,23 +36,44 @@ fn entry(agent: &str, reading: Option<&Value>, missing: &Value, now: i64) -> Val
         copy_keys(r, &mut e, &["status", "reason", "at"]);
         return e;
     }
-    let figures = ["plan", "balance", "resetCredits", "at", "source", "session"];
+    let figures = [
+        "plan",
+        "balance",
+        "balanceAt",
+        "resetCredits",
+        "at",
+        "source",
+        "session",
+    ];
     copy_keys(r, &mut e, &figures);
+    if let Some(status) = r.get("triedStatus") {
+        e["poll"] = json!({"status": status});
+        if let Some(reason) = r["triedReason"].as_str() {
+            e["poll"]["reason"] = json!(reason);
+        }
+    }
     let at = r["at"].as_str().and_then(crate::shared::schema::iso_ms);
     e["stale"] = json!(at.is_none_or(|at| now - at > STALE_MS));
-    let limits: Vec<Value> = r["limits"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .map(|l| {
-            let mut l = l.clone();
-            l["window"] = json!(crate::usage::reading::window(&l));
-            if let Some(resets) = l["resets"].as_str().and_then(crate::shared::schema::iso_ms) {
-                l["resetsIn"] = json!(((resets - now) / 1000).max(0));
+    let (mut limits, mut passed) = (Vec::new(), Vec::new());
+    for l in r["limits"].as_array().into_iter().flatten() {
+        let mut l = l.clone();
+        l["window"] = json!(crate::usage::reading::window(&l));
+        if let Some(resets) = l["resets"].as_str().and_then(crate::shared::schema::iso_ms) {
+            if resets <= now {
+                passed.push(l["window"].clone());
+                continue;
             }
-            l
-        })
-        .collect();
+            l["resetsIn"] = json!((resets - now) / 1000);
+        }
+        limits.push(l);
+    }
+    if !passed.is_empty() {
+        if limits.is_empty() {
+            e["status"] = json!("no-data");
+            e["reason"] = json!("Reset since the last reading");
+        }
+        e["resetSince"] = json!(passed);
+    }
     if let Some(t) = tightest(&limits) {
         e["tightest"] = t.clone();
     }
@@ -72,6 +96,28 @@ pub fn entries(readings: &Map<String, Value>, installed: &[(&str, Value)], now: 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_limit_past_its_reset_is_named_and_has_no_percent() {
+        let now = crate::shared::schema::iso_ms("2026-11-16T16:00:00.000Z").unwrap();
+        let five = json!({"label": "5-hour limit", "kind": "5h", "percent": 100, "resets": "2026-11-16T15:59:00.000Z"});
+        let week = json!({"label": "Weekly limit", "kind": "weekly", "percent": 40, "resets": "2026-11-18T16:00:00.000Z"});
+        let read = |limits: Value| {
+            let reading =
+                json!({"at": "2026-11-16T15:50:00.000Z", "source": "poll", "limits": limits});
+            entry("codex", Some(&reading), &Value::Null, now)
+        };
+        let some = read(json!([five, week]));
+        assert_eq!(some["tightest"]["label"], "Weekly limit");
+        assert_eq!(some["limits"].as_array().unwrap().len(), 1);
+        assert_eq!(some["resetSince"], json!(["5-hour"]));
+        assert!(some.get("status").is_none());
+        let none = read(json!([five]));
+        assert!(none.get("tightest").is_none());
+        assert_eq!(none["limits"], json!([]));
+        assert_eq!(none["status"], "no-data");
+        assert_eq!(none["reason"], "Reset since the last reading");
+    }
 
     #[test]
     fn agents_come_tightest_first_and_none_reads_as_zero() {

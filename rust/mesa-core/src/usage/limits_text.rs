@@ -28,8 +28,9 @@ pub fn line(e: &Value) -> String {
                 .as_i64()
                 .map(|s| format!(", resets in {}", in_words(s)))
                 .unwrap_or_default();
+            let older = l.get("at").map_or("", |_| " (from an earlier read)");
             format!(
-                "{} {}%{resets}",
+                "{} {}%{resets}{older}",
                 l["label"].as_str().unwrap_or_default(),
                 crate::shared::js_json::number_text(l["percent"].as_f64().unwrap_or_default())
             )
@@ -48,11 +49,21 @@ pub fn line(e: &Value) -> String {
         Some(s) if s.starts_with("agy") => " (from agy)",
         _ => "",
     };
+    let passed: Vec<&str> = e["resetSince"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    let passed = match passed.is_empty() || e.get("status").is_some() {
+        true => String::new(),
+        false => format!("; reset since: {}", passed.join(", ")),
+    };
     let poll = e["poll"]["reason"]
         .as_str()
         .map(|r| format!("; poll failed: {r}"))
         .unwrap_or_default();
-    format!("{name}{plan}: {said}{from}{poll}")
+    format!("{name}{plan}: {said}{from}{passed}{poll}")
 }
 
 #[cfg(test)]
@@ -70,6 +81,13 @@ mod tests {
         assert_eq!(
             line(&entry),
             "Claude Code: Current session 20%, resets in 2h 10m; Current week (all models) 61%; Extra usage 100% (from a session)"
+        );
+        let kept = json!({"name": "Codex", "source": "rateLimits", "resetSince": ["5-hour"], "limits": [
+            {"label": "Weekly limit (Tide)", "percent": 30, "at": "2026-12-15T10:00:00.000Z"}
+        ]});
+        assert_eq!(
+            line(&kept),
+            "Codex: Weekly limit (Tide) 30% (from an earlier read) (from a session); reset since: 5-hour"
         );
         assert_eq!(in_words(3 * 86_400 + 4 * 3600 + 59), "3d 4h");
     }

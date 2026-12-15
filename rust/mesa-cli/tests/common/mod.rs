@@ -264,6 +264,30 @@ impl Live {
             .unwrap()
     }
 
+    /// A window alive in the default profile's server on the case's own tmux, running `command`
+    /// and named by its own id, as a record's tmux target (session `mesa`) reads both; that id.
+    pub fn window(&self, command: &str) -> String {
+        let tmux = |args: &[&str]| {
+            let mut all = vec!["-L", "mesa-default", "-f", "/dev/null"];
+            all.extend_from_slice(args);
+            let made = self.tmux(&all);
+            assert!(made.status.success(), "{made:?}");
+            String::from_utf8_lossy(&made.stdout).trim().to_owned()
+        };
+        let window = tmux(&[
+            "new-session",
+            "-d",
+            "-s",
+            "mesa",
+            "-P",
+            "-F",
+            "#{window_id}",
+            command,
+        ]);
+        tmux(&["rename-window", "-t", &window, &window]);
+        window
+    }
+
     /// A git command in `dir`, as the template's projects were made.
     pub fn git(&self, dir: &Path, args: &[&str]) {
         git(&self.home, dir, args);

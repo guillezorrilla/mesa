@@ -66,13 +66,13 @@ fn continued(call: &Call, row: &Value, threshold: f64, now: i64) -> Result<Optio
         Value::Object,
     );
     // Typed, or refused for good: the mark goes, so "Continue." is sent once. A send that
-    // typed nothing keeps it for the next pass.
+    // typed nothing keeps it for the next pass, and a mark set since (the turn it started hit a
+    // limit at once) is a new one to wait for.
     if delivery["status"] != "failed" {
         let dir = crate::profile::context::path_of(call, "sessions");
-        let cleared =
-            crate::sessions::record::store::update(std::path::Path::new(&dir), id, |_| {
-                vec![("limited", None)]
-            });
+        let cleared = crate::sessions::record::store::update(std::path::Path::new(&dir), id, |r| {
+            clear_mark(r, &row["limited"])
+        });
         if !matches!(cleared, Some(Ok(_))) {
             return Err(Failure::internal(format!(
                 "session {id}'s record was not written"
@@ -80,6 +80,14 @@ fn continued(call: &Call, row: &Value, threshold: f64, now: i64) -> Result<Optio
         }
     }
     Ok(Some(delivery))
+}
+
+/// The patch that drops a record's `limited` mark while it is still `mark`.
+fn clear_mark(record: &Map<String, Value>, mark: &Value) -> crate::sessions::record::store::Patch {
+    match record.get("limited") == Some(mark) {
+        true => vec![("limited", None)],
+        false => Vec::new(),
+    }
 }
 
 /// The pass as text: a line per session, `<id>: <status> (<reason>)`.
@@ -139,6 +147,15 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_mark_that_was_continued_is_cleared() {
+        let mark = json!({"at": "2026-11-16T12:00:00.000Z", "resets": "2026-11-16T16:00:00.000Z"});
+        let newer = json!({"at": "2026-11-16T16:00:05.000Z", "resets": "2026-11-18T16:00:00.000Z"});
+        let record = |limited: &Value| json!({"limited": limited}).as_object().unwrap().clone();
+        assert_eq!(clear_mark(&record(&mark), &mark), [("limited", None)]);
+        assert!(clear_mark(&record(&newer), &mark).is_empty());
+    }
 
     #[test]
     fn a_limited_session_is_due_once_its_reset_has_passed() {

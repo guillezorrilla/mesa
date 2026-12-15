@@ -22,17 +22,22 @@ fn window(w: &Value, unsized_kind: &str, model: Option<&str>) -> Option<Value> {
     Some(limit(&label, kind_for(kind, model), model, percent, resets))
 }
 
+/// The model a snapshot's limit is of, as Codex names it: none for the plan's own (`codex`).
+pub fn model_of(snapshot: &Value) -> Option<&str> {
+    let id = snapshot["limitId"].as_str().filter(|i| !i.is_empty())?;
+    (id != "codex").then(|| {
+        snapshot["limitName"]
+            .as_str()
+            .or(snapshot["normalModelSlug"].as_str())
+            .unwrap_or(id)
+    })
+}
+
 /// A reading of one Codex `rateLimits` snapshot (`account/rateLimits/updated`): its windows, its
 /// plan and its credit balance when it names them. A snapshot of one model's limit (a `limitId`
 /// other than `codex`) carries that model on each limit.
 pub fn reading(snapshot: &Value) -> Option<Value> {
-    let id = snapshot["limitId"].as_str().filter(|i| !i.is_empty());
-    let model = id.filter(|i| *i != "codex").map(|i| {
-        snapshot["limitName"]
-            .as_str()
-            .or(snapshot["normalModelSlug"].as_str())
-            .unwrap_or(i)
-    });
+    let model = model_of(snapshot);
     let limits: Vec<Value> = [("primary", "5h"), ("secondary", "weekly")]
         .into_iter()
         .filter_map(|(slot, kind)| window(&snapshot[slot], kind, model))

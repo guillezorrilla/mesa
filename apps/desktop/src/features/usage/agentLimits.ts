@@ -4,8 +4,8 @@ import type { BarLayout, ChipStyle } from './statusBarFit';
 /** A reading older than this shows dimmed, with its age (#1315). */
 const STALE_MS = 15 * 60_000;
 
-/** Whether an agent's reading is older than STALE_MS. */
-export const isStale = (agent: AgentLimits, now: number) =>
+/** Whether an agent's reading, or one limit's own, is older than STALE_MS. */
+export const isStale = (agent: Pick<AgentLimits, 'at'>, now: number) =>
   !!agent.at && now - Date.parse(agent.at) > STALE_MS;
 
 /** The limit that stands for an agent: its tightest, else its first. */

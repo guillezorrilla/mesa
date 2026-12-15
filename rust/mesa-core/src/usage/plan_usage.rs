@@ -137,7 +137,10 @@ pub fn reading(text: &str, now_ms: i64) -> Option<Value> {
         .map(|l| {
             let label = l["label"].as_str().unwrap_or_default();
             let model = label_model(label);
-            let kind = kind_for(kind_in(label).unwrap_or("5h"), model);
+            let kind = match label.eq_ignore_ascii_case("extra usage") {
+                true => "extra-usage",
+                false => kind_for(kind_in(label).unwrap_or("5h"), model),
+            };
             let percent = l["percent"].as_f64().unwrap_or_default();
             let resets = l["resets"]
                 .as_str()
@@ -207,14 +210,15 @@ Last 24h \u{b7} 594 requests \u{b7} 24 sessions
     #[test]
     fn a_claude_reply_reads_as_limits_with_kinds() {
         let now = crate::shared::schema::iso_ms("2026-11-16T16:00:00.000Z").unwrap();
-        let text = "Current session: 14% used \u{b7} resets 2:10pm (Etc/GMT+8)\nCurrent week (all models): 3% used\nCurrent week (Lantern): 1% used";
+        let text = "Current session: 14% used \u{b7} resets 2:10pm (Etc/GMT+8)\nCurrent week (all models): 3% used\nCurrent week (Lantern): 1% used\nExtra usage: 9% used";
         let r = reading(text, now).unwrap();
         assert_eq!(
             r["limits"],
             json!([
                 {"label": "Current session", "kind": "5h", "percent": 14, "resets": "2026-11-16T22:10:00.000Z"},
                 {"label": "Current week (all models)", "kind": "weekly", "percent": 3},
-                {"label": "Current week (Lantern)", "kind": "weekly-model", "model": "Lantern", "percent": 1}
+                {"label": "Current week (Lantern)", "kind": "weekly-model", "model": "Lantern", "percent": 1},
+                {"label": "Extra usage", "kind": "extra-usage", "percent": 9}
             ])
         );
         assert!(reading("no limits here", now).is_none());

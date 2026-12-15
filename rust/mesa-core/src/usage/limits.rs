@@ -91,7 +91,7 @@ pub fn read(call: &Call, config: &Value, ask: Ask) -> (Vec<Value>, Vec<Value>) {
         }
         // A reading names its plan when the agent said it; Claude Code's account says it too.
         if e["agent"] == "claude"
-            && e.get("status").is_none()
+            && e.get("limits").is_some()
             && e.get("plan").is_none()
             && let Some(plan) = claude.as_ref().and_then(|a| a["subscriptionType"].as_str())
         {

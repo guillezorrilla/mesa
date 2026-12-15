@@ -1,10 +1,9 @@
-//! The one place that recognises a turn that ended on a usage limit (#1314), per agent, with
-//! when the limit resets. Claude Code says it in its turn's last message (its `Stop` or
-//! `StopFailure` hook's `last_assistant_message`); claude 2.1.347 writes `You've hit your
-//! limit`, `You've hit your session limit`, `You've hit your usage limit`, each with `· resets
-//! <when>` (as `/usage` writes a reset), and older ones `5-hour limit reached ∙ resets 2pm` or
-//! `Claude usage limit reached. Your limit will reset at 5pm`. Codex says it in a `rateLimits`
-//! snapshot: a window at 100%, or `rateLimitReachedType` set.
+//! Recognises a Claude Code turn that ended on a usage limit (#1314), with when the limit
+//! resets; a Codex turn is `codex_turn`'s. Claude Code says it in its turn's last message (its
+//! `Stop` or `StopFailure` hook's `last_assistant_message`); claude 2.1.347 writes `You've hit
+//! your limit`, `You've hit your session limit`, `You've hit your usage limit`, each with `·
+//! resets <when>` (as `/usage` writes a reset), and older ones `5-hour limit reached ∙ resets
+//! 2pm` or `Claude usage limit reached. Your limit will reset at 5pm`.
 
 use serde_json::{Value, json};
 
@@ -56,26 +55,6 @@ pub fn claude(text: &str, now_ms: i64) -> Option<Option<i64>> {
     Some(resets)
 }
 
-/// A Codex `rateLimits` snapshot that says a limit is hit: `Some(resets)`, when the last full
-/// window resets (a turn can go on only once each has); none while none is full.
-pub fn codex(snapshot: &Value) -> Option<Option<i64>> {
-    let full: Vec<&Value> = ["primary", "secondary"]
-        .iter()
-        .map(|slot| &snapshot[*slot])
-        .filter(|w| w["usedPercent"].as_f64().is_some_and(|p| p >= 100.0))
-        .collect();
-    let reached = snapshot["rateLimitReachedType"].is_string();
-    if full.is_empty() && !reached {
-        return None;
-    }
-    Some(
-        full.iter()
-            .filter_map(|w| w["resetsAt"].as_f64())
-            .map(|s| (s * 1000.0) as i64)
-            .max(),
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -124,18 +103,6 @@ mod tests {
                 now
             ),
             None
-        );
-    }
-
-    #[test]
-    fn a_codex_snapshot_with_a_full_window_is_a_limit() {
-        let full = json!({"primary": {"usedPercent": 100, "resetsAt": 1_800_000_000},
-            "secondary": {"usedPercent": 100, "resetsAt": 1_800_003_600}});
-        assert_eq!(codex(&full), Some(Some(1_800_003_600_000)));
-        assert_eq!(codex(&json!({"primary": {"usedPercent": 99}})), None);
-        assert_eq!(
-            codex(&json!({"rateLimitReachedType": "rate_limit_reached"})),
-            Some(None)
         );
     }
 }

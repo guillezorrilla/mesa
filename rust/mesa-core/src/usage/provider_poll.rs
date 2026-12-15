@@ -125,16 +125,59 @@ pub fn poll(file: &Path, agent: &str, forced: bool) -> Value {
     outcome(agent, failed.as_deref())
 }
 
-/// `agent`'s polled figures dropped: its polling is off.
-fn forget(file: &Path, agent: &str) {
+/// `agent`'s polled figures dropped: its polling is off, or a reset made them old.
+pub fn forget(file: &Path, agent: &str) {
     if !read_object(file).contains_key(agent) {
         return;
     }
     let _ = change_object(file, |all| all.remove(agent));
 }
 
-/// `readings` (the sessions') with each polled agent's newer reading in its place; each polled
-/// agent's failed poll, `{status, reason}`, by agent.
+/// When a limit or a reading was read, if it says so.
+fn read_at(r: &Value) -> Option<i64> {
+    r["at"].as_str().and_then(crate::shared::schema::iso_ms)
+}
+
+/// A session's reading, newer than the `polled` one, with what only the poll reports (a model's
+/// week, the credits) or reports newer. Each limit and the reset credits from the poll carry
+/// their own `at`, and its balance `balanceAt`, so nothing old passes for new.
+fn with_polled(session: &Value, polled: &Value) -> Value {
+    let mut next = session.clone();
+    for key in ["plan", "balance", "resetCredits"] {
+        if next.get(key).is_none()
+            && let Some(v) = polled.get(key)
+        {
+            next[key] = v.clone();
+            match key {
+                "balance" => next["balanceAt"] = polled["at"].clone(),
+                "resetCredits" => next[key]["at"] = polled["at"].clone(),
+                _ => {}
+            }
+        }
+    }
+    let window = |l: &Value| {
+        (
+            l["kind"].clone(),
+            l["model"].as_str().map(str::to_lowercase),
+        )
+    };
+    let mut limits = session["limits"].as_array().cloned().unwrap_or_default();
+    for limit in polled["limits"].as_array().into_iter().flatten() {
+        let mut limit = limit.clone();
+        limit["at"] = polled["at"].clone();
+        match limits.iter_mut().find(|l| window(l) == window(&limit)) {
+            None => limits.push(limit),
+            Some(l) if read_at(l).or(read_at(session)) < read_at(&limit) => *l = limit,
+            Some(_) => {}
+        }
+    }
+    next["limits"] = json!(limits);
+    next
+}
+
+/// `readings` (the sessions') with each polled agent's newer reading in its place, or an older
+/// one's own figures added (`with_polled`); each polled agent's failed poll, `{status, reason}`,
+/// by agent.
 pub fn overlay(
     readings: &mut Map<String, Value>,
     file: &Path,
@@ -152,12 +195,13 @@ pub fn overlay(
                 json!({"status": status, "reason": state["reason"]}),
             );
         }
-        let at = |r: &Value| r["at"].as_str().and_then(crate::shared::schema::iso_ms);
         let session = readings.get(*agent).filter(|r| r.get("limits").is_some());
-        let newer = state.get("limits").is_some() && session.is_none_or(|s| at(state) >= at(s));
-        if newer {
+        if state.get("limits").is_some() {
             let mut reading = json!({});
             copy_keys(state, &mut reading, &READING);
+            if let Some(newer) = session.filter(|s| read_at(state) < read_at(s)) {
+                reading = with_polled(newer, &reading);
+            }
             readings.insert((*agent).into(), reading);
         } else if session.is_none()
             && let Some(status) = state.get("status")
@@ -237,6 +281,33 @@ mod tests {
         overlay(&mut older, &file, &["claude"]);
         assert_eq!(older["claude"]["source"], "poll");
         assert!(older["claude"].get("status").is_none());
+        // What only the poll reports stays beside a newer session reading, with its own age.
+        let polled = json!({"codex": {"at": "2026-12-15T10:00:00.000Z", "source": "poll", "plan": "plus", "balance": "140",
+            "resetCredits": {"available": 1}, "limits": [
+                {"label": "5-hour limit", "kind": "5h", "percent": 60},
+                {"label": "Weekly limit (Tide)", "kind": "weekly-model", "model": "Tide", "percent": 30},
+                {"label": "Weekly limit (Cove)", "kind": "weekly-model", "model": "Cove", "percent": 40}]}});
+        change_object(&file, |all| {
+            all.insert("codex".into(), polled["codex"].clone())
+        });
+        let mut newer = json!({"codex": {"at": "2026-12-15T10:10:00.000Z", "source": "rateLimits", "limits": [
+            {"label": "5-hour limit", "kind": "5h", "percent": 100},
+            {"label": "Weekly limit (Tide)", "kind": "weekly-model", "model": "tide", "percent": 20, "at": "2026-12-15T09:00:00.000Z"}]}})
+        .as_object()
+        .unwrap()
+        .clone();
+        overlay(&mut newer, &file, &["codex"]);
+        let codex = &newer["codex"];
+        assert_eq!(codex["source"], "rateLimits");
+        assert_eq!(codex["resetCredits"]["available"], 1);
+        assert_eq!(codex["balance"], "140");
+        assert_eq!(codex["balanceAt"], "2026-12-15T10:00:00.000Z");
+        assert_eq!(codex["resetCredits"]["at"], "2026-12-15T10:00:00.000Z");
+        assert_eq!(codex["limits"][0]["percent"], 100);
+        assert!(codex["limits"][0].get("at").is_none());
+        assert_eq!(codex["limits"][1]["percent"], 30);
+        assert_eq!(codex["limits"][2]["at"], "2026-12-15T10:00:00.000Z");
+        assert_eq!(codex["limits"].as_array().unwrap().len(), 3);
         forget(&file, "claude");
         assert!(!read_object(&file).contains_key("claude"));
         let _ = std::fs::remove_dir_all(file.parent().unwrap());

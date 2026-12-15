@@ -1,17 +1,17 @@
 import type { AgentLimits } from '@mesa/core';
 import { limitStatusText } from '@mesa/core/browser';
-import { Muted } from '@/components/Muted';
 import { AgentMark } from './AgentLabel';
 import { soonestReset, windowsShown } from './agentLimits';
 import { LimitBar } from './LimitBar';
-import { balanceText, resetsIn } from './limitText';
+import { LimitNotes } from './LimitNotes';
+import { resetsIn } from './limitText';
 import { type PercentShown, percentText, shownPercent } from './percentShown';
 import { ResetCallout } from './ResetCallout';
 import type { BarLayout } from './statusBarFit';
 
 /**
  * One agent in the Usage popover: its plan, soonest reset and a bar per window (its tightest alone
- * when Compact), or its status in words. Codex with a limit hit offers its reset credits.
+ * when Compact), or its status in words, then its notes (LimitNotes). Codex with a limit hit offers its reset credits.
  */
 export function RosterRow(props: {
   agent: AgentLimits;
@@ -22,6 +22,7 @@ export function RosterRow(props: {
 }) {
   const { agent, shown } = props;
   const soonest = soonestReset(agent);
+  const windows = windowsShown(agent, props.layout);
   return (
     <li data-testid={`roster-${agent.agent}`} className="space-y-1.5 px-4 py-2.5">
       <div className="flex min-w-0 items-center gap-2">
@@ -36,7 +37,7 @@ export function RosterRow(props: {
             : limitStatusText(agent)}
         </span>
       </div>
-      {windowsShown(agent, props.layout).map((limit) => (
+      {windows.map((limit) => (
         <div
           key={limit.label}
           className="grid grid-cols-[7rem_1fr_2.5rem] items-center gap-2 text-xs"
@@ -53,7 +54,7 @@ export function RosterRow(props: {
           </span>
         </div>
       ))}
-      {agent.balance && <Muted size="xs">{balanceText(agent.balance)}</Muted>}
+      <LimitNotes agent={agent} windows={windows} now={props.now} />
       {agent.agent === 'codex' && <ResetCallout agent={agent} onChanged={props.onChanged} />}
     </li>
   );
