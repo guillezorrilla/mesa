@@ -1,17 +1,4 @@
-import { runSentence } from '../../agents/step-words.js';
-import type { TranscriptStep } from '../../agents/steps.js';
-import { firstLine } from '../../agents/steps.js';
-import { clip } from '../../lib/clip.js';
-import { MesaError } from '../../lib/result.js';
-import { type ChatFileEdit, sumFileEdits } from './file-edits.js';
-import {
-  type NativeCommand,
-  type NativePrompt,
-  type NativeResponse,
-  type NativeStep,
-  type ResponseDeps,
-  sessionResponses,
-} from './responses.js';
+import type { ChatFileEdit } from './file-edits.js';
 
 /**
  * One message of a session's chat: the agent's reply, the person's prompt, or a slash command the
@@ -44,43 +31,8 @@ export type ChatRun = {
   edits?: ChatFileEdit[];
 };
 
-/** `steps`' edits, one per file. */
-const fileEdits = (steps: TranscriptStep[]) =>
-  sumFileEdits(steps.flatMap((step) => (step.type === 'edit' ? [step] : [])));
-
 /** A message or a run of steps, as the chat lists them. */
 export type ChatItem = ChatMessage | ChatRun;
-
-/** How long a step's line may be. */
-const LINE = 160;
-
-const stepLine = (step: TranscriptStep): ChatStepLine => ({
-  id: step.id,
-  status: step.type === 'thought' ? 'done' : step.status,
-  line: clip(
-    step.type === 'thought'
-      ? firstLine(step.text)
-      : step.type === 'edit'
-        ? `Edited ${step.path} +${step.added} -${step.removed}`
-        : `${step.name} ${firstLine(step.target)}`.trim(),
-    LINE,
-  ),
-});
-
-/** The run of `steps` (time order) as a chat item, none when there are none. */
-export function chatRun(steps: TranscriptStep[], at: string | null): ChatRun | undefined {
-  const first = steps[0];
-  if (!first) return undefined;
-  const edits = fileEdits(steps);
-  return {
-    id: `steps:${first.id}`,
-    at,
-    text: runSentence(steps),
-    from: 'steps',
-    steps: steps.map(stepLine),
-    ...(edits.length ? { edits } : {}),
-  };
-}
 
 /** A session's chat as `mesa chat` prints it: oldest first, how many, and whether older replies exist. */
 export type SessionChat = {
@@ -92,87 +44,3 @@ export type SessionChat = {
   /** The prompt a Structured Claude session's agent predicts the person sends next, until one is sent. */
   suggestion?: string;
 };
-
-/** How many replies a chat opens with. */
-export const CHAT_COUNT = 20;
-
-/**
- * The agent's newest `count` replies with, when `withPrompts`, the person's prompts and commands
- * placed among them, newest first, and whether older replies exist. `read` is sessionResponses',
- * which leaves out tool results and injected text. With `steps` (newest first, as sessionResponses
- * reads them), each gap's steps follow the prompts that started it as one run.
- */
-export function chatMessages(
-  read: {
-    rows: Pick<NativeResponse, 'revision' | 'text' | 'at'>[];
-    prompts: NativePrompt[];
-    commands?: NativeCommand[];
-  },
-  count: number,
-  withPrompts = true,
-  steps: NativeStep[] = [],
-): { messages: ChatItem[]; more: boolean } {
-  const message = (
-    id: string,
-    at: string | undefined,
-    text: string,
-    from: ChatMessage['from'],
-  ): ChatMessage => ({
-    id,
-    at: at ?? null,
-    text,
-    from,
-  });
-  const ran = (command: NativeCommand): ChatMessage => ({
-    ...message(command.revision, command.at, command.command, 'command'),
-    ...(command.output !== undefined ? { output: command.output } : {}),
-    ...(command.error ? { error: true as const } : {}),
-  });
-  // Newest first, as both lists are; one with no time goes oldest.
-  const promptsBefore = (newer: number) =>
-    withPrompts
-      ? [
-          ...read.prompts
-            .filter((prompt) => prompt.newer === newer)
-            .map((prompt) => message(prompt.revision, prompt.at, prompt.text, 'you')),
-          ...(read.commands ?? []).filter((command) => command.newer === newer).map(ran),
-        ].sort((a, b) => (b.at ?? '').localeCompare(a.at ?? ''))
-      : [];
-  // Newest first, so a gap's run comes before its prompts: the prompt came first.
-  const runBefore = (newer: number, at?: string): ChatRun[] => {
-    const run = chatRun(steps.filter((step) => step.newer === newer).reverse(), at ?? null);
-    return run ? [run] : [];
-  };
-  return {
-    messages: [
-      ...runBefore(0),
-      ...promptsBefore(0),
-      ...read.rows
-        .slice(0, count)
-        .flatMap((row, index) => [
-          message(row.revision, row.at, row.text, 'agent'),
-          ...runBefore(index + 1, row.at),
-          ...promptsBefore(index + 1),
-        ]),
-    ],
-    more: read.rows.length > count,
-  };
-}
-
-/**
- * Session `id`'s chat: its agent's newest `count` replies and the person's prompts among them,
- * oldest first, read from its native transcript (Claude Code or Codex).
- */
-export function sessionChat(deps: ResponseDeps, id: string, count = CHAT_COUNT): SessionChat {
-  if (!Number.isInteger(count) || count < 1)
-    throw new MesaError('usage', 'count must be a whole number above 0');
-  // One more than shown, to know whether older replies exist.
-  const read = sessionResponses(deps, id, count + 1);
-  const { messages, more } = chatMessages(read, count, true, read.steps);
-  return {
-    messages: messages.reverse(),
-    count: messages.length,
-    more,
-    ...(read.unavailable ? { unavailable: read.unavailable } : {}),
-  };
-}

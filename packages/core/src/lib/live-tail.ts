@@ -97,6 +97,3 @@ function bytesAt(file: string, start: number, end: number) {
     closeSync(fd);
   }
 }
-
-/** The files liveTail holds now, least recently read first, for tests. */
-export const liveTailHeld = () => [...kept.values()].map((read) => read.file);

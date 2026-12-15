@@ -1,4 +1,3 @@
-import { clip } from '../lib/clip.js';
 import { fileHead } from '../lib/file-head.js';
 import type { Env } from '../lib/process.js';
 import type { Agent } from './names.js';
@@ -77,8 +76,6 @@ export const named = (value: unknown) =>
 
 /** How far into a transcript the first prompt is looked for. */
 const PROMPT_HEAD = 1 << 20;
-/** How long a first prompt may be once on one line. */
-export const PROMPT_CHARS = 60;
 
 // ponytail: text the agent injects as a user message, skipped by its opening; extend when an
 // agent adds another kind (Claude Code's commands and caveats, Codex's context and history).
@@ -120,9 +117,6 @@ export function promptsIn<Line>(
   };
   return found(fileHead(file, PROMPT_HEAD, (head) => found(head).length === count));
 }
-
-/** A prompt as a list shows it: on one line of at most `PROMPT_CHARS`. */
-export const promptLine = (prompt: string) => clip(prompt.replace(/\s+/g, ' '), PROMPT_CHARS);
 
 /** How much of a transcript's end its messages are read from. */
 export const MESSAGE_TAIL = 2 << 20;

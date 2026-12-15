@@ -60,20 +60,3 @@ export function readClaudeResult(stdout: string): AgentResult {
     ...(ok ? {} : { reason }),
   };
 }
-
-/**
- * The text of the newest assistant message a `stream-json` run has written so far (its
- * `--include-partial-messages` deltas, read by parseStreamLine): what an Ask's answer shows while
- * it comes. Each new message starts it again, so the text before a tool call gives way to the
- * next; a subagent's text is not the run's answer. Empty when nothing reads.
- */
-export function readClaudeStream(stdout: string) {
-  let text = '';
-  for (const line of stdout.split('\n')) {
-    const event = parseStreamLine(line);
-    if (event.type === 'stream' && event.event === 'message_start') text = '';
-    else if (event.type === 'delta' && event.kind === 'text' && !event.sidechain)
-      text += event.text;
-  }
-  return text;
-}

@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { MesaError } from '../lib/result.js';
 import {
   type Agent,
   ANTIGRAVITY_MODES,
@@ -38,35 +37,6 @@ export type SessionModel = { model?: string; effort?: string };
 /** What a session starts with: the profile's launch defaults and its own model and effort. */
 export type SessionLaunch = LaunchDefaults & SessionModel;
 
-/** The effort levels each agent takes: Claude Code's --effort, Codex's model_reasoning_effort. */
-export const EFFORTS = {
-  claude: ['low', 'medium', 'high', 'xhigh', 'max'],
-  codex: ['minimal', 'low', 'medium', 'high', 'xhigh'],
-} as const;
-
-/** Claude's model names and aliases, which Codex cannot run (the app's New worker offers them). */
-/** The aliases Claude Code's /model takes for its main models, which a model picker offers. */
-export const CLAUDE_MODEL_ALIASES = ['opus', 'sonnet', 'haiku', 'fable'] as const;
-const CLAUDE_MODEL = new RegExp(`^(claude|${CLAUDE_MODEL_ALIASES.join('|')})\\b`);
-
-/**
- * Refuses, as usage, a model or effort `agent` cannot start with: Antigravity takes neither, a
- * model is one name (never a flag), Codex runs no Claude model, and an effort is one of the
- * agent's levels.
- */
-export function requireSessionModel(agent: Agent | 'terminal', { model, effort }: SessionModel) {
-  if (model === undefined && effort === undefined) return;
-  if (agent !== 'claude' && agent !== 'codex')
-    throw new MesaError('usage', `${agent} takes no --model or --effort`);
-  if (model !== undefined && !/^\w[\w.:/@[\]-]*$/.test(model))
-    throw new MesaError('usage', `--model is one model name, not ${JSON.stringify(model)}`);
-  if (agent === 'codex' && model !== undefined && CLAUDE_MODEL.test(model))
-    throw new MesaError('usage', `codex runs no Claude model such as ${model}; pick a Codex model`);
-  const levels: readonly string[] = EFFORTS[agent];
-  if (effort !== undefined && !levels.includes(effort))
-    throw new MesaError('usage', `${agent} --effort is one of ${levels.join(', ')}, not ${effort}`);
-}
-
 /** A session's own model and effort as `agent`'s arguments, one word each; none when unset. */
 const modelArgs = (agent: Agent, { model, effort }: SessionModel): string[] =>
   agent === 'claude'
@@ -77,13 +47,6 @@ const modelArgs = (agent: Agent, { model, effort }: SessionModel): string[] =>
           ...(effort ? ['-c', `model_reasoning_effort=${effort}`] : []),
         ]
       : [];
-
-/** The flags that turn off an agent's own permission checks or sandbox. */
-const DANGEROUS = new Set([
-  '--dangerously-skip-permissions',
-  '--dangerously-bypass-approvals-and-sandbox',
-  '--sandbox=danger-full-access',
-]);
 
 /**
  * The flags a new or resumed session of `agent` starts with, one argument each, from the
@@ -147,38 +110,12 @@ export function codexServerOverrides(defaults: SessionLaunch, dirs: readonly str
   ];
 }
 
-/** The launch flags of `agent` that turn off its permission checks or sandbox, for its receipt. */
-export const dangerousFlags = (agent: Agent, defaults: LaunchDefaults, mode?: 'plan') =>
-  launchFlags(agent, defaults, mode).filter((flag) => DANGEROUS.has(flag));
-
 /**
  * The sandbox a Codex session with extra folders `dirs` runs in: workspace-write unless
  * danger-full-access is configured, else the configured one (ADR-0021).
  */
 const codexSandbox = ({ sandbox }: LaunchDefaults['codex'], dirs: readonly string[]) =>
   dirs.length && sandbox !== 'danger-full-access' ? 'workspace-write' : sandbox;
-
-/**
- * How a session with extra folders `dirs` overrides the profile's configured sandbox (launchFlags):
- * a read-only Codex runs workspace-write, said in its start's warning and kept in its receipt
- * (receipts/policy.ts). It takes a record's agent; a terminal never overrides. Undefined when it
- * does not.
- */
-export function sandboxOverride(
-  agent: Agent | 'terminal',
-  defaults: LaunchDefaults,
-  dirs: readonly string[],
-) {
-  const { sandbox, bypass } = defaults.codex;
-  if (agent !== 'codex' || bypass || sandbox !== 'read-only') return undefined;
-  if (codexSandbox(defaults.codex, dirs) === sandbox) return undefined;
-  return {
-    receipt: 'read-only to workspace-write',
-    warning:
-      'Codex runs read-only in this profile; this session gets workspace-write so it can change ' +
-      'the other projects',
-  };
-}
 
 /**
  * The extra folders an agent works in, an additional project's worktree each (CONTEXT.md,

@@ -1,14 +1,10 @@
 import { AGENTS } from '../../agents/agents.js';
 import type { AgentProcess } from '../../agents/listing.js';
 import type { Agent } from '../../agents/names.js';
-import { AGENT_STATES } from '../../agents/states.js';
-import { decide, type FaroDeps } from '../../decisions/decide.js';
-import { rulesBackend, toAnswer, type Weights } from '../../decisions/rules.js';
 import type { SystemOneProvider } from '../../decisions/systemone.js';
-import type { Decision, Question } from '../../decisions/types.js';
+import type { Decision } from '../../decisions/types.js';
 import type { SessionRecord } from '../record/record.js';
 import { FINAL_STATES, type SessionState, WAITING_STATES } from '../record/states.js';
-import { type HookEvent, parentHook } from './hook-events.js';
 
 type LastState = SessionRecord['lastState'];
 
@@ -111,100 +107,7 @@ export function classify(s: SessionSignals): LastState {
 }
 
 /**
- * The hook event a session's state reads from: its latest parent state hook, by `at`; an
- * idle_prompt Notification repeats the Stop before it, whose payload names the work still running.
- */
-export function stateEvent(agent: Agent, events: readonly HookEvent[]): HookEvent | undefined {
-  const reader = AGENTS[agent];
-  const states = events.filter((e) => parentHook(e) && reader.hookState?.(e.event, e.payload));
-  const [before, latest] = states.slice(-2);
-  return latest?.event === 'Notification' && before?.event === 'Stop' ? before : states.at(-1);
-}
-
-/**
- * Whether the kept listing (under FRESH_MS old) may stand in for a new one for a session whose
- * last state hook is `event`: it has one, and it is not a wait, which a later listing may show
- * the agent moved on from (a denial fires no hook). Its age does not matter: a change of state
- * fires a fresh hook, which the look reads; what only a listing shows (an interrupt, a session
- * outside Mesa) shows within a minute (#1228).
- */
-export function hookLetsListingWait(agent: Agent, event: HookEvent | undefined) {
-  const state = event && AGENTS[agent].hookState?.(event.event, event.payload);
-  return state ? !WAITING_STATES.has(state) : false;
-}
-
-// Attention levels, lowest first; a Score's position runs 0 (none) to 1 (urgent).
-const LEVELS = ['none', 'low', 'medium', 'high', 'urgent'];
-
-/**
- * How urgently a person is needed, as weights over LEVELS. By state first, so a wait always
- * outranks the rest: a waiting session starts at high (0.75) and climbs to urgent over five
- * minutes and with priority; working stays at or below 0.125. A finished turn (idle) and a
- * failure grow over ten minutes; a stopped session needs nobody.
- */
-export function attentionWeights(c: LastState, s: SessionSignals): Record<string, number> {
-  if (s.ended) return { none: 1 };
-  const seconds = Math.max(0, (Date.parse(s.now) - Date.parse(c.at)) / 1000);
-  const p = Math.min(1, Math.max(0, s.priority));
-  const grow = (span: number) => Math.min(1, seconds / span);
-  switch (c.state) {
-    case 'waiting-permission':
-    case 'waiting-question':
-      return { high: 1, urgent: 3 * grow(300) + p };
-    case 'failed':
-      return { medium: 1, high: grow(600) + p };
-    case 'idle':
-      return { low: 1, medium: grow(600) + p };
-    case 'done':
-      return { low: 1 };
-    default:
-      return { none: 1, low: p };
-  }
-}
-
-const ATTENTION: Question = { kind: 'Score', id: 'attention', levels: LEVELS };
-const STATE_QUESTIONS: Question[] = [
-  { kind: 'Choice', id: 'state', options: [...AGENT_STATES] },
-  ATTENTION,
-  { kind: 'Noul', id: 'human', statement: 'A human is needed now' },
-];
-
-/** The weights the rules give: the classified state at its confidence, the rest shared evenly. */
-function weigh(s: SessionSignals): Record<string, Weights> {
-  const c = classify(s);
-  const rest = (1 - c.confidence) / (AGENT_STATES.length - 1);
-  const state = Object.fromEntries(
-    AGENT_STATES.map((name) => [name, name === c.state ? c.confidence : rest]),
-  );
-  const human = AGENT_STATES.filter((n) => WAITING_STATES.has(n)).reduce(
-    (sum, n) => sum + (state[n] ?? 0),
-    0,
-  );
-  return { state, attention: attentionWeights(c, s), human };
-}
-
-/** The rules backend for session state: one rule, `classify` above. */
-const stateRules = rulesBackend<SessionSignals>([{ when: () => true, answer: (_, s) => weigh(s) }]);
-
-/**
  * A board row's place: its state, its attention (0 to 1), and the Decision behind them, which a
  * state Mesa holds (queued, stopped) has none of.
  */
 export type Placement = { lastState: LastState; attention: number; decision?: Decision };
-
-/**
- * Faro places one session: a Choice over the six agent states, a Score for attention, and a Noul for
- * "a human is needed now", asked through `decide` of the state rules alone (ADR-0020). Their
- * reading is the state, so a state an older Mesa saved from the adapter yields to the first look
- * that reads anything; a model's placement counts only as one of their signals (`placed`).
- * Attention comes from the rules' bands, applied to that state.
- */
-export async function classifySession(
-  deps: Omit<FaroDeps<SessionSignals>, 'backends'>,
-  signals: SessionSignals,
-): Promise<Required<Placement>> {
-  const decision = await decide({ ...deps, backends: [stateRules] }, signals, STATE_QUESTIONS);
-  const lastState = classify(signals);
-  const attention = toAnswer(ATTENTION, attentionWeights(lastState, signals));
-  return { lastState, attention: attention.kind === 'Score' ? attention.answer : 0, decision };
-}

@@ -21,7 +21,6 @@
     "decisions:paired": "pnpm --filter @mesa/core build && pnpm dev:cli && node scripts/decisions/paired/run.mjs",
     "decisions:paired:check": "node scripts/decisions/paired/check.mjs",
     "decisions:concurrency": "pnpm --filter @mesa/core build && pnpm dev:cli && node scripts/decisions/concurrency.mjs",
-    "vault:capture-model": "pnpm --filter @mesa/core build && pnpm dev:cli && node scripts/vault/capture-model.mjs",
     "verify": "sh scripts/verify.sh",
     "dev:cli": "cargo build --manifest-path rust/mesa-cli/Cargo.toml",
     "dev:core": "tsc --build --watch --incremental --preserveWatchOutput packages/core",

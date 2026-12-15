@@ -146,5 +146,3 @@ export function sessionStore({
     remove: (id: string) => void change(id, () => undefined),
   };
 }
-
-export type SessionStore = ReturnType<typeof sessionStore>;

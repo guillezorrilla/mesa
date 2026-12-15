@@ -1,9 +1,7 @@
 import { z } from 'zod';
-import type { IdSource } from '../lib/ids.js';
 import { plainWord, shellWord } from '../lib/process.js';
-import { MesaError } from '../lib/result.js';
 import type { ClaudeRunProfile } from '../skills/library.js';
-import { antigravitySessionId, prepareAntigravityLog } from './antigravity/log.js';
+import { antigravitySessionId } from './antigravity/log.js';
 import { readAntigravityResult } from './antigravity/result.js';
 import { antigravityLastOutputLine, antigravityScreenState } from './antigravity/screen.js';
 import { claudeContext } from './claude/context-use.js';
@@ -31,7 +29,6 @@ import {
   type LaunchDefaults,
   launchFlags,
   type SessionLaunch,
-  type SessionModel,
 } from './launch-flags.js';
 import {
   CLAUDE_MESA_ALLOW,
@@ -398,47 +395,3 @@ export const AGENTS = {
 } as const satisfies Record<Agent, object>;
 
 export const AgentSchema = z.enum(AGENT_NAMES);
-
-/** An agent's entry. */
-export type AgentSpec = (typeof AGENTS)[Agent];
-
-/**
- * The agent session id a new session starts under: one Mesa picks, for an agent that takes it
- * (claude), or none yet, for one that picks its own (codex), read once it runs.
- */
-export const newSessionId = (agent: Agent, newUuid: IdSource) =>
-  AGENTS[agent].ownSessionId ? undefined : newUuid();
-
-/**
- * A session's start command, its goal as the first prompt, under the agent session id Mesa
- * picked for it (newSessionId), which an agent that picks its own does not take, with the
- * profile's launch `defaults` and its own model and effort (`s`), and `dirs`, an additional
- * project's worktree each, as extra folders
- * (sessions/start/additional.ts, additionalDirs).
- */
-export function startCommand(
-  agent: Agent,
-  defaults: LaunchDefaults,
-  s: {
-    id?: string;
-    logs?: string;
-    agentSessionId?: string;
-    goal?: string;
-    mode?: 'plan';
-    /** Claude Code's deny rules (reviewDeny); another agent has none. */
-    disallowed?: readonly string[];
-  } & SessionModel,
-  dirs: readonly string[],
-) {
-  const own: SessionLaunch = { ...defaults, model: s.model, effort: s.effort };
-  if (agent === 'antigravity') {
-    if (!s.id || !s.logs) throw new MesaError('internal', 'agy needs a Mesa session log');
-    const log = prepareAntigravityLog(s.logs, s.id);
-    return AGENTS.antigravity.start(s.goal, log, own, s.mode, dirs);
-  }
-  if (agent === 'codex') return AGENTS.codex.start(own, s.goal, dirs);
-  if (s.agentSessionId === undefined) {
-    throw new MesaError('internal', `${agent} starts under an agent session id Mesa picks`);
-  }
-  return AGENTS.claude.start(s.agentSessionId, own, s.goal, s.mode, dirs, s.disallowed);
-}

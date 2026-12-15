@@ -104,11 +104,6 @@ export const prsCalls = [
   /** Forwards the PR's events, its failed checks among them, to the session on its branch. */
   z.object({ method: z.literal('prSend'), ...pr }),
 ] as const;
-export type PrsCall = z.infer<(typeof prsCalls)[number]>;
-
-const prsMethods = new Set<string>(prsCalls.map((call) => call.shape.method.value));
-/** Whether `call` is one of the PR calls. */
-export const isPrsCall = (call: { method: string }): call is PrsCall => prsMethods.has(call.method);
 
 export const prsResults = {
   prs: z.object({

@@ -1,13 +1,8 @@
-import { closeSync, mkdirSync, openSync, readSync } from 'node:fs';
+import { closeSync, openSync, readSync } from 'node:fs';
 import { join } from 'node:path';
 
 /** The unique CLI log for one Mesa window, never the workspace-wide last-conversation cache. */
 export const antigravityLog = (logs: string, id: string) => join(logs, `${id}.agy.log`);
-
-export function prepareAntigravityLog(logs: string, id: string) {
-  mkdirSync(logs, { recursive: true, mode: 0o700 });
-  return antigravityLog(logs, id);
-}
 
 const CREATED =
   /Created conversation ([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/g;

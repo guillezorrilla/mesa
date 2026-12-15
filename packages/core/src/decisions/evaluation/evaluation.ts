@@ -302,4 +302,3 @@ export function report(
     misses: results.filter((r) => 'unavailable' in r || !r.correct),
   };
 }
-export type EvalReport = ReturnType<typeof report>;

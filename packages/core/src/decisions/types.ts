@@ -3,7 +3,6 @@ import { DECISIONS_BACKENDS, DECISIONS_MODELS } from './backends.js';
 
 /** A decisions backend (CONTEXT.md, Backend): the rules, or a hosted model. */
 export const DecisionsBackendSchema = z.enum(DECISIONS_BACKENDS);
-export type BackendName = z.infer<typeof DecisionsBackendSchema>;
 
 /** The hosted model a profile asks when the rules are unsure (`decisions.model`), or none. */
 export const DecisionsModelSchema = z.enum(DECISIONS_MODELS);
@@ -128,19 +127,3 @@ export const DecisionSchema: z.ZodType<Decision> = z.strictObject({
   at: z.iso.datetime(),
   latencyMs: z.number().nonnegative(),
 });
-
-/** A decisions backend (ADR-0004): answers valid questions about `state`, or throws. */
-export type Backend<S = unknown> = {
-  name: BackendName;
-  /**
-   * Answers, or `{answers, costUsd, model}`; whatever it returns is parsed and checked against the
-   * questions (decide.ts). A hosted model's request ends when `signal` aborts.
-   */
-  answer: (state: S, questions: Question[], signal?: AbortSignal) => Promise<unknown>;
-};
-
-/**
- * Where decisions go once made: the action recorder hands each action one, so they land in its
- * receipt (receipts/recorder.ts); tests keep them in memory.
- */
-export type DecisionRecorder = { record: (decision: Decision) => void | Promise<void> };

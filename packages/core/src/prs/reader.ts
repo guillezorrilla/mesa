@@ -1,5 +1,3 @@
-import type { Runner } from '../lib/process.js';
-import type { JsonRead } from '../lib/run-json.js';
 import type { PrFacts } from './buckets.js';
 import type { MergeMethod } from './merge-methods.js';
 
@@ -13,14 +11,6 @@ export type PrHead = {
   /** The author as people read them (a GitHub login, a Bitbucket display name); `author` is the id. */
   authorName: string;
 };
-
-/** A repo's open PRs as one provider reports them, and who "me" is there. */
-export type RepoRead =
-  | { ok: true; me: string; prs: (PrHead & PrFacts)[] }
-  | { ok: false; reason: 'failed' | 'timeout' | 'invalid-data'; detail?: string };
-
-/** Reads a repo's open PRs through its provider's CLI (gh, twg): the seam each provider fills. */
-export type PrReader = (run: Runner, repo: string) => Promise<RepoRead>;
 
 /** An inline thread on a PR: who opened it (an id, as in PrFacts), where, and its last reply. */
 export type PrThread = {
@@ -73,35 +63,4 @@ export type PrRead = {
   threads: PrThread[];
   drafts: PrDraft[];
   files: PrFile[];
-};
-
-/** A draft to leave: inline with `path` and `line`, a reply with `replyTo`, else the summary. */
-export type DraftInput = { text: string; path?: string; line?: number; replyTo?: string };
-
-/** The least score a ranked finding needs to become a draft: 1-10, how sure and how much it matters. */
-export const DRAFT_BAR = 7;
-
-/**
- * One provider through its CLI. Every write but `publish` is a Pending draft. `publish` posts my
- * drafts on one PR, only as comments: never an approval or a change request (ADR-0024).
- */
-export type PrProviderApi = {
-  list: PrReader;
-  show: (run: Runner, repo: string, number: number) => Promise<JsonRead<PrRead>>;
-  /** The PR's unified diff, base to head, as one patch; read apart from `show`, only when asked. */
-  diff: (run: Runner, repo: string, number: number) => Promise<JsonRead<string>>;
-  draft: (
-    run: Runner,
-    repo: string,
-    number: number,
-    input: DraftInput,
-  ) => Promise<JsonRead<PrDraft>>;
-  discard: (
-    run: Runner,
-    repo: string,
-    number: number,
-    id: string,
-  ) => Promise<JsonRead<{ id: string }>>;
-  /** Posts my pending drafts on the PR; how many, 0 when there were none. */
-  publish: (run: Runner, repo: string, number: number) => Promise<JsonRead<{ published: number }>>;
 };

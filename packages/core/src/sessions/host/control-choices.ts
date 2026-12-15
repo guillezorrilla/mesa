@@ -43,13 +43,6 @@ const CLAUDE_MODES: ControlChoice[] = [
   { id: 'bypassPermissions', label: 'Bypass permissions', description: 'Accepts all permissions' },
 ];
 
-/** The modes each agent offers, the risky one only to a session that started with it. */
-export function agentModes(agent: 'claude' | 'codex', started?: string): string[] {
-  const risky = agent === 'claude' ? 'bypassPermissions' : 'full-access';
-  const all = agent === 'claude' ? CLAUDE_MODES.map((m) => m.id) : CODEX_PRESETS.map((p) => p.id);
-  return all.filter((mode) => mode !== risky || started === risky);
-}
-
 /** What a session's pickers need of its controls (SessionControls). */
 type Controls = {
   agent: 'claude' | 'codex';

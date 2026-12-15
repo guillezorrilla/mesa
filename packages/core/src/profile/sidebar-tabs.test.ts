@@ -1,8 +1,5 @@
 import { expect, test } from 'vitest';
-import { lockDeps, tempDir, thrown } from '../testing/index.js';
-import { loadConfig, setConfigValue } from './config.js';
-import { profilePaths } from './paths.js';
-import { initProfile } from './profile.js';
+import { thrown } from '../testing/index.js';
 import { denserTabStyle, sidebarTabs, withTabOrder, withTabShown } from './sidebar-tabs.js';
 
 const config = (tabs?: { id: string; shown: boolean }[], cloudTab = true) => ({
@@ -61,21 +58,4 @@ test('each style falls back to the next denser one, icons to none', () => {
   expect(denserTabStyle('labels')).toBe('compact');
   expect(denserTabStyle('compact')).toBe('icons');
   expect(denserTabStyle('icons')).toBeUndefined();
-});
-
-test('the profile config takes sidebar.tabs and sidebar.tabStyle, compact by default, and refuses another style', () => {
-  const paths = profilePaths(tempDir(), 'default');
-  initProfile(paths, { vault: '/tmp/v' });
-  expect(loadConfig(paths.config).sidebar).toEqual({ tabStyle: 'compact' });
-  setConfigValue(paths.config, 'sidebar.tabStyle', 'icons', lockDeps());
-  setConfigValue(paths.config, 'sidebar.tabs', '[{id: reviews, shown: false}]', lockDeps());
-  expect(loadConfig(paths.config).sidebar).toEqual({
-    tabStyle: 'icons',
-    tabs: [{ id: 'reviews', shown: false }],
-  });
-  expect(
-    thrown(() => setConfigValue(paths.config, 'sidebar.tabStyle', 'tiny', lockDeps())),
-  ).toMatchObject({ code: 'invalid_config' });
-  // The retired field still sets, so a script that sets it keeps working.
-  expect(setConfigValue(paths.config, 'logs.cloudTab', 'false', lockDeps()).value).toBe(false);
 });

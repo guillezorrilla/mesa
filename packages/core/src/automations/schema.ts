@@ -79,9 +79,3 @@ export const AutomationRuleSchema = z
   });
 
 export type AutomationRule = z.infer<typeof AutomationRuleSchema>;
-export const AutomationRulesSchema = z
-  .array(AutomationRuleSchema)
-  .refine(
-    (rules) => new Set(rules.map((r) => r.name.toLowerCase())).size === rules.length,
-    'automation names must be unique',
-  );

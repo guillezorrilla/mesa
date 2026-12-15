@@ -36,18 +36,3 @@ export type JiraViewInput = Omit<
   JiraView,
   'provider' | 'site' | 'siteName' | 'boardName' | 'filterName'
 > & { provider?: 'jira'; site?: string };
-
-/** `view` in a line: what it reads and how it narrows it. */
-export function describeJiraView(view: JiraView): string {
-  const what =
-    view.board !== undefined
-      ? `${view.sprint === 'next' ? 'Next' : 'Current'} sprint of board ${view.boardName ?? view.board}`
-      : view.filter !== undefined
-        ? `Saved filter ${view.filterName ?? view.filter}`
-        : `JQL: ${view.jql}`;
-  const narrowing = [
-    view.everyone ? 'everyone' : 'only mine',
-    view.showDone ? 'done included' : 'not done',
-  ];
-  return `${what} (${narrowing.join(', ')})`;
-}

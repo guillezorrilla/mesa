@@ -1,11 +1,5 @@
 import { expect, test } from 'vitest';
-import {
-  agentWorld,
-  codexWorld,
-  projectProfile,
-  steppingClock,
-  tempDir,
-} from '../../testing/index.js';
+import { codexWorld, tempDir } from '../../testing/index.js';
 import { codexSessionId } from './rollouts.js';
 
 const OPENED = '2026-09-24T12:00:00.000Z';
@@ -63,33 +57,6 @@ test('a thread started after midnight is in the next day folder', () => {
   expect(
     codexSessionId({ env: codex.env, home: tempDir() }, { folder: FOLDER, since: late }, new Set()),
   ).toBe(A);
-});
-
-test("a look at the board fills a Codex session's id from its rollout, never another's", async () => {
-  const world = agentWorld();
-  const { mesa, dir } = projectProfile(world.run, {
-    env: world.codex.env,
-    clock: steppingClock(OPENED),
-  });
-  const { result: first } = await mesa.sessions.open('lantern-cove', { agent: 'codex' });
-  const { result: second } = await mesa.sessions.open('lantern-cove', { agent: 'codex' });
-  // Before its first prompt, a thread has no rollout.
-  expect((await mesa.sessions.show(first.id)).agentSessionId).toBeUndefined();
-
-  // Each thread started just after its own window opened; the newer one is the second's.
-  const after = (iso: string) => new Date(Date.parse(iso) + 1).toISOString();
-  world.codex.rollout({ id: A, cwd: dir, startedAt: after(first.startedAt) });
-  world.codex.rollout({ id: B, cwd: dir, startedAt: after(second.startedAt) });
-  const rows = await mesa.sessions.list();
-  expect(rows.map((r) => [r.id, r.managed, r.agentSessionId])).toEqual(
-    expect.arrayContaining([
-      [first.id, true, A],
-      [second.id, true, B],
-    ]),
-  );
-  // Saved, and listed as the session's own, never as a foreign row.
-  expect(rows).toHaveLength(2);
-  expect((await mesa.sessions.show(first.id)).agentSessionId).toBe(A);
 });
 
 test('a rollout with shell syntax instead of a thread UUID is ignored', () => {

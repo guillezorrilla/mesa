@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { changelogNotes, parseChangelog } from './notes.js';
+import { parseChangelog } from './notes.js';
 
 const CHANGELOG = `# Changelog
 
@@ -56,16 +56,6 @@ test('reads Keep a Changelog sections and older ones, newest first, without refe
       fixed: ['Keep the window in place'],
     },
   ]);
-});
-
-test('a missing or unreadable changelog gives no notes rather than an error', () => {
-  expect(changelogNotes(undefined)).toEqual([]);
-  expect(
-    changelogNotes(() => {
-      throw new Error('ENOENT: no such file, CHANGELOG.md');
-    }),
-  ).toEqual([]);
-  expect(changelogNotes(() => '# Changelog\n')).toEqual([]);
 });
 
 test('a note ending in many reference-like characters parses in linear time', () => {

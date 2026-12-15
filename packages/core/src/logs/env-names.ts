@@ -4,10 +4,6 @@
 /** The env words a GKE cluster's or Cloud Run service's name can hold, most specific first. */
 export const ENV_WORDS = ['prod', 'staging', 'beta', 'dev'] as const;
 
-/** The env a cluster's name suggests: the first env word it holds, else the name itself. */
-export const envNameOf = (cluster: string) =>
-  ENV_WORDS.find((word) => cluster.toLowerCase().includes(word)) ?? cluster;
-
 /**
  * `rows` as logs.gcp.envs: rows of one name join into one filter that matches any of theirs, and a
  * row without a name or filter is left out.

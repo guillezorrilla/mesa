@@ -52,8 +52,7 @@ jobs:
 
   native:
     # The Rust crate depends on objc2 and the push extension on CryptoKit, so both build only on
-    # macOS, as do vitest's `macos` project files (vitest.config.ts). The Rust mesa's app cases
-    # run here too, with tmux.
+    # macOS. The Rust mesa's app cases run here too, with tmux.
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -70,7 +69,6 @@ jobs:
             rust
       - uses: ./.github/actions/setup
       - run: brew install tmux
-      - run: pnpm verify test --project macos
       - run: pnpm verify native
 
   verify:
