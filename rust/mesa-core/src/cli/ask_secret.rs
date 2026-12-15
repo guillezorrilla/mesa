@@ -2,6 +2,7 @@
 //! The question goes to stderr, then the characters up to Enter, with Backspace; Ctrl+D or the
 //! input's end ends it too, and Ctrl+C gives nothing. Raw mode is libuv's (`setRawMode(true)`).
 
+#[cfg(target_os = "macos")]
 use std::io::{Read, Write};
 
 #[cfg(target_os = "macos")]
