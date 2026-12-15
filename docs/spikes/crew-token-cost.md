@@ -6,9 +6,9 @@ Tokens are characters divided by 3, rounded. On the live run's skill load, Claud
 
 ## Result
 
-A wake costs its coordinator its whole context, read again on every call in the wake; what the commands print is a small share of it. On a 34-wake crew the median wake re-read 696k tokens and added 2.4k. So the levers are, in order:
+A wake costs its coordinator its whole context, read again by the model requests in the wake (2 to 2.4 times the context, below); what the commands print is a small share of it. On a 34-wake crew the median wake re-read 696k tokens and added 2.4k. So the levers are, in order:
 
-1. **Fewer wakes.** 16% of all report deliveries woke a coordinator only to say a worker had ended, mostly one that had already reported or that the coordinator had just stopped (#1445).
+1. **Fewer wakes.** 16% of all report deliveries woke a coordinator only to say a worker had ended; in 28 of those 39 every ended worker had already reported (#1445).
 2. **The few large reads.** `mesa help --agent` (37,000 tokens) and `mesa tasks --json` on a real profile (12,800) are read once or twice but stay in context for every later call (#1446, #1447).
 3. **Per-step receipts.** Each is small, but each token is re-read by every later call; `mesa worker --json` is the one worth shortening (#1448).
 
@@ -26,17 +26,17 @@ Each report delivery writes a decision receipt: `Gave N child reports to session
 | 6 | 10 | 10 | 490k to 669k |
 | 24 others | 1 to 5 each | 60 | 63k to 478k |
 
-The receipt gives one context size per wake, not the calls inside it. The transcripts do:
+The receipt gives one context size per wake, not the model requests inside it. The transcripts do ("requests" are the agent's API requests, each its own usage record; crew 3's receipts count 33 of its 34 transcript wakes):
 
-| Coordinator | Wakes | Context at a wake (median) | Calls per wake (median) | Tokens read per wake (median) | New tokens per wake (median) |
+| Coordinator | Wakes | Context at a wake's start (median) | Requests per wake (median) | Tokens read per wake (median) | New tokens per wake (median) |
 | --- | --- | --- | --- | --- | --- |
 | Crew 3 (Claude Code, shell calls) | 34 | 286k | 3 (mean 3.6) | 696k | 2.4k |
-| Track A coordinator, 2026-12-15 (REPL calls) | 4 | 100k | 5 | 199k | 2.4k |
+| A coordinator on this repo, 2026-12-15 (REPL calls) | 4 | 100k | 5 | 199k | 2.4k |
 | Throwaway run below | 2 | 51k | 7 | 102k | 1.5k |
 
-The news prompt itself, over all 245 deliveries: median 674 characters (225 tokens), 90th percentile 1,023 (340), largest 2,378 (790).
+Tokens read per wake divided by the context at its start is 2.4 for crew 3, 2.0 for the other two: the first request of a wake writes the new text to the cache, and the later ones read it. The news prompt itself, over all 245 deliveries: median 674 characters (225 tokens), 90th percentile 1,023 (340), largest 2,378 (790).
 
-**Wakes that carried nothing to do.** 39 of the 245 deliveries (16%) held only `ended` news. Of their 55 items, 34 came after that worker's own `done` or `failed` report had already been delivered; many follow the coordinator's own `mesa stop` or `mesa rm` when the work is over. `ended` is not a quiet kind (`rust/mesa-core/src/reports/delivery.rs`: only `waiting` and a briefed `finished` ride along), so each wakes the parent alone. The median such wake re-read 243k tokens; the 29 with a context size re-read at least 9.3M, about 22M at crew 3's 2.4 reads a wake.
+**Wakes that carried nothing to do.** 39 of the 245 deliveries (16%) held only `ended` news. Of their 55 items, 34 came after that worker's own report (`done`, `failed` or its last reply) had already been delivered, and in 28 of the 39 wakes every ended worker had reported before; many follow the coordinator's own `mesa stop` or `mesa rm` when the work is over (the receipts do not say who stopped a worker, so that share is not counted). `ended` is not a quiet kind (`rust/mesa-core/src/reports/delivery.rs`: only `waiting` and a briefed `finished` ride along), so each wakes the parent alone. The median such wake re-read 243k tokens; the 29 with a context size re-read at least 9.3M, about 22M at crew 3's 2.4 reads a wake. For the 28 wakes #1445 would quiet, the 22 with a context size come to 8.3M, about 20M at 2.4. That is an upper bound on the saving: a quiet report still rides beside the next wake, adding its few lines there.
 
 ## Step 2: one coordinator, three workers, on a throwaway profile
 
@@ -61,12 +61,12 @@ The coordinator filtered most outputs in its own scripts, so each step's raw out
 | | text form | 270 | 90 |
 | Merge | `mesa merge <worker> --json` | 366 | 120 |
 | | text form | 114 | 40 |
-| Its workers | `mesa sessions <id> --children --json` (5) | 2,558 | 850 |
+| Its workers | `mesa sessions <id> --children --json` (5, one-line reports) | 2,558 | 850 |
 | One worker | `mesa show <id> --json` | 2,036 | 680 |
 
 The coordinator's turns, from its usage records:
 
-| Turn | Calls | Tokens read | New tokens | Context at the end |
+| Turn | Requests | Tokens read | New tokens | Context at the end |
 | --- | --- | --- | --- | --- |
 | Start: skill, plan, two workers | 14 | 180k | 38.7k | 49.9k |
 | Wake 1: two done reports, two merges, start the third | 8 | 101k | 1.8k | 51.9k |
@@ -78,15 +78,15 @@ What every output of the run added to the context, about 1.5k tokens a wake, is 
 
 From the real profile, inside the coordinator's window unless noted.
 
-| Output | Characters | Tokens | What could go | orca's short view for the same step |
+| Output | Characters | Tokens | What could go | orca's short view for the same step (read from its source; orca was not run, so its sizes are not measured) |
 | --- | --- | --- | --- | --- |
-| `mesa help --agent` | 111,118 | 37,000 | All but the command it was opened for. Both coordinators whose transcripts were read went to it to find one command and had to filter it (grep, or slicing it in a script) to keep it out of context; the SessionStart pointer names it whole. An index of the 327 command names is 5,778 characters (1,900 tokens). #1446 | The guide has a reference table; `skills get orchestration --reference <file>` loads one, 423 to 10,070 characters (`src/cli/skills/guides/orchestration/references/`). |
+| `mesa help --agent` | 111,118 | 37,000 | All but the command it was opened for. Both coordinators whose transcripts were read went to it to find one command and had to filter it (grep, or slicing it in a script) to keep it out of context; the SessionStart pointer names it whole. An index of the 327 command names is 5,778 characters (1,900 tokens); #1446 caps its index at 8,000 (2,700). #1446 | The guide has a reference table; `skills get orchestration --reference <file>` loads one, 423 to 10,070 characters (`src/cli/skills/guides/orchestration/references/`). |
 | `mesa tasks --json` | 38,342 | 12,800 | 48 of its 53 tasks are settled or another coordinator's, and each carries its whole spec (533 characters on average). The five open ones, one line each, are 545 characters. #1447 | `task-list --ready --brief` (`references/coordinator-loop.md`). |
 | `mesa sessions --json` | 11,079 (50 rows) | 3,700 | Already the agent view; outside a window it is 24,487. A coordinator wants `--children`, which the skill already names. Not filed. | `worker-list`, scoped to the Run. |
 | The mesa skill | 14,241 | 4,750 | Read once per task. orca's stub and guide are 15,572 characters together, so Mesa's is no larger. Not filed. | `skills get orchestration`, once, references on demand. |
-| `mesa sessions <id> --children --json` | 4,225 (5 workers) | 1,400 | Each row repeats the worker's whole report, which the news already carried. About 280 tokens a worker; read a few times a crew. Not filed. | `worker-list` rows: dispatch, state, `next`. |
+| `mesa sessions <id> --children --json` | 4,225 (5 workers, real reports) | 1,400 | Each row repeats the worker's whole report, which the news already carried. About 280 tokens a worker; read a few times a crew. Not filed. | `worker-list` rows: dispatch, state, `next`. |
 
-Smaller, but read on every start: `mesa worker --json`, 1,660 characters (555 tokens), repeats the goal the coordinator wrote, the worker brief, tmux names and decision fields. orca's `worker-start` prints `dispatchId`, `taskId`, `state`, `agent`, `model`, `workspace` and `next` last, as `name=value` text or JSON, with `--full` for the long form (`src/cli/orchestration/agent-view.ts`, `workers/worker-start-agent-view.ts`). Crew 3 made 233 calls, so a 555-token receipt read at its start was re-read about 230 times, about 125k tokens. #1448
+Smaller, but read on every start: `mesa worker --json`, 1,660 characters (555 tokens), repeats the goal the coordinator wrote, the worker brief, tmux names and decision fields. orca's `worker-start` prints `dispatchId`, `taskId`, `state`, `agent`, `model`, `workspace` and `next` last, as `name=value` text or JSON, with `--full` for the long form (`src/cli/orchestration/agent-view.ts`, `workers/worker-start-agent-view.ts`). The text form is already 30 characters; #1448 caps the JSON at 400 (about 133 tokens), saving about 420 tokens a start. Every token in context is read again by each later request: crew 3 made 233 requests over its whole session (its start and the person's turns as well as its 34 wakes), so 420 tokens read at its start were re-read about 230 times, about 95k tokens. #1448
 
 The rest are already short: `mesa tasks create` (65), `mesa merge` (120; orca has no merge), `mesa reports` (295 for two reports). The news prompt (median 225 tokens) matches orca's: a chat gets each message whole, and a terminal gets a pointer and runs `check`; its fixed header and footer are about 120 tokens. What costs is not its size but the wakes it causes that need nothing (#1445).
 
@@ -94,10 +94,10 @@ The rest are already short: `mesa tasks create` (65), `mesa merge` (120; orca ha
 
 | Issue | Output | Saving measured |
 | --- | --- | --- |
-| #1445 | `ended` news after a worker's own report, or after its parent stopped it, rides along | 39 of 245 wakes (16%); at least 9.3M context tokens, about 22M reads |
-| #1446 | `mesa help --agent` prints an index, one command on request | about 35,000 tokens per read |
-| #1447 | `mesa tasks` in a window lists the caller's open tasks, short | about 12,600 tokens per read on the owner's profile |
-| #1448 | `mesa worker` prints a short receipt with `next` | about 500 tokens per start, re-read by every later call |
+| #1445 | `ended` news after a worker's own report, or after its parent stopped it, rides along | 28 of 245 wakes (11%); 8.3M tokens of context at their start, about 20M read, an upper bound |
+| #1446 | `mesa help --agent` prints an index, one command on request | about 34,300 tokens per read (37,000 less an 8,000-character index) |
+| #1447 | `mesa tasks` in a window lists the caller's open tasks, short | about 12,600 tokens per read on the owner's profile (545 characters measured for the short list) |
+| #1448 | `mesa worker` prints a short receipt with `next` | about 420 tokens per start (1,660 characters to under 400), re-read by every later request |
 
 ## What this changes in the epic
 
