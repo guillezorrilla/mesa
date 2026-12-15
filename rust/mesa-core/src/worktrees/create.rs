@@ -12,7 +12,7 @@ use serde_json::json;
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data, usage_error};
-use crate::git::command::git;
+use crate::git::command::{git, origin_default, said};
 use crate::sessions::record::opened::absolute;
 
 pub fn create(call: &Call) -> Option<ExitCode> {
@@ -481,27 +481,17 @@ pub(crate) fn relative(from: &str, to: &str) -> String {
 
 /// `defaultBase`: the branch on origin, else origin's default, else the branch the checkout is on.
 fn default_start(repo: &str, branch: &str) -> Option<Option<String>> {
-    let ask = |args: &[&str]| -> Option<Option<String>> {
-        Some(
-            git(repo, args)?
-                .ok()
-                .map(|out| crate::shared::schema::js_trim(&out).to_owned())
-                .filter(|out| !out.is_empty()),
-        )
-    };
-    if ask(&[
-        "show-ref",
-        "--verify",
-        &format!("refs/remotes/origin/{branch}"),
-    ])?
-    .is_some()
+    let on_origin = format!("refs/remotes/origin/{branch}");
+    if said(repo, &["show-ref", "--verify", &on_origin])
+        .ok()?
+        .is_some()
     {
         return Some(Some(format!("origin/{branch}")));
     }
-    if let Some(base) = ask(&["symbolic-ref", "--short", "-q", "refs/remotes/origin/HEAD"])? {
+    if let Some(base) = origin_default(repo).ok()? {
         return Some(Some(base));
     }
-    ask(&["symbolic-ref", "--short", "-q", "HEAD"])
+    said(repo, &["symbolic-ref", "--short", "-q", "HEAD"]).ok()
 }
 
 /// addWorktree under the path's lock: the listing check, the claim, the branch, then git's add;

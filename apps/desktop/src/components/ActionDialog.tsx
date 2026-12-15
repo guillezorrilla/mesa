@@ -10,6 +10,12 @@ import {
   DialogTitle,
 } from './ui/dialog';
 
+const WIDTH = {
+  wide: 'sm:max-w-lg',
+  list: 'sm:max-w-[640px]',
+  split: 'sm:max-w-[min(1080px,calc(100%-2rem))]',
+};
+
 /**
  * The frame every Board dialog shares: modal (Escape or a click outside cancels), a title and a
  * description, the dialog's own fields, and a footer with Cancel and its submit, which is
@@ -22,10 +28,8 @@ export function ActionDialog(props: {
   testId: string;
   title: ReactNode;
   description: ReactNode;
-  wide?: boolean;
-  /** 640 px, for a list. */
-  list?: boolean;
-  split?: boolean;
+  /** Wider than the usual 448 px: `wide` is 512, `list` 640, for rows. */
+  size?: 'wide' | 'list' | 'split';
   /** A line at the footer's start, beside the buttons. */
   note?: ReactNode;
   submit: {
@@ -39,20 +43,16 @@ export function ActionDialog(props: {
   returnFocus?: HTMLElement | null;
   children?: ReactNode;
 }) {
-  const { submit } = props;
+  const { submit, size } = props;
+  const split = size === 'split';
   return (
     <Dialog open onOpenChange={(open) => !open && props.onCancel()}>
       <DialogContent
         data-testid={props.testId}
         className={cn(
           'max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)]',
-          props.split
-            ? 'gap-0 p-0 sm:max-w-[min(1080px,calc(100%-2rem))]'
-            : props.list
-              ? 'sm:max-w-[640px]'
-              : props.wide
-                ? 'sm:max-w-lg'
-                : 'sm:max-w-md',
+          size ? WIDTH[size] : 'sm:max-w-md',
+          split && 'gap-0 p-0',
         )}
         onCloseAutoFocus={
           props.returnFocus
@@ -63,12 +63,12 @@ export function ActionDialog(props: {
             : undefined
         }
       >
-        <DialogHeader className={cn(props.split && 'border-b px-6 py-4')}>
+        <DialogHeader className={cn(split && 'border-b px-6 py-4')}>
           <DialogTitle>{props.title}</DialogTitle>
           <DialogDescription>{props.description}</DialogDescription>
         </DialogHeader>
         <form
-          className={cn('grid min-h-0 grid-rows-[minmax(0,1fr)_auto]', !props.split && 'gap-4')}
+          className={cn('grid min-h-0 grid-rows-[minmax(0,1fr)_auto]', !split && 'gap-4')}
           onSubmit={(e) => {
             e.preventDefault();
             props.onSubmit(e.currentTarget);
@@ -78,12 +78,12 @@ export function ActionDialog(props: {
           <div
             className={cn(
               'grid min-h-0 content-start overflow-y-auto',
-              !props.split && '-mx-6 -my-1 gap-4 px-6 py-1',
+              !split && '-mx-6 -my-1 gap-4 px-6 py-1',
             )}
           >
             {props.children}
           </div>
-          <DialogFooter className={cn(props.split && 'items-center border-t px-6 py-4')}>
+          <DialogFooter className={cn(split && 'items-center border-t px-6 py-4')}>
             {props.note && (
               <p className="mr-auto flex items-center gap-2 text-xs text-muted-foreground">
                 {props.note}

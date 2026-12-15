@@ -1,9 +1,5 @@
 import type { WorktreeRow } from '@mesa/core';
-import { counted, formatBytes, timeAgo, worktreeName } from '@mesa/core/browser';
-import { CircleHelp, LoaderCircle, RefreshCw } from 'lucide-react';
-import { IconButton } from '@/components/IconButton';
-import { Muted } from '@/components/Muted';
-import { Checkbox } from '@/components/ui/checkbox';
+import { counted } from '@mesa/core/browser';
 import {
   Dialog,
   DialogContent,
@@ -11,12 +7,15 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { removedText } from '../finished/totals';
+import { UnreadNote } from '../finished/UnreadNote';
+import { WorktreeList } from '../finished/WorktreeList';
+import { LostRegistrations } from './LostRegistrations';
 import { ReviewFooter } from './ReviewFooter';
 import { ReviewRow, ReviewRowSkeleton, type RowPhase } from './ReviewRow';
 import type { Review } from './reviewStore';
+import { ScanState } from './ScanState';
 import type { useReview } from './useReview';
-
-const LIST = 'overflow-hidden rounded-md border bg-card';
 
 /**
  * Review worktrees: the project's finished worktrees, all checked, with what removing them frees,
@@ -52,7 +51,7 @@ export function ReviewDialog(props: {
         </DialogHeader>
         <div className="min-h-0 space-y-3 overflow-y-auto px-6 pb-5">
           {rows.length > 0 && (
-            <ul className={LIST}>
+            <WorktreeList>
               {rows.map((row) => (
                 <ReviewRow
                   key={row.path}
@@ -68,43 +67,23 @@ export function ReviewDialog(props: {
                   }}
                 />
               ))}
-            </ul>
+            </WorktreeList>
           )}
           {review.scanning && (
-            <ul className={LIST}>
+            <WorktreeList>
               <ReviewRowSkeleton />
               <ReviewRowSkeleton />
-            </ul>
+            </WorktreeList>
           )}
           {!busy && lost.length > 0 && (
-            // biome-ignore lint/a11y/noLabelWithoutControl: the Checkbox inside is its control
-            <label className="flex items-center gap-3 rounded-md border border-dashed px-3 py-2.5">
-              <Checkbox
-                aria-label={`Forget ${counted(lost.length, 'lost registration')}`}
-                checked={review.forget}
-                onCheckedChange={(on) => setForget(on === true)}
-              />
-              <span className="min-w-0 space-y-0.5">
-                <span className="block text-sm">
-                  Forget {counted(lost.length, 'lost registration')}
-                </span>
-                <span className="block text-xs text-muted-foreground [overflow-wrap:anywhere]">
-                  <span className="font-mono">
-                    {lost.map((tree) => tree.branch ?? worktreeName(tree)).join(', ')}
-                  </span>
-                  : {lost.length === 1 ? 'its folder is' : 'their folders are'} already gone. Frees
-                  nothing.
-                </span>
-              </span>
-            </label>
+            <LostRegistrations lost={lost} checked={review.forget} onCheck={setForget} />
           )}
           {nothing && <p className="py-6 text-center text-sm">Nothing to clean up</p>}
           {unknown > 0 && (
-            <Muted size="xs" className="flex items-center gap-1.5">
-              <CircleHelp aria-hidden className="size-3.5 shrink-0" />
+            <UnreadNote>
               {counted(unknown, 'worktree')} left out: {unknown === 1 ? 'its' : 'their'} changes,
               activity or pull request could not be read.
-            </Muted>
+            </UnreadNote>
           )}
         </div>
         <ReviewFooter
@@ -128,7 +107,7 @@ export function ReviewDialog(props: {
 function description(project: string, { stopped, scan }: Review) {
   if (stopped) {
     const removed = stopped.count
-      ? `Removed ${counted(stopped.count, 'worktree')}, freed ${formatBytes(stopped.freedBytes)}.`
+      ? `${removedText(stopped.count, stopped.freedBytes)}.`
       : 'Nothing was removed.';
     return `${removed} Stopped at one that could not go; the rest were not touched.`;
   }
@@ -141,25 +120,4 @@ function phaseOf(path: string, review: Review): RowPhase {
   if (!review.removing) return 'pick';
   if (review.removing.rows.some((row) => row.path === path)) return 'gone';
   return review.removing.current === path ? 'going' : 'waiting';
-}
-
-/** How far the scan is, or when it ended, with Scan again. */
-function ScanState(props: { review: Review; onScan: () => void }) {
-  const { scanning, removing, scannedAt } = props.review;
-  if (removing) return null;
-  return (
-    <span className="ml-auto flex items-center gap-1 text-xs font-normal text-muted-foreground">
-      {scanning ? (
-        <>
-          <LoaderCircle aria-hidden className="size-3.5 animate-spin" />
-          {scanning.total > 0 ? `Scanning ${scanning.done} of ${scanning.total}` : 'Scanning'}
-        </>
-      ) : (
-        <>
-          {scannedAt ? `Scanned ${timeAgo(scannedAt, Date.now())}` : 'Not scanned'}
-          <IconButton label="Scan again" icon={RefreshCw} size="icon-xs" onClick={props.onScan} />
-        </>
-      )}
-    </span>
-  );
 }

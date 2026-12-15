@@ -8,11 +8,10 @@ const LIMIT: usize = 100;
 
 /// `listPullRequests`: the repository's latest pull requests in `cwd`, any state, and whether
 /// the list stopped at gh's limit; else why not (`failed`, `timeout` or `invalid-data`).
-pub fn list(cwd: &str) -> Option<Result<(Vec<Value>, bool), &'static str>> {
-    Some(gh_pr_list(cwd, &["--limit", "100"]).map(|prs| {
-        let limited = prs.len() == LIMIT;
-        (prs, limited)
-    }))
+pub fn list(cwd: &str) -> Result<(Vec<Value>, bool), &'static str> {
+    let prs = gh_pr_list(cwd, &["--limit", "100"])?;
+    let limited = prs.len() == LIMIT;
+    Ok((prs, limited))
 }
 
 /// `branchPullRequests`: the newest pull requests from `branch`, any state, a fork's of the
@@ -80,6 +79,11 @@ fn pull_request(v: &Value) -> Option<Value> {
     Some(read)
 }
 
+/// Whether `pr` is from `branch` of this repository; a fork's branch of the same name is not.
+pub fn is_from(pr: &Value, branch: &str) -> bool {
+    pr["isCrossRepository"] != true && pr["headRefName"] == branch
+}
+
 /// `matchBranches`: each pull request from this repository whose head branch `branches` names,
 /// with that branch's sessions; a fork's never matches.
 pub fn match_branches<'a>(
@@ -87,11 +91,8 @@ pub fn match_branches<'a>(
     branches: &[(String, Vec<String>)],
 ) -> Vec<(&'a Value, Vec<String>)> {
     prs.iter()
-        .filter(|pr| pr["isCrossRepository"] != true)
         .filter_map(|pr| {
-            let (_, ids) = branches
-                .iter()
-                .find(|(b, _)| pr["headRefName"] == b.as_str())?;
+            let (_, ids) = branches.iter().find(|(b, _)| is_from(pr, b))?;
             Some((pr, ids.clone()))
         })
         .collect()

@@ -109,8 +109,7 @@ pub fn answer(call: &Call, project: &str, checkout: Value) -> Option<ExitCode> {
     if !branches.is_empty() && matches!(version, Some(Some(_))) {
         prs["availability"] = json!("unavailable");
         prs["searched"] = json!(true);
-        // A gh past its 30 s is core's `timeout`.
-        match crate::git::pull_requests::list(&root).unwrap_or(Err("timeout")) {
+        match crate::git::pull_requests::list(&root) {
             Err(reason) => prs["unavailableReason"] = json!(reason),
             Ok((listed, limited)) => {
                 prs["availability"] = json!("available");

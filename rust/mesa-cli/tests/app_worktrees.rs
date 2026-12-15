@@ -523,6 +523,27 @@ fn worktrees_apply_stale_keeps_one_used_since_the_preview() {
     assert!(std::path::Path::new(&path).exists());
 }
 
+/// A commit that lands after the scan found the worktree merged, and before its token is made, keeps
+/// it: the token would otherwise cover the new commit. `du` runs between the two.
+#[test]
+fn worktrees_preview_stale_leaves_out_one_committed_to_since_the_scan() {
+    let live = Live::new();
+    let path = worktree(&live, "feat/a", 9, true);
+    live.tool(
+        "du",
+        "git -C \"$2\" commit -q --allow-empty -m since && echo \"12 $2\"\n",
+    );
+    let preview = live.json(&[&PREVIEW[..], &["--idle", "0"]].concat(), &[])["data"].clone();
+    assert_eq!(
+        preview["leftOut"],
+        serde_json::json!([{"path": path, "reason": "it has new commits"}]),
+        "{preview}"
+    );
+    let done = apply(&live, &preview["token"]);
+    assert_eq!(branches(&done["rows"]).len(), 0, "{done}");
+    assert!(std::path::Path::new(&path).exists());
+}
+
 /// `worktrees sweep` removes what is idle for the setting's days, with a receipt and one Inbox
 /// notice, at most once an hour; one pinned or opened within a day stays, and so does a project
 /// whose mesa.yaml turns it off.

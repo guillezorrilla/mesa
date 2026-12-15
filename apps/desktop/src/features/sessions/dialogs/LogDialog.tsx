@@ -29,7 +29,7 @@ export function LogDialog(props: { row: ManagedRow; onClose: () => void }) {
   return (
     <ActionDialog
       testId="log-dialog"
-      wide
+      size="wide"
       title={`Log of ${sessionLabel(props.row)}`}
       description={`The last ${LINES} lines it printed, as plain text.`}
       submit={{

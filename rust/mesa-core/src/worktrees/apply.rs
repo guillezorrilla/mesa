@@ -163,7 +163,7 @@ fn apply(call: &Call) -> Result<ExitCode, ExitCode> {
 pub(crate) enum Past {
     Nothing,
     /// A finished worktree's ignored files and unpublished commits, as its branch is merged
-    /// (worktrees/stale.rs); Git itself still refuses a change.
+    /// (worktrees/finished.rs); Git itself still refuses a change.
     Merged,
     /// Every local work the preview listed.
     Force,

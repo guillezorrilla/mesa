@@ -119,7 +119,7 @@ export function AutomationRuleDialog(props: {
       testId="automation-rule-dialog"
       title="Add automation"
       description="Rules belong to this profile."
-      split
+      size="split"
       note={
         <>
           <Info aria-hidden className="size-3.5 shrink-0" />

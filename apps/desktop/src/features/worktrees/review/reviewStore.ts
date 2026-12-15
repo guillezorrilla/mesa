@@ -45,9 +45,11 @@ function createReview(): ReviewStore {
   };
 }
 
-/** `scan` less the worktrees that are gone from it. */
-export const without = (scan: StaleWorktrees | undefined, gone: ReadonlySet<string>) =>
-  scan && { ...scan, rows: scan.rows.filter((row) => !gone.has(row.path)) };
+/** `scan` less the worktrees at `gone`. */
+export const without = (scan: StaleWorktrees | undefined, gone: readonly { path: string }[]) => {
+  const paths = new Set(gone.map((row) => row.path));
+  return scan && { ...scan, rows: scan.rows.filter((row) => !paths.has(row.path)) };
+};
 
 /** Each project's review for as long as the app runs, so a closed dialog's scan and boxes stay. */
 const reviews = new WeakMap<Client, Map<string, ReviewStore>>();
@@ -58,4 +60,11 @@ export function reviewOf(client: Client, project: string): ReviewStore {
   const found = all.get(project) ?? createReview();
   all.set(project, found);
   return found;
+}
+
+/** A cleanup sweep removed `gone` from the project: its review drops them, and its cards reload. */
+export function dropSwept(client: Client, project: string, gone: readonly { path: string }[]) {
+  const review = reviewOf(client, project);
+  const { scan, swept } = review.get();
+  review.set({ scan: without(scan, gone), swept: swept + 1 });
 }

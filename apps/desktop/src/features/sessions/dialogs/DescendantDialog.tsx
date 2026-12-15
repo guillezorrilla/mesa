@@ -28,7 +28,7 @@ export function DescendantDialog(props: {
   return (
     <ActionDialog
       testId="descendant-dialog"
-      wide
+      size="wide"
       title={`${props.action === 'stop' ? 'Stop' : 'Remove'} session and descendants?`}
       description={
         !data

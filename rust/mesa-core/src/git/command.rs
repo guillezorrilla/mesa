@@ -50,6 +50,37 @@ pub fn must(
     ))
 }
 
+/// What git printed, trimmed; none when it failed or printed nothing.
+pub fn said(
+    cwd: &str,
+    args: &[&str],
+) -> Result<Option<String>, crate::sessions::window::tmux::Failed> {
+    let ran = command(cwd, args, 5)?;
+    Ok(Some(crate::shared::schema::js_trim(&ran.stdout).to_owned())
+        .filter(|s| ran.ok && !s.is_empty()))
+}
+
+/// Origin's default branch as `origin/main`, when this checkout knows it.
+pub fn origin_default(cwd: &str) -> Result<Option<String>, crate::sessions::window::tmux::Failed> {
+    let args = ["symbolic-ref", "--short", "-q", "refs/remotes/origin/HEAD"];
+    said(cwd, &args)
+}
+
+/// A default branch's local name: `origin/main` is `main`, a local `release/2` stays.
+pub fn local_name(cwd: &str, branch: &str) -> String {
+    let remote = format!("refs/remotes/{branch}");
+    match git(cwd, &["show-ref", "--verify", "--quiet", &remote]) {
+        Some(Ok(_)) => branch.split_once('/').map_or(branch, |(_, b)| b).to_owned(),
+        _ => branch.to_owned(),
+    }
+}
+
+/// Whether `tip` has the commit `commit`.
+pub fn has_commit(cwd: &str, tip: &str, commit: &str) -> bool {
+    let args = ["merge-base", "--is-ancestor", commit, tip];
+    matches!(git(cwd, &args), Some(Ok(_)))
+}
+
 /// `resolveCheckout` of `selected` (default: the root) in `project`, with core's errors: the
 /// checkout's real path.
 pub fn resolve_checkout(
