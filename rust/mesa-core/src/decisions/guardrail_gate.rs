@@ -11,6 +11,7 @@ use serde_json::{Map, json};
 
 use crate::cli::dispatch::Call;
 use crate::decisions::guardrail::Check;
+use crate::shared::capitalize::capitalize;
 
 /// What the gate let through, or its refusal.
 pub enum Gate {
@@ -87,7 +88,11 @@ pub fn pass_with(
         Gate::Blocked(format!(
             "the guardrail asks first: {reason}; pass --yes to {action} it"
         ))
-    } else if confirm(&format!("{}. {} it?", sentence(&reason), sentence(action))) {
+    } else if confirm(&format!(
+        "{}. {} it?",
+        capitalize(&reason),
+        capitalize(action)
+    )) {
         log(Some("confirmed"));
         Gate::Through(Some("confirmed"))
     } else {
@@ -95,15 +100,6 @@ pub fn pass_with(
         Gate::Blocked(format!("declined: {reason}"))
     };
     Some((check, gate))
-}
-
-/// The first letter up.
-fn sentence(text: &str) -> String {
-    let mut chars = text.chars();
-    chars
-        .next()
-        .map(|c| c.to_uppercase().chain(chars).collect())
-        .unwrap_or_default()
 }
 
 /// confirm.ts `terminalConfirm`: `<question> [y/N] ` on stderr, one line of stdin; y or yes is
@@ -174,7 +170,7 @@ mod tests {
     fn a_yes_is_y_or_yes_in_any_case() {
         assert!(yes(" Yes\n") && yes("y\n") && !yes("yep\n") && !yes("\n"));
         assert_eq!(
-            sentence("project x has guardrail: strict"),
+            capitalize("project x has guardrail: strict"),
             "Project x has guardrail: strict"
         );
     }

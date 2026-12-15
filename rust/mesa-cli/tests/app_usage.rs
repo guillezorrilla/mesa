@@ -122,6 +122,16 @@ fn antigravity_is_read_from_agy_on_the_poll_at_most_every_5_minutes() {
 }
 
 #[test]
+fn a_limit_agy_names_no_window_for_still_shows() {
+    let live = common::Live::new();
+    let usage = AGY_USAGE.replace(r#""window":"weekly","#, "");
+    agy(&live, "1.5.30", &format!("echo '{usage}'"));
+    let ag = &limits(&live, &["--poll"])[0];
+    assert_eq!(ag["limits"][0]["window"], "Plan");
+    assert_eq!(ag["limits"][0]["percent"], 25);
+}
+
+#[test]
 fn an_old_or_signed_out_agy_says_why_it_has_no_numbers() {
     let live = common::Live::new();
     agy(&live, "1.1.10", "exit 1");
