@@ -2,10 +2,6 @@ import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 
-// Files that need macOS: Linux's sh does not exec its last command, so tmux reports another pane
-// command. CI runs the `macos` project on a Mac and shards `unix` across Linux runners.
-const macOnly = ['packages/core/src/sessions/tmux/backend.test.ts'];
-
 const core = (file: string) => fileURLToPath(new URL(`packages/core/src/${file}`, import.meta.url));
 
 export default defineConfig({
@@ -44,10 +40,8 @@ export default defineConfig({
             'apps/desktop/src/**/*.test.tsx',
             'scripts/**/*.test.ts',
           ],
-          exclude: macOnly,
         },
       },
-      { extends: true, test: { name: 'macos', include: macOnly } },
     ],
   },
 });
