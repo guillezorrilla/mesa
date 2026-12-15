@@ -5,10 +5,10 @@ import { useState } from 'react';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card';
 import { cn } from '@/lib/utils';
 import { AgentMark } from './AgentLabel';
+import { isStale, tightestOf, windowsShown } from './agentLimits';
 import { CHIP_MARK, CHIP_TINT } from './chipTone';
 import { LimitBar } from './LimitBar';
 import { LimitDetails } from './LimitDetails';
-import { isStale, tightestOf } from './limitText';
 import { type PercentShown, shownPercent, shownValue, shownWord } from './percentShown';
 import type { ChipStyle } from './statusBarFit';
 
@@ -34,7 +34,6 @@ export function LimitChip(props: {
   const tightest = tightestOf(agent);
   if (!tightest) return <UnreadChip agent={agent} onRoster={props.onRoster} />;
   const tone = limitTone(tightest.percent);
-  const windows = props.style === 'detailed' ? (agent.limits ?? []) : [tightest];
   return (
     <HoverCard
       open={open && !props.rosterOpen}
@@ -60,7 +59,7 @@ export function LimitChip(props: {
           )}
         >
           <AgentMark agent={agent.agent} />
-          {windows.map((limit) => (
+          {windowsShown(agent, props.style).map((limit) => (
             <ChipWindow key={limit.label} limit={limit} style={props.style} shown={shown} />
           ))}
           {tone !== 'normal' && (

@@ -2,8 +2,9 @@ import type { AgentLimits } from '@mesa/core';
 import { limitStatusText } from '@mesa/core/browser';
 import { Muted } from '@/components/Muted';
 import { AgentMark } from './AgentLabel';
+import { soonestReset, windowsShown } from './agentLimits';
 import { LimitBar } from './LimitBar';
-import { balanceText, resetsIn, soonestReset, tightestOf } from './limitText';
+import { balanceText, resetsIn } from './limitText';
 import { type PercentShown, percentText, shownPercent } from './percentShown';
 import { ResetCallout } from './ResetCallout';
 import type { BarLayout } from './statusBarFit';
@@ -21,8 +22,6 @@ export function RosterRow(props: {
 }) {
   const { agent, shown } = props;
   const soonest = soonestReset(agent);
-  const tightest = tightestOf(agent);
-  const windows = props.layout === 'detailed' ? (agent.limits ?? []) : tightest ? [tightest] : [];
   return (
     <li data-testid={`roster-${agent.agent}`} className="space-y-1.5 px-4 py-2.5">
       <div className="flex min-w-0 items-center gap-2">
@@ -37,7 +36,7 @@ export function RosterRow(props: {
             : limitStatusText(agent)}
         </span>
       </div>
-      {windows.map((limit) => (
+      {windowsShown(agent, props.layout).map((limit) => (
         <div
           key={limit.label}
           className="grid grid-cols-[7rem_1fr_2.5rem] items-center gap-2 text-xs"

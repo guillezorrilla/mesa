@@ -1,9 +1,6 @@
 import type { AgentLimits, PlanLimitWindow } from '@mesa/core';
 import { spanText } from '@mesa/core/browser';
 
-/** A reading older than this shows dimmed, with its age (#1315). */
-export const STALE_MS = 15 * 60_000;
-
 /** `in 2h 14m`: how far ahead a reset is. */
 export const resetsIn = (resets: string, now: number) => `in ${spanText(Date.parse(resets) - now)}`;
 
@@ -26,10 +23,6 @@ export const gaugeOf = (limit: PlanLimitWindow, now: number): LimitGauge => ({
   resets: limit.resets ? resetText(limit.resets, now) : undefined,
 });
 
-/** Whether an agent's reading is older than STALE_MS. */
-export const isStale = (agent: AgentLimits, now: number) =>
-  !!agent.at && now - Date.parse(agent.at) > STALE_MS;
-
 /** An agent's credits as it reports them, unavailable rather than zero. */
 export const balanceText = (balance: string) =>
   balance === 'unlimited' ? 'Unlimited credits' : `Balance ${balance} credits`;
@@ -46,13 +39,3 @@ export function readAges(agents: readonly AgentLimits[], now: number) {
 
 /** What shows in place of the agents when none is installed. */
 export const NO_AGENTS = 'No Claude Code, Codex or Antigravity is installed.';
-
-/** The limit that stands for an agent: its tightest, else its first. */
-export const tightestOf = (agent: AgentLimits) => agent.tightest ?? agent.limits?.[0];
-
-/** The soonest reset among an agent's limits, an ISO time. */
-export const soonestReset = (agent: AgentLimits) =>
-  agent.limits
-    ?.map((limit) => limit.resets)
-    .filter((resets): resets is string => !!resets)
-    .sort((a, b) => Date.parse(a) - Date.parse(b))[0];

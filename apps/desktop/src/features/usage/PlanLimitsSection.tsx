@@ -5,7 +5,8 @@ import { Muted } from '@/components/Muted';
 import { SectionLabel } from '@/components/SectionLabel';
 import { AgentGauges } from './AgentGauges';
 import { AgentLabel } from './AgentLabel';
-import { isStale, NO_AGENTS } from './limitText';
+import { isStale } from './agentLimits';
+import { NO_AGENTS } from './limitText';
 import { RefreshLimitsButton } from './RefreshLimitsButton';
 import { usePlanLimits } from './usePlanLimits';
 

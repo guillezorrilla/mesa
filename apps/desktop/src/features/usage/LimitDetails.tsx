@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { AgentGauges } from './AgentGauges';
 import { AgentLabel } from './AgentLabel';
-import { isStale } from './limitText';
+import { isStale } from './agentLimits';
 import type { PercentShown } from './percentShown';
 
 /**

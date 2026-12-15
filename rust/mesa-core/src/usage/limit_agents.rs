@@ -1,17 +1,39 @@
 //! The agents whose Plan limits Mesa reads, in Mesa's order, and what it calls each.
 
-/// Each agent's id, its name, and the shorter one a notice uses.
-const AGENTS: [(&str, &str, &str); 3] = [
-    ("claude", "Claude Code", "Claude"),
-    ("codex", "Codex", "Codex"),
-    ("antigravity", "Antigravity", "Antigravity"),
+struct Agent {
+    id: &'static str,
+    name: &'static str,
+    /// What a notice calls it.
+    short: &'static str,
+}
+
+const AGENTS: [Agent; 3] = [
+    Agent {
+        id: "claude",
+        name: "Claude Code",
+        short: "Claude",
+    },
+    Agent {
+        id: "codex",
+        name: "Codex",
+        short: "Codex",
+    },
+    Agent {
+        id: "antigravity",
+        name: "Antigravity",
+        short: "Antigravity",
+    },
 ];
+
+fn find(id: &str) -> Option<&'static Agent> {
+    AGENTS.iter().find(|agent| agent.id == id)
+}
 
 /// The ids of those installed: their program is on PATH.
 pub fn installed() -> Vec<&'static str> {
     AGENTS
         .iter()
-        .map(|agent| agent.0)
+        .map(|agent| agent.id)
         .filter(|id| {
             crate::agents::command::binary(id)
                 .is_some_and(|(program, _)| crate::shared::which::on_path(program))
@@ -19,12 +41,12 @@ pub fn installed() -> Vec<&'static str> {
         .collect()
 }
 
-/// `agent`'s name: `Claude Code`.
-pub fn name(agent: &str) -> &str {
-    AGENTS.iter().find(|a| a.0 == agent).map_or(agent, |a| a.1)
+/// An agent's name: `Claude Code`.
+pub fn name(id: &str) -> &str {
+    find(id).map_or(id, |agent| agent.name)
 }
 
-/// What a notice calls `agent`: `Claude`.
-pub fn short_name(agent: &str) -> &str {
-    AGENTS.iter().find(|a| a.0 == agent).map_or(agent, |a| a.2)
+/// What a notice calls an agent: `Claude`.
+pub fn short_name(id: &str) -> &str {
+    find(id).map_or(id, |agent| agent.short)
 }

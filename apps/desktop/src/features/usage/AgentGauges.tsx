@@ -1,6 +1,7 @@
 import type { AgentLimits } from '@mesa/core';
 import { Muted } from '@/components/Muted';
-import { balanceText, gaugeOf, isStale } from './limitText';
+import { isStale } from './agentLimits';
+import { balanceText, gaugeOf } from './limitText';
 import { PlanLimitList } from './PlanLimitList';
 import type { PercentShown } from './percentShown';
 
