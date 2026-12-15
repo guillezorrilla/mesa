@@ -55,6 +55,17 @@ test('a pull request rule reads as its event in its project', () => {
   );
 });
 
+test('a ticket rule reads as its view in its project, or every followed view', () => {
+  const rule = (view?: string) =>
+    describeAutomation({ ...base, when: 'ticket', view, run: 'open', goal: 'g', guardrail: 'ask' });
+  expect(rule('Sprint')).toBe(
+    "When a new ticket appears in lantern-cove's Sprint view, open a session, asks first",
+  );
+  expect(rule()).toBe(
+    "When a new ticket appears in lantern-cove's followed views, open a session, asks first",
+  );
+});
+
 test('common cron shapes read as words, any other as the expression', () => {
   const when = (cron: string) =>
     describeAutomation({ ...base, when: 'cron', cron, run: 'refresh', guardrail: 'ask' }).replace(

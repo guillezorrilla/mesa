@@ -142,6 +142,51 @@ test('a pull request rule takes one of four events and reads as its sentence', a
   expect(added).not.toHaveProperty('cron');
 });
 
+test("a ticket rule picks one of the project's followed views and reads as its sentence", async () => {
+  let added: AutomationRule | undefined;
+  const projects = PROJECTS.map((p) => ({ ...p, exists: true }));
+  const project = projects[0]?.name ?? '';
+  const view = (name: string, following: string[]) => ({
+    name,
+    provider: 'github',
+    repo: 'acme/lantern-cove',
+    describe: 'GitHub acme/lantern-cove',
+    following,
+  });
+  const { bridge } = fakeBridge({
+    'automations list': () => envelope([]),
+    projects: () => envelope(projects),
+    'tickets views': () => envelope([view('Sprint', [project]), view('Elsewhere', ['tide-pool'])]),
+    'automations add': (args) => {
+      added = JSON.parse(args.at(-1) ?? '');
+      return envelope(added);
+    },
+  });
+  const byTestId = await renderWithMesa(<AutomationsScreen />, bridge);
+  await click(button('Add automation'));
+  await type('automation-name', 'triage');
+  await click(button('Open a session'));
+  await type('automation-goal', 'Check it has steps to reproduce and look for duplicates');
+  await click(byId('automation-when-ticket'));
+  const picker = document.getElementById('automation-view') as HTMLSelectElement;
+  expect([...picker.options].map((o) => o.text)).toEqual(['Any followed view', 'Sprint']);
+  await act(async () => {
+    picker.value = 'Sprint';
+    picker.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  expect(byTestId('automation-sentence')[0]?.textContent).toBe(
+    `When a new ticket appears in ${project}'s Sprint view, open a session with Claude Code, asks first`,
+  );
+  await click(byTestId('automation-add')[0]);
+  expect(added).toMatchObject({
+    name: 'triage',
+    project,
+    when: 'ticket',
+    view: 'Sprint',
+    run: 'open',
+  });
+});
+
 test('install, saved approvals, failure history and uninstall use explicit client commands', async () => {
   let installed = false;
   let pending = true;

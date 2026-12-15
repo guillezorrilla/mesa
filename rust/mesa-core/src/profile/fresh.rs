@@ -168,6 +168,7 @@ fn listed(rule: &Value) -> String {
         "cron" => cron_words(s("cron")),
         "file" => format!("When {} changes", s("file")),
         "pr" => pr_words(s("pr"), s("project")),
+        "ticket" => ticket_words(rule["view"].as_str(), s("project")),
         _ => format!("When a session becomes {}", s("state")),
     };
     let action = match s("run") {
@@ -204,6 +205,14 @@ fn pr_words(event: &str, project: &str) -> String {
         "check-failed" => format!("When a check fails on a pull request in {project}"),
         "review" => format!("When a pull request in {project} gets a review"),
         _ => format!("When a pull request in {project} gets a comment"),
+    }
+}
+
+/// describe.ts `ticketWords`: a new ticket in `project`'s views, in words.
+fn ticket_words(view: Option<&str>, project: &str) -> String {
+    match view {
+        Some(view) => format!("When a new ticket appears in {project}'s {view} view"),
+        None => format!("When a new ticket appears in {project}'s followed views"),
     }
 }
 

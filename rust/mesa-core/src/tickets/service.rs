@@ -347,7 +347,7 @@ pub(crate) fn live_sessions(call: &Call) -> Option<Vec<(String, Value)>> {
 }
 
 /// The source a provider's connection is.
-fn source_of(provider: &str) -> &'static str {
+pub(crate) fn source_of(provider: &str) -> &'static str {
     match provider {
         "jira" => "atlassian",
         "github" => "github",
@@ -387,7 +387,7 @@ fn provider_view(
 }
 
 /// The row's `read`.
-fn provider_read(s: &Sources, view: &Value) -> Got<Value> {
+pub(crate) fn provider_read(s: &Sources, view: &Value) -> Got<Value> {
     match view["provider"].as_str() {
         Some("jira") | None => jira_read(s, view),
         Some("github") => crate::tickets::github::read(s, view),

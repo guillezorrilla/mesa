@@ -287,6 +287,11 @@ fn load(file: &std::path::Path) -> Result<Value, Failure> {
     parse_file(&read).map_err(|issues| schema::invalid_config(&file.display().to_string(), &issues))
 }
 
+/// The profile's tickets.yaml as `load` reads it, for a caller that answers its failure itself.
+pub(crate) fn loaded(call: &Call) -> Result<Value, Failure> {
+    load(&file(call))
+}
+
 /// `read`: ctx.open(), then the file, or EMPTY with none.
 pub fn read(call: &Call) -> Option<Result<Value, ExitCode>> {
     if let Err(code) = crate::profile::config::loaded(call) {

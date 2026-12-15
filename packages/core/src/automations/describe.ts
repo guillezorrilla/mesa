@@ -35,6 +35,11 @@ function prWords(event: AutomationRule['pr'], project: string) {
   return `When a pull request in ${project} gets a comment`;
 }
 
+/** A new ticket in a project's followed views, or in one of them, in words. */
+function ticketWords(view: string | undefined, project: string) {
+  return `When a new ticket appears in ${project}'s ${view ? `${view} view` : 'followed views'}`;
+}
+
 /** A rule as one sentence: when it fires, what it does, and whether it asks first. */
 export function describeAutomation(rule: AutomationRule): string {
   const when =
@@ -44,7 +49,9 @@ export function describeAutomation(rule: AutomationRule): string {
         ? `When ${rule.file} changes`
         : rule.when === 'pr'
           ? prWords(rule.pr, rule.project)
-          : `When a session becomes ${rule.state}`;
+          : rule.when === 'ticket'
+            ? ticketWords(rule.view, rule.project)
+            : `When a session becomes ${rule.state}`;
   const action = {
     skill: `run skill ${rule.skill}`,
     send: `message session ${rule.session}`,

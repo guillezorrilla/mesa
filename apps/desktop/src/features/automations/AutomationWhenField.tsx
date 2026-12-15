@@ -10,6 +10,7 @@ import {
   type LucideIcon,
   MessageCircle,
   MessageSquareText,
+  Ticket,
 } from 'lucide-react';
 import { RadioGroup as RadioGroupPrimitive } from 'radix-ui';
 import { SectionLabel } from '@/components/SectionLabel';
@@ -17,6 +18,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { useCommand } from '@/lib/useCommand';
 import { cn } from '@/lib/utils';
 
 type When = AutomationRule['when'];
@@ -27,6 +29,7 @@ const TRIGGERS: [When, string, LucideIcon, string?][] = [
   ['file', 'File changes', FileDiff],
   ['state', 'Session state', Activity],
   ['pr', 'Pull request', GitPullRequest, 'GitHub (gh) or Bitbucket (twg)'],
+  ['ticket', 'New ticket', Ticket, "From the project's followed ticket views"],
 ];
 
 /** The pull request events a rule can start on, as core's rule schema names them. */
@@ -39,10 +42,12 @@ const PR_EVENTS: [PrEvent, string, LucideIcon][] = [
 
 /**
  * The rule dialog's When list: one row per trigger, the chosen one opening in place on its
- * detail (a cron, a file, a state, or a pull request event as chips). The text details are the
- * form's fields; the trigger and the event are the dialog's state.
+ * detail (a cron, a file, a state, a pull request event as chips, or a ticket view). The text
+ * details and the view are the form's fields; the trigger and the event are the dialog's state.
  */
 export function AutomationWhenField(props: {
+  /** The project chosen in the form, whose followed views a ticket rule picks from. */
+  project?: string;
   when: When;
   onWhen: (when: When) => void;
   pr: PrEvent;
@@ -103,6 +108,7 @@ export function AutomationWhenField(props: {
         </p>
       </div>
     ),
+    ticket: <TicketViewField project={props.project} />,
   };
   return (
     <RadioGroup
@@ -142,5 +148,39 @@ export function AutomationWhenField(props: {
         );
       })}
     </RadioGroup>
+  );
+}
+
+/** The followed view a ticket rule watches, or every one; read when the ticket row opens. */
+function TicketViewField(props: { project?: string }) {
+  const views = useCommand('tickets.views');
+  const followed = (views.data ?? []).filter(
+    (v) => props.project && v.following.includes(props.project),
+  );
+  return (
+    <div className="space-y-1">
+      <Label htmlFor="automation-view" className="text-xs text-muted-foreground">
+        View
+      </Label>
+      <NativeSelect id="automation-view" name="view">
+        <option value="">Any followed view</option>
+        {followed.map((v) => (
+          <option key={v.name} value={v.name}>
+            {v.name}
+          </option>
+        ))}
+      </NativeSelect>
+      {views.data && followed.length === 0 && (
+        <p className="text-xs text-muted-foreground">
+          {props.project ?? 'This project'} follows no ticket view yet: follow one in its Tickets
+          tab. Until then the rule queues nothing.
+        </p>
+      )}
+      {views.error && (
+        <p role="alert" className="text-xs text-destructive">
+          {views.error.message}
+        </p>
+      )}
+    </div>
   );
 }

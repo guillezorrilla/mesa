@@ -21,11 +21,13 @@ const AGENT_STATES: &[&str] = &[
     "done",
     "failed",
 ];
-const TRIGGERS: &[(&str, &[&str])] = &[
-    ("cron", &["cron"]),
-    ("file", &["file"]),
-    ("state", &["state"]),
-    ("pr", &["pr"]),
+/// Each trigger's details, and those it requires.
+const TRIGGERS: &[(&str, &[&str], &[&str])] = &[
+    ("cron", &["cron"], &["cron"]),
+    ("file", &["file"], &["file"]),
+    ("state", &["state"], &["state"]),
+    ("pr", &["pr"], &["pr"]),
+    ("ticket", &["view"], &[]),
 ];
 const ACTIONS: &[(&str, &[&str], &[&str])] = &[
     ("skill", &["skill", "args", "agent"], &["skill"]),
@@ -48,6 +50,9 @@ fn add(call: &Call) -> Result<ExitCode, ExitCode> {
     let name = rule["name"].as_str().unwrap_or_default().to_owned();
     let project = rule["project"].as_str().unwrap_or_default();
     crate::projects::registry::registered(call, project)?;
+    if let Some(view) = rule["view"].as_str() {
+        followed_view(call, project, view).map_err(|f| f.answer(json))?;
+    }
     let file = crate::profile::context::path_of(call, "automations");
     update(Path::new(&file), |rules| {
         let lower = name.to_lowercase();
@@ -65,6 +70,19 @@ fn add(call: &Call) -> Result<ExitCode, ExitCode> {
     .map_err(|f| f.answer(json))?;
     let text = format!("Added {name}; install the scheduler explicitly to run rules.");
     Ok(say_data(json, &rule, &text))
+}
+
+/// A ticket rule's `view`: one its project follows and its tracker reads.
+fn followed_view(call: &Call, project: &str, view: &str) -> Result<(), Failure> {
+    let tickets = crate::tickets::views::loaded(call)?;
+    let (_, views) = crate::automations::ticket_trigger::views_of(&tickets, project);
+    let same =
+        |v: &Value| crate::tickets::views::same(v["name"].as_str().unwrap_or_default(), view);
+    if views.iter().any(same) {
+        return Ok(());
+    }
+    let message = format!("{project} follows no ticket view {view}; see mesa tickets follow");
+    Err(Failure::new("usage", message))
 }
 
 /// `automations remove`, `enable` and `disable` (rules.ts `remove`, `setEnabled`): the rule
@@ -183,7 +201,7 @@ pub(crate) fn rule_schema() -> S {
         ("name", trimmed(80)),
         ("project", trimmed(usize::MAX)),
         ("enabled", def(Bool, Value::Bool(true))),
-        ("when", Enum(&["cron", "file", "state", "pr"])),
+        ("when", Enum(&["cron", "file", "state", "pr", "ticket"])),
         ("cron", opt(trimmed(usize::MAX))),
         (
             "file",
@@ -198,6 +216,7 @@ pub(crate) fn rule_schema() -> S {
         ),
         ("state", opt(Enum(AGENT_STATES))),
         ("pr", opt(Enum(crate::automations::pr_trigger::PR_EVENTS))),
+        ("view", opt(trimmed(60))),
         ("run", Enum(&["skill", "send", "open", "refresh"])),
         ("skill", opt(trimmed(usize::MAX))),
         ("args", opt(list(text()))),
@@ -233,7 +252,10 @@ fn session_id(s: &str) -> bool {
 fn details(rule: &Value) -> Vec<(&'static str, String)> {
     let when = rule["when"].as_str().unwrap_or_default();
     let run = rule["run"].as_str().unwrap_or_default();
-    let trigger: &[&str] = TRIGGERS.iter().find(|t| t.0 == when).map_or(&[], |t| t.1);
+    let (trigger, needed): (&[&str], &[&str]) = TRIGGERS
+        .iter()
+        .find(|t| t.0 == when)
+        .map_or((&[], &[]), |t| (t.1, t.2));
     let (action, required): (&[&str], &[&str]) = ACTIONS
         .iter()
         .find(|a| a.0 == run)
@@ -254,7 +276,7 @@ fn details(rule: &Value) -> Vec<(&'static str, String)> {
             issues.push((key, format!("{key} does not apply to this trigger/action")));
         }
     }
-    for key in trigger.iter().chain(required) {
+    for key in needed.iter().chain(required) {
         if rule.get(*key).is_none() {
             issues.push((*key, format!("{key} is required")));
         }
