@@ -5,7 +5,9 @@ import { SESSION_ID_PATTERN } from '../sessions/record/id.js';
 import { cronFields } from './cron.js';
 
 const text = z.string().trim().min(1);
-const TRIGGER_FIELDS = { cron: ['cron'], file: ['file'], state: ['state'] } as const;
+const TRIGGER_FIELDS = { cron: ['cron'], file: ['file'], state: ['state'], pr: ['pr'] } as const;
+/** The pull request events a `when: pr` rule can start on. */
+export const PR_EVENTS = ['opened', 'check-failed', 'review', 'comment'] as const;
 const ACTION_FIELDS = {
   skill: ['skill', 'args', 'agent'],
   send: ['session', 'prompt'],
@@ -25,7 +27,7 @@ export const AutomationRuleSchema = z
     name: text.max(80),
     project: text,
     enabled: z.boolean().default(true),
-    when: z.enum(['cron', 'file', 'state']),
+    when: z.enum(['cron', 'file', 'state', 'pr']),
     cron: text.optional(),
     file: text
       .refine((path) => {
@@ -38,6 +40,7 @@ export const AutomationRuleSchema = z
       }, 'file must be a project-relative path without ..')
       .optional(),
     state: z.enum(AGENT_STATES).optional(),
+    pr: z.enum(PR_EVENTS).optional(),
     run: z.enum(['skill', 'send', 'open', 'refresh']),
     skill: text.optional(),
     args: z.array(z.string()).optional(),

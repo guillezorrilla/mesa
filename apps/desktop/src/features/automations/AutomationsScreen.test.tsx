@@ -3,7 +3,6 @@ import type { AutomationRule } from '@mesa/core';
 import { act } from 'react';
 import { expect, test } from 'vitest';
 import {
-  choose,
   click,
   envelope,
   failure,
@@ -19,10 +18,11 @@ const button = (label: string) =>
   [...document.querySelectorAll<HTMLButtonElement>('button')].find(
     (b) => b.textContent === label || b.getAttribute('aria-label') === label,
   );
+const byId = (id: string) => document.getElementById(id) ?? undefined;
 const type = (id: string, value: string) =>
   act(async () => {
     const field = document.getElementById(id) as HTMLInputElement;
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field, value);
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), 'value')?.set?.call(field, value);
     field.dispatchEvent(new Event('input', { bubbles: true }));
   });
 
@@ -88,22 +88,58 @@ test('trigger/action controls follow choices, and a failed save keeps fields and
   const byTestId = await renderWithMesa(<AutomationsScreen />, bridge);
   await click(button('Add automation'));
   await type('automation-name', 'New rule');
-  await choose(document.getElementById('automation-when') as HTMLSelectElement, 'file');
+  await click(byId('automation-when-file'));
   expect(document.getElementById('automation-cron')).toBeNull();
   await type('automation-file', 'docs/spec.md');
-  await choose(document.getElementById('automation-run') as HTMLSelectElement, 'skill');
+  await click(button('Run a skill'));
   expect(document.getElementById('automation-skill')).not.toBeNull();
-  await choose(document.getElementById('automation-run') as HTMLSelectElement, 'send');
+  await click(button('Send a prompt'));
   expect(document.getElementById('automation-prompt')).not.toBeNull();
-  await choose(document.getElementById('automation-run') as HTMLSelectElement, 'open');
+  await click(button('Open a session'));
   expect(document.getElementById('automation-goal')).not.toBeNull();
-  await choose(document.getElementById('automation-run') as HTMLSelectElement, 'refresh');
+  await click(button('Refresh items'));
   await click(byTestId('automation-add')[0]);
   expect(byTestId('automation-rule-dialog')).toHaveLength(1);
   expect((document.getElementById('automation-name') as HTMLInputElement).value).toBe('New rule');
   expect(toastTexts(byTestId)).toContain('Invalid automation');
-  await choose(document.getElementById('automation-when') as HTMLSelectElement, 'state');
+  await click(byId('automation-when-state'));
   expect(document.getElementById('automation-state')).not.toBeNull();
+});
+
+test('a pull request rule takes one of four events and reads as its sentence', async () => {
+  let added: AutomationRule | undefined;
+  const { bridge } = fakeBridge({
+    'automations list': () => envelope([]),
+    projects: () => envelope(PROJECTS.map((p) => ({ ...p, exists: true }))),
+    'automations add': (args) => {
+      added = JSON.parse(args.at(-1) ?? '');
+      return envelope(added);
+    },
+  });
+  const byTestId = await renderWithMesa(<AutomationsScreen />, bridge);
+  await click(button('Add automation'));
+  await type('automation-name', 'ci-triage');
+  await click(button('Open a session'));
+  await type('automation-goal', 'Say if this failure is flaky or real');
+  await click(byId('automation-when-pr'));
+  for (const label of ['Opened', 'Check fails', 'Review', 'Comment'])
+    expect(button(label)).toBeDefined();
+  await click(byId('automation-pr-check-failed'));
+  const project = (document.getElementById('automation-project') as HTMLSelectElement).value;
+  expect(byTestId('automation-sentence')[0]?.textContent).toBe(
+    `When a check fails on a pull request in ${project}, open a session with Claude Code, asks first`,
+  );
+  await click(byTestId('automation-add')[0]);
+  expect(added).toMatchObject({
+    name: 'ci-triage',
+    project,
+    when: 'pr',
+    pr: 'check-failed',
+    run: 'open',
+    goal: 'Say if this failure is flaky or real',
+    guardrail: 'ask',
+  });
+  expect(added).not.toHaveProperty('cron');
 });
 
 test('install, saved approvals, failure history and uninstall use explicit client commands', async () => {
@@ -206,7 +242,7 @@ test('a project tab lists only its rules as sentences, warns while the scheduler
   });
   const byTestId = await renderWithMesa(<AutomationsTab project="tide" />, bridge);
   const text = () => document.body.textContent ?? '';
-  expect(text()).toContain('Weekdays at 09:00: run skill standup, asks first');
+  expect(text()).toContain('Weekdays at 09:00, run skill standup, asks first');
   expect(text()).toContain('Last run failed');
   expect(text()).toContain('Skill missing');
   expect(text()).not.toContain('Other');

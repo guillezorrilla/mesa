@@ -178,7 +178,7 @@ fn providers(call: &Call, only: Option<&str>) -> Result<Providers, ExitCode> {
 }
 
 /// `cliState` of a provider's CLI; one that does not answer in time is unavailable (timeout).
-fn probe(provider: &str) -> Value {
+pub fn probe(provider: &str) -> Value {
     let (cli, auth, _, _) = cli_of(provider);
     crate::shared::cli_state::cli_state(cli, auth)
         .unwrap_or_else(|| json!({"state": "unavailable", "reason": "timeout"}))

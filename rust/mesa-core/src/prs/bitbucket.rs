@@ -8,7 +8,7 @@ use crate::prs::list::{Failure, Pr, Read};
 /// JSON_OUT: twg's JSON alone on stdout, also under an agent.
 const JSON_OUT: [&str; 4] = ["--output", "json", "--output-summary", "none"];
 /// BATCH: the most numbers one `pull-requests get` takes.
-const BATCH: usize = 25;
+pub const BATCH: usize = 25;
 
 /// `twg`: one call, 60 s, its JSON answer.
 pub fn twg(args: &[&str]) -> Option<Result<Value, Failure>> {
@@ -66,7 +66,7 @@ pub fn read(repo: &str) -> Option<Read> {
 }
 
 /// OpenPrs: `[{id}]`, each id as String() writes it.
-fn open_ids(raw: &Value) -> Option<Vec<String>> {
+pub fn open_ids(raw: &Value) -> Option<Vec<String>> {
     let rows = raw.as_array()?;
     rows.iter()
         .map(|r| int(r.as_object()?.get("id")?).map(crate::shared::js_json::number_text))

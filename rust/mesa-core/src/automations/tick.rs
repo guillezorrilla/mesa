@@ -1,5 +1,5 @@
 //! `mesa automations tick` with the scheduler installed and a rule enabled
-//! (automations/service.ts `tick`, triggers.ts `observeRules`): the cron, file and state rules
+//! (automations/service.ts `tick`, triggers.ts `observeRules`): the cron, file, state and pr rules
 //! observed into the run ledger, runs queued (pending when their guardrail asks), the worker
 //! claimed, the runs it interrupts failed and their sessions stopped, waiting runs whose rule is
 //! gone cancelled, the worker let go, and the notices delivered.
@@ -10,6 +10,7 @@ use std::process::ExitCode;
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 
+use crate::automations::pr_trigger::Forge;
 use crate::cli::dispatch::Call;
 
 /// triggers.ts `due`: the latest minute in (after, until] that matches `expression`, in local
@@ -49,15 +50,16 @@ fn due(expression: &str, after: i64, until: i64) -> Option<Option<i64>> {
     Some(None)
 }
 
-/// `observeRules` over `ledger`, with the board's `rows` for state rules: each rule that
-/// triggers, with its trigger; `None` when unsure.
+/// `observeRules` over `ledger`, with the board's `rows` for state rules and the `forges` read
+/// for pr rules: each rule that triggers, with its trigger; `None` when unsure.
 fn observe(
     call: &Call,
     ledger: &mut Map<String, Value>,
     rules: &[&Value],
-    rows: &[Value],
+    seen: (&[Value], &[Forge]),
     now: i64,
 ) -> Option<Vec<(Value, Value)>> {
+    let (rows, forges) = seen;
     let at = crate::shared::state::iso(now);
     let observed_at = ledger
         .get("observedAt")
@@ -109,8 +111,33 @@ fn observe(
                     observed.push(((*rule).clone(), trigger));
                 }
             }
+            "pr" => {
+                let forge = forges
+                    .iter()
+                    .find(|f| rule["project"] == f.project.as_str())?;
+                // A forge that did not read queues nothing and keeps the baseline as it was.
+                let Some(events) = &forge.events else {
+                    continue;
+                };
+                let observations = ledger.get_mut("observations")?.as_object_mut()?;
+                for trigger in
+                    crate::automations::pr_trigger::triggers(observations, rule, &key, events, &at)
+                {
+                    observed.push(((*rule).clone(), trigger));
+                }
+            }
             _ => return None,
         }
+    }
+    // Each pr rule's forge as this tick found it, for `automations status`.
+    if forges.is_empty() {
+        ledger.shift_remove("forges");
+    } else {
+        let states: Map<String, Value> = forges
+            .iter()
+            .map(|f| (f.project.clone(), f.state.clone()))
+            .collect();
+        ledger.insert("forges".into(), Value::Object(states));
     }
     if observed_at.is_none_or(|o| at > o) {
         ledger.insert("observedAt".into(), json!(at));
@@ -172,11 +199,11 @@ fn claim(
     call: &Call,
     ledger: &mut Map<String, Value>,
     enabled: &[&Value],
-    rows: &[Value],
+    seen: (&[Value], &[Forge]),
     now: i64,
     token: &str,
 ) -> Option<Option<Vec<Value>>> {
-    for (rule, trigger) in observe(call, ledger, enabled, rows, now)? {
+    for (rule, trigger) in observe(call, ledger, enabled, seen, now)? {
         let status = if rule["guardrail"] == "ask" {
             "pending"
         } else {
@@ -292,8 +319,11 @@ fn tick(call: &Call, rules: &[Value]) -> Result<Option<ExitCode>, ExitCode> {
         Vec::new()
     };
     let unobserved = || internal("the automation rules could not be observed");
+    // The pr rules' forges, read once: the trial and the claim see the same pull requests.
+    let forges = crate::automations::pr_trigger::forges(call, &enabled).ok_or_else(unobserved)?;
+    let seen = (rows.as_slice(), forges.as_slice());
     // Settled on the ledger as read before anything is written: the claim and what follows it.
-    let trial = claim(call, &mut before, &enabled, &rows, now, &token).ok_or_else(unobserved)?;
+    let trial = claim(call, &mut before, &enabled, seen, now, &token).ok_or_else(unobserved)?;
     let interrupted = trial.clone().unwrap_or_default();
     // The runs the loop would run, each one this port runs.
     let queued = if trial.is_some() {
@@ -334,7 +364,7 @@ fn tick(call: &Call, rules: &[Value]) -> Result<Option<ExitCode>, ExitCode> {
                 // Uninstalled meanwhile: core's claim says busy.
                 return Some(Ok(None));
             }
-            let Some(claimed) = claim(call, &mut ledger, &enabled, &rows, now, &token) else {
+            let Some(claimed) = claim(call, &mut ledger, &enabled, seen, now, &token) else {
                 return Some(Err(unobserved()));
             };
             if claimed.as_ref().is_some_and(|c| *c != interrupted)

@@ -25,6 +25,7 @@ const TRIGGERS: &[(&str, &[&str])] = &[
     ("cron", &["cron"]),
     ("file", &["file"]),
     ("state", &["state"]),
+    ("pr", &["pr"]),
 ];
 const ACTIONS: &[(&str, &[&str], &[&str])] = &[
     ("skill", &["skill", "args", "agent"], &["skill"]),
@@ -182,7 +183,7 @@ pub(crate) fn rule_schema() -> S {
         ("name", trimmed(80)),
         ("project", trimmed(usize::MAX)),
         ("enabled", def(Bool, Value::Bool(true))),
-        ("when", Enum(&["cron", "file", "state"])),
+        ("when", Enum(&["cron", "file", "state", "pr"])),
         ("cron", opt(trimmed(usize::MAX))),
         (
             "file",
@@ -196,6 +197,7 @@ pub(crate) fn rule_schema() -> S {
             )),
         ),
         ("state", opt(Enum(AGENT_STATES))),
+        ("pr", opt(Enum(crate::automations::pr_trigger::PR_EVENTS))),
         ("run", Enum(&["skill", "send", "open", "refresh"])),
         ("skill", opt(trimmed(usize::MAX))),
         ("args", opt(list(text()))),
