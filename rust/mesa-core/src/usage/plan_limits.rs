@@ -90,8 +90,16 @@ fn codex_window(w: &Value, slot_weekly: bool, model: Option<&str>) -> Option<Val
         Some(mins) => (mins > 1440.0, mins > 360.0),
         None => (slot_weekly, false),
     };
-    let kind = kind(weekly, daily, model);
+    // A free plan's window is 30 days.
+    let monthly = w["windowDurationMins"]
+        .as_f64()
+        .is_some_and(|m| m > 20_160.0);
+    let kind = match monthly {
+        true => "monthly",
+        false => kind(weekly, daily, model),
+    };
     let name = match kind {
+        "monthly" => "Monthly limit",
         "5h" => "5-hour limit",
         "daily" => "Daily limit",
         _ => "Weekly limit",
@@ -278,6 +286,11 @@ mod tests {
             "codex",
             &json!({"method": "account/rateLimits/updated", "params": {"rateLimits": {}}}),
             "ab12cd34",
+        );
+        let month = json!({"primary": {"usedPercent": 64, "windowDurationMins": 43200}});
+        assert_eq!(
+            codex_reading(&month).unwrap()["limits"],
+            json!([{"label": "Monthly limit", "kind": "monthly", "percent": 64}])
         );
         let codex = &read(&file)["codex"];
         assert_eq!(codex["source"], "rateLimits");

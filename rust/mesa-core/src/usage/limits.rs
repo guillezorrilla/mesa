@@ -39,14 +39,18 @@ pub fn window(limit: &Value) -> String {
         (Some("weekly" | "weekly-model"), _) => "Weekly".to_owned(),
         (Some("daily"), _) => "Daily".to_owned(),
         (Some("5h") | None, _) => "5-hour".to_owned(),
-        // A window Mesa has no word for (`monthly`) keeps its own, capitalised.
+        (Some("extra-usage"), _) => "Extra usage".to_owned(),
+        (Some("monthly"), Some(model)) => format!("{model} monthly"),
+        // A window Mesa has no word for keeps its own, capitalised (`monthly`).
         (Some(kind), _) => kind[..1].to_uppercase() + &kind[1..],
     }
 }
 
-/// The limit closest to full: the highest percent, then the soonest reset.
+/// The limit closest to full: the highest percent, then the soonest reset. Extra usage is money
+/// past the plan, not a plan limit, so it is never the tightest.
 fn tightest(limits: &[Value]) -> Option<&Value> {
-    limits.iter().max_by(|a, b| {
+    let plan = limits.iter().filter(|l| l["kind"] != "extra-usage");
+    plan.max_by(|a, b| {
         let percent = |l: &Value| l["percent"].as_f64().unwrap_or_default();
         let resets = |l: &Value| l["resetsIn"].as_i64().unwrap_or(i64::MAX);
         percent(a)
@@ -375,7 +379,8 @@ mod tests {
         let readings = json!({
             "claude": {"at": "2026-11-16T15:50:00.000Z", "source": "/usage", "limits": [
                 {"label": "Current session", "kind": "5h", "percent": 20, "resets": "2026-11-16T18:10:00.000Z"},
-                {"label": "Current week (all models)", "kind": "weekly", "percent": 61}
+                {"label": "Current week (all models)", "kind": "weekly", "percent": 61},
+                {"label": "Extra usage", "kind": "extra-usage", "percent": 100}
             ]},
             "codex": {"at": "2026-11-16T15:00:00.000Z", "source": "rateLimits", "limits": [
                 {"label": "5-hour limit", "kind": "5h", "percent": 80}
@@ -407,7 +412,7 @@ mod tests {
         assert!(failed[0].get("limits").is_none());
         assert_eq!(
             line(&all[1]),
-            "Claude Code: Current session 20%, resets in 2h 10m; Current week (all models) 61% (from a session)"
+            "Claude Code: Current session 20%, resets in 2h 10m; Current week (all models) 61%; Extra usage 100% (from a session)"
         );
         assert_eq!(in_words(3 * 86_400 + 4 * 3600 + 59), "3d 4h");
     }
