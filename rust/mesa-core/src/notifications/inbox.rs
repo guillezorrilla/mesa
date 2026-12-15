@@ -38,6 +38,7 @@ fn candidate_schema() -> S {
         "release",
         "gate",
         "coordinator",
+        "limit",
     ];
     obj(vec![
         ("session", text()),
@@ -47,6 +48,7 @@ fn candidate_schema() -> S {
         ("detail", opt(text())),
         ("fix", opt(Enum(FIXES))),
         ("gate", opt(gate)),
+        ("percent", opt(num(0.0, f64::MAX))),
         ("fingerprint", text()),
         ("target", record(text())),
     ])
@@ -61,7 +63,7 @@ fn target_ok(target: &Value) -> bool {
     match t.get("kind").and_then(Value::as_str) {
         Some("session") => t.contains_key("id") && has(&["kind", "id", "window"]),
         Some("release") => t.contains_key("version") && has(&["kind", "version"]),
-        Some("doctor" | "automations" | "inbox") => has(&["kind"]),
+        Some("doctor" | "automations" | "inbox" | "usage") => has(&["kind"]),
         _ => false,
     }
 }
@@ -297,12 +299,14 @@ impl Store<'_> {
             last.insert(fingerprint, at);
             distinct.push(entry);
         }
-        // One notice per session, its newest; a coordinator's allow keeps its own beside it.
+        // One notice per session, its newest; a coordinator's allow keeps its own beside it, and
+        // each plan limit's window its own.
         let key = |e: &Value| {
             let session = e["session"].as_str().unwrap_or_default();
-            match e["kind"] == "coordinator" {
-                true => format!("{session}:coordinator"),
-                false => session.to_owned(),
+            match e["kind"].as_str() {
+                Some("coordinator") => format!("{session}:coordinator"),
+                Some("limit") => format!("limit:{}", e["fingerprint"].as_str().unwrap_or_default()),
+                _ => session.to_owned(),
             }
         };
         let mut newest: HashMap<String, usize> = HashMap::new();
@@ -609,8 +613,9 @@ enum Op {
     },
     /// `claimPushes`.
     Claim(Vec<String>),
-    /// A notice kept already read, delivered and pushed: there for the person to review.
-    Notice(Value),
+    /// A notice kept delivered and pushed (no banner, no phone push), read or not; none when one
+    /// with its fingerprint is kept already.
+    Notice(Value, bool),
 }
 
 /// A call's answer: its data and text, or a MesaError's code and message.
@@ -820,16 +825,23 @@ fn run(
         Op::Pending { since, finished } => {
             Ok((json!(pending(&mut store, since, *finished)?), String::new()))
         }
-        Op::Notice(item) => {
+        Op::Notice(item, read) => {
+            store.read()?;
+            let kept = store.state["items"]
+                .as_array()?
+                .iter()
+                .any(|i| i["fingerprint"] == item["fingerprint"]);
             let id = id_of(item);
-            let seen = vec![id.clone()];
-            store.write(Delta {
-                items: vec![item.clone()],
-                read: seen.clone(),
-                delivered: seen.clone(),
-                pushed: seen,
-                ..Delta::default()
-            })?;
+            if !kept {
+                let seen = vec![id.clone()];
+                store.write(Delta {
+                    items: vec![item.clone()],
+                    read: if *read { seen.clone() } else { Vec::new() },
+                    delivered: seen.clone(),
+                    pushed: seen,
+                    ..Delta::default()
+                })?;
+            }
             Ok((json!({"id": id}), String::new()))
         }
         Op::Claim(ids) => {
@@ -912,7 +924,22 @@ pub fn notice(call: &Call, session: &str, title: &str, detail: &str) -> Option<(
         "fingerprint": hash20(&format!("{session}:{at}:{title}")),
         "target": {"kind": "session", "id": session},
     });
-    outcome(call, &Op::Notice(item))?.ok().map(|_| ())
+    outcome(call, &Op::Notice(item, true))?.ok().map(|_| ())
+}
+
+/// An unread notice that a plan limit is at `percent` (usage/limit_notice.rs), opening Usage;
+/// none when one with `fingerprint` is in the Inbox already, cleared or not.
+pub fn limit_notice(call: &Call, fingerprint: &str, title: &str, percent: f64) -> Option<()> {
+    let item = json!({
+        "session": "",
+        "at": crate::shared::state::now_iso(),
+        "kind": "limit",
+        "title": title,
+        "percent": crate::shared::js_json::number(percent),
+        "fingerprint": fingerprint,
+        "target": {"kind": "usage"},
+    });
+    outcome(call, &Op::Notice(item, false))?.ok().map(|_| ())
 }
 
 /// `claimPushes(ids)`: the ones no other process took first, now marked pushed.
@@ -1113,7 +1140,7 @@ mod tests {
             "2026-11-02T00:00:01.000Z",
             "Allowed by coordinator: tests",
         );
-        let (_, state) = run(&Op::Notice(allowed), None, &from, None).unwrap();
+        let (_, state) = run(&Op::Notice(allowed, true), None, &from, None).unwrap();
         let mut state = state.unwrap();
         let asks = notice(
             "input-required",

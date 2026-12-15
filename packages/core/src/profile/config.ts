@@ -107,6 +107,8 @@ const ConfigShape = z.strictObject({
       dailyAlertUsd: z.number().finite().nonnegative().default(0),
       weeklyAlertUsd: z.number().finite().nonnegative().default(0),
       monthlyAlertUsd: z.number().finite().nonnegative().default(0),
+      /** The percent of a plan limit that raises its Inbox notice, once per window; 0 is off. */
+      limitWarnAt: z.number().int().min(0).max(100).default(80),
       /** Plan limits (CONTEXT.md): `off` stops Antigravity's background `agy -p /usage` reads. */
       limits: z.strictObject({ antigravity: z.enum(['on', 'off']).default('on') }).prefault({}),
       /** List prices by model id, for a model Mesa has none for or one whose price changed. */

@@ -21,7 +21,9 @@ export type InboxItem = {
     | 'release'
     | 'gate'
     /** A coordinator allowed its worker's prompt (ADR-0003); kept read, for the person to review. */
-    | 'coordinator';
+    | 'coordinator'
+    /** A plan limit reached `usage.limitWarnAt` percent, once per window (#1315). */
+    | 'limit';
   title: string;
   /**
    * What a session's notice calls it: its card's title (sessionTitle), else `Session <id>`. Read
@@ -35,11 +37,14 @@ export type InboxItem = {
   notes?: ReleaseNotes;
   /** A gate notice's gate: its question and the options a person picks from (`mesa gates resolve`). */
   gate?: Pick<Gate, 'id' | 'options' | 'question'>;
+  /** A limit notice's percent used. */
+  percent?: number;
   read: boolean;
   target:
     | { kind: 'session'; id: string }
     | { kind: 'doctor' }
     | { kind: 'automations' }
     | { kind: 'release'; version: string }
-    | { kind: 'inbox' };
+    | { kind: 'inbox' }
+    | { kind: 'usage' };
 };

@@ -32,6 +32,16 @@ fn in_words(secs: i64) -> String {
     }
 }
 
+/// What a person calls a limit's window: `5-hour`, `Daily`, `Weekly`, or the model's `Opus weekly`.
+pub fn window(limit: &Value) -> String {
+    match (limit["kind"].as_str(), limit["model"].as_str()) {
+        (Some("weekly-model"), Some(model)) => format!("{model} weekly"),
+        (Some("weekly" | "weekly-model"), _) => "Weekly".to_owned(),
+        (Some("daily"), _) => "Daily".to_owned(),
+        _ => "5-hour".to_owned(),
+    }
+}
+
 /// The limit closest to full: the highest percent, then the soonest reset.
 fn tightest(limits: &[Value]) -> Option<&Value> {
     limits.iter().max_by(|a, b| {
@@ -76,6 +86,7 @@ fn entry(agent: &str, name: &str, reading: Option<&Value>, missing: &Value, now:
         .flatten()
         .map(|l| {
             let mut l = l.clone();
+            l["window"] = json!(window(&l));
             if let Some(resets) = l["resets"].as_str().and_then(crate::shared::schema::iso_ms) {
                 l["resetsIn"] = json!(((resets - now) / 1000).max(0));
             }
@@ -224,14 +235,10 @@ fn missing(agent: &str, claude: Option<&Value>, file: &Path, on: bool) -> Value 
     json!({"status": status})
 }
 
-/// `mesa usage limits [--refresh]`.
-pub fn answer(call: &Call) -> Option<ExitCode> {
-    let config = match crate::profile::config::loaded(call) {
-        Ok(config) => config,
-        Err(code) => return Some(code),
-    };
+/// Each installed agent's entry, tightest first, and what `forced` (`--refresh`) read; each limit
+/// at `usage.limitWarnAt` raises its Inbox notice (usage/limit_notice.rs).
+pub fn read(call: &Call, config: &Value, forced: bool) -> (Vec<Value>, Vec<Value>) {
     let on = config["usage"]["limits"]["antigravity"] != "off";
-    let forced = call.values.given("refresh");
     let file = crate::usage::plan_limits::file(call);
     let found: Vec<&str> = AGENTS
         .iter()
@@ -270,6 +277,18 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             e["plan"] = json!(plan);
         }
     }
+    let warn_at = config["usage"]["limitWarnAt"].as_f64().unwrap_or(80.0);
+    crate::usage::limit_notice::raise(call, &agents, warn_at);
+    (agents, refreshed)
+}
+
+/// `mesa usage limits [--refresh]`.
+pub fn answer(call: &Call) -> Option<ExitCode> {
+    let config = match crate::profile::config::loaded(call) {
+        Ok(config) => config,
+        Err(code) => return Some(code),
+    };
+    let (agents, refreshed) = read(call, &config, call.values.given("refresh"));
     let mut lines: Vec<String> = agents.iter().map(line).collect();
     for r in &refreshed {
         if let Some(reason) = r["reason"].as_str() {

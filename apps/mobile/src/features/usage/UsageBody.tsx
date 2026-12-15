@@ -8,6 +8,7 @@ import type { MacRead } from '../mac/tryCall';
 import { CostAlert } from './CostAlert';
 import { CostTiles } from './CostTiles';
 import { DayChart } from './DayChart';
+import { PlanLimits } from './PlanLimits';
 import { SessionCosts } from './SessionCosts';
 
 /**
@@ -35,6 +36,9 @@ export function UsageBody({
             week={{ cost: result.week, excluded: result.excluded.week }}
             month={{ cost: result.month, excluded: result.excluded.month }}
           />
+          <Section title="Plan limits">
+            <PlanLimits agents={result.limits} />
+          </Section>
           <Section title="Last 14 days">
             <DayChart days={result.days} />
           </Section>

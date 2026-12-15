@@ -34,8 +34,9 @@ fn cost_by_session(report: &Value) -> Map<String, Value> {
 }
 
 /// `phoneUsage(report, rows)`: the periods, the last 14 days with each day's costliest models,
-/// and each board session (phone rows) with its cost and context, costliest first.
-pub fn phone_usage(report: &Value, rows: &[Value]) -> Option<Value> {
+/// each board session (phone rows) with its cost and context, costliest first, and `limits`, each
+/// agent's Plan limits (usage/limits.rs).
+pub fn phone_usage(report: &Value, rows: &[Value], limits: Vec<Value>) -> Option<Value> {
     let costs = cost_by_session(report);
     let mut sessions: Vec<Value> = rows
         .iter()
@@ -81,6 +82,7 @@ pub fn phone_usage(report: &Value, rows: &[Value]) -> Option<Value> {
         "days": days,
         "sessions": sessions,
         "alerts": alerts,
+        "limits": limits,
     }))
 }
 
@@ -104,7 +106,7 @@ mod tests {
             "daily": [], "alerts": [{"period": "month", "thresholdUsd": 5}]
         });
         let row = |id: &str| json!({"id": id, "title": id, "project": "p", "context": null});
-        let got = phone_usage(&report, &[row("c"), row("d"), row("a"), row("b")]).unwrap();
+        let got = phone_usage(&report, &[row("c"), row("d"), row("a"), row("b")], vec![]).unwrap();
         let order: Vec<&str> = got["sessions"]
             .as_array()
             .unwrap()

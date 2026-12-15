@@ -2943,6 +2943,7 @@ test('shortcut settings validate conflicts and update the active profile key', a
       dailyAlertUsd: 0,
       weeklyAlertUsd: 0,
       monthlyAlertUsd: 0,
+      limitWarnAt: 80,
       limits: { antigravity: 'on' },
       prices: {},
     },

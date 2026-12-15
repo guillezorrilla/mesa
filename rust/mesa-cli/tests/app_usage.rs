@@ -173,3 +173,62 @@ fn installed_agents_come_tightest_first_each_with_a_status_without_numbers() {
     let ag = agents.iter().find(|a| a["agent"] == "antigravity").unwrap();
     assert_eq!(ag["status"], "loading");
 }
+
+#[test]
+fn a_limit_at_the_warning_percent_raises_one_inbox_notice_per_window() {
+    let live = common::Live::new();
+    live.tool(
+        "codex",
+        "[ \"$1\" = login ] && { echo 'Logged in using ChatGPT'; exit 0; }; exit 1",
+    );
+    let reading = |resets: &str| {
+        format!(
+            r#"{{"codex":{{"at":"2099-01-01T00:00:00.000Z","source":"rateLimits","limits":[{{"label":"Weekly limit","kind":"weekly","percent":82,"resets":"{resets}"}},{{"label":"5-hour limit","kind":"5h","percent":12}}]}}}}"#
+        )
+    };
+    let notices = || -> Vec<serde_json::Value> {
+        live.json(&["notifications", "--json"], &[])["data"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|i| i["kind"] == "limit")
+            .cloned()
+            .collect()
+    };
+    live.write(
+        ".mesa/default/usage-limits.json",
+        &reading("2099-01-03T18:00:00.000Z"),
+    );
+    let agents = limits(&live, &[]);
+    assert_eq!(agents[0]["limits"][0]["window"], "Weekly");
+    limits(&live, &[]);
+    let once = notices();
+    assert_eq!(once.len(), 1, "{once:?}");
+    assert_eq!(
+        once[0]["title"],
+        "Codex weekly limit at 82%, resets Sat 6pm"
+    );
+    assert_eq!(once[0]["percent"], 82);
+    assert_eq!(once[0]["read"], false);
+    assert_eq!(once[0]["target"], serde_json::json!({"kind": "usage"}));
+    // Cleared, it stays cleared for that window.
+    let id = once[0]["id"].as_str().unwrap();
+    live.json(&["notifications", "clear", "--json", "--", id], &[]);
+    limits(&live, &[]);
+    assert!(notices().is_empty());
+    // The next window warns again.
+    live.write(
+        ".mesa/default/usage-limits.json",
+        &reading("2099-01-10T18:00:00.000Z"),
+    );
+    limits(&live, &[]);
+    assert_eq!(notices().len(), 1);
+    // 0 is off.
+    live.json(&["config", "set", "usage.limitWarnAt", "0", "--json"], &[]);
+    live.write(
+        ".mesa/default/usage-limits.json",
+        &reading("2099-01-17T18:00:00.000Z"),
+    );
+    limits(&live, &[]);
+    assert_eq!(notices().len(), 1);
+}
