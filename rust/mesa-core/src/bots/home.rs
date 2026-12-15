@@ -1,0 +1,245 @@
+//! A bot's Home: its one running session, opened by `mesa bots chat` and spoken to by
+//! `mesa bots ask`, which start it when there is none.
+
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use serde_json::{Map, Value, json};
+
+use crate::bots::crew::Crew;
+use crate::bots::{brief, store, worktree};
+use crate::cli::dispatch::Call;
+use crate::cli::output::{Failure, say_data};
+use crate::sessions::input::send;
+use crate::sessions::start::launch::{Ctx, Refusal, join_warnings};
+use crate::sessions::start::open::{Open, Opened};
+use crate::sessions::start::wake;
+
+/// A start takes seconds (its worktree, its agent): another caller waits this long for it.
+const LOCK_TRIES: u32 = 600;
+const LOCK_PAUSE_MS: u64 = 100;
+/// A Home younger than this may not take input yet. After it one whose agent logs no start (Codex
+/// with Mesa's hooks untrusted) is typed into as any session is.
+const STARTING_MS: i64 = 60_000;
+
+/// A bot's Home, and what opening it did: `open` (it ran already), `woke` or `started`.
+struct Home {
+    record: Map<String, Value>,
+    how: &'static str,
+    /// When its agent was last started.
+    since: String,
+    warning: Option<String>,
+}
+
+/// `mesa bots chat`: the Home's record, as `mesa open` gives one.
+pub(crate) fn chat(call: &Call) -> Result<ExitCode, Failure> {
+    let home = home(call)?;
+    let id = id_of(&home.record);
+    let mut data = home.record;
+    if crate::profile::context::window_id().is_some() {
+        data = crate::sessions::start::open::agent_record(data);
+    }
+    data.insert("home".into(), json!(home.how));
+    let text = match home.how {
+        "open" => id,
+        how => format!("{id} ({how})"),
+    };
+    Ok(crate::receipts::write::recorded(
+        call.json,
+        data.into(),
+        &text,
+        (Value::Null, home.warning),
+    ))
+}
+
+/// `mesa bots ask`: the text typed into the Home as `mesa send` types it, with its checks.
+pub(crate) fn ask(call: &Call) -> Result<ExitCode, Failure> {
+    let text = call.arg("text");
+    if crate::shared::schema::js_trim(text).is_empty() {
+        return Err(Failure::new("usage", "nothing to ask: the text is empty"));
+    }
+    let home = home(call)?;
+    let id = id_of(&home.record);
+    let started = crate::shared::schema::iso_ms(&home.since).unwrap_or_default();
+    let new = crate::shared::state::now_ms() - started < STARTING_MS;
+    if new && home.record.get("view").is_none_or(|v| v != "structured") {
+        // Typed sooner, the text would answer what the agent asks before it takes input (whether
+        // to trust the folder).
+        let events = crate::profile::context::path_of(call, "events");
+        if !wake::agent_started(Path::new(&events), &id, &home.since) {
+            let message = format!(
+                "started {id}, but its agent takes no input yet: look at it (mesa attach {id}), then ask again"
+            );
+            return Err(Failure::new("timeout", message).with(json!({"session": id})));
+        }
+    }
+    let sent = send::sent(call, &id, text, None)
+        .ok_or_else(|| Failure::internal(format!("could not send to session {id}")))?;
+    let sent = match sent {
+        Ok(sent) => sent,
+        Err(send::Refused::Failed(failure)) => return Err(failure),
+    };
+    let mut data = sent.result;
+    data.insert("bot".into(), json!(call.arg("name")));
+    data.insert("home".into(), json!(home.how));
+    data.insert("receipt".into(), sent.receipt);
+    let mut said = format!("asked {} in session {id}", call.arg("name"));
+    if let Some(warning) = join_warnings(home.warning, sent.warning) {
+        said.push_str(&format!("\nwarning: {warning}"));
+        data.insert("warning".into(), json!(warning));
+    }
+    Ok(say_data(call.json, &data.into(), &said))
+}
+
+fn id_of(record: &Map<String, Value>) -> String {
+    record["id"].as_str().unwrap_or_default().to_owned()
+}
+
+fn started_at(record: &Map<String, Value>) -> String {
+    record["startedAt"].as_str().unwrap_or_default().to_owned()
+}
+
+/// The Home of the bot `call` names, opened by one caller at a time so it has only one.
+fn home(call: &Call) -> Result<Home, Failure> {
+    let config = crate::profile::config::opened(call)?;
+    alone(call, |bot| {
+        let name = bot["name"].as_str().unwrap_or_default();
+        let crew = Crew::load(call)?;
+        match crew.home(name) {
+            Some(found) if is_up(call, found)? => opened(call, config, found),
+            Some(gone) => {
+                // Its agent or its window is gone: it is ended, and a new one starts.
+                crate::bots::remove::stop(call, gone)?;
+                start(call, config, bot)
+            }
+            None => start(call, config, bot),
+        }
+    })
+}
+
+/// `f` on the bot `call` names while nothing else opens its Home, renames or removes it.
+pub(crate) fn alone<T>(
+    call: &Call,
+    f: impl FnOnce(&Value) -> Result<T, Failure>,
+) -> Result<T, Failure> {
+    let name = call.arg("name");
+    let lock = lock(call, &store::get(call, name)?, "home");
+    // Read again: the one before may have renamed or removed it.
+    one_at_a_time(&lock, "the bot's Home", || f(&store::get(call, name)?))
+}
+
+/// The lock of `what` of `bot`.
+pub(crate) fn lock(call: &Call, bot: &Value, what: &str) -> PathBuf {
+    let root = crate::profile::context::path_of(call, "root");
+    Path::new(&root).join(format!(
+        "bot-{}.{what}.lock",
+        bot["id"].as_str().unwrap_or_default()
+    ))
+}
+
+/// `f` under `lock`, which a start holds for seconds.
+pub(crate) fn one_at_a_time<T>(
+    lock: &Path,
+    what: &str,
+    f: impl FnOnce() -> Result<T, Failure>,
+) -> Result<T, Failure> {
+    crate::shared::state::waited(lock, LOCK_TRIES, LOCK_PAUSE_MS, f)
+        .ok_or_else(|| Failure::internal(format!("{} cannot be written", lock.display())))?
+        .map_err(|()| crate::shared::state::locked_by(what, lock, "bot"))?
+}
+
+/// Whether the Home `r` can be spoken to: asleep, or its agent's window runs.
+fn is_up(call: &Call, r: &Value) -> Result<bool, Failure> {
+    if r.get("sleeping").is_some() {
+        return Ok(true);
+    }
+    let pane = crate::sessions::window::tmux::found_window(call, r).map_err(Failure::from)?;
+    Ok(pane.is_some_and(|pane| pane["dead"] != true))
+}
+
+fn opened(call: &Call, config: Value, found: &Value) -> Result<Home, Failure> {
+    let record = found.as_object().cloned().unwrap_or_default();
+    if found.get("sleeping").is_none() {
+        return Ok(Home {
+            since: started_at(&record),
+            record,
+            how: "open",
+            warning: None,
+        });
+    }
+    let ctx = Ctx::new(call, config).ok_or_else(unopened)?;
+    let since = crate::shared::state::now_iso();
+    let woke: Result<_, Refusal> = wake::wake(call, &ctx, record).ok_or_else(unopened)?;
+    let (record, warning) = woke.map_err(|(code, message)| Failure::new(code, message))?;
+    Ok(Home {
+        record,
+        how: "woke",
+        since,
+        warning,
+    })
+}
+
+fn unopened() -> Failure {
+    Failure::internal("the bot's Home could not be opened")
+}
+
+fn start(call: &Call, config: Value, bot: &Value) -> Result<Home, Failure> {
+    let text = |key: &str| bot[key].as_str();
+    let goal = brief::goal(&config, bot)?;
+    let on_project = text("project").is_some();
+    let worktree = worktree::found(call, bot)?;
+    let branch = worktree::branch(bot);
+    let open = Open {
+        worker: false,
+        project: text("project"),
+        general: text("project").is_none(),
+        agent: text("agent"),
+        mode: None,
+        model: text("model"),
+        effort: text("effort"),
+        view: None,
+        goal: Some(goal),
+        parent: None,
+        no_parent: true,
+        after: None,
+        branch: (on_project && worktree.is_none()).then(|| branch.clone()),
+        base: None,
+        background: false,
+        with: Vec::new(),
+        from: None,
+        attach: false,
+        checkout: None,
+        worktree,
+        decided: None,
+        cwd: None,
+        automation: None,
+        review: None,
+        bot: text("name"),
+    };
+    match crate::sessions::start::open::opened(call, config, &open).ok_or_else(unopened)? {
+        Opened::Started(record, _, warning, _) => {
+            if on_project && bot["branch"] != branch.as_str() {
+                keep_branch(call, bot, &branch)?;
+            }
+            Ok(Home {
+                since: started_at(&record),
+                record,
+                how: "started",
+                warning,
+            })
+        }
+        Opened::Refused(failure) => Err(failure),
+        // Only --with says its own refusal, and a Home has none.
+        Opened::Said(_) => Err(unopened()),
+    }
+}
+
+/// Keeps the branch the Home runs on with the bot, so a new name leaves it where it works.
+fn keep_branch(call: &Call, bot: &Value, branch: &str) -> Result<(), Failure> {
+    store::update(call, |bots| {
+        if let Some(kept) = bots.iter_mut().find(|b| b["id"] == bot["id"]) {
+            kept["branch"] = json!(branch);
+        }
+        Ok(())
+    })
+}

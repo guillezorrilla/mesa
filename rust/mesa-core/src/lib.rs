@@ -3,6 +3,7 @@
 
 mod agents;
 mod automations;
+mod bots;
 mod cli;
 mod decisions;
 mod doctor;

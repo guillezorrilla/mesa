@@ -372,6 +372,75 @@ Restore portable data into a new --profile with a new --vault path
 
 Example: `mesa --profile restored backup restore --vault /tmp/restored-vault /tmp/backup.json`
 
+## bots
+
+### `mesa bots create <name> [--purpose <string>] [--project <string>] [--agent <string>] [--model <string>] [--effort <string>]`
+
+Make a bot: a named agent with a purpose and a memory of its own, kept in the vault note bots/<name>.md
+
+- `--purpose <string>`: What the bot is for, in your words; it goes in its vault note
+- `--project <string>`: The project it works on; default: none (General)
+- `--agent <string>`: claude or codex; default: the project mesa.yaml, else the profile default
+- `--model <string>`: The model of its Home session; default: the agent's own
+- `--effort <string>`: The effort of its Home session; default: the agent's own
+
+Example: `mesa bots create scout --project lantern-cove --purpose "Watch the tide-table issues"`
+
+### `mesa bots list`
+
+The profile's bots
+
+Example: `mesa bots list`
+
+### `mesa bots show <name>`
+
+One bot: its settings, the purpose and numbered memory in its vault note, its Home session, and the sessions under it that have not ended
+
+Example: `mesa bots show scout`
+
+### `mesa bots set <name> [pairs...] [--widen]`
+
+Change a bot: name, purpose, project, agent, model, effort, permissionMode (ask, edits, trust), workerModel, workerEffort, maxWorkers (0 is no limit), skills (comma-separated), branchPrefix, showInSessions; several at once, all or none. An empty value clears one. Says whether each applies now or from its next Home session, and which sessions keep their permission mode
+
+- `--widen`: Agree to a change that lets the bot do more without asking: more workers, or a permissionMode nearer trust than the one chosen
+
+Example: `mesa bots set scout maxWorkers 2 workerModel sonnet`
+
+### `mesa bots remove <name> [--stop]`
+
+Remove a bot, and its worktree when that has no changes; its vault note and its branch stay
+
+- `--stop`: Stop its sessions first; without it a bot with one that has not ended stays
+
+Example: `mesa bots remove scout`
+
+### `mesa bots chat <name>`
+
+The bot's Home session, the one chat with it: opened on its project (General with none) when there is none, woken when it sleeps
+
+Example: `mesa bots chat scout`
+
+### `mesa bots ask <name> <text> [--yes] [--force]`
+
+Type a prompt into the bot's Home session as mesa send does, opening it first when there is none
+
+- `--yes`: Send it when the guardrail would ask first
+- `--force`: Send it past a guardrail block, or to a session waiting on a person
+
+Example: `mesa bots ask scout "what changed in the tide tables this week?"`
+
+### `mesa bots remember [words...]`
+
+Add one dated fact to a bot's memory in its vault note, at most 500 characters; inside the bot's own sessions its name may be left out
+
+Example: `mesa bots remember scout "tide heights are in metres"`
+
+### `mesa bots forget <name> <line>`
+
+Take one line out of a bot's memory, by its number in mesa bots show
+
+Example: `mesa bots forget scout 2`
+
 ## browser
 
 ### `mesa browser annotate-preview <session> --url <string> --title <string> --selector <string> --text <string> --comment <string> --selection-profile <string>`
@@ -2479,7 +2548,7 @@ Example: `mesa panel a1b2c3d4 /usage`
 
 ## sessions
 
-### `mesa sessions [id] [--children] [--all] [--archived] [--tree] [--full]`
+### `mesa sessions [id] [--children] [--all] [--archived] [--tree] [--full] [--bots]`
 
 List the sessions, foreign ones too, by attention: agent (a headless one says run), state (and whether it is unread), confidence, attention, context use (ctx), running time, last output (or what a queued one waits on, or, with --archived, when it was archived)
 
@@ -2488,6 +2557,7 @@ List the sessions, foreign ones too, by attention: agent (a headless one says ru
 - `--archived`: Only archived sessions, newest archive first, each with archivedAt
 - `--tree`: Children under their parent, indented; --json adds each row its depth
 - `--full`: With --json inside a session's window, every field of each row, not the agent view
+- `--bots`: Also the sessions of bots that keep out of this list (mesa bots set <name> showInSessions true shows one's always)
 
 Example: `mesa sessions --tree`
 

@@ -549,7 +549,7 @@ fn branch_name(cwd: &str, name: &str) -> Option<Result<String, String>> {
 }
 
 /// `branchName`, a git that does not answer as core's internal error.
-fn checked_branch(
+pub(crate) fn checked_branch(
     cwd: &str,
     name: &str,
 ) -> Result<Result<String, String>, crate::sessions::window::tmux::Failed> {

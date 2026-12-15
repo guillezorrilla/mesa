@@ -172,7 +172,10 @@ pub fn host(call: &Call) -> Option<ExitCode> {
     let dirs = crate::sessions::start::additional::dirs(&record);
     let deny = crate::agents::command::review_deny(&agent, record.get("review"));
     let launch = crate::agents::command::Launch {
-        defaults: &config["agents"],
+        defaults: &crate::agents::permission_modes::session_defaults(
+            &config["agents"],
+            text("permissionMode"),
+        ),
         model: text("model"),
         effort: text("effort"),
     };

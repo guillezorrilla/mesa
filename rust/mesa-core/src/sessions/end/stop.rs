@@ -275,8 +275,8 @@ pub fn stop_live(
             patch.push(("sleeping", None));
         }
         // Its parent stopping it: its ended news then waits for the parent's next (#1445).
-        if let Some(by) =
-            crate::profile::context::window_id().filter(|w| current["parent"] == w.as_str())
+        if let Some(by) = crate::profile::context::window_id()
+            .filter(|w| current.get("parent").is_some_and(|p| p == w.as_str()))
         {
             patch.push(("stoppedBy", Some(json!(by))));
         }

@@ -11,6 +11,7 @@ use serde_json::Value;
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data, usage_error};
 use crate::shared::schema::*;
+use crate::shared::yaml_list::parsed;
 
 const HEADER: &str = "Mesa automations: install the scheduler explicitly to run these rules.";
 const AGENT_STATES: &[&str] = &[
@@ -139,33 +140,13 @@ fn update<T>(
     file: &Path,
     change: impl FnOnce(&mut Vec<Value>) -> Result<T, Failure>,
 ) -> Result<T, Failure> {
-    crate::shared::locked::with_file_lock(file, || {
-        let mut rules = rules(file)?;
-        let out = change(&mut rules)?;
-        let shown = file.display().to_string();
-        let next = parsed(&rules_schema(), &Value::Array(rules), &shown)?;
-        let text = crate::shared::yaml::write(&next, Some(HEADER));
-        crate::shared::state::written(file, text.as_bytes(), 0o600)?;
-        Ok(out)
-    })?
-}
-
-/// `parseWith(schema, value, file)`: the parsed value or its invalid_config.
-fn parsed(s: &S, value: &Value, file: &str) -> Result<Value, Failure> {
-    check(s, Some(value))
-        .map(Option::unwrap_or_default)
-        .map_err(|issues| invalid_config(file, &issues))
+    crate::shared::yaml_list::update(file, &rules_schema(), HEADER, change)
 }
 
 /// `readYaml(file, AutomationRulesSchema)`, none when there is no file: the rules, or core's
 /// error for a file that does not read or parse.
 pub fn rules(file: &Path) -> Result<Vec<Value>, Failure> {
-    if !file.exists() {
-        return Ok(Vec::new());
-    }
-    let read = crate::shared::yaml::read(file, &crate::shared::state::read_text(file)?)?;
-    let rules = parsed(&rules_schema(), &read, &file.display().to_string())?;
-    Ok(rules.as_array().cloned().unwrap_or_default())
+    crate::shared::yaml_list::read(file, &rules_schema())
 }
 
 /// As `rules`, for callers that take an `Option`.

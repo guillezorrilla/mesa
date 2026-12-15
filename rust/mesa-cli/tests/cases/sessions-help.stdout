@@ -16,6 +16,7 @@ Flags:
   --archived  Only archived sessions, newest archive first, each with archivedAt
   --tree      Children under their parent, indented; --json adds each row its depth
   --full      With --json inside a session's window, every field of each row, not the agent view
+  --bots      Also the sessions of bots that keep out of this list (mesa bots set <name> showInSessions true shows one's always)
 
 Global flags:
   --profile <string>  Select the profile (default: MESA_PROFILE, else "default")

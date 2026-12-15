@@ -410,7 +410,7 @@ fn start_session(
     }
     if kind != "terminal"
         && let Some(linker) = &start.skills
-        && linker.link(&cwd).is_none()
+        && linker.with(record.get("skills")).link(&cwd).is_none()
     {
         warnings.push(format!("skills not synced into {cwd}"));
     }
@@ -436,9 +436,16 @@ fn start_session(
         _ => {}
     }
     let dirs = crate::sessions::start::additional::dirs(&record);
-    if text("agent")
-        .is_some_and(|a| crate::agents::command::sandbox_override(a, &ctx.config["agents"], &dirs))
-    {
+    if text("agent").is_some_and(|a| {
+        crate::agents::command::sandbox_override(
+            a,
+            &crate::agents::permission_modes::session_defaults(
+                &ctx.config["agents"],
+                text("permissionMode"),
+            ),
+            &dirs,
+        )
+    }) {
         warnings.push(crate::agents::command::SANDBOX_OVERRIDE_WARNING.into());
     }
     // A native background start: the job first, its window attached to it; stopped again when the

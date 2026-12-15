@@ -69,6 +69,9 @@ fn swap(call: &Call, config: Value) -> Result<ExitCode, ExitCode> {
     if let Some(why) = crate::sessions::start::open::probe(to) {
         return Err(fail(json, "agent_unavailable", &why));
     }
+    if let Some(why) = crate::agents::permission_modes::refusal(to, text("permissionMode")) {
+        return Err(fail(json, "agent_unavailable", &why));
+    }
     if to == old {
         return refuse(format!("already runs {to}"));
     }
@@ -142,7 +145,10 @@ fn swap(call: &Call, config: Value) -> Result<ExitCode, ExitCode> {
     // The old agent's hooks spoke for it, not for the new one.
     let _ = std::fs::remove_file(events_dir.join(format!("{id}.jsonl")));
     let launch = agents::Launch {
-        defaults: &ctx.config["agents"],
+        defaults: &crate::agents::permission_modes::session_defaults(
+            &ctx.config["agents"],
+            text("permissionMode"),
+        ),
         model: None,
         effort: None,
     };

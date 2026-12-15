@@ -9,6 +9,7 @@ use std::process::ExitCode;
 
 use serde_json::{Map, Value, json};
 
+use crate::agents::permission_modes::{CLAUDE_PERMISSION_MODES, CODEX_PRESETS};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 
@@ -17,23 +18,8 @@ const CLAUDE_MODEL_ALIASES: [&str; 4] = ["opus", "sonnet", "haiku", "fable"];
 /// launch-flags.ts EFFORTS.
 const CLAUDE_EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
 const CODEX_EFFORTS: [&str; 5] = ["minimal", "low", "medium", "high", "xhigh"];
-/// names.ts CLAUDE_PERMISSION_MODES.
-const CLAUDE_PERMISSION_MODES: [&str; 6] = [
-    "acceptEdits",
-    "auto",
-    "bypassPermissions",
-    "manual",
-    "dontAsk",
-    "plan",
-];
 /// control-choices.ts CLAUDE_MODES, in Claude Desktop's order.
 const CLAUDE_MODES: [&str; 5] = ["auto", "manual", "acceptEdits", "plan", "bypassPermissions"];
-/// codex/presets.ts CODEX_PRESETS: id, approval policy, sandbox.
-const CODEX_PRESETS: [(&str, &str, &str); 3] = [
-    ("read-only", "on-request", "readOnly"),
-    ("auto", "on-request", "workspaceWrite"),
-    ("full-access", "never", "dangerFullAccess"),
-];
 /// How long a change waits for the agent to confirm it, and how often it looks.
 const CONFIRM_MS: u64 = 10_000;
 const POLL_MS: u64 = 25;
@@ -447,6 +433,11 @@ fn confirmed(
         }
     }
     (model && effort && mode).then_some(Ok(()))
+}
+
+/// Session `id`'s permission mode changed as `mesa sessions mode` changes it.
+pub(crate) fn set_mode(call: &Call, id: &str, mode: &str) -> Result<(), Failure> {
+    apply(call, id, None, None, Some(mode)).map(|_| ())
 }
 
 /// `applyControls`: session `id`'s model, effort or mode changed through its host, its controls

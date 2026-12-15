@@ -1,0 +1,66 @@
+//! One bot's sessions never control another's: what `mesa` refuses when a bot's session runs it.
+
+use crate::bots::crew::Crew;
+use crate::cli::dispatch::Call;
+use crate::cli::output::Failure;
+
+/// Commands that name a session and only read it.
+const READS: &[&str] = &[
+    "chat",
+    "diff",
+    "ports",
+    "queue list",
+    "read",
+    "reports",
+    "review notes",
+    "review responses",
+    "sessions controls",
+    "show",
+];
+
+/// Refuses `call` from a bot's session when it acts on another bot, or changes a permission mode.
+pub(crate) fn check(call: &Call) -> Result<(), Failure> {
+    let name = call.name.as_str();
+    let to_bot = matches!(name, "bots ask" | "bots chat" | "bots show");
+    let target = if to_bot {
+        call.one("name")
+    } else {
+        call.one("session").filter(|_| !READS.contains(&name))
+    };
+    let Some(target) = target else {
+        return Ok(());
+    };
+    if crate::profile::context::window_id().is_none() || crate::bots::store::list(call)?.is_empty()
+    {
+        return Ok(());
+    }
+    let crew = Crew::load(call)?;
+    let Some(own) = crew.caller_bot() else {
+        return Ok(());
+    };
+    let refuse = |message: String| Err(Failure::new("usage", message));
+    if name == "sessions mode" {
+        return refuse(format!(
+            "the permission mode of a bot's sessions is the person's: {own} cannot change one"
+        ));
+    }
+    let more = call.rest("more").iter().map(String::as_str);
+    for target in std::iter::once(target).chain(more) {
+        let other = if to_bot {
+            Some(target)
+        } else {
+            crew.bot_of(target)
+        };
+        if let Some(other) = other.filter(|other| !other.eq_ignore_ascii_case(own)) {
+            return refuse(format!(
+                "{own}, a bot, cannot act on another bot or read its memory, and {} {other}",
+                if to_bot {
+                    "this names".to_owned()
+                } else {
+                    format!("{target} belongs to")
+                }
+            ));
+        }
+    }
+    Ok(())
+}

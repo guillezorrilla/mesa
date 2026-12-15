@@ -113,6 +113,7 @@ fn set_project(call: &Call) -> Result<ExitCode, Failure> {
 }
 
 /// A library skill (`LibrarySkill`).
+#[derive(Clone)]
 struct Skill {
     name: String,
     description: String,
@@ -484,6 +485,7 @@ fn link(
 
 /// `skills.linkInto(project, folder)` as a session's start runs it: Mesa's library and the
 /// skills the project enables, read before the session is written.
+#[derive(Clone)]
 pub struct Linker {
     library_dir: String,
     library: Vec<Skill>,
@@ -513,6 +515,18 @@ pub fn run_linker(call: &Call, project: Option<&str>, run: Option<&str>) -> Opti
 }
 
 impl Linker {
+    /// With the skills a session's record adds (its bot's) to its project's.
+    pub(crate) fn with(&self, extra: Option<&Value>) -> Linker {
+        let mut linker = self.clone();
+        let names = extra.and_then(Value::as_array).into_iter().flatten();
+        for name in names.filter_map(Value::as_str) {
+            if !linker.enabled.iter().any(|e| e == name) {
+                linker.enabled.push(name.to_owned());
+            }
+        }
+        linker
+    }
+
     /// Links them into `folder`; `None` when that fails (the start's warning).
     pub fn link(&self, folder: &str) -> Option<()> {
         link(&self.library_dir, &self.library, &self.enabled, folder)

@@ -88,6 +88,7 @@ pub(crate) fn agent_row(s: &Value) -> Value {
     put("state", s.pointer("/lastState/state"));
     put("confidence", s.pointer("/lastState/confidence"));
     put("parent", given("parent").filter(|_| managed));
+    put("bot", given("bot").filter(|_| managed));
     // labels.ts `sessionBranch`.
     let branch = [
         &s["gitBranch"],
@@ -111,6 +112,9 @@ fn answer(call: &Call) -> Option<ExitCode> {
         return Some(code);
     }
     let json = call.json;
+    if let Err(failure) = crate::bots::guard::check(call) {
+        return Some(failure.answer(json));
+    }
     match call.name.as_str() {
         "config" => match crate::profile::config::loaded(call) {
             Err(code) => Some(code),
@@ -314,6 +318,10 @@ fn answer(call: &Call) -> Option<ExitCode> {
                         None => return Some(fail(json, "internal", &unlisted(&sessions))),
                     },
                 };
+                let rows = match crate::bots::crew::marked(call, rows, call.values.given("bots")) {
+                    Ok(rows) => rows,
+                    Err(failure) => return Some(failure.answer(json)),
+                };
                 let rows = if call.values.given("tree") {
                     crate::sessions::board::look::tree(rows)
                 } else {
@@ -503,6 +511,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "vault context" => crate::vault::project_context::answer(call),
         "vault mcp" => crate::vault::mcp::answer(call),
         "automations add" => crate::automations::rules::answer(call),
+        name if name.starts_with("bots ") => crate::bots::command::answer(call),
         "worktrees rerun" => crate::worktrees::rerun::answer(call),
         "logs projects" | "logs envs" | "logs setup" | "logs login" | "logs enable" => {
             crate::logs::cloud::answer(call)

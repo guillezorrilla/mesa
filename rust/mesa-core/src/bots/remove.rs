@@ -1,0 +1,61 @@
+//! `mesa bots remove`: the bot's record taken out once no session of it runs, then its worktree
+//! when that has no change; its vault note and its branch stay.
+
+use std::process::ExitCode;
+
+use serde_json::{Value, json};
+
+use crate::bots::crew::{self, Crew};
+use crate::bots::{note, store};
+use crate::cli::dispatch::Call;
+use crate::cli::output::{Failure, say_data};
+
+pub(crate) fn remove(call: &Call, bot: &Value) -> Result<ExitCode, Failure> {
+    let crew = Crew::load(call)?;
+    crew::refuse_from_a_bot(&crew, "removing a bot")?;
+    let name = bot["name"].as_str().unwrap_or_default();
+    let live: Vec<Value> = crew.live(name).into_iter().cloned().collect();
+    let ids: Vec<&str> = live.iter().filter_map(|r| r["id"].as_str()).collect();
+    if !ids.is_empty() && !call.values.given("stop") {
+        let message = format!(
+            "{name} has sessions that have not ended ({}); stop them, or pass --stop",
+            ids.join(", ")
+        );
+        return Err(Failure::new("usage", message).with(json!({"sessions": ids})));
+    }
+    for record in &live {
+        stop(call, record)?;
+    }
+    store::update(call, |bots| {
+        let at = store::position(bots, name).ok_or_else(|| store::unknown(name))?;
+        bots.remove(at);
+        Ok(())
+    })?;
+    let path = note::path(name);
+    let mut data = json!({"bot": bot, "note": path, "stopped": ids});
+    let mut text = format!("removed {name}; its note {path} stays in the vault");
+    match crate::bots::worktree::remove(call, bot) {
+        Ok(None) => {}
+        Ok(Some(worktree)) => {
+            let branch = crate::bots::worktree::branch(bot);
+            text.push_str(&format!(", and its branch {branch} in the project"));
+            data["worktree"] = json!({"removed": worktree, "branch": branch});
+        }
+        Err(why) => {
+            text.push_str(&format!("\nwarning: {why}"));
+            data["warning"] = json!(why);
+        }
+    }
+    Ok(say_data(call.json, &data, &text))
+}
+
+/// The session `record` stopped as `mesa stop` does.
+pub(crate) fn stop(call: &Call, record: &Value) -> Result<(), Failure> {
+    let id = record["id"].as_str().unwrap_or_default();
+    let refused = |why: String| Failure::internal(format!("could not stop session {id}: {why}"));
+    crate::sessions::end::stop::stoppable(call, record)
+        .ok_or_else(|| refused("tmux does not answer".into()))?;
+    crate::sessions::end::stop::stop_session(call, &crew::sessions(call), record, false)
+        .map(|_| ())
+        .map_err(|failed| refused(failed.message))
+}

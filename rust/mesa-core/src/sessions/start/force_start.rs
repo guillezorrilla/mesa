@@ -203,7 +203,10 @@ pub fn start_queued(
             .and_then(Value::as_str)
             .map(str::to_owned);
         let launch = agents::Launch {
-            defaults: &ctx.config["agents"],
+            defaults: &crate::agents::permission_modes::session_defaults(
+                &ctx.config["agents"],
+                claimed.get("permissionMode").and_then(Value::as_str),
+            ),
             model: model.as_deref(),
             effort: effort.as_deref(),
         };

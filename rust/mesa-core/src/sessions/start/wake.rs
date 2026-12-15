@@ -80,6 +80,12 @@ pub fn wake(call: &Call, ctx: &Ctx, found: Map<String, Value>) -> Option<Result<
     if ended || agent == "terminal" {
         return not_asleep();
     }
+    // A bot's own Home has no limit to keep to.
+    if found.get("bot").is_none()
+        && let Err(failure) = crate::bots::workers::place(call, &found)
+    {
+        return Some(Err((failure.code, failure.message)));
+    }
     let project = text("project")?.to_owned();
     let dir = match crate::sessions::start::launch::project_dir(call, &project)? {
         Ok(dir) => dir,
@@ -156,7 +162,10 @@ pub fn wake(call: &Call, ctx: &Ctx, found: Map<String, Value>) -> Option<Result<
         let _ = crate::sessions::window::tmux::call(&ctx.socket, &["kill-window", "-t", &target]);
     }
     let launch = agents::Launch {
-        defaults: &ctx.config["agents"],
+        defaults: &crate::agents::permission_modes::session_defaults(
+            &ctx.config["agents"],
+            text("permissionMode"),
+        ),
         model: text("model"),
         effort: text("effort"),
     };

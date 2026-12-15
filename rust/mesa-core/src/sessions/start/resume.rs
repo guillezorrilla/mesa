@@ -29,6 +29,11 @@ pub fn resume(
             "session {id} is a plain terminal; open a new one instead"
         ));
     }
+    if old.get("bot").is_none()
+        && let Err(failure) = crate::bots::workers::place(call, old)
+    {
+        return Some(Err((failure.code, failure.message)));
+    }
     let project = text("project")?.to_owned();
     let Some(conversation) = text("backgroundId")
         .or(text("agentSessionId"))
@@ -74,6 +79,15 @@ pub fn resume(
         return Some(Err(("not_found", message)));
     }
     let values: Vec<Value> = records.into_iter().map(Value::Object).collect();
+    if let Some(bot) = text("bot") {
+        let crew = crate::bots::crew::Crew::of(values.clone());
+        if let Some(home) = crew.home(bot).filter(|home| home["id"] != id.as_str()) {
+            return usage(format!(
+                "{bot} has one Home, and session {} is it now: stop it first",
+                home["id"].as_str()?
+            ));
+        }
+    }
     let holders = crate::sessions::record::holders::worktree_holders(&values);
     if let Some(taken) =
         crate::sessions::record::holders::taken_over(&Value::Object(old.clone()), &holders).first()
@@ -137,6 +151,7 @@ pub fn resume(
         "additional",
         "agentSessionId",
         "goal",
+        "bot",
         "parent",
         "worktree",
         "cwd",
@@ -153,6 +168,11 @@ pub fn resume(
             fields.insert(key.into(), v.clone());
         }
     }
+    fields.extend(crate::bots::workers::carried(call, old));
+    let permission = fields
+        .get("permissionMode")
+        .and_then(Value::as_str)
+        .map(str::to_owned);
     fields.insert("resumedFrom".into(), json!(id));
     let claimed = std::cell::RefCell::new(None::<String>);
     let prepare = |created: Map<String, Value>| {
@@ -170,7 +190,10 @@ pub fn resume(
         Some(created)
     };
     let launch = agents::Launch {
-        defaults: &ctx.config["agents"],
+        defaults: &crate::agents::permission_modes::session_defaults(
+            &ctx.config["agents"],
+            permission.as_deref(),
+        ),
         model: text("model"),
         effort: text("effort"),
     };

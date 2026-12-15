@@ -68,9 +68,21 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
             "unknown handoff agent {asked}; use claude, codex, or antigravity"
         ));
     }
-    let agent = requested.unwrap_or(&own).to_owned();
+    // A bot's Home: its successor is the bot's next Home, started as the bot is now.
+    let bot = text("bot").and_then(|name| crate::bots::store::get(call, name).ok());
+    if let (true, Some(bot)) = (keep, &bot) {
+        let name = bot["name"].as_str().unwrap_or_default();
+        return refuse(format!(
+            "{name} has one Home, so it cannot be kept beside its successor"
+        ));
+    }
+    if keep && let Err(failure) = crate::bots::workers::place(call, &from) {
+        return Some(failure.answer(json));
+    }
+    let its = |key: &str| bot.as_ref().and_then(|b| b[key].as_str());
+    let agent = requested.or(its("agent")).unwrap_or(&own).to_owned();
     // The session's mode goes over only with its own agent.
-    let mode = requested.is_none().then(|| text("mode")).flatten();
+    let mode = text("mode").filter(|_| agent == own && requested.is_none());
     if requested.is_none() && from.get("background").is_some_and(|b| b == true) {
         return None;
     }
@@ -89,6 +101,13 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
         return refuse(format!(
             "session {id} has no goal for a successor to start from; open one with mesa open --goal"
         ));
+    };
+    let goal = match &bot {
+        Some(bot) => match crate::bots::brief::goal(&ctx.config, bot) {
+            Ok(brief) => brief,
+            Err(failure) => return Some(failure.answer(json)),
+        },
+        None => goal,
     };
     if !Path::new(&note).exists() {
         return Some(fail(
@@ -144,10 +163,23 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
     let agent_session_id =
         (agent == "claude").then(|| crate::shared::state::uuid().expect("a UUID"));
     let handoffs = crate::profile::context::path_of(call, "handoffs");
+    // A bot's model is one of its own agent's.
+    let of_bot = |key: &str| its(key).filter(|_| its("agent") == Some(agent.as_str()));
+    let carried = crate::bots::workers::carried(call, &from);
+    let permission = carried
+        .get("permissionMode")
+        .and_then(Value::as_str)
+        .map(str::to_owned);
+    if let Some(why) = crate::agents::permission_modes::refusal(&agent, permission.as_deref()) {
+        return Some(fail(json, "agent_unavailable", &why));
+    }
     let launch = agents::Launch {
-        defaults: &ctx.config["agents"],
-        model: None,
-        effort: None,
+        defaults: &crate::agents::permission_modes::session_defaults(
+            &ctx.config["agents"],
+            permission.as_deref(),
+        ),
+        model: of_bot("model"),
+        effort: of_bot("effort"),
     };
     let command = |sid: &str, goal: &str| {
         let start = agents::Start {
@@ -185,6 +217,15 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
     if let Some(a) = &agent_session_id {
         fields.insert("agentSessionId".into(), json!(a));
     }
+    for key in ["model", "effort"] {
+        if let Some(v) = of_bot(key) {
+            fields.insert(key.into(), json!(v));
+        }
+    }
+    if let Some(name) = text("bot") {
+        fields.insert("bot".into(), json!(name));
+    }
+    fields.extend(carried);
     fields.insert("parent".into(), json!(id));
     if let Some(w) = from.get("worktree") {
         fields.insert("worktree".into(), w.clone());
