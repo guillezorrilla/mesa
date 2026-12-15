@@ -13,11 +13,11 @@ use crate::worktrees::apply::{Past, remove};
 use crate::worktrees::list::{format_bytes, measure_sizes};
 use crate::worktrees::stale::{Rule, Scan, changed, idle_days, scan, total};
 
-/// One worktree the token covers: its path, and its own remove preview's token.
-pub(crate) type Item = (String, String);
+/// One worktree the token covers: its path, its own remove preview's token, and when the scan found
+/// it last active, as an ignored file's edit shows only there.
+pub(crate) type Item = (String, String, String);
 
-/// The batch's token: every worktree's path and its preview's token, so the apply knows what was
-/// shown and which one changed since.
+/// The batch's token: every item, so the apply knows what was shown and which one changed since.
 fn token_of(items: &[Item]) -> String {
     crate::shared::base64url::encode(json!(items).to_string().as_bytes())
 }
@@ -33,17 +33,19 @@ pub(crate) fn attempt<T>(f: impl FnOnce() -> Result<T, ExitCode>) -> Result<T, S
 }
 
 /// The worktrees of `scan` as the apply takes them: each one's remove preview must refuse nothing
-/// but what a merged branch settles. One that does not is moved to `left_out` with why.
+/// but what a merged branch settles, at the commit the scan found merged. One that does not is moved
+/// to `left_out` with why.
 pub(crate) fn items(call: &Call, project: &str, scan: &mut Scan) -> Vec<Item> {
     let mut items = Vec::new();
     for row in std::mem::take(&mut scan.rows) {
         let path = row["path"].as_str().unwrap_or_default().to_owned();
         match removable(call, project, &path) {
+            Ok((preview, _)) if scan.heads.get(&path) != Some(&preview["head"]) => {
+                scan.left_out.push((path, "it has new commits".into()));
+            }
             Ok((preview, _)) => {
-                items.push((
-                    path,
-                    preview["token"].as_str().unwrap_or_default().to_owned(),
-                ));
+                let s = |value: &Value| value.as_str().unwrap_or_default().to_owned();
+                items.push((path, s(&preview["token"]), s(&row["lastActivity"])));
                 scan.rows.push(row);
             }
             Err(why) => scan.left_out.push((path, why)),
@@ -128,7 +130,7 @@ pub(crate) fn remove_all(
                 done.failed = Some(json!({"path": item.0, "message": message}));
                 done.left = items[i + 1..]
                     .iter()
-                    .map(|(path, _)| path.clone())
+                    .map(|(path, ..)| path.clone())
                     .collect();
                 break;
             }
@@ -147,11 +149,15 @@ fn remove_one(call: &Call, project: &str, item: &Item) -> Result<Value, String> 
 pub(crate) fn still(
     call: &Call,
     project: &str,
-    (path, token): &Item,
+    (path, token, active): &Item,
 ) -> Result<(Value, String), String> {
     let (preview, root) = removable(call, project, path)?;
     if preview["token"] != token.as_str() {
         return Err("it changed since the scan".into());
+    }
+    let last = crate::worktrees::stale::last_activity(path).map(crate::shared::state::iso);
+    if last.as_ref() != Some(active) {
+        return Err("it was active since the scan".into());
     }
     Ok((preview, root))
 }
@@ -262,7 +268,11 @@ mod tests {
 
     #[test]
     fn a_token_reads_back_as_the_worktrees_it_covers() {
-        let items = vec![("/code/tide pool".to_owned(), "ab12".to_owned())];
+        let items = vec![
+            ["/code/tide pool", "ab12", "2026-01-02T03:04:05.000Z"]
+                .map(str::to_owned)
+                .into(),
+        ];
         assert_eq!(items_of(&token_of(&items)), Some(items));
         assert_eq!(items_of("not a token"), None);
         assert_eq!(items_of("abc123"), None);

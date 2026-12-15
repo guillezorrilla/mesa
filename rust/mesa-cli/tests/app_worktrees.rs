@@ -505,6 +505,24 @@ fn worktrees_apply_stale_stops_at_the_first_that_changed() {
     assert!(message.contains("ee000007"), "{message}");
 }
 
+/// An ignored file edited after the preview keeps its worktree: git's status never shows it.
+#[test]
+fn worktrees_apply_stale_keeps_one_used_since_the_preview() {
+    let live = Live::new();
+    let root = live.home.join("code/lantern-cove");
+    std::fs::write(root.join(".git/info/exclude"), ".env\n").unwrap();
+    let path = worktree(&live, "feat/a", 9, true);
+    std::fs::write(format!("{path}/.env"), "A=1").unwrap();
+    let preview = live.json(&[&PREVIEW[..], &["--idle", "0"]].concat(), &[])["data"].clone();
+    assert_eq!(branches(&preview["rows"]), ["feat/a"], "{preview}");
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    std::fs::write(format!("{path}/.env"), "A=2").unwrap();
+
+    let done = apply(&live, &preview["token"]);
+    assert_eq!(done["failed"]["message"], "it was active since the scan");
+    assert!(std::path::Path::new(&path).exists());
+}
+
 /// `worktrees sweep` removes what is idle for the setting's days, with a receipt and one Inbox
 /// notice, at most once an hour; one pinned or opened within a day stays, and so does a project
 /// whose mesa.yaml turns it off.

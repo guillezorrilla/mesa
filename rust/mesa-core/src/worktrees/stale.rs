@@ -41,6 +41,8 @@ pub(crate) struct Scan {
     pub left_out: Vec<(String, String)>,
     /// How many of those could not be read.
     pub unknown: usize,
+    /// The commit each of `rows` was found merged at, by path.
+    pub heads: std::collections::HashMap<String, Value>,
 }
 
 impl Scan {
@@ -178,6 +180,7 @@ pub(crate) fn scan(
         rows: Vec::new(),
         left_out: Vec::new(),
         unknown: 0,
+        heads: std::collections::HashMap::new(),
     };
     step(0, linked.len(), &[]);
     for (i, some) in linked.chunks(AT_ONCE).enumerate() {
@@ -206,6 +209,7 @@ pub(crate) fn scan(
         let measured = crate::worktrees::list::measure_sizes(Path::new(&sizes), &paths, false)
             .map_err(|f| f.answer(json))?;
         for ((path, row, reason, last_ms), (bytes, _)) in finished.into_iter().zip(measured) {
+            found.heads.insert(path.clone(), row["head"].clone());
             found.rows.push(json!({
                 "path": path,
                 "branch": row["branch"],
@@ -377,7 +381,7 @@ fn holds(root: &str, tip: &str, head: &str) -> bool {
 
 /// When a clean worktree last changed: its last commit, or the newest of its tracked files and of
 /// its top ignored entries (an edited .env; not each file in node_modules).
-fn last_activity(path: &str) -> Option<i64> {
+pub(crate) fn last_activity(path: &str) -> Option<i64> {
     let git = |args: &[&str]| crate::git::command::git_within(path, args, 30)?.ok();
     let commit: i64 = js_trim(&git(&["log", "-1", "--format=%ct"])?)
         .parse()
