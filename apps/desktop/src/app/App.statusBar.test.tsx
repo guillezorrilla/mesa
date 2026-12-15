@@ -75,7 +75,7 @@ test('the status bar shows a chip per agent with a reading; focus shows its deta
   expect(text('limit-details-codex')).toContain('5-hour12% used');
   expect(text('limit-details-codex')).toContain('Balance 140 credits');
   expect(text('limit-details-codex')).toContain('Read 42m ago');
-  await click(button('Refresh Codex'));
+  await click(button('Refresh all'));
   expect(calls.some((args) => args.join(' ').includes('usage limits --refresh'))).toBe(true);
 
   await click(chip('claude'));

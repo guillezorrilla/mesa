@@ -11,7 +11,7 @@ import { type PercentShown, PlanLimitList } from './PlanLimitList';
 
 /**
  * One agent's plan limits, as the status bar's hover shows them (#1315, the chat's gauges): its
- * plan and Refresh, every window a gauge with its reset, its credit balance, the reading's age
+ * plan and Refresh all, every window a gauge with its reset, its credit balance, the reading's age
  * (amber and the gauges dimmed once stale) and Open Usage.
  */
 export function LimitDetails(props: {
@@ -37,7 +37,7 @@ export function LimitDetails(props: {
           )}
         </span>
         <IconButton
-          label={`Refresh ${agent.name}`}
+          label="Refresh all"
           icon={RefreshCw}
           size="icon-xs"
           disabled={props.refreshing}
