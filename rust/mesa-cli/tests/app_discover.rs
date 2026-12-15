@@ -138,12 +138,17 @@ fn discover_adopt_live_reopens_a_running_session_with_its_receipt() {
         "{receipt}"
     );
     // The window's claude starts in the case's tmux, a moment after the command answers.
+    // The fake claude also answers --version first, so wait for the resume call itself.
     let args = live.home.join("claude-args");
     let since = std::time::Instant::now();
-    while !args.exists() && since.elapsed().as_secs() < 20 {
+    let mut started = String::new();
+    while since.elapsed().as_secs() < 20 {
+        started = std::fs::read_to_string(&args).unwrap_or_default();
+        if started.contains("--resume") {
+            break;
+        }
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
-    let started = live.read("claude-args");
     assert!(
         started.contains(&format!("--resume|{sid}|--dangerously-skip-permissions|")),
         "{started}"
