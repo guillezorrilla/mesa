@@ -6,12 +6,16 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
+use crate::automations::run_event::{
+    Done, WAITING, event_of, quiet_failure, to_holder, with_event,
+};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 
-/// `automationAction` for `run`: what the ledger keeps as its result, or the failure's message
-/// redacted and whether the guardrail asked; `None` before anything is done for the original's.
-pub fn automation(call: &Call, run: &Value) -> Option<Result<Value, (bool, String)>> {
+/// `automationAction` for `run`: what the ledger keeps as its result, or the status the run takes
+/// (`pending` when the guardrail asked, `queued` while it waits for a busy session, else
+/// `failed`) with the failure's message redacted; `None` before anything is done for the original's.
+pub fn automation(call: &Call, run: &Value) -> Option<Result<Value, (&'static str, String)>> {
     let rule = &run["rule"];
     let (name, action) = (rule["name"].as_str()?, rule["run"].as_str()?);
     let project = rule["project"].as_str()?;
@@ -91,6 +95,10 @@ pub fn automation(call: &Call, run: &Value) -> Option<Result<Value, (bool, Strin
         }
         Err(failure) => {
             let message = crate::shared::redact::whole(&failure.message, &home, &secrets);
+            // Nothing was done yet: no receipt until the run is tried again.
+            if failure.code == WAITING {
+                return Some(Err(("queued", message)));
+            }
             if let Ok(vault) = &vault {
                 let blocked = failure.code == "guardrail_blocked";
                 let status = if blocked { "blocked" } else { "failed" };
@@ -114,12 +122,10 @@ pub fn automation(call: &Call, run: &Value) -> Option<Result<Value, (bool, Strin
                 .as_ref()
                 .is_some_and(|d| d["verdict"] == "ask")
                 && failure.code == "guardrail_blocked";
-            Some(Err((ask, message)))
+            Some(Err((if ask { "pending" } else { "failed" }, message)))
         }
     }
 }
-
-use crate::automations::run_event::{Done, event_of, quiet_failure, to_holder, with_event};
 
 /// The guardrail's gate on the action, its Decision kept; a stop as the failure.
 fn gate(

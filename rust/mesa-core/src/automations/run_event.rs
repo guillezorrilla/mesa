@@ -6,6 +6,9 @@ use serde_json::{Map, Value, json};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 
+/// The failure code of a run that waits for the session holding its branch to be idle.
+pub const WAITING: &str = "waiting";
+
 /// What an action did: its result and warning, or its failure.
 pub type Done = Result<(Value, Option<String>), Failure>;
 
@@ -53,8 +56,8 @@ pub fn quiet_failure() -> Failure {
 }
 
 /// A `pr` run's event typed into the unended session holding `branch` of `project`, as PR event
-/// delivery would: only while it is idle, with a decision receipt of the board's placement.
-/// `Some(None)` when no session holds it.
+/// delivery would: only while it is idle, with a decision receipt of the board's placement; a
+/// `WAITING` failure while it is not. `Some(None)` when no session holds it.
 pub fn to_holder(
     call: &Call,
     config: &Value,
@@ -90,13 +93,13 @@ pub fn to_holder(
     };
     let placement = match crate::sessions::input::idle_delivery::idle_placement(row, threshold) {
         None => return not_typed("it has no state".to_owned()),
-        // shortcut: a holder mid-turn fails the run, where PR events wait for its next idle turn;
-        // with sessions.prEvents on, PR event delivery still tells it. Requeue for a later tick
-        // if runs get lost this way.
+        // A holder mid-turn waits, as PR events do: the run stays queued for a later tick.
         Some(Err(waiting)) => {
             let text = |k: &str| waiting.get(k).and_then(Value::as_str).map(str::to_owned);
             let state = text("state").unwrap_or_default();
-            return not_typed(text("reason").unwrap_or(format!("it is {state}")));
+            let why = text("reason").unwrap_or(format!("it is {state}"));
+            let message = format!("waiting for session {id}, which holds {branch}: {why}");
+            return Some(Some(Err(Failure::new(WAITING, message))));
         }
         Some(Ok(placement)) => placement,
     };

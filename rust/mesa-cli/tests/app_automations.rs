@@ -746,40 +746,37 @@ fn failed_check(live: &Live) -> Value {
     runs
 }
 
-/// A session already holding the branch is told instead, and only while idle: one mid-turn
-/// gets nothing typed and no second session starts.
+/// A session already holding the branch is told instead, and only while idle: mid-turn, the run
+/// waits queued with nothing typed and no second session started; once idle, the next tick tells it.
 #[test]
-fn a_session_holding_the_branch_is_told_not_a_second_one_started() {
+fn a_busy_session_holding_the_branch_is_told_once_idle() {
     let live = check_rule();
-    hold_branch(
-        &live,
-        json!({"lastState": {"state": "working", "confidence": 0.9, "at": "2026-01-01T10:00:00.000Z", "source": "hook"}}),
-    );
+    let state = |state: &str| json!({"lastState": {"state": state, "confidence": 0.9, "at": "2026-01-01T10:00:00.000Z", "source": "hook"}});
+    hold_branch(&live, state("working"));
     let runs = failed_check(&live);
-    assert_eq!(runs[0]["status"], "failed", "{runs}");
+    assert_eq!(runs[0]["status"], "queued", "{runs}");
     let reason = runs[0]["reason"].as_str().unwrap_or_default();
     assert!(
-        reason.starts_with("session ab12cd34 holds fix-tide and was not told"),
+        reason.starts_with("waiting for session ab12cd34, which holds fix-tide"),
         "{reason}"
     );
     let board = live.json(&["sessions", "--json"], &[]);
     assert_eq!(board["data"].as_array().map(Vec::len), Some(1), "{board}");
-}
-/// The file named `name` under `dir`, depth first.
-fn walk(dir: &std::path::Path, name: &str) -> Option<std::path::PathBuf> {
-    for entry in std::fs::read_dir(dir).ok()?.flatten() {
-        let path = entry.path();
-        if path.file_name().is_some_and(|n| n == name) {
-            return Some(path);
-        }
-        if path.is_dir()
-            && !path.is_symlink()
-            && let Some(found) = walk(&path, name)
-        {
-            return Some(found);
-        }
-    }
-    None
+    let mut record: Value =
+        serde_json::from_str(&live.read(".mesa/default/sessions/ab12cd34.json")).unwrap();
+    record["lastState"] = state("idle")["lastState"].clone();
+    live.write(".mesa/default/sessions/ab12cd34.json", &record.to_string());
+    tick(&live);
+    let runs = status(&live)["runs"].clone();
+    assert_eq!(
+        (
+            &runs[0]["status"],
+            &runs[0]["result"]["session"],
+            runs[0].get("reason")
+        ),
+        (&json!("done"), &json!("ab12cd34"), None),
+        "{runs}"
+    );
 }
 
 /// An idle session holding the branch gets the event typed in, with a decision receipt of the
@@ -858,5 +855,73 @@ fn a_ticket_run_starts_as_open_from_does() {
     assert!(
         run["reason"] == "Atlassian is not connected: run mesa sources connect atlassian",
         "{ticked}"
+    );
+}
+
+/// The file named `name` under `dir`, depth first.
+fn walk(dir: &std::path::Path, name: &str) -> Option<std::path::PathBuf> {
+    for entry in std::fs::read_dir(dir).ok()?.flatten() {
+        let path = entry.path();
+        if path.file_name().is_some_and(|n| n == name) {
+            return Some(path);
+        }
+        if path.is_dir()
+            && !path.is_symlink()
+            && let Some(found) = walk(&path, name)
+        {
+            return Some(found);
+        }
+    }
+    None
+}
+
+/// A Keychain holding a GitHub connection for every profile, and no other.
+const GITHUB_KEYCHAIN: &str = r#"if [ "$5" = get ] && [ "$7" = github ]; then
+  echo '0 {"accessToken":"t","sites":[{"id":"acme","name":"acme","url":"https://github.com"}],"status":"connected"}'; exit 0
+fi
+echo -25300; exit 0
+"#;
+
+/// With GitHub connected and the issue already imported, a ticket run starts as
+/// `mesa open --from github:acme/lantern-cove#1` does: the issue's goal, the rule's goal after it,
+/// and the issue kept on the record.
+#[test]
+fn a_ticket_run_starts_from_the_ticket_with_the_rules_goal_after_it() {
+    let live = check_rule();
+    live.tool("osascript", GITHUB_KEYCHAIN);
+    live.write(".mesa/default/tickets.yaml", SPRINT);
+    live.write(
+        "vault/raw/github/acme/lantern-cove/1/2026-01-02T0900.md",
+        "---\ncreated: 2026-01-02T09:00\nupdated: 2026-01-02T09:00\nsource: github\nproject: lantern-cove\nurl: https://github.com/acme/lantern-cove/issues/1\nid: acme/lantern-cove/1\ntitle: Tide table skips leap days\nfetched: 2026-01-02T09:00:00.000Z\nrevision: r1\n---\n\nThe tide table skips February 29.\n",
+    );
+    let rule = "{name: triage, project: lantern-cove, when: ticket, run: open, goal: 'Check it has steps to reproduce', guardrail: allow}";
+    live.json(&["automations", "add", rule, "--json"], &[]);
+    let rules = live.json(&["automations", "list", "--json"], &[]);
+    let rule = rules["data"]
+        .as_array()
+        .and_then(|r| r.iter().find(|r| r["name"] == "triage"))
+        .cloned()
+        .unwrap();
+    let run = json!({"id": "01M9VTEE2KK5FQ6Z7X8X8TJR03", "rule": rule, "status": "queued",
+        "trigger": {"kind": "ticket", "at": "2026-01-02T09:00:00.000Z", "value": "github:acme/lantern-cove#1", "view": "Sprint"}});
+    live.json(&["automations", "disable", "ci-triage", "--json"], &[]);
+    let state = json!({"installed": true, "observations": {}, "runs": [run]});
+    live.write(".mesa/default/automation-state.yaml", &state.to_string());
+    let ticked = live.json(&["automations", "tick", "--json"], &[]);
+    let run = &ticked["data"]["runs"][0];
+    assert_eq!(run["status"], "done", "{ticked}");
+    let id = run["result"]["session"].as_str().unwrap_or_default();
+    let record: Value =
+        serde_json::from_str(&live.read(&format!(".mesa/default/sessions/{id}.json"))).unwrap();
+    assert_eq!(
+        record["from"],
+        json!({"source": "github", "id": "acme/lantern-cove/1", "title": "Tide table skips leap days"}),
+        "{record}"
+    );
+    let goal = record["goal"].as_str().unwrap_or_default();
+    assert!(goal.starts_with("Work on the imported"), "{goal}");
+    assert!(
+        goal.ends_with("\n\nCheck it has steps to reproduce"),
+        "{goal}"
     );
 }
