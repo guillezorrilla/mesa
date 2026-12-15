@@ -440,7 +440,7 @@ echo 'fake gh: refused' >&2; exit 97
 /// A twg that is signed in, finds PR 4 open and reads it from `$HOME/twg-pr.json`.
 const TWG_PRS: &str = r#"case "$1 $2 $3" in
   '--version  ') echo '1.0.0'; exit 0 ;;
-  whoami*) echo '{"data": {"accountId": "me"}}'; exit 0 ;;
+  whoami*) [ -f "$HOME/twg-out" ] && exit 1; echo '{"data": {"accountId": "me"}}'; exit 0 ;;
   'bitbucket pull-requests query') echo '[{"id": 4}]'; exit 0 ;;
   'bitbucket pull-requests get') cat "$HOME/twg-pr.json"; exit 0 ;;
 esac
@@ -581,5 +581,32 @@ fn a_pr_rule_reads_bitbucket_through_twg() {
     assert_eq!(
         runs[0]["trigger"]["url"],
         "https://bitbucket.org/ws/lantern-cove/pull-requests/4#comment-2"
+    );
+}
+
+/// A twg that is signed out, or not installed, queues nothing and is reported; no baseline.
+#[test]
+fn a_signed_out_or_missing_twg_queues_nothing_and_says_so() {
+    let live = pr_rule("git@bitbucket.org:ws/lantern-cove.git", "comment");
+    live.write("twg-out", "");
+    tick(&live);
+    let seen = status(&live);
+    assert_eq!(
+        seen["forges"]["lantern-cove"],
+        json!({"provider": "bitbucket", "cli": "twg", "state": "unauthenticated"})
+    );
+    assert_eq!(
+        (&seen["runs"], &seen["observations"]),
+        (&json!([]), &json!({})),
+        "{seen}"
+    );
+    std::fs::remove_file(live.bin.join("twg")).unwrap();
+    tick(&live);
+    let seen = status(&live);
+    assert_eq!(seen["forges"]["lantern-cove"]["state"], "missing", "{seen}");
+    assert_eq!(
+        (&seen["runs"], &seen["observations"]),
+        (&json!([]), &json!({})),
+        "{seen}"
     );
 }
