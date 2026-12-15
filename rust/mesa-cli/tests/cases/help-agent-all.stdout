@@ -1802,13 +1802,15 @@ Example: `mesa check lantern-cove`
 
 ## tasks
 
-### `mesa tasks [--graph <string>] [--coordinator <string>] [--ready]`
+### `mesa tasks [--graph <string>] [--coordinator <string>] [--ready] [--all] [--full]`
 
-List the planned tasks, oldest first, with their graph and state; --ready only those ready to start
+List the planned tasks, oldest first, with their graph and state; --ready only those ready to start; in a Mesa window, your open ones as short rows
 
 - `--graph <string>`: Only this task graph
 - `--coordinator <string>`: Only the tasks this session coordinates
 - `--ready`: Only tasks ready to start: every dep succeeded
+- `--all`: In a Mesa window, every coordinator's tasks and settled ones too, not only your open ones
+- `--full`: In a Mesa window, every field and whole specs, as outside one
 
 Example: `mesa tasks --graph tides --ready`
 

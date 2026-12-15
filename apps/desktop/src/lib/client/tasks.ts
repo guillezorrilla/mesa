@@ -5,6 +5,7 @@ import { commandWith, type Recorded } from './spec';
 export const tasksCommands = {
   'tasks.list': commandWith<{ coordinator: string }, { tasks: Task[] }>(({ coordinator }) => [
     'tasks',
+    '--full',
     '--coordinator',
     coordinator,
   ]),

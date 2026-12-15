@@ -3216,7 +3216,7 @@
     },
     {
       "name": "tasks",
-      "summary": "List the planned tasks, oldest first, with their graph and state; --ready only those ready to start",
+      "summary": "List the planned tasks, oldest first, with their graph and state; --ready only those ready to start; in a Mesa window, your open ones as short rows",
       "flags": {
         "graph": {
           "type": "string",
@@ -3229,6 +3229,14 @@
         "ready": {
           "type": "boolean",
           "description": "Only tasks ready to start: every dep succeeded"
+        },
+        "all": {
+          "type": "boolean",
+          "description": "In a Mesa window, every coordinator's tasks and settled ones too, not only your open ones"
+        },
+        "full": {
+          "type": "boolean",
+          "description": "In a Mesa window, every field and whole specs, as outside one"
         }
       },
       "example": "mesa tasks --graph tides --ready"

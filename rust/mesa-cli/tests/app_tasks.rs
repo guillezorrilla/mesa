@@ -264,3 +264,44 @@ fn tasks_create_spec_file_missing_json() {
         2,
     );
 }
+
+// #1447: inside a Mesa window `mesa tasks` lists the caller's open tasks as short rows; --all
+// adds settled and other coordinators' tasks, --full gives every field, and outside a window
+// nothing changes.
+#[test]
+fn tasks_in_a_window_are_the_callers_open_ones_in_short() {
+    let live = common::Live::new();
+    let window = [("MESA_SESSION_ID", "a1b2c3d4")];
+    let ids = |v: &serde_json::Value| -> Vec<String> {
+        v["data"]["tasks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["id"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let mine = live.json(&["tasks", "--json"], &window);
+    assert_eq!(ids(&mine), ["t-tide0002", "t-tide0004"], "{mine}");
+    let keys: Vec<&str> = mine["data"]["tasks"][0]
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    assert_eq!(keys, ["id", "graph", "state", "deps", "worker", "spec"]);
+    let charts = live.json(&["tasks", "--graph", "charts", "--json"], &window);
+    assert_eq!(ids(&charts), ["t-tide0004"]);
+    let all = live.json(&["tasks", "--all", "--json"], &window);
+    assert_eq!(ids(&all).len(), 5);
+    assert_eq!(
+        all["data"]["tasks"][0]["spec"],
+        "Parse the tide tables into JSON"
+    );
+    let full = live.json(&["tasks", "--full", "--json"], &window);
+    let outside = live.json(&["tasks", "--json"], &[]);
+    assert_eq!(full, outside);
+    assert_eq!(
+        outside["data"]["tasks"][0]["spec"],
+        "Parse the tide tables into JSON\nWith tests."
+    );
+}

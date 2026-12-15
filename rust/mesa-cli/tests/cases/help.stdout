@@ -200,7 +200,7 @@ Commands:
   reports deny <worker>                    From a worker's parent: turn down the worker's permission prompt with a reason, which it gets as its next message; the person can still answer first, and the first answer wins
   reports allow <worker>                   From a worker's parent, with sessions.coordinatorAllows on: allow the worker's permission prompt once, with a reason; refused when a project's mesa.yaml sets coordinatorAllows: false or the guardrail blocks or asks
   check <project>                          Run the project's check (mesa.yaml check) and print one line when it passes, or only its errors and the log path when it fails
-  tasks                                    List the planned tasks, oldest first, with their graph and state; --ready only those ready to start
+  tasks                                    List the planned tasks, oldest first, with their graph and state; --ready only those ready to start; in a Mesa window, your open ones as short rows
   tasks create [spec]                      Plan a task in a task graph: ready when it has no deps or all succeeded, else pending; its coordinator is your session, or --coordinator
   tasks show <id>                          One task, with each task it waits on and that one's state, and each earlier attempt's worker and how it ended
   tasks retry <id>                         Return a failed or cancelled task to ready or pending, clearing its worker, reason and failed starts
