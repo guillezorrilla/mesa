@@ -108,7 +108,8 @@ export function AutomationWhenField(props: {
         </p>
       </div>
     ),
-    ticket: <TicketViewField project={props.project} />,
+    // Keyed by project, so a view picked for another project is not saved with this one.
+    ticket: <TicketViewField key={props.project} project={props.project} />,
   };
   return (
     <RadioGroup

@@ -72,10 +72,23 @@ fn add(call: &Call) -> Result<ExitCode, ExitCode> {
     Ok(say_data(json, &rule, &text))
 }
 
+/// The projects the `enabled` rules on trigger `when` name, each once, in their order.
+pub fn projects_of<'a>(enabled: &[&'a Value], when: &str) -> Vec<&'a str> {
+    let mut projects: Vec<&str> = Vec::new();
+    for rule in enabled.iter().filter(|r| r["when"] == when) {
+        if let Some(p) = rule["project"].as_str()
+            && !projects.contains(&p)
+        {
+            projects.push(p);
+        }
+    }
+    projects
+}
+
 /// A ticket rule's `view`: one its project follows and its tracker reads.
 fn followed_view(call: &Call, project: &str, view: &str) -> Result<(), Failure> {
     let tickets = crate::tickets::views::loaded(call)?;
-    let (_, views) = crate::automations::ticket_trigger::views_of(&tickets, project);
+    let (_, views) = crate::tickets::views::read_views(&tickets, project);
     let same =
         |v: &Value| crate::tickets::views::same(v["name"].as_str().unwrap_or_default(), view);
     if views.iter().any(same) {

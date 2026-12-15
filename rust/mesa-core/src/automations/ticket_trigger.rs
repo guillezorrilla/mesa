@@ -8,7 +8,7 @@ use serde_json::{Map, Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::sources::fetch::Sources;
-use crate::tickets::views::{followed, same, tracker_of};
+use crate::tickets::views::{read_views, same};
 
 /// One project's tracker for this tick: its state, as `automations status` reports it under
 /// `trackers`, and each followed view's ticket ids when every view read.
@@ -21,26 +21,9 @@ pub struct Tracker {
 /// A followed view's name and the ids of the tickets it lists.
 pub type ViewIds = (String, Vec<String>);
 
-/// The project's tracker and the followed views it reads, as `tickets.list` takes them.
-pub fn views_of(tickets: &Value, project: &str) -> (Option<String>, Vec<Value>) {
-    let tracker = tracker_of(tickets, project);
-    let views = followed(tickets, project)
-        .into_iter()
-        .filter(|v| v["provider"].as_str() == tracker.as_deref())
-        .collect();
-    (tracker, views)
-}
-
 /// The tracker of each project an enabled `ticket` rule names, read once per tick.
 pub fn trackers(call: &Call, enabled: &[&Value]) -> Vec<Tracker> {
-    let mut projects: Vec<&str> = Vec::new();
-    for rule in enabled.iter().filter(|r| r["when"] == "ticket") {
-        if let Some(p) = rule["project"].as_str()
-            && !projects.contains(&p)
-        {
-            projects.push(p);
-        }
-    }
+    let projects = crate::automations::rules::projects_of(enabled, "ticket");
     if projects.is_empty() {
         return Vec::new();
     }
@@ -71,7 +54,7 @@ fn unavailable(provider: Option<&str>, reason: &str) -> Value {
 
 /// One project's tracker state and, when every followed view reads, their ticket ids.
 fn read(src: &Sources, tickets: &Value, project: &str) -> (Value, Option<Vec<ViewIds>>) {
-    let (tracker, views) = views_of(tickets, project);
+    let (tracker, views) = read_views(tickets, project);
     let Some(tracker) = tracker.clone().filter(|_| !views.is_empty()) else {
         let reason = format!("{project} follows no ticket view; see mesa tickets follow");
         return (

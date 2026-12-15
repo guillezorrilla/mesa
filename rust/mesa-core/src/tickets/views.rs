@@ -377,6 +377,16 @@ pub fn followed(tickets: &Value, key: &str) -> Vec<Value> {
         .collect()
 }
 
+/// The project's tracker and the followed views it reads, as `tickets.list` takes them.
+pub fn read_views(tickets: &Value, key: &str) -> (Option<String>, Vec<Value>) {
+    let tracker = tracker_of(tickets, key);
+    let views = followed(tickets, key)
+        .into_iter()
+        .filter(|v| v["provider"].as_str() == tracker.as_deref())
+        .collect();
+    (tracker, views)
+}
+
 /// `trackerOf`: the project's own tracker, else Jira when it follows a Jira view.
 pub fn tracker_of(tickets: &Value, key: &str) -> Option<String> {
     if let Some(t) = tickets["trackers"][key].as_str() {
