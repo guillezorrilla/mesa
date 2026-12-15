@@ -12,6 +12,7 @@ import {
   MessageSquareText,
 } from 'lucide-react';
 import { RadioGroup as RadioGroupPrimitive } from 'radix-ui';
+import { SectionLabel } from '@/components/SectionLabel';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
@@ -74,7 +75,7 @@ export function AutomationWhenField(props: {
     ),
     pr: (
       <div className="space-y-2">
-        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Event</p>
+        <SectionLabel>Event</SectionLabel>
         <RadioGroupPrimitive.Root
           aria-label="Pull request event"
           value={props.pr}

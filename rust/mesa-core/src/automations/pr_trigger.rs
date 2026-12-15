@@ -207,7 +207,10 @@ fn bitbucket_events(pr: &Value) -> Option<Vec<Value>> {
         } else {
             continue;
         };
-        let who = crate::prs::bitbucket::user(&p["user"])?;
+        // A participant whose user does not read is skipped, not the whole forge.
+        let Some(who) = crate::prs::bitbucket::user(&p["user"]) else {
+            continue;
+        };
         let on = p["participated_on"].as_str().unwrap_or_default();
         events.push(event(
             "review",
@@ -238,7 +241,8 @@ fn event(kind: &str, number: f64, what: String, url: Value) -> Value {
 
 /// A `pr` rule's triggers: with no baseline under `key` yet, the events of its kind are only
 /// recorded; after that each new one triggers once. Kept as `<key>:<id>`, the ids of pull
-/// requests no longer open dropped.
+/// requests no longer open dropped. shortcut: an open pull request past gh's 100 or twg's 50 drops
+/// out of the read and its events fire again if it comes back; page the reads if a project gets there.
 pub fn triggers(
     observations: &mut Map<String, Value>,
     rule: &Value,
