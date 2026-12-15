@@ -10,8 +10,9 @@ use std::process::ExitCode;
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 
-use crate::automations::pr_trigger::Forge;
-use crate::automations::ticket_trigger::Tracker;
+use crate::automations::forges::Forge;
+use crate::automations::project_read::{self, ProjectRead};
+use crate::automations::trackers::Tracker;
 use crate::cli::dispatch::Call;
 
 /// triggers.ts `due`: the latest minute in (after, until] that matches `expression`, in local
@@ -113,51 +114,36 @@ fn observe(
                     observed.push(((*rule).clone(), trigger));
                 }
             }
+            // A forge or tracker that did not read queues nothing and keeps the baseline as it was.
             "pr" => {
-                let forge = forges
-                    .iter()
-                    .find(|f| rule["project"] == f.project.as_str())?;
-                // A forge that did not read queues nothing and keeps the baseline as it was.
-                let Some(events) = &forge.events else {
+                let Some(events) = project_read::of(forges, rule)? else {
                     continue;
                 };
                 let observations = ledger.get_mut("observations")?.as_object_mut()?;
-                for trigger in
-                    crate::automations::pr_trigger::triggers(observations, rule, &key, events, &at)
-                {
-                    observed.push(((*rule).clone(), trigger));
-                }
+                let triggers =
+                    crate::automations::pr_trigger::triggers(observations, rule, &key, events, &at);
+                observed.extend(triggers.into_iter().map(|t| ((*rule).clone(), t)));
             }
             "ticket" => {
-                let tracker = trackers
-                    .iter()
-                    .find(|t| rule["project"] == t.project.as_str())?;
-                // A tracker that did not read queues nothing and keeps the baseline as it was.
-                let Some(views) = &tracker.views else {
+                let Some(views) = project_read::of(trackers, rule)? else {
                     continue;
                 };
                 let observations = ledger.get_mut("observations")?.as_object_mut()?;
-                for trigger in crate::automations::ticket_trigger::triggers(
+                let triggers = crate::automations::ticket_trigger::triggers(
                     observations,
                     rule,
                     &key,
                     views,
                     &at,
-                ) {
-                    observed.push(((*rule).clone(), trigger));
-                }
+                );
+                observed.extend(triggers.into_iter().map(|t| ((*rule).clone(), t)));
             }
             _ => return None,
         }
     }
     // Each event rule's forge or tracker as this tick found it, for `automations status`.
-    let forges = forges.iter().map(|f| (&f.project, &f.state));
     keep_states(ledger, "forges", forges);
-    keep_states(
-        ledger,
-        "trackers",
-        trackers.iter().map(|t| (&t.project, &t.state)),
-    );
+    keep_states(ledger, "trackers", trackers);
     if observed_at.is_none_or(|o| at > o) {
         ledger.insert("observedAt".into(), json!(at));
     }
@@ -168,12 +154,11 @@ fn observe(
 type Seen<'a> = (&'a [Value], &'a [Forge], &'a [Tracker]);
 
 /// The ledger's `key`: each project's state, or no key when there is none.
-fn keep_states<'a>(
-    ledger: &mut Map<String, Value>,
-    key: &str,
-    states: impl Iterator<Item = (&'a String, &'a Value)>,
-) {
-    let states: Map<String, Value> = states.map(|(p, s)| (p.clone(), s.clone())).collect();
+fn keep_states<T>(ledger: &mut Map<String, Value>, key: &str, reads: &[ProjectRead<T>]) {
+    let states: Map<String, Value> = reads
+        .iter()
+        .map(|r| (r.project.clone(), r.state.clone()))
+        .collect();
     if states.is_empty() {
         ledger.shift_remove(key);
     } else {
@@ -356,9 +341,9 @@ fn tick(call: &Call, rules: &[Value]) -> Result<Option<ExitCode>, ExitCode> {
     };
     let unobserved = || internal("the automation rules could not be observed");
     // The pr rules' forges, read once: the trial and the claim see the same pull requests.
-    let forges = crate::automations::pr_trigger::forges(call, &enabled).ok_or_else(unobserved)?;
+    let forges = crate::automations::forges::forges(call, &enabled).ok_or_else(unobserved)?;
     // The ticket rules' trackers, read once as the forges are.
-    let trackers = crate::automations::ticket_trigger::trackers(call, &enabled);
+    let trackers = crate::automations::trackers::trackers(call, &enabled);
     let seen = (rows.as_slice(), forges.as_slice(), trackers.as_slice());
     // Settled on the ledger as read before anything is written: the claim and what follows it.
     let trial = claim(call, &mut before, &enabled, seen, now, &token).ok_or_else(unobserved)?;

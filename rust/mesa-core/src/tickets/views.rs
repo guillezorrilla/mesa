@@ -932,11 +932,7 @@ pub fn listed(call: &Call) -> Option<ExitCode> {
         Ok(t) => t,
         Err(code) => return Some(code),
     };
-    let tracker = tracker_of(&tickets, key);
-    let followed: Vec<Value> = followed(&tickets, key)
-        .into_iter()
-        .filter(|v| v["provider"].as_str() == tracker.as_deref())
-        .collect();
+    let (tracker, followed) = read_views(&tickets, key);
     if tracker.is_some() && !followed.is_empty() {
         return crate::tickets::service::answer(call);
     }

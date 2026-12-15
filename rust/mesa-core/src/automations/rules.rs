@@ -208,6 +208,9 @@ fn long() -> S {
     }
 }
 
+/// The events a `pr` rule can name.
+pub const PR_EVENTS: &[&str] = &["opened", "check-failed", "review", "comment"];
+
 /// AutomationRuleSchema.
 pub(crate) fn rule_schema() -> S {
     let shape = obj(vec![
@@ -228,7 +231,7 @@ pub(crate) fn rule_schema() -> S {
             )),
         ),
         ("state", opt(Enum(AGENT_STATES))),
-        ("pr", opt(Enum(crate::automations::pr_trigger::PR_EVENTS))),
+        ("pr", opt(Enum(PR_EVENTS))),
         ("view", opt(trimmed(60))),
         ("run", Enum(&["skill", "send", "open", "refresh"])),
         ("skill", opt(trimmed(usize::MAX))),
