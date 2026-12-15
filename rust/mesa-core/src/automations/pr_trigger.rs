@@ -111,7 +111,7 @@ fn github_events(pr: &Value) -> Result<Vec<Value>, &'static str> {
         .filter(|u| crate::prs::list::https_url(u));
     let url = json!(url.ok_or("invalid-data")?);
     let (checks, reviews, comments) = view_of(pr).ok_or("invalid-data")?;
-    let on = On {
+    let on = PrRef {
         number: n,
         url: &url,
         branch: pr["headRefName"].as_str().unwrap_or_default(),
@@ -197,7 +197,7 @@ fn bitbucket_events(pr: &Value) -> Option<Vec<Value>> {
         return None;
     }
     let url = json!(url);
-    let on = On {
+    let on = PrRef {
         number: n,
         url: &url,
         branch: pr["source"]["branch"]["name"].as_str().unwrap_or_default(),
@@ -235,7 +235,7 @@ fn bitbucket_events(pr: &Value) -> Option<Vec<Value>> {
         let at = p["participated_on"].as_str().unwrap_or_default();
         let mut e = event("review", &on, format!("{who}:{verdict}:{at}"), url.clone());
         e.insert("state".into(), json!(state));
-        stranger(&mut e, &p["user"])?;
+        untrusted_author(&mut e, &p["user"])?;
         events.push(e.into());
     }
     for c in pr["_comments"].as_array().into_iter().flatten() {
@@ -244,7 +244,7 @@ fn bitbucket_events(pr: &Value) -> Option<Vec<Value>> {
         }
         let id = crate::shared::js_json::number_text(c["id"].as_f64()?);
         let mut e = event("comment", &on, id, link(&c["links"]["html"]["href"]));
-        stranger(&mut e, &c["user"])?;
+        untrusted_author(&mut e, &c["user"])?;
         events.push(e.into());
     }
     Some(events)
@@ -253,7 +253,7 @@ fn bitbucket_events(pr: &Value) -> Option<Vec<Value>> {
 /// A Bitbucket author: named, never trusted, so none of their text is forwarded.
 /// shortcut: Bitbucket has no author association to trust a member by; read the repository's
 /// permissions if a team wants its members' comments quoted.
-fn stranger(e: &mut Map<String, Value>, user: &Value) -> Option<()> {
+fn untrusted_author(e: &mut Map<String, Value>, user: &Value) -> Option<()> {
     let name = user["display_name"].as_str().or(user["nickname"].as_str());
     if let Some(name) = name.filter(|n| !n.is_empty()) {
         let name = crate::shared::untrusted::short(name, 160)?;
@@ -264,14 +264,14 @@ fn stranger(e: &mut Map<String, Value>, user: &Value) -> Option<()> {
 }
 
 /// The pull request an event is on: its number, link and head branch.
-struct On<'a> {
+struct PrRef<'a> {
     number: f64,
     url: &'a Value,
     branch: &'a str,
 }
 
 /// An event on pull request `on`, its id `<kind>:<n>[:<what>]`.
-fn event(kind: &str, on: &On, what: String, url: Value) -> Map<String, Value> {
+fn event(kind: &str, on: &PrRef, what: String, url: Value) -> Map<String, Value> {
     let n = crate::shared::js_json::number_text(on.number);
     let id = match what.is_empty() {
         true => format!("{kind}:{n}"),
@@ -333,7 +333,7 @@ mod tests {
     fn a_baseline_first_then_each_new_event_once() {
         let rule = json!({"pr": "comment"});
         let url = json!("https://github.com/acme/web/pull/7");
-        let on = On {
+        let on = PrRef {
             number: 7.0,
             url: &url,
             branch: "fix-tide",
