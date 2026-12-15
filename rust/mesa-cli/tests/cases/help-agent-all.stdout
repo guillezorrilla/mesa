@@ -35,7 +35,7 @@ Import a Claude Code or Codex conversation and reopen it in a Mesa window
 - `--name <string>`: What to call the session
 - `--no-resume`: Only record it; mesa resume opens it later
 
-Example: `mesa adopt [..] --project lantern-cove`
+Example: `mesa adopt 36c173f2-803e-4845-bd97-a032b37c6d6d --project lantern-cove`
 
 ## agents
 
@@ -108,13 +108,13 @@ Example: `mesa automations tick`
 
 Approve one saved pending run; never overrides a block
 
-Example: `mesa automations approve [..]`
+Example: `mesa automations approve 01ARZ3NDEKTSV4RRFFQ69G5FAV`
 
 ### `mesa automations cancel <id>`
 
 Cancel one pending or queued run
 
-Example: `mesa automations cancel [..]`
+Example: `mesa automations cancel 01ARZ3NDEKTSV4RRFFQ69G5FAV`
 
 ### `mesa automations add <definition>`
 
@@ -604,7 +604,7 @@ Rebuild a day's meaningful history, preserving user content
 
 - `--date <string>`: Local calendar day YYYY-MM-DD (default today)
 
-Example: `mesa daily --date [..]`
+Example: `mesa daily --date 2026-09-24`
 
 ## diagnostics
 
@@ -647,7 +647,7 @@ Register project folders unless registered, and adopt their recent native conver
 - `--live`: Also adopt the folders' running sessions, reopening them in Mesa windows
 - `--ids <string>`: Adopt exactly these conversations of the one folder, comma separated, without scanning (from mesa discover)
 
-Example: `mesa discover adopt ~/src/lantern-cove --ids [..] --live`
+Example: `mesa discover adopt ~/src/lantern-cove --ids 5b1e2f40-9c3d-4e7a-8f10-2a3b4c5d6e7f --live`
 
 ## doctor
 
@@ -1617,7 +1617,7 @@ Mark an inbox item read, or with --all every one
 
 - `--all`: Mark every unread inbox item read
 
-Example: `mesa notifications read [..]:abc123`
+Example: `mesa notifications read 2026-09-24T12:00:00.000Z:abc123`
 
 ### `mesa notifications clear [id] [--all]`
 
@@ -1625,7 +1625,7 @@ Clear an inbox item, or with --all every one, without deleting their source even
 
 - `--all`: Clear the whole notification center
 
-Example: `mesa notifications clear [..]:abc123`
+Example: `mesa notifications clear 2026-09-24T12:00:00.000Z:abc123`
 
 ### `mesa notifications deliver`
 
@@ -1645,7 +1645,7 @@ Example: `mesa notifications delivery`
 
 Record inbox item IDs accepted by macOS notification delivery
 
-Example: `mesa notifications delivered [..]:abc123`
+Example: `mesa notifications delivered 2026-09-24T12:00:00.000Z:abc123`
 
 ## open
 
@@ -2067,7 +2067,7 @@ Example: `mesa queue list a1b2c3d4`
 
 Remove a queued reply before its session types it; the phone sees it gone
 
-Example: `mesa queue remove [..]`
+Example: `mesa queue remove 01M78Q7TM78DX2RDCQAYHP14CV`
 
 ## projects
 
@@ -2151,7 +2151,7 @@ Example: `mesa receipts --project lantern-cove --kind decision`
 
 Print one receipt by id
 
-Example: `mesa receipts show [..]`
+Example: `mesa receipts show 01K62V4Q8J3M5N7P9R1S2T3V4W`
 
 ## register
 
@@ -2239,7 +2239,7 @@ Mark a Moment of mesa impact not right by its id from --json, or clear the mark
 
 - `--undo`: Clear the mark
 
-Example: `mesa impact mark [..]`
+Example: `mesa impact mark 01K7A2B3C4D5E6F7G8H9J0K1M2`
 
 ## review
 
@@ -2725,13 +2725,22 @@ Show native provider token usage, with unknown cost left unknown
 
 Example: `mesa usage`
 
-### `mesa usage limits [--refresh]`
+### `mesa usage limits [--refresh] [--poll]`
 
-Show each agent's plan limits from its newest reading: each limit's percent used and when it resets, tightest first; an agent with no reading has none, never zero
+Show each agent's plan limits from its newest reading, polled or a session's: each limit's percent used and when it resets, tightest first, with its source; an agent with no reading has none, never zero
 
-- `--refresh`: Read Claude Code's /usage again through an idle Structured session first
+- `--refresh`: Ask every agent's provider now (Claude Code's /usage in an idle session when its polling is off), skipping back-off
+- `--poll`: Ask the providers whose last check is over 5 minutes old and not backing off (the app's focused window does this)
 
 Example: `mesa usage limits --json`
+
+### `mesa usage reset <agent> [--yes]`
+
+Spend one Codex rate-limit reset credit, after confirmation: an attempt Codex did not answer is retried with its own key, so no second credit is spent
+
+- `--yes`: Confirm without asking (needed with --json or in a script)
+
+Example: `mesa usage reset codex --yes --json`
 
 ## vault
 
@@ -2784,7 +2793,7 @@ Open the vault, or one item in it, in Obsidian
 
 - `--cli`: Use the Obsidian CLI for a note when it is registered
 
-Example: `mesa vault open daily/[..]`
+Example: `mesa vault open daily/2026-09-25`
 
 ### `mesa vault read <path>`
 

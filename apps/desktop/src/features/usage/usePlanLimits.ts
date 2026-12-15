@@ -33,5 +33,7 @@ export function usePlanLimits(everyMs?: number) {
     loading: !limits.data && limits.busy,
     refreshing,
     refreshAll,
+    /** Reads the limits again in every reader, asking no provider. */
+    reload: refreshEverywhere,
   };
 }

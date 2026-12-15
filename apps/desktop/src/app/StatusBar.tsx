@@ -67,6 +67,7 @@ export function StatusBar(props: {
           refreshing={limits.refreshing}
           onRefresh={refresh}
           onUsage={usage}
+          onChanged={() => void limits.reload()}
         />
       </PopoverContent>
     </Popover>

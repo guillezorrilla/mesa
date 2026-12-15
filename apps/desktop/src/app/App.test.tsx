@@ -2945,6 +2945,7 @@ test('shortcut settings validate conflicts and update the active profile key', a
       monthlyAlertUsd: 0,
       limitWarnAt: 80,
       limits: { antigravity: 'on' },
+      polling: { claude: 'on', codex: 'on' },
       prices: {},
     },
     sidebar: { tabStyle: 'compact' },

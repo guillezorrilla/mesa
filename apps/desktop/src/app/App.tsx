@@ -28,6 +28,7 @@ import { OpenSettingsContext } from '@/features/settings/useOpenSettings';
 import { useSidebarTabs } from '@/features/sidebar/useSidebarTabs';
 import { useCostAlerts } from '@/features/usage/useCostAlerts';
 import { usePlanLimits } from '@/features/usage/usePlanLimits';
+import { useUsagePolling } from '@/features/usage/useUsagePolling';
 import { AddVaultProvider } from '@/features/vault/AddVaultProvider';
 import { useOpenInObsidian } from '@/features/vault/useOpenInObsidian';
 import { useAct } from '@/lib/useAct';
@@ -158,6 +159,7 @@ function AppShell() {
   useCostAlerts(navigateLatest);
   // Read with the bar hidden too, so a limit at its warning percent still reaches the Inbox.
   const planLimits = usePlanLimits(PLAN_LIMITS_EVERY_MS);
+  useUsagePolling(planLimits.reload);
   const delivery: IdleDeliveryCommand[] = [];
   if (config.data?.sessions?.prEvents) delivery.push('prEvents.deliver');
   if (config.data?.sessions?.childReports) delivery.push('reports.deliver');

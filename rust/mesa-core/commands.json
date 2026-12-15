@@ -4790,14 +4790,32 @@
     },
     {
       "name": "usage limits",
-      "summary": "Show each agent's plan limits from its newest reading: each limit's percent used and when it resets, tightest first; an agent with no reading has none, never zero",
+      "summary": "Show each agent's plan limits from its newest reading, polled or a session's: each limit's percent used and when it resets, tightest first, with its source; an agent with no reading has none, never zero",
       "flags": {
         "refresh": {
           "type": "boolean",
-          "description": "Read Claude Code's /usage again through an idle Structured session first"
+          "description": "Ask every agent's provider now (Claude Code's /usage in an idle session when its polling is off), skipping back-off"
+        },
+        "poll": {
+          "type": "boolean",
+          "description": "Ask the providers whose last check is over 5 minutes old and not backing off (the app's focused window does this)"
         }
       },
       "example": "mesa usage limits --json"
+    },
+    {
+      "name": "usage reset",
+      "summary": "Spend one Codex rate-limit reset credit, after confirmation: an attempt Codex did not answer is retried with its own key, so no second credit is spent",
+      "args": [
+        "agent"
+      ],
+      "flags": {
+        "yes": {
+          "type": "boolean",
+          "description": "Confirm without asking (needed with --json or in a script)"
+        }
+      },
+      "example": "mesa usage reset codex --yes --json"
     },
     {
       "name": "vault health",

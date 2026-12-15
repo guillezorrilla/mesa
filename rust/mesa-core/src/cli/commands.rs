@@ -207,6 +207,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         }
         "usage" => crate::usage::service::usage(call),
         "usage limits" => crate::usage::limits::answer(call),
+        "usage reset" => crate::usage::reset::answer(call),
         "rewind" => crate::usage::rewind::rewind(call),
         "history" => crate::sessions::native::history::history(call),
         "history search" => crate::sessions::native::history::search(call),

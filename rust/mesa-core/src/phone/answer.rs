@@ -305,7 +305,9 @@ fn usage(call: &Call, kept: &Kept) -> Result<Value, String> {
         .map(crate::phone::rows::to_phone_row)
         .collect();
     let limits = crate::profile::config::opened(call)
-        .map(|config| crate::usage::limits::read(call, &config, false).0)
+        .map(|config| {
+            crate::usage::limits::read(call, &config, crate::usage::limits::Ask::Readings).0
+        })
         .unwrap_or_default();
     crate::phone::usage::phone_usage(&listed.report, &rows, limits).ok_or_else(unsure)
 }

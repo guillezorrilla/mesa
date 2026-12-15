@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils';
 import { AgentMark } from './AgentLabel';
 import { balanceText, soonestReset } from './limitText';
 import { type PercentShown, percentText, shownValue } from './PlanLimitList';
+import { ResetCallout } from './ResetCallout';
 
 type Layout = Config['appearance']['statusBarLayout'];
 
@@ -36,7 +37,7 @@ function readAges(agents: readonly AgentLimits[], now: number) {
  * The Usage popover (#1315, orca's roster): every installed agent as a row, tightest first (as
  * `mesa usage limits` sorts them), with its plan, soonest reset and a bar per window, or its status
  * in words; Detailed or Compact and % used or % left in plain sight; Refresh all (one refresh reads every agent)
- * row, and Open Usage.
+ * row, and Open Usage. A Codex row with a limit hit offers its reset credits (ResetCallout).
  */
 export function LimitRoster(props: {
   agents: readonly AgentLimits[];
@@ -47,6 +48,8 @@ export function LimitRoster(props: {
   refreshing: boolean;
   onRefresh: () => void;
   onUsage: () => void;
+  /** The limits changed (a reset spent): read them again. */
+  onChanged: () => void;
 }) {
   const now = Date.now();
   return (
@@ -86,6 +89,7 @@ export function LimitRoster(props: {
             layout={props.layout}
             shown={props.shown}
             now={now}
+            onChanged={props.onChanged}
           />
         ))}
         {!props.agents.length && (
@@ -109,6 +113,7 @@ function RosterRow(props: {
   layout: Layout;
   shown: PercentShown;
   now: number;
+  onChanged: () => void;
 }) {
   const { agent, shown } = props;
   const soonest = soonestReset(agent);
@@ -145,6 +150,7 @@ function RosterRow(props: {
         </div>
       ))}
       {agent.balance && <Muted size="xs">{balanceText(agent.balance)}</Muted>}
+      {agent.agent === 'codex' && <ResetCallout agent={agent} onChanged={props.onChanged} />}
     </li>
   );
 }

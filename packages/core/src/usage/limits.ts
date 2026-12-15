@@ -37,13 +37,28 @@ export const agentLimits = z.object({
   tightest: planLimitWindow.optional(),
   status: z.string().optional(),
   reason: z.string().optional(),
+  /** Where the numbers came from: `poll` (the provider, ADR-0038), `/usage` or `rateLimits` (a session), `agy /usage`. */
+  source: z.string().optional(),
+  /** Codex's earned rate-limit reset credits, from a poll: how many, and when the next expires. */
+  resetCredits: z.object({ available: z.number(), nextExpires: z.string().optional() }).optional(),
+  /** The last poll's failure, while the numbers come from elsewhere or are its last good ones. */
+  poll: z.object({ status: z.string(), reason: z.string().optional() }).optional(),
 });
 export type AgentLimits = z.infer<typeof agentLimits>;
 
-/** `mesa usage limits --json`: agents tightest first, and with --refresh what was read again. */
+/** `mesa usage limits --json`: agents tightest first, and with --refresh or --poll what was asked. */
 export type PlanLimitsReport = {
   agents: AgentLimits[];
   refreshed?: { agent: string; read: boolean; reason?: string; session?: string }[];
+};
+
+/** `mesa usage reset codex --yes --json`: the outcome of one reset credit, in words. */
+export type ResetOutcome = {
+  agent: 'codex';
+  outcome: 'reset' | 'nothing-eligible' | 'no-credit' | 'already-applied';
+  words: string;
+  attempt: string;
+  retried: boolean;
 };
 
 /** A plan limit's tone: amber from 80% used, red from 95% (#1315); the app's and the phone's bars. */

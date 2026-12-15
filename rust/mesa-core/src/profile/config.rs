@@ -159,6 +159,13 @@ fn shape() -> S {
                     pre(obj(vec![("antigravity", pick(&["on", "off"], "on"))])),
                 ),
                 (
+                    "polling",
+                    pre(obj(vec![
+                        ("claude", pick(&["on", "off"], "on")),
+                        ("codex", pick(&["on", "off"], "on")),
+                    ])),
+                ),
+                (
                     "prices",
                     def(
                         record(obj(vec![

@@ -38,7 +38,9 @@ pub fn window(limit: &Value) -> String {
         (Some("weekly-model"), Some(model)) => format!("{model} weekly"),
         (Some("weekly" | "weekly-model"), _) => "Weekly".to_owned(),
         (Some("daily"), _) => "Daily".to_owned(),
-        _ => "5-hour".to_owned(),
+        (Some("5h") | None, _) => "5-hour".to_owned(),
+        // A window Mesa has no word for (`monthly`) keeps its own, capitalised.
+        (Some(kind), _) => kind[..1].to_uppercase() + &kind[1..],
     }
 }
 
@@ -73,7 +75,7 @@ fn entry(agent: &str, name: &str, reading: Option<&Value>, missing: &Value, now:
         }
         return e;
     }
-    for key in ["plan", "balance", "at", "source", "session"] {
+    for key in ["plan", "balance", "resetCredits", "at", "source", "session"] {
         if let Some(v) = r.get(key) {
             e[key] = v.clone();
         }
@@ -207,7 +209,18 @@ fn line(e: &Value) -> String {
         None if e["stale"] == true => format!("{} (stale)", limits.join("; ")),
         None => limits.join("; "),
     };
-    format!("{name}{plan}: {said}")
+    let from = match e["source"].as_str() {
+        Some("poll") => " (polled)",
+        Some("/usage" | "rateLimits") => " (from a session)",
+        Some(s) if s.starts_with("agy") => " (from agy)",
+        Some(_) => "",
+        None => "",
+    };
+    let poll = e["poll"]["reason"]
+        .as_str()
+        .map(|r| format!("; poll failed: {r}"))
+        .unwrap_or_default();
+    format!("{name}{plan}: {said}{from}{poll}")
 }
 
 /// Claude Code's account as `claude auth status --json` reports it: signed in, and its plan.
@@ -237,9 +250,19 @@ fn missing(agent: &str, claude: Option<&Value>, file: &Path, off: Option<&str>) 
     json!({"status": status})
 }
 
-/// Each installed agent's entry, tightest first, and what `forced` (`--refresh`) read; each limit
+/// Whether a read asks the providers too (ADR-0038): never, when due (`--poll`, the app's focused
+/// window), or now (`--refresh`).
+#[derive(Clone, Copy, PartialEq)]
+pub enum Ask {
+    Readings,
+    WhenDue,
+    Now,
+}
+
+/// Each installed agent's entry, tightest first, and what the providers were asked; each limit
 /// at `usage.limitWarnAt` raises its Inbox notice (usage/limit_notice.rs).
-pub fn read(call: &Call, config: &Value, forced: bool) -> (Vec<Value>, Vec<Value>) {
+pub fn read(call: &Call, config: &Value, ask: Ask) -> (Vec<Value>, Vec<Value>) {
+    let forced = ask == Ask::Now;
     let hidden = config["appearance"]["statusBarHidden"]
         .as_array()
         .is_some_and(|h| h.iter().any(|a| a == "antigravity"));
@@ -256,17 +279,35 @@ pub fn read(call: &Call, config: &Value, forced: bool) -> (Vec<Value>, Vec<Value
         .map(|a| a.0)
         .collect();
     let mut refreshed: Vec<Value> = Vec::new();
-    if forced && found.contains(&"claude") {
-        refreshed.push(refresh_claude(call, &file));
-    }
-    if found.contains(&"antigravity") {
-        let read = crate::usage::antigravity_limits::keep_fresh(&file, on, forced);
-        if forced {
-            refreshed.push(read);
+    let polled = crate::usage::provider_poll::file(call);
+    let polling: Vec<&str> = crate::usage::provider_poll::AGENTS
+        .into_iter()
+        .filter(|a| found.contains(a))
+        .filter(|a| {
+            let on = crate::usage::provider_poll::on(config, a);
+            if !on {
+                crate::usage::provider_poll::forget(&polled, a);
+            }
+            on
+        })
+        .collect();
+    if ask != Ask::Readings {
+        for agent in &polling {
+            refreshed.push(crate::usage::provider_poll::poll(&polled, agent, forced));
+        }
+        if found.contains(&"antigravity") {
+            refreshed.push(crate::usage::antigravity_limits::keep_fresh(
+                &file, on, forced,
+            ));
         }
     }
+    // With Claude's polling off, a refresh still asks an idle session's /usage, its own report.
+    if forced && found.contains(&"claude") && !polling.contains(&"claude") {
+        refreshed.push(refresh_claude(call, &file));
+    }
     let claude = found.contains(&"claude").then(claude_account).flatten();
-    let readings = crate::usage::plan_limits::read(&file);
+    let mut readings = crate::usage::plan_limits::read(&file);
+    let failed = crate::usage::provider_poll::overlay(&mut readings, &polled, &polling);
     let installed: Vec<(&str, Value)> = found
         .iter()
         .map(|agent| {
@@ -278,6 +319,11 @@ pub fn read(call: &Call, config: &Value, forced: bool) -> (Vec<Value>, Vec<Value
         })
         .collect();
     let mut agents = entries(&readings, &installed, crate::shared::state::now_ms());
+    for e in agents.iter_mut() {
+        if let Some(poll) = e["agent"].as_str().and_then(|a| failed.get(a)) {
+            e["poll"] = poll.clone();
+        }
+    }
     let plan = claude.as_ref().and_then(|a| a["subscriptionType"].as_str());
     for e in agents
         .iter_mut()
@@ -298,7 +344,14 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         Ok(config) => config,
         Err(code) => return Some(code),
     };
-    let (agents, refreshed) = read(call, &config, call.values.given("refresh"));
+    let ask = if call.values.given("refresh") {
+        Ask::Now
+    } else if call.values.given("poll") {
+        Ask::WhenDue
+    } else {
+        Ask::Readings
+    };
+    let (agents, refreshed) = read(call, &config, ask);
     let mut lines: Vec<String> = agents.iter().map(line).collect();
     for r in &refreshed {
         if let Some(reason) = r["reason"].as_str() {
@@ -306,7 +359,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         }
     }
     let mut data = json!({"agents": agents});
-    if call.values.given("refresh") {
+    if ask != Ask::Readings {
         data["refreshed"] = json!(refreshed);
     }
     Some(say_data(call.json, &data, &lines.join("\n")))
@@ -354,7 +407,7 @@ mod tests {
         assert!(failed[0].get("limits").is_none());
         assert_eq!(
             line(&all[1]),
-            "Claude Code: Current session 20%, resets in 2h 10m; Current week (all models) 61%"
+            "Claude Code: Current session 20%, resets in 2h 10m; Current week (all models) 61% (from a session)"
         );
         assert_eq!(in_words(3 * 86_400 + 4 * 3600 + 59), "3d 4h");
     }

@@ -188,6 +188,7 @@ export type {
   AgentLimits,
   PlanLimitsReport,
   PlanLimitWindow,
+  ResetOutcome,
 } from './usage/limits.js';
 export type { UsageBreakdown, UsageReport, UsageTotals } from './usage/records.js';
 export type { WeeklyRewind } from './usage/rewind.js';

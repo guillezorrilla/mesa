@@ -115,6 +115,7 @@ export const HEALTHY: Record<string, (args: string[]) => unknown> = {
         monthlyAlertUsd: 0,
         limitWarnAt: 80,
         limits: { antigravity: 'on' },
+        polling: { claude: 'on', codex: 'on' },
         prices: {},
       },
       notifications: {

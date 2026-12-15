@@ -177,6 +177,7 @@ pub fn record(
             && let Some(old) = all.get_mut(agent).filter(|old| old.get("limits").is_some())
         {
             old["triedAt"] = json!(crate::shared::state::now_iso());
+            old["triedStatus"] = reading["status"].clone();
             return Change::Next(Value::Object(all), ());
         }
         let mut next = json!({"at": crate::shared::state::now_iso(), "source": source});
