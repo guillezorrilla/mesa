@@ -1,5 +1,7 @@
 # Decision assistance evaluation: paired workflows, concurrency and the packaged app (#465)
 
+> Retired 2026-12-15: the harness below (`scripts/decisions/`, the `pnpm decisions:*` scripts) was retired with the TypeScript decisions code (ADR-0037, 2026-12-15 amendment). Faro runs in Rust; the numbers here stand as recorded.
+
 Status: live run on 2026-10-07. Mac: Apple M1 Pro, macOS 26.6.2. Claude Code: 2.1.292. Mesa: branch `decisions/workflow-gains`. The packaged app was launched the way Finder launches it (`open -n -a Mesa.app --env MESA_PROFILE=p11-live`). On 2026-10-08 the owner connected CLEF through the app window (the redesigned Settings > Smarter decisions, Connect dialog, build 326); the other steps ran through the app's own bundled `Contents/MacOS/mesa`, the binary its UI calls for every action. Decision models: `jev-1.13.0` and `clef` (27B), the ids #638 qualified (`SYSTEM_ONE_MODELS`); a changed id means a new calibration and held-out run first.
 
 ## What is being proven
