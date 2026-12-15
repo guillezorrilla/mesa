@@ -172,6 +172,8 @@ export function phaseWords(card: CrewCard, now: number, merged = false): string 
 export const coordinatorWords = (row: CrewRow | undefined) => {
   const said = row?.coordinatorAnswer;
   if (!said) return undefined;
+  // A prompt raised after it is a new one: the old answer no longer speaks for it.
+  if (row.lastState.state.startsWith('waiting') && row.lastState.at > said.at) return undefined;
   return `${said.answer === 'allow' ? 'Allowed' : 'Denied'} by coordinator: ${said.reason}`;
 };
 

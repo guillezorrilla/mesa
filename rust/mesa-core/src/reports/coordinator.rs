@@ -54,6 +54,18 @@ fn allow_refusal(setting: bool, project: Option<bool>, verdict: &str) -> Option<
     })
 }
 
+/// Why an answer to prompt `asked` comes too late: `prompt` (what `mesa prompt` reads now, null
+/// for none) was answered or withdrawn, or is another one; the first answer wins.
+fn stale_reason(prompt: &Value, worker: &str, asked: &str) -> Option<String> {
+    if prompt["status"] != "pending" {
+        return Some(format!(
+            "session {worker} waits on no prompt {asked} now; it was answered or withdrawn"
+        ));
+    }
+    (prompt["id"] != asked)
+        .then(|| format!("session {worker} now waits on another prompt (see mesa prompt {worker})"))
+}
+
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
     let allow = call.name == "reports allow";
@@ -88,19 +100,12 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     // The prompt as it stands: one answered meanwhile, or another one, is stale.
     let asked = call.values.value("prompt").unwrap_or_default();
     let prompt = match crate::sessions::answer::pending::prompt(call, worker)? {
-        Ok(p) if p["status"] == "pending" && p["id"] == asked => p,
-        Ok(p) if p["status"] == "pending" => {
-            let message =
-                format!("session {worker} now waits on another prompt (see mesa prompt {worker})");
-            return Some(stale(json, &message));
-        }
-        _ => {
-            let message = format!(
-                "session {worker} waits on no prompt {asked} now; it was answered or withdrawn"
-            );
-            return Some(stale(json, &message));
-        }
+        Ok(p) => p,
+        Err(_) => Value::Null,
     };
+    if let Some(message) = stale_reason(&prompt, worker, asked) {
+        return Some(stale(json, &message));
+    }
     let tool = prompt["tool"].as_str().unwrap_or_default().to_owned();
     let summary = prompt["summary"].as_str().unwrap_or_default().to_owned();
     let record = records.iter().find(|r| r["id"] == worker)?;
@@ -190,6 +195,22 @@ mod tests {
         assert!(stranger.starts_with("only session pa12rent, wo12rker's parent, may deny"));
         assert!(caller_refusal("allow", None, Some("pa12rent"), "wo12rker").is_some());
         assert!(caller_refusal("deny", Some("pa12rent"), None, "wo12rker").is_some());
+    }
+
+    #[test]
+    fn a_prompt_answered_first_makes_the_coordinators_answer_stale() {
+        let pending = json!({"status": "pending", "id": "0fbd07cf517e"});
+        assert_eq!(stale_reason(&pending, "wo12rker", "0fbd07cf517e"), None);
+        assert!(
+            stale_reason(&Value::Null, "wo12rker", "0fbd07cf517e")
+                .unwrap()
+                .contains("answered or withdrawn")
+        );
+        assert!(
+            stale_reason(&pending, "wo12rker", "88d0de518a5e")
+                .unwrap()
+                .contains("another prompt")
+        );
     }
 
     #[test]
