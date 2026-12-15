@@ -410,6 +410,11 @@ fn lay_out_home(home: &Path) {
         registry += &format!("  - name: {project}\n    path: {}\n", path.display());
     }
     write(&profile.join("registry.yaml"), &registry);
+    // An author for what a case commits: a Mac makes one up from the account, Linux may not.
+    write(
+        &home.join(".gitconfig"),
+        "[user]\n\tname = Mesa Test\n\temail = test@example.com\n",
+    );
     for file in ["config.yaml", "registry.yaml"] {
         chmod(&profile.join(file), 0o600);
     }
