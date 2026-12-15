@@ -44,6 +44,33 @@ function Sidebar() {
   );
 }
 
+test("a coordinator's card shows a worker started and a progress line set after it rendered, at the next look", async () => {
+  let rows: TreeRow[] = [coordinator('Reading the charts'), worker('charts01', 'charts')];
+  const { bridge } = fakeBridge({
+    sessions: (args) => (args.includes('--archived') ? envelope([]) : envelope(rows)),
+  });
+  const events = fakeSessionEvents();
+  const byTestId = await renderWithMesa(
+    <Sidebar />,
+    bridge,
+    fakePlatform({ sessions: events.host }),
+  );
+  expect(byTestId('sidebar-worker').map((row) => row.dataset.sessionId)).toEqual(['charts01']);
+  rows = [
+    coordinator('Starting the tides'),
+    worker('charts01', 'charts'),
+    worker('tides001', 'tides'),
+  ];
+  await act(async () => events.push());
+  expect(byTestId('sidebar-worker').map((row) => row.dataset.sessionId)).toEqual([
+    'charts01',
+    'tides001',
+  ]);
+  expect(byTestId('session-progress').map((line) => line.textContent)).toEqual([
+    'Starting the tides',
+  ]);
+});
+
 test("a coordinator's card shows a worker started and a progress line set after it rendered, even past a look that never answers", async () => {
   vi.useFakeTimers();
   try {
