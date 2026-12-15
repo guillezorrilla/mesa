@@ -1,5 +1,7 @@
 # Faro: decisions
 
+Faro runs in Rust now, `rust/mesa-core/src/decisions` (ADR-0035). This folder keeps the TypeScript the app's types and the `pnpm decisions:*` measurement scripts still import (ADR-0037); the rest of what follows describes the design both share, and some files it names went with the Node CLI.
+
 `decide(deps, state, questions)` asks questions about a state and returns one answer per question, each with probabilities and a confidence. The primitives are exactly Jev's (ADR-0004). Callers see only the shapes in `types.ts`, never a backend's wire format.
 
 - `types.ts`: the questions (`Choice`, `Score`, `Noul`), `Answer`, `Decision`, `Backend`, and `DecisionRecorder`.

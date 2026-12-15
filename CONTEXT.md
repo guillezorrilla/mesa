@@ -462,7 +462,7 @@ Not: Skill run, Guardrail.
 
 ## Agent view
 
-What an agent inside a session's window reads of the sessions, so it does not reread every field of every record each later turn (docs/spikes/token-usage.md, Step 6; orca's agent view). When the Caller is a session, `mesa sessions --json` rows carry only `id`, `name`, `project`, `agent`, `kind`, `state`, `confidence`, `parent`, `branch`, `alive`, `startedAt`, `endedAt` and `progress`, each when set (and `depth` with `--tree`); `mesa sessions <id> --children --json` adds each child's `report` and `diff`; `mesa show <id> --json` gives the record with `instructions`, `vault` and `decisions` (`tool`, `advice`) as their state alone. `mesa worker`, `mesa open`, `mesa stop` and `mesa progress` return the session's record without its `goal`, `events` and `capture`, which the agent just typed or never reads (`mesa show <id> --full` has them). `--full` gives every field, as does any caller outside a session's window; the app asks for `--full` always, so its reads never change. Text output is the same in both. `packages/core/src/sessions/board/agent-view.ts` owns it.
+What an agent inside a session's window reads of the sessions, so it does not reread every field of every record each later turn (docs/spikes/token-usage.md, Step 6; orca's agent view). When the Caller is a session, `mesa sessions --json` rows carry only `id`, `name`, `project`, `agent`, `kind`, `state`, `confidence`, `parent`, `branch`, `alive`, `startedAt`, `endedAt` and `progress`, each when set (and `depth` with `--tree`); `mesa sessions <id> --children --json` adds each child's `report` and `diff`; `mesa show <id> --json` gives the record with `instructions`, `vault` and `decisions` (`tool`, `advice`) as their state alone. `mesa worker`, `mesa open`, `mesa stop` and `mesa progress` return the session's record without its `goal`, `events` and `capture`, which the agent just typed or never reads (`mesa show <id> --full` has them). `--full` gives every field, as does any caller outside a session's window; the app asks for `--full` always, so its reads never change. Text output is the same in both. `agentRow` in `rust/mesa-core/src/cli/commands.rs` owns it.
 Not: Board, Crew.
 
 ## Crew
@@ -585,7 +585,7 @@ Not: judgment, classification, inference, prediction.
 
 ## Faro
 
-The decisions layer, `packages/core/src/decisions`. Used for session state, attention score, guardrail checks before external actions (send, push, delete), vault ingest routing, and free-text request routing. Its rules answer first; the Decision model, when the person added a key and chose one, is asked when they are unsure (#488). With no key nothing goes to a model (ADR-0020), and the agents work as they would on their own.
+The decisions layer, `rust/mesa-core/src/decisions`. Used for session state, attention score, guardrail checks before external actions (send, push, delete), vault ingest routing, and free-text request routing. Its rules answer first; the Decision model, when the person added a key and chose one, is asked when they are unsure (#488). With no key nothing goes to a model (ADR-0020), and the agents work as they would on their own.
 Not: the AI, the brain, the classifier.
 
 ## Backend
@@ -645,7 +645,7 @@ Not: review, receipt, annotation, telemetry.
 
 ## Composition root
 
-`createMesa(profile, deps)` in `packages/core/src/mesa.ts`: composes every Mesa service for one profile, each domain's built by its own service factory over one shared context (`createContext`, ADR-0008 amendment), from `MesaDeps` (home, cwd, clock, id source, UUID source (the agent session ids Mesa hands to claude), `self` (the argv that runs this mesa, for the hooks and for tmux), sleep, environment, process runner, HTTP, the sign-in listener, the secret store, Obsidian paths, the invocation's argv for receipts, and `skillsDir`, the skill library). The Rust mesa's entrypoint (`rust/mesa-cli/src/main.rs`) picks the real implementations; tests build core's with `testDeps`. The app never builds them: it reaches Mesa through the bridge, and its entrypoint `main.tsx` only picks the real bridge and platform (dialogs, terminals, the pasteboard). ADR-0008.
+Where Mesa's real implementations are picked, once per process. The Rust mesa's entrypoint (`rust/mesa-cli/src/main.rs`) routes the parsed `Call` (`rust/mesa-core/src/cli/dispatch.rs`) to a command module, which reaches the machine through `rust/mesa-core/src/shared/` (process, HTTP, the Keychain, launchd); its app cases replace those with refusing fakes in a fixture home. The app never builds them: it reaches Mesa through the bridge, and its entrypoint `main.tsx` only picks the real bridge and platform (dialogs, terminals, the pasteboard). TypeScript tests use `@mesa/core/testing` and `renderWithMesa`. `createMesa(profile, deps)`, core's TypeScript composition root, went with the Node CLI (ADR-0037). ADR-0008.
 Not: container, context, app.
 
 ## Seam
