@@ -279,12 +279,13 @@ impl Drop for Live {
 
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 
-/// A short folder for this test process (a tmux socket's path must stay under 104 bytes); the
-/// folders of earlier test processes that have ended go first.
+/// A short folder for this test process under /tmp, not TMPDIR, which on macOS is long enough to push
+/// a host's or tmux's socket past the 104-byte limit; the folders of earlier test processes that
+/// have ended go first.
 fn base() -> &'static Path {
     static BASE: OnceLock<PathBuf> = OnceLock::new();
     BASE.get_or_init(|| {
-        let temp = std::env::temp_dir();
+        let temp = PathBuf::from("/tmp");
         for old in std::fs::read_dir(&temp).into_iter().flatten().flatten() {
             let name = old.file_name().to_string_lossy().into_owned();
             let Some(pid) = name.strip_prefix("mesa-app-") else {
