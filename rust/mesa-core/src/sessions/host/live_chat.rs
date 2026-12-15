@@ -36,8 +36,13 @@ impl Stream {
     /// add: one more message, numbered by the fold.
     fn add(&mut self, at: &str, text: &str, from: &str) {
         let id = format!("stream:{}", self.seq);
-        self.items
-            .push(json!({"at": at, "text": text, "from": from, "id": id}));
+        let mut item = crate::sessions::native::chat::message(&id, Some(at), text, from);
+        // The stream's order: at, text, from, id.
+        if let Some(object) = item.as_object_mut() {
+            let id = object.shift_remove("id");
+            object.extend(id.map(|id| ("id".to_owned(), id)));
+        }
+        self.items.push(item);
         self.seq += 1;
     }
 

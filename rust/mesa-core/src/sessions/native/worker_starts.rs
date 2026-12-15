@@ -22,7 +22,7 @@ fn id_at(rest: &str) -> Option<&str> {
     (end > 0).then(|| &rest[..end])
 }
 
-/// A session id on a line of its own, as `mesa worker` prints one: eight lowercase letters and digits.
+/// A session id alone on the first line, as `mesa worker` prints one: eight lowercase letters and digits.
 fn bare_id(line: &str) -> Option<&str> {
     let line = line.trim().trim_matches(['"', '\'']);
     (line.len() == 8
@@ -62,10 +62,13 @@ pub fn started(target: &str, output: &str) -> Vec<String> {
             add(id);
         }
     }
-    for line in output.lines() {
-        if let Some(id) = bare_id(line) {
-            add(id);
-        }
+    // The text form prints the id first; any later line is something else's.
+    if let Some(id) = output
+        .lines()
+        .find(|l| !l.trim().is_empty())
+        .and_then(bare_id)
+    {
+        add(id);
     }
     ids
 }
@@ -112,5 +115,7 @@ mod tests {
         assert!(started("mesa workers --json", "ab12cd34").is_empty());
         assert!(started("ls", "ab12cd34").is_empty());
         assert!(started("mesa worker tide-pool 'x'", "error: no project tide-pool").is_empty());
+        // A word that looks like an id, past the first line, is not one.
+        assert!(started("mesa worker tide-pool 'x'", "started\ncomplete\n").is_empty());
     }
 }

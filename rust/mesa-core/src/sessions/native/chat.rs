@@ -18,9 +18,15 @@ use crate::shared::schema::js_trim;
 const CHAT_COUNT: usize = 20;
 const LINE: usize = 160;
 
-/// One chat message.
-fn message(id: &str, at: Option<&str>, text: &str, from: &str) -> Value {
-    json!({"id": id, "at": at, "text": text, "from": from})
+/// One chat message; a news prompt of Child reports carries them read back (`reports`).
+pub fn message(id: &str, at: Option<&str>, text: &str, from: &str) -> Value {
+    let mut m = json!({"id": id, "at": at, "text": text, "from": from});
+    if from == "you"
+        && let Some(reports) = crate::reports::delivery::read_prompt(text)
+    {
+        m["reports"] = json!(reports);
+    }
+    m
 }
 
 /// `clip`: at most `max` code points, cut and ended with `...`.

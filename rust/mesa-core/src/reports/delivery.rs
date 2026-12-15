@@ -235,6 +235,81 @@ pub fn prompt(reports: &[Value]) -> Option<String> {
     Some(lines.join("\n"))
 }
 
+/// How `prompt` starts.
+const HEADER: &str = "[mesa] News from your child sessions";
+
+/// The Child reports a news prompt carries, read back for the chat's report card: each its
+/// `kind`, `child` and `childName` (none for a gate), `text` (its fenced words, the prompt's
+/// indent gone) and a question's `question` id; none for any other text. The inverse of
+/// `report_lines`, so the format has one owner.
+pub fn read_prompt(text: &str) -> Option<Vec<Value>> {
+    let lines: Vec<&str> = text[text.find(HEADER)?..].lines().collect();
+    let fence = format!("```{FENCE}");
+    let mut reports = Vec::new();
+    let mut at = 1;
+    while at < lines.len() {
+        let line = lines[at];
+        at += 1;
+        let Some(rest) = line.strip_prefix("- ") else {
+            continue;
+        };
+        let mut fenced = Vec::new();
+        if lines.get(at).map(|l| l.trim()) == Some(fence.as_str()) {
+            at += 1;
+            while at < lines.len() && lines[at].trim() != "```" {
+                fenced.push(lines[at].strip_prefix("  ").unwrap_or(lines[at]));
+                at += 1;
+            }
+            at += 1;
+        }
+        let words = fenced.join("\n");
+        if rest.starts_with("A person resolved gate ") {
+            reports.push(json!({"kind": "gate", "text": words}));
+            continue;
+        }
+        if let Some(report) = who_said(rest, words) {
+            reports.push(report);
+        }
+    }
+    (!reports.is_empty()).then_some(reports)
+}
+
+/// One report's line past its `- `: `<child> (<name>) <what>`, as `report_lines` writes it.
+fn who_said(rest: &str, words: String) -> Option<Value> {
+    let (child, rest) = rest.split_once(" (")?;
+    let (name, what) = [
+        ") reported ",
+        ") asks you question ",
+        ") ended (",
+        ") is waiting on a person to answer ",
+        ") finished its turn",
+    ]
+    .iter()
+    .find_map(|marker| rest.rfind(marker).map(|at| (&rest[..at], &rest[at + 2..])))?;
+    let mut report = json!({"child": child, "childName": name});
+    let (kind, text) = if let Some(kind) = what.strip_prefix("reported ") {
+        let kind = kind.split([',', ':']).next().unwrap_or_default();
+        (kind.to_owned(), words)
+    } else if let Some(q) = what.strip_prefix("asks you question ") {
+        report["question"] = json!(q.trim_end_matches(':'));
+        ("question".to_owned(), words)
+    } else if let Some(state) = what.strip_prefix("ended (") {
+        let state = state.trim_end_matches(").");
+        ("ended".to_owned(), format!("Ended ({state})"))
+    } else if let Some(waits) = what.strip_prefix("is waiting on a person to answer ") {
+        let waits = waits.split("; only").next().unwrap_or_default();
+        (
+            "waiting".to_owned(),
+            format!("Waits on a person to answer {waits}"),
+        )
+    } else {
+        ("finished".to_owned(), words)
+    };
+    report["kind"] = json!(kind);
+    report["text"] = json!(text);
+    Some(report)
+}
+
 /// labels.ts `contextTokens`: the share of the window used, in tokens.
 pub fn context_tokens(context: &Value) -> Option<Value> {
     let used = context["used"].as_f64()?;
@@ -358,5 +433,54 @@ pub fn claim_at_turn_end(
     match ledger::change(file, |state| ledger::claim(state, &ids))? {
         Ok(claimed) => Some(claimed),
         Err(_) => Some(Vec::new()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_back_what_prompt_writes() {
+        let r = |kind: &str, extra: Value| {
+            let mut r = json!({"child": "ab12cd34", "childName": "tide (tests)", "kind": kind, "message": "Added 9 tests.\nAll pass.", "at": "2026-09-28T12:00:00.000Z"});
+            for (k, v) in extra.as_object().unwrap() {
+                r[k] = v.clone();
+            }
+            r
+        };
+        let sent = prompt(&[
+            r(
+                "done",
+                json!({"outcome": "succeeded", "files": ["tides.ts"]}),
+            ),
+            r("question", json!({"question": "q-1"})),
+            r("failed", json!({})),
+            r("blocked", json!({})),
+            r("waiting", json!({"tool": "Bash"})),
+            r("ended", json!({"state": "stopped"})),
+            r("finished", json!({"message": ""})),
+        ])
+        .unwrap();
+        let read = read_prompt(&format!("Stop hook feedback:\n{sent}")).unwrap();
+        let kinds: Vec<&str> = read.iter().map(|r| r["kind"].as_str().unwrap()).collect();
+        assert_eq!(
+            kinds,
+            [
+                "done", "question", "failed", "blocked", "waiting", "ended", "finished"
+            ]
+        );
+        assert_eq!(read[0]["childName"], "tide (tests)");
+        assert_eq!(
+            read[0]["text"],
+            "Added 9 tests.\nAll pass.\nfiles: tides.ts"
+        );
+        assert_eq!(read[1]["question"], "q-1");
+        assert_eq!(
+            read[4]["text"],
+            "Waits on a person to answer a Bash permission prompt"
+        );
+        assert_eq!(read[5]["text"], "Ended (stopped)");
+        assert!(read_prompt("Split the berth planner rework.").is_none());
     }
 }

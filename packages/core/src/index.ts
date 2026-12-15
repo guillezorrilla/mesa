@@ -117,7 +117,13 @@ export type { SessionImage } from './sessions/input/images.js';
 export type { ListedNote, NotesSent, ReviewNote } from './sessions/input/review-notes.js';
 export type { ReviewDelivery, SavedReview } from './sessions/input/reviews.js';
 export type { Sent } from './sessions/input/send.js';
-export type { ChatItem, ChatMessage, ChatRun, SessionChat } from './sessions/native/chat.js';
+export type {
+  ChatItem,
+  ChatMessage,
+  ChatRun,
+  ChildReport,
+  SessionChat,
+} from './sessions/native/chat.js';
 export type {
   DecisionDeliveryStatus,
   DeliveryStatus,

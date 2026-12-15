@@ -16,7 +16,6 @@ import { ChatRow, YOU } from './ChatRow';
 import { CommandRow } from './CommandRow';
 import { CrewChat } from './CrewChat';
 import { CrewStrip } from './CrewStrip';
-import { childReports } from './childReports';
 import { commandCards } from './commandCards';
 import { EditedFiles } from './EditedFiles';
 import { ReportCard } from './ReportCard';
@@ -180,7 +179,6 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead & { card
           {messages.map((message, index) => {
             if (cards.folded.has(message)) return null;
             const files = edited.get(message);
-            const reports = message.from === 'you' ? childReports(message.text) : undefined;
             return (
               // Two prompts with the same words share an id: the place tells them apart.
               // biome-ignore lint/suspicious/noArrayIndexKey: messages are stateless and only prepend.
@@ -194,8 +192,8 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead & { card
                     terminal={props.terminal}
                     onFocusComposer={focusComposer}
                   />
-                ) : reports ? (
-                  <ReportCard reports={reports} text={message.text} />
+                ) : message.from !== 'steps' && message.reports ? (
+                  <ReportCard reports={message.reports} text={message.text} />
                 ) : (
                   <ChatRow message={message} onCopyCode={copy} />
                 )}

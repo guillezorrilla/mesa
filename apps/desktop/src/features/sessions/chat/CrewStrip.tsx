@@ -2,7 +2,7 @@ import { Check, ChevronDown } from 'lucide-react';
 import { useState } from 'react';
 import { cn } from '@/lib/utils';
 import { StateIcon } from '../StateIcon';
-import { type CrewCard, PHASE_STATE, type Phase } from '../selected/crewPlan';
+import { type CrewCard, PHASE_STATE, type Phase, phaseWords } from '../selected/crewPlan';
 import { useCrewChat } from './CrewChat';
 
 /** The strip's order, by what needs the person first; finished workers go in one chip after. */
@@ -31,10 +31,12 @@ export function CrewStrip() {
         'flex h-7 max-w-56 items-center gap-1.5 rounded-full border bg-card px-2.5 text-xs hover:bg-muted',
         card.phase === 'needs-you' && 'border-state-waiting',
       )}
+      title={phaseWords(card, Date.now())}
       onClick={() => card.worker && crew.actions.select(card.worker.id)}
     >
       <StateIcon state={PHASE_STATE[card.phase]} className="size-3.5" />
       <span className="truncate">{card.title}</span>
+      <span className="sr-only">, {phaseWords(card, Date.now())}</span>
     </button>
   );
   return (

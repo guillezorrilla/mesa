@@ -1,4 +1,4 @@
-import type { SessionState } from '@mesa/core';
+import type { ChildReport, SessionState } from '@mesa/core';
 import { ChevronDown, ChevronRight, Users } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -8,10 +8,9 @@ import { WorkerQuestionField } from '../selected/WorkerQuestionField';
 import { stateTone } from '../stateTone';
 import { YOU } from './ChatRow';
 import { useCrewChat } from './CrewChat';
-import { type ChildReport, needsYou, type ReportKind } from './childReports';
 
 /** Each kind's icon and colour, as the session state it reads like, and its words. */
-const KINDS: Record<ReportKind, { state: SessionState; words: string }> = {
+const KINDS: Record<ChildReport['kind'], { state: SessionState; words: string }> = {
   done: { state: 'done', words: 'done' },
   failed: { state: 'failed', words: 'failed' },
   blocked: { state: 'waiting-question', words: 'blocked' },
@@ -22,8 +21,13 @@ const KINDS: Record<ReportKind, { state: SessionState; words: string }> = {
   gate: { state: 'done', words: 'gate resolved' },
 };
 
-/** Past this many lines a report's text folds, until Show all. */
+/** Past six lines (line-clamp-6), or this many characters that wrap past them, a report's text folds until Show all. */
 const FOLD_LINES = 6;
+const FOLD_CHARS = 600;
+
+/** Whether a report waits on the person or the coordinator: its row opens first. */
+const needsYou = (report: ChildReport) =>
+  report.kind === 'question' || report.kind === 'blocked' || report.kind === 'waiting';
 
 /**
  * Child reports delivered to a coordinator in one prompt (#1350, design C): one digest card, a
@@ -87,13 +91,13 @@ function ReportRow(props: { report: ChildReport; open: boolean; onToggle: () => 
   const kind = KINDS[report.kind];
   const title =
     crew?.cards.find((card) => card.worker?.id === report.child)?.title ??
-    report.name ??
+    report.childName ??
     (report.kind === 'gate' ? 'A person chose' : report.child);
   // Asked and still open: the crew's open questions say so (an answered one leaves them).
   const asks =
     report.question &&
     (!crew?.asked.data || crew.questions.some((question) => question.id === report.question));
-  const long = report.text.split('\n').length > FOLD_LINES;
+  const long = report.text.split('\n').length > FOLD_LINES || report.text.length > FOLD_CHARS;
   const Chevron = props.open ? ChevronDown : ChevronRight;
   return (
     <li data-testid="report-row" data-kind={report.kind} className="grid gap-2 px-3 py-2">

@@ -12,6 +12,17 @@ export type ChatMessage = {
   from: 'agent' | 'you' | 'command';
   output?: string;
   error?: true;
+  /** A news prompt's Child reports, read back by Rust (reports/delivery.rs read_prompt); none for any other message. */
+  reports?: ChildReport[];
+};
+
+/** One Child report a news prompt carried: its kind, who sent it (none for a gate), its words, and a question's id. */
+export type ChildReport = {
+  kind: 'done' | 'failed' | 'blocked' | 'question' | 'waiting' | 'ended' | 'finished' | 'gate';
+  child?: string;
+  childName?: string;
+  text: string;
+  question?: string;
 };
 
 /** One step of a run as its list shows it: a line, whether it is still going or failed, and the workers it started. */

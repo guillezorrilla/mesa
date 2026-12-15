@@ -65,6 +65,30 @@ const news: ChatItem = {
     '- gggggggg (berths) is waiting on a person to answer a Bash permission prompt; only a person answers it there: mesa attach gggggggg',
     'Answer a child only if it needs one.',
   ].join('\n'),
+  // As Rust reads them back from the prompt (reports/delivery.rs read_prompt).
+  reports: [
+    {
+      kind: 'done',
+      child: 'cccccccc',
+      childName: 'tide tests',
+      text: long.map((l) => l.trim()).join('\n'),
+    },
+    {
+      kind: 'question',
+      child: 'dddddddd',
+      childName: 'dock fees',
+      question: 'q-dock0001',
+      text: 'Round dock fees per night or per stay?',
+    },
+    { kind: 'failed', child: 'eeeeeeee', childName: 'harbor map', text: 'The tiles do not load.' },
+    { kind: 'blocked', child: 'ffffffff', childName: 'legend', text: 'Needs the palette.' },
+    {
+      kind: 'waiting',
+      child: 'gggggggg',
+      childName: 'berths',
+      text: 'Waits on a person to answer a Bash permission prompt',
+    },
+  ],
 };
 
 function harbor() {
@@ -142,9 +166,9 @@ test('a mesa worker call shows as one card, a row per worker it started, live fr
   // A worker the crew no longer holds: what the transcript knows, its id.
   expect(removed?.dataset.known).toBe('false');
   expect(text(removed)).toBe('zzzzzzzzNot in this crew any more');
-  await click(known?.querySelector('[aria-label="Open Sort berths by length"]'));
+  await click(known?.querySelector('[aria-label="Open Sort berths by length"]') ?? undefined);
   expect(actions.select).toHaveBeenCalledWith('bbbbbbbb');
-  await click(known?.querySelector('[aria-label="Message Sort berths by length"]'));
+  await click(known?.querySelector('[aria-label="Message Sort berths by length"]') ?? undefined);
   expect(document.querySelector('[aria-label="Message for Sort berths by length"]')).not.toBeNull();
 });
 
@@ -164,7 +188,7 @@ test('a delivery of child reports shows as one card, a row per report, the first
   expect(rows[1]?.querySelector('[aria-label="Answer Dock fee rounding"]')).not.toBeNull();
   expect(rows[0]?.querySelector('[data-testid="report-text"]')).toBeNull();
   // A report longer than six lines folds until Show all.
-  await click(rows[0]?.querySelector('button'));
+  await click(rows[0]?.querySelector('button') ?? undefined);
   expect(byTestId('report-text')[0]?.className).toContain('line-clamp-6');
   // Show as sent gives the prompt as typed.
   await click(
@@ -181,15 +205,14 @@ test('the crew strip shows live workers by need, finished ones grouped, a chip o
   await click(chips[1]);
   expect(actions.select).toHaveBeenCalledWith('bbbbbbbb');
   await click(byTestId('crew-done-chip')[0]);
-  expect(byTestId('crew-chip').map((chip) => text(chip))).toContain('Tide table tests');
+  expect(byTestId('crew-chip').map((chip) => text(chip))).toContainEqual(
+    expect.stringMatching(/^Tide table tests, Done/),
+  );
 });
 
 test('without a crew to read, the cards show what the transcript knows and no strip', async () => {
   const { byTestId } = await chat({}, false);
-  expect(byTestId('worker-start-row').map((row) => text(row))).toEqual([
-    'bbbbbbbbWorker',
-    'zzzzzzzzWorker',
-  ]);
+  expect(byTestId('worker-start-row').map((row) => text(row))).toEqual(['bbbbbbbb', 'zzzzzzzz']);
   expect(byTestId('report-row').map((row) => text(row?.querySelector('button span'))).length).toBe(
     5,
   );

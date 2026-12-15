@@ -54,7 +54,7 @@ export function WorkerStartCard(props: { workers: readonly string[]; command: st
               >
                 <StateIcon state="stopped" className="size-4" />
                 <code className="font-mono text-xs">{id}</code>
-                <Muted size="xs">{crew?.crew.data ? 'Not in this crew any more' : 'Worker'}</Muted>
+                {crew?.crew.data && <Muted size="xs">Not in this crew any more</Muted>}
               </li>
             );
           })}
