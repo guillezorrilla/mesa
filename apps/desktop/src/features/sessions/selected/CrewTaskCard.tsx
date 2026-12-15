@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils';
 import { StateIcon } from '../StateIcon';
 import { stateTone } from '../stateTone';
 import { CrewNextStep, type NextStep } from './CrewNextStep';
-import { type CrewCard, PHASE_STATE, phaseWords } from './crewPlan';
+import { type CrewCard, coordinatorWords, PHASE_STATE, phaseWords } from './crewPlan';
 import { WorkerMessageField } from './WorkerMessageField';
 
 /** What happened to the card's last action, said on it; `merged` when a merge went through. */
@@ -100,6 +100,14 @@ export function CrewTaskCard(props: {
         </p>
       ) : (
         doing && <p className="ml-6.5 truncate text-xs text-muted-foreground">{doing}</p>
+      )}
+      {coordinatorWords(worker) && (
+        <p
+          data-testid="crew-card-coordinator"
+          className="ml-6.5 truncate text-xs text-muted-foreground"
+        >
+          {coordinatorWords(worker)}
+        </p>
       )}
       {report?.details && (
         <p

@@ -53,7 +53,7 @@ pub fn tool_summary(tool: &str, input: Option<&Value>) -> String {
     tool.to_owned()
 }
 
-fn allow_deny(allow: &'static str) -> Vec<Choice> {
+pub(crate) fn allow_deny(allow: &'static str) -> Vec<Choice> {
     vec![
         Choice {
             option: json!({"id": "allow", "label": "Allow"}),

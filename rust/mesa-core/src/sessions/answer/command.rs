@@ -11,7 +11,7 @@ use crate::cli::dispatch::Call;
 use crate::cli::output::{fail_with, say_data, usage_error};
 
 /// A stale answer (`stale`): the prompt answered is no longer the one waiting.
-fn stale(json: bool, message: &str) -> ExitCode {
+pub(crate) fn stale(json: bool, message: &str) -> ExitCode {
     let message = format!("stale answer: {message}");
     fail_with(json, "usage", &message, Some(json!({"stale": true})))
 }
@@ -49,17 +49,20 @@ impl Parts {
         })
     }
 
-    /// The answer kept in its receipt (service/answer.ts), then said: prompt `key` of record
-    /// `r`, `(kind, summary)`, the option chosen and the answer as a person reads it.
+    /// The answer kept in its receipt (service/answer.ts): prompt `key` of record `r`,
+    /// `(kind, summary)`, the option chosen and the answer as a person reads it, and what it
+    /// says; `by` names a coordinator that answered for a person, with its reason.
+    #[allow(clippy::too_many_arguments)]
     fn finish(
         self,
         call: &Call,
         r: &Value,
         key: &str,
         (kind, summary): (&str, &str),
-        option_id: Option<&str>,
+        (option, option_id): (Option<&str>, Option<&str>),
         given: &str,
-    ) -> ExitCode {
+        by: Option<&Map<String, Value>>,
+    ) -> (Value, String) {
         let id = r["id"].as_str().unwrap_or_default();
         let agent = r["agent"].as_str().unwrap_or_default();
         let asked = call.values.value("prompt");
@@ -72,8 +75,11 @@ impl Parts {
         if let Some(asked) = asked {
             inputs.insert("prompt".into(), json!(asked));
         }
-        if let Some(option) = call.one("option") {
+        if let Some(option) = option {
             inputs.insert("option".into(), json!(option));
+        }
+        if let Some(by) = by {
+            inputs.extend(by.clone());
         }
         if let Some((short, _)) = &self.kept {
             inputs.insert("text".into(), json!(short));
@@ -92,8 +98,10 @@ impl Parts {
             kind_type: "action",
             kind: "answer",
             summary: format!(
-                "Answered session {id}'s {kind} prompt: {}",
-                option_id.unwrap_or("typed")
+                "Answered session {id}'s {kind} prompt: {}{}",
+                option_id.unwrap_or("typed"),
+                by.and_then(|b| b["by"].as_str())
+                    .map_or(String::new(), |c| format!(", for coordinator {c}"))
             ),
             project: r["project"].as_str().map(str::to_owned),
             session: Some(id.to_owned()),
@@ -119,36 +127,39 @@ impl Parts {
             text.push_str(&format!("\nwarning: {warning}"));
             data.insert("warning".into(), json!(warning));
         }
-        say_data(call.json, &Value::Object(data), &text)
+        (Value::Object(data), text)
     }
 }
 
 /// A Structured session's answer, through its host (structured.ts).
-fn structured(call: &Call, r: &Value, typed: Option<&str>) -> Option<ExitCode> {
+fn structured(
+    call: &Call,
+    r: &Value,
+    (option, text, typed): (Option<&str>, Option<&str>, Option<&str>),
+    by: Option<&Map<String, Value>>,
+) -> Option<Result<(Value, String), ExitCode>> {
     let json = call.json;
     let id = r["id"].as_str().unwrap_or_default();
     let Some(found) = crate::sessions::host::structured::found(call, r)? else {
         let message = format!("session {id} waits on no prompt Mesa can answer now");
-        return Some(stale(json, &message));
+        return Some(Err(stale(json, &message)));
     };
     let key = found.0.request_id.clone();
     if call.values.value("prompt").is_some_and(|a| a != key) {
         let message = format!("session {id} now waits on another prompt (see mesa prompt {id})");
-        return Some(stale(json, &message));
+        return Some(Err(stale(json, &message)));
     }
-    let parts = match Parts::new(call, call.values.value("text")) {
+    if let Some(code) = by.and_then(|_| coordinator_refusal(json, &found.1)) {
+        return Some(Err(code));
+    }
+    let parts = match Parts::new(call, text) {
         Ok(parts) => parts,
-        Err(code) => return Some(code),
+        Err(code) => return Some(Err(code)),
     };
-    let answered = match crate::sessions::host::structured::answer(
-        call,
-        id,
-        &found,
-        call.one("option"),
-        typed,
-    )? {
+    let answered = match crate::sessions::host::structured::answer(call, id, &found, option, typed)?
+    {
         Ok(answered) => answered,
-        Err(failed) => return Some(failed.print(json)),
+        Err(failed) => return Some(Err(failed.print(json))),
     };
     let (waiting, prompt) = &found;
     let pending = prompt["status"] == "pending";
@@ -164,15 +175,31 @@ fn structured(call: &Call, r: &Value, typed: Option<&str>) -> Option<ExitCode> {
         waiting.tool.as_str()
     };
     let option = answered.option.as_deref();
-    Some(parts.finish(call, r, &key, (kind, summary), option, &answered.answer))
+    let chosen = (option, option);
+    Some(Ok(parts.finish(
+        call,
+        r,
+        &key,
+        (kind, summary),
+        chosen,
+        &answered.answer,
+        by,
+    )))
+}
+
+/// A coordinator answers a permission prompt only: never a question (or anything else Mesa reads).
+fn coordinator_refusal(json: bool, prompt: &Value) -> Option<ExitCode> {
+    (prompt["kind"] != "permission").then(|| {
+        usage_error(
+            json,
+            "a coordinator answers only a permission prompt; a person answers this one",
+        )
+    })
 }
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;
     let id = call.arg("session");
-    let option = call.one("option");
-    let text = call.values.value("text");
-    let asked = call.values.value("prompt");
     let via = call.values.value("via").unwrap_or("cli");
     if !["cli", "app", "phone"].contains(&via) {
         return Some(usage_error(json, "--via must be one of cli, app, phone"));
@@ -181,25 +208,55 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         let message = format!("only a person answers a prompt; answer it there (mesa attach {id})");
         return Some(usage_error(json, &message));
     }
+    Some(
+        match given(
+            call,
+            id,
+            call.one("option"),
+            call.values.value("text"),
+            None,
+        )? {
+            Ok((data, text)) => say_data(json, &data, &text),
+            Err(code) => code,
+        },
+    )
+}
+
+/// Session `id`'s prompt answered with `option` or `text` (exactly one, but a Structured
+/// session's deny may take both), checked against `--prompt` when given; `by` names the
+/// coordinator answering for a person (`mesa reports deny|allow`), whose answer goes in the
+/// receipt and may answer only a permission prompt. What it says, or the refusal it printed.
+pub(crate) fn given(
+    call: &Call,
+    id: &str,
+    option: Option<&str>,
+    text: Option<&str>,
+    by: Option<&Map<String, Value>>,
+) -> Option<Result<(Value, String), ExitCode>> {
+    let json = call.json;
+    let asked = call.values.value("prompt");
     let typed = text.map(crate::shared::untrusted::typeable);
     if typed
         .as_deref()
         .is_some_and(|t| crate::shared::schema::js_trim(t).is_empty())
     {
-        return Some(usage_error(json, "nothing to answer: the text is empty"));
+        return Some(Err(usage_error(
+            json,
+            "nothing to answer: the text is empty",
+        )));
     }
     if let Some(code) = crate::sessions::record::lookups::session(call, id) {
-        return Some(code);
+        return Some(Err(code));
     }
     let dir = crate::profile::context::path_of(call, "sessions");
     // lookups::session answered for a session with no record: one not got here does not read.
     let Some(r) = crate::sessions::record::store::get(Path::new(&dir), id) else {
         let file = Path::new(&dir).join(format!("{id}.json"));
-        return Some(crate::profile::fresh::unread(&file).answer(json));
+        return Some(Err(crate::profile::fresh::unread(&file).answer(json)));
     };
     let r = Value::Object(r);
     if r["view"] == "structured" {
-        return structured(call, &r, typed.as_deref());
+        return structured(call, &r, (option, text, typed.as_deref()), by);
     }
     if option.is_none() == text.is_none() {
         let message = if text.is_none() {
@@ -207,30 +264,33 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         } else {
             "pass an option or --text, not both"
         };
-        return Some(usage_error(json, message));
+        return Some(Err(usage_error(json, message)));
     }
     let read = match crate::sessions::answer::pending::read(call, id)? {
         Ok(read) => read,
-        Err(failed) => return Some(failed.answer(json)),
+        Err(failed) => return Some(Err(failed.answer(json))),
     };
     let Some((prompt, key)) = read.prompt else {
-        return Some(stale(
+        return Some(Err(stale(
             json,
             &format!("session {id} waits on no prompt Mesa can answer now"),
-        ));
+        )));
     };
     if asked.is_some_and(|a| a != key) {
         let message = format!("session {id} now waits on another prompt (see mesa prompt {id})");
-        return Some(stale(json, &message));
+        return Some(Err(stale(json, &message)));
+    }
+    if let Some(code) = by.and_then(|_| coordinator_refusal(json, &json!({"kind": prompt.kind}))) {
+        return Some(Err(code));
     }
     // What is pressed, settled before the first key.
     // Exactly one of an option and a text was given (refused above otherwise).
     let (keys, chosen): (Vec<&str>, _) = if typed.is_some() {
         let Some(free) = &prompt.free_text else {
-            return Some(usage_error(
+            return Some(Err(usage_error(
                 json,
                 "this prompt takes no typed answer; choose an option",
-            ));
+            )));
         };
         (vec![free.as_str()], None)
     } else {
@@ -245,13 +305,13 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 "no option {option} on this prompt; choose one of: {}",
                 ids.join(", ")
             );
-            return Some(usage_error(json, &message));
+            return Some(Err(usage_error(json, &message)));
         };
         (found.keys.clone(), Some(found))
     };
     let parts = match Parts::new(call, text) {
         Ok(parts) => parts,
-        Err(code) => return Some(code),
+        Err(code) => return Some(Err(code)),
     };
     let r = &read.record;
     let agent = r["agent"].as_str().unwrap_or_default();
@@ -262,7 +322,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         if let Err(failed) =
             crate::sessions::window::tmux::on_window(&socket, target, "send-keys", &[k])
         {
-            return Some(failed.print(json));
+            return Some(Err(failed.print(json)));
         }
     }
     if let Some(typed) = &typed {
@@ -270,7 +330,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         if let Err(failed) =
             crate::sessions::window::tmux::send_text(&socket, target, typed, false, delay)
         {
-            return Some(failed.print(json));
+            return Some(Err(failed.print(json)));
         }
     }
     let given = match chosen {
@@ -279,5 +339,6 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     };
     let option_id = chosen.and_then(|o| o.option["id"].as_str());
     let about = (prompt.kind, prompt.summary.as_str());
-    Some(parts.finish(call, r, &key, about, option_id, &given))
+    let chosen = (option, option_id);
+    Some(Ok(parts.finish(call, r, &key, about, chosen, &given, by)))
 }

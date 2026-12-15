@@ -98,6 +98,19 @@ test('Sessions has the status line cost toggle, off by default, saved to session
   expect(sets(calls)).toEqual([['sessions.statusLineCost', 'true']]);
 });
 
+test('Sessions has the coordinators allow toggle, off by default, saved to sessions.coordinatorAllows', async () => {
+  const { bridge, calls } = fakeBridge({ 'config set': () => envelope({}) });
+  await render(bridge);
+  await click(nav('Sessions'));
+  expect(document.body.textContent).toContain(
+    "Let coordinators allow their workers' permission prompts",
+  );
+  const toggle = document.getElementById('sessions-coordinator-allows');
+  expect(toggle?.getAttribute('aria-checked')).toBe('false');
+  await click(toggle ?? undefined);
+  expect(sets(calls)).toEqual([['sessions.coordinatorAllows', 'true']]);
+});
+
 test('Sessions has the agent guidelines toggle, on by default, saved to sessions.guidelines', async () => {
   const { bridge, calls } = fakeBridge({ 'config set': () => envelope({}) });
   await render(bridge);

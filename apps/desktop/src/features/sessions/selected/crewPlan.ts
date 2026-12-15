@@ -168,6 +168,13 @@ export function phaseWords(card: CrewCard, now: number, merged = false): string 
   }
 }
 
+/** Its coordinator's latest answer to the worker's prompt, "Denied by coordinator: <reason>"; none without one. */
+export const coordinatorWords = (row: CrewRow | undefined) => {
+  const said = row?.coordinatorAnswer;
+  if (!said) return undefined;
+  return `${said.answer === 'allow' ? 'Allowed' : 'Denied'} by coordinator: ${said.reason}`;
+};
+
 /** A parent's children with their states, one text: a new one (a child's state changed on the Board) reads its crew again. */
 export const crewStamp = (row: TreeRow | undefined, rows: readonly TreeRow[] | undefined) =>
   row?.managed

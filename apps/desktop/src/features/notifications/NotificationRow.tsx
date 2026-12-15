@@ -1,6 +1,6 @@
 import type { InboxFix, InboxItem } from '@mesa/core';
 import { timeAgo } from '@mesa/core/browser';
-import { CircleAlert, CircleCheck, Info, X } from 'lucide-react';
+import { CircleAlert, CircleCheck, Info, ShieldCheck, X } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
 import { Muted } from '@/components/Muted';
 import { GateOptions } from '@/features/tasks/GateOptions';
@@ -22,6 +22,7 @@ const ICON = {
   finished: [CircleCheck, 'text-state-idle'],
   subagent: [Info, 'text-muted-foreground'],
   release: [Info, 'text-state-working'],
+  coordinator: [ShieldCheck, 'text-muted-foreground'],
 } as const;
 
 /**

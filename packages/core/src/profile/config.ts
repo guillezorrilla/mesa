@@ -97,6 +97,7 @@ const ConfigShape = z.strictObject({
       guidelines: z.boolean().default(true),
       /** When the app keeps the Mac from idle-sleeping (CONTEXT.md, Keep awake). */
       keepAwake: z.enum(KEEP_AWAKE_MODES).default('off'),
+      coordinatorAllows: z.boolean().default(false),
     })
     .prefault({}),
   usage: z

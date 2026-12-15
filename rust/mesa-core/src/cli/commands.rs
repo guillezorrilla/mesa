@@ -622,6 +622,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         | "notifications deliver"
         | "notifications delivered" => crate::notifications::inbox::answer(call),
         "reports" => crate::reports::list::answer(call),
+        "reports deny" | "reports allow" => crate::reports::coordinator::answer(call),
         "report" => crate::reports::report::answer(call),
         "guardrail check" => crate::decisions::guardrail::answer(call),
         "hooks status" | "hooks install" | "hooks uninstall" => crate::hooks::install::answer(call),

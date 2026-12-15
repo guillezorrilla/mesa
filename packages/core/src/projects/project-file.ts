@@ -16,6 +16,8 @@ const ProjectSchema = z.strictObject({
   agent: AgentSchema.optional(),
   priority: z.number().min(0).max(1).default(DEFAULT_PRIORITY),
   guardrail: z.enum(['normal', 'strict']).default('normal'),
+  // false keeps coordinators from allowing a worker's prompt here, whatever the profile says.
+  coordinatorAllows: z.boolean().optional(),
   tmux: z.strictObject({ layout: z.string().optional() }).optional(),
   skills: z.array(z.string()).optional(),
   // Overrides of the profile's settings for this project; one left out is the profile's.

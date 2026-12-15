@@ -2,6 +2,8 @@ Usage: mesa reports [session] [flags]
 
 Subcommands:
   reports reply <question> <answer>  Answer a worker's question (mesa report question): types the answer into the worker as mesa send does, and marks it answered
+  reports deny <worker>              From a worker's parent: turn down the worker's permission prompt with a reason, which it gets as its next message; the person can still answer first, and the first answer wins
+  reports allow <worker>             From a worker's parent, with sessions.coordinatorAllows on: allow the worker's permission prompt once, with a reason; refused when a project's mesa.yaml sets coordinatorAllows: false or the guardrail blocks or asks
 
 List child sessions' reports waiting for their parent; --deliver types them into idle parents
 

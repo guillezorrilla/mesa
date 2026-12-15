@@ -283,6 +283,27 @@ test("a done worker's Follow up gives it a follow-up task, and its card says it 
   );
 });
 
+test("a worker's card says what its coordinator answered its prompt, and why", async () => {
+  const answered = (answer: string, reason: string) => ({
+    lastState: state('working', 10),
+    coordinatorAnswer: { answer, by: 'aaaaaaaa', reason, tool: 'Bash', at: ago(12) },
+  });
+  const { bridge } = harbor({
+    sessions: () =>
+      envelope([
+        worker('bbbbbbbb', answered('deny', 'Do not push; commit and report')),
+        worker('cccccccc', answered('allow', 'The task runs the tide tests')),
+      ]),
+    tasks: () => envelope({ tasks: [] }),
+    gates: () => envelope({ gates: [] }),
+  });
+  await crew(bridge);
+  expect(text('crew-card-coordinator')).toEqual([
+    'Denied by coordinator: Do not push; commit and report',
+    'Allowed by coordinator: The task runs the tide tests',
+  ]);
+});
+
 test("a failed task's Retry here retries it in its worker's worktree", async () => {
   const { bridge, calls } = harbor({
     sessions: () =>

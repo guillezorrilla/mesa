@@ -157,6 +157,7 @@ fn project_schema(full: bool) -> S {
             "guardrail",
             def(Enum(&["normal", "strict"]), json!("normal")),
         ),
+        ("coordinatorAllows", opt(Bool)),
         ("tmux", opt(obj(vec![("layout", opt(text()))]))),
         ("skills", opt(list(text()))),
         (
@@ -224,6 +225,15 @@ pub fn restore(dir: &str, name: &str) -> Result<(), Failure> {
                 &file.display().to_string(),
             ))
         })
+}
+
+/// Registered project `name`'s mesa.yaml, none when the registry, its entry or the file does not read.
+pub fn project_named(call: &Call, name: &str) -> Option<Value> {
+    let registry = registry(Path::new(&crate::profile::context::path_of(
+        call, "registry",
+    )))?;
+    let entry = registry.iter().find(|e| e["name"] == name)?;
+    project_full(entry["path"].as_str()?).ok()
 }
 
 /// `readProjectFile`'s project, scripts and paths included, or what it throws.

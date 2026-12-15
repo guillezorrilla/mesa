@@ -21,7 +21,8 @@
     "sleepAfterMinutes": 0,
     "workerSleepMinutes": 5,
     "guidelines": true,
-    "keepAwake": "off"
+    "keepAwake": "off",
+    "coordinatorAllows": false
   },
   "usage": {
     "dailyAlertUsd": 0,

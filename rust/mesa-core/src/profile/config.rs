@@ -143,6 +143,7 @@ fn shape() -> S {
                 ("workerSleepMinutes", def(int(0.0, f64::MAX), json!(5))),
                 ("guidelines", boolean(true)),
                 ("keepAwake", pick(&["off", "on", "working"], "off")),
+                ("coordinatorAllows", boolean(false)),
             ])),
         ),
         (

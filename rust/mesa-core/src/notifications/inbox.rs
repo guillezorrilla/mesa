@@ -37,6 +37,7 @@ fn candidate_schema() -> S {
         "automation",
         "release",
         "gate",
+        "coordinator",
     ];
     obj(vec![
         ("session", text()),
@@ -296,14 +297,22 @@ impl Store<'_> {
             last.insert(fingerprint, at);
             distinct.push(entry);
         }
+        // One notice per session, its newest; a coordinator's allow keeps its own beside it.
+        let key = |e: &Value| {
+            let session = e["session"].as_str().unwrap_or_default();
+            match e["kind"] == "coordinator" {
+                true => format!("{session}:coordinator"),
+                false => session.to_owned(),
+            }
+        };
         let mut newest: HashMap<String, usize> = HashMap::new();
         for (i, e) in distinct.iter().enumerate() {
-            newest.insert(e["session"].as_str()?.to_owned(), i);
+            newest.insert(key(e), i);
         }
         let mut items: Vec<Value> = distinct
             .iter()
             .enumerate()
-            .filter(|(i, e)| newest.get(e["session"].as_str().unwrap_or_default()) == Some(i))
+            .filter(|(i, e)| newest.get(&key(e)) == Some(i))
             .map(|(_, e)| e.clone())
             .collect();
         if items.len() > 500 {
@@ -600,6 +609,8 @@ enum Op {
     },
     /// `claimPushes`.
     Claim(Vec<String>),
+    /// A notice kept already read, delivered and pushed: there for the person to review.
+    Notice(Value),
 }
 
 /// A call's answer: its data and text, or a MesaError's code and message.
@@ -809,6 +820,18 @@ fn run(
         Op::Pending { since, finished } => {
             Ok((json!(pending(&mut store, since, *finished)?), String::new()))
         }
+        Op::Notice(item) => {
+            let id = id_of(item);
+            let seen = vec![id.clone()];
+            store.write(Delta {
+                items: vec![item.clone()],
+                read: seen.clone(),
+                delivered: seen.clone(),
+                pushed: seen,
+                ..Delta::default()
+            })?;
+            Ok((json!({"id": id}), String::new()))
+        }
         Op::Claim(ids) => {
             store.read()?;
             let taken = strings(&store.state["pushed"]);
@@ -874,6 +897,22 @@ pub fn pending_pushes(call: &Call, since: &str, finished: bool) -> Option<Vec<Va
         finished,
     };
     outcome(call, &op)?.ok()?.0.as_array().cloned()
+}
+
+/// A read notice on session `session` for the person to review, `title` and `detail`, raised
+/// by no hook (a coordinator's allow, ADR-0003); `None` when the Inbox does not read.
+pub fn notice(call: &Call, session: &str, title: &str, detail: &str) -> Option<()> {
+    let at = crate::shared::state::now_iso();
+    let item = json!({
+        "session": session,
+        "at": at,
+        "kind": "coordinator",
+        "title": title,
+        "detail": detail,
+        "fingerprint": hash20(&format!("{session}:{at}:{title}")),
+        "target": {"kind": "session", "id": session},
+    });
+    outcome(call, &Op::Notice(item))?.ok().map(|_| ())
 }
 
 /// `claimPushes(ids)`: the ones no other process took first, now marked pushed.
@@ -1055,5 +1094,43 @@ mod tests {
         assert_eq!(plan["sound"], true);
         assert_eq!(skipped, vec!["c".to_owned()]);
         assert!(plan["id"].as_str().is_some_and(|id| id.len() == 27));
+    }
+
+    #[test]
+    fn a_coordinator_notice_stays_read_beside_the_workers_newer_prompt() {
+        let events = std::env::temp_dir().join("mesa-inbox-coordinator-test-none");
+        let from = Sources {
+            records: &[],
+            events: &events,
+            projected: &[],
+            notes: &[],
+            version: "0.0.0",
+            now: "2026-11-02T00:00:09.000Z",
+        };
+        let notice = |kind: &str, at: &str, title: &str| json!({"session": "wo12rker", "at": at, "kind": kind, "title": title, "fingerprint": hash20(title), "target": {"kind": "session", "id": "wo12rker"}});
+        let allowed = notice(
+            "coordinator",
+            "2026-11-02T00:00:01.000Z",
+            "Allowed by coordinator: tests",
+        );
+        let (_, state) = run(&Op::Notice(allowed), None, &from, None).unwrap();
+        let mut state = state.unwrap();
+        let asks = notice(
+            "input-required",
+            "2026-11-02T00:00:05.000Z",
+            "Session needs permission",
+        );
+        let items = state["items"].as_array_mut().unwrap();
+        items.push(asks);
+        let (listed, _) = run(&Op::List, Some(&state), &from, None).unwrap();
+        let listed = listed.unwrap().0;
+        let shown: Vec<(&str, bool)> = listed
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|i| (i["kind"].as_str().unwrap(), i["read"] == true))
+            .collect();
+        assert!(shown.contains(&("coordinator", true)));
+        assert!(shown.contains(&("input-required", false)));
     }
 }
