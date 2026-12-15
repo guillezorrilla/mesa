@@ -76,6 +76,9 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
             "{name} has one Home, so it cannot be kept beside its successor"
         ));
     }
+    if keep && let Err(failure) = crate::bots::workers::place(call, &from) {
+        return Some(failure.answer(json));
+    }
     let its = |key: &str| bot.as_ref().and_then(|b| b[key].as_str());
     let agent = requested.or(its("agent")).unwrap_or(&own).to_owned();
     // The session's mode goes over only with its own agent.

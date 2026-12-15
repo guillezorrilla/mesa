@@ -65,6 +65,7 @@ fn forked(call: &Call, config: Value, id: &str) -> Result<ExitCode, Failure> {
             return Err(crate::cli::commands::unreadable(&dir, id));
         }
     };
+    crate::bots::workers::place(call, &source)?;
     let text = |k: &str| source.get(k).and_then(Value::as_str);
     // RecordSchema gives every record an agent and a project.
     let agent = text("agent").unwrap_or_default().to_owned();

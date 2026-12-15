@@ -21,7 +21,7 @@ const READS: &[&str] = &[
 /// Refuses `call` from a bot's session when it acts on another bot, or changes a permission mode.
 pub(crate) fn check(call: &Call) -> Result<(), Failure> {
     let name = call.name.as_str();
-    let to_bot = matches!(name, "bots ask" | "bots chat");
+    let to_bot = matches!(name, "bots ask" | "bots chat" | "bots show");
     let target = if to_bot {
         call.one("name")
     } else {
@@ -53,7 +53,7 @@ pub(crate) fn check(call: &Call) -> Result<(), Failure> {
         };
         if let Some(other) = other.filter(|other| !other.eq_ignore_ascii_case(own)) {
             return refuse(format!(
-                "{own}, a bot, cannot act on another bot's sessions, and {} {other}",
+                "{own}, a bot, cannot act on another bot or read its memory, and {} {other}",
                 if to_bot {
                     "this names".to_owned()
                 } else {

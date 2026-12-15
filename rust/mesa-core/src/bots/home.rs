@@ -26,6 +26,8 @@ const STARTING_MS: i64 = 60_000;
 struct Home {
     record: Map<String, Value>,
     how: &'static str,
+    /// When its agent was last started.
+    since: String,
     warning: Option<String>,
 }
 
@@ -58,14 +60,13 @@ pub(crate) fn ask(call: &Call) -> Result<ExitCode, Failure> {
     }
     let home = home(call)?;
     let id = id_of(&home.record);
-    let since = home.record["startedAt"].as_str().unwrap_or_default();
-    let started = crate::shared::schema::iso_ms(since).unwrap_or_default();
+    let started = crate::shared::schema::iso_ms(&home.since).unwrap_or_default();
     let new = crate::shared::state::now_ms() - started < STARTING_MS;
     if new && home.record.get("view").is_none_or(|v| v != "structured") {
         // Typed sooner, the text would answer what the agent asks before it takes input (whether
         // to trust the folder).
         let events = crate::profile::context::path_of(call, "events");
-        if !wake::agent_started(Path::new(&events), &id, since) {
+        if !wake::agent_started(Path::new(&events), &id, &home.since) {
             let message = format!(
                 "started {id}, but its agent takes no input yet: look at it (mesa attach {id}), then ask again"
             );
@@ -94,24 +95,37 @@ fn id_of(record: &Map<String, Value>) -> String {
     record["id"].as_str().unwrap_or_default().to_owned()
 }
 
+fn started_at(record: &Map<String, Value>) -> String {
+    record["startedAt"].as_str().unwrap_or_default().to_owned()
+}
+
 /// The Home of the bot `call` names, opened by one caller at a time so it has only one.
 fn home(call: &Call) -> Result<Home, Failure> {
     let config = crate::profile::config::opened(call)?;
-    let bot = store::get(call, call.arg("name"))?;
-    let name = bot["name"].as_str().unwrap_or_default();
-    let lock = lock(call, &bot, "home");
-    one_at_a_time(&lock, "the bot's Home", || {
+    alone(call, |bot| {
+        let name = bot["name"].as_str().unwrap_or_default();
         let crew = Crew::load(call)?;
         match crew.home(name) {
             Some(found) if is_up(call, found)? => opened(call, config, found),
             Some(gone) => {
                 // Its agent or its window is gone: it is ended, and a new one starts.
                 crate::bots::remove::stop(call, gone)?;
-                start(call, config, &bot)
+                start(call, config, bot)
             }
-            None => start(call, config, &bot),
+            None => start(call, config, bot),
         }
     })
+}
+
+/// `f` on the bot `call` names while nothing else opens its Home, renames or removes it.
+pub(crate) fn alone<T>(
+    call: &Call,
+    f: impl FnOnce(&Value) -> Result<T, Failure>,
+) -> Result<T, Failure> {
+    let name = call.arg("name");
+    let lock = lock(call, &store::get(call, name)?, "home");
+    // Read again: the one before may have renamed or removed it.
+    one_at_a_time(&lock, "the bot's Home", || f(&store::get(call, name)?))
 }
 
 /// The lock of `what` of `bot`.
@@ -147,17 +161,20 @@ fn opened(call: &Call, config: Value, found: &Value) -> Result<Home, Failure> {
     let record = found.as_object().cloned().unwrap_or_default();
     if found.get("sleeping").is_none() {
         return Ok(Home {
+            since: started_at(&record),
             record,
             how: "open",
             warning: None,
         });
     }
     let ctx = Ctx::new(call, config).ok_or_else(unopened)?;
+    let since = crate::shared::state::now_iso();
     let woke: Result<_, Refusal> = wake::wake(call, &ctx, record).ok_or_else(unopened)?;
     let (record, warning) = woke.map_err(|(code, message)| Failure::new(code, message))?;
     Ok(Home {
         record,
         how: "woke",
+        since,
         warning,
     })
 }
@@ -205,6 +222,7 @@ fn start(call: &Call, config: Value, bot: &Value) -> Result<Home, Failure> {
                 keep_branch(call, bot, &branch)?;
             }
             Ok(Home {
+                since: started_at(&record),
                 record,
                 how: "started",
                 warning,

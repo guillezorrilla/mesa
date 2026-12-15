@@ -340,6 +340,17 @@ fn bots_ask_types_into_the_home_it_started() {
     let id = asked["session"].as_str().unwrap();
     let typed = once(&live, &format!("typed-{id}"), "for?");
     assert_eq!(typed, "what are you for?\n");
+    // Asleep, it is woken, and the text waits until its agent takes input.
+    close(&live, "lantern-cove", id);
+    let mut asleep = record(&live, id);
+    asleep["sleeping"] = json!({"at": "2026-01-01T10:00:00.000Z"});
+    live.session(id, asleep);
+    let again = live.json(&["bots", "ask", "scout", "and today?", "--json"], &[]);
+    assert_eq!(again["data"]["home"], "woke");
+    assert_eq!(
+        once(&live, &format!("typed-{id}"), "today?"),
+        "and today?\n"
+    );
     // The guardrail checks it as it does any prompt.
     let blocked = ["bots", "ask", "scout", "run rm -rf / now"];
     assert_eq!(refused(&live, &blocked, &[]).0, "guardrail_blocked");
@@ -732,6 +743,7 @@ fn a_bot_cannot_act_on_another_bots_sessions() {
         &["stop", "work0001"],
         &["bots", "ask", "scout", "hello"],
         &["bots", "chat", "scout"],
+        &["bots", "show", "scout"],
         &["archive", "home0002", "home0001"],
     ] {
         let (code, message) = refused(&live, args, &env);
@@ -763,4 +775,40 @@ fn bots_ask_still_asks_in_a_strict_project() {
     chat(&live);
     let (code, message) = refused(&live, &["bots", "ask", "scout", "count the boats"], &[]);
     assert!(code.starts_with("guardrail"), "{code}: {message}");
+}
+
+#[test]
+fn a_bot_at_its_limit_cannot_bring_a_worker_back() {
+    let live = Live::new();
+    scout(&live);
+    set(&live, &["maxWorkers", "1"]);
+    let worker = |fields: Value| {
+        let mut all = json!({"parent": "home0001", "permissionMode": "trust", "agentSessionId": "5f0c6a52-27a4-4f4e-9d1e-3c1b2f0a9e11"});
+        for (key, value) in fields.as_object().unwrap() {
+            all[key] = value.clone();
+        }
+        all
+    };
+    live.session("home0001", json!({"bot": "scout"}));
+    live.session("work0001", worker(json!({})));
+    live.session(
+        "work0002",
+        worker(json!({"sleeping": {"at": "2026-01-01T10:00:00.000Z"}})),
+    );
+    live.session(
+        "work0003",
+        worker(json!({"endedAt": "2026-01-01T10:00:00.000Z"})),
+    );
+    for args in [
+        ["wake", "work0002"],
+        ["resume", "work0003"],
+        ["fork", "work0001"],
+    ] {
+        let (code, message) = refused(&live, &args, &inside("home0001"));
+        assert_eq!(code, "usage", "{args:?}");
+        assert!(
+            message.contains("1 of 1 workers open"),
+            "{args:?}: {message}"
+        );
+    }
 }

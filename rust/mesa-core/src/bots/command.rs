@@ -16,12 +16,14 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         "bots list" => list(call),
         "bots show" => show(call),
         "bots create" => create(call),
-        "bots set" => set(call),
+        "bots set" => crate::bots::home::alone(call, |_| set(call)),
         "bots chat" => crate::bots::home::chat(call),
         "bots ask" => crate::bots::home::ask(call),
         "bots remember" => crate::bots::memory::remember(call),
         "bots forget" => crate::bots::memory::forget(call),
-        "bots remove" => crate::bots::remove::remove(call),
+        "bots remove" => {
+            crate::bots::home::alone(call, |bot| crate::bots::remove::remove(call, bot))
+        }
         _ => return None,
     };
     Some(done.unwrap_or_else(|failure| failure.answer(call.json)))
@@ -219,7 +221,8 @@ fn set(call: &Call) -> Result<ExitCode, Failure> {
     }
     let keep = if pairs.iter().any(|(key, _)| *key == "permissionMode") {
         let mode = crate::bots::workers::permission(&bot);
-        crate::bots::workers::change_mode(call, &crew.live(&was), mode)
+        // Read again: a session may have started since.
+        crate::bots::workers::change_mode(call, &Crew::load(call)?.live(&name), mode)
     } else {
         Vec::new()
     };

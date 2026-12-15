@@ -10,10 +10,9 @@ use crate::bots::{note, store};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 
-pub(crate) fn remove(call: &Call) -> Result<ExitCode, Failure> {
+pub(crate) fn remove(call: &Call, bot: &Value) -> Result<ExitCode, Failure> {
     let crew = Crew::load(call)?;
     crew::refuse_from_a_bot(&crew, "removing a bot")?;
-    let bot = store::get(call, call.arg("name"))?;
     let name = bot["name"].as_str().unwrap_or_default();
     let live: Vec<Value> = crew.live(name).into_iter().cloned().collect();
     let ids: Vec<&str> = live.iter().filter_map(|r| r["id"].as_str()).collect();
@@ -35,10 +34,10 @@ pub(crate) fn remove(call: &Call) -> Result<ExitCode, Failure> {
     let path = note::path(name);
     let mut data = json!({"bot": bot, "note": path, "stopped": ids});
     let mut text = format!("removed {name}; its note {path} stays in the vault");
-    match crate::bots::worktree::remove(call, &bot) {
+    match crate::bots::worktree::remove(call, bot) {
         Ok(None) => {}
         Ok(Some(worktree)) => {
-            let branch = crate::bots::worktree::branch(&bot);
+            let branch = crate::bots::worktree::branch(bot);
             text.push_str(&format!(", and its branch {branch} in the project"));
             data["worktree"] = json!({"removed": worktree, "branch": branch});
         }

@@ -25,7 +25,7 @@ pub(crate) struct BotMode {
     /// Its Codex preset, and who answers what Codex asks: the person, or its automatic review.
     pub codex: &'static str,
     codex_sandbox: &'static str,
-    codex_reviewer: &'static str,
+    pub codex_reviewer: &'static str,
 }
 
 /// A bot's modes, from the one that asks most to the one that asks nobody. None turns an agent's

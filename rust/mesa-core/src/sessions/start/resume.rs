@@ -29,6 +29,11 @@ pub fn resume(
             "session {id} is a plain terminal; open a new one instead"
         ));
     }
+    if old.get("bot").is_none()
+        && let Err(failure) = crate::bots::workers::place(call, old)
+    {
+        return Some(Err((failure.code, failure.message)));
+    }
     let project = text("project")?.to_owned();
     let Some(conversation) = text("backgroundId")
         .or(text("agentSessionId"))

@@ -5,7 +5,7 @@ use std::path::Path;
 
 use serde_json::{Map, Value, json};
 
-use crate::agents::permission_modes::DEFAULT_BOT_MODE;
+use crate::agents::permission_modes::{AUTO_REVIEW, DEFAULT_BOT_MODE};
 use crate::bots::crew::Crew;
 use crate::bots::{home, store};
 use crate::cli::dispatch::Call;
@@ -104,6 +104,24 @@ fn room(call: &Call, bot: &Value, limit: u64) -> Result<(), Failure> {
     Err(Failure::new("usage", message).with(json!({"open": open, "maxWorkers": limit})))
 }
 
+/// Refuses a bot that brings `record`'s session back, or a copy of it, past its limit: a worker
+/// woken, resumed, forked or kept beside its successor has a place as a new one does. The person
+/// may go past it.
+pub(crate) fn place(call: &Call, record: &Map<String, Value>) -> Result<(), Failure> {
+    if crate::profile::context::window_id().is_none() || !record.contains_key("permissionMode") {
+        return Ok(());
+    }
+    let crew = Crew::load(call)?;
+    let Some(own) = crew.caller_bot() else {
+        return Ok(());
+    };
+    let bot = store::get(call, own)?;
+    match bot["maxWorkers"].as_u64().unwrap_or(0) {
+        0 => Ok(()),
+        limit => room(call, &bot, limit),
+    }
+}
+
 /// The permission mode of `bot`'s sessions.
 pub(crate) fn permission(bot: &Value) -> &str {
     bot["permissionMode"].as_str().unwrap_or(DEFAULT_BOT_MODE)
@@ -168,14 +186,16 @@ fn keeps(sessions: &Path, id: &str, mode: &str) -> bool {
 
 /// Whether the running agent of `record` took `mode`, as `mesa sessions mode` gives it.
 fn takes_now(call: &Call, record: &Value, id: &str, mode: &str) -> bool {
-    use crate::agents::permission_modes::{DEFAULT_BOT_MODE as TRUST, bot_mode};
+    use crate::agents::permission_modes::bot_mode;
+    let reviewed = |name: &str| bot_mode(name).is_some_and(|m| m.codex_reviewer == AUTO_REVIEW);
+    let had = record["permissionMode"].as_str().unwrap_or_default();
     let Some(mode) = bot_mode(mode).filter(|_| record["view"] == "structured") else {
         return false;
     };
     let word = match record["agent"].as_str() {
         Some("claude") => mode.claude,
         // Codex's reviewer is set when it starts, and only trust has the automatic one.
-        Some("codex") if mode.name != TRUST && record["permissionMode"] != TRUST => mode.codex,
+        Some("codex") if !reviewed(mode.name) && !reviewed(had) => mode.codex,
         _ => return false,
     };
     crate::sessions::host::controls::set_mode(call, id, word).is_ok()
