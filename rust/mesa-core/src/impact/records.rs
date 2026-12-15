@@ -80,9 +80,10 @@ fn impact_record(
     let at = |e: &Map<String, Value>| e["at"].as_str().unwrap_or_default().to_owned();
     let event = |e: &Map<String, Value>| e["event"].as_str().unwrap_or_default().to_owned();
     let mut prompts: Vec<String> = record
-        .get("events")?
-        .as_array()?
-        .iter()
+        .get("events")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
         .filter(|e| e["type"] == "send")
         .filter_map(|e| e["at"].as_str().map(str::to_owned))
         .chain(
