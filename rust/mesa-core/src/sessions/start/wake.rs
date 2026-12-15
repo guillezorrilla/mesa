@@ -156,7 +156,10 @@ pub fn wake(call: &Call, ctx: &Ctx, found: Map<String, Value>) -> Option<Result<
         let _ = crate::sessions::window::tmux::call(&ctx.socket, &["kill-window", "-t", &target]);
     }
     let launch = agents::Launch {
-        defaults: &ctx.config["agents"],
+        defaults: &crate::agents::permission_modes::session_defaults(
+            &ctx.config["agents"],
+            text("permissionMode"),
+        ),
         model: text("model"),
         effort: text("effort"),
     };

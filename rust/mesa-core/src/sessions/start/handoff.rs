@@ -162,8 +162,19 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
     let handoffs = crate::profile::context::path_of(call, "handoffs");
     // A bot's model is one of its own agent's.
     let of_bot = |key: &str| its(key).filter(|_| its("agent") == Some(agent.as_str()));
+    let carried = crate::bots::workers::carried(call, &from);
+    let permission = carried
+        .get("permissionMode")
+        .and_then(Value::as_str)
+        .map(str::to_owned);
+    if let Some(why) = crate::agents::permission_modes::refusal(&agent, permission.as_deref()) {
+        return Some(fail(json, "agent_unavailable", &why));
+    }
     let launch = agents::Launch {
-        defaults: &ctx.config["agents"],
+        defaults: &crate::agents::permission_modes::session_defaults(
+            &ctx.config["agents"],
+            permission.as_deref(),
+        ),
         model: of_bot("model"),
         effort: of_bot("effort"),
     };
@@ -211,6 +222,7 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
     if let Some(name) = text("bot") {
         fields.insert("bot".into(), json!(name));
     }
+    fields.extend(carried);
     fields.insert("parent".into(), json!(id));
     if let Some(w) = from.get("worktree") {
         fields.insert("worktree".into(), w.clone());

@@ -200,8 +200,16 @@ fn forked(call: &Call, config: Value, id: &str) -> Result<ExitCode, Failure> {
     if let Some(review) = review {
         fields.insert("review".into(), review);
     }
+    fields.extend(crate::bots::workers::carried(call, &source));
+    let permission = fields
+        .get("permissionMode")
+        .and_then(Value::as_str)
+        .map(str::to_owned);
     let launch = agents::Launch {
-        defaults: &ctx.config["agents"],
+        defaults: &crate::agents::permission_modes::session_defaults(
+            &ctx.config["agents"],
+            permission.as_deref(),
+        ),
         model: None,
         effort: None,
     };
@@ -244,7 +252,7 @@ fn forked(call: &Call, config: Value, id: &str) -> Result<ExitCode, Failure> {
         } else {
             let at = crate::sessions::start::launch::folder_of(r, dir.as_deref()).ok()?;
             format!(
-                "codex -c mesa.embedded=true{flags} fork {} -C {}{add_dirs}",
+                "codex --no-daemon{flags} fork {} -C {}{add_dirs}",
                 shell_word(&native),
                 shell_word(&at)
             )

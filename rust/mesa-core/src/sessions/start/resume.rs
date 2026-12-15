@@ -163,6 +163,11 @@ pub fn resume(
             fields.insert(key.into(), v.clone());
         }
     }
+    fields.extend(crate::bots::workers::carried(call, old));
+    let permission = fields
+        .get("permissionMode")
+        .and_then(Value::as_str)
+        .map(str::to_owned);
     fields.insert("resumedFrom".into(), json!(id));
     let claimed = std::cell::RefCell::new(None::<String>);
     let prepare = |created: Map<String, Value>| {
@@ -180,7 +185,10 @@ pub fn resume(
         Some(created)
     };
     let launch = agents::Launch {
-        defaults: &ctx.config["agents"],
+        defaults: &crate::agents::permission_modes::session_defaults(
+            &ctx.config["agents"],
+            permission.as_deref(),
+        ),
         model: text("model"),
         effort: text("effort"),
     };

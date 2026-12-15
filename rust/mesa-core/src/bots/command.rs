@@ -46,6 +46,7 @@ fn list(call: &Call) -> Result<ExitCode, Failure> {
     } else {
         crate::cli::columns::columns(&rows).join("\n")
     };
+    let bots: Vec<Value> = bots.into_iter().map(fields::settled).collect();
     Ok(say_data(call.json, &json!(bots), &text))
 }
 
@@ -78,7 +79,7 @@ fn shown(config: &Value, mut bot: Value) -> Result<Value, Failure> {
     bot["purpose"] = json!(note::purpose(&body));
     bot["memory"] = json!(note::memory(&body));
     bot["note"] = json!(note::path(&name));
-    Ok(bot)
+    Ok(fields::settled(bot))
 }
 
 /// The agent a new bot runs on with none given: its project's, else the profile's, when a bot
@@ -182,6 +183,14 @@ fn set(call: &Call) -> Result<ExitCode, Failure> {
             return Err(taken(&now));
         }
         fields::check(call, &next)?;
+        let widened = fields::widened(&bots[at], &next);
+        if !widened.is_empty() && !call.values.given("widen") {
+            let message = format!(
+                "this lets {was} do more without asking you ({}): pass --widen to agree",
+                widened.join(", ")
+            );
+            return Err(Failure::new("usage", message).with(json!({"widens": widened})));
+        }
         let renamed = (was != now).then_some(now.as_str());
         let mut recorded: Recorded = (Value::Null, None);
         if purpose.is_some() || renamed.is_some() {
@@ -208,22 +217,40 @@ fn set(call: &Call) -> Result<ExitCode, Failure> {
     if name != was {
         crew::rename(&crew::sessions(call), &crew, &was, &name)?;
     }
+    let keep = if pairs.iter().any(|(key, _)| *key == "permissionMode") {
+        let mode = crate::bots::workers::permission(&bot);
+        crate::bots::workers::change_mode(call, &crew.live(&was), mode)
+    } else {
+        Vec::new()
+    };
     let mut data = shown(&config, bot)?;
     let changes: Vec<Value> = pairs
         .iter()
-        .map(|(key, _)| json!({"key": key, "applies": fields::applies(key)}))
+        .map(|(key, _)| {
+            if *key == "permissionMode" && !keep.is_empty() {
+                return json!({"key": key, "applies": fields::NEXT, "unchanged": keep});
+            }
+            json!({"key": key, "applies": fields::applies(key)})
+        })
         .collect();
     let next = changes.iter().any(|c| c["applies"] == fields::NEXT);
     data["applies"] = json!(if next { fields::NEXT } else { fields::NOW });
     let text: Vec<String> = changes
         .iter()
         .map(|c| {
+            let key = words(&c["key"]);
+            if c.get("unchanged").is_some() {
+                return format!(
+                    "{name}: {key} applies to sessions started from now on; {} keep theirs until stopped",
+                    keep.join(", ")
+                );
+            }
             let when = if c["applies"] == fields::NEXT {
                 "from its next Home session"
             } else {
                 "now"
             };
-            format!("{name}: {} applies {when}", words(&c["key"]))
+            format!("{name}: {key} applies {when}")
         })
         .collect();
     data["changes"] = json!(changes);

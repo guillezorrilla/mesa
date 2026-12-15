@@ -112,6 +112,9 @@ fn answer(call: &Call) -> Option<ExitCode> {
         return Some(code);
     }
     let json = call.json;
+    if let Err(failure) = crate::bots::guard::check(call) {
+        return Some(failure.answer(json));
+    }
     match call.name.as_str() {
         "config" => match crate::profile::config::loaded(call) {
             Err(code) => Some(code),
@@ -315,7 +318,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
                         None => return Some(fail(json, "internal", &unlisted(&sessions))),
                     },
                 };
-                let rows = match crate::bots::crew::marked(call, rows) {
+                let rows = match crate::bots::crew::marked(call, rows, call.values.given("bots")) {
                     Ok(rows) => rows,
                     Err(failure) => return Some(failure.answer(json)),
                 };

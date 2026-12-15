@@ -7,6 +7,7 @@ pub mod command;
 pub mod commands;
 pub mod config_values;
 pub mod instructions;
+pub mod permission_modes;
 pub mod prompt_readers;
 pub mod run_result;
 pub mod runner;

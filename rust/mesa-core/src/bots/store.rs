@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
+use crate::agents::permission_modes::BOT_MODE_NAMES;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::shared::schema::*;
@@ -36,6 +37,15 @@ fn schema() -> S {
         ("agent", Enum(AGENTS)),
         ("model", opt(line())),
         ("effort", opt(line())),
+        ("permissionMode", opt(Enum(BOT_MODE_NAMES))),
+        ("workerModel", opt(line())),
+        ("workerEffort", opt(line())),
+        ("maxWorkers", opt(int(0.0, f64::MAX))),
+        ("skills", opt(List(Box::new(line())))),
+        ("branchPrefix", opt(line())),
+        ("showInSessions", opt(Bool)),
+        // The branch its Home's worktree is on, once made (bots/worktree.rs).
+        ("branch", opt(line())),
     ]);
     refine(
         List(Box::new(bot)),

@@ -290,7 +290,10 @@ fn start_in_place(
     let codex_untrusted = crate::sessions::start::open::codex_untrusted(ctx, agent)?;
     // Its own model and effort come again: they are the session's, not the conversation's.
     let launch = agents::Launch {
-        defaults: &ctx.config["agents"],
+        defaults: &crate::agents::permission_modes::session_defaults(
+            &ctx.config["agents"],
+            text("permissionMode"),
+        ),
         model: text("model"),
         effort: text("effort"),
     };

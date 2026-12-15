@@ -109,6 +109,11 @@ fn fields() -> Vec<(&'static str, S)> {
             ])),
         ),
         ("bot", o(text())),
+        (
+            "permissionMode",
+            o(Enum(crate::agents::permission_modes::BOT_MODE_NAMES)),
+        ),
+        ("skills", o(list(text()))),
         ("parent", o(Matches(is_session_id))),
         ("about", o(Matches(is_session_id))),
         ("runFailure", o(text())),

@@ -1,4 +1,5 @@
-//! `mesa bots remove`: the bot's record taken out once no session of it runs; its vault note stays.
+//! `mesa bots remove`: the bot's record taken out once no session of it runs, then its worktree
+//! when that has no change; its vault note and its branch stay.
 
 use std::process::ExitCode;
 
@@ -32,8 +33,20 @@ pub(crate) fn remove(call: &Call) -> Result<ExitCode, Failure> {
         Ok(())
     })?;
     let path = note::path(name);
-    let data = json!({"bot": bot, "note": path, "stopped": ids});
-    let text = format!("removed {name}; its note {path} stays in the vault");
+    let mut data = json!({"bot": bot, "note": path, "stopped": ids});
+    let mut text = format!("removed {name}; its note {path} stays in the vault");
+    match crate::bots::worktree::remove(call, &bot) {
+        Ok(None) => {}
+        Ok(Some(worktree)) => {
+            let branch = crate::bots::worktree::branch(&bot);
+            text.push_str(&format!(", and its branch {branch} in the project"));
+            data["worktree"] = json!({"removed": worktree, "branch": branch});
+        }
+        Err(why) => {
+            text.push_str(&format!("\nwarning: {why}"));
+            data["warning"] = json!(why);
+        }
+    }
     Ok(say_data(call.json, &data, &text))
 }
 

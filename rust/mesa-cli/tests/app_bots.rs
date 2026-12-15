@@ -218,6 +218,7 @@ fn bots_are_changed_by_no_bot() {
 const CLAUDE: &str = r#"case "$1" in
   --version) echo '2.1.400 (Claude Code)'; exit 0 ;;
   agents) echo '[]'; exit 0 ;;
+  --help) echo '(choices: "acceptEdits", "auto", "manual")'; exit 0 ;;
 esac
 printf '%s\n' "$@" > "$HOME/argv-$MESA_SESSION_ID"
 for arg in "$@"; do
@@ -389,7 +390,13 @@ fn sessions_name_the_bot_they_belong_to() {
     live.session("home0001", json!({"bot": "scout"}));
     live.session("work0001", json!({"parent": "home0001"}));
     live.session("mine0001", json!({}));
-    let rows = live.json(&["sessions", "--json"], &[]);
+    let listed = live.json(&["sessions", "--json"], &[]);
+    let ids = |rows: &Value| {
+        let rows = rows["data"].as_array().unwrap();
+        rows.iter().map(|r| r["id"].clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(ids(&listed), [json!("mine0001")]);
+    let rows = live.json(&["sessions", "--bots", "--json"], &[]);
     let bot = |id: &str| {
         let rows = rows["data"].as_array().unwrap();
         rows.iter()
@@ -401,6 +408,11 @@ fn sessions_name_the_bot_they_belong_to() {
     assert_eq!(bot("home0001"), Some(json!("scout")));
     assert_eq!(bot("work0001"), Some(json!("scout")));
     assert_eq!(bot("mine0001"), None);
+    live.json(
+        &["bots", "set", "scout", "showInSessions", "true", "--json"],
+        &[],
+    );
+    assert_eq!(ids(&live.json(&["sessions", "--json"], &[])).len(), 3);
 }
 
 #[test]
@@ -469,4 +481,286 @@ fn bots_memory_is_written_by_the_bot_and_the_person_alone() {
         }
     }
     assert!(!live.read(NOTE).contains("a fact"));
+}
+
+/// The environment of a command run in session `id`.
+fn inside(id: &str) -> [(&str, &str); 2] {
+    [("MESA_SESSION_ID", id), ("MESA_PROFILE", "default")]
+}
+
+fn set(live: &Live, pairs: &[&str]) -> Value {
+    let args = [&["bots", "set", "scout"], pairs, &["--json"]].concat();
+    live.json(&args, &[])["data"].clone()
+}
+
+/// The words claude started session `id` with, one a line.
+fn argv(live: &Live, id: &str) -> String {
+    once(live, &format!("argv-{id}"), "--allowedTools")
+}
+
+#[test]
+fn bots_set_checks_each_setting_and_shows_its_default() {
+    let live = Live::new();
+    scout(&live);
+    let shown = live.json(&["bots", "show", "scout", "--json"], &[])["data"].clone();
+    for (key, value) in [
+        ("permissionMode", json!("trust")),
+        ("maxWorkers", json!(0)),
+        ("skills", json!([])),
+        ("branchPrefix", json!("bot/")),
+        ("showInSessions", json!(false)),
+    ] {
+        assert_eq!(shown[key], value, "{key}");
+    }
+    for (key, value) in [
+        ("permissionMode", "bypassPermissions"),
+        ("maxWorkers", "-1"),
+        ("maxWorkers", "two"),
+        ("skills", "mesa,tide-charts"),
+        ("branchPrefix", "bot branch/"),
+        ("workerEffort", "huge"),
+        ("showInSessions", "yes"),
+    ] {
+        let args = ["bots", "set", "scout", key, value];
+        assert_eq!(refused(&live, &args, &[]).0, "usage", "{key} {value}");
+    }
+    let now = set(
+        &live,
+        &[
+            "maxWorkers",
+            "2",
+            "skills",
+            "mesa, mesa-vault",
+            "workerModel",
+            "sonnet",
+            "branchPrefix",
+            "crew/",
+        ],
+    );
+    assert_eq!(now["maxWorkers"], 2);
+    assert_eq!(now["skills"], json!(["mesa", "mesa-vault"]));
+    assert_eq!(
+        now["changes"][0],
+        json!({"key": "maxWorkers", "applies": "now"})
+    );
+}
+
+#[test]
+fn bots_set_widens_only_when_told_to() {
+    let live = Live::new();
+    scout(&live);
+    set(&live, &["permissionMode", "edits", "maxWorkers", "1"]);
+    for (key, value) in [
+        ("permissionMode", "trust"),
+        ("permissionMode", ""),
+        ("maxWorkers", "2"),
+        ("maxWorkers", "0"),
+    ] {
+        let args = ["bots", "set", "scout", key, value];
+        let (code, message) = refused(&live, &args, &[]);
+        assert_eq!(code, "usage", "{key} {value}");
+        assert!(message.contains("--widen"), "{message}");
+    }
+    set(&live, &["permissionMode", "ask"]);
+    let widened = set(&live, &["permissionMode", "trust", "--widen"]);
+    assert_eq!(widened["permissionMode"], "trust");
+}
+
+#[test]
+fn bots_home_has_the_bots_mode_and_its_own_worktree() {
+    let live = with_claude();
+    // The bot's mode stands in for the profile's, which turns the checks off.
+    live.json(
+        &[
+            "config",
+            "set",
+            "agents.claude.skipPermissions",
+            "true",
+            "--json",
+        ],
+        &[],
+    );
+    let (id, _) = chat(&live);
+    let words = argv(&live, &id);
+    assert!(words.contains("--permission-mode\nauto\n"), "{words}");
+    assert!(!words.contains("dangerously"), "{words}");
+    let home = record(&live, &id);
+    assert_eq!(home["worktree"]["branch"], "bot/scout");
+    assert_eq!(home["permissionMode"], "trust");
+    let path = home["worktree"]["path"].as_str().unwrap().to_owned();
+
+    // A running terminal agent keeps its mode, and the next Home has the new one.
+    let changed = set(&live, &["permissionMode", "ask", "name", "ranger"]);
+    assert_eq!(changed["changes"][0]["unchanged"], json!([id]));
+    live.json(&["stop", &id, "--force", "--json"], &[]);
+    let next = live.json(&["bots", "chat", "ranger", "--json"], &[])["data"].clone();
+    assert_eq!(next["worktree"]["path"], path.as_str());
+    let next = next["id"].as_str().unwrap();
+    assert!(argv(&live, next).contains("--permission-mode\nmanual\n"));
+
+    let removed = live.json(&["bots", "remove", "ranger", "--stop", "--json"], &[]);
+    assert_eq!(
+        removed["data"]["worktree"]["removed"],
+        path.as_str(),
+        "{removed}"
+    );
+    assert!(!std::path::Path::new(&path).exists());
+    let project = live.home.join("code/lantern-cove");
+    live.git(&project, &["rev-parse", "--verify", "refs/heads/bot/scout"]);
+}
+
+#[test]
+fn bots_remove_keeps_a_worktree_with_changes() {
+    let live = with_claude();
+    let (id, _) = chat(&live);
+    let path = record(&live, &id)["worktree"]["path"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    std::fs::write(format!("{path}/tides.txt"), "high at six\n").unwrap();
+    let removed = live.json(&["bots", "remove", "scout", "--stop", "--json"], &[]);
+    let warning = removed["data"]["warning"].as_str().unwrap();
+    assert!(warning.contains("tides.txt"), "{warning}");
+    assert!(std::path::Path::new(&path).exists());
+}
+
+#[test]
+fn a_bots_workers_have_its_settings_and_its_limit_in_any_project() {
+    let live = with_claude();
+    let other = live.home.join("code/tide-pool");
+    live.write("code/tide-pool/mesa.yaml", "name: tide-pool\n");
+    live.git(&other, &["init", "--quiet", "--initial-branch", "main"]);
+    live.git(&other, &["add", "."]);
+    live.git(&other, &["commit", "--quiet", "-m", "Start"]);
+    live.json(&["register", other.to_str().unwrap(), "--json"], &[]);
+    set(
+        &live,
+        &[
+            "permissionMode",
+            "edits",
+            "workerModel",
+            "sonnet",
+            "workerEffort",
+            "low",
+            "maxWorkers",
+            "1",
+        ],
+    );
+    let (home, _) = chat(&live);
+    let env = inside(&home);
+    let worker = live.json(
+        &["worker", "tide-pool", "count the boats", "--full", "--json"],
+        &env,
+    );
+    let id = worker["data"]["id"].as_str().unwrap().to_owned();
+    let made = record(&live, &id);
+    assert_eq!(made["project"], "tide-pool");
+    assert_eq!(
+        (&made["model"], &made["effort"]),
+        (&json!("sonnet"), &json!("low"))
+    );
+    assert_eq!(
+        (&made["permissionMode"], &made["parent"]),
+        (&json!("edits"), &json!(home))
+    );
+    assert!(argv(&live, &id).contains("--permission-mode\nacceptEdits\n"));
+
+    let second = ["worker", "lantern-cove", "draw the chart"];
+    let (code, message) = refused(&live, &second, &env);
+    assert_eq!(code, "usage");
+    assert!(
+        message.contains("1 of 1 workers open") && message.contains(&id),
+        "{message}"
+    );
+    let outside = [
+        "open",
+        "lantern-cove",
+        "--no-parent",
+        "--goal",
+        "draw the chart",
+    ];
+    assert_eq!(refused(&live, &outside, &env).0, "usage");
+    let other = ["open", "lantern-cove", "--agent", "antigravity"];
+    live.json(&["stop", &id, "--force", "--json"], &[]);
+    assert_ne!(refused(&live, &other, &env).0, "internal");
+
+    let named = live.json(
+        &[
+            "worker",
+            "lantern-cove",
+            "draw the chart",
+            "--model",
+            "opus",
+            "--full",
+            "--json",
+        ],
+        &env,
+    );
+    assert_eq!(named["data"]["model"], "opus");
+    assert_eq!(
+        live.json(&["bots", "show", "scout", "--json"], &[])["data"]["sessions"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+}
+
+#[test]
+fn a_bots_worker_without_a_model_of_its_own_gives_its_receipt() {
+    let live = with_claude();
+    let (home, _) = chat(&live);
+    let args = ["worker", "lantern-cove", "count the boats", "--json"];
+    let given = live.json(&args, &inside(&home))["data"].clone();
+    assert_eq!(given["model"], Value::Null);
+    let worker = record(&live, given["worker"].as_str().unwrap());
+    assert_eq!(worker["permissionMode"], "trust");
+}
+
+#[test]
+fn a_bot_cannot_act_on_another_bots_sessions() {
+    let live = Live::new();
+    scout(&live);
+    live.json(&["bots", "create", "tide", "--json"], &[]);
+    live.session("home0001", json!({"bot": "scout"}));
+    live.session("work0001", json!({"parent": "home0001"}));
+    live.session("home0002", json!({"bot": "tide"}));
+    let env = inside("home0002");
+    for args in [
+        &["send", "home0001", "hello"][..],
+        &["send", "work0001", "hello"],
+        &["stop", "work0001"],
+        &["bots", "ask", "scout", "hello"],
+        &["bots", "chat", "scout"],
+        &["archive", "home0002", "home0001"],
+    ] {
+        let (code, message) = refused(&live, args, &env);
+        assert_eq!(code, "usage", "{args:?}");
+        assert!(message.contains("another bot"), "{args:?}: {message}");
+    }
+    // Its own Home, which has no parent, it can stop.
+    live.json(&["stop", "home0002", "--force", "--json"], &env);
+    let (_, message) = refused(&live, &["sessions", "mode", "home0002", "auto"], &env);
+    assert!(message.contains("is the person's"), "{message}");
+    live.json(&["show", "home0001", "--json"], &env);
+}
+
+#[test]
+fn a_bot_says_which_agent_version_its_mode_needs() {
+    let live = with_claude();
+    live.tool("claude", &CLAUDE.replace("\"auto\", ", ""));
+    let (code, message) = refused(&live, &["bots", "chat", "scout"], &[]);
+    assert_eq!(code, "agent_unavailable");
+    assert!(message.contains("Claude Code 2.1.346"), "{message}");
+}
+
+#[test]
+fn bots_ask_still_asks_in_a_strict_project() {
+    let live = with_claude();
+    let file = "code/lantern-cove/mesa.yaml";
+    let yaml = live.read(file);
+    live.write(file, &format!("{yaml}guardrail: strict\n"));
+    chat(&live);
+    let (code, message) = refused(&live, &["bots", "ask", "scout", "count the boats"], &[]);
+    assert!(code.starts_with("guardrail"), "{code}: {message}");
 }

@@ -398,15 +398,17 @@ One bot: its settings, the purpose and numbered memory in its vault note, its Ho
 
 Example: `mesa bots show scout`
 
-### `mesa bots set <name> [pairs...]`
+### `mesa bots set <name> [pairs...] [--widen]`
 
-Change a bot: name, purpose, project, agent, model, effort; several at once, all or none. An empty value clears one. Says whether each applies now or from its next Home session
+Change a bot: name, purpose, project, agent, model, effort, permissionMode (ask, edits, trust), workerModel, workerEffort, maxWorkers (0 is no limit), skills (comma-separated), branchPrefix, showInSessions; several at once, all or none. An empty value clears one. Says whether each applies now or from its next Home session, and which sessions keep their permission mode
 
-Example: `mesa bots set scout model sonnet effort high`
+- `--widen`: Agree to a change that lets the bot do more without asking: more workers, or a permissionMode nearer trust than the one chosen
+
+Example: `mesa bots set scout maxWorkers 2 workerModel sonnet`
 
 ### `mesa bots remove <name> [--stop]`
 
-Remove a bot; its vault note stays
+Remove a bot, and its worktree when that has no changes; its vault note and its branch stay
 
 - `--stop`: Stop its sessions first; without it a bot with one that has not ended stays
 
@@ -2546,7 +2548,7 @@ Example: `mesa panel a1b2c3d4 /usage`
 
 ## sessions
 
-### `mesa sessions [id] [--children] [--all] [--archived] [--tree] [--full]`
+### `mesa sessions [id] [--children] [--all] [--archived] [--tree] [--full] [--bots]`
 
 List the sessions, foreign ones too, by attention: agent (a headless one says run), state (and whether it is unread), confidence, attention, context use (ctx), running time, last output (or what a queued one waits on, or, with --archived, when it was archived)
 
@@ -2555,6 +2557,7 @@ List the sessions, foreign ones too, by attention: agent (a headless one says ru
 - `--archived`: Only archived sessions, newest archive first, each with archivedAt
 - `--tree`: Children under their parent, indented; --json adds each row its depth
 - `--full`: With --json inside a session's window, every field of each row, not the agent view
+- `--bots`: Also the sessions of bots that keep out of this list (mesa bots set <name> showInSessions true shows one's always)
 
 Example: `mesa sessions --tree`
 

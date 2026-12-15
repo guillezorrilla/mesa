@@ -7,6 +7,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
+use crate::agents::permission_modes::AUTO_REVIEW;
 use crate::shared::process::shell_word;
 
 /// `AGENT_LABELS`.
@@ -134,16 +135,33 @@ pub fn launch_flags(
             if d["claude"]["skipPermissions"] == true && mode.is_none() {
                 flags.push("--dangerously-skip-permissions".into());
             }
+            // A bot's mode (agents/permission_modes.rs); the session's own plan mode wins.
+            if let Some(own) = d["claude"]["permissionMode"]
+                .as_str()
+                .filter(|_| mode.is_none())
+            {
+                flags.extend(["--permission-mode".into(), own.to_owned()]);
+            }
         }
         "codex" => {
             let codex = &d["codex"];
             if codex["bypass"] == true {
                 flags.push("--dangerously-bypass-approvals-and-sandbox".into());
             } else {
-                if let Some(policy) = codex["approvalPolicy"].as_str() {
+                let reviewer = codex["reviewer"].as_str();
+                if reviewer == Some(AUTO_REVIEW) {
+                    flags.push("--approve-for-me".into());
+                } else if let Some(policy) = codex["approvalPolicy"].as_str() {
                     flags.push(format!("--ask-for-approval={policy}"));
                 }
-                if let Some(sandbox) = codex_sandbox(codex, dirs) {
+                // The person's own Codex settings may name the other reviewer.
+                if let Some(reviewer) = reviewer.filter(|r| *r != AUTO_REVIEW) {
+                    flags.extend(["-c".into(), format!("approvals_reviewer={reviewer}")]);
+                }
+                // --approve-for-me brings workspace-write, and Codex refuses --sandbox beside it.
+                if let Some(sandbox) =
+                    codex_sandbox(codex, dirs).filter(|_| reviewer != Some(AUTO_REVIEW))
+                {
                     flags.push(format!("--sandbox={sandbox}"));
                 }
             }
@@ -281,6 +299,9 @@ pub fn host_args(
         if let Some(sandbox) = sandbox.filter(|s| !s.is_empty()) {
             overrides.push(format!("sandbox_mode={}", toml(sandbox)));
         }
+        if let Some(reviewer) = codex["reviewer"].as_str() {
+            overrides.push(format!("approvals_reviewer={}", toml(reviewer)));
+        }
         if !dirs.is_empty() {
             let roots = crate::shared::js_json::compact(&Value::from(dirs.to_vec()));
             overrides.push(format!("sandbox_workspace_write.writable_roots={roots}"));
@@ -357,7 +378,7 @@ pub fn start_command(agent: &str, launch: &Launch, s: &Start) -> Option<String> 
             )
         }
         "codex" => format!(
-            "codex -c mesa.embedded=true{}{}{}",
+            "codex --no-daemon{}{}{}",
             flags(None),
             add_dirs(agent, s.dirs),
             s.goal
@@ -427,7 +448,7 @@ pub fn resume_command(agent: &str, launch: &Launch, r: &Resume) -> Option<String
             )
         }
         "codex" => format!(
-            "codex -c mesa.embedded=true{} resume {} -C {}{}",
+            "codex --no-daemon{} resume {} -C {}{}",
             flag_words(agent, launch, None, r.dirs),
             shell_word(r.conversation),
             shell_word(r.folder),

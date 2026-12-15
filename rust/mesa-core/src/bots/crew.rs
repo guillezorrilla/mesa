@@ -79,10 +79,15 @@ fn is_over(r: &Value) -> bool {
     crate::shared::js_json::truthy(&r["endedAt"])
 }
 
-/// The board's `rows`, each session of a bot naming it.
-pub(crate) fn marked(call: &Call, mut rows: Vec<Value>) -> Result<Vec<Value>, Failure> {
+/// The board's `rows`, each session of a bot naming it; those of a bot that keeps out of the
+/// Sessions list only with `all`.
+pub(crate) fn marked(call: &Call, mut rows: Vec<Value>, all: bool) -> Result<Vec<Value>, Failure> {
     // Most profiles have no bot, and the board is read often.
-    if rows.is_empty() || crate::bots::store::list(call)?.is_empty() {
+    if rows.is_empty() {
+        return Ok(rows);
+    }
+    let bots = crate::bots::store::list(call)?;
+    if bots.is_empty() {
         return Ok(rows);
     }
     let crew = Crew::load(call)?;
@@ -92,6 +97,10 @@ pub(crate) fn marked(call: &Call, mut rows: Vec<Value>) -> Result<Vec<Value>, Fa
             row["bot"] = bot.into();
         }
     }
+    rows.retain(|row| {
+        let bot = bots.iter().find(|b| b["name"] == row["bot"]);
+        all || bot.is_none_or(|b| b["showInSessions"] == true)
+    });
     Ok(rows)
 }
 

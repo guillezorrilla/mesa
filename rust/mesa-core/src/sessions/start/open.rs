@@ -9,11 +9,13 @@ use std::process::ExitCode;
 use serde_json::{Map, Value, json};
 
 use crate::agents::command::{self as agents, Launch};
+use crate::agents::permission_modes;
 use crate::cli::dispatch::Call;
 use crate::cli::output::{fail, say_data};
 use crate::sessions::start::launch::{Ctx, GENERAL};
 
 /// What `open` takes (OpenInput), as the CLI and workerOpen give it.
+#[derive(Clone)]
 pub struct Open<'a> {
     pub worker: bool,
     pub project: Option<&'a str>,
@@ -401,17 +403,20 @@ pub(crate) fn worker_receipt(
     task: Option<&str>,
     extra: &[(&str, Option<String>)],
 ) -> (Value, String) {
+    // A record without an optional key has none to index.
+    let get = |key: &str| record.get(key).cloned().unwrap_or(Value::Null);
     let text = |v: &Value| v.as_str().map(str::to_owned);
-    let branch = text(&record["worktree"]["branch"]).or_else(|| text(&record["gitBranch"]));
+    let worktree = get("worktree");
+    let branch = text(&worktree["branch"]).or_else(|| text(&get("gitBranch")));
     let mut data = Map::new();
     data.insert("worker".into(), record["id"].clone());
     if let Some(task) = task {
         data.insert("task".into(), json!(task));
     }
     data.insert("branch".into(), json!(branch));
-    data.insert("worktree".into(), record["worktree"]["path"].clone());
+    data.insert("worktree".into(), worktree["path"].clone());
     data.insert("agent".into(), record["agent"].clone());
-    data.insert("model".into(), record["model"].clone());
+    data.insert("model".into(), get("model"));
     data.insert("state".into(), record["lastState"]["state"].clone());
     let facts = [
         "worker", "task", "branch", "worktree", "agent", "model", "state",
@@ -540,8 +545,12 @@ pub fn open(call: &Call, config: Value, o: &Open, also: Option<String>) -> Optio
     })
 }
 
-/// `lifecycle.open`, its outcome for the caller to say.
+/// `lifecycle.open`, its outcome for the caller to say; under a bot, as that bot has it.
 pub fn opened(call: &Call, config: Value, o: &Open) -> Option<Opened> {
+    crate::bots::workers::opened(call, o, |o, bot| opened_for(call, config, o, bot))
+}
+
+fn opened_for(call: &Call, config: Value, o: &Open, bot: Option<&Value>) -> Option<Opened> {
     let ctx = Ctx::new(call, config)?;
     let refuse = |code: &'static str, message: &str| {
         Some(Opened::Refused(crate::cli::output::Failure::new(
@@ -608,6 +617,17 @@ pub fn opened(call: &Call, config: Value, o: &Open) -> Option<Opened> {
     if let Some(why) = probe(&agent) {
         return refuse("agent_unavailable", &why);
     }
+    let permission = bot.map(crate::bots::workers::permission);
+    if let Some(why) = permission_modes::refusal(&agent, permission) {
+        return refuse("agent_unavailable", &why);
+    }
+    let defaults = permission_modes::session_defaults(&ctx.config["agents"], permission);
+    if let Some(g) = goal
+        .as_mut()
+        .filter(|_| brief && bot.is_some() && agent == "codex")
+    {
+        g.push_str(&format!("\n\n{}", permission_modes::CODEX_SANDBOX_NOTE));
+    }
     let plan = o.mode == Some("plan");
     if plan && !agents::supports(&agent, "plan") {
         return refuse(
@@ -629,6 +649,12 @@ pub fn opened(call: &Call, config: Value, o: &Open) -> Option<Opened> {
     if !o.with.is_empty() && !agents::supports(&agent, "addDir") {
         let message = format!("{agent} has no qualified way to add a folder, so no --with");
         return refuse("usage", &message);
+    }
+    // Codex writes to other folders only in a wider sandbox than the bot's mode gives it.
+    let folders: Vec<String> = o.with.iter().map(|name| (*name).to_owned()).collect();
+    if bot.is_some() && agents::sandbox_override(&agent, &defaults, &folders) {
+        let message = "the bot's permissionMode ask keeps codex read-only, so no --with";
+        return refuse("usage", message);
     }
     // Every --with checked before the first git write.
     if let (false, Some(primary)) = (o.with.is_empty(), o.project)
@@ -671,7 +697,7 @@ pub fn opened(call: &Call, config: Value, o: &Open) -> Option<Opened> {
     };
     let mode = plan.then_some("plan");
     let launch = Launch {
-        defaults: &ctx.config["agents"],
+        defaults: &defaults,
         model: o.model,
         effort: o.effort,
     };
@@ -754,6 +780,9 @@ pub fn opened(call: &Call, config: Value, o: &Open) -> Option<Opened> {
     }
     if let Some(bot) = o.bot {
         fields.insert("bot".into(), json!(bot));
+    }
+    if let Some(bot) = bot {
+        fields.extend(crate::bots::workers::fields(bot));
     }
     if let Some(p) = &parent {
         fields.insert("parent".into(), json!(p));
@@ -975,6 +1004,10 @@ pub(crate) fn launch_guardrail(agents_config: &Value, r: &Record) -> Map<String,
     if r["kind"] != "interactive" || agent == "terminal" || r["lastState"]["state"] == "queued" {
         return out;
     }
+    let agents_config = &permission_modes::session_defaults(
+        agents_config,
+        r.get("permissionMode").and_then(Value::as_str),
+    );
     let truthy = |k: &str| r.get(k).is_some_and(crate::shared::js_json::truthy);
     if truthy("resumedFrom") && truthy("backgroundId") {
         return out;

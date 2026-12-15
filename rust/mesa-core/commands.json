@@ -658,16 +658,22 @@
     },
     {
       "name": "bots set",
-      "summary": "Change a bot: name, purpose, project, agent, model, effort; several at once, all or none. An empty value clears one. Says whether each applies now or from its next Home session",
+      "summary": "Change a bot: name, purpose, project, agent, model, effort, permissionMode (ask, edits, trust), workerModel, workerEffort, maxWorkers (0 is no limit), skills (comma-separated), branchPrefix, showInSessions; several at once, all or none. An empty value clears one. Says whether each applies now or from its next Home session, and which sessions keep their permission mode",
       "args": [
         "name",
         "pairs..."
       ],
-      "example": "mesa bots set scout model sonnet effort high"
+      "flags": {
+        "widen": {
+          "type": "boolean",
+          "description": "Agree to a change that lets the bot do more without asking: more workers, or a permissionMode nearer trust than the one chosen"
+        }
+      },
+      "example": "mesa bots set scout maxWorkers 2 workerModel sonnet"
     },
     {
       "name": "bots remove",
-      "summary": "Remove a bot; its vault note stays",
+      "summary": "Remove a bot, and its worktree when that has no changes; its vault note and its branch stay",
       "args": [
         "name"
       ],
@@ -4567,6 +4573,10 @@
         "full": {
           "type": "boolean",
           "description": "With --json inside a session's window, every field of each row, not the agent view"
+        },
+        "bots": {
+          "type": "boolean",
+          "description": "Also the sessions of bots that keep out of this list (mesa bots set <name> showInSessions true shows one's always)"
         }
       },
       "example": "mesa sessions --tree"

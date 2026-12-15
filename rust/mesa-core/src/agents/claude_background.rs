@@ -19,7 +19,10 @@ pub fn start(ctx: &Ctx, record: &Map<String, Value>, cwd: &str) -> Option<Result
     let text = |k: &str| record.get(k).and_then(Value::as_str);
     let mode = text("mode");
     let launch = Launch {
-        defaults: &ctx.config["agents"],
+        defaults: &crate::agents::permission_modes::session_defaults(
+            &ctx.config["agents"],
+            text("permissionMode"),
+        ),
         model: text("model"),
         effort: text("effort"),
     };

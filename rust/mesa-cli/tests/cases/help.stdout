@@ -48,8 +48,8 @@ Commands:
   bots create <name>                       Make a bot: a named agent with a purpose and a memory of its own, kept in the vault note bots/<name>.md
   bots list                                The profile's bots
   bots show <name>                         One bot: its settings, the purpose and numbered memory in its vault note, its Home session, and the sessions under it that have not ended
-  bots set <name> [pairs...]               Change a bot: name, purpose, project, agent, model, effort; several at once, all or none. An empty value clears one. Says whether each applies now or from its next Home session
-  bots remove <name>                       Remove a bot; its vault note stays
+  bots set <name> [pairs...]               Change a bot: name, purpose, project, agent, model, effort, permissionMode (ask, edits, trust), workerModel, workerEffort, maxWorkers (0 is no limit), skills (comma-separated), branchPrefix, showInSessions; several at once, all or none. An empty value clears one. Says whether each applies now or from its next Home session, and which sessions keep their permission mode
+  bots remove <name>                       Remove a bot, and its worktree when that has no changes; its vault note and its branch stay
   bots chat <name>                         The bot's Home session, the one chat with it: opened on its project (General with none) when there is none, woken when it sleeps
   bots ask <name> <text>                   Type a prompt into the bot's Home session as mesa send does, opening it first when there is none
   bots remember [words...]                 Add one dated fact to a bot's memory in its vault note, at most 500 characters; inside the bot's own sessions its name may be left out
