@@ -1,13 +1,13 @@
 import type { AgentLimits } from '@mesa/core';
 import { limitStatusText, timeAgo } from '@mesa/core/browser';
-import { Clock, RefreshCw } from 'lucide-react';
+import { Clock } from 'lucide-react';
 import { Muted } from '@/components/Muted';
 import { SectionLabel } from '@/components/SectionLabel';
-import { Button } from '@/components/ui/button';
-import { cn } from '@/lib/utils';
+import { AgentGauges } from './AgentGauges';
 import { AgentLabel } from './AgentLabel';
-import { balanceText, gaugeOf, isStale } from './limitText';
-import { PlanLimitList } from './PlanLimitList';
+import { isStale } from './agentLimits';
+import { NO_AGENTS } from './limitText';
+import { RefreshLimitsButton } from './RefreshLimitsButton';
 import { usePlanLimits } from './usePlanLimits';
 
 /**
@@ -22,21 +22,10 @@ export function PlanLimitsSection() {
     <section aria-label="Plan limits" className="space-y-3 rounded-lg border bg-background p-4">
       <div className="flex items-center justify-between">
         <SectionLabel>Plan limits</SectionLabel>
-        <Button
-          size="sm"
-          variant="ghost"
-          className="h-7 text-xs"
-          disabled={refreshing}
-          onClick={refresh}
-        >
-          <RefreshCw aria-hidden className={cn('size-3.5', refreshing && 'animate-spin')} />
-          Refresh
-        </Button>
+        <RefreshLimitsButton label="Refresh" refreshing={refreshing} onRefresh={refresh} />
       </div>
       {loading && <Muted size="xs">Loading plan limits...</Muted>}
-      {agents?.length === 0 && (
-        <Muted size="xs">No Claude Code, Codex or Antigravity is installed.</Muted>
-      )}
+      {agents?.length === 0 && <Muted size="xs">{NO_AGENTS}</Muted>}
       {!!agents?.length && (
         <div className="grid gap-x-6 gap-y-4 sm:grid-cols-3">
           {agents.map((agent) => (
@@ -56,11 +45,7 @@ function AgentColumn(props: { agent: AgentLimits; now: number; onRefresh: () => 
       <AgentLabel agent={agent} />
       {agent.limits?.length ? (
         <>
-          <PlanLimitList
-            limits={agent.limits.map((limit) => gaugeOf(limit, now))}
-            className={cn(stale && 'opacity-60')}
-          />
-          {agent.balance && <Muted size="xs">{balanceText(agent.balance)}</Muted>}
+          <AgentGauges agent={agent} now={now} />
           {stale && agent.at && (
             <p className="flex items-center gap-1 text-xs text-state-waiting">
               <Clock aria-hidden className="size-3" />

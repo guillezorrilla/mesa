@@ -1,13 +1,11 @@
-import { AGENT_LABELS, AGENT_NAMES } from '@mesa/core/browser';
-import { Bot, Check, Eye, LayoutList, PanelBottom, Percent } from 'lucide-react';
-import { Muted } from '@/components/Muted';
+import { Bot, Eye, LayoutList, PanelBottom, Percent } from 'lucide-react';
 import { SegmentedControl } from '@/components/SegmentedControl';
-import { LimitChips } from '@/features/usage/LimitChips';
-import { usePlanLimits } from '@/features/usage/usePlanLimits';
-import { cn } from '@/lib/utils';
+import { BAR_LAYOUTS } from '@/features/usage/statusBarFit';
 import { ToggleField } from './controls/ToggleField';
 import { SettingRow } from './SettingRow';
 import { SettingSection } from './SettingSection';
+import { StatusBarAgents } from './statusBar/StatusBarAgents';
+import { StatusBarPreview } from './statusBar/StatusBarPreview';
 import { useSettings } from './useSettings';
 
 /**
@@ -18,9 +16,6 @@ import { useSettings } from './useSettings';
 export function StatusBarSettings() {
   const { config, acting, save } = useSettings();
   const { appearance } = config;
-  const limits = usePlanLimits();
-  const hidden = appearance.statusBarHidden;
-  const read = limits.agents?.some((agent) => agent.limits?.length);
   return (
     <SettingSection
       id="status-bar"
@@ -35,26 +30,7 @@ export function StatusBarSettings() {
         description="Updates as you change the rows below"
         keywords="status bar plan limits usage"
       >
-        <div
-          data-testid="status-bar-preview"
-          className="flex h-7 items-center gap-1 overflow-x-auto rounded-md border bg-background px-2"
-        >
-          {read ? (
-            <LimitChips
-              agents={limits.agents ?? []}
-              appearance={appearance}
-              // The chosen layout as drawn on a wide window; the strip scrolls rather than refits.
-              width={Number.POSITIVE_INFINITY}
-              refreshing={limits.refreshing}
-              rosterOpen={false}
-              onRoster={() => {}}
-              onRefresh={() => void limits.refreshAll()}
-              onUsage={() => {}}
-            />
-          ) : (
-            <Muted size="xs">No plan limit readings yet</Muted>
-          )}
-        </div>
+        <StatusBarPreview appearance={appearance} />
       </SettingRow>
       <SettingRow
         icon={PanelBottom}
@@ -79,10 +55,7 @@ export function StatusBarSettings() {
             label="Layout"
             value={appearance.statusBarLayout}
             disabled={acting}
-            options={[
-              ['detailed', 'Detailed'],
-              ['compact', 'Compact'],
-            ]}
+            options={BAR_LAYOUTS}
             onChange={(layout) => save('appearance.statusBarLayout', layout)}
           />
         }
@@ -110,32 +83,11 @@ export function StatusBarSettings() {
         description="Whose chip the bar shows; a hidden Antigravity is not read in the background"
         keywords="claude codex antigravity hide"
         control={
-          <span className="flex flex-wrap gap-2">
-            {AGENT_NAMES.map((agent) => {
-              const shown = !hidden.includes(agent);
-              return (
-                <button
-                  key={agent}
-                  type="button"
-                  aria-pressed={shown}
-                  disabled={acting}
-                  onClick={() =>
-                    save(
-                      'appearance.statusBarHidden',
-                      shown ? [...hidden, agent] : hidden.filter((name) => name !== agent),
-                    )
-                  }
-                  className={cn(
-                    'flex items-center gap-1 rounded-full border px-3 py-1 text-xs',
-                    shown ? 'bg-accent text-foreground' : 'text-muted-foreground',
-                  )}
-                >
-                  {shown && <Check aria-hidden className="size-3" />}
-                  {AGENT_LABELS[agent]}
-                </button>
-              );
-            })}
-          </span>
+          <StatusBarAgents
+            hidden={appearance.statusBarHidden}
+            disabled={acting}
+            onHidden={(hidden) => save('appearance.statusBarHidden', hidden)}
+          />
         }
       />
     </SettingSection>

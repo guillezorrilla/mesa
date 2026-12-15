@@ -14,38 +14,56 @@
 //! Signed out, it prints `Authentication required. Please visit the URL to log in:` and waits a
 //! minute for a code, stdin closed or not: the read stops it there.
 
-use std::io::{BufRead, BufReader};
 use std::path::Path;
 use std::process::{Command, Stdio};
-use std::sync::mpsc;
-use std::time::{Duration, Instant};
+use std::sync::mpsc::RecvTimeoutError;
 
 use serde_json::{Value, json};
+
+use crate::shared::line_process::LineProcess;
+use crate::usage::reading::{NoReading, kind_for, kind_in, limit};
 
 /// The oldest agy whose `/usage` this reads.
 const MIN_VERSION: [u64; 3] = [1, 1, 11];
 /// The first agy with `agy usage`, which never opens a browser sign-in.
 const USAGE_VERSION: [u64; 3] = [1, 5, 22];
 /// How long one read may run.
-const READ_S: u64 = 30;
+pub const READ_S: u64 = 30;
 /// What agy prints when it is not signed in.
 const SIGN_IN: &str = "Authentication required";
-
-/// Why there is no reading: a status the app shows as text, and its reason.
-pub type NoReading = (&'static str, String);
 
 /// A bucket's window kind: Mesa's word for one it knows, else agy's own.
 fn kind(window: &str) -> String {
     let w = window.to_lowercase();
-    if w.contains("week") {
-        "weekly".into()
-    } else if w.contains("day") || w.contains("daily") {
-        "daily".into()
-    } else if w == "5h" || w.contains("5-hour") || w.contains("5 hour") {
-        "5h".into()
-    } else {
-        w
+    match kind_in(&w) {
+        Some(kind) => kind.to_owned(),
+        None if w.contains("5-hour") || w.contains("5 hour") => "5h".to_owned(),
+        None => w,
     }
+}
+
+/// One bucket of a group as a limit; none for one switched off or with no figure.
+fn bucket_limit(bucket: &Value, group: Option<&str>) -> Option<Value> {
+    let left = bucket["remaining_fraction"]
+        .as_f64()
+        .filter(|_| bucket["disabled"] != true)?;
+    let own = kind(bucket["window"].as_str().unwrap_or_default());
+    // Each group shares one limit among its models: a weekly one is that group's.
+    let kind = kind_for(&own, group);
+    let name = bucket["name"].as_str().unwrap_or("Limit");
+    let name = name.strip_suffix(" Remaining").unwrap_or(name);
+    let label = group.map_or_else(|| name.to_owned(), |m| format!("{name} ({m})"));
+    let percent = ((1.0 - left) * 1000.0).round() / 10.0;
+    let resets = bucket["reset_time"]
+        .as_str()
+        .and_then(crate::shared::schema::iso_ms);
+    Some(limit(
+        &label,
+        kind,
+        group.filter(|_| kind == "weekly-model"),
+        percent.clamp(0.0, 100.0),
+        resets,
+    ))
 }
 
 /// The reading in agy's `/usage` JSON answer, or why there is none.
@@ -80,36 +98,9 @@ pub fn parse(output: &str) -> Result<Value, NoReading> {
         .into_iter()
         .flatten()
     {
-        let model = group["name"].as_str().filter(|n| !n.is_empty());
-        for bucket in group["buckets"].as_array().into_iter().flatten() {
-            let Some(left) = bucket["remaining_fraction"]
-                .as_f64()
-                .filter(|_| bucket["disabled"] != true)
-            else {
-                continue;
-            };
-            // Each group shares one limit among its models: a weekly one is that group's.
-            let kind = match kind(bucket["window"].as_str().unwrap_or_default()) {
-                k if k == "weekly" && model.is_some() => "weekly-model".to_owned(),
-                k => k,
-            };
-            let name = bucket["name"].as_str().unwrap_or("Limit");
-            let name = name.strip_suffix(" Remaining").unwrap_or(name);
-            let label = model.map_or_else(|| name.to_owned(), |m| format!("{name} ({m})"));
-            let percent = ((1.0 - left) * 1000.0).round() / 10.0;
-            let mut l = json!({"label": label, "kind": kind});
-            if kind == "weekly-model" {
-                l["model"] = json!(model);
-            }
-            l["percent"] = crate::shared::js_json::number(percent.clamp(0.0, 100.0));
-            let resets = bucket["reset_time"]
-                .as_str()
-                .and_then(crate::shared::schema::iso_ms);
-            if let Some(at) = resets {
-                l["resets"] = json!(crate::shared::state::iso(at));
-            }
-            limits.push(l);
-        }
+        let name = group["name"].as_str().filter(|n| !n.is_empty());
+        let buckets = group["buckets"].as_array().into_iter().flatten();
+        limits.extend(buckets.filter_map(|bucket| bucket_limit(bucket, name)));
     }
     if limits.is_empty() {
         return Err(("no-data", "agy's /usage named no limit".into()));
@@ -149,109 +140,34 @@ fn too_old(version: &str) -> Option<String> {
 /// agy's output until it ends, asks to sign in, or runs past READ_S (killed then); stdout and
 /// stderr as one, in `cwd`.
 fn run_usage(cwd: &Path, words: &str) -> Result<String, NoReading> {
-    let mut child = Command::new("/bin/sh")
+    let mut command = Command::new("/bin/sh");
+    command
         .args(["-c", &format!("exec {words} 2>&1")])
         // No agy update during a read (orca's ANTIGRAVITY_PROBE_ENV).
         .env("AGY_CLI_DISABLE_AUTO_UPDATE", "true")
         .current_dir(cwd)
         .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
+        .stderr(Stdio::null());
+    let mut agy = LineProcess::start(&mut command, READ_S)
         .map_err(|e| ("unavailable", format!("agy did not start: {e}")))?;
-    let (tx, rx) = mpsc::channel();
-    if let Some(out) = child.stdout.take() {
-        std::thread::spawn(move || {
-            for line in BufReader::new(out).lines().map_while(Result::ok) {
-                if tx.send(line).is_err() {
-                    break;
-                }
-            }
-        });
-    }
-    let deadline = Instant::now() + Duration::from_secs(READ_S);
     let mut text = String::new();
     loop {
-        let left = deadline.saturating_duration_since(Instant::now());
-        match rx.recv_timeout(left) {
+        match agy.next_line() {
             Ok(line) => {
-                let asks = line.contains(SIGN_IN);
                 text.push_str(&line);
                 text.push('\n');
-                if asks {
-                    break;
+                if line.contains(SIGN_IN) {
+                    return Ok(text);
                 }
             }
-            Err(mpsc::RecvTimeoutError::Disconnected) => {
-                let _ = child.wait();
+            Err(RecvTimeoutError::Disconnected) => {
+                agy.wait();
                 return Ok(text);
             }
-            Err(mpsc::RecvTimeoutError::Timeout) => {
-                let _ = child.kill();
-                let _ = child.wait();
+            Err(RecvTimeoutError::Timeout) => {
                 return Err(("unavailable", format!("agy did not answer in {READ_S} s")));
             }
         }
-    }
-    let _ = child.kill();
-    let _ = child.wait();
-    Ok(text)
-}
-
-/// A read this recent is not repeated without `--refresh`.
-const EVERY_MS: i64 = 5 * 60_000;
-/// A lock older than this belongs to a read that died; the next read takes it.
-const LOCK_MS: i64 = (READ_S as i64 + 30) * 1000;
-
-/// The lock a read holds beside `file` (usage-limits.json) while agy runs.
-fn lock_of(file: &Path) -> std::path::PathBuf {
-    file.with_extension("antigravity.lock")
-}
-
-/// True while another call reads Antigravity.
-pub fn loading(file: &Path) -> bool {
-    let age = std::fs::metadata(lock_of(file))
-        .and_then(|m| m.modified())
-        .ok()
-        .and_then(|t| t.elapsed().ok());
-    age.is_some_and(|age| (age.as_millis() as i64) < LOCK_MS)
-}
-
-/// Reads Antigravity into `file` when `forced` (`--refresh`), or when `on` and its newest
-/// reading (or failed read) is 5 minutes old and did not ask to sign in, unless another call is
-/// reading it. What happened.
-pub fn keep_fresh(file: &Path, on: bool, forced: bool) -> Value {
-    let readings = crate::usage::plan_limits::read(file);
-    let at = readings
-        .get("antigravity")
-        .and_then(|r| r["triedAt"].as_str().or(r["at"].as_str()))
-        .and_then(crate::shared::schema::iso_ms);
-    let due = at.is_none_or(|at| crate::shared::state::now_ms() - at >= EVERY_MS);
-    let held = readings
-        .get("antigravity")
-        .is_some_and(|r| r["status"] == "not-signed-in" || r["triedStatus"] == "not-signed-in");
-    if !forced && held {
-        return json!({"agent": "antigravity", "read": false, "reason": "agy is not signed in; refresh to try again"});
-    }
-    if !(forced || on && due) {
-        return json!({"agent": "antigravity", "read": false, "reason": "read in the last 5 minutes"});
-    }
-    let lock = lock_of(file);
-    if !loading(file) {
-        let _ = std::fs::remove_file(&lock);
-    }
-    if crate::shared::state::create_atomic(&lock, b"", 0o600) != Some(true) {
-        return json!({"agent": "antigravity", "read": false, "reason": "another call is reading it"});
-    }
-    let result = read(&std::env::temp_dir());
-    let reading = result
-        .clone()
-        .unwrap_or_else(|(status, reason)| json!({"status": status, "reason": reason}));
-    crate::usage::plan_limits::record(file, "antigravity", reading, "agy /usage", None);
-    let _ = std::fs::remove_file(&lock);
-    match result {
-        Ok(_) => json!({"agent": "antigravity", "read": true}),
-        Err((_, reason)) => json!({"agent": "antigravity", "read": false, "reason": reason}),
     }
 }
 

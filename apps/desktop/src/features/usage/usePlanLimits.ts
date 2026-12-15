@@ -3,12 +3,9 @@ import { useCommand, useRun } from '@/lib/useCommand';
 
 /**
  * `mesa usage limits` (#1314): read when mounted, and every `everyMs` when given; `refreshAll`
- * reads Claude Code and Antigravity again first (`--refresh`) and shows it in every reader. Each
- * read also raises core's Inbox notice for a limit at `usage.limitWarnAt`.
+ * asks every agent's provider again first (`--refresh`) and shows it in every reader. Each read
+ * also raises core's Inbox notice for a limit at `usage.limitWarnAt`.
  */
-/** What usePlanLimits gives its readers. */
-export type PlanLimits = ReturnType<typeof usePlanLimits>;
-
 export function usePlanLimits(everyMs?: number) {
   const limits = useCommand('usage.limits');
   const run = useRun();
@@ -37,3 +34,6 @@ export function usePlanLimits(everyMs?: number) {
     reload: refreshEverywhere,
   };
 }
+
+/** What usePlanLimits gives its readers. */
+export type PlanLimits = ReturnType<typeof usePlanLimits>;

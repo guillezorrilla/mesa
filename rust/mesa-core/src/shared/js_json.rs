@@ -439,6 +439,15 @@ pub fn number(x: f64) -> Value {
     }
 }
 
+/// Each of `keys` that `from` has, set on `to`.
+pub fn copy_keys(from: &Value, to: &mut Value, keys: &[&str]) {
+    for key in keys {
+        if let Some(v) = from.get(*key) {
+            to[*key] = v.clone();
+        }
+    }
+}
+
 /// `value` with every number as JavaScript holds it (`1.0` as `1`), for a value compared or kept.
 pub fn normalize(value: &Value) -> Value {
     match value {

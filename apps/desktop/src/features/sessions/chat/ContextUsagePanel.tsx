@@ -1,9 +1,9 @@
 import type { ContextReport } from '@mesa/core';
 import { modelLabel } from '@mesa/core/browser';
 import { Muted } from '@/components/Muted';
+import { ToneProgress } from '@/components/ToneProgress';
 import { Progress } from '@/components/ui/progress';
-import { cn } from '@/lib/utils';
-import { contextTone, toneIndicator } from '../ContextBar';
+import { contextTone } from '../ContextBar';
 
 /**
  * Claude Code's `/context` as a panel (#1218): the window used, toned as the context ring is, and
@@ -11,7 +11,6 @@ import { contextTone, toneIndicator } from '../ContextBar';
  */
 export function ContextUsagePanel(props: { report: ContextReport }) {
   const { report } = props;
-  const tone = contextTone(report.percent);
   return (
     <div data-testid="context-usage-panel" className="flex flex-col gap-3 text-sm">
       <div className="flex items-baseline justify-between gap-3">
@@ -21,10 +20,11 @@ export function ContextUsagePanel(props: { report: ContextReport }) {
           {report.model ? ` · ${modelLabel(report.model)}` : ''}
         </span>
       </div>
-      <Progress
+      <ToneProgress
+        tone={contextTone(report.percent)}
         value={report.percent}
         aria-label="Context used"
-        className={cn('h-1.5', toneIndicator(tone))}
+        className="h-1.5"
       />
       {report.categories.length > 0 ? (
         <ul className="grid gap-1.5 text-xs">

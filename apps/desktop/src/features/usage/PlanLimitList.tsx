@@ -1,22 +1,8 @@
-import { limitTone } from '@mesa/core/browser';
 import { Muted } from '@/components/Muted';
-import { Progress } from '@/components/ui/progress';
-import { toneIndicator } from '@/features/sessions/ContextBar';
 import { cn } from '@/lib/utils';
-
-/** One plan limit as a gauge shows it: its name, percent used, and when it resets in words. */
-export type LimitGauge = { label: string; percent: number; resets?: string };
-
-/** Whether a percent counts what is used or what is left (`appearance.statusBarPercent`). */
-export type PercentShown = 'used' | 'remaining';
-
-/** `38% used` or `62% left`. */
-/** The share a bar fills and its number count: of what is used, or of what is left. */
-export const shownValue = (percent: number, shown: PercentShown) =>
-  shown === 'used' ? percent : 100 - percent;
-
-export const percentText = (percent: number, shown: PercentShown = 'used') =>
-  `${Math.round(shownValue(percent, shown))}% ${shown === 'used' ? 'used' : 'left'}`;
+import { LimitBar } from './LimitBar';
+import type { LimitGauge } from './limitText';
+import { type PercentShown, percentText } from './percentShown';
 
 /**
  * Plan limits as gauges (#1218, #1315): each a bar toned as the context bar is, its percent and
@@ -38,10 +24,11 @@ export function PlanLimitList(props: {
               {percentText(limit.percent, shown)}
             </span>
           </div>
-          <Progress
-            value={shownValue(limit.percent, shown)}
+          <LimitBar
+            percent={limit.percent}
+            shown={shown}
             aria-label={`${limit.label}: ${percentText(limit.percent, shown)}`}
-            className={cn('h-1.5', toneIndicator(limitTone(limit.percent)))}
+            className="h-1.5"
           />
           {limit.resets && <Muted size="xs">Resets {limit.resets}</Muted>}
         </li>

@@ -11,6 +11,7 @@ use serde_json::{Map, Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data, usage_error};
+use crate::sessions::input::idle_delivery::{What, deliver_idle, idle_placement};
 
 /// What a limited session is told once its limit resets.
 const CONTINUE: &str = "Continue.";
@@ -33,6 +34,71 @@ fn limited(rows: Vec<Value>) -> Vec<Value> {
     rows.into_iter()
         .filter(|r| r["limited"].is_object() && r.get("endedAt").is_none_or(Value::is_null))
         .collect()
+}
+
+/// What the pass did with one limited session: none when its row takes no news, else `{session,
+/// status, reason?}`. `Err` when its mark could not be cleared.
+fn continued(call: &Call, row: &Value, threshold: f64, now: i64) -> Result<Option<Value>, Failure> {
+    let id = row["id"].as_str().unwrap_or_default();
+    if let Err(reason) = due(row, now) {
+        return Ok(Some(
+            json!({"session": id, "status": "waiting", "reason": reason}),
+        ));
+    }
+    let placement = match idle_placement(row, threshold) {
+        None => return Ok(None),
+        Some(Err(waiting)) => return Ok(Some(Value::Object(waiting))),
+        Some(Ok(placement)) => placement,
+    };
+    let what = What {
+        summary: format!("Continued session {id} after its usage limit reset"),
+        inputs: json!({"session": id, "limited": row["limited"]}),
+        prompt: CONTINUE.into(),
+        outputs: Map::new(),
+    };
+    let delivered = crate::cli::output::quietly(|| deliver_idle(call, row, &placement, what));
+    let delivery = delivered.map_or_else(
+        || {
+            let reason = crate::cli::output::last_failure()
+                .map_or_else(|| "the session could not be sent to".to_owned(), |(_, m)| m);
+            json!({"session": id, "status": "failed", "reason": reason})
+        },
+        Value::Object,
+    );
+    // Typed, or refused for good: the mark goes, so "Continue." is sent once. A send that
+    // typed nothing keeps it for the next pass.
+    if delivery["status"] != "failed" {
+        let dir = crate::profile::context::path_of(call, "sessions");
+        let cleared =
+            crate::sessions::record::store::update(std::path::Path::new(&dir), id, |_| {
+                vec![("limited", None)]
+            });
+        if !matches!(cleared, Some(Ok(_))) {
+            return Err(Failure::internal(format!(
+                "session {id}'s record was not written"
+            )));
+        }
+    }
+    Ok(Some(delivery))
+}
+
+/// The pass as text: a line per session, `<id>: <status> (<reason>)`.
+fn text(sessions: &[Value]) -> String {
+    if sessions.is_empty() {
+        return "No session waits on a usage limit.".to_owned();
+    }
+    let line = |s: &Value| {
+        let reason = s["reason"]
+            .as_str()
+            .map(|r| format!(" ({r})"))
+            .unwrap_or_default();
+        format!(
+            "{}: {}{reason}",
+            s["session"].as_str().unwrap_or_default(),
+            s["status"].as_str().unwrap_or_default()
+        )
+    };
+    sessions.iter().map(line).collect::<Vec<_>>().join("\n")
 }
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
@@ -59,79 +125,14 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         },
     };
     let now = crate::shared::state::now_ms();
-    let dir = crate::profile::context::path_of(call, "sessions");
     let mut sessions = Vec::new();
     for row in limited(rows) {
-        let id = row["id"].as_str().unwrap_or_default().to_owned();
-        let waiting =
-            |reason: String| json!({"session": id, "status": "waiting", "reason": reason});
-        if let Err(reason) = due(&row, now) {
-            sessions.push(waiting(reason));
-            continue;
+        match continued(call, &row, threshold, now) {
+            Ok(done) => sessions.extend(done),
+            Err(failed) => return Some(failed.answer(json)),
         }
-        let Some(placed) = crate::sessions::input::idle_delivery::idle_placement(&row, threshold)
-        else {
-            continue;
-        };
-        let placement = match placed {
-            Ok(placement) => placement,
-            Err(waiting) => {
-                sessions.push(Value::Object(waiting));
-                continue;
-            }
-        };
-        let what = crate::sessions::input::idle_delivery::What {
-            summary: format!("Continued session {id} after its usage limit reset"),
-            inputs: json!({"session": id, "limited": row["limited"]}),
-            prompt: CONTINUE.into(),
-            outputs: Map::new(),
-        };
-        let delivered = crate::cli::output::quietly(|| {
-            crate::sessions::input::idle_delivery::deliver_idle(call, &row, &placement, what)
-        });
-        let delivery = delivered.unwrap_or_else(|| {
-            let reason = crate::cli::output::last_failure()
-                .map_or_else(|| "the session could not be sent to".to_owned(), |(_, m)| m);
-            json!({"session": id, "status": "failed", "reason": reason})
-                .as_object()
-                .cloned()
-                .unwrap_or_default()
-        });
-        // Typed, or refused for good: the mark goes, so "Continue." is sent once. A send that
-        // typed nothing keeps it for the next pass.
-        if delivery["status"] != "failed" {
-            let cleared =
-                crate::sessions::record::store::update(std::path::Path::new(&dir), &id, |_| {
-                    vec![("limited", None)]
-                });
-            if !matches!(cleared, Some(Ok(_))) {
-                return Some(
-                    Failure::internal(format!("session {id}'s record was not written"))
-                        .answer(json),
-                );
-            }
-        }
-        sessions.push(Value::Object(delivery));
     }
-    let lines: Vec<String> = sessions
-        .iter()
-        .map(|s| {
-            let reason = s["reason"]
-                .as_str()
-                .map(|r| format!(" ({r})"))
-                .unwrap_or_default();
-            format!(
-                "{}: {}{reason}",
-                s["session"].as_str().unwrap_or_default(),
-                s["status"].as_str().unwrap_or_default()
-            )
-        })
-        .collect();
-    let text = if lines.is_empty() {
-        "No session waits on a usage limit.".to_owned()
-    } else {
-        lines.join("\n")
-    };
+    let text = text(&sessions);
     Some(say_data(json, &json!({"sessions": sessions}), &text))
 }
 

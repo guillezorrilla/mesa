@@ -9,6 +9,7 @@ pub mod js_json;
 pub mod js_regex;
 pub mod keychain;
 pub mod launch_agent;
+pub mod line_process;
 pub mod local_time;
 pub mod locked;
 pub mod process;

@@ -1,7 +1,7 @@
-import { z } from 'zod';
 // What `mesa usage limits --json` answers (#1314): each installed agent's Plan limits (CONTEXT.md),
 // tightest first, or a status in words when it has no numbers, never zero. The app's status bar
 // and Usage read it, and the phone's Usage tab through its `usage` call (phone/protocol/usage.ts).
+import { z } from 'zod';
 
 /** One window of an agent's plan limit, as `mesa usage limits` reads it. */
 export const planLimitWindow = z.object({

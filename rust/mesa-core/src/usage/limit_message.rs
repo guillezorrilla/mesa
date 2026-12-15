@@ -51,7 +51,7 @@ pub fn claude(text: &str, now_ms: i64) -> Option<Option<i64>> {
             .next()?
             .trim()
             .trim_end_matches('.');
-        crate::usage::plan_usage::resets_at(when, now_ms)
+        crate::usage::reset_time::resets_at(when, now_ms)
     });
     Some(resets)
 }
