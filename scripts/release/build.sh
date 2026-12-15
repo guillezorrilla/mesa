@@ -65,10 +65,14 @@ cp "$BUNDLE/dmg/$dmg" "$DIST/"
 [ -z "${TAURI_SIGNING_PRIVATE_KEY:-}" ] ||
   cp "$BUNDLE/macos/Mesa.app.tar.gz" "$BUNDLE/macos/Mesa.app.tar.gz.sig" "$DIST/"
 
-# --- Smoke checks: both slices of the bundled mesa run and report this version --------------
+# --- Smoke checks: the bundled mesa's slices run and report this version --------------------
 mesa="$BUNDLE/macos/Mesa.app/Contents/MacOS/mesa"
 [ "$(lipo -archs "$mesa")" = "x86_64 arm64" ] || { echo "release: $mesa is not universal" >&2; exit 1; }
-for arch in arm64 x86_64; do
+# The x86_64 slice runs under Rosetta, and on a person's Mac that makes macOS warn that "Mesa"
+# will not open in its next major release; CI's runner checks it, a local build only arm64.
+arches=arm64
+[ -z "${CI:-}" ] || arches="arm64 x86_64"
+for arch in $arches; do
   got=$(arch -"$arch" "$mesa" --version 2>"$work/smoke-$arch.err")
   [ "$got" = "$version" ] || { echo "release: $arch mesa --version says $got, not $version" >&2; exit 1; }
   # A start must say nothing on stderr.
