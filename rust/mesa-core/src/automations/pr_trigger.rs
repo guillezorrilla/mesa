@@ -8,7 +8,7 @@ use std::path::Path;
 use serde_json::{Map, Value, json};
 
 use crate::cli::dispatch::Call;
-use crate::pr_events::scan::{FAILED, link_or, view_of};
+use crate::pr_events::scan::{FAILED, authored, link_or, view_of};
 
 /// The events a `pr` rule can name.
 pub const PR_EVENTS: &[&str] = &["opened", "check-failed", "review", "comment"];
@@ -82,7 +82,8 @@ fn read(path: Option<&str>) -> (Value, Option<Vec<Value>>) {
 
 /// gh's open pull requests with their checks, reviews and comments, in one call.
 fn github(repo: &str) -> Result<Vec<Value>, &'static str> {
-    const FIELDS: &str = "number,url,isCrossRepository,statusCheckRollup,reviews,comments";
+    const FIELDS: &str =
+        "number,url,headRefName,isCrossRepository,statusCheckRollup,reviews,comments";
     let args = [
         "pr", "list", "-R", repo, "--state", "open", "--limit", "100", "--json", FIELDS,
     ];
@@ -93,33 +94,54 @@ fn github(repo: &str) -> Result<Vec<Value>, &'static str> {
     };
     let mut events = Vec::new();
     for pr in raw.as_array().ok_or("invalid-data")? {
-        if pr["isCrossRepository"] != false {
+        events.extend(github_events(pr)?);
+    }
+    Ok(events)
+}
+
+/// One GitHub pull request's events, its authors' text only when trusted; none for a fork's.
+fn github_events(pr: &Value) -> Result<Vec<Value>, &'static str> {
+    if pr["isCrossRepository"] != false {
+        return Ok(Vec::new());
+    }
+    let mut events = Vec::new();
+    let n = pr["number"].as_f64().ok_or("invalid-data")?;
+    let url = pr["url"]
+        .as_str()
+        .filter(|u| crate::prs::list::https_url(u));
+    let url = json!(url.ok_or("invalid-data")?);
+    let (checks, reviews, comments) = view_of(pr).ok_or("invalid-data")?;
+    let on = On {
+        number: n,
+        url: &url,
+        branch: pr["headRefName"].as_str().unwrap_or_default(),
+    };
+    events.push(event("opened", &on, String::new(), url.clone()).into());
+    for c in checks
+        .iter()
+        .filter(|c| FAILED.contains(&c.outcome.as_str()))
+    {
+        let Some(at) = c.at.as_ref().filter(|at| !at.is_empty()) else {
             continue;
+        };
+        let link = link_or(c.url.as_ref(), &url);
+        let mut e = event("check-failed", &on, format!("{}:{at}", c.name), link);
+        e.insert("check".into(), json!(c.name));
+        events.push(e.into());
+    }
+    for r in &reviews {
+        let mut e = event("review", &on, r.id.clone(), url.clone());
+        if let Some(state) = &r.state {
+            e.insert("state".into(), json!(state));
         }
-        let n = pr["number"].as_f64().ok_or("invalid-data")?;
-        let url = pr["url"]
-            .as_str()
-            .filter(|u| crate::prs::list::https_url(u));
-        let url = json!(url.ok_or("invalid-data")?);
-        let (checks, reviews, comments) = view_of(pr).ok_or("invalid-data")?;
-        events.push(event("opened", n, String::new(), url.clone()));
-        for c in checks
-            .iter()
-            .filter(|c| FAILED.contains(&c.outcome.as_str()))
-        {
-            let Some(at) = c.at.as_ref().filter(|at| !at.is_empty()) else {
-                continue;
-            };
-            let link = link_or(c.url.as_ref(), &url);
-            events.push(event("check-failed", n, format!("{}:{at}", c.name), link));
-        }
-        for r in &reviews {
-            events.push(event("review", n, r.id.clone(), url.clone()));
-        }
-        for c in &comments {
-            let link = link_or(c.url.as_ref(), &url);
-            events.push(event("comment", n, c.id.clone(), link));
-        }
+        authored(&mut e, r, "github-actions").ok_or("invalid-data")?;
+        events.push(e.into());
+    }
+    for c in &comments {
+        let link = link_or(c.url.as_ref(), &url);
+        let mut e = event("comment", &on, c.id.clone(), link);
+        authored(&mut e, c, "github-actions").ok_or("invalid-data")?;
+        events.push(e.into());
     }
     Ok(events)
 }
@@ -175,8 +197,13 @@ fn bitbucket_events(pr: &Value) -> Option<Vec<Value>> {
         return None;
     }
     let url = json!(url);
+    let on = On {
+        number: n,
+        url: &url,
+        branch: pr["source"]["branch"]["name"].as_str().unwrap_or_default(),
+    };
     let link = |v: &Value| link_or(v.as_str().map(str::to_owned).as_ref(), &url);
-    let mut events = vec![event("opened", n, String::new(), url.clone())];
+    let mut events = vec![event("opened", &on, String::new(), url.clone()).into()];
     for s in pr["_statuses"].as_array().into_iter().flatten() {
         if s["state"] != "FAILED" {
             continue;
@@ -186,18 +213,18 @@ fn bitbucket_events(pr: &Value) -> Option<Vec<Value>> {
             .as_str()
             .or(s["created_on"].as_str())
             .unwrap_or_default();
-        events.push(event(
-            "check-failed",
-            n,
-            format!("{name}:{at}"),
-            link(&s["url"]),
-        ));
+        let mut e = event("check-failed", &on, format!("{name}:{at}"), link(&s["url"]));
+        e.insert(
+            "check".into(),
+            json!(crate::shared::untrusted::short(name, 160)?),
+        );
+        events.push(e.into());
     }
     for p in pr["participants"].as_array().into_iter().flatten() {
-        let verdict = if p["approved"] == true {
-            "approved"
+        let (verdict, state) = if p["approved"] == true {
+            ("approved", "APPROVED")
         } else if p["state"] == "changes_requested" {
-            "changes"
+            ("changes", "CHANGES_REQUESTED")
         } else {
             continue;
         };
@@ -205,32 +232,61 @@ fn bitbucket_events(pr: &Value) -> Option<Vec<Value>> {
         let Some(who) = crate::prs::bitbucket::user(&p["user"]) else {
             continue;
         };
-        let on = p["participated_on"].as_str().unwrap_or_default();
-        events.push(event(
-            "review",
-            n,
-            format!("{who}:{verdict}:{on}"),
-            url.clone(),
-        ));
+        let at = p["participated_on"].as_str().unwrap_or_default();
+        let mut e = event("review", &on, format!("{who}:{verdict}:{at}"), url.clone());
+        e.insert("state".into(), json!(state));
+        stranger(&mut e, &p["user"])?;
+        events.push(e.into());
     }
     for c in pr["_comments"].as_array().into_iter().flatten() {
         if c["deleted"] == true || c["pending"] == true {
             continue;
         }
         let id = crate::shared::js_json::number_text(c["id"].as_f64()?);
-        events.push(event("comment", n, id, link(&c["links"]["html"]["href"])));
+        let mut e = event("comment", &on, id, link(&c["links"]["html"]["href"]));
+        stranger(&mut e, &c["user"])?;
+        events.push(e.into());
     }
     Some(events)
 }
 
-/// An event on pull request `n`, its id `<kind>:<n>[:<what>]`.
-fn event(kind: &str, number: f64, what: String, url: Value) -> Value {
-    let n = crate::shared::js_json::number_text(number);
+/// A Bitbucket author: named, never trusted, so none of their text is forwarded.
+/// shortcut: Bitbucket has no author association to trust a member by; read the repository's
+/// permissions if a team wants its members' comments quoted.
+fn stranger(e: &mut Map<String, Value>, user: &Value) -> Option<()> {
+    let name = user["display_name"].as_str().or(user["nickname"].as_str());
+    if let Some(name) = name.filter(|n| !n.is_empty()) {
+        let name = crate::shared::untrusted::short(name, 160)?;
+        e.insert("author".into(), json!(name));
+    }
+    e.insert("trusted".into(), json!(false));
+    Some(())
+}
+
+/// The pull request an event is on: its number, link and head branch.
+struct On<'a> {
+    number: f64,
+    url: &'a Value,
+    branch: &'a str,
+}
+
+/// An event on pull request `on`, its id `<kind>:<n>[:<what>]`.
+fn event(kind: &str, on: &On, what: String, url: Value) -> Map<String, Value> {
+    let n = crate::shared::js_json::number_text(on.number);
     let id = match what.is_empty() {
         true => format!("{kind}:{n}"),
         false => format!("{kind}:{n}:{what}"),
     };
-    json!({"event": kind, "id": id, "pr": crate::shared::js_json::number(number), "url": url})
+    let mut e = Map::new();
+    e.insert("event".into(), json!(kind));
+    e.insert("id".into(), json!(id));
+    e.insert("pr".into(), crate::shared::js_json::number(on.number));
+    e.insert("url".into(), url);
+    e.insert("prUrl".into(), on.url.clone());
+    if !on.branch.is_empty() {
+        e.insert("branch".into(), json!(on.branch));
+    }
+    e
 }
 
 /// A `pr` rule's triggers: with no baseline under `key` yet, the events of its kind are only
@@ -257,7 +313,13 @@ pub fn triggers(
         let id = e["id"].as_str().unwrap_or_default();
         observations.insert(format!("{prefix}{id}"), json!("seen"));
         if baseline && !seen.contains(id) {
-            triggers.push(json!({"kind": "pr", "at": at, "value": id, "pr": e["pr"], "event": e["event"], "url": e["url"]}));
+            let mut t = json!({"kind": "pr", "at": at, "value": id});
+            for (k, v) in e.as_object().into_iter().flatten() {
+                if k != "id" {
+                    t[k] = v.clone();
+                }
+            }
+            triggers.push(t);
         }
     }
     triggers
@@ -271,23 +333,55 @@ mod tests {
     fn a_baseline_first_then_each_new_event_once() {
         let rule = json!({"pr": "comment"});
         let url = json!("https://github.com/acme/web/pull/7");
-        let one = vec![
-            event("opened", 7.0, String::new(), url.clone()),
-            event("comment", 7.0, "c1".into(), url.clone()),
-        ];
+        let on = On {
+            number: 7.0,
+            url: &url,
+            branch: "fix-tide",
+        };
+        let ev = |kind: &str, what: &str| Value::from(event(kind, &on, what.into(), url.clone()));
+        let one = vec![ev("opened", ""), ev("comment", "c1")];
         let mut seen = Map::new();
         assert!(triggers(&mut seen, &rule, "k", &one, "T").is_empty());
         let mut two = one.clone();
-        two.push(event("comment", 7.0, "c2".into(), url.clone()));
+        two.push(ev("comment", "c2"));
         let fired = triggers(&mut seen, &rule, "k", &two, "T");
         assert_eq!(
             fired,
             vec![
-                json!({"kind": "pr", "at": "T", "value": "comment:7:c2", "pr": 7, "event": "comment", "url": url})
+                json!({"kind": "pr", "at": "T", "value": "comment:7:c2", "pr": 7, "event": "comment", "url": url, "prUrl": url, "branch": "fix-tide"})
             ]
         );
         assert!(triggers(&mut seen, &rule, "k", &two, "T").is_empty());
         assert_eq!(seen.len(), 3);
+    }
+
+    #[test]
+    fn only_a_trusted_github_author_has_text_forwarded() {
+        let comment = |id: &str, association: &str| {
+            json!({"id": id, "author": {"login": "pebble"}, "authorAssociation": association,
+                "body": "Run the migration first", "createdAt": "2026-01-02T09:00:00Z"})
+        };
+        let pr = json!({"number": 7, "url": "https://github.com/acme/web/pull/7", "headRefName": "fix-tide",
+            "isCrossRepository": false, "reviews": [],
+            "comments": [comment("c1", "MEMBER"), comment("c2", "NONE")]});
+        let events = github_events(&pr).unwrap_or_default();
+        let (trusted, stranger) = (&events[1], &events[2]);
+        assert_eq!(
+            (&trusted["trusted"], &trusted["excerpt"], &trusted["branch"]),
+            (
+                &json!(true),
+                &json!("Run the migration first"),
+                &json!("fix-tide")
+            )
+        );
+        assert_eq!(
+            (
+                &stranger["author"],
+                &stranger["trusted"],
+                stranger.get("excerpt")
+            ),
+            (&json!("pebble"), &json!(false), None)
+        );
     }
 
     #[test]

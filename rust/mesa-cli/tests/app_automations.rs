@@ -668,3 +668,195 @@ fn a_ticket_rule_without_views_or_connection_queues_nothing_and_says_so() {
     assert_eq!(seen["runs"], json!([]));
     assert_eq!(seen["observations"], json!({}), "{seen}");
 }
+
+/// lantern-cove on GitHub with branch fix-tide, a claude that starts, and an allowed rule on a
+/// failed check that opens a session.
+fn check_rule() -> Live {
+    let live = Live::new();
+    let project = live.home.join("code/lantern-cove");
+    live.git(
+        &project,
+        &[
+            "remote",
+            "add",
+            "origin",
+            "https://github.com/acme/lantern-cove.git",
+        ],
+    );
+    live.git(&project, &["branch", "fix-tide"]);
+    live.tool("gh", GH_PRS);
+    live.tool("claude", "case \"$1\" in --version) echo '2.1.0 (Claude Code)'; exit 0 ;; agents) echo '[]'; exit 0 ;; esac\nsleep 5\n");
+    live.write(
+        ".mesa/default/automation-state.yaml",
+        "installed: true\nobservations: {}\nruns: []\n",
+    );
+    let rule = "{name: ci-triage, project: lantern-cove, when: pr, pr: check-failed, run: open, goal: 'Say if this failure is flaky or real', guardrail: allow}";
+    live.json(&["automations", "add", rule, "--json"], &[]);
+    live
+}
+
+/// An allowed rule on a failed check: the run starts one session in a worktree on the pull
+/// request's branch, its goal the rule's with the check and the pull request after it, and its
+/// receipt names the event.
+#[test]
+fn a_failed_check_starts_a_session_on_the_pull_requests_branch() {
+    let live = check_rule();
+    let runs = failed_check(&live);
+    assert_eq!(runs[0]["status"], "done", "{runs}");
+    let id = runs[0]["result"]["session"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned();
+    let record: Value =
+        serde_json::from_str(&live.read(&format!(".mesa/default/sessions/{id}.json"))).unwrap();
+    assert_eq!(record["worktree"]["branch"], "fix-tide", "{record}");
+    assert_eq!(
+        record["goal"],
+        "Say if this failure is flaky or real\n\n[mesa] PR #7 (https://github.com/acme/lantern-cove/pull/7) has news:\n- check \"ci\" failed: https://github.com/acme/lantern-cove/actions/runs/7"
+    );
+    let receipt = &runs[0]["result"]["automationReceipt"];
+    let name = receipt["path"]
+        .as_str()
+        .unwrap_or_default()
+        .rsplit('/')
+        .next()
+        .unwrap_or_default()
+        .to_owned();
+    let found = walk(&live.home, &name).unwrap_or_else(|| panic!("no receipt {name}"));
+    let text = std::fs::read_to_string(found).unwrap();
+    assert!(
+        text.contains("check-failed:7:ci:2026-01-02T10:00:00Z"),
+        "{text}"
+    );
+}
+
+/// A baseline tick, then check ci failing anew on pull request 7 of branch fix-tide: the runs.
+fn failed_check(live: &Live) -> Value {
+    let pr = |at: &str| {
+        let mut pr = gh_pr(7, at, false);
+        pr["headRefName"] = json!("fix-tide");
+        json!([pr])
+    };
+    live.write("gh-prs.json", &pr("2026-01-02T09:00:00Z").to_string());
+    tick(live);
+    live.write("gh-prs.json", &pr("2026-01-02T10:00:00Z").to_string());
+    tick(live);
+    let runs = status(live)["runs"].clone();
+    assert_eq!(runs.as_array().map(Vec::len), Some(1), "{runs}");
+    runs
+}
+
+/// A session already holding the branch is told instead, and only while idle: one mid-turn
+/// gets nothing typed and no second session starts.
+#[test]
+fn a_session_holding_the_branch_is_told_not_a_second_one_started() {
+    let live = check_rule();
+    hold_branch(
+        &live,
+        json!({"lastState": {"state": "working", "confidence": 0.9, "at": "2026-01-01T10:00:00.000Z", "source": "hook"}}),
+    );
+    let runs = failed_check(&live);
+    assert_eq!(runs[0]["status"], "failed", "{runs}");
+    let reason = runs[0]["reason"].as_str().unwrap_or_default();
+    assert!(
+        reason.starts_with("session ab12cd34 holds fix-tide and was not told"),
+        "{reason}"
+    );
+    let board = live.json(&["sessions", "--json"], &[]);
+    assert_eq!(board["data"].as_array().map(Vec::len), Some(1), "{board}");
+}
+/// The file named `name` under `dir`, depth first.
+fn walk(dir: &std::path::Path, name: &str) -> Option<std::path::PathBuf> {
+    for entry in std::fs::read_dir(dir).ok()?.flatten() {
+        let path = entry.path();
+        if path.file_name().is_some_and(|n| n == name) {
+            return Some(path);
+        }
+        if path.is_dir()
+            && !path.is_symlink()
+            && let Some(found) = walk(&path, name)
+        {
+            return Some(found);
+        }
+    }
+    None
+}
+
+/// An idle session holding the branch gets the event typed in, with a decision receipt of the
+/// board's Faro placement naming the event; no second session starts.
+#[test]
+fn an_idle_session_holding_the_branch_is_told_with_its_placement() {
+    let live = check_rule();
+    hold_branch(&live, json!({}));
+    let runs = failed_check(&live);
+    assert_eq!(runs[0]["status"], "done", "{runs}");
+    assert_eq!(runs[0]["result"]["session"], "ab12cd34", "{runs}");
+    let receipt = runs[0]["result"]["receipt"]["path"]
+        .as_str()
+        .unwrap_or_default();
+    let name = receipt.rsplit('/').next().unwrap_or_default();
+    let found = walk(&live.home, name).unwrap_or_else(|| panic!("no receipt {receipt} in {runs}"));
+    let text = std::fs::read_to_string(found).unwrap();
+    for want in [
+        "check-failed:7:ci:2026-01-02T10:00:00Z",
+        "probabilities",
+        "kind: decision",
+    ] {
+        assert!(text.contains(want), "{want}: {text}");
+    }
+    let board = live.json(&["sessions", "--json"], &[]);
+    assert_eq!(board["data"].as_array().map(Vec::len), Some(1), "{board}");
+}
+
+/// Session ab12cd34 holding fix-tide, its agent's window alive in the case's own tmux and named
+/// by its own id, as the record's tmux target reads both; `fields` over its record's.
+fn hold_branch(live: &Live, fields: Value) {
+    let tmux = |args: &[&str]| {
+        let mut all = vec!["-L", "mesa-default", "-f", "/dev/null"];
+        all.extend_from_slice(args);
+        let made = live.tmux(&all);
+        assert!(made.status.success(), "{made:?}");
+        String::from_utf8_lossy(&made.stdout).trim().to_owned()
+    };
+    let window = tmux(&[
+        "new-session",
+        "-d",
+        "-s",
+        "mesa",
+        "-P",
+        "-F",
+        "#{window_id}",
+        "sleep 60",
+    ]);
+    tmux(&["rename-window", "-t", &window, &window]);
+    let path = live.home.join("code/lantern-cove").display().to_string();
+    let mut record = json!({"worktree": {"path": path, "branch": "fix-tide"},
+        "tmux": {"socket": "mesa", "session": "mesa", "window": window}});
+    for (k, v) in fields.as_object().into_iter().flatten() {
+        record[k] = v.clone();
+    }
+    live.session("ab12cd34", record);
+}
+
+/// A ticket run opens as `mesa open --from <id>` does: here the tracker is not connected, so the
+/// run fails with that start's own refusal, said in the run and not on the tick's output.
+#[test]
+fn a_ticket_run_starts_as_open_from_does() {
+    let live = Live::new();
+    live.write(".mesa/default/tickets.yaml", SPRINT);
+    let rule = "{name: triage, project: lantern-cove, when: ticket, run: open, goal: 'Check it has steps to reproduce', guardrail: allow}";
+    live.json(&["automations", "add", rule, "--json"], &[]);
+    let rules = live.json(&["automations", "list", "--json"], &[]);
+    let rule = rules["data"][0].clone();
+    let run = json!({"id": "01M9VTEE2KK5FQ6Z7X8X8TJR03", "rule": rule, "status": "queued",
+        "trigger": {"kind": "ticket", "at": "2026-01-02T09:00:00.000Z", "value": "jira:LC-1", "view": "Sprint"}});
+    let state = json!({"installed": true, "observations": {}, "runs": [run]});
+    live.write(".mesa/default/automation-state.yaml", &state.to_string());
+    let ticked = live.json(&["automations", "tick", "--json"], &[]);
+    let run = &ticked["data"]["runs"][0];
+    assert_eq!(run["status"], "failed", "{ticked}");
+    assert!(
+        run["reason"] == "Atlassian is not connected: run mesa sources connect atlassian",
+        "{ticked}"
+    );
+}

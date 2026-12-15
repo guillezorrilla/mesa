@@ -273,11 +273,33 @@ pub type FromItem = (Option<String>, Value, Option<String>);
 /// and the warning a failed Write notes run gives when the item was imported first (with notes
 /// unless `--no-notes`); or a refusal.
 pub fn open_goal(call: &Call) -> Option<Result<FromItem, ExitCode>> {
-    let json = call.json;
     // sessions/start/open_command.rs comes here only with --from and a project.
-    let project = call.arg("project");
-    let from = call.values.value("from").unwrap_or_default();
-    let kind = call.values.value("as");
+    let v = &call.values;
+    let (from, exact) = (v.value("from").unwrap_or_default(), v.given("exact-goal"));
+    let notes = !v.given("no-notes");
+    from_item(
+        call,
+        call.arg("project"),
+        from,
+        v.value("goal"),
+        v.value("as"),
+        exact,
+        notes,
+    )
+}
+
+/// `open_goal` for `from` in `project` with `goal` after it, as `--as kind`, `--exact-goal` and
+/// notes on import (unless `--no-notes`) ask; an automation's ticket run starts here too.
+pub fn from_item(
+    call: &Call,
+    project: &str,
+    from: &str,
+    goal: Option<&str>,
+    kind: Option<&str>,
+    exact: bool,
+    notes: bool,
+) -> Option<Result<FromItem, ExitCode>> {
+    let json = call.json;
     let mut warning = None;
     let found = match find(call, project, from)? {
         Err(code) => return Some(Err(code)),
@@ -301,7 +323,6 @@ pub fn open_goal(call: &Call) -> Option<Result<FromItem, ExitCode>> {
             }
             let urls = [item.url.clone()];
             let options = crate::sources::import_refresh::Options::default();
-            let notes = !call.values.given("no-notes");
             let imported = crate::sources::import_refresh::tracked(
                 call, &vault, project, &urls, notes, &options,
             )?;
@@ -331,8 +352,7 @@ pub fn open_goal(call: &Call) -> Option<Result<FromItem, ExitCode>> {
     if let Some(title) = found["title"].as_str() {
         item["title"] = json!(title);
     }
-    let goal = call.values.value("goal");
-    if call.values.given("exact-goal") {
+    if exact {
         return Some(Ok((goal.map(str::to_owned), item, warning)));
     }
     Some(goal_for(call, project, &found, goal, None, kind)?.map(|g| (Some(g), item, warning)))

@@ -92,7 +92,7 @@ fn deliver(call: &Call) -> Result<ExitCode, ExitCode> {
             let what = crate::sessions::input::idle_delivery::What {
                 summary: format!("Forwarded {} PR events to session {id}", claimed.len()),
                 inputs: json!({"session": id, "events": ids(&claimed), "pullRequests": urls}),
-                prompt: prompt(&claimed),
+                prompt: prompt(&claimed, true),
                 outputs: Map::new(),
             };
             // A send refused as it said so itself (a view that could not open) typed nothing.
@@ -261,6 +261,7 @@ fn lines(e: &Value) -> Vec<String> {
     match text("kind") {
         "check-failed" => vec![format!("- check \"{}\" failed: {url}", text("check"))],
         "check-fixed" => vec![format!("- check \"{}\" passes again: {url}", text("check"))],
+        "opened" => vec![format!("- opened: {url}")],
         _ if e["trusted"] != true => {
             let did = if review { "reviewed" } else { "commented" };
             vec![format!("- {who} (not a collaborator) {did}{at}: {url}")]
@@ -286,8 +287,9 @@ fn lines(e: &Value) -> Vec<String> {
 }
 
 /// `prEventPrompt`: one short prompt for one session's events, each pull request with its link;
-/// when it quotes GitHub text, its first line says that text is data.
-fn prompt(events: &[&Value]) -> String {
+/// when it quotes GitHub text, its first line says that text is data. `yours`: the pull request
+/// is on the session's own branch (PR events); an automation's run says only that it has news.
+pub(crate) fn prompt(events: &[&Value], yours: bool) -> String {
     let mut prs: Vec<(&Value, Vec<&Value>)> = Vec::new();
     for e in events {
         match prs.iter_mut().find(|(n, _)| **n == e["pr"]["number"]) {
@@ -305,9 +307,10 @@ fn prompt(events: &[&Value]) -> String {
     for (_, group) in prs {
         let pr = &group[0]["pr"];
         out.push(format!(
-            "[mesa] PR #{} ({}) on your branch has news:",
+            "[mesa] PR #{} ({}){} has news:",
             crate::pr_events::scan::number(&pr["number"]),
-            pr["url"].as_str().unwrap_or_default()
+            pr["url"].as_str().unwrap_or_default(),
+            if yours { " on your branch" } else { "" }
         ));
         for e in group {
             out.extend(lines(e));

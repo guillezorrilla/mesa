@@ -15,6 +15,14 @@ const TriggerSchema = z.strictObject({
   pr: z.number().int().positive().optional(),
   event: z.enum(PR_EVENTS).optional(),
   url: z.string().optional(),
+  // A pr event's pull request, branch, check, review state and author.
+  prUrl: z.string().optional(),
+  branch: z.string().optional(),
+  check: z.string().optional(),
+  state: z.string().optional(),
+  author: z.string().optional(),
+  trusted: z.boolean().optional(),
+  excerpt: z.string().optional(),
   view: z.string().optional(),
 });
 const RunSchema = z.strictObject({

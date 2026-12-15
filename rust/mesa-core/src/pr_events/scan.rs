@@ -252,7 +252,7 @@ pub(crate) struct Note {
     association: Option<String>,
     body: String,
     at: Option<String>,
-    state: Option<String>,
+    pub(crate) state: Option<String>,
     pub(crate) url: Option<String>,
     path: Option<String>,
 }
@@ -464,7 +464,7 @@ pub(crate) fn link_or(value: Option<&String>, fallback: &Value) -> Value {
 }
 
 /// `authored`: who wrote it, whether trusted, and only a trusted author's text.
-fn authored(e: &mut Map<String, Value>, note: &Note, bot: &str) -> Option<()> {
+pub(crate) fn authored(e: &mut Map<String, Value>, note: &Note, bot: &str) -> Option<()> {
     let login = note.login.as_deref().unwrap_or_default();
     let trusted =
         login == bot || TRUSTED.contains(&note.association.as_deref().unwrap_or_default());
