@@ -366,6 +366,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         }
         "sessions config" => crate::sessions::record::lookups::session(call, call.arg("session"))
             .or_else(|| crate::agents::config_values::answer(call)),
+        "sessions continue-limited" => crate::sessions::input::continue_limited::answer(call),
         "sessions controls" => crate::sessions::record::lookups::session(call, call.arg("session"))
             .or_else(|| Some(crate::sessions::host::controls::controls(call))),
         "sessions mode" | "sessions model" => {

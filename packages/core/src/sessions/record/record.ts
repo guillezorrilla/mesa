@@ -336,6 +336,11 @@ const SessionRecordFields = z.strictObject({
    */
   sleeping: z.strictObject({ at: z.string() }).optional(),
   /**
+   * Its turn ended on a usage limit at `at` (CONTEXT.md, Limited session), and the limit resets
+   * at `resets` when the agent said when; cleared at its next turn's end or prompt.
+   */
+  limited: z.strictObject({ at: z.string(), resets: z.string().optional() }).optional(),
+  /**
    * A view switch under way since `at` (ADR-0029): its agent quits on purpose, so its SessionEnd
    * and pane-died signals leave it running, as a sleep's do; one switch at a time.
    */

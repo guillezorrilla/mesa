@@ -98,6 +98,8 @@ const ConfigShape = z.strictObject({
       /** When the app keeps the Mac from idle-sleeping (CONTEXT.md, Keep awake). */
       keepAwake: z.enum(KEEP_AWAKE_MODES).default('off'),
       coordinatorAllows: z.boolean().default(false),
+      /** Tell a session whose turn ended on a usage limit to continue once it resets (CONTEXT.md, Limited session). */
+      continueAfterLimit: z.boolean().default(false),
     })
     .prefault({}),
   usage: z

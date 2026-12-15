@@ -8,6 +8,7 @@ MISS Notification
 MISS SubagentStart
 MISS SubagentStop
 MISS Stop
+MISS StopFailure
 MISS SessionEnd
 [..]/.codex/hooks.json
 MISS SessionStart

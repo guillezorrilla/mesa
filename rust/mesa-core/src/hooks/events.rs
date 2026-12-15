@@ -108,6 +108,15 @@ fn js_string(v: &Value) -> Option<String> {
     })
 }
 
+/// Whether a Claude Code `StopFailure` ended its turn on a usage limit: its `error`, or its last
+/// message (usage/limit_message.rs).
+fn limited(error: &Option<String>, said: &Option<String>) -> bool {
+    error.as_deref() == Some("rate_limit")
+        || said
+            .as_deref()
+            .is_some_and(|s| crate::usage::limit_message::claude(s, 0).is_some())
+}
+
 /// The state one hook event of `agent` means: `Some(None)` for none, `None` for the original.
 pub fn state(agent: &str, e: &Map<String, Value>) -> Option<Option<&'static str>> {
     let event = e.get("event").and_then(Value::as_str).unwrap_or_default();
@@ -133,6 +142,10 @@ pub fn state(agent: &str, e: &Map<String, Value>) -> Option<Option<&'static str>
                 "SessionEnd" => {
                     let reason = field("reason")?.unwrap_or_default();
                     (!["clear", "resume"].contains(&reason.as_str())).then_some("done")
+                }
+                // A turn that ended on a usage limit waits for its reset at the prompt: idle.
+                "StopFailure" if limited(&field("error")?, &field("last_assistant_message")?) => {
+                    Some("idle")
                 }
                 "StopFailure" => Some("failed"),
                 _ => None,

@@ -144,6 +144,7 @@ fn shape() -> S {
                 ("guidelines", boolean(true)),
                 ("keepAwake", pick(&["off", "on", "working"], "off")),
                 ("coordinatorAllows", boolean(false)),
+                ("continueAfterLimit", boolean(false)),
             ])),
         ),
         (

@@ -24,6 +24,8 @@ const CLAUDE_EVENTS: &[Event] = &[
     ("SubagentStart", None, true),
     ("SubagentStop", None, true),
     ("Stop", None, false),
+    // A turn that ends on an API error, a usage limit among them, fires this instead of Stop.
+    ("StopFailure", None, false),
     ("SessionEnd", None, false),
 ];
 

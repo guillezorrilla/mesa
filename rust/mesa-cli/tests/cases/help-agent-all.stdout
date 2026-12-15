@@ -2525,6 +2525,12 @@ Change a Structured session's mode while it runs: Claude Code's permission mode 
 
 Example: `mesa sessions mode a1b2c3d4 plan`
 
+### `mesa sessions continue-limited`
+
+With sessions.continueAfterLimit on, type "Continue." once into each idle session whose turn ended on a usage limit that has since reset, through the guardrail, with a decision receipt; refused while the setting is off
+
+Example: `mesa sessions continue-limited --json`
+
 ## sidebar
 
 ### `mesa sidebar tabs [--show <string>] [--hide <string>] [--order <string>]`

@@ -5,8 +5,14 @@ import { useCall } from '@/lib/useCommand';
 /** How often the app types Mesa's news into idle sessions while nothing else asks it to. */
 export const IDLE_DELIVERY_INTERVAL_MS = 60_000;
 
-/** The passes that type Mesa's own news into idle sessions: PR events and child reports. */
-export type IdleDeliveryCommand = 'prEvents.deliver' | 'reports.deliver';
+/**
+ * The passes that type Mesa's own news into idle sessions: PR events, child reports, and
+ * "Continue." to a session whose usage limit has reset.
+ */
+export type IdleDeliveryCommand =
+  | 'prEvents.deliver'
+  | 'reports.deliver'
+  | 'sessions.continueLimited';
 
 /**
  * Runs each of `commands` (those the profile turned on) on an interval and whenever a session

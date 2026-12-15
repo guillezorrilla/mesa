@@ -4536,6 +4536,11 @@
       "example": "mesa sessions mode a1b2c3d4 plan"
     },
     {
+      "name": "sessions continue-limited",
+      "summary": "With sessions.continueAfterLimit on, type \"Continue.\" once into each idle session whose turn ended on a usage limit that has since reset, through the guardrail, with a decision receipt; refused while the setting is off",
+      "example": "mesa sessions continue-limited --json"
+    },
+    {
       "name": "show",
       "summary": "Print one session's record, and whether it is alive",
       "args": [

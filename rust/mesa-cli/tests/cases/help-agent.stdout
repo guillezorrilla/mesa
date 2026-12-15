@@ -85,7 +85,7 @@ Each command family, with its subcommands. Global flags: --profile, --json, --he
 - type
 - keys
 - panel
-- sessions: view, controls, config, model, mode
+- sessions: view, controls, config, model, mode, continue-limited
 - sidebar: tabs
 - show
 - swap

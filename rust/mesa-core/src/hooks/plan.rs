@@ -212,6 +212,27 @@ pub(crate) fn plan(
         }
         _ => {}
     }
+    // A main-agent turn that ended on a usage limit marks the session `limited` (Claude Code says
+    // so in its last message); any other turn end, or a prompt typed since, clears the mark.
+    if parent && let Some(r) = after {
+        let marked = r.get("limited").is_some();
+        let said = || crate::shared::js_json::lossy(&line["payload"]["last_assistant_message"]);
+        let ended = |agent_ended: bool| match agent_ended
+            .then(|| crate::usage::limit_message::claude(&said()?, crate::shared::state::now_ms()))
+            .flatten()
+        {
+            Some(resets) => Some(Some(crate::usage::limit_message::mark(resets))),
+            None => marked.then_some(None),
+        };
+        let change = match event {
+            "Stop" | "StopFailure" => ended(agent == "claude"),
+            "UserPromptSubmit" => marked.then_some(None),
+            _ => None,
+        };
+        if let Some(change) = change {
+            plan.readings.push(("limited", change));
+        }
+    }
     let _ = home;
     Some(plan)
 }

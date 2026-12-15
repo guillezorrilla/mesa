@@ -1,0 +1,164 @@
+//! `mesa sessions continue-limited` (#1314): with `sessions.continueAfterLimit` on, each session
+//! whose turn ended on a usage limit (its record's `limited`, usage/limit_message.rs) is told
+//! "Continue." once its limit's reset time has passed, as Mesa types its other news: only while
+//! idle, through the guardrail, with a decision receipt of the board's Faro placement. The mark is
+//! cleared once anything was typed, so it is sent once; a prompt a person typed since cleared it
+//! already (hooks/plan.rs), so that session is skipped.
+
+use std::process::ExitCode;
+
+use serde_json::{Map, Value, json};
+
+use crate::cli::dispatch::Call;
+use crate::cli::output::{Failure, say_data, usage_error};
+
+/// What a limited session is told once its limit resets.
+const CONTINUE: &str = "Continue.";
+
+/// A limited session's reset, when it is due at `now`: `Ok` its reset, `Err` why it waits.
+fn due(row: &Value, now: i64) -> Result<i64, String> {
+    let resets = row["limited"]["resets"].as_str();
+    match resets.and_then(crate::shared::schema::iso_ms) {
+        None => Err("its limit message named no reset time".into()),
+        Some(at) if at > now => Err(format!(
+            "its limit resets at {}",
+            resets.unwrap_or_default()
+        )),
+        Some(at) => Ok(at),
+    }
+}
+
+/// The rows the pass looks at: live sessions marked limited.
+fn limited(rows: Vec<Value>) -> Vec<Value> {
+    rows.into_iter()
+        .filter(|r| r["limited"].is_object() && r.get("endedAt").is_none_or(Value::is_null))
+        .collect()
+}
+
+pub fn answer(call: &Call) -> Option<ExitCode> {
+    let json = call.json;
+    let config = match crate::profile::config::loaded(call) {
+        Ok(config) => config,
+        Err(code) => return Some(code),
+    };
+    if config["sessions"]["continueAfterLimit"] != true {
+        return Some(usage_error(
+            json,
+            "Continue after limit is off; turn it on with mesa config set sessions.continueAfterLimit true",
+        ));
+    }
+    let threshold = config["decisions"]["threshold"]
+        .as_f64()
+        .unwrap_or_default();
+    let rows = match crate::sessions::board::list::empty(call) {
+        Some(()) => Vec::new(),
+        None => match crate::sessions::board::look::rows(call, "board") {
+            Some(Ok(rows)) => rows,
+            Some(Err(failed)) => return Some(failed.print(json)),
+            None => return Some(Failure::internal("the board does not read").answer(json)),
+        },
+    };
+    let now = crate::shared::state::now_ms();
+    let dir = crate::profile::context::path_of(call, "sessions");
+    let mut sessions = Vec::new();
+    for row in limited(rows) {
+        let id = row["id"].as_str().unwrap_or_default().to_owned();
+        let waiting =
+            |reason: String| json!({"session": id, "status": "waiting", "reason": reason});
+        if let Err(reason) = due(&row, now) {
+            sessions.push(waiting(reason));
+            continue;
+        }
+        let Some(placed) = crate::sessions::input::idle_delivery::idle_placement(&row, threshold)
+        else {
+            continue;
+        };
+        let placement = match placed {
+            Ok(placement) => placement,
+            Err(waiting) => {
+                sessions.push(Value::Object(waiting));
+                continue;
+            }
+        };
+        let what = crate::sessions::input::idle_delivery::What {
+            summary: format!("Continued session {id} after its usage limit reset"),
+            inputs: json!({"session": id, "limited": row["limited"]}),
+            prompt: CONTINUE.into(),
+            outputs: Map::new(),
+        };
+        let delivered = crate::cli::output::quietly(|| {
+            crate::sessions::input::idle_delivery::deliver_idle(call, &row, &placement, what)
+        });
+        let delivery = delivered.unwrap_or_else(|| {
+            let reason = crate::cli::output::last_failure()
+                .map_or_else(|| "the session could not be sent to".to_owned(), |(_, m)| m);
+            json!({"session": id, "status": "failed", "reason": reason})
+                .as_object()
+                .cloned()
+                .unwrap_or_default()
+        });
+        // Typed, or refused for good: the mark goes, so "Continue." is sent once. A send that
+        // typed nothing keeps it for the next pass.
+        if delivery["status"] != "failed" {
+            let cleared =
+                crate::sessions::record::store::update(std::path::Path::new(&dir), &id, |_| {
+                    vec![("limited", None)]
+                });
+            if !matches!(cleared, Some(Ok(_))) {
+                return Some(
+                    Failure::internal(format!("session {id}'s record was not written"))
+                        .answer(json),
+                );
+            }
+        }
+        sessions.push(Value::Object(delivery));
+    }
+    let lines: Vec<String> = sessions
+        .iter()
+        .map(|s| {
+            let reason = s["reason"]
+                .as_str()
+                .map(|r| format!(" ({r})"))
+                .unwrap_or_default();
+            format!(
+                "{}: {}{reason}",
+                s["session"].as_str().unwrap_or_default(),
+                s["status"].as_str().unwrap_or_default()
+            )
+        })
+        .collect();
+    let text = if lines.is_empty() {
+        "No session waits on a usage limit.".to_owned()
+    } else {
+        lines.join("\n")
+    };
+    Some(say_data(json, &json!({"sessions": sessions}), &text))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_limited_session_is_due_once_its_reset_has_passed() {
+        let now = crate::shared::schema::iso_ms("2026-11-16T16:00:00.000Z").unwrap();
+        let row = |resets: Option<&str>| {
+            let mut limited = json!({"at": "2026-11-16T12:00:00.000Z"});
+            if let Some(r) = resets {
+                limited["resets"] = json!(r);
+            }
+            json!({"id": "ab12cd34", "limited": limited})
+        };
+        // A reset a minute ahead waits; once the clock passes it, it is due.
+        let ahead = row(Some("2026-11-16T16:01:00.000Z"));
+        assert_eq!(
+            due(&ahead, now),
+            Err("its limit resets at 2026-11-16T16:01:00.000Z".into())
+        );
+        assert!(due(&ahead, now + 60_000).is_ok());
+        assert!(due(&row(None), now).is_err());
+        let ended = json!({"id": "cd34ef56", "limited": {"at": "x"}, "endedAt": "2026-11-16T13:00:00.000Z"});
+        let rows = limited(vec![ahead, ended, json!({"id": "ef56ab12"})]);
+        assert_eq!(rows.len(), 1);
+    }
+}

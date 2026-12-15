@@ -201,6 +201,10 @@ export const sessionsCommands = {
   'sessions.sleep': commandWith<{ shown?: string }, { slept: string[]; warning?: string }>(
     ({ shown }) => ['sleep', ...(shown ? ['--shown', shown] : [])],
   ),
+  /** The continue pass (CONTEXT.md, Limited session): what it did with each limited session. */
+  'sessions.continueLimited': command<{
+    sessions: { session: string; status: string; reason?: string }[];
+  }>('sessions', 'continue-limited'),
   'sessions.wake': commandWith<{ id: string }, Recorded<SessionRecord>>(({ id }) => [
     'wake',
     '--',

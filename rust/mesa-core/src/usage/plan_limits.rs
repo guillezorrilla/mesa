@@ -143,7 +143,7 @@ pub fn codex_reading(snapshot: &Value) -> Option<Value> {
 
 /// The `rateLimits` snapshot a Codex app-server line carries: its update notification, or the
 /// answer to a read of it.
-fn rate_limits(e: &Value) -> Option<&Value> {
+pub(crate) fn rate_limits(e: &Value) -> Option<&Value> {
     let read = e["id"]
         .as_str()
         .is_some_and(|id| id.starts_with("account/rateLimits/read#"));
