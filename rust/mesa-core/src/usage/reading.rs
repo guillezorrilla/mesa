@@ -47,14 +47,15 @@ pub fn kind_for<'a>(kind: &'a str, model: Option<&str>) -> &'a str {
 }
 
 /// A window kind in words: `5-hour`, `Daily`, `Weekly`; one Mesa has no word for (`monthly`)
-/// keeps its own, capitalised.
+/// keeps its own, capitalised, and one its agent did not name reads `Plan`.
 pub fn kind_words(kind: &str) -> String {
     match kind {
         "weekly" | "weekly-model" => "Weekly".to_owned(),
         "daily" => "Daily".to_owned(),
         "5h" => "5-hour".to_owned(),
         "extra-usage" => "Extra usage".to_owned(),
-        _ => kind[..1].to_uppercase() + &kind[1..],
+        "" => "Plan".to_owned(),
+        _ => crate::shared::capitalize::capitalize(kind),
     }
 }
 
@@ -64,5 +65,17 @@ pub fn window(limit: &Value) -> String {
         (Some("weekly-model"), Some(model)) => format!("{model} weekly"),
         (Some("monthly"), Some(model)) => format!("{model} monthly"),
         (kind, _) => kind_words(kind.unwrap_or("5h")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_kind_mesa_has_no_word_for_reads_capitalised_and_an_empty_one_as_plan() {
+        assert_eq!(kind_words("monthly"), "Monthly");
+        assert_eq!(kind_words("établi"), "Établi");
+        assert_eq!(window(&json!({"kind": "", "percent": 50})), "Plan");
     }
 }

@@ -2,6 +2,7 @@
 
 pub mod assets;
 pub mod base64url;
+pub mod capitalize;
 pub mod cli_state;
 pub mod collate;
 pub mod http;
