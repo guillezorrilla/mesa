@@ -1,5 +1,6 @@
 import type { ChildReport, SessionState } from '@mesa/core';
 import { ChevronDown, ChevronRight } from 'lucide-react';
+import { useState } from 'react';
 import { FoldedText } from '@/components/FoldedText';
 import { cn } from '@/lib/utils';
 import { StateIcon } from '../StateIcon';
@@ -26,6 +27,7 @@ const KINDS: Record<ChildReport['kind'], { state: SessionState; words: string }>
 export function ReportRow(props: { report: ChildReport; open: boolean; onToggle: () => void }) {
   const { report } = props;
   const crew = useCrewChat();
+  const [all, setAll] = useState(false);
   const kind = KINDS[report.kind];
   const title =
     crew?.cards.find((card) => card.worker?.id === report.child)?.title ??
@@ -54,7 +56,7 @@ export function ReportRow(props: { report: ChildReport; open: boolean; onToggle:
       </button>
       {props.open && (
         <div className="ml-6.5 grid gap-2 text-sm">
-          <FoldedText text={report.text} testId="report-text" />
+          <FoldedText text={report.text} all={all} onAll={setAll} testId="report-text" />
           {report.question &&
             (asks ? (
               <WorkerQuestionField

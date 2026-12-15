@@ -2,15 +2,31 @@ import { inTurn, sendable, stoppable } from '@mesa/core/browser';
 import { GitMerge, Play } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
 import { Button } from '@/components/ui/button';
-import { CrewNextStep } from './CrewNextStep';
-import type { CrewTaskCardProps } from './CrewTaskCard';
+import { CrewNextStep, type NextStep } from './CrewNextStep';
+import type { CrewCard } from './crewPlan';
 import { StopWorkerButton } from './StopWorkerButton';
+
+export type CrewCardActionsProps = {
+  card: CrewCard;
+  /** Its open composer: a Message, or a Follow up's task. */
+  composing?: 'message' | 'follow';
+  onCompose: (follow: boolean) => void;
+  next: NextStep;
+  onOpen: (id: string) => void;
+  /** Stop its worker, once the person confirmed. */
+  onStop: () => void;
+  merging: boolean;
+  onMerge: () => void;
+  /** Start for a ready task; none where it cannot start (no project). */
+  onStart?: () => void;
+  starting: boolean;
+};
 
 /**
  * A Crew card's buttons: its next step once settled (CrewNextStep), Open worker and Message,
  * Merge into parent and Stop, or Start for a ready task.
  */
-export function CrewCardActions(props: CrewTaskCardProps) {
+export function CrewCardActions(props: CrewCardActionsProps) {
   const { card } = props;
   const worker = card.worker;
   return (

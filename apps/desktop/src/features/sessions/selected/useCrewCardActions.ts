@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { useCall } from '@/lib/useCommand';
-import type { CardOutcome } from './CrewTaskCard';
-import type { CrewCard } from './crewPlan';
+import type { CardOutcome, CrewCard } from './crewPlan';
 import type { useCrew } from './useCrew';
 
 /**

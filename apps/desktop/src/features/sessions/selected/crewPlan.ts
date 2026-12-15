@@ -77,6 +77,9 @@ const taskPhase = (task: Task, worker: CrewRow | undefined, gated: boolean, aski
   return worker ? workerPhase(worker, asking) : 'working';
 };
 
+/** What happened to a card's last action, said on it; `merged` when a merge went through. */
+export type CardOutcome = { text: string; failed: boolean; merged?: boolean };
+
 /**
  * The Crew's cards in plan order: each task (oldest first, as `mesa tasks` lists them) with its
  * worker folded in, then each worker with no task, oldest first. Setup sessions are no cards.
