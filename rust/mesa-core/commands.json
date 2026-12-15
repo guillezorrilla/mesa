@@ -1917,14 +1917,21 @@
     },
     {
       "name": "help",
-      "summary": "Print the command list; --agent prints the full reference as Markdown, for agents",
+      "summary": "Print the command list; --agent prints an index of command families for agents, one command's section when named",
+      "args": [
+        "command..."
+      ],
       "flags": {
         "agent": {
           "type": "boolean",
-          "description": "Every command with its usage, flags, and an example, as Markdown"
+          "description": "For agents, as Markdown: an index of command families, or the named command's or family's usage, flags and example"
+        },
+        "all": {
+          "type": "boolean",
+          "description": "With --agent, every command with its usage, flags, and an example"
         }
       },
-      "example": "mesa help --agent"
+      "example": "mesa help --agent worker"
     },
     {
       "name": "hook",

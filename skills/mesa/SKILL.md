@@ -152,7 +152,7 @@ mesa adopt 36c173f2-803e-4845-bd97-a032b37c6d6d --project lantern-cove
 
 ## Everything else
 
-`mesa help --agent` prints every command with its arguments, flags, and an example. Read it before a command this skill does not show, rather than guessing flags.
+`mesa help --agent` prints an index of every command family, and `mesa help --agent <command>` that command's (or family's) arguments, flags and example. Read it before a command this skill does not show, rather than guessing flags; `--all` prints the whole reference.
 
 ### Summarise a session
 

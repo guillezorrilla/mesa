@@ -132,7 +132,7 @@ Commands:
   handoff <session>                        Continue a session's work in a successor with its goal and a handoff note, then stop the session
   history <project>                        List native Claude Code and Codex conversations for a project, newest first
   history search <project> [words...]      Search recent native Claude Code and Codex conversation text in a project
-  help                                     Print the command list; --agent prints the full reference as Markdown, for agents
+  help [command...]                        Print the command list; --agent prints an index of command families for agents, one command's section when named
   hook <agent>                             Record an agent hook payload from stdin (run by the hooks mesa hooks install adds)
   hook tmux <event> <project> <window>     Record a tmux hook (run by the pane-died hook Mesa sets on its tmux server)
   hook ask-guard                           Refuse any command but one read-only mesa logs read (the Bash hook of an Ask's run), from a PreToolUse payload on stdin

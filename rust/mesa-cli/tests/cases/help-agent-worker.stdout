@@ -1,0 +1,22 @@
+### `mesa worker [project] [task] [--task <string>] [--agent <string>] [--model <string>] [--effort <string>] [--view <string>] [--branch <string>] [--parent <string>] [--task-file <string>] [--reuse] [--follow <string>] [--interrupt] [--ready] [--graph <string>] [--max <string>] [--keep-awake <string>] [--full]`
+
+Start a worker: a child of this session in its own worktree, with the task as its goal and the worker brief
+
+- `--task <string>`: Start this ready task (mesa tasks) in place of a task text: its spec is the goal, and the worker's done or failed report settles it
+- `--agent <string>`: claude or codex; default: the project, else the profile
+- `--model <string>`: The agent's model for this session, such as sonnet; default: the agent's own
+- `--effort <string>`: Its effort, such as low, medium or high; default: the agent's own
+- `--view <string>`: terminal (its TUI) or structured (mesa host, Claude Code or Codex); default: the profile
+- `--branch <string>`: Its worktree on this branch; default: a new one Mesa names, session/<words>
+- `--parent <string>`: The session it reports to; default: the one whose Mesa window runs this
+- `--task-file <string>`: A file holding the task text, in place of the task argument
+- `--reuse`: With --task, start in the last worker's worktree and branch, so that attempt's work is kept
+- `--follow <string>`: Give this worker of yours more work in any state: the text is its next turn (typed, queued, woken or resumed), tracked as a task its next report settles
+- `--interrupt`: With --follow, stop a working worker's turn so the follow-up is its next input (Structured view; else it is queued)
+- `--ready`: Start every ready task you coordinate at once, one line each
+- `--graph <string>`: With --ready, only this task graph's tasks
+- `--max <string>`: With --ready, start at most this many (default 4)
+- `--keep-awake <string>`: Keep this worker awake after it reports, not put to sleep (sessions.workerSleepMinutes)
+- `--full`: With --json, print the whole session record and receipt, not the short receipt
+
+Example: `mesa worker lantern-cove "Rename tideTable to tideChart; fix the tests" --model sonnet`
