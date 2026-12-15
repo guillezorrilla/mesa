@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["logs", "views", "import", "--help"]
-status.code = 0
-fs.sandbox = true

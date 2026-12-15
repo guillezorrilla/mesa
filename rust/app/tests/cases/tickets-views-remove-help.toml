@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["tickets", "views", "remove", "--help"]
-status.code = 0
-fs.sandbox = true

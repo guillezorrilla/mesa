@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["guardrail", "check", "hello", "--json"]
-status.code = 0
-fs.sandbox = true

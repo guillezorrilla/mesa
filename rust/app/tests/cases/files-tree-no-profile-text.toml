@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["--profile", "work", "files", "tree", "lantern-cove"]
-status.code = 3
-fs.sandbox = true

@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["git", "branch", "delete", "--help"]
-status.code = 0
-fs.sandbox = true

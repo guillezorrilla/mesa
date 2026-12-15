@@ -1,0 +1,36 @@
+//! Mesa's logic, one folder per domain (ADR-0036): every command the `mesa` binary answers, from
+//! the argv it was given to the envelope it prints. The `mesa` binary is a thin caller over it.
+
+mod agents;
+mod automations;
+mod cli;
+mod decisions;
+mod doctor;
+mod git;
+mod hooks;
+mod impact;
+mod logs;
+mod notifications;
+mod phone;
+mod pr_events;
+mod profile;
+mod projects;
+mod prs;
+mod receipts;
+mod release;
+mod reports;
+mod search;
+mod serve;
+mod sessions;
+mod shared;
+mod skills;
+mod sources;
+mod tasks;
+mod tickets;
+mod usage;
+mod vault;
+mod worktrees;
+
+pub use cli::route::dispatch;
+pub use cli::unanswered;
+pub use serve::served;

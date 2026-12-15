@@ -1,0 +1,280 @@
+//! packages/core/src/phone/serve/answer.ts's session screen (`session`, `step`), over replies.ts
+//! `phoneReplies`, `phoneChatReplies` and `replySegments`, and steps.ts `phoneSteps` and
+//! `stepText`: a session's row, goal, newest replies cut into prose and code, the steps among
+//! them, its output tail and queued replies. Replies come from `mesa review responses`, a
+//! Structured session's from `mesa chat` (liveChat), the tail from `mesa logs --tail`.
+
+use serde_json::{Value, json};
+
+use crate::cli::dispatch::Call;
+use crate::phone::answer::command;
+use crate::phone::rows::Kept;
+
+/// rpc.ts SESSION_REPLIES.first: the replies an older phone, which names no count, gets.
+const FIRST_REPLIES: u64 = 5;
+/// How many output lines the session screen gets.
+const TAIL: u32 = 60;
+/// steps.ts MAX_STEPS and a row's one line.
+const MAX_STEPS: usize = 60;
+const LINE: usize = 160;
+
+/// The steps and replies `responses` reads (sessionResponses), none for a plain terminal.
+fn responses(call: &Call, row: &Value, id: &str) -> Result<Value, String> {
+    if row["agent"] == "terminal" {
+        return Ok(json!({"rows": [], "prompts": [], "steps": []}));
+    }
+    command(call, &["review", "responses"], &[id])
+}
+
+/// answer.ts `session`: the session screen's detail, `replies` newest replies (a phone that
+/// names a count gets prompts, steps and the step it is on too).
+/// watches.ts `readWatched`: its detail, and a plain terminal's output lines unless the watch
+/// takes its stream; `None` when it cannot be read now.
+pub fn watched(
+    call: &Call,
+    kept: &Kept,
+    id: &str,
+    replies: Option<u64>,
+    stream: bool,
+) -> Option<Value> {
+    let detail = session(call, kept, id, replies).ok()?;
+    if detail["row"]["terminal"] != true || stream {
+        return Some(json!({"id": id, "detail": detail}));
+    }
+    let asked = json!({"method": "output", "id": id});
+    let output = crate::phone::answer::answer(call, kept, &asked).ok()?;
+    Some(json!({"id": id, "detail": detail, "output": output["lines"]}))
+}
+
+/// mesa.ts `chatFile`: a structured session's journal, or its agent's transcript; none for a
+/// session gone from the store or one with no agent conversation.
+pub fn chat_file(call: &Call, id: &str) -> Option<std::path::PathBuf> {
+    let dir = crate::profile::context::path(call, "sessions")?;
+    let record = Value::Object(crate::sessions::record::store::get(
+        std::path::Path::new(&dir),
+        id,
+    )?);
+    if record["view"] == "structured" {
+        return Some(crate::sessions::host::session::journal_file(call, id));
+    }
+    let agent = record["agent"].as_str()?;
+    if record["kind"] != "interactive" || matches!(agent, "terminal" | "antigravity") {
+        return None;
+    }
+    crate::usage::readers::transcript(agent, record["agentSessionId"].as_str()?)?
+}
+
+pub fn session(call: &Call, kept: &Kept, id: &str, replies: Option<u64>) -> Result<Value, String> {
+    let row = crate::phone::answer::managed_row(call, kept, id)?;
+    let read = responses(call, &row, id)?;
+    let count = replies.unwrap_or(FIRST_REPLIES) as usize;
+    let newer = replies.is_some();
+    let structured = row["view"] == "structured";
+    let (replies, more) = if structured {
+        let chat = command(call, &["chat", &format!("--count={count}")], &[id])?;
+        let mut messages: Vec<Value> = chat["messages"].as_array().cloned().unwrap_or_default();
+        messages.reverse();
+        messages.retain(|m| newer || m["from"] != "you");
+        (to_replies(&messages), chat["more"] == true)
+    } else {
+        let (messages, more) = chat_messages(&read, count, newer);
+        (to_replies(&messages), more)
+    };
+    let mut detail = json!({
+        "row": crate::phone::rows::to_phone_row(&row),
+        "goal": row.get("goal").cloned().unwrap_or(Value::Null),
+        "replies": replies,
+        "more": more,
+    });
+    if newer {
+        detail["steps"] = json!(phone_steps(&read["steps"], count));
+        if crate::shared::js_json::truthy(&read["current"]) {
+            detail["current"] = read["current"].clone();
+        }
+    }
+    detail["tail"] = if structured {
+        json!([])
+    } else {
+        command(call, &["logs", &format!("--tail={TAIL}")], &[id])?["lines"].clone()
+    };
+    detail["queued"] = json!(queued(call, id)?);
+    detail["archived"] = json!(crate::shared::js_json::truthy(&row["archivedAt"]));
+    Ok(detail)
+}
+
+/// answer.ts `step`: one step's whole text, as its opened row shows it.
+pub fn step(call: &Call, kept: &Kept, id: &str, step: &str) -> Result<Value, String> {
+    let row = crate::phone::answer::managed_row(call, kept, id)?;
+    let read = responses(call, &row, id)?;
+    let found = read["steps"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|s| s["id"] == step)
+        .ok_or_else(|| format!("no step {step} in session {id}"))?;
+    let text = match found["type"].as_str() {
+        Some("tool") => found["output"].as_str().unwrap_or_default().to_owned(),
+        Some("edit") => found["hunk"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .collect::<Vec<_>>()
+            .join("\n"),
+        _ => found["text"].as_str().unwrap_or_default().to_owned(),
+    };
+    let text = crate::agents::turns::keep(&text).ok_or("this step's text does not read")?;
+    Ok(json!({"text": text}))
+}
+
+/// queue.ts `of`: session `id`'s queued replies, oldest first, as the phone shows them.
+pub fn queued(call: &Call, id: &str) -> Result<Vec<Value>, String> {
+    let held = crate::phone::queue::all(&crate::phone::answer::queue_file(call)?)?;
+    Ok(held
+        .into_iter()
+        .filter(|m| m["session"] == id)
+        .map(|mut m| {
+            if let Some(m) = m.as_object_mut() {
+                m.remove("session");
+                m.remove("yes");
+            }
+            m
+        })
+        .collect())
+}
+
+/// chat.ts `chatMessages` over the replies and prompts alone: the newest `count` replies, newest
+/// first, the person's prompts among them when `with_prompts`, and whether older ones exist.
+fn chat_messages(read: &Value, count: usize, with_prompts: bool) -> (Vec<Value>, bool) {
+    let message = |m: &Value, from: &str| {
+        json!({"id": m["revision"], "at": m.get("at").cloned().unwrap_or(Value::Null),
+            "text": m["text"], "from": from})
+    };
+    let prompts_before = |newer: usize| -> Vec<Value> {
+        if !with_prompts {
+            return Vec::new();
+        }
+        let mut said: Vec<&Value> = read["prompts"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|p| p["newer"].as_u64() == Some(newer as u64))
+            .collect();
+        let at = |p: &Value| p["at"].as_str().unwrap_or_default().to_owned();
+        said.sort_by(|a, b| crate::shared::collate::locale_cmp(&at(b), &at(a)));
+        said.into_iter().map(|p| message(p, "you")).collect()
+    };
+    let rows = read["rows"].as_array().cloned().unwrap_or_default();
+    let mut messages = prompts_before(0);
+    for (index, row) in rows.iter().take(count).enumerate() {
+        messages.push(message(row, "agent"));
+        messages.extend(prompts_before(index + 1));
+    }
+    (messages, rows.len() > count)
+}
+
+/// replies.ts `toReplies`: chat items as the phone's replies, steps and commands left out.
+fn to_replies(messages: &[Value]) -> Vec<Value> {
+    messages
+        .iter()
+        .filter(|m| m["from"] != "steps" && m["from"] != "command")
+        .map(|m| {
+            let text = m["text"].as_str().unwrap_or_default();
+            let segments = if m["from"] == "you" {
+                vec![json!({"code": false, "text": text})]
+            } else {
+                reply_segments(text)
+            };
+            json!({"id": m["id"], "at": m["at"], "from": m["from"], "segments": segments})
+        })
+        .collect()
+}
+
+/// replies.ts `replySegments`: a reply cut into prose and fenced code, in order; a code
+/// segment holds the block without its fences, an unclosed block runs to the end.
+pub fn reply_segments(text: &str) -> Vec<Value> {
+    let mut segments = Vec::new();
+    let mut open: Option<String> = None;
+    let mut lines: Vec<&str> = Vec::new();
+    let flush = |lines: &mut Vec<&str>, code: bool, segments: &mut Vec<Value>| {
+        let body = lines.join("\n");
+        let trimmed = crate::shared::schema::js_trim(&body);
+        if !trimmed.is_empty() {
+            let text = if code { body.as_str() } else { trimmed };
+            segments.push(json!({"code": code, "text": text}));
+        }
+        lines.clear();
+    };
+    for line in text.split('\n') {
+        match &open {
+            Some(marker) if crate::sessions::native::responses::closes_fence(line, marker) => {
+                flush(&mut lines, true, &mut segments);
+                open = None;
+            }
+            None if crate::sessions::native::responses::opens_fence(line).is_some() => {
+                flush(&mut lines, false, &mut segments);
+                open =
+                    crate::sessions::native::responses::opens_fence(line).map(|(marker, _)| marker);
+            }
+            _ => lines.push(line),
+        }
+    }
+    flush(&mut lines, open.is_some(), &mut segments);
+    segments
+}
+
+/// steps.ts `phoneSteps`: the steps among the `count` newest replies, each cut to its row.
+fn phone_steps(steps: &Value, count: usize) -> Vec<Value> {
+    steps
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|s| s["newer"].as_u64().is_some_and(|n| n as usize <= count))
+        .take(MAX_STEPS)
+        .map(|s| {
+            let text = |k: &str| s[k].as_str().unwrap_or_default();
+            match s["type"].as_str() {
+                Some("thought") => json!({"type": "thought", "id": s["id"], "newer": s["newer"],
+                    "line": crate::vault::map::clip(&crate::agents::turns::first_line_of(text("text")), LINE)}),
+                Some("edit") => json!({"type": "edit", "id": s["id"], "newer": s["newer"],
+                    "path": s["path"], "added": s["added"], "removed": s["removed"],
+                    "status": s["status"]}),
+                _ => json!({"type": "tool", "id": s["id"], "newer": s["newer"], "kind": s["kind"],
+                    "name": s["name"], "target": crate::vault::map::clip(text("target"), LINE),
+                    "status": s["status"]}),
+            }
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn segments_cut_prose_and_code() {
+        let text = "Intro\n\n```rust\nfn main() {}\n```\n  after  \n~~~\nopen";
+        assert_eq!(
+            reply_segments(text),
+            vec![
+                json!({"code": false, "text": "Intro"}),
+                json!({"code": true, "text": "fn main() {}"}),
+                json!({"code": false, "text": "after"}),
+                json!({"code": true, "text": "open"}),
+            ]
+        );
+    }
+
+    #[test]
+    fn messages_place_prompts_among_replies() {
+        let read = json!({
+            "rows": [{"revision": "r2", "text": "two", "at": "2"}, {"revision": "r1", "text": "one"}],
+            "prompts": [{"revision": "p1", "text": "go", "at": "1", "newer": 1}],
+        });
+        let (messages, more) = chat_messages(&read, 1, true);
+        let ids: Vec<&str> = messages.iter().filter_map(|m| m["id"].as_str()).collect();
+        assert_eq!(ids, ["r2", "p1"]);
+        assert!(more);
+        assert_eq!(chat_messages(&read, 5, false).0.len(), 2);
+    }
+}

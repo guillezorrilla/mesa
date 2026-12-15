@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["config", "set", "README.md", "x", "--json"]
-status.code = 4
-fs.sandbox = true

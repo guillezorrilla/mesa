@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["statusline", "--json"]
-status.code = 0
-fs.sandbox = true

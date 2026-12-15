@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["workflow", "--help"]
-status.code = 0
-fs.sandbox = true

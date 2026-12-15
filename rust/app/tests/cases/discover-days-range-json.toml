@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["discover", "--days", "0", "--json"]
-status.code = 2
-fs.sandbox = true

@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["open", "my-app", "--from", "ENG-123", "--worktree", "--json"]
-status.code = 3
-fs.sandbox = true

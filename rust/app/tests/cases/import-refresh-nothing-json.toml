@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["import", "refresh", "--project", "lantern-cove", "--no-notes", "--json"]
-status.code = 2
-fs.sandbox = true

@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["--profile", "work", "automations", "uninstall", "--json"]
-status.code = 1
-fs.sandbox = true

@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["map", "--all", "--json"]
-status.code = 0
-fs.sandbox = true

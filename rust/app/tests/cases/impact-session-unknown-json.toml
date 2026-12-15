@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["impact", "--session", "abcd1234", "--json"]
-status.code = 3
-fs.sandbox = true

@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["git", "graph", "lantern-cove", "--json"]
-status.code = 0
-fs.sandbox = true

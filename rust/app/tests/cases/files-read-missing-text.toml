@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["files", "read", "lantern-cove", "docs/tides.md"]
-status.code = 3
-fs.sandbox = true

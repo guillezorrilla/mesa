@@ -10,7 +10,7 @@ import { defineConfig } from 'vite';
 import { fake } from './fakes.mjs';
 
 const app = fileURLToPath(new URL('../..', import.meta.url));
-const cli = `${app}../../rust/app/target/debug/mesa`;
+const cli = `${app}../../rust/target/debug/mesa`;
 const profile = process.env.MESA_HARNESS_PROFILE;
 if (!profile) throw new Error('set MESA_HARNESS_PROFILE to a throwaway profile');
 const log = (line) => appendFileSync(new URL('bridge.log', import.meta.url), `${line}\n`);

@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["chat", "zzzz9999", "--count", "0", "--json"]
-status.code = 2
-fs.sandbox = true

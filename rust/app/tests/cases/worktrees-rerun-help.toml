@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["worktrees", "rerun", "--help"]
-status.code = 0
-fs.sandbox = true

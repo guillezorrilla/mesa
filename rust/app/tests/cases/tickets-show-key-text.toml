@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["tickets", "show", "LC12"]
-status.code = 2
-fs.sandbox = true

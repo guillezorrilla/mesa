@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["tasks", "create", "Chart the tides", "--deps", "t-tide0001"]
-status.code = 0
-fs.sandbox = true

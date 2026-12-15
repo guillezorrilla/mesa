@@ -1,0 +1,429 @@
+//! packages/core/src/phone/protocol/mailbox.ts and taken.ts, the Mac's end over the broker's
+//! WebSocket: it authenticates, opens each box the broker hands over, puts parts back together,
+//! acks, and seals what it sends, cut into parts when it does not fit one box. What to do on a
+//! close (dial again, or not) is the listener's.
+//!
+//! Events come from the socket's thread: `on` runs there, while the frame that brought them is
+//! held, and a reply from another thread waits for that frame's ack (`send_after_frame`), as the
+//! original's replies follow the ack on the event loop.
+//!
+//! The same boxes also come over the direct path: a socket the phone opened to the Mac's own
+//! (`accept`), answered there while the phone last spoke there; one seq count spans both.
+
+use std::collections::{HashSet, VecDeque};
+use std::sync::{Arc, Mutex, Weak};
+
+use serde_json::{Value, json};
+
+use crate::phone::message::{Joiner, Opened};
+use crate::shared::ws;
+
+/// What the mailbox tells its side.
+pub enum Event {
+    /// A whole message from the phone, parts put back together.
+    Message(Value),
+    /// The broker took this side's token; boxes sent before now go out.
+    Ready,
+    /// The socket closed without this side asking.
+    Closed,
+    /// The last seq taken moved on.
+    Taken(u64),
+}
+
+/// This side of the pairing, as the mailbox needs it.
+pub struct End {
+    pub broker: String,
+    pub pairing_id: String,
+    pub token: String,
+    pub seal: [u8; 32],
+    pub open: [u8; 32],
+    pub sent_seq: u64,
+    pub taken_seq: u64,
+}
+
+/// At most this many boxes wait for the socket; older ones are dropped first.
+const QUEUE_MAX: usize = 200;
+/// taken.ts REORDER_US: how far behind the newest seq taken a box may still come.
+const REORDER_US: u64 = 10_000_000;
+
+/// taken.ts `takenSeqs`.
+struct Taken {
+    floor: u64,
+    last: u64,
+    recent: HashSet<u64>,
+}
+
+impl Taken {
+    fn take(&mut self, seq: u64) -> bool {
+        if seq <= self.floor || !self.recent.insert(seq) {
+            return false;
+        }
+        self.last = self.last.max(seq);
+        if self.last.saturating_sub(REORDER_US) > self.floor {
+            self.floor = self.last - REORDER_US;
+            let floor = self.floor;
+            self.recent.retain(|old| *old > floor);
+        }
+        true
+    }
+}
+
+struct State {
+    socket: Option<(u64, ws::Socket)>,
+    dialed: u64,
+    ready: bool,
+    sent_seq: u64,
+    seqs: Taken,
+    waiting: VecDeque<String>,
+    joiner: Joiner,
+    /// The direct socket whose sealed hello opened, by its number among those accepted.
+    direct: Option<(u64, ws::Socket)>,
+    accepted: u64,
+    /// The phone last spoke on the direct socket, so answers go there.
+    spoke_direct: bool,
+}
+
+struct Shared {
+    end: End,
+    state: Mutex<State>,
+    /// Held while one frame from the broker is handled, its ack included.
+    frame: Mutex<()>,
+    on: Box<dyn Fn(Event) + Send + Sync>,
+    now: fn() -> i64,
+}
+
+#[derive(Clone)]
+pub struct Mailbox(Arc<Shared>);
+
+fn frame(fields: Value) -> String {
+    crate::shared::js_json::compact(&fields)
+}
+
+/// `nextSeq`: rising with the clock, in microseconds, kept above the last.
+fn next_seq(last: u64, now_ms: i64) -> u64 {
+    (last + 1).max(u64::try_from(now_ms).unwrap_or(0) * 1000)
+}
+
+impl Mailbox {
+    pub fn new(end: End, now: fn() -> i64, on: impl Fn(Event) + Send + Sync + 'static) -> Mailbox {
+        let state = State {
+            socket: None,
+            dialed: 0,
+            ready: false,
+            sent_seq: end.sent_seq,
+            seqs: Taken {
+                floor: end.taken_seq,
+                last: end.taken_seq,
+                recent: HashSet::new(),
+            },
+            waiting: VecDeque::new(),
+            joiner: Joiner::default(),
+            direct: None,
+            accepted: 0,
+            spoke_direct: false,
+        };
+        Mailbox(Arc::new(Shared {
+            end,
+            state: Mutex::new(state),
+            frame: Mutex::new(()),
+            on: Box::new(on),
+            now,
+        }))
+    }
+
+    fn state(&self) -> std::sync::MutexGuard<'_, State> {
+        self.0.state.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// `socketUrl`.
+    fn url(&self) -> String {
+        let broker = &self.0.end.broker;
+        let broker = match broker.strip_prefix("http") {
+            Some(rest) => format!("ws{rest}"),
+            None => broker.clone(),
+        };
+        format!(
+            "{broker}/pairings/{}/socket",
+            crate::shared::http::encode_uri_component(&self.0.end.pairing_id)
+        )
+    }
+
+    /// `connect`: opens the socket to the broker and authenticates, unless one is open already.
+    pub fn connect(&self) {
+        let mut state = self.state();
+        if state.socket.is_some() {
+            return;
+        }
+        state.dialed += 1;
+        let mine = state.dialed;
+        let weak: Weak<Shared> = Arc::downgrade(&self.0);
+        let socket = ws::connect(&self.url(), move |event| {
+            if let Some(shared) = weak.upgrade() {
+                Mailbox(shared).socket_event(mine, event);
+            }
+        });
+        state.socket = Some((mine, socket));
+    }
+
+    /// `close`: lets the broker's socket go at once; `Closed` is only for a close not asked for.
+    pub fn close(&self) {
+        let mut state = self.state();
+        state.ready = false;
+        if let Some((_, old)) = state.socket.take() {
+            old.close();
+        }
+    }
+
+    fn socket_event(&self, mine: u64, event: ws::Event) {
+        let _frame = self.0.frame.lock().unwrap_or_else(|e| e.into_inner());
+        let ours = |state: &State| state.socket.as_ref().is_some_and(|(id, _)| *id == mine);
+        match event {
+            ws::Event::Open => {
+                let state = self.state();
+                if let (true, Some((_, socket))) = (ours(&state), &state.socket) {
+                    socket.send(frame(json!({"t": "auth", "token": self.0.end.token})));
+                }
+            }
+            ws::Event::Close => {
+                let mut state = self.state();
+                if !ours(&state) {
+                    return;
+                }
+                state.socket = None;
+                state.ready = false;
+                drop(state);
+                (self.0.on)(Event::Closed);
+            }
+            ws::Event::Message(data) => {
+                if ours(&self.state()) {
+                    self.frame_in(&data);
+                }
+            }
+        }
+    }
+
+    /// `frameIn`: the broker's `ready`, or a box with its delivery id, acked once handled.
+    fn frame_in(&self, data: &str) {
+        // shortcut: a frame that parses to no object (`null`) throws in the original's handler;
+        // here it is ignored like any frame that is no JSON. The broker sends neither.
+        let got = match crate::shared::js_json::parse(data) {
+            Some(Some(Value::Object(map))) => map,
+            _ => Default::default(),
+        };
+        let now = (self.0.now)();
+        if got.get("t").and_then(Value::as_str) == Some("ready") {
+            self.state().ready = true;
+            self.flush();
+            (self.0.on)(Event::Ready);
+        }
+        let boxed = got.get("box").and_then(Value::as_str);
+        let id = got.get("id").filter(|id| id.is_number());
+        if let (Some("msg"), Some(sealed), Some(id)) =
+            (got.get("t").and_then(Value::as_str), boxed, id)
+        {
+            for event in self.take(sealed, now, Some(false)) {
+                (self.0.on)(event);
+            }
+            let state = self.state();
+            if let Some((_, socket)) = &state.socket {
+                socket.send(frame(json!({"t": "ack", "upTo": id})));
+            }
+        }
+        self.state().joiner.expire(now);
+    }
+
+    /// `accept`: a socket the phone opened to the Mac's own; the handler of its events. Its first
+    /// frame must be a sealed `direct` hello, or it is let go.
+    pub fn accept(&self, peer: ws::Socket) -> Box<dyn FnMut(ws::Event) + Send> {
+        let mine = {
+            let mut state = self.state();
+            state.accepted += 1;
+            state.accepted
+        };
+        let weak: Weak<Shared> = Arc::downgrade(&self.0);
+        Box::new(move |event| match weak.upgrade() {
+            Some(shared) => Mailbox(shared).direct_event(mine, &peer, event),
+            None => peer.close(),
+        })
+    }
+
+    fn direct_event(&self, mine: u64, peer: &ws::Socket, event: ws::Event) {
+        let _frame = self.0.frame.lock().unwrap_or_else(|e| e.into_inner());
+        let ours = |state: &State| state.direct.as_ref().is_some_and(|(id, _)| *id == mine);
+        let now = (self.0.now)();
+        match event {
+            ws::Event::Message(data) => {
+                let got = match crate::shared::js_json::parse(&data) {
+                    Some(Some(Value::Object(map))) => map,
+                    _ => Default::default(),
+                };
+                let t = got.get("t").and_then(Value::as_str);
+                let boxed = got.get("box").and_then(Value::as_str);
+                if !ours(&self.state()) {
+                    let events = match (t, boxed) {
+                        (Some("auth"), Some(sealed)) => self.take(sealed, now, None),
+                        _ => vec![],
+                    };
+                    let hello = events
+                        .iter()
+                        .any(|e| matches!(e, Event::Message(m) if m["kind"] == "direct"));
+                    if !hello {
+                        return peer.close();
+                    }
+                    let old = {
+                        let mut state = self.state();
+                        state.spoke_direct = true;
+                        state.direct.replace((mine, peer.clone()))
+                    };
+                    if let Some((_, old)) = old {
+                        old.close();
+                    }
+                    peer.send(frame(json!({"t": "ready"})));
+                    self.flush();
+                    for event in events {
+                        (self.0.on)(event);
+                    }
+                } else if let (Some("send"), Some(sealed)) = (t, boxed) {
+                    for event in self.take(sealed, now, Some(true)) {
+                        (self.0.on)(event);
+                    }
+                }
+                self.state().joiner.expire(now);
+            }
+            ws::Event::Close => {
+                let mut state = self.state();
+                if ours(&state) {
+                    state.direct = None;
+                }
+                drop(state);
+                self.flush();
+            }
+            ws::Event::Open => {}
+        }
+    }
+
+    /// `take`: opens a box, noting the phone spoke on the direct socket or not (`from`); the
+    /// events it makes (a new last seq, the whole message).
+    fn take(&self, sealed: &str, now: i64, from: Option<bool>) -> Vec<Event> {
+        let end = &self.0.end;
+        let mut state = self.state();
+        let floor = state.seqs.floor;
+        let Opened::Message { seq, message } =
+            crate::phone::message::open_message(&end.open, &end.pairing_id, sealed, floor)
+        else {
+            return vec![];
+        };
+        let last = state.seqs.last;
+        if !state.seqs.take(seq) {
+            return vec![];
+        }
+        if let Some(direct) = from {
+            state.spoke_direct = direct;
+        }
+        let mut events = vec![];
+        if state.seqs.last != last {
+            events.push(Event::Taken(state.seqs.last));
+        }
+        if message["kind"] != "part" {
+            events.push(Event::Message(message));
+            return events;
+        }
+        let Some(json) = state.joiner.add(&message, now) else {
+            return events;
+        };
+        let whole = crate::shared::js_json::parse(&json)
+            .flatten()
+            .as_ref()
+            .and_then(crate::phone::message::message)
+            .filter(|m| m["kind"] != "part");
+        events.extend(whole.map(Event::Message));
+        events
+    }
+
+    /// `flush`: what waits goes out: on the direct socket while the phone speaks there, else by
+    /// the broker once it is ready.
+    fn flush(&self) {
+        let mut state = self.state();
+        if let (true, Some((_, direct))) = (state.spoke_direct, state.direct.clone()) {
+            for sealed in state.waiting.drain(..) {
+                direct.send(frame(json!({"t": "msg", "id": 0, "box": sealed})));
+            }
+            return;
+        }
+        if !state.ready {
+            return;
+        }
+        let Some((_, socket)) = state.socket.clone() else {
+            return;
+        };
+        for sealed in state.waiting.drain(..) {
+            socket.send(frame(json!({"t": "send", "box": sealed})));
+        }
+    }
+
+    /// `send`: seals a message for the phone, in parts when it does not fit one box; `Err` is
+    /// what the original throws for one too big.
+    pub fn send(&self, message: &Value) -> Result<(), String> {
+        let now = (self.0.now)();
+        let end = &self.0.end;
+        let mut state = self.state();
+        state.joiner.expire(now);
+        let json = crate::shared::js_json::compact(message);
+        let id = match message.get("id") {
+            Some(id) => crate::sessions::host::client::js_string(id),
+            None => format!("s{}", next_seq(state.sent_seq, now)),
+        };
+        let pieces = if crate::phone::message::fits_one_box(&json) {
+            vec![message.clone()]
+        } else {
+            crate::phone::message::split_parts(&id, &json)?
+        };
+        for piece in pieces {
+            let now = (self.0.now)();
+            state.sent_seq = next_seq(state.sent_seq, now);
+            let sealed = crate::phone::message::seal_message(
+                &end.seal,
+                &end.pairing_id,
+                state.sent_seq,
+                now,
+                &piece,
+            )
+            .ok_or("the box could not be sealed")?;
+            state.waiting.push_back(sealed);
+            if state.waiting.len() > QUEUE_MAX {
+                state.waiting.pop_front();
+            }
+        }
+        drop(state);
+        self.flush();
+        Ok(())
+    }
+
+    /// `send` from another thread than the socket's: after the frame in hand is acked.
+    pub fn send_after_frame(&self, message: &Value) -> Result<(), String> {
+        drop(self.0.frame.lock().unwrap_or_else(|e| e.into_inner()));
+        self.send(message)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn seqs_are_taken_once_within_the_reorder_window() {
+        let mut taken = Taken {
+            floor: 5,
+            last: 5,
+            recent: HashSet::new(),
+        };
+        assert!(!taken.take(5));
+        assert!(taken.take(20_000_000));
+        assert!(!taken.take(20_000_000));
+        assert!(taken.take(15_000_000));
+        assert_eq!(taken.floor, 10_000_000);
+        assert!(!taken.take(9_000_000));
+        assert_eq!(next_seq(7, 0), 8);
+        assert_eq!(next_seq(7, 2), 2000);
+    }
+}

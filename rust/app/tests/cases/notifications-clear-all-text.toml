@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["notifications", "clear", "--all"]
-status.code = 0
-fs.sandbox = true

@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["config", "set", "terminal.fontFamily", "Menlo", "--json"]
-status.code = 0
-fs.sandbox = true

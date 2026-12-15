@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["receipts", "show", "01KDXA0000000000000000000A", "--json"]
-status.code = 0
-fs.sandbox = true

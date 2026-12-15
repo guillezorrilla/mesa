@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["hooks", "uninstall", "--json"]
-status.code = 0
-fs.sandbox = true

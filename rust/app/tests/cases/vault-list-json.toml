@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["vault", "list", "--json"]
-status.code = 0
-fs.sandbox = true

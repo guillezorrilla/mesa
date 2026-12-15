@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["automations", "add", "refresh"]
-status.code = 4
-fs.sandbox = true

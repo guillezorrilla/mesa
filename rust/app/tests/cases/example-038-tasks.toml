@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["tasks", "--graph", "tides", "--ready", "--json"]
-status.code = 0
-fs.sandbox = true

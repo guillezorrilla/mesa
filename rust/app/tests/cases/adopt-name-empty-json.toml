@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["adopt", "36c173f2-803e-4845-bd97-a032b37c6d6d", "--name", " ", "--json"]
-status.code = 2
-fs.sandbox = true

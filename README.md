@@ -134,7 +134,7 @@ mesa impact                                  # what Mesa decided for you
 
 ## How it works
 
-`mesa` is one Rust binary (`rust/app`) that holds all of Mesa's logic, `packages/core` keeps the TypeScript the app's webview and the phone app share, and `apps/desktop` is a [Tauri 2](https://tauri.app) app whose every action runs that same CLI. Each session is a tmux window on the profile's own tmux server, and the agents' hooks report each session's state back. A profile (`~/.mesa/<profile>/`) holds settings, projects and session records; its vault holds what should be remembered.
+`mesa` is one Rust binary (`rust/mesa-cli` over `rust/mesa-core`) that holds all of Mesa's logic, `packages/core` keeps the TypeScript the app's webview and the phone app share, and `apps/desktop` is a [Tauri 2](https://tauri.app) app whose every action runs that same CLI. Each session is a tmux window on the profile's own tmux server, and the agents' hooks report each session's state back. A profile (`~/.mesa/<profile>/`) holds settings, projects and session records; its vault holds what should be remembered.
 
 Terms are defined in [CONTEXT.md](CONTEXT.md), and the decisions behind the design, with their evidence, in [docs/adr/](docs/adr/).
 
@@ -154,7 +154,7 @@ Requires Node 24, pnpm 11, Rust stable and tmux.
 pnpm install
 pnpm dev          # build core and the Rust mesa, watch core, and launch the app
 pnpm verify       # lint, typecheck, test, build: the gate every change passes
-pnpm dev:link     # use this checkout's release build as `mesa` (after cargo build --release --manifest-path rust/app/Cargo.toml)
+pnpm dev:link     # use this checkout's release build as `mesa` (after cargo build --release --manifest-path rust/mesa-cli/Cargo.toml)
 ```
 
 `MESA_PROFILE=<name> pnpm dev` runs against another profile. Native notifications need a bundled `.app`, so they are off in `pnpm dev`.

@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["logs", "star", "lantern-cove", "--off", "--json"]
-status.code = 0
-fs.sandbox = true

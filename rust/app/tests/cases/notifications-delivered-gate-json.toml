@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["notifications", "delivered", "2026-11-01T09:06:00.000Z:gate:g-tide0001", "--json"]
-status.code = 0
-fs.sandbox = true

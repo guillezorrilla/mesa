@@ -67,11 +67,9 @@ jobs:
         with:
           workspaces: |
             apps/desktop/src-tauri
-            rust/app
+            rust
       - uses: ./.github/actions/setup
       - run: brew install tmux
-      # Core's Rust ports are checked against their recordings (ADR-0034).
-      - run: cargo install rust-anything --locked --version 5.2.0
       - run: pnpm verify test --project macos
       - run: pnpm verify native
 

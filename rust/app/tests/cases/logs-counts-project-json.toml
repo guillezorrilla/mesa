@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["logs", "counts", "--metric", "x", "--project", "p", "--json"]
-status.code = 3
-fs.sandbox = true

@@ -1,0 +1,14 @@
+//! The agents Mesa runs in a window or headless (Claude Code, Codex, Antigravity): their commands, screens, transcripts and config.
+
+pub mod antigravity;
+pub mod capabilities;
+pub mod claude_background;
+pub mod command;
+pub mod commands;
+pub mod config_values;
+pub mod instructions;
+pub mod prompt_readers;
+pub mod run_result;
+pub mod runner;
+pub mod screen;
+pub mod turns;

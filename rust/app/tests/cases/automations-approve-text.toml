@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["automations", "approve", "r1"]
-status.code = 2
-fs.sandbox = true

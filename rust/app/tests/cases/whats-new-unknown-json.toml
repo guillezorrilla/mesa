@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["whats-new", "0.0.1", "--json"]
-status.code = 3
-fs.sandbox = true

@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["git", "stashes", "lantern-cove"]
-status.code = 0
-fs.sandbox = true

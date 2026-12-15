@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["daily", "--date", "2026-01-01"]
-status.code = 0
-fs.sandbox = true

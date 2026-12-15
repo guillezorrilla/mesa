@@ -3,7 +3,7 @@ import { MesaError } from './result.js';
 
 /**
  * YAML text as core reads and changes it, before any file, lock or schema (yaml-file.ts adds
- * those): the unit packages/core/rust/yaml is recorded against.
+ * those): the Rust port rust/crates/yaml is recorded against.
  */
 
 // Position only: the parser's own message quotes source lines, which may hold a key value.

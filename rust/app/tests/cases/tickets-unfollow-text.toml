@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["tickets", "unfollow", "lantern-cove", "x"]
-status.code = 0
-fs.sandbox = true

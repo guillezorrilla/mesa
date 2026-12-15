@@ -21,7 +21,7 @@ pub fn mesa_command(cli: Option<OsString>) -> Result<Command, String> {
             .join("../../..")
             .canonicalize()
             .map_err(|e| format!("cannot resolve repo root: {e}"))?;
-        Command::new(repo.join("rust/app/target/debug/mesa"))
+        Command::new(repo.join("rust/target/debug/mesa"))
     };
     if let Some(helper) = crate::notifications::bundled_executable() {
         cmd.env("MESA_NOTIFICATION_HELPER", helper);
@@ -131,6 +131,6 @@ mod tests {
 
         let dev = mesa_command(None).unwrap();
         let program = dev.get_program().to_string_lossy().into_owned();
-        assert!(program.ends_with("rust/app/target/debug/mesa"), "{program}");
+        assert!(program.ends_with("rust/target/debug/mesa"), "{program}");
     }
 }

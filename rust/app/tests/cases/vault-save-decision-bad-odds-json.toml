@@ -1,4 +1,0 @@
-bin.name = "mesa"
-args = ["vault", "save", "decision", "--project", "lantern-cove", "--title", "Odds", "--decision", "d", "--rationale", "r", "--probability", "a=x", "--json"]
-status.code = 2
-fs.sandbox = true
