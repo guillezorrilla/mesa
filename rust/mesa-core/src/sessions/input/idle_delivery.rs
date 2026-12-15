@@ -87,12 +87,9 @@ pub fn deliver_idle(
 ) -> Option<Map<String, Value>> {
     let id = row["id"].as_str()?;
     let flags = crate::sessions::input::send::Flags {
-        force: false,
-        yes: false,
-        from: None,
         no_from: true,
         asks: true,
-        answered: false,
+        ..Default::default()
     };
     let mut out = placed(row);
     match crate::sessions::input::send::sent_with(call, id, &what.prompt, None, flags)? {

@@ -149,7 +149,9 @@ fn structured(
         let message = format!("session {id} now waits on another prompt (see mesa prompt {id})");
         return Some(Err(stale(json, &message)));
     }
-    if let Some(code) = by.and_then(|_| coordinator_refusal(json, &found.1)) {
+    if let Some(code) =
+        by.and_then(|_| coordinator_refusal(json, found.1["kind"].as_str().unwrap_or_default()))
+    {
         return Some(Err(code));
     }
     let parts = match Parts::new(call, text) {
@@ -188,8 +190,8 @@ fn structured(
 }
 
 /// A coordinator answers a permission prompt only: never a question (or anything else Mesa reads).
-fn coordinator_refusal(json: bool, prompt: &Value) -> Option<ExitCode> {
-    (prompt["kind"] != "permission").then(|| {
+fn coordinator_refusal(json: bool, kind: &str) -> Option<ExitCode> {
+    (kind != "permission").then(|| {
         usage_error(
             json,
             "a coordinator answers only a permission prompt; a person answers this one",
@@ -280,7 +282,7 @@ pub(crate) fn given(
         let message = format!("session {id} now waits on another prompt (see mesa prompt {id})");
         return Some(Err(stale(json, &message)));
     }
-    if let Some(code) = by.and_then(|_| coordinator_refusal(json, &json!({"kind": prompt.kind}))) {
+    if let Some(code) = by.and_then(|_| coordinator_refusal(json, prompt.kind)) {
         return Some(Err(code));
     }
     // What is pressed, settled before the first key.

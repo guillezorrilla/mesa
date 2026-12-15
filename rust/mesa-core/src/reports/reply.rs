@@ -43,10 +43,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         .into_iter()
         .map(Value::Object)
         .collect();
-    let parent = crate::sessions::board::look::parents_now(&records)
-        .into_iter()
-        .find(|(of, _)| *of == child)
-        .and_then(|(_, now)| now)
+    let parent = crate::sessions::board::look::parent_now(&records, &child)
         .unwrap_or_else(|| asked["parent"].as_str().unwrap_or_default().to_owned());
     let caller_id = caller
         .as_ref()
@@ -107,12 +104,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     };
     let prompt = format!("[mesa] answer to your question {id}:\n{answer}");
     let flags = crate::sessions::input::send::Flags {
-        force: false,
-        yes: false,
-        from: None,
-        no_from: false,
         asks: true,
-        answered: false,
+        ..Default::default()
     };
     let refused = match crate::sessions::input::send::sent_with(call, &child, &prompt, None, flags)?
     {

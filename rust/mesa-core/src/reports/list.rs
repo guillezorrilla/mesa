@@ -298,11 +298,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     };
     let mine = |r: &&Value| parent.is_none_or(|p| r["parent"] == p);
     let reports: Vec<Value> = reports.iter().filter(mine).cloned().collect();
-    let mut questions: Vec<Value> = state["questions"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|q| !crate::shared::js_json::truthy(&q["answeredAt"]))
+    let mut questions: Vec<Value> = crate::reports::ledger::open_questions(&state)
         .filter(mine)
         .cloned()
         .collect();

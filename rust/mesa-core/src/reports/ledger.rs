@@ -70,6 +70,15 @@ fn question_schema() -> S {
     ])
 }
 
+/// The ledger's questions no one has answered yet.
+pub fn open_questions(state: &Value) -> impl Iterator<Item = &Value> {
+    state["questions"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|q| !crate::shared::js_json::truthy(&q["answeredAt"]))
+}
+
 /// The ledger's `State`.
 fn schema() -> S {
     obj(vec![

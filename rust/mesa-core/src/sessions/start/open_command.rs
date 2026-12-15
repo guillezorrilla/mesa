@@ -356,7 +356,7 @@ fn worker_mode(call: &Call, task_file: Option<&str>) -> Option<ExitCode> {
     if given("ready") {
         return crate::tasks::ready::answer(call);
     }
-    if (given("graph") || given("max")) && !given("ready") {
+    if given("graph") || given("max") {
         return Some(usage_error(json, "--graph and --max need --ready"));
     }
     if call.one("project").is_none() {

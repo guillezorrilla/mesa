@@ -129,10 +129,9 @@ fn merge(
                 .into_iter()
                 .map(Value::Object)
                 .collect();
-            crate::sessions::board::look::parents_now(&records)
-                .into_iter()
-                .find(|(id, _)| worker["id"] == id.as_str())
-                .and_then(|(_, p)| p)
+            worker["id"]
+                .as_str()
+                .and_then(|id| crate::sessions::board::look::parent_now(&records, id))
         }
     };
     let Some(target) = target.filter(|t| !t.is_empty()) else {

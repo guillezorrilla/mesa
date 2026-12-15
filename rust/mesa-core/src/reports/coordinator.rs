@@ -89,10 +89,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         .into_iter()
         .map(Value::Object)
         .collect();
-    let parent = crate::sessions::board::look::parents_now(&records)
-        .into_iter()
-        .find(|(of, _)| of == worker)
-        .and_then(|(_, now)| now);
+    let parent = crate::sessions::board::look::parent_now(&records, worker);
     if let Some(message) = caller_refusal(verb, caller, parent.as_deref(), worker) {
         return Some(usage_error(json, &message));
     }
@@ -114,20 +111,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     by.insert("reason".into(), json!(reason));
     by.insert("tool".into(), json!(tool));
     if allow {
-        let config = match crate::profile::config::loaded(call) {
-            Ok(config) => config,
+        match allowed(call, record, &summary)? {
+            Ok(guardrail) => by.insert("guardrail".into(), guardrail),
             Err(code) => return Some(code),
         };
-        let setting = config["sessions"]["coordinatorAllows"] == true;
-        let project = record["project"].as_str().unwrap_or_default();
-        let forbids = crate::projects::registry::project_named(call, project)
-            .and_then(|p| p["coordinatorAllows"].as_bool());
-        let scope = (project != crate::sessions::record::store::GENERAL_PROJECT).then_some(project);
-        let check = crate::decisions::guardrail::check(call, &summary, scope)?;
-        if let Some(message) = allow_refusal(setting, forbids, &check.verdict) {
-            return Some(fail(json, "usage", &message));
-        }
-        by.insert("guardrail".into(), check.value());
     }
     let structured = record["view"] == "structured";
     // A Structured session's deny carries the reason to its agent; a pane's is typed after it.
@@ -153,31 +140,62 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             said.push_str("\nwarning: the Inbox did not read, so it keeps no notice of this allow");
         }
     } else if !structured {
-        // The pane's dialog closes on Escape; its input box takes the reason a moment later.
-        std::thread::sleep(std::time::Duration::from_millis(500));
-        let message = format!(
-            "Denied by coordinator: {reason}\n[mesa] Your parent session {caller} turned down that {tool} permission prompt; go another way."
-        );
-        let flags = crate::sessions::input::send::Flags {
-            force: false,
-            yes: false,
-            from: None,
-            no_from: true,
-            asks: false,
-            answered: true,
-        };
-        match crate::sessions::input::send::sent_with(call, worker, &message, None, flags)? {
-            Ok(sent) => data["sent"] = Value::Object(sent.result),
-            Err(crate::sessions::input::send::Refused::Failed(failure)) => {
-                said.push_str(&format!(
-                    "\nwarning: denied, but the reason was not sent: {}",
-                    failure.message
-                ));
-                data["warning"] = json!(failure.message);
-            }
-        }
+        send_denial(call, worker, &caller, reason, &tool, &mut data, &mut said)?;
     }
     Some(say_data(json, &data, &said))
+}
+
+/// Whether an allow of `record`'s prompt (what it runs: `summary`) may go through: the guardrail's
+/// verdict for the receipt, or the refusal (`allow_refusal`) already said.
+fn allowed(call: &Call, record: &Value, summary: &str) -> Option<Result<Value, ExitCode>> {
+    let config = match crate::profile::config::loaded(call) {
+        Ok(config) => config,
+        Err(code) => return Some(Err(code)),
+    };
+    let setting = config["sessions"]["coordinatorAllows"] == true;
+    let project = record["project"].as_str().unwrap_or_default();
+    let forbids = crate::projects::registry::project_named(call, project)
+        .and_then(|p| p["coordinatorAllows"].as_bool());
+    let scope = (project != crate::sessions::record::store::GENERAL_PROJECT).then_some(project);
+    let check = crate::decisions::guardrail::check(call, summary, scope)?;
+    if let Some(message) = allow_refusal(setting, forbids, &check.verdict) {
+        return Some(Err(fail(call.json, "usage", &message)));
+    }
+    Some(Ok(check.value()))
+}
+
+/// A pane worker's deny: the reason typed after its dialog closed, as its next message; a send
+/// that fails is a warning on `data` and `said`, since the deny itself went through.
+fn send_denial(
+    call: &Call,
+    worker: &str,
+    caller: &str,
+    reason: &str,
+    tool: &str,
+    data: &mut Value,
+    said: &mut String,
+) -> Option<()> {
+    // The pane's dialog closes on Escape; its input box takes the reason a moment later.
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    let message = format!(
+        "Denied by coordinator: {reason}\n[mesa] Your parent session {caller} turned down that {tool} permission prompt; go another way."
+    );
+    let flags = crate::sessions::input::send::Flags {
+        no_from: true,
+        answered: true,
+        ..Default::default()
+    };
+    match crate::sessions::input::send::sent_with(call, worker, &message, None, flags)? {
+        Ok(sent) => data["sent"] = Value::Object(sent.result),
+        Err(crate::sessions::input::send::Refused::Failed(failure)) => {
+            said.push_str(&format!(
+                "\nwarning: denied, but the reason was not sent: {}",
+                failure.message
+            ));
+            data["warning"] = json!(failure.message);
+        }
+    }
+    Some(())
 }
 
 #[cfg(test)]
