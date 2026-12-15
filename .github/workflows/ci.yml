@@ -72,8 +72,11 @@ jobs:
         with:
           workspaces: rust
           key: ${{ matrix.stage }}
+      # The app cases expect no gcloud, which the runner's image has in /usr/bin.
       - if: matrix.stage == 'rust-test'
-        run: sudo apt-get install -y --no-install-recommends tmux zsh tzdata
+        run: |
+          sudo apt-get install -y --no-install-recommends tmux zsh tzdata
+          sudo rm -f /usr/bin/gcloud
       - run: sh scripts/verify.sh ${{ matrix.stage }}
 
   # Whether a pull request touches what only a Mac can check; a push to main or a release always
