@@ -105,6 +105,13 @@ pub fn start(
                 )
             });
             let warning = crate::sessions::start::launch::join_warnings(warning, lost);
+            if !call.values.given("full") {
+                let reused = reused.map(str::to_owned);
+                let extra = [("reused", reused), ("warning", warning)];
+                let (data, text) =
+                    crate::sessions::start::open::worker_receipt(&worker, Some(id), &extra);
+                return Some(say_data(json, &data, &text));
+            }
             let worker = if agent_reads {
                 crate::sessions::start::open::agent_record(worker)
             } else {

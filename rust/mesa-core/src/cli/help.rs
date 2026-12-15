@@ -1,5 +1,6 @@
-//! `mesa help`: the command list, or with --agent the full reference as Markdown, from the CLI's
-//! command table (commands.json); the data is the reference either way (help/reference.ts).
+//! `mesa help`: the command list, or with --agent an index of command families, one command's or
+//! family's section, or with --all the full reference as Markdown, from the CLI's command table
+//! (commands.json); the data is the reference either way (help/reference.ts), one command's when named.
 
 use std::process::ExitCode;
 
@@ -7,7 +8,7 @@ use cli_help::port;
 use serde_json::{Map, Value, json};
 
 use crate::cli::dispatch::Call;
-use crate::cli::output::{fail, say_data};
+use crate::cli::output::{fail, say_data, usage_error};
 use crate::cli::table::table;
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
@@ -22,12 +23,116 @@ fn help(call: &Call) -> Result<ExitCode, String> {
         .iter()
         .map(reference)
         .collect::<Result<_, _>>()?;
-    let text = if call.values.given("agent") {
+    let asked = call.rest("command").join(" ");
+    let agent = call.values.given("agent");
+    if !agent && (!asked.is_empty() || call.values.given("all")) {
+        return Ok(usage_error(call.json, "a command and --all need --agent"));
+    }
+    if agent && !asked.is_empty() {
+        // One family (its first word) or one full command, as the full reference words it.
+        let family: Vec<&Value> = reference
+            .iter()
+            .filter(|c| first_word(c) == asked)
+            .collect();
+        let named: Vec<&Value> = reference
+            .iter()
+            .filter(|c| c["name"] == asked.as_str())
+            .collect();
+        let (text, members) = match (family.len(), named.as_slice()) {
+            (0, []) => {
+                let message = format!("no command {asked}: mesa help --agent lists them");
+                return Ok(fail(call.json, "not_found", &message));
+            }
+            (0 | 1, [one]) => (section(one)?, named.clone()),
+            _ => (family_section(&asked, &family)?, family),
+        };
+        let data = Value::Array(members.into_iter().cloned().collect());
+        return Ok(say_data(call.json, &data, &text));
+    }
+    if agent && !call.values.given("all") {
+        // The index's data is the families too, so --json never carries the whole reference.
+        let data: Vec<Value> = families(&reference)
+            .into_iter()
+            .map(|(family, members)| {
+                let names: Vec<&Value> = members.iter().map(|c| &c["name"]).collect();
+                json!({"family": family, "commands": names})
+            })
+            .collect();
+        let text = index(&reference, &table.globals);
+        return Ok(say_data(call.json, &Value::Array(data), &text));
+    }
+    let text = if agent {
         markdown(&reference, &table.globals)?
     } else {
         port::main_help(table.commands.clone(), table.globals.clone())?
     };
     Ok(say_data(call.json, &Value::Array(reference), &text))
+}
+
+/// A command's family: the first word of its name.
+fn first_word(c: &Value) -> String {
+    text(&c["name"])
+        .split(' ')
+        .next()
+        .unwrap_or_default()
+        .to_owned()
+}
+
+/// The reference's families in order, each with its commands.
+fn families(reference: &[Value]) -> Vec<(String, Vec<&Value>)> {
+    let mut groups: Vec<(String, Vec<&Value>)> = Vec::new();
+    for c in reference {
+        let group = first_word(c);
+        match groups.iter_mut().find(|(g, _)| *g == group) {
+            Some((_, members)) => members.push(c),
+            None => groups.push((group, vec![c])),
+        }
+    }
+    groups
+}
+
+/// `mesa help --agent`: one line per family with its subcommands, ending with how to read one,
+/// so an agent never reads the whole reference to find one flag (#1446).
+fn index(reference: &[Value], globals: &Value) -> String {
+    let global: Vec<String> = flag_entries(Some(globals))
+        .iter()
+        .map(|f| format!("--{}", text(&f["name"])))
+        .collect();
+    let mut lines = vec![
+        "# mesa commands".to_owned(),
+        String::new(),
+        format!(
+            "Each command family, with its subcommands. Global flags: {}.",
+            global.join(", ")
+        ),
+        String::new(),
+    ];
+    for (group, members) in families(reference) {
+        let prefix = format!("{group} ");
+        let subs: Vec<String> = members
+            .iter()
+            .filter_map(|c| text(&c["name"]).strip_prefix(&prefix).map(str::to_owned))
+            .collect();
+        lines.push(if subs.is_empty() {
+            format!("- {group}")
+        } else {
+            format!("- {group}: {}", subs.join(", "))
+        });
+    }
+    lines.push(String::new());
+    lines.push("Run `mesa help --agent <command>` for one command or family (its usage, flags and example), or `mesa help --agent --all` for every command.".into());
+    lines.push(String::new());
+    lines.join("\n")
+}
+
+/// One family's section of the reference: its heading, then each command's.
+fn family_section(group: &str, members: &[&Value]) -> Result<String, String> {
+    let mut lines = vec![format!("## {group}")];
+    for c in members {
+        lines.push(String::new());
+        lines.push(section(c)?);
+    }
+    Ok(lines.join("\n"))
 }
 
 /// `flagEntries`: each flag's name, type, whether it is required, and its description.
@@ -133,15 +238,6 @@ fn flag_items(flags: &[Value]) -> Result<Vec<String>, String> {
 
 /// `referenceMarkdown`: the preamble, the global flags, then one section per first word.
 fn markdown(reference: &[Value], globals: &Value) -> Result<String, String> {
-    let mut groups: Vec<(String, Vec<&Value>)> = Vec::new();
-    for c in reference {
-        let name = text(&c["name"]);
-        let group = name.split(' ').next().unwrap_or_default().to_owned();
-        match groups.iter_mut().find(|(g, _)| *g == group) {
-            Some((_, members)) => members.push(c),
-            None => groups.push((group, vec![c])),
-        }
-    }
     let mut lines: Vec<String> = vec![
         "# mesa command reference".into(),
         String::new(),
@@ -153,26 +249,27 @@ fn markdown(reference: &[Value], globals: &Value) -> Result<String, String> {
         String::new(),
     ];
     lines.extend(flag_items(&flag_entries(Some(globals)))?);
-    for (group, members) in groups {
+    for (group, members) in families(reference) {
         lines.push(String::new());
-        lines.push(format!("## {group}"));
-        for c in members {
-            lines.push(String::new());
-            let mut section = vec![
-                format!("### `{}`", shown(&c["usage"])),
-                String::new(),
-                shown(&c["description"]),
-                String::new(),
-            ];
-            let flags = c["flags"].as_array().map(Vec::as_slice).unwrap_or_default();
-            if !flags.is_empty() {
-                section.extend(flag_items(flags)?);
-                section.push(String::new());
-            }
-            section.push(format!("Example: `{}`", shown(&c["example"])));
-            lines.push(section.join("\n"));
-        }
+        lines.push(family_section(&group, &members)?);
     }
     lines.push(String::new());
     Ok(lines.join("\n"))
+}
+
+/// One command's section of the reference: its usage, summary, flags and example.
+fn section(c: &Value) -> Result<String, String> {
+    let mut section = vec![
+        format!("### `{}`", shown(&c["usage"])),
+        String::new(),
+        shown(&c["description"]),
+        String::new(),
+    ];
+    let flags = c["flags"].as_array().map(Vec::as_slice).unwrap_or_default();
+    if !flags.is_empty() {
+        section.extend(flag_items(flags)?);
+        section.push(String::new());
+    }
+    section.push(format!("Example: `{}`", shown(&c["example"])));
+    Ok(section.join("\n"))
 }

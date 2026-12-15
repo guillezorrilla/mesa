@@ -5,6 +5,7 @@ import { commandWith, type Recorded } from './spec';
 export const tasksCommands = {
   'tasks.list': commandWith<{ coordinator: string }, { tasks: Task[] }>(({ coordinator }) => [
     'tasks',
+    '--full',
     '--coordinator',
     coordinator,
   ]),
@@ -15,6 +16,7 @@ export const tasksCommands = {
     Recorded<{ task: Task; worker: SessionRecord; reused?: string }>
   >(({ id, project, parent, reuse }) => [
     'worker',
+    '--full',
     '--task',
     id,
     '--parent',

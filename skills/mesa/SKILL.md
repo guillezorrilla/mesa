@@ -74,6 +74,8 @@ mesa worker lantern-cove "Draw the tide chart from the JSON shape in docs/tides.
 mesa worker lantern-cove "Rename tideTable to tideChart; fix the tests" --model sonnet
 ```
 
+Each start prints a short receipt, the worker's id, branch and state with `next` last; `--full` gives its whole record.
+
 Pick each Claude Code worker's model by its job, not by the person's default, which may be a smaller model: a worker that writes or changes code, designs, debugs, or decides a direction gets `--model opus`; `--model sonnet` only for routine, fully specified work (renames, mechanical test fixes, docs, data shuffles); `--model haiku` for lookups and short text. `--effort low|medium|high` lowers or raises its effort (Claude Code and Codex only); tune effort before dropping a model, and use `high` where checking matters, such as a bug fix.
 
 Coordinator rules, each to save turns: start every independent worker, then end your turn; never poll or sleep for a worker, since Mesa brings its news; use your own subagents for small or same-agent work, and workers only for parts that need their own worktree; read this skill once per task, not before each command; take a worker's report and evidence as given, and rerun its checks only where the evidence has a gap; when a report wakes you, run everything it needs as one batch of commands and end your turn in a line or two, since each extra step rereads your whole context; leave a finished worker as it is (it sleeps by itself a few minutes after it reports, freeing its process, and wakes when sent anything; `mesa worker --keep-awake <id>` keeps one awake) and stop or remove workers once, when the work is over; write rules every worker shares to one file and name it in each task rather than repeating them. A worker starts no workers of its own unless its task asks, and workers nest at most 4 deep: a session 4 workers deep cannot start another.
@@ -150,7 +152,7 @@ mesa adopt 36c173f2-803e-4845-bd97-a032b37c6d6d --project lantern-cove
 
 ## Everything else
 
-`mesa help --agent` prints every command with its arguments, flags, and an example. Read it before a command this skill does not show, rather than guessing flags.
+`mesa help --agent` prints an index of every command family, and `mesa help --agent <command>` that command's (or family's) arguments, flags and example. Read it before a command this skill does not show, rather than guessing flags; `--all` prints the whole reference.
 
 ### Summarise a session
 

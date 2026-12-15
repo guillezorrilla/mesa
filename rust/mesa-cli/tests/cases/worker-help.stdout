@@ -18,6 +18,7 @@ Flags:
   --graph <string>       With --ready, only this task graph's tasks
   --max <string>         With --ready, start at most this many (default 4)
   --keep-awake <string>  Keep this worker awake after it reports, not put to sleep (sessions.workerSleepMinutes)
+  --full                 With --json, print the whole session record and receipt, not the short receipt
 
 Global flags:
   --profile <string>  Select the profile (default: MESA_PROFILE, else "default")

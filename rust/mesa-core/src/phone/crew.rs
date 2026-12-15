@@ -46,7 +46,7 @@ fn title(task: &Value) -> String {
 /// `tasks.list`, a coordinator's only when given.
 fn tasks(call: &Call, coordinator: Option<&str>) -> Result<Vec<Value>, String> {
     let flag = coordinator.map(|c| format!("--coordinator={c}"));
-    let mut words = vec!["tasks"];
+    let mut words = vec!["tasks", "--full"];
     words.extend(flag.as_deref());
     let listed = command(call, &words, &[])?;
     Ok(listed["tasks"].as_array().cloned().unwrap_or_default())

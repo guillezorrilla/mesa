@@ -2632,6 +2632,7 @@ test('selected session actions launch a child terminal and a worker with its tas
   expect(calls).toContainEqual([
     '--json',
     'worker',
+    '--full',
     '--parent',
     parent.id,
     '--',

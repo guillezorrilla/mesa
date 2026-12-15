@@ -229,6 +229,7 @@ fn line(r: &Value) -> String {
             format!(" held until {until}, or with the next report")
         }
         Some(until) => format!(" held until {until}"),
+        None if r["rides"] == true => " held for the next report".into(),
         None => String::new(),
     };
     format!(

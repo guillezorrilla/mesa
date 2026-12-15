@@ -127,25 +127,45 @@ fn read(call: &Call, file: &Path) -> Result<(Vec<Value>, Vec<Value>), Failure> {
 }
 
 /// `mesa tasks`: the tasks as they read, oldest first, filtered by graph, coordinator and ready.
+/// Inside a Mesa window, without `--full`, each is a short row, and without `--all` only the
+/// caller's open ones (#1447): a coordinator reads its own few, not every graph's specs.
 fn list_tasks(call: &Call, file: &Path) -> Result<ExitCode, Failure> {
     let (tasks, _) = read(call, file)?;
     let graph = call.values.value("graph");
-    let coordinator = call.values.value("coordinator");
+    let window = crate::profile::context::window_id().filter(|_| !call.values.given("full"));
+    let mine = window.as_deref().filter(|_| !call.values.given("all"));
+    let coordinator = call.values.value("coordinator").or(mine);
     let ready = call.values.given("ready");
+    let open = |t: &Value| ["pending", "ready", "blocked", "running"].contains(&s(&t["state"]));
     let tasks: Vec<Value> = tasks
         .into_iter()
         .filter(|t| {
             graph.is_none_or(|g| t["graph"] == g)
                 && coordinator.is_none_or(|c| t.get("coordinator").is_some_and(|v| v == c))
                 && (!ready || t["state"] == "ready")
+                && (mine.is_none() || open(t))
         })
         .collect();
+    let tasks: Vec<Value> = match window {
+        Some(_) => tasks.iter().map(short_row).collect(),
+        None => tasks,
+    };
     let text = if tasks.is_empty() {
         "no tasks".to_owned()
     } else {
         tasks.iter().map(task_line).collect::<Vec<_>>().join("\n")
     };
     Ok(say_data(call.json, &json!({ "tasks": tasks }), &text))
+}
+
+/// A task as a coordinator's window lists it: its spec's first line, 120 characters at most.
+fn short_row(t: &Value) -> Value {
+    let spec: String = first_line(s(&t["spec"]).to_owned())
+        .unwrap_or_default()
+        .chars()
+        .take(120)
+        .collect();
+    json!({"id": t["id"], "graph": t["graph"], "state": t["state"], "deps": t["deps"], "worker": t["worker"], "spec": spec})
 }
 
 /// `mesa tasks show`: one task with each dep's spec and state, the dep holding it, its gates.

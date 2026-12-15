@@ -1917,14 +1917,21 @@
     },
     {
       "name": "help",
-      "summary": "Print the command list; --agent prints the full reference as Markdown, for agents",
+      "summary": "Print the command list; --agent prints an index of command families for agents, one command's section when named",
+      "args": [
+        "command..."
+      ],
       "flags": {
         "agent": {
           "type": "boolean",
-          "description": "Every command with its usage, flags, and an example, as Markdown"
+          "description": "For agents, as Markdown: an index of command families, or the named command's or family's usage, flags and example"
+        },
+        "all": {
+          "type": "boolean",
+          "description": "With --agent, every command with its usage, flags, and an example"
         }
       },
-      "example": "mesa help --agent"
+      "example": "mesa help --agent worker"
     },
     {
       "name": "hook",
@@ -3048,6 +3055,10 @@
         "keep-awake": {
           "type": "string",
           "description": "Keep this worker awake after it reports, not put to sleep (sessions.workerSleepMinutes)"
+        },
+        "full": {
+          "type": "boolean",
+          "description": "With --json, print the whole session record and receipt, not the short receipt"
         }
       },
       "example": "mesa worker lantern-cove \"Rename tideTable to tideChart; fix the tests\" --model sonnet"
@@ -3205,7 +3216,7 @@
     },
     {
       "name": "tasks",
-      "summary": "List the planned tasks, oldest first, with their graph and state; --ready only those ready to start",
+      "summary": "List the planned tasks, oldest first, with their graph and state; --ready only those ready to start; in a Mesa window, your open ones as short rows",
       "flags": {
         "graph": {
           "type": "string",
@@ -3218,6 +3229,14 @@
         "ready": {
           "type": "boolean",
           "description": "Only tasks ready to start: every dep succeeded"
+        },
+        "all": {
+          "type": "boolean",
+          "description": "In a Mesa window, every coordinator's tasks and settled ones too, not only your open ones"
+        },
+        "full": {
+          "type": "boolean",
+          "description": "In a Mesa window, every field and whole specs, as outside one"
         }
       },
       "example": "mesa tasks --graph tides --ready"
