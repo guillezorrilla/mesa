@@ -1,7 +1,6 @@
 import type { AgentLimits, Config } from '@mesa/core';
 import { limitStatusText, limitTone, spanText } from '@mesa/core/browser';
 import { RefreshCw } from 'lucide-react';
-import { IconButton } from '@/components/IconButton';
 import { Muted } from '@/components/Muted';
 import { SegmentedControl } from '@/components/SegmentedControl';
 import { Button } from '@/components/ui/button';
@@ -36,7 +35,7 @@ function readAges(agents: readonly AgentLimits[], now: number) {
 /**
  * The Usage popover (#1315, orca's roster): every installed agent as a row, tightest first (as
  * `mesa usage limits` sorts them), with its plan, soonest reset and a bar per window, or its status
- * in words; Detailed or Compact and % used or % left in plain sight; Refresh all, a refresh on each
+ * in words; Detailed or Compact and % used or % left in plain sight; Refresh all (one refresh reads every agent)
  * row, and Open Usage.
  */
 export function LimitRoster(props: {
@@ -87,8 +86,6 @@ export function LimitRoster(props: {
             layout={props.layout}
             shown={props.shown}
             now={now}
-            refreshing={props.refreshing}
-            onRefresh={props.onRefresh}
           />
         ))}
         {!props.agents.length && (
@@ -112,8 +109,6 @@ function RosterRow(props: {
   layout: Layout;
   shown: PercentShown;
   now: number;
-  refreshing: boolean;
-  onRefresh: () => void;
 }) {
   const { agent, shown } = props;
   const soonest = soonestReset(agent);
@@ -127,13 +122,6 @@ function RosterRow(props: {
         {agent.plan && (
           <span className="truncate text-muted-foreground capitalize">{agent.plan}</span>
         )}
-        <IconButton
-          label={`Refresh ${agent.name}`}
-          icon={RefreshCw}
-          size="icon-xs"
-          disabled={props.refreshing}
-          onClick={props.onRefresh}
-        />
         <span className="ml-auto min-w-0 truncate text-xs text-muted-foreground">
           {agent.limits?.length
             ? soonest && `resets in ${spanText(Date.parse(soonest) - props.now)}`
