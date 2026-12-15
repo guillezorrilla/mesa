@@ -91,6 +91,8 @@ const ConfigShape = z.strictObject({
       reportHoldSeconds: z.number().int().nonnegative().default(120),
       /** A finished, unseen session sleeps after this many idle minutes; 0 is off (#897). */
       sleepAfterMinutes: z.number().int().nonnegative().default(0),
+      /** A worker that reported done or failed sleeps after this many idle minutes; 0 is off. */
+      workerSleepMinutes: z.number().int().nonnegative().default(5),
       // The agent-guidelines skill for every project, and the pointer line naming it.
       guidelines: z.boolean().default(true),
       /** When the app keeps the Mac from idle-sleeping (CONTEXT.md, Keep awake). */

@@ -140,6 +140,7 @@ fn shape() -> S {
                 ("childReports", boolean(true)),
                 ("reportHoldSeconds", def(int(0.0, f64::MAX), json!(120))),
                 ("sleepAfterMinutes", def(int(0.0, f64::MAX), json!(0))),
+                ("workerSleepMinutes", def(int(0.0, f64::MAX), json!(5))),
                 ("guidelines", boolean(true)),
                 ("keepAwake", pick(&["off", "on", "working"], "off")),
             ])),

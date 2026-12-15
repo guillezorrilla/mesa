@@ -5,3 +5,4 @@ pub mod pane_died;
 pub mod receipt;
 pub mod remove;
 pub mod stop;
+pub mod worker_sleep;

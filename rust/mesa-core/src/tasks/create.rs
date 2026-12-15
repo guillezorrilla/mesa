@@ -17,7 +17,22 @@ use crate::tasks::file::{is_live, settled_file, with_states};
 pub fn task(call: &Call, file: &Path) -> Option<ExitCode> {
     let json = call.json;
     let deps = call.values.value("deps").map(comma_list);
-    let text = crate::shared::schema::js_trim(call.arg("spec"));
+    let from_file = match call.values.value("spec-file") {
+        Some(_) if call.one("spec").is_some() => {
+            return Some(usage_error(json, "pass a spec or --spec-file, not both"));
+        }
+        Some(path) => match crate::tasks::spec_file::read(path) {
+            Ok(text) => Some(text),
+            Err(message) => return Some(usage_error(json, &message)),
+        },
+        None => None,
+    };
+    let text = crate::shared::schema::js_trim(
+        from_file
+            .as_deref()
+            .or(call.one("spec"))
+            .unwrap_or_default(),
+    );
     if text.is_empty() {
         return Some(usage_error(json, "say what the task is"));
     }
@@ -93,8 +108,19 @@ pub fn task(call: &Call, file: &Path) -> Option<ExitCode> {
         Change::Next(json!({"tasks": tasks, "gates": gates}), made)
     })?;
     Some(match made {
-        Ok(made) => {
-            let text = format!("{id} {}", made["state"].as_str().unwrap_or_default());
+        Ok(mut made) => {
+            let mut text = format!("{id} {}", made["state"].as_str().unwrap_or_default());
+            // The step that follows a ready task: start it, with every other ready one.
+            if made["state"] == "ready" {
+                let project = coordinator
+                    .as_deref()
+                    .and_then(|c| crate::sessions::record::store::get(Path::new(&sessions), c))
+                    .and_then(|r| r.get("project")?.as_str().map(str::to_owned))
+                    .unwrap_or_else(|| "<project>".to_owned());
+                let next = format!("mesa worker {project} --ready");
+                text.push_str(&format!("\nnext: {next}"));
+                made["next"] = json!(next);
+            }
             say_data(json, &made, &text)
         }
         Err(failure) => failure.answer(json),

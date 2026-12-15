@@ -40,6 +40,7 @@ pub fn start(
     file: &Path,
     sessions: &Path,
     id: &str,
+    reused: Option<&str>,
     open: impl FnOnce() -> Option<Opened>,
 ) -> Option<ExitCode> {
     let json = call.json;
@@ -114,6 +115,13 @@ pub fn start(
             data.insert("task".into(), task);
             data.insert("worker".into(), Value::Object(worker));
             data.insert("receipt".into(), receipt);
+            let text = match reused {
+                Some(path) => {
+                    data.insert("reused".into(), json!(path));
+                    format!("{text}\nreused: {path}")
+                }
+                None => text,
+            };
             let text = match &warning {
                 Some(w) => {
                     data.insert("warning".into(), json!(w));

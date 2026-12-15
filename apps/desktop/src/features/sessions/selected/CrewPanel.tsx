@@ -44,7 +44,8 @@ export function CrewPanel(props: {
     props.sessionId,
   );
   const call = useCall();
-  const [composing, setComposing] = useState<string>();
+  /** The card whose composer is open, and whether it writes a follow-up or a message. */
+  const [composing, setComposing] = useState<{ key: string; follow: boolean }>();
   const [stopping, setStopping] = useState<CrewCard>();
   const [busy, setBusy] = useState<string>();
   /** Each card's last Start or Merge outcome, by its key. */
@@ -67,7 +68,7 @@ export function CrewPanel(props: {
       !done.ok
         ? { text: done.error.message, failed: true }
         : done.data.merged
-          ? { text: `Merged ${done.data.branch} into this session`, failed: false }
+          ? { text: `Merged ${done.data.branch} into this session`, failed: false, merged: true }
           : {
               text: `Not merged: ${done.data.conflicts.join(', ')} conflict; the merge was aborted`,
               failed: true,
@@ -86,6 +87,49 @@ export function CrewPanel(props: {
     setBusy(undefined);
     said(card.key, started.ok ? undefined : { text: started.error.message, failed: true });
     await Promise.all([listed.refresh(), crew.refresh()]);
+  };
+  // A settled card's next step: a follow-up to its worker, or its task retried.
+  const followUp = async (card: CrewCard, text: string, form: HTMLFormElement) => {
+    if (!card.worker) return;
+    setBusy(card.key);
+    const done = await call('tasks.follow', { worker: card.worker.id, text });
+    setBusy(undefined);
+    said(
+      card.key,
+      done.ok
+        ? { text: `Follow-up ${done.data.task}: ${done.data.delivery}`, failed: false }
+        : { text: done.error.message, failed: true },
+    );
+    if (done.ok) {
+      form.reset();
+      setComposing(undefined);
+    }
+    await Promise.all([listed.refresh(), crew.refresh()]);
+  };
+  const retry = async (card: CrewCard, reuse: boolean) => {
+    if (!props.project || !card.task) return;
+    setBusy(card.key);
+    const back = await call('tasks.retry', { id: card.task.id });
+    const started = back.ok
+      ? await call('tasks.start', {
+          id: card.task.id,
+          project: props.project,
+          parent: props.sessionId,
+          reuse,
+        })
+      : back;
+    setBusy(undefined);
+    said(card.key, started.ok ? undefined : { text: started.error.message, failed: true });
+    await Promise.all([listed.refresh(), crew.refresh()]);
+  };
+  const keepAwake = async (card: CrewCard) => {
+    if (!card.worker) return;
+    const kept = await call('tasks.keepAwake', { worker: card.worker.id });
+    said(
+      card.key,
+      kept.ok ? { text: 'Kept awake', failed: false } : { text: kept.error.message, failed: true },
+    );
+    await crew.refresh();
   };
   const now = Date.now();
   return (
@@ -155,10 +199,34 @@ export function CrewPanel(props: {
                 key={card.key}
                 card={card}
                 now={now}
-                composing={composing === card.key}
-                onCompose={() => setComposing(composing === card.key ? undefined : card.key)}
+                composing={
+                  composing?.key === card.key
+                    ? composing.follow
+                      ? 'follow'
+                      : 'message'
+                    : undefined
+                }
+                onCompose={(follow) =>
+                  setComposing(
+                    composing?.key === card.key && composing.follow === follow
+                      ? undefined
+                      : { key: card.key, follow },
+                  )
+                }
+                next={{
+                  onFollow: () =>
+                    setComposing(
+                      composing?.key === card.key && composing.follow
+                        ? undefined
+                        : { key: card.key, follow: true },
+                    ),
+                  onRetry: (reuse) => void retry(card, reuse),
+                  onKeepAwake: () => void keepAwake(card),
+                }}
                 onSend={(text, form) =>
-                  card.worker && props.actions.send(card.worker.id, text, form)
+                  composing?.follow
+                    ? void followUp(card, text, form)
+                    : card.worker && props.actions.send(card.worker.id, text, form)
                 }
                 onOpen={props.actions.select}
                 onStop={() => setStopping(card)}

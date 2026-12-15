@@ -1,33 +1,38 @@
-import { doingNow, inTurn, sendable, stoppable } from '@mesa/core/browser';
-import { GitMerge, Play, Square } from 'lucide-react';
+import { asleep, doingNow, inTurn, sendable, stoppable } from '@mesa/core/browser';
+import { GitMerge, Moon, Play, Square } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
 import { Stat } from '@/components/Stat';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { StateIcon } from '../StateIcon';
 import { stateTone } from '../stateTone';
+import { CrewNextStep, type NextStep } from './CrewNextStep';
 import { type CrewCard, PHASE_STATE, phaseWords } from './crewPlan';
 import { WorkerMessageField } from './WorkerMessageField';
 
-/** What happened to the card's last Start or Merge into parent, said on it. */
-export type CardOutcome = { text: string; failed: boolean };
+/** What happened to the card's last action, said on it; `merged` when a merge went through. */
+export type CardOutcome = { text: string; failed: boolean; merged?: boolean };
 
 /**
  * One Crew card (crewCards): its state icon, title (a link that opens its worker), state in words
  * and diff counts; what its worker is doing now, or its newest report once done; what else it
- * waits for, by task title; then Open worker and Message (a composer to it, `mesa send`), Merge
- * into parent and Stop, or Start for a ready task.
+ * waits for, by task title; then its next step once settled (CrewNextStep: Follow up, Retry here),
+ * Open worker and Message (a composer to it, `mesa send`; or the follow-up's, `mesa worker
+ * --follow`), Merge into parent and Stop, or Start for a ready task. An asleep worker's state
+ * words end with an asleep chip.
  */
 export function CrewTaskCard(props: {
   card: CrewCard;
   now: number;
-  composing: boolean;
-  onCompose: () => void;
+  /** Its open composer: a Message, or a Follow up's task. */
+  composing?: 'message' | 'follow';
+  onCompose: (follow: boolean) => void;
+  next: NextStep;
   onSend: (text: string, form: HTMLFormElement) => void;
   onOpen: (id: string) => void;
   onStop: () => void;
   merging: boolean;
-  /** Start's or Merge's outcome; a merge that went through reads "merged" in the state words. */
+  /** The last action's outcome; a merge that went through reads "merged" in the state words. */
   outcome?: CardOutcome;
   onMerge: () => void;
   /** Start for a ready task; none where it cannot start (no project). */
@@ -36,8 +41,8 @@ export function CrewTaskCard(props: {
 }) {
   const { card } = props;
   const worker = card.worker;
-  // Start says nothing when it goes through, so an outcome that did not fail is a merge.
-  const merged = Boolean(props.outcome && !props.outcome.failed);
+  const merged = Boolean(props.outcome?.merged);
+  const following = props.composing === 'follow';
   const doing = worker && doingNow(worker);
   const report = worker?.report;
   const also = card.phase === 'needs-you' && card.waitsFor.length > 0;
@@ -71,6 +76,16 @@ export function CrewTaskCard(props: {
             className={cn('text-xs', stateTone(PHASE_STATE[card.phase]).ink)}
           >
             {phaseWords(card, props.now, merged)}
+            {worker && asleep(worker) && (
+              <span
+                data-testid="crew-card-asleep"
+                className="ml-1.5 inline-flex items-center gap-1 rounded-full border px-1.5 text-[11px] text-muted-foreground"
+              >
+                <span className="sr-only">, </span>
+                <Moon aria-hidden className="size-3" />
+                asleep
+              </span>
+            )}
           </span>
         </div>
         {worker?.diff && <Stat className="text-[11px]" {...worker.diff} />}
@@ -103,6 +118,7 @@ export function CrewTaskCard(props: {
         </p>
       )}
       <div className="ml-6.5 flex min-w-0 items-center gap-3 text-xs">
+        <CrewNextStep card={card} busy={props.starting} {...props.next} />
         {worker && (
           <>
             <button
@@ -114,10 +130,10 @@ export function CrewTaskCard(props: {
             </button>
             <button
               type="button"
-              aria-pressed={props.composing}
+              aria-pressed={props.composing === 'message'}
               disabled={!sendable(worker)}
               className="text-state-working hover:underline disabled:text-muted-foreground disabled:no-underline"
-              onClick={props.onCompose}
+              onClick={() => props.onCompose(false)}
             >
               Message
             </button>
@@ -163,8 +179,19 @@ export function CrewTaskCard(props: {
           {props.outcome.text}
         </p>
       )}
+      {following && (
+        <p className="ml-6.5 text-[11px] text-muted-foreground">
+          Follow-up task for {card.title}; its worker reports again.{' '}
+          <code className="font-mono">mesa worker --follow</code>
+        </p>
+      )}
       {props.composing && worker && (
-        <WorkerMessageField title={card.title} onSend={props.onSend} className="ml-6.5" />
+        <WorkerMessageField
+          title={card.title}
+          follow={following}
+          onSend={props.onSend}
+          className="ml-6.5"
+        />
       )}
     </article>
   );

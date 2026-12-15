@@ -80,19 +80,25 @@ fn crew(call: &Call, id: &str) -> Result<Value, String> {
     let gated = open_gates(call)?;
     let tasks: Vec<Value> = tasks(call, Some(id))?
         .iter()
-        .map(|task| {
-            let mut row = json!({"id": task["id"], "title": title(task), "state": task["state"],
-                "deps": task["deps"]});
-            if crate::shared::js_json::truthy(&task["worker"]) {
-                row["worker"] = task["worker"].clone();
-            }
-            if let Some(gate) = gated.iter().rev().find(|g| g["task"] == task["id"]) {
-                row["gate"] = gate["id"].clone();
-            }
-            row
-        })
+        .map(|task| phone_task(task, &gated))
         .collect();
     Ok(json!({"workers": workers, "tasks": tasks}))
+}
+
+/// `toPhoneTask`: a task's title, state and deps, its worker, the task a follow-up follows, and
+/// its newest open gate among `gated`.
+fn phone_task(task: &Value, gated: &[Value]) -> Value {
+    let mut row = json!({"id": task["id"], "title": title(task), "state": task["state"],
+        "deps": task["deps"]});
+    for key in ["worker", "follows"] {
+        if crate::shared::js_json::truthy(&task[key]) {
+            row[key] = task[key].clone();
+        }
+    }
+    if let Some(gate) = gated.iter().rev().find(|g| g["task"] == task["id"]) {
+        row["gate"] = gate["id"].clone();
+    }
+    row
 }
 
 /// labels.ts `isInternalSession`: a Setup session or a Skill run.
@@ -139,4 +145,21 @@ fn gates(call: &Call) -> Result<Value, String> {
         })
         .collect();
     Ok(json!({"gates": gates}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_follow_up_task_reaches_the_phone_with_its_worker_and_the_task_it_follows() {
+        let task = json!({"id": "t-b", "spec": "Also show depth contours\nin the legend", "state": "running",
+            "deps": [], "worker": "a1b2c3d4", "follows": "t-a"});
+        let row = phone_task(&task, &[json!({"id": "g-1", "task": "t-b"})]);
+        assert_eq!(
+            row,
+            json!({"id": "t-b", "title": "Also show depth contours", "state": "running",
+            "deps": [], "worker": "a1b2c3d4", "follows": "t-a", "gate": "g-1"})
+        );
+    }
 }

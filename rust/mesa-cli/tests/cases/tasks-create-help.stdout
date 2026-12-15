@@ -1,4 +1,4 @@
-Usage: mesa tasks create <spec> [flags]
+Usage: mesa tasks create [spec] [flags]
 
 Plan a task in a task graph: ready when it has no deps or all succeeded, else pending; its coordinator is your session, or --coordinator
 
@@ -6,6 +6,7 @@ Flags:
   --graph <string>        The task graph it belongs to (default: default)
   --deps <string>         The tasks it waits on, comma separated; each must exist
   --coordinator <string>  The session that plans it, in place of yours
+  --spec-file <string>    A file holding the spec, in place of the spec argument
 
 Global flags:
   --profile <string>  Select the profile (default: MESA_PROFILE, else "default")

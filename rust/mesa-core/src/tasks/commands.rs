@@ -187,6 +187,18 @@ fn show_task(call: &Call, file: &Path) -> Result<ExitCode, Failure> {
     if let Some(held) = shown.get("heldBy").and_then(Value::as_str) {
         lines.push(format!("  held by {held}"));
     }
+    for a in task["attempts"].as_array().into_iter().flatten() {
+        let reason = a["reason"]
+            .as_str()
+            .map(|r| format!(": {r}"))
+            .unwrap_or_default();
+        lines.push(format!(
+            "  attempt {} {}{reason} ({})",
+            s(&a["worker"]),
+            s(&a["state"]),
+            s(&a["endedAt"])
+        ));
+    }
     for d in &dependencies {
         let title = first_line(s(&d["spec"]).to_owned()).unwrap_or_default();
         lines.push(format!(

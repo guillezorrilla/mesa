@@ -8,9 +8,35 @@ export const tasksCommands = {
     '--coordinator',
     coordinator,
   ]),
-  // The same start as `mesa worker <project> --task <id>`, the coordinator as its parent.
+  // The same start as `mesa worker <project> --task <id>`, the coordinator as its parent;
+  // `reuse` starts it in the worktree its last worker left (Retry here).
   'tasks.start': commandWith<
-    { id: string; project: string; parent: string },
-    Recorded<{ task: Task; worker: SessionRecord }>
-  >(({ id, project, parent }) => ['worker', '--task', id, '--parent', parent, '--', project]),
+    { id: string; project: string; parent: string; reuse?: boolean },
+    Recorded<{ task: Task; worker: SessionRecord; reused?: string }>
+  >(({ id, project, parent, reuse }) => [
+    'worker',
+    '--task',
+    id,
+    '--parent',
+    parent,
+    ...(reuse ? ['--reuse'] : []),
+    '--',
+    project,
+  ]),
+  /** A failed or cancelled task back to ready, its attempt kept. */
+  'tasks.retry': commandWith<{ id: string }, Task>(({ id }) => ['tasks', 'retry', '--', id]),
+  /** More work for a worker in any state, as a task its next report settles. */
+  'tasks.follow': commandWith<
+    { worker: string; text: string },
+    {
+      task: string;
+      worker: string;
+      delivery: 'typed' | 'queued' | 'woke' | 'resumed' | 'interrupted';
+      warning?: string;
+    }
+  >(({ worker, text }) => ['worker', '--follow', worker, '--', text]),
+  /** A worker kept awake after it reports. */
+  'tasks.keepAwake': commandWith<{ worker: string }, { session: string; keepAwake: true }>(
+    ({ worker }) => ['worker', '--keep-awake', worker],
+  ),
 };

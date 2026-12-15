@@ -19,6 +19,7 @@
     "childReports": true,
     "reportHoldSeconds": 120,
     "sleepAfterMinutes": 0,
+    "workerSleepMinutes": 5,
     "guidelines": true,
     "keepAwake": "off"
   },

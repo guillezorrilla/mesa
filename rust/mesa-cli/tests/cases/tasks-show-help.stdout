@@ -1,6 +1,6 @@
 Usage: mesa tasks show <id> [flags]
 
-One task, with each task it waits on and that one's state
+One task, with each task it waits on and that one's state, and each earlier attempt's worker and how it ended
 
 Flags:
   (none)

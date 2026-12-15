@@ -61,6 +61,8 @@ const SessionRecordFields = z.strictObject({
   goal: z.string().optional(),
   /** The goal ends with the worker brief (CONTEXT.md, Worker brief). */
   brief: z.literal(true).optional(),
+  /** A worker kept awake after it reports (`mesa worker --keep-awake`), not put to sleep. */
+  keepAwake: z.literal(true).optional(),
   /** The task it was started for (`mesa worker --task`; CONTEXT.md, Task). */
   task: z.string().optional(),
   /** Provenance assigned before an automation's agent starts. */
