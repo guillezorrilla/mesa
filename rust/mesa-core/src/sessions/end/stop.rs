@@ -421,7 +421,7 @@ fn may_sleep(
                 || crate::sessions::end::worker_sleep::reported(
                     r,
                     rule.ledger,
-                    rule.workers,
+                    rule.worker_minutes,
                     idle,
                 )),
     )
@@ -431,7 +431,7 @@ fn may_sleep(
 /// worker that reported, by the reports ledger.
 struct Rule<'a> {
     minutes: f64,
-    workers: f64,
+    worker_minutes: f64,
     ledger: &'a Value,
 }
 
@@ -450,7 +450,7 @@ pub fn sleep(call: &Call) -> Option<ExitCode> {
         .as_ref()
         .and_then(|c| c["sessions"]["sleepAfterMinutes"].as_f64())
         .unwrap_or(0.0);
-    let workers = config
+    let worker_minutes = config
         .as_ref()
         .and_then(|c| c["sessions"]["workerSleepMinutes"].as_f64())
         .unwrap_or(crate::sessions::end::worker_sleep::WORKER_SLEEP_MINUTES);
@@ -467,7 +467,7 @@ pub fn sleep(call: &Call) -> Option<ExitCode> {
         }
         Some(say_data(call.json, &data, &text))
     };
-    if minutes <= 0.0 && workers <= 0.0 {
+    if minutes <= 0.0 && worker_minutes <= 0.0 {
         return said(Vec::new(), None);
     }
     let reports = crate::profile::context::path_of(call, "reports");
@@ -477,7 +477,7 @@ pub fn sleep(call: &Call) -> Option<ExitCode> {
     };
     let rule = Rule {
         minutes,
-        workers,
+        worker_minutes,
         ledger: &ledger,
     };
     let dir = crate::profile::context::path_of(call, "sessions");

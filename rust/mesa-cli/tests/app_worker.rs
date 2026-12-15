@@ -120,3 +120,61 @@ fn worker_task_unknown_json() {
         3,
     );
 }
+
+#[test]
+fn worker_follow_unknown_json() {
+    case(
+        "worker-follow-unknown-json",
+        &[
+            "worker",
+            "--follow",
+            "zzzzzzzz",
+            "--json",
+            "--",
+            "Fix the tide test",
+        ],
+        3,
+    );
+}
+
+#[test]
+fn worker_interrupt_alone_json() {
+    case(
+        "worker-interrupt-alone-json",
+        &["worker", "lantern-cove", "x", "--interrupt", "--json"],
+        2,
+    );
+}
+
+#[test]
+fn worker_modes_json() {
+    case(
+        "worker-modes-json",
+        &["worker", "--follow", "a1b2c3d4", "--ready", "--json"],
+        2,
+    );
+}
+
+#[test]
+fn worker_ready_outside_json() {
+    case(
+        "worker-ready-outside-json",
+        &["worker", "lantern-cove", "--ready", "--json"],
+        2,
+    );
+}
+
+#[test]
+fn worker_task_file_missing_json() {
+    case(
+        "worker-task-file-missing-json",
+        &[
+            "worker",
+            "lantern-cove",
+            "--task-file",
+            "/nonexistent/spec.md",
+            "--json",
+        ],
+        2,
+    );
+}

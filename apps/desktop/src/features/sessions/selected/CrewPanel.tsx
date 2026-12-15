@@ -88,6 +88,13 @@ export function CrewPanel(props: {
     said(card.key, started.ok ? undefined : { text: started.error.message, failed: true });
     await Promise.all([listed.refresh(), crew.refresh()]);
   };
+  /** Opens a card's composer, a Message or a Follow up, or closes it when it is the open one. */
+  const toggleComposer = (card: CrewCard, follow: boolean) =>
+    setComposing(
+      composing?.key === card.key && composing.follow === follow
+        ? undefined
+        : { key: card.key, follow },
+    );
   // A settled card's next step: a follow-up to its worker, or its task retried.
   const followUp = async (card: CrewCard, text: string, form: HTMLFormElement) => {
     if (!card.worker) return;
@@ -206,20 +213,9 @@ export function CrewPanel(props: {
                       : 'message'
                     : undefined
                 }
-                onCompose={(follow) =>
-                  setComposing(
-                    composing?.key === card.key && composing.follow === follow
-                      ? undefined
-                      : { key: card.key, follow },
-                  )
-                }
+                onCompose={(follow) => toggleComposer(card, follow)}
                 next={{
-                  onFollow: () =>
-                    setComposing(
-                      composing?.key === card.key && composing.follow
-                        ? undefined
-                        : { key: card.key, follow: true },
-                    ),
+                  onFollow: () => toggleComposer(card, true),
                   onRetry: (reuse) => void retry(card, reuse),
                   onKeepAwake: () => void keepAwake(card),
                 }}

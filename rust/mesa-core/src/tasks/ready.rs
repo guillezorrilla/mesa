@@ -89,12 +89,24 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         })
         .collect();
     let failed = rows.iter().any(|r| r.get("error").is_some());
-    let text = if rows.is_empty() {
-        "no ready task to start".to_owned()
+    // The step after: end the turn while workers run, or deal with what refused.
+    let next = if rows.is_empty() {
+        "mesa tasks --ready"
+    } else if failed {
+        "fix what refused, then mesa worker <project> --ready again"
     } else {
-        rows.iter().map(line).collect::<Vec<_>>().join("\n")
+        "end your turn; each worker reports back"
     };
-    let code = say_data(json, &json!({"started": rows}), &text);
+    let mut lines: Vec<String> = rows.iter().map(line).collect();
+    if rows.is_empty() {
+        lines.push("no ready task to start".to_owned());
+    }
+    lines.push(format!("next: {next}"));
+    let code = say_data(
+        json,
+        &json!({"started": rows, "next": next}),
+        &lines.join("\n"),
+    );
     Some(if failed { ExitCode::from(1) } else { code })
 }
 
@@ -140,20 +152,26 @@ fn row(id: &str, said: Option<&Value>) -> Value {
         Some(s) if s["ok"] == true => {
             let w = &s["data"]["worker"];
             let branch = w["worktree"]["branch"].as_str().or(w["gitBranch"].as_str());
-            json!({"task": id, "worker": w["id"], "branch": branch})
+            json!({"task": id, "state": "running", "worker": w["id"], "branch": branch})
         }
         Some(s) => {
-            json!({"task": id, "error": s["error"]["message"].as_str().unwrap_or("it did not start")})
+            json!({"task": id, "state": "ready", "error": s["error"]["message"].as_str().unwrap_or("it did not start")})
         }
-        None => json!({"task": id, "error": "its start gave no answer"}),
+        None => json!({"task": id, "state": "ready", "error": "its start gave no answer"}),
     }
 }
 
 fn line(r: &Value) -> String {
     let s = |k: &str| r[k].as_str().unwrap_or_default().to_owned();
     match r.get("error") {
-        Some(_) => format!("{}  refused: {}", s("task"), s("error")),
-        None => format!("{}  {}  {}", s("task"), s("worker"), s("branch")),
+        Some(_) => format!("{}  {}  refused: {}", s("task"), s("state"), s("error")),
+        None => format!(
+            "{}  {}  {}  {}",
+            s("task"),
+            s("state"),
+            s("worker"),
+            s("branch")
+        ),
     }
 }
 
@@ -174,9 +192,9 @@ mod tests {
         assert_eq!(
             lines,
             [
-                "t-a  a1b2c3d4  session/calm-cove-a1",
-                "t-b  refused: task t-b is running, not ready",
-                "t-c  refused: its start gave no answer",
+                "t-a  running  a1b2c3d4  session/calm-cove-a1",
+                "t-b  ready  refused: task t-b is running, not ready",
+                "t-c  ready  refused: its start gave no answer",
             ]
         );
     }
