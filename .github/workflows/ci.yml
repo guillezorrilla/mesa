@@ -2,7 +2,8 @@ name: CI
 
 # `verify` is the required check on main (scripts/github/protect.sh) and the first job of
 # release.yml, so it has no path filters: every pull request runs it. It passes only when every
-# stage of scripts/verify.sh, each a job here running in parallel, passes. ADR-0017.
+# stage of scripts/verify.sh, run by the jobs here in parallel, passes; only `native`, the one on a
+# Mac, is skipped on a pull request without Mac code (`mac-changed`). ADR-0017.
 on:
   pull_request:
   push:
@@ -96,14 +97,19 @@ jobs:
           if [ -n "$PR" ]; then
             # Both names of a moved file. An unread list fails this job, and `verify` with it.
             files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" -q '.[] | .filename, .previous_filename // empty')
-            printf '%s\n' "$files" | grep -Eq \
+            # GitHub lists at most 3000 files; past that, take it as changed.
+            [ "$(wc -l <<<"$files")" -ge 3000 ] || grep -Eq \
               -e '^apps/desktop/src-tauri/' \
               -e '^apps/mobile/targets/' \
               -e '^packages/core/src/(update/feeds\.ts|phone/protocol/vectors\.json)$' \
               -e '^rust/mesa-core/src/(release/|cli/ask_secret\.rs|usage/claude_poll\.rs)' \
               -e '^rust/mesa-core/src/shared/(keychain|launch_agent|process|text_file)\.rs' \
               -e '^rust/mesa-core/src/sessions/window/(ports|tmux)\.rs' \
-              -e '^(\.github/workflows/ci\.yml|scripts/verify\.sh)$' || exit 0
+              -e '^(\.github/workflows/ci\.yml|scripts/verify\.sh)$' <<<"$files" || {
+                # 1 is no match; anything else is a broken pattern and fails the job.
+                [ $? = 1 ] && exit 0
+                exit 1
+              }
           fi
           echo changed=true >>"$GITHUB_OUTPUT"
 
