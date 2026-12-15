@@ -194,12 +194,14 @@ pub fn record(
                 }
             }
         }
-        for key in ["plan", "balance"] {
+        for key in ["plan", "balance", "status", "reason"] {
             if let Some(v) = reading.get(key) {
                 next[key] = v.clone();
             }
         }
-        next["limits"] = json!(limits);
+        if reading.get("status").is_none() {
+            next["limits"] = json!(limits);
+        }
         all.insert(agent.to_owned(), next);
         Change::Next(Value::Object(all), ())
     })?

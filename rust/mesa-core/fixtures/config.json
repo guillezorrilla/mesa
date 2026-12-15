@@ -29,6 +29,7 @@
     "dailyAlertUsd": 0,
     "weeklyAlertUsd": 0,
     "monthlyAlertUsd": 0,
+    "limits": { "antigravity": "on" },
     "prices": {}
   },
   "notifications": {

@@ -2939,7 +2939,13 @@ test('shortcut settings validate conflicts and update the active profile key', a
       coordinatorAllows: false,
       continueAfterLimit: false,
     },
-    usage: { dailyAlertUsd: 0, weeklyAlertUsd: 0, monthlyAlertUsd: 0, prices: {} },
+    usage: {
+      dailyAlertUsd: 0,
+      weeklyAlertUsd: 0,
+      monthlyAlertUsd: 0,
+      limits: { antigravity: 'on' },
+      prices: {},
+    },
     sidebar: { tabStyle: 'compact' },
     logs: {
       panel: true,

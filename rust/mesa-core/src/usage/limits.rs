@@ -1,6 +1,7 @@
-//! `mesa usage limits` (#1314): each agent's Plan limits from its newest reading
-//! (usage/plan_limits.rs), with when each resets; an agent with no reading has no numbers, never
-//! zero. `--refresh` reads Claude Code's again through an idle Structured session.
+//! `mesa usage limits` (#1314): each installed agent's Plan limits from its newest reading
+//! (usage/plan_limits.rs), with when each resets; an agent with no reading has a `status` saying
+//! why, never zero. Antigravity is read here (usage/antigravity_limits.rs) every 15 minutes;
+//! `--refresh` reads it now, and Claude Code's again through an idle Structured session.
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -10,8 +11,12 @@ use serde_json::{Map, Value, json};
 use crate::cli::dispatch::Call;
 use crate::cli::output::say_data;
 
-/// The agents whose limits Mesa reads, and their names.
-const AGENTS: [(&str, &str); 2] = [("claude", "Claude Code"), ("codex", "Codex")];
+/// The agents whose limits Mesa reads: their names, and the program that shows one is installed.
+const AGENTS: [(&str, &str, &str); 3] = [
+    ("claude", "Claude Code", "claude"),
+    ("codex", "Codex", "codex"),
+    ("antigravity", "Antigravity", "agy"),
+];
 /// A reading older than this is marked `stale`.
 const STALE_MS: i64 = 30 * 60_000;
 /// How long `--refresh` waits for Claude's `/usage` reply.
@@ -39,13 +44,25 @@ fn tightest(limits: &[Value]) -> Option<&Value> {
 }
 
 /// One agent's answer at `now`: its reading with each limit's `resetsIn` seconds and its
-/// `tightest`, or `status: no-data` with none.
-fn entry(agent: &str, name: &str, reading: Option<&Value>, now: i64) -> Value {
+/// `tightest`; with none, `missing` (its `status` and `reason`), or a failed read's.
+fn entry(agent: &str, name: &str, reading: Option<&Value>, missing: &Value, now: i64) -> Value {
     let mut e = json!({"agent": agent, "name": name});
     let Some(r) = reading else {
-        e["status"] = json!("no-data");
+        for key in ["status", "reason"] {
+            if let Some(v) = missing.get(key) {
+                e[key] = v.clone();
+            }
+        }
         return e;
     };
+    if r.get("status").is_some() {
+        for key in ["status", "reason", "at"] {
+            if let Some(v) = r.get(key) {
+                e[key] = v.clone();
+            }
+        }
+        return e;
+    }
     for key in ["plan", "balance", "at", "source", "session"] {
         if let Some(v) = r.get(key) {
             e[key] = v.clone();
@@ -72,11 +89,19 @@ fn entry(agent: &str, name: &str, reading: Option<&Value>, now: i64) -> Value {
     e
 }
 
-/// Every agent's entry, tightest limit first; those with no numbers last, in Mesa's order.
-pub fn entries(readings: &Map<String, Value>, now: i64) -> Vec<Value> {
-    let mut all: Vec<Value> = AGENTS
+/// Each installed agent's entry (its id, and its `missing` status), tightest limit first; those
+/// with no numbers last, in Mesa's order.
+pub fn entries(readings: &Map<String, Value>, installed: &[(&str, Value)], now: i64) -> Vec<Value> {
+    let name = |agent: &str| {
+        AGENTS
+            .iter()
+            .find(|a| a.0 == agent)
+            .map_or(agent, |a| a.1)
+            .to_owned()
+    };
+    let mut all: Vec<Value> = installed
         .iter()
-        .map(|(agent, name)| entry(agent, name, readings.get(*agent), now))
+        .map(|(agent, missing)| entry(agent, &name(agent), readings.get(*agent), missing, now))
         .collect();
     let percent = |e: &Value| e["tightest"]["percent"].as_f64().unwrap_or(-1.0);
     all.sort_by(|a, b| percent(b).total_cmp(&percent(a)));
@@ -108,7 +133,10 @@ fn refresh_claude(call: &Call, file: &Path) -> Value {
     let Some(id) = idle_structured_claude(call) else {
         return json!({"agent": "claude", "read": false, "reason": "no idle Structured Claude Code session to run /usage in"});
     };
-    let before = crate::usage::plan_limits::read(file)["claude"]["at"].clone();
+    let before = crate::usage::plan_limits::read(file)
+        .get("claude")
+        .map(|c| c["at"].clone())
+        .clone();
     // Sent as the chat's Check usage sends it (mesa send: its guardrail and refusals).
     let flags = crate::sessions::input::send::Flags {
         no_from: true,
@@ -120,7 +148,11 @@ fn refresh_claude(call: &Call, file: &Path) -> Value {
     .is_some_and(|sent| sent.is_ok());
     let mut waited = 0;
     while sent && waited < REFRESH_MS {
-        if crate::usage::plan_limits::read(file)["claude"]["at"] != before {
+        if crate::usage::plan_limits::read(file)
+            .get("claude")
+            .map(|c| c["at"].clone())
+            != before
+        {
             return json!({"agent": "claude", "read": true, "session": id});
         }
         std::thread::sleep(std::time::Duration::from_millis(200));
@@ -167,18 +199,77 @@ fn line(e: &Value) -> String {
     format!("{name}{plan}: {said}")
 }
 
+/// Claude Code's account as `claude auth status --json` reports it: signed in, and its plan.
+fn claude_account() -> Option<Value> {
+    let ran = crate::shared::process::run("claude", &["auth", "status", "--json"], 10)?;
+    serde_json::from_str(&ran.stdout).ok()
+}
+
+/// Why an installed agent with no reading has none: its `status` and `reason`.
+fn missing(agent: &str, claude: Option<&Value>, file: &Path, on: bool) -> Value {
+    let status = match agent {
+        "claude" if claude.is_some_and(|a| a["loggedIn"] == false) => "not-signed-in",
+        "codex"
+            if crate::shared::process::run("codex", &["login", "status"], 10)
+                .is_some_and(|r| !r.ok) =>
+        {
+            "not-signed-in"
+        }
+        "antigravity" if crate::usage::antigravity_limits::loading(file) => "loading",
+        "antigravity" if !on => {
+            return json!({"status": "unavailable", "reason": "usage.limits.antigravity is off; mesa usage limits --refresh reads it once"});
+        }
+        _ => "no-data",
+    };
+    json!({"status": status})
+}
+
 /// `mesa usage limits [--refresh]`.
 pub fn answer(call: &Call) -> Option<ExitCode> {
-    let file = crate::usage::plan_limits::file(call);
-    let refreshed: Vec<Value> = if call.values.given("refresh") {
-        vec![refresh_claude(call, &file)]
-    } else {
-        Vec::new()
+    let config = match crate::profile::config::loaded(call) {
+        Ok(config) => config,
+        Err(code) => return Some(code),
     };
-    let agents = entries(
-        &crate::usage::plan_limits::read(&file),
-        crate::shared::state::now_ms(),
-    );
+    let on = config["usage"]["limits"]["antigravity"] != "off";
+    let forced = call.values.given("refresh");
+    let file = crate::usage::plan_limits::file(call);
+    let found: Vec<&str> = AGENTS
+        .iter()
+        .filter(|a| crate::shared::which::on_path(a.2))
+        .map(|a| a.0)
+        .collect();
+    let mut refreshed: Vec<Value> = Vec::new();
+    if forced && found.contains(&"claude") {
+        refreshed.push(refresh_claude(call, &file));
+    }
+    if found.contains(&"antigravity") {
+        let read = crate::usage::antigravity_limits::keep_fresh(&file, on, forced);
+        if forced {
+            refreshed.push(read);
+        }
+    }
+    let claude = found.contains(&"claude").then(claude_account).flatten();
+    let readings = crate::usage::plan_limits::read(&file);
+    let installed: Vec<(&str, Value)> = found
+        .iter()
+        .map(|agent| {
+            let why = match readings.get(*agent) {
+                Some(_) => Value::Null,
+                None => missing(agent, claude.as_ref(), &file, on),
+            };
+            (*agent, why)
+        })
+        .collect();
+    let mut agents = entries(&readings, &installed, crate::shared::state::now_ms());
+    let plan = claude.as_ref().and_then(|a| a["subscriptionType"].as_str());
+    for e in agents
+        .iter_mut()
+        .filter(|e| e["agent"] == "claude" && e.get("status").is_none())
+    {
+        if let Some(plan) = plan.filter(|_| e.get("plan").is_none()) {
+            e["plan"] = json!(plan);
+        }
+    }
     let mut lines: Vec<String> = agents.iter().map(line).collect();
     for r in &refreshed {
         if let Some(reason) = r["reason"].as_str() {
@@ -208,17 +299,30 @@ mod tests {
                 {"label": "5-hour limit", "kind": "5h", "percent": 80}
             ]}
         });
-        let all = entries(readings.as_object().unwrap(), now);
+        let both = [("claude", Value::Null), ("codex", Value::Null)];
+        let all = entries(readings.as_object().unwrap(), &both, now);
         assert_eq!(all[0]["agent"], "codex");
         assert_eq!(all[0]["stale"], true);
         assert_eq!(all[1]["tightest"]["label"], "Current week (all models)");
         assert_eq!(all[1]["limits"][0]["resetsIn"], 7800);
         assert_eq!(all[1]["stale"], false);
-        let none = entries(&Map::new(), now);
-        assert_eq!(
-            none[0],
-            json!({"agent": "claude", "name": "Claude Code", "status": "no-data"})
+        let none = entries(
+            &Map::new(),
+            &[("claude", json!({"status": "no-data"}))],
+            now,
         );
+        assert_eq!(
+            none,
+            [json!({"agent": "claude", "name": "Claude Code", "status": "no-data"})]
+        );
+        let failed = json!({"antigravity": {"at": "2026-11-16T15:55:00.000Z", "status": "not-signed-in", "reason": "agy is not signed in; run agy login"}});
+        let failed = entries(
+            failed.as_object().unwrap(),
+            &[("antigravity", Value::Null)],
+            now,
+        );
+        assert_eq!(failed[0]["status"], "not-signed-in");
+        assert!(failed[0].get("limits").is_none());
         assert_eq!(
             line(&all[1]),
             "Claude Code: Current session 20%, resets in 2h 10m; Current week (all models) 61%"

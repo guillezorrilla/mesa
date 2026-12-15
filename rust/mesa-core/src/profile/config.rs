@@ -154,6 +154,10 @@ fn shape() -> S {
                 ("weeklyAlertUsd", def(price(), json!(0))),
                 ("monthlyAlertUsd", def(price(), json!(0))),
                 (
+                    "limits",
+                    pre(obj(vec![("antigravity", pick(&["on", "off"], "on"))])),
+                ),
+                (
                     "prices",
                     def(
                         record(obj(vec![

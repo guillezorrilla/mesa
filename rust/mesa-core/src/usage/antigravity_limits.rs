@@ -1,0 +1,279 @@
+//! Antigravity's Plan limits (#1314 part 3): read by running `agy -p /usage --output-format json`
+//! headlessly, as orca does (it needs `agy` 1.1.11 or newer), at most every 15 minutes and on
+//! `--refresh`, never per session. agy 1.5.30 answers (numbers invented):
+//!
+//! ```json
+//! {"status":"SUCCESS","response":"Gemini Models\tWeekly Limit Remaining\t80%\t2026-12-22T06:00:00Z\n",
+//!  "command":{"name":"usage","data":{"groups":[{"name":"Gemini Models","buckets":[{"id":"gemini-weekly",
+//!  "name":"Weekly Limit Remaining","window":"weekly","remaining_fraction":0.8,"reset_time":"2026-12-22T06:00:00Z"}]}]}}}
+//! ```
+//!
+//! Signed out, it prints `Authentication required. Please visit the URL to log in:` and waits a
+//! minute for a code, stdin closed or not: the read stops it there.
+
+use std::io::{BufRead, BufReader};
+use std::path::Path;
+use std::process::{Command, Stdio};
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
+
+use serde_json::{Value, json};
+
+/// The oldest agy whose `/usage` this reads.
+const MIN_VERSION: [u64; 3] = [1, 1, 11];
+/// How long one read may run.
+const READ_S: u64 = 30;
+/// What agy prints when it is not signed in.
+const SIGN_IN: &str = "Authentication required";
+
+/// Why there is no reading: a status the app shows as text, and its reason.
+pub type NoReading = (&'static str, String);
+
+/// A bucket's window kind, and the model group a weekly one is for.
+fn kind(window: &str) -> &'static str {
+    match window.to_lowercase() {
+        w if w.contains("week") => "weekly-model",
+        w if w.contains("day") || w.contains("daily") => "daily",
+        _ => "5h",
+    }
+}
+
+/// The reading in agy's `/usage` JSON answer, or why there is none.
+pub fn parse(output: &str) -> Result<Value, NoReading> {
+    if output.contains(SIGN_IN) {
+        return Err((
+            "not-signed-in",
+            "agy is not signed in; run agy login".into(),
+        ));
+    }
+    let answer = output
+        .lines()
+        .rev()
+        .find_map(|l| {
+            serde_json::from_str::<Value>(l.trim())
+                .ok()
+                .filter(Value::is_object)
+        })
+        .ok_or_else(|| {
+            (
+                "unavailable",
+                "agy -p /usage gave no JSON answer".to_owned(),
+            )
+        })?;
+    if answer["status"] != "SUCCESS" {
+        let why = answer["error"].as_str().unwrap_or("agy -p /usage failed");
+        return Err(("unavailable", why.to_owned()));
+    }
+    let mut limits = Vec::new();
+    for group in answer["command"]["data"]["groups"]
+        .as_array()
+        .into_iter()
+        .flatten()
+    {
+        let model = group["name"].as_str().filter(|n| !n.is_empty());
+        for bucket in group["buckets"].as_array().into_iter().flatten() {
+            let Some(left) = bucket["remaining_fraction"].as_f64() else {
+                continue;
+            };
+            let kind = match kind(bucket["window"].as_str().unwrap_or_default()) {
+                "weekly-model" if model.is_none() => "weekly",
+                k => k,
+            };
+            let name = bucket["name"].as_str().unwrap_or("Limit");
+            let name = name.strip_suffix(" Remaining").unwrap_or(name);
+            let label = model.map_or_else(|| name.to_owned(), |m| format!("{name} ({m})"));
+            let percent = ((1.0 - left) * 1000.0).round() / 10.0;
+            let mut l = json!({"label": label, "kind": kind});
+            if kind == "weekly-model" {
+                l["model"] = json!(model);
+            }
+            l["percent"] = crate::shared::js_json::number(percent.clamp(0.0, 100.0));
+            let resets = bucket["reset_time"]
+                .as_str()
+                .and_then(crate::shared::schema::iso_ms);
+            if let Some(at) = resets {
+                l["resets"] = json!(crate::shared::state::iso(at));
+            }
+            limits.push(l);
+        }
+    }
+    if limits.is_empty() {
+        return Err(("no-data", "agy's /usage named no limit".into()));
+    }
+    Ok(json!({"limits": limits}))
+}
+
+/// `1.5.30` from `agy --version`, compared with MIN_VERSION: why it is too old, if it is.
+fn too_old(version: &str) -> Option<String> {
+    let parts: Vec<u64> = version
+        .trim()
+        .split('.')
+        .map_while(|p| p.trim().parse().ok())
+        .collect();
+    (parts.len() == 3 && parts[..] < MIN_VERSION[..]).then(|| {
+        format!(
+            "agy {} is older than 1.1.11, the first with a headless /usage; update agy",
+            version.trim()
+        )
+    })
+}
+
+/// agy's output until it ends, asks to sign in, or runs past READ_S (killed then); stdout and
+/// stderr as one, in `cwd`.
+fn run_usage(cwd: &Path) -> Result<String, NoReading> {
+    let mut child = Command::new("/bin/sh")
+        .args(["-c", "exec agy -p /usage --output-format json 2>&1"])
+        .current_dir(cwd)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| ("unavailable", format!("agy did not start: {e}")))?;
+    let (tx, rx) = mpsc::channel();
+    if let Some(out) = child.stdout.take() {
+        std::thread::spawn(move || {
+            for line in BufReader::new(out).lines().map_while(Result::ok) {
+                if tx.send(line).is_err() {
+                    break;
+                }
+            }
+        });
+    }
+    let deadline = Instant::now() + Duration::from_secs(READ_S);
+    let mut text = String::new();
+    loop {
+        let left = deadline.saturating_duration_since(Instant::now());
+        match rx.recv_timeout(left) {
+            Ok(line) => {
+                let asks = line.contains(SIGN_IN);
+                text.push_str(&line);
+                text.push('\n');
+                if asks {
+                    break;
+                }
+            }
+            Err(mpsc::RecvTimeoutError::Disconnected) => {
+                let _ = child.wait();
+                return Ok(text);
+            }
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err((
+                    "unavailable",
+                    format!("agy -p /usage did not answer in {READ_S} s"),
+                ));
+            }
+        }
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+    Ok(text)
+}
+
+/// How often Antigravity is read without `--refresh`.
+const EVERY_MS: i64 = 15 * 60_000;
+/// A lock older than this belongs to a read that died; the next read takes it.
+const LOCK_MS: i64 = (READ_S as i64 + 30) * 1000;
+
+/// The lock a read holds beside `file` (usage-limits.json) while agy runs.
+fn lock_of(file: &Path) -> std::path::PathBuf {
+    file.with_extension("antigravity.lock")
+}
+
+/// True while another call reads Antigravity.
+pub fn loading(file: &Path) -> bool {
+    let age = std::fs::metadata(lock_of(file))
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.elapsed().ok());
+    age.is_some_and(|age| (age.as_millis() as i64) < LOCK_MS)
+}
+
+/// Reads Antigravity into `file` when `forced` (`--refresh`), or when `on` and its newest
+/// reading (or failed read) is 15 minutes old, unless another call is reading it. What happened,
+/// for `--refresh`'s answer.
+pub fn keep_fresh(file: &Path, on: bool, forced: bool) -> Value {
+    let readings = crate::usage::plan_limits::read(file);
+    let at = readings
+        .get("antigravity")
+        .and_then(|r| r["at"].as_str())
+        .and_then(crate::shared::schema::iso_ms);
+    let due = at.is_none_or(|at| crate::shared::state::now_ms() - at >= EVERY_MS);
+    if !(forced || on && due) {
+        return json!({"agent": "antigravity", "read": false, "reason": "read in the last 15 minutes"});
+    }
+    let lock = lock_of(file);
+    if !loading(file) {
+        let _ = std::fs::remove_file(&lock);
+    }
+    if crate::shared::state::create_atomic(&lock, b"", 0o600) != Some(true) {
+        return json!({"agent": "antigravity", "read": false, "reason": "another call is reading it"});
+    }
+    let result = read(&std::env::temp_dir());
+    let reading = result
+        .clone()
+        .unwrap_or_else(|(status, reason)| json!({"status": status, "reason": reason}));
+    crate::usage::plan_limits::record(file, "antigravity", reading, "agy /usage", None);
+    let _ = std::fs::remove_file(&lock);
+    match result {
+        Ok(_) => json!({"agent": "antigravity", "read": true}),
+        Err((_, reason)) => json!({"agent": "antigravity", "read": false, "reason": reason}),
+    }
+}
+
+/// One read now: agy's version checked, then its `/usage` read, in `cwd`.
+pub fn read(cwd: &Path) -> Result<Value, NoReading> {
+    let version = crate::shared::process::run("agy", &["--version"], 10)
+        .filter(|r| r.ok)
+        .ok_or_else(|| ("unavailable", "agy --version did not answer".to_owned()))?;
+    if let Some(why) = too_old(&version.stdout) {
+        return Err(("unavailable", why));
+    }
+    parse(&run_usage(cwd)?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_usage_answer_reads_as_weekly_model_limits() {
+        let answer = r#"{"conversation_id":"","status":"SUCCESS","response":"Tide Models\tWeekly Limit Remaining\t75%\t2026-12-22T06:00:00Z\n","command":{"name":"usage","data":{"groups":[{"name":"Tide Models","buckets":[{"id":"tide-weekly","name":"Weekly Limit Remaining","window":"weekly","remaining_fraction":0.75,"reset_time":"2026-12-22T06:00:00Z"}]}]}}}"#;
+        assert_eq!(
+            parse(answer).unwrap()["limits"],
+            json!([{"label": "Weekly Limit (Tide Models)", "kind": "weekly-model", "model": "Tide Models", "percent": 25, "resets": "2026-12-22T06:00:00.000Z"}])
+        );
+    }
+
+    #[test]
+    fn signed_out_old_and_empty_each_have_a_status() {
+        let signed_out = "Authentication required. Please visit the URL to log in:\n  https://accounts.example/o/oauth2/auth";
+        assert_eq!(parse(signed_out).unwrap_err().0, "not-signed-in");
+        let failed = r#"{"status":"ERROR","error":"authentication failed or timed out"}"#;
+        assert_eq!(
+            parse(failed).unwrap_err(),
+            (
+                "unavailable",
+                "authentication failed or timed out".to_owned()
+            )
+        );
+        assert_eq!(
+            parse(r#"{"status":"SUCCESS","command":{"data":{"groups":[]}}}"#)
+                .unwrap_err()
+                .0,
+            "no-data"
+        );
+        assert_eq!(parse("not json").unwrap_err().0, "unavailable");
+        assert!(
+            too_old("1.1.10\n")
+                .unwrap()
+                .starts_with("agy 1.1.10 is older than 1.1.11")
+        );
+        assert!(
+            too_old("1.1.11").is_none()
+                && too_old("1.5.30").is_none()
+                && too_old("2.0.0").is_none()
+        );
+    }
+}
