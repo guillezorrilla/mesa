@@ -90,6 +90,16 @@ fn worker_json() {
     case("worker-json", &["worker", "lantern-cove", "--json"], 2);
 }
 
+// --full is a flag of its own: it parses, and a start's refusals come as without it.
+#[test]
+fn worker_full_json() {
+    case(
+        "worker-full-json",
+        &["worker", "lantern-cove", "--full", "--json"],
+        2,
+    );
+}
+
 #[test]
 fn worker_no_goal_text() {
     case("worker-no-goal-text", &["worker", "lantern-cove"], 2);

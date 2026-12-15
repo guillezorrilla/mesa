@@ -3048,6 +3048,10 @@
         "keep-awake": {
           "type": "string",
           "description": "Keep this worker awake after it reports, not put to sleep (sessions.workerSleepMinutes)"
+        },
+        "full": {
+          "type": "boolean",
+          "description": "With --json, print the whole session record and receipt, not the short receipt"
         }
       },
       "example": "mesa worker lantern-cove \"Rename tideTable to tideChart; fix the tests\" --model sonnet"

@@ -393,6 +393,7 @@ export const sessionsCommands = {
     Recorded<SessionRecord>
   >(({ project, task, parent, model, effort }) => [
     'worker',
+    '--full',
     '--parent',
     parent,
     ...(model ? [`--model=${model}`] : []),

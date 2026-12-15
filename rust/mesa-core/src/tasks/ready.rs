@@ -150,9 +150,8 @@ fn ready(
 fn row(id: &str, said: Option<&Value>) -> Value {
     match said {
         Some(s) if s["ok"] == true => {
-            let w = &s["data"]["worker"];
-            let branch = w["worktree"]["branch"].as_str().or(w["gitBranch"].as_str());
-            json!({"task": id, "state": "running", "worker": w["id"], "branch": branch})
+            let d = &s["data"];
+            json!({"task": id, "state": "running", "worker": d["worker"], "branch": d["branch"]})
         }
         Some(s) => {
             json!({"task": id, "state": "ready", "error": s["error"]["message"].as_str().unwrap_or("it did not start")})
@@ -181,7 +180,8 @@ mod tests {
 
     #[test]
     fn each_start_is_one_short_line_and_a_failed_one_says_why() {
-        let started = json!({"ok": true, "data": {"worker": {"id": "a1b2c3d4", "worktree": {"branch": "session/calm-cove-a1"}}}});
+        let started =
+            json!({"ok": true, "data": {"worker": "a1b2c3d4", "branch": "session/calm-cove-a1"}});
         let refused = json!({"ok": false, "error": {"code": "usage", "message": "task t-b is running, not ready"}});
         let rows = [
             row("t-a", Some(&started)),

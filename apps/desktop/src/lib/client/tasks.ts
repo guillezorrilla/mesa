@@ -15,6 +15,7 @@ export const tasksCommands = {
     Recorded<{ task: Task; worker: SessionRecord; reused?: string }>
   >(({ id, project, parent, reuse }) => [
     'worker',
+    '--full',
     '--task',
     id,
     '--parent',

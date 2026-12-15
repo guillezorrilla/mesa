@@ -330,6 +330,10 @@ fn answered(
     receipt: Value,
     warning: Option<String>,
 ) -> ExitCode {
+    if o.worker && !call.values.given("full") {
+        let (data, text) = worker_receipt(&record, None, &[("warning", warning)]);
+        return say_data(call.json, &data, &text);
+    }
     if !o.attach {
         return said(call.json, record, agent_reads, receipt, warning);
     }
@@ -385,6 +389,44 @@ pub(crate) fn said(
         None => id,
     };
     say_data(json, &Value::Object(data), &text)
+}
+
+/// `mesa worker`'s short receipt without `--full`: the ids and state a coordinator's next command
+/// needs, `next` last, since every later request of the coordinator rereads it (#1448). `extra`
+/// holds the lines said only when given (`reused`, `warning`).
+pub(crate) fn worker_receipt(
+    record: &Record,
+    task: Option<&str>,
+    extra: &[(&str, Option<String>)],
+) -> (Value, String) {
+    let text = |v: &Value| v.as_str().map(str::to_owned);
+    let branch = text(&record["worktree"]["branch"]).or_else(|| text(&record["gitBranch"]));
+    let mut data = Map::new();
+    data.insert("worker".into(), record["id"].clone());
+    if let Some(task) = task {
+        data.insert("task".into(), json!(task));
+    }
+    data.insert("branch".into(), json!(branch));
+    data.insert("worktree".into(), record["worktree"]["path"].clone());
+    data.insert("agent".into(), record["agent"].clone());
+    data.insert("model".into(), record["model"].clone());
+    data.insert("state".into(), record["lastState"]["state"].clone());
+    let facts = ["worker", "task", "branch", "agent", "model", "state"]
+        .into_iter()
+        .filter_map(|k| Some(format!("{k} {}", data.get(k)?.as_str()?)))
+        .collect::<Vec<_>>()
+        .join("  ");
+    let mut lines = vec![facts];
+    for (key, value) in extra {
+        if let Some(v) = value {
+            data.insert((*key).into(), json!(v));
+            lines.push(format!("{key}: {v}"));
+        }
+    }
+    let next = "end your turn: the worker's report arrives as your next prompt";
+    data.insert("next".into(), json!(next));
+    lines.push(format!("next: {next}"));
+    (Value::Object(data), lines.join("\n"))
 }
 
 /// `agentRecord`: a record as an agent in a window reads it, without what it just gave.
@@ -1090,5 +1132,39 @@ mod tests {
         ));
         let goal = format!("Chart the tides\n\n{brief}");
         assert_eq!(without_brief(&goal), "Chart the tides");
+    }
+
+    #[test]
+    fn a_worker_start_says_a_short_receipt_with_next_last() {
+        let record = json!({"id": "a1b2c3d4", "agent": "claude", "model": "opus", "goal": "Chart the tides",
+            "worktree": {"path": "/w/lantern-cove/session-calm-cove-a1", "branch": "session/calm-cove-a1"},
+            "lastState": {"state": "working", "confidence": 0.85}, "tmux": {"session": "mesa", "window": "a1b2c3d4"}});
+        let record = record.as_object().unwrap();
+        let (data, text) = worker_receipt(
+            record,
+            Some("t-a1"),
+            &[("reused", None), ("warning", Some("slow".into()))],
+        );
+        let keys: Vec<&str> = data
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        assert_eq!(
+            keys,
+            [
+                "worker", "task", "branch", "worktree", "agent", "model", "state", "warning",
+                "next"
+            ]
+        );
+        assert!(data.to_string().len() < 400);
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(
+            lines[0],
+            "worker a1b2c3d4  task t-a1  branch session/calm-cove-a1  agent claude  model opus  state working"
+        );
+        assert_eq!(lines[1], "warning: slow");
+        assert!(lines[2].starts_with("next: end your turn"));
     }
 }

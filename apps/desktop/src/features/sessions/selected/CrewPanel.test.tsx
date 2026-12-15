@@ -345,6 +345,7 @@ test("a failed task's Retry here retries it in its worker's worktree", async () 
   expect(calls).toContainEqual([
     '--json',
     'worker',
+    '--full',
     '--task',
     't-moor0000',
     '--parent',

@@ -1681,7 +1681,7 @@ Example: `mesa open lantern-cove --goal "Read AGENTS.md, then summarise it"`
 
 ## worker
 
-### `mesa worker [project] [task] [--task <string>] [--agent <string>] [--model <string>] [--effort <string>] [--view <string>] [--branch <string>] [--parent <string>] [--task-file <string>] [--reuse] [--follow <string>] [--interrupt] [--ready] [--graph <string>] [--max <string>] [--keep-awake <string>]`
+### `mesa worker [project] [task] [--task <string>] [--agent <string>] [--model <string>] [--effort <string>] [--view <string>] [--branch <string>] [--parent <string>] [--task-file <string>] [--reuse] [--follow <string>] [--interrupt] [--ready] [--graph <string>] [--max <string>] [--keep-awake <string>] [--full]`
 
 Start a worker: a child of this session in its own worktree, with the task as its goal and the worker brief
 
@@ -1700,6 +1700,7 @@ Start a worker: a child of this session in its own worktree, with the task as it
 - `--graph <string>`: With --ready, only this task graph's tasks
 - `--max <string>`: With --ready, start at most this many (default 4)
 - `--keep-awake <string>`: Keep this worker awake after it reports, not put to sleep (sessions.workerSleepMinutes)
+- `--full`: With --json, print the whole session record and receipt, not the short receipt
 
 Example: `mesa worker lantern-cove "Rename tideTable to tideChart; fix the tests" --model sonnet`
 
