@@ -39,6 +39,7 @@ fn candidate_schema() -> S {
         "gate",
         "coordinator",
         "limit",
+        "cleanup",
     ];
     obj(vec![
         ("session", text()),
@@ -300,12 +301,14 @@ impl Store<'_> {
             distinct.push(entry);
         }
         // One notice per session, its newest; a coordinator's allow keeps its own beside it, and
-        // each plan limit's window its own.
+        // each plan limit's window and each cleanup its own.
         let key = |e: &Value| {
             let session = e["session"].as_str().unwrap_or_default();
             match e["kind"].as_str() {
                 Some("coordinator") => format!("{session}:coordinator"),
-                Some("limit") => format!("limit:{}", e["fingerprint"].as_str().unwrap_or_default()),
+                Some(kind @ ("limit" | "cleanup")) => {
+                    format!("{kind}:{}", e["fingerprint"].as_str().unwrap_or_default())
+                }
                 _ => session.to_owned(),
             }
         };
@@ -949,6 +952,24 @@ pub fn limit_notice(
         "target": {"kind": "usage"},
     });
     outcome(call, &Op::Notice(item, false, same))?
+        .ok()
+        .map(|_| ())
+}
+
+/// An unread notice that a sweep cleaned `project` (worktrees/sweep.rs): `title`, and under it
+/// `branches`.
+pub fn cleanup_notice(call: &Call, project: &str, title: &str, branches: &str) -> Option<()> {
+    let at = crate::shared::state::now_iso();
+    let item = json!({
+        "session": "",
+        "at": at,
+        "kind": "cleanup",
+        "title": title,
+        "detail": branches,
+        "fingerprint": hash20(&format!("cleanup:{project}:{at}")),
+        "target": {"kind": "inbox"},
+    });
+    outcome(call, &Op::Notice(item, false, Vec::new()))?
         .ok()
         .map(|_| ())
 }

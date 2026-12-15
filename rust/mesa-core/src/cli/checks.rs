@@ -52,12 +52,21 @@ fn refusal(call: &Call) -> Result<Option<String>, ExitCode> {
         "vault context" | "vault goals" if truthy("project") == given("general") => {
             "pass a project or --general, not both".into()
         }
+        "worktrees sweep" if given("after") && !given("preview") => {
+            "--after needs --preview".into()
+        }
         "worktrees apply" | "worktrees preview" => {
             let action = required(call, "action");
-            if ["remove", "recycle", "trash", "cleanup"].contains(&action) {
+            if !["remove", "recycle", "trash", "cleanup"].contains(&action) {
+                "action must be remove, recycle, trash, or cleanup".into()
+            } else if given("stale") && (action != "remove" || truthy("checkout") || given("force"))
+            {
+                "--stale goes with --action remove, with no checkout and no --force".into()
+            } else if !given("stale") && (given("only") || given("idle")) {
+                "--only and --idle need --stale".into()
+            } else {
                 return Ok(None);
             }
-            "action must be remove, recycle, trash, or cleanup".into()
         }
         "decisions key remove" | "decisions key set" => {
             // key set asks at a terminal before it names a bad provider: decisions/key_set.rs does both.

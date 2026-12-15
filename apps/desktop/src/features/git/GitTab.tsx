@@ -40,10 +40,12 @@ const VIEWS = [
 /** Git changes for the registered checkout and session worktrees, as the project's Git tab. */
 export function GitTab(props: {
   project: string;
+  /** The checkout it opens on; the project's main one without it. */
+  initialCheckout?: string;
   /** After this tab stages, unstages, commits or refreshes. */
   onChanged?: () => void;
 }) {
-  const [checkout, setCheckout] = useState('');
+  const [checkout, setCheckout] = useState(props.initialCheckout ?? '');
   const [view, setView] = useState<'status' | 'graph'>('status');
   const [selected, setSelected] = useState<GitSelection>();
   const [layout, setLayout] = useState<DiffLayout>('side-by-side');

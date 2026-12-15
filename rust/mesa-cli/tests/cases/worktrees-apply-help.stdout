@@ -7,6 +7,7 @@ Flags:
   --token <string>   Token returned by worktrees preview
   --force            Remove past local work the preview listed (forceable); never a running session
   --delete-branch    Recycle: also delete the old branch, if it is merged (git branch -d)
+  --stale            Remove the finished worktrees a --stale preview listed, each with its merged branch, up to the first that changed
 
 Global flags:
   --profile <string>  Select the profile (default: MESA_PROFILE, else "default")

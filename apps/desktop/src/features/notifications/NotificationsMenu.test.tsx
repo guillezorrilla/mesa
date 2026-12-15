@@ -3,6 +3,7 @@ import type { DoctorReport, InboxItem } from '@mesa/core';
 import { timeAgo } from '@mesa/core/browser';
 import { useState } from 'react';
 import { expect, test } from 'vitest';
+import { OpenSettingsContext } from '@/features/settings/useOpenSettings';
 import { click, envelope, failure, fakeBridge, renderWithMesa, toastTexts } from '@/lib/testing';
 import { NotificationsMenu } from './NotificationsMenu';
 
@@ -495,4 +496,38 @@ test('a plan limit notice shows its bar, opens Usage, and says whether sessions 
   expect(bar?.className).toContain('bg-state-waiting');
   await click(button('Open Usage'));
   expect(opened).toEqual(['usage']);
+});
+
+test('a cleanup notice names the branches that went and links to its setting', async () => {
+  const cleaned: InboxItem = {
+    id: '2026-09-23T11:00:00.000Z:cleanup',
+    session: '',
+    at: '2026-09-23T11:00:00.000Z',
+    kind: 'cleanup',
+    title: 'Cleaned 2 worktrees in lantern-cove, freed 2.1 GB',
+    detail: 'feat/tide, fix/buoy',
+    read: false,
+    target: { kind: 'inbox' },
+  };
+  const { bridge } = fakeBridge({ notifications: () => envelope([cleaned]) });
+  const opened: string[] = [];
+  const byTestId = await renderWithMesa(
+    <OpenSettingsContext.Provider value={(category) => opened.push(category)}>
+      <NotificationsMenu
+        open
+        onOpenChange={() => {}}
+        onSession={() => {}}
+        onDoctor={() => {}}
+        onAutomations={() => {}}
+        onSettings={() => {}}
+        onRecheck={async () => {}}
+      />
+    </OpenSettingsContext.Provider>,
+    bridge,
+  );
+  const panel = byTestId('inbox-panel')[0];
+  expect(panel?.textContent).toContain('Cleaned 2 worktrees in lantern-cove, freed 2.1 GB');
+  expect(panel?.textContent).toContain('feat/tide, fix/buoy');
+  await click(button('Cleanup settings'));
+  expect(opened).toEqual(['git']);
 });

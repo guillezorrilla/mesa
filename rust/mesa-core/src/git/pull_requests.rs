@@ -24,8 +24,7 @@ pub fn of_branch(cwd: &str, branch: &str) -> Result<Vec<Value>, &'static str> {
 /// `ghPrList`: `gh pr list --state all` in `cwd` with `extra`, read as pull requests. A gh
 /// that does not start reads as `failed`, one past its 30 s as `timeout`.
 fn gh_pr_list(cwd: &str, extra: &[&str]) -> Result<Vec<Value>, &'static str> {
-    const FIELDS: &str =
-        "number,title,url,state,isDraft,headRefName,isCrossRepository,updatedAt,mergedAt,closedAt";
+    const FIELDS: &str = "number,title,url,state,isDraft,headRefName,headRefOid,isCrossRepository,updatedAt,mergedAt,closedAt";
     let args: Vec<String> = ["pr", "list", "--state", "all"]
         .iter()
         .chain(extra)
@@ -63,7 +62,7 @@ fn pull_request(v: &Value) -> Option<Value> {
         .filter(|s| ["OPEN", "CLOSED", "MERGED"].contains(&s.as_str().unwrap_or_default()))?;
     let flag = |k: &str| o.get(k).filter(|v| v.is_boolean()).cloned();
     let nullable = |k: &str| o.get(k).filter(|v| v.is_null() || v.is_string()).cloned();
-    Some(json!({
+    let mut read = json!({
         "number": number,
         "title": text("title")?,
         "url": url,
@@ -74,7 +73,11 @@ fn pull_request(v: &Value) -> Option<Value> {
         "updatedAt": text("updatedAt")?,
         "mergedAt": nullable("mergedAt")?,
         "closedAt": nullable("closedAt")?,
-    }))
+    });
+    if let Some(tip) = text("headRefOid") {
+        read["headRefOid"] = tip;
+    }
+    Some(read)
 }
 
 /// `matchBranches`: each pull request from this repository whose head branch `branches` names,

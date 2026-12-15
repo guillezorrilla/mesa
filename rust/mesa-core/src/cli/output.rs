@@ -87,9 +87,10 @@ thread_local! {
 /// `f` with its failures kept (last_failure) but not said: a command run inside another's
 /// answer, as a hook starts a capture run, whose refusal is a warning nobody prints.
 pub fn quietly<R>(f: impl FnOnce() -> R) -> R {
-    QUIET.with(|q| q.set(true));
+    // Kept as it was, for one inside another.
+    let was = QUIET.with(|q| q.replace(true));
     let out = f();
-    QUIET.with(|q| q.set(false));
+    QUIET.with(|q| q.set(was));
     out
 }
 

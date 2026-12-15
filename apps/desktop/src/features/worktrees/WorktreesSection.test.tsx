@@ -34,6 +34,7 @@ function Section() {
       onSession={() => {}}
       onNewSession={() => {}}
       onNewWorktree={() => {}}
+      onChanges={() => {}}
     />
   ) : null;
 }

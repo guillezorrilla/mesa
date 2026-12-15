@@ -4,6 +4,9 @@ Preview a guarded worktree remove, recycle (reset for reuse), trash, or stale cl
 
 Flags:
   --action <string>  remove, recycle, trash, or cleanup
+  --stale            Remove: every finished worktree under one token (see worktrees stale)
+  --idle <string>    With --stale: days with no commit or file change (default 7)
+  --only <string>    With --stale: only this worktree, once per worktree
 
 Global flags:
   --profile <string>  Select the profile (default: MESA_PROFILE, else "default")

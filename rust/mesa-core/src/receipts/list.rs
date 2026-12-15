@@ -14,7 +14,7 @@ const LIMIT: usize = 20;
 /// vault/receipt-file.ts RECEIPT_TYPES (receipts/store.rs keeps its copy private).
 const TYPES: [&str; 4] = ["session", "skill", "decision", "action"];
 /// receipts/policy.ts RECORD_KINDS (receipts/store.rs keeps its copy private).
-const KINDS: [&str; 10] = [
+const KINDS: [&str; 11] = [
     "decision",
     "guardrail",
     "vault-change",
@@ -25,6 +25,7 @@ const KINDS: [&str; 10] = [
     "merge",
     "phone",
     "answer",
+    "worktree-cleanup",
 ];
 
 pub fn answer(call: &Call) -> Option<ExitCode> {

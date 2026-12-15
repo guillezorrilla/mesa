@@ -207,3 +207,13 @@ export type { WorktreeDetails } from './worktrees/details.js';
 export type { WorktreeAction } from './worktrees/facts.js';
 export type { WorktreeRow } from './worktrees/inventory.js';
 export type { WorktreePreview } from './worktrees/preview.js';
+export type {
+  RemovedWorktree,
+  StalePreview,
+  StaleRemoved,
+  StaleWorktree,
+  StaleWorktrees,
+  Sweep,
+  SweepPreview,
+  WorktreeProgress,
+} from './worktrees/stale.js';

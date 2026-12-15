@@ -11,6 +11,7 @@ import {
 import { useState } from 'react';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Switch } from '@/components/ui/switch';
+import { CleanupAfterRow } from './CleanupAfterRow';
 import { TextField } from './controls/TextField';
 import { commaList, lineList } from './controls/textLists';
 import { SettingRow } from './SettingRow';
@@ -206,8 +207,9 @@ export function WorktreeSettingsPanel() {
       <SettingSection
         id="cleanup"
         title="Cleanup"
-        description="What removing a worktree takes with it"
+        description="What removing a worktree takes with it, and when Mesa does it by itself"
       >
+        <CleanupAfterRow />
         <SettingRow
           icon={GitBranchMinus}
           title="Delete branch by default"

@@ -32,6 +32,8 @@ export function OverviewTab(props: {
     kind: 'main' | 'worktree' | 'terminal',
     checkout?: string,
   ) => void;
+  /** Shows the changes in a worktree, in the Git tab. */
+  onChanges: (checkout: string) => void;
 }) {
   const { project, worktrees, acting } = props;
   const run = useRun();
@@ -76,6 +78,7 @@ export function OverviewTab(props: {
           onSession={props.onSession}
           onNewSession={(checkout) => props.onNewSession(project.name, 'main', checkout)}
           onNewWorktree={() => props.onNewSession(project.name, 'worktree')}
+          onChanges={props.onChanges}
         />
       )}
       <RecentSessions

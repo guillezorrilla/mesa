@@ -9,7 +9,7 @@ Flags:
   --limit <string>    How many to list (default 20)
   --session <string>  Only the receipts of this Mesa session id
   --project <string>  Only the receipts of this project
-  --kind <string>     Only one kind: decision, guardrail, vault-change, connection, refresh, automation, capture, merge, phone, answer
+  --kind <string>     Only one kind: decision, guardrail, vault-change, connection, refresh, automation, capture, merge, phone, answer, worktree-cleanup
   --type <string>     Only the receipts of one type: session, skill, decision, action
 
 Global flags:

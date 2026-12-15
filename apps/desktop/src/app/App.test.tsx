@@ -3002,6 +3002,7 @@ test('shortcut settings validate conflicts and update the active profile key', a
       setupWhile: 'block',
       teardown: [],
       deleteBranch: false,
+      cleanupAfterDays: 0,
     },
     shortcuts,
     projects: { sort: 'name' },
@@ -3939,12 +3940,6 @@ test('worktree cards start a session in a worktree, recycle it, and remove one w
     'lantern-cove',
     '/h/feature',
   ]);
-  // Nothing stale: Cleanup waits.
-  expect(
-    [...document.querySelectorAll<HTMLButtonElement>('button')]
-      .find((b) => b.textContent === 'Cleanup')
-      ?.hasAttribute('disabled'),
-  ).toBe(true);
 });
 
 test('a worktree card shows its state: a session in it, its changes or clean, commits ahead, and age', async () => {

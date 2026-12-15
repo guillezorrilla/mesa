@@ -29,6 +29,18 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         Ok(inventory) => inventory,
         Err(code) => return Some(code),
     };
+    let marks = match crate::worktrees::marks::read(call) {
+        Ok(marks) => marks,
+        Err(failure) => return Some(failure.answer(json)),
+    };
+    for row in &mut rows {
+        if marks
+            .get(row["path"].as_str().unwrap_or_default())
+            .is_some_and(|m| m["pinned"] == true)
+        {
+            row["pinned"] = json!(true);
+        }
+    }
     let (branch, holder) = (flag("branch"), flag("holder"));
     rows.retain(|r| {
         branch.is_none_or(|b| r["branch"].as_str().is_some_and(|x| x.contains(b)))
@@ -353,7 +365,7 @@ const FRESH_MS: i64 = 10 * 60_000;
 /// worktrees/sizes.ts `measureSizes`: each path's size on disk (`du -sk`, four at once, 60 s
 /// each) and when it was measured, reused from the cache `file` for 10 minutes unless
 /// `refresh`; a size that cannot be measured is null. New sizes are written back under the lock.
-fn measure_sizes(
+pub(crate) fn measure_sizes(
     file: &Path,
     paths: &[String],
     refresh: bool,
@@ -452,7 +464,7 @@ fn du_bytes(output: &str) -> Option<f64> {
 }
 
 /// lib/format.ts `formatBytes`: bytes in B, KB, MB, GB or TB, one decimal past B.
-fn format_bytes(bytes: f64) -> String {
+pub(crate) fn format_bytes(bytes: f64) -> String {
     const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
     let (mut value, mut unit) = (bytes, 0);
     // 999.95 KB would print as 1000.0 KB: it reads as the next unit.

@@ -23,6 +23,8 @@ export function ActionDialog(props: {
   title: ReactNode;
   description: ReactNode;
   wide?: boolean;
+  /** 640 px, for a list. */
+  list?: boolean;
   split?: boolean;
   /** A line at the footer's start, beside the buttons. */
   note?: ReactNode;
@@ -46,9 +48,11 @@ export function ActionDialog(props: {
           'max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)]',
           props.split
             ? 'gap-0 p-0 sm:max-w-[min(1080px,calc(100%-2rem))]'
-            : props.wide
-              ? 'sm:max-w-lg'
-              : 'sm:max-w-md',
+            : props.list
+              ? 'sm:max-w-[640px]'
+              : props.wide
+                ? 'sm:max-w-lg'
+                : 'sm:max-w-md',
         )}
         onCloseAutoFocus={
           props.returnFocus

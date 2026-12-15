@@ -1,6 +1,14 @@
 import type { InboxFix, InboxItem } from '@mesa/core';
 import { timeAgo } from '@mesa/core/browser';
-import { CircleAlert, CircleCheck, Info, ShieldCheck, TriangleAlert, X } from 'lucide-react';
+import {
+  CircleAlert,
+  CircleCheck,
+  FolderGit2,
+  Info,
+  ShieldCheck,
+  TriangleAlert,
+  X,
+} from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
 import { Muted } from '@/components/Muted';
 import { useOpenSettings } from '@/features/settings/useOpenSettings';
@@ -28,6 +36,7 @@ const ICON = {
   release: [Info, 'text-state-working'],
   coordinator: [ShieldCheck, 'text-muted-foreground'],
   limit: [TriangleAlert, 'text-state-waiting'],
+  cleanup: [FolderGit2, 'text-muted-foreground'],
 } as const;
 
 const PILL =
@@ -74,7 +83,9 @@ export function NotificationRow(props: {
             >
               {item.title}
             </button>
-            <Muted size="xs">{item.detail ?? item.sessionTitle ?? ''}</Muted>
+            <Muted size="xs" className={cn(item.kind === 'cleanup' && 'font-mono')}>
+              {item.detail ?? item.sessionTitle ?? ''}
+            </Muted>
           </>
         )}
         {item.kind === 'doctor' && (
@@ -96,6 +107,7 @@ export function NotificationRow(props: {
         )}
         {item.gate && <GateOptions gate={item.gate} onDone={props.onGateDone} />}
         {item.kind === 'limit' && <LimitNotice item={item} onOpen={() => props.onOpen(item)} />}
+        {item.kind === 'cleanup' && <CleanupSettingsPill />}
         {item.kind === 'automation' && (
           <button type="button" className={PILL} onClick={() => props.onOpen(item)}>
             Review automation
@@ -115,6 +127,21 @@ export function NotificationRow(props: {
         />
       </div>
     </li>
+  );
+}
+
+/** A cleanup notice's way to the setting that ran it. */
+function CleanupSettingsPill() {
+  const openSettings = useOpenSettings();
+  return (
+    <button
+      type="button"
+      className={PILL}
+      disabled={!openSettings}
+      onClick={() => openSettings?.('git')}
+    >
+      Cleanup settings
+    </button>
   );
 }
 

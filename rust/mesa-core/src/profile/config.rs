@@ -345,6 +345,7 @@ fn shape() -> S {
                         ("setupWhile", pick(&["block", "parallel"], "block")),
                         ("teardown", argv()),
                         ("deleteBranch", boolean(false)),
+                        ("cleanupAfterDays", def(int(0.0, 3650.0), json!(0))),
                     ]),
                     vec![(
                         |w| {

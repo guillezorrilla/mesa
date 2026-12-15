@@ -74,6 +74,8 @@ export function ProjectScreen(props: {
   const overview = useOverviewState(project);
   const worktrees = useCommand('worktrees.list', { project: project.name });
   const [gitRevision, setGitRevision] = useState(0);
+  // The worktree the Git tab was opened on from the Overview.
+  const [gitCheckout, setGitCheckout] = useState<string>();
   const gitChanges = useGitChangeCount(project.name, gitRevision);
   // The count comes from the app's one read of every project; only the Reviews tab reads its own.
   const prs = useSharedPrs();
@@ -117,7 +119,10 @@ export function ProjectScreen(props: {
         gitChanges={gitChanges}
         reviews={reviews}
         filesDirty={props.filesDirty}
-        onTab={setTab}
+        onTab={(next) => {
+          setGitCheckout(undefined);
+          setTab(next);
+        }}
         onDiscard={() => props.onFilesDirtyChange(false)}
       />
       {tab === 'overview' ? (
@@ -130,6 +135,10 @@ export function ProjectScreen(props: {
           act={act}
           onSession={props.onSession}
           onNewSession={props.onNewSession}
+          onChanges={(checkout) => {
+            setGitCheckout(checkout);
+            setTab('git');
+          }}
         />
       ) : tab === 'vault' ? (
         <VaultTab
@@ -156,6 +165,7 @@ export function ProjectScreen(props: {
         <GitTab
           key={project.name}
           project={project.name}
+          initialCheckout={gitCheckout}
           onChanged={() => setGitRevision((last) => last + 1)}
         />
       ) : tab === 'files' ? (

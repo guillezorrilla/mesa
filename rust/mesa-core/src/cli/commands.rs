@@ -535,6 +535,12 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "log" => crate::vault::daily::log(call),
         "daily" => crate::vault::daily::daily(call),
         "worktrees list" => crate::worktrees::list::answer(call),
+        "worktrees stale" => crate::worktrees::stale::answer(call),
+        "worktrees pin" | "worktrees unpin" | "worktrees visit" => {
+            crate::worktrees::marks::answer(call)
+        }
+        "worktrees sweep" => crate::worktrees::sweep::answer(call),
+        "worktrees progress" => crate::worktrees::progress::answer(call),
         "backup create" => crate::profile::backup::create(call),
         "worktrees create" => crate::worktrees::create::create(call),
         "skills list" | "skills sync" | "skills read" | "skills write" | "skills set" => {

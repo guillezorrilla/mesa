@@ -20,34 +20,24 @@ export function WorktreeDialog(props: {
   const force = !preview.allowed && preview.forceable;
   const blocked = !preview.allowed && !preview.forceable;
   const title =
-    preview.action === 'cleanup'
-      ? 'Clean up missing worktrees?'
-      : preview.action === 'recycle'
-        ? `Recycle ${props.name}?`
-        : force
-          ? 'Worktree has unsaved work'
-          : `Remove ${props.name}?`;
+    preview.action === 'recycle'
+      ? `Recycle ${props.name}?`
+      : force
+        ? 'Worktree has unsaved work'
+        : `Remove ${props.name}?`;
   const description =
-    preview.action === 'cleanup'
-      ? `Git forgets ${preview.paths.length} worktree(s) whose folders are gone.`
-      : preview.action === 'recycle'
-        ? `Resets it to ${preview.base ?? 'the default branch'}, detached, for a new session.${preview.branch ? ` Branch ${preview.branch} stays.` : ''}`
-        : force
-          ? `Removing ${props.name} loses what is listed below.`
-          : `Its folder goes; ${preview.branch ? `branch ${preview.branch}` : 'its branch'} stays.`;
+    preview.action === 'recycle'
+      ? `Resets it to ${preview.base ?? 'the default branch'}, detached, for a new session.${preview.branch ? ` Branch ${preview.branch} stays.` : ''}`
+      : force
+        ? `Removing ${props.name} loses what is listed below.`
+        : `Its folder goes; ${preview.branch ? `branch ${preview.branch}` : 'its branch'} stays.`;
   return (
     <ActionDialog
       testId="worktree-dialog"
       title={title}
       description={description}
       submit={{
-        label: force
-          ? 'Delete anyway'
-          : preview.action === 'recycle'
-            ? 'Recycle'
-            : preview.action === 'cleanup'
-              ? 'Clean up'
-              : 'Remove',
+        label: force ? 'Delete anyway' : preview.action === 'recycle' ? 'Recycle' : 'Remove',
         testId: 'worktree-confirm',
         disabled: blocked || props.busy,
         variant: preview.action === 'remove' ? 'destructive' : 'default',

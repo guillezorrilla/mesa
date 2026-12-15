@@ -16,6 +16,9 @@ use crate::worktrees::list::Inventory;
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let (project, action) = (call.arg("project"), call.flag("action"));
+    if call.values.given("stale") {
+        return Some(crate::worktrees::batch::preview(call).unwrap_or_else(|code| code));
+    }
     Some(match preview(call, project, action, call.one("checkout")) {
         Ok((data, _)) => {
             let reasons = words(&data["reasons"]);
