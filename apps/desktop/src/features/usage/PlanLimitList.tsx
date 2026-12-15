@@ -11,8 +11,12 @@ export type LimitGauge = { label: string; percent: number; resets?: string };
 export type PercentShown = 'used' | 'remaining';
 
 /** `38% used` or `62% left`. */
+/** The share a bar fills and its number count: of what is used, or of what is left. */
+export const shownValue = (percent: number, shown: PercentShown) =>
+  shown === 'used' ? percent : 100 - percent;
+
 export const percentText = (percent: number, shown: PercentShown = 'used') =>
-  shown === 'used' ? `${Math.round(percent)}% used` : `${Math.round(100 - percent)}% left`;
+  `${Math.round(shownValue(percent, shown))}% ${shown === 'used' ? 'used' : 'left'}`;
 
 /**
  * Plan limits as gauges (#1218, #1315): each a bar toned as the context bar is, its percent and
@@ -35,7 +39,7 @@ export function PlanLimitList(props: {
             </span>
           </div>
           <Progress
-            value={shown === 'used' ? limit.percent : 100 - limit.percent}
+            value={shownValue(limit.percent, shown)}
             aria-label={`${limit.label}: ${percentText(limit.percent, shown)}`}
             className={cn('h-1.5', toneIndicator(limitTone(limit.percent)))}
           />

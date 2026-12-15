@@ -1,5 +1,5 @@
 import type { AgentLimits } from '@mesa/core';
-import { limitTone } from '@mesa/core/browser';
+import { limitStatusText, limitTone } from '@mesa/core/browser';
 import { TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card';
@@ -9,12 +9,15 @@ import { cn } from '@/lib/utils';
 import { AgentMark } from './AgentLabel';
 import { LimitDetails } from './LimitDetails';
 import { isStale } from './limitText';
-import type { PercentShown } from './PlanLimitList';
+import { type PercentShown, shownValue } from './PlanLimitList';
 import type { ChipStyle } from './statusBarFit';
 
-/** The percent a chip shows: of what is used, or of what is left. */
-const shownPercent = (percent: number, shown: PercentShown) =>
-  Math.round(shown === 'used' ? percent : 100 - percent);
+export const TINT = {
+  normal: '',
+  amber: 'bg-state-waiting/15 ring-1 ring-state-waiting/40',
+  red: 'bg-destructive/15 ring-1 ring-destructive/40',
+} as const;
+const MARK = { amber: 'text-state-waiting', red: 'text-destructive' } as const;
 
 /**
  * One agent's chip in the status bar (#1315): its mark, then each window (Detailed) or its tightest
@@ -36,7 +39,20 @@ export function LimitChip(props: {
   const { agent, shown } = props;
   const [open, setOpen] = useState(false);
   const tightest = agent.tightest ?? agent.limits?.[0];
-  if (!tightest) return null;
+  if (!tightest)
+    return (
+      <button
+        type="button"
+        data-testid={`limit-chip-${agent.agent}`}
+        aria-label={`${agent.name} plan limit: ${limitStatusText(agent)}`}
+        title={limitStatusText(agent)}
+        onClick={props.onRoster}
+        className="flex h-5 shrink-0 items-center gap-1 rounded px-1.5 text-xs text-muted-foreground hover:bg-accent"
+      >
+        <AgentMark agent={agent.agent} />
+        <span aria-hidden>?</span>
+      </button>
+    );
   const tone = limitTone(tightest.percent);
   const windows = props.style === 'detailed' ? (agent.limits ?? []) : [tightest];
   const words = shown === 'used' ? 'used' : 'left';
@@ -53,14 +69,14 @@ export function LimitChip(props: {
           type="button"
           data-testid={`limit-chip-${agent.agent}`}
           data-tone={tone}
-          aria-label={`${agent.name} plan limit, ${shownPercent(tightest.percent, shown)} percent ${words}`}
+          aria-label={`${agent.name} plan limit, ${Math.round(shownValue(tightest.percent, shown))} percent ${words}`}
           onClick={() => {
             setOpen(false);
             props.onRoster();
           }}
           className={cn(
             'flex h-5 shrink-0 items-center gap-1.5 rounded px-1.5 text-xs tabular-nums outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50',
-            tone !== 'normal' && 'bg-state-waiting/15 ring-1 ring-state-waiting/40',
+            TINT[tone],
             isStale(agent, Date.now()) && 'opacity-60',
           )}
         >
@@ -72,15 +88,15 @@ export function LimitChip(props: {
               )}
               {props.style !== 'bare' && (
                 <Progress
-                  value={shown === 'used' ? limit.percent : 100 - limit.percent}
+                  value={shownValue(limit.percent, shown)}
                   aria-hidden
                   className={cn('h-1 w-12', toneIndicator(limitTone(limit.percent)))}
                 />
               )}
-              <span>{shownPercent(limit.percent, shown)}%</span>
+              <span>{Math.round(shownValue(limit.percent, shown))}%</span>
             </span>
           ))}
-          {tone !== 'normal' && <TriangleAlert aria-hidden className="size-3 text-state-waiting" />}
+          {tone !== 'normal' && <TriangleAlert aria-hidden className={cn('size-3', MARK[tone])} />}
         </button>
       </HoverCardTrigger>
       <HoverCardContent side="top" align="start" className="w-80 p-0">

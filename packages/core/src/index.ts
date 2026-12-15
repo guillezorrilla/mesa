@@ -186,7 +186,6 @@ export type { TicketStart } from './tickets/ticket-start.js';
 export type { UpdateChannel } from './update/feeds.js';
 export type {
   AgentLimits,
-  LimitStatus,
   PlanLimitsReport,
   PlanLimitWindow,
 } from './usage/limits.js';

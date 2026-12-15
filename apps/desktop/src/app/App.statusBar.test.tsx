@@ -61,8 +61,10 @@ test('the status bar shows a chip per agent with a reading; focus shows its deta
   // Below 1100 px the bar is Compact: the tightest window alone.
   expect(chip('claude')?.textContent).toBe('C38%');
   expect(chip('codex')?.textContent).toBe('X12%');
-  // An agent with no reading shows no chip.
-  expect(chip('antigravity')).toBeUndefined();
+  // An installed agent with no numbers shows its status, never zero.
+  expect(chip('antigravity')?.getAttribute('aria-label')).toBe(
+    'Antigravity plan limit: Not signed in',
+  );
   // A stale reading is dimmed, and its details give its age.
   expect(chip('claude')?.className).not.toContain('opacity-60');
   expect(chip('codex')?.className).toContain('opacity-60');
@@ -109,6 +111,17 @@ test('a limit at 80 percent takes the warning tint and mark', async () => {
   expect(chip('claude')?.querySelector('svg')).not.toBeNull();
 });
 
+test('a limit at 95 percent takes the red tint', async () => {
+  const full = {
+    ...claude,
+    tightest: { label: 'Current session', kind: '5h', window: '5-hour', percent: 96 },
+  };
+  const { bridge } = fakeBridge({ 'usage limits': () => envelope({ agents: [full] }) });
+  await renderWithMesa(<App />, bridge);
+  expect(chip('claude')?.dataset.tone).toBe('red');
+  expect(chip('claude')?.className).toContain('bg-destructive/15');
+});
+
 test('wide and Detailed, a chip shows every window; % left counts what is left; a hidden agent has no chip', async () => {
   atWidth(1400);
   const config = await withAppearance({
@@ -139,17 +152,21 @@ test('in a narrow window the bars go, then chips fold into +N, the tightest kept
   expect(text('limit-roster')).toContain('Codex');
 });
 
-test('no reading leaves the bar empty, and the setting off hides it while limits are still read', async () => {
+test('with no reading the chip opens the roster with its status, never zero', async () => {
   const { bridge } = fakeBridge({ 'usage limits': () => envelope({ agents: [signedOut] }) });
   await renderWithMesa(<App />, bridge);
-  expect(document.querySelector('[data-testid="status-bar"]')?.children.length).toBe(0);
+  expect(chip('antigravity')?.textContent).toBe('A?');
+  await click(chip('antigravity'));
+  expect(text('roster-antigravity')).toContain('Not signed in');
+  expect(text('roster-antigravity')).not.toContain('0%');
+});
 
+test('the setting off hides the bar while limits are still read', async () => {
   const off = await withAppearance({ statusBar: false });
   const hidden = fakeBridge({
     config: () => envelope(off),
     'usage limits': () => envelope({ agents: [claude] }),
   });
-  document.body.innerHTML = '';
   await renderWithMesa(<App />, hidden.bridge);
   expect(document.querySelector('[data-testid="status-bar"]')).toBeNull();
   expect(hidden.calls.some((args) => args.join(' ').endsWith('usage limits'))).toBe(true);

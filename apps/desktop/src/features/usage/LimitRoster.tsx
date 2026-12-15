@@ -10,7 +10,7 @@ import { toneIndicator } from '@/features/sessions/ContextBar';
 import { cn } from '@/lib/utils';
 import { AgentMark } from './AgentLabel';
 import { balanceText, soonestReset } from './limitText';
-import { type PercentShown, percentText } from './PlanLimitList';
+import { type PercentShown, percentText, shownValue } from './PlanLimitList';
 
 type Layout = Config['appearance']['statusBarLayout'];
 
@@ -147,12 +147,12 @@ function RosterRow(props: {
         >
           <span className="truncate text-muted-foreground">{limit.window}</span>
           <Progress
-            value={shown === 'used' ? limit.percent : 100 - limit.percent}
+            value={shownValue(limit.percent, shown)}
             aria-label={`${agent.name} ${limit.window}: ${percentText(limit.percent, shown)}`}
             className={cn('h-1.5', toneIndicator(limitTone(limit.percent)))}
           />
           <span className="text-right font-medium tabular-nums">
-            {Math.round(shown === 'used' ? limit.percent : 100 - limit.percent)}%
+            {Math.round(shownValue(limit.percent, shown))}%
           </span>
         </div>
       ))}

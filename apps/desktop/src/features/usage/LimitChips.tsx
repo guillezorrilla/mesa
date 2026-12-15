@@ -1,11 +1,11 @@
 import type { AgentLimits, Config } from '@mesa/core';
 import { limitTone } from '@mesa/core/browser';
 import { cn } from '@/lib/utils';
-import { LimitChip } from './LimitChip';
+import { LimitChip, TINT } from './LimitChip';
 import { statusBarFit } from './statusBarFit';
 
 /**
- * The status bar's chips (#1315): one per agent with a reading and not hidden, tightest first,
+ * The status bar's chips (#1315): one per installed agent not hidden, tightest first,
  * styled and folded into +N to fit `width` (statusBarFit); +N and each chip open the Usage
  * popover. The bar and its Settings preview draw them.
  */
@@ -23,10 +23,9 @@ export function LimitChips(props: {
   onUsage: () => void;
 }) {
   const { appearance } = props;
+  // Every installed agent (the CLI leaves the rest out); one with no numbers shows its status.
   const agents = props.agents.filter(
-    (agent) =>
-      agent.limits?.length &&
-      !(appearance.statusBarHidden as readonly string[]).includes(agent.agent),
+    (agent) => !(appearance.statusBarHidden as readonly string[]).includes(agent.agent),
   );
   const fit = statusBarFit(
     props.width,
@@ -34,7 +33,7 @@ export function LimitChips(props: {
     appearance.statusBarLayout,
   );
   const folded = agents.slice(fit.shown);
-  const warn = folded.some((agent) => limitTone(agent.tightest?.percent ?? 0) !== 'normal');
+  const worst = limitTone(Math.max(0, ...folded.map((agent) => agent.tightest?.percent ?? 0)));
   return (
     <>
       {agents.slice(0, fit.shown).map((agent) => (
@@ -57,7 +56,7 @@ export function LimitChips(props: {
           onClick={props.onRoster}
           className={cn(
             'h-5 shrink-0 rounded px-1.5 text-xs tabular-nums hover:bg-accent',
-            warn && 'bg-state-waiting/15 ring-1 ring-state-waiting/40',
+            TINT[worst],
           )}
         >
           +{folded.length}
