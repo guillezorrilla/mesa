@@ -24,7 +24,7 @@ codex-appserver-events = { path = "../crates/codex-appserver-events" }
 js-json = { path = "../crates/js-json" }
 yaml = { path = "../crates/yaml" }
 tungstenite = { version = "=0.30.0", features = ["rustls-tls-webpki-roots"] }
-rustls = { version = "=0.23.45", default-features = false, features = ["ring", "std", "tls12"] }
+rustls = { version = "=0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
 notify = "=8.2.2"
 defuddle = { path = "../crates/defuddle" }
 
