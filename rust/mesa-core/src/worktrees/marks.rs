@@ -12,7 +12,7 @@ use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data, usage_error};
 use crate::shared::state::{iso, now_iso, now_ms};
 
-const DAY_MS: i64 = 86_400_000;
+pub(crate) const DAY_MS: i64 = 86_400_000;
 
 fn file(call: &Call) -> PathBuf {
     Path::new(&crate::profile::context::path_of(call, "root")).join("worktree-marks.json")
@@ -30,6 +30,11 @@ pub(crate) fn read(call: &Call) -> Result<Map<String, Value>, Failure> {
             format!("{} does not read; fix or delete it", file.display()),
         )),
     }
+}
+
+/// Whether the person pinned `path`.
+pub(crate) fn is_pinned(marks: &Map<String, Value>, path: &str) -> bool {
+    marks.get(path).is_some_and(|mark| mark["pinned"] == true)
 }
 
 /// `path`'s mark `key` set to `value`, or removed; a worktree with no marks left is dropped.

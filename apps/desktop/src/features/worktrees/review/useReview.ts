@@ -1,16 +1,12 @@
-import type { StaleRemoved, StaleWorktree, WorktreeProgress } from '@mesa/core';
-import { counted, formatBytes } from '@mesa/core/browser';
+import type { StaleWorktree } from '@mesa/core';
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
-import { said, useToast } from '@/components/Toast';
+import { useToast } from '@/components/Toast';
 import { useClient } from '@/lib/MesaRoot';
 import { useCall } from '@/lib/useCommand';
+import { removalMessage } from './removalMessage';
+import { forgetLost, removeFinished } from './removeFinished';
 import { reviewOf, without } from './reviewStore';
-
-/** How often a running scan's or removal's progress is read. */
-const LOOK_MS = 1_000;
-
-export const bytesOf = (rows: readonly { sizeBytes: number | null }[]) =>
-  rows.reduce((sum, row) => sum + (row.sizeBytes ?? 0), 0);
+import { watchProgress } from './watchProgress';
 
 /**
  * A project's Review worktrees (reviewStore.ts) and what it does: scan, pin, and remove what is
@@ -33,21 +29,6 @@ export function useReview(project: string, onChanged: () => Promise<unknown>) {
   }, [review.swept]);
 
   const actions = useMemo(() => {
-    /** `work`, with the project's progress read while it runs. */
-    const watched = async <T>(work: Promise<T>, look: (at: WorktreeProgress) => void) => {
-      let running = true;
-      const timer = window.setInterval(async () => {
-        const at = await call('worktrees.progress', { project });
-        if (running && at.ok) look(at.data);
-      }, LOOK_MS);
-      try {
-        return await work;
-      } finally {
-        running = false;
-        window.clearInterval(timer);
-      }
-    };
-
     const scan = async () => {
       const { scanning, removing } = store.get();
       if (scanning || removing) return;
@@ -56,9 +37,14 @@ export function useReview(project: string, onChanged: () => Promise<unknown>) {
         failed: {},
         stopped: undefined,
       });
-      const found = await watched(call('worktrees.stale', { project }), (at) => {
-        if (at.scan) store.set({ scanning: at.scan });
-      });
+      const found = await watchProgress(
+        call,
+        project,
+        call('worktrees.stale', { project }),
+        (at) => {
+          if (at.scan) store.set({ scanning: at.scan });
+        },
+      );
       store.set({ scanning: undefined });
       if (!found.ok) return toast(found.error.message);
       store.set({ scan: found.data, scannedAt: new Date().toISOString() });
@@ -67,44 +53,9 @@ export function useReview(project: string, onChanged: () => Promise<unknown>) {
     const pin = async (row: StaleWorktree) => {
       const kept = await call('worktrees.pin', { project, path: row.path, pinned: true });
       if (!kept.ok) return toast(kept.error.message);
-      store.set({ scan: without(store.get().scan, new Set([row.path])) });
+      store.set({ scan: without(store.get().scan, [row]) });
       void changed.current();
       toast(`Pinned ${row.branch}: Cleanup leaves it out until you unpin its card`, 'confirmation');
-    };
-
-    /** Forgets the registrations whose folder is gone; why not, when it is refused. */
-    const forgetLost = async () => {
-      const preview = await call('worktrees.preview', { project, action: 'cleanup' });
-      if (!preview.ok) return preview.error.message;
-      if (!preview.data.allowed) return preview.data.reasons.join('; ');
-      const { token } = preview.data;
-      const done = await call('worktrees.apply', { project, action: 'cleanup', token });
-      return done.ok ? done.data.warning : done.error.message;
-    };
-
-    /** The batch under one token: what it removed and where it stopped, or why it did not start. */
-    const removeBatch = async (
-      paths: string[],
-    ): Promise<{ removed?: StaleRemoved; failed: Record<string, string>; error?: string }> => {
-      const preview = await call('worktrees.previewStale', { project, paths });
-      if (!preview.ok) return { failed: {}, error: preview.error.message };
-      // One that is no longer finished stops it here, before anything is removed.
-      const failed = Object.fromEntries(
-        preview.data.leftOut.map(({ path, reason }) => [path, reason]),
-      );
-      for (const path of paths) {
-        if (!failed[path] && !preview.data.rows.some((row) => row.path === path)) {
-          failed[path] = 'it is no longer a worktree of this project';
-        }
-      }
-      if (Object.keys(failed).length > 0) return { failed };
-      const { token } = preview.data;
-      const applied = await watched(call('worktrees.applyStale', { project, token }), (at) => {
-        if (at.remove) store.set({ removing: at.remove });
-      });
-      if (!applied.ok) return { failed: {}, error: applied.error.message };
-      const stop = applied.data.failed;
-      return { removed: applied.data, failed: stop ? { [stop.path]: stop.message } : {} };
     };
 
     const remove = async (rows: readonly StaleWorktree[], lost: number) => {
@@ -115,46 +66,26 @@ export function useReview(project: string, onChanged: () => Promise<unknown>) {
         removing: { total: rows.length, rows: [], current: rows[0]?.path },
         stopped: undefined,
       });
-      const notForgotten = lost > 0 ? await forgetLost() : undefined;
-      const { removed, failed, error } =
-        rows.length > 0
-          ? await removeBatch(rows.map((row) => row.path))
-          : { removed: undefined, failed: {}, error: undefined };
+      const notForgotten = lost > 0 ? await forgetLost(call, project) : undefined;
+      const paths = rows.map((row) => row.path);
+      const removal = await removeFinished(call, project, paths, (at) =>
+        store.set({ removing: at }),
+      );
+      const { removed, failed, error } = removal;
       const gone = removed?.rows ?? [];
-      const freedBytes = removed?.freedBytes ?? 0;
-      const stuck = Object.keys(failed);
+      const isStuck = Object.keys(failed).length > 0;
       const wasOpen = store.get().open;
-      const stays = stuck.length > 0 || error !== undefined || notForgotten !== undefined;
+      const stays = isStuck || error !== undefined || notForgotten !== undefined;
       store.set({
         removing: undefined,
-        scan: without(store.get().scan, new Set(gone.map((row) => row.path))),
+        scan: without(store.get().scan, gone),
         failed: { ...before, ...failed },
-        stopped: stuck.length > 0 ? { count: gone.length, freedBytes } : undefined,
+        stopped: isStuck ? { count: gone.length, freedBytes: removed?.freedBytes ?? 0 } : undefined,
         open: wasOpen && stays,
       });
       await changed.current();
-      const done = [
-        ...(gone.length > 0
-          ? [`Removed ${counted(gone.length, 'worktree')}, freed ${formatBytes(freedBytes)}`]
-          : []),
-        ...(lost > 0 && notForgotten === undefined
-          ? [`${gone.length > 0 ? 'forgot' : 'Forgot'} ${counted(lost, 'lost registration')}`]
-          : []),
-      ].join('; ');
-      const branchOf = (path: string) => rows.find((row) => row.path === path)?.branch ?? path;
-      const warning = [
-        ...(error ? [error] : []),
-        ...(notForgotten ? [notForgotten] : []),
-        ...gone.flatMap((row) =>
-          row.branchKept ? [`kept branch ${row.branch}: ${row.branchKept}`] : [],
-        ),
-        // The open dialog says it in its row.
-        ...(wasOpen ? [] : stuck.map((path) => `${branchOf(path)} stays: ${failed[path]}`)),
-      ].join('; ');
-      if (done) {
-        const message = said(done, warning ? { warning } : undefined);
-        toast(message.text, message.tone);
-      } else if (warning) toast(warning);
+      const message = removalMessage({ rows, lost, removal, notForgotten, open: wasOpen });
+      if (message) toast(message.text, message.tone);
     };
 
     return {

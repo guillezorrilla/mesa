@@ -3,8 +3,8 @@ import { counted, formatBytes } from '@mesa/core/browser';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Progress } from '@/components/ui/progress';
+import { totalBytes } from '../finished/totals';
 import type { Review } from './reviewStore';
-import { bytesOf } from './useReview';
 
 /**
  * Review worktrees' footer: all or none of the rows and the button that says what it removes and
@@ -29,7 +29,7 @@ export function ReviewFooter(props: {
         <div className="mr-4 flex-1 space-y-2">
           <p className="text-xs text-muted-foreground" aria-live="polite">
             Removing {Math.min(gone + 1, removing.total)} of {removing.total},{' '}
-            {formatBytes(bytesOf(removing.rows))} freed so far
+            {formatBytes(totalBytes(removing.rows))} freed so far
           </p>
           <Progress
             aria-label="Removing worktrees"
@@ -46,11 +46,12 @@ export function ReviewFooter(props: {
   const able = props.rows.filter((row) => !(row.path in review.failed));
   const chosen = able.filter((row) => !review.unchecked.has(row.path));
   const lost = review.forget ? props.lost : 0;
-  const frees = `frees ${formatBytes(bytesOf(chosen))}`;
-  const stopped = able.length < props.rows.length;
+  const frees = `frees ${formatBytes(totalBytes(chosen))}`;
+  const someFailed = able.length < props.rows.length;
+  const nothing = able.length + props.lost === 0;
   const label =
     chosen.length > 0
-      ? `Remove ${stopped ? `the other ${chosen.length === 1 ? 'one' : chosen.length}` : counted(chosen.length, 'worktree')}, ${frees}`
+      ? `Remove ${someFailed ? `the other ${chosen.length === 1 ? 'one' : chosen.length}` : counted(chosen.length, 'worktree')}, ${frees}`
       : lost > 0
         ? `Forget ${counted(lost, 'lost registration')}`
         : 'Remove';
@@ -74,9 +75,9 @@ export function ReviewFooter(props: {
         )
       )}
       <Button type="button" variant="outline" className="ml-auto" onClick={props.onClose}>
-        {scanning || stopped || able.length + props.lost === 0 ? 'Close' : 'Cancel'}
+        {scanning || someFailed || nothing ? 'Close' : 'Cancel'}
       </Button>
-      {(scanning || able.length + props.lost > 0) && (
+      {(scanning || !nothing) && (
         <Button
           type="button"
           data-testid="review-remove"

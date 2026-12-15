@@ -20,8 +20,8 @@ export type Card = WorktreeRow & WorktreeDetails;
 /**
  * One checkout's card: with a session in it, a click opens that session and there is no
  * New session; otherwise a click, or the play action, starts one. A linked worktree adds Recycle and
- * Remove (Unpin too when no cleanup may remove it), its commits ahead of the default branch, and its age; its size on disk once measured. The
- * actions cover those on hover.
+ * Remove (Unpin too when no cleanup may remove it), its commits ahead of the default branch, and
+ * its age; its size on disk once measured. The actions cover those on hover.
  */
 export function WorktreeCard(props: {
   tree: Card;

@@ -8,6 +8,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { useAct } from '@/lib/useAct';
 import type { CommandState } from '@/lib/useCommand';
 import { useCommand, useRun } from '@/lib/useCommand';
+import { totalBytes } from './finished/totals';
 import { ReviewDialog } from './review/ReviewDialog';
 import { useReview } from './review/useReview';
 import { sortedCards, useWorktreeSort, WORKTREE_SORTS, type WorktreeSort } from './useWorktreeSort';
@@ -56,7 +57,7 @@ export function WorktreesSection(props: {
     ),
     sort,
   );
-  const total = sized.data && rows.reduce((sum, row) => sum + (row.sizeBytes ?? 0), 0);
+  const total = sized.data && totalBytes(rows);
   const reload = () => Promise.all([props.worktrees.refresh(), sized.refresh()]);
   const review = useReview(props.project, reload);
   const ask = (action: WorktreeAction, tree: WorktreeRow) =>

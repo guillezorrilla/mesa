@@ -34,7 +34,7 @@ export { FEEDBACK_MAX } from './feedback/send.js';
 export { parseFileTarget } from './files/file-target.js';
 export { hunkRange } from './git/hunk-range.js';
 export { answeredBy, foldedText, type Moment, type SessionImpact } from './impact/report.js';
-export { relativeAgo, shortAgo, timeAgo } from './lib/ago.js';
+export { daysSince, relativeAgo, shortAgo, timeAgo } from './lib/ago.js';
 export * from './lib/format.js';
 export { localClock, localDay, validLocalDay } from './lib/time.js';
 export { answerParts } from './logs/answer.js';

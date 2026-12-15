@@ -179,7 +179,7 @@ fn scan_prs(watches: &[Watch], told: &Told) -> Option<Scan> {
         if cwd.is_empty() {
             continue;
         }
-        let prs = match crate::git::pull_requests::list(cwd)? {
+        let prs = match crate::git::pull_requests::list(cwd) {
             Ok((prs, _)) => prs,
             Err(reason) => {
                 found

@@ -1,4 +1,4 @@
-//! `mesa worktrees sweep`: the finished worktrees (worktrees/stale.rs) of every project whose
+//! `mesa worktrees sweep`: the finished worktrees (worktrees/scan.rs) of every project whose
 //! `worktrees.cleanupAfterDays` is on, each removed through the guarded remove, at most once an
 //! hour. A pinned one and one opened in the last day stay, and one that fails leaves the others
 //! their turn. Each project cleaned keeps a receipt and raises an Inbox notice. `--preview` shows
@@ -12,11 +12,13 @@ use serde_json::{Value, json};
 use crate::cli::dispatch::Call;
 use crate::cli::output::say_data;
 use crate::impact::report::counted;
+use crate::shared::js_json::number;
 use crate::shared::schema::iso_ms;
 use crate::shared::state::{Change, change_json, iso, now_ms};
-use crate::worktrees::batch::{Item, attempt, items, remove_still, still};
-use crate::worktrees::list::format_bytes;
-use crate::worktrees::stale::{Rule, Scan, scan, total};
+use crate::worktrees::marks;
+use crate::worktrees::removal::{Item, attempt, items, remove_still, still};
+use crate::worktrees::scan::{Rule, Scan, scan};
+use crate::worktrees::sizes::{format_bytes, total_bytes};
 
 const HOUR_MS: i64 = 3_600_000;
 
@@ -158,7 +160,7 @@ fn shown(project: &str, days: u64, scan: &Scan) -> Value {
         "project": project,
         "afterDays": days,
         "rows": scan.rows,
-        "totalBytes": scan.total_bytes(),
+        "totalBytes": number(total_bytes(&scan.rows)),
         "unknown": scan.unknown,
     })
 }
@@ -168,27 +170,28 @@ fn clean(call: &Call, project: &str, days: u64, items: &[Item]) -> Value {
     let (mut rows, mut failed) = (Vec::new(), Vec::new());
     for item in items {
         // Opened, pinned or changed since the scan: the next sweep looks at it again.
-        if crate::worktrees::marks::resting(call, &item.0).is_some() {
+        if marks::resting(call, &item.path).is_some() {
             continue;
         }
         let Ok((preview, root)) = still(call, project, item) else {
             continue;
         };
-        match remove_still(call, project, &item.0, &preview, &root) {
+        match remove_still(call, project, &item.path, &preview, &root) {
             Ok(row) => rows.push(row),
             Err(message) => {
-                crate::worktrees::marks::failed(call, &item.0);
-                failed
-                    .push(json!({"path": item.0, "branch": preview["branch"], "message": message}));
+                marks::failed(call, &item.path);
+                failed.push(
+                    json!({"path": item.path, "branch": preview["branch"], "message": message}),
+                );
             }
         }
     }
-    let freed = total(&rows);
+    let freed = total_bytes(&rows);
     let mut data = json!({
         "project": project,
         "afterDays": days,
         "rows": rows,
-        "freedBytes": freed,
+        "freedBytes": number(freed),
         "failed": failed,
         "receipt": null,
     });
@@ -198,7 +201,7 @@ fn clean(call: &Call, project: &str, days: u64, items: &[Item]) -> Value {
     let title = format!(
         "Cleaned {} in {project}, freed {}",
         counted(rows.len(), "worktree"),
-        format_bytes(freed.as_f64().unwrap_or(0.0))
+        format_bytes(freed)
     );
     let recorded = crate::receipts::write::record(
         call,
@@ -209,7 +212,7 @@ fn clean(call: &Call, project: &str, days: u64, items: &[Item]) -> Value {
             project: Some(project.to_owned()),
             status: if failed.is_empty() { "" } else { "failed" },
             inputs: json!({"afterDays": days}),
-            outputs: json!({"removed": rows, "freedBytes": freed, "failed": failed}),
+            outputs: json!({"removed": rows, "freedBytes": number(freed), "failed": failed}),
             ..Default::default()
         },
     );

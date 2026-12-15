@@ -13,10 +13,9 @@ import { IconButton } from '@/components/IconButton';
 import { Muted } from '@/components/Muted';
 import { useOpenSettings } from '@/features/settings/useOpenSettings';
 import { GateOptions } from '@/features/tasks/GateOptions';
-import { LimitBar } from '@/features/usage/LimitBar';
-import { percentText } from '@/features/usage/percentShown';
-import { useCommand } from '@/lib/useCommand';
 import { cn } from '@/lib/utils';
+import { LimitNotice } from './LimitNotice';
+import { NoticeButton } from './NoticeButton';
 import { ReleaseNotesPanel } from './ReleaseNotesPanel';
 
 /** What each Doctor fix's button says. */
@@ -38,9 +37,6 @@ const ICON = {
   limit: [TriangleAlert, 'text-state-waiting'],
   cleanup: [FolderGit2, 'text-muted-foreground'],
 } as const;
-
-const PILL =
-  'rounded-full bg-accent px-3 py-1 text-xs font-medium hover:bg-accent/70 disabled:opacity-50';
 
 /**
  * One notice: what happened, why it matters, and the action that resolves it. A release notice
@@ -91,27 +87,18 @@ export function NotificationRow(props: {
         {item.kind === 'doctor' && (
           <div className="flex flex-wrap gap-2 pt-1">
             {item.fix && (
-              <button
-                type="button"
-                className={PILL}
-                disabled={props.busy}
-                onClick={() => item.fix && props.onFix(item.fix)}
-              >
+              <NoticeButton disabled={props.busy} onClick={() => item.fix && props.onFix(item.fix)}>
                 {FIX_LABEL[item.fix]}
-              </button>
+              </NoticeButton>
             )}
-            <button type="button" className={PILL} onClick={() => props.onOpen(item)}>
-              Open Doctor
-            </button>
+            <NoticeButton onClick={() => props.onOpen(item)}>Open Doctor</NoticeButton>
           </div>
         )}
         {item.gate && <GateOptions gate={item.gate} onDone={props.onGateDone} />}
         {item.kind === 'limit' && <LimitNotice item={item} onOpen={() => props.onOpen(item)} />}
-        {item.kind === 'cleanup' && <CleanupSettingsPill />}
+        {item.kind === 'cleanup' && <CleanupSettingsButton />}
         {item.kind === 'automation' && (
-          <button type="button" className={PILL} onClick={() => props.onOpen(item)}>
-            Review automation
-          </button>
+          <NoticeButton onClick={() => props.onOpen(item)}>Review automation</NoticeButton>
         )}
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1">
@@ -131,43 +118,11 @@ export function NotificationRow(props: {
 }
 
 /** A cleanup notice's way to the setting that ran it. */
-function CleanupSettingsPill() {
+function CleanupSettingsButton() {
   const openSettings = useOpenSettings();
   return (
-    <button
-      type="button"
-      className={PILL}
-      disabled={!openSettings}
-      onClick={() => openSettings?.('git')}
-    >
+    <NoticeButton disabled={!openSettings} onClick={() => openSettings?.('git')}>
       Cleanup settings
-    </button>
-  );
-}
-
-/** A plan limit notice's bar, Open Usage, and whether sessions continue after the reset (#1315). */
-function LimitNotice(props: { item: InboxItem; onOpen: () => void }) {
-  const openSettings = useOpenSettings();
-  const config = useCommand('config.get');
-  const percent = props.item.percent ?? 0;
-  return (
-    <div className="space-y-2 pt-1">
-      <LimitBar percent={percent} aria-label={percentText(percent, 'used')} className="h-1.5" />
-      <div className="flex flex-wrap items-center gap-3">
-        <button type="button" className={PILL} onClick={props.onOpen}>
-          Open Usage
-        </button>
-        {config.data && (
-          <button
-            type="button"
-            className="text-xs text-muted-foreground hover:text-foreground hover:underline disabled:no-underline"
-            disabled={!openSettings}
-            onClick={() => openSettings?.('sessions')}
-          >
-            Continue after reset: {config.data.sessions.continueAfterLimit ? 'on' : 'off'}
-          </button>
-        )}
-      </div>
-    </div>
+    </NoticeButton>
   );
 }

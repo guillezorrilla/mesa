@@ -1,75 +1,39 @@
 //! `mesa worktrees preview --action remove --stale` and its apply: a project's finished worktrees
-//! (worktrees/stale.rs) removed under one token, each through the guarded remove
-//! (worktrees/apply.rs) and with its merged branch, stopping at the first that changed or failed.
+//! (worktrees/scan.rs) removed under one token, each as worktrees/removal.rs removes it, stopping at
+//! the first that changed or failed.
 
-use std::path::Path;
 use std::process::ExitCode;
 
 use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
-use crate::cli::output::{last_failure, quietly, say_data, usage_error};
-use crate::worktrees::apply::{Past, remove};
-use crate::worktrees::list::{format_bytes, measure_sizes};
-use crate::worktrees::stale::{Rule, Scan, changed, idle_days, scan, total};
-
-/// One worktree the token covers: its path, its own remove preview's token, and when the scan found
-/// it last active, as an ignored file's edit shows only there.
-pub(crate) type Item = (String, String, String);
+use crate::cli::output::{say_data, usage_error};
+use crate::impact::report::counted;
+use crate::shared::js_json::number;
+use crate::worktrees::progress::Progress;
+use crate::worktrees::removal::{Item, items, remove_still, still};
+use crate::worktrees::scan::{Rule, scan};
+use crate::worktrees::sizes::{format_bytes, total_bytes};
+use crate::worktrees::stale::{idle_days, text};
 
 /// The batch's token: every item, so the apply knows what was shown and which one changed since.
 fn token_of(items: &[Item]) -> String {
+    let items: Vec<[&str; 3]> = items
+        .iter()
+        .map(|item| [&*item.path, &*item.token, &*item.last_activity])
+        .collect();
     crate::shared::base64url::encode(json!(items).to_string().as_bytes())
 }
 
 fn items_of(token: &str) -> Option<Vec<Item>> {
     let text = String::from_utf8(crate::shared::base64url::decode(token)?).ok()?;
-    serde_json::from_str(&text).ok()
-}
-
-/// `f`'s value, or the message of the failure it would have said.
-pub(crate) fn attempt<T>(f: impl FnOnce() -> Result<T, ExitCode>) -> Result<T, String> {
-    quietly(f).map_err(|_| last_failure().map_or("it could not be read".into(), |(_, m)| m))
-}
-
-/// The worktrees of `scan` as the apply takes them: each one's remove preview must refuse nothing
-/// but what a merged branch settles, at the commit the scan found merged. One that does not is moved
-/// to `left_out` with why.
-pub(crate) fn items(call: &Call, project: &str, scan: &mut Scan) -> Vec<Item> {
-    let mut items = Vec::new();
-    for row in std::mem::take(&mut scan.rows) {
-        let path = row["path"].as_str().unwrap_or_default().to_owned();
-        match removable(call, project, &path) {
-            Ok((preview, _)) if scan.heads.get(&path) != Some(&preview["head"]) => {
-                scan.left_out.push((path, "it has new commits".into()));
-            }
-            Ok((preview, _)) => {
-                let s = |value: &Value| value.as_str().unwrap_or_default().to_owned();
-                items.push((path, s(&preview["token"]), s(&row["lastActivity"])));
-                scan.rows.push(row);
-            }
-            Err(why) => scan.left_out.push((path, why)),
-        }
-    }
-    items
-}
-
-/// The remove preview of a finished worktree and the main checkout, or why it may not go.
-fn removable(call: &Call, project: &str, path: &str) -> Result<(Value, String), String> {
-    let (preview, root) =
-        attempt(|| crate::worktrees::preview::preview(call, project, "remove", Some(path)))?;
-    let changes = crate::worktrees::preview::words(&preview["changes"]).join("\0");
-    if let Some(changed) = changed(&changes) {
-        return Err(changed);
-    }
-    if preview["allowed"] != true && preview["forceable"] != true {
-        return Err(crate::worktrees::preview::words(&preview["reasons"]).join("; "));
-    }
-    let marks = crate::worktrees::marks::read(call).map_err(|f| f.message)?;
-    if marks.get(path).is_some_and(|m| m["pinned"] == true) {
-        return Err("it is pinned".into());
-    }
-    Ok((preview, root))
+    let items: Vec<[String; 3]> = serde_json::from_str(&text).ok()?;
+    let item = |[path, token, last_activity]: [String; 3]| Item {
+        path,
+        token,
+        last_activity,
+    };
+    Some(items.into_iter().map(item).collect())
 }
 
 pub(crate) fn preview(call: &Call) -> Result<ExitCode, ExitCode> {
@@ -91,12 +55,11 @@ pub(crate) fn preview(call: &Call) -> Result<ExitCode, ExitCode> {
         "project": project,
         "token": token_of(&items),
         "rows": scan.rows,
-        "totalBytes": scan.total_bytes(),
+        "totalBytes": number(total_bytes(&scan.rows)),
         "unknown": scan.unknown,
         "leftOut": left_out,
     });
-    let text = crate::worktrees::stale::text(&scan);
-    Ok(say_data(call.json, &data, &text))
+    Ok(say_data(call.json, &data, &text(&scan)))
 }
 
 /// What a batch removed, and where it stopped.
@@ -123,14 +86,14 @@ pub(crate) fn remove_all(
         left: Vec::new(),
     };
     for (i, item) in items.iter().enumerate() {
-        step(&item.0, &done.rows);
+        step(&item.path, &done.rows);
         match remove_one(call, project, item) {
             Ok(row) => done.rows.push(row),
             Err(message) => {
-                done.failed = Some(json!({"path": item.0, "message": message}));
+                done.failed = Some(json!({"path": item.path, "message": message}));
                 done.left = items[i + 1..]
                     .iter()
-                    .map(|(path, ..)| path.clone())
+                    .map(|item| item.path.clone())
                     .collect();
                 break;
             }
@@ -142,68 +105,7 @@ pub(crate) fn remove_all(
 /// One finished worktree and its merged branch removed, its facts still those of its token.
 fn remove_one(call: &Call, project: &str, item: &Item) -> Result<Value, String> {
     let (preview, root) = still(call, project, item)?;
-    remove_still(call, project, &item.0, &preview, &root)
-}
-
-/// `removable` with the facts of the item's token, or what changed since.
-pub(crate) fn still(
-    call: &Call,
-    project: &str,
-    (path, token, active): &Item,
-) -> Result<(Value, String), String> {
-    let (preview, root) = removable(call, project, path)?;
-    if preview["token"] != token.as_str() {
-        return Err("it changed since the scan".into());
-    }
-    let last = crate::worktrees::stale::last_activity(path).map(crate::shared::state::iso);
-    if last.as_ref() != Some(active) {
-        return Err("it was active since the scan".into());
-    }
-    Ok((preview, root))
-}
-
-/// The worktree `still` found unchanged removed, with its merged branch.
-pub(crate) fn remove_still(
-    call: &Call,
-    project: &str,
-    path: &str,
-    preview: &Value,
-    root: &str,
-) -> Result<Value, String> {
-    let sizes = crate::profile::context::path_of(call, "worktreeSizes");
-    let bytes = measure_sizes(Path::new(&sizes), &[path.to_owned()], false)
-        .map_err(|f| f.message)?
-        .first()
-        .and_then(|(bytes, _)| *bytes);
-    attempt(|| remove(call, project, root, preview, Past::Merged))?;
-    let mut row = json!({
-        "path": path,
-        "branch": preview["branch"],
-        "sizeBytes": bytes.map_or(Value::Null, crate::shared::js_json::number),
-    });
-    if let Err(why) = delete_branch(root, preview) {
-        row["branchKept"] = json!(why);
-    }
-    Ok(row)
-}
-
-/// The removed worktree's branch deleted, if it still ends at the commit that is merged. Git's own
-/// `-d` refuses a squash merge, so the scan's check stands for it.
-fn delete_branch(root: &str, preview: &Value) -> Result<(), String> {
-    let branch = preview["branch"].as_str().unwrap_or_default();
-    let run = |args: &[&str]| {
-        let ran = crate::git::command::command(root, args, 5).map_err(|f| f.message)?;
-        if ran.ok {
-            Ok(ran.stdout)
-        } else {
-            Err(ran.detail().unwrap_or_default().to_owned())
-        }
-    };
-    let head = run(&["rev-parse", "--verify", &format!("refs/heads/{branch}")])?;
-    if preview["head"] != crate::shared::schema::js_trim(&head) {
-        return Err("it has new commits".into());
-    }
-    run(&["branch", "-D", "--", branch]).map(|_| ())
+    remove_still(call, project, &item.path, &preview, &root)
 }
 
 pub(crate) fn apply(call: &Call) -> Result<ExitCode, ExitCode> {
@@ -215,19 +117,23 @@ pub(crate) fn apply(call: &Call) -> Result<ExitCode, ExitCode> {
             "not a token of worktrees preview --stale; preview again",
         ));
     };
-    let progress = crate::worktrees::progress::Progress::start(call, project, "remove");
+    let progress = Progress::start(call, project, "remove");
     let done = remove_all(call, project, &items, |path, rows| {
         progress.step(json!({
             "done": rows.len(), "total": items.len(), "rows": rows, "current": path,
         }));
     });
-    let freed = total(&done.rows);
-    let mut text = said(done.rows.len(), &freed);
+    let freed = total_bytes(&done.rows);
+    let mut text = format!(
+        "removed {}, freed {}",
+        counted(done.rows.len(), "worktree"),
+        format_bytes(freed)
+    );
     let mut data = json!({
         "action": "remove",
         "project": project,
         "rows": done.rows,
-        "freedBytes": freed,
+        "freedBytes": number(freed),
         "left": done.left,
     });
     let warning = done.failed.as_ref().map(|f| {
@@ -253,26 +159,17 @@ pub(crate) fn apply(call: &Call) -> Result<ExitCode, ExitCode> {
     ))
 }
 
-/// `removed 2 worktrees, freed 1.3 GB`.
-fn said(n: usize, freed: &Value) -> String {
-    format!(
-        "removed {n} {}, freed {}",
-        if n == 1 { "worktree" } else { "worktrees" },
-        format_bytes(freed.as_f64().unwrap_or(0.0))
-    )
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{items_of, token_of};
+    use super::{Item, items_of, token_of};
 
     #[test]
     fn a_token_reads_back_as_the_worktrees_it_covers() {
-        let items = vec![
-            ["/code/tide pool", "ab12", "2026-01-02T03:04:05.000Z"]
-                .map(str::to_owned)
-                .into(),
-        ];
+        let items = vec![Item {
+            path: "/code/tide pool".into(),
+            token: "ab12".into(),
+            last_activity: "2026-01-02T03:04:05.000Z".into(),
+        }];
         assert_eq!(items_of(&token_of(&items)), Some(items));
         assert_eq!(items_of("not a token"), None);
         assert_eq!(items_of("abc123"), None);

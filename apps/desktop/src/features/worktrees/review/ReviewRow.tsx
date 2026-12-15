@@ -1,24 +1,17 @@
 import type { StaleWorktree } from '@mesa/core';
-import { counted, formatBytes, timeAgo } from '@mesa/core/browser';
-import {
-  Check,
-  GitBranch,
-  GitMerge,
-  GitPullRequest,
-  LoaderCircle,
-  Pin,
-  TriangleAlert,
-} from 'lucide-react';
+import { counted, daysSince, timeAgo } from '@mesa/core/browser';
+import { Check, GitMerge, GitPullRequest, LoaderCircle, TriangleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { cn } from '@/lib/utils';
-
-const DAY_MS = 86_400_000;
+import { BranchName } from '../finished/BranchName';
+import { PinButton } from '../finished/PinButton';
+import { SizeText } from '../finished/SizeText';
 
 /** `34 days ago`: a finished worktree is idle for days, which a date would hide. */
-export function daysAgo(at: string, now: number) {
-  const days = Math.floor((now - Date.parse(at)) / DAY_MS);
+function daysAgo(at: string, now: number) {
+  const days = daysSince(at, now);
   return days < 1 ? timeAgo(at, now) : `${counted(days, 'day')} ago`;
 }
 
@@ -67,10 +60,7 @@ export function ReviewRow(props: {
         )}
       </span>
       <div className="min-w-0 flex-1 space-y-0.5">
-        <p className="flex items-center gap-1.5 font-mono text-[13px]" title={row.path}>
-          <GitBranch aria-hidden className="size-3.5 shrink-0" />
-          <span className="truncate">{row.branch}</span>
-        </p>
+        <BranchName branch={row.branch} path={row.path} />
         {phase === 'gone' ? (
           <Detail>Removed with its branch</Detail>
         ) : phase === 'going' ? (
@@ -92,27 +82,9 @@ export function ReviewRow(props: {
           Open worktree
         </Button>
       ) : (
-        phase === 'pick' &&
-        props.onPin && (
-          <Button
-            type="button"
-            variant="outline"
-            size="xs"
-            aria-label={`Pin and keep ${row.branch}`}
-            onClick={props.onPin}
-          >
-            <Pin aria-hidden /> Pin and keep
-          </Button>
-        )
+        phase === 'pick' && props.onPin && <PinButton branch={row.branch} onClick={props.onPin} />
       )}
-      <span
-        className={cn(
-          'w-18 shrink-0 text-right text-sm tabular-nums',
-          phase === 'gone' && 'line-through',
-        )}
-      >
-        {row.sizeBytes === null ? 'unknown' : formatBytes(row.sizeBytes)}
-      </span>
+      <SizeText bytes={row.sizeBytes} className={cn(phase === 'gone' && 'line-through')} />
     </li>
   );
 }

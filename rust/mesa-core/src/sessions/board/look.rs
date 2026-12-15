@@ -1655,7 +1655,7 @@ fn with_pull_requests(
         let ready = gh_ready();
         for project in &stale {
             let listed = match (ready, path_of(project)) {
-                (true, Some(path)) => crate::git::pull_requests::list(&path).and_then(Result::ok),
+                (true, Some(path)) => crate::git::pull_requests::list(&path).ok(),
                 _ => None,
             };
             let entry = match listed {

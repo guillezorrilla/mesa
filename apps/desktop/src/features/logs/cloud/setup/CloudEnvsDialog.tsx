@@ -21,7 +21,7 @@ export function CloudEnvsDialog(props: {
       testId="cloud-envs-dialog"
       title="Envs"
       description="Each env is a Logging filter applied in every project; rows of one name join."
-      wide
+      size="wide"
       submit={{
         label: `Save ${count} ${count === 1 ? 'env' : 'envs'}`,
         testId: 'save-cloud-envs',
