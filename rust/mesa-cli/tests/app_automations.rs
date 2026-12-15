@@ -610,3 +610,61 @@ fn a_signed_out_or_missing_twg_queues_nothing_and_says_so() {
         "{seen}"
     );
 }
+
+/// lantern-cove following a GitHub view named Sprint, through tickets.yaml.
+const SPRINT: &str = "views:\n  - {name: Sprint, provider: github, repo: acme/lantern-cove}\nfollows: {lantern-cove: [Sprint]}\ntrackers: {lantern-cove: github}\n";
+
+/// `when: ticket` takes an optional `view` the project follows; an unknown one is a usage error.
+#[test]
+fn a_ticket_rule_names_a_followed_view_or_none() {
+    let live = Live::new();
+    let add = |name: &str, extra: &str| {
+        let rule = format!(
+            "{{name: {name}, project: lantern-cove, when: ticket, {extra}run: open, goal: 'Check it has steps to reproduce and look for duplicates', guardrail: ask}}"
+        );
+        live.run(&["automations", "add", &rule, "--json"], "", &[])
+            .0
+    };
+    assert_eq!(add("triage", ""), Some(0));
+    assert_eq!(add("sprint", "view: Sprint, "), Some(2));
+    live.write(".mesa/default/tickets.yaml", SPRINT);
+    assert_eq!(add("sprint", "view: sprint, "), Some(0));
+    assert_eq!(add("other", "view: Backlog, "), Some(2));
+    assert_ne!(add("pr-view", "pr: opened, "), Some(0));
+    let pr_view = "{name: v, project: lantern-cove, when: pr, pr: opened, view: Sprint, run: open, goal: g, guardrail: ask}";
+    assert_ne!(
+        live.run(&["automations", "add", pr_view, "--json"], "", &[])
+            .0,
+        Some(0)
+    );
+}
+
+/// A project with no followed view, then one whose source is not connected, queues nothing,
+/// takes no baseline and says so under `trackers`.
+#[test]
+fn a_ticket_rule_without_views_or_connection_queues_nothing_and_says_so() {
+    let live = Live::new();
+    live.write(
+        ".mesa/default/automation-state.yaml",
+        "installed: true\nobservations: {}\nruns: []\n",
+    );
+    let rule = "{name: triage, project: lantern-cove, when: ticket, run: open, goal: 'Check it has steps to reproduce', guardrail: ask}";
+    live.json(&["automations", "add", rule, "--json"], &[]);
+    tick(&live);
+    let seen = status(&live);
+    assert_eq!(
+        seen["trackers"]["lantern-cove"]["state"], "no-views",
+        "{seen}"
+    );
+    live.write(".mesa/default/tickets.yaml", SPRINT);
+    tick(&live);
+    let seen = status(&live);
+    let tracker = &seen["trackers"]["lantern-cove"];
+    assert_eq!(
+        (&tracker["provider"], &tracker["state"], &tracker["connect"]),
+        (&json!("github"), &json!("not-connected"), &json!("github")),
+        "{seen}"
+    );
+    assert_eq!(seen["runs"], json!([]));
+    assert_eq!(seen["observations"], json!({}), "{seen}");
+}

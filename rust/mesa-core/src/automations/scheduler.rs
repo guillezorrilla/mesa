@@ -13,13 +13,14 @@ use crate::shared::launch_agent::{Agent, Threw};
 use crate::shared::schema::*;
 
 /// `StateSchema`'s keys, in the order its parse writes them.
-const KEYS: [&str; 8] = [
+const KEYS: [&str; 9] = [
     "installed",
     "stopping",
     "operation",
     "observations",
     "observedAt",
     "forges",
+    "trackers",
     "worker",
     "runs",
 ];
@@ -81,7 +82,7 @@ fn run_schema() -> S {
             "trigger",
             // TriggerSchema; its `decision` (a state rule's) is checked apart.
             obj(vec![
-                ("kind", Enum(&["cron", "file", "state", "pr"])),
+                ("kind", Enum(&["cron", "file", "state", "pr", "ticket"])),
                 ("at", Time),
                 ("session", opt(text())),
                 ("previous", opt(text())),
@@ -94,6 +95,7 @@ fn run_schema() -> S {
                     opt(Enum(crate::automations::pr_trigger::PR_EVENTS)),
                 ),
                 ("url", opt(text())),
+                ("view", opt(text())),
             ]),
         ),
         (
@@ -194,6 +196,7 @@ pub fn ledger(file: &Path) -> Result<Map<String, Value>, crate::cli::output::Fai
         && fine("observations", observations, true)
         && fine("observedAt", iso, false)
         && fine("forges", Value::is_object, false)
+        && fine("trackers", Value::is_object, false)
         && fine("worker", holder, false)
         && fine("runs", Value::is_array, true);
     if !shaped {

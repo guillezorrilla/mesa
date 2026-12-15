@@ -24,13 +24,7 @@ pub struct Forge {
 /// The forge of each project an enabled `pr` rule names, read once per tick; `None` when the
 /// registry does not read.
 pub fn forges(call: &Call, enabled: &[&Value]) -> Option<Vec<Forge>> {
-    let mut projects: Vec<&str> = Vec::new();
-    for rule in enabled.iter().filter(|r| r["when"] == "pr") {
-        let project = rule["project"].as_str()?;
-        if !projects.contains(&project) {
-            projects.push(project);
-        }
-    }
+    let projects = crate::automations::rules::projects_of(enabled, "pr");
     if projects.is_empty() {
         return Some(Vec::new());
     }

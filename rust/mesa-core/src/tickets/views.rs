@@ -287,6 +287,11 @@ fn load(file: &std::path::Path) -> Result<Value, Failure> {
     parse_file(&read).map_err(|issues| schema::invalid_config(&file.display().to_string(), &issues))
 }
 
+/// The profile's tickets.yaml as `load` reads it, for a caller that answers its failure itself.
+pub(crate) fn loaded(call: &Call) -> Result<Value, Failure> {
+    load(&file(call))
+}
+
 /// `read`: ctx.open(), then the file, or EMPTY with none.
 pub fn read(call: &Call) -> Option<Result<Value, ExitCode>> {
     if let Err(code) = crate::profile::config::loaded(call) {
@@ -370,6 +375,16 @@ pub fn followed(tickets: &Value, key: &str) -> Vec<Value> {
                 .cloned()
         })
         .collect()
+}
+
+/// The project's tracker and the followed views it reads, as `tickets.list` takes them.
+pub fn read_views(tickets: &Value, key: &str) -> (Option<String>, Vec<Value>) {
+    let tracker = tracker_of(tickets, key);
+    let views = followed(tickets, key)
+        .into_iter()
+        .filter(|v| v["provider"].as_str() == tracker.as_deref())
+        .collect();
+    (tracker, views)
 }
 
 /// `trackerOf`: the project's own tracker, else Jira when it follows a Jira view.

@@ -1,5 +1,5 @@
 //! `mesa automations tick` with the scheduler installed and a rule enabled
-//! (automations/service.ts `tick`, triggers.ts `observeRules`): the cron, file, state and pr rules
+//! (automations/service.ts `tick`, triggers.ts `observeRules`): the cron, file, state, pr and ticket rules
 //! observed into the run ledger, runs queued (pending when their guardrail asks), the worker
 //! claimed, the runs it interrupts failed and their sessions stopped, waiting runs whose rule is
 //! gone cancelled, the worker let go, and the notices delivered.
@@ -11,6 +11,7 @@ use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 
 use crate::automations::pr_trigger::Forge;
+use crate::automations::ticket_trigger::Tracker;
 use crate::cli::dispatch::Call;
 
 /// triggers.ts `due`: the latest minute in (after, until] that matches `expression`, in local
@@ -50,16 +51,17 @@ fn due(expression: &str, after: i64, until: i64) -> Option<Option<i64>> {
     Some(None)
 }
 
-/// `observeRules` over `ledger`, with the board's `rows` for state rules and the `forges` read
-/// for pr rules: each rule that triggers, with its trigger; `None` when unsure.
+/// `observeRules` over `ledger`, with the board's `rows` for state rules, the `forges` read for
+/// pr rules and the `trackers` read for ticket rules: each rule that triggers, with its trigger;
+/// `None` when unsure.
 fn observe(
     call: &Call,
     ledger: &mut Map<String, Value>,
     rules: &[&Value],
-    seen: (&[Value], &[Forge]),
+    seen: Seen,
     now: i64,
 ) -> Option<Vec<(Value, Value)>> {
-    let (rows, forges) = seen;
+    let (rows, forges, trackers) = seen;
     let at = crate::shared::state::iso(now);
     let observed_at = ledger
         .get("observedAt")
@@ -126,23 +128,57 @@ fn observe(
                     observed.push(((*rule).clone(), trigger));
                 }
             }
+            "ticket" => {
+                let tracker = trackers
+                    .iter()
+                    .find(|t| rule["project"] == t.project.as_str())?;
+                // A tracker that did not read queues nothing and keeps the baseline as it was.
+                let Some(views) = &tracker.views else {
+                    continue;
+                };
+                let observations = ledger.get_mut("observations")?.as_object_mut()?;
+                for trigger in crate::automations::ticket_trigger::triggers(
+                    observations,
+                    rule,
+                    &key,
+                    views,
+                    &at,
+                ) {
+                    observed.push(((*rule).clone(), trigger));
+                }
+            }
             _ => return None,
         }
     }
-    // Each pr rule's forge as this tick found it, for `automations status`.
-    if forges.is_empty() {
-        ledger.shift_remove("forges");
-    } else {
-        let states: Map<String, Value> = forges
-            .iter()
-            .map(|f| (f.project.clone(), f.state.clone()))
-            .collect();
-        ledger.insert("forges".into(), Value::Object(states));
-    }
+    // Each event rule's forge or tracker as this tick found it, for `automations status`.
+    let forges = forges.iter().map(|f| (&f.project, &f.state));
+    keep_states(ledger, "forges", forges);
+    keep_states(
+        ledger,
+        "trackers",
+        trackers.iter().map(|t| (&t.project, &t.state)),
+    );
     if observed_at.is_none_or(|o| at > o) {
         ledger.insert("observedAt".into(), json!(at));
     }
     Some(observed)
+}
+
+/// What a tick saw before it observes: the board's rows, the forges and the trackers.
+type Seen<'a> = (&'a [Value], &'a [Forge], &'a [Tracker]);
+
+/// The ledger's `key`: each project's state, or no key when there is none.
+fn keep_states<'a>(
+    ledger: &mut Map<String, Value>,
+    key: &str,
+    states: impl Iterator<Item = (&'a String, &'a Value)>,
+) {
+    let states: Map<String, Value> = states.map(|(p, s)| (p.clone(), s.clone())).collect();
+    if states.is_empty() {
+        ledger.shift_remove(key);
+    } else {
+        ledger.insert(key.into(), Value::Object(states));
+    }
 }
 
 /// The state branch of `observeRules`: each managed, non-terminal session of the rule's project
@@ -199,7 +235,7 @@ fn claim(
     call: &Call,
     ledger: &mut Map<String, Value>,
     enabled: &[&Value],
-    seen: (&[Value], &[Forge]),
+    seen: Seen,
     now: i64,
     token: &str,
 ) -> Option<Option<Vec<Value>>> {
@@ -321,7 +357,9 @@ fn tick(call: &Call, rules: &[Value]) -> Result<Option<ExitCode>, ExitCode> {
     let unobserved = || internal("the automation rules could not be observed");
     // The pr rules' forges, read once: the trial and the claim see the same pull requests.
     let forges = crate::automations::pr_trigger::forges(call, &enabled).ok_or_else(unobserved)?;
-    let seen = (rows.as_slice(), forges.as_slice());
+    // The ticket rules' trackers, read once as the forges are.
+    let trackers = crate::automations::ticket_trigger::trackers(call, &enabled);
+    let seen = (rows.as_slice(), forges.as_slice(), trackers.as_slice());
     // Settled on the ledger as read before anything is written: the claim and what follows it.
     let trial = claim(call, &mut before, &enabled, seen, now, &token).ok_or_else(unobserved)?;
     let interrupted = trial.clone().unwrap_or_default();

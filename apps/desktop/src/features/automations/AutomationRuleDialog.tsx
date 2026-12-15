@@ -58,6 +58,7 @@ function ruleOf(
   if (when === 'file') rule.file = value('file');
   if (when === 'state') rule.state = AGENT_STATES.find((s) => s === value('state'));
   if (when === 'pr') rule.pr = pr;
+  if (when === 'ticket' && value('view')) rule.view = value('view');
   if (action === 'skill') {
     rule.skill = value('skill');
     rule.args = value('args').split('\n').filter(Boolean);
@@ -230,7 +231,13 @@ export function AutomationRuleDialog(props: {
           </div>
           <div className="space-y-2">
             <SectionLabel>When</SectionLabel>
-            <AutomationWhenField when={when} onWhen={setWhen} pr={pr} onPr={setPr} />
+            <AutomationWhenField
+              project={fields?.get('project')?.toString()}
+              when={when}
+              onWhen={setWhen}
+              pr={pr}
+              onPr={setPr}
+            />
           </div>
           <div className="grid grid-cols-2 gap-3">
             {action !== 'send' && (

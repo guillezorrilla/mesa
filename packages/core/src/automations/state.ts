@@ -4,7 +4,7 @@ import { ULID } from '../lib/ids.js';
 import { AutomationRuleSchema, PR_EVENTS } from './schema.js';
 
 const TriggerSchema = z.strictObject({
-  kind: z.enum(['cron', 'file', 'state', 'pr']),
+  kind: z.enum(['cron', 'file', 'state', 'pr', 'ticket']),
   at: z.iso.datetime(),
   session: z.string().optional(),
   previous: z.string().optional(),
@@ -15,6 +15,7 @@ const TriggerSchema = z.strictObject({
   pr: z.number().int().positive().optional(),
   event: z.enum(PR_EVENTS).optional(),
   url: z.string().optional(),
+  view: z.string().optional(),
 });
 const RunSchema = z.strictObject({
   id: z.string().regex(ULID),
@@ -43,6 +44,18 @@ const StateSchema = z.strictObject({
         cli: z.enum(['gh', 'twg']).optional(),
         state: z.string(),
         reason: z.string().optional(),
+      }),
+    )
+    .optional(),
+  // Each ticket rule's project: its tracker and whether its followed views read on the last tick.
+  trackers: z
+    .record(
+      z.string(),
+      z.object({
+        provider: z.string().nullable(),
+        state: z.string(),
+        reason: z.string().optional(),
+        connect: z.string().optional(),
       }),
     )
     .optional(),

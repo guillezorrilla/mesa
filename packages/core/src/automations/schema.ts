@@ -5,7 +5,20 @@ import { SESSION_ID_PATTERN } from '../sessions/record/id.js';
 import { cronFields } from './cron.js';
 
 const text = z.string().trim().min(1);
-const TRIGGER_FIELDS = { cron: ['cron'], file: ['file'], state: ['state'], pr: ['pr'] } as const;
+const TRIGGER_FIELDS = {
+  cron: ['cron'],
+  file: ['file'],
+  state: ['state'],
+  pr: ['pr'],
+  ticket: ['view'],
+} as const;
+const REQUIRED_TRIGGER = {
+  cron: ['cron'],
+  file: ['file'],
+  state: ['state'],
+  pr: ['pr'],
+  ticket: [],
+} as const;
 /** The pull request events a `when: pr` rule can start on. */
 export const PR_EVENTS = ['opened', 'check-failed', 'review', 'comment'] as const;
 const ACTION_FIELDS = {
@@ -27,7 +40,7 @@ export const AutomationRuleSchema = z
     name: text.max(80),
     project: text,
     enabled: z.boolean().default(true),
-    when: z.enum(['cron', 'file', 'state', 'pr']),
+    when: z.enum(['cron', 'file', 'state', 'pr', 'ticket']),
     cron: text.optional(),
     file: text
       .refine((path) => {
@@ -41,6 +54,8 @@ export const AutomationRuleSchema = z
       .optional(),
     state: z.enum(AGENT_STATES).optional(),
     pr: z.enum(PR_EVENTS).optional(),
+    // One followed ticket view by name; none watches every view the project follows.
+    view: text.max(60).optional(),
     run: z.enum(['skill', 'send', 'open', 'refresh']),
     skill: text.optional(),
     args: z.array(z.string()).optional(),
@@ -64,7 +79,7 @@ export const AutomationRuleSchema = z
           message: `${key} does not apply to this trigger/action`,
         });
     }
-    for (const key of [...TRIGGER_FIELDS[rule.when], ...REQUIRED_ACTION[rule.run]]) {
+    for (const key of [...REQUIRED_TRIGGER[rule.when], ...REQUIRED_ACTION[rule.run]]) {
       if (rule[key] === undefined)
         ctx.addIssue({ code: 'custom', path: [key], message: `${key} is required` });
     }
