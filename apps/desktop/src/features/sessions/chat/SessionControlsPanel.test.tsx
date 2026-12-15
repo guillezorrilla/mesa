@@ -92,7 +92,15 @@ test("shows the agent's refusal beside the controls", async () => {
 test("the usage popover shows the last /usage reply's limits as bars", async () => {
   const { bridge } = fakeBridge({
     'sessions controls': () =>
-      envelope({ ...controls, usage: 'Current session: 14% used · resets Nov 16 at 2pm' }),
+      envelope({
+        ...controls,
+        usage: 'Current session: 14% used · resets Nov 16 at 2pm',
+        usageReport: {
+          notes: [],
+          limits: [{ label: 'Current session', percent: 14, resets: 'Nov 16 at 2pm' }],
+          contributors: { notes: [], windows: [] },
+        },
+      }),
   });
   await renderWithMesa(<SessionControlsPanel row={row} />, bridge);
   await act(async () => button('Usage')?.click());

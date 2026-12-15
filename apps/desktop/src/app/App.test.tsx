@@ -2937,8 +2937,15 @@ test('shortcut settings validate conflicts and update the active profile key', a
       guidelines: true,
       keepAwake: 'off',
       coordinatorAllows: false,
+      continueAfterLimit: false,
     },
-    usage: { dailyAlertUsd: 0, weeklyAlertUsd: 0, monthlyAlertUsd: 0, prices: {} },
+    usage: {
+      dailyAlertUsd: 0,
+      weeklyAlertUsd: 0,
+      monthlyAlertUsd: 0,
+      limits: { antigravity: 'on' },
+      prices: {},
+    },
     sidebar: { tabStyle: 'compact' },
     logs: {
       panel: true,
@@ -3664,6 +3671,50 @@ test('the visual alert badges the Dock and dots the Sessions tab with the waitin
     // Off stays off as sessions keep waiting.
     await poll();
     expect(platform.badges.at(-1)).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+/** The app over one limited session, with sessions.continueAfterLimit `on`, a minute after start. */
+async function limitedApp(on: boolean) {
+  const healthy = (await fakeBridge().bridge(['--json', 'config'])) as { data: Config };
+  const { bridge, calls } = fakeBridge({
+    config: () =>
+      envelope({ ...healthy.data, sessions: { ...healthy.data.sessions, continueAfterLimit: on } }),
+    sessions: () =>
+      envelope([
+        managedRow('aaaaaaaa', {
+          limited: { at: '2026-09-25T12:00:00.000Z', resets: '2026-09-25T13:00:00.000Z' },
+        }),
+      ]),
+    'sessions continue-limited': () => envelope({ sessions: [] }),
+  });
+  const byTestId = await renderWithMesa(<App />, bridge);
+  await act(async () => vi.advanceTimersByTime(60_000));
+  return {
+    badge: byTestId('session-limited')[0]?.textContent,
+    runs: calls.filter((a) => a[1] === 'sessions' && a[2] === 'continue-limited').length,
+  };
+}
+
+test('with sessions.continueAfterLimit on, the minute pass continues limited sessions', async () => {
+  vi.useFakeTimers();
+  try {
+    const { badge, runs } = await limitedApp(true);
+    expect(runs).toBe(2);
+    expect(badge).toMatch(/^Limit, resumes /);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test('with sessions.continueAfterLimit off, nothing is sent and the badge still shows', async () => {
+  vi.useFakeTimers();
+  try {
+    const { badge, runs } = await limitedApp(false);
+    expect(runs).toBe(0);
+    expect(badge).toMatch(/^Limit, resumes /);
   } finally {
     vi.useRealTimers();
   }

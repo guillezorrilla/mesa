@@ -13,6 +13,7 @@ import {
   Clock3,
   GitBranch,
   GitPullRequest,
+  Hourglass,
   Moon,
   Plus,
   TerminalSquare,
@@ -26,6 +27,7 @@ import { cn } from '@/lib/utils';
 import type { SessionLocation } from '../start/useStartSession';
 import { stateTone } from '../stateTone';
 import { HoverAction } from './HoverAction';
+import { limitLabel } from './limitLabel';
 import { SessionCardMenu } from './SessionCardMenu';
 
 /**
@@ -165,6 +167,17 @@ export function SessionCard(props: {
               >
                 <Moon aria-hidden className="size-3" />
                 Sleeping
+              </Badge>
+            )}
+            {session.managed && session.limited && (
+              <Badge
+                variant="outline"
+                data-testid="session-limited"
+                title="Its turn ended on a usage limit"
+                className="gap-1 px-1.5 py-0 font-mono text-[10px] text-muted-foreground"
+              >
+                <Hourglass aria-hidden className="size-3" />
+                {limitLabel(session.limited.resets)}
               </Badge>
             )}
             {session.managed &&

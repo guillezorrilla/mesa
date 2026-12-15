@@ -85,7 +85,7 @@ Each command family, with its subcommands. Global flags: --profile, --json, --he
 - type
 - keys
 - panel
-- sessions: view, controls, config, model, mode
+- sessions: view, controls, config, model, mode, continue-limited
 - sidebar: tabs
 - show
 - swap
@@ -98,7 +98,7 @@ Each command family, with its subcommands. Global flags: --profile, --json, --he
 - unarchive
 - unread
 - update: check, channel, install, revoked
-- usage
+- usage: limits
 - vault: health, bases, capture, init, list, mcp, open, read, save decision, save note, save summary, search, status, context, goals
 - view
 - wake

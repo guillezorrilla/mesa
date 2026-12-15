@@ -4,6 +4,8 @@
 // <level>` answers with a synthetic "Set effort level to <level>"; `set_permission_mode` answers
 // with the mode and a `system/status` event. Codex takes a model and effort on its next turn.
 
+import type { PlanUsage } from '../../agents/claude/plan-usage.js';
+
 /** What a session's controls show, and what each picker offers. */
 export type SessionControls = {
   session: string;
@@ -21,8 +23,9 @@ export type SessionControls = {
   /** Codex's names for its models, and the one it runs by default. */
   modelLabels?: Record<string, string>;
   defaultModel?: string;
-  /** The last `/usage` reply, Claude's alone. */
+  /** The last `/usage` reply, Claude's alone, and the report it reads as when it names a limit. */
   usage?: string;
+  usageReport?: PlanUsage;
   /** An effort asked for mid-turn, which Claude takes once the turn ends. */
   effortQueued?: string;
 };

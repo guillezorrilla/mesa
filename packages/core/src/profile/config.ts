@@ -98,6 +98,8 @@ const ConfigShape = z.strictObject({
       /** When the app keeps the Mac from idle-sleeping (CONTEXT.md, Keep awake). */
       keepAwake: z.enum(KEEP_AWAKE_MODES).default('off'),
       coordinatorAllows: z.boolean().default(false),
+      /** Tell a session whose turn ended on a usage limit to continue once it resets (CONTEXT.md, Limited session). */
+      continueAfterLimit: z.boolean().default(false),
     })
     .prefault({}),
   usage: z
@@ -105,6 +107,8 @@ const ConfigShape = z.strictObject({
       dailyAlertUsd: z.number().finite().nonnegative().default(0),
       weeklyAlertUsd: z.number().finite().nonnegative().default(0),
       monthlyAlertUsd: z.number().finite().nonnegative().default(0),
+      /** Plan limits (CONTEXT.md): `off` stops Antigravity's background `agy -p /usage` reads. */
+      limits: z.strictObject({ antigravity: z.enum(['on', 'off']).default('on') }).prefault({}),
       /** List prices by model id, for a model Mesa has none for or one whose price changed. */
       prices: z.record(z.string(), PriceRatesSchema).default({}),
     })

@@ -154,6 +154,7 @@ function AppShell() {
   const delivery: IdleDeliveryCommand[] = [];
   if (config.data?.sessions?.prEvents) delivery.push('prEvents.deliver');
   if (config.data?.sessions?.childReports) delivery.push('reports.deliver');
+  if (config.data?.sessions?.continueAfterLimit) delivery.push('sessions.continueLimited');
   useIdleDelivery(delivery, sessions);
   const awake = useKeepAwake(config.data?.sessions?.keepAwake, sessions);
   useSleepIdle(

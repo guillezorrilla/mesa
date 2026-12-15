@@ -6,6 +6,7 @@ Subcommands:
   sessions config <session> [keys...]  Show the current value of each Claude Code /config key named, as the session's folder reads it; a key with no value saved and no known default is left out
   sessions model <session> [model]     Change a Structured session's model and effort while it runs: Claude Code confirms at once, Codex takes them from its next turn
   sessions mode <session> <mode>       Change a Structured session's mode while it runs: Claude Code's permission mode (auto, manual, acceptEdits, plan, bypassPermissions) at once, or Codex's approval preset (read-only, auto, full-access) from its next turn
+  sessions continue-limited            With sessions.continueAfterLimit on, type "Continue." once into each idle session whose turn ended on a usage limit that has since reset, through the guardrail, with a decision receipt; refused while the setting is off
 
 List the sessions, foreign ones too, by attention: agent (a headless one says run), state (and whether it is unread), confidence, attention, context use (ctx), running time, last output (or what a queued one waits on, or, with --archived, when it was archived)
 

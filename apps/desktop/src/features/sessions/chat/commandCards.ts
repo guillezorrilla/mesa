@@ -1,5 +1,5 @@
 import type { ChatItem, ChatMessage, ContextReport, PlanUsage, UsageForm } from '@mesa/core';
-import { parseContextReport, parsePlanUsage, parseUsageForm } from '@mesa/core/browser';
+import { parseContextReport, parseUsageForm } from '@mesa/core/browser';
 
 /**
  * What a command's card shows: a form for a `key=value` usage list, or the `/usage` and
@@ -11,9 +11,9 @@ export type CommandCard =
   | { kind: 'context'; report: ContextReport };
 
 /** The card a finished command's reply reads as, by the command run; none for any other. */
-function replyCard(text: string, output: string): CommandCard | undefined {
-  const usage = text === '/usage' ? parsePlanUsage(output) : undefined;
-  if (usage) return { kind: 'usage', report: usage };
+function replyCard(message: ChatMessage, text: string, output: string): CommandCard | undefined {
+  // `/usage`'s report comes read with the message (rust usage/plan_usage.rs).
+  if (message.usage) return { kind: 'usage', report: message.usage };
   const context = text === '/context' ? parseContextReport(output) : undefined;
   return context ? { kind: 'context', report: context } : undefined;
 }
@@ -36,7 +36,7 @@ export function commandCards(messages: readonly ChatItem[]) {
   for (const message of messages) {
     if (message.from !== 'command') continue;
     const text = message.text.trim();
-    const reply = message.output ? replyCard(text, message.output) : undefined;
+    const reply = message.output ? replyCard(message, text, message.output) : undefined;
     if (reply) {
       cards.set(message, { card: reply, replies: [] });
       continue;

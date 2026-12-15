@@ -107,8 +107,15 @@ export const HEALTHY: Record<string, (args: string[]) => unknown> = {
         guidelines: true,
         keepAwake: 'off',
         coordinatorAllows: false,
+        continueAfterLimit: false,
       },
-      usage: { dailyAlertUsd: 0, weeklyAlertUsd: 0, monthlyAlertUsd: 0, prices: {} },
+      usage: {
+        dailyAlertUsd: 0,
+        weeklyAlertUsd: 0,
+        monthlyAlertUsd: 0,
+        limits: { antigravity: 'on' },
+        prices: {},
+      },
       notifications: {
         quiet: false,
         visualAlert: true,

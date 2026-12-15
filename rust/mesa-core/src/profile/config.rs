@@ -144,6 +144,7 @@ fn shape() -> S {
                 ("guidelines", boolean(true)),
                 ("keepAwake", pick(&["off", "on", "working"], "off")),
                 ("coordinatorAllows", boolean(false)),
+                ("continueAfterLimit", boolean(false)),
             ])),
         ),
         (
@@ -152,6 +153,10 @@ fn shape() -> S {
                 ("dailyAlertUsd", def(price(), json!(0))),
                 ("weeklyAlertUsd", def(price(), json!(0))),
                 ("monthlyAlertUsd", def(price(), json!(0))),
+                (
+                    "limits",
+                    pre(obj(vec![("antigravity", pick(&["on", "off"], "on"))])),
+                ),
                 (
                     "prices",
                     def(

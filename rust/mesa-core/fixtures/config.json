@@ -22,12 +22,14 @@
     "workerSleepMinutes": 5,
     "guidelines": true,
     "keepAwake": "off",
-    "coordinatorAllows": false
+    "coordinatorAllows": false,
+    "continueAfterLimit": false
   },
   "usage": {
     "dailyAlertUsd": 0,
     "weeklyAlertUsd": 0,
     "monthlyAlertUsd": 0,
+    "limits": { "antigravity": "on" },
     "prices": {}
   },
   "notifications": {

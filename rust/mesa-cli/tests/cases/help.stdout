@@ -283,6 +283,7 @@ Commands:
   sessions config <session> [keys...]      Show the current value of each Claude Code /config key named, as the session's folder reads it; a key with no value saved and no known default is left out
   sessions model <session> [model]         Change a Structured session's model and effort while it runs: Claude Code confirms at once, Codex takes them from its next turn
   sessions mode <session> <mode>           Change a Structured session's mode while it runs: Claude Code's permission mode (auto, manual, acceptEdits, plan, bypassPermissions) at once, or Codex's approval preset (read-only, auto, full-access) from its next turn
+  sessions continue-limited                With sessions.continueAfterLimit on, type "Continue." once into each idle session whose turn ended on a usage limit that has since reset, through the guardrail, with a decision receipt; refused while the setting is off
   show <session>                           Print one session's record, and whether it is alive
   swap <session> <agent>                   Swap a fresh session's agent in place: same session and folder, the new agent in a new window; one with a conversation hands off instead
   skills list [project]                    List effective Mesa and native provider skill sources
@@ -305,6 +306,7 @@ Commands:
   update install                           Open Mesa.app (starting it if closed) to download, verify and offer the newer Mesa; Install there
   update revoked                           Print why this Mesa version is revoked, or null when it is not
   usage                                    Show native provider token usage, with unknown cost left unknown
+  usage limits                             Show each agent's plan limits from its newest reading: each limit's percent used and when it resets, tightest first; an agent with no reading has none, never zero
   vault health                             Report vault navigation and metadata findings without changing files
   vault bases                              Write owned receipts and sessions Bases views; keep user files
   vault capture <session>                  Capture a session's durable decisions and findings into the vault now: one vault-capture run over its messages since its last capture, waited for, then the notes it saved; exits 1 when it saved none because it failed

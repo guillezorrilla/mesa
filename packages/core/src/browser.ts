@@ -3,7 +3,6 @@
 
 export { CONFIG_GROUPS, configSetting, readableName } from './agents/claude/config-settings.js';
 export { parseContextReport } from './agents/claude/context-report.js';
-export { parsePlanUsage } from './agents/claude/plan-usage.js';
 export { parseUsageForm } from './agents/claude/usage-form.js';
 export { CODEX_REVIEW_TITLE, HOOKS_UPDATE_DETAIL } from './agents/hooks-update.js';
 export { MESA_SESSION_COMMANDS } from './agents/mesa-commands.js';

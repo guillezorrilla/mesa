@@ -223,6 +223,10 @@ fn fields() -> Vec<(&'static str, S)> {
         ("resumedFrom", o(text())),
         ("resumedBy", o(text())),
         ("sleeping", o(obj(vec![("at", text())]))),
+        (
+            "limited",
+            o(obj(vec![("at", text()), ("resets", o(text()))])),
+        ),
         ("switching", o(obj(vec![("at", text())]))),
     ]
 }

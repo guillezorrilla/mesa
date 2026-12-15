@@ -145,7 +145,13 @@ test('cost alerts show progress, save every changed limit, and preview without s
   const base = ((await fakeBridge().bridge(['--json', 'config'])) as { data: Config }).data;
   const config = {
     ...base,
-    usage: { dailyAlertUsd: 1, weeklyAlertUsd: 0, monthlyAlertUsd: 0, prices: {} },
+    usage: {
+      dailyAlertUsd: 1,
+      weeklyAlertUsd: 0,
+      monthlyAlertUsd: 0,
+      limits: { antigravity: 'on' },
+      prices: {},
+    },
   };
   const reached: UsageReport = {
     ...used,

@@ -8,6 +8,7 @@ import {
   GraduationCap,
   Hourglass,
   Moon,
+  RotateCw,
   ScrollText,
   ShieldCheck,
   SquareTerminal,
@@ -166,6 +167,26 @@ export function SessionSettingsPanel(props: { onSavedPrompts: () => void }) {
               id="sessions-coordinator-allows"
               path="sessions.coordinatorAllows"
               checked={config.sessions.coordinatorAllows}
+            />
+          }
+        />
+      </SettingSection>
+      <SettingSection
+        id="usage-limits"
+        title="Usage limits"
+        description="What Mesa does when a session stops on its agent's plan limit"
+      >
+        <SettingRow
+          icon={RotateCw}
+          title="Continue after a limit resets"
+          description='A session whose turn ended on a usage limit is told "Continue." once, after the limit resets, if it is still idle and you have not typed into it since. Off, its card still shows when the limit resets.'
+          htmlFor="sessions-continue-after-limit"
+          keywords="usage limit rate reset continue resume overnight plan"
+          control={
+            <ToggleField
+              id="sessions-continue-after-limit"
+              path="sessions.continueAfterLimit"
+              checked={config.sessions.continueAfterLimit}
             />
           }
         />

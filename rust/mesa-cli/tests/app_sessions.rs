@@ -281,3 +281,33 @@ fn sessions_read_another_profile_record_without_agent_session_id() {
         .collect();
     assert_eq!(ids, ["aa000001"], "{listed}");
 }
+
+#[test]
+fn continue_limited_is_refused_while_off_and_waits_for_the_reset() {
+    let live = common::Live::new();
+    let (status, out, _) = live.run(&["sessions", "continue-limited", "--json"], "", &[]);
+    assert_eq!(status, Some(2), "{out}");
+    assert!(out.contains("sessions.continueAfterLimit"), "{out}");
+    live.json(
+        &[
+            "config",
+            "set",
+            "sessions.continueAfterLimit",
+            "true",
+            "--json",
+        ],
+        &[],
+    );
+    let ahead = "2999-01-01T00:00:00.000Z";
+    live.session(
+        "ab12cd34",
+        serde_json::json!({"limited": {"at": "2026-01-01T10:00:00.000Z", "resets": ahead}}),
+    );
+    let passed = live.json(&["sessions", "continue-limited", "--json"], &[]);
+    assert_eq!(
+        passed["data"]["sessions"],
+        serde_json::json!([{"session": "ab12cd34", "status": "waiting", "reason": format!("its limit resets at {ahead}")}])
+    );
+    let record = live.read(".mesa/default/sessions/ab12cd34.json");
+    assert!(record.contains("\"limited\""), "{record}");
+}

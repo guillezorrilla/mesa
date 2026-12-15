@@ -2525,6 +2525,12 @@ Change a Structured session's mode while it runs: Claude Code's permission mode 
 
 Example: `mesa sessions mode a1b2c3d4 plan`
 
+### `mesa sessions continue-limited`
+
+With sessions.continueAfterLimit on, type "Continue." once into each idle session whose turn ended on a usage limit that has since reset, through the guardrail, with a decision receipt; refused while the setting is off
+
+Example: `mesa sessions continue-limited --json`
+
 ## sidebar
 
 ### `mesa sidebar tabs [--show <string>] [--hide <string>] [--order <string>]`
@@ -2718,6 +2724,14 @@ Show native provider token usage, with unknown cost left unknown
 - `--session <string>`: Only one Mesa session
 
 Example: `mesa usage`
+
+### `mesa usage limits [--refresh]`
+
+Show each agent's plan limits from its newest reading: each limit's percent used and when it resets, tightest first; an agent with no reading has none, never zero
+
+- `--refresh`: Read Claude Code's /usage again through an idle Structured session first
+
+Example: `mesa usage limits --json`
 
 ## vault
 

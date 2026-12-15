@@ -56,11 +56,19 @@ impl Stream {
         }
     }
 
-    /// withCommand: the waiting command item with `key` set.
+    /// withCommand: the waiting command item with `key` set; its output read as a report too
+    /// when the command has one (`/usage`).
     fn with_command(&mut self, key: &str, value: Value) {
         if let Some(item) = self.command.and_then(|c| self.items.get_mut(c))
             && item["from"] == "command"
         {
+            let command = item["text"].as_str().unwrap_or_default();
+            let report = (key == "output")
+                .then(|| crate::usage::plan_usage::command_report(command, value.as_str()?))
+                .flatten();
+            if let Some(report) = report {
+                item["usage"] = report;
+            }
             item[key] = value;
         }
     }
