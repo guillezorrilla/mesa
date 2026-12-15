@@ -25,4 +25,7 @@ test('an agent with no numbers says why in words, never a zero', () => {
     'Usage unavailable: agy 1.1.4 is older than 1.1.11',
   );
   expect(limitStatusText({ status: 'no-data' })).toBe('No usage data');
+  expect(limitStatusText({ status: 'no-data', reason: 'Reset since the last reading' })).toBe(
+    'Reset since the last reading',
+  );
 });

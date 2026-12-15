@@ -19,7 +19,7 @@ pub fn file(call: &Call) -> PathBuf {
 
 /// `reading` kept as `agent`'s newest, from `source` in `session` (if any). A Codex reading
 /// replaces only the limits of its own scope (the plan's, or one model's), so each scope's
-/// snapshot adds to the others'.
+/// snapshot adds to the others', which keep when they were read as their own `at`.
 pub fn record(
     file: &Path,
     agent: &str,
@@ -34,6 +34,7 @@ pub fn record(
         {
             old["triedAt"] = json!(now_iso());
             old["triedStatus"] = reading["status"].clone();
+            old["triedReason"] = reading["reason"].clone();
             return Some(());
         }
         let mut next = json!({"at": now_iso(), "source": source});
@@ -49,6 +50,12 @@ pub fn record(
             let mut others: Vec<Value> = kept
                 .filter(|l| Some(&l["model"]) != scope.as_ref())
                 .cloned()
+                .map(|mut l| {
+                    if l.get("at").is_none() {
+                        l["at"] = old["at"].clone();
+                    }
+                    l
+                })
                 .collect();
             others.append(&mut limits);
             limits = others;
@@ -117,7 +124,12 @@ mod tests {
             &json!({"method": "account/rateLimits/updated", "params": {"rateLimits": {}}}),
             "ab12cd34",
         );
-        let codex = &read_object(&file)["codex"];
+        let mut codex = read_object(&file)["codex"].clone();
+        // The plan's limits, read before the model's, say when.
+        let older = codex["limits"].as_array_mut().unwrap().iter_mut().take(2);
+        for limit in older {
+            assert!(limit.as_object_mut().unwrap().remove("at").is_some());
+        }
         assert_eq!(codex["source"], "rateLimits");
         assert_eq!(codex["session"], "ab12cd34");
         assert_eq!(codex["plan"], "plus");

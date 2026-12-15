@@ -15,25 +15,29 @@ import type { ChipStyle } from './statusBarFit';
 /**
  * One agent's chip in the status bar (#1315): its mark, then each window (Detailed) or its tightest
  * (Compact) as a mini bar and percent, or the percent alone (bare); the warning tint and mark from
- * 80, dimmed once stale. Hovering or focusing it shows the agent's details, and the pointer can
- * move into them; a click opens the Usage popover.
+ * 80, dimmed once stale; a question mark for an agent with no numbers. Hovering or focusing it
+ * shows the agent's details, its status in words with no numbers, and the pointer can move into
+ * them; a click opens the Usage popover.
  */
 export function LimitChip(props: {
   agent: AgentLimits;
   style: ChipStyle;
   shown: PercentShown;
   refreshing: boolean;
-  /** The Usage popover is open: the details give way to it. */
+  /** The Usage popover is open, or just gave this chip the focus back: the details give way. */
   rosterOpen: boolean;
-  onRoster: () => void;
+  /** Opens the Usage popover, from `opener`: where the focus returns. */
+  onRoster: (opener: HTMLElement) => void;
   onRefresh: () => void;
   onUsage: () => void;
 }) {
   const { agent, shown } = props;
   const [open, setOpen] = useState(false);
   const tightest = tightestOf(agent);
-  if (!tightest) return <UnreadChip agent={agent} onRoster={props.onRoster} />;
-  const tone = limitTone(tightest.percent);
+  const tone = tightest ? limitTone(tightest.percent) : 'normal';
+  const says = tightest
+    ? `, ${Math.round(shownValue(tightest.percent, shown))} percent ${shownWord(shown)}`
+    : `: ${limitStatusText(agent)}`;
   return (
     <HoverCard
       open={open && !props.rosterOpen}
@@ -47,21 +51,24 @@ export function LimitChip(props: {
           type="button"
           data-testid={`limit-chip-${agent.agent}`}
           data-tone={tone}
-          aria-label={`${agent.name} plan limit, ${Math.round(shownValue(tightest.percent, shown))} percent ${shownWord(shown)}`}
-          onClick={() => {
+          aria-label={`${agent.name} plan limit${says}`}
+          onClick={(event) => {
             setOpen(false);
-            props.onRoster();
+            props.onRoster(event.currentTarget);
           }}
           className={cn(
             'flex h-5 shrink-0 items-center gap-1.5 rounded px-1.5 text-xs tabular-nums outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50',
             CHIP_TINT[tone],
-            isStale(agent, Date.now()) && 'opacity-60',
+            tightest
+              ? isStale({ at: tightest.at ?? agent.at }, Date.now()) && 'opacity-60'
+              : 'text-muted-foreground',
           )}
         >
           <AgentMark agent={agent.agent} />
           {windowsShown(agent, props.style).map((limit) => (
             <ChipWindow key={limit.label} limit={limit} style={props.style} shown={shown} />
           ))}
+          {!tightest && <span aria-hidden>?</span>}
           {tone !== 'normal' && (
             <TriangleAlert aria-hidden className={cn('size-3', CHIP_MARK[tone])} />
           )}
@@ -80,24 +87,6 @@ export function LimitChip(props: {
         />
       </HoverCardContent>
     </HoverCard>
-  );
-}
-
-/** The chip of an agent with no numbers: a question mark, its status in words on hover. */
-function UnreadChip(props: { agent: AgentLimits; onRoster: () => void }) {
-  const { agent } = props;
-  return (
-    <button
-      type="button"
-      data-testid={`limit-chip-${agent.agent}`}
-      aria-label={`${agent.name} plan limit: ${limitStatusText(agent)}`}
-      title={limitStatusText(agent)}
-      onClick={props.onRoster}
-      className="flex h-5 shrink-0 items-center gap-1 rounded px-1.5 text-xs text-muted-foreground hover:bg-accent"
-    >
-      <AgentMark agent={agent.agent} />
-      <span aria-hidden>?</span>
-    </button>
   );
 }
 

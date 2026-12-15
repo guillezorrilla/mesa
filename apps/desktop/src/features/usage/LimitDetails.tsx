@@ -1,5 +1,5 @@
 import type { AgentLimits } from '@mesa/core';
-import { timeAgo } from '@mesa/core/browser';
+import { limitStatusText, timeAgo } from '@mesa/core/browser';
 import { RefreshCw } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
 import { Button } from '@/components/ui/button';
@@ -7,12 +7,14 @@ import { cn } from '@/lib/utils';
 import { AgentGauges } from './AgentGauges';
 import { AgentLabel } from './AgentLabel';
 import { isStale } from './agentLimits';
+import { LimitNotes } from './LimitNotes';
 import type { PercentShown } from './percentShown';
 
 /**
  * One agent's plan limits, as the status bar's hover shows them (#1315, the chat's gauges): its
- * plan and Refresh all, every window a gauge with its reset, its credit balance, the reading's age
- * (amber and the gauges dimmed once stale) and Open Usage.
+ * plan and Refresh all, every window a gauge with its reset, or its status in words with no
+ * numbers, its notes (LimitNotes), the reading's age (amber and the gauges dimmed once stale) and
+ * Open Usage.
  */
 export function LimitDetails(props: {
   agent: AgentLimits;
@@ -38,11 +40,19 @@ export function LimitDetails(props: {
         />
       </div>
       <div className="space-y-2 px-4 pb-3">
-        <AgentGauges agent={agent} now={now} shown={props.shown} />
+        {agent.limits?.length ? (
+          <AgentGauges agent={agent} now={now} shown={props.shown} />
+        ) : (
+          <>
+            <p>{limitStatusText(agent)}</p>
+            <LimitNotes agent={agent} windows={[]} now={now} />
+          </>
+        )}
       </div>
       <div className="flex items-center justify-between gap-2 border-t px-4 py-1.5 text-xs">
         <span className={cn('text-muted-foreground', stale && 'text-state-waiting')}>
-          {agent.at && `Read ${timeAgo(agent.at, now)}`}
+          {/* A failed read's time is when it was tried. */}
+          {agent.at && `${agent.limits ? 'Read' : 'Checked'} ${timeAgo(agent.at, now)}`}
         </span>
         <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={props.onUsage}>
           Open Usage

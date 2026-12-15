@@ -614,8 +614,8 @@ enum Op {
     /// `claimPushes`.
     Claim(Vec<String>),
     /// A notice kept delivered and pushed (no banner, no phone push), read or not; none when one
-    /// with its fingerprint is kept already.
-    Notice(Value, bool),
+    /// with its fingerprint, or one of these others of the same notice, is kept already.
+    Notice(Value, bool, Vec<String>),
 }
 
 /// A call's answer: its data and text, or a MesaError's code and message.
@@ -825,12 +825,12 @@ fn run(
         Op::Pending { since, finished } => {
             Ok((json!(pending(&mut store, since, *finished)?), String::new()))
         }
-        Op::Notice(item, read) => {
+        Op::Notice(item, read, same) => {
             store.read()?;
-            let kept = store.state["items"]
-                .as_array()?
-                .iter()
-                .any(|i| i["fingerprint"] == item["fingerprint"]);
+            let kept = store.state["items"].as_array()?.iter().any(|i| {
+                i["fingerprint"] == item["fingerprint"]
+                    || same.iter().any(|s| i["fingerprint"] == *s)
+            });
             let id = id_of(item);
             if !kept {
                 let seen = vec![id.clone()];
@@ -924,12 +924,21 @@ pub fn notice(call: &Call, session: &str, title: &str, detail: &str) -> Option<(
         "fingerprint": hash20(&format!("{session}:{at}:{title}")),
         "target": {"kind": "session", "id": session},
     });
-    outcome(call, &Op::Notice(item, true))?.ok().map(|_| ())
+    outcome(call, &Op::Notice(item, true, Vec::new()))?
+        .ok()
+        .map(|_| ())
 }
 
 /// An unread notice that a plan limit is at `percent` (usage/limit_notice.rs), opening Usage;
-/// none when one with `fingerprint` is in the Inbox already, cleared or not.
-pub fn limit_notice(call: &Call, fingerprint: &str, title: &str, percent: f64) -> Option<()> {
+/// none when one with `fingerprint`, or one of its window's `same` others, is in the Inbox
+/// already, cleared or not.
+pub fn limit_notice(
+    call: &Call,
+    fingerprint: &str,
+    same: Vec<String>,
+    title: &str,
+    percent: f64,
+) -> Option<()> {
     let item = json!({
         "session": "",
         "at": crate::shared::state::now_iso(),
@@ -939,7 +948,9 @@ pub fn limit_notice(call: &Call, fingerprint: &str, title: &str, percent: f64) -
         "fingerprint": fingerprint,
         "target": {"kind": "usage"},
     });
-    outcome(call, &Op::Notice(item, false))?.ok().map(|_| ())
+    outcome(call, &Op::Notice(item, false, same))?
+        .ok()
+        .map(|_| ())
 }
 
 /// `claimPushes(ids)`: the ones no other process took first, now marked pushed.
@@ -1140,7 +1151,7 @@ mod tests {
             "2026-11-02T00:00:01.000Z",
             "Allowed by coordinator: tests",
         );
-        let (_, state) = run(&Op::Notice(allowed, true), None, &from, None).unwrap();
+        let (_, state) = run(&Op::Notice(allowed, true, Vec::new()), None, &from, None).unwrap();
         let mut state = state.unwrap();
         let asks = notice(
             "input-required",

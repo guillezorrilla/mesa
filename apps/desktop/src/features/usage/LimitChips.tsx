@@ -19,7 +19,7 @@ export function LimitChips(props: {
   width: number;
   refreshing: boolean;
   rosterOpen: boolean;
-  onRoster: () => void;
+  onRoster: (opener: HTMLElement) => void;
   onRefresh: () => void;
   onUsage: () => void;
 }) {
@@ -54,7 +54,7 @@ export function LimitChips(props: {
         <button
           type="button"
           aria-label={`${folded.length} more agents' plan limits`}
-          onClick={props.onRoster}
+          onClick={(event) => props.onRoster(event.currentTarget)}
           className={cn(
             'h-5 shrink-0 rounded px-1.5 text-xs tabular-nums hover:bg-accent',
             CHIP_TINT[worst],

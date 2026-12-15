@@ -2,7 +2,7 @@
 import type { AgentLimits, Config } from '@mesa/core';
 import { act } from 'react';
 import { afterEach, expect, test } from 'vitest';
-import { click, envelope, fakeBridge, renderWithMesa } from '@/lib/testing';
+import { click, envelope, fakeBridge, press, renderWithMesa } from '@/lib/testing';
 import { App } from './App';
 
 const now = Date.now();
@@ -43,6 +43,12 @@ const width = window.innerWidth;
 const atWidth = (px: number) =>
   Object.defineProperty(window, 'innerWidth', { value: px, configurable: true });
 afterEach(() => atWidth(width));
+/** Focuses an agent's chip and waits out its details' delay. */
+const focusChip = (agent: string) =>
+  act(async () => {
+    chip(agent)?.focus();
+    await new Promise((done) => setTimeout(done, 200));
+  });
 const withAppearance = async (appearance: Partial<Config['appearance']>) => {
   const base = ((await fakeBridge().bridge(['--json', 'config'])) as { data: Config }).data;
   return { ...base, appearance: { ...base.appearance, ...appearance } };
@@ -68,10 +74,7 @@ test('the status bar shows a chip per agent with a reading; focus shows its deta
   // A stale reading is dimmed, and its details give its age.
   expect(chip('claude')?.className).not.toContain('opacity-60');
   expect(chip('codex')?.className).toContain('opacity-60');
-  await act(async () => {
-    chip('codex')?.focus();
-    await new Promise((done) => setTimeout(done, 200));
-  });
+  await focusChip('codex');
   expect(text('limit-details-codex')).toContain('5-hour12% used');
   expect(text('limit-details-codex')).toContain('Balance 140 credits');
   expect(text('limit-details-codex')).toContain('Read 42m ago');
@@ -159,6 +162,77 @@ test('with no reading the chip opens the roster with its status, never zero', as
   await click(chip('antigravity'));
   expect(text('roster-antigravity')).toContain('Not signed in');
   expect(text('roster-antigravity')).not.toContain('0%');
+});
+
+test('an agent with no numbers shows its status in its details on focus', async () => {
+  const { bridge } = fakeBridge({
+    'usage limits': () => envelope({ agents: [{ ...signedOut, at: iso(-120_000) }] }),
+  });
+  await renderWithMesa(<App />, bridge);
+  expect(chip('antigravity')?.title).toBe('');
+  await focusChip('antigravity');
+  expect(text('limit-details-antigravity')).toContain('Not signed in');
+  expect(text('limit-details-antigravity')).toContain('Checked 2m ago');
+  expect(text('limit-details-antigravity')).not.toContain('%');
+});
+
+test('the details and the roster say a failed check, older windows and those reset since', async () => {
+  const kept: AgentLimits = {
+    ...codex,
+    limits: [
+      ...(codex.limits ?? []),
+      {
+        label: 'Weekly limit (Tide)',
+        kind: 'weekly-model',
+        model: 'Tide',
+        window: 'Tide weekly',
+        percent: 9,
+        at: iso(-3 * 3_600_000),
+      },
+    ],
+    resetSince: ['Weekly'],
+    balanceAt: iso(-3 * 3_600_000),
+    poll: { status: 'not-signed-in', reason: 'Not signed in' },
+  };
+  const { bridge } = fakeBridge({ 'usage limits': () => envelope({ agents: [kept] }) });
+  await renderWithMesa(<App />, bridge);
+  const says = (where: string) => {
+    expect(text(where)).toContain('Last check: Not signed in');
+    expect(text(where)).toContain('Tide weekly read 3h ago');
+    expect(text(where)).toContain('Weekly: reset since the last reading');
+    expect(text(where)).toContain('Balance 140 credits, read 3h ago');
+  };
+  await focusChip('codex');
+  says('limit-details-codex');
+  await click(chip('codex'));
+  await click(document.querySelector<HTMLElement>('[role="radio"][value="detailed"]') ?? undefined);
+  expect(text('roster-codex')).toContain('Last check: Not signed in');
+  expect(text('roster-codex')).toContain('Weekly: reset since the last reading');
+});
+
+test('Escape in the popover gives the focus back to its chip, its details staying closed', async () => {
+  const { bridge } = fakeBridge({ 'usage limits': () => envelope({ agents: [claude, codex] }) });
+  await renderWithMesa(<App />, bridge);
+  await click(chip('codex'));
+  const roster = document.querySelector('[data-testid="limit-roster"]');
+  expect(roster?.contains(document.activeElement)).toBe(true);
+  await press(document.activeElement, 'Escape');
+  await act(async () => new Promise((done) => setTimeout(done, 250)));
+  expect(document.querySelector('[data-testid="limit-roster"]')).toBeNull();
+  expect(document.activeElement).toBe(chip('codex'));
+  expect(text('limit-details-codex')).toBe('');
+  // Left and focused again, it opens them.
+  await focusChip('claude');
+  expect(text('limit-details-claude')).toContain('5-hour');
+});
+
+test('Open Usage does not give the focus back to the chip', async () => {
+  const { bridge } = fakeBridge({ 'usage limits': () => envelope({ agents: [claude] }) });
+  await renderWithMesa(<App />, bridge);
+  await click(chip('claude'));
+  await click(button('Open Usage'));
+  await act(async () => new Promise((done) => setTimeout(done, 250)));
+  expect(document.activeElement).not.toBe(chip('claude'));
 });
 
 test('the setting off hides the bar while limits are still read', async () => {

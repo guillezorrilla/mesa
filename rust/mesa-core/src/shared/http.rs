@@ -146,12 +146,34 @@ pub fn request_within(
     body: Option<&str>,
     seconds: Option<u64>,
 ) -> Option<Result<Response, String>> {
+    sent(method, url, headers, body, seconds, "location")
+}
+
+/// A GET with `request_within`'s deadline that follows no redirect, whatever the person's
+/// ~/.curlrc says: its token goes to `url`'s host alone, and a redirect is its answer.
+pub fn get_no_redirect(
+    url: &str,
+    headers: &[(&str, &str)],
+    seconds: u64,
+) -> Option<Result<Response, String>> {
+    sent("GET", url, headers, None, Some(seconds), "no-location")
+}
+
+/// What the requests share; `redirects` is curl's option for them.
+fn sent(
+    method: &str,
+    url: &str,
+    headers: &[(&str, &str)],
+    body: Option<&str>,
+    seconds: Option<u64>,
+    redirects: &str,
+) -> Option<Result<Response, String>> {
     let started = std::time::Instant::now();
     let mut config = vec![
         format!("url = {}", quoted(&target(url))),
         format!("request = {}", quoted(method)),
         "include".to_owned(),
-        "location".to_owned(),
+        redirects.to_owned(),
         "compressed".to_owned(),
         "silent".to_owned(),
     ];

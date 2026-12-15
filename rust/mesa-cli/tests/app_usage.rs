@@ -247,7 +247,15 @@ fn a_limit_at_the_warning_percent_raises_one_inbox_notice_per_window() {
     );
     let agents = limits(&live, &[]);
     assert_eq!(agents[0]["limits"][0]["window"], "Weekly");
-    limits(&live, &[]);
+    // A reset read a little apart is the same window, and extra usage is no plan limit.
+    live.write(
+        ".mesa/default/usage-limits.json",
+        &reading("2099-01-03T17:59:58.000Z").replace(
+            r#"{"label":"5-hour limit","kind":"5h","percent":12}"#,
+            r#"{"label":"Extra usage","kind":"extra-usage","percent":99}"#,
+        ),
+    );
+    assert_eq!(limits(&live, &[])[0]["limits"][1]["percent"], 99);
     let once = notices();
     assert_eq!(once.len(), 1, "{once:?}");
     assert_eq!(
@@ -283,7 +291,8 @@ fn a_limit_at_the_warning_percent_raises_one_inbox_notice_per_window() {
 const TOKEN: &str = "sk-ant-oat01-invented-7f3a9c";
 
 /// Claude Code signed in, its login in a fake Keychain item, and a fake curl answering `status`
-/// with `body`: it logs each request's URL line, and `auth` when the token came as a bearer.
+/// with `body`: it logs its argv, each request's URL line, what it is told of redirects, and
+/// `auth` when the token came as a bearer.
 fn claude_provider(live: &common::Live, status: &str, body: &str) {
     live.tool(
         "claude",
@@ -298,7 +307,7 @@ fn claude_provider(live: &common::Live, status: &str, body: &str) {
     live.tool(
         "curl",
         &format!(
-            "cfg=$(cat)\nprintf '%s\\n' \"$cfg\" | grep '^url' >> \"$HOME/curl-urls\"\ncase \"$cfg\" in *'Bearer {TOKEN}'*) echo auth >> \"$HOME/curl-auth\" ;; esac\nprintf 'HTTP/1.1 {status}\\r\\ncontent-type: application/json\\r\\n\\r\\n%s' '{body}'\n"
+            "cfg=$(cat)\necho \"$*\" >> \"$HOME/curl-argv\"\nprintf '%s\\n' \"$cfg\" | grep location > \"$HOME/curl-redirects\"\nprintf '%s\\n' \"$cfg\" | grep '^url' >> \"$HOME/curl-urls\"\ncase \"$cfg\" in *'Bearer {TOKEN}'*) echo auth >> \"$HOME/curl-auth\" ;; esac\nprintf 'HTTP/1.1 {status}\\r\\ncontent-type: application/json\\r\\n\\r\\n%s' '{body}'\n"
         ),
     );
 }
@@ -346,6 +355,10 @@ fn claude_is_polled_with_its_own_login_and_the_token_goes_nowhere_else() {
         live.read("curl-urls"),
         "url = \"https://api.anthropic.com/api/oauth/usage\"\n"
     );
+    // The token is for that host alone, and is not among curl's arguments (assert_no_token reads
+    // the log of them below).
+    assert_eq!(live.read("curl-redirects"), "no-location\n");
+    assert_eq!(live.read("curl-argv"), "-K -\n");
     // Polled 5 minutes ago or less: not again; a refresh asks now.
     let (_, again, _) = live.run(&["usage", "limits", "--poll", "--json"], "", &[]);
     assert_eq!(live.read("curl-urls").lines().count(), 1);
@@ -418,9 +431,41 @@ fn a_401_reads_not_signed_in_and_waits_for_a_refresh_and_a_failure_backs_off() {
     assert_eq!(live.read("curl-urls").lines().count(), 3);
 }
 
+/// Every way a poll fails leaves the token out of the output, the files and curl's arguments.
+#[test]
+fn a_failed_poll_keeps_the_token_to_itself() {
+    for (status, body, reason) in [
+        ("401 Unauthorized", "{}", "Not signed in"),
+        ("500 Internal Server Error", TOKEN, "Anthropic answered 500"),
+        (
+            "302 Found\\r\\nlocation: https://elsewhere.example/",
+            "",
+            "Anthropic answered 302",
+        ),
+        ("200 OK", TOKEN, "Anthropic's answer named no limit"),
+    ] {
+        let live = common::Live::new();
+        claude_provider(&live, status, body);
+        let (_, out, err) = live.run(&["usage", "limits", "--poll", "--json"], "", &[]);
+        assert!(out.contains(reason), "{status}: {out}");
+        let (_, text, also) = live.run(&["usage", "limits", "--refresh"], "", &[]);
+        assert_eq!(live.read("curl-auth"), "auth\nauth\n");
+        assert_eq!(live.read("curl-argv"), "-K -\n-K -\n");
+        assert_no_token(&live, &[out, err, text, also]);
+    }
+    // curl itself failing, its config echoed as an error would.
+    let live = common::Live::new();
+    claude_provider(&live, "200 OK", "{}");
+    live.tool("curl", "cat >&2; exit 7");
+    let (_, out, err) = live.run(&["usage", "limits", "--poll", "--json"], "", &[]);
+    assert!(out.contains("Anthropic did not answer"), "{out}");
+    assert_no_token(&live, &[out, err]);
+}
+
 /// A fake Codex whose app-server answers a limits read (a 5-hour limit hit, two reset credits)
-/// and spends a credit per new key as `$HOME/outcome` says, logging each key; `drop` in it
-/// answers nothing, as a dropped connection.
+/// and spends a credit per new key as `$HOME/outcome` says, logging each try's key in `tries` and
+/// each spent one in `consumed`; `drop` in it spends and answers nothing, as a dropped
+/// connection, `error` spends and answers an error, and `old` has no such method.
 fn codex_provider(live: &common::Live) {
     live.tool(
         "codex",
@@ -431,10 +476,13 @@ while IFS= read -r line; do
     *'account/rateLimits/read'*) echo '{"id":2,"result":{"rateLimits":{"limitId":"codex","planType":"plus","primary":{"usedPercent":100,"windowDurationMins":300,"resetsAt":4070908800},"secondary":{"usedPercent":30,"windowDurationMins":10080}},"rateLimitResetCredits":{"availableCount":2,"credits":[{"id":"c1","status":"available","grantedAt":1,"expiresAt":4071000000,"resetType":"codexRateLimits"}]}}}' ;;
     *'account/rateLimitResetCredit/consume'*)
       key=$(printf '%s' "$line" | sed 's/.*"idempotencyKey":"\([^"]*\)".*/\1/')
+      echo "$key" >> "$HOME/tries"
+      outcome=$(cat "$HOME/outcome")
+      [ "$outcome" = old ] && { echo '{"id":2,"error":{"code":-32601,"message":"no such method"}}'; continue; }
       if grep -qx "$key" "$HOME/consumed" 2>/dev/null; then echo '{"id":2,"result":{"outcome":"alreadyRedeemed"}}'; continue; fi
       echo "$key" >> "$HOME/consumed"
-      outcome=$(cat "$HOME/outcome")
       [ "$outcome" = drop ] && exit 0
+      [ "$outcome" = error ] && { echo '{"id":2,"error":{"code":-32603,"message":"the stream broke"}}'; continue; }
       echo "{\"id\":2,\"result\":{\"outcome\":\"$outcome\"}}" ;;
   esac
 done
@@ -500,30 +548,6 @@ fn a_reset_spends_once_with_each_outcome_in_words() {
         live.read(".mesa/default/usage-polled.json")
             .contains("resetCredits")
     );
-    // A dropped answer: the retry reuses the attempt's key, so the credit is spent once.
-    let (code, out, _) = reset("drop");
-    assert_eq!(code, Some(1));
-    assert!(
-        out.contains("it retries this attempt, so no second credit is spent"),
-        "{out}"
-    );
-    let (code, out, _) = reset("reset");
-    assert_eq!(code, Some(0));
-    let data = &serde_json::from_str::<serde_json::Value>(&out).unwrap()["data"];
-    assert_eq!(data["outcome"], "already-applied");
-    assert_eq!(data["retried"], true);
-    assert_eq!(live.read("consumed").lines().count(), 4);
-    // An attempt left unanswered over an hour ago is not retried: a new reset gets a new key.
-    live.write(
-        ".mesa/default/usage-resets.json",
-        r#"{"codex":{"id":"stale-attempt","at":"2026-01-01T00:00:00.000Z"}}"#,
-    );
-    let (code, out, _) = reset("reset");
-    assert_eq!(code, Some(0));
-    let data = &serde_json::from_str::<serde_json::Value>(&out).unwrap()["data"];
-    assert_eq!(data["retried"], false);
-    assert_ne!(data["attempt"], "stale-attempt");
-    assert_eq!(live.read("consumed").lines().count(), 5);
     // Polling off: no request at all.
     live.json(
         &["config", "set", "usage.polling.codex", "off", "--json"],
@@ -532,5 +556,123 @@ fn a_reset_spends_once_with_each_outcome_in_words() {
     let (code, out, _) = reset("reset");
     assert_eq!(code, Some(2));
     assert!(out.contains("usage.polling.codex is off"));
-    assert_eq!(live.read("consumed").lines().count(), 5);
+    assert_eq!(live.read("consumed").lines().count(), 3);
+}
+
+/// A try whose outcome is unknown (no reply, an error, an outcome Mesa does not know) may have
+/// spent the credit: the next one, however late, has its key, so one credit is spent.
+#[test]
+fn a_reset_retried_after_an_unknown_outcome_spends_one_credit() {
+    for (unknown, reason) in [
+        ("drop", "Codex did not answer: it exited"),
+        ("error", "the stream broke"),
+        ("tideTurned", "an outcome Mesa does not know: tideTurned"),
+    ] {
+        let live = common::Live::new();
+        codex_provider(&live);
+        limits(&live, &["--poll"]);
+        let reset = |outcome: &str| {
+            live.write("outcome", outcome);
+            live.run(&["usage", "reset", "codex", "--yes", "--json"], "", &[])
+        };
+        let (code, out, _) = reset(unknown);
+        assert_eq!(code, Some(1));
+        assert!(out.contains(reason), "{out}");
+        assert!(
+            out.contains("Whether a credit was spent is unknown")
+                && out.contains("it retries this attempt, so no second credit is spent")
+                && !out.contains("No credit was spent"),
+            "{out}"
+        );
+        // A retry that asks nothing settles nothing: the first try may still have spent it.
+        let (_, out, _) = reset("old");
+        assert!(out.contains("is unknown"), "{out}");
+        // Months later, it is still the same attempt.
+        let file = ".mesa/default/usage-resets.json";
+        let mut attempts: serde_json::Value = serde_json::from_str(&live.read(file)).unwrap();
+        attempts["codex"]["at"] = "2026-01-01T00:00:00.000Z".into();
+        live.write(file, &attempts.to_string());
+        live.write(".mesa/default/usage-polled.json", "{}");
+        let (code, out, _) = reset("reset");
+        assert_eq!(code, Some(0));
+        let data = &serde_json::from_str::<serde_json::Value>(&out).unwrap()["data"];
+        assert_eq!(data["outcome"], "already-applied");
+        assert_eq!(data["retried"], true);
+        let tries = live.read("tries");
+        assert_eq!(tries.lines().count(), 3);
+        assert!(tries.lines().all(|key| key == data["attempt"]), "{tries}");
+        assert_eq!(live.read("consumed").lines().count(), 1);
+        // The limits were read again, and the attempt is settled: the next is a new one.
+        assert!(
+            live.read(".mesa/default/usage-polled.json")
+                .contains("resetCredits")
+        );
+        let (_, out, _) = reset("reset");
+        assert!(out.contains(r#""retried":false"#), "{out}");
+        assert_eq!(live.read("consumed").lines().count(), 2);
+    }
+}
+
+/// Only a try that cannot have reached the credit says none was spent, and settles.
+#[test]
+fn a_reset_codex_cannot_do_spends_nothing_and_says_so() {
+    let live = common::Live::new();
+    codex_provider(&live);
+    live.write("outcome", "old");
+    let reset = || live.run(&["usage", "reset", "codex", "--yes", "--json"], "", &[]);
+    let (code, out, _) = reset();
+    assert_eq!(code, Some(1));
+    assert!(
+        out.contains("No credit was spent: this Codex has no"),
+        "{out}"
+    );
+    live.write("outcome", "reset");
+    let (_, out, _) = reset();
+    assert!(out.contains(r#""retried":false"#), "{out}");
+    let tries = live.read("tries");
+    let keys: Vec<&str> = tries.lines().collect();
+    assert_ne!(keys[0], keys[1]);
+    // A codex that does not get as far as the request.
+    live.tool("codex", "exit 1");
+    let (_, out, _) = reset();
+    assert!(out.contains("No credit was spent: Codex did not"), "{out}");
+}
+
+/// A session's newer reading hits the limit: the polled reset credits and model weeks stay.
+#[test]
+fn a_newer_session_reading_keeps_what_only_the_poll_reports() {
+    let live = common::Live::new();
+    codex_provider(&live);
+    limits(&live, &["--poll"]);
+    live.write(
+        ".mesa/default/usage-limits.json",
+        r#"{"codex":{"at":"2099-01-01T00:00:00.000Z","source":"rateLimits","limits":[{"label":"5-hour limit","kind":"5h","percent":100}]}}"#,
+    );
+    let codex = &limits(&live, &[])[0];
+    assert_eq!(codex["source"], "rateLimits");
+    assert_eq!(codex["resetCredits"]["available"], 2);
+    assert!(codex["resetCredits"]["at"].is_string());
+    assert_eq!(codex["limits"][1]["percent"], 30);
+    assert_eq!(codex["limits"][1]["at"], codex["resetCredits"]["at"]);
+}
+
+/// Antigravity's failed read is said beside the numbers it keeps.
+#[test]
+fn a_failed_agy_read_is_said_beside_its_last_numbers() {
+    let live = common::Live::new();
+    agy(&live, "1.1.10", "exit 1");
+    live.write(
+        ".mesa/default/usage-limits.json",
+        r#"{"antigravity":{"at":"2026-01-01T00:00:00.000Z","source":"agy /usage","limits":[{"label":"Weekly Limit","kind":"weekly","percent":40}]}}"#,
+    );
+    let kept = &limits(&live, &["--poll"])[0];
+    assert_eq!(kept["limits"][0]["percent"], 40);
+    assert_eq!(kept["poll"]["status"], "unavailable");
+    assert!(
+        kept["poll"]["reason"]
+            .as_str()
+            .unwrap()
+            .starts_with("agy 1.1.10 is older"),
+        "{kept}"
+    );
 }

@@ -1,5 +1,5 @@
 import type { AgentLimits, PlanLimitWindow } from '@mesa/core';
-import { spanText } from '@mesa/core/browser';
+import { limitStatusText, spanText, timeAgo } from '@mesa/core/browser';
 
 /** `in 2h 14m`: how far ahead a reset is. */
 export const resetsIn = (resets: string, now: number) => `in ${spanText(Date.parse(resets) - now)}`;
@@ -26,6 +26,21 @@ export const gaugeOf = (limit: PlanLimitWindow, now: number): LimitGauge => ({
 /** An agent's credits as it reports them, unavailable rather than zero. */
 export const balanceText = (balance: string) =>
   balance === 'unlimited' ? 'Unlimited credits' : `Balance ${balance} credits`;
+
+/** Why an agent's last check failed, in words, unless its status says so already. */
+export function failedCheckText(agent: AgentLimits) {
+  if (!agent.poll) return undefined;
+  const words = limitStatusText(agent.poll);
+  return agent.limits?.length || words !== limitStatusText(agent)
+    ? `Last check: ${words}`
+    : undefined;
+}
+
+/** `Opus weekly read 40m ago`: the `windows` read before the rest of their agent's reading. */
+export const olderWindowsText = (windows: readonly PlanLimitWindow[], now: number) =>
+  windows
+    .flatMap((limit) => (limit.at ? [`${limit.window} read ${timeAgo(limit.at, now)}`] : []))
+    .join(', ');
 
 /** `read 4m ago`, `read 2 to 11m ago`: how old the agents' readings are, if any has one. */
 export function readAges(agents: readonly AgentLimits[], now: number) {

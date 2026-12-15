@@ -1,6 +1,7 @@
 //! `mesa usage reset codex` (ADR-0038): spends one Codex rate-limit reset credit after the person
-//! confirms. Each attempt is written before the call and settled after (usage/reset_attempts.rs), so
-//! a retry reports the first attempt's real outcome and never spends twice.
+//! confirms. Each attempt is written before the call and settled once its outcome is known
+//! (usage/reset_attempts.rs), so a retry reports the first attempt's real outcome and never spends
+//! twice. That nothing was spent is said only when it is certain.
 
 use std::io::IsTerminal;
 use std::process::ExitCode;
@@ -11,15 +12,20 @@ use crate::cli::dispatch::Call;
 use crate::cli::output::{fail, say_data};
 use crate::usage::reset_attempts;
 
-/// What each outcome means, for the person.
-fn words(outcome: &str) -> &'static str {
-    match outcome {
-        "reset" => "Codex's limits are reset; one reset credit was spent.",
-        "nothing-eligible" => {
+/// What each outcome means, for the person. On a retry, the try before it may have spent the
+/// credit, so its words do not say none was.
+fn words(outcome: &str, retried: bool) -> &'static str {
+    match (outcome, retried) {
+        ("reset", _) => "Codex's limits are reset; one reset credit was spent.",
+        ("nothing-eligible", false) => {
             "Nothing to reset: no Codex limit a credit can refill is hit. No credit was spent."
         }
-        "no-credit" => "No reset credit is left on this Codex account. Nothing was spent.",
-        "already-applied" => "This reset was already applied; no second credit was spent.",
+        ("nothing-eligible", true) => {
+            "Nothing to reset: no Codex limit a credit can refill is hit now."
+        }
+        ("no-credit", false) => "No reset credit is left on this Codex account. Nothing was spent.",
+        ("no-credit", true) => "No reset credit is left on this Codex account.",
+        ("already-applied", _) => "This reset was already applied; no second credit was spent.",
         _ => {
             "Codex answered with an outcome Mesa does not know; read the limits to see what changed."
         }
@@ -71,22 +77,26 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     };
     let outcome = match crate::usage::codex_account::consume(&id) {
         Ok(outcome) => outcome,
-        Err((status, reason)) => {
-            let message = if status == crate::usage::codex_account::NO_ANSWER {
-                format!(
-                    "{reason}. Run mesa usage reset codex again to learn what happened: it retries this attempt, so no second credit is spent."
-                )
-            } else {
-                reset_attempts::settle(&resets, &id, "failed");
+        Err(no_result) => {
+            let (_, reason) = no_result.why;
+            let unspent = !no_result.may_have_acted && reset_attempts::nothing_spent(&resets, &id);
+            let message = if unspent {
                 format!("No credit was spent: {reason}")
+            } else {
+                format!(
+                    "{reason}. Whether a credit was spent is unknown. Run mesa usage reset codex (or Use reset) again to learn it: it retries this attempt, so no second credit is spent."
+                )
             };
             return Some(fail(json, "internal", &message));
         }
     };
     reset_attempts::settle(&resets, &id, outcome);
-    if outcome == "reset" {
-        crate::usage::provider_poll::poll(&crate::usage::provider_poll::file(call), "codex", true);
-    }
-    let data = json!({"agent": "codex", "outcome": outcome, "words": words(outcome), "attempt": id, "retried": retried});
-    Some(say_data(json, &data, words(outcome)))
+    // Every outcome says the numbers Mesa has are old: the polled ones go, so a read that fails
+    // leaves no reset to offer on them.
+    let polled = crate::usage::provider_poll::file(call);
+    crate::usage::provider_poll::forget(&polled, "codex");
+    crate::usage::provider_poll::poll(&polled, "codex", true);
+    let words = words(outcome, retried);
+    let data = json!({"agent": "codex", "outcome": outcome, "words": words, "attempt": id, "retried": retried});
+    Some(say_data(json, &data, words))
 }
