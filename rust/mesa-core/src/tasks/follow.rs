@@ -63,10 +63,7 @@ fn followed(call: &Call, text: &str) -> Result<ExitCode, Failure> {
             format!("no session {id}; see mesa sessions"),
         ));
     };
-    let parent = crate::sessions::board::look::parents_now(&records)
-        .into_iter()
-        .find(|(c, _)| c == id)
-        .and_then(|(_, p)| p);
+    let parent = crate::sessions::board::look::parent_now(&records, id);
     let Some(parent) = parent.filter(|_| truthy(&worker["brief"])) else {
         return Err(usage(format!(
             "session {id} is no worker: start one with mesa worker"
@@ -160,12 +157,8 @@ fn followed(call: &Call, text: &str) -> Result<ExitCode, Failure> {
         how = "queued";
     }
     let flags = crate::sessions::input::send::Flags {
-        force: false,
-        yes: false,
-        from: None,
-        no_from: false,
         asks: true,
-        answered: false,
+        ..Default::default()
     };
     match crate::sessions::input::send::sent_with(call, &to, &prompt, None, flags) {
         Some(Ok(done)) => warnings.extend(done.warning),

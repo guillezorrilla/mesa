@@ -140,6 +140,7 @@ pub fn sent(
 }
 
 /// input.ts `send`'s options: what the call's flags say, or what an automation passes.
+#[derive(Default)]
 pub struct Flags<'a> {
     pub force: bool,
     pub yes: bool,

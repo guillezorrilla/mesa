@@ -272,12 +272,9 @@ fn send(
         return Some(Err(Failure::new("usage", message)));
     }
     let flags = crate::sessions::input::send::Flags {
-        force: false,
         yes: approved,
-        from: None,
         no_from: true,
-        asks: false,
-        answered: false,
+        ..Default::default()
     };
     Some(
         match crate::sessions::input::send::sent_with(call, id, text, None, flags)? {

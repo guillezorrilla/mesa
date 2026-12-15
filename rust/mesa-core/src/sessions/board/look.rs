@@ -607,6 +607,14 @@ pub fn successor(records: &[Value], id: &str, parent: &str) -> Option<String> {
     (!parent.is_empty() && now != id).then_some(now)
 }
 
+/// Where session `id` reports now, by `parents_now`: `None` for no parent.
+pub fn parent_now(records: &[Value], id: &str) -> Option<String> {
+    parents_now(records)
+        .into_iter()
+        .find(|(of, _)| of == id)
+        .and_then(|(_, now)| now)
+}
+
 /// withParentsNow over every record: each child's id and where it reports now.
 pub fn parents_now(records: &[Value]) -> Vec<(String, Option<String>)> {
     let s = |r: &Value, k: &str| r.get(k).and_then(Value::as_str).map(str::to_owned);
@@ -1811,11 +1819,7 @@ pub(crate) fn crew_reports(
     for (child, report) in state["latest"].as_object().into_iter().flatten() {
         latest.insert(child.clone(), report.clone());
     }
-    let asking = state["questions"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|q| !crate::shared::js_json::truthy(&q["answeredAt"]))
+    let asking = crate::reports::ledger::open_questions(&state)
         .filter_map(|q| q["child"].as_str().map(str::to_owned))
         .collect();
     Some(Ok((latest, asking)))

@@ -8,7 +8,7 @@ fn runs_worker(target: &str) -> bool {
         target[at + word.len()..]
             .chars()
             .next()
-            .is_none_or(|c| !c.is_ascii_alphanumeric() && c != '-' && c != '_')
+            .is_none_or(|c| !id_char(c))
     })
 }
 
@@ -25,11 +25,7 @@ fn id_at(rest: &str) -> Option<&str> {
 /// A session id alone on the first line, as `mesa worker` prints one: eight lowercase letters and digits.
 fn bare_id(line: &str) -> Option<&str> {
     let line = line.trim().trim_matches(['"', '\'']);
-    (line.len() == 8
-        && line
-            .chars()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit()))
-    .then_some(line)
+    crate::profile::context::is_session_id(line).then_some(line)
 }
 
 /// The ids of the workers `output` says a `mesa worker` call (`target`) started, in order, each

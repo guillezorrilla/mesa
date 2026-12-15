@@ -21,11 +21,7 @@ pub const WORKER_SLEEP_MINUTES: f64 = 5.0;
 pub fn reported(r: &Value, ledger: &Value, minutes: f64, idle_ms: i64) -> bool {
     let id = &r["id"];
     let kind = &ledger["explicit"][id.as_str().unwrap_or_default()]["kind"];
-    let asking = ledger["questions"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .any(|q| q["child"] == *id && !truthy(&q["answeredAt"]));
+    let asking = crate::reports::ledger::open_questions(ledger).any(|q| q["child"] == *id);
     minutes > 0.0
         && truthy(&r["brief"])
         && !truthy(&r["keepAwake"])

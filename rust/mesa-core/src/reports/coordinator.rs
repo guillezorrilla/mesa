@@ -89,10 +89,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         .into_iter()
         .map(Value::Object)
         .collect();
-    let parent = crate::sessions::board::look::parents_now(&records)
-        .into_iter()
-        .find(|(of, _)| of == worker)
-        .and_then(|(_, now)| now);
+    let parent = crate::sessions::board::look::parent_now(&records, worker);
     if let Some(message) = caller_refusal(verb, caller, parent.as_deref(), worker) {
         return Some(usage_error(json, &message));
     }
@@ -159,12 +156,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             "Denied by coordinator: {reason}\n[mesa] Your parent session {caller} turned down that {tool} permission prompt; go another way."
         );
         let flags = crate::sessions::input::send::Flags {
-            force: false,
-            yes: false,
-            from: None,
             no_from: true,
-            asks: false,
             answered: true,
+            ..Default::default()
         };
         match crate::sessions::input::send::sent_with(call, worker, &message, None, flags)? {
             Ok(sent) => data["sent"] = Value::Object(sent.result),
