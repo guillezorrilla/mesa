@@ -1,4 +1,3 @@
-import { existsSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { z } from 'zod';
 import { AgentSchema } from '../agents/agents.js';
@@ -7,8 +6,6 @@ import { CLAUDE_MODEL, CLAUDE_PERMISSION_MODES, DEFAULT_AGENT } from '../agents/
 import { DecisionsModelSchema } from '../decisions/types.js';
 import { validExternalArgv } from '../files/external.js';
 import { DEFAULT_COMMIT_RECIPE, DEFAULT_PULL_REQUEST_RECIPE } from '../git/recipes.js';
-import { MesaError } from '../lib/result.js';
-import { readKnownYaml } from '../lib/yaml-file.js';
 import { CloudViewSchema, GcpLogsSchema } from '../logs/gcp-config.js';
 import { PHONE_PUSH_FIELDS } from '../phone/away.js';
 import {
@@ -49,22 +46,6 @@ const withoutBackend = (decisions: unknown) => {
   const { adapter: _, backend: __, ...rest } = decisions as Record<string, unknown>;
   return rest;
 };
-
-/**
- * Top-level sections Mesa no longer reads, each with the reason `mesa config set` gives. A file
- * written before one was removed still loads, and the section is ignored.
- */
-const REMOVED_KEYS: Record<string, string> = {
-  board: 'board settings were removed with the Board view',
-};
-
-const WithoutRemovedKeys = z
-  .unknown()
-  .transform((config) =>
-    config && typeof config === 'object'
-      ? Object.fromEntries(Object.entries(config).filter(([key]) => !(key in REMOVED_KEYS)))
-      : config,
-  );
 
 /** Automatic decisions where the model is not proven yet: on unless the person turns them off. */
 export const DECISIONS_EXPERIMENTAL_DEFAULT = true;
@@ -366,24 +347,4 @@ const ConfigShape = z.strictObject({
   keys: z.record(z.string(), z.string()).default({}),
 });
 
-const ConfigSchema = WithoutRemovedKeys.pipe(ConfigShape);
 export type Config = z.infer<typeof ConfigShape>;
-
-function requireConfigFile(file: string): void {
-  if (!existsSync(file)) {
-    throw new MesaError('not_found', `${file} not found; run mesa init --vault <path>`);
-  }
-}
-
-/**
- * The config, and the dotted paths of the keys its file holds that this Mesa does not know, as a
- * newer Mesa writes them: dropped, not refused, so a rollback still runs (#1079), and `mesa doctor`
- * names them. A known key with a bad value still fails; `mesa config set` still refuses a new one.
- */
-export function readConfig(file: string): { config: Config; unknownKeys: string[] } {
-  requireConfigFile(file);
-  const { data, unknownKeys } = readKnownYaml(file, ConfigSchema);
-  return { config: data, unknownKeys };
-}
-
-export const loadConfig = (file: string): Config => readConfig(file).config;

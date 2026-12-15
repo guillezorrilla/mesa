@@ -10,4 +10,3 @@ export const AGENT_STATES = [
   'done',
   'failed',
 ] as const;
-export type AgentState = (typeof AGENT_STATES)[number];

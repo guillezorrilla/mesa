@@ -1,12 +1,9 @@
-import { isAbsolute } from 'node:path';
 import { z } from 'zod';
 import { AgentSchema } from '../../agents/agents.js';
 import { ContextUseSchema } from '../../agents/context-use.js';
-import { supportsAgentCapability, supportsPlanStart } from '../../agents/names.js';
 import { SYSTEM_ONE_PROVIDERS } from '../../decisions/systemone.js';
 import { ULID } from '../../lib/ids.js';
 import { ITEM_SOURCES } from '../../sources/items.js';
-import { GENERAL_PROJECT } from './general.js';
 import { SESSION_ID_PATTERN as SHORT_ID } from './id.js';
 
 import { SESSION_STATES } from './states.js';
@@ -17,8 +14,6 @@ export { isSessionId } from './id.js';
 // A session record's shape and the rules on it (CONTEXT.md, Session); the store keeps them.
 
 const FOREIGN = 'ext-';
-/** An id on a foreign session's board row, which no record has. */
-export const isForeignId = (id: string) => id.startsWith(FOREIGN);
 /**
  * A foreign session's board id (CONTEXT.md): `ext-<pid>`, or `ext-<agent session id>` from a
  * listing that names no process (Codex's). No record has it, so every lookup refuses it.
@@ -330,44 +325,6 @@ const SessionRecordFields = z.strictObject({
   switching: z.strictObject({ at: z.string() }).optional(),
 });
 
-/**
- * Additional projects' structure (CONTEXT.md, Additional project): a project session with its own
- * worktree, and each other project once. Their shared branch is checked at open.
- */
-const validAdditional = (r: z.infer<typeof SessionRecordFields>) => {
-  if (!r.additional) return true;
-  const projects = r.additional.map((a) => a.project);
-  return (
-    r.project !== GENERAL_PROJECT &&
-    Boolean(r.worktree) &&
-    !projects.includes(r.project) &&
-    new Set(projects).size === projects.length
-  );
-};
-
-const recordRules = (record: SessionRecord) =>
-  (record.kind === 'terminal') === (record.agent === 'terminal') &&
-  (record.kind !== 'terminal' || (!record.agentSessionId && !record.goal)) &&
-  (record.mode !== 'plan' || (record.agent !== 'terminal' && supportsPlanStart(record.agent))) &&
-  (!record.background ||
-    (record.agent !== 'terminal' && supportsAgentCapability(record.agent, 'background'))) &&
-  (!record.backgroundId || record.background) &&
-  (record.project !== GENERAL_PROJECT ||
-    (Boolean(record.cwd && isAbsolute(record.cwd)) && !record.worktree)) &&
-  validAdditional(record);
-const RECORD_RULES =
-  'plain terminals need terminal kind and agent; General sessions need an absolute cwd and no worktree; additional projects need a project worktree and are each another project, once';
-
-/** A record as code reads it: its known fields; one a newer Mesa added is left out of the read. */
-export const SessionRecordSchema = SessionRecordFields.strip().refine(recordRules, RECORD_RULES);
-/**
- * A record as an update writes it back: a top-level field a newer Mesa added on the same profile
- * is kept as it was, so an older Mesa neither fails on it nor drops it. Typed by the known fields.
- */
-export const StoredRecordSchema = SessionRecordFields.loose().refine(
-  recordRules,
-  RECORD_RULES,
-) as unknown as z.ZodType<SessionRecord>;
 export type SessionRecord = z.infer<typeof SessionRecordFields>;
 
 export type NewSession = Omit<SessionRecord, 'id' | 'events'>;
