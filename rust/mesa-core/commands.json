@@ -650,7 +650,7 @@
     },
     {
       "name": "bots show",
-      "summary": "One bot: its settings and the purpose in its vault note",
+      "summary": "One bot: its settings, the purpose in its vault note, its Home session, and the sessions under it that have not ended",
       "args": [
         "name"
       ],
@@ -678,6 +678,33 @@
         }
       },
       "example": "mesa bots remove scout"
+    },
+    {
+      "name": "bots chat",
+      "summary": "The bot's Home session, the one chat with it: opened on its project (General with none) when there is none, woken when it sleeps",
+      "args": [
+        "name"
+      ],
+      "example": "mesa bots chat scout"
+    },
+    {
+      "name": "bots ask",
+      "summary": "Type a prompt into the bot's Home session as mesa send does, opening it first when there is none",
+      "args": [
+        "name",
+        "text"
+      ],
+      "flags": {
+        "yes": {
+          "type": "boolean",
+          "description": "Send it when the guardrail would ask first"
+        },
+        "force": {
+          "type": "boolean",
+          "description": "Send it past a guardrail block, or to a session waiting on a person"
+        }
+      },
+      "example": "mesa bots ask scout \"what changed in the tide tables this week?\""
     },
     {
       "name": "browser annotate-preview",

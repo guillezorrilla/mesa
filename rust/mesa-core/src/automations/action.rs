@@ -227,6 +227,7 @@ fn open(
         cwd: None,
         automation: Some(json!({"rule": rule["name"], "run": run["id"]})),
         review: None,
+        bot: None,
     };
     Some(
         match crate::sessions::start::open::opened(call, config, &o)? {

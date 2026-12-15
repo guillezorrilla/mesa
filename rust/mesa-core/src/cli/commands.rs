@@ -88,6 +88,7 @@ pub(crate) fn agent_row(s: &Value) -> Value {
     put("state", s.pointer("/lastState/state"));
     put("confidence", s.pointer("/lastState/confidence"));
     put("parent", given("parent").filter(|_| managed));
+    put("bot", given("bot").filter(|_| managed));
     // labels.ts `sessionBranch`.
     let branch = [
         &s["gitBranch"],
@@ -313,6 +314,10 @@ fn answer(call: &Call) -> Option<ExitCode> {
                         Some(Err(failed)) => return Some(failed.print(call.json)),
                         None => return Some(fail(json, "internal", &unlisted(&sessions))),
                     },
+                };
+                let rows = match crate::bots::crew::marked(call, rows) {
+                    Ok(rows) => rows,
+                    Err(failure) => return Some(failure.answer(json)),
                 };
                 let rows = if call.values.given("tree") {
                     crate::sessions::board::look::tree(rows)

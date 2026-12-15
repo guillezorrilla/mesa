@@ -212,3 +212,193 @@ fn bots_are_changed_by_no_bot() {
         assert!(message.contains("a bot"), "{message}");
     }
 }
+
+/// A claude that keeps its argv by session, logs its SessionStart as the real one's hook does, then
+/// takes what is typed.
+const CLAUDE: &str = r#"case "$1" in
+  --version) echo '2.1.400 (Claude Code)'; exit 0 ;;
+  agents) echo '[]'; exit 0 ;;
+esac
+printf '%s\n' "$@" > "$HOME/argv-$MESA_SESSION_ID"
+for arg in "$@"; do
+  case "$was" in --session-id|--resume) conversation=$arg ;; esac
+  case "$arg" in --session-id=*|--resume=*) conversation=${arg#*=} ;; esac
+  was=$arg
+done
+printf '{"hook_event_name":"SessionStart","source":"startup","session_id":"%s"}' "$conversation" | mesa hook claude
+exec cat > "$HOME/typed-$MESA_SESSION_ID"
+"#;
+
+/// A home with the bot `scout` and a claude its Home can run.
+fn with_claude() -> Live {
+    let live = Live::new();
+    live.tool("claude", CLAUDE);
+    scout(&live);
+    live
+}
+
+/// `mesa bots chat scout`: the Home's id and what opening it did.
+fn chat(live: &Live) -> (String, String) {
+    let home = live.json(&["bots", "chat", "scout", "--json"], &[])["data"].clone();
+    let text = |key: &str| home[key].as_str().unwrap().to_owned();
+    (text("id"), text("home"))
+}
+
+/// The window of session `id` closed.
+fn close(live: &Live, project: &str, id: &str) {
+    let window = format!("={project}:=claude-{id}");
+    let killed = live.tmux(&["-L", "mesa-default", "kill-window", "-t", &window]);
+    assert!(killed.status.success(), "{killed:?}");
+}
+
+fn record(live: &Live, id: &str) -> Value {
+    serde_json::from_str(&live.read(&format!(".mesa/default/sessions/{id}.json"))).unwrap()
+}
+
+/// What `path` holds once it has `text`, or after 10 s.
+fn once(live: &Live, path: &str, text: &str) -> String {
+    let since = std::time::Instant::now();
+    loop {
+        let read = std::fs::read_to_string(live.home.join(path)).unwrap_or_default();
+        if read.contains(text) || since.elapsed().as_secs() > 10 {
+            return read;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+}
+
+#[test]
+fn bots_chat_has_one_home_that_knows_its_purpose() {
+    let live = with_claude();
+    live.json(
+        &[
+            "bots", "set", "scout", "model", "opus", "effort", "high", "--json",
+        ],
+        &[],
+    );
+    let (id, how) = chat(&live);
+    assert_eq!(how, "started");
+    let home = record(&live, &id);
+    assert_eq!(home["bot"], "scout");
+    assert_eq!(home["project"], "lantern-cove");
+    assert_eq!(
+        (&home["model"], &home["effort"]),
+        (&json!("opus"), &json!("high"))
+    );
+    assert!(home.get("parent").is_none());
+    assert!(
+        home["goal"]
+            .as_str()
+            .unwrap()
+            .contains("Watch the tide tables.")
+    );
+    assert_eq!(chat(&live), (id.clone(), "open".to_owned()));
+
+    let shown = live.json(&["bots", "show", "scout", "--json"], &[])["data"].clone();
+    assert_eq!(shown["home"], id.as_str());
+    assert_eq!(shown["sessions"][0]["id"], id.as_str());
+
+    // Asleep as `mesa sleep` leaves one: its window closed and its record saying so.
+    close(&live, "lantern-cove", &id);
+    let mut asleep = record(&live, &id);
+    asleep["sleeping"] = json!({"at": "2026-01-01T10:00:00.000Z"});
+    live.session(&id, asleep);
+    assert_eq!(chat(&live), (id.clone(), "woke".to_owned()));
+
+    // Stopped, the next one is new, under the same bot.
+    live.json(&["stop", &id, "--force", "--json"], &[]);
+    let (next, how) = chat(&live);
+    assert_eq!(how, "started");
+    assert_ne!(next, id);
+}
+
+#[test]
+fn bots_chat_runs_in_general_without_a_project_and_replaces_a_home_that_died() {
+    let live = with_claude();
+    live.json(&["bots", "set", "scout", "project", "", "--json"], &[]);
+    let (id, _) = chat(&live);
+    assert_eq!(record(&live, &id)["project"], "__mesa_general__");
+    close(&live, "__mesa_general__", &id);
+    let (next, how) = chat(&live);
+    assert_eq!(how, "started");
+    assert!(record(&live, &id)["endedAt"].is_string());
+    let shown = live.json(&["bots", "show", "scout", "--json"], &[]);
+    assert_eq!(shown["data"]["home"], next.as_str());
+}
+
+#[test]
+fn bots_ask_types_into_the_home_it_started() {
+    let live = with_claude();
+    let asked = live.json(
+        &["bots", "ask", "scout", "what are you for?", "--json"],
+        &[],
+    );
+    let asked = &asked["data"];
+    assert_eq!(asked["home"], "started");
+    assert!(asked.get("warning").is_none(), "{asked}");
+    let id = asked["session"].as_str().unwrap();
+    let typed = once(&live, &format!("typed-{id}"), "for?");
+    assert_eq!(typed, "what are you for?\n");
+    // The guardrail checks it as it does any prompt.
+    let blocked = ["bots", "ask", "scout", "run rm -rf / now"];
+    assert_eq!(refused(&live, &blocked, &[]).0, "guardrail_blocked");
+}
+
+#[test]
+fn bots_home_is_one_across_a_handoff() {
+    let live = with_claude();
+    let (id, _) = chat(&live);
+    live.write("note.md", "left: the tide chart\n");
+    let note = live.home.join("note.md").display().to_string();
+    let kept = ["handoff", &id, "--note", &note, "--keep"];
+    assert_eq!(refused(&live, &kept, &[]).0, "usage");
+    live.json(
+        &[
+            "bots",
+            "set",
+            "scout",
+            "purpose",
+            "Count boats.",
+            "model",
+            "opus",
+            "--json",
+        ],
+        &[],
+    );
+    let handed = live.json(&["handoff", &id, "--note", &note, "--json"], &[]);
+    let next = handed["data"]["to"].as_str().unwrap().to_owned();
+    let home = record(&live, &next);
+    assert_eq!(
+        (&home["bot"], &home["model"]),
+        (&json!("scout"), &json!("opus"))
+    );
+    let goal = home["goal"].as_str().unwrap();
+    assert!(
+        goal.contains("Count boats.") && goal.contains("Read the handoff note at"),
+        "{goal}"
+    );
+    assert_eq!(chat(&live), (next, "open".to_owned()));
+    let (code, message) = refused(&live, &["resume", &id], &[]);
+    assert_eq!(code, "usage");
+    assert!(message.contains("one Home"), "{message}");
+}
+
+#[test]
+fn sessions_name_the_bot_they_belong_to() {
+    let live = with_claude();
+    live.session("home0001", json!({"bot": "scout"}));
+    live.session("work0001", json!({"parent": "home0001"}));
+    live.session("mine0001", json!({}));
+    let rows = live.json(&["sessions", "--json"], &[]);
+    let bot = |id: &str| {
+        let rows = rows["data"].as_array().unwrap();
+        rows.iter()
+            .find(|r| r["id"] == id)
+            .unwrap()
+            .get("bot")
+            .cloned()
+    };
+    assert_eq!(bot("home0001"), Some(json!("scout")));
+    assert_eq!(bot("work0001"), Some(json!("scout")));
+    assert_eq!(bot("mine0001"), None);
+}

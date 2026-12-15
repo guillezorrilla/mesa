@@ -394,7 +394,7 @@ Example: `mesa bots list`
 
 ### `mesa bots show <name>`
 
-One bot: its settings and the purpose in its vault note
+One bot: its settings, the purpose in its vault note, its Home session, and the sessions under it that have not ended
 
 Example: `mesa bots show scout`
 
@@ -411,6 +411,21 @@ Remove a bot; its vault note stays
 - `--stop`: Stop its sessions first; without it a bot with one that has not ended stays
 
 Example: `mesa bots remove scout`
+
+### `mesa bots chat <name>`
+
+The bot's Home session, the one chat with it: opened on its project (General with none) when there is none, woken when it sleeps
+
+Example: `mesa bots chat scout`
+
+### `mesa bots ask <name> <text> [--yes] [--force]`
+
+Type a prompt into the bot's Home session as mesa send does, opening it first when there is none
+
+- `--yes`: Send it when the guardrail would ask first
+- `--force`: Send it past a guardrail block, or to a session waiting on a person
+
+Example: `mesa bots ask scout "what changed in the tide tables this week?"`
 
 ## browser
 

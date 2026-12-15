@@ -50,6 +50,8 @@ pub struct Open<'a> {
     pub automation: Option<Value>,
     /// The pull request it reviews (mesa prs start), kept on its record; its deny rules follow.
     pub review: Option<Value>,
+    /// The bot whose Home it is (bots/home.rs), kept on its record.
+    pub bot: Option<&'a str>,
 }
 
 type Record = Map<String, Value>;
@@ -749,6 +751,9 @@ pub fn opened(call: &Call, config: Value, o: &Open) -> Option<Opened> {
     }
     if let Some(a) = &o.automation {
         fields.insert("automation".into(), a.clone());
+    }
+    if let Some(bot) = o.bot {
+        fields.insert("bot".into(), json!(bot));
     }
     if let Some(p) = &parent {
         fields.insert("parent".into(), json!(p));

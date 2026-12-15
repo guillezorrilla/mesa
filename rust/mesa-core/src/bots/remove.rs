@@ -37,7 +37,8 @@ pub(crate) fn remove(call: &Call) -> Result<ExitCode, Failure> {
     Ok(say_data(call.json, &data, &text))
 }
 
-fn stop(call: &Call, record: &Value) -> Result<(), Failure> {
+/// The session `record` stopped as `mesa stop` does.
+pub(crate) fn stop(call: &Call, record: &Value) -> Result<(), Failure> {
     let id = record["id"].as_str().unwrap_or_default();
     let refused = |why: String| Failure::internal(format!("could not stop session {id}: {why}"));
     crate::sessions::end::stop::stoppable(call, record)

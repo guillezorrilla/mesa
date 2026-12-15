@@ -57,6 +57,11 @@ impl Crew {
         self.bot_of(&crate::profile::context::window_id()?)
     }
 
+    /// The Home of `bot`: the newest session not over yet that names it.
+    pub fn home(&self, bot: &str) -> Option<&Value> {
+        self.live(bot).into_iter().find(|r| r["bot"] == bot)
+    }
+
     /// The sessions of `bot` not over yet, newest first, so a child comes before its parent.
     pub fn live(&self, bot: &str) -> Vec<&Value> {
         let mut live: Vec<&Value> = self
@@ -72,6 +77,22 @@ impl Crew {
 
 fn is_over(r: &Value) -> bool {
     crate::shared::js_json::truthy(&r["endedAt"])
+}
+
+/// The board's `rows`, each session of a bot naming it.
+pub(crate) fn marked(call: &Call, mut rows: Vec<Value>) -> Result<Vec<Value>, Failure> {
+    // Most profiles have no bot, and the board is read often.
+    if rows.is_empty() || crate::bots::store::list(call)?.is_empty() {
+        return Ok(rows);
+    }
+    let crew = Crew::load(call)?;
+    for row in &mut rows {
+        let bot = row["id"].as_str().and_then(|id| crew.bot_of(id));
+        if let Some(bot) = bot.map(str::to_owned) {
+            row["bot"] = bot.into();
+        }
+    }
+    Ok(rows)
 }
 
 /// Refuses `what` from a bot's own session: a bot cannot change itself or another.

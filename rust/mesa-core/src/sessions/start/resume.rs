@@ -74,6 +74,15 @@ pub fn resume(
         return Some(Err(("not_found", message)));
     }
     let values: Vec<Value> = records.into_iter().map(Value::Object).collect();
+    if let Some(bot) = text("bot") {
+        let crew = crate::bots::crew::Crew::of(values.clone());
+        if let Some(home) = crew.home(bot).filter(|home| home["id"] != id.as_str()) {
+            return usage(format!(
+                "{bot} has one Home, and session {} is it now: stop it first",
+                home["id"].as_str()?
+            ));
+        }
+    }
     let holders = crate::sessions::record::holders::worktree_holders(&values);
     if let Some(taken) =
         crate::sessions::record::holders::taken_over(&Value::Object(old.clone()), &holders).first()
@@ -137,6 +146,7 @@ pub fn resume(
         "additional",
         "agentSessionId",
         "goal",
+        "bot",
         "parent",
         "worktree",
         "cwd",

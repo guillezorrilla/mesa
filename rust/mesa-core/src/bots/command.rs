@@ -17,6 +17,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         "bots show" => show(call),
         "bots create" => create(call),
         "bots set" => set(call),
+        "bots chat" => crate::bots::home::chat(call),
+        "bots ask" => crate::bots::home::ask(call),
         "bots remove" => crate::bots::remove::remove(call),
         _ => return None,
     };
@@ -48,9 +50,23 @@ fn list(call: &Call) -> Result<ExitCode, Failure> {
 fn show(call: &Call) -> Result<ExitCode, Failure> {
     let config = crate::profile::config::opened(call)?;
     let bot = store::get(call, call.arg("name"))?;
-    let data = shown(&config, bot)?;
+    let crew = Crew::load(call)?;
+    let name = words(&bot["name"]);
+    let mut data = shown(&config, bot)?;
+    data["home"] = crew
+        .home(&name)
+        .map_or(Value::Null, |home| home["id"].clone());
+    let sessions: Vec<Value> = crew.live(&name).into_iter().map(session_row).collect();
+    data["sessions"] = json!(sessions);
     let text = crate::shared::yaml::write(&data, None);
     Ok(say_data(call.json, &data, text.trim_end()))
+}
+
+/// A session of the bot, its Home or one under it, as an agent reads a row of the board.
+fn session_row(record: &Value) -> Value {
+    let mut record = record.clone();
+    record["managed"] = json!(true);
+    crate::cli::commands::agent_row(&record)
 }
 
 /// The record `bot` with what its note says.

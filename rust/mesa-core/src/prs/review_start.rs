@@ -312,6 +312,7 @@ fn open(
         cwd: None,
         automation: None,
         review: Some(review),
+        bot: None,
     };
     Some(
         match crate::sessions::start::open::opened(call, config, &o)? {

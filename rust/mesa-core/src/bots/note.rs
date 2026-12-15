@@ -13,7 +13,9 @@ use crate::shared::schema::js_trim;
 use crate::vault::save::{Note, Redactor};
 
 const PURPOSE: &str = "Purpose";
-const PURPOSE_CHARS: usize = 4000;
+const MEMORY: &str = "Memory";
+/// In bytes, as the brief that holds it has to fit tmux's command (bots/brief.rs).
+const PURPOSE_BYTES: usize = 4000;
 
 /// A receipt and the warning when none was kept.
 pub(crate) type Recorded = (Value, Option<String>);
@@ -102,12 +104,20 @@ pub(crate) fn set_purpose(body: &mut String, text: &str) {
     set_section(body, PURPOSE, text);
 }
 
+/// The memory's lines, oldest first: each bullet under its heading.
+pub(crate) fn memory(body: &str) -> Vec<&str> {
+    text_of(body, MEMORY)
+        .lines()
+        .filter_map(|line| line.strip_prefix("- "))
+        .collect()
+}
+
 /// A purpose as the note keeps it: trimmed and redacted, or why it cannot be one.
 pub(crate) fn checked_purpose(config: &Value, text: &str) -> Result<String, Failure> {
     let text = Redactor::of(config).whole(js_trim(text));
-    let chars = text.chars().count();
-    if chars > PURPOSE_CHARS {
-        let message = format!("a purpose has at most {PURPOSE_CHARS} characters, not {chars}");
+    let bytes = text.len();
+    if bytes > PURPOSE_BYTES {
+        let message = format!("a purpose is at most {PURPOSE_BYTES} bytes, not {bytes}");
         return Err(Failure::new("usage", message));
     }
     if text.lines().any(is_heading) {
@@ -151,7 +161,7 @@ pub(crate) fn change<T>(
         let before = previous.as_ref().map(|(_, body)| body.clone());
         let mut body = before
             .clone()
-            .unwrap_or_else(|| format!("# {now_name}\n\n## {PURPOSE}\n\n## Memory\n"));
+            .unwrap_or_else(|| format!("# {now_name}\n\n## {PURPOSE}\n\n## {MEMORY}\n"));
         let out = edit(&mut body)?;
         if before.as_ref() == Some(&body) && of.renamed.is_none() {
             return Ok((out, (Value::Null, None)));
