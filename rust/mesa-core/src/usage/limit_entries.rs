@@ -8,9 +8,11 @@ use crate::shared::js_json::copy_keys;
 /// A reading older than this is marked `stale`.
 const STALE_MS: i64 = 30 * 60_000;
 
-/// The limit closest to full: the highest percent, then the soonest reset.
+/// The limit closest to full: the highest percent, then the soonest reset. Extra usage is money
+/// past the plan, not a plan limit, so it is never the tightest.
 fn tightest(limits: &[Value]) -> Option<&Value> {
-    limits.iter().max_by(|a, b| {
+    let plan = limits.iter().filter(|l| l["kind"] != "extra-usage");
+    plan.max_by(|a, b| {
         let percent = |l: &Value| l["percent"].as_f64().unwrap_or_default();
         let resets = |l: &Value| l["resetsIn"].as_i64().unwrap_or(i64::MAX);
         percent(a)
@@ -77,7 +79,8 @@ mod tests {
         let readings = json!({
             "claude": {"at": "2026-11-16T15:50:00.000Z", "source": "/usage", "limits": [
                 {"label": "Current session", "kind": "5h", "percent": 20, "resets": "2026-11-16T18:10:00.000Z"},
-                {"label": "Current week (all models)", "kind": "weekly", "percent": 61}
+                {"label": "Current week (all models)", "kind": "weekly", "percent": 61},
+                {"label": "Extra usage", "kind": "extra-usage", "percent": 100}
             ]},
             "codex": {"at": "2026-11-16T15:00:00.000Z", "source": "rateLimits", "limits": [
                 {"label": "5-hour limit", "kind": "5h", "percent": 80}

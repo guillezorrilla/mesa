@@ -64,11 +64,12 @@ mod tests {
     fn an_agent_s_line_names_each_limit_and_its_reset() {
         let entry = json!({"name": "Claude Code", "source": "/usage", "stale": false, "limits": [
             {"label": "Current session", "percent": 20, "resetsIn": 7800},
-            {"label": "Current week (all models)", "percent": 61}
+            {"label": "Current week (all models)", "percent": 61},
+            {"label": "Extra usage", "percent": 100}
         ]});
         assert_eq!(
             line(&entry),
-            "Claude Code: Current session 20%, resets in 2h 10m; Current week (all models) 61% (from a session)"
+            "Claude Code: Current session 20%, resets in 2h 10m; Current week (all models) 61%; Extra usage 100% (from a session)"
         );
         assert_eq!(in_words(3 * 86_400 + 4 * 3600 + 59), "3d 4h");
     }

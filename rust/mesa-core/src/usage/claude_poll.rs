@@ -55,7 +55,7 @@ fn window_limit(label: &str, kind: &str, model: Option<&str>, window: &Value) ->
         .as_f64()
         .or(window["used_percentage"].as_f64())?;
     let resets = match &window["resets_at"] {
-        Value::String(at) => crate::shared::schema::iso_ms(at),
+        Value::String(at) => crate::shared::schema::iso_offset_ms(at),
         // Seconds before 2286, else milliseconds (orca's reading).
         Value::Number(n) => n.as_f64().map(|n| {
             if n > 1e10 {
@@ -66,6 +66,9 @@ fn window_limit(label: &str, kind: &str, model: Option<&str>, window: &Value) ->
         }),
         _ => None,
     };
+    // Anthropic's fraction of a second differs on every read; the minute is the window's own,
+    // and the limit notice is keyed by it.
+    let resets = resets.map(|at| (at + 30_000).div_euclid(60_000) * 60_000);
     Some(limit(label, kind, model, percent.clamp(0.0, 100.0), resets))
 }
 
@@ -111,9 +114,9 @@ pub fn reading(answer: &Value) -> Option<Value> {
     let extra = &answer["extra_usage"];
     if spend["enabled"] == true {
         let window = json!({"utilization": spend["percent"]});
-        limits.extend(window_limit("Extra usage", "monthly", None, &window));
+        limits.extend(window_limit("Extra usage", "extra-usage", None, &window));
     } else if extra["is_enabled"] == true {
-        limits.extend(window_limit("Extra usage", "monthly", None, extra));
+        limits.extend(window_limit("Extra usage", "extra-usage", None, extra));
     }
     (!limits.is_empty()).then(|| json!({"limits": limits}))
 }
@@ -147,7 +150,7 @@ mod tests {
     #[test]
     fn an_answer_reads_as_session_week_model_weeks_and_extra_usage() {
         let answer = json!({
-            "five_hour": {"utilization": 42.0, "resets_at": "2099-01-01T05:00:00Z"},
+            "five_hour": {"utilization": 42.0, "resets_at": "2099-01-01T04:59:59.982292+00:00"},
             "seven_day": {"utilization": 17, "resets_at": 4_070_908_800_i64},
             "seven_day_opus": {"utilization": 3},
             "seven_day_sonnet": null,
@@ -161,7 +164,7 @@ mod tests {
                 {"label": "Current week (all models)", "kind": "weekly", "percent": 17, "resets": "2099-01-01T00:00:00.000Z"},
                 {"label": "Current week (Opus)", "kind": "weekly-model", "model": "Opus", "percent": 3},
                 {"label": "Current week (Lantern)", "kind": "weekly-model", "model": "Lantern", "percent": 61},
-                {"label": "Extra usage", "kind": "monthly", "percent": 12.5}
+                {"label": "Extra usage", "kind": "extra-usage", "percent": 12.5}
             ])
         );
         assert!(
@@ -170,7 +173,7 @@ mod tests {
         let spend = json!({"spend": {"enabled": true, "used": 500, "limit": 2000, "percent": 25}});
         assert_eq!(
             reading(&spend).unwrap()["limits"],
-            json!([{"label": "Extra usage", "kind": "monthly", "percent": 25}])
+            json!([{"label": "Extra usage", "kind": "extra-usage", "percent": 25}])
         );
         assert_eq!(
             token_in(r#"{"claudeAiOauth":{"accessToken":"tok"}}"#).as_deref(),

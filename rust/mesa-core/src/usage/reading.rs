@@ -53,6 +53,7 @@ pub fn kind_words(kind: &str) -> String {
         "weekly" | "weekly-model" => "Weekly".to_owned(),
         "daily" => "Daily".to_owned(),
         "5h" => "5-hour".to_owned(),
+        "extra-usage" => "Extra usage".to_owned(),
         _ => kind[..1].to_uppercase() + &kind[1..],
     }
 }
@@ -61,6 +62,7 @@ pub fn kind_words(kind: &str) -> String {
 pub fn window(limit: &Value) -> String {
     match (limit["kind"].as_str(), limit["model"].as_str()) {
         (Some("weekly-model"), Some(model)) => format!("{model} weekly"),
+        (Some("monthly"), Some(model)) => format!("{model} monthly"),
         (kind, _) => kind_words(kind.unwrap_or("5h")),
     }
 }

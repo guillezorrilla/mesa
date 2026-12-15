@@ -9,6 +9,8 @@ use crate::usage::reading::{kind_for, kind_words, limit};
 fn window(w: &Value, unsized_kind: &str, model: Option<&str>) -> Option<Value> {
     let percent = w["usedPercent"].as_f64()?;
     let kind = match w["windowDurationMins"].as_f64() {
+        // A free plan's window is 30 days.
+        Some(mins) if mins > 20_160.0 => "monthly",
         Some(mins) if mins > 1440.0 => "weekly",
         Some(mins) if mins > 360.0 => "daily",
         Some(_) => "5h",
@@ -128,6 +130,15 @@ pub fn account_reading(result: &Value) -> Option<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_30_day_window_is_monthly() {
+        let month = json!({"primary": {"usedPercent": 64, "windowDurationMins": 43200}});
+        assert_eq!(
+            reading(&month).unwrap()["limits"],
+            json!([{"label": "Monthly limit", "kind": "monthly", "percent": 64}])
+        );
+    }
 
     #[test]
     fn a_read_gives_every_limit_and_the_reset_credits() {
