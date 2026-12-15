@@ -88,6 +88,22 @@ test('the window lists the setting categories and saves the default coding agent
   expect(sets(calls)).toEqual([['defaultAgent', '"codex"']]);
 });
 
+test('Coding Agents has Poll usage first for Claude Code and Codex, on by default, saved to usage.polling', async () => {
+  const { bridge, calls } = fakeBridge({ 'config set': () => envelope({}) });
+  await render(bridge);
+  await click(nav('Coding Agents'));
+  for (const agent of ['claude', 'codex']) {
+    const toggle = document.getElementById(`usage-polling-${agent}`);
+    expect(toggle?.getAttribute('aria-checked')).toBe('true');
+    await click(toggle ?? undefined);
+  }
+  expect(document.getElementById('usage-polling-antigravity')).toBeNull();
+  expect(sets(calls)).toEqual([
+    ['usage.polling.claude', '"off"'],
+    ['usage.polling.codex', '"off"'],
+  ]);
+});
+
 test('Sessions has the status line cost toggle, off by default, saved to sessions.statusLineCost', async () => {
   const { bridge, calls } = fakeBridge({ 'config set': () => envelope({}) });
   await render(bridge);
@@ -413,8 +429,12 @@ test('Coding Agents has a launch section per agent, dangerous rows in red, each 
       row.querySelector('label')?.textContent,
       row.querySelector('label')?.classList.contains('text-destructive'),
     ]);
-  expect(rows('claude')).toEqual([['Skip permissions', true]]);
+  expect(rows('claude')).toEqual([
+    ['Poll usage', false],
+    ['Skip permissions', true],
+  ]);
   expect(rows('codex')).toEqual([
+    ['Poll usage', false],
     ['Approval policy', false],
     ['Sandbox', true],
     ['Bypass approvals and sandbox', true],
