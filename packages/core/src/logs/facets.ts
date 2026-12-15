@@ -42,18 +42,6 @@ function counted(entries: readonly Pick<CloudLogEntry, 'fields'>[]) {
   }));
 }
 
-/** The context fields `entries` carry, the most common first, each with its most common values. */
-export function facetsOf(
-  entries: readonly Pick<CloudLogEntry, 'fields'>[],
-  keys = 6,
-  values = 5,
-): Facet[] {
-  return counted(entries)
-    .sort((a, b) => b.present - a.present)
-    .slice(0, keys)
-    .map(({ key, values: all }) => ({ key, values: all.slice(0, values) }));
-}
-
 const TIERS = ['main', 'more', 'unique'] as const;
 
 /** Every field `entries` carry, by tier (main, more, unique), then by how many carry it. */

@@ -1,0 +1,20 @@
+Usage: mesa profile [flags]
+
+Subcommands:
+  profile list                List the profiles: vault, projects, live sessions, and which one the app opens
+  profile create <name>       Create a profile with its own vault; its setup guide runs when the app opens it
+  profile rename <old> <new>  Rename a profile: its folder, tmux server and Keychain items move together
+  profile remove <name>       Remove a profile: stop its server, forget its projects and keys; the vault is kept
+  profile use <name>          Make a profile the one the app opens; MESA_PROFILE still wins when set
+  profile open <name>         Show a profile's folder in Finder
+
+Show the active profile and its directory
+
+Flags:
+  (none)
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

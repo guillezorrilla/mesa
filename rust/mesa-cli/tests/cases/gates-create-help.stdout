@@ -1,0 +1,13 @@
+Usage: mesa gates create <question> --task <string> --options <string> [flags]
+
+Put a decision only a person may make on a task: it reads blocked until they pick an option, and its coordinator gets the answer as a report
+
+Flags:
+  --task <string>     The task that waits on the decision
+  --options <string>  Two to eight distinct options, comma separated
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

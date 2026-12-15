@@ -1,0 +1,15 @@
+Usage: mesa tickets defaults <project> [flags]
+
+Show or change a project's defaults for a session started from a ticket
+
+Flags:
+  --notes <string>     Write notes before the session starts: on or off
+  --assign <string>    Assign the ticket to you when it isn't yours: on or off
+  --progress <string>  Move the ticket, while still to do, to its first in-progress status: on or off
+  --start <string>     worktree (a new one, on a branch named after the ticket) or checkout
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

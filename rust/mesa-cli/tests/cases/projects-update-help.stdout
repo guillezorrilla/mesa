@@ -1,0 +1,16 @@
+Usage: mesa projects update <name> [flags]
+
+Set a project label, pin or hide it, or move it within its group
+
+Flags:
+  --label <string>          Display label, 1-80 characters
+  --pinned <string>         true or false
+  --hidden <string>         true or false
+  --move <string>           up or down
+  --session-order <string>  Session ids, comma-separated, in the Sessions tab's card order; '' resets
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

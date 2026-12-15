@@ -1,0 +1,12 @@
+Usage: mesa commands <target> [flags]
+
+List the slash commands an agent offers a session or project, as the chat's menu does
+
+Flags:
+  --agent <string>  claude, codex or antigravity (default: the session's agent, else claude)
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

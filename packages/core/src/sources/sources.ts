@@ -1,5 +1,4 @@
 import type { Http } from '../lib/http.js';
-import { MesaError } from '../lib/result.js';
 import { atlassianAccount, atlassianSites } from './atlassian.js';
 import { atlassianTree } from './atlassian-tree.js';
 import type { SourceTree } from './browse.js';
@@ -60,10 +59,3 @@ export const SOURCES = {
 >;
 
 export type SourceId = keyof typeof SOURCES;
-export const SOURCE_IDS = Object.keys(SOURCES) as SourceId[];
-
-/** A source id the person typed, checked against the table. */
-export function sourceId(input: string): SourceId {
-  if (Object.hasOwn(SOURCES, input)) return input as SourceId;
-  throw new MesaError('usage', `unknown source ${input}; one of ${SOURCE_IDS.join(', ')}`);
-}

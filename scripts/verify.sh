@@ -16,8 +16,8 @@ if run checks; then
   pnpm typecheck
 fi
 if run test; then
-  # Some tests run core's and the CLI's build; `checks` made it when every stage runs.
-  [ "$stage" = all ] || pnpm --filter @mesa/core --filter @mesa/cli build
+  # Some tests run core's build; `checks` made it when every stage runs.
+  [ "$stage" = all ] || pnpm --filter @mesa/core build
   pnpm test "$@"
 fi
 if run mobile; then
@@ -26,6 +26,11 @@ if run mobile; then
 fi
 if run native; then
   cargo test --quiet --manifest-path apps/desktop/src-tauri/Cargo.toml
+  # The Rust mesa (ADR-0035) and its crates, one workspace (ADR-0036). Its tests hold the app cases
+  # (rust/mesa-cli/tests, which need tmux) and each ported crate's recorded cases (tests/cases.rs).
+  cargo fmt --all --check --manifest-path rust/Cargo.toml
+  cargo clippy --quiet --workspace --all-targets --manifest-path rust/Cargo.toml -- -D warnings
+  cargo test --quiet --workspace --no-fail-fast --manifest-path rust/Cargo.toml
   # The push extension's decrypt logic against core's vectors.json (#1016); CryptoKit is Apple's.
   if [ "$(uname)" = Darwin ]; then
     swift test --quiet --package-path apps/mobile/targets/notifications

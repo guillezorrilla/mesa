@@ -1,0 +1,12 @@
+Usage: mesa prs start <project> <number> [flags]
+
+Start a review session on a pull request in a worktree at its head (or name the one running, unless the author pushed past an idle one: that one is stopped and the next round starts); it leaves pending drafts, or posts them as comments with --post
+
+Flags:
+  --post  Post the review as comments once written (Claude only); never an approval
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

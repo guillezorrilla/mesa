@@ -1,0 +1,15 @@
+Usage: mesa reports [session] [flags]
+
+Subcommands:
+  reports reply <question> <answer>  Answer a worker's question (mesa report question): types the answer into the worker as mesa send does, and marks it answered
+
+List child sessions' reports waiting for their parent; --deliver types them into idle parents
+
+Flags:
+  --deliver  Type each idle parent's due reports as one prompt; busy parents wait, a finished turn is held until its child stays idle (sessions.reportHoldSeconds), and news a parent cannot act on rides with its next report
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

@@ -1,0 +1,18 @@
+Usage: mesa vault save decision --title <string> --decision <string> --rationale <string> [flags]
+
+Save a decision and its rationale in wiki/decisions/, with one decision receipt; the same save again adds nothing
+
+Flags:
+  --project <string>      The registered project it is for (default: the Mesa session's it runs in)
+  --title <string>        A short name; the note is wiki/decisions/<YYYY-MM-DD>-<its slug>.md
+  --decision <string>     What was decided
+  --rationale <string>    Why it was decided
+  --probability <string>  Faro's probability of one option, <option>=<p>, from mesa decide; once per option
+  --confidence <string>   Faro's confidence, from 0 to 1, from mesa decide
+  --session <string>      The Mesa session it is from (default: the Mesa window this runs in, on the project)
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

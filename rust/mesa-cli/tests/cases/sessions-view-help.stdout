@@ -1,0 +1,12 @@
+Usage: mesa sessions view <session> <view> [flags]
+
+Switch a Claude Code or Codex session between Structured and Terminal view: its agent stops and the conversation resumes in the same window; mid-turn it is refused unless --interrupt
+
+Flags:
+  --interrupt  Mid-turn, interrupt the agent and switch
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

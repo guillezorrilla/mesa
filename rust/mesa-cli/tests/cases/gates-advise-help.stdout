@@ -1,0 +1,12 @@
+Usage: mesa gates advise <id> [flags]
+
+The Decision model's advice on an open gate's options, asked for its task's coordinator: advice only, a person still resolves it
+
+Flags:
+  (none)
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

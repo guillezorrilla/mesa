@@ -1,0 +1,1 @@
+{"ok":true,"data":{"tabs":[{"id":"sessions","label":"Sessions","shown":true,"fixed":true},{"id":"projects","label":"Projects","shown":true,"fixed":true},{"id":"reviews","label":"Reviews","shown":true,"fixed":false},{"id":"logs","label":"Logs","shown":true,"fixed":false}],"style":"compact"}}

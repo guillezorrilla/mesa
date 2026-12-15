@@ -1,0 +1,15 @@
+Usage: mesa about [flags]
+
+Subcommands:
+  about licenses  List the third-party packages Mesa ships, with their versions and licenses
+
+Show Mesa's version, build, links, and how many third-party attributions it ships
+
+Flags:
+  (none)
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

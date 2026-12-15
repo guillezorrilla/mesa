@@ -1,0 +1,27 @@
+Usage: mesa prs [flags]
+
+Subcommands:
+  prs setup                                Show each project's PR provider (GitHub or Bitbucket) and whether its CLI (gh, twg) is ready
+  prs show <project> <number>              Show one pull request: where it stands for you, your threads with the author's last reply, your pending drafts, and its files
+  prs diff <project> <number>              Show a pull request's changes, base to head, as one patch
+  prs draft <project> [number]             Leave one pending draft comment on a pull request, seen only by you until you submit the review on GitHub or Bitbucket; Mesa never submits; in a project session, the number alone
+  prs drafts <project> <number>            List your pending draft comments on a pull request
+  prs discard <project> <number> <id>      Delete one of your pending draft comments on a pull request
+  prs resolve <project> <number> <thread>  Resolve a review thread on a GitHub pull request, or open it again with --reopen; a person does this, never a review session
+  prs start <project> <number>             Start a review session on a pull request in a worktree at its head (or name the one running, unless the author pushed past an idle one: that one is stopped and the next round starts); it leaves pending drafts, or posts them as comments with --post
+  prs publish <project> [number]           Post your pending drafts on a pull request as comments; only from a review session started with --post, never an approval; in a session, the number alone
+  prs merge <pr> [number]                  Merge a pull request through gh, squash by default, never with --admin; refused when it conflicts or a check fails unless --yes; --auto turns on GitHub auto-merge instead (it merges once checks pass) and --disable-auto turns it off; the PR is a GitHub URL, <project> <number>, or in a session the number alone
+  prs verdict <project> [number]           Record whether an earlier thread of yours was addressed; only from a review session of that pull request, kept by Mesa for its round; in a session, the number alone
+  prs voice                                Show your review voice: the profile file whose text review sessions follow when writing comments
+
+List the open pull requests that need you across projects (GitHub through gh, Bitbucket through twg), most urgent first
+
+Flags:
+  --project <string>  Only this project
+  --all               Also list open PRs that are not for you
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

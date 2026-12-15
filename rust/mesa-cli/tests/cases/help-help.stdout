@@ -1,0 +1,12 @@
+Usage: mesa help [flags]
+
+Print the command list; --agent prints the full reference as Markdown, for agents
+
+Flags:
+  --agent  Every command with its usage, flags, and an example, as Markdown
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

@@ -55,6 +55,3 @@ export type UsageTotals = {
    */
   excluded: number;
 };
-
-export const count = (value: unknown): number | null =>
-  typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null;

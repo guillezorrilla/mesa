@@ -1,0 +1,12 @@
+Usage: mesa view <project> [flags]
+
+Show a project's sessions side by side in one tmux window, laid out by its mesa.yaml tmux.layout, here or in your terminal app with --app
+
+Flags:
+  --app  Open it in the app config terminal.app names (Terminal, iTerm, Ghostty, WezTerm)
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

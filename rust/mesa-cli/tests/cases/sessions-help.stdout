@@ -1,0 +1,23 @@
+Usage: mesa sessions [id] [flags]
+
+Subcommands:
+  sessions view <session> <view>       Switch a Claude Code or Codex session between Structured and Terminal view: its agent stops and the conversation resumes in the same window; mid-turn it is refused unless --interrupt
+  sessions controls <session>          Show a Structured session's model, effort and permission mode as its agent confirmed them, what each takes, and its last /usage reply
+  sessions config <session> [keys...]  Show the current value of each Claude Code /config key named, as the session's folder reads it; a key with no value saved and no known default is left out
+  sessions model <session> [model]     Change a Structured session's model and effort while it runs: Claude Code confirms at once, Codex takes them from its next turn
+  sessions mode <session> <mode>       Change a Structured session's mode while it runs: Claude Code's permission mode (auto, manual, acceptEdits, plan, bypassPermissions) at once, or Codex's approval preset (read-only, auto, full-access) from its next turn
+
+List the sessions, foreign ones too, by attention: agent (a headless one says run), state (and whether it is unread), confidence, attention, context use (ctx), running time, last output (or what a queued one waits on, or, with --archived, when it was archived)
+
+Flags:
+  --children  With an id, that session's crew: each child with its state, branch, newest report (kind, at, first lines) and +added -removed
+  --all       Include sessions stopped more than a day ago
+  --archived  Only archived sessions, newest archive first, each with archivedAt
+  --tree      Children under their parent, indented; --json adds each row its depth
+  --full      With --json inside a session's window, every field of each row, not the agent view
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

@@ -1,0 +1,1 @@
+configure editor.external as absolute executable argv with {file}

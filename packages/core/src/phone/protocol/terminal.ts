@@ -3,7 +3,6 @@
 // which the Mac types through `mesa type` for a terminal. rpc.ts joins these to the other calls.
 import { z } from 'zod';
 import { isTerminalKey } from '../../sessions/input/terminal-keys.js';
-import type { PhoneCall } from './rpc.js';
 
 export const terminalCalls = [
   /** The last lines of the session's output log, as `mesa logs --tail` reads them. */
@@ -33,10 +32,3 @@ export const terminalResults = {
   screen: z.object({ text: z.string(), at: z.number().int().min(0) }),
   keys: z.object({}),
 };
-
-const METHODS: readonly string[] = terminalCalls.map((call) => call.shape.method.value);
-
-export const isTerminalCall = (
-  call: PhoneCall,
-): call is Extract<PhoneCall, { method: 'output' | 'screen' | 'keys' }> =>
-  METHODS.includes(call.method);

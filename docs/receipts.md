@@ -52,7 +52,7 @@ The owner chose both vaults for `mesa config set vault <new>` (#152): after a su
 
 ## One example per type
 
-These are the golden files the tests compare against (packages/core/src/receipts/golden/), written by `writeReceipt` from the examples in `packages/core/src/receipts/receipts.examples.ts` with a fixed clock and sequential ids. A test fails if this page and the golden files drift apart.
+One receipt of each type, as Mesa writes them with a fixed clock and sequential ids. The TypeScript golden files and the test that kept this page in step with them went with the Node CLI (ADR-0037).
 
 ### action
 

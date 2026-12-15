@@ -1,5 +1,3 @@
-import { envRunner } from '../lib/process.js';
-
 /**
  * The environment the tests' real git and tmux run in, in place of the host's: a fixed PATH and
  * no user or system git config (signing, hooks), so nothing a hook or the user exported reaches
@@ -15,6 +13,3 @@ export const testEnv = {
   GIT_COMMITTER_NAME: 't',
   GIT_COMMITTER_EMAIL: 't@example.com',
 };
-
-/** The real runner over testEnv. */
-export const testRunner = envRunner(testEnv);

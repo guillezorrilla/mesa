@@ -1,17 +1,12 @@
-import { isAbsolute } from 'node:path';
 import { z } from 'zod';
 import { AgentSchema } from '../../agents/agents.js';
 import { ContextUseSchema } from '../../agents/context-use.js';
-import type { Agent } from '../../agents/names.js';
-import { supportsAgentCapability, supportsPlanStart } from '../../agents/names.js';
 import { SYSTEM_ONE_PROVIDERS } from '../../decisions/systemone.js';
 import { ULID } from '../../lib/ids.js';
-import { MesaError } from '../../lib/result.js';
 import { ITEM_SOURCES } from '../../sources/items.js';
-import { GENERAL_PROJECT } from './general.js';
 import { SESSION_ID_PATTERN as SHORT_ID } from './id.js';
 
-import { FINAL_STATES, SESSION_STATES } from './states.js';
+import { SESSION_STATES } from './states.js';
 import { WORKFLOW_STATUSES } from './workflow-status.js';
 
 export { isSessionId } from './id.js';
@@ -19,8 +14,6 @@ export { isSessionId } from './id.js';
 // A session record's shape and the rules on it (CONTEXT.md, Session); the store keeps them.
 
 const FOREIGN = 'ext-';
-/** An id on a foreign session's board row, which no record has. */
-export const isForeignId = (id: string) => id.startsWith(FOREIGN);
 /**
  * A foreign session's board id (CONTEXT.md): `ext-<pid>`, or `ext-<agent session id>` from a
  * listing that names no process (Codex's). No record has it, so every lookup refuses it.
@@ -332,90 +325,8 @@ const SessionRecordFields = z.strictObject({
   switching: z.strictObject({ at: z.string() }).optional(),
 });
 
-/**
- * Additional projects' structure (CONTEXT.md, Additional project): a project session with its own
- * worktree, and each other project once. Their shared branch is checked at open.
- */
-const validAdditional = (r: z.infer<typeof SessionRecordFields>) => {
-  if (!r.additional) return true;
-  const projects = r.additional.map((a) => a.project);
-  return (
-    r.project !== GENERAL_PROJECT &&
-    Boolean(r.worktree) &&
-    !projects.includes(r.project) &&
-    new Set(projects).size === projects.length
-  );
-};
-
-const recordRules = (record: SessionRecord) =>
-  (record.kind === 'terminal') === (record.agent === 'terminal') &&
-  (record.kind !== 'terminal' || (!record.agentSessionId && !record.goal)) &&
-  (record.mode !== 'plan' || (record.agent !== 'terminal' && supportsPlanStart(record.agent))) &&
-  (!record.background ||
-    (record.agent !== 'terminal' && supportsAgentCapability(record.agent, 'background'))) &&
-  (!record.backgroundId || record.background) &&
-  (record.project !== GENERAL_PROJECT ||
-    (Boolean(record.cwd && isAbsolute(record.cwd)) && !record.worktree)) &&
-  validAdditional(record);
-const RECORD_RULES =
-  'plain terminals need terminal kind and agent; General sessions need an absolute cwd and no worktree; additional projects need a project worktree and are each another project, once';
-
-/** A record as code reads it: its known fields; one a newer Mesa added is left out of the read. */
-export const SessionRecordSchema = SessionRecordFields.strip().refine(recordRules, RECORD_RULES);
-/**
- * A record as an update writes it back: a top-level field a newer Mesa added on the same profile
- * is kept as it was, so an older Mesa neither fails on it nor drops it. Typed by the known fields.
- */
-export const StoredRecordSchema = SessionRecordFields.loose().refine(
-  recordRules,
-  RECORD_RULES,
-) as unknown as z.ZodType<SessionRecord>;
 export type SessionRecord = z.infer<typeof SessionRecordFields>;
-/** A plain terminal has no coding agent or provider conversation. */
-/** Its agent quits on purpose now (a sleep, a view switch): its SessionEnd and pane death are no exit. */
-export const quitting = (r: Pick<SessionRecord, 'sleeping' | 'switching'>) =>
-  Boolean(r.sleeping || r.switching);
 
-export const recordAgent = (record: Pick<SessionRecord, 'agent'>): Agent | undefined =>
-  record.agent === 'terminal' ? undefined : record.agent;
 export type NewSession = Omit<SessionRecord, 'id' | 'events'>;
 /** What a review session reviews (mesa prs start). */
 export type SessionReview = NonNullable<SessionRecord['review']>;
-
-/**
- * A review carried into a resumed or forked session: still a review of the PR, but Post now was
- * the yes for one run only, so it drafts.
- */
-export const carriedReview = (review: SessionReview | undefined): SessionReview | undefined =>
-  review ? { ...review, mode: 'drafts' } : undefined;
-
-/**
- * What ending a record at `at` sets: `endedAt` (when it was seen done or failed, if it was), and
- * `done` unless it had already finished; a `failed` stays failed.
- */
-export function ending(r: SessionRecord, at: string): Pick<SessionRecord, 'endedAt' | 'lastState'> {
-  if (FINAL_STATES.has(r.lastState.state)) {
-    return { endedAt: r.endedAt ?? r.lastState.at, lastState: r.lastState };
-  }
-  return {
-    endedAt: r.endedAt ?? at,
-    lastState: { state: 'done', confidence: 1, at, source: 'mesa' },
-  };
-}
-
-/**
- * A skill run (CONTEXT.md, Skill run) takes no prompt and no handoff: its agent reads no input
- * and ends by itself. `what` is what was asked of it.
- */
-export function refuseRun(r: Pick<SessionRecord, 'id' | 'kind'>, what: string) {
-  if (r.kind === 'run') {
-    throw new MesaError(
-      'usage',
-      `session ${r.id} is a skill run (mesa run), which ${what}: its agent reads no input and ends by itself`,
-    );
-  }
-}
-
-/** A session with no live window: nothing to attach to or type into, only to resume. */
-export const sessionEnded = () =>
-  new MesaError('not_found', 'session ended; use mesa resume', { safeNoSend: true });

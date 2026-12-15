@@ -67,33 +67,3 @@ export type Since = {
 /** Where a comment sits, as people read it: `path:line`, the file alone, or the review summary. */
 export const commentPlace = (c: { path: string | null; line: number | null }) =>
   c.path ? `${c.path}${c.line ? `:${c.line}` : ''}` : 'Review summary';
-
-const latest = (times: string[]) => Math.max(-Infinity, ...times.map((t) => Date.parse(t)));
-
-/** The PR's bucket for `me`, and the evidence behind it. */
-export function bucketOf(pr: PrFacts, me: string): { bucket: Bucket; since: Since } {
-  const mine = pr.threads.filter((t) => t.author === me);
-  const lastWord = latest([
-    ...pr.reviews.filter((r) => r.author === me).map((r) => r.at),
-    ...pr.comments.filter((c) => c.author === me).map((c) => c.at),
-  ]);
-  const after = (t: string) => Date.parse(t) > lastWord;
-  const since: Since = {
-    lastWord: lastWord === -Infinity ? null : new Date(lastWord).toISOString(),
-    commits: pr.commits.filter(after).length,
-    replies: pr.comments.filter((c) => c.author === pr.author && after(c.at)).length,
-    resolved: mine.filter((t) => t.resolved).length,
-    threads: mine.length,
-  };
-  if (pr.state !== 'open') return { bucket: 'done', since };
-  const myReviews = pr.reviews
-    .filter((r) => r.author === me)
-    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
-  // A comment is not a review: asked, I still owe one.
-  if (pr.requested && !myReviews.length) return { bucket: 'need', since };
-  if (lastWord === -Infinity) return { bucket: 'other', since };
-  const myLast = myReviews.at(-1);
-  const news = since.commits > 0 || since.replies > 0;
-  if (myLast?.state === 'approved' && !news) return { bucket: 'done', since };
-  return { bucket: news ? 'updated' : 'waiting', since };
-}

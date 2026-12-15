@@ -1,0 +1,17 @@
+Usage: mesa browser annotate-preview <session> --url <string> --title <string> --selector <string> --text <string> --comment <string> --selection-profile <string> [flags]
+
+Preview the exact page element and user comment for a session
+
+Flags:
+  --url <string>                Selected page URL
+  --title <string>              Selected page title
+  --selector <string>           Selected element selector
+  --text <string>               Bounded visible element text
+  --comment <string>            Person-written annotation
+  --selection-profile <string>  Profile of the selection
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

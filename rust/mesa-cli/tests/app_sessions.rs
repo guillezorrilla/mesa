@@ -1,0 +1,259 @@
+//! The app cases of `mesa sessions` (tests/cases), each run by tests/common.
+#![cfg(debug_assertions)]
+
+mod common;
+
+use common::{Live, case};
+
+#[test]
+fn example_006_sessions() {
+    case("example-006-sessions", &["sessions"], 0);
+}
+
+#[test]
+fn example_024_sessions() {
+    case("example-024-sessions", &["sessions", "--json"], 0);
+}
+
+#[test]
+fn example_028_sessions() {
+    case("example-028-sessions", &["sessions", "--tree"], 0);
+}
+
+#[test]
+fn example_029_sessions() {
+    case(
+        "example-029-sessions",
+        &["sessions", "b2c3d4e5", "--children", "--json"],
+        3,
+    );
+}
+
+#[test]
+fn sessions_all_archived_json() {
+    case(
+        "sessions-all-archived-json",
+        &["sessions", "--all", "--archived", "--json"],
+        2,
+    );
+}
+
+#[test]
+fn sessions_archived_text() {
+    case("sessions-archived-text", &["sessions", "--archived"], 0);
+}
+
+#[test]
+fn sessions_children_json() {
+    case(
+        "sessions-children-json",
+        &["sessions", "--children", "--json"],
+        2,
+    );
+}
+
+#[test]
+fn sessions_children_tree() {
+    case(
+        "sessions-children-tree",
+        &["sessions", "b2c3d4e5", "--children", "--tree"],
+        2,
+    );
+}
+
+#[test]
+fn sessions_config_help() {
+    case("sessions-config-help", &["sessions", "config", "--help"], 0);
+}
+
+#[test]
+fn sessions_config_json() {
+    case(
+        "sessions-config-json",
+        &["sessions", "config", "b2c3d4e5", "--json"],
+        3,
+    );
+}
+
+#[test]
+fn sessions_controls_bad_id_json() {
+    case(
+        "sessions-controls-bad-id-json",
+        &["sessions", "controls", "NOT-AN-ID", "--json"],
+        3,
+    );
+}
+
+#[test]
+fn sessions_controls_help() {
+    case(
+        "sessions-controls-help",
+        &["sessions", "controls", "--help"],
+        0,
+    );
+}
+
+#[test]
+fn sessions_controls_json() {
+    case(
+        "sessions-controls-json",
+        &["sessions", "controls", "b2c3d4e5", "--json"],
+        3,
+    );
+}
+
+#[test]
+fn sessions_help() {
+    case("sessions-help", &["sessions", "--help"], 0);
+}
+
+#[test]
+fn sessions_id_json() {
+    case("sessions-id-json", &["sessions", "b2c3d4e5", "--json"], 2);
+}
+
+#[test]
+fn sessions_mode_help() {
+    case("sessions-mode-help", &["sessions", "mode", "--help"], 0);
+}
+
+#[test]
+fn sessions_mode_json() {
+    case(
+        "sessions-mode-json",
+        &["sessions", "mode", "b2c3d4e5", "x", "--json"],
+        3,
+    );
+}
+
+#[test]
+fn sessions_model_help() {
+    case("sessions-model-help", &["sessions", "model", "--help"], 0);
+}
+
+#[test]
+fn sessions_model_json() {
+    case(
+        "sessions-model-json",
+        &["sessions", "model", "b2c3d4e5", "--json"],
+        3,
+    );
+}
+
+#[test]
+fn sessions_tree_json() {
+    case("sessions-tree-json", &["sessions", "--tree", "--json"], 0);
+}
+
+#[test]
+fn sessions_view_help() {
+    case("sessions-view-help", &["sessions", "view", "--help"], 0);
+}
+
+#[test]
+fn sessions_view_json() {
+    case(
+        "sessions-view-json",
+        &["sessions", "view", "b2c3d4e5", "x", "--json"],
+        2,
+    );
+}
+
+#[test]
+fn sessions_view_text() {
+    case(
+        "sessions-view-text",
+        &["sessions", "view", "b2c3d4e5", "grid"],
+        2,
+    );
+}
+
+// A Claude Code in stream-json that answers each control request as the real one does: init
+// first, then a success naming the model or mode it was set to.
+const STREAM_CLAUDE: &str = r#"[ "$1" = agents ] && { echo '[]'; exit 0; }
+echo '{"type":"system","subtype":"init","model":"claude-sonnet-4-5","permissionMode":"default","session_id":"5f0c6a52-27a4-4f4e-9d1e-3c1b2f0a9e11"}'
+while IFS= read -r line; do
+  id=$(printf '%s' "$line" | sed -n 's/.*"request_id":"\([^"]*\)".*/\1/p')
+  case "$line" in
+    *'"subtype":"set_model"'*) key=model ;;
+    *'"subtype":"set_permission_mode"'*) key=mode ;;
+    *) continue ;;
+  esac
+  value=$(printf '%s' "$line" | sed -n "s/.*\"$key\":\"\([^\"]*\)\".*/\1/p")
+  printf '{"type":"control_response","response":{"subtype":"success","request_id":"%s","response":{"%s":"%s"}}}\n' "$id" "$key" "$value"
+done
+"#;
+
+/// `sessions model` and `sessions mode` on a live Structured session: its host (`mesa host`)
+/// runs in the case's own tmux over a scripted claude, and each change is confirmed by it.
+#[test]
+fn sessions_model_and_mode_change_a_live_session() {
+    let live = Live::new();
+    live.tool("claude", STREAM_CLAUDE);
+    let id = "c0de1234";
+    live.session(
+        id,
+        serde_json::json!({"view": "structured", "agentSessionId": "5f0c6a52-27a4-4f4e-9d1e-3c1b2f0a9e11"}),
+    );
+    // The pane stays after the host ends, so a failure can show what it said.
+    let host = format!("'{}' host {id} 2>&1; sleep 30", env!("CARGO_BIN_EXE_mesa"));
+    let started = live.tmux(&["new-session", "-d", "-s", "host", &host]);
+    assert!(started.status.success(), "{started:?}");
+    let journal = format!(".mesa/default/sessions/journals/{id}.jsonl");
+    let socket = live.home.join(format!(".mesa/default/hosts/{id}.sock"));
+    let ready = std::time::Instant::now();
+    while !(socket.exists() && live.home.join(&journal).exists()) {
+        if ready.elapsed().as_secs() > 20 {
+            let pane = live.tmux(&["capture-pane", "-p", "-t", "host"]);
+            panic!(
+                "the host did not start: {}{}",
+                String::from_utf8_lossy(&pane.stdout),
+                String::from_utf8_lossy(&pane.stderr)
+            );
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+
+    let model = live.json(&["sessions", "model", id, "opus", "--json"], &[]);
+    assert_eq!(model["ok"], true, "{model}");
+    assert_eq!(model["data"]["model"], "opus", "{model}");
+    let record: serde_json::Value =
+        serde_json::from_str(&live.read(&format!(".mesa/default/sessions/{id}.json"))).unwrap();
+    assert_eq!(record["model"], "opus");
+
+    let mode = live.json(&["sessions", "mode", id, "plan", "--json"], &[]);
+    assert_eq!(mode["data"]["mode"], "plan", "{mode}");
+    // The host journalled the agent's confirmation the command waited for.
+    assert!(
+        live.read(&journal)
+            .contains(r#""response":{"mode":"plan"}"#)
+    );
+}
+
+/// `sessions <id> --children` as an agent in a window reads it (MESA_SESSION_ID): its crew's
+/// agent-view rows, oldest first, each with its newest report.
+#[test]
+fn sessions_children_in_the_agent_view() {
+    let live = Live::new();
+    let (parent, older, newer) = ("aa000001", "bb000002", "cc000003");
+    live.session(parent, serde_json::json!({}));
+    live.session(newer, serde_json::json!({"parent": parent, "startedAt": "2026-01-01T12:00:00.000Z", "goal": "write the docs"}));
+    live.session(older, serde_json::json!({"parent": parent, "startedAt": "2026-01-01T11:00:00.000Z", "gitBranch": "feat/tide"}));
+    live.session("dd000004", serde_json::json!({}));
+    let crew = live.json(
+        &["sessions", parent, "--children", "--json"],
+        &[("MESA_SESSION_ID", parent)],
+    );
+    // An agent's few fields per child (agentCrewRow), not the board row the app reads.
+    let row = |id: &str, started: &str| {
+        serde_json::json!({"id": id, "project": "lantern-cove", "agent": "claude",
+            "kind": "interactive", "state": "done", "confidence": 0.85, "parent": parent,
+            "alive": false, "startedAt": started, "diff": {"added": 1, "removed": 0}})
+    };
+    let mut first = row(older, "2026-01-01T11:00:00.000Z");
+    first["branch"] = "feat/tide".into();
+    let expected = serde_json::json!([first, row(newer, "2026-01-01T12:00:00.000Z")]);
+    assert_eq!(crew["data"], expected);
+    let full = live.json(&["sessions", parent, "--children", "--json"], &[]);
+    assert!(full["data"][0]["decision"].is_object(), "{full}");
+}

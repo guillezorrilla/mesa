@@ -1,0 +1,170 @@
+# Mesa profile config. Edit with `mesa config set <path> <value>`.
+
+vault: /Users/fixture/vault
+vaultCapture: true
+defaultAgent: claude
+skills:
+  - mesa
+  - mesa-handoff
+  - mesa-vault
+decisions:
+  model: none
+  threshold: 0.7
+  experimental: true
+sessions:
+  log: true
+  statusLineCost: false
+  prEvents: false
+  childReports: true
+  reportHoldSeconds: 120
+  sleepAfterMinutes: 0
+  guidelines: true
+  keepAwake: off
+usage:
+  dailyAlertUsd: 0
+  weeklyAlertUsd: 0
+  monthlyAlertUsd: 0
+  prices: {}
+notifications:
+  quiet: false
+  visualAlert: true
+  inputRequired: sound
+  finished: sound
+  subagent: silent
+  doctor: silent
+  automation: silent
+phone:
+  push: away
+  awayAfter: 5
+  finished: true
+application:
+  warnBeforeQuit: true
+  backupOnClose: false
+onboarding:
+  status: active
+  step: 0
+  discovery: pending
+  decisionTip: pending
+  phoneBeta: pending
+appearance:
+  theme: system
+  font: plex
+  fontSize: 16
+  diffFontSize: 13
+  fileTreeFontSize: 14
+  density: comfortable
+  colorVision: normal
+terminal:
+  app: Terminal
+  theme: follow
+  fontSize: 13
+  fontFamily: '"IBM Plex Mono", ui-monospace, monospace'
+  optionAsMeta: false
+  naturalSelection: false
+  scrollSpeed: 3
+  extraSubmitKey: none
+  newlineKey: shift-enter
+  wezTermNewTab: false
+  messageActions: true
+  sessionView: terminal
+  webLinks: mesa
+editor:
+  fontSize: 13
+  tabSize: 2
+  wordWrap: false
+  vim: false
+  external: []
+worktrees:
+  location: profile
+  fetch: false
+  sparseDirectories: []
+  carry: []
+  setup: []
+  setupWhile: block
+  teardown: []
+  deleteBranch: false
+shortcuts:
+  search: Mod+K
+  board: Mod+1
+  newSession: Mod+N
+  switchSession: Mod+Shift+K
+  toggleUnread: Mod+Shift+U
+sidebar:
+  tabStyle: compact
+projects:
+  sort: name
+grid:
+  groups: []
+run:
+  permissionMode: acceptEdits
+  allowedTools: []
+agents:
+  claude: {}
+  codex: {}
+  antigravity: {}
+git:
+  commitMessageRecipe: >-
+    Write the git commit message for the staged changes below.
+
+
+    - First line: what the change does, in the imperative, under 72 characters,
+    with no trailing period.
+
+    - Then, only when the first line is not enough, a blank line and a short
+    body saying why, wrapped at 72 columns.
+
+    - Match the style of the recent commits when they share one.
+
+
+    Branch: {branch}
+
+
+    Recent commits:
+
+    {recentCommits}
+
+
+    Staged files:
+
+    {stagedFiles}
+
+
+    Staged patch:
+
+    {stagedPatch}
+  pullRequestRecipe: >-
+    Write the title and body of a pull request for the branch below.
+
+
+    - First line: the title alone, under 72 characters, saying what the change
+    does.
+
+    - Then a blank line and the body, for a reviewer who has not seen the
+    branch: what changed and why, in short paragraphs or a list.
+
+    - Name each change the commits make, and nothing the patch does not show.
+
+
+    Branch: {branch}, into {base}
+
+
+    Commits:
+
+    {commits}
+
+
+    Patch:
+
+    {branchPatch}
+logs:
+  panel: true
+  cloudTab: true
+  views: []
+  prodAsk: []
+  mask: true
+  fixProjects: {}
+  askModel: claude-opus-5-5
+  recentProjects: []
+  starredProjects: []
+update: {}
+keys: {}

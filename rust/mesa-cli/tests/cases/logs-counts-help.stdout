@@ -1,0 +1,14 @@
+Usage: mesa logs counts --metric <string> [flags]
+
+Print a log-based metric's count per 5 minutes, from Cloud Monitoring
+
+Flags:
+  --project <string>  A GCP project the metric is in (repeat for a view spanning several)
+  --metric <string>   The log-based metric
+  --since <string>    How far back (an age such as 6h); default 1h
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

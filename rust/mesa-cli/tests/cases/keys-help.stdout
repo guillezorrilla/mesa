@@ -1,0 +1,12 @@
+Usage: mesa keys <session> [keys...] [flags]
+
+Press keys in a session, in order: Escape, Tab, Enter, Up, Down, Left, Right or C-<letter>; a person only
+
+Flags:
+  (none)
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

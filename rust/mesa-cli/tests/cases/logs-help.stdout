@@ -1,0 +1,45 @@
+Usage: mesa logs <source> [flags]
+
+Subcommands:
+  logs sources [project]                 List where a project's local servers print: running containers, its sessions with an output log, its log files
+  logs request <id>                      Print every line of one request or trace id across a project's log sources, in time order, each with its source
+  logs modules [project]                 List a project's modules (top-level folders with a Gradle, Maven or npm build file), the service names the IntelliJ steps offer
+  logs file <name>                       Make the folder for a service's log file and print its path, for an IDE to save its console to
+  logs run <name> [command...]           Run a command as it is (colours, input, Ctrl-C, exit status) and keep its output as one of this project's log sources
+  logs files [project]                   List the log files a project keeps anywhere on disk, and the gitignored *.log files in its checkout Mesa suggests
+  logs add <path>                        Keep a log file anywhere on disk as one of a project's log sources (in this profile only)
+  logs remove <path>                     Stop keeping a log file as one of a project's log sources; the file stays
+  logs gcp                               Read the profile's Google Cloud Logging entries with your own gcloud from every project in logs.gcp, merged newest first; or list an env's services
+  logs setup                             Point Cloud Logs at one or more GCP projects, with optional envs as name=filter (each a Cloud Logging filter, applied in every project); writes the profile's logs.gcp
+  logs projects                          Show gcloud's default GCP project and every project the account sees, or with --search those whose id or name holds the words, for logs setup
+  logs envs                              Suggest envs for logs setup from GCP projects: one per GKE cluster, named from it, and Cloud Run services ending in an env suffix
+  logs star <project>                    Star a GCP project in the Logs tab's project switcher, or take its star off with --off
+  logs login                             Sign gcloud in for Cloud Logs: runs gcloud auth login, which opens the browser, and waits up to 3 minutes for you to finish (a person's, refused in a Mesa window)
+  logs enable <project>                  Turn on the Error Reporting API in a configured GCP project, a change to that project (a person's, refused in a Mesa window)
+  logs errors                            List the error groups across logs.gcp's projects: Error Reporting's, else errors grouped from the logs, each with count, first and last seen, services and a New / Back again badge
+  logs errors samples <project> <group>  Print a few recent events of an Error Reporting group, their stacks whole
+  logs counts                            Print a log-based metric's count per 5 minutes, from Cloud Monitoring
+  logs volume                            Count the query's entries over its whole range by severity, service and time, from Cloud Monitoring's log_entry_count; a query Monitoring cannot apply (text, fields, a trace) says why it is not counted
+  logs deploys                           List each deploy of the services shown over the range: Cloud Run revisions, App Engine versions and new GKE pod templates seen in the entries; a source that cannot be read is a note
+  logs views import-metrics              Turn each log-based metric of a GCP project into a saved view with its filter
+  logs views export <file>               Write the profile's saved Cloud Logs views to a YAML file, to share them
+  logs views import <file>               Add the views a YAML file holds to the saved views; one of a kept name replaces it
+  logs ask <question>                    Answer a question about the Cloud Logs entries with an agent that reads the range's summary, the entries and the code of the project the services map to (read-only), may run read-only queries and cites entries by id; --conversation follows up; an env named prod asks once per GCP project first
+  logs query <sentence>                  Turn a sentence into a Cloud Logging query with an agent in General (Ask in words): it reads the query shown and the context field names, never their values
+  logs asks                              List the kept Ask conversations, newest first, with their questions
+  logs asking <token>                    What the Ask started with --stream <token> has answered so far, while it runs; nothing once it has ended or before it starts
+  logs session <project>                 Start a session in a registered project (or general) that fixes a Cloud Logs error group, read as JSON on stdin, or carries an Ask conversation on (--conversation); its goal fences the log text as data and masks it, a prod group asks first, and the goal passes the guardrail
+
+Print a session's output log as plain text, or a log source's entries (docker:<name>, session:<id>, file:<name>)
+
+Flags:
+  --tail <string>     Print only the last N lines (entries for a source)
+  --level <string>    A source's entries at this level or worse: error, warn, info, debug
+  --since <string>    A source's entries since an ISO time or an age (10m, 2h)
+  --project <string>  The project a file: source is in (default: this one)
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

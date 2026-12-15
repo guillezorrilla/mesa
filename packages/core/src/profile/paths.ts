@@ -1,8 +1,5 @@
 import { join } from 'node:path';
 
-// Node builtins only: the `mesa` entrypoint reads it (`@mesa/core/paths`) before loading core
-// (ADR-0032).
-
 /**
  * Where a profile keeps its files, `<home>/.mesa/<profile>/`, and the name of its tmux socket. The
  * only module that knows the layout.
@@ -104,27 +101,8 @@ export type ProfilePaths = {
 /** Where every profile's folder lives. */
 export const profilesDir = (home: string) => join(home, '.mesa');
 
-/** The --profile flag wins over MESA_PROFILE, which wins over `default`. */
-export const resolveProfileName = (
-  flag: string | undefined,
-  env: Readonly<Record<string, string | undefined>>,
-): string => flag ?? env.MESA_PROFILE ?? 'default';
-
-/** Whether `path` fits a unix socket's address: 104 bytes with its NUL on macOS (sun_path). */
-export const fitsUnixSocket = (path: string) => Buffer.byteLength(path) <= 103;
-
-/**
- * The profile the app opens when no MESA_PROFILE is set (`mesa profile use`): one line, its name.
- * A dot file, so no profile can take its name; the app's launch (Rust, lib.rs) reads it too.
- */
-export const appProfileFile = (home: string) => join(profilesDir(home), '.app-profile');
-
 /** A profile's tmux server name (`tmux -L`), and back: the one place that knows the prefix. */
 export const tmuxSocketOf = (profile: string) => `mesa-${profile}`;
-export const profileOfTmuxSocket = (socket: string) =>
-  socket.startsWith('mesa-') && socket.length > 'mesa-'.length
-    ? socket.slice('mesa-'.length)
-    : undefined;
 
 export function profilePaths(home: string, profile: string): ProfilePaths {
   const root = join(profilesDir(home), profile);

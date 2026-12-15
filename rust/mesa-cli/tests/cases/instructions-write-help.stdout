@@ -1,0 +1,14 @@
+Usage: mesa instructions write <id> --text <string> --revision <string> [flags]
+
+Save a writable instruction file when its read revision is current
+
+Flags:
+  --project <string>   Registered project scope
+  --text <string>      New UTF-8 text
+  --revision <string>  Revision from instructions read
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

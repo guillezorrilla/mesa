@@ -1,0 +1,12 @@
+Usage: mesa projects set <project> <path> [value] [flags]
+
+Override a profile worktree or terminal setting in a project's mesa.yaml
+
+Flags:
+  --unset  Remove the override, so the profile's setting applies
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

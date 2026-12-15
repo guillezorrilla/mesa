@@ -34,16 +34,3 @@ const schema = z.object({
 });
 export type CanvasData = z.infer<typeof schema>;
 export type CanvasNode = CanvasData['nodes'][number];
-export type CanvasEdge = CanvasData['edges'][number];
-
-/** Structured Canvas geometry, or null when malformed; legacy text/count previews remain usable. */
-export function parseCanvas(input: unknown): CanvasData | null {
-  const parsed = schema.safeParse(input);
-  if (!parsed.success) return null;
-  const { nodes, edges } = parsed.data;
-  const ids = new Set(nodes.map((n) => n.id));
-  if (ids.size !== nodes.length || new Set(edges.map((e) => e.id)).size !== edges.length)
-    return null;
-  if (edges.some((e) => !ids.has(e.fromNode) || !ids.has(e.toNode))) return null;
-  return parsed.data;
-}

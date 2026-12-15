@@ -1,0 +1,1 @@
+{"ok":true,"data":{"version":"0.8.1","license":"MIT","links":{"docs":"https://github.com/guillezorrilla/mesa#readme","support":"https://github.com/guillezorrilla/mesa/issues","releases":"https://github.com/guillezorrilla/mesa/releases"},"build":"dev","attributions":[],"note":"A development build carries no attributions; node scripts/release/licenses.mjs <file> writes them."}}

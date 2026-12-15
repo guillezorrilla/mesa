@@ -87,7 +87,3 @@ export type ForeignRow = Omit<AgentProcess, 'status' | 'waitingFor'> &
   };
 
 export type SessionRow = ManagedRow | ForeignRow;
-
-/** Whole seconds from `from` until `until` (epoch ms), never below zero. */
-export const secondsBetween = (from: string, until: number) =>
-  Math.max(0, Math.round((until - Date.parse(from)) / 1000));

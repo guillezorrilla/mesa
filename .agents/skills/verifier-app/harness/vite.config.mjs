@@ -10,7 +10,7 @@ import { defineConfig } from 'vite';
 import { fake } from './fakes.mjs';
 
 const app = fileURLToPath(new URL('../..', import.meta.url));
-const cli = `${app}../../packages/cli/dist/mesa.js`;
+const cli = `${app}../../rust/target/debug/mesa`;
 const profile = process.env.MESA_HARNESS_PROFILE;
 if (!profile) throw new Error('set MESA_HARNESS_PROFILE to a throwaway profile');
 const log = (line) => appendFileSync(new URL('bridge.log', import.meta.url), `${line}\n`);
@@ -43,7 +43,7 @@ export default defineConfig({
         server.middlewares.use('/__follow', (req, res) => {
           const url = new URL(req.url ?? '', 'http://harness');
           const args = ['chat', '--follow', '--count', url.searchParams.get('count') ?? '20'];
-          const child = spawn('node', [cli, ...args, '--', url.searchParams.get('session') ?? ''], {
+          const child = spawn(cli, [...args, '--', url.searchParams.get('session') ?? ''], {
             env: { ...process.env, MESA_PROFILE: profile, MESA_SESSION_ID: '' },
           });
           log(`FOLLOW ${url.searchParams.get('session')}`);
@@ -71,7 +71,7 @@ export default defineConfig({
               log(`FAKE ${args.join(' ')}`);
               return send(faked);
             }
-            const child = spawn('node', [cli, ...args], {
+            const child = spawn(cli, args, {
               env: { ...process.env, MESA_PROFILE: profile, MESA_SESSION_ID: '' },
             });
             let out = '';

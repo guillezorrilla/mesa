@@ -1,0 +1,1 @@
+{"ok":true,"data":[{"session":"a1b2c3d4","at":"[..]","kind":"gate","title":"Store tide heights in metres or feet?","gate":{"id":"g-tide0001","options":["metres","feet"],"question":"Store tide heights in metres or feet?"},"target":{"kind":"session","id":"a1b2c3d4"},"id":"[..]:gate:g-tide0001","read":false,"sessionTitle":"Session a1b2c3d4"}]}

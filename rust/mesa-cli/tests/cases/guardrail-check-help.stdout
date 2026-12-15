@@ -1,0 +1,12 @@
+Usage: mesa guardrail check <text> [flags]
+
+Print the guardrail verdict (allow, ask, block) on a text, why, and the decision; no receipt
+
+Flags:
+  --project <string>  The project whose guardrail level counts (mesa.yaml's guardrail)
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

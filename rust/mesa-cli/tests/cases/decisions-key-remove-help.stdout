@@ -1,0 +1,12 @@
+Usage: mesa decisions key remove <provider> [flags]
+
+Delete a decision model's key from the Keychain; if its model was in use, the other model takes over when it has a key
+
+Flags:
+  (none)
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

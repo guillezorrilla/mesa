@@ -1,0 +1,27 @@
+[..]/.claude/settings.json
+MISS SessionStart
+MISS UserPromptSubmit
+MISS PermissionRequest
+MISS PreToolUse
+MISS PostToolUse
+MISS Notification
+MISS SubagentStart
+MISS SubagentStop
+MISS Stop
+MISS SessionEnd
+[..]/.codex/hooks.json
+MISS SessionStart
+MISS UserPromptSubmit
+MISS PermissionRequest
+MISS PostToolUse
+MISS Interrupt
+MISS SubagentStart
+MISS SubagentStop
+MISS Stop
+MISS SessionEnd
+MISS Mesa's command rules in [..]/.codex/rules/mesa.rules
+The next Codex start asks you to review hooks: choose "Review hooks" in "Hooks need review" and trust Mesa's entries.
+[..]/.gemini/config/hooks.json
+MISS PreInvocation
+--   no mesa-vault or mesa-decisions entries (sessions use the mesa CLI)
+--   tmux pane-died: no server on mesa-default yet

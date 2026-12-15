@@ -1,0 +1,13 @@
+Usage: mesa files search <project> <query> [flags]
+
+Search filenames or UTF-8 file contents
+
+Flags:
+  --checkout <string>  Select a linked worktree path
+  --content            Search text content instead of names
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

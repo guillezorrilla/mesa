@@ -1,0 +1,13 @@
+[package]
+name = "recorded-cases"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "A ported crate's recorded cases (cases.jsonl: what its TypeScript original returned and threw), run against the port as cargo tests"
+
+[dependencies]
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip", "unbounded_depth"] }
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

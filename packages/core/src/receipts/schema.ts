@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { AgentSchema } from '../agents/agents.js';
-import { AnswerSchema, DecidedBySchema, type Decision } from '../decisions/types.js';
+import { AnswerSchema, DecidedBySchema } from '../decisions/types.js';
 import { ULID } from '../lib/ids.js';
 import { NoteTimeSchema } from '../lib/time.js';
 import { RECEIPT_TYPES } from '../vault/receipt-file.js';
@@ -21,65 +21,6 @@ const DecisionSchema = z.discriminatedUnion('kind', [
   recorded(score),
   recorded(noul),
 ]);
-
-/**
- * Every number in `value` to 6 decimals: normalising weights leaves float noise
- * (0.9500000000000001), which a receipt, read by a person, keeps as 0.95.
- */
-const sixDecimals = (value: unknown): unknown =>
-  typeof value === 'number'
-    ? Math.round(value * 1e6) / 1e6
-    : value && typeof value === 'object'
-      ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, sixDecimals(v)]))
-      : value;
-
-/**
- * A Decision as a receipt keeps it: one entry per answer, its numbers to 6 decimals, with the
- * backend that answered. The Decision itself stays exact.
- */
-export function decisionEntries(
-  { answers, backend }: Decision,
-  redact: (text: string) => string,
-): z.input<typeof DecisionSchema>[] {
-  const questions = redactedLabels(
-    answers.map((a) => a.id),
-    redact,
-  );
-  return answers.map(({ id, ...answer }) => {
-    const base = { question: questions.get(id) ?? redact(id), backend };
-    const rounded = sixDecimals(answer) as typeof answer;
-    if (rounded.kind === 'Noul') return { ...base, ...rounded };
-    const labels = redactedLabels(Object.keys(rounded.probabilities), redact);
-    const probabilities = Object.fromEntries(
-      Object.entries(rounded.probabilities).map(([label, p]) => [
-        labels.get(label) ?? redact(label),
-        p,
-      ]),
-    );
-    return rounded.kind === 'Choice'
-      ? {
-          ...base,
-          ...rounded,
-          probabilities,
-          answer: labels.get(rounded.answer) ?? redact(rounded.answer),
-        }
-      : { ...base, ...rounded, probabilities };
-  });
-}
-
-/** Secret-bearing labels stay distinct, so redaction cannot discard probability mass. */
-function redactedLabels(labels: string[], redact: (text: string) => string) {
-  const used = new Set<string>();
-  return new Map(
-    labels.map((label) => {
-      const clean = redact(label);
-      let unique = clean;
-      for (let n = 2; used.has(unique); n++) unique = `${clean} (${n})`;
-      used.add(unique);
-      return [label, unique];
-    }),
-  );
-}
 
 /** The receipt frontmatter, documented field by field in docs/receipts.md. */
 export const ReceiptSchema = z.strictObject({
@@ -104,10 +45,3 @@ export const ReceiptSchema = z.strictObject({
 });
 
 export type Receipt = z.infer<typeof ReceiptSchema>;
-export type ReceiptInput = Omit<z.input<typeof ReceiptSchema>, 'id' | 'started'> & {
-  started?: string;
-  /** The body's first line. */
-  summary: string;
-  /** Markdown under `## Details`. */
-  details?: string;
-};

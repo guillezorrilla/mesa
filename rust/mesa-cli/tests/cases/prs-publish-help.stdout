@@ -1,0 +1,12 @@
+Usage: mesa prs publish <project> [number] [flags]
+
+Post your pending drafts on a pull request as comments; only from a review session started with --post, never an approval; in a session, the number alone
+
+Flags:
+  (none)
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

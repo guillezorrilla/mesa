@@ -1,0 +1,24 @@
+Usage: mesa logs gcp [flags]
+
+Read the profile's Google Cloud Logging entries with your own gcloud from every project in logs.gcp, merged newest first; or list an env's services
+
+Flags:
+  --env <string>       One of logs.gcp's envs (default: the first)
+  --service <string>   Only this service, as <project>/<name>: a GKE container, Cloud Run service or App Engine module
+  --trace <string>     Only entries of this trace id, in any of the projects
+  --field <string>     Only entries whose JSON payload field has this value, as key=value
+  --filter <string>    A Cloud Logging filter of your own, added to the rest
+  --project <string>   Only this GCP project of logs.gcp.projects (repeat for more)
+  --all                Load balancer, proxy, GKE system and audit entries too (left out by default)
+  --severity <string>  Entries at this severity or worse: default, debug, info, notice, warning, error, critical, alert, emergency
+  --text <string>      Only entries holding this text
+  --since <string>     Since an ISO time or an age (30m, 1h, 1d); default 1h
+  --limit <string>     The newest N entries, 1 to 1000 (default 200)
+  --before <string>    Only entries before this ISO time: the next page back
+  --services           List the services the env logged in the last hour instead, with their kind
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

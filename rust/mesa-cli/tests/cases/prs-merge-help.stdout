@@ -1,0 +1,18 @@
+Usage: mesa prs merge <pr> [number] [flags]
+
+Merge a pull request through gh, squash by default, never with --admin; refused when it conflicts or a check fails unless --yes; --auto turns on GitHub auto-merge instead (it merges once checks pass) and --disable-auto turns it off; the PR is a GitHub URL, <project> <number>, or in a session the number alone
+
+Flags:
+  --squash           Squash its commits into one (the default)
+  --merge            Keep its commits under a merge commit
+  --rebase           Rebase its commits onto the base
+  --yes              Merge even when it conflicts or a check fails
+  --auto             Turn on GitHub auto-merge: GitHub merges with the method once checks pass
+  --disable-auto     Turn GitHub auto-merge off
+  --caller <string>  Who asked, as the receipt names them outside a session: cli, app, phone (default cli)
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

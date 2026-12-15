@@ -1,7 +1,4 @@
-import { existsSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
-import { isDeepStrictEqual } from 'node:util';
-import { parse } from 'yaml';
 import { z } from 'zod';
 import { AgentSchema } from '../agents/agents.js';
 import { LaunchDefaultsSchema } from '../agents/launch-flags.js';
@@ -9,12 +6,6 @@ import { CLAUDE_MODEL, CLAUDE_PERMISSION_MODES, DEFAULT_AGENT } from '../agents/
 import { DecisionsModelSchema } from '../decisions/types.js';
 import { validExternalArgv } from '../files/external.js';
 import { DEFAULT_COMMIT_RECIPE, DEFAULT_PULL_REQUEST_RECIPE } from '../git/recipes.js';
-import type { LockDeps } from '../lib/lock-file.js';
-import type { Env } from '../lib/process.js';
-import { REDACTED } from '../lib/redact.js';
-import { MesaError } from '../lib/result.js';
-import { parseWith } from '../lib/schema.js';
-import { readKnownYaml, setYamlPath, valueAt } from '../lib/yaml-file.js';
 import { CloudViewSchema, GcpLogsSchema } from '../logs/gcp-config.js';
 import { PHONE_PUSH_FIELDS } from '../phone/away.js';
 import {
@@ -55,32 +46,6 @@ const withoutBackend = (decisions: unknown) => {
   const { adapter: _, backend: __, ...rest } = decisions as Record<string, unknown>;
   return rest;
 };
-
-/**
- * Top-level sections Mesa no longer reads, each with the reason `mesa config set` gives. A file
- * written before one was removed still loads, and the section is ignored.
- */
-const REMOVED_KEYS: Record<string, string> = {
-  board: 'board settings were removed with the Board view',
-};
-
-/**
- * Dotted paths `mesa config set` takes for a field stored under another name: `vault` is the
- * vault's path, so its capture switch sits beside it as `vaultCapture`.
- */
-const CONFIG_ALIASES: Record<string, string> = {
-  'vault.capture': 'vaultCapture',
-  // The name `worktrees.carry` had before it took files (withCarryRenamed).
-  'worktrees.carryIgnoredDirectories': 'worktrees.carry',
-};
-
-const WithoutRemovedKeys = z
-  .unknown()
-  .transform((config) =>
-    config && typeof config === 'object'
-      ? Object.fromEntries(Object.entries(config).filter(([key]) => !(key in REMOVED_KEYS)))
-      : config,
-  );
 
 /** Automatic decisions where the model is not proven yet: on unless the person turns them off. */
 export const DECISIONS_EXPERIMENTAL_DEFAULT = true;
@@ -382,85 +347,4 @@ const ConfigShape = z.strictObject({
   keys: z.record(z.string(), z.string()).default({}),
 });
 
-const ConfigSchema = WithoutRemovedKeys.pipe(ConfigShape);
 export type Config = z.infer<typeof ConfigShape>;
-const BackupSettingsSchema = WithoutRemovedKeys.pipe(ConfigShape.omit({ vault: true, keys: true }));
-export type BackupSettings = z.infer<typeof BackupSettingsSchema>;
-export const buildBackupSettings = (input: unknown, file: string): BackupSettings =>
-  parseWith(BackupSettingsSchema, input, file);
-/** What a backup or a new profile carries over: everything but the vault and the keys. */
-export const portableSettings = ({ vault: _, keys: __, ...settings }: Config): BackupSettings =>
-  settings;
-
-export const CONFIG_HEADER = 'Mesa profile config. Edit with `mesa config set <path> <value>`.';
-
-/** A full config from partial input, with the schema defaults filled in. */
-export const buildConfig = (input: unknown, file: string): Config =>
-  parseWith(ConfigSchema, input, file);
-
-function requireConfigFile(file: string): void {
-  if (!existsSync(file)) {
-    throw new MesaError('not_found', `${file} not found; run mesa init --vault <path>`);
-  }
-}
-
-/**
- * The config, and the dotted paths of the keys its file holds that this Mesa does not know, as a
- * newer Mesa writes them: dropped, not refused, so a rollback still runs (#1079), and `mesa doctor`
- * names them. A known key with a bad value still fails; `mesa config set` still refuses a new one.
- */
-export function readConfig(file: string): { config: Config; unknownKeys: string[] } {
-  requireConfigFile(file);
-  const { data, unknownKeys } = readKnownYaml(file, ConfigSchema);
-  return { config: data, unknownKeys };
-}
-
-export const loadConfig = (file: string): Config => readConfig(file).config;
-
-/** Every key value becomes `***`: the only form in which a config leaves Mesa. */
-export function redactConfig(config: Config): Config {
-  return {
-    ...config,
-    keys: Object.fromEntries(Object.keys(config.keys).map((k) => [k, REDACTED])),
-  };
-}
-
-/** The value at `dotted` now; none in a file that does not validate, which a set may repair. */
-function currentValue(file: string, dotted: string): unknown {
-  try {
-    return valueAt(loadConfig(file), dotted);
-  } catch (error) {
-    if (error instanceof MesaError && error.code === 'invalid_config') return undefined;
-    throw error;
-  }
-}
-
-/**
- * Sets one dotted path (an alias, its stored field: CONFIG_ALIASES); `value` is read as YAML
- * (`0.5`, `true`, `[a, b]`). Returns the new value,
- * redacted under `keys`, and whether it differs from the one before (defaults included).
- */
-export function setConfigValue(
-  file: string,
-  given: string,
-  value: string,
-  lock: LockDeps,
-  /** Throws to refuse the new config, before anything is written. */
-  check?: (next: Config) => void,
-): { value: unknown; changed: boolean } {
-  const dotted = CONFIG_ALIASES[given] ?? given;
-  const removed = REMOVED_KEYS[dotted.split('.')[0] as string];
-  if (removed) throw new MesaError('invalid_config', `${file}: ${removed}`);
-  const before = currentValue(file, dotted);
-  const next = setYamlPath(file, ConfigSchema, dotted, parse(value), lock, check);
-  return {
-    value: valueAt(redactConfig(next), dotted),
-    changed: !isDeepStrictEqual(before, valueAt(next, dotted)),
-  };
-}
-
-/** A key's value, with an `env:VAR` reference read from `env`. */
-export function resolveKey(config: Config, name: string, env: Env): string | undefined {
-  const value = config.keys[name];
-  return value?.startsWith('env:') ? env[value.slice(4)] : value;
-}

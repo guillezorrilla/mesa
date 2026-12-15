@@ -72,12 +72,6 @@ export const changesCalls = [
   }),
   z.object({ method: z.literal('file'), ...session, path: z.string() }),
 ] as const;
-export type ChangesCall = z.infer<(typeof changesCalls)[number]>;
-
-const changesMethods = new Set<string>(changesCalls.map((call) => call.shape.method.value));
-/** Whether `call` is one of the change calls. */
-export const isChangesCall = (call: { method: string }): call is ChangesCall =>
-  changesMethods.has(call.method);
 
 export const changesResults = {
   changes: z.object({

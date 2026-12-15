@@ -1,0 +1,12 @@
+Usage: mesa diff <session> [flags]
+
+Show everything a session changed since it left its base branch: commits, edits, and new files
+
+Flags:
+  --base <string>  Compare with this ref; default: the base its worktree was made from, or the project default once its agent moved to another branch
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

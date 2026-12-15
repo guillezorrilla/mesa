@@ -1,0 +1,20 @@
+Usage: mesa review notes <session> [flags]
+
+Subcommands:
+  review notes add <session>           Keep a note on exact lines of a session's diff, as a draft until it is sent
+  review notes edit <session> <id>     Change a review note's text; a sent note is unsent again
+  review notes remove <session> <id>   Delete a review note
+  review notes send <session>          Send a session's unsent review notes and those still open (sent, not resolved), or one file's, as one prompt through the guardrail to its agent, another session's, or a new one
+  review notes resolve <session> <id>  Resolve a review note once its re-review is done: it leaves the list
+  review notes clear <session>         Delete a session's sent review notes whose lines have not changed since
+
+List a session's review notes, each with the lines it quotes and whether they changed
+
+Flags:
+  (none)
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

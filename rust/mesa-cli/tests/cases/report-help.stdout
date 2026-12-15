@@ -1,0 +1,13 @@
+Usage: mesa report <kind> <text> [flags]
+
+Report your work to the session that started you: done, failed, or blocked (it must act), or ask it a question; it goes to your parent with Mesa's other child reports
+
+Flags:
+  --files <string>    The files it touched or made, comma separated
+  --details <string>  A file with more than the report says; your parent gets its path, and reads it only if it needs to
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

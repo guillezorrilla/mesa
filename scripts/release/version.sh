@@ -1,6 +1,7 @@
 #!/bin/sh
 # One version for the app, the CLI and core (ADR-0017), held in every package.json, Cargo.toml and
-# Cargo.lock; tauri.conf.json reads apps/desktop/package.json's. The phone app keeps its own
+# Cargo.lock, and the Rust mesa's command table (rust/mesa-core/commands.json, its --version);
+# tauri.conf.json reads apps/desktop/package.json's. The phone app keeps its own
 # (ADR-0027): a phone build follows native changes, not desktop releases.
 #
 #   scripts/release/version.sh                     print it
@@ -21,6 +22,7 @@ const want = JSON.parse(readFileSync('apps/desktop/package.json', 'utf8')).versi
 const cargo = 'apps/desktop/src-tauri/Cargo.toml';
 const lock = 'apps/desktop/src-tauri/Cargo.lock';
 const CARGO_RE = /^(\[package\][^[]*?\nversion = ")([^"]*)"/;
+const table = 'rust/mesa-core/commands.json';
 const LOCK_RE = /(\nname = "mesa-desktop"\nversion = ")([^"]*)"/;
 const read = (file) => readFileSync(file, 'utf8');
 
@@ -29,6 +31,7 @@ if (arg === '--check') {
     ...packages.map((file) => [file, JSON.parse(read(file)).version]),
     [cargo, read(cargo).match(CARGO_RE)?.[2]],
     [lock, read(lock).match(LOCK_RE)?.[2]],
+    [table, JSON.parse(read(table)).version],
   ];
   const conf = JSON.parse(read('apps/desktop/src-tauri/tauri.conf.json')).version;
   const drift = found.filter(([, version]) => version !== want).map(([f, v]) => `${f} has ${v}`);
@@ -53,6 +56,7 @@ if (arg === '--check') {
   }
   writeFileSync(cargo, read(cargo).replace(CARGO_RE, `$1${arg}"`));
   writeFileSync(lock, read(lock).replace(LOCK_RE, `$1${arg}"`));
+  writeFileSync(table, `${JSON.stringify({ ...JSON.parse(read(table)), version: arg }, null, 2)}\n`);
   console.log(`version ${arg} written`);
   execFileSync(process.execPath, ['scripts/release/notes.mjs', arg, '--write'], { stdio: 'inherit' });
 } else {
