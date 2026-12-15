@@ -5,7 +5,7 @@ import { useToast } from '@/components/Toast';
 import { Button } from '@/components/ui/button';
 import { useRun } from '@/lib/useCommand';
 import { ResetDialog } from './ResetDialog';
-import { availableText, hitWindow, OUTCOME_TITLES } from './resetText';
+import { availableText, hitWindow, OUTCOME_TITLES } from './resetCredits';
 
 /**
  * A Codex row's reset credits (#1355, B, orca's Use reset): shown only while a limit a credit can

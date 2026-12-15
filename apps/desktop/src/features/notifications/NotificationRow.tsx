@@ -1,12 +1,12 @@
 import type { InboxFix, InboxItem } from '@mesa/core';
-import { limitTone, timeAgo } from '@mesa/core/browser';
+import { timeAgo } from '@mesa/core/browser';
 import { CircleAlert, CircleCheck, Info, ShieldCheck, TriangleAlert, X } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
 import { Muted } from '@/components/Muted';
-import { Progress } from '@/components/ui/progress';
-import { toneIndicator } from '@/features/sessions/ContextBar';
 import { useOpenSettings } from '@/features/settings/useOpenSettings';
 import { GateOptions } from '@/features/tasks/GateOptions';
+import { LimitBar } from '@/features/usage/LimitBar';
+import { percentText } from '@/features/usage/percentShown';
 import { useCommand } from '@/lib/useCommand';
 import { cn } from '@/lib/utils';
 import { ReleaseNotesPanel } from './ReleaseNotesPanel';
@@ -49,7 +49,6 @@ export function NotificationRow(props: {
 }) {
   const { item } = props;
   const [Icon, tone] = ICON[item.kind];
-  const pill = PILL;
   return (
     <li
       data-testid="inbox-item"
@@ -83,14 +82,14 @@ export function NotificationRow(props: {
             {item.fix && (
               <button
                 type="button"
-                className={pill}
+                className={PILL}
                 disabled={props.busy}
                 onClick={() => item.fix && props.onFix(item.fix)}
               >
                 {FIX_LABEL[item.fix]}
               </button>
             )}
-            <button type="button" className={pill} onClick={() => props.onOpen(item)}>
+            <button type="button" className={PILL} onClick={() => props.onOpen(item)}>
               Open Doctor
             </button>
           </div>
@@ -98,7 +97,7 @@ export function NotificationRow(props: {
         {item.gate && <GateOptions gate={item.gate} onDone={props.onGateDone} />}
         {item.kind === 'limit' && <LimitNotice item={item} onOpen={() => props.onOpen(item)} />}
         {item.kind === 'automation' && (
-          <button type="button" className={pill} onClick={() => props.onOpen(item)}>
+          <button type="button" className={PILL} onClick={() => props.onOpen(item)}>
             Review automation
           </button>
         )}
@@ -126,11 +125,7 @@ function LimitNotice(props: { item: InboxItem; onOpen: () => void }) {
   const percent = props.item.percent ?? 0;
   return (
     <div className="space-y-2 pt-1">
-      <Progress
-        value={percent}
-        aria-label={`${Math.round(percent)}% used`}
-        className={cn('h-1.5', toneIndicator(limitTone(percent)))}
-      />
+      <LimitBar percent={percent} aria-label={percentText(percent, 'used')} className="h-1.5" />
       <div className="flex flex-wrap items-center gap-3">
         <button type="button" className={PILL} onClick={props.onOpen}>
           Open Usage

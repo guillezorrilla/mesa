@@ -5,7 +5,7 @@
 
 use serde_json::{Value, json};
 
-use crate::usage::antigravity_limits::NoReading;
+use crate::usage::reading::{NoReading, limit};
 
 const SECURITY: &str = "/usr/bin/security";
 const SERVICE: &str = "Claude Code-credentials";
@@ -50,15 +50,10 @@ fn token() -> Option<String> {
 }
 
 /// A window `{utilization, resets_at}` as a limit.
-fn limit(label: &str, kind: &str, model: Option<&str>, window: &Value) -> Option<Value> {
+fn window_limit(label: &str, kind: &str, model: Option<&str>, window: &Value) -> Option<Value> {
     let percent = window["utilization"]
         .as_f64()
         .or(window["used_percentage"].as_f64())?;
-    let mut l = json!({"label": label, "kind": kind});
-    if let Some(model) = model {
-        l["model"] = json!(model);
-    }
-    l["percent"] = crate::shared::js_json::number(percent.clamp(0.0, 100.0));
     let resets = match &window["resets_at"] {
         Value::String(at) => crate::shared::schema::iso_ms(at),
         // Seconds before 2286, else milliseconds (orca's reading).
@@ -71,10 +66,7 @@ fn limit(label: &str, kind: &str, model: Option<&str>, window: &Value) -> Option
         }),
         _ => None,
     };
-    if let Some(at) = resets {
-        l["resets"] = json!(crate::shared::state::iso(at));
-    }
-    Some(l)
+    Some(limit(label, kind, model, percent.clamp(0.0, 100.0), resets))
 }
 
 /// The reading in Anthropic's usage answer: the session and week, each model's week (by its key
@@ -85,7 +77,7 @@ pub fn reading(answer: &Value) -> Option<Value> {
         ("Current week (all models)", "weekly", "seven_day"),
     ]
     .into_iter()
-    .filter_map(|(label, kind, key)| limit(label, kind, None, &answer[key]))
+    .filter_map(|(label, kind, key)| window_limit(label, kind, None, &answer[key]))
     .collect();
     let mut models: Vec<(String, &Value)> = [
         ("Opus", "seven_day_opus"),
@@ -112,16 +104,16 @@ pub fn reading(answer: &Value) -> Option<Value> {
             None => *window,
         };
         let label = format!("Current week ({model})");
-        limits.extend(limit(&label, "weekly-model", Some(model), window));
+        limits.extend(window_limit(&label, "weekly-model", Some(model), window));
     }
     // Overage credits: `spend` now, `extra_usage` on older answers.
     let spend = &answer["spend"];
     let extra = &answer["extra_usage"];
     if spend["enabled"] == true {
         let window = json!({"utilization": spend["percent"]});
-        limits.extend(limit("Extra usage", "monthly", None, &window));
+        limits.extend(window_limit("Extra usage", "monthly", None, &window));
     } else if extra["is_enabled"] == true {
-        limits.extend(limit("Extra usage", "monthly", None, extra));
+        limits.extend(window_limit("Extra usage", "monthly", None, extra));
     }
     (!limits.is_empty()).then(|| json!({"limits": limits}))
 }

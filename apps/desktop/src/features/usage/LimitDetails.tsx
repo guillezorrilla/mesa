@@ -2,12 +2,12 @@ import type { AgentLimits } from '@mesa/core';
 import { timeAgo } from '@mesa/core/browser';
 import { RefreshCw } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
-import { Muted } from '@/components/Muted';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { AgentMark } from './AgentLabel';
-import { balanceText, gaugeOf, isStale } from './limitText';
-import { type PercentShown, PlanLimitList } from './PlanLimitList';
+import { AgentGauges } from './AgentGauges';
+import { AgentLabel } from './AgentLabel';
+import { isStale } from './limitText';
+import type { PercentShown } from './percentShown';
 
 /**
  * One agent's plan limits, as the status bar's hover shows them (#1315, the chat's gauges): its
@@ -27,15 +27,7 @@ export function LimitDetails(props: {
   return (
     <div data-testid={`limit-details-${agent.agent}`} className="text-sm">
       <div className="flex items-center justify-between gap-2 px-4 pt-3 pb-2">
-        <span className="flex min-w-0 items-center gap-2">
-          <AgentMark agent={agent.agent} />
-          <span className="truncate font-medium">{agent.name}</span>
-          {agent.plan && (
-            <span className="rounded border px-1.5 text-[11px] text-muted-foreground capitalize">
-              {agent.plan}
-            </span>
-          )}
-        </span>
+        <AgentLabel agent={agent} planBadge />
         <IconButton
           label="Refresh all"
           icon={RefreshCw}
@@ -46,12 +38,7 @@ export function LimitDetails(props: {
         />
       </div>
       <div className="space-y-2 px-4 pb-3">
-        <PlanLimitList
-          limits={(agent.limits ?? []).map((limit) => gaugeOf(limit, now))}
-          shown={props.shown}
-          className={cn(stale && 'opacity-60')}
-        />
-        {agent.balance && <Muted size="xs">{balanceText(agent.balance)}</Muted>}
+        <AgentGauges agent={agent} now={now} shown={props.shown} />
       </div>
       <div className="flex items-center justify-between gap-2 border-t px-4 py-1.5 text-xs">
         <span className={cn('text-muted-foreground', stale && 'text-state-waiting')}>

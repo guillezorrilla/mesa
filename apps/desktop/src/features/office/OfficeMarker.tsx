@@ -1,8 +1,8 @@
 import { contextPercent, sessionTitle } from '@mesa/core/browser';
 import { Crown } from 'lucide-react';
 import { memo } from 'react';
-import { Progress } from '@/components/ui/progress';
-import { contextTone, toneIndicator } from '@/features/sessions/ContextBar';
+import { ToneProgress } from '@/components/ToneProgress';
+import { contextTone } from '@/features/sessions/ContextBar';
 import { stateTone } from '@/features/sessions/stateTone';
 import { cn } from '@/lib/utils';
 import { FRAME, look } from './characterArt';
@@ -105,10 +105,11 @@ export const OfficeMarker = memo(function OfficeMarker(props: {
           </span>
         )}
         {context && (
-          <Progress
+          <ToneProgress
+            tone={contextTone(context.used)}
             value={contextPercent(context.used)}
             aria-label={`Context used: ${contextPercent(context.used)}%`}
-            className={cn('h-0.5 w-8 bg-black/60', toneIndicator(contextTone(context.used)))}
+            className="h-0.5 w-8 bg-black/60"
           />
         )}
       </span>

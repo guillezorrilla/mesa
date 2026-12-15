@@ -226,7 +226,7 @@ pub fn host(call: &Call) -> Option<ExitCode> {
         };
         on_session.journal("event", raw.clone());
         crate::usage::plan_limits::observe(&on_session.limits, &watched, &raw, &on_session.id);
-        if let Some(snapshot) = crate::usage::plan_limits::rate_limits(&raw) {
+        if let Some(snapshot) = crate::usage::codex_snapshot::rate_limits(&raw) {
             s.limit = crate::usage::limit_message::codex(snapshot);
         }
         let Some(signal) = signal else { return };

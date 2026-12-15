@@ -1,7 +1,8 @@
 import type { AgentLimits, Config } from '@mesa/core';
 import { limitTone } from '@mesa/core/browser';
 import { cn } from '@/lib/utils';
-import { LimitChip, TINT } from './LimitChip';
+import { CHIP_TINT } from './chipTone';
+import { LimitChip } from './LimitChip';
 import { statusBarFit } from './statusBarFit';
 
 /**
@@ -56,7 +57,7 @@ export function LimitChips(props: {
           onClick={props.onRoster}
           className={cn(
             'h-5 shrink-0 rounded px-1.5 text-xs tabular-nums hover:bg-accent',
-            TINT[worst],
+            CHIP_TINT[worst],
           )}
         >
           +{folded.length}

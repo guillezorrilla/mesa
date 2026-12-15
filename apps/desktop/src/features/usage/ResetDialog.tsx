@@ -1,8 +1,8 @@
 import type { PlanLimitWindow } from '@mesa/core';
-import { spanText } from '@mesa/core/browser';
 import { RotateCcw } from 'lucide-react';
 import { ActionDialog } from '@/components/ActionDialog';
-import { resetsText } from './resetText';
+import { resetsIn } from './limitText';
+import { resetsText } from './resetCredits';
 
 /**
  * The confirm before a Codex reset credit is spent (#1355, B): what it refills and what is left
@@ -17,9 +17,7 @@ export function ResetDialog(props: {
 }) {
   const { limit } = props;
   const left = props.available - 1;
-  const resets = limit.resets
-    ? `, resets in ${spanText(Date.parse(limit.resets) - Date.now())}`
-    : '';
+  const resets = limit.resets ? `, resets ${resetsIn(limit.resets, Date.now())}` : '';
   const rows = [
     ['Refills', `${limit.window} limit, ${Math.round(limit.percent)}% used${resets}`],
     ['Left after', left > 0 ? resetsText(left) : 'none'],

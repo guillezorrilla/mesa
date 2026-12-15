@@ -9,12 +9,16 @@ use std::path::{Path, PathBuf};
 use serde_json::{Map, Value, json};
 
 use crate::cli::dispatch::Call;
-use crate::shared::state::{Change, now_ms};
+use crate::shared::js_json::copy_keys;
+use crate::shared::state::{change_object, now_ms, read_object};
+use crate::usage::reading::NoReading;
 
 /// The agents Mesa polls.
-pub const AGENTS: [&str; 2] = ["claude", "codex"];
+const AGENTS: [&str; 2] = ["claude", "codex"];
 /// A poll this recent is not repeated: the app polls on its return to the front past it.
-const FRESH_MS: i64 = 5 * 60_000;
+pub const FRESH_MS: i64 = 5 * 60_000;
+/// Why one read within FRESH_MS is not read again.
+pub const READ_RECENTLY: &str = "read in the last 5 minutes";
 /// The first back-off after a failed read, doubled for each failure after it, up to MAX_BACKOFF_MS.
 const BACKOFF_MS: i64 = 15 * 60_000;
 const MAX_BACKOFF_MS: i64 = 2 * 60 * 60_000;
@@ -31,13 +35,18 @@ pub fn on(config: &Value, agent: &str) -> bool {
     config["usage"]["polling"][agent] != "off"
 }
 
-fn read(file: &Path) -> Map<String, Value> {
-    crate::usage::plan_limits::read(file)
+/// What asking `agent`'s provider came to: `read`, or why it was not.
+pub fn outcome(agent: &str, not_read: Option<&str>) -> Value {
+    let mut asked = json!({"agent": agent, "read": not_read.is_none()});
+    if let Some(reason) = not_read {
+        asked["reason"] = json!(reason);
+    }
+    asked
 }
 
 /// The next state of `agent` after a read at `now`: the reading, or the failure beside the
 /// last numbers, with when to try again.
-fn after(old: Option<&Value>, result: Result<Value, (&str, String)>, now: i64) -> Value {
+fn after(old: Option<&Value>, result: Result<Value, NoReading>, now: i64) -> Value {
     let at = crate::shared::state::iso(now);
     match result {
         Ok(reading) => {
@@ -50,10 +59,8 @@ fn after(old: Option<&Value>, result: Result<Value, (&str, String)>, now: i64) -
         }
         Err((status, reason)) => {
             let mut next = json!({});
-            for key in READING {
-                if let Some(v) = old.and_then(|o| o.get(key)) {
-                    next[key] = v.clone();
-                }
+            if let Some(old) = old {
+                copy_keys(old, &mut next, &READING);
             }
             let failures = old.and_then(|o| o["failures"].as_i64()).unwrap_or(0) + 1;
             let wait = (BACKOFF_MS << (failures - 1).min(4)).min(MAX_BACKOFF_MS);
@@ -80,17 +87,29 @@ fn not_due(state: Option<&Value>, now: i64) -> Option<&'static str> {
     } else if ms("retryAt").is_some_and(|at| now < at) {
         Some("backing off after a failed read")
     } else if ms("triedAt").is_some_and(|at| now - at < FRESH_MS) {
-        Some("read in the last 5 minutes")
+        Some(READ_RECENTLY)
     } else {
         None
     }
 }
 
+/// The agents of `found` whose polling is on; another's polled figures are dropped.
+pub fn switched_on(config: &Value, file: &Path, found: &[&str]) -> Vec<&'static str> {
+    let (on, off): (Vec<&str>, Vec<&str>) = AGENTS
+        .into_iter()
+        .filter(|agent| found.contains(agent))
+        .partition(|agent| on(config, agent));
+    for agent in off {
+        forget(file, agent);
+    }
+    on
+}
+
 /// `agent` polled now when `forced` (a refresh), else when due; what happened.
 pub fn poll(file: &Path, agent: &str, forced: bool) -> Value {
     let now = now_ms();
-    if !forced && let Some(why) = not_due(read(file).get(agent), now) {
-        return json!({"agent": agent, "read": false, "reason": why});
+    if !forced && let Some(why) = not_due(read_object(file).get(agent), now) {
+        return outcome(agent, Some(why));
     }
     let result = match agent {
         "claude" => crate::usage::claude_poll::read(),
@@ -98,34 +117,20 @@ pub fn poll(file: &Path, agent: &str, forced: bool) -> Value {
         _ => Err(("unavailable", format!("Mesa does not poll {agent}"))),
     };
     let failed = result.as_ref().err().map(|(_, reason)| reason.clone());
-    let _ = crate::shared::state::change_json::<(), ()>(file, |current| {
-        let mut all = current
-            .and_then(Value::as_object)
-            .cloned()
-            .unwrap_or_default();
+    let _ = change_object(file, |all| {
         let next = after(all.get(agent), result, now);
         all.insert(agent.to_owned(), next);
-        Change::Next(Value::Object(all), ())
+        Some(())
     });
-    match failed {
-        None => json!({"agent": agent, "read": true}),
-        Some(reason) => json!({"agent": agent, "read": false, "reason": reason}),
-    }
+    outcome(agent, failed.as_deref())
 }
 
 /// `agent`'s polled figures dropped: its polling is off.
-pub fn forget(file: &Path, agent: &str) {
-    if !read(file).contains_key(agent) {
+fn forget(file: &Path, agent: &str) {
+    if !read_object(file).contains_key(agent) {
         return;
     }
-    let _ = crate::shared::state::change_json::<(), ()>(file, |current| {
-        let mut all = current
-            .and_then(Value::as_object)
-            .cloned()
-            .unwrap_or_default();
-        all.remove(agent);
-        Change::Next(Value::Object(all), ())
-    });
+    let _ = change_object(file, |all| all.remove(agent));
 }
 
 /// `readings` (the sessions') with each polled agent's newer reading in its place; each polled
@@ -135,7 +140,7 @@ pub fn overlay(
     file: &Path,
     agents: &[&str],
 ) -> Map<String, Value> {
-    let polled = read(file);
+    let polled = read_object(file);
     let mut failed = Map::new();
     for agent in agents {
         let Some(state) = polled.get(*agent) else {
@@ -151,11 +156,9 @@ pub fn overlay(
         let session = readings.get(*agent).filter(|r| r.get("limits").is_some());
         let newer = state.get("limits").is_some() && session.is_none_or(|s| at(state) >= at(s));
         if newer {
-            let reading: Map<String, Value> = READING
-                .iter()
-                .filter_map(|k| state.get(*k).map(|v| ((*k).to_owned(), v.clone())))
-                .collect();
-            readings.insert((*agent).into(), Value::Object(reading));
+            let mut reading = json!({});
+            copy_keys(state, &mut reading, &READING);
+            readings.insert((*agent).into(), reading);
         } else if session.is_none()
             && let Some(status) = state.get("status")
         {
@@ -235,7 +238,7 @@ mod tests {
         assert_eq!(older["claude"]["source"], "poll");
         assert!(older["claude"].get("status").is_none());
         forget(&file, "claude");
-        assert!(!read(&file).contains_key("claude"));
+        assert!(!read_object(&file).contains_key("claude"));
         let _ = std::fs::remove_dir_all(file.parent().unwrap());
     }
 }

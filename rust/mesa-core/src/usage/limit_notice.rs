@@ -6,16 +6,6 @@ use serde_json::Value;
 
 use crate::cli::dispatch::Call;
 
-/// What a notice calls an agent.
-fn short(agent: &str) -> &str {
-    match agent {
-        "claude" => "Claude",
-        "codex" => "Codex",
-        "antigravity" => "Antigravity",
-        other => other,
-    }
-}
-
 /// `Sat 6pm`, `Sat 6:30pm`: `utc_ms` on the local clock.
 fn clock(utc_ms: i64) -> Option<String> {
     const DAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -35,7 +25,7 @@ fn clock(utc_ms: i64) -> Option<String> {
 
 /// One limit's notice: "Claude Opus weekly limit at 82%, resets Sat 6pm".
 fn title(agent: &str, limit: &Value) -> String {
-    let window = crate::usage::limits::window(limit);
+    let window = crate::usage::reading::window(limit);
     // A model's name keeps its case; "Weekly" reads "weekly" mid-sentence.
     let window = match limit["kind"] == "weekly-model" && limit.get("model").is_some() {
         true => window,
@@ -48,7 +38,10 @@ fn title(agent: &str, limit: &Value) -> String {
         .and_then(clock)
         .map(|at| format!(", resets {at}"))
         .unwrap_or_default();
-    format!("{} {window} limit at {percent}%{resets}", short(agent))
+    format!(
+        "{} {window} limit at {percent}%{resets}",
+        crate::usage::limit_agents::short_name(agent)
+    )
 }
 
 /// Each limit at or over `warn_at` percent as its Inbox notice, keyed by agent, limit and reset,

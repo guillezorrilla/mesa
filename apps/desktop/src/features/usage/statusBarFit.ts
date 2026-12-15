@@ -1,3 +1,11 @@
+/** The bar's layout as the person sets it (`appearance.statusBarLayout`). */
+export type BarLayout = 'detailed' | 'compact';
+/** Each layout with its name, as a picker offers them. */
+export const BAR_LAYOUTS = [
+  ['detailed', 'Detailed'],
+  ['compact', 'Compact'],
+] as const;
+
 /** How a chip shows: every window, the tightest only, or the mark and percent alone. */
 export type ChipStyle = 'detailed' | 'compact' | 'bare';
 
@@ -19,7 +27,7 @@ const MORE = 40;
 export function statusBarFit(
   width: number,
   windows: readonly number[],
-  layout: 'detailed' | 'compact',
+  layout: BarLayout,
 ): { style: ChipStyle; shown: number } {
   const count = windows.length;
   const detailed = windows.reduce((sum, n) => sum + 32 + n * DETAILED_WINDOW, 0);

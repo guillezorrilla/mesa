@@ -1,9 +1,9 @@
 import type { SessionRecord } from '@mesa/core';
 import { contextPercent, contextTokens, modelLabel, timeAgo } from '@mesa/core/browser';
+import { ToneProgress } from '@/components/ToneProgress';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { Progress } from '@/components/ui/progress';
 import { cn } from '@/lib/utils';
-import { contextTone, toneIndicator } from '../ContextBar';
+import { contextTone } from '../ContextBar';
 
 /** The ring's colour for each context tone: the Board's context bar's. */
 const RING = {
@@ -48,11 +48,7 @@ export function ContextRing(props: { context?: SessionRecord['context'] }) {
                 tokens
               </span>
             </div>
-            <Progress
-              value={shown}
-              aria-label="Context used"
-              className={cn('h-1.5', toneIndicator(tone))}
-            />
+            <ToneProgress tone={tone} value={shown} aria-label="Context used" className="h-1.5" />
             <dl className="grid grid-cols-[4rem_minmax(0,1fr)] gap-x-2 gap-y-1">
               <dt className="text-muted-foreground">Model</dt>
               <dd className="break-all">{context.model ? modelLabel(context.model) : 'Unknown'}</dd>

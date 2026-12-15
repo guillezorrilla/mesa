@@ -10,7 +10,7 @@ use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 /// A random version 4 UUID, as `crypto.randomUUID` makes them.
 pub fn uuid() -> Option<String> {
@@ -334,6 +334,14 @@ pub fn read_json(file: &Path) -> Option<Option<Value>> {
     serde_json::from_str(&text).ok().map(Some)
 }
 
+/// The object in `file`; empty when there is none, or it does not read as one.
+pub fn read_object(file: &Path) -> Map<String, Value> {
+    match read_json(file) {
+        Some(Some(Value::Object(all))) => all,
+        _ => Map::new(),
+    }
+}
+
 /// What a change makes of a state file: the next value and a result, an error to give without
 /// writing, or the original's to do.
 pub enum Change<R, E> {
@@ -383,6 +391,25 @@ pub fn change_json<R, E>(
         write_atomic(file, text.as_bytes(), mode)?;
     }
     Some(Ok(result))
+}
+
+/// `change_json` for a file that holds an object (empty when it holds none): `change` edits it in
+/// place, or gives `None` to leave the file as it was.
+pub fn change_object<R>(
+    file: &Path,
+    change: impl FnOnce(&mut Map<String, Value>) -> Option<R>,
+) -> Option<R> {
+    change_json::<R, ()>(file, |current| {
+        let mut all = current
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default();
+        match change(&mut all) {
+            Some(result) => Change::Next(Value::Object(all), result),
+            None => Change::Fail(()),
+        }
+    })?
+    .ok()
 }
 
 #[cfg(test)]
