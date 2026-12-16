@@ -18,7 +18,7 @@ const READS: &[&str] = &[
     "show",
 ];
 
-/// What only the person decides about a bot's rules: it proposes one in its chat instead.
+/// What only the person decides about a bot and its rules: it proposes one in its chat instead.
 const PERSONS: &[&str] = &[
     "automations add",
     "automations approve",
@@ -28,6 +28,9 @@ const PERSONS: &[&str] = &[
     "automations install",
     "automations remove",
     "automations uninstall",
+    "bots fresh",
+    "bots pause",
+    "bots resume",
 ];
 
 /// Refuses `call` from a bot's session when it is the person's to decide, when it acts on another bot, or changes a permission mode.

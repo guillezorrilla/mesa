@@ -7,7 +7,7 @@ use std::process::ExitCode;
 use serde_json::{Map, Value, json};
 
 use crate::bots::crew::Crew;
-use crate::bots::{brief, store, worktree};
+use crate::bots::{brief, held, store, worktree};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 use crate::sessions::input::send;
@@ -23,12 +23,12 @@ const LOCK_PAUSE_MS: u64 = 100;
 const STARTING_MS: i64 = 60_000;
 
 /// A bot's Home, and what opening it did: `open` (it ran already), `woke` or `started`.
-struct Home {
-    record: Map<String, Value>,
+pub(crate) struct Home {
+    pub record: Map<String, Value>,
     how: &'static str,
     /// When its agent was last started.
     since: String,
-    warning: Option<String>,
+    pub warning: Option<String>,
 }
 
 /// `mesa bots chat`: the Home's record, as `mesa open` gives one.
@@ -59,7 +59,12 @@ pub(crate) fn ask(call: &Call) -> Result<ExitCode, Failure> {
         return Err(Failure::new("usage", "nothing to ask: the text is empty"));
     }
     let name = call.arg("name");
-    let asked = asked(call, name, text, send::flags(call))?;
+    let flags = send::flags(call);
+    if let Some(held) = held::hold(call, &store::get(call, name)?, text, &flags)? {
+        let said = held::said(name);
+        return Ok(say_data(call.json, &held.into(), &said));
+    }
+    let asked = asked(call, name, text, flags)?;
     let mut data = asked.sent.result;
     data.insert("bot".into(), json!(name));
     data.insert("home".into(), json!(asked.how));
@@ -216,7 +221,8 @@ fn unopened() -> Failure {
     Failure::internal("the bot's Home could not be opened")
 }
 
-fn start(call: &Call, config: Value, bot: &Value) -> Result<Home, Failure> {
+/// A new Home of `bot`, for a caller that holds the bot's Home (`alone`).
+pub(crate) fn start(call: &Call, config: Value, bot: &Value) -> Result<Home, Failure> {
     let text = |key: &str| bot[key].as_str();
     let goal = brief::goal(&config, bot)?;
     let on_project = text("project").is_some();

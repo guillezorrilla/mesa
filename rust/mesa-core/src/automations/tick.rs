@@ -71,9 +71,15 @@ fn observe(
     let registry = crate::projects::registry::registry(Path::new(
         &crate::profile::context::path_of(call, "registry"),
     ))?;
+    let paused = paused_bots(call, rules)?;
     let mut observed = Vec::new();
     for rule in rules {
         let waits = rule["run"] == "ask" && waits(ledger, rule);
+        let paused = paused.iter().any(|name| rule["bot"] == name.as_str());
+        // One run of a paused bot's rule waits; what happens meanwhile is seen once it is resumed.
+        if paused && waits {
+            continue;
+        }
         let key = hex(Sha256::digest(crate::shared::js_json::compact(rule).as_bytes()).as_slice());
         match rule["when"].as_str()? {
             // A bot still to be asked for the last occurrence is asked once, not once for each.
@@ -113,9 +119,11 @@ fn observe(
             }
             "state" => {
                 let observations = ledger.get_mut("observations")?.as_object_mut()?;
-                for trigger in state_triggers(observations, rule, &key, rows, &at)? {
-                    observed.push(((*rule).clone(), trigger));
+                let mut triggers = state_triggers(observations, rule, &key, rows, &at)?;
+                if paused {
+                    keep_first(observations, &key, &mut triggers);
                 }
+                observed.extend(triggers.into_iter().map(|t| ((*rule).clone(), t)));
             }
             // A forge or tracker that did not read queues nothing and keeps the baseline as it was.
             "pr" => {
@@ -123,8 +131,11 @@ fn observe(
                     continue;
                 };
                 let observations = ledger.get_mut("observations")?.as_object_mut()?;
-                let triggers =
+                let mut triggers =
                     crate::automations::pr_trigger::triggers(observations, rule, &key, events, &at);
+                if paused {
+                    keep_first(observations, &key, &mut triggers);
+                }
                 observed.extend(triggers.into_iter().map(|t| ((*rule).clone(), t)));
             }
             "ticket" => {
@@ -132,13 +143,16 @@ fn observe(
                     continue;
                 };
                 let observations = ledger.get_mut("observations")?.as_object_mut()?;
-                let triggers = crate::automations::ticket_trigger::triggers(
+                let mut triggers = crate::automations::ticket_trigger::triggers(
                     observations,
                     rule,
                     &key,
                     views,
                     &at,
                 );
+                if paused {
+                    keep_first(observations, &key, &mut triggers);
+                }
                 observed.extend(triggers.into_iter().map(|t| ((*rule).clone(), t)));
             }
             _ => return None,
@@ -151,6 +165,34 @@ fn observe(
         ledger.insert("observedAt".into(), json!(at));
     }
     Some(observed)
+}
+
+/// The paused bots, read only when a rule asks one.
+fn paused_bots(call: &Call, rules: &[&Value]) -> Option<Vec<String>> {
+    if !rules.iter().any(|r| r["run"] == "ask") {
+        return Some(Vec::new());
+    }
+    let bots = crate::bots::store::list(call).ok()?;
+    let paused = bots.iter().filter(|b| b.get("paused").is_some());
+    Some(
+        paused
+            .filter_map(|b| b["name"].as_str().map(str::to_owned))
+            .collect(),
+    )
+}
+
+/// The first of `triggers` kept, and the others as if they had not been seen, so that a later
+/// tick finds them.
+fn keep_first(observations: &mut Map<String, Value>, key: &str, triggers: &mut Vec<Value>) {
+    for later in triggers.drain(1.min(triggers.len())..) {
+        let text = |k: &str| later[k].as_str().unwrap_or_default();
+        if later["kind"] == "state" {
+            let seen = format!("{key}:{}", text("session"));
+            observations.insert(seen, later["previous"].clone());
+        } else {
+            observations.shift_remove(&format!("{key}:{}", text("value")));
+        }
+    }
 }
 
 /// Whether a run of `rule` waits already.
@@ -636,6 +678,20 @@ mod tests {
             state_triggers(&mut seen, &rule, "k", &then, "T"),
             Some(vec![])
         );
+    }
+
+    #[test]
+    fn a_paused_bots_later_events_are_seen_again() {
+        let mut seen = Map::new();
+        for key in ["k", "k:c1", "k:c2"] {
+            seen.insert(key.into(), json!("pr"));
+        }
+        let pr = |id: &str| json!({"kind": "pr", "value": id});
+        let mut triggers = vec![pr("c1"), pr("c2")];
+        keep_first(&mut seen, "k", &mut triggers);
+        assert_eq!(triggers, [pr("c1")]);
+        assert!(seen.contains_key("k:c1") && !seen.contains_key("k:c2"));
+        keep_first(&mut seen, "k", &mut Vec::new());
     }
 
     #[test]

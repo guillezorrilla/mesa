@@ -248,7 +248,10 @@ fn archive(call: &Call) -> Option<ExitCode> {
 }
 
 /// inspect.ts `archive`: a live session stopped first, then `archivedAt` set (kept when set).
-fn archived(call: &Call, id: &str) -> Result<Map<String, Value>, crate::cli::output::Failure> {
+pub(crate) fn archived(
+    call: &Call,
+    id: &str,
+) -> Result<Map<String, Value>, crate::cli::output::Failure> {
     let dir = crate::profile::context::path_of(call, "sessions");
     let found = crate::sessions::record::store::record(Path::new(&dir), id)?;
     if found.get("archivedAt").is_none() && found.get("endedAt").is_none() {
@@ -519,6 +522,19 @@ pub(crate) fn interrupt_host(call: &Call, id: &str) -> Result<(), String> {
         }
         Some(_) => Ok(()),
     }
+}
+
+/// The turn of session `r`'s agent stopped, as Esc does in its terminal, or why it was not.
+pub(crate) fn interrupt_turn(call: &Call, r: &Value) -> Result<(), String> {
+    let text = |v: &Value| v.as_str().unwrap_or_default().to_owned();
+    if r["view"] == "structured" {
+        return interrupt_host(call, &text(&r["id"]));
+    }
+    let socket = crate::sessions::window::tmux::socket(call).ok_or("no profile")?;
+    let (session, window) = (text(&r["tmux"]["session"]), text(&r["tmux"]["window"]));
+    crate::sessions::window::tmux::on_window(&socket, (&session, &window), "send-keys", &["Escape"])
+        .map(|_| ())
+        .map_err(|failed| failed.message)
 }
 
 /// `mesa awake` with no mode: sessions.keepAwake, whether it wants the Mac awake, and how many of

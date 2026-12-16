@@ -46,11 +46,32 @@ fn schema() -> S {
         ("showInSessions", opt(Bool)),
         // The branch its Home's worktree is on, once made (bots/worktree.rs).
         ("branch", opt(line())),
+        ("paused", opt(paused())),
     ]);
     refine(
         List(Box::new(bot)),
         vec![(unique, "bot names must be unique", &[])],
     )
+}
+
+/// Since when a bot is paused, what the pause stopped, and the messages that came since
+/// (bots/held.rs).
+fn paused() -> S {
+    let stopped = obj(vec![
+        ("session", text()),
+        ("what", Enum(&["turn", "worker"])),
+        ("task", opt(text())),
+    ]);
+    let message = obj(vec![("text", text()), ("from", opt(text())), ("at", Time)]);
+    obj(vec![
+        ("at", Time),
+        ("stopped", opt(list_of(stopped))),
+        ("waiting", opt(list_of(message))),
+    ])
+}
+
+fn list_of(item: S) -> S {
+    List(Box::new(item))
 }
 
 fn unique(bots: &Value) -> bool {

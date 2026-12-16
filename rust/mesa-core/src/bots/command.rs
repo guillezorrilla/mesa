@@ -19,6 +19,11 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         "bots set" => crate::bots::home::alone(call, call.arg("name"), |_| set(call)),
         "bots chat" => crate::bots::home::chat(call),
         "bots ask" => crate::bots::home::ask(call),
+        "bots pause" => crate::bots::pause::pause(call),
+        "bots resume" => crate::bots::pause::resume(call),
+        "bots fresh" => crate::bots::home::alone(call, call.arg("name"), |bot| {
+            crate::bots::fresh::fresh(call, bot)
+        }),
         "bots remember" => crate::bots::memory::remember(call),
         "bots forget" => crate::bots::memory::forget(call),
         "bots remove" => crate::bots::home::alone(call, call.arg("name"), |bot| {
@@ -57,7 +62,9 @@ fn show(call: &Call) -> Result<ExitCode, Failure> {
     let bot = store::get(call, call.arg("name"))?;
     let crew = Crew::load(call)?;
     let name = words(&bot["name"]);
+    let waiting = crate::bots::held::waiting(call, &bot)?;
     let mut data = shown(&config, bot)?;
+    data["waiting"] = json!(waiting);
     data["home"] = crew
         .home(&name)
         .map_or(Value::Null, |home| home["id"].clone());

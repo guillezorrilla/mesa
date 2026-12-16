@@ -163,6 +163,10 @@ pub(crate) fn settled(mut bot: Value) -> Value {
             bot[key] = value.clone();
         }
     }
+    // What waits is `mesa bots show`'s to list (bots/held.rs).
+    if let Some(at) = bot["paused"].get("at").cloned() {
+        bot["paused"] = json!({"at": at});
+    }
     bot
 }
 

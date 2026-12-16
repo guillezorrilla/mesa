@@ -19,6 +19,16 @@ pub(crate) fn sessions(call: &Call) -> PathBuf {
     crate::profile::context::path_of(call, "sessions").into()
 }
 
+/// The board's rows, each session with the state it is in now.
+pub(crate) fn board(call: &Call) -> Result<Vec<Value>, Failure> {
+    if crate::sessions::board::list::empty(call).is_some() {
+        return Ok(Vec::new());
+    }
+    let rows = crate::sessions::board::look::rows(call, "board")
+        .ok_or_else(|| Failure::internal("the board does not read"))?;
+    Ok(rows?)
+}
+
 impl Crew {
     pub fn load(call: &Call) -> Result<Crew, Failure> {
         let dir = sessions(call);

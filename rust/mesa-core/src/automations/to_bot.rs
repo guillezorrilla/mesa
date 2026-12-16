@@ -12,16 +12,17 @@ use crate::sessions::input::{idle_delivery, send};
 /// How long an agent may take to say that a prompt started its turn.
 const TURN_STARTS_MS: i64 = 10_000;
 
-/// Whether the Home of the bot `name` can take a run now: a `WAITING` failure while it works or
-/// waits on the person, as PR events wait. One that is asleep or not there is opened by the ask.
+/// Whether the Home of the bot `name` can take a run now: a `WAITING` failure while the bot is
+/// paused, and while its Home works or waits on the person, as PR events wait. One that is asleep or not there is opened by the ask.
 pub fn ready(call: &Call, name: &str) -> Result<(), Failure> {
+    if crate::bots::store::get(call, name)?.get("paused").is_some() {
+        return Err(Failure::new(WAITING, crate::bots::held::refusal(name)));
+    }
     let Some(home) = crate::bots::home::awake(call, name)? else {
         return Ok(());
     };
     let id = home["id"].as_str().unwrap_or_default();
-    let rows = crate::sessions::board::look::rows(call, "board")
-        .ok_or_else(|| Failure::internal("the board does not read"))?
-        .map_err(Failure::from)?;
+    let rows = crate::bots::crew::board(call)?;
     let threshold = crate::profile::config::opened(call)?["decisions"]["threshold"]
         .as_f64()
         .unwrap_or_default();

@@ -41,7 +41,7 @@ pub fn find(dir: &Path, id: &str) -> Option<Option<Value>> {
 }
 
 /// The line a prompt from another session starts with (send.ts `header`).
-fn header(sender: &Value) -> String {
+pub(crate) fn header(sender: &Value) -> String {
     let id = sender["id"].as_str().unwrap_or_default();
     let project = crate::sessions::record::store::project_label(
         sender["project"].as_str().unwrap_or(GENERAL_PROJECT),
@@ -87,6 +87,10 @@ pub fn deliver(call: &Call, id: &str, prompt: &str, plain: bool) -> Option<ExitC
         Err(Refused::Failed(failure)) => return Some(failure.answer(json)),
     };
     let r = &done.result;
+    if r.contains_key("waiting") {
+        let text = crate::bots::held::said(r["bot"].as_str().unwrap_or_default());
+        return Some(say_data(json, &Value::Object(r.clone()), &text));
+    }
     let mut data = if plain {
         r.clone()
     } else {
@@ -128,7 +132,16 @@ pub fn sent(
     prompt: &str,
     notes: Option<&Value>,
 ) -> Option<Result<Delivered, Refused>> {
-    sent_with(call, id, prompt, notes, flags(call))
+    let flags = flags(call);
+    match crate::bots::held::to_session(call, id, prompt, &flags) {
+        Ok(None) => sent_with(call, id, prompt, notes, flags),
+        Ok(Some(held)) => Some(Ok(Delivered {
+            result: held,
+            receipt: Value::Null,
+            warning: None,
+        })),
+        Err(failure) => Some(Err(Refused::Failed(failure))),
+    }
 }
 
 /// The options `mesa send`'s flags say.
@@ -139,7 +152,7 @@ pub fn flags(call: &Call) -> Flags<'_> {
         from: call.values.value("from"),
         no_from: call.values.given("no-from"),
         asks: true,
-        answered: false,
+        ..Default::default()
     }
 }
 
@@ -155,6 +168,48 @@ pub struct Flags<'a> {
     /// This call just answered the prompt the record still shows (`mesa reports deny`), so a
     /// waiting state is no refusal: a denial fires no hook to clear it (ADR-0003).
     pub answered: bool,
+    /// What waited for a paused bot, typed as it is resumed: checked when it was held.
+    pub resumes: bool,
+}
+
+/// Who a prompt is from, and the session whose window this mesa runs in.
+pub struct Sender {
+    pub sender: Option<Value>,
+    window: Option<Value>,
+    in_window: bool,
+}
+
+/// input.ts `senderOf`: the session `flags` name, else the window's own while it has not ended.
+pub fn sender(call: &Call, dir: &Path, flags: &Flags) -> Option<Result<Sender, Failure>> {
+    if flags.no_from && flags.from.is_some() {
+        let message = "pass --from or --no-from, not both";
+        return Some(Err(Failure::new("usage", message)));
+    }
+    if flags.from == Some("") {
+        return Some(Err(Failure::new("usage", "--from needs a session id")));
+    }
+    let (window, in_window) = caller(call, dir)?;
+    let ended = |r: &Value| crate::shared::js_json::truthy(&r["endedAt"]);
+    let sender = match flags.from {
+        Some(from) => {
+            let Some(found) = find(dir, from)? else {
+                let message = format!("no session {from} to send from; see mesa sessions");
+                return Some(Err(Failure::new("not_found", message)));
+            };
+            if ended(&found) {
+                let message =
+                    format!("session {from} has ended, so a reply to it would go nowhere");
+                return Some(Err(Failure::new("usage", message)));
+            }
+            Some(found)
+        }
+        None => window.clone().filter(|w| !flags.no_from && !ended(w)),
+    };
+    Some(Ok(Sender {
+        sender,
+        window,
+        in_window,
+    }))
 }
 
 /// `sent` with its options given.
@@ -172,6 +227,7 @@ pub fn sent_with(
         no_from,
         asks,
         answered,
+        resumes,
     } = flags;
     // The surface a person sent it from, set by a caller in this process (the phone's listener).
     let via = call.values.value("via");
@@ -194,6 +250,16 @@ pub fn sent_with(
             )));
         }
     };
+    if !resumes {
+        match crate::bots::held::paused_home(call, &r) {
+            Ok(None) => {}
+            Ok(Some(bot)) => {
+                let message = crate::bots::held::refusal(bot["name"].as_str()?);
+                return Some(Err(Refused::Failed(Failure::new("usage", message))));
+            }
+            Err(failure) => return Some(Err(Refused::Failed(failure))),
+        }
+    }
     // ensureBackgroundView: a background session with no live view gets one.
     if let Err(failure) = crate::agents::claude_background::ensure_view(call, r.as_object()?) {
         return Some(Err(Refused::Failed(failure)));
@@ -252,41 +318,13 @@ pub fn sent_with(
         );
         return Some(Err(Refused::Failed(Failure::new("usage", &message))));
     }
-    // senderOf
-    if no_from && from.is_some() {
-        return Some(Err(Refused::Failed(Failure::new(
-            "usage",
-            "pass --from or --no-from, not both",
-        ))));
-    }
-    if from == Some("") {
-        return Some(Err(Refused::Failed(Failure::new(
-            "usage",
-            "--from needs a session id",
-        ))));
-    }
-    let (window, in_window) = caller(call, dir)?;
-    let sender = match from {
-        Some(from) => {
-            let Some(found) = find(dir, from)? else {
-                let message = format!("no session {from} to send from; see mesa sessions");
-                return Some(Err(Refused::Failed(Failure::new("not_found", &message))));
-            };
-            if crate::shared::js_json::truthy(&found["endedAt"]) {
-                let message =
-                    format!("session {from} has ended, so a reply to it would go nowhere");
-                return Some(Err(Refused::Failed(Failure::new("usage", &message))));
-            }
-            Some(found)
-        }
-        None if !no_from
-            && !window
-                .as_ref()
-                .is_some_and(|w| crate::shared::js_json::truthy(&w["endedAt"])) =>
-        {
-            window.clone()
-        }
-        None => None,
+    let Sender {
+        sender,
+        window,
+        in_window,
+    } = match self::sender(call, dir, &flags)? {
+        Ok(from) => from,
+        Err(failure) => return Some(Err(Refused::Failed(failure))),
     };
     if sender.as_ref().is_some_and(|s| s["id"] == id) {
         return Some(Err(Refused::Failed(Failure::new(
@@ -355,7 +393,7 @@ pub fn sent_with(
         id,
         &typed,
         scope,
-        [force, yes, asks],
+        [force || resumes, yes, asks],
     )?;
     // The send's receipt (input.ts `send`'s record): its inputs, and who it is about.
     let action = |summary: String, status: &'static str, outputs: Value| {
