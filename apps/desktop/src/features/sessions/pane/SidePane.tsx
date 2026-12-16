@@ -27,6 +27,7 @@ export function SidePane(props: {
   crew: PanelContext['crew'];
   logs?: PanelContext['logs'];
   suggest?: PanelContext['suggest'];
+  openRun?: PanelContext['openRun'];
   /** The session shows no terminal or chat: the pane fills the area under its bar. */
   fill?: boolean;
 }) {
@@ -113,6 +114,7 @@ export function SidePane(props: {
             crew: props.crew,
             logs: session === props.selectedSession ? props.logs : undefined,
             suggest: session === props.selectedSession ? props.suggest : undefined,
+            openRun: props.openRun,
             full: layout.full,
             covered: menuOpen,
           })}

@@ -5,6 +5,9 @@ import { useEffect, useRef, useState } from 'react';
 import { Muted } from '@/components/Muted';
 import { PageHeader } from '@/components/PageHeader';
 import { Button } from '@/components/ui/button';
+import { ChatTabsBar } from '@/features/bots/activity/ChatTabsBar';
+import { OpenItemContext } from '@/features/bots/activity/openItem';
+import { useChatTabs } from '@/features/bots/activity/useChatTabs';
 import { useSessionLogs } from '@/features/logs/local/useSessionLogs';
 import type { ProjectAddRequest } from '@/features/projects/AddProjectMenu';
 import { useRun } from '@/lib/useCommand';
@@ -130,6 +133,7 @@ export function SessionsScreen(
   };
 
   const composer = useRef<FillComposer>(null);
+  const tabs = useChatTabs(props.selectedSession);
   const emptyStart = !props.selectedSession && !props.gridMode;
   return (
     <section
@@ -195,6 +199,9 @@ export function SessionsScreen(
             </Button>
           </PageHeader>
         ) : null}
+        {chat && props.selectedSession && (
+          <ChatTabsBar session={props.selectedSession} tabs={tabs} />
+        )}
         {props.gridMode && (
           <>
             <GridToolbar
@@ -255,27 +262,32 @@ export function SessionsScreen(
           }
         >
           {chat && props.selectedSession && (
-            <ChatPanel
-              key={props.selectedSession}
-              sessionId={props.selectedSession}
-              row={selected}
-              acting={acting}
-              sent={prompt.sent}
-              refused={
-                prompt.refused?.id === props.selectedSession ? prompt.refused.text : undefined
-              }
-              onSend={(text, form, image) =>
-                prompt.send(props.selectedSession ?? '', text, form, false, image)
-              }
-              image={prompt.image}
-              onPickImage={() => prompt.pickImage(props.selectedSession ?? '')}
-              onClearImage={prompt.clearImage}
-              onOpenDiff={selected && diffable(selected) ? () => side.show('diff') : undefined}
-              terminal={props.terminalPreferences}
-              crew={crew}
-              crewStamp={crewStamp(selected, data)}
-              fillRef={composer}
-            />
+            <OpenItemContext value={side.showItem}>
+              <ChatPanel
+                key={props.selectedSession}
+                sessionId={props.selectedSession}
+                row={selected}
+                acting={acting}
+                sent={prompt.sent}
+                refused={
+                  prompt.refused?.id === props.selectedSession ? prompt.refused.text : undefined
+                }
+                onSend={(text, form, image) => {
+                  // What is sent goes to the chat itself.
+                  tabs.show();
+                  void prompt.send(props.selectedSession ?? '', text, form, false, image);
+                }}
+                image={prompt.image}
+                onPickImage={() => prompt.pickImage(props.selectedSession ?? '')}
+                onClearImage={prompt.clearImage}
+                onOpenDiff={selected && diffable(selected) ? () => side.show('diff') : undefined}
+                terminal={props.terminalPreferences}
+                crew={crew}
+                crewStamp={crewStamp(selected, data)}
+                fillRef={composer}
+                run={tabs.shown}
+              />
+            </OpenItemContext>
           )}
           <TerminalTiles
             rows={data}
@@ -311,6 +323,11 @@ export function SessionsScreen(
         selectedSession={props.selectedSession}
         crew={crew}
         logs={logs}
+        openRun={(session, run) => {
+          tabs.open(session, run);
+          if (session !== props.selectedSession) props.onSelectSession?.(session);
+          else if (!chat) view.choose('chat');
+        }}
         suggest={chat ? (text) => composer.current?.(text) ?? false : undefined}
         fill={fill}
       />

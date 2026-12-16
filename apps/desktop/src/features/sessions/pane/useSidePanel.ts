@@ -61,6 +61,8 @@ export function useSidePanel(selectedSession: string | undefined) {
     panes,
     /** Shows `panel` beside the selected session, in place of any other. */
     show: (panel: SidePanelId) => change((pane) => showing(pane, panel)),
+    /** Opens item `item` in the bot's panel beside the selected session. */
+    showItem: (item: string) => change((pane) => showing(pane, 'bot', { botTarget: { item } })),
     /** Puts the selected session's pane away with its panels kept, to come back to. */
     hide: () => change((pane) => pane && { ...pane, open: false }),
     /** Closes the selected session's pane; only which panel it showed is remembered. */

@@ -57,7 +57,8 @@ export function GateOptions(props: {
       {typing && (
         <AnswerField
           label={`Answer ${gate.question}`}
-          placeholder="Your answer"
+          placeholder="Type your answer"
+          replyingTo={typed === 'open' ? gate.question : undefined}
           autoFocus={typed === 'button'}
           onAnswer={(answer) => resolve(answer, true)}
         />

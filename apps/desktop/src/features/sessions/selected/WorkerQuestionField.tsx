@@ -10,6 +10,7 @@ export function WorkerQuestionField(props: {
   /** The reply box's accessible name. */
   label: string;
   placeholder?: string;
+  replyingTo?: string;
   onAnswered: () => void;
 }) {
   const run = useRun();
@@ -17,6 +18,7 @@ export function WorkerQuestionField(props: {
     <AnswerField
       label={props.label}
       placeholder={props.placeholder}
+      replyingTo={props.replyingTo}
       onAnswer={async (answer) => {
         if (await run('reports.reply', { question: props.question, answer })) props.onAnswered();
       }}

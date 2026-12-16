@@ -150,6 +150,7 @@ export type { ListedNote, NotesSent, ReviewNote } from './sessions/input/review-
 export type { ReviewDelivery, SavedReview } from './sessions/input/reviews.js';
 export type { Sent } from './sessions/input/send.js';
 export type {
+  ChatActivity,
   ChatItem,
   ChatMessage,
   ChatRun,

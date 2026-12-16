@@ -1,6 +1,7 @@
 import { crewTitle } from '@mesa/core/browser';
 import { Muted } from '@/components/Muted';
 import { PendingPromptCard } from '@/features/sessions/answer/PendingPromptCard';
+import { useOpenItem } from '../../activity/openItem';
 import { botLabel } from '../../botName';
 import { settledProposals } from '../openWaits';
 import type { BotWork } from '../useBotWork';
@@ -12,6 +13,7 @@ import { SettledProposal } from './SettledProposal';
 /** What of the bot waits on the person, each a card answered where it is. */
 export function NeedsYou({ work }: { work: BotWork }) {
   const { waits, refresh, sessions } = work;
+  const openItem = useOpenItem();
   return (
     <div className="grid gap-2">
       {!waits.count && <Muted className="py-1">Nothing needs you</Muted>}
@@ -22,7 +24,13 @@ export function NeedsYou({ work }: { work: BotWork }) {
           title={
             <>
               <span className="font-mono">#{item.number}</span>
-              <span className="truncate">{item.title}</span>
+              <button
+                type="button"
+                className="truncate hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+                onClick={() => openItem?.(item.id)}
+              >
+                {item.title}
+              </button>
             </>
           }
           at={

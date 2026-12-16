@@ -1,9 +1,11 @@
 import type { Config, SessionImage, TreeRow } from '@mesa/core';
+import { sessionFolder } from '@mesa/core/browser';
 import { ArrowDown } from 'lucide-react';
-import { Fragment, type Ref, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type Ref, useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { Muted } from '@/components/Muted';
 import { said } from '@/components/Toast';
 import { Button } from '@/components/ui/button';
+import type { RunTab } from '@/features/bots/activity/useChatTabs';
 import { usePlatform } from '@/lib/MesaRoot';
 import { useAct } from '@/lib/useAct';
 import { cn } from '@/lib/utils';
@@ -12,19 +14,14 @@ import { awaitsAnswer, PromptCard } from '../answer/PromptCard';
 import type { CrewActions } from '../selected/CrewPanel';
 import type { SentPrompt } from '../selected/useSessionPrompt';
 import { ChatComposer, type FillComposer } from './ChatComposer';
-import { ChatRow, YOU } from './ChatRow';
-import { CommandRow } from './CommandRow';
+import { ChatMessages } from './ChatMessages';
+import { YOU } from './ChatRow';
 import { CrewChat } from './CrewChat';
 import { CrewStrip } from './CrewStrip';
-import { commandCards } from './commandCards';
-import { EditedFiles } from './EditedFiles';
-import { ReportCard } from './ReportCard';
 import { SessionControlsPanel } from './SessionControlsPanel';
-import { turnEdits } from './turnEdits';
 import { type ChatRead, useChat } from './useChat';
 import { useFollowedChat } from './useFollowedChat';
 import { useInterrupt } from './useInterrupt';
-import { WorkerStartCard } from './WorkerStartCard';
 
 /** How near an end of the list counts as at it, in pixels. */
 const NEAR = 40;
@@ -54,6 +51,8 @@ type ChatPanelProps = {
   /** The Crew panel's actions, for a coordinator's worker cards and crew strip, and its children's states (crewStamp). */
   crew?: CrewActions;
   crewStamp?: string;
+  /** The run of a rule to show alone, of a bot's Home chat. */
+  run?: RunTab;
   /** Puts a prompt in its composer, for a panel beside it that suggests one. */
   fillRef?: Ref<FillComposer>;
 };
@@ -106,13 +105,6 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead & { card
   const fromBottom = useRef<number>(undefined);
   const [fresh, setFresh] = useState(false);
   const messages = chat?.messages ?? [];
-  const edited = turnEdits(messages);
-  // Cards only where the session takes their changes: a Structured one's live chat.
-  const cards = useMemo(
-    () => (read.cards ? commandCards(messages) : { cards: new Map(), folded: new Set() }),
-    [read.cards, messages],
-  );
-  const newestCard = [...cards.cards.keys()].at(-1);
   const composer = useRef<HTMLTextAreaElement>(null);
   const interrupt = useInterrupt(read.cards ? props.row : undefined);
   const focusComposer = useCallback(() => composer.current?.focus(), []);
@@ -120,7 +112,7 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead & { card
   const [modelOpen, setModelOpen] = useState(false);
   // The last item's text too: a reply growing on the live stream keeps the view at the bottom.
   const last = messages.at(-1);
-  const newest = `${messages.length}:${last?.id}:${last && 'text' in last ? last.text.length : 0}:${sending?.at}`;
+  const newest = `${props.run?.id}:${messages.length}:${chat?.activity?.length}:${last?.id}:${last && 'text' in last ? last.text.length : 0}:${sending?.at}`;
   const seen = useRef(newest);
   useLayoutEffect(() => {
     const view = scroller.current;
@@ -171,50 +163,27 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead & { card
         }}
       >
         <ol className={cn(COLUMN, 'flex flex-col gap-6 pt-6 pb-8')}>
-          {chat?.more && (
+          {chat?.more && !props.run && (
             <li className="self-center">
               <Button variant="ghost" size="sm" disabled={loadingOlder} onClick={readOlder}>
                 {loadingOlder ? 'Reading older messages' : 'Older messages'}
               </Button>
             </li>
           )}
-          {messages.map((message, index) => {
-            if (cards.folded.has(message)) return null;
-            const files = edited.get(message);
-            return (
-              // Two prompts with the same words share an id: the place tells them apart.
-              // biome-ignore lint/suspicious/noArrayIndexKey: messages are stateless and only prepend.
-              <Fragment key={`${index}:${message.id}`}>
-                {message.from === 'command' ? (
-                  <CommandRow
-                    message={message}
-                    sessionId={props.sessionId}
-                    placed={cards.cards.get(message)}
-                    newest={message === newestCard}
-                    terminal={props.terminal}
-                    onFocusComposer={focusComposer}
-                  />
-                ) : message.from !== 'steps' && message.reports ? (
-                  <ReportCard reports={message.reports} text={message.text} />
-                ) : (
-                  <ChatRow message={message} onCopyCode={copy} />
-                )}
-                {message.from === 'steps' &&
-                  message.steps.map(
-                    (step) =>
-                      step.workers && (
-                        <WorkerStartCard key={step.id} workers={step.workers} command={step.line} />
-                      ),
-                  )}
-                {files && (
-                  <li>
-                    <EditedFiles files={files} onSeeAll={props.onOpenDiff} />
-                  </li>
-                )}
-              </Fragment>
-            );
-          })}
-          {sending &&
+          <ChatMessages
+            sessionId={props.sessionId}
+            chat={chat}
+            cards={Boolean(read.cards)}
+            working={props.row?.lastState.state === 'working'}
+            run={props.run}
+            terminal={props.terminal}
+            onCopyCode={copy}
+            onOpenDiff={props.onOpenDiff}
+            onFocusComposer={focusComposer}
+            onOlder={older}
+          />
+          {!props.run &&
+            sending &&
             (isCommand(sending.prompt) ? (
               <li className="flex opacity-60">
                 <div className="flex w-full items-center gap-2 rounded-lg border bg-card px-3 py-2">
@@ -232,7 +201,7 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead & { card
               </li>
             ))}
         </ol>
-        {chat && !messages.length && !sending && (
+        {chat && !messages.length && !sending && !chat.activity?.length && (
           <Muted className="p-6 text-center">{chat.unavailable ?? 'No messages yet.'}</Muted>
         )}
         {error && !chat && <Muted className="p-6 text-center">{error.message}</Muted>}
@@ -273,6 +242,14 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead & { card
           acting={props.acting}
           answerAbove={read.prompt === undefined ? awaitsAnswer(props.row) : Boolean(read.prompt)}
           suggestion={chat?.suggestion}
+          files={
+            props.row?.project
+              ? {
+                  project: props.row.project,
+                  checkout: props.row.managed ? sessionFolder(props.row) : undefined,
+                }
+              : undefined
+          }
           image={props.image}
           onPickImage={props.onPickImage}
           onClearImage={props.onClearImage}

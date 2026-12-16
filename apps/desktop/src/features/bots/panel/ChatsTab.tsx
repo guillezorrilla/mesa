@@ -1,0 +1,124 @@
+import type { AutomationRun } from '@mesa/core';
+import { plainLine, shortAgo } from '@mesa/core/browser';
+import { CircleX, Clock, Hash } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { CappedList } from '@/components/CappedList';
+import { FoldGroup } from '@/components/FoldGroup';
+import { Muted } from '@/components/Muted';
+import { TRIGGERS } from '@/features/automations/AutomationWhenField';
+import { useCommand } from '@/lib/useCommand';
+import { useSessionEvents } from '@/lib/useSessionEvents';
+import type { RunTab } from '../activity/useChatTabs';
+import { BotAvatar } from '../avatar/BotAvatar';
+import type { Bots } from '../useBots';
+import { ENDS } from './runWords';
+import type { BotWork } from './useBotWork';
+
+/** Opens a run beside the chat of `session`. */
+export type OpenRun = (session: string, run: RunTab) => void;
+
+function ChatLine(props: {
+  icon: ReactNode;
+  title: string;
+  said: string;
+  at?: string;
+  className?: string;
+  onOpen?: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      disabled={!props.onOpen}
+      className={`flex w-full min-w-0 items-center gap-3 rounded-md px-2 py-1.5 text-left hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring disabled:hover:bg-transparent ${props.className ?? ''}`}
+      onClick={props.onOpen}
+    >
+      {props.icon}
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-sm">{props.title}</span>
+        <span className="block truncate text-muted-foreground text-xs">{props.said}</span>
+      </span>
+      {props.at && (
+        <time dateTime={props.at} className="shrink-0 text-muted-foreground text-xs tabular-nums">
+          {shortAgo(props.at, Date.now())}
+        </time>
+      )}
+    </button>
+  );
+}
+
+/** The bot's conversations: its Home chat, the Slack threads it was asked in, and its rules' runs. */
+export function ChatsTab(props: { bots: Bots; work: BotWork; onRun?: OpenRun }) {
+  const { bots, work, onRun } = props;
+  const { bot, home } = work;
+  const { data, refresh } = useCommand('automations.status');
+  useSessionEvents(() => void refresh());
+  const runs = (data?.runs ?? [])
+    .filter((run) => run.rule.bot === bot.name && run.status !== 'pending')
+    .sort((a, b) => b.trigger.at.localeCompare(a.trigger.at));
+  const openChat = () => void bots.openChat(bot.name);
+  const runLine = (run: AutomationRun) => {
+    const failed = run.status === 'failed';
+    const Icon = failed
+      ? CircleX
+      : (TRIGGERS.find(([when]) => when === run.trigger.kind)?.[2] ?? Clock);
+    const note = [ENDS[run.status], run.reason].filter(Boolean).join(': ');
+    const { session } = run.result ?? {};
+    const chat = typeof session === 'string' ? session : home?.id;
+    return (
+      <li key={run.id}>
+        <ChatLine
+          icon={
+            <Icon
+              aria-hidden
+              className={`mx-0.5 size-4 shrink-0 ${failed ? 'text-state-failed' : 'text-muted-foreground'}`}
+            />
+          }
+          title={run.rule.name}
+          said={note.charAt(0).toUpperCase() + note.slice(1)}
+          at={run.endedAt ?? run.trigger.at}
+          onOpen={
+            chat && onRun ? () => onRun(chat, { id: run.id, name: run.rule.name, note }) : undefined
+          }
+        />
+      </li>
+    );
+  };
+  return (
+    <div className="space-y-3 px-2 py-3">
+      <ChatLine
+        className="bg-accent"
+        icon={<BotAvatar avatar={bot.avatar} size={24} />}
+        title="Home chat"
+        said={home?.lastReply ? plainLine(home.lastReply.text) : 'Nothing said yet'}
+        at={home?.lastState.at}
+        onOpen={openChat}
+      />
+      {!!bot.threads?.length && (
+        <FoldGroup name="Slack threads" count={bot.threads.length} className="px-2">
+          <ul className="-mx-2">
+            {bot.threads.map((thread) => (
+              <li key={`${thread.channel} ${thread.at}`}>
+                <ChatLine
+                  icon={
+                    <Hash aria-hidden className="mx-0.5 size-4 shrink-0 text-muted-foreground" />
+                  }
+                  title={thread.text}
+                  said={`#${thread.channel}`}
+                  at={thread.at}
+                  onOpen={openChat}
+                />
+              </li>
+            ))}
+          </ul>
+        </FoldGroup>
+      )}
+      <FoldGroup name="Runs" count={runs.length} className="px-2">
+        {runs.length ? (
+          <CappedList items={runs} cap={12} noun="runs" className="-mx-2" render={runLine} />
+        ) : (
+          <Muted size="xs">None of its rules has run yet.</Muted>
+        )}
+      </FoldGroup>
+    </div>
+  );
+}

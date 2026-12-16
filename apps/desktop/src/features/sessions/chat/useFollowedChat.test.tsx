@@ -127,7 +127,7 @@ test("the agent's prompt suggestion shows dim in the empty composer; Tab or Righ
   // Sent, the suggestion is gone.
   await fill(field(), '');
   await act(async () => follows.push({ type: 'suggestion', text: null }));
-  expect(field()?.placeholder).toBe('Type / for commands');
+  expect(field()?.placeholder).toBe('Type / for commands, @ for bots and files');
 });
 
 test('the prompt the agent waits on comes on the stream: no prompt call, the pressed answer spins, the card closes at once', async () => {

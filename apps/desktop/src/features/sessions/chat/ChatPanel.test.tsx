@@ -7,6 +7,7 @@ import {
   click,
   envelope,
   fakeBridge,
+  fill,
   managedRow,
   press,
   renderWithMesa,
@@ -63,7 +64,7 @@ test('Enter sends what is typed, Shift+Enter does not', async () => {
   await renderWithMesa(<ChatPanel sessionId="a1b2c3d4" acting={false} onSend={onSend} />, bridge);
   const field = document.querySelector<HTMLTextAreaElement>('[aria-label="Message a1b2c3d4"]');
   if (!field) throw new Error('no composer');
-  field.value = 'Chart the tide';
+  await fill(field, 'Chart the tide');
   await press(field, 'Enter', { shiftKey: true });
   expect(onSend).not.toHaveBeenCalled();
   await press(field, 'Enter');

@@ -104,9 +104,10 @@ export const botsCommands = {
     { session: string; warning?: string }
   >(({ name, stop }) => ['bots', 'fresh', ...(stop ? ['--stop'] : []), '--', name]),
   /** A message to its Home as a person sends one, the Home opened first when it is not. */
-  'bots.ask': commandWith<{ name: string; text: string }, { warning?: string }>(
-    ({ name, text }) => ['bots', 'ask', '--', name, text],
-  ),
+  'bots.ask': commandWith<
+    { name: string; text: string },
+    { warning?: string /** Why it is not typed yet. */; waiting?: string }
+  >(({ name, text }) => ['bots', 'ask', '--', name, text]),
   'bots.usage': commandWith<{ name: string; days: 1 | 7 | 30 }, BotUsage>(({ name, days }) => [
     'bots',
     'usage',

@@ -8,12 +8,14 @@ export function AnswerField(props: {
   /** The box's accessible name. */
   label: string;
   placeholder?: string;
+  /** Says above the box what it replies to. */
+  replyingTo?: string;
   autoFocus?: boolean;
   onAnswer: (answer: string) => Promise<unknown>;
 }) {
   const [answer, setAnswer] = useState('');
   const [sending, setSending] = useState(false);
-  return (
+  const form = (
     <form
       className="flex gap-1"
       onSubmit={(event) => {
@@ -33,5 +35,14 @@ export function AnswerField(props: {
         <Send aria-hidden /> Send
       </Button>
     </form>
+  );
+  if (!props.replyingTo) return form;
+  return (
+    <div className="grid gap-1.5 rounded-lg bg-muted p-2">
+      <p className="truncate text-muted-foreground text-xs" title={props.replyingTo}>
+        Replying to <span className="text-foreground">{props.replyingTo}</span>
+      </p>
+      {form}
+    </div>
   );
 }

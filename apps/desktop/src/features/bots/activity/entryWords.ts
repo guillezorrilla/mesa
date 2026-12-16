@@ -1,0 +1,85 @@
+import type { ChatActivity, ItemActivity } from '@mesa/core';
+import {
+  CircleCheck,
+  CircleX,
+  Link,
+  ListPlus,
+  type LucideIcon,
+  MessageCircleQuestion,
+  MessageCircleReply,
+  MoveRight,
+  Play,
+} from 'lucide-react';
+
+/** What happened to an item, as its timeline and its bot's chat have it. */
+export type ItemEntry = ItemActivity & { workerName?: string };
+/** One in the bot's chat, with its item. */
+export type ChatEntry = Extract<ChatActivity, { item: unknown }>;
+/** The header of a rule's run in the bot's chat. */
+export type RunHeader = Extract<ChatActivity, { kind: 'run' }>;
+
+/** A word of the line, or what it is about: the item, the worker, the link. */
+export type Part = string | { of: 'item' | 'worker' | 'link' };
+
+const ITEM = { of: 'item' } as const;
+const WORKER = { of: 'worker' } as const;
+const LINK = { of: 'link' } as const;
+
+const GROUPS: Record<string, string> = {
+  pending: 'Planned',
+  ready: 'Planned',
+  running: 'In progress',
+  blocked: 'Needs you',
+  succeeded: 'Done',
+  failed: 'Failed',
+  cancelled: 'Cancelled',
+};
+const group = (state: string | undefined) => GROUPS[state ?? ''] ?? state ?? '';
+
+/** An entry as one line, its mark, and the words said with it. */
+export function entryWords(entry: ItemEntry): { icon: LucideIcon; parts: Part[]; said?: string } {
+  const { kind, text: said } = entry;
+  switch (kind) {
+    case 'added':
+      return { icon: ListPlus, parts: ['Added', ITEM, `to ${group(entry.to)}`] };
+    case 'state':
+      return { icon: MoveRight, parts: ['Moved', ITEM, `to ${group(entry.to)}`], said };
+    case 'started':
+      return { icon: Play, parts: ['Started', WORKER] };
+    case 'finished':
+      return entry.outcome === 'failed'
+        ? { icon: CircleX, parts: [WORKER, 'failed'], said }
+        : { icon: CircleCheck, parts: ['Finished', WORKER], said };
+    case 'link':
+      return { icon: Link, parts: ['Linked', LINK, 'to', ITEM] };
+    case 'question':
+      return { icon: MessageCircleQuestion, parts: ['Its worker asked about', ITEM], said };
+    case 'answered':
+      return { icon: MessageCircleReply, parts: ['Answered about', ITEM], said };
+    case 'gate':
+      return { icon: MessageCircleQuestion, parts: ['Asked you about', ITEM], said };
+    case 'decided':
+      return { icon: MessageCircleReply, parts: ['You decided on', ITEM], said: entry.option };
+  }
+}
+
+/** The entries that say something new: a move that a start or an end made says it twice. */
+export const telling = <T extends ItemEntry>(entries: readonly T[], itemOf: (entry: T) => string) =>
+  entries.filter(
+    (entry) =>
+      entry.kind !== 'state' ||
+      !entries.some(
+        (other) =>
+          (other.kind === 'started' || other.kind === 'finished') &&
+          other.at === entry.at &&
+          itemOf(other) === itemOf(entry),
+      ),
+  );
+
+/** A link in a word or two: `web#1287`, `LC-12`, else its host. */
+export function linkName(url: string) {
+  const pull = /\/([^/]+)\/(?:pull|pull-requests|issues)\/(\d+)/.exec(url);
+  if (pull) return `${pull[1]}#${pull[2]}`;
+  const key = /\/(?:browse|issue)\/([A-Z][A-Z0-9]*-\d+)/.exec(url);
+  return key?.[1] ?? /^https?:\/\/([^/]+)/.exec(url)?.[1] ?? url;
+}

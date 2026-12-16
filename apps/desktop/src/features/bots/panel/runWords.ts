@@ -9,7 +9,7 @@ export const EVERY = [
   ['4h', 'Every 4 hours'],
 ] as const;
 
-const ENDS: Record<NonNullable<BotRuns['last']>['status'], string> = {
+export const ENDS: Record<NonNullable<BotRuns['last']>['status'], string> = {
   pending: 'waits for your yes',
   queued: 'waits',
   running: 'running',

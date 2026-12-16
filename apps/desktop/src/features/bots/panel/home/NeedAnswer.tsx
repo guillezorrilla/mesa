@@ -26,6 +26,7 @@ export function NeedAnswer(props: {
           question={need.question.id}
           label={`Answer ${need.question.text}`}
           placeholder="Type your answer"
+          replyingTo={props.open ? need.question.text : undefined}
           onAnswered={() => void onDone()}
         />
       </div>

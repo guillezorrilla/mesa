@@ -41,6 +41,7 @@ export async function showPanel(
 ) {
   const { bot = scout, sessions = [home], selected = 'aaaaaaaa' } = of;
   const views: WorkspaceView[] = [];
+  const runs: unknown[][] = [];
   const { bridge, calls } = fakeBridge({
     'bots list': () => envelope([bot]),
     'bots show': () => envelope(testBotDetail(bot, of.detail)),
@@ -71,6 +72,7 @@ export async function showPanel(
         panes={side.panes}
         selectedSession={selected}
         crew={NO_CREW}
+        openRun={(...run) => runs.push(run)}
       />
     );
   }
@@ -79,7 +81,7 @@ export async function showPanel(
     calls
       .filter((args) => args.slice(1).join(' ').startsWith(command))
       .map((args) => args.slice(1));
-  return { byTestId, asked, views };
+  return { byTestId, asked, views, runs };
 }
 export const named = (label: string) =>
   document.querySelector<HTMLElement>(`[aria-label="${label}"]`) ?? undefined;

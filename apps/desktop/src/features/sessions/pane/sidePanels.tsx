@@ -13,6 +13,7 @@ import { type ReactNode, useRef } from 'react';
 import { BotAvatar } from '@/features/bots/avatar/BotAvatar';
 import { botLabel } from '@/features/bots/botName';
 import { BotPanel } from '@/features/bots/panel/BotPanel';
+import type { OpenRun } from '@/features/bots/panel/ChatsTab';
 import { LogsPanel } from '@/features/logs/local/LogsPanel';
 import type { LogsActions } from '@/features/logs/local/useSessionLogs';
 import type { Platform } from '@/lib/platform';
@@ -22,8 +23,12 @@ import { RepliesPanel } from '../review/RepliesPanel';
 import { type CrewActions, CrewPanel } from '../selected/CrewPanel';
 import { crewStamp } from '../selected/crewPlan';
 
-/** What a panel was opened on: the reply to review, the page to load. */
-export type PanelTarget = { reviewResponse?: NativeResponse; browserTarget?: { url: string } };
+/** What a panel was opened on: the reply to review, the page to load, the bot's item. */
+export type PanelTarget = {
+  reviewResponse?: NativeResponse;
+  browserTarget?: { url: string };
+  botTarget?: { item: string };
+};
 
 /** What says whether a session can show a panel. */
 export type PanelFacts = {
@@ -44,6 +49,8 @@ export type PanelContext = Omit<PanelFacts, 'coordinates' | 'bot'> & {
   crew: CrewActions;
   /** Puts a prompt in the selected session's empty chat composer, while it shows one. */
   suggest?: (text: string) => boolean;
+  /** Opens a rule's run beside its bot's chat. */
+  openRun?: OpenRun;
   /** The pane is over the whole session area. */
   full: boolean;
   /** A menu of the pane is open over the content, which a native view would hide. */
@@ -92,8 +99,15 @@ const PANELS = [
     face: ({ bot }) =>
       bot && { label: botLabel(bot.name), picture: <BotAvatar avatar={bot.avatar} size={16} /> },
     available: ({ bot }) => Boolean(bot),
-    render: ({ row, suggest }) =>
-      row.managed && <BotPanel row={row} suggest={row.home ? suggest : undefined} />,
+    render: ({ row, target, suggest, openRun }) =>
+      row.managed && (
+        <BotPanel
+          row={row}
+          asked={target.botTarget}
+          suggest={row.home ? suggest : undefined}
+          onRun={openRun}
+        />
+      ),
   },
   {
     id: 'diff',

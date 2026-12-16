@@ -5,6 +5,7 @@ import { usePlatform } from '@/lib/MesaRoot';
 import { useCall } from '@/lib/useCommand';
 import { guardrailOf } from '../dialogs/GuardrailDialog';
 import type { OpenDialog } from '../dialogs/SessionDialogs';
+import { useAskMentioned } from '../mention/useAskMentioned';
 import type { SessionAct } from '../useSessionAct';
 
 /** A prompt the app typed into a session, and when (Date.now()). */
@@ -29,6 +30,7 @@ export function useSessionPrompt({
 }) {
   const call = useCall();
   const platform = usePlatform();
+  const askMentioned = useAskMentioned();
   const [image, setImage] = useState<SessionImage>();
   const [sent, setSent] = useState<SentPrompt>();
   /** Why the last prompt to a session was not sent, which Chat says beside its composer. */
@@ -61,7 +63,7 @@ export function useSessionPrompt({
         if (attachment) setImage(undefined);
         closeDialog();
         // Typed either way: a warning says so, so the prompt is not sent twice.
-        return warningOf(sent.data);
+        return (await askMentioned(id, prompt)) ?? warningOf(sent.data);
       }
       const { error } = sent;
       setSent((last) => (last === shown ? undefined : last));

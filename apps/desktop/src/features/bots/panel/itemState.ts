@@ -12,7 +12,7 @@ import {
 
 type Mark = { label: string; icon: LucideIcon; ink: string };
 
-const MARKS: Record<BotItem['state'], Mark> = {
+export const MARKS: Record<BotItem['state'], Mark> = {
   pending: { label: 'Waits on another', icon: CircleDashed, ink: 'text-muted-foreground' },
   ready: { label: 'Planned', icon: Circle, ink: 'text-muted-foreground' },
   running: { label: 'In progress', icon: CircleDot, ink: 'text-state-working' },
