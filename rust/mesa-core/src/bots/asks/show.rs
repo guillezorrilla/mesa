@@ -80,7 +80,7 @@ fn tickets(call: &Call, place: &str, project: &str, uses: &Uses) -> Value {
             return json!({"state": "not-connected", "reason": format!("{name} is not connected"), "connect": source});
         }
         None => {
-            return json!({"state": "unavailable", "reason": "the Keychain does not answer"});
+            return json!({"state": "unavailable", "reason": "The Keychain does not answer"});
         }
     }
     let tickets = crate::tickets::views::loaded(call).unwrap_or_default();
@@ -147,15 +147,17 @@ pub(crate) fn block(call: &Call, bot: &Value) -> Result<Value, Failure> {
         let ready = |p: &(&str, Value)| p.1["state"] == READY;
         let mut row = json!({"place": place, "name": name, "on": is_on(bot, place),
             "asks": parts.iter().filter(|p| ready(p)).map(|p| p.0).collect::<Vec<_>>()});
-        // One of the two is enough to ask on; what the other needs is still said.
-        let not_yet = parts.iter().find(|p| !ready(p)).map(|p| &p.1);
-        if let Some(not_yet) = not_yet {
-            for (key, value) in not_yet.as_object().into_iter().flatten() {
-                row[key] = value.clone();
-            }
-        }
+        let gap = parts.iter().find(|p| !ready(p)).map(|p| p.1.clone());
         if parts.iter().any(ready) {
             row["state"] = json!(READY);
+            // One of the two is enough to ask on; what the other needs is still said.
+            if let Some(gap) = gap {
+                row["gap"] = gap;
+            }
+        } else if let Some(Value::Object(gap)) = gap {
+            row.as_object_mut()
+                .into_iter()
+                .for_each(|row| row.extend(gap.clone()));
         }
         row["askers"] = json!(askers_in(bot, place));
         if *place == "clickup" {
@@ -164,8 +166,14 @@ pub(crate) fn block(call: &Call, bot: &Value) -> Result<Value, Failure> {
                 settings::TAGS
             ));
         }
+        // Of one ticket, or of the whole place: its views or its pull requests did not read.
         let problem = format!("{}:problem", settings::key(bot, place));
-        if let Some(problem) = ledger["observations"].get(&problem) {
+        let whole = ["trackers", "forges"].into_iter().find_map(|read| {
+            let state = ledger.get(read)?.get(project)?;
+            let failed = state["provider"] == *place && state["state"] == "unavailable";
+            state.get("reason").filter(|_| failed)
+        });
+        if let Some(problem) = whole.or(ledger["observations"].get(&problem)) {
             row["problem"] = problem.clone();
         }
         places.push(row);

@@ -208,6 +208,16 @@ fn a_github_issues_label_or_comment_asks_the_bot_once() {
         "{notices}"
     );
     assert_eq!(notices.matches("but may not").count(), 1, "{notices}");
+    // Its pull requests need the CLI: the place still asks, and says what they lack.
+    origin(&live, "https://github.com/acme/lantern-cove.git");
+    std::fs::remove_file(live.bin.join("gh")).unwrap();
+    let shown = live.json(&["bots", "show", "scout", "--json"], &[])["data"].clone();
+    let github = &shown["asks"]["places"][0];
+    assert_eq!(
+        (&github["state"], &github["asks"]),
+        (&json!("ready"), &json!(["tickets"]))
+    );
+    assert_eq!(github["gap"]["state"], "not-installed", "{github}");
 }
 
 #[test]
@@ -404,9 +414,19 @@ fn a_comment_on_a_bitbucket_pull_request_asks() {
         .unwrap()["trigger"]
         .clone();
     assert_eq!(trigger["login"], "557058:ab");
+    // One read that fails is said where the bot is asked, and the next one clears it.
+    let problem = || {
+        live.json(&["bots", "show", "scout", "--json"], &[])["data"]["asks"]["places"][0]
+            .get("problem")
+            .cloned()
+    };
+    live.write("twg-pr.json", "not json");
+    tick(&live);
+    assert!(problem().is_some());
     set(&live, &["askers", "bitbucket:557058:ab"]);
     pr(json!([comment(3, "557058:ab")]));
     tick(&live);
+    assert_eq!(problem(), None);
     assert_eq!(asks(&live).pop().unwrap().0, "queued");
 }
 

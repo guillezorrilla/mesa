@@ -112,6 +112,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             // A proposals file that does not read stops no rule: mesa bots proposals says why.
             let _ = crate::bots::proposals::store::expire(call);
             let rules = rules(&path("automations")).and_then(|mut rules| {
+                // Failing here keeps the asks that wait: a tick without these rules cancels them.
                 rules.extend(crate::bots::asks::settings::rules(call)?);
                 Ok(rules)
             });

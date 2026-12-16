@@ -20,7 +20,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { ProjectField } from '@/features/sessions/fields/ProjectField';
 import { useAct } from '@/lib/useAct';
 import { useCommand, useRun } from '@/lib/useCommand';
-import { AutomationWhenField, type PrEvent } from './AutomationWhenField';
+import { AutomationWhenField, type PrEvent, type When } from './AutomationWhenField';
 
 /** The agents an automation can run, as core's rule schema allows them. */
 const AUTOMATION_AGENTS: NonNullable<AutomationRule['agent']>[] = ['claude', 'codex'];
@@ -44,7 +44,7 @@ const fieldsOf = (el: HTMLElement | null) => {
 /** The rule the form's fields and the chosen trigger, event and action make. */
 function ruleOf(
   data: FormData,
-  when: AutomationRule['when'],
+  when: When,
   pr: PrEvent,
   action: AutomationRule['run'],
   bot?: string,
@@ -94,7 +94,7 @@ export function AutomationRuleDialog(props: {
   onClose: () => void;
   onChanged: () => void;
 }) {
-  const [when, setWhen] = useState<AutomationRule['when']>('cron');
+  const [when, setWhen] = useState<When>('cron');
   const [pr, setPr] = useState<PrEvent>('check-failed');
   const [action, setAction] = useState<AutomationRule['run']>(props.bot ? 'ask' : 'refresh');
   // The fields as last typed, for the sentence; taken again on each change.

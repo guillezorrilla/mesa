@@ -23,7 +23,8 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { useCommand } from '@/lib/useCommand';
 import { cn } from '@/lib/utils';
 
-type When = AutomationRule['when'];
+/** What a person's rule starts on: `asked` is Mesa's own. */
+export type When = Exclude<AutomationRule['when'], 'asked'>;
 export type PrEvent = NonNullable<AutomationRule['pr']>;
 
 export const TRIGGERS: [When, string, LucideIcon, string?][] = [

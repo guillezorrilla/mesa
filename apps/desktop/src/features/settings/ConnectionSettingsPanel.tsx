@@ -1,11 +1,11 @@
 import type { SourceRow } from '@mesa/core';
 import { describeSource } from '@mesa/core/browser';
-import { Cable } from 'lucide-react';
 import { warningOf } from '@/components/Toast';
 import { Button } from '@/components/ui/button';
+import { ConnectButton } from '@/features/sources/ConnectButton';
+import { SOURCE_MARKS } from '@/features/sources/sourceMarks';
 import { useAct } from '@/lib/useAct';
 import { useCommand, useRun } from '@/lib/useCommand';
-import { useConnect } from '@/lib/useConnect';
 import { SettingRow } from './SettingRow';
 import { SettingSection } from './SettingSection';
 
@@ -14,13 +14,6 @@ export function ConnectionSettingsPanel() {
   const list = useCommand('sources.list');
   const run = useRun();
   const { acting, act } = useAct();
-  const { signingIn, connect: signIn } = useConnect();
-  const connect = (source: SourceRow) =>
-    void act(async () => {
-      const result = await signIn(source.id);
-      await list.refresh();
-      return result && warningOf(result);
-    });
   const disconnect = (source: SourceRow) =>
     void act(async () => {
       const result = await run('sources.disconnect', { source: source.id });
@@ -36,25 +29,19 @@ export function ConnectionSettingsPanel() {
       {(list.data?.sources ?? []).map((source) => (
         <SettingRow
           key={source.id}
-          icon={Cable}
+          icon={SOURCE_MARKS[source.id].icon}
           title={source.label}
           description={describeSource(source)}
           keywords="connect sign in oauth jira confluence notion clickup linear github"
           control={
             <span className="flex gap-2">
               {source.status !== 'connected' && (
-                <Button
-                  size="sm"
+                <ConnectButton
+                  source={source}
                   variant="secondary"
                   disabled={acting}
-                  onClick={() => connect(source)}
-                >
-                  {signingIn
-                    ? 'Waiting for sign-in...'
-                    : source.connected
-                      ? 'Reconnect'
-                      : 'Connect'}
-                </Button>
+                  onDone={list.refresh}
+                />
               )}
               {source.connected && (
                 <Button

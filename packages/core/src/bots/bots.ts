@@ -1,6 +1,7 @@
 import type { Agent } from '../agents/names.js';
 import type { AutomationRule } from '../automations/schema.js';
 import type { AutomationRun } from '../automations/state.js';
+import type { SourceId } from '../sources/sources.js';
 
 // What `mesa bots` prints (ADR-0039), as the app reads it. The records, their rules and their
 // checks are the CLI's: rust/mesa-core/src/bots/.
@@ -93,6 +94,21 @@ export type BotAsks = {
   reason?: string;
 };
 
+/** What keeps tickets or pull requests from asking, and what puts it right. */
+export type BotPlaceGap = {
+  state:
+    | 'needs-reconnect'
+    | 'not-connected'
+    | 'not-installed'
+    | 'not-followed'
+    | 'unavailable'
+    | 'cannot';
+  reason: string;
+  /** The Source to connect, or the command that puts its CLI right. */
+  connect?: SourceId;
+  next?: string;
+};
+
 /** A Source or a forge of the bot's project. */
 export type BotPlace = {
   place: 'jira' | 'github' | 'clickup' | 'linear' | 'bitbucket' | 'notion' | 'confluence';
@@ -100,25 +116,16 @@ export type BotPlace = {
   on: boolean;
   /** What it can be asked on there now; none while it cannot. */
   asks: ('tickets' | 'pull-requests')[];
-  state:
-    | 'ready'
-    | 'needs-reconnect'
-    | 'not-connected'
-    | 'not-installed'
-    | 'not-followed'
-    | 'unavailable'
-    | 'cannot';
-  /** What keeps it, or one of the two it is asked on, from asking. */
-  reason?: string;
-  /** The Source to connect, or the command that puts its CLI right. */
-  connect?: string;
-  next?: string;
   /** The askers that count there. */
   askers: string[];
   note?: string;
   /** Why the last look at it did not read everything. */
   problem?: string;
-};
+} & (
+  | BotPlaceGap
+  /** `gap` is what one of the two it is asked on still needs. */
+  | { state: 'ready'; gap?: BotPlaceGap }
+);
 
 export type BotGoalState = 'active' | 'paused' | 'done';
 export type BotMilestone = {

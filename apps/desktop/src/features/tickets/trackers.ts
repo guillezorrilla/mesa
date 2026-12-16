@@ -1,6 +1,7 @@
 import type { ProviderId, SourceId, Ticket } from '@mesa/core';
-import { CircleDot, Gauge, ListChecks, type LucideIcon, SquareKanban } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import type { ComponentType, ReactNode } from 'react';
+import { SOURCE_MARKS } from '@/features/sources/sourceMarks';
 import { CategoryStatus } from './CategoryStatus';
 import { ClickupSetupPanel } from './clickup/ClickupSetupPanel';
 import { ClickupStatus } from './clickup/ClickupStatus';
@@ -79,8 +80,7 @@ export const TRACKERS: { [K in ProviderId]: Tracker<K> } = {
     source: 'atlassian',
     sourceLabel: 'Atlassian',
     signIn: 'Sign in with your Atlassian account',
-    icon: SquareKanban,
-    tint: 'text-state-working',
+    ...SOURCE_MARKS.jira,
     unit: 'view',
     nouns: 'tickets',
     shortKey: (key) => key,
@@ -100,8 +100,7 @@ export const TRACKERS: { [K in ProviderId]: Tracker<K> } = {
     source: 'github',
     sourceLabel: 'GitHub',
     signIn: 'Sign in, then pick the repos Mesa may read',
-    icon: CircleDot,
-    tint: 'text-tracker-github',
+    ...SOURCE_MARKS.github,
     unit: 'repo',
     nouns: 'issues',
     shortKey: (key) => key.slice(key.lastIndexOf('#')),
@@ -123,8 +122,7 @@ export const TRACKERS: { [K in ProviderId]: Tracker<K> } = {
     source: 'clickup',
     sourceLabel: 'ClickUp',
     signIn: 'Sign in with your ClickUp workspace',
-    icon: ListChecks,
-    tint: 'text-tracker-clickup',
+    ...SOURCE_MARKS.clickup,
     unit: 'view',
     nouns: 'tasks',
     shortKey: (key) => key,
@@ -144,8 +142,7 @@ export const TRACKERS: { [K in ProviderId]: Tracker<K> } = {
     source: 'linear',
     sourceLabel: 'Linear',
     signIn: 'Sign in with your Linear workspace',
-    icon: Gauge,
-    tint: 'text-tracker-linear',
+    ...SOURCE_MARKS.linear,
     unit: 'view',
     nouns: 'issues',
     shortKey: (key) => key,
