@@ -1,7 +1,7 @@
 import type { CloudErrorGroup } from '@mesa/core';
 import { ALL_ENVS, groupQuery, plainTitle } from '@mesa/core/browser';
 import { BookmarkPlus } from 'lucide-react';
-import { Activity, useEffect, useRef, useState } from 'react';
+import { Activity, useEffect, useEffectEvent, useState } from 'react';
 import { CenteredState } from '@/components/CenteredState';
 import { Muted } from '@/components/Muted';
 import { Button } from '@/components/ui/button';
@@ -44,13 +44,14 @@ export function CloudLogsScreen(props: {
     ? restoredFilters(props.filters, gcp)
     : { filters: props.filters, notes: [] as string[] };
   const [notes, setNotes] = useState<string[]>([]);
-  const rewrite = useRef(() => {});
-  rewrite.current = () => props.onView({ mode, query: restored.filters, ask: props.ask });
+  const rewrite = useEffectEvent(() =>
+    props.onView({ mode, query: restored.filters, ask: props.ask }),
+  );
   const stale = restored.notes.join('\n');
   useEffect(() => {
     if (!stale) return;
     setNotes(stale.split('\n'));
-    rewrite.current();
+    rewrite();
   }, [stale]);
   if (!loaded) return <CenteredState message="Loading" />;
   if (!gcp)

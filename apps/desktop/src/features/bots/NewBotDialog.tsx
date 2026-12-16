@@ -1,7 +1,7 @@
 import type { ProjectRow } from '@mesa/core';
 import { AGENT_LABELS, GENERAL_PROJECT, startChoices } from '@mesa/core/browser';
 import { PencilLine } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Muted } from '@/components/Muted';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -167,12 +167,14 @@ function useAvatarOf(name: string, picked: string | undefined) {
   const call = useCall();
   const settled = useDebouncedValue(name, 200);
   const [own, setOwn] = useState('cat-blue');
-  const asked = useRef('');
   useEffect(() => {
-    asked.current = settled;
+    let superseded = false;
     void call('bots.avatars', { name: settled }).then((reply) => {
-      if (reply.ok && reply.data.pick && asked.current === settled) setOwn(reply.data.pick);
+      if (reply.ok && reply.data.pick && !superseded) setOwn(reply.data.pick);
     });
+    return () => {
+      superseded = true;
+    };
   }, [call, settled]);
   return picked ?? own;
 }

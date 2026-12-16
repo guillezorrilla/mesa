@@ -1,5 +1,5 @@
 import type { TreeRow } from '@mesa/core';
-import { useEffect, useRef } from 'react';
+import { useEffect, useEffectEvent, useRef } from 'react';
 import { useCall } from '@/lib/useCommand';
 
 /** How often the app types Mesa's news into idle sessions while nothing else asks it to. */
@@ -25,8 +25,7 @@ export function useIdleDelivery(
 ) {
   const call = useCall();
   const busy = useRef(false);
-  const deliver = useRef(async () => {});
-  deliver.current = async () => {
+  const deliver = useEffectEvent(async () => {
     if (busy.current) return;
     busy.current = true;
     try {
@@ -34,12 +33,12 @@ export function useIdleDelivery(
     } finally {
       busy.current = false;
     }
-  };
+  });
   const enabled = commands.join(' ');
   useEffect(() => {
     if (!enabled) return;
-    void deliver.current();
-    const timer = window.setInterval(() => void deliver.current(), IDLE_DELIVERY_INTERVAL_MS);
+    void deliver();
+    const timer = window.setInterval(() => void deliver(), IDLE_DELIVERY_INTERVAL_MS);
     return () => window.clearInterval(timer);
   }, [enabled]);
   const idle = sessions
@@ -52,6 +51,6 @@ export function useIdleDelivery(
     const now = new Set(idle ? idle.split(' ') : []);
     const wentIdle = [...now].some((id) => !wasIdle.current.has(id));
     wasIdle.current = now;
-    if (enabled && wentIdle) void deliver.current();
+    if (enabled && wentIdle) void deliver();
   }, [enabled, idle]);
 }

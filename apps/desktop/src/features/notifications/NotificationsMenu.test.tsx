@@ -512,7 +512,7 @@ test('a cleanup notice names the branches that went and links to its setting', a
   const { bridge } = fakeBridge({ notifications: () => envelope([cleaned]) });
   const opened: string[] = [];
   const byTestId = await renderWithMesa(
-    <OpenSettingsContext.Provider value={(category) => opened.push(category)}>
+    <OpenSettingsContext value={(category) => opened.push(category)}>
       <NotificationsMenu
         open
         onOpenChange={() => {}}
@@ -522,7 +522,7 @@ test('a cleanup notice names the branches that went and links to its setting', a
         onSettings={() => {}}
         onRecheck={async () => {}}
       />
-    </OpenSettingsContext.Provider>,
+    </OpenSettingsContext>,
     bridge,
   );
   const panel = byTestId('inbox-panel')[0];

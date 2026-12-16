@@ -199,10 +199,8 @@ function SettingsBody(props: Parameters<typeof SettingsDialog>[0]) {
         </aside>
         <div id="settings-content" className="min-h-0 overflow-y-auto">
           {config.data ? (
-            <SettingsContext.Provider
-              value={{ config: config.data, acting, save, saveAll, reload }}
-            >
-              <SettingsQuery.Provider value={query}>
+            <SettingsContext value={{ config: config.data, acting, save, saveAll, reload }}>
+              <SettingsQuery value={query}>
                 <div className="space-y-8 px-6 py-5 [&:not(:has([data-setting-row]:not([hidden])))_[data-empty]]:block">
                   {query ? (
                     <>
@@ -223,8 +221,8 @@ function SettingsBody(props: Parameters<typeof SettingsDialog>[0]) {
                     </>
                   )}
                 </div>
-              </SettingsQuery.Provider>
-            </SettingsContext.Provider>
+              </SettingsQuery>
+            </SettingsContext>
           ) : (
             <Muted className="p-6">Loading settings...</Muted>
           )}

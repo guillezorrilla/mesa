@@ -1,4 +1,4 @@
-import { Activity, useEffect, useRef, useState } from 'react';
+import { Activity, useEffect, useEffectEvent, useState } from 'react';
 import { FreshFor } from '@/lib/useCommand';
 import type { WorkspaceView } from '@/lib/workspaceView';
 import { CloudLogsScreen } from './CloudLogsScreen';
@@ -29,9 +29,8 @@ export function CloudLogsKeptScreen(props: {
 }) {
   const { view } = props;
   const [kept, keep, ready] = useLogsKept<CloudLogsView | undefined>('view', undefined);
-  // The setter of this render, so keeping a view waits on the view alone.
-  const keepRef = useRef(keep);
-  keepRef.current = keep;
+  // An effect event, so keeping a view waits on the view alone.
+  const keepView = useEffectEvent(keep);
   const [seen, setSeen] = useState(Boolean(view));
   if (view && !seen) setSeen(true);
   const chosen = chosenView(view);
@@ -39,14 +38,14 @@ export function CloudLogsKeptScreen(props: {
   // conversation, not the one-off question an error hands to Claude.
   useEffect(() => {
     const next = chosenView(view);
-    if (next) keepRef.current(next);
+    if (next) keepView(next);
   }, [view]);
   // Until the profile is known the kept view cannot be read: wait, rather than read the defaults.
   if (!seen || (!chosen && !ready)) return null;
   const shown: CloudLogsView = chosen ?? kept ?? { mode: 'errors', query: {} };
   return (
     <Activity mode={view ? 'visible' : 'hidden'}>
-      <FreshFor.Provider value={FRESH_MS}>
+      <FreshFor value={FRESH_MS}>
         <CloudLogsScreen
           mode={shown.mode}
           filters={shown.query}
@@ -55,7 +54,7 @@ export function CloudLogsKeptScreen(props: {
           onView={props.onView}
           onSession={props.onSession}
         />
-      </FreshFor.Provider>
+      </FreshFor>
     </Activity>
   );
 }

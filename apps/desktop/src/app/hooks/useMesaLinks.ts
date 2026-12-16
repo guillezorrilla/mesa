@@ -1,5 +1,5 @@
 import { parseSessionUri, repositoryUrl, UPDATE_LINK } from '@mesa/core/browser';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { usePlatform } from '@/lib/MesaRoot';
 import { useCall } from '@/lib/useCommand';
 
@@ -11,10 +11,10 @@ export function useMesaLinks(actions: {
 }): string | undefined {
   const { deepLinks } = usePlatform();
   const call = useCall();
-  const latest = useRef(actions);
+  const openSession = useEffectEvent(actions.session);
+  const openClone = useEffectEvent(actions.clone);
   const previous = useRef(call);
   useLayoutEffect(() => {
-    latest.current = actions;
     if (previous.current !== call) {
       previous.current = call;
       actions.profileChanged();
@@ -56,13 +56,13 @@ export function useMesaLinks(actions: {
           if (!current() || version !== request) continue;
           if (result.ok && result.data.id === target.id) {
             explain();
-            latest.current.session(target.id);
+            openSession(target.id);
           } else explain(`Session ${target.id} is unavailable in the active profile.`);
         } else {
           try {
             repositoryUrl(url); // The clone owner's validation stays authoritative.
             explain();
-            latest.current.clone(url);
+            openClone(url);
           } catch {
             explain('Invalid Mesa link. Open the session or project from Mesa.');
           }

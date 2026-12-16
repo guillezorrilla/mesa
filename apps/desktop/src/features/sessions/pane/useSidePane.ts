@@ -1,6 +1,6 @@
 import type { TreeRow } from '@mesa/core';
 import { FIXED_SHORTCUTS, GENERAL_PROJECT } from '@mesa/core/browser';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { LogsActions } from '@/features/logs/local/useSessionLogs';
 import { pressed } from '@/lib/shortcutKeys';
 import { focusPane, focusSession } from './paneFocus';
@@ -67,23 +67,23 @@ export function useSidePane(props: {
     if (open && pane.current?.contains(document.activeElement)) toSession();
     else if (side.current?.kept.length) show(side.current.panel);
   };
-  const keys = useRef<readonly (readonly [string, () => void])[]>([]);
-  keys.current = [
-    ...available.map((panel) => [panel.shortcut, () => show(panel.id)] as const),
-    [FIXED_SHORTCUTS.focusPane, cross],
-    ...(open ? [[FIXED_SHORTCUTS.fullPane, () => layout.setFull(!layout.full)] as const] : []),
-  ];
+  const onKey = useEffectEvent((event: KeyboardEvent) => {
+    // Command only: a terminal's own Ctrl+J is a new line.
+    if (event.repeat || !event.metaKey) return;
+    const keys: (readonly [string, () => void])[] = [
+      ...available.map((panel) => [panel.shortcut, () => show(panel.id)] as const),
+      [FIXED_SHORTCUTS.focusPane, cross],
+      ...(open ? [[FIXED_SHORTCUTS.fullPane, () => layout.setFull(!layout.full)] as const] : []),
+    ];
+    const key = keys.find(([shortcut]) => pressed(event, shortcut));
+    if (!key) return;
+    event.preventDefault();
+    key[1]();
+  });
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      // Command only: a terminal's own Ctrl+J is a new line.
-      if (event.repeat || !event.metaKey) return;
-      const key = keys.current.find(([shortcut]) => pressed(event, shortcut));
-      if (!key) return;
-      event.preventDefault();
-      key[1]();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    const listen = (event: KeyboardEvent) => onKey(event);
+    window.addEventListener('keydown', listen);
+    return () => window.removeEventListener('keydown', listen);
   }, []);
 
   const last = side.current?.panel;

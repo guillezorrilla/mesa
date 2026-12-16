@@ -420,14 +420,14 @@ async function startable(
         })),
   });
   const byTestId = await renderWithMesa(
-    <NavigateContext.Provider value={(view) => views.push(view)}>
+    <NavigateContext value={(view) => views.push(view)}>
       <PrScreen
         project={pr.project}
         number={pr.number}
         sessions={opts.sessions ?? []}
         agent={'agent' in opts ? opts.agent : 'claude'}
       />
-    </NavigateContext.Provider>,
+    </NavigateContext>,
     bridge,
   );
   const started = () =>

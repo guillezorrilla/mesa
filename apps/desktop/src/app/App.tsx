@@ -207,8 +207,8 @@ function AppShell() {
     onToggleUnread: unread.toggleShown,
   });
   return (
-    <OpenSettingsContext.Provider value={workspace.openSettings}>
-      <BotsContext.Provider value={bots}>
+    <OpenSettingsContext value={workspace.openSettings}>
+      <BotsContext value={bots}>
         {!ready && <LoadingScreen />}
         {/* Mounted while loading, so the session tree it reads loads behind the loading screen. */}
         {/* Fixed to the window: a focus or a wheel that scrolls the document cannot move the shell. */}
@@ -237,9 +237,9 @@ function AppShell() {
               {linkGuidance}
             </p>
           )}
-          <PrsContext.Provider value={prs}>
+          <PrsContext value={prs}>
             <div className="flex min-h-0 flex-1">
-              <UnreadContext.Provider value={unread}>
+              <UnreadContext value={unread}>
                 <WorkspaceSidebar
                   view={view}
                   onView={navigate}
@@ -290,8 +290,8 @@ function AppShell() {
                     }));
                   }}
                 />
-              </UnreadContext.Provider>
-              <NavigateContext.Provider value={navigate}>
+              </UnreadContext>
+              <NavigateContext value={navigate}>
                 <WorkspaceMain
                   view={view}
                   project={project}
@@ -317,9 +317,9 @@ function AppShell() {
                   dependencySessionRequest={dependencySessionRequest}
                   promptInsertRequest={promptInsertRequest}
                 />
-              </NavigateContext.Provider>
+              </NavigateContext>
             </div>
-          </PrsContext.Provider>
+          </PrsContext>
           {config.data?.appearance?.statusBar && (
             <StatusBar
               limits={planLimits}
@@ -403,7 +403,7 @@ function AppShell() {
             />
           )}
         </div>
-      </BotsContext.Provider>
-    </OpenSettingsContext.Provider>
+      </BotsContext>
+    </OpenSettingsContext>
   );
 }

@@ -1,6 +1,6 @@
 import type { Bot, TreeRow } from '@mesa/core';
 import { exited } from '@mesa/core/browser';
-import { createContext, useContext, useMemo, useRef, useState } from 'react';
+import { createContext, useContext, useMemo, useState } from 'react';
 import { useToast, warningOf } from '@/components/Toast';
 import { useOptional, useRun } from '@/lib/useCommand';
 import { useSessionEvents } from '@/lib/useSessionEvents';
@@ -20,13 +20,15 @@ export function homeOf(name: string, sessions: readonly TreeRow[]) {
   return homes.find((row) => !exited(row)) ?? homes[0];
 }
 
+const NONE: readonly Bot[] = [];
+
 /**
  * The profile's bots, read with the sessions' looks, so a bot made or changed from the CLI shows
  * too; the bot a name or a session belongs to; the chat with one; and the open bot dialog.
  */
 export function useBots(props: {
   sessions: readonly TreeRow[];
-  /** The latest navigate: files may have been edited while a Home session opened. */
+  /** Stable, and always the latest navigate: files may be edited while a Home session opens. */
   navigateLatest: (view: WorkspaceView) => void;
 }) {
   const { sessions, navigateLatest } = props;
@@ -37,46 +39,12 @@ export function useBots(props: {
   useSessionEvents(() => void refresh());
   const [dialog, setDialog] = useState<BotDialogView>();
   const [starting, setStarting] = useState<readonly string[]>([]);
-  // Most looks bring the same bots back; what reads them then stays as it is.
   // Bots that cannot be read are none, so their sessions show under Projects and not nowhere.
-  const text = JSON.stringify(data ?? (error ? [] : undefined));
-  const bots = useMemo(
-    () => (text === undefined ? undefined : (JSON.parse(text) as Bot[])),
-    [text],
-  );
-  const latest = useRef({ sessions, navigateLatest, starting });
-  latest.current = { sessions, navigateLatest, starting };
-  const act = useMemo(
-    () => ({
-      /** Shows the bot's Home session, started or woken first when it is not running. */
-      openChat: async (name: string) => {
-        const home = homeOf(name, latest.current.sessions);
-        if (home && !exited(home)) {
-          latest.current.navigateLatest({ kind: 'session', id: home.id });
-          return;
-        }
-        if (latest.current.starting.includes(name)) return;
-        setStarting((current) => [...current, name]);
-        try {
-          const opened = await run('bots.chat', { name });
-          if (!opened) return;
-          const warning = warningOf(opened);
-          if (warning) toast(warning.text, warning.tone);
-          latest.current.navigateLatest({ kind: 'session', id: opened.id });
-        } finally {
-          setStarting((current) => current.filter((each) => each !== name));
-        }
-      },
-      openDialog: setDialog,
-      refresh,
-    }),
-    [run, toast, refresh],
-  );
+  const bots = data ?? (error ? NONE : undefined);
   return useMemo(() => {
     const named = (name: string | undefined) => bots?.find((bot) => bot.name === name);
     const owner = new Map(sessions.map((row) => [row.id, row.managed ? row.bot : undefined]));
     return {
-      ...act,
       bots,
       sessions,
       /** The bots whose Home session is starting, by name. */
@@ -85,8 +53,29 @@ export function useBots(props: {
       named,
       /** The bot that session `id` belongs to. */
       ofSession: (id: string | undefined) => named(owner.get(id ?? '')),
+      /** Shows the bot's Home session, started or woken first when it is not running. */
+      openChat: async (name: string) => {
+        const home = homeOf(name, sessions);
+        if (home && !exited(home)) {
+          navigateLatest({ kind: 'session', id: home.id });
+          return;
+        }
+        if (starting.includes(name)) return;
+        setStarting((current) => [...current, name]);
+        try {
+          const opened = await run('bots.chat', { name });
+          if (!opened) return;
+          const warning = warningOf(opened);
+          if (warning) toast(warning.text, warning.tone);
+          navigateLatest({ kind: 'session', id: opened.id });
+        } finally {
+          setStarting((current) => current.filter((each) => each !== name));
+        }
+      },
+      openDialog: setDialog,
+      refresh,
     };
-  }, [act, bots, sessions, starting, dialog]);
+  }, [bots, sessions, starting, dialog, navigateLatest, run, toast, refresh]);
 }
 
 export type Bots = ReturnType<typeof useBots>;

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import { useCall } from '@/lib/useCommand';
 import { LOGS_POLL_MS } from './useLogWatch';
 
@@ -14,8 +14,7 @@ export function useSourceWait(
 ) {
   const call = useCall();
   // The panel renders on every read; the latest callback, without restarting the wait.
-  const found = useRef(onFound);
-  found.current = onFound;
+  const found = useEffectEvent(onFound);
   const [already, setAlready] = useState(false);
   useEffect(() => {
     setAlready(false);
@@ -29,7 +28,7 @@ export function useSourceWait(
         if (before === undefined) {
           before = there;
           setAlready(there);
-        } else if (there && !before) found.current(source);
+        } else if (there && !before) found(source);
       });
     look();
     const timer = window.setInterval(look, LOGS_POLL_MS);

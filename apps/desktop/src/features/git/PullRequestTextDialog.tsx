@@ -1,5 +1,5 @@
 import { Copy } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { ActionDialog } from '@/components/ActionDialog';
 import { IconButton } from '@/components/IconButton';
 import { Input } from '@/components/ui/input';
@@ -22,8 +22,7 @@ export function PullRequestTextDialog(props: {
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [writing, setWriting] = useState(false);
-  const generate = useRef(async () => {});
-  generate.current = async () => {
+  const generate = async () => {
     setWriting(true);
     try {
       const text = await run('git.prText', { project: props.project, checkout: props.checkout });
@@ -34,12 +33,13 @@ export function PullRequestTextDialog(props: {
       setWriting(false);
     }
   };
+  const generateFirst = useEffectEvent(generate);
   // Once per opening: StrictMode's second mount must not start a second agent run.
   const started = useRef(false);
   useEffect(() => {
     if (started.current) return;
     started.current = true;
-    void generate.current();
+    void generateFirst();
   }, []);
   const copy = (label: string, text: string) => (
     <IconButton
@@ -60,7 +60,7 @@ export function PullRequestTextDialog(props: {
           : 'Written by an agent from this branch. Edit it, then copy it where you open the pull request.'
       }
       submit={{ label: 'Regenerate', testId: 'pr-text-regenerate', disabled: writing }}
-      onSubmit={() => void generate.current()}
+      onSubmit={() => void generate()}
       onCancel={props.onClose}
     >
       <div className="grid gap-1.5">

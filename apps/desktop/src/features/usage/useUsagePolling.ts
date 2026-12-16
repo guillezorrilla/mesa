@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useEffectEvent, useRef } from 'react';
 import { useRun } from '@/lib/useCommand';
 
 /** How often a focused window asks again, and how old the last ask must be on return to the front. */
@@ -14,14 +14,13 @@ const AGAIN_MS = 5 * 60_000;
 export function useUsagePolling(onPolled: () => Promise<void>) {
   const run = useRun();
   const last = useRef(0);
-  const polled = useRef(onPolled);
-  polled.current = onPolled;
+  const polled = useEffectEvent(onPolled);
   useEffect(() => {
     const poll = () => {
       const active = document.visibilityState === 'visible' && document.hasFocus();
       if (!active || Date.now() - last.current < AGAIN_MS) return;
       last.current = Date.now();
-      void run('usage.limitsPoll').then(() => polled.current());
+      void run('usage.limitsPoll').then(() => polled());
     };
     poll();
     const timer = window.setInterval(poll, EVERY_MS);

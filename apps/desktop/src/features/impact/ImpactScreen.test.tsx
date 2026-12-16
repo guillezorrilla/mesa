@@ -133,9 +133,9 @@ test("Mesa's part lists a session's newest three Moments and opens its thread", 
   const { bridge, calls } = fakeBridge({ impact: () => envelope(report({ sessions: [RATES] })) });
   const navigate = vi.fn();
   const byTestId = await renderWithMesa(
-    <NavigateContext.Provider value={navigate}>
+    <NavigateContext value={navigate}>
       <MesasPartField session="e5f6a7b8" />
-    </NavigateContext.Provider>,
+    </NavigateContext>,
     bridge,
   );
   expect(impactCalls(calls)[0]).toEqual(['--json', 'impact', '--session', 'e5f6a7b8']);

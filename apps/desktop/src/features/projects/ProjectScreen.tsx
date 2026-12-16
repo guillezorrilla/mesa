@@ -1,7 +1,7 @@
 import type { ProjectRow, TreeRow } from '@mesa/core';
 import { actionable } from '@mesa/core/browser';
 import { Folder } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import { AutomationsTab } from '@/features/automations/AutomationsTab';
 import { FilesTab } from '@/features/files/FilesTab';
 import { GitTab } from '@/features/git/GitTab';
@@ -68,9 +68,8 @@ export function ProjectScreen(props: {
   useEffect(() => {
     if (props.file) setTab('files');
   }, [props.file]);
-  const onTabChange = useRef(props.onTabChange);
-  onTabChange.current = props.onTabChange;
-  useEffect(() => onTabChange.current?.(tab), [tab]);
+  const tabChanged = useEffectEvent((next: ProjectTab) => props.onTabChange?.(next));
+  useEffect(() => tabChanged(tab), [tab]);
   const overview = useOverviewState(project);
   const worktrees = useCommand('worktrees.list', { project: project.name });
   const [gitRevision, setGitRevision] = useState(0);
