@@ -389,13 +389,18 @@ Not: pane, tab. A tmux session is a project's group of windows, never a Mesa ses
 
 ## Chat mode
 
-How the app shows a Claude Code or Codex session instead of its terminal: the person's prompts and the agent's replies from its native transcript, oldest at the top (`mesa chat <id>`, `sessionChat`), and a composer that types into the same window through the guarded send. The agent runs on in its tmux window either way; switching (the header's Terminal | Chat, or Cmd+Shift+J) only changes what the app shows, and each session's choice is kept on this machine, else `terminal.sessionView`. A plain terminal or Antigravity session shows only Terminal.
-Not: a separate agent process, or a chat the app holds itself. Structured view (ADR-0029) is to replace it; until then both exist, and a session's choice between Terminal and Chat is Chat mode's.
+How the app shows a Claude Code or Codex session instead of its terminal: the person's prompts and the agent's replies from its native transcript, oldest at the top (`mesa chat <id>`, `sessionChat`), and a composer that types into the same window through the guarded send. The agent runs on in its tmux window either way; switching (the header's Terminal | Chat, or Cmd+Shift+J) only changes what the app shows, and each session's choice is kept on this machine, else `terminal.sessionView`. Since Structured view, Chat works this way only for a session that does not switch: one that has ended, a background one, or a live one whose board row says `chat: "transcript"`, which is a Code Mode conversation with a Claude Code older than 2.1.339. A plain terminal or Antigravity session shows only Terminal.
+Not: a separate agent process, or a chat the app holds itself; Structured view (ADR-0029), which any other live session's Chat is.
+
+## Code Mode
+
+Claude Code's experimental mode (`CLAUDE_CODE_EXPERIMENTAL_CODE_MODE`) in which the agent works by writing scripts that call its tools. Mesa reads each script as its description, then the commands and edits it made, never its code. Since Claude Code 2.1.339 `claude -p` resumes such a conversation, and Mesa's host keeps it in Code Mode by passing the setting in `--settings`; an older one resumes it only in its terminal, so its Chat is Chat mode.
+Not: plan mode or a permission mode.
 
 ## Structured view
 
-How a Claude Code or Codex session runs and shows when the host owns the agent process: the agent speaks its structured protocol (Claude Code's stream-json, Codex's app-server) to the host, and the app shows the typed events as chat, with replies as they stream, tool runs, edited files, and permission and question requests as cards (ADR-0029). The app's view control labels it Chat (beta), since it is still experimental, and Cmd+Shift+J switches. Terminal stays the default for a new session, with a Settings choice for Structured. It replaces Chat mode, which read the transcript and the pane.
-Not: Chat mode, a second session backend, a chat the app holds itself. Its control reads Chat (beta), so a search for Chat finds this entry and Chat mode.
+How a Claude Code or Codex session runs and shows when the host owns the agent process: the agent speaks its structured protocol (Claude Code's stream-json, Codex's app-server) to the host, and the app shows the typed events as chat, with replies as they stream, tool runs, edited files, and permission and question requests as cards (ADR-0029). The app's view control labels it Chat, and Cmd+Shift+J switches; it is no longer experimental or called a beta (2026-12-15). Terminal stays the default for a new session, with a Settings choice for Structured. It replaces Chat mode, which read the transcript and the pane.
+Not: Chat mode, a second session backend, a chat the app holds itself. Its control reads Chat, so a search for Chat finds this entry and Chat mode.
 
 ## Terminal view
 

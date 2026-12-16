@@ -1,4 +1,5 @@
 import type { TreeRow } from '@mesa/core';
+import { liveAgent } from '@mesa/core/browser';
 import { useEffect, useState } from 'react';
 import { useToast } from '@/components/Toast';
 import { useCall } from '@/lib/useCommand';
@@ -7,15 +8,15 @@ import { useCall } from '@/lib/useCommand';
 const STOP_HOLD_MS = 10_000;
 
 /**
- * Stop for a Structured session's chat (#1222): `working` while its agent is mid-turn, `stop`
- * interrupts it through its host, and `stopping` holds from the press until the turn ends or the
- * host refuses (toasted), so a second press cannot cut the next turn.
+ * Stop for a session's chat (#1222): `working` while its agent is mid-turn, `stop` interrupts it
+ * through its host or, in its terminal, with Esc, and `stopping` holds from the press until the turn ends or the
+ * stop is refused (toasted), so a second press cannot cut the next turn.
  */
 export function useInterrupt(row?: TreeRow) {
   const call = useCall();
   const toast = useToast();
   const working = Boolean(
-    row?.managed && row.view === 'structured' && row.lastState.state === 'working',
+    row && liveAgent(row) && !row.background && row.lastState.state === 'working',
   );
   const [stopping, setStopping] = useState(false);
   useEffect(() => {

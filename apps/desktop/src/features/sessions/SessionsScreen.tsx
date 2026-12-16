@@ -284,6 +284,7 @@ export function SessionsScreen(
                 terminal={props.terminalPreferences}
                 crew={crew}
                 crewStamp={crewStamp(selected, data)}
+                onTerminal={() => view.choose('terminal')}
                 fillRef={composer}
                 run={tabs.shown}
               />

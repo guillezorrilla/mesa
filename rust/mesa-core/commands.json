@@ -4819,7 +4819,7 @@
     },
     {
       "name": "interrupt",
-      "summary": "Stop a Structured session's agent mid-turn, as Esc does in its terminal; the session stays open for the next message",
+      "summary": "Stop a Claude Code or Codex session's agent mid-turn, as Esc does in its terminal; the session stays open for the next message",
       "args": [
         "session"
       ],

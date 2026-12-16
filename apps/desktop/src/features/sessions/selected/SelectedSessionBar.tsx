@@ -16,7 +16,7 @@ import { SelectedSessionDetails } from './SelectedSessionDetails';
 
 const VIEWS = [
   ['terminal', 'Terminal'],
-  ['chat', 'Chat (beta)'],
+  ['chat', 'Chat'],
 ] as const;
 
 /**

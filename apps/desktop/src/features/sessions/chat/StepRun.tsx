@@ -24,7 +24,11 @@ export function StepRun(props: { run: ChatRun }) {
           {run.steps.map((step) => (
             <li
               key={step.id}
-              className={cn('truncate', step.status === 'failed' && 'text-destructive')}
+              className={cn(
+                'truncate',
+                step.script && 'font-sans text-foreground not-first:mt-1.5',
+                step.status === 'failed' && 'text-destructive',
+              )}
               title={step.line}
             >
               {step.line}
