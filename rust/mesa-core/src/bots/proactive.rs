@@ -49,10 +49,66 @@ fn rule_of<'a>(rules: &'a [Value], bot: &Value, preset: &str) -> Option<&'a Valu
     rules.iter().find(own)
 }
 
+/// What `cron` is as the choice of `preset`: whether it is `on`, when it comes, and that in the
+/// words it was chosen by.
+pub(crate) fn choice(preset: &str, cron: &str, on: bool) -> Value {
+    let mut choice = json!({"on": on, "cron": cron});
+    match preset {
+        "heartbeat" => choice["every"] = every_of(Some(cron)),
+        "weekly" => choice["weekday"] = weekday_of(Some(cron)),
+        _ => {}
+    }
+    choice
+}
+
+fn every_of(cron: Option<&str>) -> Value {
+    let every = EVERY
+        .iter()
+        .find(|(_, expression)| Some(*expression) == cron);
+    json!(every.map(|(name, _)| name))
+}
+
+fn weekday_of(cron: Option<&str>) -> Value {
+    let day = cron.and_then(|e| e.rsplit(' ').next()?.parse::<usize>().ok());
+    json!(day.and_then(|day| WEEKDAYS.get(day)))
+}
+
+/// The choices of the `presets` of `bot` now: null for one with no rule.
+pub(crate) fn choices<'a>(
+    call: &Call,
+    bot: &Value,
+    presets: impl Iterator<Item = &'a str>,
+) -> Result<Map<String, Value>, Failure> {
+    let rules = rules::of_bot(call, bot["name"].as_str().unwrap_or_default())?;
+    let of = |preset: &str| {
+        let rule = rule_of(&rules, bot, preset)?;
+        Some(choice(
+            preset,
+            rule["cron"].as_str()?,
+            rule["enabled"] == true,
+        ))
+    };
+    Ok(presets
+        .map(|preset| (preset.to_owned(), of(preset).unwrap_or_default()))
+        .collect())
+}
+
 pub(crate) fn heartbeat(call: &Call) -> Result<ExitCode, Failure> {
     let bot = store::get(call, call.arg("name"))?;
+    let chosen = heartbeat_choice(call, &bot, call.arg("state"), true)?;
+    change(call, &bot, &chosen)
+}
+
+/// The Heartbeat `state`, `on` or `off`, and `--every` ask for; a rule that is there but switched off
+/// unless `enabled`.
+pub(crate) fn heartbeat_choice(
+    call: &Call,
+    bot: &Value,
+    state: &str,
+    enabled: bool,
+) -> Result<Map<String, Value>, Failure> {
     let every = call.values.value("every");
-    let cron = if on(call.arg("state"), "a Heartbeat")? {
+    let cron = if on(state, "a Heartbeat")? {
         let named = |every: &str| EVERY.iter().find(|(name, _)| *name == every);
         let wanted = match every {
             Some(every) => named(every)
@@ -60,7 +116,7 @@ pub(crate) fn heartbeat(call: &Call) -> Result<ExitCode, Failure> {
                 .ok_or_else(|| usage(format!("--every is 30m, 1h, 2h or 4h, not {every}")))?,
             None => {
                 let rules = rules::of_bot(call, bot["name"].as_str().unwrap_or_default())?;
-                let kept = rule_of(&rules, &bot, "heartbeat").and_then(|r| r["cron"].as_str());
+                let kept = rule_of(&rules, bot, "heartbeat").and_then(|r| r["cron"].as_str());
                 kept.unwrap_or(EVERY[1].1).to_owned()
             }
         };
@@ -70,11 +126,21 @@ pub(crate) fn heartbeat(call: &Call) -> Result<ExitCode, Failure> {
     } else {
         None
     };
-    change(call, &bot, &[("heartbeat", cron)])
+    let chosen = cron.map(|cron| choice("heartbeat", &cron, enabled));
+    Ok(Map::from_iter([(
+        "heartbeat".to_owned(),
+        chosen.unwrap_or_default(),
+    )]))
 }
 
 pub(crate) fn checkins(call: &Call) -> Result<ExitCode, Failure> {
     let bot = store::get(call, call.arg("name"))?;
+    change(call, &bot, &checkin_choices(call, true)?)
+}
+
+/// The check-ins `--daily`, `--weekly` and `--monthly` ask for; their rules there but switched off
+/// unless `enabled`.
+pub(crate) fn checkin_choices(call: &Call, enabled: bool) -> Result<Map<String, Value>, Failure> {
     let mut changes = Vec::new();
     for (preset, cron) in [("daily", "0 9 * * *"), ("monthly", "0 9 1 * *")] {
         if let Some(given) = call.values.value(preset) {
@@ -96,64 +162,84 @@ pub(crate) fn checkins(call: &Call) -> Result<ExitCode, Failure> {
     if changes.is_empty() {
         return Err(usage("give --daily, --weekly or --monthly"));
     }
-    change(call, &bot, &changes)
+    let chosen = changes.into_iter().map(|(preset, cron)| {
+        let chosen = cron.map(|cron| choice(preset, &cron, enabled));
+        (preset.to_owned(), chosen.unwrap_or_default())
+    });
+    Ok(chosen.collect())
 }
 
-/// Each preset of `changes` made or changed to its cron, or taken away with none; said with what
-/// those turned on will cost.
-fn change(
-    call: &Call,
-    bot: &Value,
-    changes: &[(&str, Option<String>)],
-) -> Result<ExitCode, Failure> {
+/// Whether one of `choices` is on.
+pub(crate) fn any_on(choices: &Map<String, Value>) -> bool {
+    choices.values().any(|choice| choice["on"] == true)
+}
+
+/// The rule that is the `preset` of `bot`, coming at `cron`.
+pub(crate) fn rule(bot: &Value, preset: &str, cron: &Value) -> Value {
     let name = bot["name"].as_str().unwrap_or_default();
-    if changes.iter().any(|(_, cron)| cron.is_some()) && !goals::any(bot) {
-        let message = format!("{name} has no active goal to work toward: give it one first");
-        return Err(usage(message));
+    json!({
+        "name": rules::preset_name(name, preset),
+        "project": bot["project"].as_str().unwrap_or(GENERAL_PROJECT),
+        "enabled": true,
+        "when": "cron",
+        "cron": cron,
+        "run": "ask",
+        "bot": name,
+        "preset": preset,
+        "guardrail": "allow",
+    })
+}
+
+/// Each preset of `choices` made or changed to what is chosen, or taken away with null; one turned
+/// on needs a goal.
+pub(crate) fn put(call: &Call, bot: &Value, choices: &Map<String, Value>) -> Result<(), Failure> {
+    let name = bot["name"].as_str().unwrap_or_default();
+    if any_on(choices) {
+        goals::needed(bot)?;
     }
     let file = crate::profile::context::path_of(call, "automations");
     rules::update(Path::new(&file), |rules| {
-        for (preset, cron) in changes {
+        for (preset, choice) in choices {
             let at = rules
                 .iter()
-                .position(|r| r["bot"] == name && r["preset"] == *preset);
-            match (at, cron) {
+                .position(|r| r["bot"] == name && r["preset"] == preset.as_str());
+            match (at, choice.get("cron")) {
                 (Some(at), Some(cron)) => {
-                    rules[at]["cron"] = json!(cron);
-                    rules[at]["enabled"] = json!(true);
+                    rules[at]["cron"] = cron.clone();
+                    rules[at]["enabled"] = choice["on"].clone();
                 }
                 (Some(at), None) => {
                     rules.remove(at);
                 }
-                (None, Some(cron)) => rules.push(json!({
-                    "name": rules::preset_name(name, preset),
-                    "project": bot["project"].as_str().unwrap_or(GENERAL_PROJECT),
-                    "enabled": true,
-                    "when": "cron",
-                    "cron": cron,
-                    "run": "ask",
-                    "bot": name,
-                    "preset": preset,
-                    "guardrail": "allow",
-                })),
+                (None, Some(cron)) => {
+                    let mut rule = rule(bot, preset, cron);
+                    rule["enabled"] = choice["on"].clone();
+                    rules.push(rule);
+                }
                 (None, None) => {}
             }
         }
         Ok(())
-    })?;
+    })
+}
+
+/// `put`, said with what those turned on will cost.
+fn change(call: &Call, bot: &Value, choices: &Map<String, Value>) -> Result<ExitCode, Failure> {
+    put(call, bot, choices)?;
+    let name = bot["name"].as_str().unwrap_or_default();
     let costs = Costs::load(call).ok();
     let block = block(call, bot, costs.as_ref())?;
-    let mut lines: Vec<String> = changes
+    let mut lines: Vec<String> = choices
         .iter()
-        .map(|(preset, cron)| match cron {
-            Some(_) => format!(
+        .map(|(preset, choice)| match choice["on"] == true {
+            true => format!(
                 "{name}'s {preset} is on; {}",
                 cost::words(&block[preset]["weeklyCost"])
             ),
-            None => format!("{name}'s {preset} is off"),
+            false => format!("{name}'s {preset} is off"),
         })
         .collect();
-    if changes.iter().any(|(_, cron)| cron.is_some()) && !scheduler::installed(call)? {
+    if any_on(choices) && !scheduler::installed(call)? {
         lines.push("nothing runs until the scheduler is on: mesa automations install".to_owned());
     }
     let data = json!({"bot": name, "proactive": block});
@@ -187,14 +273,8 @@ pub(crate) fn block(call: &Call, bot: &Value, costs: Option<&Costs>) -> Result<V
             .map(crate::shared::state::iso);
         let mut shown = json!({"on": on, "next": next, "last": last});
         match *preset {
-            "heartbeat" => {
-                let every = EVERY.iter().find(|(_, cron)| Some(*cron) == expression);
-                shown["every"] = json!(every.map(|(name, _)| name));
-            }
-            "weekly" => {
-                let day = expression.and_then(|e| e.rsplit(' ').next()?.parse::<usize>().ok());
-                shown["weekday"] = json!(day.and_then(|day| WEEKDAYS.get(day)));
-            }
+            "heartbeat" => shown["every"] = every_of(expression),
+            "weekly" => shown["weekday"] = weekday_of(expression),
             _ => {}
         }
         shown["weeklyCost"] = match (rule, costs) {

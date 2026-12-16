@@ -91,6 +91,11 @@ pub fn inside(id: &str) -> [(&str, &str); 2] {
     [("MESA_SESSION_ID", id), ("MESA_PROFILE", "default")]
 }
 
+/// The words claude started session `id` with, one a line.
+pub fn argv(live: &Live, id: &str) -> String {
+    once(live, &format!("argv-{id}"), "--allowedTools")
+}
+
 pub fn set(live: &Live, pairs: &[&str]) -> Value {
     let args = [&["bots", "set", "scout"], pairs, &["--json"]].concat();
     live.json(&args, &[])["data"].clone()
@@ -141,8 +146,23 @@ pub fn runs(live: &Live) -> Value {
     said["data"]["runs"].clone()
 }
 
-/// The active goal `scout` works toward, with one milestone read once. Nothing changes goals yet
-/// (#1389), so it is written on the record.
+/// What `mesa bots <args>` gives, run as the person.
+pub fn done(live: &Live, args: &[&str]) -> Value {
+    live.json(&[&["bots"], args, &["--json"]].concat(), &[])["data"].clone()
+}
+
+/// What the bot of session `home` proposes from it.
+pub fn propose(live: &Live, home: &str, args: &[&str]) -> Value {
+    let words = [
+        &["bots", "propose"],
+        args,
+        &["--reason", "It helps", "--json"],
+    ]
+    .concat();
+    live.json(&words, &inside(home))["data"].clone()
+}
+
+/// The active goal `scout` works toward, with one milestone read once, on a day of its own.
 pub fn goal(live: &Live) {
     let bots = live.read(".mesa/default/bots.yaml");
     let goal = r#"  goals: [{id: g1, text: Keep the tables right, state: active, milestones: [{id: m1, text: None wrong, state: active, measure: wrong heights, target: "0", readings: [{at: "2026-01-02T09:00:00.000Z", value: "4"}]}]}]"#;

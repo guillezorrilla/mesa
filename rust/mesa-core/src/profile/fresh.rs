@@ -109,6 +109,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         // No scheduler installed, or no enabled rule: the tick is inert once the rules and the
         // ledger read (its text is the data as YAML).
         "automations tick" => {
+            // A proposals file that does not read stops no rule: mesa bots proposals says why.
+            let _ = crate::bots::proposals::store::expire(call);
             let rules = match rules(&path("automations")) {
                 Ok(rules) => rules,
                 Err(failure) => return Some(failure.answer(call.json)),

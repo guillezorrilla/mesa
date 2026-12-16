@@ -7,7 +7,7 @@ use std::process::ExitCode;
 use serde_json::{Map, Value, json};
 
 use crate::bots::crew::Crew;
-use crate::bots::{brief, held, store, worktree};
+use crate::bots::{brief, held, proposals, store, worktree};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 use crate::sessions::input::send;
@@ -264,6 +264,7 @@ pub(crate) fn start(call: &Call, config: Value, bot: &Value) -> Result<Home, Fai
             if on_project && bot["branch"] != branch.as_str() {
                 keep_branch(call, bot, &branch)?;
             }
+            proposals::outcome::follow(call, bot, &id_of(&record));
             Ok(Home {
                 since: started_at(&record),
                 record,

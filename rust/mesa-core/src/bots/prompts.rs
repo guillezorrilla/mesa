@@ -5,7 +5,6 @@ use serde_json::Value;
 use crate::bots::{goals, reports};
 
 /// The prompt of `preset` for `bot` on the local day `day`.
-/// shortcut: a reading is only said in the chat; name mesa bots reading here once #1389 adds it.
 pub(crate) fn text(bot: &Value, preset: &str, day: &str) -> String {
     let name = bot["name"].as_str().unwrap_or_default();
     let (what, ask) = match preset {
@@ -15,7 +14,9 @@ pub(crate) fn text(bot: &Value, preset: &str, day: &str) -> String {
         ),
         "daily" => (
             "Daily check-in",
-            "Take a fresh reading of each milestone by its measure and say it here with the one before. Then go on with the next step toward the goal that needs it most, yourself or with a worker.".to_owned(),
+            format!(
+                "Take a fresh reading of each milestone by its measure, record it with mesa bots reading {name} <milestone> <value>, and say it here with the one before. Then go on with the next step toward the goal that needs it most, yourself or with a worker."
+            ),
         ),
         "weekly" => (
             "Weekly report",
@@ -27,7 +28,7 @@ pub(crate) fn text(bot: &Value, preset: &str, day: &str) -> String {
         _ => (
             "Monthly review",
             format!(
-                "Review the last month: for each goal whether it is still the right one, and whether its milestones measure it and can be reached. Propose the goals or milestones to add, change or drop, each with its reason; only the person changes them. {}",
+                "Review the last month: for each goal whether it is still the right one, and whether its milestones measure it and can be reached. Propose the goals or milestones to add, change, pause or finish with mesa bots propose, each with its reason; only the person changes them. {}",
                 save(name, "monthly", day)
             ),
         ),
@@ -52,7 +53,7 @@ mod tests {
 
     #[test]
     fn each_preset_names_the_goals_and_what_to_do() {
-        let bot = json!({"name": "scout", "goals": [{"text": "Keep the tables right", "state": "active"}]});
+        let bot = json!({"name": "scout", "goals": [{"id": "g1", "text": "Keep the tables right", "state": "active"}]});
         for (preset, part) in [
             ("heartbeat", "next step"),
             ("daily", "fresh reading"),
@@ -60,7 +61,7 @@ mod tests {
             ("monthly", "--path bots/scout/reports/2026-01-02-monthly.md"),
         ] {
             let text = text(&bot, preset, "2026-01-02");
-            assert!(text.contains("- Keep the tables right\n\n"), "{text}");
+            assert!(text.contains("- g1 Keep the tables right\n\n"), "{text}");
             assert!(text.contains(part), "{text}");
         }
     }

@@ -614,11 +614,15 @@
     },
     {
       "name": "bots create",
-      "summary": "Make a bot: a named agent with a purpose and a memory of its own, kept in the vault note bots/<name>.md",
+      "summary": "Make a bot: a named agent with goals, a purpose and a memory of its own, kept in the vault note bots/<name>.md. Needs a name or a --goal, which then names it. With no --purpose its first chat sets it up: it asks for a goal, milestones and check-ins",
       "args": [
-        "name"
+        "name?"
       ],
       "flags": {
+        "goal": {
+          "type": "string",
+          "description": "Its first standing goal, such as \"Keep the tests steady\""
+        },
         "purpose": {
           "type": "string",
           "description": "What the bot is for, in your words; it goes in its vault note"
@@ -806,6 +810,370 @@
         }
       },
       "example": "mesa bots checkins scout --daily on --weekly monday"
+    },
+    {
+      "name": "bots goals",
+      "summary": "A bot's standing goals: each with its state, its milestones, and their measure, target and readings",
+      "args": [
+        "name"
+      ],
+      "example": "mesa bots goals scout"
+    },
+    {
+      "name": "bots goals add",
+      "summary": "Give a bot a standing goal to work toward, which its brief, Heartbeat and check-ins name",
+      "args": [
+        "name",
+        "text"
+      ],
+      "example": "mesa bots goals add scout \"Keep the tide tables right\""
+    },
+    {
+      "name": "bots goals edit",
+      "summary": "Change the words of a bot's goal",
+      "args": [
+        "name",
+        "goal",
+        "text"
+      ],
+      "example": "mesa bots goals edit scout g1 \"Keep every tide table right\""
+    },
+    {
+      "name": "bots goals pause",
+      "summary": "Set a goal of a bot aside: it stays with its readings, and the bot's brief, Heartbeat and check-ins leave it out",
+      "args": [
+        "name",
+        "goal"
+      ],
+      "example": "mesa bots goals pause scout g1"
+    },
+    {
+      "name": "bots goals resume",
+      "summary": "Let a bot work toward a paused goal again",
+      "args": [
+        "name",
+        "goal"
+      ],
+      "example": "mesa bots goals resume scout g1"
+    },
+    {
+      "name": "bots goals done",
+      "summary": "Mark a goal of a bot as finished; it keeps its readings",
+      "args": [
+        "name",
+        "goal"
+      ],
+      "example": "mesa bots goals done scout g1"
+    },
+    {
+      "name": "bots goals reopen",
+      "summary": "Make a finished goal of a bot active again",
+      "args": [
+        "name",
+        "goal"
+      ],
+      "example": "mesa bots goals reopen scout g1"
+    },
+    {
+      "name": "bots goals remove",
+      "summary": "Take a goal out of a bot, with its milestones and their readings",
+      "args": [
+        "name",
+        "goal"
+      ],
+      "example": "mesa bots goals remove scout g1"
+    },
+    {
+      "name": "bots milestones add",
+      "summary": "Add a milestone to a bot's goal: what is to be reached, and the measure that says how near it is",
+      "args": [
+        "name",
+        "goal",
+        "text"
+      ],
+      "flags": {
+        "measure": {
+          "type": "string",
+          "required": true,
+          "description": "What is counted or read, such as \"flaky tests per week\""
+        },
+        "target": {
+          "type": "string",
+          "description": "The value to reach, such as 0"
+        }
+      },
+      "example": "mesa bots milestones add scout g1 \"No flaky tests\" --measure \"flaky tests per week\" --target 0"
+    },
+    {
+      "name": "bots milestones edit",
+      "summary": "Change a milestone of a bot; its readings stay",
+      "args": [
+        "name",
+        "milestone"
+      ],
+      "flags": {
+        "text": {
+          "type": "string",
+          "description": "What is to be reached"
+        },
+        "measure": {
+          "type": "string",
+          "description": "What is counted or read"
+        },
+        "target": {
+          "type": "string",
+          "description": "The value to reach; an empty one clears it"
+        }
+      },
+      "example": "mesa bots milestones edit scout m1 --target 2"
+    },
+    {
+      "name": "bots milestones pause",
+      "summary": "Set a milestone of a bot aside: it stays with its readings, and the bot's brief, Heartbeat and check-ins leave it out",
+      "args": [
+        "name",
+        "milestone"
+      ],
+      "example": "mesa bots milestones pause scout m1"
+    },
+    {
+      "name": "bots milestones resume",
+      "summary": "Let a bot work toward a paused milestone again",
+      "args": [
+        "name",
+        "milestone"
+      ],
+      "example": "mesa bots milestones resume scout m1"
+    },
+    {
+      "name": "bots milestones done",
+      "summary": "Mark a milestone of a bot as finished; it keeps its readings",
+      "args": [
+        "name",
+        "milestone"
+      ],
+      "example": "mesa bots milestones done scout m1"
+    },
+    {
+      "name": "bots milestones reopen",
+      "summary": "Make a finished milestone of a bot active again",
+      "args": [
+        "name",
+        "milestone"
+      ],
+      "example": "mesa bots milestones reopen scout m1"
+    },
+    {
+      "name": "bots milestones remove",
+      "summary": "Take a milestone out of a bot, with its readings",
+      "args": [
+        "name",
+        "milestone"
+      ],
+      "example": "mesa bots milestones remove scout m1"
+    },
+    {
+      "name": "bots reading",
+      "summary": "Record what a milestone measures now, dated; the bot records its own. The newest 500 are kept",
+      "args": [
+        "name",
+        "milestone",
+        "value"
+      ],
+      "flags": {
+        "note": {
+          "type": "string",
+          "description": "What to know about it"
+        }
+      },
+      "example": "mesa bots reading scout m1 4 --note \"two in the same suite\""
+    },
+    {
+      "name": "bots propose",
+      "summary": "A bot's own request to change its setup, which changes nothing until the person applies it. Kinds: goal \"<text>\" (--id and --state change one), milestones <goal> '[{text, measure, target}, {id, state}]', check-ins, heartbeat on|off, model <model>, permission-mode ask|edits|trust, skills <names>, rule \"<rule as mesa automations add takes it>\" (one of its name is replaced), rename <name>, new-bot <name>. It expires after 7 days; the answer comes back as a report",
+      "args": [
+        "kind",
+        "words..."
+      ],
+      "flags": {
+        "reason": {
+          "type": "string",
+          "description": "Why, in a line the person reads beside it",
+          "required": true
+        },
+        "id": {
+          "type": "string",
+          "description": "goal: the one to change, such as g1"
+        },
+        "state": {
+          "type": "string",
+          "description": "goal: active, paused or done, with --id"
+        },
+        "daily": {
+          "type": "string",
+          "description": "check-ins: on or off"
+        },
+        "weekly": {
+          "type": "string",
+          "description": "check-ins: a weekday, such as monday, or off"
+        },
+        "monthly": {
+          "type": "string",
+          "description": "check-ins: on (the 1st) or off"
+        },
+        "every": {
+          "type": "string",
+          "description": "heartbeat: 30m, 1h, 2h or 4h"
+        },
+        "switched-off": {
+          "type": "boolean",
+          "description": "check-ins, heartbeat: make them, but leave them off for the person to turn on"
+        },
+        "remove": {
+          "type": "string",
+          "description": "rule: take this one away instead"
+        },
+        "effort": {
+          "type": "string",
+          "description": "model, new-bot: the effort to run it with"
+        },
+        "goal": {
+          "type": "string",
+          "description": "new-bot: its first standing goal"
+        },
+        "purpose": {
+          "type": "string",
+          "description": "new-bot: what it is for"
+        },
+        "project": {
+          "type": "string",
+          "description": "new-bot: the project it works on"
+        },
+        "agent": {
+          "type": "string",
+          "description": "new-bot: claude or codex"
+        },
+        "model": {
+          "type": "string",
+          "description": "new-bot: the model of its Home session"
+        },
+        "avatar": {
+          "type": "string",
+          "description": "new-bot: its animal and colour"
+        }
+      },
+      "example": "mesa bots propose milestones g1 '[{text: \"No flaky tests\", measure: \"flaky tests per week\", target: 0}]' --reason \"It says whether the tests are steady\""
+    },
+    {
+      "name": "bots proposals",
+      "summary": "List what bots propose and wait for: each with what is now, what is proposed, why, when it expires, whether it lets the bot do more (widens) and whether the bot changed since (stale)",
+      "args": [
+        "name?"
+      ],
+      "flags": {
+        "all": {
+          "type": "boolean",
+          "description": "Those answered, undone and expired too"
+        }
+      },
+      "example": "mesa bots proposals scout"
+    },
+    {
+      "name": "bots apply",
+      "summary": "Make a bot's proposed change; the person's to run, outside a Mesa window. Refused when the bot changed since it was proposed",
+      "args": [
+        "id"
+      ],
+      "flags": {
+        "widen": {
+          "type": "boolean",
+          "description": "Agree to one that lets the bot do more without asking"
+        }
+      },
+      "example": "mesa bots apply p3"
+    },
+    {
+      "name": "bots decline",
+      "summary": "Turn a bot's proposal down; the person's to run, outside a Mesa window",
+      "args": [
+        "id"
+      ],
+      "flags": {
+        "reason": {
+          "type": "string",
+          "description": "Why, for the bot to read"
+        }
+      },
+      "example": "mesa bots decline p3 --reason \"Not this month\""
+    },
+    {
+      "name": "bots undo",
+      "summary": "Put back what an applied proposal changed, while the bot still holds it; the person's to run, outside a Mesa window",
+      "args": [
+        "id"
+      ],
+      "example": "mesa bots undo p3"
+    },
+    {
+      "name": "bots ask-again",
+      "summary": "Open an expired proposal for another 7 days; the person's to run, outside a Mesa window",
+      "args": [
+        "id"
+      ],
+      "example": "mesa bots ask-again p3"
+    },
+    {
+      "name": "bots export",
+      "summary": "Write a bot to a file another person can import: its name, purpose, goals and milestones, rules, check-ins, agent and model, skill names and the lessons you give. Its memory, chats, reports, readings and permission mode stay here. Shows what is in the file and asks first",
+      "args": [
+        "name"
+      ],
+      "flags": {
+        "out": {
+          "type": "string",
+          "description": "The file to write; it must not be there yet",
+          "required": true
+        },
+        "lessons": {
+          "type": "string",
+          "description": "What it learned that others can use, one fact a line, or a text file of them"
+        },
+        "check": {
+          "type": "boolean",
+          "description": "Write nothing: show what would be in the file"
+        },
+        "yes": {
+          "type": "boolean",
+          "description": "Do not ask"
+        }
+      },
+      "example": "mesa bots export scout --out scout.bot.json --lessons \"Heights are in metres\""
+    },
+    {
+      "name": "bots import",
+      "summary": "Make a bot from a file of mesa bots export: every rule and check-in switched off, and a permission mode that asks. Shows what is in the file, and what this Mesa skips, and asks first",
+      "args": [
+        "file"
+      ],
+      "flags": {
+        "name": {
+          "type": "string",
+          "description": "The bot's name here; default: the file's"
+        },
+        "project": {
+          "type": "string",
+          "description": "The project it works on; default: none (General)"
+        },
+        "check": {
+          "type": "boolean",
+          "description": "Make nothing: show what is in the file and what would be skipped"
+        },
+        "yes": {
+          "type": "boolean",
+          "description": "Do not ask"
+        }
+      },
+      "example": "mesa bots import scout.bot.json --project lantern-cove"
     },
     {
       "name": "bots reports",

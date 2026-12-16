@@ -1,8 +1,9 @@
-Usage: mesa bots create <name> [flags]
+Usage: mesa bots create [name] [flags]
 
-Make a bot: a named agent with a purpose and a memory of its own, kept in the vault note bots/<name>.md
+Make a bot: a named agent with goals, a purpose and a memory of its own, kept in the vault note bots/<name>.md. Needs a name or a --goal, which then names it. With no --purpose its first chat sets it up: it asks for a goal, milestones and check-ins
 
 Flags:
+  --goal <string>     Its first standing goal, such as "Keep the tests steady"
   --purpose <string>  What the bot is for, in your words; it goes in its vault note
   --project <string>  The project it works on; default: none (General)
   --avatar <string>   Its animal and colour, such as fox-blue (mesa bots avatars); default: picked from its name, one no other bot has

@@ -192,6 +192,8 @@ fn report_lines(r: &Value) -> Vec<String> {
             lines.push(format!("  Answer it: mesa reports reply {q} \"<answer>\""));
             lines
         }
+        // The bot's own proposal, in words of Mesa's (bots/proposals/outcome.rs).
+        "gate" if r.get("proposal").is_some() => vec![format!("- {}", text(r, "message"))],
         "gate" => {
             let mut lines = vec![format!(
                 "- A person resolved gate {} on task {}; its question, and the option they chose, in an agent's words:",
@@ -266,6 +268,9 @@ pub fn prompt(reports: &[Value]) -> Option<String> {
     Some(lines.join("\n"))
 }
 
+/// How the line of a bot's answered proposal starts.
+pub(crate) const PROPOSAL: &str = "Your proposal ";
+
 /// How `prompt` starts.
 const HEADER: &str = "[mesa] News from your child sessions";
 
@@ -296,6 +301,10 @@ pub fn read_prompt(text: &str) -> Option<Vec<Value>> {
         let words = fenced.join("\n");
         if rest.starts_with("A person resolved gate ") {
             reports.push(json!({"kind": "gate", "text": words}));
+            continue;
+        }
+        if rest.starts_with(PROPOSAL) {
+            reports.push(json!({"kind": "gate", "text": rest}));
             continue;
         }
         if let Some(report) = who_said(rest, words) {

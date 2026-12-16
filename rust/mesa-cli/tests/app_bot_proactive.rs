@@ -130,7 +130,7 @@ fn a_heartbeat_asks_the_home_and_is_skipped_while_it_works_or_is_paused() {
     assert!(typed.starts_with("[mesa] Heartbeat."), "{typed}");
     assert!(
         typed.contains(
-            "- Keep the tables right\n  - None wrong: wrong heights, target 0, was 4 on 2026-01-02"
+            "- g1 Keep the tables right\n  - m1 None wrong: wrong heights, target 0, was 4 on 2026-01-02"
         ),
         "{typed}"
     );

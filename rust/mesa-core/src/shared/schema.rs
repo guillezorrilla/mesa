@@ -10,6 +10,8 @@ pub type Refinement = (fn(&Value) -> bool, &'static str, &'static [&'static str]
 
 /// One field's schema.
 pub enum S {
+    /// `z.unknown()`: any value, null too.
+    Any,
     Bool,
     /// `z.number()` within bounds, `int` for `.int()` (checked first); `f64::MIN` and `f64::MAX` are
     /// no bound.
@@ -509,6 +511,7 @@ fn run(s: &S, value: Option<&Value>) -> Run {
         }
         Nullable(_) if value == Some(&Value::Null) => Run::of(value.cloned()),
         Nullable(inner) => run(inner, value),
+        Any => Run::of(value.cloned()),
         Only(expected) => {
             let mut r = Run::of(value.cloned());
             if value != Some(expected) {

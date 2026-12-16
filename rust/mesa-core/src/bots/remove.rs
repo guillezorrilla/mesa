@@ -11,14 +11,24 @@ use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 
 pub(crate) fn remove(call: &Call, bot: &Value) -> Result<ExitCode, Failure> {
+    crew::refuse_from_a_bot(&Crew::load(call)?, "removing a bot")?;
+    let (data, text) = removed(call, bot, call.values.given("stop"))?;
+    Ok(say_data(call.json, &data, &text))
+}
+
+/// `bot` taken out, its sessions stopped first with `stop`: what that did, and the same in words.
+pub(crate) fn removed(
+    call: &Call,
+    bot: &Value,
+    stop_first: bool,
+) -> Result<(Value, String), Failure> {
     let crew = Crew::load(call)?;
-    crew::refuse_from_a_bot(&crew, "removing a bot")?;
     let name = bot["name"].as_str().unwrap_or_default();
     let live: Vec<Value> = crew.live(name).into_iter().cloned().collect();
     let ids: Vec<&str> = live.iter().filter_map(|r| r["id"].as_str()).collect();
-    if !ids.is_empty() && !call.values.given("stop") {
+    if !ids.is_empty() && !stop_first {
         let message = format!(
-            "{name} has sessions that have not ended ({}); stop them, or pass --stop",
+            "{name} has sessions that have not ended ({}); stop them, or run mesa bots remove {name} --stop",
             ids.join(", ")
         );
         return Err(Failure::new("usage", message).with(json!({"sessions": ids})));
@@ -50,7 +60,7 @@ pub(crate) fn remove(call: &Call, bot: &Value) -> Result<ExitCode, Failure> {
             data["warning"] = json!(why);
         }
     }
-    Ok(say_data(call.json, &data, &text))
+    Ok((data, text))
 }
 
 /// The session `record` stopped as `mesa stop` does.
