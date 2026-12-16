@@ -3,7 +3,7 @@
 use crate::slack::names::escaped;
 
 /// The most characters of one message: Slack's own advice, its escapes counted.
-const LONGEST: usize = 4000;
+pub(crate) const LONGEST: usize = 4000;
 /// Room for the number of a part, `(12/34) `.
 const NUMBER: usize = 12;
 
@@ -17,7 +17,11 @@ pub(crate) fn parts(text: &str) -> Vec<String> {
     let mut rest = text.trim();
     while !rest.is_empty() {
         let cut = cut(rest);
-        parts.push(escaped(rest[..cut].trim_end()));
+        let part = rest[..cut].trim_end();
+        // Slack takes no empty message.
+        if !part.is_empty() {
+            parts.push(escaped(part));
+        }
         rest = rest[cut..].trim_start_matches('\n');
     }
     let of = parts.len();
@@ -75,5 +79,10 @@ mod tests {
         let words = super::parts(&"tide ".repeat(1000));
         assert!(words.len() == 2 && words[0].ends_with("tide"), "{words:?}");
         assert_eq!(super::parts(&"é".repeat(4001)).len(), 2);
+        let blank = super::parts(&format!("{}\n\n  \n\n{0}", "a".repeat(3986)));
+        assert!(
+            blank.len() == 2 && blank[1].starts_with("(2/2) "),
+            "{blank:?}"
+        );
     }
 }

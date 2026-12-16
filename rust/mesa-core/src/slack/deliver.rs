@@ -17,9 +17,12 @@ use crate::slack::{asks, prompt, settings};
 /// Types the first queued ask of each bot whose Home can take it: whether any is left to look at.
 pub(crate) fn look(call: &Call, file: &Path) -> bool {
     let mut open = asks::all(file);
-    open.retain(|m| m["ask"]["state"] == asks::QUEUED);
-    let mut busy: Vec<&Value> = Vec::new();
-    for mention in &open {
+    open.retain(|m| m["ask"]["state"] == asks::QUEUED || m["ask"]["state"] == asks::SENT);
+    // A bot answers one ask at a time, so each turn that ends is the turn of the ask it took.
+    let (sent, queued): (Vec<&Value>, Vec<&Value>) =
+        open.iter().partition(|m| m["ask"]["state"] == asks::SENT);
+    let mut busy: Vec<&Value> = sent.iter().map(|m| &m["ask"]["bot"]["id"]).collect();
+    for mention in &queued {
         let bot = &mention["ask"]["bot"]["id"];
         // One after the other: the next waits for the turn this one starts.
         if busy.contains(&bot) {
@@ -31,7 +34,7 @@ pub(crate) fn look(call: &Call, file: &Path) -> bool {
             eprintln!("{id} waits: {}", failure.message);
         }
     }
-    !open.is_empty()
+    !queued.is_empty()
 }
 
 /// The queued ask of `mention` typed into its bot's Home, left queued while that is busy.
@@ -54,7 +57,8 @@ fn deliver(call: &Call, file: &Path, mention: &Value) -> Result<(), Failure> {
         Err(failure) if failure.code == WAITING => return Ok(()),
         ready => ready?,
     }
-    let (_, words) = hand::words(&slack, &bots, mention);
+    // Read against its own bot alone: one made since it was queued takes no word of it.
+    let (_, words) = hand::words(&slack, std::slice::from_ref(bot), mention);
     let text = prompt::block(&slack, mention, id, &words);
     // Asked here and not by the send, whose receipt of a stop would hold the words.
     let check = crate::decisions::guardrail::check(call, &text, bot["project"].as_str())
@@ -62,6 +66,15 @@ fn deliver(call: &Call, file: &Path, mention: &Value) -> Result<(), Failure> {
     if check.verdict != "allow" {
         refuse(call, file, id, &No::Guardrail(check.reason));
         return Ok(());
+    }
+    match crate::bots::home::taking_input(call, name) {
+        // Its agent still starts, or asks the person whether to trust the folder.
+        Err(failure) if failure.code == "timeout" => return Err(failure),
+        Err(failure) => {
+            refuse(call, file, id, &No::Home(failure.message));
+            return Ok(());
+        }
+        Ok(_) => {}
     }
     // Sent before it is typed: a listener that dies between the two never types it twice.
     let sent = asks::change(file, id, &[asks::QUEUED], |ask| {

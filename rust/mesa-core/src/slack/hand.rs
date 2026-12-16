@@ -9,10 +9,8 @@ use crate::bots::store;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::slack::names::{escaped, name, owner};
+use crate::slack::parts::LONGEST;
 use crate::slack::{asks, mentions, post, prompt, settings, tokens};
-
-/// The longest ask, in characters.
-const LONGEST: usize = 4000;
 
 /// Why an ask never reached its bot, as the ask keeps it.
 pub(crate) enum No {

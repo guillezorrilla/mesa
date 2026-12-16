@@ -8,7 +8,7 @@ mod common;
 use std::collections::BTreeMap;
 
 use common::Live;
-use common::bots::{chat, done, hook, inside, once, refused, with_claude};
+use common::bots::{CLAUDE, chat, done, hook, inside, once, refused, with_claude};
 use common::slack::{Slack, mention, until};
 use serde_json::{Value, json};
 
@@ -179,6 +179,23 @@ fn asks_wait_for_a_busy_home_in_order_and_share_a_thread() {
 }
 
 #[test]
+#[ignore = "waits the 30 s an agent has to take input"]
+fn an_ask_waits_for_a_home_whose_agent_first_asks_the_person() {
+    let (live, slack) = asked();
+    let trusts = "until [ -e \"$HOME/trusted\" ]; do sleep 0.2; done\nprintf '{\"hook";
+    live.tool("claude", &CLAUDE.replace("printf '{\"hook", trusts));
+    let _listener = slack.listen(&live);
+    slack.send(1, "e1", &says("Ev0001", "scout what broke?"));
+    std::thread::sleep(std::time::Duration::from_secs(40));
+    let waits = asks(&live, &slack);
+    assert_eq!(waits[0]["state"], "queued", "{waits:?}");
+    assert!(slack.called("chat.postMessage").is_empty());
+    live.write("trusted", "");
+    asks_once(&live, &slack, "the sent ask", |a| a[0]["state"] == "sent");
+    assert_eq!(told(&slack, 1)[0]["text"], "scout is on it.");
+}
+
+#[test]
 fn a_paused_bot_and_a_long_text_are_said_in_the_thread_and_not_sent() {
     let (live, slack) = asked();
     let _listener = slack.listen(&live);
@@ -328,6 +345,29 @@ fn a_long_answer_goes_as_numbered_messages_one_a_second_past_a_rate_limit() {
         let text = format!("({}/3) {}", i + 1, c.repeat(3000));
         assert_eq!(message["text"], text);
     }
+}
+
+#[test]
+fn an_answer_slack_stopped_halfway_goes_on_with_the_part_it_stopped_at() {
+    let (live, slack) = asked();
+    let _listener = slack.listen(&live);
+    let (ask, home, env) = one_sent(&live, &slack);
+    let answer = ["a", "b"].map(|c| c.repeat(3000)).join("\n\n");
+    let (code, said) = std::thread::scope(|s| {
+        let halfway = s.spawn(|| reply(&live, &home, &env, &ask, &answer));
+        told(&slack, 2);
+        let down = json!({"ok": false, "error": "internal_error"});
+        slack.answers("chat.postMessage", Some(down));
+        halfway.join().unwrap()
+    });
+    assert_eq!(code, Some(7), "{said}");
+    assert_eq!(said["error"]["details"]["posted"], 1);
+    slack.answers("chat.postMessage", None);
+    let (code, said) = reply(&live, &home, &env, &ask, &answer);
+    assert_eq!(code, Some(0), "{said}");
+    assert_eq!(said["data"]["messages"].as_array().unwrap().len(), 2);
+    let last = &told(&slack, 4)[3]["text"];
+    assert!(last.starts_with("(2/2) bbb"), "{last}");
 }
 
 #[test]

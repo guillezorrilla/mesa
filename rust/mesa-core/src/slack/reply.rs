@@ -10,6 +10,7 @@ use crate::bots::crew::Crew;
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 use crate::decisions::{guardrail, guardrail_gate};
+use crate::notifications::hook_notice::hash20;
 use crate::shared::state::{self, Lock};
 use crate::slack::{api, asks, hand, mentions, parts, post, settings};
 
@@ -79,20 +80,33 @@ pub(crate) fn answer(call: &Call) -> Result<ExitCode, Failure> {
     no_secret(call, id, &text)?;
     let token = hand::token(call).ok_or_else(settings::not_connected)?;
     let parts = parts::parts(&text);
-    let mut posted: Vec<String> = Vec::new();
-    for part in &parts {
+    // The same text given again goes on where it stopped.
+    let digest = hash20(&text);
+    let before = &mention["ask"]["posted"];
+    let mut posted: Vec<String> = match before["text"] == *digest {
+        true => serde_json::from_value(before["messages"].clone()).unwrap_or_default(),
+        false => Vec::new(),
+    };
+    let any = [asks::SENT, asks::FAILED];
+    for part in &parts[posted.len().min(parts.len())..] {
         if !posted.is_empty() {
             std::thread::sleep(PAUSE);
         }
         match post::post(&token, &mention, part) {
-            Ok(ts) => posted.push(ts),
+            Ok(ts) => {
+                posted.push(ts);
+                let _ = asks::change(&file, id, &any, |ask| {
+                    let kept = json!({"text": digest, "messages": posted});
+                    ask.insert("posted".into(), kept);
+                });
+            }
             Err(refused) => return Err(not_posted(&file, id, &refused, posted.len(), parts.len())),
         }
     }
-    let any = [asks::SENT, asks::FAILED];
     let kept = asks::change(&file, id, &any, |ask| {
-        ask.shift_remove("error");
-        ask.shift_remove("slackError");
+        for done in ["error", "slackError", "posted"] {
+            ask.shift_remove(done);
+        }
         ask.insert("state".into(), json!(asks::ANSWERED));
         ask.insert("answeredAt".into(), json!(state::now_iso()));
     });
@@ -122,6 +136,7 @@ fn not_posted(file: &Path, id: &str, refused: &api::Refused, posted: usize, of: 
     let next = match for_good {
         true if refused.token() => "the person must connect Slack again (mesa slack connect)",
         true => "Mesa cannot write in that channel: the app must be in it, so tell the person",
+        false if posted > 0 => "give the same text again in a minute: the rest is posted",
         false => "try again in a minute",
     };
     let message = format!("Slack did not take the answer: {code}; {what}. {next}");
