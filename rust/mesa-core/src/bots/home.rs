@@ -9,7 +9,7 @@ use serde_json::{Map, Value, json};
 use crate::bots::crew::Crew;
 use crate::bots::{brief, held, proposals, store, worktree};
 use crate::cli::dispatch::Call;
-use crate::cli::output::{Failure, say_data};
+use crate::cli::output::{Failure, add_warning, say_data};
 use crate::sessions::input::send;
 use crate::sessions::start::launch::{Ctx, Refusal, join_warnings};
 use crate::sessions::start::open::{Open, Opened};
@@ -56,7 +56,7 @@ pub(crate) fn chat(call: &Call) -> Result<ExitCode, Failure> {
 pub(crate) fn ask(call: &Call) -> Result<ExitCode, Failure> {
     let text = call.arg("text");
     if crate::shared::schema::js_trim(text).is_empty() {
-        return Err(Failure::new("usage", "nothing to ask: the text is empty"));
+        return Err(Failure::usage("nothing to ask: the text is empty"));
     }
     let name = call.arg("name");
     let flags = send::flags(call);
@@ -70,11 +70,9 @@ pub(crate) fn ask(call: &Call) -> Result<ExitCode, Failure> {
     data.insert("home".into(), json!(asked.how));
     data.insert("receipt".into(), asked.sent.receipt);
     let mut said = format!("asked {name} in session {}", asked.session);
-    if let Some(warning) = asked.sent.warning {
-        said.push_str(&format!("\nwarning: {warning}"));
-        data.insert("warning".into(), json!(warning));
-    }
-    Ok(say_data(call.json, &data.into(), &said))
+    let mut data = data.into();
+    add_warning(&mut data, &mut said, asked.sent.warning);
+    Ok(say_data(call.json, &data, &said))
 }
 
 /// What asking a bot did: the send's answer, and what opening its Home did.
@@ -170,9 +168,20 @@ pub(crate) fn alone<T>(
     name: &str,
     f: impl FnOnce(&Value) -> Result<T, Failure>,
 ) -> Result<T, Failure> {
-    let lock = lock(call, &store::get(call, name)?, "home");
+    alone_for(call, name, "home", "the bot's Home", f)
+}
+
+/// `f` on the bot `name` under its lock of `what`, which a refusal calls `said`.
+pub(crate) fn alone_for<T>(
+    call: &Call,
+    name: &str,
+    what: &str,
+    said: &str,
+    f: impl FnOnce(&Value) -> Result<T, Failure>,
+) -> Result<T, Failure> {
+    let lock = lock(call, &store::get(call, name)?, what);
     // Read again: the one before may have renamed or removed it.
-    one_at_a_time(&lock, "the bot's Home", || f(&store::get(call, name)?))
+    one_at_a_time(&lock, said, || f(&store::get(call, name)?))
 }
 
 /// The lock of `what` of `bot`.
@@ -286,10 +295,8 @@ pub(crate) fn start(call: &Call, config: Value, bot: &Value) -> Result<Home, Fai
 
 /// Keeps the branch the Home runs on with the bot, so a new name leaves it where it works.
 fn keep_branch(call: &Call, bot: &Value, branch: &str) -> Result<(), Failure> {
-    store::update(call, |bots| {
-        if let Some(kept) = bots.iter_mut().find(|b| b["id"] == bot["id"]) {
-            kept["branch"] = json!(branch);
-        }
-        Ok(())
+    store::edit(call, &bot["id"], |kept| {
+        kept.insert("branch".into(), json!(branch));
     })
+    .map(drop)
 }

@@ -2,6 +2,7 @@ import { PencilLine, Sparkles } from 'lucide-react';
 import { Fragment, type ReactNode } from 'react';
 import { Muted } from '@/components/Muted';
 import { cn } from '@/lib/utils';
+import { DEFAULT_AVATAR } from '../avatar/avatarId';
 import { BotAvatar } from '../avatar/BotAvatar';
 import type { Choice, NewBot } from './useNewBot';
 
@@ -40,7 +41,7 @@ export function StartList({ bot }: { bot: NewBot }) {
             <li key={id}>
               {entry(
                 { kind: 'suggestion', id },
-                <BotAvatar avatar={template.avatar ?? 'cat-blue'} size={24} />,
+                <BotAvatar avatar={template.avatar ?? DEFAULT_AVATAR} size={24} />,
                 template.name,
               )}
             </li>
@@ -60,7 +61,7 @@ export function StartList({ bot }: { bot: NewBot }) {
               <div className={cn(!template.available && 'opacity-55')}>
                 {entry(
                   { kind: 'template', id: template.id },
-                  <BotAvatar avatar={template.avatar ?? 'cat-blue'} size={24} />,
+                  <BotAvatar avatar={template.avatar ?? DEFAULT_AVATAR} size={24} />,
                   template.name,
                   !template.available && <span className="sr-only">, needs a connection</span>,
                 )}

@@ -5,7 +5,7 @@ import { parseContextReport, parseUsageForm } from '@mesa/core/browser';
  * What a command's card shows: a form for a `key=value` usage list, or the `/usage` and
  * `/context` replies read as data. (`/model` opens the footer's model menu instead, #1222.)
  */
-export type CommandCard =
+type CommandCard =
   | { kind: 'form'; form: UsageForm }
   | { kind: 'usage'; report: PlanUsage }
   | { kind: 'context'; report: ContextReport };

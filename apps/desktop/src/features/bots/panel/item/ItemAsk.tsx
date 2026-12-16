@@ -3,20 +3,15 @@ import { crewTitle, plainLine } from '@mesa/core/browser';
 import { BotAvatar } from '../../avatar/BotAvatar';
 import { botLabel } from '../../botName';
 import { clock } from '../../when';
-import { NeedAnswer, needSince } from '../home/NeedAnswer';
+import { NeedAnswer } from '../home/NeedAnswer';
+import { needOf } from '../itemNeed';
 import type { BotWork } from '../useBotWork';
 
 /** What the item waits for, pinned under its activity: who asks and what they said, and the answer. */
 export function ItemAsk({ work, need }: { work: BotWork; need: ItemNeed }) {
-  const asker =
-    need.kind === 'gate'
-      ? need.gate.by
-      : need.kind === 'question'
-        ? need.question.child
-        : need.session;
-  const row = work.sessions.find(({ id }) => id === asker);
+  const { by, at } = needOf(need);
+  const row = work.sessions.find(({ id }) => id === by);
   const name = !row || row.home ? botLabel(work.bot.name) : crewTitle(row);
-  const at = needSince(need);
   return (
     <div className="space-y-2">
       <p className="flex min-w-0 items-center gap-2 text-muted-foreground text-xs">

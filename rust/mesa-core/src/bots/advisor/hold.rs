@@ -6,13 +6,14 @@ use std::path::Path;
 use serde_json::{Map, Value, json};
 
 use crate::bots::advisor::link::{self, Link};
-use crate::bots::advisor::{pull, store};
+use crate::bots::advisor::reply::typed;
+use crate::bots::advisor::{pull, reach, store};
 use crate::bots::crew::Crew;
-use crate::bots::home;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::reports::ledger;
 use crate::sessions::input::send;
+use crate::shared::js_json::str_of;
 use crate::shared::untrusted::short;
 
 /// What becomes of a `done` report.
@@ -23,23 +24,16 @@ pub(crate) enum Report {
     Waits(String),
 }
 
-fn text<'a>(value: &'a Value, key: &str) -> &'a str {
-    value[key].as_str().unwrap_or_default()
-}
-
 /// `report` with what `advisor` said of its pull request after its message.
 fn with_verdict(mut report: Value, advisor: &str, review: &Value) -> Value {
-    let said = match text(review, "state") {
+    let said = match str_of(review, "state") {
         "signed-off" => format!("signed off by {advisor}"),
         "needs-you" => format!("{advisor}: needs you"),
         _ => format!("not done: {advisor} asked for changes"),
     };
-    let forced = review["forced"].as_array().into_iter().flatten();
-    let mut why: Vec<&str> = forced.filter_map(Value::as_str).collect();
-    why.extend(review["reason"].as_str());
-    let why = why.join("; ");
+    let why = store::why(review).join("; ");
     let verdict = format!("PR #{} {said}. {why}", review["pr"]);
-    let message = format!("{}\n{verdict}", text(&report, "message"));
+    let message = format!("{}\n{verdict}", str_of(&report, "message"));
     let chars = crate::reports::report::REPORT_CHARS;
     let verdict = short(&verdict, chars).unwrap_or_default();
     report["message"] = json!(short(&message, chars * 2).unwrap_or(verdict));
@@ -56,12 +50,12 @@ pub(crate) fn taken(
 ) -> Result<Report, Failure> {
     let crew = Crew::load(call)?;
     let child = Value::Object(child.clone());
-    let id = text(&child, "id");
+    let id = str_of(&child, "id");
     let link = link::of_session(call, &crew, id)?.filter(|link| link.holds("pull-request"));
     let Some(Link { advisor, .. }) = link else {
         return Ok(Report::Goes(report));
     };
-    let project = text(&child, "project");
+    let project = str_of(&child, "project");
     let Ok(at) = pull::reached(call, project) else {
         return Ok(Report::Goes(report));
     };
@@ -74,10 +68,10 @@ pub(crate) fn taken(
     let Some(number) = number else {
         return Ok(Report::Goes(report));
     };
-    let name = text(&advisor, "name").to_owned();
+    let name = str_of(&advisor, "name").to_owned();
     let unsigned = |mut report: Value, why: &str| {
         let number = crate::shared::js_json::number_text(number);
-        let message = text(&report, "message");
+        let message = str_of(&report, "message");
         let message = format!("{message}\nPR #{number} is not signed off by {name}: {why}");
         report["message"] = json!(message);
         Ok(Report::Goes(report))
@@ -96,7 +90,7 @@ pub(crate) fn taken(
             "{} is not ready for {name} to sign off: {why}. Fix what fails, wait for its checks, then run mesa report done again; mesa report failed or blocked still goes to your parent",
             pull.named()
         );
-        return Err(Failure::new("usage", message));
+        return Err(Failure::usage(message));
     }
     let all = store::list_all(call)?;
     if let Some(last) = store::last(&all, project, number).filter(|last| pull.judged(last)) {
@@ -104,9 +98,9 @@ pub(crate) fn taken(
             let message = format!(
                 "{name} asked for changes to this commit of {}: {}. Push them, then report again",
                 pull.named(),
-                text(last, "reason")
+                str_of(last, "reason")
             );
-            return Err(Failure::new("usage", message));
+            return Err(Failure::usage(message));
         }
         return Ok(Report::Goes(with_verdict(report, &name, last)));
     }
@@ -114,7 +108,7 @@ pub(crate) fn taken(
     let other = store::last(&all, project, number)
         .filter(|last| store::waits(last) && last["author"]["session"] != child["id"]);
     if let Some(other) = other {
-        let reason = format!("session {} reported on it since", text(&child, "id"));
+        let reason = format!("session {} reported on it since", str_of(&child, "id"));
         let_go(call, other, &reason)?;
     }
     let config = crate::profile::config::opened(call)?;
@@ -131,12 +125,7 @@ pub(crate) fn taken(
         pull.named(),
         review["pr"],
     );
-    let asked = match crate::bots::advisor::pass::unable(call, &advisor)? {
-        Some(why) => Err(why),
-        None => home::asked(call, &name, &asks, send::Flags::default())
-            .map_err(|failure| format!("{name} could not be asked: {}", failure.message)),
-    };
-    if let Err(why) = asked {
+    if let Some(why) = reach::asked(call, &advisor, &asks)? {
         // Nobody signs it off, so it is the person's.
         let reason = format!("{why}, so nobody reviewed it");
         let_go(call, &review, &reason)?;
@@ -154,9 +143,9 @@ pub(crate) fn waits(call: &Call, child: &Value, entry: &Value, what: &str) -> Re
     let Some(parent) = child["parent"].as_str() else {
         return Ok(());
     };
-    let id = text(child, "id");
+    let id = str_of(child, "id");
     let name = ledger::name_of(child).unwrap_or_else(|| id.to_owned());
-    let mark = json!({"id": format!("{id}:advisor:{}", text(entry, "id")), "parent": parent,
+    let mark = json!({"id": format!("{id}:advisor:{}", str_of(entry, "id")), "parent": parent,
         "child": id, "childName": name, "kind": "blocked", "at": entry["at"],
         "advisor": entry["id"], "message": what});
     crate::reports::report::kept(call, &mark, false)
@@ -195,7 +184,7 @@ fn told(call: &Call, report: &Value, advisor: &str, review: &Value) -> Result<()
     let kind = if failed { "failed" } else { "done" };
     report["kind"] = json!(kind);
     report["outcome"] = json!(if failed { "failed" } else { "succeeded" });
-    report["id"] = json!(format!("{}:{kind}:{at}", text(&report, "child")));
+    report["id"] = json!(format!("{}:{kind}:{at}", str_of(&report, "child")));
     report["at"] = json!(at);
     crate::reports::report::kept(call, &report, true)
 }
@@ -212,21 +201,19 @@ pub(crate) fn decided(
     if review["state"] != "changes" {
         return tell().map(|()| None);
     }
-    let author = text(&review["author"], "session");
+    let author = str_of(&review["author"], "session");
     let prompt = format!(
         "[mesa] {advisor} read PR #{} ({}) and asks for changes before it signs it off:\n{}\nPush them, wait for the checks, then report done again.",
         review["pr"],
-        text(review, "url"),
-        text(review, "reason")
+        str_of(review, "url"),
+        str_of(review, "reason")
     );
-    let sent = send::sent_with(call, author, &prompt, None, send::Flags::default());
-    let why = match sent {
-        Some(Ok(_)) => {
+    let why = match typed(call, author, &prompt, send::Flags::default()) {
+        Ok(_) => {
             unmark(call, author)?;
             return Ok(None);
         }
-        Some(Err(send::Refused::Failed(failure))) => failure.message,
-        None => "it does not read".to_owned(),
+        Err(why) => why,
     };
     tell()?;
     let to = match report {

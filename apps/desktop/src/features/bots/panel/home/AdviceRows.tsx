@@ -1,7 +1,9 @@
 import type { Advice } from '@mesa/core';
-import { plainLine, shortAgo } from '@mesa/core/browser';
+import { plainLine } from '@mesa/core/browser';
 import { ChevronDown, ChevronRight, Pencil } from 'lucide-react';
 import { useId, useState } from 'react';
+import { AgoTime } from '@/components/AgoTime';
+import { FactList } from '@/components/FactList';
 import { warningOf } from '@/components/Toast';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -66,9 +68,7 @@ function AdviceRow({ entry, work }: { entry: Advice; work: BotWork }) {
         <Badge variant="secondary">
           {entry.correction ? 'Corrected' : entry.person ? 'You decided' : STATES[entry.state]}
         </Badge>
-        <time dateTime={entry.at} className="shrink-0 text-muted-foreground text-xs tabular-nums">
-          {shortAgo(entry.at, Date.now())}
-        </time>
+        <AgoTime at={entry.at} />
       </button>
       {open && <AdviceDetail id={id} entry={entry} work={work} />}
     </li>
@@ -86,20 +86,13 @@ function AdviceDetail({ id, entry, work }: { id: string; entry: Advice; work: Bo
     ['Why', entry.reason],
     ['Correction', entry.correction?.text],
     ['Answered on', by && [by.agent, by.model].filter(Boolean).join(', ')],
-  ].filter(([, value]) => value);
+  ] as const;
   // What the advisor settled by itself; the person does not correct themselves.
   const its = !entry.person && entry.state !== 'waiting' && entry.state !== 'needs-you';
   return (
     <div id={id} className="mb-2 ml-3 grid gap-2 border-l py-1 pl-4 text-sm">
       <AdviceSubject entry={entry} />
-      <dl className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-2 gap-y-1">
-        {facts.map(([name, value]) => (
-          <div key={name} className="contents">
-            <dt className="text-muted-foreground">{name}</dt>
-            <dd className="whitespace-pre-wrap break-words">{value}</dd>
-          </div>
-        ))}
-      </dl>
+      <FactList wide facts={facts} />
       {its && !correcting && (
         <Button
           size="xs"

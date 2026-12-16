@@ -33,7 +33,7 @@ export function PauseSeveralDialog({ bots }: { bots: Bots }) {
         testId: 'pause-several',
         disabled: acting || !names.length,
       }}
-      onCancel={() => bots.openDialog(undefined)}
+      onCancel={() => bots.closeDialog()}
       onSubmit={() =>
         void act(async () => {
           const reply = await run(`bots.${to}`, { names });

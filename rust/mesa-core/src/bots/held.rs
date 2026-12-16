@@ -16,7 +16,7 @@ pub(crate) fn paused_home(call: &Call, r: &Value) -> Result<Option<Value>, Failu
     };
     let bots = store::list(call)?;
     let found = bots.into_iter().find(|b| b["name"] == name);
-    Ok(found.filter(|b| b.get("paused").is_some()))
+    Ok(found.filter(store::is_paused))
 }
 
 /// Why nothing reaches the paused bot `name`.
@@ -49,14 +49,14 @@ pub(crate) fn hold(
     text: &str,
     flags: &Flags,
 ) -> Result<Option<Map<String, Value>>, Failure> {
-    if bot.get("paused").is_none() {
+    if !store::is_paused(bot) {
         return Ok(None);
     }
     let name = bot["name"].as_str().unwrap_or_default();
     let typed = crate::shared::untrusted::typeable(text);
     if crate::shared::schema::js_trim(&typed).is_empty() {
         let message = "nothing to send: the prompt is empty";
-        return Err(Failure::new("usage", message));
+        return Err(Failure::usage(message));
     }
     let sessions = crate::bots::crew::sessions(call);
     let sender = send::sender(call, &sessions, flags)
@@ -79,21 +79,18 @@ pub(crate) fn hold(
     if let Some(sender) = &sender {
         message["from"] = sender["id"].clone();
     }
-    let held = store::update(call, |bots| {
-        let kept = bots.iter_mut().find(|b| b["id"] == bot["id"]);
-        // Resumed meanwhile: it is typed as any message is.
-        let Some(paused) = kept.and_then(|b| b.get_mut("paused")) else {
-            return Ok(false);
-        };
+    let held = store::edit(call, &bot["id"], |kept| {
+        let paused = kept.get_mut("paused")?;
         if paused.get("waiting").is_none() {
             paused["waiting"] = json!([]);
         }
         if let Some(waiting) = paused["waiting"].as_array_mut() {
             waiting.push(message.clone());
         }
-        Ok(true)
+        Some(())
     })?;
-    if !held {
+    // Resumed meanwhile: it is typed as any message is.
+    if held.flatten().is_none() {
         return Ok(None);
     }
     let answer = json!({

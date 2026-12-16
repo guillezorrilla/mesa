@@ -12,14 +12,6 @@ import { ProactiveRows } from './ProactiveRows';
 import { UsageLine } from './UsageLine';
 import { WaitingRows } from './WaitingRows';
 
-/** Home's groups, in order, by what they hold. */
-export const HOME_GROUPS: readonly (readonly [ItemGroup, string])[] = [
-  ['needsYou', 'Needs you'],
-  ['inProgress', 'In progress'],
-  ['planned', 'Planned'],
-  ['closed', 'Closed'],
-];
-
 /**
  * The bot's work in folding groups, what waits on the person first, then how it wakes by itself
  * and what it costs. `only` leaves the groups the person picked.

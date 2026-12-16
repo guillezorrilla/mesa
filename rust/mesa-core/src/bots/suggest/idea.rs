@@ -15,22 +15,14 @@ const MOST: usize = 5;
 /// The fewest sessions that make work repeated.
 const EVIDENCE: usize = 3;
 
-fn line(max: usize) -> S {
-    Text {
-        trim: true,
-        min: 1,
-        max,
-    }
-}
-
 /// What a suggestion says, in the run's answer and in the file.
 pub(super) fn said() -> Vec<(&'static str, S)> {
     vec![
-        ("name", line(60)),
+        ("name", filled(60)),
         // All of it is shown before the person says yes: it is what the bot's rule does.
-        ("purpose", line(200)),
-        ("goal", line(200)),
-        ("does", Items(Box::new(line(200)), 1, 3)),
+        ("purpose", filled(200)),
+        ("goal", filled(200)),
+        ("does", Items(Box::new(filled(200)), 1, 3)),
         ("sessions", list(text())),
     ]
 }

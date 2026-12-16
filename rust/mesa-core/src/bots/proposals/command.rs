@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 
 use crate::bots::crew::Crew;
 use crate::bots::proposals::kinds::name_of;
+use crate::bots::proposals::summary::summary;
 use crate::bots::proposals::{asked, kinds, outcome, store as proposals};
 use crate::bots::{goals, home, setup_brief, store};
 use crate::cli::dispatch::Call;
@@ -21,14 +22,16 @@ pub(crate) fn answer(call: &Call) -> Result<ExitCode, Failure> {
     if crate::profile::context::window_id().is_some() {
         let message =
             "only a person answers a proposal: run it outside a Mesa window or use the app";
-        return Err(usage(message));
+        return Err(Failure::usage(message));
     }
     proposals::expire(call)?;
     let found = proposals::get(call, call.arg("id"))?;
-    let bot = of(&store::list(call)?, &found).ok_or_else(|| {
-        let message = format!("the bot of proposal {} is gone", call.arg("id"));
-        Failure::new("not_found", message)
-    })?;
+    let bot = store::by_id(&store::list(call)?, &found["bot"])
+        .cloned()
+        .ok_or_else(|| {
+            let message = format!("the bot of proposal {} is gone", call.arg("id"));
+            Failure::new("not_found", message)
+        })?;
     // The Home's lock first, as a start holds it for seconds and the proposals' is short.
     home::alone(call, name_of(&bot), |bot| match call.name.as_str() {
         "bots apply" => apply(call, bot),
@@ -38,20 +41,11 @@ pub(crate) fn answer(call: &Call) -> Result<ExitCode, Failure> {
     })
 }
 
-fn usage(message: impl Into<String>) -> Failure {
-    Failure::new("usage", message)
-}
-
-/// The bot of `proposal` among `bots`.
-fn of(bots: &[Value], proposal: &Value) -> Option<Value> {
-    bots.iter().find(|b| b["id"] == proposal["bot"]).cloned()
-}
-
 /// `proposal` of `bot` as its card needs it; an open one says whether it is `stale`.
 fn shown(call: &Call, bot: &Value, proposal: &Value) -> Result<Value, Failure> {
     let mut shown = proposal.clone();
     shown["bot"] = bot["name"].clone();
-    shown["summary"] = json!(kinds::summary(proposal));
+    shown["summary"] = json!(summary(proposal));
     if proposals::is_open(proposal) {
         shown["stale"] = json!(is_stale(call, bot, proposal)?);
     }
@@ -70,7 +64,7 @@ fn propose(call: &Call) -> Result<ExitCode, Failure> {
     let crew = Crew::load(call)?;
     let Some(name) = crew.caller_bot() else {
         let message = "only a bot proposes, from its own sessions: change a bot yourself with mesa bots set, goals, milestones, heartbeat or checkins";
-        return Err(usage(message));
+        return Err(Failure::usage(message));
     };
     let bot = store::get(call, name)?;
     let reason = goals::line("the reason", call.flag("reason"))?;
@@ -115,8 +109,8 @@ fn list(call: &Call) -> Result<ExitCode, Failure> {
     for proposal in proposals::list_all(call)? {
         let wanted = of_bot.as_ref().is_none_or(|b| b["id"] == proposal["bot"])
             && (proposals::is_open(&proposal) || call.values.given("all"));
-        if let Some(bot) = of(&bots, &proposal).filter(|_| wanted) {
-            rows.push(shown(call, &bot, &proposal)?);
+        if let Some(bot) = store::by_id(&bots, &proposal["bot"]).filter(|_| wanted) {
+            rows.push(shown(call, bot, &proposal)?);
         }
     }
     let lines: Vec<String> = rows
@@ -164,7 +158,7 @@ fn answered(
         let found = found.ok_or_else(|| proposals::unknown(id))?;
         if found["state"] != state {
             let message = format!("proposal {id} is {}, not {state}", words(&found["state"]));
-            return Err(usage(message));
+            return Err(Failure::usage(message));
         }
         change(found)?;
         Ok(found.clone())
@@ -186,14 +180,15 @@ fn said(call: &Call, bot: &Value, proposal: &Value, receipt: bool) -> Result<Exi
         })?;
     }
     // A rename changed it.
-    let bot = of(&store::list(call)?, proposal).unwrap_or_else(|| bot.clone());
+    let bots = store::list(call)?;
+    let bot = store::by_id(&bots, &proposal["bot"]).unwrap_or(bot);
     let told = outcome::tell(call, proposal).err();
     let (receipt, unkept) = match receipt {
-        true => outcome::receipt(call, name_of(&bot), proposal),
+        true => outcome::receipt(call, name_of(bot), proposal),
         false => (Value::Null, None),
     };
     let warning = crate::sessions::start::launch::join_warnings(unkept, told);
-    let data = shown(call, &bot, proposal)?;
+    let data = shown(call, bot, proposal)?;
     let text = format!(
         "{} {}: {}",
         words(&data["id"]),
@@ -216,15 +211,15 @@ fn apply(call: &Call, bot: &Value) -> Result<ExitCode, Failure> {
                 "proposal {id} is stale: {} changed since it was made; decline it, and the bot can propose again",
                 name_of(bot)
             );
-            return Err(usage(message).with(json!({"stale": true})));
+            return Err(Failure::usage(message).with(json!({"stale": true})));
         }
         if proposal["widens"] == true && !call.values.given("widen") {
             let message = format!(
                 "proposal {id} lets {} do more without asking you ({}): pass --widen to agree",
                 name_of(bot),
-                kinds::summary(proposal)
+                summary(proposal)
             );
-            return Err(usage(message).with(json!({"widens": true})));
+            return Err(Failure::usage(message).with(json!({"widens": true})));
         }
         let kind = words(&proposal["kind"]).to_owned();
         proposal["to"] = kinds::put(call, bot, &kind, &proposal["from"], &proposal["to"])?;
@@ -261,7 +256,7 @@ fn undo(call: &Call, bot: &Value) -> Result<ExitCode, Failure> {
                 "{} changed since proposal {id} was applied: there is nothing of it to undo",
                 name_of(bot)
             );
-            return Err(usage(message).with(json!({"stale": true})));
+            return Err(Failure::usage(message).with(json!({"stale": true})));
         }
         kinds::put(call, bot, kind, to, from)?;
         closed(proposal, "undone");
@@ -275,7 +270,7 @@ fn ask_again(call: &Call, bot: &Value) -> Result<ExitCode, Failure> {
     let proposal = answered(call, "expired", |proposal| {
         if is_stale(call, bot, proposal)? {
             let message = format!("proposal {id} is stale: {} changed since", name_of(bot));
-            return Err(usage(message).with(json!({"stale": true})));
+            return Err(Failure::usage(message).with(json!({"stale": true})));
         }
         proposal["state"] = json!("open");
         if let Some(proposal) = proposal.as_object_mut() {

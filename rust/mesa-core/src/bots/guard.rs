@@ -113,7 +113,7 @@ pub(crate) fn check(call: &Call) -> Result<(), Failure> {
     let Some(own) = crew.caller_bot() else {
         return Ok(());
     };
-    let refuse = |message: String| Err(Failure::new("usage", message));
+    let refuse = |message: String| Err(Failure::usage(message));
     if name == "sessions mode" {
         return refuse(format!(
             "the permission mode of a bot's sessions is the person's: {own} cannot change one"

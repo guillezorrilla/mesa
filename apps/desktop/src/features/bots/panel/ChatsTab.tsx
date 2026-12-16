@@ -1,11 +1,12 @@
 import type { AutomationRun } from '@mesa/core';
-import { plainLine, shortAgo } from '@mesa/core/browser';
+import { plainLine, upperFirst } from '@mesa/core/browser';
 import { CircleX, Clock, Hash, MessageCircle } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { AgoTime } from '@/components/AgoTime';
 import { CappedList } from '@/components/CappedList';
 import { FoldGroup } from '@/components/FoldGroup';
 import { Muted } from '@/components/Muted';
-import { TRIGGERS } from '@/features/automations/AutomationWhenField';
+import { TRIGGERS } from '@/features/automations/triggers';
 import { useCommand } from '@/lib/useCommand';
 import { useSessionEvents } from '@/lib/useSessionEvents';
 import type { RunTab } from '../activity/useChatTabs';
@@ -37,11 +38,7 @@ function ChatLine(props: {
         <span className="block truncate text-sm">{props.title}</span>
         <span className="block truncate text-muted-foreground text-xs">{props.said}</span>
       </span>
-      {props.at && (
-        <time dateTime={props.at} className="shrink-0 text-muted-foreground text-xs tabular-nums">
-          {shortAgo(props.at, Date.now())}
-        </time>
-      )}
+      {props.at && <AgoTime at={props.at} />}
     </button>
   );
 }
@@ -83,7 +80,7 @@ export function ChatsTab(props: { bots: Bots; work: BotWork; onRun?: OpenRun }) 
             />
           }
           title={run.rule.name}
-          said={note.charAt(0).toUpperCase() + note.slice(1)}
+          said={upperFirst(note)}
           at={run.endedAt ?? run.trigger.at}
           onOpen={
             chat && onRun ? () => onRun(chat, { id: run.id, name: run.rule.name, note }) : undefined

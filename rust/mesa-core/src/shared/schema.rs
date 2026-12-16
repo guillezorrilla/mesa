@@ -85,6 +85,14 @@ pub fn text() -> S {
         max: usize::MAX,
     }
 }
+/// Text that is not empty once trimmed, of at most `max` characters.
+pub fn filled(max: usize) -> S {
+    Text {
+        trim: true,
+        min: 1,
+        max,
+    }
+}
 pub fn num(min: f64, max: f64) -> S {
     Num {
         min,

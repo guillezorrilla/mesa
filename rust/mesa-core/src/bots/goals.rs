@@ -12,16 +12,8 @@ const LINE_CHARS: usize = 500;
 /// How many readings a milestone keeps, its newest.
 const READINGS: usize = 500;
 
-fn usage(message: impl Into<String>) -> Failure {
-    Failure::new("usage", message)
-}
-
 pub(crate) fn schema() -> S {
-    let line = || Text {
-        trim: true,
-        min: 1,
-        max: LINE_CHARS,
-    };
+    let line = || filled(LINE_CHARS);
     let reading = obj(vec![("at", Time), ("value", line()), ("note", opt(line()))]);
     let milestone = obj(vec![
         ("id", line()),
@@ -60,7 +52,7 @@ pub(crate) fn needed(bot: &Value) -> Result<(), Failure> {
     let message = format!(
         "{name} has no active goal to work toward: give it one first (mesa bots goals add {name} \"<goal>\")"
     );
-    Err(usage(message))
+    Err(Failure::usage(message))
 }
 
 /// `text` as the one line `what` is kept as.
@@ -68,11 +60,11 @@ pub(crate) fn line(what: &str, text: &str) -> Result<String, Failure> {
     let text = crate::vault::daily::one_line(text);
     let chars = text.chars().count();
     if text.is_empty() {
-        return Err(usage(format!("{what} is empty")));
+        return Err(Failure::usage(format!("{what} is empty")));
     }
     if chars > LINE_CHARS {
         let message = format!("{what} has at most {LINE_CHARS} characters, not {chars}");
-        return Err(usage(message));
+        return Err(Failure::usage(message));
     }
     Ok(text)
 }
@@ -139,7 +131,7 @@ pub(crate) fn put(item: &mut Value, fields: &[(&str, &str)]) -> Result<(), Failu
             continue;
         }
         if *key == "state" && !STATES.contains(value) {
-            return Err(usage(format!(
+            return Err(Failure::usage(format!(
                 "a state is {}, not {value}",
                 STATES.join(", ")
             )));

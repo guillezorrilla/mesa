@@ -30,16 +30,12 @@ const WEEKDAYS: &[&str] = &[
     "saturday",
 ];
 
-fn usage(message: impl Into<String>) -> Failure {
-    Failure::new("usage", message)
-}
-
 /// Whether `text`, the value of `what`, is on.
 fn on(text: &str, what: &str) -> Result<bool, Failure> {
     match text {
         "on" => Ok(true),
         "off" => Ok(false),
-        _ => Err(usage(format!("{what} is on or off, not {text}"))),
+        _ => Err(Failure::usage(format!("{what} is on or off, not {text}"))),
     }
 }
 
@@ -113,7 +109,9 @@ pub(crate) fn heartbeat_choice(
         let wanted = match every {
             Some(every) => named(every)
                 .map(|(_, cron)| (*cron).to_owned())
-                .ok_or_else(|| usage(format!("--every is 30m, 1h, 2h or 4h, not {every}")))?,
+                .ok_or_else(|| {
+                    Failure::usage(format!("--every is 30m, 1h, 2h or 4h, not {every}"))
+                })?,
             None => {
                 let rules = rules::of_bot(call, bot["name"].as_str().unwrap_or_default())?;
                 let kept = rule_of(&rules, bot, "heartbeat").and_then(|r| r["cron"].as_str());
@@ -122,7 +120,7 @@ pub(crate) fn heartbeat_choice(
         };
         Some(wanted)
     } else if every.is_some() {
-        return Err(usage("--every goes with on"));
+        return Err(Failure::usage("--every goes with on"));
     } else {
         None
     };
@@ -154,13 +152,13 @@ pub(crate) fn checkin_choices(call: &Call, enabled: bool) -> Result<Map<String, 
             None if day == "off" => None,
             None => {
                 let message = format!("--weekly is a weekday, such as monday, or off, not {day}");
-                return Err(usage(message));
+                return Err(Failure::usage(message));
             }
         };
         changes.push(("weekly", cron));
     }
     if changes.is_empty() {
-        return Err(usage("give --daily, --weekly or --monthly"));
+        return Err(Failure::usage("give --daily, --weekly or --monthly"));
     }
     let chosen = changes.into_iter().map(|(preset, cron)| {
         let chosen = cron.map(|cron| choice(preset, &cron, enabled));

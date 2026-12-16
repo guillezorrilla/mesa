@@ -3,7 +3,7 @@ import { usePlatform } from '@/lib/MesaRoot';
 import type { SidePanel } from './sidePanels';
 
 /** A panel kept mounted for a session, shown or hidden. */
-export type MountedPanel = { session: string; panel: SidePanel };
+type MountedPanel = { session: string; panel: SidePanel };
 
 /**
  * Tells each panel that is no longer `mounted` that it closed: the pane closed, its session gone,

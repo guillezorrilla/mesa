@@ -27,7 +27,7 @@ pub(crate) fn checks(text: &str) -> Result<Vec<String>, Failure> {
     for check in named {
         if !CHECKS.contains(&check) {
             let message = format!("an advisor checks {}, not {check}", CHECKS.join(", "));
-            return Err(Failure::new("usage", message));
+            return Err(Failure::usage(message));
         }
         if !checks.iter().any(|c| c == check) {
             checks.push(check.to_owned());
@@ -87,12 +87,11 @@ pub(crate) fn checked(bot: &mut Value, bots: &[Value]) -> Result<(), Failure> {
             "{} is an advisor, and an advisor has none: clear its advisor or its advisorLines",
             bot["name"].as_str().unwrap_or_default()
         );
-        return Err(Failure::new("usage", message));
+        return Err(Failure::usage(message));
     }
-    let usage = |message: String| Failure::new("usage", message);
     let advisor = &bots[store::position(bots, &named).ok_or_else(|| store::unknown(&named))?];
     if !is_advisor(advisor) {
-        return Err(usage(format!(
+        return Err(Failure::usage(format!(
             "{named} is no advisor: make one with mesa bots create <name> --template advisor, or give it a limit (mesa bots set {named} advisorLines 400)"
         )));
     }
@@ -122,9 +121,7 @@ pub(crate) fn of_session(call: &Call, crew: &Crew, id: &str) -> Result<Option<Li
     }
     let own = crew.record(id).and_then(|record| record.get("advisor"));
     let by_id = |own: &Value| {
-        let advisor = bots
-            .iter()
-            .find(|b| b["id"] == own["id"] && is_advisor(b))?;
+        let advisor = store::by_id(&bots, &own["id"]).filter(|b| is_advisor(b))?;
         Some(Link {
             advisor: advisor.clone(),
             checks: checks_of(&own["checks"]),
@@ -155,7 +152,7 @@ pub(crate) fn named(call: &Call, name: &str) -> Result<Value, Failure> {
         let message = format!(
             "{name} is no advisor: make one with mesa bots create <name> --template advisor"
         );
-        Failure::new("usage", message)
+        Failure::usage(message)
     })
 }
 
@@ -169,7 +166,6 @@ pub(crate) fn started(
     parent: Option<&str>,
     project: Option<&Value>,
 ) -> Result<(Option<Value>, Option<String>), Failure> {
-    let usage = |message: String| Failure::new("usage", message);
     if let Some((name, given)) = asked {
         let crew = Crew::load(call)?;
         let own = crate::profile::context::window_id();
@@ -177,13 +173,13 @@ pub(crate) fn started(
             && of_session(call, &crew, &own)?.is_some()
         {
             let message = "a worker has the advisor of the session that starts it: only the person gives it another, or none";
-            return Err(usage(message.into()));
+            return Err(Failure::usage(message));
         }
         if name == "none" {
             return Ok((Some(json!({"from": "session"})), None));
         }
         if bot.is_some_and(is_advisor) {
-            return Err(usage("an advisor's own sessions have no advisor".into()));
+            return Err(Failure::usage("an advisor's own sessions have no advisor"));
         }
         let advisor = named(call, name)?;
         let checks = checks(given.unwrap_or_default())?;
@@ -266,7 +262,7 @@ pub(crate) fn guard(call: &Call) -> Result<(), Failure> {
         "{}, an advisor, never merges, approves or pushes: its verdict is mesa advisor record",
         advisor["name"].as_str().unwrap_or_default()
     );
-    Err(Failure::new("usage", message))
+    Err(Failure::usage(message))
 }
 
 /// What Claude Code refuses in a session of `bot`, or of none, with the `review` on its record.

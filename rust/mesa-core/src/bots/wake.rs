@@ -16,7 +16,7 @@ pub(crate) const BUDGET: &str = "budget";
 pub(crate) fn prompt(call: &Call, name: &str, preset: &str) -> Result<String, Failure> {
     let bot = store::get(call, name)?;
     let skipped = |why: &str| Err(Failure::new(SKIPPED, why));
-    if bot.get("paused").is_some() {
+    if store::is_paused(&bot) {
         return skipped("paused");
     }
     if !goals::any(&bot) {

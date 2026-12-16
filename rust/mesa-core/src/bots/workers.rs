@@ -45,10 +45,7 @@ pub(crate) fn opened(
     // Counted and started by one caller at a time, so two at once do not both take the last place.
     let lock = home::lock(call, &bot, "workers");
     home::one_at_a_time(&lock, "the bot's workers", || {
-        match room(call, &bot, limit) {
-            Ok(()) => Ok(open(&worker, Some(&bot))),
-            Err(failure) => Err(failure),
-        }
+        room(call, &bot, limit).map(|()| open(&worker, Some(&bot)))
     })
     .unwrap_or_else(|failure| Some(Opened::Refused(failure)))
 }
@@ -73,7 +70,7 @@ fn bot_for(call: &Call, asked: &Open) -> Result<Option<Value>, Failure> {
         let message = format!(
             "a session {caller} starts is its worker: leave out --no-parent, and name only a parent of its own"
         );
-        return Err(Failure::new("usage", message));
+        return Err(Failure::usage(message));
     }
     Ok(of
         .and_then(|name| store::position(&bots, name))
@@ -101,7 +98,7 @@ fn room(call: &Call, bot: &Value, limit: u64) -> Result<(), Failure> {
         open.len(),
         open.join(", ")
     );
-    Err(Failure::new("usage", message).with(json!({"open": open, "maxWorkers": limit})))
+    Err(Failure::usage(message).with(json!({"open": open, "maxWorkers": limit})))
 }
 
 /// Refuses a bot that brings `record`'s session back, or a copy of it, past its limit: a worker

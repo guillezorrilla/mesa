@@ -1,5 +1,5 @@
 import type { BotReport } from '@mesa/core';
-import { shortAgo } from '@mesa/core/browser';
+import { AgoTime } from '@/components/AgoTime';
 import { CappedList } from '@/components/CappedList';
 import { SectionLabel } from '@/components/SectionLabel';
 import { useNavigate } from '@/lib/useNavigate';
@@ -24,14 +24,7 @@ export function GoalReports({ reports }: { reports: readonly BotReport[] }) {
               onClick={() => navigate?.({ kind: 'vault', path })}
             >
               <span className="min-w-0 flex-1 truncate">{title ?? path.split('/').at(-1)}</span>
-              {created && (
-                <time
-                  dateTime={created}
-                  className="shrink-0 text-muted-foreground text-xs tabular-nums"
-                >
-                  {shortAgo(created, Date.now())}
-                </time>
-              )}
+              {created && <AgoTime at={created} />}
             </button>
           </li>
         )}

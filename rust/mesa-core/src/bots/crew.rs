@@ -165,7 +165,7 @@ pub(crate) fn refuse_from_a_bot(crew: &Crew, what: &str) -> Result<(), Failure> 
         return Ok(());
     };
     let message = format!("{what} is the person's: {bot}, a bot, cannot do it from its session");
-    Err(Failure::new("usage", message))
+    Err(Failure::usage(message))
 }
 
 /// Every session that names the bot `old` names it `new`.

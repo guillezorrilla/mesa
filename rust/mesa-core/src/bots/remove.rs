@@ -31,14 +31,14 @@ pub(crate) fn removed(
             "{name} has sessions that have not ended ({}); stop them, or run mesa bots remove {name} --stop",
             ids.join(", ")
         );
-        return Err(Failure::new("usage", message).with(json!({"sessions": ids})));
+        return Err(Failure::usage(message).with(json!({"sessions": ids})));
     }
     if let advised @ [first, ..] = &advisor::link::advised_by(&store::list(call)?, name)[..] {
         let message = format!(
             "{name} is the advisor of {}: give each another advisor, or none (mesa bots set {first} advisor \"\"), then remove it",
             advised.join(", ")
         );
-        return Err(Failure::new("usage", message));
+        return Err(Failure::usage(message));
     }
     for record in &live {
         stop(call, record)?;
@@ -49,7 +49,7 @@ pub(crate) fn removed(
         bots.remove(at);
         Ok(())
     })?;
-    advisor::pass::overdue(call);
+    advisor::overdue::pass_on(call);
     let path = note::path(name);
     let mut data = json!({"bot": bot, "note": path, "stopped": ids, "rulesDisabled": rules});
     let mut text = format!("removed {name}; its note {path} stays in the vault");

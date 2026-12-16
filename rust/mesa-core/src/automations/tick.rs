@@ -158,7 +158,7 @@ fn paused_bots(call: &Call, rules: &[&Value]) -> Option<Vec<String>> {
         return Some(Vec::new());
     }
     let bots = crate::bots::store::list(call).ok()?;
-    let paused = bots.iter().filter(|b| b.get("paused").is_some());
+    let paused = bots.iter().filter(|b| crate::bots::store::is_paused(b));
     Some(
         paused
             .filter_map(|b| b["name"].as_str().map(str::to_owned))
@@ -364,7 +364,7 @@ pub fn answer(call: &Call, rules: &[Value]) -> Option<ExitCode> {
 fn tick(call: &Call, rules: &[Value]) -> Result<Option<ExitCode>, ExitCode> {
     let json = call.json;
     // Nobody has to look for what an advisor left waiting to reach the person.
-    crate::bots::advisor::pass::overdue(call);
+    crate::bots::advisor::overdue::pass_on(call);
     let enabled: Vec<&Value> = rules.iter().filter(|r| r["enabled"] == true).collect();
     let file = crate::profile::context::path_of(call, "automationState");
     let file = Path::new(&file);

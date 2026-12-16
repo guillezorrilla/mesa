@@ -22,7 +22,7 @@ import { botActivity } from '../botActivity';
 import { botLabel } from '../botName';
 import { usePauses } from '../pause/usePauses';
 import type { Bots } from '../useBots';
-import { HOME_GROUPS } from './home/HomeTab';
+import { HOME_GROUPS } from './homeGroups';
 import type { BotWork } from './useBotWork';
 
 /** Who the bot is, what it is at, and what can be done with it. */

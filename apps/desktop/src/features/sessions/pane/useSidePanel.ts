@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { PanelTarget, SidePanelId } from './sidePanels';
 
 /** One session's pane: the panel it shows, or showed last, and every panel it keeps mounted. */
-export type PaneState = {
+type PaneState = {
   panel: SidePanelId;
   open: boolean;
   /** The panels opened since the pane was: each stays as it was while another shows. */

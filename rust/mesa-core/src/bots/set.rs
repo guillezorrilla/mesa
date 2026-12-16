@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use crate::bots::command::{shown, taken, words};
 use crate::bots::crew::{self, Crew};
 use crate::bots::note::{self, Change, Recorded};
-use crate::bots::{fields, store};
+use crate::bots::{fields, note_text, store};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 
@@ -113,7 +113,7 @@ pub(crate) fn changed_to(
                 "this lets {was} do more without asking you ({}): pass --widen to agree",
                 widened.join(", ")
             );
-            return Err(Failure::new("usage", message).with(json!({"widens": widened})));
+            return Err(Failure::usage(message).with(json!({"widens": widened})));
         }
         let renamed = (was != now).then_some(now.as_str());
         let mut recorded: Recorded = (Value::Null, None);
@@ -129,7 +129,7 @@ pub(crate) fn changed_to(
             };
             ((), recorded) = note::change(call, &config, &of, |body| {
                 if let Some(purpose) = &purpose {
-                    note::set_purpose(body, purpose);
+                    note_text::set_purpose(body, purpose);
                 }
                 Ok(())
             })?;

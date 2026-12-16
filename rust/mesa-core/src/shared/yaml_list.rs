@@ -35,6 +35,29 @@ pub fn update<T>(
     })?
 }
 
+/// The number of a new entry of `all`, whose ids are `prefix` and a number: one past the highest.
+pub fn next_number(all: &[Value], prefix: char) -> u64 {
+    let numbers = all.iter().filter_map(|entry| {
+        entry["id"]
+            .as_str()?
+            .strip_prefix(prefix)?
+            .parse::<u64>()
+            .ok()
+    });
+    numbers.max().unwrap_or(0) + 1
+}
+
+/// Only the newest `keep` entries of `all` that are not `open` kept, and every open one.
+pub fn keep_newest(all: &mut Vec<Value>, keep: usize, open: impl Fn(&Value) -> bool) {
+    let closed = all.iter().filter(|entry| !open(entry)).count();
+    let mut drop = closed.saturating_sub(keep);
+    all.retain(|entry| {
+        let goes = drop > 0 && !open(entry);
+        drop -= usize::from(goes);
+        !goes
+    });
+}
+
 /// `parseWith(schema, value, file)`: the parsed value or its invalid_config.
 pub fn parsed(s: &S, value: &Value, file: &str) -> Result<Value, Failure> {
     check(s, Some(value))

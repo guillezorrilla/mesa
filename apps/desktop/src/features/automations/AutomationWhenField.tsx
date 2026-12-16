@@ -1,19 +1,5 @@
-import type { AutomationRule } from '@mesa/core';
 import { AGENT_STATES } from '@mesa/core/browser';
-import {
-  Activity,
-  CircleCheck,
-  CircleX,
-  Clock,
-  FileDiff,
-  GitFork,
-  GitPullRequest,
-  type LucideIcon,
-  MessageCircle,
-  MessageSquareText,
-  Ticket,
-  UserCheck,
-} from 'lucide-react';
+import { GitFork } from 'lucide-react';
 import { RadioGroup as RadioGroupPrimitive } from 'radix-ui';
 import { SectionLabel } from '@/components/SectionLabel';
 import { Input } from '@/components/ui/input';
@@ -22,28 +8,7 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { useCommand } from '@/lib/useCommand';
 import { cn } from '@/lib/utils';
-
-/** What a person's rule starts on: `asked` is Mesa's own. */
-export type When = Exclude<AutomationRule['when'], 'asked'>;
-export type PrEvent = NonNullable<AutomationRule['pr']>;
-
-export const TRIGGERS: [When, string, LucideIcon, string?][] = [
-  ['cron', 'Schedule', Clock],
-  ['file', 'File changes', FileDiff],
-  ['state', 'Session state', Activity],
-  ['pr', 'Pull request', GitPullRequest, 'GitHub (gh) or Bitbucket (twg)'],
-  ['ticket', 'New ticket', Ticket, "From the project's followed ticket views"],
-];
-
-/** The pull request events a rule can start on, as core's rule schema names them. */
-const PR_EVENTS: [PrEvent, string, LucideIcon][] = [
-  ['opened', 'Opened', GitPullRequest],
-  ['check-failed', 'Check fails', CircleX],
-  ['checks-passed', 'Checks pass', CircleCheck],
-  ['review-asked', 'Your review is asked', UserCheck],
-  ['review', 'Review', MessageSquareText],
-  ['comment', 'Comment', MessageCircle],
-];
+import { PR_EVENTS, type PrEvent, TRIGGERS, type When } from './triggers';
 
 /**
  * The rule dialog's When list: one row per trigger, the chosen one opening in place on its

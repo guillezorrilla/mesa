@@ -94,15 +94,8 @@ impl Pull {
         let number = crate::shared::js_json::number_text(self.number);
         let files = format!("repos/{}/pulls/{number}/files?per_page=100", self.at.repo);
         let args = ["api", &files, "--jq", ".[].previous_filename // empty"];
-        let ran = crate::shared::process::run("gh", &args, 30);
-        let ran = ran.ok_or_else(|| Failure::internal("gh did not answer in time"))?;
-        if !ran.ok {
-            let why = ran.detail().unwrap_or("it failed").to_owned();
-            return Err(Failure::internal(format!(
-                "gh could not list the files: {why}"
-            )));
-        }
-        Ok(ran.stdout.lines().map(str::to_owned).collect())
+        let listed = gh(&args, "list the files")?;
+        Ok(listed.lines().map(str::to_owned).collect())
     }
 
     /// The session that wrote it; none for one no session of this profile works on.
@@ -154,15 +147,21 @@ impl Pull {
             "--body",
             text,
         ];
-        let ran = crate::shared::process::run("gh", &args, 30);
-        let ran = ran.ok_or_else(|| Failure::internal("gh did not answer in time"))?;
-        if !ran.ok {
-            let why = ran.detail().unwrap_or("it failed").to_owned();
-            return Err(Failure::internal(format!("gh could not comment: {why}")));
-        }
-        let link = ran.stdout.trim();
+        let made = gh(&args, "comment")?;
+        let link = made.trim();
         Ok(crate::prs::list::https_url(link).then(|| link.to_owned()))
     }
+}
+
+/// What `gh` prints for `args`, which `what` says in its failure.
+fn gh(args: &[&str], what: &str) -> Result<String, Failure> {
+    let ran = crate::shared::process::run("gh", args, 30);
+    let ran = ran.ok_or_else(|| Failure::internal("gh did not answer in time"))?;
+    if !ran.ok {
+        let why = ran.detail().unwrap_or("it failed");
+        return Err(Failure::internal(format!("gh could not {what}: {why}")));
+    }
+    Ok(ran.stdout)
 }
 
 /// The pull request of `at` that `text` links to.

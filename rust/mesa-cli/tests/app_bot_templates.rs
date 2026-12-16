@@ -169,7 +169,7 @@ fn what_the_person_chose_goes_before_the_template() {
 }
 
 #[test]
-fn a_lead_runs_on_a_model_its_authors_do_not() {
+fn an_advisor_runs_on_a_model_its_authors_do_not() {
     let live = on_github();
     let args = ["create", "advisor", "--template", "advisor"];
     let made = done(&live, &[&args[..], &COVE].concat());

@@ -15,7 +15,7 @@ const TURN_STARTS_MS: i64 = 10_000;
 /// Whether the Home of the bot `name` can take a run now: a `WAITING` failure while the bot is
 /// paused, and while its Home works or waits on the person, as PR events wait. One that is asleep or not there is opened by the ask.
 pub fn ready(call: &Call, name: &str) -> Result<(), Failure> {
-    if crate::bots::store::get(call, name)?.get("paused").is_some() {
+    if crate::bots::store::is_paused(&crate::bots::store::get(call, name)?) {
         return Err(Failure::new(WAITING, crate::bots::held::refusal(name)));
     }
     let Some(home) = crate::bots::home::awake(call, name)? else {

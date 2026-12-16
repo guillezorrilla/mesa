@@ -29,19 +29,11 @@ const SHIPPED: &[(&str, &str)] = shipped![
     "docs-upkeep",
 ];
 /// What a template can need before its bot can work.
-pub(crate) const NEEDS: &[&str] = &["forge", "tracker", "slack"];
+const NEEDS: &[&str] = &["forge", "tracker", "slack"];
 
 fn schema() -> S {
-    let line = || Text {
-        trim: true,
-        min: 1,
-        max: 200,
-    };
-    let long = || Text {
-        trim: true,
-        min: 1,
-        max: 20_000,
-    };
+    let line = || filled(200);
+    let long = || filled(20_000);
     let milestone = obj(vec![
         ("text", line()),
         ("measure", line()),

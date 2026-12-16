@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 use crate::bots::crew::Crew;
 use crate::bots::note::Recorded;
-use crate::bots::proposals::kinds;
+use crate::bots::proposals::summary::summary;
 use crate::bots::store;
 use crate::cli::dispatch::Call;
 use crate::reports::delivery::PROPOSAL;
@@ -18,7 +18,7 @@ const WORDS: usize = 300;
 
 /// What its bot reads of `proposal` once it is answered or expired.
 fn words(proposal: &Value) -> String {
-    let what = short(&kinds::summary(proposal), WORDS).unwrap_or_default();
+    let what = short(&summary(proposal), WORDS).unwrap_or_default();
     let outcome = match proposal["state"].as_str() {
         Some("applied") => "was applied by the person".to_owned(),
         Some("undone") => {
@@ -41,7 +41,7 @@ pub(crate) fn tell(call: &Call, proposal: &Value) -> Result<(), String> {
     let unkept = || "its bot could not be told: the report was not kept".to_owned();
     let crew = Crew::load(call).map_err(|failure| failure.message)?;
     let bots = store::list(call).map_err(|failure| failure.message)?;
-    let bot = bots.iter().find(|b| b["id"] == proposal["bot"]);
+    let bot = store::by_id(&bots, &proposal["bot"]);
     let home = bot
         .and_then(|b| crew.home(b["name"].as_str()?))
         .map_or(&proposal["session"], |home| &home["id"]);
@@ -96,7 +96,7 @@ pub(crate) fn receipt(call: &Call, name: &str, proposal: &Value) -> Recorded {
         Some("undone") => "undid",
         _ => "applied",
     };
-    let what = short(&kinds::summary(proposal), WORDS).unwrap_or_default();
+    let what = short(&summary(proposal), WORDS).unwrap_or_default();
     let action = crate::receipts::write::Action {
         kind_type: "action",
         kind: "answer",

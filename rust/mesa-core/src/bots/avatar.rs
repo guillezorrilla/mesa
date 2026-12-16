@@ -84,7 +84,7 @@ pub(crate) fn checked(bot: &Value, text: &str) -> Result<String, Failure> {
         ANIMALS.join(", "),
         COLORS.join(", ")
     );
-    Err(Failure::new("usage", message))
+    Err(Failure::usage(message))
 }
 
 /// `mesa bots avatars`: every id, and with `--for` the one a new bot of that name gets.

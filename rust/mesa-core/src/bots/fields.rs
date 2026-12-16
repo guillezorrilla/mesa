@@ -63,10 +63,6 @@ const OPTIONAL: &[&str] = &[
 /// More workers at once than this is a typing mistake.
 const MAX_WORKERS: u64 = 100;
 
-fn usage(message: String) -> Failure {
-    Failure::new("usage", message)
-}
-
 /// When a change of `key` applies.
 pub(crate) fn applies(key: &str) -> &'static str {
     FIELDS
@@ -80,7 +76,7 @@ pub(crate) fn pairs(words: &[String]) -> Result<Vec<(&str, &str)>, Failure> {
     if words.is_empty() || !words.len().is_multiple_of(2) {
         let message =
             "give each field its value: mesa bots set <name> <key> <value> [<key> <value>...]";
-        return Err(usage(message.into()));
+        return Err(Failure::usage(message));
     }
     let mut pairs: Vec<(&str, &str)> = Vec::new();
     for pair in words.chunks(2) {
@@ -88,10 +84,10 @@ pub(crate) fn pairs(words: &[String]) -> Result<Vec<(&str, &str)>, Failure> {
         if !FIELDS.iter().any(|(name, _)| *name == key) {
             let names: Vec<&str> = FIELDS.iter().map(|(name, _)| *name).collect();
             let message = format!("a bot has no {key}; its fields are {}", names.join(", "));
-            return Err(usage(message));
+            return Err(Failure::usage(message));
         }
         if pairs.iter().any(|(given, _)| *given == key) {
-            return Err(usage(format!("{key} is given twice")));
+            return Err(Failure::usage(format!("{key} is given twice")));
         }
         pairs.push((key, &pair[1]));
     }
@@ -127,10 +123,10 @@ pub(crate) fn put(bot: &mut Value, key: &str, text: &str) -> Result<(), Failure>
             let message = format!(
                 "a bot's name is lowercase letters, digits and dashes, at most 40, such as scout, not {text}"
             );
-            return Err(usage(message));
+            return Err(Failure::usage(message));
         }
         "agent" if !crate::bots::store::AGENTS.contains(&text) => {
-            return Err(usage(format!(
+            return Err(Failure::usage(format!(
                 "a bot's agent is claude or codex, not {text}"
             )));
         }
@@ -139,7 +135,7 @@ pub(crate) fn put(bot: &mut Value, key: &str, text: &str) -> Result<(), Failure>
                 "permissionMode is {}, not {text}",
                 BOT_MODE_NAMES.join(", ")
             );
-            return Err(usage(message));
+            return Err(Failure::usage(message));
         }
         "maxWorkers" => match text.parse::<u64>() {
             Ok(limit) if limit <= MAX_WORKERS => json!(limit),
@@ -147,7 +143,7 @@ pub(crate) fn put(bot: &mut Value, key: &str, text: &str) -> Result<(), Failure>
                 let message = format!(
                     "maxWorkers is a whole number up to {MAX_WORKERS}, 0 for no limit, not {text}"
                 );
-                return Err(usage(message));
+                return Err(Failure::usage(message));
             }
         },
         "advisorLines" => match text.parse::<u64>() {
@@ -156,7 +152,7 @@ pub(crate) fn put(bot: &mut Value, key: &str, text: &str) -> Result<(), Failure>
                 let message = format!(
                     "advisorLines is how many changed lines an advisor signs off by itself, such as 400, not {text}"
                 );
-                return Err(usage(message));
+                return Err(Failure::usage(message));
             }
         },
         "advisorChecks" => json!(crate::bots::advisor::link::checks(text)?),
@@ -165,14 +161,14 @@ pub(crate) fn put(bot: &mut Value, key: &str, text: &str) -> Result<(), Failure>
             _ => {
                 let message =
                     format!("budgetUsdPerWeek is dollars such as 5, 0 for no budget, not {text}");
-                return Err(usage(message));
+                return Err(Failure::usage(message));
             }
         },
         "showInSessions" => match text {
             "true" => json!(true),
             "false" => json!(false),
             _ => {
-                return Err(usage(format!(
+                return Err(Failure::usage(format!(
                     "showInSessions is true or false, not {text}"
                 )));
             }
@@ -246,21 +242,21 @@ pub(crate) fn check(call: &Call, bot: &Value) -> Result<(), Failure> {
     for (model, effort) in [("model", "effort"), ("workerModel", "workerEffort")] {
         let (model, effort) = (bot[model].as_str(), bot[effort].as_str());
         if let Some(message) = crate::agents::command::session_model_refusal(agent, model, effort) {
-            return Err(usage(message));
+            return Err(Failure::usage(message));
         }
     }
     let skills = bot["skills"].as_array().into_iter().flatten();
     for skill in skills.filter_map(Value::as_str) {
         if crate::skills::service::in_library(skill) != Some(true) {
             let message = format!("no skill {skill} in Mesa's library; see mesa skills list");
-            return Err(usage(message));
+            return Err(Failure::usage(message));
         }
     }
     if bot.get("branchPrefix").is_some() {
         let branch = crate::bots::worktree::branch(bot);
         crate::git::command::checked_branch("/", &branch)
             .map_err(Failure::from)?
-            .map_err(usage)?;
+            .map_err(Failure::usage)?;
     }
     Ok(())
 }

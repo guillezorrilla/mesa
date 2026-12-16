@@ -16,7 +16,7 @@ const ICONS: Record<BotNeed['need'], LucideIcon> = {
 function useFix(need: BotNeed, project: string, bots: Bots) {
   const openSettings = useOpenSettings();
   const leave = (go: () => void) => () => {
-    bots.openDialog(undefined);
+    bots.closeDialog();
     go();
   };
   if (need.ready || need.need === 'slack' || project === GENERAL_PROJECT) return undefined;

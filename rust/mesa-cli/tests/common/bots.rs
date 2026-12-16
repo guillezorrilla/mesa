@@ -146,9 +146,25 @@ pub fn runs(live: &Live) -> Value {
     said["data"]["runs"].clone()
 }
 
+/// What `mesa <args>` gives.
+pub fn mesa(live: &Live, args: &[&str], env: &[(&str, &str)]) -> Value {
+    live.json(&[args, &["--json"]].concat(), env)["data"].clone()
+}
+
 /// What `mesa bots <args>` gives, run as the person.
 pub fn done(live: &Live, args: &[&str]) -> Value {
-    live.json(&[&["bots"], args, &["--json"]].concat(), &[])["data"].clone()
+    mesa(live, &[&["bots"], args].concat(), &[])
+}
+
+/// What the advisors were asked, newest first.
+pub fn advisor_log(live: &Live) -> Value {
+    mesa(live, &["advisor", "log"], &[])
+}
+
+/// The Home of `bot`.
+pub fn home_of(live: &Live, bot: &str) -> String {
+    let home = done(live, &["show", bot])["home"].clone();
+    home.as_str().unwrap().to_owned()
 }
 
 /// What the bot of session `home` proposes from it.

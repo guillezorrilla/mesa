@@ -1,6 +1,7 @@
 import type { BotDetail } from '@mesa/core';
-import { plainLine, shortAgo } from '@mesa/core/browser';
+import { plainLine } from '@mesa/core/browser';
 import { Clock, MessageSquare } from 'lucide-react';
+import { AgoTime } from '@/components/AgoTime';
 
 /** What the pause holds back, in the order Resume gives it. */
 export function WaitingRows({ waiting }: { waiting: BotDetail['waiting'] }) {
@@ -23,12 +24,7 @@ export function WaitingRows({ waiting }: { waiting: BotDetail['waiting'] }) {
             <span className="min-w-0 flex-1 truncate" title={text}>
               {text}
             </span>
-            <time
-              dateTime={each.since}
-              className="shrink-0 text-muted-foreground text-xs tabular-nums"
-            >
-              {shortAgo(each.since, Date.now())}
-            </time>
+            <AgoTime at={each.since} />
           </li>
         );
       })}

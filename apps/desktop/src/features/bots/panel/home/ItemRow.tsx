@@ -1,5 +1,5 @@
 import type { BotItem } from '@mesa/core';
-import { shortAgo } from '@mesa/core/browser';
+import { AgoTime } from '@/components/AgoTime';
 import { useOpenItem } from '../../activity/openItem';
 import { itemMark } from '../itemState';
 
@@ -27,9 +27,7 @@ export function ItemRow({ item }: { item: BotItem }) {
             className="size-1.5 shrink-0 rounded-full bg-state-working"
           />
         )}
-        <time dateTime={at} className="shrink-0 text-muted-foreground text-xs tabular-nums">
-          {shortAgo(at, Date.now())}
-        </time>
+        <AgoTime at={at} />
       </button>
     </li>
   );

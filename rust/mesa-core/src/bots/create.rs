@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use crate::bots::command::{shown, taken, words};
 use crate::bots::crew::{self, Crew};
 use crate::bots::note::{self, Change, Recorded};
-use crate::bots::{avatar, fields, goals, name, store};
+use crate::bots::{avatar, fields, goals, name, note_text, store};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 
@@ -72,7 +72,7 @@ pub(crate) fn record(
         (None, Some(goal)) => name::from_goal(goal, bots),
         (None, None) => {
             let message = "give the bot a name, or a goal to name it after (--goal)";
-            return Err(Failure::new("usage", message));
+            return Err(Failure::usage(message));
         }
     };
     if store::position(bots, &name).is_some() {
@@ -123,10 +123,10 @@ pub(crate) fn made(
         };
         let ((), recorded) = note::change(call, config, &of, |body| {
             if let Some(purpose) = &purpose {
-                note::set_purpose(body, purpose);
+                note_text::set_purpose(body, purpose);
             }
             // One that knows what it is for needs no first chat about it.
-            if note::purpose(body).is_empty() {
+            if note_text::purpose(body).is_empty() {
                 bot["setup"] = json!("pending");
             }
             more(&mut bot, body);
@@ -145,7 +145,7 @@ pub(crate) fn create(call: &Call) -> Result<ExitCode, Failure> {
     }
     if let Some(flag) = ["enable", "dry-run"].iter().find(|f| call.values.given(f)) {
         let message = format!("--{flag} goes with --template");
-        return Err(Failure::new("usage", message));
+        return Err(Failure::usage(message));
     }
     let new = New::given(call, call.one("name"));
     let (bot, kept, recorded) = made(call, &config, &new, |_, _| {})?;

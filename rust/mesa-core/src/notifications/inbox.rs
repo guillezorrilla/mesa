@@ -112,6 +112,30 @@ fn parsed_state(value: &Value) -> Option<Value> {
         .then_some(state)
 }
 
+/// A notice of an automation or a bot, on no session, which opens `opens`: the Inbox or Automations.
+pub(crate) fn automation_item(
+    at: &Value,
+    title: String,
+    detail: Value,
+    fingerprint: String,
+    opens: &str,
+) -> Value {
+    json!({
+        "session": "",
+        "at": at,
+        "kind": "automation",
+        "title": title,
+        "detail": detail,
+        "fingerprint": fingerprint,
+        "target": {"kind": opens},
+    })
+}
+
+/// As much of `text` as a notice's title shows.
+pub(crate) fn title(text: &str) -> String {
+    text.chars().take(200).collect()
+}
+
 /// `doctorItem` in inbox-items.ts.
 fn doctor_item(f: &Value) -> Option<Value> {
     let (name, status) = (f["name"].as_str()?, f["status"].as_str()?);
@@ -163,15 +187,13 @@ fn failure_items(runs: &[Value]) -> Option<Vec<Value>> {
                 .get("reason")
                 .and_then(Value::as_str)
                 .unwrap_or("Review the failed run in Automations.");
-            Some(json!({
-                "session": "",
-                "at": at,
-                "kind": "automation",
-                "title": format!("Automation failed: {}", run["rule"]["name"].as_str()?),
-                "detail": detail,
-                "fingerprint": format!("automation:{}", run["id"].as_str()?),
-                "target": {"kind": "automations"},
-            }))
+            Some(automation_item(
+                &at,
+                format!("Automation failed: {}", run["rule"]["name"].as_str()?),
+                detail.into(),
+                format!("automation:{}", run["id"].as_str()?),
+                "automations",
+            ))
         })
         .collect()
 }
@@ -187,15 +209,17 @@ fn approval_items(runs: &[Value]) -> Vec<Value> {
         .filter(asks)
         .map(|run| {
             let rule = &run["rule"];
-            json!({
-                "session": "",
-                "at": run["trigger"]["at"],
-                "kind": "automation",
-                "title": format!("{} asks before it runs {}", text(&rule["bot"]), text(&rule["name"])),
-                "detail": "Approve or cancel it in Automations.",
-                "fingerprint": format!("approve:{}", text(&run["id"])),
-                "target": {"kind": "automations"},
-            })
+            automation_item(
+                &run["trigger"]["at"],
+                format!(
+                    "{} asks before it runs {}",
+                    text(&rule["bot"]),
+                    text(&rule["name"])
+                ),
+                "Approve or cancel it in Automations.".into(),
+                format!("approve:{}", text(&run["id"])),
+                "automations",
+            )
         })
         .collect()
 }
@@ -217,15 +241,13 @@ fn budget_items(runs: &[Value]) -> Vec<Value> {
             continue;
         }
         stopped.push(bot);
-        items.push(json!({
-            "session": "",
-            "at": run["trigger"]["at"],
-            "kind": "automation",
-            "title": format!("{bot} has spent its weekly budget"),
-            "detail": "Its Heartbeat and check-ins are skipped until its last 7 days cost less. It still answers you.",
-            "fingerprint": format!("budget:{}", run["id"].as_str().unwrap_or_default()),
-            "target": {"kind": "automations"},
-        }));
+        items.push(automation_item(
+            &run["trigger"]["at"],
+            format!("{bot} has spent its weekly budget"),
+            "Its Heartbeat and check-ins are skipped until its last 7 days cost less. It still answers you.".into(),
+            format!("budget:{}", run["id"].as_str().unwrap_or_default()),
+            "automations",
+        ));
     }
     items
 }
@@ -271,7 +293,7 @@ fn gate_items(file: Option<&Value>) -> Option<Vec<Value>> {
                     "session": coordinator.unwrap_or(""),
                     "at": g["at"],
                     "kind": "gate",
-                    "title": question.chars().take(200).collect::<String>(),
+                    "title": title(question),
                     "gate": {"id": g["id"], "options": g["options"], "question": question},
                     "fingerprint": format!("gate:{}", g["id"].as_str()?),
                     "target": target,

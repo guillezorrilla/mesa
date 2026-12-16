@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use crate::bots::cost::Costs;
 use crate::bots::crew::Crew;
-use crate::bots::{fields, note, store};
+use crate::bots::{fields, note, note_text, store};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 
@@ -101,8 +101,8 @@ fn session_row(record: &Value) -> Value {
 pub(crate) fn shown(config: &Value, mut bot: Value) -> Result<Value, Failure> {
     let name = bot["name"].as_str().unwrap_or_default().to_owned();
     let body = note::body(config, &name)?;
-    bot["purpose"] = json!(note::purpose(&body));
-    bot["memory"] = json!(note::memory(&body));
+    bot["purpose"] = json!(note_text::purpose(&body));
+    bot["memory"] = json!(note_text::memory(&body));
     bot["note"] = json!(note::path(&name));
     Ok(fields::settled(bot))
 }
@@ -112,5 +112,5 @@ pub(crate) fn words(value: &Value) -> String {
 }
 
 pub(crate) fn taken(name: &str) -> Failure {
-    Failure::new("usage", format!("there is a bot named {name} already"))
+    Failure::usage(format!("there is a bot named {name} already"))
 }

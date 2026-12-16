@@ -17,6 +17,9 @@ export type Tile = keyof typeof TILES;
 /** A tile colour at full strength, as the picker shows it. */
 export const tileColor = (tile: Tile) => `var(--series-${TILES[tile]})`;
 
+/** The avatar of a bot none was chosen for. */
+export const DEFAULT_AVATAR = 'cat-blue';
+
 /**
  * An avatar id's two parts (`fox-blue`). The CLI sends only ids it knows; one this app does not
  * draw shows as one of its own animals, the same each time.

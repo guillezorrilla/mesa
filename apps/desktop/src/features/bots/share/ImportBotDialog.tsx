@@ -49,7 +49,7 @@ export function ImportBotDialog(props: {
         testId: 'import-bot',
         disabled: acting || !file || !botName(name),
       }}
-      onCancel={() => bots.openDialog(undefined)}
+      onCancel={() => bots.closeDialog()}
       onSubmit={() =>
         void act(async () => {
           if (!file) return undefined;
@@ -63,7 +63,7 @@ export function ImportBotDialog(props: {
             return undefined;
           }
           await bots.refresh();
-          bots.openDialog(undefined);
+          bots.closeDialog();
           return said(`Imported ${botLabel(reply.data.name)}`, reply.data);
         })
       }

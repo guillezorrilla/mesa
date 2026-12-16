@@ -87,7 +87,7 @@ pub(crate) fn plan(
     given: New,
     enable: &[&str],
 ) -> Result<Plan, Failure> {
-    let usage = |message: String| Failure::new("usage", message);
+    let usage = |message: String| Failure::usage(message);
     let text = |key: &str| template[key].as_str().unwrap_or_default();
     let names = catalog::rule_names(template);
     if let Some(unknown) = enable.iter().find(|name| !names.contains(name)) {

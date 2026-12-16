@@ -20,7 +20,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { ProjectField } from '@/features/sessions/fields/ProjectField';
 import { useAct } from '@/lib/useAct';
 import { useCommand, useRun } from '@/lib/useCommand';
-import { AutomationWhenField, type PrEvent, type When } from './AutomationWhenField';
+import { AutomationWhenField } from './AutomationWhenField';
+import type { PrEvent, When } from './triggers';
 
 /** The agents an automation can run, as core's rule schema allows them. */
 const AUTOMATION_AGENTS: NonNullable<AutomationRule['agent']>[] = ['claude', 'codex'];

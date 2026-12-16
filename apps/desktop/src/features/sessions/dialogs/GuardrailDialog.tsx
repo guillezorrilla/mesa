@@ -1,5 +1,5 @@
 import type { GuardrailCheck } from '@mesa/core';
-import { percent } from '@mesa/core/browser';
+import { percent, upperFirst } from '@mesa/core/browser';
 import { Play, Send } from 'lucide-react';
 import { ActionDialog } from '@/components/ActionDialog';
 
@@ -8,7 +8,6 @@ export const guardrailOf = (error: { code: string; details?: unknown }) =>
   error.code === 'guardrail_blocked' ? (error.details as GuardrailCheck) : undefined;
 
 /** The first letter up. */
-const upper = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 
 /** What the guardrail stopped on a row's Send. Its submit says to do it anyway. */
 const ACTIONS = {
@@ -38,13 +37,13 @@ export function GuardrailDialog(props: {
       const statement = question?.kind === 'Noul' ? question.statement : a.id;
       return [statement, percent(a.probabilities)];
     }
-    return [upper(a.id), `${a.answer}, ${percent(a.confidence)} sure`];
+    return [upperFirst(a.id), `${a.answer}, ${percent(a.confidence)} sure`];
   });
   return (
     <ActionDialog
       testId="guardrail-dialog"
       title={`The guardrail asks before ${props.about}`}
-      description={`${upper(reason)}.`}
+      description={`${upperFirst(reason)}.`}
       submit={{
         label: (
           <>

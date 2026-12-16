@@ -44,7 +44,7 @@ export function NewBotDialog(props: {
   const bot = useNewBot(props);
   const { choice, template, suggestion, project } = bot;
   const [runsWith, setRunsWith] = useState('');
-  const close = () => bots.openDialog(undefined);
+  const close = () => bots.closeDialog();
   const create = () =>
     void act(async () => {
       if (!bot.ready) return undefined;
