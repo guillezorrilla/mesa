@@ -27,6 +27,8 @@ const GH: &str = r#"case "$1 $2" in
 esac
 exit 97
 "#;
+const SIGNED_OUT: &str =
+    "[ \"$1\" = --version ] && echo 'gh version 2.83.10 (2025-11-04)' || exit 1\n";
 const TWG: &str = r#"case "$1 $2 $3" in
   '--version  ') echo '1.0.0'; exit 0 ;;
   whoami*) echo '{"data": {"accountId": "me"}}'; exit 0 ;;
@@ -208,16 +210,16 @@ fn a_github_issues_label_or_comment_asks_the_bot_once() {
         "{notices}"
     );
     assert_eq!(notices.matches("but may not").count(), 1, "{notices}");
-    // Its pull requests need the CLI: the place still asks, and says what they lack.
+    // Its pull requests need gh signed in: the place still asks, and says what they lack.
     origin(&live, "https://github.com/acme/lantern-cove.git");
-    std::fs::remove_file(live.bin.join("gh")).unwrap();
+    live.tool("gh", SIGNED_OUT);
     let shown = live.json(&["bots", "show", "scout", "--json"], &[])["data"].clone();
     let github = &shown["asks"]["places"][0];
     assert_eq!(
         (&github["state"], &github["asks"]),
         (&json!("ready"), &json!(["tickets"]))
     );
-    assert_eq!(github["gap"]["state"], "not-installed", "{github}");
+    assert_eq!(github["gap"]["state"], "not-connected", "{github}");
 }
 
 #[test]
@@ -428,6 +430,16 @@ fn a_comment_on_a_bitbucket_pull_request_asks() {
     tick(&live);
     assert_eq!(problem(), None);
     assert_eq!(asks(&live).pop().unwrap().0, "queued");
+    std::fs::remove_file(live.bin.join("twg")).unwrap();
+    let shown = live.json(&["bots", "show", "scout", "--json"], &[])["data"]["asks"].clone();
+    let place = &shown["places"][0];
+    assert_eq!(
+        (&place["state"], &place["next"]),
+        (
+            &json!("not-installed"),
+            &json!("brew install atlassian/twg/twg")
+        )
+    );
 }
 
 #[test]
@@ -552,11 +564,10 @@ fn show_says_each_place_of_the_project_and_what_keeps_one_from_asking() {
         jira["problem"].as_str().is_some_and(|p| p.contains("Jira")),
         "{jira}"
     );
-    live.tool("gh", "exit 1");
-    std::fs::remove_file(live.bin.join("gh")).unwrap();
+    live.tool("gh", SIGNED_OUT);
     let github = asks()["places"][1].clone();
     assert_eq!(
         (&github["state"], &github["next"]),
-        (&json!("not-installed"), &json!("brew install gh"))
+        (&json!("not-connected"), &json!("gh auth login --web"))
     );
 }
