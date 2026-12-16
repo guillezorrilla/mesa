@@ -53,17 +53,17 @@ export const botsCommands = {
   'bots.create': commandWith<
     {
       name: string;
-      purpose: string;
+      goal: string;
       avatar?: string;
       project?: string;
       agent?: string;
       model?: string;
     },
     Recorded<BotDetail>
-  >(({ name, purpose, avatar, project, agent, model }) => [
+  >(({ name, goal, avatar, project, agent, model }) => [
     'bots',
     'create',
-    `--purpose=${purpose}`,
+    `--goal=${goal}`,
     ...(avatar ? [`--avatar=${avatar}`] : []),
     ...(project ? [`--project=${project}`] : []),
     ...(agent ? [`--agent=${agent}`] : []),

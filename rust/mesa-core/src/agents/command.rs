@@ -54,7 +54,7 @@ pub fn capabilities(agent: &str) -> serde_json::Value {
     })
 }
 
-/// `MESA_SESSION_COMMANDS`: the Mesa commands a session's agent runs unasked.
+/// The vault's and the Decision model's commands, which any run's agent runs unasked.
 const MESA_COMMANDS: [&str; 7] = [
     "mesa vault context",
     "mesa vault search",
@@ -65,17 +65,33 @@ const MESA_COMMANDS: [&str; 7] = [
     "mesa vault save",
 ];
 
-/// `CLAUDE_MESA_ALLOW`: one argv word, `--allowedTools=Bash(<command>:*),...`.
-pub fn claude_mesa_allow() -> String {
-    format!("--allowedTools={}", mesa_rules().join(","))
+/// What a session says to Mesa as its work, unasked too: what it reports to its parent, what it asks
+/// its advisor, and what a bot keeps of its own. None starts anything or acts outside Mesa.
+const WORK_COMMANDS: [&str; 5] = [
+    "mesa report",
+    "mesa advisor ask",
+    "mesa advisor plan",
+    "mesa bots remember",
+    "mesa bots items",
+];
+
+/// `MESA_SESSION_COMMANDS`: the Mesa commands a session's agent runs unasked.
+pub(crate) fn session_commands() -> impl Iterator<Item = &'static str> {
+    MESA_COMMANDS.into_iter().chain(WORK_COMMANDS)
 }
 
-/// `CLAUDE_MESA_TOOLS`: Claude Code's allow rule for each Mesa command.
+/// `CLAUDE_MESA_ALLOW`: one argv word, `--allowedTools=Bash(<command>:*),...`.
+pub fn claude_mesa_allow() -> String {
+    format!("--allowedTools={}", allow(session_commands()).join(","))
+}
+
+/// `CLAUDE_MESA_TOOLS`: Claude Code's allow rule for each Mesa command of a headless run.
 pub fn mesa_rules() -> Vec<String> {
-    MESA_COMMANDS
-        .iter()
-        .map(|c| format!("Bash({c}:*)"))
-        .collect()
+    allow(MESA_COMMANDS.into_iter())
+}
+
+fn allow(commands: impl Iterator<Item = &'static str>) -> Vec<String> {
+    commands.map(|c| format!("Bash({c}:*)")).collect()
 }
 
 /// `plainWord`: as is when it holds nothing the shell reads, else single-quoted.
@@ -591,6 +607,25 @@ mod tests {
         let c = start_command("claude", &launch, &s).unwrap();
         assert!(c.starts_with("claude --session-id u --dangerously-skip-permissions --model opus '--allowedTools=Bash(mesa vault context:*),"));
         assert!(c.ends_with(" 'it'\\''s'"));
+    }
+
+    #[test]
+    fn a_session_reports_and_asks_its_advisor_unasked_and_a_headless_run_does_not() {
+        let session = claude_mesa_allow();
+        assert!(
+            session.contains("Bash(mesa report:*)")
+                && session.contains("Bash(mesa advisor plan:*)")
+        );
+        assert!(!mesa_rules().contains(&"Bash(mesa report:*)".to_owned()));
+        // What acts outside Mesa or starts an agent still asks.
+        for asks in [
+            "mesa worker",
+            "mesa merge",
+            "mesa send",
+            "mesa advisor answer",
+        ] {
+            assert!(!session_commands().any(|c| asks.starts_with(c)), "{asks}");
+        }
     }
 
     #[test]

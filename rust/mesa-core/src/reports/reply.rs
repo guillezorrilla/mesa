@@ -91,16 +91,17 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 .collect::<Vec<_>>()
         );
         Some((state, Some((question, report))))
-    })?;
+    });
     let (question, report) = match claimed {
-        Ok(Some(claim)) => claim,
-        Ok(None) => {
+        None => return Some(crate::profile::fresh::unchanged(file).answer(json)),
+        Some(Ok(Some(claim))) => claim,
+        Some(Ok(None)) => {
             return Some(usage_error(
                 json,
                 &format!("question {id} was answered meanwhile"),
             ));
         }
-        Err(message) => return Some(fail(json, "invalid_config", &message)),
+        Some(Err(message)) => return Some(fail(json, "invalid_config", &message)),
     };
     let prompt = format!("[mesa] answer to your question {id}:\n{answer}");
     let flags = crate::sessions::input::send::Flags {

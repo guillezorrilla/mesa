@@ -23,21 +23,10 @@ const EVENTS: &[Event] = &[
 
 const TRUST_HINT: &str = "The next Codex start asks you to review hooks: choose \"Review hooks\" in \"Hooks need review\" and trust Mesa's entries.";
 
-/// `MESA_SESSION_COMMANDS`: the commands a session's agent runs unasked.
-const COMMANDS: [&str; 7] = [
-    "mesa vault context",
-    "mesa vault search",
-    "mesa vault read",
-    "mesa vault goals",
-    "mesa decisions evaluate",
-    "mesa decisions advise",
-    "mesa vault save",
-];
-
-/// `CODEX_MESA_RULES`: one allowed prefix per command.
+/// `CODEX_MESA_RULES`: one allowed prefix per command, which Codex runs unasked and outside its
+/// sandbox, where Mesa's files can be written.
 fn rules_text() -> String {
-    COMMANDS
-        .iter()
+    crate::agents::command::session_commands()
         .map(|c| {
             let words: Vec<&str> = c.split(' ').collect();
             format!(

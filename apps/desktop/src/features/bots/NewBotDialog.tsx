@@ -62,7 +62,7 @@ export function NewBotDialog(props: {
         ? await run('bots.accept', { ...start, id: suggestion.id })
         : template
           ? await run('bots.createFrom', { ...start, template: template.id })
-          : await run('bots.create', { ...given, purpose: goal });
+          : await run('bots.create', { ...given, goal });
       if (!made) return undefined;
       await bots.refresh();
       close();

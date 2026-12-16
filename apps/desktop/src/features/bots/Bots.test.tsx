@@ -35,6 +35,31 @@ test('two bots, one with a worker: the one whose session is open is marked, a cl
   ]);
 });
 
+test('a paused bot starts nothing when its row is opened: it offers Resume, or shows the chat it had', async () => {
+  const paused = { ...standup, paused: { at: '2026-12-15T09:00:00.000Z', waiting: [] } };
+  const answers = {
+    'bots resume': () => envelope({ items: [{ name: paused.name, ok: true, result: {} }] }),
+  };
+  const never = await show([paused], [], answers);
+  await click(never.byTestId('sidebar-bot')[0]);
+  expect(never.asked('bots chat')).toEqual([]);
+  expect(never.views).toEqual([]);
+  expect(never.byTestId('toast')[0]?.textContent).toContain('Daily standup is paused');
+  await click(never.byTestId('toast-link')[0]);
+  expect(never.asked('bots resume')).toHaveLength(1);
+  expect(never.views).toEqual([{ kind: 'session', id: 'cccccccc' }]);
+
+  const ended = managedRow('dddddddd', {
+    bot: paused.name,
+    home: true,
+    endedAt: '2026-12-15T08:00:00.000Z',
+  });
+  const once = await show([paused], [ended], answers);
+  await click(once.byTestId('sidebar-bot')[0]);
+  expect(once.asked('bots chat')).toEqual([]);
+  expect(once.views).toEqual([{ kind: 'session', id: 'dddddddd' }]);
+});
+
 test('the open bot unfolds its chat and workers until it is folded, which is remembered', async () => {
   const threads = [{ channel: 'harbour', text: 'is CI red for you?', at: home.startedAt }];
   const open = () => show([{ ...scout, threads }, standup], [home, worker]);

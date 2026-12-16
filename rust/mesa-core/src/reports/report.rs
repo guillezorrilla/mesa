@@ -192,10 +192,7 @@ pub(crate) fn written_or<R>(written: Option<Result<R, String>>, file: &Path) -> 
     match written {
         Some(Ok(r)) => Ok(r),
         Some(Err(message)) => Err(Failure::new("invalid_config", message)),
-        None => Err(Failure::new(
-            "invalid_config",
-            format!("{}: (root): Invalid input", file.display()),
-        )),
+        None => Err(crate::profile::fresh::unchanged(file)),
     }
 }
 

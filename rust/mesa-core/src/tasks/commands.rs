@@ -106,16 +106,7 @@ pub(crate) fn change<R>(
     });
     match changed {
         Some(result) => result,
-        None => Err(match read_json(file) {
-            None => Failure::new(
-                "invalid_config",
-                format!("{}: task graphs is not valid JSON", file.display()),
-            ),
-            Some(_) => {
-                let lock = std::path::PathBuf::from(format!("{}.lock", file.display()));
-                crate::shared::state::locked_by("task graphs", &lock, "task graphs")
-            }
-        }),
+        None => Err(crate::profile::fresh::unchanged(file)),
     }
 }
 
@@ -363,10 +354,7 @@ fn report_gate(call: &Call, gate: &Value, coordinator: &str) -> Result<(), Failu
     match added {
         Some(Ok(())) => Ok(()),
         Some(Err(message)) => Err(Failure::new("invalid_config", message)),
-        None => {
-            let message = format!("could not add the gate report to {file}");
-            Err(Failure::internal(message))
-        }
+        None => Err(crate::profile::fresh::unchanged(Path::new(&file))),
     }
 }
 

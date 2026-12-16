@@ -117,6 +117,7 @@ pub fn fail_with(
     if QUIET.with(|q| q.get()) {
         return exit;
     }
+    let message = &*in_sandbox(code, message);
     let mut failed = json!({"ok": false, "error": {"code": code, "message": message}});
     if let Some(details) = details {
         failed["error"]["details"] = details;
@@ -130,6 +131,21 @@ pub fn fail_with(
         print(std::io::stderr().lock(), message);
     }
     exit
+}
+
+/// `message`, with what to do when Codex's sandbox is why the command failed: it keeps mesa from
+/// writing its own files, so a lock or a write is refused wherever it comes, and the same command
+/// run with escalated permissions is outside it. Codex names its sandbox in the environment.
+fn in_sandbox<'a>(code: &str, message: &'a str) -> std::borrow::Cow<'a, str> {
+    let sandboxed = std::env::var_os("CODEX_SANDBOX").is_some_and(|name| !name.is_empty());
+    let its_own = matches!(
+        code,
+        "usage" | "not_found" | "guardrail_blocked" | "needs_approval"
+    );
+    if !sandboxed || its_own {
+        return message.into();
+    }
+    format!("{message}\nMesa cannot write its files in Codex's sandbox: run the same command again asking for escalated permissions.").into()
 }
 
 /// EXIT_CODES in core's lib/result.ts.

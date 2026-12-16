@@ -3,30 +3,61 @@
 
 use serde_json::Value;
 
-use crate::bots::{goals, note, note_text, setup_brief};
+use crate::bots::{goals, note, note_text, proposals, setup_brief};
+use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 
 /// How long the brief may be as a word of the one shell line tmux takes (launch.rs
 /// `command_refusal`, 12,000 bytes), so the agent's flags and a handoff's note line fit beside it.
 const MAX_BYTES: usize = 8_500;
 const GOALS_BYTES: usize = 1_500;
+/// How many of its waiting proposals the brief names, and how much of each.
+const PROPOSALS: usize = 5;
+const PROPOSAL_CHARS: usize = 120;
 
 /// The goal of `bot`'s next Home session.
-pub(crate) fn goal(config: &Value, bot: &Value) -> Result<String, Failure> {
+pub(crate) fn goal(call: &Call, config: &Value, bot: &Value) -> Result<String, Failure> {
     let name = bot["name"].as_str().unwrap_or_default();
     let body = note::body(config, name)?;
+    let mut open = proposals::store::open(call)?;
+    open.retain(|proposal| proposal["bot"] == bot["id"]);
     Ok(text(
         bot,
         note_text::purpose(&body),
+        &waiting(&open, name),
         &note_text::memory(&body),
     ))
 }
 
-fn text(bot: &Value, purpose: &str, memory: &[&str]) -> String {
+/// What the brief says of the proposals `open` of the bot `name`, the newest first.
+fn waiting(open: &[Value], name: &str) -> String {
+    if open.is_empty() {
+        return String::new();
+    }
+    let line = |proposal: &Value| {
+        let what = proposals::summary::summary(proposal);
+        format!(
+            "- {} {}",
+            proposal["id"].as_str().unwrap_or_default(),
+            crate::shared::untrusted::short(&what, PROPOSAL_CHARS).unwrap_or_default()
+        )
+    };
+    let mut lines: Vec<String> = open.iter().rev().take(PROPOSALS).map(line).collect();
+    if open.len() > PROPOSALS {
+        let more = open.len() - PROPOSALS;
+        lines.push(format!("- and {more} more: mesa bots proposals {name}"));
+    }
+    format!(
+        "\n\nWhat you proposed that still waits for the person, so do not propose it again:\n{}",
+        lines.join("\n")
+    )
+}
+
+fn text(bot: &Value, purpose: &str, waiting: &str, memory: &[&str]) -> String {
     // The newest lines are kept when not all fit; the note has the rest.
     let mut from = 0;
     loop {
-        let brief = with_memory(bot, purpose, &memory[from..], from);
+        let brief = with_memory(bot, purpose, waiting, &memory[from..], from);
         let fits = crate::shared::process::shell_word(&brief).len() <= MAX_BYTES;
         if fits || from == memory.len() {
             return brief;
@@ -35,7 +66,13 @@ fn text(bot: &Value, purpose: &str, memory: &[&str]) -> String {
     }
 }
 
-fn with_memory(bot: &Value, purpose: &str, memory: &[&str], left_out: usize) -> String {
+fn with_memory(
+    bot: &Value,
+    purpose: &str,
+    waiting: &str,
+    memory: &[&str],
+    left_out: usize,
+) -> String {
     let name = bot["name"].as_str().unwrap_or_default();
     let path = note::path(name);
     let dashboard = crate::bots::dashboard::path(name, crate::bots::dashboard::FILE);
@@ -89,7 +126,7 @@ fn with_memory(bot: &Value, purpose: &str, memory: &[&str], left_out: usize) -> 
         "[mesa] You are {name}, a bot: a named agent the person keeps. This is your Home session, the one chat they come back to. {place}
 
 Your purpose:
-{purpose}{goals}
+{purpose}{goals}{waiting}
 
 What you remember:
 {remembered}
@@ -128,7 +165,7 @@ mod tests {
     #[test]
     fn says_who_the_bot_is_and_what_it_remembers() {
         let bot = json!({"name": "scout", "project": "lantern-cove"});
-        let brief = text(&bot, "Watch the tides.", &["2026-01-01: metres"]);
+        let brief = text(&bot, "Watch the tides.", "", &["2026-01-01: metres"]);
         assert!(brief.starts_with("[mesa] You are scout, a bot"));
         for part in [
             "lantern-cove",
@@ -139,12 +176,12 @@ mod tests {
         ] {
             assert!(brief.contains(part), "{part}");
         }
-        let empty = text(&json!({"name": "scout"}), "", &[]);
+        let empty = text(&json!({"name": "scout"}), "", "", &[]);
         assert!(empty.contains("General") && empty.contains("Nothing yet."));
         assert!(!empty.contains("Your goals, each"));
         let goal = |n: usize| json!({"id": format!("g{n}"), "text": format!("goal {n} {}", "x".repeat(400)), "state": "active"});
         let busy = json!({"name": "scout", "goals": [goal(1), goal(2), goal(3), goal(4)]});
-        let brief = text(&busy, "", &[]);
+        let brief = text(&busy, "", "", &[]);
         assert!(
             brief.contains("milestones:\n- g1 goal 1 ")
                 && brief.contains("mesa bots reading scout")
@@ -154,12 +191,23 @@ mod tests {
     }
 
     #[test]
+    fn names_the_newest_proposals_that_wait() {
+        assert_eq!(waiting(&[], "scout"), "");
+        let open: Vec<Value> = (1..8)
+            .map(|n| json!({"id": format!("p{n}"), "kind": "goal", "to": {"text": format!("Goal {n}")}}))
+            .collect();
+        let said = waiting(&open, "scout");
+        assert!(said.contains("- p7 goal: Goal 7\n- p6 "), "{said}");
+        assert!(!said.contains("- p2 ") && said.contains("and 2 more: mesa bots proposals scout"));
+    }
+
+    #[test]
     fn keeps_the_newest_memory_that_fits() {
         let memory: Vec<String> = (0..60)
             .map(|i| format!("fact {i} {}", "it's ".repeat(60)))
             .collect();
         let memory: Vec<&str> = memory.iter().map(String::as_str).collect();
-        let brief = text(&json!({"name": "scout"}), &"p".repeat(4000), &memory);
+        let brief = text(&json!({"name": "scout"}), &"p".repeat(4000), "", &memory);
         assert!(crate::shared::process::shell_word(&brief).len() <= MAX_BYTES);
         assert!(brief.contains("- fact 59 ") && !brief.contains("- fact 0 "));
         assert!(brief.contains("older lines did not fit: mesa vault read bots/scout.md"));

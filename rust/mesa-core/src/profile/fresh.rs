@@ -313,8 +313,8 @@ pub fn unlisted(dir: &Path) -> Failure {
 }
 
 /// What core's changeJson (or a store's update) of `file` throws when the change here gives up:
-/// the lock another mesa holds (withFileLock's lockedBy, `what` the file's name), else what its
-/// read throws.
+/// the lock another mesa holds (withFileLock's lockedBy, `what` the file's name), the write that was
+/// refused, else what its read throws.
 pub fn unchanged(file: &Path) -> Failure {
     let lock = std::path::PathBuf::from(format!("{}.lock", file.display()));
     if lock.exists() {
@@ -324,7 +324,24 @@ pub fn unchanged(file: &Path) -> Failure {
             .unwrap_or_default();
         return crate::shared::state::locked_by(&what, &lock, &what);
     }
+    if let Some(refused) = refused(file) {
+        return Failure::internal(refused);
+    }
     unread(file)
+}
+
+/// Why nothing can be written beside `file`, in the system's words: its lock and its next text
+/// both start as a new file there.
+fn refused(file: &Path) -> Option<String> {
+    let probe = format!("{}.{}.check", file.display(), std::process::id());
+    let shown = file.display().to_string();
+    match std::fs::File::create(&probe) {
+        Ok(_) => {
+            let _ = std::fs::remove_file(&probe);
+            None
+        }
+        Err(e) => Some(crate::shared::state::node_error(&e, "open", &shown)),
+    }
 }
 
 /// Whether `dir` holds a file at any depth; an unreadable folder counts as holding one.

@@ -52,6 +52,8 @@ test('a plan gets the go, or what to change; a pull request is done with', async
     entry('a0', { kind: 'pull-request', pr: 7, title: 'Tide clock', url: 'https://x.test/7' }),
   ]);
   expect(group('Needs you')?.querySelectorAll('[data-testid="need-card"]')).toHaveLength(2);
+  expect(group('Decided')?.textContent).toContain('Replaced');
+  expect(group('Decided')?.textContent).not.toContain('You decided');
   const plan = named('Chart the tide has a plan');
   await click(button('Go', plan));
   await click(button('Say what to change', plan));

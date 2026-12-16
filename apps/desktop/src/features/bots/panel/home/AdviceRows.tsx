@@ -15,7 +15,8 @@ import type { BotWork } from '../useBotWork';
 
 const STATES: Record<Advice['state'], string> = {
   waiting: 'Waiting',
-  'needs-you': 'You decided',
+  // The person never answered it: a newer review of the same pull request took its place.
+  'needs-you': 'Replaced',
   answered: 'Answered',
   go: 'Go',
   change: 'Change',

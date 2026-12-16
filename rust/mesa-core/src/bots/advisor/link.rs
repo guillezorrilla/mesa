@@ -237,6 +237,10 @@ pub(crate) fn brief(link: &Link, agent: &str) -> String {
     if link.holds("pull-request") {
         brief.push_str(" It checks your pull request before the person hears of it.");
     }
+    if agent == "codex" {
+        brief.push(' ');
+        brief.push_str(crate::agents::permission_modes::CODEX_SANDBOX_NOTE);
+    }
     brief
 }
 

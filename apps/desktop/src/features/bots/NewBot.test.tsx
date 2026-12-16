@@ -272,7 +272,7 @@ test('a goal alone makes a bot, named and drawn from it, and opens its chat', as
       '--json',
       'bots',
       'create',
-      '--purpose=Keeps CI on main green',
+      '--goal=Keeps CI on main green',
       '--project=lantern-cove',
       '--agent=claude',
       '--model=opus',
