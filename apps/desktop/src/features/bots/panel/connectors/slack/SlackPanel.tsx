@@ -46,7 +46,10 @@ export function SlackPanel(props: {
           {slack.lastEvent ? `Last mention ${timeAgo(slack.lastEvent, now)}.` : 'No mention yet.'}
         </Muted>
         {slack.lastGap && (
-          <Muted size="xs">Last gap in listening: {gapWords(slack.lastGap, now)}.</Muted>
+          <Muted size="xs">
+            Last gap in listening: {gapWords(slack.lastGap, now)}.
+            {slack.lastGap.missed && ' Mentions sent then may not have arrived: ask again.'}
+          </Muted>
         )}
       </div>
       {!works && (

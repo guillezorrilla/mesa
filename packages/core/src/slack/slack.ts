@@ -1,5 +1,13 @@
 /** When Slack was not listened to. */
-export type SlackGap = { from: string; to: string };
+export type SlackGap = {
+  from: string;
+  to: string;
+  /** So long that mentions sent in it may not have arrived. */
+  missed?: boolean;
+};
+
+/** The long gaps one notice tells of. */
+export type SlackMissed = { first: SlackGap; last: SlackGap; count: number };
 
 /** `mesa slack status`: whether Slack is connected, its tokens work and it is listened to. */
 export type SlackStatus =

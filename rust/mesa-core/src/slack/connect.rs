@@ -120,7 +120,7 @@ pub(crate) fn connect(call: &Call) -> Result<ExitCode, Failure> {
     let mut row = status::row(&slack);
     row["token"] = json!("ok");
     let mut text = status::text(&row);
-    let installed = agent::install(call);
+    let installed = agent::install(call, true);
     row["installed"] = json!(installed.is_ok());
     if let Err(failure) = installed {
         let why = failure.message;

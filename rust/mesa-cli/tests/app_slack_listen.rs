@@ -200,6 +200,100 @@ fn one_listener_runs_and_connecting_or_disconnecting_lets_it_go() {
     assert!(live.home.join(plist).exists());
 }
 
+/// The Inbox's notices of what Slack's mentions Mesa may have missed.
+fn missed(live: &Live, slack: &Slack) -> Vec<Value> {
+    let inbox = live.json(&["notifications", "--json"], &slack.env());
+    let mut items = inbox["data"].as_array().unwrap().clone();
+    items.retain(|item| item["slack"].get("missed").is_some());
+    items
+}
+
+/// Runs the next listener as if nothing had listened for `minutes`, until it is connected.
+fn listens_after(live: &Live, slack: &Slack, minutes: u64) -> Value {
+    let file = ".mesa/default/slack-listener.json";
+    let mut mark: Value = serde_json::from_str(&live.read(file)).unwrap();
+    mark["lostAt"] = json!(ago(minutes * 60));
+    live.write(file, &mark.to_string());
+    let _listener = slack.listen(live);
+    until("listening", || status(live, slack)["listening"] == true);
+    status(live, slack)["lastGap"].clone()
+}
+
+#[test]
+fn a_long_gap_is_one_notice_until_it_is_read_and_a_short_one_none() {
+    let live = Live::new();
+    let slack = Slack::new(&live);
+    slack.connect(&live);
+    drop(slack.listen(&live));
+    until("the first mark", || {
+        live.home.join(".mesa/default/slack-listener.json").exists()
+    });
+    let gap = listens_after(&live, &slack, 5);
+    assert_eq!(
+        (gap.get("missed"), missed(&live, &slack)),
+        (None, Vec::new())
+    );
+
+    let first = listens_after(&live, &slack, 7);
+    assert_eq!(first["missed"], true);
+    let told = missed(&live, &slack);
+    assert_eq!(told.len(), 1);
+    assert_eq!(told[0]["slack"]["missed"]["last"]["from"], first["from"]);
+    assert_eq!(told[0]["at"], first["to"]);
+    let detail = told[0]["detail"].as_str().unwrap();
+    assert!(
+        detail.ends_with("may not have arrived: ask again."),
+        "{detail}"
+    );
+
+    let second = listens_after(&live, &slack, 8);
+    let told = missed(&live, &slack);
+    assert_eq!((told.len(), &told[0]["read"]), (1, &json!(false)));
+    let both = &told[0]["slack"]["missed"];
+    assert_eq!(both["count"], 2);
+    assert_eq!(both["first"]["from"], first["from"]);
+    assert_eq!(both["last"]["to"], second["to"]);
+    assert_eq!(told[0]["title"], "Mesa did not hear Slack 2 times");
+
+    let id = told[0]["id"].as_str().unwrap();
+    live.json(&["notifications", "read", id, "--json"], &slack.env());
+    listens_after(&live, &slack, 9);
+    let told = missed(&live, &slack);
+    assert_eq!(
+        (told.len(), &told[0]["slack"]["missed"]["count"]),
+        (1, &json!(1))
+    );
+    assert_eq!(told[0]["read"], false);
+}
+
+#[test]
+fn a_listener_the_person_stopped_or_connected_anew_missed_nothing() {
+    let live = Live::new();
+    let slack = Slack::new(&live);
+    slack.connect(&live);
+    let mut listener = slack.listen(&live);
+    until("listening", || status(&live, &slack)["listening"] == true);
+    let pid = listener.child.id().to_string();
+    std::process::Command::new("/bin/kill")
+        .args(["-INT", &pid])
+        .status()
+        .unwrap();
+    assert_eq!(listener.ended(), Some(0), "{}", listener.printed());
+    let gap = listens_after(&live, &slack, 60);
+    assert!(
+        gap["from"].is_string() && gap.get("missed").is_none(),
+        "{gap}"
+    );
+
+    live.json(&["slack", "serve", "--uninstall", "--json"], &slack.env());
+    live.json(&["slack", "serve", "--install", "--json"], &slack.env());
+    assert!(listens_after(&live, &slack, 60).get("missed").is_none());
+    slack.connect(&live);
+    assert!(listens_after(&live, &slack, 60).get("missed").is_none());
+    assert_eq!(missed(&live, &slack), Vec::<Value>::new());
+    assert_eq!(listens_after(&live, &slack, 60)["missed"], true);
+}
+
 /// `payload` as Slack's Delayed Events send it an hour later.
 fn retried(envelope: &str, payload: &Value) -> Value {
     json!({"type": "events_api", "envelope_id": envelope, "payload": payload,
@@ -248,7 +342,7 @@ fn a_retry_of_a_handled_mention_is_dropped_by_the_next_listener_too() {
     let mut handled = kept(&live, 1)[0].clone();
     drop(listener);
     // Handled three days ago, longer than Slack goes on.
-    handled["at"] = json!(days_ago(3));
+    handled["at"] = json!(ago(3 * 24 * 60 * 60));
     let before = json!({"mentions": [handled]});
     live.write(".mesa/default/slack.json", &before.to_string());
     let listener = slack.listen(&live);
@@ -265,10 +359,10 @@ fn a_retry_of_a_handled_mention_is_dropped_by_the_next_listener_too() {
     );
 }
 
-/// The time `days` days ago, as the records keep it, from macOS's date or Linux's.
-fn days_ago(days: u64) -> String {
+/// The time `seconds` ago, as the records keep it, from macOS's date or Linux's.
+fn ago(seconds: u64) -> String {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
-    let at = now.unwrap().as_secs() - days * 24 * 60 * 60;
+    let at = now.unwrap().as_secs() - seconds;
     let form = "+%Y-%m-%dT%H:%M:%S.000Z";
     let date = format!("date -u -r {at} {form} 2>/dev/null || date -u -d @{at} {form}");
     let ran = std::process::Command::new("/bin/sh")

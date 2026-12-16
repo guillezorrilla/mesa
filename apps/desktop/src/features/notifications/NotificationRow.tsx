@@ -103,20 +103,8 @@ export function NotificationRow(props: {
         {item.kind === 'automation' && !item.slack && (
           <NoticeButton onClick={() => props.onOpen(item)}>Review automation</NoticeButton>
         )}
-        {item.slack && (
-          <div className="flex flex-wrap items-center gap-2 pt-1">
-            {item.slack.allow && (
-              <NoticeButton
-                disabled={props.busy}
-                onClick={() => item.slack?.allow && props.onAllow(item.slack.allow)}
-              >
-                Allow
-              </NoticeButton>
-            )}
-            <ExternalLink href={item.slack.channel} className="text-xs hover:underline">
-              Open channel
-            </ExternalLink>
-          </div>
+        {item.slack && 'channel' in item.slack && (
+          <SlackStranger {...item.slack} busy={props.busy} onAllow={props.onAllow} />
         )}
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1">
@@ -132,6 +120,28 @@ export function NotificationRow(props: {
         />
       </div>
     </li>
+  );
+}
+
+/** Someone who asked from Slack and may not: their channel, and Allow. */
+function SlackStranger(props: {
+  channel: string;
+  allow?: string;
+  busy: boolean;
+  onAllow: (member: string) => void;
+}) {
+  const { allow } = props;
+  return (
+    <div className="flex flex-wrap items-center gap-2 pt-1">
+      {allow && (
+        <NoticeButton disabled={props.busy} onClick={() => props.onAllow(allow)}>
+          Allow
+        </NoticeButton>
+      )}
+      <ExternalLink href={props.channel} className="text-xs hover:underline">
+        Open channel
+      </ExternalLink>
+    </div>
   );
 }
 

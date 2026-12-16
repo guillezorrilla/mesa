@@ -150,7 +150,10 @@ test('connected and listening: how to ask, who may, and the last asks', async ()
     ...Array.from({ length: 10 }, (_, i) => ask(`b${i}`, {})),
   ];
   const { asked, change } = await show(
-    { ...connected, lastGap: { from: '2026-01-02T09:10:00.000Z', to: '2026-01-02T09:17:00.000Z' } },
+    {
+      ...connected,
+      lastGap: { from: '2026-01-02T09:10:00.000Z', to: '2026-01-02T09:17:00.000Z', missed: true },
+    },
     {
       'slack asks': (args) => envelope(args.length > 3 ? { asks: false } : asks),
       'slack default': () => envelope({ defaultBot: 'scout' }),
@@ -163,7 +166,9 @@ test('connected and listening: how to ask, who may, and the last asks', async ()
   expect(row()?.textContent).toContain(
     'Lantern Cove workspace, as @harbor, for every bot. Last mention 4m ago.',
   );
-  expect(row()?.textContent).toContain('Last gap in listening: ');
+  expect(row()?.textContent).toMatch(
+    /Last gap in listening: .* to .*\. Mentions sent then may not have arrived: ask again\./,
+  );
   await click(named('Copy @harbor scout'));
   expect(platform.pasteboard).toEqual(['@harbor scout']);
   expect(named('Who can ask in Slack')?.textContent).toBe('YouPebbleU0PEBBLE Add a member id');

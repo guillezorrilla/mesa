@@ -39,6 +39,18 @@ pub fn at(utc_ms: i64) -> Option<Local> {
     })
 }
 
+/// `utc_ms` as a person reads it in a notice, 2026-12-16 09:10; in UTC, and saying so, where the
+/// zone does not read.
+pub(crate) fn said(utc_ms: i64) -> String {
+    match at(utc_ms) {
+        Some(local) => format!("{} {:02}:{:02}", local.day(), local.hour, local.minute),
+        None => format!(
+            "{} UTC",
+            crate::shared::state::iso(utc_ms)[..16].replace('T', " ")
+        ),
+    }
+}
+
 /// The local day it is now; the UTC one where the zone does not read.
 pub fn today() -> String {
     let now = crate::shared::state::now_ms();

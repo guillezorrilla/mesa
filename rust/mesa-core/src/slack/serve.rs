@@ -32,7 +32,7 @@ pub(crate) fn answer(call: &Call) -> Result<ExitCode, Failure> {
     let tokens = tokens::read(&crate::profile::context::current(call))?
         .ok_or_else(settings::not_connected)?;
     if install_it {
-        agent::install(call)?;
+        agent::install(call, false)?;
         let data = json!({"installed": true});
         let text = "the Slack listener is installed";
         return Ok(say_data(call.json, &data, text));
@@ -51,7 +51,8 @@ fn listen(call: &Call, app: &str) -> Result<ExitCode, Failure> {
         let message = "a Slack listener already runs for this profile";
         return Err(Failure::new("locked", message));
     };
-    let mut mark = mark::Mark::start(mark::file(call)).ok_or_else(unwritable)?;
+    let mut mark = mark::Mark::start(call).ok_or_else(unwritable)?;
+    crate::shared::interrupt::watch();
     let file = mentions::file(call);
     let verbose = call.values.given("verbose");
     let (hand, taken) = channel();
@@ -88,6 +89,7 @@ fn listen(call: &Call, app: &str) -> Result<ExitCode, Failure> {
     let _ = worker.join();
     let (data, text) = match ended {
         End::LetGo => (json!({"ended": "let-go"}), "stopped: Slack changed".into()),
+        End::Interrupted => (json!({"ended": "interrupted"}), "stopped".into()),
         End::Stopped(reason) => (
             json!({"ended": "stopped", "reason": reason}),
             format!("stopped: {reason}"),

@@ -218,11 +218,6 @@ An Asker is who may ask it: the account the person is signed in with there, and 
 
 A comment with the line `(from a Mesa bot)` is a bot's and asks nobody: a Bot and its workers end each comment with it, as they write with the person's account. After three asks of one bot on one ticket or pull request within 10 minutes as the person, the next ones there are held: their runs are `pending`, the Inbox has one notice, and `mesa automations approve <id>` sends one.
 
-## Slack ask
-
-An accepted mention of Mesa's Slack app, sent to one Bot's Home chat and answered only in the thread it came from (ADR-0040; not built yet: #1418, #1421). Slack sends it to the Mac over a socket, where an Ask is found by a scheduler tick. Who may send one is checked on the Mac by Slack member id and team, never by name.
-Not: Ask, Ask (logs).
-
 ## Bot goal
 
 What a Bot works toward for as long as the person wants it: one or more on its record in `bots.yaml`, each with an id (`g1`), its words and a state, `active`, `paused` or `done`. `mesa bots goals <name>` lists them with their Milestones, and `mesa bots goals add|edit|pause|resume|done|reopen|remove` change them, the person's to run. The bot brief, the Heartbeat and the Check-ins name only the active ones; a paused or finished one keeps its readings. With no active goal neither a Heartbeat nor a Check-in can be turned on.
@@ -790,7 +785,7 @@ Not: account, login, integration.
 ## Slack connection
 
 The profile's one Slack app, which the person makes in their own workspace from `mesa slack manifest` and bots are asked from (ADR-0040). `mesa slack connect --me <member id>` takes its app-level token (`xapp-`) and bot token (`xoxb-`) at hidden prompts or on stdin, has Slack prove both, and only then keeps them: two Keychain items, `app-token` and `bot-token`, under service `mesa.<profile>.slack`. The profile config's `slack` holds what is not secret: the workspace's id, name and URL, the app's id, the bot's member id, and `me`, the person's own. `mesa slack status` asks Slack whether the bot token still works, and says `needs-reconnect` with Slack's error code once it does not. `mesa slack disconnect` deletes both tokens and the settings. A Mesa session cannot change any of it.
-Its listener, `mesa slack serve`, is the profile's LaunchAgent `com.mesa.slack.<profile>`, which connecting installs and disconnecting removes (`mesa slack serve --install` and `--uninstall` do so alone). It holds one Socket Mode connection, opens the next before Slack closes the one it warns of, dials again after a lost socket or a sleep, and ends for good when Slack refuses the app-level token or Socket Mode is turned off, which `mesa slack status` names. A mention made while it has no connection comes minutes late, by Slack's retries, or not at all: `status` gives the last such gap as `lastGap`.
+Its listener, `mesa slack serve`, is the profile's LaunchAgent `com.mesa.slack.<profile>`, which connecting installs and disconnecting removes (`mesa slack serve --install` and `--uninstall` do so alone). It holds one Socket Mode connection, opens the next before Slack closes the one it warns of, dials again after a lost socket or a sleep, and ends for good when Slack refuses the app-level token or Socket Mode is turned off, which `mesa slack status` names. A mention made while it has no connection comes minutes late, by Slack's retries, the last about 6 minutes after it was sent, or not at all: `status` gives the last such gap as `lastGap`. A longer one is `missed`, and one Inbox notice gives its start and end and says to ask again; more of them before the person reads it are the same notice, with how many and the first and the last. A listener the person stopped, and the first connection after `connect`, give none. The Slack row of a bot's Connectors tab shows all this, with the setup, who may ask and the last asks.
 Not: Connection (a Source's, signed in through the Broker), Slack bot (a Bot is Mesa's).
 
 ## Slack mention

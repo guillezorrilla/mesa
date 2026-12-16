@@ -6,6 +6,7 @@ pub mod capitalize;
 pub mod cli_state;
 pub mod collate;
 pub mod http;
+pub(crate) mod interrupt;
 pub mod js_json;
 pub mod js_regex;
 pub mod keychain;
