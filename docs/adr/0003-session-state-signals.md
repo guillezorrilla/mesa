@@ -1,6 +1,6 @@
 # ADR-0003: Session state comes from agent hooks first, agent listings second, tmux tail last
 
-Status: accepted, amended 2026-12-15 (a coordinator answers its worker's prompt, #1349)
+Status: accepted, amended 2026-12-15 (a coordinator answers its worker's prompt, #1349; Codex's rollout and pane over its last hook, #1469)
 Date: 2026-09-24
 
 ## Context
@@ -165,3 +165,29 @@ The hooks fire in `mesa host`'s stream-json mode (SessionStart, UserPromptSubmit
 - **The waiting report names the prompt.** A `waiting` Child report carries the tool, its command or path, and, for a Claude Code pane, the prompt id (`claude_permission_id`, the id `mesa prompt` gives, worked out from the hook event alone), so the coordinator can decide without attaching.
 
 Evidence: unit tests in `reports/coordinator.rs` (parent, stranger, setting off, project override, guardrail block and ask) and `reports/delivery.rs` (the waiting line), the app cases in `app_reports.rs`, and the live check on a throwaway profile recorded in #1349's pull request.
+
+## Amendment 2026-12-15: a Codex session's rollout ends its turn, its pane ends a wait (#1469)
+
+A Codex state came from its last hook alone, so it held until the next one. Run live on codex-cli 0.177.4 in a throwaway profile, with hooks, pane and `mesa sessions` sampled about once a second:
+
+| Case | Hooks, in order | Pane | Mesa read before |
+| --- | --- | --- | --- |
+| plain turn | UserPromptSubmit, Stop | `• Working (`, then the composer | `working`, `idle`: right |
+| prompt allowed, a 15 s command | PermissionRequest, then nothing for 16 s, PostToolUse, Stop | the dialog, then `• Working (` | `waiting-permission` for the whole command |
+| prompt denied (Esc) | PermissionRequest, Interrupt | `■ Conversation interrupted` | `idle`: right |
+| turn interrupted (Esc), while it wrote and while a command ran | UserPromptSubmit, Interrupt | the same | `idle`: right |
+| `trust` mode (`--approve-for-me`) | PermissionRequest, PostToolUse, Stop | `• Reviewing approval request (`, then `• Working (`, never a dialog | `waiting-permission` through the review and the command |
+| a turn that ends in an error (a model the account lacks) | UserPromptSubmit, then nothing | `■ The '...' model is not supported`, the composer | `working` for good |
+
+So no hook fires at an approval or at a turn's error, and PermissionRequest fires when Codex's own review answers. The rollout has both: every turn has `task_started` and then `task_complete` (an error's too) or `turn_aborted`, each with the `turn_id` the hooks carry, 0.1 to 0.3 s after the Stop or Interrupt, and `turn_context.approvals_reviewer` is `user` or `auto_review`. It has nothing at an approval, so only the pane says a dialog closed.
+
+What wins now, for a Codex session in its terminal (`sessions/board/codex.rs`):
+
+- **The rollout ends a turn.** A hook of a turn the rollout says is over, or one older than that end, yields to `idle` (0.85, source `listing`), however late the hook came. A turn newer than an idle hook is `working`; the hook's own turn still going 2 s after its Stop is too.
+- **The pane ends a wait.** While the turn goes on, a PermissionRequest is `waiting-permission` until the pane shows the working marker or the composer, whose place the dialog takes: then `working` (0.6, source `tmux`). A dialog on screen that no hook told of is `waiting-permission` at 0.6. A pane Mesa cannot read leaves the wait as it is, so a real one never looks over.
+- **Codex's own review asks nobody.** `mesa hook` reads the reviewer from the rollout and marks such a PermissionRequest `selfReviewed`: it means `working`, and raises no notice and no `waiting` Child report.
+- **With no rollout to read**, the pane speaks once the hook is 2 s old.
+
+This amends "tail is display" for Codex only: the pane settles a wait, at the tail's confidence. Codex's dialog is now read only at the pane's end, since an answer may quote one, and its new folder trust screen (`Trust this folder?`) is `waiting-question`. `mesa wait` also ends on the rollout's end. Claude Code's states are unchanged, and a Structured Codex session's are not touched.
+
+Evidence: the live run above, repeated after the fix with each case right, and `rust/mesa-cli/tests/app_sessions_codex.rs`, whose cases have its hooks, rollout lines and panes with invented content.

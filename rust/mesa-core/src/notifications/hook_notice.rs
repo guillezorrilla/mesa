@@ -33,6 +33,9 @@ pub fn hook_item(session: &str, e: &Map<String, Value>) -> Option<Option<Value>>
     let child = !crate::hooks::events::parent(e);
     let question = payload.get("tool_name") == Some(&json!("AskUserQuestion"));
     let setup_failed = event == SETUP_FAILED;
+    if crate::hooks::events::self_reviewed(e) {
+        return Some(None);
+    }
     let kind =
         if setup_failed || event == "PermissionRequest" || (event == "PreToolUse" && question) {
             if child { "subagent" } else { "input-required" }
