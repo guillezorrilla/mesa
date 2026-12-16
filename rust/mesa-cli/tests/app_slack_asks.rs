@@ -179,14 +179,14 @@ fn asks_wait_for_a_busy_home_in_order_and_share_a_thread() {
 }
 
 #[test]
-#[ignore = "waits the 30 s an agent has to take input"]
+#[ignore = "waits past the minute a Home counts as starting"]
 fn an_ask_waits_for_a_home_whose_agent_first_asks_the_person() {
     let (live, slack) = asked();
     let trusts = "until [ -e \"$HOME/trusted\" ]; do sleep 0.2; done\nprintf '{\"hook";
     live.tool("claude", &CLAUDE.replace("printf '{\"hook", trusts));
     let _listener = slack.listen(&live);
     slack.send(1, "e1", &says("Ev0001", "scout what broke?"));
-    std::thread::sleep(std::time::Duration::from_secs(40));
+    std::thread::sleep(std::time::Duration::from_secs(75));
     let waits = asks(&live, &slack);
     assert_eq!(waits[0]["state"], "queued", "{waits:?}");
     assert!(slack.called("chat.postMessage").is_empty());
