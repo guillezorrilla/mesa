@@ -1,5 +1,5 @@
 //! The trackers `ticket` rules read: each project's followed ticket views read through its
-//! tracker as `mesa tickets` reads them, as the ids of the tickets each lists.
+//! tracker as `mesa tickets` reads them.
 
 use serde_json::{Value, json};
 
@@ -9,15 +9,19 @@ use crate::sources::fetch::Sources;
 use crate::tickets::views::read_views;
 
 /// One project's tracker for this tick: its state, as `automations status` reports it under
-/// `trackers`, and each followed view's ticket ids when every view read.
-pub type Tracker = ProjectRead<Vec<ViewIds>>;
+/// `trackers`, and its provider with each followed view when every view read.
+pub type Tracker = ProjectRead<(String, Vec<View>)>;
 
-/// A followed view's name and the ids of the tickets it lists.
-pub type ViewIds = (String, Vec<String>);
+/// A followed view, its name and the tickets it lists, each with its `id`.
+pub struct View {
+    pub name: String,
+    pub view: Value,
+    pub tickets: Vec<Value>,
+}
 
-/// The tracker of each project an enabled `ticket` rule names, read once per tick.
+/// The tracker of each project an enabled `ticket` rule or a bot's asks name, read once per tick.
 pub fn trackers(call: &Call, enabled: &[&Value]) -> Vec<Tracker> {
-    let projects = crate::automations::rules::projects_of(enabled, "ticket");
+    let projects = crate::automations::rules::projects_of(enabled, &["ticket", "asked"]);
     if projects.is_empty() {
         return Vec::new();
     }
@@ -76,8 +80,8 @@ fn not_connected(tracker: &str, reason: &str) -> Value {
     json!({"provider": tracker, "state": "not-connected", "reason": reason, "connect": source})
 }
 
-/// One project's tracker state and, when every followed view reads, their ticket ids.
-fn read(src: &Sources, tickets: &Value, project: &str) -> (Value, Option<Vec<ViewIds>>) {
+/// One project's tracker state and, when every followed view reads, the tickets they list.
+fn read(src: &Sources, tickets: &Value, project: &str) -> (Value, Option<(String, Vec<View>)>) {
     let (tracker, views) = match connected(src, tickets, project) {
         Ok(found) => found,
         Err(state) => return (state, None),
@@ -97,13 +101,18 @@ fn read(src: &Sources, tickets: &Value, project: &str) -> (Value, Option<Vec<Vie
             Some(Err(f)) => return (unavailable(provider, &f.message), None),
             Some(Ok(listed)) => listed,
         };
-        let ids = listed["tickets"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|t| t["key"].as_str().map(|k| format!("{tracker}:{k}")))
-            .collect();
-        read.push((view["name"].as_str().unwrap_or_default().to_owned(), ids));
+        let tickets = listed["tickets"].as_array().into_iter().flatten();
+        let tickets = tickets.filter_map(|t| {
+            let mut t = t.clone();
+            t["id"] = json!(format!("{tracker}:{}", t["key"].as_str()?));
+            Some(t)
+        });
+        read.push(View {
+            name: view["name"].as_str().unwrap_or_default().to_owned(),
+            view: view.clone(),
+            tickets: tickets.collect(),
+        });
     }
-    (json!({"provider": tracker, "state": "ready"}), Some(read))
+    let state = json!({"provider": tracker, "state": "ready"});
+    (state, Some((tracker, read)))
 }

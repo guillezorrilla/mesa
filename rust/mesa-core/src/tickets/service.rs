@@ -398,7 +398,7 @@ pub(crate) fn provider_read(s: &Sources, view: &Value) -> Got<Value> {
 }
 
 /// The row's `me`.
-fn provider_me(s: &Sources, provider: &str) -> Got<Value> {
+pub(crate) fn provider_me(s: &Sources, provider: &str) -> Got<Value> {
     match provider {
         "jira" => jira::me(s),
         "github" => crate::tickets::github::me(s),
@@ -815,6 +815,10 @@ fn list(call: &Call, src: &Sources) -> Result<ExitCode, ExitCode> {
                     continue;
                 }
                 let mut t = ticket.clone();
+                // What the scheduler looks at (bots/asks), not a reader of the list.
+                if let Some(row) = t.as_object_mut() {
+                    row.shift_remove("activity");
+                }
                 t["id"] = json!(id);
                 t["provider"] = json!(tracker);
                 t["mine"] = json!(my_id.as_ref().is_some_and(|me| {

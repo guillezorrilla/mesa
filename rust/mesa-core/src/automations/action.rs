@@ -68,6 +68,11 @@ pub fn automation(call: &Call, run: &Value) -> Option<Result<Value, (&'static st
     };
     let built = match (rule["preset"].as_str(), rule["bot"].as_str()) {
         (Some(preset), Some(bot)) => Some(wake::prompt(call, bot, preset)),
+        // Its ticket is read once the bot can take it.
+        (None, Some(bot)) if run["trigger"]["kind"] == "asked" => Some(
+            crate::automations::to_bot::ready(call, bot)
+                .and_then(|()| crate::bots::asks::prompt::text(call, rule, &run["trigger"])),
+        ),
         _ => None,
     };
     let (text, refused) = match built {

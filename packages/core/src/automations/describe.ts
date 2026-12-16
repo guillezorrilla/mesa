@@ -53,7 +53,9 @@ export function describeAutomation(rule: AutomationRule): string {
           ? prWords(rule.pr, rule.project)
           : rule.when === 'ticket'
             ? ticketWords(rule.view, rule.project)
-            : `When a session becomes ${rule.state}`;
+            : rule.when === 'asked'
+              ? `When ${rule.bot} is asked on a ticket or a pull request in ${rule.project}`
+              : `When a session becomes ${rule.state}`;
   const action = {
     skill: `run skill ${rule.skill}`,
     send: `message session ${rule.session}`,

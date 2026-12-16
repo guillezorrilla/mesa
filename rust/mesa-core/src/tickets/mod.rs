@@ -5,6 +5,7 @@ pub mod github;
 pub mod item;
 pub mod jira;
 pub mod linear;
+pub mod remarks;
 pub mod service;
 pub mod start;
 pub mod views;

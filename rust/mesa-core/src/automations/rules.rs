@@ -30,6 +30,8 @@ pub(crate) const TRIGGERS: &[(&str, &[&str], &[&str])] = &[
     ("state", &["state"], &["state"]),
     ("pr", &["pr"], &["pr"]),
     ("ticket", &["view"], &[]),
+    // A bot asked on a ticket or a pull request (bots/asks), never in this file.
+    ("asked", &[], &[]),
 ];
 const ACTIONS: &[(&str, &[&str], &[&str])] = &[
     ("skill", &["skill", "args", "agent"], &["skill"]),
@@ -82,6 +84,10 @@ pub(crate) fn checked(call: &Call, mut input: Value) -> Result<Value, Failure> {
 /// know.
 pub(crate) fn valid(call: &Call, input: &Value) -> Result<Value, Failure> {
     let rule = parsed(&rule_schema(), input, "automation")?;
+    if rule["when"] == "asked" {
+        let message = "a bot takes asks with no rule: mesa bots set <name> asks on";
+        return Err(Failure::new("usage", message));
+    }
     crate::profile::config::opened(call)?;
     let project = rule["project"].as_str().unwrap_or_default();
     // A bot of no project runs in General, whose sessions and clock a rule can watch too.
@@ -187,10 +193,13 @@ pub(crate) fn follow_bot(call: &Call, was: &str, bot: &Value) -> Result<(), Fail
             rule["name"] = preset_name(name, preset).into();
             rule["project"] = bot["project"].as_str().unwrap_or(GENERAL_PROJECT).into();
         }
+        if rule["when"] == "asked"
+            && let Some(asks) = crate::bots::asks::settings::rule(bot)
+        {
+            *rule = asks;
+        }
     };
-    if change_of_bot(call, was, follow)? == 0 {
-        return Ok(());
-    }
+    change_of_bot(call, was, follow)?;
     let file = crate::profile::context::path_of(call, "automationState");
     let file = Path::new(&file);
     if !file.exists() {
@@ -208,10 +217,13 @@ pub(crate) fn follow_bot(call: &Call, was: &str, bot: &Value) -> Result<(), Fail
     .ok_or_else(|| crate::automations::scheduler::refusal(file))
 }
 
-/// The projects the `enabled` rules on trigger `when` name, each once, in their order.
-pub fn projects_of<'a>(enabled: &[&'a Value], when: &str) -> Vec<&'a str> {
+/// The projects the `enabled` rules on one of the triggers `when` name, each once, in their order.
+pub fn projects_of<'a>(enabled: &[&'a Value], when: &[&str]) -> Vec<&'a str> {
     let mut projects: Vec<&str> = Vec::new();
-    for rule in enabled.iter().filter(|r| r["when"] == when) {
+    for rule in enabled
+        .iter()
+        .filter(|r| when.iter().any(|w| r["when"] == *w))
+    {
         if let Some(p) = rule["project"].as_str()
             && !projects.contains(&p)
         {
@@ -341,7 +353,10 @@ pub(crate) fn rule_schema() -> S {
         ("name", trimmed(80)),
         ("project", trimmed(usize::MAX)),
         ("enabled", def(Bool, Value::Bool(true))),
-        ("when", Enum(&["cron", "file", "state", "pr", "ticket"])),
+        (
+            "when",
+            Enum(&["cron", "file", "state", "pr", "ticket", "asked"]),
+        ),
         ("cron", opt(trimmed(usize::MAX))),
         (
             "file",

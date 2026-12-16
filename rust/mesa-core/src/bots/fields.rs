@@ -33,6 +33,13 @@ const FIELDS: &[(&str, &str)] = &[
     ("showInSessions", NOW),
     ("signoff", NOW),
     ("signoffLines", NOW),
+    ("asks", NOW),
+    ("asks.jira", NOW),
+    ("asks.github", NOW),
+    ("asks.clickup", NOW),
+    ("asks.linear", NOW),
+    ("asks.bitbucket", NOW),
+    ("askers", NOW),
 ];
 /// Fields a bot can be without: an empty value takes them away.
 const OPTIONAL: &[&str] = &[
@@ -105,6 +112,9 @@ pub(crate) fn put(bot: &mut Value, key: &str, text: &str) -> Result<(), Failure>
         && record.get(key).and_then(Value::as_str).unwrap_or_default() != text
     {
         record.shift_remove("branch");
+    }
+    if crate::bots::asks::settings::put(record, key, text)? {
+        return Ok(());
     }
     if text.is_empty() && OPTIONAL.contains(&key) {
         record.shift_remove(key);

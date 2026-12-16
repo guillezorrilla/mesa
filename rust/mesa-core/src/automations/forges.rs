@@ -1,6 +1,7 @@
 //! The forges `pr` rules read: each project's open pull requests read from its forge (GitHub
 //! with gh, Bitbucket Cloud with twg, as `mesa prs` finds it from `origin`), flattened to events
-//! with ids. A fork's pull request is never read.
+//! with ids, and to the comments that can ask a bot. A fork's pull request has no events, but the
+//! person can ask about it.
 
 use std::path::Path;
 
@@ -9,15 +10,30 @@ use serde_json::{Map, Value, json};
 use crate::automations::project_read::ProjectRead;
 use crate::cli::dispatch::Call;
 use crate::pr_events::scan::{Check, FAILED, authored, link_or, view_of};
+use crate::tickets::remarks::{Comment, Person, ms, person};
 
 /// One project's forge for this tick: its state, as `automations status` reports it under
-/// `forges`, and its open pull requests' events when it read.
-pub type Forge = ProjectRead<Vec<Value>>;
+/// `forges`, and its provider with its open pull requests when it read.
+pub type Forge = ProjectRead<(String, Pulls)>;
 
-/// The forge of each project an enabled `pr` rule names, read once per tick; `None` when the
+/// What a project's open pull requests hold for a tick.
+#[derive(Default)]
+pub struct Pulls {
+    pub events: Vec<Value>,
+    pub comments: Vec<PrComment>,
+}
+
+/// A comment, and the pull request it is on.
+pub struct PrComment {
+    pub number: f64,
+    pub url: String,
+    pub comment: Comment,
+}
+
+/// The forge of each project an enabled `pr` rule or a bot's asks name, read once per tick; `None` when the
 /// registry does not read.
 pub fn forges(call: &Call, enabled: &[&Value]) -> Option<Vec<Forge>> {
-    let projects = crate::automations::rules::projects_of(enabled, "pr");
+    let projects = crate::automations::rules::projects_of(enabled, &["pr", "asked"]);
     if projects.is_empty() {
         return Some(Vec::new());
     }
@@ -32,26 +48,32 @@ pub fn forges(call: &Call, enabled: &[&Value]) -> Option<Vec<Forge>> {
                     .iter()
                     .find(|e| e["name"] == project)
                     .and_then(|e| e["path"].as_str());
-                let asked = |r: &&Value| r["pr"] == "review-asked" && r["project"] == project;
-                let (state, events) = read(path, enabled.iter().copied().any(|r| asked(&r)));
+                let has = |key: &str, value: &str| {
+                    let mut rules = enabled.iter();
+                    rules.any(|r| r[key] == value && r["project"] == project)
+                };
+                let (state, read) = read(path, has("when", "asked"), has("pr", "review-asked"));
                 Forge {
                     project: project.to_owned(),
                     state,
-                    read: events,
+                    read,
                 }
             })
             .collect(),
     )
 }
 
-/// One project's forge state and, when its CLI is ready and answers, its events; with `asked`, those
-/// of the reviews asked of me too, which take a read of their own.
-fn read(path: Option<&str>, asked: bool) -> (Value, Option<Vec<Value>>) {
-    let remote = path
-        .and_then(|p| crate::git::command::git(p, &["remote", "get-url", "origin"]))
-        .and_then(Result::ok);
-    let Some((provider, repo)) = remote.and_then(|url| crate::prs::service::provider_of(&url))
-    else {
+/// The forge and the repository of the project at `path`, from its `origin`.
+pub(crate) fn forge_of(path: Option<&str>) -> Option<(&'static str, String)> {
+    let remote = crate::git::command::git(path?, &["remote", "get-url", "origin"])?.ok()?;
+    crate::prs::service::provider_of(&remote)
+}
+
+/// One project's forge state and, when its CLI is ready and answers, its pull requests: with the
+/// comments of those `asked` about, and the events of the `reviews` asked of me, which take a read of
+/// their own.
+fn read(path: Option<&str>, asked: bool, reviews: bool) -> (Value, Option<(String, Pulls)>) {
+    let Some((provider, repo)) = forge_of(path) else {
         return (json!({"provider": null, "state": "no-forge"}), None);
     };
     let cli = crate::prs::service::cli_of(provider).0;
@@ -63,16 +85,17 @@ fn read(path: Option<&str>, asked: bool) -> (Value, Option<Vec<Value>>) {
     let read = if provider == "github" {
         github(&repo)
     } else {
-        bitbucket(&repo)
+        bitbucket(&repo, asked)
     };
-    let read = read.and_then(|mut events| {
-        if asked {
-            events.extend(review_asked(provider, &repo, &events)?);
+    let read = read.and_then(|mut pulls| {
+        if reviews {
+            let asked = review_asked(provider, &repo, &pulls.events)?;
+            pulls.events.extend(asked);
         }
-        Ok(events)
+        Ok(pulls)
     });
     match read {
-        Ok(events) => (state, Some(events)),
+        Ok(pulls) => (state, Some((provider.to_owned(), pulls))),
         Err(reason) => {
             state["state"] = json!("unavailable");
             state["reason"] = json!(reason);
@@ -122,7 +145,7 @@ fn checks_passed(on: &PrRef, head: &Value) -> Value {
 }
 
 /// gh's open pull requests with their checks, reviews and comments, in one call.
-fn github(repo: &str) -> Result<Vec<Value>, &'static str> {
+fn github(repo: &str) -> Result<Pulls, &'static str> {
     const FIELDS: &str = "number,url,headRefName,headRefOid,updatedAt,isCrossRepository,statusCheckRollup,reviews,comments";
     let args = [
         "pr", "list", "-R", repo, "--state", "open", "--limit", "100", "--json", FIELDS,
@@ -132,11 +155,45 @@ fn github(repo: &str) -> Result<Vec<Value>, &'static str> {
         Some(Err((reason, _))) => return Err(reason),
         Some(Ok(raw)) => raw,
     };
-    let mut events = Vec::new();
+    let mut pulls = Pulls::default();
     for pr in raw.as_array().ok_or("invalid-data")? {
-        events.extend(github_events(pr)?);
+        pulls.events.extend(github_events(pr)?);
+        let comments = pr["comments"].as_array().into_iter().flatten();
+        let said = comments.filter_map(github_comment);
+        pulls
+            .comments
+            .extend(said.filter_map(|c| on_pr(pr, "number", pr["url"].as_str()?, c)));
     }
-    Ok(events)
+    Ok(pulls)
+}
+
+/// `comment` on the pull request `pr`, whose number is its `number`.
+fn on_pr(pr: &Value, number: &str, url: &str, mut comment: Comment) -> Option<PrComment> {
+    let https = crate::prs::list::https_url;
+    if !https(&comment.url) {
+        comment.url = url.to_owned();
+    }
+    https(url).then_some(())?;
+    Some(PrComment {
+        number: pr[number].as_f64()?,
+        url: url.to_owned(),
+        comment,
+    })
+}
+
+/// A comment as gh gives it; none for one whose account is gone.
+fn github_comment(c: &Value) -> Option<Comment> {
+    let login = c["author"]["login"].as_str()?;
+    Some(Comment {
+        id: c["id"].as_str()?.to_owned(),
+        at: ms(&c["createdAt"])?,
+        url: c["url"].as_str().unwrap_or_default().to_owned(),
+        text: c["body"].as_str()?.to_owned(),
+        by: Person {
+            mine: c["viewerDidAuthor"] == true,
+            ..person("", login, &c["author"]["login"], &[])
+        },
+    })
 }
 
 /// One GitHub pull request's events, its authors' text only when trusted; none for a fork's.
@@ -192,8 +249,9 @@ fn github_events(pr: &Value) -> Result<Vec<Value>, &'static str> {
     Ok(events)
 }
 
-/// twg's open pull requests (50 at most), then each with its comments and build statuses.
-fn bitbucket(repo: &str) -> Result<Vec<Value>, &'static str> {
+/// twg's open pull requests (50 at most), then each with its comments and build statuses; who the
+/// person is there too when they can ask.
+fn bitbucket(repo: &str, asked: bool) -> Result<Pulls, &'static str> {
     let twg = |args: &[&str]| match crate::prs::bitbucket::twg(args) {
         None => Err("timeout"),
         Some(Err((reason, _))) => Err(reason),
@@ -210,8 +268,12 @@ fn bitbucket(repo: &str) -> Result<Vec<Value>, &'static str> {
         "--limit",
         "50",
     ];
+    let me = match asked {
+        true => Some(crate::prs::bitbucket::me_of(&twg(&["whoami"])?).ok_or("invalid-data")?),
+        false => None,
+    };
     let ids = crate::prs::bitbucket::open_ids(&twg(&query)?).ok_or("invalid-data")?;
-    let mut events = Vec::new();
+    let mut pulls = Pulls::default();
     for batch in ids.chunks(crate::prs::bitbucket::BATCH) {
         let mut args = vec!["bitbucket", "pull-requests", "get"];
         args.extend(batch.iter().map(String::as_str));
@@ -223,10 +285,37 @@ fn bitbucket(repo: &str) -> Result<Vec<Value>, &'static str> {
             None => vec![&raw],
         };
         for pr in prs {
-            events.extend(bitbucket_events(pr).ok_or("invalid-data")?);
+            pulls
+                .events
+                .extend(bitbucket_events(pr).ok_or("invalid-data")?);
+            let Some(me) = &me else { continue };
+            let url = pr["links"]["html"]["href"].as_str().unwrap_or_default();
+            let comments = pr["_comments"].as_array().into_iter().flatten();
+            let said = comments.filter_map(|c| bitbucket_comment(c, me));
+            pulls
+                .comments
+                .extend(said.filter_map(|c| on_pr(pr, "id", url, c)));
         }
     }
-    Ok(events)
+    Ok(pulls)
+}
+
+/// A comment as twg gives it, of the signed-in account `me` or another.
+fn bitbucket_comment(c: &Value, me: &str) -> Option<Comment> {
+    if c["deleted"] == true || c["pending"] == true {
+        return None;
+    }
+    let user = &c["user"];
+    Some(Comment {
+        id: crate::shared::js_json::number_text(c["id"].as_f64()?),
+        at: ms(&c["created_on"])?,
+        url: c["links"]["html"]["href"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned(),
+        text: c["content"]["raw"].as_str()?.to_owned(),
+        by: person(me, user["account_id"].as_str()?, &user["display_name"], &[]),
+    })
 }
 
 /// One Bitbucket pull request's events; none for a fork's.

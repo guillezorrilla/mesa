@@ -1,6 +1,6 @@
 //! `mesa automations tick` with the scheduler installed and a rule enabled
 //! (automations/service.ts `tick`, triggers.ts `observeRules`): the cron, file, state, pr and ticket rules
-//! observed into the run ledger, runs queued (pending when their guardrail asks), the worker
+//! and the asks of bots (bots/asks) observed into the run ledger, runs queued (pending when their guardrail asks), the worker
 //! claimed, the runs it interrupts failed and their sessions stopped, waiting runs whose rule is
 //! gone cancelled, the worker let go, and the notices delivered.
 
@@ -14,6 +14,7 @@ use crate::automations::cron;
 use crate::automations::forges::Forge;
 use crate::automations::project_read::{self, ProjectRead};
 use crate::automations::trackers::Tracker;
+use crate::bots::asks::look::Look;
 use crate::cli::dispatch::Call;
 
 /// `observeRules` over `ledger`, with the board's `rows` for state rules, the `forges` read for
@@ -26,7 +27,7 @@ fn observe(
     seen: Seen,
     now: i64,
 ) -> Option<Vec<(Value, Value)>> {
-    let (rows, forges, trackers) = seen;
+    let (rows, forges, trackers, looks) = seen;
     let at = crate::shared::state::iso(now);
     let observed_at = ledger
         .get("observedAt")
@@ -38,7 +39,8 @@ fn observe(
     let paused = paused_bots(call, rules)?;
     let mut observed = Vec::new();
     for rule in rules {
-        let waits = rule["run"] == "ask" && waits(ledger, rule);
+        // Every ask of a paused bot waits: each is someone's own words.
+        let waits = rule["run"] == "ask" && rule["when"] != "asked" && waits(ledger, rule);
         let paused = paused.iter().any(|name| rule["bot"] == name.as_str());
         // One run of a paused bot's rule waits; what happens meanwhile is seen once it is resumed.
         if paused && waits {
@@ -91,19 +93,24 @@ fn observe(
             }
             // A forge or tracker that did not read queues nothing and keeps the baseline as it was.
             "pr" => {
-                let Some(events) = project_read::of(forges, rule)? else {
+                let Some((_, pulls)) = project_read::of(forges, rule)? else {
                     continue;
                 };
                 let observations = ledger.get_mut("observations")?.as_object_mut()?;
-                let mut triggers =
-                    crate::automations::pr_trigger::triggers(observations, rule, &key, events, &at);
+                let mut triggers = crate::automations::pr_trigger::triggers(
+                    observations,
+                    rule,
+                    &key,
+                    &pulls.events,
+                    &at,
+                );
                 if paused {
                     keep_first(observations, &key, &mut triggers);
                 }
                 observed.extend(triggers.into_iter().map(|t| ((*rule).clone(), t)));
             }
             "ticket" => {
-                let Some(views) = project_read::of(trackers, rule)? else {
+                let Some((_, views)) = project_read::of(trackers, rule)? else {
                     continue;
                 };
                 let observations = ledger.get_mut("observations")?.as_object_mut()?;
@@ -118,6 +125,20 @@ fn observe(
                     keep_first(observations, &key, &mut triggers);
                 }
                 observed.extend(triggers.into_iter().map(|t| ((*rule).clone(), t)));
+            }
+            "asked" => {
+                // A bot gone since the rules were read asks nothing.
+                let Some(look) = looks.iter().find(|l| l.bot["name"] == rule["bot"]) else {
+                    continue;
+                };
+                let (views, pulls) = (
+                    project_read::of(trackers, rule)?,
+                    project_read::of(forges, rule)?,
+                );
+                let observations = ledger.get_mut("observations")?.as_object_mut()?;
+                let asks =
+                    crate::bots::asks::trigger::triggers(observations, look, views, pulls, now);
+                observed.extend(asks.into_iter().map(|t| ((*rule).clone(), t)));
             }
             _ => return None,
         }
@@ -168,8 +189,9 @@ fn waits(ledger: &Map<String, Value>, rule: &Value) -> bool {
     })
 }
 
-/// What a tick saw before it observes: the board's rows, the forges and the trackers.
-type Seen<'a> = (&'a [Value], &'a [Forge], &'a [Tracker]);
+/// What a tick saw before it observes: the board's rows, the forges, the trackers and what was read
+/// for each bot that can be asked.
+type Seen<'a> = (&'a [Value], &'a [Forge], &'a [Tracker], &'a [Look]);
 
 /// The ledger's `key`: each project's state, or no key when there is none.
 fn keep_states<T>(ledger: &mut Map<String, Value>, key: &str, reads: &[ProjectRead<T>]) {
@@ -249,7 +271,14 @@ fn claim(
             "queued"
         };
         let id = crate::receipts::write::ulid(crate::shared::state::now_ms())?;
-        let run = json!({"id": id, "rule": rule, "trigger": trigger, "status": status, "approved": false});
+        let mut run = json!({"id": id, "rule": rule, "trigger": trigger, "status": status, "approved": false});
+        if run["trigger"]["refused"] == true {
+            let reason = crate::bots::asks::notice::reason(rule["bot"].as_str()?, &run["trigger"]);
+            crate::bots::asks::notice::replace(ledger, &rule, &run["trigger"]);
+            run["status"] = json!("skipped");
+            run["endedAt"] = run["trigger"]["at"].clone();
+            run["reason"] = json!(reason);
+        }
         ledger.get_mut("runs")?.as_array_mut()?.push(run);
     }
     if busy(ledger) {
@@ -362,7 +391,15 @@ fn tick(call: &Call, rules: &[Value]) -> Result<Option<ExitCode>, ExitCode> {
     let forges = crate::automations::forges::forges(call, &enabled).ok_or_else(unobserved)?;
     // The ticket rules' trackers, read once as the forges are.
     let trackers = crate::automations::trackers::trackers(call, &enabled);
-    let seen = (rows.as_slice(), forges.as_slice(), trackers.as_slice());
+    let seen = before["observations"].as_object().ok_or_else(lost)?;
+    let looks = crate::bots::asks::look::looks(call, seen, &enabled, &trackers, now)
+        .ok_or_else(unobserved)?;
+    let seen = (
+        rows.as_slice(),
+        forges.as_slice(),
+        trackers.as_slice(),
+        looks.as_slice(),
+    );
     // Settled on the ledger as read before anything is written: the claim and what follows it.
     let trial = claim(call, &mut before, &enabled, seen, now, &token).ok_or_else(unobserved)?;
     let interrupted = trial.clone().unwrap_or_default();

@@ -5,7 +5,7 @@
 use serde_json::{Map, Value, json};
 
 use crate::automations::observations::take_seen;
-use crate::automations::trackers::ViewIds;
+use crate::automations::trackers::View;
 use crate::tickets::views::same;
 
 /// A `ticket` rule's triggers over the views it watches (its `view`, else every one read): a
@@ -17,19 +17,19 @@ pub fn triggers(
     observations: &mut Map<String, Value>,
     rule: &Value,
     key: &str,
-    views: &[ViewIds],
+    views: &[View],
     at: &str,
 ) -> Vec<Value> {
     let seen = take_seen(observations, key);
     let mut triggers = Vec::new();
     let watched = views
         .iter()
-        .filter(|(name, _)| rule["view"].as_str().is_none_or(|v| same(v, name)));
-    for (name, ids) in watched {
+        .filter(|w| rule["view"].as_str().is_none_or(|v| same(v, &w.name)));
+    for View { name, tickets, .. } in watched {
         let marker = format!("view:{}", name.trim().to_lowercase());
         let based = seen.contains(&marker);
         observations.insert(format!("{key}:{marker}"), json!("seen"));
-        for id in ids {
+        for id in tickets.iter().filter_map(|t| t["id"].as_str()) {
             let first = observations
                 .insert(format!("{key}:{id}"), json!("seen"))
                 .is_none();
@@ -45,12 +45,13 @@ pub fn triggers(
 mod tests {
     use super::*;
 
-    fn views(sprint: &[&str], backlog: &[&str]) -> Vec<ViewIds> {
-        let ids = |l: &[&str]| l.iter().map(|s| (*s).to_owned()).collect();
-        vec![
-            ("Sprint".into(), ids(sprint)),
-            ("Backlog".into(), ids(backlog)),
-        ]
+    fn views(sprint: &[&str], backlog: &[&str]) -> Vec<View> {
+        let view = |name: &str, ids: &[&str]| View {
+            name: name.into(),
+            view: json!({}),
+            tickets: ids.iter().map(|id| json!({"id": id})).collect(),
+        };
+        vec![view("Sprint", sprint), view("Backlog", backlog)]
     }
 
     #[test]

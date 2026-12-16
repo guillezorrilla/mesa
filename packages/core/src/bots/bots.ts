@@ -34,6 +34,10 @@ export type Bot = {
   signoff?: string;
   /** Makes it a lead: the most changed lines it signs off by itself. */
   signoffLines?: number;
+  /** Where it cannot be asked: `all`, or each place that is off. */
+  asksOff?: string[];
+  /** Who may ask it there beside the person: a login, or one of one place as `github:pebble`. */
+  askers?: string[];
   /** Its worktree's branch, once made. */
   branch?: string;
   /** Since when a person has it paused (#1306). */
@@ -54,6 +58,7 @@ export type BotDetail = Bot & {
   /** What a pause holds back, oldest first. */
   waiting: BotWaiting[];
   proactive: Record<BotPreset, BotProactive>;
+  asks: BotAsks;
   /** Its rules and its presets', each with how it is doing. */
   rules: (AutomationRule & BotRuns)[];
 };
@@ -74,6 +79,46 @@ export type BotProactive = BotRuns & {
 };
 
 export type BotWaiting = { kind: 'message' | 'run'; text: string; from: string; since: string };
+
+/** Where a bot can be asked, and what asks it there. */
+export type BotAsks = {
+  on: boolean;
+  /** The label that asks it on a ticket, `bot:scout`. */
+  label: string;
+  /** What a comment that asks it starts with, `@mesa scout`. */
+  mention: string;
+  askers: string[];
+  places: BotPlace[];
+  /** Why nothing asks it anywhere, when that is so. */
+  reason?: string;
+};
+
+/** A Source or a forge of the bot's project. */
+export type BotPlace = {
+  place: 'jira' | 'github' | 'clickup' | 'linear' | 'bitbucket' | 'notion' | 'confluence';
+  name: string;
+  on: boolean;
+  /** What it can be asked on there now; none while it cannot. */
+  asks: ('tickets' | 'pull-requests')[];
+  state:
+    | 'ready'
+    | 'needs-reconnect'
+    | 'not-connected'
+    | 'not-installed'
+    | 'not-followed'
+    | 'unavailable'
+    | 'cannot';
+  /** What keeps it, or one of the two it is asked on, from asking. */
+  reason?: string;
+  /** The Source to connect, or the command that puts its CLI right. */
+  connect?: string;
+  next?: string;
+  /** The askers that count there. */
+  askers: string[];
+  note?: string;
+  /** Why the last look at it did not read everything. */
+  problem?: string;
+};
 
 export type BotGoalState = 'active' | 'paused' | 'done';
 export type BotMilestone = {

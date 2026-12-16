@@ -51,6 +51,12 @@ fn schema() -> S {
         // off without the person (bots/signoff/).
         ("signoff", opt(line())),
         ("signoffLines", opt(PosInt)),
+        // Where it cannot be asked, and who may ask it beside the person (bots/asks).
+        (
+            "asksOff",
+            opt(List(Box::new(Enum(crate::bots::asks::settings::OFF)))),
+        ),
+        ("askers", opt(List(Box::new(line())))),
         // The branch its Home's worktree is on, once made (bots/worktree.rs).
         ("branch", opt(line())),
         ("paused", opt(paused())),
