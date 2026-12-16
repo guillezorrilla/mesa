@@ -35,21 +35,21 @@ pub(crate) fn steps(bot: &Value) -> String {
             "Say that your name is {name} and ask whether it fits. For another: mesa bots propose rename <name>."
         ),
     ];
-    let of = match goal(bot) {
+    let (of, when) = match goal(bot) {
         Some(goal) => {
             let id = goal["id"].as_str().unwrap_or_default();
             steps[1].push_str(&format!(" You have your goal, {id}: do not ask for one."));
-            id.to_owned()
+            (id.to_owned(), "When they have answered, ")
         }
         None => {
             steps.push(
                 "Ask for a standing goal: something to keep true or make better for as long as they want it, not a task that ends. When your name suggests work, offer two or three such goals to choose from. Then: mesa bots propose goal \"<goal>\".".to_owned(),
             );
-            "<goal id>".to_owned()
+            ("<goal id>".to_owned(), "Once the goal is applied, ")
         }
     };
     steps.push(format!(
-        "Once the goal is applied, look into {place}. Read only. Then propose one to three milestones for it, each with a measure you can take yourself and a target: mesa bots propose milestones {of} '[{{text: ..., measure: ..., target: ...}}]'."
+        "{when}look into {place}. Read only. Then propose one to three milestones for the goal, each with a measure you can take yourself and a target: mesa bots propose milestones {of} '[{{text: ..., measure: ..., target: ...}}]'."
     ));
     steps.push(
         "Offer check-ins, and a Heartbeat when the goal needs steady work, and say that each wake costs tokens. Propose them switched off unless the person asks for them on: mesa bots propose check-ins --daily on --weekly monday --switched-off, mesa bots propose heartbeat on --every 4h --switched-off.".to_owned(),
