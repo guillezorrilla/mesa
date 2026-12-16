@@ -413,6 +413,9 @@ pub fn read(src: &Sources, view: &Value) -> Got<Value> {
                 out["parent"] = json!(parent);
             }
             out["url"] = json!(url_of(t, workspace));
+            let tags = t["tags"].as_array().into_iter().flatten();
+            let tags: Vec<&Value> = tags.map(|g| &g["name"]).collect();
+            out["activity"] = json!({"updated": t["date_updated"], "labels": tags});
             out
         })
         .collect();
@@ -644,7 +647,7 @@ fn task(src: &Sources, key: &str, at: Option<&str>) -> Got<(Value, String)> {
 
 /// `clickupComments`: every comment on a task, oldest first, ClickUp answering 25 at a time,
 /// newest first.
-fn comments(src: &Sources, key: &str, workspace: &str, what: &str) -> Got<Vec<Value>> {
+pub(super) fn comments(src: &Sources, key: &str, workspace: &str, what: &str) -> Got<Vec<Value>> {
     let mut all: Vec<Value> = Vec::new();
     loop {
         let from = all

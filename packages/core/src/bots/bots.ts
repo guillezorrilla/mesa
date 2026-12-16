@@ -1,6 +1,7 @@
 import type { Agent } from '../agents/names.js';
 import type { AutomationRule } from '../automations/schema.js';
 import type { AutomationRun } from '../automations/state.js';
+import type { SourceId } from '../sources/sources.js';
 
 // What `mesa bots` prints (ADR-0039), as the app reads it. The records, their rules and their
 // checks are the CLI's: rust/mesa-core/src/bots/.
@@ -34,6 +35,10 @@ export type Bot = {
   signoff?: string;
   /** Makes it a lead: the most changed lines it signs off by itself. */
   signoffLines?: number;
+  /** Where it cannot be asked: `all`, or each place that is off. */
+  asksOff?: string[];
+  /** Who may ask it there beside the person: a login, or one of one place as `github:pebble`. */
+  askers?: string[];
   /** Its worktree's branch, once made. */
   branch?: string;
   /** Since when a person has it paused (#1306). */
@@ -54,6 +59,7 @@ export type BotDetail = Bot & {
   /** What a pause holds back, oldest first. */
   waiting: BotWaiting[];
   proactive: Record<BotPreset, BotProactive>;
+  asks: BotAsks;
   /** Its rules and its presets', each with how it is doing. */
   rules: (AutomationRule & BotRuns)[];
 };
@@ -74,6 +80,52 @@ export type BotProactive = BotRuns & {
 };
 
 export type BotWaiting = { kind: 'message' | 'run'; text: string; from: string; since: string };
+
+/** Where a bot can be asked, and what asks it there. */
+export type BotAsks = {
+  on: boolean;
+  /** The label that asks it on a ticket, `bot:scout`. */
+  label: string;
+  /** What a comment that asks it starts with, `@mesa scout`. */
+  mention: string;
+  askers: string[];
+  places: BotPlace[];
+  /** Why nothing asks it anywhere, when that is so. */
+  reason?: string;
+};
+
+/** What keeps tickets or pull requests from asking, and what puts it right. */
+export type BotPlaceGap = {
+  state:
+    | 'needs-reconnect'
+    | 'not-connected'
+    | 'not-installed'
+    | 'not-followed'
+    | 'unavailable'
+    | 'cannot';
+  reason: string;
+  /** The Source to connect, or the command that puts its CLI right. */
+  connect?: SourceId;
+  next?: string;
+};
+
+/** A Source or a forge of the bot's project. */
+export type BotPlace = {
+  place: 'jira' | 'github' | 'clickup' | 'linear' | 'bitbucket' | 'notion' | 'confluence';
+  name: string;
+  on: boolean;
+  /** What it can be asked on there now; none while it cannot. */
+  asks: ('tickets' | 'pull-requests')[];
+  /** The askers that count there. */
+  askers: string[];
+  note?: string;
+  /** Why the last look at it did not read everything. */
+  problem?: string;
+} & (
+  | BotPlaceGap
+  /** `gap` is what one of the two it is asked on still needs. */
+  | { state: 'ready'; gap?: BotPlaceGap }
+);
 
 export type BotGoalState = 'active' | 'paused' | 'done';
 export type BotMilestone = {

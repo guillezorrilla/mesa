@@ -11,6 +11,8 @@ const TRIGGER_FIELDS = {
   state: ['state'],
   pr: ['pr'],
   ticket: ['view'],
+  // A bot asked on a ticket or a pull request: a run's rule, never one of the person's.
+  asked: [],
 } as const;
 const REQUIRED_TRIGGER = {
   cron: ['cron'],
@@ -18,6 +20,7 @@ const REQUIRED_TRIGGER = {
   state: ['state'],
   pr: ['pr'],
   ticket: [],
+  asked: [],
 } as const;
 /** The pull request events a `when: pr` rule can start on. */
 export const PR_EVENTS = [
@@ -49,7 +52,7 @@ export const AutomationRuleSchema = z
     name: text.max(80),
     project: text,
     enabled: z.boolean().default(true),
-    when: z.enum(['cron', 'file', 'state', 'pr', 'ticket']),
+    when: z.enum(['cron', 'file', 'state', 'pr', 'ticket', 'asked']),
     cron: text.optional(),
     file: text
       .refine((path) => {

@@ -35,6 +35,13 @@ export const testBotDetail = (bot: Bot, extra: Partial<BotDetail> = {}): BotDeta
     monthly: { ...NO_RUNS, on: false },
   },
   rules: [],
+  asks: {
+    on: true,
+    label: `bot:${bot.name}`,
+    mention: `@mesa ${bot.name}`,
+    askers: [],
+    places: [],
+  },
   ...extra,
 });
 

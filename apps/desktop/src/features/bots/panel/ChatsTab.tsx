@@ -1,6 +1,6 @@
 import type { AutomationRun } from '@mesa/core';
 import { plainLine, shortAgo } from '@mesa/core/browser';
-import { CircleX, Clock, Hash } from 'lucide-react';
+import { CircleX, Clock, Hash, MessageCircle } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { CappedList } from '@/components/CappedList';
 import { FoldGroup } from '@/components/FoldGroup';
@@ -63,7 +63,9 @@ export function ChatsTab(props: { bots: Bots; work: BotWork; onRun?: OpenRun }) 
     const failed = run.status === 'failed';
     const Icon = failed
       ? CircleX
-      : (TRIGGERS.find(([when]) => when === run.trigger.kind)?.[2] ?? Clock);
+      : run.trigger.kind === 'asked'
+        ? MessageCircle
+        : (TRIGGERS.find(([when]) => when === run.trigger.kind)?.[2] ?? Clock);
     const note = [ENDS[run.status], run.reason].filter(Boolean).join(': ');
     // A chat resumed or gone since is the Home's now.
     const chat = bots.sessions.some(

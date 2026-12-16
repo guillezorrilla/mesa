@@ -14,7 +14,7 @@ pub const API: &str = "https://api.atlassian.com";
 const PAGE: usize = 50;
 pub const TICKETS: usize = 100;
 
-fn jira_api(site: &str) -> String {
+pub(super) fn jira_api(site: &str) -> String {
     format!("{API}/ex/jira/{site}/rest/api/3")
 }
 fn agile_api(site: &str) -> String {
@@ -371,7 +371,7 @@ pub fn fields(s: &Sources, site: &Value, search: Option<&str>) -> Got<Vec<Value>
 /// `searchTickets`: the first TICKETS tickets `jql` finds.
 pub fn search(s: &Sources, site: &Value, jql: &str) -> Got<Vec<Value>> {
     let url = format!(
-        "{}/search/jql?jql={}&fields=summary,status,assignee,priority&maxResults={TICKETS}",
+        "{}/search/jql?jql={}&fields=summary,status,assignee,priority,labels,updated&maxResults={TICKETS}",
         jira_api(site["id"].as_str()?),
         enc(jql)
     );
@@ -423,6 +423,7 @@ pub fn search(s: &Sources, site: &Value, jql: &str) -> Got<Vec<Value>> {
                 t["assigneeId"] = json!(id);
             }
             t["url"] = json!(issue_url(site, key));
+            t["activity"] = json!({"updated": f["updated"], "labels": f["labels"]});
             t
         })
         .collect()))
@@ -517,7 +518,7 @@ fn joined_text(values: &[Value], separator: &str) -> Option<String> {
 }
 
 /// `htmlToMarkdown` of a rendered field (`?? ''`), links resolved against `url`.
-fn markdown(html: &Value, url: &str) -> String {
+pub(super) fn markdown(html: &Value, url: &str) -> String {
     defuddle::web::html_to_markdown(html.as_str().unwrap_or_default(), url)
 }
 

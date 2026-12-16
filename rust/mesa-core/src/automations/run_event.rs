@@ -1,12 +1,12 @@
-//! A `pr` or `ticket` run's event: its id, and the rule's text with the event after it as PR
+//! A `pr`, `ticket` or `asked` run's event: its id, and the rule's text with the event after it as PR
 //! event delivery writes it.
 
 use serde_json::{Value, json};
 
-/// The id of the event a `pr` or `ticket` trigger ran for.
+/// The id of the event a `pr`, `ticket` or `asked` trigger ran for.
 pub fn event_of(trigger: &Value) -> Option<&str> {
     match trigger["kind"].as_str()? {
-        "pr" | "ticket" => trigger["value"].as_str(),
+        "pr" | "ticket" | "asked" => trigger["value"].as_str(),
         _ => None,
     }
 }

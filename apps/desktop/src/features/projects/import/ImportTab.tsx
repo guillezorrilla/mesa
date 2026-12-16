@@ -78,7 +78,7 @@ export function ImportTab(props: { project: string; onStartSession: (from: strin
           <Plug aria-hidden className="size-4" /> Sources
         </SectionLabel>
         <Muted>Browse a connected source and tick the pages and issues to import.</Muted>
-        <SourceCards sources={sources} acting={acting} act={act} onBrowse={setBrowsing} />
+        <SourceCards sources={sources} acting={acting} onBrowse={setBrowsing} />
       </section>
       <section aria-label="Paste a link" className="space-y-3">
         <SectionLabel className="flex items-center gap-2">

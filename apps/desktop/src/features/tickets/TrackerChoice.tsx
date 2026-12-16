@@ -1,11 +1,11 @@
 import type { ProviderId, SourceRow } from '@mesa/core';
 import { Check, ChevronRight } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import type { ReactNode } from 'react';
 import { Muted } from '@/components/Muted';
 import { Button } from '@/components/ui/button';
+import { ConnectButton } from '@/features/sources/ConnectButton';
 import { useAct } from '@/lib/useAct';
 import { useCommand, useRun } from '@/lib/useCommand';
-import { useConnect } from '@/lib/useConnect';
 import { cn } from '@/lib/utils';
 import { TRACKER_IDS, TRACKERS } from './trackers';
 
@@ -41,8 +41,6 @@ export function TrackerChoice(props: { project: string; onChosen: (tracker: Prov
   const sources = useCommand('sources.list');
   const run = useRun();
   const { acting, act } = useAct();
-  const { signingIn, connect } = useConnect();
-  const [pending, setPending] = useState<ProviderId>();
   const rowOf = (tracker: ProviderId): SourceRow | undefined =>
     sources.data?.sources.find((s) => s.id === TRACKERS[tracker].source);
   const ready = (tracker: ProviderId) => rowOf(tracker)?.status === 'connected';
@@ -52,13 +50,6 @@ export function TrackerChoice(props: { project: string; onChosen: (tracker: Prov
     void act(async () => {
       if (await run('tickets.tracker', { project: props.project, tracker }))
         props.onChosen(tracker);
-      return undefined;
-    });
-  const signIn = (tracker: ProviderId) =>
-    void act(async () => {
-      setPending(tracker);
-      await connect(TRACKERS[tracker].source);
-      await sources.refresh();
       return undefined;
     });
   const connectedRow = (tracker: ProviderId) => {
@@ -106,13 +97,15 @@ export function TrackerChoice(props: { project: string; onChosen: (tracker: Prov
               tracker={tracker}
               hint={<Muted size="xs">{TRACKERS[tracker].signIn}</Muted>}
             >
-              <Button variant="outline" size="sm" disabled={acting} onClick={() => signIn(tracker)}>
-                {signingIn && pending === tracker
-                  ? 'Waiting for sign-in...'
-                  : rowOf(tracker)?.connected
-                    ? 'Reconnect'
-                    : 'Connect'}
-              </Button>
+              <ConnectButton
+                source={{
+                  id: TRACKERS[tracker].source,
+                  connected: !!rowOf(tracker)?.connected,
+                }}
+                variant="outline"
+                disabled={acting}
+                onDone={sources.refresh}
+              />
             </Row>
           ))}
         </div>

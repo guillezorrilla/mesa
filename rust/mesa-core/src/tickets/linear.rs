@@ -21,6 +21,8 @@ const TEAM: &str = "id key name color";
 const CYCLE: &str = "id number name startsAt endsAt";
 const LISTED: &str =
     "identifier title url priority priorityLabel state { name type color } assignee { id name }";
+/// What tells that an issue changed: a comment may leave its `updatedAt` as it was.
+const ACTIVITY: &str = "updatedAt labels { nodes { name } } comments(first: 1) { nodes { id } }";
 const CUSTOM_VIEW: &str = "id name shared modelName team { id key name color }";
 
 fn cycles_query() -> String {
@@ -401,7 +403,7 @@ fn page_ok(p: &Value) -> bool {
 /// at a time up to TICKETS, and whether there are more.
 fn issues(s: &Sources, filter: &Value, view: Option<&str>) -> Got<(Vec<Value>, bool)> {
     let page = format!(
-        "first: $first, after: $after, filter: $filter, orderBy: updatedAt) {{ nodes {{ {LISTED} }} pageInfo {{ hasNextPage endCursor }} }}"
+        "first: $first, after: $after, filter: $filter, orderBy: updatedAt) {{ nodes {{ {LISTED} {ACTIVITY} }} pageInfo {{ hasNextPage endCursor }} }}"
     );
     let mut found: Vec<Value> = Vec::new();
     let mut after = Value::Null;
@@ -503,6 +505,12 @@ pub fn read(s: &Sources, view: &Value) -> Got<Value> {
                 t["assigneeId"] = i["assignee"]["id"].clone();
             }
             t["url"] = i["url"].clone();
+            let labels = i["labels"]["nodes"].as_array().into_iter().flatten();
+            let labels: Vec<&Value> = labels.map(|l| &l["name"]).collect();
+            let text = |v: &Value| v.as_str().unwrap_or_default().to_owned();
+            let newest = text(&i["comments"]["nodes"][0]["id"]);
+            let updated = format!("{} {newest}", text(&i["updatedAt"]));
+            t["activity"] = json!({"updated": updated, "labels": labels});
             t
         })
         .collect();

@@ -15,6 +15,7 @@ export type { AutomationStatus } from './automations/service.js';
 export type { AutomationRun } from './automations/state.js';
 export type {
   Bot,
+  BotAsks,
   BotAvatars,
   BotCheck,
   BotDetail,
@@ -22,6 +23,8 @@ export type {
   BotGoalState,
   BotMilestone,
   BotMode,
+  BotPlace,
+  BotPlaceGap,
   BotPreset,
   BotProactive,
   BotRuns,

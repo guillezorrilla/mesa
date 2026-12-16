@@ -124,7 +124,7 @@ export function WorkspaceMain(props: {
             key={project.name}
             project={project}
             vault={config.data?.vault}
-            initialTab={projectTabs.current[project.name]}
+            initialTab={view.tab ?? projectTabs.current[project.name]}
             onTabChange={(tab) => {
               projectTabs.current[project.name] = tab;
             }}

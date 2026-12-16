@@ -69,7 +69,9 @@ fn show(call: &Call) -> Result<ExitCode, Failure> {
     let waiting = crate::bots::held::waiting(call, &bot)?;
     let costs = Costs::load(call).ok();
     let proactive = crate::bots::proactive::block(call, &bot, costs.as_ref())?;
+    let asks = crate::bots::asks::show::block(call, &bot)?;
     let mut data = shown(&config, bot)?;
+    data["asks"] = asks;
     data["waiting"] = json!(waiting);
     data["proactive"] = proactive;
     data["home"] = crew

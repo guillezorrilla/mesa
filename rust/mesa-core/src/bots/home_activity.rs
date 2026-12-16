@@ -126,6 +126,16 @@ fn source_and_event(rule: &Value, trigger: &Value) -> (&'static str, Option<Stri
             let source = source.map_or("Ticket", |(_, name)| name);
             (source, Some(format!("New ticket {key}")))
         }
+        "asked" => {
+            let on = match trigger["pr"].as_f64() {
+                Some(_) => format!("PR #{}", trigger["pr"]),
+                None => crate::tickets::item::qualified(text("ticket"))
+                    .map_or(text("ticket"), |(_, key)| key)
+                    .to_owned(),
+            };
+            let place = crate::bots::asks::settings::name_of(text("source"));
+            (place, Some(format!("Asked on {on}")))
+        }
         "file" => {
             let file = rule["file"].as_str().unwrap_or_default();
             ("File", Some(format!("{file} changed")))

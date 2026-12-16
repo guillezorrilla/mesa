@@ -123,7 +123,7 @@ pub(crate) fn issue_ok(i: &Value) -> bool {
 }
 
 /// `githubPages`: every page of the list at `path`, `rows` of each, up to 1000.
-fn pages(
+pub(super) fn pages(
     s: &Sources,
     path: &str,
     what: &str,
@@ -192,7 +192,7 @@ fn user(s: &Sources) -> Got<Value> {
     Some(Ok(user))
 }
 
-fn id_text(v: &Value) -> String {
+pub(super) fn id_text(v: &Value) -> String {
     crate::shared::js_json::number(v.as_f64().unwrap_or_default()).to_string()
 }
 
@@ -382,6 +382,9 @@ pub fn read(s: &Sources, view: &Value) -> Got<Value> {
             }
             t["assignees"] = json!(assignees);
             t["url"] = i["html_url"].clone();
+            let labels = i["labels"].as_array().into_iter().flatten();
+            let labels: Vec<&Value> = labels.map(|l| l.get("name").unwrap_or(l)).collect();
+            t["activity"] = json!({"updated": i["updated_at"], "labels": labels});
             t
         })
         .collect();
@@ -496,7 +499,7 @@ pub fn key(input: &str) -> Result<String, Failure> {
 }
 
 /// `issuePath`: a key's issue in the API.
-fn issue_path(key: &str) -> Option<String> {
+pub(super) fn issue_path(key: &str) -> Option<String> {
     let (owner, repo, number) = issue_of(key)?;
     Some(format!(
         "/repos/{owner}/{repo}/issues/{}",

@@ -82,7 +82,10 @@ fn run_schema() -> S {
             "trigger",
             // TriggerSchema; its `decision` (a state rule's) is checked apart.
             obj(vec![
-                ("kind", Enum(&["cron", "file", "state", "pr", "ticket"])),
+                (
+                    "kind",
+                    Enum(&["cron", "file", "state", "pr", "ticket", "asked"]),
+                ),
                 ("at", Time),
                 ("session", opt(text())),
                 ("previous", opt(text())),
@@ -101,6 +104,10 @@ fn run_schema() -> S {
                 ("trusted", opt(Bool)),
                 ("excerpt", opt(text())),
                 ("view", opt(text())),
+                // An ask's ticket, its author's login, and whether they may not ask (bots/asks).
+                ("ticket", opt(text())),
+                ("login", opt(text())),
+                ("refused", opt(Bool)),
             ]),
         ),
         (

@@ -16,6 +16,11 @@ pub fn twg(args: &[&str]) -> Option<Result<Value, Failure>> {
     crate::prs::list::read_json("twg", &all, 60)
 }
 
+/// The account id of `twg whoami`'s answer.
+pub fn me_of(whoami: &Value) -> Option<String> {
+    whoami["data"]["accountId"].as_str().map(str::to_owned)
+}
+
 /// `readBitbucket`: who I am and the repo's open PRs (50 at most), read in batches of 25.
 pub fn read(repo: &str) -> Option<Read> {
     // whoami and the query run together in core, so both run before either is judged.
@@ -33,12 +38,9 @@ pub fn read(repo: &str) -> Option<Read> {
     ];
     let open = twg(&query)?;
     let me = match who {
-        Ok(raw) => match raw
-            .get("data")
-            .and_then(|d| d.as_object()?.get("accountId"))
-        {
-            Some(Value::String(me)) if raw.is_object() => me.clone(),
-            _ => return Some(Err(("invalid-data", None))),
+        Ok(raw) => match me_of(&raw) {
+            Some(me) => me,
+            None => return Some(Err(("invalid-data", None))),
         },
         Err(failure) => return Some(Err(failure)),
     };

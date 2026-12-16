@@ -154,6 +154,8 @@ pub(crate) fn changed_to(
     if pairs.iter().any(|(key, _)| *key == "signoff") && bot.get("signoff").is_none() {
         crate::bots::signoff::hold::let_go_of_bot(call, &name)?;
     }
+    let keys: Vec<&str> = pairs.iter().map(|(key, _)| *key).collect();
+    crate::bots::asks::settings::start_again(call, &bot, &keys)?;
     let keep = if pairs.iter().any(|(key, _)| *key == "permissionMode") {
         let mode = crate::bots::workers::permission(&bot);
         // Read again: a session may have started since.

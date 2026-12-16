@@ -139,10 +139,12 @@ pub(crate) fn waiting(call: &Call, bot: &Value) -> Result<Vec<Value>, Failure> {
     let runs = ledger["runs"].as_array().into_iter().flatten();
     for run in runs.filter(|r| r["status"] == "queued" && r["rule"]["bot"] == bot["name"]) {
         let rule = &run["rule"];
-        waiting.push(
-            json!({"kind": "run", "text": rule.get("prompt").or(rule.get("preset")), "from": rule["name"],
-            "since": run["trigger"]["at"], "run": run["id"]}),
-        );
+        let asked = run["trigger"]
+            .get("excerpt")
+            .or(run["trigger"].get("ticket"));
+        let text = asked.or(rule.get("prompt")).or(rule.get("preset"));
+        waiting.push(json!({"kind": "run", "text": text, "from": rule["name"],
+            "since": run["trigger"]["at"], "run": run["id"]}));
     }
     waiting.sort_by_key(|w| w["since"].as_str().unwrap_or_default().to_owned());
     Ok(waiting)

@@ -498,14 +498,7 @@ pub fn show_bitbucket(repo: &str, number: f64) -> Result<PrRead, ReadFailure> {
         repo,
     ]);
     let stat = twg(&["bitbucket", "pull-requests", "diffstat", &n, "--repo", repo]);
-    let me = match who?
-        .get("data")
-        .and_then(|d| d.get("accountId"))
-        .and_then(Value::as_str)
-    {
-        Some(me) => me.to_owned(),
-        None => return Err(("invalid-data", None)),
-    };
+    let me = crate::prs::bitbucket::me_of(&who?).ok_or(("invalid-data", None))?;
     let raw = got?;
     let files = diffstat(&stat?).ok_or(("invalid-data", None))?;
     bitbucket_read(&raw, &me, files).ok_or(("invalid-data", None))

@@ -4,7 +4,7 @@ import { ULID } from '../lib/ids.js';
 import { AutomationRuleSchema, PR_EVENTS } from './schema.js';
 
 const TriggerSchema = z.strictObject({
-  kind: z.enum(['cron', 'file', 'state', 'pr', 'ticket']),
+  kind: z.enum(['cron', 'file', 'state', 'pr', 'ticket', 'asked']),
   at: z.iso.datetime(),
   session: z.string().optional(),
   previous: z.string().optional(),
@@ -24,6 +24,10 @@ const TriggerSchema = z.strictObject({
   trusted: z.boolean().optional(),
   excerpt: z.string().optional(),
   view: z.string().optional(),
+  // An ask of a bot: its ticket, its author's login, and whether they may not ask.
+  ticket: z.string().optional(),
+  login: z.string().optional(),
+  refused: z.boolean().optional(),
 });
 const RunSchema = z.strictObject({
   id: z.string().regex(ULID),

@@ -6,6 +6,7 @@ import { OpenItemContext } from '../activity/openItem';
 import { botLabel } from '../botName';
 import { type BotSession, type Bots, useBotsContext } from '../useBots';
 import { ChatsTab, type OpenRun } from './ChatsTab';
+import { ConnectorsTab } from './connectors/ConnectorsTab';
 import { DashboardTab, type Suggest } from './DashboardTab';
 import { GoalsTab } from './goals/GoalsTab';
 import { HomeTab } from './home/HomeTab';
@@ -33,6 +34,7 @@ const TABS = [
   ['home', 'Home'],
   ['goals', 'Goals'],
   ['chats', 'Chats'],
+  ['connectors', 'Connectors'],
   ['dashboard', 'Dashboard'],
 ] as const;
 type TabId = (typeof TABS)[number][0];
@@ -104,6 +106,7 @@ function Panel(props: BotPanelProps & { bots: Bots; bot: Bot }) {
               {tab === 'home' && <HomeTab work={work} only={only} />}
               {tab === 'goals' && <GoalsTab work={work} />}
               {tab === 'chats' && <ChatsTab bots={bots} work={work} onRun={props.onRun} />}
+              {tab === 'connectors' && <ConnectorsTab work={work} />}
               {tab === 'dashboard' && <DashboardTab work={work} suggest={props.suggest} />}
             </Tabs.Content>
           </Tabs.Root>
