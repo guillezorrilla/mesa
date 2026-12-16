@@ -4,11 +4,11 @@ Date: 2026-12-15. Issue #1312, epic #1311, decision [ADR-0040](../adr/0040-slack
 
 ## Question
 
-Slack's docs (docs.slack.dev, read 2026-12-14 and 2026-12-15) describe the socket but leave open what #1418 and #1421 rest on: the shape of a mention in a thread, what an edit does, how long Slack waits for an acknowledgement, and what becomes of a mention sent while the Mac sleeps.
+Slack's docs (docs.slack.dev, read 2026-12-14 and 2026-12-15) describe the socket but leave open what #1418 and #1421 rest on: the shape of a mention in a thread, what an edit does, how long Slack waits for an acknowledgement, and what becomes of a mention sent while the Mac does not listen, as when it sleeps.
 
 ## Setup
 
-A free test workspace, a Slack app made from the manifest in #1418 (`app_mentions:read`, `chat:write`, the `app_mention` event, Socket Mode on) and one test channel with the bot invited. A throwaway script, not merged, opens one connection, acknowledges every envelope unless told to hold it, and logs each with its time. All messages are invented, and ids are left out here. A person typed the mentions; times are UTC on 2026-12-16. The socket opened with `hello`, which gave an `approximate_connection_time` of 18,060 seconds, about five hours.
+A free test workspace, a Slack app made from the manifest in #1418 (`app_mentions:read`, `chat:write`, the `app_mention` event, Socket Mode on) and one test channel with the bot invited. A throwaway script, not merged, opens one connection, acknowledges every envelope unless told to hold it, and logs each with its time. All messages are invented, and ids are left out here. A person typed the mentions; times are UTC on 2026-12-16, the evening of 2026-12-15 for the owner. The script logs what arrives, so "no event" means nothing in its log after a message the person or the script sent; when a freeze began and when a message was sent into it come from the one who did it or from the message's `ts`. The socket opened with `hello`, which gave an `approximate_connection_time` of 18,060 seconds, about five hours.
 
 ## A mention in a channel
 
@@ -69,8 +69,8 @@ Does the app hear its own messages when they mention it?
 Is it delivered on reconnect, late, or lost?
 
 - **Docs:** not said. If the HTTP retries hold for a socket, the last is about 6 minutes after the mention.
-- **Run:** the owner replaced the ten-minute sleep of #1312 with a frozen listener. This was a freeze and not a sleep: the script's process was stopped (`SIGSTOP`) for 2 min 42 s, 05:54:18 to 05:57:00, while the Mac stayed awake and online. A person sent one mention at 05:54:40, 22 s into the freeze.
-- **Seen:** late, not lost. On the thaw the old socket was closed (code 1006) and a new one said `hello` in about a second, but the mention did not come with it. It came once, at 06:00:48, on the new connection: 6 min 8 s after it was sent and 3 min 48 s after the thaw, with `retry_attempt` 3 and `retry_reason` `timeout`. The three deliveries before it never reached the script. So the retry schedule brought it, not the reconnect. The freeze was shorter than that schedule, so this says nothing about a longer gap; the next section does.
+- **Run:** the owner replaced the ten-minute sleep of #1312 with a frozen listener. This was a freeze and not a sleep: the script's process was stopped (`SIGSTOP`) for 2 min 42 s, 05:54:18 to 05:57:00 (the script's own clock, which ticks every 5 s, saw a gap of 164 s), while the Mac stayed awake and online. A person sent one mention at 05:54:40, 22 s into the freeze.
+- **Seen:** late, not lost. On the thaw the old socket was closed (code 1006) and a new one said `hello` in about a second, but the mention did not come with it. It came once, at 06:00:48, on the new connection: 6 min 8 s after it was sent and 3 min 48 s after the thaw, with `retry_attempt` 3 and `retry_reason` `timeout`. The script never saw the three deliveries that number implies. So the retry schedule brought it, not the reconnect. The freeze was shorter than that schedule, so this says nothing about a longer gap; the next section does.
 - **Bears on:** whether a catch-up issue is needed, and #1418's out-of-scope line.
 
 ## A mention sent in a freeze longer than the retries
@@ -78,7 +78,7 @@ Is it delivered on reconnect, late, or lost?
 Is it delivered on reconnect, late, or lost?
 
 - **Docs:** not said.
-- **Run:** the owner replaced the two-hour sleep of #1312 with a second freeze, of 10 minutes, 06:02:08 to 06:12:08. Again a freeze and not a sleep. The owner posted one mention at about 06:04, by their own word, as the script cannot see when.
+- **Run:** the owner replaced the two-hour sleep of #1312 with a second freeze, of 10 minutes, 06:02:08 to 06:12:08 (a gap of 603 s on the script's clock). Again a freeze and not a sleep. The owner posted one mention at about 06:04, by their own word, as the script cannot see when.
 - **Seen:** it did not arrive, with the new connection (`hello` at 06:12:08.9) or after it, up to 06:14:14 when the log was last read. The retries, about 6 minutes in all, would have ended at about 06:10, inside the freeze.
 - **Caveat:** waiting for the repeat. The owner reinstalled the app with `users:read` at about 06:05, inside the freeze, which may have dropped the mention or its retries. A repeat with no reinstall, and a control mention first, is being run.
 - **Limit of both freezes:** A freeze is not a sleep in one way that matters: the Mac's network stays up, so Slack's side may hold the old socket open for a time, and when it gave up is not in the log (the script saw code 1006 only on the thaw). What Slack does with a mention when no socket is open at all was not isolated. #1418's five-minute sleep check covers a real sleep and wake.
@@ -93,8 +93,8 @@ Read 2026-12-15; neither needs the run. Both were corrected in the issues on 202
 
 ## Names need a scope
 
-With the two bot scopes of the run, `users.info` answered `missing_scope`, needing `users:read`, and `conversations.info` needed `channels:read` (`groups:read` for a private channel). #1418 and #1421 showed display and channel names. The owner chose on 2026-12-15 to add `users:read` and not `channels:read` (ADR-0040): a channel is shown as a link. The run was made without the new scope.
+With the two bot scopes of the run, `users.info` answered `missing_scope`, needing `users:read`, and `conversations.info` needed `channels:read` (`groups:read` for a private channel). #1418 and #1421 showed display and channel names. The owner chose on 2026-12-15 to add `users:read` and not `channels:read` (ADR-0040): a channel is shown as a link. The app got the new scope during the run, at about 06:05, and no call has used it yet.
 
 ## Outcome
 
-So far the run changes one point of #1418, saving a mention before acknowledging it: a mention in a thread names its parent, one message gives one event, and an event not acknowledged in about 3 seconds comes again with the same event id. A mention sent in a gap of under three minutes came late, by the last retry. One sent in a ten-minute gap did not come at all, in a run with a reinstall in it, so that waits for a repeat. If the repeat agrees, Slack keeps a mention for about 6 minutes and then drops it, and the catch-up issue, #1490, joins the epic.
+So far the run changes one point of #1418, saving a mention before acknowledging it: a mention in a thread names its parent, one message gives one event, and an event not acknowledged in about 3 seconds comes again with the same event id. A mention sent in a gap of under three minutes came late, by the last retry. One sent in a ten-minute gap did not come at all, in a run with a reinstall in it, so that waits for a repeat. If the repeat agrees, Slack sends a mention for about 6 minutes and a listener away for longer does not hear it, and the catch-up issue, #1490, joins the epic.
