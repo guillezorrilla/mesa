@@ -4050,6 +4050,12 @@
         "id",
         "option"
       ],
+      "flags": {
+        "own-words": {
+          "type": "boolean",
+          "description": "Take the answer as your own words when it is none of the options"
+        }
+      },
       "example": "mesa gates resolve g-1a2b3c4d metres"
     },
     {

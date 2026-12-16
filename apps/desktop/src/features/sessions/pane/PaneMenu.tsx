@@ -8,7 +8,7 @@ import {
   PanelLeft,
   PanelRight,
 } from 'lucide-react';
-import { useRef } from 'react';
+import { type ReactNode, useRef } from 'react';
 import { IconButton } from '@/components/IconButton';
 import { Kbd } from '@/components/Kbd';
 import {
@@ -18,7 +18,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import type { SidePanel, SidePanelId } from './sidePanels';
+import type { ListedPanel, SidePanelId } from './sidePanels';
 import type { PaneLayout } from './usePaneLayout';
 
 /**
@@ -26,7 +26,7 @@ import type { PaneLayout } from './usePaneLayout';
  * a narrow window leaves no choice in.
  */
 export function PaneMenu(props: {
-  panels: readonly SidePanel[];
+  panels: readonly ListedPanel[];
   open?: SidePanelId;
   layout: PaneLayout;
   onPick: (panel: SidePanelId) => void;
@@ -55,6 +55,7 @@ export function PaneMenu(props: {
           <Item
             key={panel.id}
             icon={panel.icon}
+            picture={panel.picture}
             label={panel.label}
             shortcut={panel.shortcut}
             current={panel.id === props.open}
@@ -92,6 +93,7 @@ export function PaneMenu(props: {
 
 function Item(props: {
   icon: LucideIcon;
+  picture?: ReactNode;
   label: string;
   shortcut?: string;
   current?: boolean;
@@ -103,7 +105,7 @@ function Item(props: {
       className={props.current ? 'bg-accent' : undefined}
       onSelect={props.onSelect}
     >
-      <props.icon aria-hidden className="size-4 shrink-0" />
+      {props.picture ?? <props.icon aria-hidden className="size-4 shrink-0" />}
       <span className="flex-1">{props.label}</span>
       {props.shortcut && <Kbd shortcut={props.shortcut} />}
     </DropdownMenuItem>

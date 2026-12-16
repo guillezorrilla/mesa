@@ -1,4 +1,16 @@
-import type { Bot, BotAvatars, BotCheck, BotDetail, SessionRecord } from '@mesa/core';
+import type {
+  Bot,
+  BotAvatars,
+  BotCheck,
+  BotDetail,
+  BotEach,
+  BotExport,
+  BotImportPlan,
+  BotPreset,
+  BotProactive,
+  BotUsage,
+  SessionRecord,
+} from '@mesa/core';
 import { command, commandWith, type Recorded } from './spec';
 
 /** A bot's fields as `mesa bots set` takes them: its words, an empty one clearing the field. */
@@ -70,4 +82,79 @@ export const botsCommands = {
     { name: string },
     Recorded<SessionRecord & { home: 'open' | 'woke' | 'started' }>
   >(({ name }) => ['bots', 'chat', '--', name]),
+  /** Each of several bots on its own: what it did, or why not. */
+  'bots.pause': commandWith<{ names: readonly string[]; stopWorkers?: boolean }, BotEach>(
+    ({ names, stopWorkers }) => [
+      'bots',
+      'pause',
+      ...(stopWorkers ? ['--stop-workers'] : []),
+      '--',
+      ...names,
+    ],
+  ),
+  'bots.resume': commandWith<{ names: readonly string[] }, BotEach>(({ names }) => [
+    'bots',
+    'resume',
+    '--',
+    ...names,
+  ]),
+  /** Its Home started over; `stop` cuts off a turn. */
+  'bots.fresh': commandWith<
+    { name: string; stop?: boolean },
+    { session: string; warning?: string }
+  >(({ name, stop }) => ['bots', 'fresh', ...(stop ? ['--stop'] : []), '--', name]),
+  /** A message to its Home as a person sends one, the Home opened first when it is not. */
+  'bots.ask': commandWith<{ name: string; text: string }, { warning?: string }>(
+    ({ name, text }) => ['bots', 'ask', '--', name, text],
+  ),
+  'bots.usage': commandWith<{ name: string; days: 1 | 7 | 30 }, BotUsage>(({ name, days }) => [
+    'bots',
+    'usage',
+    `--days=${days}`,
+    '--',
+    name,
+  ]),
+  'bots.heartbeat': commandWith<
+    { name: string; on: boolean; every?: string },
+    { proactive: Record<BotPreset, BotProactive> }
+  >(({ name, on, every }) => [
+    'bots',
+    'heartbeat',
+    ...(on && every ? [`--every=${every}`] : []),
+    '--',
+    name,
+    on ? 'on' : 'off',
+  ]),
+  /** `value` is on or off, or a weekday for the weekly one. */
+  'bots.checkin': commandWith<
+    { name: string; preset: 'daily' | 'weekly' | 'monthly'; value: string },
+    { proactive: Record<BotPreset, BotProactive> }
+  >(({ name, preset, value }) => ['bots', 'checkins', `--${preset}=${value}`, '--', name]),
+  /** With `check`, what would be in the file and nothing written. */
+  'bots.export': commandWith<
+    { name: string; out: string; lessons?: string; check?: boolean },
+    BotExport
+  >(({ name, out, lessons, check }) => [
+    'bots',
+    'export',
+    `--out=${out}`,
+    ...(lessons ? [`--lessons=${lessons}`] : []),
+    check ? '--check' : '--yes',
+    '--',
+    name,
+  ]),
+  'bots.importCheck': commandWith<{ file: string; name?: string; project?: string }, BotImportPlan>(
+    (args) => [...importing(args), '--check', '--', args.file],
+  ),
+  'bots.import': commandWith<
+    { file: string; name?: string; project?: string },
+    Recorded<BotDetail & { skipped: string[] }>
+  >((args) => [...importing(args), '--yes', '--', args.file]),
 };
+
+const importing = ({ name, project }: { name?: string; project?: string }) => [
+  'bots',
+  'import',
+  ...(name ? [`--name=${name}`] : []),
+  ...(project ? [`--project=${project}`] : []),
+];

@@ -102,7 +102,10 @@ fn an_item_tells_its_workers_whole_life() {
     let need = items(&live)["needsYou"][0]["needs"][0].clone();
     assert_eq!((&need["kind"], &need["gate"]), (&json!("gate"), &gate));
     let gate = gate["id"].as_str().unwrap();
-    mesa(&live, &["gates", "resolve", gate, "yes"], &[]);
+    let typed = ["gates", "resolve", gate, " Only on iOS "];
+    assert_eq!(refused(&live, &typed, &[]).0, "usage");
+    let typed = mesa(&live, &[&typed[..], &["--own-words"]].concat(), &[]);
+    assert_eq!(typed["option"], "Only on iOS");
 
     let url = "https://github.com/acme/web/pull/1287";
     mesa(
@@ -132,7 +135,7 @@ fn an_item_tells_its_workers_whole_life() {
     assert_eq!(entry(4)["text"], "Yes");
     assert_eq!(
         (&entry(5)["recommend"], &entry(6)["option"]),
-        (&json!("no"), &json!("yes"))
+        (&json!("no"), &json!("Only on iOS"))
     );
     assert_eq!(entry(8)["text"], "Fixed the tap");
     assert_eq!(

@@ -2256,9 +2256,11 @@ The Decision model's advice on an open gate's options, asked for its task's coor
 
 Example: `mesa gates advise g-1a2b3c4d`
 
-### `mesa gates resolve <id> <option>`
+### `mesa gates resolve <id> <option> [--own-words]`
 
 Resolve a decision gate with one of its options; a person's command, refused inside a Mesa window
+
+- `--own-words`: Take the answer as your own words when it is none of the options
 
 Example: `mesa gates resolve g-1a2b3c4d metres`
 

@@ -3,7 +3,7 @@ Usage: mesa gates resolve <id> <option> [flags]
 Resolve a decision gate with one of its options; a person's command, refused inside a Mesa window
 
 Flags:
-  (none)
+  --own-words  Take the answer as your own words when it is none of the options
 
 Global flags:
   --profile <string>  Select the profile (default: MESA_PROFILE, else "default")

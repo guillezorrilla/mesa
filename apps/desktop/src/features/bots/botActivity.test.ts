@@ -1,19 +1,9 @@
 import type { Bot } from '@mesa/core';
 import { expect, test } from 'vitest';
-import { managedRow } from '@/lib/testing';
+import { managedRow, testBot } from '@/lib/testing';
 import { botActivity } from './botActivity';
 
-const bot: Bot = {
-  id: 'b1',
-  name: 'scout',
-  avatar: 'fox-blue',
-  agent: 'claude',
-  permissionMode: 'trust',
-  maxWorkers: 0,
-  skills: [],
-  branchPrefix: 'bot/',
-  showInSessions: false,
-};
+const bot = testBot('scout');
 const NOW = Date.parse('2026-12-15T12:00:00.000Z');
 const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
 type State = 'working' | 'idle' | 'failed' | 'done' | 'waiting-question';

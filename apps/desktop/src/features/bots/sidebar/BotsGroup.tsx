@@ -1,4 +1,11 @@
-import { Bot as BotIcon, ListFilter, Plus, Search } from 'lucide-react';
+import {
+  Bot as BotIcon,
+  CirclePause,
+  ListFilter,
+  MoreHorizontal,
+  Plus,
+  Search,
+} from 'lucide-react';
 import { useState } from 'react';
 import { IconButton } from '@/components/IconButton';
 import { Muted } from '@/components/Muted';
@@ -6,6 +13,7 @@ import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
@@ -94,6 +102,16 @@ export function BotsGroup(props: { view: WorkspaceView; onView: (view: Workspace
                       {BOT_STATE_LABEL[state]}
                     </DropdownMenuCheckboxItem>
                   ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <IconButton label="Bots menu" icon={MoreHorizontal} size="icon-xs" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onSelect={() => bots.openDialog({ kind: 'pause-several' })}>
+                    <CirclePause aria-hidden /> Pause or resume several
+                  </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
             </>

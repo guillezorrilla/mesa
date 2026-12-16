@@ -1,0 +1,39 @@
+import type { BotItems, BotProposal, Question } from '@mesa/core';
+import type { BotSession } from '../useBots';
+
+/** How long a settled proposal stays, for its Undo or Ask again. */
+const SETTLED_MS = 24 * 60 * 60_000;
+
+/** What waits on the person: the items, the prompts and questions no item has, and the proposals. */
+export function openWaits(of: {
+  items?: BotItems;
+  proposals?: readonly BotProposal[];
+  questions?: readonly Question[];
+  waiting: readonly BotSession[];
+}) {
+  const items = of.items?.needsYou ?? [];
+  const needs = items.flatMap((item) => item.needs);
+  const prompts = of.waiting.filter(
+    (row) => !needs.some((need) => need.kind === 'prompt' && need.session === row.id),
+  );
+  const questions = (of.questions ?? []).filter(
+    ({ id, answeredAt }) =>
+      !answeredAt && !needs.some((need) => need.kind === 'question' && need.question.id === id),
+  );
+  const proposals = (of.proposals ?? []).filter(({ state }) => state === 'open');
+  return {
+    items,
+    prompts,
+    questions,
+    proposals,
+    count: items.length + prompts.length + questions.length + proposals.length,
+  };
+}
+
+/** The proposals answered within a day that still offer something: Undo, or Ask again. */
+export const settledProposals = (proposals: readonly BotProposal[] | undefined, now: number) =>
+  (proposals ?? []).filter(
+    ({ state, answeredAt }) =>
+      (state === 'applied' || state === 'expired') &&
+      now - Date.parse(answeredAt ?? '') < SETTLED_MS,
+  );

@@ -191,6 +191,23 @@ export function BotSettings(props: {
       </Group>
       <Group title="Work and limits">
         <SettingLine
+          label="Weekly budget"
+          htmlFor="bot-budget"
+          hint="In dollars, estimated. Past it, its Heartbeat and check-ins stop. 0 is no budget."
+          waits={waits('budgetUsdPerWeek')}
+          control={
+            <Input
+              id="bot-budget"
+              type="number"
+              min={0}
+              step="any"
+              className="w-36"
+              value={words.budgetUsdPerWeek}
+              onChange={({ target }) => edit({ budgetUsdPerWeek: target.value })}
+            />
+          }
+        />
+        <SettingLine
           label="Skills"
           waits={waits('skills')}
           control={

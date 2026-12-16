@@ -13,7 +13,38 @@ export type { Agent, AgentCapabilityReport } from './agents/names.js';
 export type { AutomationRule } from './automations/schema.js';
 export type { AutomationStatus } from './automations/service.js';
 export type { AutomationRun } from './automations/state.js';
-export type { Bot, BotAvatars, BotCheck, BotDetail, BotMode } from './bots/bots.js';
+export type {
+  Bot,
+  BotAvatars,
+  BotCheck,
+  BotDetail,
+  BotGoal,
+  BotGoalState,
+  BotMilestone,
+  BotMode,
+  BotPreset,
+  BotProactive,
+  BotRuns,
+} from './bots/bots.js';
+export type {
+  BotItem,
+  BotItemDetail,
+  BotItems,
+  ItemGroup,
+  ItemLink,
+  ItemNeed,
+} from './bots/items.js';
+export type { BotProposal, ProposalKind } from './bots/proposals.js';
+export type {
+  BotDashboard,
+  BotEach,
+  BotExport,
+  BotFile,
+  BotImportPlan,
+  BotReport,
+  BotUsage,
+  DashboardVersion,
+} from './bots/records.js';
 export type { CheckResult } from './checks/check-text.js';
 export type { CommandReference } from './command-reference.js';
 export type { SlashCommand } from './commands/catalog.js';
@@ -176,7 +207,7 @@ export type {
 export type { SourceRow } from './sources/service.js';
 export type { SourceId } from './sources/sources.js';
 export type { OpenGate } from './tasks/gates.js';
-export type { Gate, Task } from './tasks/task-file.js';
+export type { Gate, ItemActivity, Task } from './tasks/task-file.js';
 export type { ClickupDetail } from './tickets/clickup-provider.js';
 export type { TicketDefaults } from './tickets/defaults.js';
 export type { GithubDetail } from './tickets/github-provider.js';

@@ -5,11 +5,15 @@ import { command, commandWith } from './spec';
 export const gatesCommands = {
   'gates.list': command<{ gates: OpenGate[] }>('gates'),
   // The app runs outside any Mesa window, so the person's resolve goes through.
-  'gates.resolve': commandWith<{ id: string; option: string }, Gate>(({ id, option }) => [
-    'gates',
-    'resolve',
-    id,
-    '--',
-    option,
-  ]),
+  // `ownWords` is an answer that is none of its options.
+  'gates.resolve': commandWith<{ id: string; option: string; ownWords?: boolean }, Gate>(
+    ({ id, option, ownWords }) => [
+      'gates',
+      'resolve',
+      ...(ownWords ? ['--own-words'] : []),
+      id,
+      '--',
+      option,
+    ],
+  ),
 };

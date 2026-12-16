@@ -1,8 +1,5 @@
-import { Send } from 'lucide-react';
-import { useState } from 'react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { useRun } from '@/lib/useCommand';
+import { AnswerField } from '../answer/AnswerField';
 
 /**
  * The reply box to one open question a worker asked its parent (`mesa report question`): Send
@@ -12,33 +9,17 @@ export function WorkerQuestionField(props: {
   question: string;
   /** The reply box's accessible name. */
   label: string;
+  placeholder?: string;
   onAnswered: () => void;
 }) {
   const run = useRun();
-  const [answer, setAnswer] = useState('');
-  const [sending, setSending] = useState(false);
-  const reply = async () => {
-    setSending(true);
-    const done = await run('reports.reply', { question: props.question, answer });
-    setSending(false);
-    if (done) props.onAnswered();
-  };
   return (
-    <form
-      className="flex gap-1"
-      onSubmit={(event) => {
-        event.preventDefault();
-        void reply();
+    <AnswerField
+      label={props.label}
+      placeholder={props.placeholder}
+      onAnswer={async (answer) => {
+        if (await run('reports.reply', { question: props.question, answer })) props.onAnswered();
       }}
-    >
-      <Input
-        aria-label={props.label}
-        value={answer}
-        onChange={(event) => setAnswer(event.target.value)}
-      />
-      <Button type="submit" size="sm" disabled={sending || !answer.trim()}>
-        <Send aria-hidden /> Send
-      </Button>
-    </form>
+    />
   );
 }
