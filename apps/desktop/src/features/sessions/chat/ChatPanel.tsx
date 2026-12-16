@@ -1,6 +1,6 @@
 import type { Config, SessionImage, TreeRow } from '@mesa/core';
 import { ArrowDown } from 'lucide-react';
-import { Fragment, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, type Ref, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Muted } from '@/components/Muted';
 import { said } from '@/components/Toast';
 import { Button } from '@/components/ui/button';
@@ -11,7 +11,7 @@ import { PendingPromptCard } from '../answer/PendingPromptCard';
 import { awaitsAnswer, PromptCard } from '../answer/PromptCard';
 import type { CrewActions } from '../selected/CrewPanel';
 import type { SentPrompt } from '../selected/useSessionPrompt';
-import { ChatComposer } from './ChatComposer';
+import { ChatComposer, type FillComposer } from './ChatComposer';
 import { ChatRow, YOU } from './ChatRow';
 import { CommandRow } from './CommandRow';
 import { CrewChat } from './CrewChat';
@@ -54,6 +54,8 @@ type ChatPanelProps = {
   /** The Crew panel's actions, for a coordinator's worker cards and crew strip, and its children's states (crewStamp). */
   crew?: CrewActions;
   crewStamp?: string;
+  /** Puts a prompt in its composer, for a panel beside it that suggests one. */
+  fillRef?: Ref<FillComposer>;
 };
 
 /** Whether a session's chat comes from its host's live stream: a Structured one (ADR-0029). */
@@ -266,6 +268,7 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead & { card
         <CrewStrip />
         <ChatComposer
           fieldRef={composer}
+          fillRef={props.fillRef}
           sessionId={props.sessionId}
           acting={props.acting}
           answerAbove={read.prompt === undefined ? awaitsAnswer(props.row) : Boolean(read.prompt)}

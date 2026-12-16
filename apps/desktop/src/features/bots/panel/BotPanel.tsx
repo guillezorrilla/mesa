@@ -4,22 +4,29 @@ import { useState } from 'react';
 import { CountPill } from '@/components/CountPill';
 import { botLabel } from '../botName';
 import { type BotSession, type Bots, useBotsContext } from '../useBots';
+import { DashboardTab, type Suggest } from './DashboardTab';
+import { GoalsTab } from './goals/GoalsTab';
 import { HomeTab } from './home/HomeTab';
 import { PanelHeader } from './PanelHeader';
 import { PausedBanner } from './PausedBanner';
 import { useBotWork } from './useBotWork';
 
 /** The side pane's panel of the bot that session `row` belongs to. */
-export function BotPanel({ row }: { row: BotSession }) {
+export function BotPanel({ row, suggest }: { row: BotSession; suggest?: Suggest }) {
   const bots = useBotsContext();
   const bot = bots?.ofSession(row.id);
-  return bots && bot && <Panel bots={bots} bot={bot} row={row} />;
+  return bots && bot && <Panel bots={bots} bot={bot} row={row} suggest={suggest} />;
 }
 
-const TABS = [['home', 'Home']] as const;
+const TABS = [
+  ['home', 'Home'],
+  ['goals', 'Goals'],
+  ['dashboard', 'Dashboard'],
+] as const;
 type TabId = (typeof TABS)[number][0];
 
-function Panel({ bots, bot, row }: { bots: Bots; bot: Bot; row: BotSession }) {
+function Panel(props: { bots: Bots; bot: Bot; row: BotSession; suggest?: Suggest }) {
+  const { bots, bot, row } = props;
   const sessions = bots.sessions.filter((each): each is BotSession => each.managed);
   const work = useBotWork(bot, row, sessions);
   const [tab, setTab] = useState<TabId>('home');
@@ -63,8 +70,10 @@ function Panel({ bots, bot, row }: { bots: Bots; bot: Bot; row: BotSession }) {
             </Tabs.Trigger>
           ))}
         </Tabs.List>
-        <Tabs.Content value="home" className="min-h-0 flex-1 overflow-y-auto outline-none">
-          <HomeTab work={work} only={only} />
+        <Tabs.Content value={tab} className="min-h-0 flex-1 overflow-y-auto outline-none">
+          {tab === 'home' && <HomeTab work={work} only={only} />}
+          {tab === 'goals' && <GoalsTab work={work} />}
+          {tab === 'dashboard' && <DashboardTab work={work} suggest={props.suggest} />}
         </Tabs.Content>
       </Tabs.Root>
     </section>

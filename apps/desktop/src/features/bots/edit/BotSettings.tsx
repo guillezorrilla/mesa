@@ -10,15 +10,10 @@ import { Switch } from '@/components/ui/switch';
 import { ProjectField } from '@/features/sessions/fields/ProjectField';
 import { botLabel, botName } from '../botName';
 import { ModelFields } from './ModelFields';
+import { MODES } from './modes';
 import { SettingLine, WidenWarning } from './SettingLine';
 import { SkillsField } from './SkillsField';
 import type { BotDraft } from './useBotChange';
-
-const MODES: readonly (readonly [BotMode, string, string])[] = [
-  ['ask', 'Ask first', 'Asks you before it changes a file or runs a command.'],
-  ['edits', 'Edit files', 'Edits files without asking; asks before it runs a command.'],
-  ['trust', 'Trust', 'Works without asking you.'],
-];
 
 const Group = (props: { title: string; children: ReactNode }) => (
   <section aria-label={props.title} className="space-y-4">

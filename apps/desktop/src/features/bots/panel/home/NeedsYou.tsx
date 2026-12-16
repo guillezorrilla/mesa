@@ -2,16 +2,19 @@ import { crewTitle } from '@mesa/core/browser';
 import { Muted } from '@/components/Muted';
 import { PendingPromptCard } from '@/features/sessions/answer/PendingPromptCard';
 import { botLabel } from '../../botName';
+import { settledProposals } from '../openWaits';
 import type { BotWork } from '../useBotWork';
 import { NeedAnswer, needSince } from './NeedAnswer';
 import { NeedCard } from './NeedCard';
+import { ProposalCard } from './ProposalCard';
+import { SettledProposal } from './SettledProposal';
 
 /** What of the bot waits on the person, each a card answered where it is. */
 export function NeedsYou({ work }: { work: BotWork }) {
   const { waits, refresh, sessions } = work;
-  if (!waits.count) return <Muted className="py-1">Nothing needs you</Muted>;
   return (
     <div className="grid gap-2">
+      {!waits.count && <Muted className="py-1">Nothing needs you</Muted>}
       {waits.items.map((item) => (
         <NeedCard
           key={item.id}
@@ -65,6 +68,12 @@ export function NeedsYou({ work }: { work: BotWork }) {
           </NeedCard>
         );
       })}
+      {waits.proposals.map((proposal) => (
+        <ProposalCard key={proposal.id} proposal={proposal} onDone={refresh} />
+      ))}
+      {settledProposals(work.proposals, Date.now()).map((proposal) => (
+        <SettledProposal key={proposal.id} proposal={proposal} onDone={refresh} />
+      ))}
     </div>
   );
 }

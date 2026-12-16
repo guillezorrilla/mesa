@@ -1,14 +1,9 @@
 // @vitest-environment happy-dom
-import type { Bot, BotDetail, BotItem, TreeRow } from '@mesa/core';
 import { beforeEach, expect, test } from 'vitest';
-import { SidePane } from '@/features/sessions/pane/SidePane';
-import { useSidePane } from '@/features/sessions/pane/useSidePane';
-import { useSidePanel } from '@/features/sessions/pane/useSidePanel';
 import {
   choose,
   click,
   envelope,
-  fakeBridge,
   fakePlatform,
   fill,
   itemGroups,
@@ -16,20 +11,21 @@ import {
   NO_RUNS,
   PROJECTS,
   press,
-  renderWithMesa,
-  testBot,
-  testBotDetail,
   testItem,
 } from '@/lib/testing';
-import { BotDialogs } from '../BotDialogs';
-import { BotsContext, useBots } from '../useBots';
+import {
+  button,
+  group,
+  home,
+  named,
+  panel,
+  scout,
+  showPanel as show,
+  worker,
+} from './panelTesting';
 
 beforeEach(() => localStorage.clear());
 
-const NO_CREW = { send: () => {}, stop: () => {}, select: () => {}, setupsOf: () => [] };
-const scout = testBot('scout', { project: 'lantern-cove' });
-const home = managedRow('aaaaaaaa', { bot: 'scout', home: true });
-const worker = managedRow('bbbbbbbb', { bot: 'scout', parent: 'aaaaaaaa', goal: 'Fix the clock' });
 const gate = {
   id: 'g-1',
   task: 't-41',
@@ -38,66 +34,6 @@ const gate = {
   recommend: 'No',
   at: '2026-12-15T09:00:00.000Z',
 };
-
-/** The side pane of `selected`, with the app's dialogs, over `bot` and its work. */
-async function show(
-  of: {
-    bot?: Bot;
-    detail?: Partial<BotDetail>;
-    items?: BotItem[];
-    sessions?: TreeRow[];
-    selected?: string;
-  } = {},
-  answers: Parameters<typeof fakeBridge>[0] = {},
-  platform: Parameters<typeof renderWithMesa>[2] = undefined,
-) {
-  const { bot = scout, sessions = [home], selected = 'aaaaaaaa' } = of;
-  const { bridge, calls } = fakeBridge({
-    'bots list': () => envelope([bot]),
-    'bots show': () => envelope(testBotDetail(bot, of.detail)),
-    'bots items': () => envelope(itemGroups(bot.name, of.items ?? [])),
-    'bots proposals': () => envelope([]),
-    reports: () => envelope({ enabled: true, reports: [], questions: [] }),
-    'automations status': () => envelope({ loaded: true, installed: true, runs: [] }),
-    ...answers,
-  });
-  function Screen() {
-    const bots = useBots({ sessions, navigateLatest: () => {} });
-    return (
-      <BotsContext value={bots}>
-        <Pane />
-        <BotDialogs projects={PROJECTS} />
-      </BotsContext>
-    );
-  }
-  function Pane() {
-    const side = useSidePanel(selected);
-    const view = useSidePane({ row: sessions.find(({ id }) => id === selected), side });
-    return (
-      <SidePane
-        view={view}
-        rows={sessions}
-        panes={side.panes}
-        selectedSession={selected}
-        crew={NO_CREW}
-      />
-    );
-  }
-  const byTestId = await renderWithMesa(<Screen />, bridge, platform);
-  const asked = (command: string) =>
-    calls
-      .filter((args) => args.slice(1).join(' ').startsWith(command))
-      .map((args) => args.slice(1));
-  return { byTestId, asked };
-}
-const named = (label: string) =>
-  document.querySelector<HTMLElement>(`[aria-label="${label}"]`) ?? undefined;
-const button = (text: string, within: ParentNode = document) =>
-  [...within.querySelectorAll<HTMLElement>('button, [role^="menuitem"]')].find((each) =>
-    each.textContent?.trim().startsWith(text),
-  );
-const panel = () => named("Scout's panel");
-const group = (name: string) => document.querySelector<HTMLElement>(`[data-group="${name}"]`);
 
 test("a bot's chat opens with its panel, first in the switch by its name", async () => {
   await show({ sessions: [home, worker] });

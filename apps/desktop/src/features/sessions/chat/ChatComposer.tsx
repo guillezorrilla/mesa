@@ -1,12 +1,22 @@
 import type { SessionImage } from '@mesa/core';
 import { ArrowUp, Plus, Square, X } from 'lucide-react';
-import { type RefObject, useLayoutEffect, useRef, useState } from 'react';
+import {
+  type Ref,
+  type RefObject,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { IconButton } from '@/components/IconButton';
 import { Kbd } from '@/components/Kbd';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { SlashMenu } from '../slash/SlashMenu';
 import { useSlashMenu } from '../slash/useSlashMenu';
+
+/** Puts a prompt in the empty composer, with the keyboard; false when it holds a draft. */
+export type FillComposer = (prompt: string) => boolean;
 
 /**
  * Chat's composer, a card docked at the chat's foot: + attaches an image, Enter sends what is
@@ -30,6 +40,7 @@ export function ChatComposer(props: {
   suggestion?: string;
   /** The field, for a card that gives the keys back when it closes. */
   fieldRef?: RefObject<HTMLTextAreaElement | null>;
+  fillRef?: Ref<FillComposer>;
   /** Stop for an agent mid-turn: Send becomes Stop while the field is empty, and Esc stops it. */
   stop?: { working: boolean; stopping: boolean; onStop: () => void };
 }) {
@@ -37,6 +48,12 @@ export function ChatComposer(props: {
   const slash = useSlashMenu(props.sessionId, text, setText);
   const own = useRef<HTMLTextAreaElement>(null);
   const field = props.fieldRef ?? own;
+  useImperativeHandle(props.fillRef, () => (prompt: string) => {
+    if (text.trim() || props.answerAbove) return false;
+    setText(prompt);
+    field.current?.focus();
+    return true;
+  });
   // shortcut: a web view without field-sizing (Safari before 26.2) grows the field here instead.
   // biome-ignore lint/correctness/useExhaustiveDependencies: it measures the field each time its text changes.
   useLayoutEffect(() => {

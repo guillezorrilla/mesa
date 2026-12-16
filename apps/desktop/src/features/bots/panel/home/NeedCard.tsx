@@ -8,6 +8,8 @@ export function NeedCard(props: {
   label: string;
   title: ReactNode;
   at?: string;
+  /** In place of its age. */
+  aside?: string;
   /** A proposal is asked for later, not now: it has no amber. */
   calm?: boolean;
   children: ReactNode;
@@ -23,6 +25,7 @@ export function NeedCard(props: {
     >
       <header className="flex min-w-0 items-baseline gap-2 text-muted-foreground text-xs">
         <span className="flex min-w-0 flex-1 items-center gap-1.5">{props.title}</span>
+        {props.aside && <span className="shrink-0">{props.aside}</span>}
         {props.at && (
           <time dateTime={props.at} className="shrink-0 tabular-nums">
             {shortAgo(props.at, Date.now())}

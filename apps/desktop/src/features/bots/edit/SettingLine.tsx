@@ -46,7 +46,6 @@ export function WidenWarning(props: {
   agreed: boolean;
   onAgree: (agreed: boolean) => void;
 }) {
-  const tick = useId();
   return (
     <div
       role="alert"
@@ -58,14 +57,28 @@ export function WidenWarning(props: {
         {props.title}
       </p>
       <p className="pl-6 text-muted-foreground text-xs">{props.children}</p>
-      <div className="flex items-center gap-2 pl-6 text-xs">
-        <Checkbox
-          id={tick}
-          checked={props.agreed}
-          onCheckedChange={(checked) => props.onAgree(checked === true)}
-        />
-        <label htmlFor={tick}>I understand this widens what {props.bot} may do</label>
+      <div className="pl-6 text-xs">
+        <WidenTick {...props} />
       </div>
+    </div>
+  );
+}
+
+/** The person's yes to a change that lets the bot do more unasked. */
+export function WidenTick(props: {
+  bot: string;
+  agreed: boolean;
+  onAgree: (agreed: boolean) => void;
+}) {
+  const tick = useId();
+  return (
+    <div className="flex items-center gap-2">
+      <Checkbox
+        id={tick}
+        checked={props.agreed}
+        onCheckedChange={(checked) => props.onAgree(checked === true)}
+      />
+      <label htmlFor={tick}>I understand this widens what {props.bot} may do</label>
     </div>
   );
 }

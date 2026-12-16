@@ -1,6 +1,14 @@
 import type { BotRuns } from '@mesa/core';
 import { money, shortAgo } from '@mesa/core/browser';
 
+/** The intervals of a Heartbeat (rust/mesa-core/src/bots/proactive.rs). */
+export const EVERY = [
+  ['30m', 'Every 30 minutes'],
+  ['1h', 'Every hour'],
+  ['2h', 'Every 2 hours'],
+  ['4h', 'Every 4 hours'],
+] as const;
+
 const ENDS: Record<NonNullable<BotRuns['last']>['status'], string> = {
   pending: 'waits for your yes',
   queued: 'waits',

@@ -1,0 +1,94 @@
+import type { Bot, BotDetail, BotItem, TreeRow } from '@mesa/core';
+import { act } from 'react';
+import { SidePane } from '@/features/sessions/pane/SidePane';
+import { useSidePane } from '@/features/sessions/pane/useSidePane';
+import { useSidePanel } from '@/features/sessions/pane/useSidePanel';
+import {
+  envelope,
+  fakeBridge,
+  itemGroups,
+  managedRow,
+  PROJECTS,
+  renderWithMesa,
+  testBot,
+  testBotDetail,
+} from '@/lib/testing';
+import { NavigateContext } from '@/lib/useNavigate';
+import type { WorkspaceView } from '@/lib/workspaceView';
+import { BotDialogs } from '../BotDialogs';
+import { BotsContext, useBots } from '../useBots';
+
+const NO_CREW = { send: () => {}, stop: () => {}, select: () => {}, setupsOf: () => [] };
+export const scout = testBot('scout', { project: 'lantern-cove' });
+export const home = managedRow('aaaaaaaa', { bot: 'scout', home: true });
+export const worker = managedRow('bbbbbbbb', {
+  bot: 'scout',
+  parent: 'aaaaaaaa',
+  goal: 'Fix the clock',
+});
+
+/** The side pane of `selected`, with the app's dialogs, over `bot` and its work. */
+export async function showPanel(
+  of: {
+    bot?: Bot;
+    detail?: Partial<BotDetail>;
+    items?: BotItem[];
+    sessions?: TreeRow[];
+    selected?: string;
+  } = {},
+  answers: Parameters<typeof fakeBridge>[0] = {},
+  platform: Parameters<typeof renderWithMesa>[2] = undefined,
+) {
+  const { bot = scout, sessions = [home], selected = 'aaaaaaaa' } = of;
+  const views: WorkspaceView[] = [];
+  const { bridge, calls } = fakeBridge({
+    'bots list': () => envelope([bot]),
+    'bots show': () => envelope(testBotDetail(bot, of.detail)),
+    'bots items': () => envelope(itemGroups(bot.name, of.items ?? [])),
+    'bots proposals': () => envelope([]),
+    reports: () => envelope({ enabled: true, reports: [], questions: [] }),
+    'automations status': () => envelope({ loaded: true, installed: true, runs: [] }),
+    ...answers,
+  });
+  function Screen() {
+    const bots = useBots({ sessions, navigateLatest: (view) => views.push(view) });
+    return (
+      <NavigateContext value={(view) => views.push(view)}>
+        <BotsContext value={bots}>
+          <Pane />
+          <BotDialogs projects={PROJECTS} />
+        </BotsContext>
+      </NavigateContext>
+    );
+  }
+  function Pane() {
+    const side = useSidePanel(selected);
+    const view = useSidePane({ row: sessions.find(({ id }) => id === selected), side });
+    return (
+      <SidePane
+        view={view}
+        rows={sessions}
+        panes={side.panes}
+        selectedSession={selected}
+        crew={NO_CREW}
+      />
+    );
+  }
+  const byTestId = await renderWithMesa(<Screen />, bridge, platform);
+  const asked = (command: string) =>
+    calls
+      .filter((args) => args.slice(1).join(' ').startsWith(command))
+      .map((args) => args.slice(1));
+  return { byTestId, asked, views };
+}
+export const named = (label: string) =>
+  document.querySelector<HTMLElement>(`[aria-label="${label}"]`) ?? undefined;
+export const button = (text: string, within: ParentNode = document) =>
+  [...within.querySelectorAll<HTMLElement>('button, [role^="menuitem"]')].find((each) =>
+    each.textContent?.trim().startsWith(text),
+  );
+export const panel = () => named("Scout's panel");
+export const group = (name: string) =>
+  document.querySelector<HTMLElement>(`[data-group="${name}"]`);
+/** Opens a tab of the panel: with automatic activation, focus picks it. */
+export const openTab = (name: string) => act(async () => button(name, named('Bot'))?.focus());

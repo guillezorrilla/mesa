@@ -6,15 +6,9 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import type { CallArgs, CommandName } from '@/lib/client';
 import { useAct } from '@/lib/useAct';
 import { useRun } from '@/lib/useCommand';
+import { EVERY } from '../runWords';
 import { WakeRow } from './WakeRow';
 
-/** The intervals of a Heartbeat (rust/mesa-core/src/bots/proactive.rs). */
-const EVERY = [
-  ['30m', 'Every 30 minutes'],
-  ['1h', 'Every hour'],
-  ['2h', 'Every 2 hours'],
-  ['4h', 'Every 4 hours'],
-] as const;
 const WEEKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
 const capital = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 

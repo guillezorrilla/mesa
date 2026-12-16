@@ -1,7 +1,7 @@
 import type { Config, GridGroup, ProjectRow, SavedPrompt, TreeRow } from '@mesa/core';
 import { diffable, setupSessionsOf } from '@mesa/core/browser';
 import { ArrowLeft } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Muted } from '@/components/Muted';
 import { PageHeader } from '@/components/PageHeader';
 import { Button } from '@/components/ui/button';
@@ -10,6 +10,7 @@ import type { ProjectAddRequest } from '@/features/projects/AddProjectMenu';
 import { useRun } from '@/lib/useCommand';
 import { cn } from '@/lib/utils';
 import { PromptCard } from './answer/PromptCard';
+import type { FillComposer } from './chat/ChatComposer';
 import { ChatPanel } from './chat/ChatPanel';
 import { SwitchViewDialog } from './chat/SwitchViewDialog';
 import { useSessionView } from './chat/useSessionView';
@@ -128,6 +129,7 @@ export function SessionsScreen(
     setupsOf: (id) => setupSessionsOf(data ?? [], id),
   };
 
+  const composer = useRef<FillComposer>(null);
   const emptyStart = !props.selectedSession && !props.gridMode;
   return (
     <section
@@ -272,6 +274,7 @@ export function SessionsScreen(
               terminal={props.terminalPreferences}
               crew={crew}
               crewStamp={crewStamp(selected, data)}
+              fillRef={composer}
             />
           )}
           <TerminalTiles
@@ -308,6 +311,7 @@ export function SessionsScreen(
         selectedSession={props.selectedSession}
         crew={crew}
         logs={logs}
+        suggest={chat ? (text) => composer.current?.(text) ?? false : undefined}
         fill={fill}
       />
     </section>

@@ -42,6 +42,8 @@ export type PanelContext = Omit<PanelFacts, 'coordinates' | 'bot'> & {
   target: PanelTarget;
   /** The Crew panel's Send and Stop. */
   crew: CrewActions;
+  /** Puts a prompt in the selected session's empty chat composer, while it shows one. */
+  suggest?: (text: string) => boolean;
   /** The pane is over the whole session area. */
   full: boolean;
   /** A menu of the pane is open over the content, which a native view would hide. */
@@ -90,7 +92,8 @@ const PANELS = [
     face: ({ bot }) =>
       bot && { label: botLabel(bot.name), picture: <BotAvatar avatar={bot.avatar} size={16} /> },
     available: ({ bot }) => Boolean(bot),
-    render: ({ row }) => row.managed && <BotPanel row={row} />,
+    render: ({ row, suggest }) =>
+      row.managed && <BotPanel row={row} suggest={row.home ? suggest : undefined} />,
   },
   {
     id: 'diff',
