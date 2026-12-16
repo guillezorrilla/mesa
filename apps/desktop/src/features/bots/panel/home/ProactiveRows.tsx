@@ -28,6 +28,8 @@ export function ProactiveRows({
   const { name, proactive } = bot;
   const { heartbeat, weekly } = proactive;
   const aimless = !bot.goals.some((goal) => goal.state === 'active');
+  /** One left on from before its last goal ended wakes nothing, so it shows as off. */
+  const wakes = ({ on }: { on: boolean }) => on && !aimless;
   const disabled = acting || aimless;
   const change = <K extends CommandName>(command: K, ...args: CallArgs<K>) =>
     void act(async () => {
@@ -42,11 +44,11 @@ export function ProactiveRows({
           icon={HeartPulse}
           name="Heartbeat"
           runs={heartbeat}
-          on={heartbeat.on}
+          on={wakes(heartbeat)}
           disabled={disabled}
           onSwitch={(on) => change('bots.heartbeat', { name, on })}
           control={
-            heartbeat.on && (
+            wakes(heartbeat) && (
               <NativeSelect
                 size="sm"
                 aria-label="Heartbeat interval"
@@ -70,7 +72,7 @@ export function ProactiveRows({
           icon={CalendarCheck}
           name="Daily check-in"
           runs={proactive.daily}
-          on={proactive.daily.on}
+          on={wakes(proactive.daily)}
           disabled={disabled}
           onSwitch={(on) =>
             change('bots.checkin', { name, preset: 'daily', value: on ? 'on' : 'off' })
@@ -80,7 +82,7 @@ export function ProactiveRows({
           icon={CalendarDays}
           name="Weekly check-in"
           runs={weekly}
-          on={weekly.on}
+          on={wakes(weekly)}
           disabled={disabled}
           onSwitch={(on) =>
             change('bots.checkin', {
@@ -90,7 +92,7 @@ export function ProactiveRows({
             })
           }
           control={
-            weekly.on && (
+            wakes(weekly) && (
               <NativeSelect
                 size="sm"
                 aria-label="Weekly check-in day"
@@ -114,7 +116,7 @@ export function ProactiveRows({
           icon={CalendarRange}
           name="Monthly check-in"
           runs={proactive.monthly}
-          on={proactive.monthly.on}
+          on={wakes(proactive.monthly)}
           disabled={disabled}
           onSwitch={(on) =>
             change('bots.checkin', { name, preset: 'monthly', value: on ? 'on' : 'off' })

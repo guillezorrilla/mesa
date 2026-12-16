@@ -10,8 +10,8 @@ import { PROSE } from '@/features/vault/NoteMarkdown';
 import { useAct } from '@/lib/useAct';
 import { useCommand, useRun } from '@/lib/useCommand';
 import { useSessionEvents } from '@/lib/useSessionEvents';
-import { since } from '../botActivity';
 import { botLabel } from '../botName';
+import { clock, since } from '../when';
 import type { BotWork } from './useBotWork';
 
 /** Puts `text` in the chat's composer; false when it holds a draft. */
@@ -27,8 +27,6 @@ const day = (at: string) => {
   const said = since(at, Date.now());
   return said === 'today' ? said : `on ${said}`;
 };
-const time = (at: string) =>
-  new Date(at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 
 /**
  * The page the bot writes for the person, drawn as Markdown. What it wrote since they kept one is
@@ -112,7 +110,7 @@ export function DashboardTab({ work, suggest }: { work: BotWork; suggest?: Sugge
         <footer className="sticky bottom-0 flex items-center gap-2 border-t bg-card px-4 py-3">
           <Muted size="xs" className="min-w-0 flex-1">
             Draft by {botLabel(name)}
-            {data.draft.at && `, ${since(data.draft.at, Date.now())} ${time(data.draft.at)}`}
+            {data.draft.at && `, ${since(data.draft.at, Date.now())} ${clock(data.draft.at)}`}
           </Muted>
           <Button
             size="sm"

@@ -10,6 +10,7 @@ import {
   MoveRight,
   Play,
 } from 'lucide-react';
+import { MARKS } from '../panel/itemState';
 
 /** What happened to an item, as its timeline and its bot's chat have it. */
 export type ItemEntry = ItemActivity & { workerName?: string };
@@ -25,16 +26,9 @@ const ITEM = { of: 'item' } as const;
 const WORKER = { of: 'worker' } as const;
 const LINK = { of: 'link' } as const;
 
-const GROUPS: Record<string, string> = {
-  pending: 'Planned',
-  ready: 'Planned',
-  running: 'In progress',
-  blocked: 'Needs you',
-  succeeded: 'Done',
-  failed: 'Failed',
-  cancelled: 'Cancelled',
-};
-const group = (state: string | undefined) => GROUPS[state ?? ''] ?? state ?? '';
+/** The Home group an item went to, or how it ended; one that waits on another is among the planned. */
+const group = (state = '') =>
+  MARKS[(state === 'pending' ? 'ready' : state) as keyof typeof MARKS]?.label ?? state;
 
 /** An entry as one line, its mark, and the words said with it. */
 export function entryWords(entry: ItemEntry): { icon: LucideIcon; parts: Part[]; said?: string } {

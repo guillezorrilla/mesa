@@ -2,6 +2,7 @@ import type { BotItems } from '@mesa/core';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { useCommand } from '@/lib/useCommand';
+import { useSessionEvents } from '@/lib/useSessionEvents';
 import { ItemRow } from './ItemRow';
 
 /** The newest closed items, and the older ones once asked for. */
@@ -28,7 +29,8 @@ export function ClosedItems({ items }: { items: BotItems }) {
 }
 
 function AllClosed({ items }: { items: BotItems }) {
-  const { data } = useCommand('bots.items', { name: items.bot, all: true });
+  const { data, refresh } = useCommand('bots.items', { name: items.bot, all: true });
+  useSessionEvents(() => void refresh());
   return (
     <ul>
       {(data ?? items).closed.map((item) => (

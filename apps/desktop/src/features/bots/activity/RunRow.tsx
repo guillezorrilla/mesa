@@ -1,4 +1,5 @@
 import { Clock, HeartPulse, Zap } from 'lucide-react';
+import { clock } from '../when';
 import type { RunHeader } from './entryWords';
 
 /** Where a rule's run starts in its bot's chat: from where, which rule, what happened and when. */
@@ -11,7 +12,7 @@ export function RunRow({ run, prompt }: { run: RunHeader; prompt?: string }) {
       <span className="font-medium text-foreground">{run.rule}</span>
       {run.event && <span className="min-w-0 truncate">{run.event}</span>}
       <time dateTime={run.at} className="ml-auto shrink-0 tabular-nums">
-        {new Date(run.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+        {clock(run.at)}
       </time>
     </>
   );

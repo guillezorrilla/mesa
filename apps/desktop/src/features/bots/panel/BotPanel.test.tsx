@@ -87,7 +87,7 @@ test('its items are in four groups, the last two folded, and the filter leaves t
   expect(group('Closed')?.querySelectorAll('li')).toHaveLength(12);
   await click(button('Show more'));
   expect(group('Closed')?.querySelectorAll('li')).toHaveLength(14);
-  expect(asked('bots items --all')).toHaveLength(1);
+  expect(asked('bots items --all')).not.toHaveLength(0);
   await click(named('Filter groups'));
   await click(button('Planned', document.querySelector('[role="menu"]') ?? document));
   expect(group('Closed')).toBeNull();
@@ -149,11 +149,6 @@ test("a worker's question of no item is a card too, answered through its parent'
 });
 
 test('without a goal it is not proactive; with one, its Heartbeat and check-ins are set in place', async () => {
-  await show();
-  expect((named('Heartbeat') as HTMLButtonElement).disabled).toBe(true);
-  expect(panel()?.textContent).toContain('Give it a goal first');
-  document.body.innerHTML = '';
-  const goal = { id: 'g1', text: 'No flaky test', state: 'active' as const, milestones: [] };
   const heartbeat = {
     on: true,
     every: '4h',
@@ -163,6 +158,12 @@ test('without a goal it is not proactive; with one, its Heartbeat and check-ins 
   };
   const off = { ...NO_RUNS, on: false };
   const proactive = { heartbeat, daily: off, weekly: off, monthly: off };
+  await show({ detail: { goals: [], proactive } });
+  expect((named('Heartbeat') as HTMLButtonElement).disabled).toBe(true);
+  expect(named('Heartbeat')?.getAttribute('aria-checked')).toBe('false');
+  expect(panel()?.textContent).toContain('Give it a goal first');
+  document.body.innerHTML = '';
+  const goal = { id: 'g1', text: 'No flaky test', state: 'active' as const, milestones: [] };
   const { asked } = await show(
     { detail: { goals: [goal], proactive } },
     {

@@ -11,9 +11,9 @@ import { useNavigate } from '@/lib/useNavigate';
 import { useSessionEvents } from '@/lib/useSessionEvents';
 import { linkName } from '../../activity/entryWords';
 import { LinkIcon } from '../../activity/LinkIcon';
-import { since } from '../../botActivity';
 import { botLabel } from '../../botName';
 import type { Bots } from '../../useBots';
+import { clock, since } from '../../when';
 import type { OpenRun } from '../ChatsTab';
 import type { BotWork } from '../useBotWork';
 import { ItemAsk } from './ItemAsk';
@@ -29,8 +29,7 @@ function added({ activity, createdAt }: BotItemDetail, work: BotWork) {
   const row = work.sessions.find(({ id }) => id === by);
   const where = by === 'person' ? 'by you' : !row || row.home ? 'in Home chat' : 'by a worker';
   const day = since(createdAt, Date.now());
-  const time = new Date(createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-  return `Added ${where}, ${day === 'today' ? '' : `${day} `}${time}`;
+  return `Added ${where}, ${day === 'today' ? '' : `${day} `}${clock(createdAt)}`;
 }
 
 /**

@@ -3,9 +3,9 @@ import { counted } from '@mesa/core/browser';
 import { CirclePause } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAct } from '@/lib/useAct';
-import { since } from '../botActivity';
 import { usePauses } from '../pause/usePauses';
 import type { Bots } from '../useBots';
+import { clock, since } from '../when';
 
 /** How much the pause holds back, in words. */
 function waits(waiting: BotDetail['waiting']) {
@@ -27,10 +27,6 @@ export function PausedBanner(props: {
 }) {
   const { act, acting } = useAct();
   const { resume } = usePauses(props.bots);
-  const time = new Date(props.at).toLocaleTimeString(undefined, {
-    hour: 'numeric',
-    minute: '2-digit',
-  });
   return (
     <section
       aria-label="Paused"
@@ -38,7 +34,8 @@ export function PausedBanner(props: {
     >
       <CirclePause aria-hidden className="size-4 shrink-0 text-muted-foreground" />
       <p className="min-w-0 flex-1">
-        Paused since {since(props.at, Date.now())} {time}. Nothing runs.{waits(props.waiting)}
+        Paused since {since(props.at, Date.now())} {clock(props.at)}. Nothing runs.
+        {waits(props.waiting)}
       </p>
       <Button
         size="sm"

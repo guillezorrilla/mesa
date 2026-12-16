@@ -1,5 +1,6 @@
 import type { BotRuns } from '@mesa/core';
 import { money, shortAgo } from '@mesa/core/browser';
+import { nextAt } from '../when';
 
 /** The intervals of a Heartbeat (rust/mesa-core/src/bots/proactive.rs). */
 export const EVERY = [
@@ -18,20 +19,6 @@ export const ENDS: Record<NonNullable<BotRuns['last']>['status'], string> = {
   cancelled: 'cancelled',
   skipped: 'skipped',
 };
-
-/** A coming time as a person says it: 13:00, tomorrow 9:00, Monday 9:00, else its date. */
-export function nextAt(iso: string, now: number) {
-  const at = new Date(iso);
-  const time = at.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-  const days = Math.round(
-    (new Date(at).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 86_400_000,
-  );
-  if (days <= 0) return time;
-  if (days === 1) return `tomorrow ${time}`;
-  return days < 7
-    ? `${at.toLocaleDateString(undefined, { weekday: 'long' })} ${time}`
-    : `${at.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} ${time}`;
-}
 
 /** When a rule runs next and how its last run went, in one line. */
 export const runWords = ({ next, last }: BotRuns, now: number) =>

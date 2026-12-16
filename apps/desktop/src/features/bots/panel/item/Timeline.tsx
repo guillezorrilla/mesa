@@ -2,15 +2,9 @@ import type { BotItemDetail } from '@mesa/core';
 import { ExternalLink } from '@/components/ExternalLink';
 import { useNavigate } from '@/lib/useNavigate';
 import { entryWords, linkName, type Part, telling } from '../../activity/entryWords';
+import { stamp } from '../../when';
 
 type Entry = BotItemDetail['activity'][number];
-const time = (at: string) => {
-  const day = new Date(at);
-  const clock = day.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-  return day.toDateString() === new Date().toDateString()
-    ? clock
-    : `${day.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}, ${clock}`;
-};
 
 /** Everything that happened to an item, oldest first, each line with its time. */
 export function Timeline({ activity }: { activity: readonly Entry[] }) {
@@ -63,9 +57,9 @@ export function Timeline({ activity }: { activity: readonly Entry[] }) {
             </div>
             <time
               dateTime={entry.at}
-              className="shrink-0 text-muted-foreground text-xs tabular-nums"
+              className="shrink-0 text-muted-foreground text-xs leading-5 tabular-nums"
             >
-              {time(entry.at)}
+              {stamp(entry.at, Date.now())}
             </time>
           </li>
         );

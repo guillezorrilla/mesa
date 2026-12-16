@@ -2,6 +2,7 @@ import type { ItemNeed } from '@mesa/core';
 import { crewTitle, plainLine } from '@mesa/core/browser';
 import { BotAvatar } from '../../avatar/BotAvatar';
 import { botLabel } from '../../botName';
+import { clock } from '../../when';
 import { NeedAnswer, needSince } from '../home/NeedAnswer';
 import type { BotWork } from '../useBotWork';
 
@@ -26,7 +27,7 @@ export function ItemAsk({ work, need }: { work: BotWork; need: ItemNeed }) {
         </span>
         {at && (
           <time dateTime={at} className="shrink-0 tabular-nums">
-            {new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+            {clock(at)}
           </time>
         )}
       </p>
