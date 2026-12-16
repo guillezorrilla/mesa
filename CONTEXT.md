@@ -405,7 +405,7 @@ Not: plan mode or a permission mode.
 ## Chat tip
 
 The one card that offers Chat to a person whose sessions open in Terminal: over the fifth new one opened since Mesa first looked, counted on this Mac; sessions a bot, an automation or another session started do not count. It switches that session, or sets `terminal.sessionView` too, and any answer keeps it away (`onboarding.chatTip`).
-Slack has one like it, over the fifteenth new session, whatever it opened in, while Slack is not connected and the Chat tip is answered: what asking a bot from Slack adds, and its setup, then New bot for a profile with none (`onboarding.slackTip`).
+Slack has a dialog like it, on the fifteenth new session, whatever it opened in, while Slack is not connected and the Chat tip is answered: what asking a bot from Slack adds, and its setup, then New bot for a profile with none (`onboarding.slackTip`).
 
 ## Structured view
 

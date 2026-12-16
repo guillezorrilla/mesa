@@ -27,21 +27,21 @@ test('the fifteenth new session offers Slack once, after Chat was, and only whil
   expect(terminal.sessionView).toBe('terminal');
   const due = { slackTip: 'pending', chatTip: 'dismissed' } as const;
   // Mesa looks first, so the sessions after it are new.
-  for (let n = 1; n < 15; n += 1) expect((await show(n, due)).byTestId('slack-tip')).toEqual([]);
-  expect((await show(15, due)).byTestId('slack-tip')).toHaveLength(1);
-  expect((await show(16, { ...due, chatTip: 'pending' })).byTestId('slack-tip')).toEqual([]);
-  expect((await show(16, due, true)).byTestId('slack-tip')).toEqual([]);
-  expect((await show(16, { ...due, slackTip: 'dismissed' })).byTestId('slack-tip')).toEqual([]);
+  for (let n = 1; n < 15; n += 1) expect((await show(n, due)).byTestId('slack-offer')).toEqual([]);
+  expect((await show(15, due)).byTestId('slack-offer')).toHaveLength(1);
+  expect((await show(16, { ...due, chatTip: 'pending' })).byTestId('slack-offer')).toEqual([]);
+  expect((await show(16, due, true)).byTestId('slack-offer')).toEqual([]);
+  expect((await show(16, { ...due, slackTip: 'dismissed' })).byTestId('slack-offer')).toEqual([]);
 
   const { byTestId, calls } = await show(16, due);
-  const tip = byTestId('slack-tip')[0];
-  expect(tip?.textContent).toContain('Ask your bots from Slack');
-  await click(
-    [...(tip?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'Connect Slack'),
-  );
+  const press = (name: string) =>
+    click([...document.querySelectorAll('button')].find((b) => b.textContent === name));
+  expect(byTestId('slack-offer')[0]?.textContent).toContain('Ask your bots from Slack');
+  await press('Connect Slack');
+  expect(byTestId('slack-offer')).toEqual([]);
   expect(byTestId('slack-setup')).toHaveLength(1);
-  await click(tip?.querySelector<HTMLElement>('[aria-label="Close tip"]') ?? undefined);
-  expect(byTestId('slack-tip')).toEqual([]);
+  await press('Cancel');
+  expect(byTestId('slack-setup')).toEqual([]);
   expect(calls.filter((args) => args[2] === 'set').map((args) => args.slice(-2))).toEqual([
     ['onboarding.slackTip', '"dismissed"'],
   ]);

@@ -1,6 +1,7 @@
 import { X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { IconButton } from '@/components/IconButton';
+import { StepBar } from '@/components/StepBar';
 import { cn } from '@/lib/utils';
 import { TOUR_STEPS, type TourStep } from './useBotsTour';
 
@@ -15,7 +16,6 @@ export function TourNote(props: {
   onEnd?: () => void;
   className?: string;
 }) {
-  const at = TOUR_STEPS.indexOf(props.step) + 1;
   return (
     <section
       aria-label="Bots tour"
@@ -26,17 +26,7 @@ export function TourNote(props: {
       )}
     >
       <div className="flex items-center gap-2">
-        <span aria-hidden className="flex flex-1 gap-1">
-          {TOUR_STEPS.map((step, index) => (
-            <span
-              key={step}
-              className={cn('h-1 w-5 rounded-full', index < at ? 'bg-primary' : 'bg-border')}
-            />
-          ))}
-        </span>
-        <span className="text-muted-foreground text-xs tabular-nums">
-          Step {at} of {TOUR_STEPS.length}
-        </span>
+        <StepBar at={TOUR_STEPS.indexOf(props.step) + 1} of={TOUR_STEPS.length} />
         {props.onEnd && (
           <IconButton label="End the tour" icon={X} size="icon-xs" onClick={props.onEnd} />
         )}
