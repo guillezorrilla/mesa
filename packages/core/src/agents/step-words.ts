@@ -16,7 +16,9 @@ const KINDS: Record<string, { done: string; noun: [string, string] }> = {
   web: { done: 'Searched the web', noun: ['time', 'times'] },
   agent: { done: 'Ran', noun: ['agent', 'agents'] },
   plan: { done: 'Updated the plan', noun: ['time', 'times'] },
+  script: { done: 'Ran', noun: ['script', 'scripts'] },
 };
+const isScript = (step: RunStep) => step.type === 'tool' && step.kind === 'script';
 const OTHER = { done: 'Used', noun: ['tool', 'tools'] as [string, string] };
 
 const counted = (verb: string, count: number, [one, many]: [string, string]) =>
@@ -24,12 +26,14 @@ const counted = (verb: string, count: number, [one, many]: [string, string]) =>
 
 /**
  * A run of steps in one sentence, its clauses in the order their kinds first appear: "Ran 2
- * commands, edited 1 file, thought".
+ * commands, edited 1 file, thought". A Code Mode script counts only when nothing it did is there
+ * to count.
  */
 export function runSentence(steps: RunStep[]): string {
   const clauses = new Map<string, number>();
   const edited = new Set<string>();
-  for (const step of steps) {
+  const did = steps.filter((step) => !isScript(step));
+  for (const step of did.length ? did : steps) {
     const key = step.type === 'tool' ? (KINDS[step.kind] ? step.kind : 'other') : step.type;
     if (step.type === 'edit') edited.add(step.path);
     clauses.set(key, (clauses.get(key) ?? 0) + 1);

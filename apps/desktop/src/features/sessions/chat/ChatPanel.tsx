@@ -54,6 +54,8 @@ type ChatPanelProps = {
   crewStamp?: string;
   /** The run of a rule to show alone, of a bot's Home chat. */
   run?: RunTab;
+  /** Shows the session's terminal, for a prompt only it can answer. */
+  onTerminal?: () => void;
   /** Puts a prompt in its composer, for a panel beside it that suggests one. */
   fillRef?: Ref<FillComposer>;
 };
@@ -107,7 +109,7 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead & { card
   const [fresh, setFresh] = useState(false);
   const messages = chat?.messages ?? [];
   const composer = useRef<HTMLTextAreaElement>(null);
-  const interrupt = useInterrupt(read.cards ? props.row : undefined);
+  const interrupt = useInterrupt(props.row);
   const focusComposer = useCallback(() => composer.current?.focus(), []);
   /** The footer's model menu, which `/model` opens in a Structured chat. */
   const [modelOpen, setModelOpen] = useState(false);
@@ -229,13 +231,14 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead & { card
           </Button>
         )}
         {read.prompt === undefined ? (
-          <PromptCard row={props.row} className={PROMPT} />
+          <PromptCard row={props.row} onTerminal={props.onTerminal} className={PROMPT} />
         ) : (
           read.prompt && (
             <PendingPromptCard
               key={read.prompt.status === 'pending' ? read.prompt.id : 'unsupported'}
               session={props.sessionId}
               prompt={read.prompt}
+              onTerminal={props.onTerminal}
               className={PROMPT}
             />
           )

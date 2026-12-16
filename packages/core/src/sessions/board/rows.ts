@@ -66,6 +66,12 @@ export type ManagedRow = { hasOutputLog?: boolean } & SessionRecord &
     asking?: true;
     /** A Setup session's: its setup command failed (a SetupFailed hook event). */
     setupFailed?: true;
+    /**
+     * `transcript` for a live Claude Code session Chat shows from its transcript while its agent
+     * runs on in its terminal, as this Claude Code cannot restart it in Structured view (Code Mode
+     * before 2.1.339); none for one Chat switches.
+     */
+    chat?: 'transcript';
     /** A phone holds its window at the phone's size (holdWindow), until the app takes it back. */
     held?: true;
     /** While it works: what its main agent last did this turn (sessionActivity). */

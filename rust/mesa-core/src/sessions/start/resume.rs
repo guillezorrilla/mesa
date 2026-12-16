@@ -293,8 +293,8 @@ pub fn resume(
     Some(Ok((record, receipt, warning)))
 }
 
-/// `resumedView`: `old`'s own view, except a Structured Claude conversation in Code Mode, which
-/// `claude -p` refuses to resume, reopens in Terminal view.
+/// `resumedView`: `old`'s own view, except a Structured Claude conversation only the terminal can
+/// continue (code_mode::terminal_only), which reopens in Terminal view.
 fn resumed_view(old: &Map<String, Value>) -> Option<&str> {
     let view = old.get("view").and_then(Value::as_str);
     let conversation = old.get("agentSessionId").and_then(Value::as_str);
@@ -304,20 +304,8 @@ fn resumed_view(old: &Map<String, Value>) -> Option<&str> {
         return view;
     };
     let file = crate::usage::readers::transcript("claude", conversation).flatten();
-    (!file.is_some_and(|file| in_code_mode(&file))).then_some("structured")
-}
-
-/// transcripts.ts `inCodeMode`: whether the conversation in transcript `file` runs in Claude's
-/// Code Mode (its last `repl-mode` line), which only the interactive TUI resumes.
-pub fn in_code_mode(file: &Path) -> bool {
-    let read = crate::sessions::native::history::last_matching_line(file, None, |line| {
-        if !line.contains("\"repl-mode\"") {
-            return Some(None);
-        }
-        let parsed = serde_json::from_str::<Value>(line).ok();
-        Some(parsed.map(|v| v["replMode"] == true))
-    });
-    matches!(read, Ok(Some(Some(true))))
+    (!file.is_some_and(|file| crate::agents::code_mode::terminal_only(&file)))
+        .then_some("structured")
 }
 
 /// record.ts `ending`: a final state keeps its time, else done now.

@@ -9,7 +9,7 @@ import { useSessionView } from './useSessionView';
 
 const VIEWS = [
   ['terminal', 'Terminal'],
-  ['chat', 'Chat (beta)'],
+  ['chat', 'Chat'],
 ] as const;
 
 /** The view control and its mid-turn dialog, as SessionsScreen wires them. */
@@ -42,7 +42,7 @@ const idle = managedRow('dddddddd', {
 });
 const chat = () =>
   [...document.querySelectorAll<HTMLButtonElement>('button[role="radio"]')].find(
-    (b) => b.textContent === 'Chat (beta)',
+    (b) => b.textContent === 'Chat',
   );
 const switched = () => envelope({ ...idle, view: 'structured', switched: true, receipt: null });
 
@@ -72,4 +72,25 @@ test('mid-turn it asks first; Interrupt and switch switches with --interrupt', a
     'eeeeeeee',
     'structured',
   ]);
+});
+
+test('a session whose Chat reads the transcript shows it at once, mid-turn too, with no switch', async () => {
+  const { bridge, calls } = fakeBridge({});
+  const row = managedRow('c0de5678', { chat: 'transcript' });
+  const byTestId = await renderWithMesa(<ViewControl row={row} />, bridge);
+  const shows = () =>
+    document.querySelector('button[role="radio"][aria-checked="true"]')?.textContent;
+  expect(shows()).toBe('Terminal');
+  await click(chat());
+  expect(shows()).toBe('Chat');
+  expect(byTestId('switch-view-dialog')).toHaveLength(0);
+  expect(calls.some((c) => c[1] === 'sessions' && c[2] === 'view')).toBe(false);
+});
+
+test('a session resumed from one shown as Chat shows Chat, and so does the next', async () => {
+  localStorage.setItem('mesa.sessionView.c0de0001', 'chat');
+  const row = managedRow('c0de0002', { chat: 'transcript', resumedFrom: 'c0de0001' });
+  await renderWithMesa(<ViewControl row={row} />, fakeBridge({}).bridge);
+  expect(document.querySelector('[aria-checked="true"]')?.textContent).toBe('Chat');
+  expect(localStorage.getItem('mesa.sessionView.c0de0002')).toBe('chat');
 });

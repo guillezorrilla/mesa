@@ -312,7 +312,7 @@ Commands:
   progress [text]                            Set the one-line progress line on this session's card, or clear it
   prompt <session>                           Show the permission or question a waiting session's agent asks, with the options mesa answer takes
   answer <session> [option]                  Answer a waiting session's permission or question prompt as a person, with an option from mesa prompt or --text
-  interrupt <session>                        Stop a Structured session's agent mid-turn, as Esc does in its terminal; the session stays open for the next message
+  interrupt <session>                        Stop a Claude Code or Codex session's agent mid-turn, as Esc does in its terminal; the session stays open for the next message
   rename <session> [name]                    Give a session a name; sessions and the Board show it in place of the id
   rewind                                     Show the last seven local days of meaningful notes, session outcomes, and usage
   impact                                     What Mesa decided and kept for you, and what happened next: each session's Moments under a one-sentence summary

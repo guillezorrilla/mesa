@@ -164,11 +164,11 @@ pub fn host(call: &Call) -> Option<ExitCode> {
         }
     }
     // Codex's thread exists once it has an id; Claude's conversation once it has a transcript.
-    let resume = match session_id {
-        None => false,
-        Some(_) if !claude => true,
-        Some(sid) => crate::usage::readers::transcript("claude", sid)?.is_some(),
+    let transcript = match session_id {
+        Some(sid) if claude => crate::usage::readers::transcript("claude", sid)?,
+        _ => None,
     };
+    let resume = transcript.is_some() || (!claude && session_id.is_some());
     let dirs = crate::sessions::start::additional::dirs(&record);
     let deny = crate::bots::advisor::link::deny_again(call, &agent, &record);
     let launch = crate::agents::command::Launch {
@@ -183,8 +183,15 @@ pub fn host(call: &Call) -> Option<ExitCode> {
     let mut args = crate::agents::command::host_args(&agent, &launch, mode, &dirs, &deny);
     let hooks = crate::shared::self_path::me()
         .and_then(|me| crate::bots::advisor::plan::hooks(&record, &me));
+    let mut settings = serde_json::Map::new();
     if let Some(hooks) = hooks.filter(|_| claude) {
-        let settings = crate::shared::js_json::compact(&json!({"hooks": hooks}));
+        settings.insert("hooks".into(), hooks);
+    }
+    if transcript.is_some_and(|file| crate::agents::code_mode::on(&file)) {
+        settings.insert("env".into(), crate::agents::code_mode::env());
+    }
+    if !settings.is_empty() {
+        let settings = crate::shared::js_json::compact(&Value::Object(settings));
         args.push(format!("--settings={settings}"));
     }
     let socket =

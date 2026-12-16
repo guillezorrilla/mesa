@@ -2704,7 +2704,7 @@ Example: `mesa answer a1b2c3d4 allow`
 
 ### `mesa interrupt <session>`
 
-Stop a Structured session's agent mid-turn, as Esc does in its terminal; the session stays open for the next message
+Stop a Claude Code or Codex session's agent mid-turn, as Esc does in its terminal; the session stays open for the next message
 
 Example: `mesa interrupt a1b2c3d4`
 

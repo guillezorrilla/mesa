@@ -372,12 +372,24 @@ fn claude_events(entry: &Map<String, Value>) -> Option<Vec<Event>> {
         return Some(Vec::new());
     }
     let role = entry.get("type").and_then(Value::as_str);
-    block_events(
+    let mut events = block_events(
         role,
         blocks,
         text(entry.get("cwd")),
         text(entry.get("uuid")),
-    )
+    )?;
+    // A Code Mode script's own call: its result block is empty, what it printed is beside it.
+    if entry.get("isVirtual") == Some(&Value::Bool(true)) {
+        let printed = entry.get("toolUseResult").and_then(|r| r.get("stdout"));
+        for event in &mut events {
+            if let Event::Result { output, .. } = event
+                && output.is_empty()
+            {
+                *output = keep(text(printed))?;
+            }
+        }
+    }
+    Some(events)
 }
 
 /// claudeBlockEvents: a user message's tool_result blocks finish tool calls, an assistant
@@ -426,7 +438,11 @@ pub fn finish(step: &mut Step, id: &str, failed: bool, output: &str) -> Option<(
         return Some(());
     }
     step.status = if failed { "failed" } else { "done" };
-    if let StepKind::Tool { output: kept, .. } = &mut step.kind {
+    if let StepKind::Tool {
+        kind, output: kept, ..
+    } = &mut step.kind
+        && *kind != "script"
+    {
         *kept = keep(output)?;
     }
     Some(())
@@ -443,6 +459,8 @@ fn claude_kind(name: &str) -> (&'static str, &'static str) {
         "WebFetch" => ("web", "url"),
         "Task" | "Agent" => ("agent", "description"),
         "TodoWrite" => ("plan", ""),
+        // Code Mode's script; its tool calls follow as steps of their own.
+        "REPL" => ("script", "description"),
         _ => ("other", ""),
     }
 }
@@ -451,7 +469,8 @@ fn claude_kind(name: &str) -> (&'static str, &'static str) {
 fn claude_tool(block: &Value, cwd: &str) -> Option<Option<Step>> {
     let id = text(block.get("id"));
     let name = text(block.get("name"));
-    if id.is_empty() || name.is_empty() {
+    // Code Mode's waits and tool lookups do nothing a reader follows.
+    if id.is_empty() || matches!(name, "" | "Poll" | "searchTools" | "describeTool") {
         return Some(None);
     }
     let empty = Map::new();
@@ -761,6 +780,35 @@ mod tests {
         let steps = patch_edits("c", "*** Update File: a.rs\n+x\n-y\n*** Add File: b\n+z").unwrap();
         assert_eq!(steps.len(), 2);
         assert_eq!(steps[1].id, "c:1");
+    }
+
+    #[test]
+    fn a_code_mode_script_reads_as_what_it_did() {
+        let lines: Vec<String> = [
+            r#"{"type":"assistant","cwd":"/w","message":{"role":"assistant","content":[{"type":"tool_use","id":"s","name":"REPL","input":{"description":"Add a lantern","code":"await $`ls`"}}]}}"#,
+            r#"{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"p","name":"Poll","input":{}}]}}"#,
+            r#"{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"s","content":"<repl-output>raw</repl-output>"}]}}"#,
+            r#"{"type":"assistant","isVirtual":true,"cwd":"/w","message":{"role":"assistant","content":[{"type":"tool_use","id":"b","name":"Bash","input":{"command":"ls"}}]}}"#,
+            r#"{"type":"user","isVirtual":true,"toolUseResult":{"stdout":"notes.txt"},"message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"b","content":""}]}}"#,
+            r#"{"type":"assistant","isVirtual":true,"cwd":"/w","message":{"role":"assistant","content":[{"type":"tool_use","id":"e","name":"Edit","input":{"file_path":"/w/notes.txt","old_string":"a","new_string":"a\nb"}}]}}"#,
+        ]
+        .map(str::to_owned)
+        .to_vec();
+        let (_, steps) = turns(&lines, "claude", true).unwrap();
+        let ids: Vec<&str> = steps.iter().map(|(s, _)| s.id.as_str()).collect();
+        assert_eq!(ids, ["s", "b", "e"]);
+        let tool = |at: usize| match &steps[at].0.kind {
+            StepKind::Tool {
+                kind,
+                target,
+                output,
+                ..
+            } => (*kind, target.as_str(), output.as_str()),
+            _ => panic!("not a tool"),
+        };
+        assert_eq!(tool(0), ("script", "Add a lantern", ""));
+        assert_eq!(tool(1), ("command", "ls", "notes.txt"));
+        assert!(matches!(&steps[2].0.kind, StepKind::Edit { path, .. } if path == "notes.txt"));
     }
 
     #[test]

@@ -108,12 +108,12 @@ fn switch(
         return Err(refuse("has no conversation yet; send it a message first"));
     }
     // Refused before the TUI stops: the host's `claude -p` would fail on it and end the session.
-    if to == "structured"
-        && transcript.is_some_and(|t| crate::sessions::start::resume::in_code_mode(&t))
+    if to == "structured" && transcript.is_some_and(|t| crate::agents::code_mode::terminal_only(&t))
     {
-        return Err(refuse(
-            "runs in Claude's Code Mode, which only Terminal view can resume",
-        ));
+        return Err(refuse(&format!(
+            "runs in Claude's Code Mode, which this Claude Code resumes only in Terminal view; the app's Chat shows it without a restart, and Claude Code {} resumes it",
+            crate::agents::code_mode::RESUMES
+        )));
     }
     let tmux = |f: crate::sessions::window::tmux::Failed| Failure::new(f.code, f.message);
     let pane = crate::sessions::window::tmux::found_window(call, &r).map_err(tmux)?;
