@@ -363,6 +363,8 @@ pub fn answer(call: &Call, rules: &[Value]) -> Option<ExitCode> {
 /// `tick` (automations/service.ts): the answer, `Ok(None)` for the original's, or the error.
 fn tick(call: &Call, rules: &[Value]) -> Result<Option<ExitCode>, ExitCode> {
     let json = call.json;
+    // Nobody has to look for what an advisor left waiting to reach the person.
+    crate::bots::advisor::pass::overdue(call);
     let enabled: Vec<&Value> = rules.iter().filter(|r| r["enabled"] == true).collect();
     let file = crate::profile::context::path_of(call, "automationState");
     let file = Path::new(&file);

@@ -6,6 +6,17 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
+/// Waits up to ten seconds for a host that was just started to listen on the socket at `path`.
+pub fn await_listening(path: &Path) {
+    const TRIES: u32 = 100;
+    for _ in 0..TRIES {
+        if std::os::unix::net::UnixStream::connect(path).is_ok() {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+}
+
 /// socket.ts `askHost`: none when no host listens (nothing was sent), else its reply, or why it
 /// gave none (`unsure`: the request went out).
 pub fn ask(path: &Path, request: &str) -> Option<Value> {
@@ -287,6 +298,21 @@ pub fn js_string(v: &Value) -> String {
 mod tests {
     use super::*;
     use std::fs;
+
+    #[test]
+    fn waits_for_a_host_that_listens_later() {
+        // Short: a unix socket's path has a limit.
+        let path = std::env::temp_dir().join(format!("mh{}", std::process::id()));
+        let late = path.clone();
+        let host = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(250));
+            std::os::unix::net::UnixListener::bind(late).unwrap()
+        });
+        await_listening(&path);
+        assert!(path.exists());
+        drop(host.join().unwrap());
+        fs::remove_file(&path).unwrap();
+    }
 
     #[test]
     fn asks_a_host_as_core_does() {

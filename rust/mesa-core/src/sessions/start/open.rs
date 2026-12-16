@@ -767,7 +767,7 @@ fn opened_for(call: &Call, config: Value, o: &Open, bot: Option<&Value>) -> Opti
         fields.insert("project".into(), json!(name));
     }
     fields.insert("agent".into(), json!(agent));
-    let unheld = o.advisor.and(advisor.as_ref());
+    let unheld = advisor.as_ref();
     let unheld = unheld.and_then(|own| crate::bots::advisor::link::unheld(&agent, own));
     let unadvised = crate::sessions::start::launch::join_warnings(unadvised, unheld);
     if let Some(advisor) = advisor {

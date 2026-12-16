@@ -1,14 +1,5 @@
-import type { AdvisorCheck, Bot } from '@mesa/core';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { botLabel } from '../botName';
-
-/** The bots that can advise another bot or a session (CONTEXT.md, Advisor), by name. */
-export const advisorsOf = (bots: readonly Bot[] | undefined) =>
-  (bots ?? []).filter(({ advisorLines }) => advisorLines).map(({ name }) => name);
-
-/** What `checks` is in words, as the CLI takes it: none for both. */
-export const checksWord = (checks: readonly AdvisorCheck[] | undefined) =>
-  (checks?.length === 1 && checks[0]) || '';
 
 /** Picks an advisor and, once one is picked, what it checks. Questions it always takes. */
 export function AdvisorField(props: {

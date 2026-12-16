@@ -269,7 +269,7 @@ The pull request check: the `done` report of a linked session on a pull request 
 
 ### Advisor log
 
-`advisor-log.yaml`, the newest 200 (`mesa advisor log`): each question, plan and pull request with who asked, what was said, why, the agents and models, and when. What waits for an advisor that is paused, over its budget, removed, or silent for 30 minutes is passed to the person, who can also correct an answer (`mesa advisor correct`): the session is told, and the advisor remembers it.
+`advisor-log.yaml`, the newest 200 (`mesa advisor log`): each question, plan and pull request with who asked, what was said, why, the agents and models, and when. What waits for an advisor that is paused, over its budget, removed, or silent for 30 minutes (two hours while a session of it works on an answer) is passed to the person, who can also correct an answer (`mesa advisor correct`): the session is told, and the advisor remembers it.
 
 ## Heartbeat and Check-in
 

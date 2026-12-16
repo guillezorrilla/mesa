@@ -62,6 +62,23 @@ impl Crew {
         None
     }
 
+    /// The session that carries on the work of `id` now: itself, or the last it was handed off to or
+    /// resumed as.
+    pub fn heir<'a>(&'a self, id: &'a str) -> &'a str {
+        let mut heir = id;
+        // A chain is never longer than the records.
+        for _ in 0..self.records.len() {
+            let carries = |r: &&Value| r["handoffFrom"] == heir || r["resumedFrom"] == heir;
+            let newest = |r: &&Value| r["startedAt"].as_str().unwrap_or_default().to_owned();
+            let next = self.records.values().filter(carries).max_by_key(newest);
+            match next.and_then(|r| r["id"].as_str()) {
+                Some(next) => heir = next,
+                None => break,
+            }
+        }
+        heir
+    }
+
     pub fn record(&self, id: &str) -> Option<&Value> {
         self.records.get(id)
     }
@@ -170,6 +187,17 @@ pub(crate) fn rename(dir: &Path, crew: &Crew, old: &str, new: &str) -> Result<()
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn an_answer_is_for_the_session_that_carries_on() {
+        let crew = Crew::of(vec![
+            json!({"id": "asks0001", "startedAt": "1"}),
+            json!({"id": "next0001", "handoffFrom": "asks0001", "startedAt": "2"}),
+            json!({"id": "last0001", "resumedFrom": "next0001", "startedAt": "3"}),
+        ]);
+        assert_eq!(crew.heir("asks0001"), "last0001");
+        assert_eq!(crew.heir("none0001"), "none0001");
+    }
 
     #[test]
     fn a_session_belongs_to_the_bot_of_the_home_above_it() {

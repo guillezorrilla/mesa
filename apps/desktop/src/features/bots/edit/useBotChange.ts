@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { BotChange } from '@/lib/client/bots';
 import { useCall } from '@/lib/useCommand';
 import { useDebouncedValue } from '@/lib/useDebouncedValue';
-import { checksWord } from '../advisor/AdvisorField';
+import { checksWord } from '../advisor/advisors';
 import { botName } from '../botName';
 
 /** A bot's fields as the words `mesa bots set` takes, an empty one for what it does not have. */

@@ -249,13 +249,14 @@ fn passed_on(call: &Call) -> Result<(), Failure> {
         let advisor = all.iter().find(|bot| bot["id"] == entry["advisor"]);
         let why = match advisor {
             None => Some("its advisor was removed".to_owned()),
-            Some(advisor) => match unable(call, advisor)? {
-                Some(why) => Some(why),
-                None => silent(&crew, advisor, entry),
+            Some(advisor) => match unable(call, advisor) {
+                Ok(Some(why)) => Some(why),
+                // One that cannot be read is silent all the same, and holds up no other.
+                _ => silent(&crew, advisor, entry),
             },
         };
         if let Some(why) = why {
-            hold::let_go(call, entry, &why)?;
+            let _ = hold::let_go(call, entry, &why);
         }
     }
     Ok(())

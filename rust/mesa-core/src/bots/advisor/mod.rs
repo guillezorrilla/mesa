@@ -3,6 +3,7 @@
 
 pub mod answer;
 pub mod command;
+pub mod correct;
 pub mod forced;
 pub mod hold;
 pub mod link;

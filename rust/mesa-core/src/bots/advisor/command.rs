@@ -6,7 +6,7 @@ use std::process::ExitCode;
 use serde_json::{Value, json};
 
 use crate::bots::advisor::pull::{Pull, runner, runs_on, same_model};
-use crate::bots::advisor::{answer, hold, link, pass, store};
+use crate::bots::advisor::{answer, correct, hold, link, pass, store};
 use crate::bots::crew::Crew;
 use crate::bots::store as bots;
 use crate::cli::dispatch::Call;
@@ -24,7 +24,7 @@ pub(crate) fn answer(call: &Call) -> Result<ExitCode, Failure> {
         "advisor plan" => pass::plan(call),
         "advisor answer" => answer::answer(call),
         "advisor go" => answer::go(call),
-        "advisor correct" => answer::correct(call),
+        "advisor correct" => correct::correct(call),
         "advisor check" => check(call),
         "advisor record" => record(call),
         _ => list(call),

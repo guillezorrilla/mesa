@@ -1,4 +1,4 @@
-//! `mesa advisor answer`, `go` and `correct`: what the advisor or the person says to a question, a
+//! `mesa advisor answer` and `go`: what the advisor or the person says to a question, a
 //! plan or a pull request it passed on, and how that reaches the session that asked.
 
 use std::process::ExitCode;
@@ -16,19 +16,17 @@ use crate::sessions::input::send;
 
 const ANSWER_CHARS: usize = 2_000;
 const REASON_CHARS: usize = 1_000;
-/// A correction is kept in the advisor's memory, whose lines are short.
-const CORRECTION_CHARS: usize = 300;
 
-fn usage(message: impl Into<String>) -> Failure {
+pub(super) fn usage(message: impl Into<String>) -> Failure {
     Failure::new("usage", message)
 }
 
-fn text<'a>(value: &'a Value, key: &str) -> &'a str {
+pub(super) fn text<'a>(value: &'a Value, key: &str) -> &'a str {
     value[key].as_str().unwrap_or_default()
 }
 
 /// Refuses `what` from inside a session.
-fn persons(what: &str) -> Result<(), Failure> {
+pub(super) fn persons(what: &str) -> Result<(), Failure> {
     match crate::profile::context::window_id() {
         None => Ok(()),
         Some(_) => Err(usage(format!(
@@ -119,7 +117,7 @@ fn advisors(call: &Call, entry: &Value) -> Result<ExitCode, Failure> {
     Ok(told(call, &settled, said, warning))
 }
 
-fn noun(entry: &Value) -> &'static str {
+pub(super) fn noun(entry: &Value) -> &'static str {
     match entry["kind"].as_str() {
         Some(store::PLAN) => "plan",
         Some(store::PULL) => "pull request",
@@ -238,62 +236,6 @@ pub(crate) fn go(call: &Call) -> Result<ExitCode, Failure> {
     ))
 }
 
-/// `mesa advisor correct`: what the person says in the place of an answer of the advisor.
-pub(crate) fn correct(call: &Call) -> Result<ExitCode, Failure> {
-    persons("correcting an advisor")?;
-    let config = crate::profile::config::opened(call)?;
-    let right = said(
-        &config,
-        "a correction",
-        call.arg("correction"),
-        CORRECTION_CHARS,
-    )?;
-    let entry = store::get(call, call.arg("id"))?;
-    let id = text(&entry, "id");
-    // Settled by the advisor: the person does not correct themselves.
-    let its = |entry: &Value| {
-        !store::waits(entry) && entry["state"] != "needs-you" && entry.get("person").is_none()
-    };
-    let settled = store::settle(call, &entry["id"], its, |entry| {
-        entry["correction"] = json!({"text": right, "at": crate::shared::state::now_iso()});
-        if entry["kind"] == store::PLAN {
-            entry["state"] = json!("change");
-        }
-    })?;
-    let settled =
-        settled.ok_or_else(|| usage(format!("{id} has no answer of an advisor to correct")))?;
-    let mut warnings = Vec::new();
-    let advisor = bots::list(call)?
-        .into_iter()
-        .find(|bot| bot["id"] == entry["advisor"]);
-    if let Some(advisor) = &advisor {
-        let about = match text(&entry, "kind") {
-            store::PULL => format!("PR #{} of {}", entry["pr"], text(&entry, "project")),
-            _ => crate::shared::untrusted::short(
-                &crate::vault::daily::one_line(text(&entry, "text")),
-                120,
-            )
-            .unwrap_or_default(),
-        };
-        let fact = format!("The person corrected my answer on \"{about}\": {right}");
-        let name = text(advisor, "name");
-        if let Err(failure) = crate::bots::memory::add(call, &config, name, &fact) {
-            warnings.push(format!("{name} does not remember it: {}", failure.message));
-        }
-    }
-    let what = match settled["kind"].as_str() {
-        Some(store::PLAN) => ". Change no more files: send the changed plan with mesa advisor plan",
-        _ => "",
-    };
-    let prompt = format!(
-        "[mesa] The person corrects what your advisor said to your {} {id}: {right}{what}",
-        noun(&entry)
-    );
-    warnings.extend(deliver(call, &settled, &prompt, true)?);
-    let warning = (!warnings.is_empty()).then(|| warnings.join("; "));
-    Ok(told(call, &settled, format!("corrected {id}"), warning))
-}
-
 /// What the session that asked reads of the settled `entry`.
 fn prompt(who: &str, entry: &Value) -> String {
     let id = text(entry, "id");
@@ -324,8 +266,14 @@ fn prompt(who: &str, entry: &Value) -> String {
 
 /// `prompt` typed into the session that asked, which works again when that was `all` it waited for;
 /// a warning when it could not be.
-fn deliver(call: &Call, entry: &Value, prompt: &str, all: bool) -> Result<Option<String>, Failure> {
-    let asker = text(&entry["author"], "session");
+pub(super) fn deliver(
+    call: &Call,
+    entry: &Value,
+    prompt: &str,
+    all: bool,
+) -> Result<Option<String>, Failure> {
+    let crew = Crew::load(call)?;
+    let asker = crew.heir(text(&entry["author"], "session"));
     let flags = send::Flags {
         asks: true,
         ..Default::default()
@@ -343,7 +291,7 @@ fn deliver(call: &Call, entry: &Value, prompt: &str, all: bool) -> Result<Option
     Ok(Some(format!("session {asker} was not told: {why}")))
 }
 
-fn told(call: &Call, entry: &Value, said: String, warning: Option<String>) -> ExitCode {
+pub(super) fn told(call: &Call, entry: &Value, said: String, warning: Option<String>) -> ExitCode {
     let mut data = shown(entry, &bots::list(call).unwrap_or_default());
     let mut said = said;
     if let Some(warning) = warning {

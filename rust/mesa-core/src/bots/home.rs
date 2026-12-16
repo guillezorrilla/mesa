@@ -97,7 +97,12 @@ pub(crate) fn asked(
     let id = id_of(&home.record);
     let started = crate::shared::schema::iso_ms(&home.since).unwrap_or_default();
     let new = crate::shared::state::now_ms() - started < STARTING_MS;
-    if new && home.record.get("view").is_none_or(|v| v != "structured") {
+    if new && home.record.get("view").is_some_and(|v| v == "structured") {
+        // Its window is there before its host listens, and a send meanwhile reads as ended.
+        let hosts = crate::profile::context::path_of(call, "hosts");
+        let socket = Path::new(&hosts).join(format!("{id}.sock"));
+        crate::sessions::host::client::await_listening(&socket);
+    } else if new {
         // Typed sooner, the text would answer what the agent asks before it takes input (whether
         // to trust the folder).
         let events = crate::profile::context::path_of(call, "events");

@@ -1,6 +1,7 @@
 import type { ProjectRow } from '@mesa/core';
 import { MessageCircleQuestion, UserCheck } from 'lucide-react';
-import { AdvisorField, advisorsOf, checksWord } from '@/features/bots/advisor/AdvisorField';
+import { AdvisorField } from '@/features/bots/advisor/AdvisorField';
+import { advisorsOf, checksWord } from '@/features/bots/advisor/advisors';
 import { useBotsContext } from '@/features/bots/useBots';
 import { orInherit } from '../controls/orInherit';
 import { TextField } from '../controls/TextField';

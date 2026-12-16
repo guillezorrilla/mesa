@@ -9,7 +9,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useAct } from '@/lib/useAct';
 import { useCall, useRun } from '@/lib/useCommand';
-import { advisorsOf } from '../advisor/AdvisorField';
+import { advisorsOf } from '../advisor/advisors';
 import { AvatarButton } from '../avatar/AvatarPicker';
 import { BotDialogFrame } from '../BotDialogFrame';
 import { botLabel, botName } from '../botName';
