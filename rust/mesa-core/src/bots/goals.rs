@@ -35,6 +35,7 @@ pub(crate) fn schema() -> S {
         ("id", line()),
         ("text", line()),
         ("state", Enum(STATES)),
+        ("createdAt", opt(Time)),
         ("milestones", def(list(milestone), Value::Array(Vec::new()))),
     ]))
 }
@@ -120,6 +121,7 @@ pub(crate) fn add(goals: &mut Vec<Value>, text: &str, state: &str) -> Result<Val
         "id": next_id('g', goals.iter()),
         "text": line("a goal", text)?,
         "state": state,
+        "createdAt": crate::shared::state::now_iso(),
         "milestones": [],
     });
     goals.push(goal.clone());

@@ -34,6 +34,8 @@ const PERSONS: &[(&str, &str)] = &[
         "check-ins --daily on|off --weekly <weekday>|off --monthly on|off",
     ),
     ("bots create", "new-bot <name> --goal \"<goal>\""),
+    ("bots dashboard discard", ""),
+    ("bots dashboard keep", ""),
     ("bots export", ""),
     ("bots fresh", ""),
     ("bots goals add", "goal \"<text>\""),
@@ -69,6 +71,7 @@ pub(crate) fn check(call: &Call) -> Result<(), Failure> {
         name,
         "bots ask"
             | "bots chat"
+            | "bots dashboard"
             | "bots goals"
             | "bots proposals"
             | "bots items"

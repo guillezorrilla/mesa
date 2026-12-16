@@ -246,32 +246,52 @@ fn change(call: &Call, bot: &Value, choices: &Map<String, Value>) -> Result<Exit
     Ok(say_data(call.json, &data, &lines.join("\n")))
 }
 
+/// When a bot's rules run, read from the scheduler's ledger.
+pub(crate) struct Runs {
+    ledger: Map<String, Value>,
+    now: i64,
+}
+
+impl Runs {
+    pub(crate) fn load(call: &Call) -> Result<Runs, Failure> {
+        let file = crate::profile::context::path_of(call, "automationState");
+        Ok(Runs {
+            ledger: scheduler::ledger(Path::new(&file))?,
+            now: crate::shared::state::now_ms(),
+        })
+    }
+
+    /// How the last run of the rule `of` finds went, one still to run left out.
+    pub(crate) fn last(&self, of: impl Fn(&Value) -> bool) -> Option<Value> {
+        let mut runs = self.ledger["runs"].as_array().into_iter().flatten().rev();
+        let run =
+            runs.find(|r| of(&r["rule"]) && r["status"] != "queued" && r["status"] != "pending")?;
+        let at = run.get("endedAt").or(run.get("startedAt"));
+        let at = at.unwrap_or(&run["trigger"]["at"]);
+        Some(json!({"status": run["status"], "at": at, "reason": run.get("reason")}))
+    }
+
+    /// When `rule` comes next: none for one that is off or waits for an event.
+    pub(crate) fn next(&self, rule: &Value) -> Option<String> {
+        let on = rule["enabled"] == true && self.ledger["installed"] == true;
+        let next = cron::next(rule["cron"].as_str().filter(|_| on)?, self.now)?;
+        Some(crate::shared::state::iso(next))
+    }
+}
+
 /// Each preset of `bot`: on or off, when it comes, its next run, how the last went and what it
 /// costs a week.
 pub(crate) fn block(call: &Call, bot: &Value, costs: Option<&Costs>) -> Result<Value, Failure> {
     let rules = rules::of_bot(call, bot["name"].as_str().unwrap_or_default())?;
-    let file = crate::profile::context::path_of(call, "automationState");
-    let ledger = scheduler::ledger(Path::new(&file))?;
-    let now = crate::shared::state::now_ms();
+    let runs = Runs::load(call)?;
     let mut block = Map::new();
     for preset in rules::PRESETS {
         let rule = rule_of(&rules, bot, preset);
         let on = rule.is_some_and(|r| r["enabled"] == true);
         let expression = rule.and_then(|r| r["cron"].as_str());
-        let runs = ledger["runs"].as_array().into_iter().flatten().rev();
-        let last = runs
-            .filter(|r| r["rule"]["bot"] == bot["name"] && r["rule"]["preset"] == *preset)
-            .find(|r| r["status"] != "queued" && r["status"] != "pending")
-            .map(|r| {
-                let at = r.get("endedAt").or(r.get("startedAt"));
-                let at = at.unwrap_or(&r["trigger"]["at"]);
-                json!({"status": r["status"], "at": at, "reason": r.get("reason")})
-            });
-        let next = expression
-            .filter(|_| on && ledger["installed"] == true)
-            .and_then(|expression| cron::next(expression, now))
-            .map(crate::shared::state::iso);
-        let mut shown = json!({"on": on, "next": next, "last": last});
+        let last = runs.last(|r| r["bot"] == bot["name"] && r["preset"] == *preset);
+        let mut shown =
+            json!({"on": on, "next": rule.and_then(|rule| runs.next(rule)), "last": last});
         match *preset {
             "heartbeat" => shown["every"] = every_of(expression),
             "weekly" => shown["weekday"] = weekday_of(expression),

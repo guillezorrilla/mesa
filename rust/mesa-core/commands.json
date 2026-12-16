@@ -1184,6 +1184,30 @@
       "example": "mesa bots reports scout"
     },
     {
+      "name": "bots dashboard",
+      "summary": "A bot's dashboard: the vault note bots/<name>/dashboard.md the bot writes with mesa vault save note. What it writes is a draft until the person keeps it",
+      "args": [
+        "name"
+      ],
+      "example": "mesa bots dashboard scout"
+    },
+    {
+      "name": "bots dashboard keep",
+      "summary": "Keep the draft of a bot's dashboard as the version to go back to",
+      "args": [
+        "name"
+      ],
+      "example": "mesa bots dashboard keep scout"
+    },
+    {
+      "name": "bots dashboard discard",
+      "summary": "Throw the draft of a bot's dashboard away: the kept version is put back, or none when there is none",
+      "args": [
+        "name"
+      ],
+      "example": "mesa bots dashboard discard scout"
+    },
+    {
       "name": "bots usage",
       "summary": "What a bot used, estimated from the usage ledger: its Home sessions, its workers and the runs of its rules together, with turns, when it was last used, and the same by model",
       "args": [

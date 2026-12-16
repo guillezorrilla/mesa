@@ -53,7 +53,9 @@ fn a_bots_rule_is_checked_and_starts_trusted() {
     let shown = live.json(&["bots", "show", "scout", "--json"], &[]);
     let mut rules = [rule, general];
     for rule in &mut rules {
-        rule["weeklyCost"] = Value::Null;
+        for none in ["next", "last", "weeklyCost"] {
+            rule[none] = Value::Null;
+        }
     }
     assert_eq!(shown["data"]["rules"], json!(rules));
 }
@@ -69,6 +71,9 @@ fn a_due_run_asks_the_bot_in_its_home_and_waits_while_it_works() {
     let id = done["result"]["session"].as_str().unwrap().to_owned();
     let typed = format!("typed-{id}");
     assert_eq!(once(&live, &typed, "tides"), "Read the tides\n");
+    let rule = live.json(&["bots", "show", "scout", "--json"], &[])["data"]["rules"][0].clone();
+    assert_eq!(rule["last"]["status"], "done");
+    assert!(rule["next"].is_string(), "{rule}");
 
     hook(&live, &id, "UserPromptSubmit");
     later(&live);

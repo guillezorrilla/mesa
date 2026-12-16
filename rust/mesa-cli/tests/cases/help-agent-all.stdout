@@ -672,6 +672,24 @@ A bot's weekly reports and monthly reviews, newest first: notes in the vault und
 
 Example: `mesa bots reports scout`
 
+### `mesa bots dashboard <name>`
+
+A bot's dashboard: the vault note bots/<name>/dashboard.md the bot writes with mesa vault save note. What it writes is a draft until the person keeps it
+
+Example: `mesa bots dashboard scout`
+
+### `mesa bots dashboard keep <name>`
+
+Keep the draft of a bot's dashboard as the version to go back to
+
+Example: `mesa bots dashboard keep scout`
+
+### `mesa bots dashboard discard <name>`
+
+Throw the draft of a bot's dashboard away: the kept version is put back, or none when there is none
+
+Example: `mesa bots dashboard discard scout`
+
 ### `mesa bots usage <name> [--days <string>]`
 
 What a bot used, estimated from the usage ledger: its Home sessions, its workers and the runs of its rules together, with turns, when it was last used, and the same by model

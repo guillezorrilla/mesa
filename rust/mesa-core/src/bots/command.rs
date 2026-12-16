@@ -44,6 +44,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         "bots items show" => crate::bots::item_view::show(call),
         name if name.starts_with("bots items ") => crate::bots::items::answer(call),
         "bots reports" => crate::bots::reports::reports(call),
+        "bots dashboard" | "bots dashboard keep" | "bots dashboard discard" => {
+            crate::bots::dashboard::answer(call)
+        }
         "bots usage" => crate::bots::usage::usage(call),
         "bots remember" => crate::bots::memory::remember(call),
         "bots forget" => crate::bots::memory::forget(call),
@@ -72,7 +75,10 @@ fn show(call: &Call) -> Result<ExitCode, Failure> {
     let sessions: Vec<Value> = crew.live(&name).into_iter().map(session_row).collect();
     data["sessions"] = json!(sessions);
     let mut rules = crate::automations::rules::of_bot(call, &name)?;
+    let runs = crate::bots::proactive::Runs::load(call)?;
     for rule in &mut rules {
+        rule["next"] = json!(runs.next(rule));
+        rule["last"] = json!(runs.last(|of| of["name"] == rule["name"]));
         rule["weeklyCost"] = costs.as_ref().map_or(Value::Null, |c| c.a_week(rule));
     }
     data["rules"] = json!(rules);

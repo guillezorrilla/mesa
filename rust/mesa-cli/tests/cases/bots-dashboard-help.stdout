@@ -1,0 +1,16 @@
+Usage: mesa bots dashboard <name> [flags]
+
+Subcommands:
+  bots dashboard keep <name>     Keep the draft of a bot's dashboard as the version to go back to
+  bots dashboard discard <name>  Throw the draft of a bot's dashboard away: the kept version is put back, or none when there is none
+
+A bot's dashboard: the vault note bots/<name>/dashboard.md the bot writes with mesa vault save note. What it writes is a draft until the person keeps it
+
+Flags:
+  (none)
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

@@ -27,7 +27,7 @@ pub(crate) fn path(name: &str) -> String {
 }
 
 /// The vault of the profile's `config`.
-fn vault(config: &Value) -> &Path {
+pub(crate) fn vault(config: &Value) -> &Path {
     Path::new(config["vault"].as_str().unwrap_or_default())
 }
 
@@ -51,7 +51,7 @@ pub(crate) fn body(config: &Value, name: &str) -> Result<String, Failure> {
     Ok(found.map(|(_, body)| body).unwrap_or_default())
 }
 
-fn there(vault: &Path, path: &str) -> Result<Option<Note>, Failure> {
+pub(crate) fn there(vault: &Path, path: &str) -> Result<Option<Note>, Failure> {
     crate::vault::save::existing(vault, path).ok_or_else(|| {
         let file = vault.join(path);
         let message = format!("{}: frontmatter does not parse", file.display());
@@ -224,10 +224,7 @@ pub(crate) fn change<T>(
             .unwrap_or_default();
         fields.insert("type".into(), json!("bot"));
         fields.insert("bot".into(), json!(now_name));
-        let unwritten = |what: &str| {
-            let shown = vault.join(what).display().to_string();
-            Failure::internal(format!("{shown} could not be written"))
-        };
+        let unwritten = |what: &str| unwritten(vault, what);
         // First, so that a move that fails leaves the bot as it was.
         if moves {
             std::fs::rename(&folders[0], &folders[1])
@@ -245,31 +242,51 @@ pub(crate) fn change<T>(
         }
         crate::vault::save::add_to_index(vault, &link, &format!("bot {now_name}"))
             .ok_or_else(|| unwritten("index.md"))?;
-        let caller = crate::receipts::record_scope::caller(call).flatten();
-        let session = caller
-            .as_ref()
-            .and_then(|r| r["id"].as_str())
-            .map(str::to_owned);
-        let action = Action {
-            kind_type: "action",
-            kind: "vault-change",
-            summary: format!("{} in {link}", of.said),
-            actor: session.clone(),
-            session,
-            inputs: json!({"bot": now_name, "target": to}),
-            outputs: json!({"target": to, "link": link}),
-            ..Default::default()
-        };
-        let profile = crate::profile::context::current(call);
-        let secrets = crate::profile::config::secrets(config);
-        let argv: Vec<String> = crate::cli::dispatch::args()
-            .iter()
-            .map(|word| crate::shared::redact::text(word, &secrets))
-            .collect();
-        let recorded = crate::vault::save::record_change(vault, &profile, &argv, action, now)
-            .ok_or_else(|| unwritten("receipts"))?;
+        let recorded = receipt(call, config, now_name, &to, of.said, now)?;
         Ok((out, recorded))
     })?
+}
+
+/// A note of the vault that could not be written.
+pub(crate) fn unwritten(vault: &Path, what: &str) -> Failure {
+    let shown = vault.join(what).display().to_string();
+    Failure::internal(format!("{shown} could not be written"))
+}
+
+/// The receipt of a change to the note `target` of `bot`, `said` in its summary.
+pub(crate) fn receipt(
+    call: &Call,
+    config: &Value,
+    bot: &str,
+    target: &str,
+    said: &str,
+    now: i64,
+) -> Result<Recorded, Failure> {
+    let vault = vault(config);
+    let link = format!("[[{}]]", target.trim_end_matches(".md"));
+    let caller = crate::receipts::record_scope::caller(call).flatten();
+    let session = caller
+        .as_ref()
+        .and_then(|r| r["id"].as_str())
+        .map(str::to_owned);
+    let action = Action {
+        kind_type: "action",
+        kind: "vault-change",
+        summary: format!("{said} in {link}"),
+        actor: session.clone(),
+        session,
+        inputs: json!({"bot": bot, "target": target}),
+        outputs: json!({"target": target, "link": link}),
+        ..Default::default()
+    };
+    let profile = crate::profile::context::current(call);
+    let secrets = crate::profile::config::secrets(config);
+    let argv: Vec<String> = crate::cli::dispatch::args()
+        .iter()
+        .map(|word| crate::shared::redact::text(word, &secrets))
+        .collect();
+    crate::vault::save::record_change(vault, &profile, &argv, action, now)
+        .ok_or_else(|| unwritten(vault, "receipts"))
 }
 
 fn link(name: &str) -> String {
