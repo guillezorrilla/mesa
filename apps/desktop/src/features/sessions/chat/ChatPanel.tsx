@@ -13,6 +13,7 @@ import { PendingPromptCard } from '../answer/PendingPromptCard';
 import { awaitsAnswer, PromptCard } from '../answer/PromptCard';
 import type { CrewActions } from '../selected/CrewPanel';
 import type { SentPrompt } from '../selected/useSessionPrompt';
+import { AdvisorWait } from './AdvisorWait';
 import { ChatComposer, type FillComposer } from './ChatComposer';
 import { ChatMessages } from './ChatMessages';
 import { YOU } from './ChatRow';
@@ -244,6 +245,7 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead & { card
             {props.refused}
           </p>
         )}
+        <AdvisorWait row={props.row} />
         <CrewStrip />
         <ChatComposer
           fieldRef={composer}

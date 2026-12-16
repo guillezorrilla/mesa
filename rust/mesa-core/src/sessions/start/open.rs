@@ -54,6 +54,8 @@ pub struct Open<'a> {
     pub review: Option<Value>,
     /// The bot whose Home it is (bots/home.rs), kept on its record.
     pub bot: Option<&'a str>,
+    /// The advisor it gets, or `none`, and what that checks (mesa open --advisor).
+    pub advisor: Option<(&'a str, Option<&'a str>)>,
 }
 
 type Record = Map<String, Value>;
@@ -701,7 +703,7 @@ fn opened_for(call: &Call, config: Value, o: &Open, bot: Option<&Value>) -> Opti
         model: o.model,
         effort: o.effort,
     };
-    let deny = crate::bots::signoff::lead::deny(&agent, bot, o.review.as_ref());
+    let deny = crate::bots::advisor::link::deny(&agent, bot, o.review.as_ref());
     let command = |id: &str, goal: Option<&str>, dirs: &[String]| {
         agents::start_command(
             &agent,
@@ -750,11 +752,27 @@ fn opened_for(call: &Call, config: Value, o: &Open, bot: Option<&Value>) -> Opti
         None => None,
     };
     let codex_untrusted = codex_untrusted(&ctx, &agent)?;
+    let (advisor, unadvised) = match crate::bots::advisor::link::started(
+        call,
+        o.advisor,
+        bot,
+        parent.as_deref(),
+        selected.as_ref().map(|(_, project)| project),
+    ) {
+        Ok(advisor) => advisor,
+        Err(failure) => return Some(Opened::Refused(failure)),
+    };
     let mut fields = Map::new();
     if let Some(name) = project_name {
         fields.insert("project".into(), json!(name));
     }
     fields.insert("agent".into(), json!(agent));
+    let unheld = advisor.as_ref();
+    let unheld = unheld.and_then(|own| crate::bots::advisor::link::unheld(&agent, own));
+    let unadvised = crate::sessions::start::launch::join_warnings(unadvised, unheld);
+    if let Some(advisor) = advisor {
+        fields.insert("advisor".into(), advisor);
+    }
     if let Some(m) = mode {
         fields.insert("mode".into(), json!(m));
     }
@@ -884,6 +902,7 @@ fn opened_for(call: &Call, config: Value, o: &Open, bot: Option<&Value>) -> Opti
         }
     };
     let receipt = receipt(&ctx, o, &record)?;
+    let warning = crate::sessions::start::launch::join_warnings(warning, unadvised);
     let warning = crate::sessions::start::launch::join_warnings(warning, receipt.1);
     Some(Opened::Started(
         record,

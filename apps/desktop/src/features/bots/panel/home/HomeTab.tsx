@@ -3,6 +3,7 @@ import { FoldGroup } from '@/components/FoldGroup';
 import { Muted } from '@/components/Muted';
 import { RetryAlert } from '@/components/RetryAlert';
 import type { BotWork } from '../useBotWork';
+import { AdviceRows } from './AdviceRows';
 import { AutomationRows } from './AutomationRows';
 import { ClosedItems } from './ClosedItems';
 import { ItemRow } from './ItemRow';
@@ -27,6 +28,10 @@ export function HomeTab({ work, only }: { work: BotWork; only: readonly ItemGrou
   const { detail, items, refresh } = work;
   const shows = (group: ItemGroup) => !only.length || only.includes(group);
   const paused = Boolean(work.bot.paused);
+  const asking = work.advice.filter(({ state }) => state === 'waiting');
+  const decided = work.advice.filter(
+    (entry) => entry.state !== 'waiting' && !work.waits.advice.includes(entry),
+  );
   return (
     <div className="space-y-4 p-4">
       {paused && !!detail?.waiting.length && (
@@ -47,6 +52,16 @@ export function HomeTab({ work, only }: { work: BotWork; only: readonly ItemGrou
           {shows('needsYou') && (
             <FoldGroup name="Needs you" count={work.waits.count}>
               <NeedsYou work={work} />
+            </FoldGroup>
+          )}
+          {!only.length && asking.length > 0 && (
+            <FoldGroup name="Waiting for its answer" count={asking.length}>
+              <AdviceRows entries={asking} work={work} />
+            </FoldGroup>
+          )}
+          {!only.length && decided.length > 0 && (
+            <FoldGroup name="Decided" count={decided.length}>
+              <AdviceRows entries={decided} work={work} />
             </FoldGroup>
           )}
           {(['inProgress', 'planned'] as const).filter(shows).map((group) => (

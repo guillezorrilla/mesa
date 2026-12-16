@@ -43,7 +43,7 @@ fn the_list_says_what_a_project_is_missing() {
         [
             "pr-review",
             "bug-investigation",
-            "eng-lead",
+            "advisor",
             "ci-failures",
             "release-readiness",
             "ticket-triage",
@@ -171,10 +171,10 @@ fn what_the_person_chose_goes_before_the_template() {
 #[test]
 fn a_lead_runs_on_a_model_its_authors_do_not() {
     let live = on_github();
-    let args = ["create", "lead", "--template", "eng-lead"];
+    let args = ["create", "advisor", "--template", "advisor"];
     let made = done(&live, &[&args[..], &COVE].concat());
     assert_eq!(
-        (&made["agent"], &made["model"], &made["signoffLines"]),
+        (&made["agent"], &made["model"], &made["advisorLines"]),
         (&json!("claude"), &json!("opus"), &json!(400))
     );
 }

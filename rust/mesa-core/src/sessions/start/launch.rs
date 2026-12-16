@@ -119,7 +119,7 @@ pub fn goal_preparing(ctx: &Ctx, kind: &str, goal: Option<&str>) -> String {
     }
 }
 
-fn words(me: &[String]) -> String {
+pub(crate) fn words(me: &[String]) -> String {
     me.iter()
         .map(|w| shell_word(w))
         .collect::<Vec<_>>()
@@ -150,16 +150,17 @@ pub fn command_refusal(command: &str) -> Option<String> {
     ))
 }
 
-/// `withMesaStatusLine`: this mesa's status line in a per-launch `--settings` after `claude`.
-fn with_status_line(command: &str, me: &[String]) -> String {
-    let settings =
-        json!({"statusLine": {"type": "command", "command": format!("{} statusline", words(me))}});
+/// This launch's own `--settings` after `claude`, when it has any.
+fn with_settings(command: &str, settings: &Map<String, Value>) -> String {
+    if settings.is_empty() {
+        return command.to_owned();
+    }
     match command.strip_prefix("claude ") {
         Some(rest) => format!(
             "claude {} {rest}",
             shell_word(&format!(
                 "--settings={}",
-                crate::shared::js_json::compact(&settings)
+                crate::shared::js_json::compact(&Value::Object(settings.clone()))
             ))
         ),
         None => command.to_owned(),
@@ -534,11 +535,19 @@ fn open_started(
         format!("{} host {id}", words(&ctx.me))
     } else if let Some(job) = text("backgroundId") {
         crate::agents::claude_background::attach(job)
-    } else if agent == "claude"
-        && kind == "interactive"
-        && ctx.config["sessions"]["statusLineCost"] == true
-    {
-        with_status_line(&(start.command)(&given)?, &ctx.me)
+    } else if agent == "claude" && kind == "interactive" {
+        let mut settings = Map::new();
+        if ctx.config["sessions"]["statusLineCost"] == true {
+            let line = format!("{} statusline", words(&ctx.me));
+            settings.insert(
+                "statusLine".into(),
+                json!({"type": "command", "command": line}),
+            );
+        }
+        if let Some(hooks) = crate::bots::advisor::plan::hooks(&record, &ctx.me) {
+            settings.insert("hooks".into(), hooks);
+        }
+        with_settings(&(start.command)(&given)?, &settings)
     } else {
         (start.command)(&given)?
     };

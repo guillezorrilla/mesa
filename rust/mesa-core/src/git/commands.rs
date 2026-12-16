@@ -27,7 +27,7 @@ pub(crate) fn answer(call: &Call) -> Option<ExitCode> {
         return crate::git::write::answer(call);
     }
     if call.name == "git push"
-        && let Err(failure) = crate::bots::signoff::lead::guard(call)
+        && let Err(failure) = crate::bots::advisor::link::guard(call)
     {
         return Some(failure.answer(call.json));
     }

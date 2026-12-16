@@ -27,7 +27,7 @@ pub(crate) fn changed(
     if store::position(bots, &now).is_some_and(|other| other != at) {
         return Err(taken(&now));
     }
-    crate::bots::signoff::lead::checked(&mut next, bots)?;
+    crate::bots::advisor::link::checked(&mut next, bots)?;
     fields::check(call, &next)?;
     Ok((at, next))
 }
@@ -135,15 +135,15 @@ pub(crate) fn changed_to(
             })?;
         }
         bots[at] = next.clone();
-        for led in bots.iter_mut().filter(|bot| bot["signoff"] == was.as_str()) {
-            led["signoff"] = next["name"].clone();
+        for advised in bots.iter_mut().filter(|bot| bot["advisor"] == was.as_str()) {
+            advised["advisor"] = next["name"].clone();
         }
         Ok((was, next, recorded))
     })?;
     let name = words(&bot["name"]);
     if name != was {
         crew::rename(&crew::sessions(call), &crew, &was, &name)?;
-        crate::bots::signoff::store::rename(call, &was, &name)?;
+        crate::bots::advisor::store::rename(call, &was, &name)?;
     }
     if pairs
         .iter()
@@ -151,8 +151,8 @@ pub(crate) fn changed_to(
     {
         crate::automations::rules::follow_bot(call, &was, &bot)?;
     }
-    if pairs.iter().any(|(key, _)| *key == "signoff") && bot.get("signoff").is_none() {
-        crate::bots::signoff::hold::let_go_of_bot(call, &name)?;
+    if pairs.iter().any(|(key, _)| *key == "advisor") && bot.get("advisor").is_none() {
+        crate::bots::advisor::hold::let_go_of_bot(call, &name)?;
     }
     let keys: Vec<&str> = pairs.iter().map(|(key, _)| *key).collect();
     crate::bots::asks::settings::start_again(call, &bot, &keys)?;
@@ -163,11 +163,19 @@ pub(crate) fn changed_to(
     } else {
         Vec::new()
     };
+    let bot_advisor = bot["advisor"].as_str().map(str::to_owned);
+    let (agent, checks) = (words(&bot["agent"]), bot["advisorChecks"].clone());
     let mut data = shown(&config, bot)?;
     let changes = changes(pairs, &keep);
     let next = changes.iter().any(|c| c["applies"] == fields::NEXT);
     data["applies"] = json!(if next { fields::NEXT } else { fields::NOW });
-    let text: Vec<String> = changes
+    let linked = pairs
+        .iter()
+        .any(|(key, _)| ["advisor", "advisorChecks", "agent"].contains(key));
+    let own = json!({"id": bot_advisor, "checks": checks});
+    let unheld = crate::bots::advisor::link::unheld(&agent, &own)
+        .filter(|_| linked && bot_advisor.is_some());
+    let mut text: Vec<String> = changes
         .iter()
         .map(|c| {
             let key = words(&c["key"]);
@@ -186,5 +194,9 @@ pub(crate) fn changed_to(
         })
         .collect();
     data["changes"] = json!(changes);
+    if let Some(unheld) = unheld {
+        text.push(format!("note: {unheld}"));
+        data["unheld"] = json!(unheld);
+    }
     Ok((data, text.join("\n"), recorded))
 }

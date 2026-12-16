@@ -800,6 +800,7 @@ fn send(call: &Call, notes: &mut Notes) -> Option<ExitCode> {
             automation: None,
             review: None,
             bot: None,
+            advisor: None,
         };
         let (to, mut warning) = match crate::sessions::start::open::opened(call, config, &open)? {
             crate::sessions::start::open::Opened::Started(record, _, warning, _) => {

@@ -13,6 +13,7 @@ export type { Agent, AgentCapabilityReport } from './agents/names.js';
 export type { AutomationRule } from './automations/schema.js';
 export type { AutomationStatus } from './automations/service.js';
 export type { AutomationRun } from './automations/state.js';
+export type { Advice, AdvisorCheck } from './bots/advice.js';
 export type {
   Bot,
   BotAsks,

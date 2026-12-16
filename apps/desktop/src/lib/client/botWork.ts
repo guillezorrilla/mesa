@@ -1,4 +1,5 @@
 import type {
+  Advice,
   BotDashboard,
   BotGoal,
   BotItem,
@@ -60,6 +61,28 @@ export const botWorkCommands = {
     '--',
     name,
   ]),
+  /** What an advisor was asked and said, newest first. */
+  'advisor.log': commandWith<{ name: string }, Advice[]>(({ name }) => [
+    'advisor',
+    'log',
+    '--',
+    name,
+  ]),
+  /** A pull request may take no words: the person dealt with it. */
+  'advisor.answer': commandWith<
+    { id: string; answer?: string; because?: string },
+    Recorded<Advice>
+  >(({ id, answer, because }) => [
+    'advisor',
+    'answer',
+    ...(because ? [`--because=${because}`] : []),
+    '--',
+    id,
+    ...(answer ? [answer] : []),
+  ]),
+  'advisor.correct': commandWith<{ id: string; correction: string }, Recorded<Advice>>(
+    ({ id, correction }) => ['advisor', 'correct', '--', id, correction],
+  ),
   /** `widen` is the person's yes to one that lets the bot do more unasked. */
   'bots.apply': commandWith<{ id: string; widen?: boolean }, Recorded<BotProposal>>(
     ({ id, widen }) => ['bots', 'apply', ...(widen ? ['--widen'] : []), '--', id],

@@ -143,7 +143,7 @@ fn reported(call: &Call) -> Result<ExitCode, Failure> {
     }
     let mut report = Value::Object(report);
     if kind == "done" {
-        use crate::bots::signoff::hold::{Report, taken};
+        use crate::bots::advisor::hold::{Report, taken};
         report = match taken(call, &child, text, report)? {
             Report::Goes(report) => report,
             Report::Waits(said) => return Ok(say_data(call.json, &json!({"waits": said}), &said)),

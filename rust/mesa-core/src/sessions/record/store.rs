@@ -94,6 +94,18 @@ fn fields() -> Vec<(&'static str, S)> {
             ])),
         ),
         ("task", o(text())),
+        // The advisor it was started with, by id; none when it was started with none.
+        (
+            "advisor",
+            o(obj(vec![
+                ("from", Enum(&["session", "project"])),
+                ("id", opt(text())),
+                (
+                    "checks",
+                    opt(list(Enum(crate::bots::advisor::link::CHECKS))),
+                ),
+            ])),
+        ),
         (
             "automation",
             o(obj(vec![

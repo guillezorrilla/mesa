@@ -232,7 +232,7 @@ fn budget_items(runs: &[Value]) -> Vec<Value> {
 
 /// inbox.ts `projected`: the failed runs the run ledger holds, the runs of bots' rules that wait
 /// for a yes, the budgets they reached, the asks of those who may not ask a bot, the asks
-/// held as too many, the bots' open proposals, the pull requests their leads pass on, then the open
+/// held as too many, the bots' open proposals, what their advisors pass on, then the open
 /// gates of tasks.json.
 fn projected(call: &Call) -> Option<Vec<Value>> {
     let path = |key: &str| PathBuf::from(crate::profile::context::path_of(call, key));
@@ -244,7 +244,7 @@ fn projected(call: &Call) -> Option<Vec<Value>> {
     items.extend(crate::bots::asks::notice::items(runs));
     items.extend(crate::bots::asks::brake::items(runs));
     items.extend(crate::bots::proposals::notice::items(call));
-    items.extend(crate::bots::signoff::notice::items(call));
+    items.extend(crate::bots::advisor::notice::items(call));
     items.extend(gate_items(read_json(&path("tasks"))?.as_ref())?);
     Some(items)
 }

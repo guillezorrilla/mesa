@@ -9,6 +9,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useAct } from '@/lib/useAct';
 import { useCall, useRun } from '@/lib/useCommand';
+import { advisorsOf } from '../advisor/advisors';
 import { AvatarButton } from '../avatar/AvatarPicker';
 import { BotDialogFrame } from '../BotDialogFrame';
 import { botLabel, botName } from '../botName';
@@ -143,9 +144,8 @@ function EditBot({ bots, projects, bot }: Props & { bot: BotDetail }) {
       <BotSettings
         draft={draft}
         projects={projects}
-        leads={(bots.bots ?? [])
-          .filter((each) => each.signoffLines && each.id !== bot.id)
-          .map(({ name }) => name)}
+        // An advisor has none.
+        advisors={bot.advisorLines ? [] : advisorsOf(bots.bots)}
         agreed={agreed}
         onAgree={(yes) =>
           setAgreedTo(yes ? `${widens} ${words.permissionMode} ${words.maxWorkers}` : '')

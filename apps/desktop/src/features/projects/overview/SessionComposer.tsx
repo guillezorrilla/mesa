@@ -10,6 +10,10 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
+import { AdvisorField } from '@/features/bots/advisor/AdvisorField';
+import { advisorsOf } from '@/features/bots/advisor/advisors';
+import { botLabel } from '@/features/bots/botName';
+import { useBotsContext } from '@/features/bots/useBots';
 import { AdditionalProjectsField } from '@/features/sessions/fields/AdditionalProjectsField';
 import { AgentField } from '@/features/sessions/fields/AgentField';
 import { BackgroundField } from '@/features/sessions/fields/BackgroundField';
@@ -33,6 +37,10 @@ export type SessionStartInput = {
   with?: string[];
   /** The imported item it starts from (Start session in the Import panel). */
   from?: string;
+  /** The advisor it asks and checks with, or `none`; unset is the project's. */
+  advisor?: string;
+  /** What that advisor checks; unset is both. */
+  advisorChecks?: string;
 };
 
 /**
@@ -57,6 +65,9 @@ export function SessionComposer(props: {
   const { additional: chosen, setAdditional: setChosen } = props.state;
   // The field is hidden for an agent that cannot add a folder, and sends nothing then.
   const extra = supportsAgentCapability(selectedAgent, 'addDir') ? chosen : [];
+  const advisors = advisorsOf(useBotsContext()?.bots);
+  const its = project.overrides.advisor?.name;
+  const { advisor, setAdvisor, advisorChecks, setAdvisorChecks } = props.state;
   const where = extra.length ? 'worktree' : location;
   const goalBox = useRef<HTMLTextAreaElement>(null);
   // Focused when an item fills it in, which opens the composer.
@@ -87,6 +98,8 @@ export function SessionComposer(props: {
           branch: branch || undefined,
           ...(extra.length ? { with: extra, ...(branch ? {} : { worktree: true }) } : {}),
           from: draft?.from,
+          ...(advisor && { advisor }),
+          ...(advisor && advisorChecks && { advisorChecks }),
         });
       }}
     >
@@ -165,6 +178,26 @@ export function SessionComposer(props: {
                 className="w-48"
                 required={!extra.length}
                 placeholder={extra.length ? 'Mesa names one' : 'feature/my-work'}
+              />
+            )}
+            {advisors.length > 0 && (
+              <AdvisorField
+                id="session-advisor"
+                label="Advisor"
+                size="sm"
+                advisors={advisors}
+                others={
+                  its
+                    ? [
+                        ['', `${botLabel(its)} (project)`],
+                        ['none', 'No advisor'],
+                      ]
+                    : [['', 'No advisor']]
+                }
+                value={advisor}
+                checks={advisorChecks}
+                onAdvisor={setAdvisor}
+                onChecks={setAdvisorChecks}
               />
             )}
             <Button className="ml-auto" size="sm" type="submit" disabled={!canStart}>

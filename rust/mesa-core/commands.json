@@ -775,7 +775,7 @@
     },
     {
       "name": "bots set",
-      "summary": "Change a bot: name, avatar (an id of mesa bots avatars), purpose, project, agent, model, effort, permissionMode (ask, edits, trust), workerModel, workerEffort, maxWorkers (0 is no limit), skills (comma-separated), branchPrefix, budgetUsdPerWeek (past it its Heartbeat and check-ins are skipped; 0 is none), showInSessions, asks and asks.<jira, github, clickup, linear or bitbucket> (on or off: whether the label bot:<name>, or a comment that starts with @mesa <name>, on a followed ticket or an open pull request asks it), askers (who may ask it there beside you, comma-separated: a login, an email or an account id, as github:pebble for one place only; clickup:tags takes every tag in ClickUp, which does not say who tagged), signoff (the lead its pull requests wait for), signoffLines (makes it a lead: the most changed lines it signs off by itself); several at once, all or none. An empty value clears one. Says whether each applies now or from its next Home session, and which sessions keep their permission mode",
+      "summary": "Change a bot: name, avatar (an id of mesa bots avatars), purpose, project, agent, model, effort, permissionMode (ask, edits, trust), workerModel, workerEffort, maxWorkers (0 is no limit), skills (comma-separated), branchPrefix, budgetUsdPerWeek (past it its Heartbeat and check-ins are skipped; 0 is none), showInSessions, asks and asks.<jira, github, clickup, linear or bitbucket> (on or off: whether the label bot:<name>, or a comment that starts with @mesa <name>, on a followed ticket or an open pull request asks it), askers (who may ask it there beside you, comma-separated: a login, an email or an account id, as github:pebble for one place only; clickup:tags takes every tag in ClickUp, which does not say who tagged), advisor (the advisor its sessions ask and check with), advisorChecks (plan, pull-request or both, the default), advisorLines (makes it an advisor: the most changed lines it signs off by itself); several at once, all or none. An empty value clears one. Says whether each applies now or from its next Home session, and which sessions keep their permission mode",
       "args": [
         "name",
         "pairs..."
@@ -1273,30 +1273,95 @@
       "example": "mesa bots import scout.bot.json --project lantern-cove"
     },
     {
-      "name": "bots signoffs",
-      "summary": "The pull requests leads were asked about, newest first: each with its state (waiting, signed-off, changes, needs-you), the reason, and the agent and model that wrote and reviewed it",
+      "name": "advisor log",
+      "summary": "What advisors were asked and said, newest first: each question, plan and pull request with who asked, its state (waiting, needs-you, answered, go, change, signed-off, changes), the reason, and the agents and models. What waits for an advisor that is paused, over its budget, removed or silent for 30 minutes is passed to you first",
       "args": [
         "name?"
       ],
-      "example": "mesa bots signoffs"
+      "example": "mesa advisor log"
     },
     {
-      "name": "bots signoff check",
-      "summary": "For a lead, from its own session: whether a pull request is ready to review, which session wrote it on which agent and model, why a person has to decide whatever the review says, and what to do next",
+      "name": "advisor ask",
+      "summary": "Ask this session's advisor a question: it is typed into the advisor's Home, and the answer comes as your next prompt. Put text you quote from a ticket, a pull request or a message in a fenced block",
+      "args": [
+        "question"
+      ],
+      "flags": {
+        "option": {
+          "type": "string",
+          "multiple": true,
+          "description": "An answer that would do; repeat it for each"
+        }
+      },
+      "example": "mesa advisor ask \"Metres or feet?\" --option metres --option feet"
+    },
+    {
+      "name": "advisor plan",
+      "summary": "Send this session's plan to its advisor before any file changes. The answer comes as your next prompt: go, or what to change; after three plans in a row sent back the person decides",
+      "args": [
+        "text?"
+      ],
+      "flags": {
+        "file": {
+          "type": "string",
+          "description": "The plan from this file, in place of the text"
+        }
+      },
+      "example": "mesa advisor plan 'Round the tide heights in chart.ts, and test it with a half metre'"
+    },
+    {
+      "name": "advisor answer",
+      "summary": "Answer what an advisor was asked: from its own session, or as the person. A plan gets go or change. A pull request left to you takes words for its session, or none once you dealt with it",
+      "args": [
+        "id",
+        "answer?"
+      ],
+      "flags": {
+        "because": {
+          "type": "string",
+          "description": "Why; for a plan's change, each change to make"
+        },
+        "person": {
+          "type": "boolean",
+          "description": "From the advisor: leave it to the person, with the answer as your recommendation"
+        }
+      },
+      "example": "mesa advisor answer a12 \"Metres\" --because \"AGENTS.md says SI units\""
+    },
+    {
+      "name": "advisor go",
+      "summary": "Give a session the go yourself, whatever its plan waits for",
+      "args": [
+        "session"
+      ],
+      "example": "mesa advisor go k3v9x2ab"
+    },
+    {
+      "name": "advisor correct",
+      "summary": "Correct an answer of an advisor: the session that asked is told when it still runs, and the advisor remembers it. A corrected plan needs a go again",
+      "args": [
+        "id",
+        "correction"
+      ],
+      "example": "mesa advisor correct a12 \"Feet, the charts are for sailors\""
+    },
+    {
+      "name": "advisor check",
+      "summary": "For an advisor, from its own session: whether a pull request is ready to review, which session wrote it on which agent and model, why a person has to decide whatever the review says, and what to do next",
       "args": [
         "pr"
       ],
       "flags": {
         "project": {
           "type": "string",
-          "description": "Its project; default: the lead's"
+          "description": "Its project; default: the advisor's"
         }
       },
-      "example": "mesa bots signoff check 12"
+      "example": "mesa advisor check 12"
     },
     {
-      "name": "bots signoff record",
-      "summary": "For a lead, from its own session: its one verdict on a pull request, signed-off, changes or needs-you. Mesa posts it as one comment, sends changes to the session that wrote it, and lets the report that waited go; it never merges or approves",
+      "name": "advisor record",
+      "summary": "For an advisor, from its own session: its one verdict on a pull request, signed-off, changes or needs-you. Mesa posts it as one comment, sends changes to the session that wrote it, and lets the report that waited go; it never merges or approves",
       "args": [
         "pr",
         "verdict"
@@ -1309,18 +1374,18 @@
         },
         "project": {
           "type": "string",
-          "description": "Its project; default: the lead's"
+          "description": "Its project; default: the advisor's"
         },
         "head": {
           "type": "string",
-          "description": "The commit that was reviewed, as bots signoff check gives it; refused when the pull request has moved on"
+          "description": "The commit that was reviewed, as advisor check gives it; refused when the pull request has moved on"
         },
         "by": {
           "type": "string",
           "description": "The worker of yours that reviewed it, when you did not"
         }
       },
-      "example": "mesa bots signoff record 12 signed-off --reason \"Meets every criterion of the issue\""
+      "example": "mesa advisor record 12 signed-off --reason \"Meets every criterion of the issue\""
     },
     {
       "name": "bots reports",
@@ -2819,6 +2884,11 @@
       "example": "mesa hook ask-guard < payload.json"
     },
     {
+      "name": "hook plan-guard",
+      "summary": "Refuse a file change of a session whose advisor has not given its plan the go (the hook of a linked Claude Code session), from a PreToolUse payload on stdin",
+      "example": "mesa hook plan-guard < payload.json"
+    },
+    {
       "name": "host",
       "summary": "Run a Structured session's agent in this window: stream-json, journalled, with its socket open to Mesa",
       "args": [
@@ -3808,6 +3878,14 @@
           "type": "boolean",
           "description": "With --from, --goal is the whole goal, in place of the item's"
         },
+        "advisor": {
+          "type": "string",
+          "description": "The advisor it asks and checks with, or none; default: its parent's, its bot's, else the project's"
+        },
+        "advisor-checks": {
+          "type": "string",
+          "description": "What that advisor checks: plan, pull-request or both, comma-separated (default both)"
+        },
         "parent": {
           "type": "string",
           "description": "The session this one is started from; default: the Mesa window this runs in"
@@ -4561,7 +4639,7 @@
     },
     {
       "name": "projects set",
-      "summary": "Override a profile worktree or terminal setting in a project's mesa.yaml, or say which paths a person signs off (signoff.human, such as '[billing, db/*.sql]')",
+      "summary": "Override a profile worktree or terminal setting in a project's mesa.yaml, give its new sessions an advisor (advisor.name, and advisor.checks such as '[plan]'), or say which paths a person signs off (advisor.human, such as '[billing, db/*.sql]')",
       "args": [
         "project",
         "path",

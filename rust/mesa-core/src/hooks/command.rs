@@ -35,6 +35,7 @@ pub fn run(call: &Call) -> ExitCode {
     let text = String::from_utf8_lossy(&input);
     match call.name.as_str() {
         "hook ask-guard" => ask_guard(call, &text).unwrap_or_else(|| failed("the event")),
+        "hook plan-guard" => crate::bots::advisor::plan::guard(call, &text),
         _ => agent_hook(call, &text, &fired).unwrap_or_else(|f| f.answer(call.json)),
     }
 }

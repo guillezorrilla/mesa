@@ -6,7 +6,7 @@ use std::process::ExitCode;
 use serde_json::{Value, json};
 
 use crate::bots::crew::{self, Crew};
-use crate::bots::{note, signoff, store};
+use crate::bots::{advisor, note, store};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 
@@ -33,10 +33,10 @@ pub(crate) fn removed(
         );
         return Err(Failure::new("usage", message).with(json!({"sessions": ids})));
     }
-    if let led @ [first, ..] = &signoff::lead::led_by(&store::list(call)?, name)[..] {
+    if let advised @ [first, ..] = &advisor::link::advised_by(&store::list(call)?, name)[..] {
         let message = format!(
-            "{name} signs off the work of {}: give each another lead, or none (mesa bots set {first} signoff \"\"), then remove it",
-            led.join(", ")
+            "{name} is the advisor of {}: give each another advisor, or none (mesa bots set {first} advisor \"\"), then remove it",
+            advised.join(", ")
         );
         return Err(Failure::new("usage", message));
     }
@@ -49,6 +49,7 @@ pub(crate) fn removed(
         bots.remove(at);
         Ok(())
     })?;
+    advisor::pass::overdue(call);
     let path = note::path(name);
     let mut data = json!({"bot": bot, "note": path, "stopped": ids, "rulesDisabled": rules});
     let mut text = format!("removed {name}; its note {path} stays in the vault");

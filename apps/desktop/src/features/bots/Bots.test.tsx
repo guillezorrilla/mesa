@@ -153,19 +153,22 @@ test('a change the CLI refuses says why and cannot be saved', async () => {
   expect((byTestId('edit-bot-save')[0] as HTMLButtonElement).disabled).toBe(true);
 });
 
-test('Edit bot picks who signs off, once a bot is a lead', async () => {
-  const lead = testBot('harbour-lead', { signoffLines: 400 });
-  const { asked, byTestId } = await show([scout, lead], [], {
+test('Edit bot picks an advisor and what it checks, once a bot is one', async () => {
+  const advisor = testBot('harbour-advisor', { advisorLines: 400 });
+  const { asked, byTestId } = await show([scout, advisor], [], {
     'bots set': () =>
-      envelope({ ...scout, changes: [{ key: 'signoff', applies: 'next-session' }], widens: [] }),
+      envelope({ ...scout, changes: [{ key: 'advisor', applies: 'next-session' }], widens: [] }),
   });
   await press(named('More actions for Scout'), 'Enter');
   await click(button('Edit bot'));
-  await choose(document.getElementById('bot-signoff') ?? undefined, 'harbour-lead');
+  expect(byTestId('advisor-checks')).toHaveLength(0);
+  await choose(document.getElementById('bot-advisor') ?? undefined, 'harbour-advisor');
+  await choose(byTestId('advisor-checks')[0], 'plan');
   await settled();
   await click(byTestId('edit-bot-save')[0]);
   expect(asked('bots set').at(-1)).toEqual([
-    ...['--json', 'bots', 'set', '--', 'scout', 'signoff', 'harbour-lead'],
+    ...['--json', 'bots', 'set', '--', 'scout', 'advisor', 'harbour-advisor'],
+    ...['advisorChecks', 'plan'],
   ]);
 });
 

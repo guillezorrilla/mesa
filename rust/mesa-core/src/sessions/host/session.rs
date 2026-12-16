@@ -170,7 +170,7 @@ pub fn host(call: &Call) -> Option<ExitCode> {
         Some(sid) => crate::usage::readers::transcript("claude", sid)?.is_some(),
     };
     let dirs = crate::sessions::start::additional::dirs(&record);
-    let deny = crate::agents::command::review_deny(&agent, record.get("review"));
+    let deny = crate::bots::advisor::link::deny_again(call, &agent, &record);
     let launch = crate::agents::command::Launch {
         defaults: &crate::agents::permission_modes::session_defaults(
             &config["agents"],
@@ -180,7 +180,13 @@ pub fn host(call: &Call) -> Option<ExitCode> {
         effort: text("effort"),
     };
     let mode = text("mode").filter(|m| !m.is_empty());
-    let args = crate::agents::command::host_args(&agent, &launch, mode, &dirs, &deny);
+    let mut args = crate::agents::command::host_args(&agent, &launch, mode, &dirs, &deny);
+    let hooks = crate::shared::self_path::me()
+        .and_then(|me| crate::bots::advisor::plan::hooks(&record, &me));
+    if let Some(hooks) = hooks.filter(|_| claude) {
+        let settings = crate::shared::js_json::compact(&json!({"hooks": hooks}));
+        args.push(format!("--settings={settings}"));
+    }
     let socket =
         Path::new(&crate::profile::context::path_of(call, "hosts")).join(format!("{id}.sock"));
     let session = Arc::new(Session {

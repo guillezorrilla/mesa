@@ -26,7 +26,10 @@ pub fn start(ctx: &Ctx, record: &Map<String, Value>, cwd: &str) -> Option<Result
         model: text("model"),
         effort: text("effort"),
     };
-    let binding = json!({"env": {"MESA_SESSION_ID": text("id")?, "MESA_PROFILE": ctx.profile}});
+    let mut binding = json!({"env": {"MESA_SESSION_ID": text("id")?, "MESA_PROFILE": ctx.profile}});
+    if let Some(hooks) = crate::bots::advisor::plan::hooks(record, &ctx.me) {
+        binding["hooks"] = hooks;
+    }
     let mut args = vec!["--bg".to_owned()];
     if let Some(m) = mode {
         args.extend(["--permission-mode".to_owned(), m.to_owned()]);
