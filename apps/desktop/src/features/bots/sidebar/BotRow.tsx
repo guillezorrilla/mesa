@@ -1,34 +1,113 @@
 import type { Bot } from '@mesa/core';
+import { shortAgo } from '@mesa/core/browser';
+import { ChevronDown, ChevronRight, LoaderCircle } from 'lucide-react';
 import { StartingSessions } from '@/features/sessions/start/StartingSessions';
+import { useUnreadContext } from '@/features/sessions/useUnread';
+import { useKept } from '@/lib/keptValue';
 import { cn } from '@/lib/utils';
 import { BotAvatar } from '../avatar/BotAvatar';
+import type { BotActivity, BotState } from '../botActivity';
 import { botLabel } from '../botName';
 import type { Bots } from '../useBots';
 import { BotMenu } from './BotMenu';
+import { BotThreads } from './BotThreads';
 
-/** One bot: its animal and its name, which open its chat, and its menu. */
-export function BotRow(props: { bot: Bot; bots: Bots; selected: boolean }) {
-  const { bot, bots, selected } = props;
+const LINE: Record<BotState, string> = {
+  'needs-you': 'text-state-waiting',
+  working: 'text-state-working',
+  failed: 'text-state-failed',
+  paused: 'text-muted-foreground',
+  idle: 'text-muted-foreground',
+};
+
+/**
+ * One bot in two lines: its animal with its state, its name (bold with something unread) and what
+ * it is doing, then how long ago that was or its workers at work. A click opens its chat; the open
+ * bot unfolds what it has running, unless the person folded it.
+ */
+export function BotRow(props: {
+  bot: Bot;
+  bots: Bots;
+  activity: BotActivity;
+  /** The shown session, when it is this bot's. */
+  shown?: string;
+  onSession: (id: string) => void;
+}) {
+  const { bot, bots, activity, shown } = props;
+  const { state, line, home, workers, working, lastAt } = activity;
+  const marks = useUnreadContext();
+  const [kept, keep] = useKept(`mesa.sidebar.bot.${bot.id}`);
+  const open = shown !== undefined;
+  const unfolded = open && kept !== 'folded';
+  const unread = [home, ...workers].some((row) => row && marks?.unread(row));
+  const label = botLabel(bot.name);
+  const now = Date.now();
+  const Chevron = unfolded ? ChevronDown : ChevronRight;
   return (
-    <li className="group/bot relative">
-      <button
-        type="button"
-        data-testid="sidebar-bot"
-        data-bot={bot.name}
-        aria-current={selected ? 'page' : undefined}
-        className={cn(
-          'flex w-full min-w-0 items-center gap-3 rounded-md border border-transparent px-1.5 py-1.5 text-left hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring',
-          selected && 'border-ring bg-ring/15 hover:bg-ring/20',
-        )}
-        onClick={() => void bots.openChat(bot.name)}
-      >
-        <BotAvatar avatar={bot.avatar} size={32} />
-        <span className="truncate text-[13px]">{botLabel(bot.name)}</span>
-      </button>
-      <span className="absolute top-2 right-1.5">
-        <BotMenu name={bot.name} bots={bots} />
-      </span>
+    <li>
+      <div className="group/bot relative">
+        <button
+          type="button"
+          data-testid="sidebar-bot"
+          data-bot={bot.name}
+          data-unread={unread || undefined}
+          aria-current={open ? 'page' : undefined}
+          title={`${label}: ${line}`}
+          className={cn(
+            'flex w-full min-w-0 items-center gap-3 rounded-md border border-transparent px-1.5 py-1.5 text-left hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring',
+            open && 'border-ring bg-ring/15 hover:bg-ring/20',
+          )}
+          onClick={() => void bots.openChat(bot.name)}
+        >
+          <BotAvatar avatar={bot.avatar} size={32} state={state} />
+          <span className="min-w-0 flex-1">
+            <span className={cn('block truncate pr-10 text-[13px]', unread && 'font-bold')}>
+              {label}
+              {unread && <span className="sr-only">, unread</span>}
+            </span>
+            <span data-testid="bot-line" className={cn('block truncate text-[11px]', LINE[state])}>
+              {line}
+            </span>
+          </span>
+        </button>
+        <span className="pointer-events-none absolute top-2 right-1.5 text-[11px] text-muted-foreground tabular-nums group-focus-within/bot:opacity-0 group-hover/bot:opacity-0">
+          {working > 0 ? (
+            <span
+              data-testid="bot-working"
+              title={`${working} at work`}
+              className="flex items-center gap-1 text-state-working"
+            >
+              <LoaderCircle aria-hidden className="size-3 motion-safe:animate-spin" /> {working}
+            </span>
+          ) : (
+            lastAt && shortAgo(lastAt, now)
+          )}
+        </span>
+        <span className="pointer-events-none absolute top-1.5 right-1 flex items-center">
+          {open && (
+            <button
+              type="button"
+              aria-label={`${unfolded ? 'Fold' : 'Unfold'} ${label}`}
+              aria-expanded={unfolded}
+              className="rounded p-0.5 text-muted-foreground opacity-0 hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring group-focus-within/bot:pointer-events-auto group-focus-within/bot:opacity-100 group-hover/bot:pointer-events-auto group-hover/bot:opacity-100"
+              onClick={() => keep(unfolded ? 'folded' : undefined)}
+            >
+              <Chevron aria-hidden className="size-3.5" />
+            </button>
+          )}
+          <BotMenu name={bot.name} bots={bots} />
+        </span>
+      </div>
       <StartingSessions project={bot.name} starting={bots.starting} />
+      {unfolded && (
+        <BotThreads
+          bot={bot}
+          bots={bots}
+          activity={activity}
+          shown={shown}
+          onSession={props.onSession}
+        />
+      )}
     </li>
   );
 }

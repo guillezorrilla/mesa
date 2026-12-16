@@ -9,10 +9,13 @@ import type { WorkspaceView } from '@/lib/workspaceView';
 /** The bot dialog that is open: a new bot, or one bot's settings or removal, by its name. */
 export type BotDialogView = { kind: 'new' } | { kind: 'edit' | 'remove'; name: string };
 
+/** A Mesa session, as the board has it. */
+export type BotSession = Extract<TreeRow, { managed: true }>;
+
 /** The Home session of the bot `name`: the one whose agent runs or sleeps, else the newest. */
 export function homeOf(name: string, sessions: readonly TreeRow[]) {
   const homes = sessions
-    .filter((row) => row.managed && row.home && row.bot === name)
+    .filter((row): row is BotSession => row.managed && row.home === true && row.bot === name)
     .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
   return homes.find((row) => !exited(row)) ?? homes[0];
 }

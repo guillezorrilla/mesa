@@ -48,6 +48,7 @@ async function show(
   bots: Bot[],
   sessions: TreeRow[] = [],
   answers: Parameters<typeof fakeBridge>[0] = {},
+  shown = 'bbbbbbbb',
 ) {
   const views: WorkspaceView[] = [];
   const { bridge, calls } = fakeBridge({
@@ -67,7 +68,7 @@ async function show(
     const value = useBots({ sessions, navigateLatest: (view) => views.push(view) });
     return (
       <BotsContext.Provider value={value}>
-        <BotsGroup view={{ kind: 'session', id: 'bbbbbbbb' }} />
+        <BotsGroup view={{ kind: 'session', id: shown }} onView={(view) => views.push(view)} />
         <BotDialogs projects={PROJECTS} project="lantern-cove" />
       </BotsContext.Provider>
     );
@@ -80,9 +81,11 @@ async function show(
 const named = (label: string) =>
   document.querySelector<HTMLElement>(`[aria-label="${label}"]`) ?? undefined;
 const button = (text: string) =>
-  [...document.querySelectorAll<HTMLElement>('button, [role="menuitem"]')].find(
-    (each) => each.textContent?.trim() === text,
-  );
+  [
+    ...document.querySelectorAll<HTMLElement>(
+      'button, [role="menuitem"], [role="menuitemcheckbox"]',
+    ),
+  ].find((each) => each.textContent?.trim() === text);
 /** The pause after which a change is checked, and its answer. */
 const settled = () => act(async () => new Promise((done) => setTimeout(done, 250)));
 
@@ -102,6 +105,44 @@ test('two bots, one with a worker: the one whose session is open is marked, a cl
     { kind: 'session', id: 'aaaaaaaa' },
     { kind: 'session', id: 'cccccccc' },
   ]);
+});
+
+test('the open bot unfolds its chat and workers until it is folded, which is remembered', async () => {
+  const threads = [{ channel: 'harbour', text: 'is CI red for you?', at: home.startedAt }];
+  const open = () => show([{ ...scout, threads }, standup], [home, worker]);
+  let { byTestId, views } = await open();
+  expect(byTestId('bot-thread').map((row) => row.title)).toEqual([
+    'Home chat',
+    'Fix the tide clock',
+    '#harbour: is CI red for you?',
+  ]);
+  expect(byTestId('bot-thread')[1]?.getAttribute('aria-current')).toBe('page');
+  await click(byTestId('bot-thread')[1]);
+  expect(views).toEqual([{ kind: 'session', id: 'bbbbbbbb' }]);
+  await click(named('Fold Scout'));
+  expect(byTestId('bot-thread')).toHaveLength(0);
+  ({ byTestId, views } = await open());
+  expect(byTestId('bot-thread')).toHaveLength(0);
+  await click(named('Unfold Scout'));
+  expect(byTestId('bot-thread')).toHaveLength(3);
+});
+
+test('bots are found by name and by what they are doing', async () => {
+  const { byTestId } = await show([scout, standup], [home, worker]);
+  const shown = () => byTestId('sidebar-bot').map((row) => row.dataset.bot);
+  await click(named('Search bots'));
+  await fill(named('Bot name') as HTMLInputElement, 'daily st');
+  expect(shown()).toEqual(['daily-standup']);
+  await press(named('Bot name'), 'Escape');
+  expect(shown()).toEqual(['scout', 'daily-standup']);
+  await press(named('Filter bots'), 'Enter');
+  await click(button('Working'));
+  expect(shown()).toEqual(['scout']);
+  await press(named('Filter bots'), 'Enter');
+  await click(button('Working'));
+  await press(named('Filter bots'), 'Enter');
+  await click(button('Paused'));
+  expect(byTestId('sidebar-group')[0]?.textContent).toContain('No bot matches');
 });
 
 test('folded, the group shows four avatars and the rest as a number, and stays folded', async () => {

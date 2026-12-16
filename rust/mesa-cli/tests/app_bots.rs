@@ -196,6 +196,8 @@ fn bots_set_refuses_a_name_in_use() {
     live.write("vault/bots/kept.md", "---\nsource: mesa\n---\n# kept\n");
     let args = ["bots", "set", "tide", "name", "kept"];
     assert_eq!(refused(&live, &args, &[]).0, "usage");
+    let args = ["bots", "set", "tide", "name", "kept", "--check"];
+    assert_eq!(refused(&live, &args, &[]).0, "usage");
     let shown = live.json(&["bots", "show", "tide", "--json"], &[]);
     assert_eq!(shown["data"]["purpose"], "");
 }

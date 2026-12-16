@@ -16,7 +16,7 @@ export function SessionsTab(
   const { onAddProject, ...section } = props;
   return (
     <>
-      <BotsGroup view={section.view} />
+      <BotsGroup view={section.view} onView={section.onView} />
       <SidebarGroup
         name="Projects"
         icon={Folders}

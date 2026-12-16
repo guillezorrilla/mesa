@@ -2,7 +2,7 @@ import { Pause, X } from 'lucide-react';
 import { type CSSProperties, memo } from 'react';
 import { PixelSprite } from '@/components/PixelSprite';
 import { cn } from '@/lib/utils';
-import type { BotState } from '../botState';
+import type { BotState } from '../botActivity';
 import { animalHead, animalPalette } from './animalArt';
 import { avatarParts, tileColor } from './avatarId';
 
@@ -16,7 +16,7 @@ export const BOT_STATE_LABEL: Record<Exclude<BotState, 'idle'>, string> = {
 
 /**
  * A bot's avatar: its animal on its colour's tile, crisp at each size (a whole number of screen
- * pixels to an art pixel), with its state's badge at the bottom right, a shape of its own each:
+ * pixels to an art pixel, but for 24 on a non-Retina screen), with its state's badge at the bottom right, a shape of its own each:
  * an exclamation mark, an open ring, a cross, two bars.
  */
 export const BotAvatar = memo(function BotAvatar(props: {

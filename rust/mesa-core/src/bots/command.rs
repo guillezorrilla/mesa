@@ -206,6 +206,9 @@ fn check(call: &Call) -> Result<ExitCode, Failure> {
     }
     let bots = store::list(call)?;
     let (at, next) = changed(call, &bots, &pairs)?;
+    if next["name"] != bots[at]["name"] {
+        note::refuse_taken(&config, &words(&next["name"]))?;
+    }
     let crew = Crew::load(call)?;
     let live = crew.live(bots[at]["name"].as_str().unwrap_or_default());
     let keep = if pairs.iter().any(|(key, _)| *key == "permissionMode") {
