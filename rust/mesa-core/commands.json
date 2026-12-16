@@ -808,6 +808,183 @@
       "example": "mesa bots checkins scout --daily on --weekly monday"
     },
     {
+      "name": "bots goals",
+      "summary": "A bot's standing goals: each with its state, its milestones, and their measure, target and readings",
+      "args": [
+        "name"
+      ],
+      "example": "mesa bots goals scout"
+    },
+    {
+      "name": "bots goals add",
+      "summary": "Give a bot a standing goal to work toward, which its brief, Heartbeat and check-ins name",
+      "args": [
+        "name",
+        "text"
+      ],
+      "example": "mesa bots goals add scout \"Keep the tide tables right\""
+    },
+    {
+      "name": "bots goals edit",
+      "summary": "Change the words of a bot's goal",
+      "args": [
+        "name",
+        "goal",
+        "text"
+      ],
+      "example": "mesa bots goals edit scout g1 \"Keep every tide table right\""
+    },
+    {
+      "name": "bots goals pause",
+      "summary": "Set a goal of a bot aside: it stays with its readings, and the bot's brief, Heartbeat and check-ins leave it out",
+      "args": [
+        "name",
+        "goal"
+      ],
+      "example": "mesa bots goals pause scout g1"
+    },
+    {
+      "name": "bots goals resume",
+      "summary": "Let a bot work toward a paused goal again",
+      "args": [
+        "name",
+        "goal"
+      ],
+      "example": "mesa bots goals resume scout g1"
+    },
+    {
+      "name": "bots goals done",
+      "summary": "Mark a goal of a bot as finished; it keeps its readings",
+      "args": [
+        "name",
+        "goal"
+      ],
+      "example": "mesa bots goals done scout g1"
+    },
+    {
+      "name": "bots goals reopen",
+      "summary": "Make a finished goal of a bot active again",
+      "args": [
+        "name",
+        "goal"
+      ],
+      "example": "mesa bots goals reopen scout g1"
+    },
+    {
+      "name": "bots goals remove",
+      "summary": "Take a goal out of a bot, with its milestones and their readings",
+      "args": [
+        "name",
+        "goal"
+      ],
+      "example": "mesa bots goals remove scout g1"
+    },
+    {
+      "name": "bots milestones add",
+      "summary": "Add a milestone to a bot's goal: what is to be reached, and the measure that says how near it is",
+      "args": [
+        "name",
+        "goal",
+        "text"
+      ],
+      "flags": {
+        "measure": {
+          "type": "string",
+          "required": true,
+          "description": "What is counted or read, such as \"flaky tests per week\""
+        },
+        "target": {
+          "type": "string",
+          "description": "The value to reach, such as 0"
+        }
+      },
+      "example": "mesa bots milestones add scout g1 \"No flaky tests\" --measure \"flaky tests per week\" --target 0"
+    },
+    {
+      "name": "bots milestones edit",
+      "summary": "Change a milestone of a bot; its readings stay",
+      "args": [
+        "name",
+        "milestone"
+      ],
+      "flags": {
+        "text": {
+          "type": "string",
+          "description": "What is to be reached"
+        },
+        "measure": {
+          "type": "string",
+          "description": "What is counted or read"
+        },
+        "target": {
+          "type": "string",
+          "description": "The value to reach; an empty one clears it"
+        }
+      },
+      "example": "mesa bots milestones edit scout m1 --target 2"
+    },
+    {
+      "name": "bots milestones pause",
+      "summary": "Set a milestone of a bot aside: it stays with its readings, and the bot's brief, Heartbeat and check-ins leave it out",
+      "args": [
+        "name",
+        "milestone"
+      ],
+      "example": "mesa bots milestones pause scout m1"
+    },
+    {
+      "name": "bots milestones resume",
+      "summary": "Let a bot work toward a paused milestone again",
+      "args": [
+        "name",
+        "milestone"
+      ],
+      "example": "mesa bots milestones resume scout m1"
+    },
+    {
+      "name": "bots milestones done",
+      "summary": "Mark a milestone of a bot as finished; it keeps its readings",
+      "args": [
+        "name",
+        "milestone"
+      ],
+      "example": "mesa bots milestones done scout m1"
+    },
+    {
+      "name": "bots milestones reopen",
+      "summary": "Make a finished milestone of a bot active again",
+      "args": [
+        "name",
+        "milestone"
+      ],
+      "example": "mesa bots milestones reopen scout m1"
+    },
+    {
+      "name": "bots milestones remove",
+      "summary": "Take a milestone out of a bot, with its readings",
+      "args": [
+        "name",
+        "milestone"
+      ],
+      "example": "mesa bots milestones remove scout m1"
+    },
+    {
+      "name": "bots reading",
+      "summary": "Record what a milestone measures now, dated; the bot records its own. The newest 500 are kept",
+      "args": [
+        "name",
+        "milestone",
+        "value"
+      ],
+      "flags": {
+        "note": {
+          "type": "string",
+          "description": "What to know about it"
+        }
+      },
+      "example": "mesa bots reading scout m1 4 --note \"two in the same suite\""
+    },
+    {
       "name": "bots reports",
       "summary": "A bot's weekly reports and monthly reviews, newest first: notes in the vault under bots/<name>/reports/",
       "args": [

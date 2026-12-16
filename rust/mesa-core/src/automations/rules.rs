@@ -205,6 +205,7 @@ pub fn change(call: &Call) -> Result<ExitCode, ExitCode> {
     let name = call.arg("name");
     let file = crate::profile::context::path_of(call, "automations");
     let wanted = crate::shared::schema::js_trim(name).to_lowercase();
+    let bots = crate::bots::store::list(call).map_err(|f| f.answer(json))?;
     let changed = update(Path::new(&file), |rules| {
         let at = rules
             .iter()
@@ -218,6 +219,13 @@ pub fn change(call: &Call) -> Result<ExitCode, ExitCode> {
             "automations remove" => rules.remove(at),
             enable => {
                 let on = enable == "automations enable";
+                let bot = bots.iter().find(|b| b["name"] == rules[at]["bot"]);
+                if on
+                    && rules[at].get("preset").is_some()
+                    && let Some(bot) = bot
+                {
+                    crate::bots::goals::needed(bot)?;
+                }
                 rules[at]["enabled"] = Value::Bool(on);
                 rules[at].clone()
             }

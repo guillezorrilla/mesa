@@ -175,6 +175,7 @@ pub(crate) fn settled(mut bot: Value) -> Value {
         "branchPrefix": BRANCH_PREFIX,
         "budgetUsdPerWeek": 0,
         "showInSessions": false,
+        "goals": [],
     });
     for (key, value) in defaults.as_object().into_iter().flatten() {
         if bot.get(key).is_none() {

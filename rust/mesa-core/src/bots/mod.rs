@@ -8,6 +8,7 @@ pub mod crew;
 pub mod fields;
 pub mod fresh;
 pub mod goals;
+pub mod goals_command;
 pub mod guard;
 pub mod held;
 pub mod home;

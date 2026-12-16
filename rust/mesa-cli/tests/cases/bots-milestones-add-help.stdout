@@ -1,0 +1,13 @@
+Usage: mesa bots milestones add <name> <goal> <text> --measure <string> [flags]
+
+Add a milestone to a bot's goal: what is to be reached, and the measure that says how near it is
+
+Flags:
+  --measure <string>  What is counted or read, such as "flaky tests per week"
+  --target <string>   The value to reach, such as 0
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

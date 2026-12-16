@@ -107,9 +107,8 @@ fn change(
     changes: &[(&str, Option<String>)],
 ) -> Result<ExitCode, Failure> {
     let name = bot["name"].as_str().unwrap_or_default();
-    if changes.iter().any(|(_, cron)| cron.is_some()) && !goals::any(bot) {
-        let message = format!("{name} has no active goal to work toward: give it one first");
-        return Err(usage(message));
+    if changes.iter().any(|(_, cron)| cron.is_some()) {
+        goals::needed(bot)?;
     }
     let file = crate::profile::context::path_of(call, "automations");
     rules::update(Path::new(&file), |rules| {

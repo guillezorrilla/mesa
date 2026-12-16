@@ -31,6 +31,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         }),
         "bots heartbeat" => crate::bots::proactive::heartbeat(call),
         "bots checkins" => crate::bots::proactive::checkins(call),
+        "bots reading" => crate::bots::goals_command::answer(call),
+        name if name.starts_with("bots goals") || name.starts_with("bots milestones") => {
+            crate::bots::goals_command::answer(call)
+        }
         "bots reports" => crate::bots::reports::reports(call),
         "bots usage" => crate::bots::usage::usage(call),
         "bots remember" => crate::bots::memory::remember(call),

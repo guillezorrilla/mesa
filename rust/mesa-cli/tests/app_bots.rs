@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::bots::{CLAUDE, chat, close, inside, once, record, refused, scout, set, with_claude};
+use common::bots::{CLAUDE, argv, chat, close, inside, once, record, refused, scout, set, with_claude};
 use common::{Live, case};
 use serde_json::{Value, json};
 
@@ -441,11 +441,6 @@ fn bots_memory_is_written_by_the_bot_and_the_person_alone() {
         }
     }
     assert!(!live.read(NOTE).contains("a fact"));
-}
-
-/// The words claude started session `id` with, one a line.
-fn argv(live: &Live, id: &str) -> String {
-    once(live, &format!("argv-{id}"), "--allowedTools")
 }
 
 #[test]

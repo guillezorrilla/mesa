@@ -29,8 +29,9 @@ pub(crate) fn named(call: &Call, given: Option<&str>) -> Result<String, Failure>
     let bot = store::get(call, given)?;
     let name = bot["name"].as_str().unwrap_or_default();
     if crate::profile::context::window_id().is_some() && own != Some(name) {
-        let message =
-            format!("only {name}'s own sessions and the person change its memory and reports");
+        let message = format!(
+            "only {name}'s own sessions and the person change its memory, readings and reports"
+        );
         return Err(usage(message));
     }
     Ok(name.to_owned())

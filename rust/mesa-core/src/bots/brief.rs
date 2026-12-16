@@ -41,7 +41,10 @@ fn with_memory(bot: &Value, purpose: &str, memory: &[&str], left_out: usize) -> 
     };
     let goals = match goals::lines(bot) {
         none if none.is_empty() => String::new(),
-        goals => format!("\n\nYour goals:\n{}", shortened(&goals, name)),
+        goals => format!(
+            "\n\nYour goals, each with its milestones:\n{}\nWork toward them, and record a reading each time you measure a milestone: mesa bots reading {name} <milestone> <value> [--note \"<text>\"].",
+            shortened(&goals, name)
+        ),
     };
     let lines: Vec<String> = memory.iter().map(|line| format!("- {line}")).collect();
     let remembered = match (lines.is_empty(), left_out) {
@@ -91,7 +94,7 @@ fn shortened(goals: &str, name: &str) -> String {
     let mut kept = String::new();
     for line in goals.lines() {
         if kept.len() + line.len() > GOALS_BYTES {
-            return format!("{kept}(the rest did not fit: mesa bots show {name})");
+            return format!("{kept}(the rest did not fit: mesa bots goals {name})");
         }
         kept.push_str(line);
         kept.push('\n');
@@ -120,12 +123,15 @@ mod tests {
         let empty = text(&json!({"name": "scout"}), "", &[]);
         assert!(empty.contains("General") && empty.contains("Nothing yet."));
         assert!(!empty.contains("Your goals"));
-        let goal =
-            |n: usize| json!({"text": format!("goal {n} {}", "x".repeat(400)), "state": "active"});
+        let goal = |n: usize| json!({"id": format!("g{n}"), "text": format!("goal {n} {}", "x".repeat(400)), "state": "active"});
         let busy = json!({"name": "scout", "goals": [goal(1), goal(2), goal(3), goal(4)]});
         let brief = text(&busy, "", &[]);
-        assert!(brief.contains("Your goals:\n- goal 1 ") && !brief.contains("- goal 4 "));
-        assert!(brief.contains("did not fit: mesa bots show scout"));
+        assert!(
+            brief.contains("milestones:\n- g1 goal 1 ")
+                && brief.contains("mesa bots reading scout")
+                && !brief.contains("goal 4 ")
+        );
+        assert!(brief.contains("did not fit: mesa bots goals scout"));
     }
 
     #[test]

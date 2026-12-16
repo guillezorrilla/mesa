@@ -479,6 +479,111 @@ Turn a bot's check-ins on or off, each at 9:00: daily (read each milestone, then
 
 Example: `mesa bots checkins scout --daily on --weekly monday`
 
+### `mesa bots goals <name>`
+
+A bot's standing goals: each with its state, its milestones, and their measure, target and readings
+
+Example: `mesa bots goals scout`
+
+### `mesa bots goals add <name> <text>`
+
+Give a bot a standing goal to work toward, which its brief, Heartbeat and check-ins name
+
+Example: `mesa bots goals add scout "Keep the tide tables right"`
+
+### `mesa bots goals edit <name> <goal> <text>`
+
+Change the words of a bot's goal
+
+Example: `mesa bots goals edit scout g1 "Keep every tide table right"`
+
+### `mesa bots goals pause <name> <goal>`
+
+Set a goal of a bot aside: it stays with its readings, and the bot's brief, Heartbeat and check-ins leave it out
+
+Example: `mesa bots goals pause scout g1`
+
+### `mesa bots goals resume <name> <goal>`
+
+Let a bot work toward a paused goal again
+
+Example: `mesa bots goals resume scout g1`
+
+### `mesa bots goals done <name> <goal>`
+
+Mark a goal of a bot as finished; it keeps its readings
+
+Example: `mesa bots goals done scout g1`
+
+### `mesa bots goals reopen <name> <goal>`
+
+Make a finished goal of a bot active again
+
+Example: `mesa bots goals reopen scout g1`
+
+### `mesa bots goals remove <name> <goal>`
+
+Take a goal out of a bot, with its milestones and their readings
+
+Example: `mesa bots goals remove scout g1`
+
+### `mesa bots milestones add <name> <goal> <text> --measure <string> [--target <string>]`
+
+Add a milestone to a bot's goal: what is to be reached, and the measure that says how near it is
+
+- `--measure <string>` (required): What is counted or read, such as "flaky tests per week"
+- `--target <string>`: The value to reach, such as 0
+
+Example: `mesa bots milestones add scout g1 "No flaky tests" --measure "flaky tests per week" --target 0`
+
+### `mesa bots milestones edit <name> <milestone> [--text <string>] [--measure <string>] [--target <string>]`
+
+Change a milestone of a bot; its readings stay
+
+- `--text <string>`: What is to be reached
+- `--measure <string>`: What is counted or read
+- `--target <string>`: The value to reach; an empty one clears it
+
+Example: `mesa bots milestones edit scout m1 --target 2`
+
+### `mesa bots milestones pause <name> <milestone>`
+
+Set a milestone of a bot aside: it stays with its readings, and the bot's brief, Heartbeat and check-ins leave it out
+
+Example: `mesa bots milestones pause scout m1`
+
+### `mesa bots milestones resume <name> <milestone>`
+
+Let a bot work toward a paused milestone again
+
+Example: `mesa bots milestones resume scout m1`
+
+### `mesa bots milestones done <name> <milestone>`
+
+Mark a milestone of a bot as finished; it keeps its readings
+
+Example: `mesa bots milestones done scout m1`
+
+### `mesa bots milestones reopen <name> <milestone>`
+
+Make a finished milestone of a bot active again
+
+Example: `mesa bots milestones reopen scout m1`
+
+### `mesa bots milestones remove <name> <milestone>`
+
+Take a milestone out of a bot, with its readings
+
+Example: `mesa bots milestones remove scout m1`
+
+### `mesa bots reading <name> <milestone> <value> [--note <string>]`
+
+Record what a milestone measures now, dated; the bot records its own. The newest 500 are kept
+
+- `--note <string>`: What to know about it
+
+Example: `mesa bots reading scout m1 4 --note "two in the same suite"`
+
 ### `mesa bots reports <name>`
 
 A bot's weekly reports and monthly reviews, newest first: notes in the vault under bots/<name>/reports/
