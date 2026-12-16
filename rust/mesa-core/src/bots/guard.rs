@@ -18,51 +18,68 @@ const READS: &[&str] = &[
     "show",
 ];
 
-/// What only the person decides about a bot and its rules: it proposes one in its chat instead.
-const PERSONS: &[&str] = &[
-    "automations add",
-    "automations approve",
-    "automations cancel",
-    "automations disable",
-    "automations enable",
-    "automations install",
-    "automations remove",
-    "automations uninstall",
-    "bots checkins",
-    "bots fresh",
-    "bots goals add",
-    "bots goals done",
-    "bots goals edit",
-    "bots goals pause",
-    "bots goals remove",
-    "bots goals reopen",
-    "bots goals resume",
-    "bots heartbeat",
-    "bots milestones add",
-    "bots milestones done",
-    "bots milestones edit",
-    "bots milestones pause",
-    "bots milestones remove",
-    "bots milestones reopen",
-    "bots milestones resume",
-    "bots pause",
-    "bots resume",
+/// What only the person decides about a bot and its rules, each with the words after `mesa bots
+/// propose` that ask for it: none for what a bot cannot propose.
+const PERSONS: &[(&str, &str)] = &[
+    ("automations add", "rule \"<rule>\""),
+    ("automations approve", ""),
+    ("automations cancel", ""),
+    ("automations disable", "rule \"<rule>\""),
+    ("automations enable", "rule \"<rule>\""),
+    ("automations install", ""),
+    ("automations remove", "rule --remove <name>"),
+    ("automations uninstall", ""),
+    (
+        "bots checkins",
+        "check-ins --daily on|off --weekly <weekday>|off --monthly on|off",
+    ),
+    ("bots create", "new-bot <name> --goal \"<goal>\""),
+    ("bots export", ""),
+    ("bots fresh", ""),
+    ("bots goals add", "goal \"<text>\""),
+    ("bots goals done", "goal --id <goal> --state done"),
+    ("bots goals edit", "goal \"<text>\" --id <goal>"),
+    ("bots goals pause", "goal --id <goal> --state paused"),
+    ("bots goals remove", "goal --id <goal> --state done"),
+    ("bots goals reopen", "goal --id <goal> --state active"),
+    ("bots goals resume", "goal --id <goal> --state active"),
+    ("bots heartbeat", "heartbeat on|off --every 30m|1h|2h|4h"),
+    ("bots import", ""),
+    ("bots milestones add", MILESTONES),
+    ("bots milestones done", MILESTONES),
+    ("bots milestones edit", MILESTONES),
+    ("bots milestones pause", MILESTONES),
+    ("bots milestones remove", MILESTONES),
+    ("bots milestones reopen", MILESTONES),
+    ("bots milestones resume", MILESTONES),
+    ("bots pause", ""),
+    ("bots remove", ""),
+    ("bots resume", ""),
+    ("bots set", "model|permission-mode|skills|rename <value>"),
 ];
+const MILESTONES: &str =
+    "milestones <goal> '[{text: ..., measure: ..., target: ...}, {id: ..., state: ...}]'";
 
 /// Refuses `call` from a bot's session when it is the person's to decide, when it acts on another bot, or changes a permission mode.
 pub(crate) fn check(call: &Call) -> Result<(), Failure> {
     let name = call.name.as_str();
-    let persons = PERSONS.contains(&name);
+    let persons = PERSONS.iter().find(|(person, _)| *person == name);
     let to_bot = matches!(
         name,
-        "bots ask" | "bots chat" | "bots goals" | "bots reports" | "bots show" | "bots usage"
+        "bots ask"
+            | "bots chat"
+            | "bots goals"
+            | "bots proposals"
+            | "bots reports"
+            | "bots show"
+            | "bots usage"
     );
     let target = if to_bot {
         call.one("name")
     } else {
         call.one("session").filter(|_| !READS.contains(&name))
     };
-    if target.is_none() && !persons {
+    if target.is_none() && persons.is_none() {
         return Ok(());
     }
     if crate::profile::context::window_id().is_none() || crate::bots::store::list(call)?.is_empty()
@@ -70,8 +87,15 @@ pub(crate) fn check(call: &Call) -> Result<(), Failure> {
         return Ok(());
     }
     let crew = Crew::load(call)?;
-    if persons {
-        return crew::refuse_from_a_bot(&crew, &format!("mesa {name}"));
+    if let Some((_, proposal)) = persons {
+        return crew::refuse_from_a_bot(&crew, &format!("mesa {name}")).map_err(|mut refused| {
+            if !proposal.is_empty() {
+                refused.message.push_str(&format!(
+                    "; propose it: mesa bots propose {proposal} --reason \"<why>\""
+                ));
+            }
+            refused
+        });
     }
     let Some(target) = target else {
         return Ok(());

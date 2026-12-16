@@ -13,7 +13,7 @@ use crate::shared::schema::*;
 const HEADER: &str = "Mesa bots: change them with mesa bots set.";
 /// The agents a bot runs on.
 pub(crate) const AGENTS: &[&str] = &["claude", "codex"];
-const NAME_CHARS: usize = 40;
+pub(crate) const NAME_CHARS: usize = 40;
 
 fn file(call: &Call) -> PathBuf {
     Path::new(&crate::profile::context::path_of(call, "root")).join("bots.yaml")

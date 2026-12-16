@@ -3,7 +3,9 @@
 
 mod common;
 
-use common::bots::{CLAUDE, argv, chat, close, inside, once, record, refused, scout, set, with_claude};
+use common::bots::{
+    CLAUDE, argv, chat, close, inside, once, record, refused, scout, set, with_claude,
+};
 use common::{Live, case};
 use serde_json::{Value, json};
 

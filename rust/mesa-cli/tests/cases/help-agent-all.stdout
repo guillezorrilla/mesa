@@ -584,6 +584,65 @@ Record what a milestone measures now, dated; the bot records its own. The newest
 
 Example: `mesa bots reading scout m1 4 --note "two in the same suite"`
 
+### `mesa bots propose <kind> [words...] --reason <string> [--id <string>] [--state <string>] [--daily <string>] [--weekly <string>] [--monthly <string>] [--every <string>] [--switched-off] [--remove <string>] [--effort <string>] [--goal <string>] [--purpose <string>] [--project <string>] [--agent <string>] [--model <string>] [--avatar <string>]`
+
+A bot's own request to change its setup, which changes nothing until the person applies it. Kinds: goal "<text>" (--id and --state change one), milestones <goal> '[{text, measure, target}, {id, state}]', check-ins, heartbeat on|off, model <model>, permission-mode ask|edits|trust, skills <names>, rule "<rule as mesa automations add takes it>" (one of its name is replaced), rename <name>, new-bot <name>. It expires after 7 days; the answer comes back as a report
+
+- `--reason <string>` (required): Why, in a line the person reads beside it
+- `--id <string>`: goal: the one to change, such as g1
+- `--state <string>`: goal: active, paused or done, with --id
+- `--daily <string>`: check-ins: on or off
+- `--weekly <string>`: check-ins: a weekday, such as monday, or off
+- `--monthly <string>`: check-ins: on (the 1st) or off
+- `--every <string>`: heartbeat: 30m, 1h, 2h or 4h
+- `--switched-off`: check-ins, heartbeat: make them, but leave them off for the person to turn on
+- `--remove <string>`: rule: take this one away instead
+- `--effort <string>`: model, new-bot: the effort to run it with
+- `--goal <string>`: new-bot: its first standing goal
+- `--purpose <string>`: new-bot: what it is for
+- `--project <string>`: new-bot: the project it works on
+- `--agent <string>`: new-bot: claude or codex
+- `--model <string>`: new-bot: the model of its Home session
+- `--avatar <string>`: new-bot: its animal and colour
+
+Example: `mesa bots propose milestones g1 '[{text: "No flaky tests", measure: "flaky tests per week", target: 0}]' --reason "It says whether the tests are steady"`
+
+### `mesa bots proposals [name] [--all]`
+
+List what bots propose and wait for: each with what is now, what is proposed, why, when it expires, whether it lets the bot do more (widens) and whether the bot changed since (stale)
+
+- `--all`: Those answered, undone and expired too
+
+Example: `mesa bots proposals scout`
+
+### `mesa bots apply <id> [--widen]`
+
+Make a bot's proposed change; the person's to run, outside a Mesa window. Refused when the bot changed since it was proposed
+
+- `--widen`: Agree to one that lets the bot do more without asking
+
+Example: `mesa bots apply p3`
+
+### `mesa bots decline <id> [--reason <string>]`
+
+Turn a bot's proposal down; the person's to run, outside a Mesa window
+
+- `--reason <string>`: Why, for the bot to read
+
+Example: `mesa bots decline p3 --reason "Not this month"`
+
+### `mesa bots undo <id>`
+
+Put back what an applied proposal changed, while the bot still holds it; the person's to run, outside a Mesa window
+
+Example: `mesa bots undo p3`
+
+### `mesa bots ask-again <id>`
+
+Open an expired proposal for another 7 days; the person's to run, outside a Mesa window
+
+Example: `mesa bots ask-again p3`
+
 ### `mesa bots reports <name>`
 
 A bot's weekly reports and monthly reviews, newest first: notes in the vault under bots/<name>/reports/

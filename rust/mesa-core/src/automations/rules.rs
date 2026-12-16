@@ -9,7 +9,7 @@ use std::process::ExitCode;
 use serde_json::Value;
 
 use crate::cli::dispatch::Call;
-use crate::cli::output::{Failure, say_data, usage_error};
+use crate::cli::output::{Failure, say_data};
 use crate::sessions::record::store::GENERAL_PROJECT;
 use crate::shared::schema::*;
 use crate::shared::yaml_list::parsed;
@@ -49,46 +49,77 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
 
 fn add(call: &Call) -> Result<ExitCode, ExitCode> {
     let json = call.json;
-    let mut input = crate::shared::yaml::caught(call.arg("definition"))
-        .map_err(|_| usage_error(json, "automation definition is not valid YAML"))?;
+    let rule = definition(call.arg("definition"))
+        .and_then(|input| checked(call, input))
+        .and_then(|rule| replaced(call, &Value::Null, &rule).map(|()| rule))
+        .map_err(|f| f.answer(json))?;
+    let name = rule["name"].as_str().unwrap_or_default();
+    let text = format!("Added {name}; install the scheduler explicitly to run rules.");
+    Ok(say_data(json, &rule, &text))
+}
+
+/// The rule a person or a bot wrote as `text`, not checked yet.
+pub(crate) fn definition(text: &str) -> Result<Value, Failure> {
+    let usage = |message: &str| Failure::new("usage", message);
+    let input = crate::shared::yaml::caught(text)
+        .map_err(|_| usage("automation definition is not valid YAML"))?;
     if input.get("preset").is_some() {
         let message = "mesa bots heartbeat and mesa bots checkins make a bot's presets";
-        return Err(usage_error(json, message));
+        return Err(usage(message));
     }
+    Ok(input)
+}
+
+/// `input` as the rule it is, once its bot, its project and its view are there.
+pub(crate) fn checked(call: &Call, mut input: Value) -> Result<Value, Failure> {
     if input["run"] == "ask" {
-        for_bot(call, &mut input).map_err(|f| f.answer(json))?;
+        for_bot(call, &mut input)?;
     }
-    let rule = parsed(&rule_schema(), &input, "automation").map_err(|f| f.answer(json))?;
-    crate::profile::config::loaded(call)?;
-    let name = rule["name"].as_str().unwrap_or_default().to_owned();
+    let rule = parsed(&rule_schema(), &input, "automation")?;
+    crate::profile::config::opened(call)?;
     let project = rule["project"].as_str().unwrap_or_default();
     // A bot of no project runs in General, whose sessions and clock a rule can watch too.
     let general = project == GENERAL_PROJECT
         && rule["run"] == "ask"
         && (rule["when"] == "cron" || rule["when"] == "state");
     if !general {
-        crate::projects::registry::registered(call, project)?;
+        crate::projects::registry::registered_failure(call, project)?;
     }
     if let Some(view) = rule["view"].as_str() {
-        followed_view(call, project, view).map_err(|f| f.answer(json))?;
+        followed_view(call, project, view)?;
     }
+    Ok(rule)
+}
+
+/// Where the rule `name` is in `rules`, case and outer spaces aside.
+pub(crate) fn position(rules: &[Value], name: &str) -> Option<usize> {
+    let wanted = js_trim(name).to_lowercase();
+    rules.iter().position(|r| {
+        r["name"]
+            .as_str()
+            .is_some_and(|n| n.to_lowercase() == wanted)
+    })
+}
+
+/// The checked rule `rule` in the place of the rule `was`: null for `was` adds it, and null for
+/// `rule` takes `was` away.
+pub(crate) fn replaced(call: &Call, was: &Value, rule: &Value) -> Result<(), Failure> {
     let file = crate::profile::context::path_of(call, "automations");
     update(Path::new(&file), |rules| {
-        let lower = name.to_lowercase();
-        if rules.iter().any(|r| {
-            r["name"]
-                .as_str()
-                .is_some_and(|n| n.to_lowercase() == lower)
-        }) {
+        let at = was["name"].as_str().and_then(|name| position(rules, name));
+        let name = rule["name"].as_str().unwrap_or_default();
+        if position(rules, name).is_some_and(|other| Some(other) != at) {
             let message = format!("automation {name} already exists");
             return Err(Failure::new("usage", message));
         }
-        rules.push(rule.clone());
+        match (at, rule.is_null()) {
+            (Some(at), true) => drop(rules.remove(at)),
+            (Some(at), false) => rules[at] = rule.clone(),
+            (None, true) => {}
+            (None, false) => rules.push(rule.clone()),
+        }
         Ok(())
     })
-    .map_err(|f| f.answer(json))?;
-    let text = format!("Added {name}; install the scheduler explicitly to run rules.");
-    Ok(say_data(json, &rule, &text))
 }
 
 /// What a bot's rule takes from its bot: its name as the bot spells it, its project when none is
@@ -204,16 +235,9 @@ pub fn change(call: &Call) -> Result<ExitCode, ExitCode> {
     crate::profile::config::loaded(call)?;
     let name = call.arg("name");
     let file = crate::profile::context::path_of(call, "automations");
-    let wanted = crate::shared::schema::js_trim(name).to_lowercase();
     let bots = crate::bots::store::list(call).map_err(|f| f.answer(json))?;
     let changed = update(Path::new(&file), |rules| {
-        let at = rules
-            .iter()
-            .position(|r| {
-                r["name"]
-                    .as_str()
-                    .is_some_and(|n| n.to_lowercase() == wanted)
-            })
+        let at = position(rules, name)
             .ok_or_else(|| Failure::new("not_found", format!("no automation {name}")))?;
         Ok(match call.name.as_str() {
             "automations remove" => rules.remove(at),

@@ -46,6 +46,9 @@ fn report_schema() -> S {
         ("gate", opt(text())),
         ("task", opt(text())),
         ("option", opt(text())),
+        // A bot's proposal the person answered, and the bot's id.
+        ("proposal", opt(text())),
+        ("bot", opt(text())),
         ("files", opt(list(text()))),
         ("details", opt(text())),
         ("tool", opt(text())),

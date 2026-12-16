@@ -28,7 +28,7 @@ pub(crate) fn text(bot: &Value, preset: &str, day: &str) -> String {
         _ => (
             "Monthly review",
             format!(
-                "Review the last month: for each goal whether it is still the right one, and whether its milestones measure it and can be reached. Propose the goals or milestones to add, change or drop, each with its reason; only the person changes them. {}",
+                "Review the last month: for each goal whether it is still the right one, and whether its milestones measure it and can be reached. Propose the goals or milestones to add, change, pause or finish with mesa bots propose, each with its reason; only the person changes them. {}",
                 save(name, "monthly", day)
             ),
         ),

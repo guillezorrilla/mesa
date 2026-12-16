@@ -153,7 +153,7 @@ pub(crate) fn add_milestone(
     of: &str,
     fields: &[(&str, &str)],
 ) -> Result<Value, Failure> {
-    let id = next_id('m', goals.iter().flat_map(|g| milestones(g)));
+    let id = next_id('m', goals.iter().flat_map(milestones));
     let goal = goal(goals, of)?;
     let mut new = json!({"id": id, "text": "", "state": "active", "measure": ""});
     put(&mut new, fields)?;

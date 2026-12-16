@@ -1,0 +1,27 @@
+Usage: mesa bots propose <kind> [words...] --reason <string> [flags]
+
+A bot's own request to change its setup, which changes nothing until the person applies it. Kinds: goal "<text>" (--id and --state change one), milestones <goal> '[{text, measure, target}, {id, state}]', check-ins, heartbeat on|off, model <model>, permission-mode ask|edits|trust, skills <names>, rule "<rule as mesa automations add takes it>" (one of its name is replaced), rename <name>, new-bot <name>. It expires after 7 days; the answer comes back as a report
+
+Flags:
+  --reason <string>   Why, in a line the person reads beside it
+  --id <string>       goal: the one to change, such as g1
+  --state <string>    goal: active, paused or done, with --id
+  --daily <string>    check-ins: on or off
+  --weekly <string>   check-ins: a weekday, such as monday, or off
+  --monthly <string>  check-ins: on (the 1st) or off
+  --every <string>    heartbeat: 30m, 1h, 2h or 4h
+  --switched-off      check-ins, heartbeat: make them, but leave them off for the person to turn on
+  --remove <string>   rule: take this one away instead
+  --effort <string>   model, new-bot: the effort to run it with
+  --goal <string>     new-bot: its first standing goal
+  --purpose <string>  new-bot: what it is for
+  --project <string>  new-bot: the project it works on
+  --agent <string>    new-bot: claude or codex
+  --model <string>    new-bot: the model of its Home session
+  --avatar <string>   new-bot: its animal and colour
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

@@ -228,14 +228,16 @@ fn budget_items(runs: &[Value]) -> Vec<Value> {
 }
 
 /// inbox.ts `projected`: the failed runs the run ledger holds, the runs of bots' rules that wait
-/// for a yes, the budgets they reached, then the open gates of tasks.json.
-fn projected(ledger: &Path, tasks: &Path) -> Option<Vec<Value>> {
-    let ledger = crate::automations::scheduler::run_ledger(ledger)?;
+/// for a yes, the budgets they reached, the bots' open proposals, then the open gates of tasks.json.
+fn projected(call: &Call) -> Option<Vec<Value>> {
+    let path = |key: &str| PathBuf::from(crate::profile::context::path_of(call, key));
+    let ledger = crate::automations::scheduler::run_ledger(&path("automationState"))?;
     let runs = ledger["runs"].as_array()?;
     let mut items = failure_items(runs)?;
     items.extend(approval_items(runs));
     items.extend(budget_items(runs));
-    items.extend(gate_items(read_json(tasks)?.as_ref())?);
+    items.extend(crate::bots::proposals::notice::items(call));
+    items.extend(gate_items(read_json(&path("tasks"))?.as_ref())?);
     Some(items)
 }
 
@@ -1125,9 +1127,7 @@ fn outcome(call: &Call, op: &Op) -> Option<Outcome> {
     let notes = crate::release::about::notes()?;
     let now = crate::shared::state::now_iso();
     let file = PathBuf::from(crate::profile::context::path_of(call, "notifications"));
-    let tasks = PathBuf::from(crate::profile::context::path_of(call, "tasks"));
-    let ledger = PathBuf::from(crate::profile::context::path_of(call, "automationState"));
-    let gates = projected(&ledger, &tasks)?;
+    let gates = projected(call)?;
     let from = Sources {
         records: &records,
         events: &events,
@@ -1140,21 +1140,21 @@ fn outcome(call: &Call, op: &Op) -> Option<Outcome> {
     if next.is_none() {
         return Some(outcome);
     }
-    write(&file, (&ledger, &tasks), op, &from, config.as_ref())
+    write(call, &file, op, &from, config.as_ref())
 }
 
 /// The run again under the state file's lock, its next state written as `changeJson` writes it;
 /// a delivery's claim under the delivery lock, a push's under the push lock, too.
 fn write(
+    call: &Call,
     file: &Path,
-    (ledger, tasks): (&Path, &Path),
     op: &Op,
     from: &Sources,
     config: Option<&Value>,
 ) -> Option<Outcome> {
     let change = || {
         change_json::<Outcome, ()>(file, |current| {
-            let Some(gates) = projected(ledger, tasks) else {
+            let Some(gates) = projected(call) else {
                 return Change::Original;
             };
             let from = Sources {

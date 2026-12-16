@@ -74,6 +74,12 @@ Commands:
   bots milestones reopen <name> <milestone>  Make a finished milestone of a bot active again
   bots milestones remove <name> <milestone>  Take a milestone out of a bot, with its readings
   bots reading <name> <milestone> <value>    Record what a milestone measures now, dated; the bot records its own. The newest 500 are kept
+  bots propose <kind> [words...]             A bot's own request to change its setup, which changes nothing until the person applies it. Kinds: goal "<text>" (--id and --state change one), milestones <goal> '[{text, measure, target}, {id, state}]', check-ins, heartbeat on|off, model <model>, permission-mode ask|edits|trust, skills <names>, rule "<rule as mesa automations add takes it>" (one of its name is replaced), rename <name>, new-bot <name>. It expires after 7 days; the answer comes back as a report
+  bots proposals [name]                      List what bots propose and wait for: each with what is now, what is proposed, why, when it expires, whether it lets the bot do more (widens) and whether the bot changed since (stale)
+  bots apply <id>                            Make a bot's proposed change; the person's to run, outside a Mesa window. Refused when the bot changed since it was proposed
+  bots decline <id>                          Turn a bot's proposal down; the person's to run, outside a Mesa window
+  bots undo <id>                             Put back what an applied proposal changed, while the bot still holds it; the person's to run, outside a Mesa window
+  bots ask-again <id>                        Open an expired proposal for another 7 days; the person's to run, outside a Mesa window
   bots reports <name>                        A bot's weekly reports and monthly reviews, newest first: notes in the vault under bots/<name>/reports/
   bots usage <name>                          What a bot used, estimated from the usage ledger: its Home sessions, its workers and the runs of its rules together, with turns, when it was last used, and the same by model
   bots remember [words...]                   Add one dated fact to a bot's memory in its vault note, at most 500 characters; inside the bot's own sessions its name may be left out

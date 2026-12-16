@@ -985,6 +985,140 @@
       "example": "mesa bots reading scout m1 4 --note \"two in the same suite\""
     },
     {
+      "name": "bots propose",
+      "summary": "A bot's own request to change its setup, which changes nothing until the person applies it. Kinds: goal \"<text>\" (--id and --state change one), milestones <goal> '[{text, measure, target}, {id, state}]', check-ins, heartbeat on|off, model <model>, permission-mode ask|edits|trust, skills <names>, rule \"<rule as mesa automations add takes it>\" (one of its name is replaced), rename <name>, new-bot <name>. It expires after 7 days; the answer comes back as a report",
+      "args": [
+        "kind",
+        "words..."
+      ],
+      "flags": {
+        "reason": {
+          "type": "string",
+          "description": "Why, in a line the person reads beside it",
+          "required": true
+        },
+        "id": {
+          "type": "string",
+          "description": "goal: the one to change, such as g1"
+        },
+        "state": {
+          "type": "string",
+          "description": "goal: active, paused or done, with --id"
+        },
+        "daily": {
+          "type": "string",
+          "description": "check-ins: on or off"
+        },
+        "weekly": {
+          "type": "string",
+          "description": "check-ins: a weekday, such as monday, or off"
+        },
+        "monthly": {
+          "type": "string",
+          "description": "check-ins: on (the 1st) or off"
+        },
+        "every": {
+          "type": "string",
+          "description": "heartbeat: 30m, 1h, 2h or 4h"
+        },
+        "switched-off": {
+          "type": "boolean",
+          "description": "check-ins, heartbeat: make them, but leave them off for the person to turn on"
+        },
+        "remove": {
+          "type": "string",
+          "description": "rule: take this one away instead"
+        },
+        "effort": {
+          "type": "string",
+          "description": "model, new-bot: the effort to run it with"
+        },
+        "goal": {
+          "type": "string",
+          "description": "new-bot: its first standing goal"
+        },
+        "purpose": {
+          "type": "string",
+          "description": "new-bot: what it is for"
+        },
+        "project": {
+          "type": "string",
+          "description": "new-bot: the project it works on"
+        },
+        "agent": {
+          "type": "string",
+          "description": "new-bot: claude or codex"
+        },
+        "model": {
+          "type": "string",
+          "description": "new-bot: the model of its Home session"
+        },
+        "avatar": {
+          "type": "string",
+          "description": "new-bot: its animal and colour"
+        }
+      },
+      "example": "mesa bots propose milestones g1 '[{text: \"No flaky tests\", measure: \"flaky tests per week\", target: 0}]' --reason \"It says whether the tests are steady\""
+    },
+    {
+      "name": "bots proposals",
+      "summary": "List what bots propose and wait for: each with what is now, what is proposed, why, when it expires, whether it lets the bot do more (widens) and whether the bot changed since (stale)",
+      "args": [
+        "name?"
+      ],
+      "flags": {
+        "all": {
+          "type": "boolean",
+          "description": "Those answered, undone and expired too"
+        }
+      },
+      "example": "mesa bots proposals scout"
+    },
+    {
+      "name": "bots apply",
+      "summary": "Make a bot's proposed change; the person's to run, outside a Mesa window. Refused when the bot changed since it was proposed",
+      "args": [
+        "id"
+      ],
+      "flags": {
+        "widen": {
+          "type": "boolean",
+          "description": "Agree to one that lets the bot do more without asking"
+        }
+      },
+      "example": "mesa bots apply p3"
+    },
+    {
+      "name": "bots decline",
+      "summary": "Turn a bot's proposal down; the person's to run, outside a Mesa window",
+      "args": [
+        "id"
+      ],
+      "flags": {
+        "reason": {
+          "type": "string",
+          "description": "Why, for the bot to read"
+        }
+      },
+      "example": "mesa bots decline p3 --reason \"Not this month\""
+    },
+    {
+      "name": "bots undo",
+      "summary": "Put back what an applied proposal changed, while the bot still holds it; the person's to run, outside a Mesa window",
+      "args": [
+        "id"
+      ],
+      "example": "mesa bots undo p3"
+    },
+    {
+      "name": "bots ask-again",
+      "summary": "Open an expired proposal for another 7 days; the person's to run, outside a Mesa window",
+      "args": [
+        "id"
+      ],
+      "example": "mesa bots ask-again p3"
+    },
+    {
       "name": "bots reports",
       "summary": "A bot's weekly reports and monthly reviews, newest first: notes in the vault under bots/<name>/reports/",
       "args": [
