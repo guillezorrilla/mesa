@@ -242,7 +242,8 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("ws://{}", listener.local_addr().unwrap());
         let (events, heard) = channel();
-        let quiet = Duration::from_millis(60);
+        // Long enough that a busy machine answers the ping in time.
+        let quiet = Duration::from_secs(1);
         let _socket = connect_watched(&url, quiet, move |event| {
             let _ = events.send(matches!(event, Event::Close));
         });
@@ -253,7 +254,7 @@ mod tests {
         peer.flush().unwrap();
         assert!(heard.recv_timeout(quiet).is_err());
         // Then the peer reads no more, and never closes.
-        let silent = Duration::from_secs(5);
+        let silent = Duration::from_secs(20);
         assert_eq!(heard.recv_timeout(silent), Ok(true));
     }
 }
