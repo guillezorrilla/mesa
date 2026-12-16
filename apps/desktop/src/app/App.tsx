@@ -2,6 +2,7 @@ import type { TreeRow } from '@mesa/core';
 import { DEFAULT_SHORTCUTS, GENERAL_PROJECT, type SidebarTabId } from '@mesa/core/browser';
 import { useRef, useState } from 'react';
 import { warningOf } from '@/components/Toast';
+import { BotDialogs } from '@/features/bots/BotDialogs';
 import { BotsContext, useBots } from '@/features/bots/useBots';
 import { UnsavedFilesDialog } from '@/features/files/UnsavedFilesDialog';
 import { useNativeNotifications } from '@/features/notifications/useNativeNotifications';
@@ -71,7 +72,7 @@ function AppShell() {
   const { view, setView, navigate, navigateLatest, overlay, setOverlay } = workspace;
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [sessions, setSessions] = useState<TreeRow[]>([]);
-  const bots = useBots(sessions);
+  const bots = useBots({ sessions, navigateLatest });
   const search = useSearchPalette();
   const [archiveSessionRequest, setArchiveSessionRequest] = useState<SessionRequest>();
   const [dependencySessionRequest, setDependencySessionRequest] = useState<SessionRequest>();
@@ -345,6 +346,7 @@ function AppShell() {
                 if (saved) setPromptInsertRequest({ session: view.id, text: saved.text });
               } else if (target) navigate(target);
               else if (hit.id === 'new-session') requestNewSession();
+              else if (hit.id === 'new-bot') bots.openDialog({ kind: 'new' });
               else if (hit.id === 'reviews') openSidebarTab('reviews');
               else if (hit.id === 'smarter-decisions') workspace.openSettings('decisions');
               else if (hit.id === 'open-vault') {
@@ -368,6 +370,7 @@ function AppShell() {
             offerPhoneBeta={ready && !onboarding && !!projects.data?.length}
             openSettings={workspace.openSettings}
           />
+          <BotDialogs projects={projects.data} project={project?.name} />
           {cloneLink && (
             <CloneProjectDialog
               key={cloneLink.request}

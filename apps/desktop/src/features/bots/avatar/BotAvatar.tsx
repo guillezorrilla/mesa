@@ -21,8 +21,8 @@ export const BOT_STATE_LABEL: Record<Exclude<BotState, 'idle'>, string> = {
  */
 export const BotAvatar = memo(function BotAvatar(props: {
   avatar: string;
-  /** 16 beside a title, 32 in a row, 48 in a header, 64 in the picker, 96 in Edit bot. */
-  size: 16 | 32 | 48 | 64 | 96;
+  /** 16 beside a title, 24 in the folded group, 32 in a row, 48 in a header, 64 in the picker, 96 in Edit bot. */
+  size: 16 | 24 | 32 | 48 | 64 | 96;
   state?: BotState;
   className?: string;
 }) {
@@ -48,7 +48,7 @@ export const BotAvatar = memo(function BotAvatar(props: {
 });
 
 function StateMark({ state, size }: { state: Exclude<BotState, 'idle'>; size: number }) {
-  const width = size >= 64 ? 20 : size >= 48 ? 16 : 14;
+  const width = size >= 64 ? 20 : size >= 48 ? 16 : size >= 32 ? 14 : 12;
   return (
     <span
       role="img"

@@ -36,6 +36,7 @@ export { hunkRange } from './git/hunk-range.js';
 export { answeredBy, foldedText, type Moment, type SessionImpact } from './impact/report.js';
 export { daysSince, relativeAgo, shortAgo, timeAgo } from './lib/ago.js';
 export * from './lib/format.js';
+export { wordSlug } from './lib/slug.js';
 export { localClock, localDay, validLocalDay } from './lib/time.js';
 export { answerParts } from './logs/answer.js';
 export {
@@ -153,6 +154,7 @@ export {
   effortLabel,
   modeChoice,
   modelChoiceLabel,
+  startChoices,
 } from './sessions/host/control-choices.js';
 export { followedSession } from './sessions/host/follow-actions.js';
 export { inNextSend } from './sessions/input/next-send.js';

@@ -1,5 +1,5 @@
 import type { ProjectRow, ProjectSort, TreeRow } from '@mesa/core';
-import type { SidebarTabId } from '@mesa/core/browser';
+import { listedSession, type SidebarTabId } from '@mesa/core/browser';
 import {
   ChevronLeft,
   ChevronRight,
@@ -21,7 +21,6 @@ import { liveReviews } from '@/features/prs/reviewSessions';
 import { useSharedPrs } from '@/features/prs/usePrs';
 import { COMMAND_ICONS } from '@/features/search/hitIcon';
 import { useSessionSelection } from '@/features/sessions/selection/useSessionSelection';
-import { SessionsSection } from '@/features/sessions/sidebar/SessionsSection';
 import { sidebarGroups, sidebarOrder } from '@/features/sessions/sidebar/sidebarGroups';
 import { useUnfoldOnNewSession } from '@/features/sessions/sidebar/useUnfoldOnNewSession';
 import type { SessionLocation } from '@/features/sessions/start/useStartSession';
@@ -31,6 +30,7 @@ import type { PrRef } from '@/lib/client/prs';
 import { useKeptWidth } from '@/lib/useKeptWidth';
 import { cn } from '@/lib/utils';
 import type { WorkspaceView } from '@/lib/workspaceView';
+import { SessionsTab } from './SessionsTab';
 import { SidebarNavButton } from './SidebarNavButton';
 import { SidebarTabs } from './SidebarTabs';
 
@@ -97,6 +97,15 @@ export function WorkspaceSidebar(props: {
   const bots = useBotsContext()?.bots;
   const groups = sidebarGroups(props.projects, projectSessions(props.sessions, bots));
   const { visible, active, stranded } = groups;
+  // The Bots group's, but for those a project lists too.
+  const ofBots = props.sessions.filter(
+    (row) =>
+      row.managed &&
+      row.bot &&
+      listedSession(row) &&
+      !active.includes(row) &&
+      !stranded.includes(row),
+  );
   const order = sidebarOrder(groups, closedProjects);
   useUnfoldOnNewSession(active, setClosedProjects);
   const selection = useSessionSelection(order, view.kind === 'session' ? view.id : undefined);
@@ -104,7 +113,7 @@ export function WorkspaceSidebar(props: {
   const openSessions = () => {
     setTab('sessions');
     if (view.kind === 'session') return;
-    const listed = [...active, ...stranded];
+    const listed = [...active, ...stranded, ...ofBots];
     const back = listed.find((session) => session.id === props.lastSession) ?? listed[0];
     onView(back ? { kind: 'session', id: back.id } : { kind: 'sessions' });
   };
@@ -183,7 +192,10 @@ export function WorkspaceSidebar(props: {
           <SidebarTabs
             settings={tabBar}
             tab={tab}
-            counts={{ sessions: active.length + stranded.length, reviews: prs?.toAct ?? 0 }}
+            counts={{
+              sessions: active.length + stranded.length + ofBots.length,
+              reviews: prs?.toAct ?? 0,
+            }}
             waiting={props.waiting}
             onTab={(id) => open[id]()}
           />
@@ -199,7 +211,11 @@ export function WorkspaceSidebar(props: {
       </div>
       <nav
         aria-label="Workspace"
-        className="min-h-0 flex-1 overflow-y-auto px-2 py-3 [scrollbar-gutter:stable]"
+        className={cn(
+          'min-h-0 flex-1 overflow-y-auto px-2 [scrollbar-gutter:stable]',
+          // The group names stick to the very top.
+          tab === 'sessions' && !collapsed ? 'pb-3' : 'py-3',
+        )}
       >
         {collapsed ? (
           <div className="space-y-1">
@@ -246,7 +262,8 @@ export function WorkspaceSidebar(props: {
             onProjectUnregistered={props.onProjectUnregistered}
           />
         ) : (
-          <SessionsSection
+          <SessionsTab
+            onAddProject={props.onAddProject}
             groups={groups}
             onBoard={props.sessions.map((session) => session.id)}
             order={order}

@@ -1,0 +1,153 @@
+import type { BotDetail, ProjectRow } from '@mesa/core';
+import { Trash2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Muted } from '@/components/Muted';
+import { said } from '@/components/Toast';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { useAct } from '@/lib/useAct';
+import { useCall, useRun } from '@/lib/useCommand';
+import { AvatarButton } from '../avatar/AvatarPicker';
+import { BotDialogFrame } from '../BotDialogFrame';
+import { botLabel, botName } from '../botName';
+import type { Bots } from '../useBots';
+import { BotSettings } from './BotSettings';
+import { Waits } from './SettingLine';
+import { useBotChange } from './useBotChange';
+
+type Props = { bots: Bots; projects: readonly ProjectRow[] | undefined };
+
+/** Edit bot, once its record and its note are read: not from an old read, which Save would write back. */
+export function EditBotDialog(props: Props & { name: string }) {
+  const call = useCall();
+  const [read, setRead] = useState<{ bot?: BotDetail; failed?: string }>({});
+  useEffect(() => {
+    void call('bots.show', { name: props.name }).then((reply) =>
+      setRead(reply.ok ? { bot: reply.data } : { failed: reply.error.message }),
+    );
+  }, [call, props.name]);
+  if (read.bot) return <EditBot {...props} bot={read.bot} />;
+  return (
+    <BotDialogFrame
+      testId="edit-bot-dialog"
+      title="Edit bot"
+      description="Changes a bot's settings."
+      onCancel={() => props.bots.openDialog(undefined)}
+      onSubmit={() => {}}
+      left={null}
+      footer={null}
+    >
+      {read.failed ? <p role="alert">{read.failed}</p> : <Muted>Loading the bot...</Muted>}
+    </BotDialogFrame>
+  );
+}
+
+/**
+ * One bot on one screen: who it is at the left, what it runs with, its workers and its limits at
+ * the right, and one Save. What waits for its next session says so, and a change that lets it do
+ * more unasked has to be ticked first.
+ */
+function EditBot({ bots, projects, bot }: Props & { bot: BotDetail }) {
+  const run = useRun();
+  const { act, acting } = useAct();
+  const draft = useBotChange(bot);
+  const { words, edit, change, checked, refused } = draft;
+  const [agreedTo, setAgreedTo] = useState('');
+  const widens = checked?.widens.join(',') ?? '';
+  // A yes is to what the warning says now: another widening asks again.
+  const agreed = !!widens && agreedTo === `${widens} ${words.permissionMode} ${words.maxWorkers}`;
+  const unagreed = !!widens && !agreed;
+  const ready = change.length > 0 && !!checked && !unagreed;
+  const waiting = checked?.changes.some(({ applies }) => applies === 'next-session');
+  const waits = (key: string) =>
+    checked?.changes.some((each) => each.key === key && each.applies === 'next-session');
+  const close = () => bots.openDialog(undefined);
+  const save = () =>
+    void act(async () => {
+      if (!ready) return undefined;
+      const saved = await run('bots.set', { name: bot.name, change, widen: agreed || undefined });
+      if (!saved) return undefined;
+      await bots.refresh();
+      close();
+      const kept = saved.changes.find(({ unchanged }) => unchanged?.length)?.unchanged;
+      const modes = kept
+        ? `. ${kept.length} running ${kept.length === 1 ? 'session keeps its' : 'sessions keep their'} permission mode until stopped.`
+        : '';
+      return said(`Saved ${botLabel(saved.name)}${modes}`, saved);
+    });
+  return (
+    <BotDialogFrame
+      testId="edit-bot-dialog"
+      title="Edit bot"
+      description={`Changes what ${bot.name} is, what it runs with and what it may do.`}
+      onCancel={close}
+      onSubmit={save}
+      left={
+        <>
+          <AvatarButton avatar={words.avatar} size={96} onPick={(avatar) => edit({ avatar })} />
+          <div className="space-y-2">
+            <Label htmlFor="bot-name">Name</Label>
+            <Input
+              id="bot-name"
+              value={words.name}
+              aria-invalid={!botName(words.name)}
+              onChange={({ target }) => edit({ name: target.value })}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="bot-purpose">Purpose</Label>
+            <Textarea
+              id="bot-purpose"
+              rows={7}
+              value={words.purpose}
+              onChange={({ target }) => edit({ purpose: target.value })}
+            />
+            {waits('purpose') && <Waits />}
+          </div>
+          <Button
+            type="button"
+            variant="ghost"
+            className="mt-auto self-start px-0 text-destructive hover:bg-transparent hover:text-destructive hover:underline"
+            onClick={() => bots.openDialog({ kind: 'remove', name: bot.name })}
+          >
+            <Trash2 aria-hidden /> Remove bot
+          </Button>
+        </>
+      }
+      footer={
+        <>
+          {refused ? (
+            <p role="alert" className="min-w-0 flex-1 text-destructive text-xs">
+              {refused}
+            </p>
+          ) : (
+            <Muted size="xs" className="min-w-0 flex-1">
+              {unagreed
+                ? 'Tick the box to save.'
+                : waiting
+                  ? 'What is marked waits for its next session. The rest applies now.'
+                  : ''}
+            </Muted>
+          )}
+          <Button type="button" variant="ghost" onClick={close}>
+            Cancel
+          </Button>
+          <Button type="submit" data-testid="edit-bot-save" disabled={acting || !ready}>
+            Save changes
+          </Button>
+        </>
+      }
+    >
+      <BotSettings
+        draft={draft}
+        projects={projects}
+        agreed={agreed}
+        onAgree={(yes) =>
+          setAgreedTo(yes ? `${widens} ${words.permissionMode} ${words.maxWorkers}` : '')
+        }
+      />
+    </BotDialogFrame>
+  );
+}

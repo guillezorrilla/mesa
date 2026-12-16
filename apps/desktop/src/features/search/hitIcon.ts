@@ -40,6 +40,7 @@ export const COMMAND_ICONS: Record<CommandId, LucideIcon> = {
   doctor: Stethoscope,
   help: CircleHelp,
   'new-session': Plus,
+  'new-bot': Bot,
   'switch-session': ArrowLeftRight,
   shortcuts: Keyboard,
   'open-vault': BookOpen,
