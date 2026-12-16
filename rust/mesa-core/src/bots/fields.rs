@@ -31,6 +31,8 @@ const FIELDS: &[(&str, &str)] = &[
     ("branchPrefix", NEXT),
     ("budgetUsdPerWeek", NOW),
     ("showInSessions", NOW),
+    ("signoff", NOW),
+    ("signoffLines", NOW),
 ];
 /// Fields a bot can be without: an empty value takes them away.
 const OPTIONAL: &[&str] = &[
@@ -46,6 +48,8 @@ const OPTIONAL: &[&str] = &[
     "branchPrefix",
     "budgetUsdPerWeek",
     "showInSessions",
+    "signoff",
+    "signoffLines",
 ];
 /// More workers at once than this is a typing mistake.
 const MAX_WORKERS: u64 = 100;
@@ -130,6 +134,15 @@ pub(crate) fn put(bot: &mut Value, key: &str, text: &str) -> Result<(), Failure>
             _ => {
                 let message = format!(
                     "maxWorkers is a whole number up to {MAX_WORKERS}, 0 for no limit, not {text}"
+                );
+                return Err(usage(message));
+            }
+        },
+        "signoffLines" => match text.parse::<u64>() {
+            Ok(lines) if lines > 0 => json!(lines),
+            _ => {
+                let message = format!(
+                    "signoffLines is how many changed lines a lead signs off by itself, such as 400, not {text}"
                 );
                 return Err(usage(message));
             }

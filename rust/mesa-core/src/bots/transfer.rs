@@ -162,19 +162,8 @@ fn rules_of(call: &Call, file: &Value, bot: &Value) -> Result<(Vec<Value>, Vec<S
         .iter()
         .map(|preset| format!("check-in {preset}: this Mesa has none"))
         .collect();
-    let keys = bot_file::rule_keys();
-    let own = file["rules"].as_array().into_iter().flatten().map(|given| {
-        let mut rule = proactive::rule(bot, "", &Value::Null);
-        if let (Some(rule), Value::Object(given)) =
-            (rule.as_object_mut(), bot_file::only(given, &keys))
-        {
-            for key in ["name", "when", "cron", "preset"] {
-                rule.shift_remove(key);
-            }
-            rule.extend(given);
-        }
-        rule
-    });
+    let own = file["rules"].as_array().into_iter().flatten();
+    let own = own.map(|given| bot_file::rule(bot, given));
     let presets = checkins
         .iter()
         .map(|(preset, cron)| proactive::rule(bot, preset, cron));

@@ -27,6 +27,7 @@ pub(crate) fn changed(
     if store::position(bots, &now).is_some_and(|other| other != at) {
         return Err(taken(&now));
     }
+    crate::bots::signoff::lead::checked(&mut next, bots)?;
     fields::check(call, &next)?;
     Ok((at, next))
 }
@@ -134,6 +135,9 @@ pub(crate) fn changed_to(
             })?;
         }
         bots[at] = next.clone();
+        for led in bots.iter_mut().filter(|bot| bot["signoff"] == was.as_str()) {
+            led["signoff"] = next["name"].clone();
+        }
         Ok((was, next, recorded))
     })?;
     let name = words(&bot["name"]);
@@ -145,6 +149,9 @@ pub(crate) fn changed_to(
         .any(|(key, _)| ["name", "project"].contains(key))
     {
         crate::automations::rules::follow_bot(call, &was, &bot)?;
+    }
+    if pairs.iter().any(|(key, _)| *key == "signoff") && bot.get("signoff").is_none() {
+        crate::bots::signoff::hold::let_go_of_bot(call, &name)?;
     }
     let keep = if pairs.iter().any(|(key, _)| *key == "permissionMode") {
         let mode = crate::bots::workers::permission(&bot);

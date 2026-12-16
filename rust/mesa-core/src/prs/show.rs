@@ -18,7 +18,7 @@ const QUERY: &str = "query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
     pullRequest(number: $number) {
       ...PrFacts
-      body baseRefName additions deletions
+      body baseRefName headRefOid additions deletions
       autoMergeRequest { mergeMethod }
       files(first: 100) { nodes { path additions deletions } }
       head: commits(last: 1) { nodes { commit { statusCheckRollup { state contexts(first: 50) { nodes {
@@ -464,6 +464,9 @@ fn github_read(raw: &Value) -> Option<PrRead> {
     detail.insert("body".into(), json!(text_of(node, "body")?));
     detail.insert("base".into(), json!(text_of(node, "baseRefName")?));
     detail.insert("headRef".into(), json!(format!("pull/{}/head", pr.number)));
+    if let Some(sha) = node.get("headRefOid").and_then(Value::as_str) {
+        detail.insert("headSha".into(), json!(sha));
+    }
     detail.insert("additions".into(), int("additions")?);
     detail.insert("deletions".into(), int("deletions")?);
     detail.insert("checks".into(), checks);
@@ -490,6 +493,7 @@ pub fn show_bitbucket(repo: &str, number: f64) -> Result<PrRead, ReadFailure> {
         "get",
         &n,
         "--comments",
+        "--statuses",
         "--repo",
         repo,
     ]);
@@ -622,6 +626,9 @@ fn bitbucket_read(raw: &Value, me: &str, files: Vec<Value>) -> Option<PrRead> {
     );
     detail.insert("base".into(), raw["destination"]["branch"]["name"].clone());
     detail.insert("headRef".into(), raw["source"]["branch"]["name"].clone());
+    if let Some(sha) = raw["source"]["commit"]["hash"].as_str() {
+        detail.insert("headSha".into(), json!(sha));
+    }
     detail.insert("additions".into(), json!(sum("additions")));
     detail.insert("deletions".into(), json!(sum("deletions")));
     detail.insert("checks".into(), checks);

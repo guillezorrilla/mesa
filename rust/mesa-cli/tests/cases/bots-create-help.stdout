@@ -3,13 +3,16 @@ Usage: mesa bots create [name] [flags]
 Make a bot: a named agent with goals, a purpose and a memory of its own, kept in the vault note bots/<name>.md. Needs a name or a --goal, which then names it. With no --purpose its first chat sets it up: it asks for a goal, milestones and check-ins
 
 Flags:
-  --goal <string>     Its first standing goal, such as "Keep the tests steady"
-  --purpose <string>  What the bot is for, in your words; it goes in its vault note
-  --project <string>  The project it works on; default: none (General)
-  --avatar <string>   Its animal and colour, such as fox-blue (mesa bots avatars); default: picked from its name, one no other bot has
-  --agent <string>    claude or codex; default: the project mesa.yaml, else the profile default
-  --model <string>    The model of its Home session; default: the agent's own
-  --effort <string>   The effort of its Home session; default: the agent's own
+  --goal <string>      Its first standing goal, such as "Keep the tests steady"
+  --purpose <string>   What the bot is for, in your words; it goes in its vault note
+  --project <string>   The project it works on; default: none (General)
+  --avatar <string>    Its animal and colour, such as fox-blue (mesa bots avatars); default: picked from its name, one no other bot has
+  --agent <string>     claude or codex; default: the project mesa.yaml, else the profile default
+  --model <string>     The model of its Home session; default: the agent's own
+  --effort <string>    The effort of its Home session; default: the agent's own
+  --template <string>  Start from a template (mesa bots templates): its goal, purpose and rules, every rule switched off; the other flags change what it fills in
+  --enable <string>    With --template, its rules to switch on, such as failed-check,weekly; default: none
+  --dry-run            With --template, print what would be written and write nothing
 
 Global flags:
   --profile <string>  Select the profile (default: MESA_PROFILE, else "default")

@@ -2,6 +2,7 @@ import type { AutomationRule } from '@mesa/core';
 import { AGENT_STATES } from '@mesa/core/browser';
 import {
   Activity,
+  CircleCheck,
   CircleX,
   Clock,
   FileDiff,
@@ -11,6 +12,7 @@ import {
   MessageCircle,
   MessageSquareText,
   Ticket,
+  UserCheck,
 } from 'lucide-react';
 import { RadioGroup as RadioGroupPrimitive } from 'radix-ui';
 import { SectionLabel } from '@/components/SectionLabel';
@@ -36,6 +38,8 @@ export const TRIGGERS: [When, string, LucideIcon, string?][] = [
 const PR_EVENTS: [PrEvent, string, LucideIcon][] = [
   ['opened', 'Opened', GitPullRequest],
   ['check-failed', 'Check fails', CircleX],
+  ['checks-passed', 'Checks pass', CircleCheck],
+  ['review-asked', 'Your review is asked', UserCheck],
   ['review', 'Review', MessageSquareText],
   ['comment', 'Comment', MessageCircle],
 ];

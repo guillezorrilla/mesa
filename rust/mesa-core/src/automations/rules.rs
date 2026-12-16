@@ -326,7 +326,14 @@ fn long() -> S {
 }
 
 /// The events a `pr` rule can name.
-pub const PR_EVENTS: &[&str] = &["opened", "check-failed", "review", "comment"];
+pub const PR_EVENTS: &[&str] = &[
+    "opened",
+    "check-failed",
+    "checks-passed",
+    "review-asked",
+    "review",
+    "comment",
+];
 
 /// AutomationRuleSchema.
 pub(crate) fn rule_schema() -> S {

@@ -20,7 +20,14 @@ const REQUIRED_TRIGGER = {
   ticket: [],
 } as const;
 /** The pull request events a `when: pr` rule can start on. */
-export const PR_EVENTS = ['opened', 'check-failed', 'review', 'comment'] as const;
+export const PR_EVENTS = [
+  'opened',
+  'check-failed',
+  'checks-passed',
+  'review-asked',
+  'review',
+  'comment',
+] as const;
 const ACTION_FIELDS = {
   skill: ['skill', 'args', 'agent'],
   send: ['session', 'prompt'],

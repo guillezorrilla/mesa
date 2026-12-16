@@ -701,7 +701,7 @@ fn opened_for(call: &Call, config: Value, o: &Open, bot: Option<&Value>) -> Opti
         model: o.model,
         effort: o.effort,
     };
-    let deny = agents::review_deny(&agent, o.review.as_ref());
+    let deny = crate::bots::signoff::lead::deny(&agent, bot, o.review.as_ref());
     let command = |id: &str, goal: Option<&str>, dirs: &[String]| {
         agents::start_command(
             &agent,

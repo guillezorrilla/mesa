@@ -166,13 +166,7 @@ fn rules(file: &str) -> Result<Vec<Value>, Failure> {
 /// automations/describe.ts `describeAutomation` as `automationsList` prints a rule.
 fn listed(rule: &Value) -> String {
     let s = |k: &str| rule[k].as_str().unwrap_or_default();
-    let when = match s("when") {
-        "cron" => cron_words(s("cron")),
-        "file" => format!("When {} changes", s("file")),
-        "pr" => pr_words(s("pr"), s("project")),
-        "ticket" => ticket_words(rule["view"].as_str(), s("project")),
-        _ => format!("When a session becomes {}", s("state")),
-    };
+    let when = when_words(rule);
     let action = match s("run") {
         "skill" => format!("run skill {}", s("skill")),
         "send" => format!("message session {}", s("session")),
@@ -200,11 +194,25 @@ fn listed(rule: &Value) -> String {
     )
 }
 
+/// When `rule` fires, in words.
+pub(crate) fn when_words(rule: &Value) -> String {
+    let s = |k: &str| rule[k].as_str().unwrap_or_default();
+    match s("when") {
+        "cron" => cron_words(s("cron")),
+        "file" => format!("When {} changes", s("file")),
+        "pr" => pr_words(s("pr"), s("project")),
+        "ticket" => ticket_words(rule["view"].as_str(), s("project")),
+        _ => format!("When a session becomes {}", s("state")),
+    }
+}
+
 /// describe.ts `prWords`: a pull request event in `project`, in words.
 fn pr_words(event: &str, project: &str) -> String {
     match event {
         "opened" => format!("When a pull request opens in {project}"),
         "check-failed" => format!("When a check fails on a pull request in {project}"),
+        "checks-passed" => format!("When the checks of a pull request in {project} pass"),
+        "review-asked" => format!("When a pull request in {project} asks for your review"),
         "review" => format!("When a pull request in {project} gets a review"),
         _ => format!("When a pull request in {project} gets a comment"),
     }

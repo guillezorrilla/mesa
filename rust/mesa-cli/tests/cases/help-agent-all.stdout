@@ -374,7 +374,7 @@ Example: `mesa --profile restored backup restore --vault /tmp/restored-vault /tm
 
 ## bots
 
-### `mesa bots create [name] [--goal <string>] [--purpose <string>] [--project <string>] [--avatar <string>] [--agent <string>] [--model <string>] [--effort <string>]`
+### `mesa bots create [name] [--goal <string>] [--purpose <string>] [--project <string>] [--avatar <string>] [--agent <string>] [--model <string>] [--effort <string>] [--template <string>] [--enable <string>] [--dry-run]`
 
 Make a bot: a named agent with goals, a purpose and a memory of its own, kept in the vault note bots/<name>.md. Needs a name or a --goal, which then names it. With no --purpose its first chat sets it up: it asks for a goal, milestones and check-ins
 
@@ -385,8 +385,19 @@ Make a bot: a named agent with goals, a purpose and a memory of its own, kept in
 - `--agent <string>`: claude or codex; default: the project mesa.yaml, else the profile default
 - `--model <string>`: The model of its Home session; default: the agent's own
 - `--effort <string>`: The effort of its Home session; default: the agent's own
+- `--template <string>`: Start from a template (mesa bots templates): its goal, purpose and rules, every rule switched off; the other flags change what it fills in
+- `--enable <string>`: With --template, its rules to switch on, such as failed-check,weekly; default: none
+- `--dry-run`: With --template, print what would be written and write nothing
 
 Example: `mesa bots create scout --project lantern-cove --purpose "Watch the tide-table issues"`
+
+### `mesa bots templates [--project <string>]`
+
+The templates a new bot can start from, Mesa's own and those in the profile folder's templates/bots/, each with what it does, its goal and rules, and whether this project has what it needs
+
+- `--project <string>`: The project the bot would work on; without one, a template that needs a project says so
+
+Example: `mesa bots templates --project lantern-cove`
 
 ### `mesa bots avatars [--for <string>]`
 
@@ -410,7 +421,7 @@ Example: `mesa bots show scout`
 
 ### `mesa bots set <name> [pairs...] [--check] [--widen]`
 
-Change a bot: name, avatar (an id of mesa bots avatars), purpose, project, agent, model, effort, permissionMode (ask, edits, trust), workerModel, workerEffort, maxWorkers (0 is no limit), skills (comma-separated), branchPrefix, budgetUsdPerWeek (past it its Heartbeat and check-ins are skipped; 0 is none), showInSessions; several at once, all or none. An empty value clears one. Says whether each applies now or from its next Home session, and which sessions keep their permission mode
+Change a bot: name, avatar (an id of mesa bots avatars), purpose, project, agent, model, effort, permissionMode (ask, edits, trust), workerModel, workerEffort, maxWorkers (0 is no limit), skills (comma-separated), branchPrefix, budgetUsdPerWeek (past it its Heartbeat and check-ins are skipped; 0 is none), showInSessions, signoff (the lead its pull requests wait for), signoffLines (makes it a lead: the most changed lines it signs off by itself); several at once, all or none. An empty value clears one. Says whether each applies now or from its next Home session, and which sessions keep their permission mode
 
 - `--check`: Change nothing: say when each change would apply, and which need --widen
 - `--widen`: Agree to a change that lets the bot do more without asking: more workers, or a permissionMode nearer trust than the one chosen
@@ -665,6 +676,30 @@ Make a bot from a file of mesa bots export: every rule and check-in switched off
 - `--yes`: Do not ask
 
 Example: `mesa bots import scout.bot.json --project lantern-cove`
+
+### `mesa bots signoffs [name]`
+
+The pull requests leads were asked about, newest first: each with its state (waiting, signed-off, changes, needs-you), the reason, and the agent and model that wrote and reviewed it
+
+Example: `mesa bots signoffs`
+
+### `mesa bots signoff check <pr> [--project <string>]`
+
+For a lead, from its own session: whether a pull request is ready to review, which session wrote it on which agent and model, why a person has to decide whatever the review says, and what to do next
+
+- `--project <string>`: Its project; default: the lead's
+
+Example: `mesa bots signoff check 12`
+
+### `mesa bots signoff record <pr> <verdict> --reason <string> [--project <string>] [--by <string>]`
+
+For a lead, from its own session: its one verdict on a pull request, signed-off, changes or needs-you. Mesa posts it as one comment, sends changes to the session that wrote it, and lets the report that waited go; it never merges or approves
+
+- `--reason <string>` (required): Why, or each change to make
+- `--project <string>`: Its project; default: the lead's
+- `--by <string>`: The worker of yours that reviewed it, when you did not
+
+Example: `mesa bots signoff record 12 signed-off --reason "Meets every criterion of the issue"`
 
 ### `mesa bots reports <name>`
 
@@ -2483,7 +2518,7 @@ Example: `mesa projects discover ~/src`
 
 ### `mesa projects set <project> <path> [value] [--unset]`
 
-Override a profile worktree or terminal setting in a project's mesa.yaml
+Override a profile worktree or terminal setting in a project's mesa.yaml, or say which paths a person signs off (signoff.human, such as '[billing, db/*.sql]')
 
 - `--unset`: Remove the override, so the profile's setting applies
 

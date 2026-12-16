@@ -19,7 +19,7 @@ The private file is `~/.mesa/work/automations.yaml`, an array of rules. Rule nam
 | `when: cron` | `cron: "*/2 * * * *"`: minute, hour, day of month, month, weekday |
 | `when: file` | `file: docs/spec.md`: path within the project |
 | `when: state` | `state: idle`: working, waiting-permission, waiting-question, idle, done or failed |
-| `when: pr` | `pr: check-failed`: opened, check-failed, review or comment, on an open pull request of the project |
+| `when: pr` | `pr: check-failed`: opened, check-failed, checks-passed, review-asked (your review), review or comment, on an open pull request of the project |
 | `when: ticket` | optional `view: Sprint`: one of the project's followed ticket views; without it, every followed view |
 
 A pull request rule reads the project's forge from its `origin` remote: GitHub with `gh`, Bitbucket Cloud with `twg` (`mesa prs setup` shows whether each is ready). Each tick lists the open pull requests with their checks, reviews and comments; Bitbucket's failed checks are the head commit's build statuses. A fork's pull request never triggers. The first look records what is there and queues nothing; each later event queues one run, once. A CLI that is missing, signed out or not answering queues nothing, and `automations status --json` shows it under `forges`.

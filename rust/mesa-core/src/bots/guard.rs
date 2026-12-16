@@ -65,6 +65,7 @@ const MILESTONES: &str =
 
 /// Refuses `call` from a bot's session when it is the person's to decide, when it acts on another bot, or changes a permission mode.
 pub(crate) fn check(call: &Call) -> Result<(), Failure> {
+    crate::bots::signoff::lead::guard(call)?;
     let name = call.name.as_str();
     let persons = PERSONS.iter().find(|(person, _)| *person == name);
     let to_bot = matches!(

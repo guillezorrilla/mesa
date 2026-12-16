@@ -4,7 +4,7 @@
 use serde_json::{Value, json};
 
 use crate::automations::rules::{self, TRIGGERS};
-use crate::bots::goals;
+use crate::bots::{goals, proactive};
 use crate::cli::output::Failure;
 use crate::shared::untrusted::typeable;
 
@@ -34,6 +34,18 @@ pub(crate) fn rule_keys() -> Vec<&'static str> {
         .chain(triggers)
         .chain(["prompt"])
         .collect()
+}
+
+/// What the file says of one rule, `given`, as a rule that asks `bot`.
+pub(crate) fn rule(bot: &Value, given: &Value) -> Value {
+    let mut rule = proactive::rule(bot, "", &Value::Null);
+    if let (Some(rule), Value::Object(given)) = (rule.as_object_mut(), only(given, &rule_keys())) {
+        for key in ["name", "when", "cron", "preset"] {
+            rule.shift_remove(key);
+        }
+        rule.extend(given);
+    }
+    rule
 }
 
 /// The file of the record `bot` with its `purpose`, its `rules` and the `lessons` the person gives.

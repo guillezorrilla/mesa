@@ -15,7 +15,7 @@ use crate::shared::untrusted::short;
 
 /// reports.ts MESSAGE_CHARS, REPORT_CHARS, MAX_FILES, PATH_CHARS.
 const MESSAGE_CHARS: usize = 2_000;
-const REPORT_CHARS: usize = 600;
+pub(crate) const REPORT_CHARS: usize = 600;
 const MAX_FILES: usize = 20;
 const PATH_CHARS: usize = 200;
 
@@ -141,26 +141,15 @@ fn reported(call: &Call) -> Result<ExitCode, Failure> {
     if let Some(d) = details {
         report.insert("details".into(), json!(d));
     }
-    let report = Value::Object(report);
-    let written = ledger::change(file, |mut state| {
-        let child = report["child"].clone();
-        let pending: Vec<Value> = state["pending"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter(|r| {
-                r["child"] != child || !(ledger::is_explicit(&r["kind"]) || r["kind"] == "finished")
-            })
-            .cloned()
-            .collect();
-        state["pending"] = Value::Array(ledger::add_report(&pending, report.clone()));
-        state["explicit"]
-            .as_object_mut()?
-            .insert(id.clone(), report.clone());
-        ledger::with_latest(state["latest"].as_object_mut()?, &report);
-        Some((state, ()))
-    });
-    written_or(written, file)?;
+    let mut report = Value::Object(report);
+    if kind == "done" {
+        use crate::bots::signoff::hold::{Report, taken};
+        report = match taken(call, &child, text, report)? {
+            Report::Goes(report) => report,
+            Report::Waits(said) => return Ok(say_data(call.json, &json!({"waits": said}), &said)),
+        };
+    }
+    kept(call, &report, true)?;
     let outcome = report["outcome"]
         .as_str()
         .map(|o| format!(" ({o})"))
@@ -169,8 +158,37 @@ fn reported(call: &Call) -> Result<ExitCode, Failure> {
     Ok(say_data(call.json, &json!({"report": report}), &text))
 }
 
+/// `report` kept as what its child said last, in the place of what it said before; `pending` for its
+/// parent too.
+pub(crate) fn kept(call: &Call, report: &Value, pending: bool) -> Result<(), Failure> {
+    let file = crate::profile::context::path_of(call, "reports");
+    let file = Path::new(&file);
+    let written = ledger::change(file, |mut state| {
+        let child = &report["child"];
+        if pending {
+            let waiting: Vec<Value> = state["pending"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|r| {
+                    r["child"] != *child
+                        || !(ledger::is_explicit(&r["kind"]) || r["kind"] == "finished")
+                })
+                .cloned()
+                .collect();
+            state["pending"] = Value::Array(ledger::add_report(&waiting, report.clone()));
+        }
+        state["explicit"]
+            .as_object_mut()?
+            .insert(child.as_str()?.to_owned(), report.clone());
+        ledger::with_latest(state["latest"].as_object_mut()?, report);
+        Some((state, ()))
+    });
+    written_or(written, file)
+}
+
 /// The ledger's change, or its error.
-fn written_or<R>(written: Option<Result<R, String>>, file: &Path) -> Result<R, Failure> {
+pub(crate) fn written_or<R>(written: Option<Result<R, String>>, file: &Path) -> Result<R, Failure> {
     match written {
         Some(Ok(r)) => Ok(r),
         Some(Err(message)) => Err(Failure::new("invalid_config", message)),

@@ -31,6 +31,8 @@ function cronWords(expression: string) {
 function prWords(event: AutomationRule['pr'], project: string) {
   if (event === 'opened') return `When a pull request opens in ${project}`;
   if (event === 'check-failed') return `When a check fails on a pull request in ${project}`;
+  if (event === 'checks-passed') return `When the checks of a pull request in ${project} pass`;
+  if (event === 'review-asked') return `When a pull request in ${project} asks for your review`;
   if (event === 'review') return `When a pull request in ${project} gets a review`;
   return `When a pull request in ${project} gets a comment`;
 }

@@ -646,9 +646,33 @@
         "effort": {
           "type": "string",
           "description": "The effort of its Home session; default: the agent's own"
+        },
+        "template": {
+          "type": "string",
+          "description": "Start from a template (mesa bots templates): its goal, purpose and rules, every rule switched off; the other flags change what it fills in"
+        },
+        "enable": {
+          "type": "string",
+          "description": "With --template, its rules to switch on, such as failed-check,weekly; default: none"
+        },
+        "dry-run": {
+          "type": "boolean",
+          "description": "With --template, print what would be written and write nothing"
         }
       },
       "example": "mesa bots create scout --project lantern-cove --purpose \"Watch the tide-table issues\""
+    },
+    {
+      "name": "bots templates",
+      "summary": "The templates a new bot can start from, Mesa's own and those in the profile folder's templates/bots/, each with what it does, its goal and rules, and whether this project has what it needs",
+      "args": [],
+      "flags": {
+        "project": {
+          "type": "string",
+          "description": "The project the bot would work on; without one, a template that needs a project says so"
+        }
+      },
+      "example": "mesa bots templates --project lantern-cove"
     },
     {
       "name": "bots avatars",
@@ -678,7 +702,7 @@
     },
     {
       "name": "bots set",
-      "summary": "Change a bot: name, avatar (an id of mesa bots avatars), purpose, project, agent, model, effort, permissionMode (ask, edits, trust), workerModel, workerEffort, maxWorkers (0 is no limit), skills (comma-separated), branchPrefix, budgetUsdPerWeek (past it its Heartbeat and check-ins are skipped; 0 is none), showInSessions; several at once, all or none. An empty value clears one. Says whether each applies now or from its next Home session, and which sessions keep their permission mode",
+      "summary": "Change a bot: name, avatar (an id of mesa bots avatars), purpose, project, agent, model, effort, permissionMode (ask, edits, trust), workerModel, workerEffort, maxWorkers (0 is no limit), skills (comma-separated), branchPrefix, budgetUsdPerWeek (past it its Heartbeat and check-ins are skipped; 0 is none), showInSessions, signoff (the lead its pull requests wait for), signoffLines (makes it a lead: the most changed lines it signs off by itself); several at once, all or none. An empty value clears one. Says whether each applies now or from its next Home session, and which sessions keep their permission mode",
       "args": [
         "name",
         "pairs..."
@@ -1174,6 +1198,52 @@
         }
       },
       "example": "mesa bots import scout.bot.json --project lantern-cove"
+    },
+    {
+      "name": "bots signoffs",
+      "summary": "The pull requests leads were asked about, newest first: each with its state (waiting, signed-off, changes, needs-you), the reason, and the agent and model that wrote and reviewed it",
+      "args": [
+        "name?"
+      ],
+      "example": "mesa bots signoffs"
+    },
+    {
+      "name": "bots signoff check",
+      "summary": "For a lead, from its own session: whether a pull request is ready to review, which session wrote it on which agent and model, why a person has to decide whatever the review says, and what to do next",
+      "args": [
+        "pr"
+      ],
+      "flags": {
+        "project": {
+          "type": "string",
+          "description": "Its project; default: the lead's"
+        }
+      },
+      "example": "mesa bots signoff check 12"
+    },
+    {
+      "name": "bots signoff record",
+      "summary": "For a lead, from its own session: its one verdict on a pull request, signed-off, changes or needs-you. Mesa posts it as one comment, sends changes to the session that wrote it, and lets the report that waited go; it never merges or approves",
+      "args": [
+        "pr",
+        "verdict"
+      ],
+      "flags": {
+        "reason": {
+          "type": "string",
+          "required": true,
+          "description": "Why, or each change to make"
+        },
+        "project": {
+          "type": "string",
+          "description": "Its project; default: the lead's"
+        },
+        "by": {
+          "type": "string",
+          "description": "The worker of yours that reviewed it, when you did not"
+        }
+      },
+      "example": "mesa bots signoff record 12 signed-off --reason \"Meets every criterion of the issue\""
     },
     {
       "name": "bots reports",
@@ -4414,7 +4484,7 @@
     },
     {
       "name": "projects set",
-      "summary": "Override a profile worktree or terminal setting in a project's mesa.yaml",
+      "summary": "Override a profile worktree or terminal setting in a project's mesa.yaml, or say which paths a person signs off (signoff.human, such as '[billing, db/*.sql]')",
       "args": [
         "project",
         "path",

@@ -1,0 +1,31 @@
+id: daily-standup
+group: Your day
+name: Daily standup
+pitch: Tells you each morning what your sessions did yesterday.
+purpose: >-
+  Start my day with what my sessions and bots did yesterday, what waits for me, and what is worth
+  doing first.
+does:
+  - Sums up what your sessions finished yesterday
+  - Lists what waits for you, the oldest first
+  - Suggests what to start with
+goals:
+  - text: I know where my work stands before I open anything
+    milestones:
+      - text: Nothing waits for me longer than a day without my knowing
+        measure: things that waited for me more than a day
+        target: "0"
+rules:
+  - name: morning
+    note: Sums up yesterday in its chat
+    when: cron
+    cron: 0 9 * * 1-5
+    prompt: >-
+      Write my standup from mesa sessions --all --json and mesa usage --json: what my sessions
+      finished since yesterday morning, one line each with its project; what waits for me, the oldest
+      first; and the one thing to start with and why. Leave out sessions that did nothing. At most
+      twelve lines.
+checkIns: {}
+permissionMode: trust
+needs: []
+avatar: rabbit-pink

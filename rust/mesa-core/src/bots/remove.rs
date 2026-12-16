@@ -6,7 +6,7 @@ use std::process::ExitCode;
 use serde_json::{Value, json};
 
 use crate::bots::crew::{self, Crew};
-use crate::bots::{note, store};
+use crate::bots::{note, signoff, store};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 
@@ -32,6 +32,13 @@ pub(crate) fn removed(
             ids.join(", ")
         );
         return Err(Failure::new("usage", message).with(json!({"sessions": ids})));
+    }
+    if let led @ [first, ..] = &signoff::lead::led_by(&store::list(call)?, name)[..] {
+        let message = format!(
+            "{name} signs off the work of {}: give each another lead, or none (mesa bots set {first} signoff \"\"), then remove it",
+            led.join(", ")
+        );
+        return Err(Failure::new("usage", message));
     }
     for record in &live {
         stop(call, record)?;

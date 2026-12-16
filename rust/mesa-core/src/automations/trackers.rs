@@ -46,28 +46,43 @@ fn unavailable(provider: Option<&str>, reason: &str) -> Value {
     json!({"provider": provider, "state": "unavailable", "reason": reason})
 }
 
-/// One project's tracker state and, when every followed view reads, their ticket ids.
-fn read(src: &Sources, tickets: &Value, project: &str) -> (Value, Option<Vec<ViewIds>>) {
+/// The tracker of `project` and the views it follows there, once it is connected; else the state
+/// that says what is missing.
+pub(crate) fn connected(
+    src: &Sources,
+    tickets: &Value,
+    project: &str,
+) -> Result<(String, Vec<Value>), Value> {
     let (tracker, views) = read_views(tickets, project);
     let Some(tracker) = tracker.clone().filter(|_| !views.is_empty()) else {
         let reason = format!("{project} follows no ticket view; see mesa tickets follow");
-        return (
-            json!({"provider": tracker, "state": "no-views", "reason": reason}),
-            None,
-        );
+        return Err(json!({"provider": tracker, "state": "no-views", "reason": reason}));
     };
     let provider = Some(tracker.as_str());
     let source = crate::tickets::service::source_of(&tracker);
-    let not_connected = |reason: &str| json!({"provider": tracker, "state": "not-connected", "reason": reason, "connect": source});
     match src.sites(source) {
-        None => return (unavailable(provider, UNREAD), None),
-        Some(Err(f)) => return (unavailable(provider, &f.message), None),
+        None => Err(unavailable(provider, UNREAD)),
+        Some(Err(f)) => Err(unavailable(provider, &f.message)),
         Some(Ok(sites)) if sites.as_ref().is_none_or(|s| s.is_empty()) => {
             let reason = crate::sources::fetch::not_connected(source).message;
-            return (not_connected(&reason), None);
+            Err(not_connected(&tracker, &reason))
         }
-        Some(Ok(_)) => {}
+        Some(Ok(_)) => Ok((tracker, views)),
     }
+}
+
+fn not_connected(tracker: &str, reason: &str) -> Value {
+    let source = crate::tickets::service::source_of(tracker);
+    json!({"provider": tracker, "state": "not-connected", "reason": reason, "connect": source})
+}
+
+/// One project's tracker state and, when every followed view reads, their ticket ids.
+fn read(src: &Sources, tickets: &Value, project: &str) -> (Value, Option<Vec<ViewIds>>) {
+    let (tracker, views) = match connected(src, tickets, project) {
+        Ok(found) => found,
+        Err(state) => return (state, None),
+    };
+    let provider = Some(tracker.as_str());
     let mut read = Vec::new();
     for view in &views {
         let listed = match crate::tickets::service::provider_read(src, view) {
@@ -77,7 +92,7 @@ fn read(src: &Sources, tickets: &Value, project: &str) -> (Value, Option<Vec<Vie
                     .as_ref()
                     .is_some_and(|d| d.get("connect").is_some()) =>
             {
-                return (not_connected(&f.message), None);
+                return (not_connected(&tracker, &f.message), None);
             }
             Some(Err(f)) => return (unavailable(provider, &f.message), None),
             Some(Ok(listed)) => listed,
