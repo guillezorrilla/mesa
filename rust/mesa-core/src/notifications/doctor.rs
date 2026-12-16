@@ -361,6 +361,14 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_mark_on_a_notice_kept_elsewhere_stays() {
+        let mark = json!(["2026-12-12T20:39:15.168Z:proposal:p1"]);
+        let state = json!({"read": mark, "cleared": [], "seenVersion": "1.0.0"});
+        let next = merged(&state, &[], "2026-12-13T20:39:15.168Z", "1.0.0").unwrap();
+        assert_eq!(next["read"], mark);
+    }
+
+    #[test]
     fn iso_times_read_as_date_parse_reads_them() {
         assert_eq!(iso_ms("1970-01-01T00:00:00.000Z"), Some(0));
         assert_eq!(iso_ms("2026-12-12T20:39:15.168Z"), Some(1_797_107_955_168));

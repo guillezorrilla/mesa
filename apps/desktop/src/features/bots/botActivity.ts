@@ -70,7 +70,7 @@ export const lastWords = (home: BotSession | undefined) => {
   if (home?.lastReply) return plainLine(home.lastReply.text);
   // It answers its brief first, so one at rest has said something that no hook brought.
   return home?.agent === 'codex' && home.lastState.state === 'idle'
-    ? "Its words need Mesa's Codex hooks: trust them with /hooks in Codex"
+    ? "Its words could not be read: trust Mesa's hooks at the next Codex start"
     : 'Nothing said yet';
 };
 

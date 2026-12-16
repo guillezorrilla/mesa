@@ -49,6 +49,17 @@ fn bots_create_writes_the_record_and_its_note() {
 }
 
 #[test]
+fn a_new_bot_says_what_it_needs_to_work_by_itself_until_the_scheduler_is_there() {
+    let live = Live::new();
+    let (_, said, _) = live.run(&["bots", "create", "scout"], "", &[]);
+    assert!(said.contains("mesa automations install"), "{said}");
+    assert!(said.contains("chat works without it"), "{said}");
+    common::bots::scheduled(&live);
+    let (_, said, _) = live.run(&["bots", "create", "tide"], "", &[]);
+    assert!(!said.contains("automations install"), "{said}");
+}
+
+#[test]
 fn bots_have_an_avatar_of_their_own() {
     let live = Live::new();
     let avatar = |args: &[&str]| {

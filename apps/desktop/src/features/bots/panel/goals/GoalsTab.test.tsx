@@ -47,6 +47,7 @@ test('the first goal is a card with its readings and reports, the next a line, t
   const { views } = await goals();
   const card = named('CI on main stays green');
   expect(card?.textContent).toContain('7 of 14 days');
+  expect(card?.textContent).toContain('Measured by days since a red build');
   expect(
     named('Readings 3, 7, target 14')?.querySelector('[data-testid="target-line"]'),
   ).not.toBeNull();

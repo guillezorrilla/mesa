@@ -16,6 +16,7 @@ test('a target to reach is a share of it, one to come down to the other way roun
   expect(of('8 minutes or less', '6').share).toBe(1);
   expect(of('8', '20', '14 min').share).toBe(0.5);
   expect(of('0', '10', '4').share).toBe(0.6);
+  expect(of('2 or less', '3', '3').share).toBe(0);
   expect(of('1,200', '300').share).toBe(0.25);
 });
 

@@ -60,6 +60,11 @@ test('what waits on the person counts once, and a pause is said beside it', () =
   ]);
 });
 
+test('a Codex bot at rest whose words no hook brought says why', () => {
+  expect(of([home({ agent: 'codex' })])[1]).toContain("trust Mesa's hooks");
+  expect(of([home({ agent: 'codex', lastReply: said })])[1]).toBe('The flaky test is fixed.');
+});
+
 test('a failure its chat has answered since is no longer news', () => {
   const broke = worker('dddddddd', { ...in_('idle', 40), ...failedReport(40) });
   expect(of([home({ lastReply: said }), broke])).toEqual(['idle', 'The flaky test is fixed.', 0]);

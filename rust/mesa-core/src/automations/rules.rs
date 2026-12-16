@@ -56,8 +56,18 @@ fn add(call: &Call) -> Result<ExitCode, ExitCode> {
         .and_then(|rule| replaced(call, &Value::Null, &rule).map(|()| rule))
         .map_err(|f| f.answer(json))?;
     let name = rule["name"].as_str().unwrap_or_default();
-    let text = format!("Added {name}; install the scheduler explicitly to run rules.");
-    Ok(say_data(json, &rule, &text))
+    let text = format!("Added {name}");
+    Ok(say_data(json, &rule, &with_scheduler(call, &rule, text)))
+}
+
+/// `text`, and that nothing runs `rule` while it is on and the scheduler is not installed.
+fn with_scheduler(call: &Call, rule: &Value, text: String) -> String {
+    let on = rule["enabled"] == true;
+    let missing = on.then(|| crate::automations::scheduler::missing(call, true));
+    match missing.flatten() {
+        Some(missing) => format!("{text}\n{missing}"),
+        None => text,
+    }
 }
 
 /// The rule a person or a bot wrote as `text`, not checked yet.
@@ -280,7 +290,12 @@ pub fn change(call: &Call) -> Result<ExitCode, ExitCode> {
         _ => "Disabled",
     };
     let shown = changed["name"].as_str().unwrap_or_default();
-    Ok(say_data(json, &changed, &format!("{verb} {shown}")))
+    let text = format!("{verb} {shown}");
+    let text = match call.name.as_str() {
+        "automations enable" => with_scheduler(call, &changed, text),
+        _ => text,
+    };
+    Ok(say_data(json, &changed, &text))
 }
 
 /// rules.ts `update`: `changeYaml` over the rules, checked again and written with the header.

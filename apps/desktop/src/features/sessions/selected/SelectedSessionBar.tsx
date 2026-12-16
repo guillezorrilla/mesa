@@ -64,14 +64,14 @@ export function SelectedSessionBar({
       <Button
         variant="ghost"
         size="sm"
-        className="px-0 text-muted-foreground"
+        className="min-w-0 shrink px-0 text-muted-foreground"
         onClick={() =>
           row?.project && row.project !== GENERAL_PROJECT && onProject
             ? onProject(row.project)
             : onSessions?.()
         }
       >
-        {projectLabel(row?.project ?? null)}
+        <span className="truncate">{projectLabel(row?.project ?? null)}</span>
       </Button>
       <span className="text-muted-foreground">/</span>
       {row?.managed && <BotMark bot={row.bot} />}

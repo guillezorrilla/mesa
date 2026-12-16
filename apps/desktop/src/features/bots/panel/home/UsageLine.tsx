@@ -90,7 +90,7 @@ function UsageCard({ bot }: { bot: Bot }) {
           {data.excluded > 0 && (
             <Muted size="xs">
               {cost === null
-                ? 'Its tokens are counted, but Mesa has no price for its model. Set one in Settings, Usage.'
+                ? 'Its tokens are counted, but Mesa has no price for its model. Set one in its config, under usage.prices.'
                 : 'Leaves out what could not be priced, so it may be more.'}
             </Muted>
           )}

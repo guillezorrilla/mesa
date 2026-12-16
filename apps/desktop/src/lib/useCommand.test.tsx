@@ -85,7 +85,7 @@ test('a screen shown again starts from its last reply while it reloads', async (
 
 test('a refreshing read alerts a failure once, and again only after it recovers', async () => {
   const broken = () => failure('sessions: cannot read', 'invalid_config');
-  const replies = [broken(), broken(), broken(), envelope(PROJECTS), broken()];
+  const replies = [broken(), broken(), broken(), broken(), envelope(PROJECTS), broken()];
   const { bridge } = fakeBridge({ projects: () => replies.shift() });
   function Projects() {
     const { refresh } = useCommand('projects.list');
@@ -95,7 +95,16 @@ test('a refreshing read alerts a failure once, and again only after it recovers'
       </button>
     );
   }
-  const byTestId = await renderWithMesa(<Projects />, bridge);
+  function Screen() {
+    const [opened, setOpened] = useState(0);
+    return (
+      <>
+        <Projects key={opened} />
+        <button type="button" data-testid="reopen" onClick={() => setOpened(opened + 1)} />
+      </>
+    );
+  }
+  const byTestId = await renderWithMesa(<Screen />, bridge);
   const refresh = () => click(byTestId('refresh')[0]);
   expect(toastTexts(byTestId)).toEqual(['sessions: cannot read']);
   await click(
@@ -104,6 +113,9 @@ test('a refreshing read alerts a failure once, and again only after it recovers'
   // The same failure on the next refreshes: the dismissed alert stays closed.
   await refresh();
   await refresh();
+  expect(toastTexts(byTestId)).toEqual([]);
+  // Nor on a screen opened again.
+  await click(byTestId('reopen')[0]);
   expect(toastTexts(byTestId)).toEqual([]);
   // It recovers, then fails again: that is news, so it alerts.
   await refresh();
