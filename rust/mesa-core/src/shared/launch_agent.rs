@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
+use crate::cli::output::Failure;
 use crate::shared::process::Ran;
 
 /// What a failed look or change throws (core's MesaError code and message), which the phone
@@ -19,6 +20,12 @@ impl Threw {
     }
     fn usage(message: impl Into<String>) -> Self {
         Threw("usage", message.into())
+    }
+}
+
+impl From<Threw> for Failure {
+    fn from(Threw(code, message): Threw) -> Failure {
+        Failure::new(code, message)
     }
 }
 

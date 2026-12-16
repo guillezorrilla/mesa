@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::profile::config_set;
-use crate::receipts::write::{Action, record, recorded};
+use crate::receipts::write::{Action, record_or_warn, recorded};
 use crate::shared::state;
 use crate::shared::untrusted::short;
 use crate::slack::tokens::Tokens;
@@ -97,10 +97,7 @@ fn receipt(call: &Call, done: &str, team: &Value) -> (Value, Option<String>) {
         outputs: json!({"source": "slack", "sites": [team]}),
         ..Default::default()
     };
-    record(call, action).unwrap_or_else(|| {
-        let warning = "no receipt: the receipt could not be written";
-        (Value::Null, Some(warning.to_owned()))
-    })
+    record_or_warn(call, action)
 }
 
 pub(crate) fn connect(call: &Call) -> Result<ExitCode, Failure> {

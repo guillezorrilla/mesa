@@ -8,7 +8,8 @@ use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::shared::state;
 use crate::slack::names::{name, owner};
-use crate::slack::{api, mentions, settings, tokens};
+use crate::slack::post::whisper;
+use crate::slack::{mentions, settings, tokens};
 
 /// One note and one notice per author in this long.
 const TOLD_MS: i64 = 60 * 60 * 1000;
@@ -72,14 +73,8 @@ pub(crate) fn check(call: &Call, file: &Path, mention: &Value) -> Result<bool, F
         Verdict::Quietly(why) => ("refused", why, false),
         Verdict::Refused(why) => ("refused", why, !told(&mentions::all(file), mention)),
     };
-    let bot = match tell {
-        // Without the token they are refused all the same, with no names and no note.
-        true => tokens::read(&crate::profile::context::current(call))
-            .ok()
-            .flatten()
-            .map(|t| t.bot),
-        false => None,
-    };
+    // Without the token they are refused all the same, with no names and no note.
+    let bot = tell.then(|| tokens::bot(call)).flatten();
     let mut decided = json!({"decision": decision, "why": why});
     if tell {
         decided["told"] = json!(true);
@@ -96,29 +91,15 @@ pub(crate) fn check(call: &Call, file: &Path, mention: &Value) -> Result<bool, F
     if tell {
         // The notice first: the note says the person was told.
         crate::notifications::inbox::deliver(call);
-        if let Some(bot) = &bot
-            && let Err(refused) = note(bot, mention, &owner(bot, &slack))
-        {
-            eprintln!("{id}: the note was not sent: {}", refused.code);
+        if let Some(bot) = &bot {
+            let owner = owner(bot, &slack);
+            let note = format!("Only {owner} can ask this bot. They have been told.");
+            if let Err(refused) = whisper(bot, mention, &note) {
+                eprintln!("{id}: the note was not sent: {}", refused.code);
+            }
         }
     }
     Ok(decision == "accepted")
-}
-
-/// Tells the author of `mention`, and nobody else, that they cannot ask. Slack shows such a note in a
-/// thread only where one is already going on.
-fn note(bot: &str, mention: &Value, owner: &str) -> Result<Value, api::Refused> {
-    let text = format!("Only {owner} can ask this bot. They have been told.");
-    let s = |key: &str| mention[key].as_str().unwrap_or_default();
-    let mut args = vec![
-        ("channel", s("channel")),
-        ("user", s("user")),
-        ("text", text.as_str()),
-    ];
-    if mention.get("threadTs").is_some() {
-        args.push(("thread_ts", s("threadTs")));
-    }
-    api::call("chat.postEphemeral", bot, &args)
 }
 
 #[cfg(test)]

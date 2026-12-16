@@ -11,7 +11,8 @@ use crate::cli::output::Failure;
 use crate::sessions::input::send::waiting;
 use crate::shared::schema::iso_ms;
 use crate::shared::state::now_ms;
-use crate::slack::{asks, hand};
+use crate::slack::asks;
+use crate::slack::tell::tell;
 
 /// How long a Home that ended a turn must stay so: a prompt it had queued starts the next at once.
 const SETTLED_MS: i64 = 5_000;
@@ -20,8 +21,7 @@ const NO_TURN_MS: i64 = 60_000;
 
 /// Fails each sent ask whose turn is over: whether any is left to look at.
 pub(crate) fn look(call: &Call, file: &Path) -> Result<bool, Failure> {
-    let mut open = asks::all(file);
-    open.retain(|m| m["ask"]["state"] == asks::SENT);
+    let open = asks::in_state(file, &[asks::SENT]);
     if open.is_empty() {
         return Ok(false);
     }
@@ -43,8 +43,8 @@ pub(crate) fn look(call: &Call, file: &Path) -> Result<bool, Failure> {
         if over(row, sent, now_ms())
             && asks::fail(file, id, &[asks::SENT], "no-answer") == Some(true)
         {
-            hand::say(call, file, id, |_, _, owner| {
-                format!("No answer was written. Ask again or ask {owner}.")
+            tell(call, file, id, |_, _, owner| {
+                format!("No answer was written. Ask again or ask {}.", owner())
             });
         }
     }

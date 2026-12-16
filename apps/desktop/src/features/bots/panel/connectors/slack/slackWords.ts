@@ -1,5 +1,5 @@
 import type { SlackAsk, SlackGap, SlackStatus } from '@mesa/core';
-import { clock, stamp } from '../../../when';
+import { clock, sameDay, stamp } from '../../../when';
 
 export type ConnectedSlack = Extract<SlackStatus, { connected: true }>;
 
@@ -20,9 +20,7 @@ export function deafWords(slack: ConnectedSlack): { why: string; start?: string 
 
 /** When Slack was not listened to: 9:10 AM to 9:17 AM, with the date of another day. */
 export const gapWords = ({ from, to }: SlackGap, now: number) =>
-  `${stamp(from, now)} to ${
-    new Date(from).toDateString() === new Date(to).toDateString() ? clock(to) : stamp(to, now)
-  }`;
+  `${stamp(from, now)} to ${sameDay(from, to) ? clock(to) : stamp(to, now)}`;
 
 const STATE: Record<SlackAsk['state'], readonly [words: string, tone: string]> = {
   queued: ['Waits', 'text-state-waiting'],

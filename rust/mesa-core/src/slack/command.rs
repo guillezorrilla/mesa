@@ -24,7 +24,7 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
         "slack connect" => crate::slack::connect::connect(call),
         "slack disconnect" => crate::slack::connect::disconnect(call),
         "slack serve" => crate::slack::serve::answer(call),
-        "slack asks" if anyones => crate::slack::asks::list(call),
+        "slack asks" if anyones => crate::slack::asks_list::answer(call),
         "slack asks" => crate::slack::askers::switch(call),
         "slack reply" => crate::slack::reply::answer(call),
         "slack default" => crate::slack::default_bot::answer(call),

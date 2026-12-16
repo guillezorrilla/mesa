@@ -1,6 +1,6 @@
 import type { SlackStatus } from '@mesa/core';
 import { ExternalLink as LinkIcon } from 'lucide-react';
-import { type ComponentProps, useEffect, useRef, useState } from 'react';
+import { type ComponentProps, useState } from 'react';
 import { ActionDialog } from '@/components/ActionDialog';
 import { CopyField } from '@/components/CopyField';
 import { ExternalLink } from '@/components/ExternalLink';
@@ -10,9 +10,8 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useAct } from '@/lib/useAct';
 import { useCall, useCommand } from '@/lib/useCommand';
+import { type Step, useSetupSteps } from './useSetupSteps';
 
-const STEPS = ['create', 'app', 'bot', 'me', 'invite'] as const;
-type Step = (typeof STEPS)[number];
 /** What each field takes: the two tokens by their prefix, and a member id. */
 const TAKES = {
   app: /^xapp-\S+$/,
@@ -35,42 +34,9 @@ export function SlackSetupDialog(props: {
   const call = useCall();
   const toast = useToast();
   const { act, acting } = useAct();
-  // Again, its app is there, the person is known and it is in its channels.
-  const before: readonly Step[] = slack.connected ? ['create', 'me', 'invite'] : [];
-  const [done, setDone] = useState<ReadonlySet<Step>>(new Set(before));
-  const [folded, setFolded] = useState<ReadonlySet<Step>>(new Set(before));
+  const steps = useSetupSteps({ again: slack.connected, linked: manifest.data !== undefined });
+  const { done, folded, ready, mark, fold, finish } = steps;
   const [failure, setFailure] = useState<string>();
-  // An object, so the same step can be focused twice.
-  const [focus, setFocus] = useState<{ step: Step | 'submit' }>({
-    step: slack.connected ? 'app' : 'create',
-  });
-  const linked = manifest.data !== undefined;
-  const list = useRef<HTMLOListElement>(null);
-  useEffect(() => {
-    // Until it is read, there is no link to focus.
-    if (focus.step === 'create' && !linked) return;
-    const form = list.current?.closest('form');
-    form
-      ?.querySelector<HTMLElement>(
-        focus.step === 'submit'
-          ? '[type=submit]'
-          : `[data-step=${focus.step}] :is(input, a, button)`,
-      )
-      ?.focus();
-  }, [focus, linked]);
-
-  const mark = (step: Step, is: boolean) =>
-    setDone((all) => new Set(STEPS.filter((each) => (each === step ? is : all.has(each)))));
-  const fold = (step: Step, is: boolean) =>
-    setFolded((all) => new Set(STEPS.filter((each) => (each === step ? is : all.has(each)))));
-  /** `step` is finished: it folds, and the next one that is not gets the focus. */
-  const finish = (step: Step) => {
-    mark(step, true);
-    fold(step, true);
-    const next = STEPS.find((each) => each !== step && each !== 'invite' && !done.has(each));
-    setFocus({ step: next ?? 'submit' });
-  };
-  const ready = done.has('app') && done.has('bot') && done.has('me');
 
   const connect = (form: HTMLFormElement) => {
     const input = (step: FieldStep) => form.elements.namedItem(step) as HTMLInputElement;
@@ -82,11 +48,11 @@ export function SlackSetupDialog(props: {
       const result = await call('slack.connect', sent);
       if (!result.ok) {
         setFailure(result.error.message);
-        for (const step of ['app', 'bot'] as const) {
+        // The app token last, so that it has the focus.
+        for (const step of ['bot', 'app'] as const) {
           mark(step, false);
-          fold(step, false);
+          steps.open(step);
         }
-        setFocus({ step: 'app' });
         return undefined;
       }
       await props.onConnected();
@@ -99,7 +65,7 @@ export function SlackSetupDialog(props: {
   };
 
   const step = (name: Step, title: string, line?: string) => ({
-    n: STEPS.indexOf(name) + 1,
+    n: steps.number(name),
     title,
     line,
     done: done.has(name),
@@ -111,10 +77,7 @@ export function SlackSetupDialog(props: {
         className="-my-1 text-muted-foreground"
         aria-label={`Change: ${title}`}
         disabled={acting}
-        onClick={() => {
-          fold(name, false);
-          setFocus({ step: name });
-        }}
+        onClick={() => steps.open(name)}
       >
         Change
       </Button>
@@ -153,7 +116,7 @@ export function SlackSetupDialog(props: {
       size="wide"
       title={slack.connected ? 'Reconnect Slack' : 'Connect Slack'}
       description="About 5 minutes, once for this Mac. Tokens go to the Keychain, and Mesa listens from here: no cloud."
-      note={`${done.size} of ${STEPS.length} done`}
+      note={steps.progress}
       submit={{
         label: acting ? 'Checking...' : 'Check and connect',
         testId: 'slack-connect',
@@ -162,7 +125,7 @@ export function SlackSetupDialog(props: {
       onSubmit={connect}
       onCancel={props.onClose}
     >
-      <ol ref={list} className="grid gap-5">
+      <ol ref={steps.list} className="grid gap-5">
         <NumberedStep
           {...step('create', 'Create the app', 'Opens Slack with the settings filled in.')}
         >

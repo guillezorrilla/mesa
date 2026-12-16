@@ -364,11 +364,6 @@ fn under_lock<R>(file: &Path, f: impl FnOnce() -> R) -> Result<R, crate::cli::ou
     }
 }
 
-/// A launchd step's throw as core's error.
-fn failure(threw: Threw) -> Failure {
-    Failure::new(threw.0, threw.1)
-}
-
 fn locked(message: &str) -> Failure {
     Failure::new("locked", message)
 }
@@ -378,7 +373,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let file = PathBuf::from(crate::profile::context::path_of(call, "automationState"));
     let agent = Agent::scheduler(call)?;
     if call.name == "automations status" {
-        let data = ledger(&file).and_then(|ledger| status(&ledger, &agent).map_err(failure));
+        let data = ledger(&file).and_then(|ledger| status(&ledger, &agent).map_err(Failure::from));
         return Some(match data {
             Ok(data) => {
                 let text = crate::shared::yaml::write(&data, None);
@@ -434,7 +429,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         };
         if !install {
             if !flag(&now, "installed") && !flag(&now, "stopping") {
-                return Some(status(&now, &agent).map_err(failure));
+                return Some(status(&now, &agent).map_err(Failure::from));
             }
             let stopping = update(&file, |s| {
                 s.insert("installed".into(), json!(false));
@@ -444,7 +439,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 return Some(Err(failure));
             }
             if let Err(threw) = agent.uninstall() {
-                return Some(Err(failure(threw)));
+                return Some(Err(threw.into()));
             }
             for _ in 0..50 {
                 let s = match ledger(&file) {
@@ -458,7 +453,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                         next.shift_remove("stopping");
                         next.clone()
                     });
-                    return Some(after.and_then(|after| status(&after, &agent).map_err(failure)));
+                    return Some(
+                        after.and_then(|after| status(&after, &agent).map_err(Failure::from)),
+                    );
                 }
                 std::thread::sleep(std::time::Duration::from_millis(100));
             }
@@ -472,7 +469,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         if flag(&now, "installed") {
             let existing = match status(&now, &agent) {
                 Ok(existing) => existing,
-                Err(threw) => return Some(Err(failure(threw))),
+                Err(threw) => return Some(Err(threw.into())),
             };
             if existing["loaded"] != true {
                 return Some(Err(locked(
@@ -506,9 +503,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             let undone = update(&file, |s| {
                 s.insert("installed".into(), json!(false));
             });
-            return Some(Err(undone.err().unwrap_or_else(|| failure(threw))));
+            return Some(Err(undone.err().unwrap_or_else(|| threw.into())));
         }
-        Some(ledger(&file).and_then(|now| status(&now, &agent).map_err(failure)))
+        Some(ledger(&file).and_then(|now| status(&now, &agent).map_err(Failure::from)))
     };
     let outcome = action();
     // The mark goes whatever the action did.

@@ -51,9 +51,33 @@ pub(crate) fn of(payload: &Value) -> Option<Value> {
     Some(mention)
 }
 
+/// The `ts` of the thread `mention` is in, or starts.
+pub(crate) fn thread(mention: &Value) -> &Value {
+    mention.get("threadTs").unwrap_or(&mention["ts"])
+}
+
+/// The link to the channel of `mention` in the connected workspace: a channel's name needs a scope
+/// Mesa does not ask for.
+pub(crate) fn channel(slack: &Value, mention: &Value) -> String {
+    let text = |v: &Value| v.as_str().unwrap_or_default().to_owned();
+    format!(
+        "{}archives/{}",
+        text(&slack["url"]),
+        text(&mention["channel"])
+    )
+}
+
 fn list(all: &mut Map<String, Value>) -> Option<&mut Vec<Value>> {
     let held = all.entry("mentions").or_insert_with(|| json!([]));
     held.as_array_mut()
+}
+
+/// The first mention that `is` the one.
+fn find(
+    all: &mut Map<String, Value>,
+    is: impl Fn(&Value) -> bool,
+) -> Option<&mut Map<String, Value>> {
+    list(all)?.iter_mut().find(|m| is(m))?.as_object_mut()
 }
 
 /// `mention` kept: false when its event was heard before, none when it could not be saved.
@@ -77,16 +101,19 @@ pub(crate) fn edit<T>(
     is: impl Fn(&Value) -> bool,
     change: impl FnOnce(&mut Map<String, Value>) -> T,
 ) -> Option<T> {
-    state::change_object(file, |all| {
-        let mention = list(all)?.iter_mut().find(|m| is(m))?;
-        Some(change(mention.as_object_mut()?))
-    })
+    state::change_object(file, |all| Some(change(find(all, is)?)))
+}
+
+fn read(file: &Path) -> Value {
+    state::read_json(file).flatten().unwrap_or_default()
 }
 
 /// Every mention kept, oldest first.
 pub(crate) fn all(file: &Path) -> Vec<Value> {
-    let all = state::read_json(file).flatten().unwrap_or_default();
-    all["mentions"].as_array().cloned().unwrap_or_default()
+    read(file)["mentions"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
 }
 
 /// The mentions that still hold their text, oldest first.
@@ -100,8 +127,7 @@ pub(crate) fn waiting(file: &Path) -> Vec<Value> {
 /// refusal nobody was told of is counted.
 pub(crate) fn decide(file: &Path, id: &str, decided: &Value) -> Option<()> {
     state::change_object(file, |all| {
-        let mention = list(all)?.iter_mut().find(|m| m["id"] == id)?;
-        let mention = mention.as_object_mut()?;
+        let mention = find(all, |m| m["id"] == id)?;
         mention.extend(decided.as_object()?.clone());
         if decided["decision"] != "accepted" {
             mention.shift_remove("text");
@@ -116,8 +142,7 @@ pub(crate) fn decide(file: &Path, id: &str, decided: &Value) -> Option<()> {
 
 /// How many refusals nobody was told of.
 pub(crate) fn untold(file: &Path) -> u64 {
-    let all = state::read_json(file).flatten().unwrap_or_default();
-    all[UNTOLD].as_u64().unwrap_or(0)
+    read(file)[UNTOLD].as_u64().unwrap_or(0)
 }
 
 #[cfg(test)]

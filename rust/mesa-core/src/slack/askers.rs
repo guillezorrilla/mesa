@@ -7,24 +7,20 @@ use serde_json::{Value, json};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 use crate::profile::config_set;
-use crate::slack::names::{label, name};
+use crate::slack::names::{label, name, person};
 use crate::slack::{settings, tokens};
 
 /// The connected app's settings and its bot token.
 fn opened(call: &Call) -> Result<(Value, Option<String>), Failure> {
-    let slack = settings::read(call)?.ok_or_else(settings::not_connected)?;
-    let tokens = tokens::read(&crate::profile::context::current(call))?;
+    let slack = settings::connected(call)?;
+    let tokens = tokens::of(call)?;
     Ok((slack, tokens.map(|t| t.bot)))
 }
 
-/// `member` as JSON: the id, and the name when Slack gives one.
-fn person(bot: Option<&str>, member: &str) -> Value {
+/// `member` with the name Slack gives.
+fn looked_up(bot: Option<&str>, member: &str) -> Value {
     let name = bot.and_then(|bot| name(bot, member).ok().flatten());
-    let mut person = json!({"id": member});
-    if let Some(name) = name {
-        person["name"] = json!(name);
-    }
-    person
+    person(name.as_deref(), member)
 }
 
 fn said(person: &Value) -> String {
@@ -34,7 +30,7 @@ fn said(person: &Value) -> String {
 
 pub(crate) fn list(call: &Call) -> Result<ExitCode, Failure> {
     let (slack, bot) = opened(call)?;
-    let person = |id: &Value| person(bot.as_deref(), id.as_str().unwrap_or_default());
+    let person = |id: &Value| looked_up(bot.as_deref(), id.as_str().unwrap_or_default());
     let me = person(&slack["me"]);
     let askers: Vec<Value> = slack["askers"]
         .as_array()
@@ -62,7 +58,7 @@ pub(crate) fn change(call: &Call, add: bool) -> Result<ExitCode, Failure> {
     if add && slack["me"] == member {
         return Err(Failure::usage("that is you: you can always ask"));
     }
-    let person = person(bot.as_deref(), member);
+    let person = looked_up(bot.as_deref(), member);
     let changed = settings::asker(&slack, member) != add;
     if changed {
         let mut askers = slack["askers"].as_array().cloned().unwrap_or_default();
@@ -87,7 +83,7 @@ pub(crate) fn switch(call: &Call) -> Result<ExitCode, Failure> {
         "off" => false,
         _ => return Err(Failure::usage("give on or off")),
     };
-    settings::read(call)?.ok_or_else(settings::not_connected)?;
+    settings::connected(call)?;
     config_set::put(call, "slack.asks", Some(json!(on)))?;
     let text = match on {
         true => "those on the list can ask from Slack",

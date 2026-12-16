@@ -1,27 +1,10 @@
-import { ChevronDown, ChevronRight, CircleCheck, TriangleAlert } from 'lucide-react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import { type ReactNode, useId, useState } from 'react';
 import { SOURCE_MARKS } from '@/features/sources/sourceMarks';
 
 function ConnectorIcon({ of }: { of: keyof typeof SOURCE_MARKS }) {
   const { icon: Icon, tint } = SOURCE_MARKS[of];
   return <Icon aria-hidden className={`size-4 shrink-0 ${tint}`} />;
-}
-
-/** What is wrong with a connector, in a few words. */
-export function Warned({ children }: { children: ReactNode }) {
-  return (
-    <span className="flex items-center gap-1 text-state-waiting text-xs">
-      <TriangleAlert aria-hidden className="size-3.5 shrink-0" /> {children}
-    </span>
-  );
-}
-
-export function Connected() {
-  return (
-    <span className="flex items-center gap-1 text-state-idle text-xs">
-      <CircleCheck aria-hidden className="size-3.5" /> Connected
-    </span>
-  );
 }
 
 /** A connector as a row with its switch or button, which unfolds to `children`. */

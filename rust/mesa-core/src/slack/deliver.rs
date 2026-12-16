@@ -11,13 +11,13 @@ use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::sessions::input::send::Flags;
 use crate::shared::state;
-use crate::slack::hand::{self, No, refuse};
+use crate::slack::refusal::{Refusal, refuse};
+use crate::slack::tell::tell;
 use crate::slack::{asks, prompt, settings};
 
 /// Types the first queued ask of each bot whose Home can take it: whether any is left to look at.
 pub(crate) fn look(call: &Call, file: &Path) -> bool {
-    let mut open = asks::all(file);
-    open.retain(|m| m["ask"]["state"] == asks::QUEUED || m["ask"]["state"] == asks::SENT);
+    let open = asks::in_state(file, &[asks::QUEUED, asks::SENT]);
     // A bot answers one ask at a time, so each turn that ends is the turn of the ask it took.
     let (sent, queued): (Vec<&Value>, Vec<&Value>) =
         open.iter().partition(|m| m["ask"]["state"] == asks::SENT);
@@ -45,11 +45,11 @@ fn deliver(call: &Call, file: &Path, mention: &Value) -> Result<(), Failure> {
     };
     let bots = store::list(call)?;
     let Some(bot) = store::by_id(&bots, &mention["ask"]["bot"]["id"]) else {
-        refuse(call, file, id, &No::Gone);
+        refuse(call, file, id, &Refusal::Gone);
         return Ok(());
     };
     if store::is_paused(bot) {
-        refuse(call, file, id, &No::Paused);
+        refuse(call, file, id, &Refusal::Paused);
         return Ok(());
     }
     let name = bot["name"].as_str().unwrap_or_default();
@@ -58,20 +58,20 @@ fn deliver(call: &Call, file: &Path, mention: &Value) -> Result<(), Failure> {
         ready => ready?,
     }
     // Read against its own bot alone: one made since it was queued takes no word of it.
-    let (_, words) = hand::words(&slack, std::slice::from_ref(bot), mention);
+    let (_, words) = prompt::words(&slack, std::slice::from_ref(bot), mention);
     let text = prompt::block(&slack, mention, id, &words);
     // Asked here and not by the send, whose receipt of a stop would hold the words.
     let check = crate::decisions::guardrail::check(call, &text, bot["project"].as_str())
         .ok_or_else(|| Failure::internal("the guardrail does not answer"))?;
     if check.verdict != "allow" {
-        refuse(call, file, id, &No::Guardrail(check.reason));
+        refuse(call, file, id, &Refusal::Guardrail(check.reason));
         return Ok(());
     }
     match crate::bots::home::taking_input(call, name) {
         // Its agent still starts, or asks the person whether to trust the folder.
         Err(failure) if failure.code == "timeout" => return Err(failure),
         Err(failure) => {
-            refuse(call, file, id, &No::Home(failure.message));
+            refuse(call, file, id, &Refusal::Home(failure.message));
             return Ok(());
         }
         Ok(_) => {}
@@ -95,9 +95,9 @@ fn deliver(call: &Call, file: &Path, mention: &Value) -> Result<(), Failure> {
                 ask.insert("session".into(), json!(asked.session));
             });
             // Its work takes minutes: the first sign that it was heard.
-            hand::say(call, file, id, |_, bot, _| format!("{bot} is on it."));
+            tell(call, file, id, |_, bot, _| format!("{bot} is on it."));
         }
-        Err(failure) => refuse(call, file, id, &No::Home(failure.message)),
+        Err(failure) => refuse(call, file, id, &Refusal::Home(failure.message)),
     }
     Ok(())
 }

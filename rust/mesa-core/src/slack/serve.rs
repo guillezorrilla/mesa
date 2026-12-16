@@ -28,9 +28,8 @@ pub(crate) fn answer(call: &Call) -> Result<ExitCode, Failure> {
         let data = json!({"installed": false, "removed": removed});
         return Ok(say_data(call.json, &data, text));
     }
-    settings::read(call)?.ok_or_else(settings::not_connected)?;
-    let tokens = tokens::read(&crate::profile::context::current(call))?
-        .ok_or_else(settings::not_connected)?;
+    settings::connected(call)?;
+    let tokens = tokens::of(call)?.ok_or_else(settings::not_connected)?;
     if install_it {
         agent::install(call, false)?;
         let data = json!({"installed": true});

@@ -7,7 +7,8 @@ use crate::cli::dispatch::Call;
 use crate::notifications::inbox::automation_item;
 use crate::shared::local_time::said;
 use crate::shared::schema::iso_ms;
-use crate::slack::names::{channel, label};
+use crate::slack::mentions::channel;
+use crate::slack::names::label;
 use crate::slack::{mark, mentions, settings};
 
 /// One item per person refused, their latest, until they are allowed, and one for the gaps.

@@ -1,9 +1,10 @@
-import { useEffect } from 'react';
 import { AgoTime } from '@/components/AgoTime';
 import { ExternalLink } from '@/components/ExternalLink';
 import { Muted } from '@/components/Muted';
 import { useCommand } from '@/lib/useCommand';
+import { useEvery } from '@/lib/useEvery';
 import { botLabel } from '../../../botName';
+import { PersonName } from '../PersonName';
 import { askState, failedWords } from './slackWords';
 
 const SHOWN = 10;
@@ -12,10 +13,7 @@ const EVERY_MS = 10_000;
 /** The last asks from Slack, of every bot: who, where, what came of it and when, never the words. */
 export function SlackAsks({ bot }: { bot: string }) {
   const { data, refresh } = useCommand('slack.asks');
-  useEffect(() => {
-    const timer = window.setInterval(() => void refresh(), EVERY_MS);
-    return () => window.clearInterval(timer);
-  }, [refresh]);
+  useEvery(refresh, EVERY_MS);
   if (!data) return null;
   return (
     <div className="space-y-1.5 border-t pt-3">
@@ -29,10 +27,7 @@ export function SlackAsks({ bot }: { bot: string }) {
             <li key={ask.id}>
               <div className="flex items-baseline gap-2">
                 <span className="min-w-0 flex-1 truncate">
-                  {ask.user.name ?? ask.user.id}
-                  {ask.user.name && (
-                    <span className="ml-1.5 text-muted-foreground">{ask.user.id}</span>
-                  )}
+                  <PersonName {...ask.user} />
                 </span>
                 <ExternalLink
                   href={ask.channel.url}

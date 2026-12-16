@@ -2,7 +2,8 @@ import type { BotAsks, BotPlace, BotPlaceGap } from '@mesa/core';
 import { Muted } from '@/components/Muted';
 import { Switch } from '@/components/ui/switch';
 import { AskersField } from './AskersField';
-import { Connected, ConnectorRow, UnconnectedRow, Warned } from './ConnectorRow';
+import { ConnectorRow, UnconnectedRow } from './ConnectorRow';
+import { Connected, Warned } from './ConnectorStatus';
 import { GapAction } from './GapAction';
 import { HowToAsk } from './HowToAsk';
 import { peopleWords } from './placeWords';
@@ -43,15 +44,12 @@ export function ReadyRow(props: {
       }
     >
       <HowToAsk place={place} asks={asks} />
-      <div className="space-y-1.5">
-        <Muted size="xs">Who can ask. Asks run on this Mac with your access.</Muted>
-        <AskersField
-          place={place}
-          all={asks.askers}
-          disabled={acting}
-          onChange={(askers) => props.onSet('askers', askers)}
-        />
-      </div>
+      <AskersField
+        place={place}
+        all={asks.askers}
+        disabled={acting}
+        onChange={(askers) => props.onSet('askers', askers)}
+      />
       {place.note && <Muted size="xs">{place.note}</Muted>}
       {place.problem && (
         <Muted size="xs">The last look did not read everything: {place.problem}</Muted>
