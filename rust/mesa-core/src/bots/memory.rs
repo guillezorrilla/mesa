@@ -19,7 +19,7 @@ fn usage(message: impl Into<String>) -> Failure {
 
 /// The bot named `given`, else the one whose session this runs in; from inside a session, only
 /// its own bot's.
-fn named(call: &Call, given: Option<&str>) -> Result<String, Failure> {
+pub(crate) fn named(call: &Call, given: Option<&str>) -> Result<String, Failure> {
     let crew = Crew::load(call)?;
     let own = crew.caller_bot();
     let Some(given) = given.or(own) else {
@@ -29,7 +29,8 @@ fn named(call: &Call, given: Option<&str>) -> Result<String, Failure> {
     let bot = store::get(call, given)?;
     let name = bot["name"].as_str().unwrap_or_default();
     if crate::profile::context::window_id().is_some() && own != Some(name) {
-        let message = format!("only {name}'s own sessions and the person change its memory");
+        let message =
+            format!("only {name}'s own sessions and the person change its memory and reports");
         return Err(usage(message));
     }
     Ok(name.to_owned())
@@ -61,11 +62,7 @@ pub(crate) fn remember(call: &Call) -> Result<ExitCode, Failure> {
             format!("a fact has at most {FACT_CHARS} characters, not {chars}: say it shorter");
         return Err(usage(message));
     }
-    let now = crate::shared::state::now_ms();
-    let day = crate::shared::local_time::at(now).map_or_else(
-        || crate::shared::state::iso(now)[..10].to_owned(),
-        |local| local.day(),
-    );
+    let day = crate::shared::local_time::today();
     let line = format!("{day}: {fact}");
     let of = Change {
         bot: &name,

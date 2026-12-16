@@ -394,7 +394,7 @@ Example: `mesa bots list`
 
 ### `mesa bots show <name>`
 
-One bot: its settings, the purpose and numbered memory in its vault note, its Home session, and the sessions under it that have not ended
+One bot: its settings, the purpose and numbered memory in its vault note, its Home session, the sessions under it that have not ended, its rules, its Heartbeat and check-ins with what each costs a week, and what waits while it is paused
 
 Example: `mesa bots show scout`
 
@@ -450,6 +450,30 @@ Start the bot's Home over: a new session with its purpose, memory and goals, and
 - `--stop`: Start over even so: the turn is cut off, and waiting messages go to the new session
 
 Example: `mesa bots fresh scout`
+
+### `mesa bots heartbeat <name> <state> [--every <string>]`
+
+Wake a bot at an interval to move its goals on by itself: each wake picks the next step and does it, quietly. One due while its Home works, waits on you or is paused is skipped. Says what it will cost a week, going by the last wake; refused while the bot has no active goal
+
+- `--every <string>`: How often: 30m, 1h, 2h or 4h; default: as before, else 1h
+
+Example: `mesa bots heartbeat scout on --every 2h`
+
+### `mesa bots checkins <name> [--daily <string>] [--weekly <string>] [--monthly <string>]`
+
+Turn a bot's check-ins on or off, each at 9:00: daily (read each milestone, then go on), weekly (write a report) and monthly (review the goals). Says what each will cost a week, going by the last wake; refused while the bot has no active goal
+
+- `--daily <string>`: on or off
+- `--weekly <string>`: A weekday, such as monday, or off
+- `--monthly <string>`: on (the 1st) or off
+
+Example: `mesa bots checkins scout --daily on --weekly monday`
+
+### `mesa bots reports <name>`
+
+A bot's weekly reports and monthly reviews, newest first: notes in the vault under bots/<name>/reports/
+
+Example: `mesa bots reports scout`
 
 ### `mesa bots remember [words...]`
 

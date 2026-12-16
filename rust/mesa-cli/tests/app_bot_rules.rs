@@ -3,46 +3,23 @@
 
 mod common;
 
-use common::Live;
-use common::bots::{chat, hook, inside, once, refused, scout, set, with_claude};
+use common::bots::{
+    LEDGER, chat, hook, inside, later, once, refused, runs, scheduled, scout, set, tick,
+    with_claude,
+};
+use common::{Live, case};
 use serde_json::{Value, json};
 
-const LEDGER: &str = ".mesa/default/automation-state.yaml";
 const RULE: &str =
     "{name: tides, when: cron, cron: '* * * * *', run: ask, bot: Scout, prompt: 'Read the tides'}";
-
-/// The scheduler marked installed, its last look long enough ago for every cron to be due.
-fn scheduled(live: &Live) {
-    let ledger = json!({"installed": true, "observations": {}, "observedAt": "2026-01-01T10:00:00.000Z", "runs": []});
-    live.write(LEDGER, &ledger.to_string());
-}
 
 fn add(live: &Live, rule: &str) -> Value {
     live.json(&["automations", "add", rule, "--json"], &[])["data"].clone()
 }
 
-/// The runs one tick did.
-fn tick(live: &Live) -> Value {
-    live.json(&["automations", "tick", "--json"], &[])["data"]["runs"].clone()
-}
-
-/// Every cron due again.
-fn later(live: &Live) {
-    let ledger = live.read(LEDGER);
-    let at = ledger
-        .lines()
-        .find(|l| l.starts_with("observedAt:"))
-        .unwrap();
-    live.write(
-        LEDGER,
-        &ledger.replace(at, "observedAt: 2026-01-01T10:00:00.000Z"),
-    );
-}
-
-fn runs(live: &Live) -> Value {
-    let (_, out, err) = live.run(&["automations", "status", "--json"], "", &[]);
-    let said: Value = serde_json::from_str(&out).unwrap_or_else(|e| panic!("{e}: {out}{err}"));
-    said["data"]["runs"].clone()
+#[test]
+fn bots_heartbeat_help() {
+    case("bots-heartbeat-help", &["bots", "heartbeat", "--help"], 0);
 }
 
 #[test]
@@ -74,7 +51,11 @@ fn a_bots_rule_is_checked_and_starts_trusted() {
     let general = add(&live, &RULE.replace("tides", "general"));
     assert_eq!(general["project"], "__mesa_general__");
     let shown = live.json(&["bots", "show", "scout", "--json"], &[]);
-    assert_eq!(shown["data"]["rules"], json!([rule, general]));
+    let mut rules = [rule, general];
+    for rule in &mut rules {
+        rule["weeklyCost"] = Value::Null;
+    }
+    assert_eq!(shown["data"]["rules"], json!(rules));
 }
 
 #[test]

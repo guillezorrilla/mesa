@@ -10,47 +10,11 @@ use std::process::ExitCode;
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 
+use crate::automations::cron;
 use crate::automations::forges::Forge;
 use crate::automations::project_read::{self, ProjectRead};
 use crate::automations::trackers::Tracker;
 use crate::cli::dispatch::Call;
-
-/// triggers.ts `due`: the latest minute in (after, until] that matches `expression`, in local
-/// time; `None` when unsure. It walks back from `until` and skips a day that cannot match whole,
-/// where the original walks every minute forward: the same minute, without a minute-by-minute
-/// walk over a long gap.
-fn due(expression: &str, after: i64, until: i64) -> Option<Option<i64>> {
-    let fields = crate::automations::rules::cron_fields(expression)?;
-    let words: Vec<&str> = crate::shared::schema::js_trim(expression)
-        .split(crate::shared::schema::is_js_space)
-        .filter(|w| !w.is_empty())
-        .collect();
-    let any_day = words[2] == "*" || words[4] == "*";
-    let first = after.div_euclid(60_000) * 60_000 + 60_000;
-    let mut at = until.div_euclid(60_000) * 60_000;
-    while at >= first {
-        let local = crate::shared::local_time::at(at)?;
-        let weekday = (at + crate::shared::local_time::offset_ms(at)?)
-            .div_euclid(86_400_000)
-            .wrapping_add(4)
-            .rem_euclid(7);
-        let has = |n: usize, v: i64| fields[n][v as usize];
-        let (day, wday) = (has(2, local.day), has(4, weekday));
-        let days = if any_day { day && wday } else { day || wday };
-        if !(has(3, local.month) && days) {
-            // Back to the day before: the wall clock's minutes since midnight, less an hour, so a
-            // change of offset today never skips a minute of the day before.
-            let since_midnight = local.hour * 60 + local.minute;
-            at -= (since_midnight + 1 - 60).max(1) * 60_000;
-            continue;
-        }
-        if has(0, local.minute) && has(1, local.hour) {
-            return Some(Some(at));
-        }
-        at -= 60_000;
-    }
-    Some(None)
-}
 
 /// `observeRules` over `ledger`, with the board's `rows` for state rules, the `forges` read for
 /// pr rules and the `trackers` read for ticket rules: each rule that triggers, with its trigger;
@@ -89,7 +53,7 @@ fn observe(
                     Some(at) => crate::shared::schema::iso_ms(at)?,
                     None => now - 60_000,
                 };
-                if let Some(occurrence) = due(rule["cron"].as_str()?, after, now)? {
+                if let Some(occurrence) = cron::due(rule["cron"].as_str()?, after, now)? {
                     let value = crate::shared::state::iso(occurrence);
                     observed.push((
                         (*rule).clone(),
@@ -556,7 +520,7 @@ fn tick(call: &Call, rules: &[Value]) -> Result<Option<ExitCode>, ExitCode> {
                         r["status"] = json!(status);
                         r["reason"] = json!(reason);
                         match *status {
-                            "failed" => r["endedAt"] = json!(ended),
+                            "failed" | "skipped" => r["endedAt"] = json!(ended),
                             "queued" => {
                                 r.as_object_mut()?.shift_remove("startedAt");
                             }
@@ -611,41 +575,6 @@ fn tick(call: &Call, rules: &[Value]) -> Result<Option<ExitCode>, ExitCode> {
 mod tests {
     use super::*;
 
-    /// The original's walk, every minute forward.
-    fn walked(expression: &str, after: i64, until: i64) -> Option<Option<i64>> {
-        let mut latest = None;
-        let mut at = after.div_euclid(60_000) * 60_000 + 60_000;
-        while at <= until {
-            if due(expression, at - 60_000, at)?.is_some() {
-                latest = Some(at);
-            }
-            at += 60_000;
-        }
-        Some(latest)
-    }
-
-    #[test]
-    fn the_walk_back_finds_the_minute_the_walk_forward_does() {
-        let start = 1_772_000_000_000; // 2026-02-25
-        for expression in [
-            "0 9 * * 1",
-            "30 2 * 3 *",
-            "*/7 * 1-3 * 0",
-            "0 0 29 2 *",
-            "5 23 * * *",
-        ] {
-            for (after, days) in [(0, 2), (17, 9), (33, 14)] {
-                let after = start + after * 3_600_000;
-                let until = after + days * 86_400_000;
-                assert_eq!(
-                    due(expression, after, until),
-                    walked(expression, after, until),
-                    "{expression}"
-                );
-            }
-        }
-    }
-
     #[test]
     fn a_session_turning_to_the_rules_state_triggers_once() {
         let rule = json!({"project": "p", "state": "idle"});
@@ -692,11 +621,5 @@ mod tests {
         assert_eq!(triggers, [pr("c1")]);
         assert!(seen.contains_key("k:c1") && !seen.contains_key("k:c2"));
         keep_first(&mut seen, "k", &mut Vec::new());
-    }
-
-    #[test]
-    fn a_minute_past_is_due_for_every_minute() {
-        assert_eq!(due("* * * * *", 0, 120_000), Some(Some(120_000)));
-        assert_eq!(due("* * * * *", 0, 59_999), Some(None));
     }
 }

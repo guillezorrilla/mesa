@@ -112,6 +112,8 @@ fn run_schema() -> S {
                 "done",
                 "failed",
                 "cancelled",
+                // A bot's Heartbeat or check-in that was not its time (bots/wake.rs).
+                "skipped",
             ]),
         ),
         ("approved", def(Bool, json!(false))),

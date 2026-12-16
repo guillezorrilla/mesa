@@ -140,7 +140,7 @@ pub(crate) fn waiting(call: &Call, bot: &Value) -> Result<Vec<Value>, Failure> {
     for run in runs.filter(|r| r["status"] == "queued" && r["rule"]["bot"] == bot["name"]) {
         let rule = &run["rule"];
         waiting.push(
-            json!({"kind": "run", "text": rule["prompt"], "from": rule["name"],
+            json!({"kind": "run", "text": rule.get("prompt").or(rule.get("preset")), "from": rule["name"],
             "since": run["trigger"]["at"], "run": run["id"]}),
         );
     }

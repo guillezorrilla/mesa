@@ -39,6 +39,15 @@ pub fn at(utc_ms: i64) -> Option<Local> {
     })
 }
 
+/// The local day it is now; the UTC one where the zone does not read.
+pub fn today() -> String {
+    let now = crate::shared::state::now_ms();
+    at(now).map_or_else(
+        || crate::shared::state::iso(now)[..10].to_owned(),
+        |local| local.day(),
+    )
+}
+
 /// The zone's offset from UTC, in milliseconds, at `utc_ms`.
 pub fn offset_ms(utc_ms: i64) -> Option<i64> {
     Some(offset_secs(utc_ms.div_euclid(1000))? * 1000)

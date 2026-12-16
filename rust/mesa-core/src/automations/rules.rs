@@ -36,8 +36,11 @@ const ACTIONS: &[(&str, &[&str], &[&str])] = &[
     ("send", &["session", "prompt"], &["session", "prompt"]),
     ("open", &["goal", "agent"], &["goal"]),
     ("refresh", &["notes", "agent"], &[]),
-    ("ask", &["bot", "prompt"], &["bot", "prompt"]),
+    ("ask", &["bot", "prompt", "preset"], &["bot"]),
 ];
+/// A bot's Heartbeat and check-ins, whose prompt is built from its goals when one is due
+/// (bots/prompts.rs).
+pub const PRESETS: &[&str] = &["heartbeat", "daily", "weekly", "monthly"];
 
 /// `mesa automations add`: the CLI's parseDocument, then rules.ts `add`.
 pub fn answer(call: &Call) -> Option<ExitCode> {
@@ -48,6 +51,10 @@ fn add(call: &Call) -> Result<ExitCode, ExitCode> {
     let json = call.json;
     let mut input = crate::shared::yaml::caught(call.arg("definition"))
         .map_err(|_| usage_error(json, "automation definition is not valid YAML"))?;
+    if input.get("preset").is_some() {
+        let message = "mesa bots heartbeat and mesa bots checkins make a bot's presets";
+        return Err(usage_error(json, message));
+    }
     if input["run"] == "ask" {
         for_bot(call, &mut input).map_err(|f| f.answer(json))?;
     }
@@ -126,11 +133,25 @@ pub(crate) fn disable_of_bot(call: &Call, name: &str) -> Result<usize, Failure> 
     change_of_bot(call, name, |rule| rule["enabled"] = Value::Bool(false))
 }
 
-/// The rules of the bot `was` follow it to its new name, and so do their waiting runs.
+/// The name of the rule that is the `preset` of the bot `name`.
+pub(crate) fn preset_name(name: &str, preset: &str) -> String {
+    format!("{name} {preset}")
+}
+
+/// The rules of the bot `was` follow it to the name in its record `bot`, and so do their waiting
+/// runs; its presets follow it to its project too.
 /// shortcut: a pull request or ticket that arrives between the last tick and the rename is taken
 /// as seen; carry the observations over if a rename ever loses one.
-pub(crate) fn rename_bot(call: &Call, was: &str, now: &str) -> Result<(), Failure> {
-    if change_of_bot(call, was, |rule| rule["bot"] = now.into())? == 0 {
+pub(crate) fn follow_bot(call: &Call, was: &str, bot: &Value) -> Result<(), Failure> {
+    let follow = |rule: &mut Value| {
+        rule["bot"] = bot["name"].clone();
+        if let Some(preset) = rule["preset"].as_str() {
+            let name = bot["name"].as_str().unwrap_or_default();
+            rule["name"] = preset_name(name, preset).into();
+            rule["project"] = bot["project"].as_str().unwrap_or(GENERAL_PROJECT).into();
+        }
+    };
+    if change_of_bot(call, was, follow)? == 0 {
         return Ok(());
     }
     let file = crate::profile::context::path_of(call, "automationState");
@@ -143,7 +164,7 @@ pub(crate) fn rename_bot(call: &Call, was: &str, now: &str) -> Result<(), Failur
         for run in runs.into_iter().flatten() {
             let waits = run["status"] == "queued" || run["status"] == "pending";
             if waits && run["rule"]["bot"] == was {
-                run["rule"]["bot"] = now.into();
+                follow(&mut run["rule"]);
             }
         }
     })
@@ -213,7 +234,7 @@ pub fn change(call: &Call) -> Result<ExitCode, ExitCode> {
 }
 
 /// rules.ts `update`: `changeYaml` over the rules, checked again and written with the header.
-fn update<T>(
+pub(crate) fn update<T>(
     file: &Path,
     change: impl FnOnce(&mut Vec<Value>) -> Result<T, Failure>,
 ) -> Result<T, Failure> {
@@ -303,6 +324,7 @@ pub(crate) fn rule_schema() -> S {
             )),
         ),
         ("prompt", opt(long())),
+        ("preset", opt(Enum(PRESETS))),
         ("goal", opt(long())),
         ("notes", opt(Bool)),
         ("agent", opt(Enum(&["claude", "codex"]))),
@@ -356,92 +378,14 @@ fn details(rule: &Value) -> Vec<(&'static str, String)> {
             issues.push((*key, format!("{key} is required")));
         }
     }
+    if run == "ask" && rule.get("prompt").is_some() == rule.get("preset").is_some() {
+        issues.push(("prompt", "prompt is required".to_owned()));
+    }
     if when == "cron"
         && let Some(cron) = rule["cron"].as_str().filter(|c| !c.is_empty())
-        && !cron_ok(cron)
+        && crate::automations::cron::fields(cron).is_none()
     {
         issues.push(("cron", "invalid five-field numeric cron".to_owned()));
     }
     issues
-}
-
-/// automations/cron.ts `cronFields` succeeds: five numeric fields of lists, ranges and steps.
-fn cron_ok(expression: &str) -> bool {
-    cron_fields(expression).is_some()
-}
-
-/// automations/cron.ts `cronFields`: each field's values (a weekday of 7 read as 0), none when
-/// it throws.
-pub fn cron_fields(expression: &str) -> Option<Vec<[bool; 60]>> {
-    const LIMITS: [(u64, u64); 5] = [(0, 59), (0, 23), (1, 31), (1, 12), (0, 7)];
-    let fields: Vec<&str> = crate::shared::schema::js_trim(expression)
-        .split(crate::shared::schema::is_js_space)
-        .filter(|f| !f.is_empty())
-        .collect();
-    if fields.len() != 5 {
-        return None;
-    }
-    let mut out = Vec::new();
-    for (at, (field, (min, max))) in fields.iter().zip(LIMITS).enumerate() {
-        let mut values = [false; 60];
-        for part in field.split(',') {
-            let (range, step) = match part.split_once('/') {
-                Some((r, s)) => (r, Some(s)),
-                None => (part, None),
-            };
-            let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
-            let num = |s: &str| s.parse::<f64>().ok();
-            if step.is_some_and(|s| !digits(s)) {
-                return None;
-            }
-            let step_n = step.and_then(num).unwrap_or(1.0);
-            let (start, end) = if range == "*" {
-                (Some(min as f64), Some(max as f64))
-            } else {
-                let (a, b) = match range.split_once('-') {
-                    Some((a, b)) => (a, Some(b)),
-                    None => (range, None),
-                };
-                if !digits(a) || b.is_some_and(|b| !digits(b)) {
-                    return None;
-                }
-                (num(a), b.and_then(num))
-            };
-            let start = start?;
-            let last = end.unwrap_or(if step.is_some() { max as f64 } else { start });
-            if start < min as f64
-                || last > max as f64
-                || start > last
-                || step_n < 1.0
-                || step_n > (max - min + 1) as f64
-            {
-                return None;
-            }
-            let mut n = start;
-            while n <= last {
-                values[if at == 4 && n == 7.0 { 0 } else { n as usize }] = true;
-                n += step_n;
-            }
-        }
-        out.push(values);
-    }
-    Some(out)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn crons_read_as_cron_fields_reads_them() {
-        assert!(cron_ok("*/2 * * * *"));
-        assert!(cron_ok(" 0,30 9-17 1-31/2 12 7 "));
-        assert!(!cron_ok("* * * *"));
-        assert!(!cron_ok("60 * * * *"));
-        assert!(!cron_ok("5-1 * * * *"));
-        assert!(!cron_ok("*/0 * * * *"));
-        assert!(!cron_ok("*/61 * * * *"));
-        assert!(!cron_ok("a * * * *"));
-        assert!(cron_ok("5/10 * * * *"));
-    }
 }

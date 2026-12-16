@@ -3,7 +3,9 @@
 
 mod common;
 
-use common::bots::{chat, hook, inside, once, record, refused, scout, with_claude};
+use common::bots::{
+    chat, hook, inside, later, once, record, refused, scheduled, scout, tick, with_claude,
+};
 use common::{Live, case};
 use serde_json::{Value, json};
 
@@ -138,14 +140,11 @@ fn pausing_with_stop_workers_makes_their_tasks_ready_again() {
 #[test]
 fn a_paused_bots_rule_has_one_waiting_run() {
     let live = with_claude();
-    let ledger = ".mesa/default/automation-state.yaml";
-    let due = json!({"installed": true, "observations": {}, "observedAt": "2026-01-01T10:00:00.000Z", "runs": []});
-    live.write(ledger, &due.to_string());
+    scheduled(&live);
     let rule = "{name: tides, when: cron, cron: '* * * * *', run: ask, bot: scout, prompt: 'Read the tides'}";
     live.json(&["automations", "add", rule, "--json"], &[]);
     one(&live, &["bots", "pause", "scout"]);
-    let tick = || live.json(&["automations", "tick", "--json"], &[])["data"]["runs"].clone();
-    let waits = tick();
+    let waits = tick(&live);
     assert_eq!(waits[0]["status"], "queued");
     assert!(
         waits[0]["reason"]
@@ -154,13 +153,8 @@ fn a_paused_bots_rule_has_one_waiting_run() {
             .contains("scout is paused"),
         "{waits}"
     );
-    let text = live.read(ledger);
-    let at = text.lines().find(|l| l.starts_with("observedAt:")).unwrap();
-    live.write(
-        ledger,
-        &text.replace(at, "observedAt: 2026-01-01T10:00:00.000Z"),
-    );
-    tick();
+    later(&live);
+    tick(&live);
     let waiting = show(&live)["waiting"].clone();
     assert_eq!(waiting.as_array().unwrap().len(), 1, "{waiting}");
     assert_eq!(
@@ -172,7 +166,7 @@ fn a_paused_bots_rule_has_one_waiting_run() {
         (&json!("run"), &json!("tides"), &json!("Read the tides"))
     );
     assert_eq!(one(&live, &["bots", "resume", "scout"])["runs"], 1);
-    assert_eq!(tick()[0]["status"], "done");
+    assert_eq!(tick(&live)[0]["status"], "done");
 }
 
 #[test]

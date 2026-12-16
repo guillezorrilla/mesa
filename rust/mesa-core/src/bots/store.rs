@@ -47,6 +47,7 @@ fn schema() -> S {
         // The branch its Home's worktree is on, once made (bots/worktree.rs).
         ("branch", opt(line())),
         ("paused", opt(paused())),
+        ("goals", opt(crate::bots::goals::schema())),
     ]);
     refine(
         List(Box::new(bot)),
@@ -65,13 +66,9 @@ fn paused() -> S {
     let message = obj(vec![("text", text()), ("from", opt(text())), ("at", Time)]);
     obj(vec![
         ("at", Time),
-        ("stopped", opt(list_of(stopped))),
-        ("waiting", opt(list_of(message))),
+        ("stopped", opt(crate::shared::schema::list(stopped))),
+        ("waiting", opt(crate::shared::schema::list(message))),
     ])
-}
-
-fn list_of(item: S) -> S {
-    List(Box::new(item))
 }
 
 fn unique(bots: &Value) -> bool {

@@ -26,14 +26,14 @@ const ACTION_FIELDS = {
   send: ['session', 'prompt'],
   open: ['goal', 'agent'],
   refresh: ['notes', 'agent'],
-  ask: ['bot', 'prompt'],
+  ask: ['bot', 'prompt', 'preset'],
 } as const;
 const REQUIRED_ACTION = {
   skill: ['skill'],
   send: ['session', 'prompt'],
   open: ['goal'],
   refresh: [],
-  ask: ['bot', 'prompt'],
+  ask: ['bot'],
 } as const;
 
 /** Profile-local rules. Trigger and action details exist only for the selected kinds. */
@@ -65,6 +65,8 @@ export const AutomationRuleSchema = z
     args: z.array(z.string()).optional(),
     session: z.string().regex(SESSION_ID_PATTERN).optional(),
     prompt: z.string().min(1).max(20_000).optional(),
+    // A bot's Heartbeat or check-in, whose prompt is built from its goals when one is due.
+    preset: z.enum(['heartbeat', 'daily', 'weekly', 'monthly']).optional(),
     goal: z.string().min(1).max(20_000).optional(),
     notes: z.boolean().optional(),
     agent: z.enum(['claude', 'codex']).optional(),
@@ -87,6 +89,8 @@ export const AutomationRuleSchema = z
       if (rule[key] === undefined)
         ctx.addIssue({ code: 'custom', path: [key], message: `${key} is required` });
     }
+    if (rule.run === 'ask' && (rule.prompt === undefined) === (rule.preset === undefined))
+      ctx.addIssue({ code: 'custom', path: ['prompt'], message: 'prompt is required' });
     if (rule.when === 'cron' && rule.cron) {
       try {
         cronFields(rule.cron);

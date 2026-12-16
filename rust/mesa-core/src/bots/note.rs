@@ -6,6 +6,7 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
+use crate::bots::reports;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::receipts::write::Action;
@@ -191,6 +192,13 @@ pub(crate) fn change<T>(
                 format!("the vault has a note {to} already: move it or pick another name");
             return Err(Failure::new("usage", message));
         }
+        let folders = [of.bot, now_name].map(|name| vault.join(reports::folder(name)));
+        let moves = of.renamed.is_some() && folders[0].is_dir();
+        if moves && folders[1].exists() {
+            let shown = reports::folder(now_name);
+            let message = format!("the vault has reports in {shown} already: move them first");
+            return Err(Failure::new("usage", message));
+        }
         let before = previous.as_ref().map(|(_, body)| body.clone());
         let mut body = before
             .clone()
@@ -220,6 +228,10 @@ pub(crate) fn change<T>(
         if of.renamed.is_some() {
             // A note that was never there has no file to take away.
             let _ = std::fs::remove_file(vault.join(&from));
+            if moves {
+                std::fs::rename(&folders[0], &folders[1])
+                    .map_err(|_| unwritten(&reports::folder(now_name)))?;
+            }
             relink(vault, of.bot, now_name).ok_or_else(|| unwritten("index.md"))?;
         }
         crate::vault::save::add_to_index(vault, &link, &format!("bot {now_name}"))
@@ -273,7 +285,11 @@ fn relink(vault: &Path, old: &str, new: &str) -> Option<()> {
     let line = |name: &str| format!("- {}: bot {name}\n", link(name));
     let next = text
         .replace(&line(old), &line(new))
-        .replace(&link(old), &link(new));
+        .replace(&link(old), &link(new))
+        .replace(
+            &format!("[[{}/", reports::folder(old)),
+            &format!("[[{}/", reports::folder(new)),
+        );
     if next == text {
         return Some(());
     }

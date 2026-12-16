@@ -28,7 +28,9 @@ const PERSONS: &[&str] = &[
     "automations install",
     "automations remove",
     "automations uninstall",
+    "bots checkins",
     "bots fresh",
+    "bots heartbeat",
     "bots pause",
     "bots resume",
 ];
@@ -37,7 +39,10 @@ const PERSONS: &[&str] = &[
 pub(crate) fn check(call: &Call) -> Result<(), Failure> {
     let name = call.name.as_str();
     let persons = PERSONS.contains(&name);
-    let to_bot = matches!(name, "bots ask" | "bots chat" | "bots show");
+    let to_bot = matches!(
+        name,
+        "bots ask" | "bots chat" | "bots reports" | "bots show"
+    );
     let target = if to_bot {
         call.one("name")
     } else {

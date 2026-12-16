@@ -3,12 +3,13 @@
 
 use serde_json::Value;
 
-use crate::bots::note;
+use crate::bots::{goals, note};
 use crate::cli::output::Failure;
 
 /// How long the brief may be as a word of the one shell line tmux takes (launch.rs
 /// `command_refusal`, 12,000 bytes), so the agent's flags and a handoff's note line fit beside it.
 const MAX_BYTES: usize = 8_500;
+const GOALS_BYTES: usize = 1_500;
 
 /// The goal of `bot`'s next Home session.
 pub(crate) fn goal(config: &Value, bot: &Value) -> Result<String, Failure> {
@@ -37,6 +38,10 @@ fn with_memory(bot: &Value, purpose: &str, memory: &[&str], left_out: usize) -> 
         "None yet. Ask the person what you are for; they set it with mesa bots set."
     } else {
         purpose
+    };
+    let goals = match goals::lines(bot) {
+        none if none.is_empty() => String::new(),
+        goals => format!("\n\nYour goals:\n{}", shortened(&goals, name)),
     };
     let lines: Vec<String> = memory.iter().map(|line| format!("- {line}")).collect();
     let remembered = match (lines.is_empty(), left_out) {
@@ -67,7 +72,7 @@ fn with_memory(bot: &Value, purpose: &str, memory: &[&str], left_out: usize) -> 
         "[mesa] You are {name}, a bot: a named agent the person keeps. This is your Home session, the one chat they come back to. {place}
 
 Your purpose:
-{purpose}
+{purpose}{goals}
 
 What you remember:
 {remembered}
@@ -79,6 +84,19 @@ How you work:
 
 Say in one line who you are and what you can do, then wait for the person."
     )
+}
+
+/// The first lines of `goals` that leave the brief room for the rest.
+fn shortened(goals: &str, name: &str) -> String {
+    let mut kept = String::new();
+    for line in goals.lines() {
+        if kept.len() + line.len() > GOALS_BYTES {
+            return format!("{kept}(the rest did not fit: mesa bots show {name})");
+        }
+        kept.push_str(line);
+        kept.push('\n');
+    }
+    kept.trim_end().to_owned()
 }
 
 #[cfg(test)]
@@ -101,6 +119,13 @@ mod tests {
         }
         let empty = text(&json!({"name": "scout"}), "", &[]);
         assert!(empty.contains("General") && empty.contains("Nothing yet."));
+        assert!(!empty.contains("Your goals"));
+        let goal =
+            |n: usize| json!({"text": format!("goal {n} {}", "x".repeat(400)), "state": "active"});
+        let busy = json!({"name": "scout", "goals": [goal(1), goal(2), goal(3), goal(4)]});
+        let brief = text(&busy, "", &[]);
+        assert!(brief.contains("Your goals:\n- goal 1 ") && !brief.contains("- goal 4 "));
+        assert!(brief.contains("did not fit: mesa bots show scout"));
     }
 
     #[test]

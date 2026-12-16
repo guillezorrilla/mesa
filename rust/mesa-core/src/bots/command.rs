@@ -5,6 +5,7 @@ use std::process::ExitCode;
 
 use serde_json::{Value, json};
 
+use crate::bots::cost::Costs;
 use crate::bots::crew::{self, Crew};
 use crate::bots::note::{self, Change, Recorded};
 use crate::bots::{fields, store};
@@ -24,6 +25,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         "bots fresh" => crate::bots::home::alone(call, call.arg("name"), |bot| {
             crate::bots::fresh::fresh(call, bot)
         }),
+        "bots heartbeat" => crate::bots::proactive::heartbeat(call),
+        "bots checkins" => crate::bots::proactive::checkins(call),
+        "bots reports" => crate::bots::reports::reports(call),
         "bots remember" => crate::bots::memory::remember(call),
         "bots forget" => crate::bots::memory::forget(call),
         "bots remove" => crate::bots::home::alone(call, call.arg("name"), |bot| {
@@ -63,14 +67,21 @@ fn show(call: &Call) -> Result<ExitCode, Failure> {
     let crew = Crew::load(call)?;
     let name = words(&bot["name"]);
     let waiting = crate::bots::held::waiting(call, &bot)?;
+    let costs = Costs::load(call).ok();
+    let proactive = crate::bots::proactive::block(call, &bot, costs.as_ref())?;
     let mut data = shown(&config, bot)?;
     data["waiting"] = json!(waiting);
+    data["proactive"] = proactive;
     data["home"] = crew
         .home(&name)
         .map_or(Value::Null, |home| home["id"].clone());
     let sessions: Vec<Value> = crew.live(&name).into_iter().map(session_row).collect();
     data["sessions"] = json!(sessions);
-    data["rules"] = json!(crate::automations::rules::of_bot(call, &name)?);
+    let mut rules = crate::automations::rules::of_bot(call, &name)?;
+    for rule in &mut rules {
+        rule["weeklyCost"] = costs.as_ref().map_or(Value::Null, |c| c.a_week(rule));
+    }
+    data["rules"] = json!(rules);
     let text = crate::shared::yaml::write(&data, None);
     Ok(say_data(call.json, &data, text.trim_end()))
 }
@@ -226,7 +237,12 @@ fn set(call: &Call) -> Result<ExitCode, Failure> {
     let name = words(&bot["name"]);
     if name != was {
         crew::rename(&crew::sessions(call), &crew, &was, &name)?;
-        crate::automations::rules::rename_bot(call, &was, &name)?;
+    }
+    if pairs
+        .iter()
+        .any(|(key, _)| ["name", "project"].contains(key))
+    {
+        crate::automations::rules::follow_bot(call, &was, &bot)?;
     }
     let keep = if pairs.iter().any(|(key, _)| *key == "permissionMode") {
         let mode = crate::bots::workers::permission(&bot);

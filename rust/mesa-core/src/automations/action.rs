@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 
 use crate::automations::holder::{WAITING, to_holder};
 use crate::automations::run_event::{event_of, with_event};
+use crate::bots::wake;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 
@@ -22,8 +23,8 @@ pub fn quiet_failure() -> Failure {
 }
 
 /// `automationAction` for `run`: what the ledger keeps as its result, or the status the run takes
-/// (`pending` when the guardrail asked, `queued` while it waits for a busy session, else
-/// `failed`) with the failure's message redacted; `None` before anything is done for the original's.
+/// (`pending` when the guardrail asked, `queued` while it waits for a busy session, `skipped` for a
+/// bot's preset that is not to run now, else `failed`) with the failure's message redacted; `None` before anything is done for the original's.
 pub fn automation(call: &Call, run: &Value) -> Option<Result<Value, (&'static str, String)>> {
     let rule = &run["rule"];
     let (name, action) = (rule["name"].as_str()?, rule["run"].as_str()?);
@@ -65,17 +66,27 @@ pub fn automation(call: &Call, run: &Value) -> Option<Result<Value, (&'static st
             cost: None,
         }
     };
-    let text = match (rule["prompt"].as_str(), rule["goal"].as_str()) {
+    let built = match (rule["preset"].as_str(), rule["bot"].as_str()) {
+        (Some(preset), Some(bot)) => Some(wake::prompt(call, bot, preset)),
+        _ => None,
+    };
+    let (text, refused) = match built {
+        Some(Ok(text)) => (Some(text), None),
+        Some(Err(failure)) => (None, Some(failure)),
+        None => (None, None),
+    };
+    let text = text.unwrap_or_else(|| match (rule["prompt"].as_str(), rule["goal"].as_str()) {
         (Some(prompt), _) => prompt.to_owned(),
         (None, Some(goal)) => goal.to_owned(),
         _ => format!(
             "{action} {}",
             rule["skill"].as_str().unwrap_or("imported items")
         ),
-    };
+    });
     let text = with_event(&text, &run["trigger"]);
     let target = rule["session"].as_str().unwrap_or(project);
     let done = match action {
+        _ if refused.is_some() => Err(refused?),
         "send" => send(call, rule, approved, &text, target, &mut decisions)?,
         "open" => open(call, run, approved, &text, target, &mut decisions)?,
         "skill" => skill(call, run, approved, &text, target, &mut decisions)?,
@@ -105,7 +116,13 @@ pub fn automation(call: &Call, run: &Value) -> Option<Result<Value, (&'static st
         }
         Err(failure) => {
             let message = crate::shared::redact::whole(&failure.message, &home, &secrets);
-            // Nothing was done yet: no receipt until the run is tried again.
+            // Nothing was done: no receipt until the run is tried again, and none for a skip.
+            if failure.code == wake::SKIPPED {
+                return Some(Err(("skipped", message)));
+            }
+            if failure.code == WAITING && rule["preset"] == "heartbeat" {
+                return Some(Err(("skipped", wake::BUSY.to_owned())));
+            }
             if failure.code == WAITING {
                 return Some(Err(("queued", message)));
             }

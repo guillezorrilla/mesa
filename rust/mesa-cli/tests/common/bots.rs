@@ -108,3 +108,46 @@ pub fn hook(live: &Live, id: &str, event: &str) {
     let (status, out, err) = live.run(&["hook", "claude"], &said.to_string(), &inside(id));
     assert_eq!(status, Some(0), "{out}{err}");
 }
+
+pub const LEDGER: &str = ".mesa/default/automation-state.yaml";
+
+/// The scheduler marked installed, its last look long enough ago for every cron to be due.
+pub fn scheduled(live: &Live) {
+    let ledger = serde_json::json!({"installed": true, "observations": {}, "observedAt": "2026-01-01T10:00:00.000Z", "runs": []});
+    live.write(LEDGER, &ledger.to_string());
+}
+
+/// The runs one tick did.
+pub fn tick(live: &Live) -> Value {
+    live.json(&["automations", "tick", "--json"], &[])["data"]["runs"].clone()
+}
+
+/// Every cron due again.
+pub fn later(live: &Live) {
+    let ledger = live.read(LEDGER);
+    let at = ledger
+        .lines()
+        .find(|l| l.starts_with("observedAt:"))
+        .unwrap();
+    live.write(
+        LEDGER,
+        &ledger.replace(at, "observedAt: 2026-01-01T10:00:00.000Z"),
+    );
+}
+
+pub fn runs(live: &Live) -> Value {
+    let (_, out, err) = live.run(&["automations", "status", "--json"], "", &[]);
+    let said: Value = serde_json::from_str(&out).unwrap_or_else(|e| panic!("{e}: {out}{err}"));
+    said["data"]["runs"].clone()
+}
+
+/// The active goal `scout` works toward, with one milestone read once. Nothing changes goals yet
+/// (#1389), so it is written on the record.
+pub fn goal(live: &Live) {
+    let bots = live.read(".mesa/default/bots.yaml");
+    let goal = r#"  goals: [{id: g1, text: Keep the tables right, state: active, milestones: [{id: m1, text: None wrong, state: active, measure: wrong heights, target: "0", readings: [{at: "2026-01-02T09:00:00.000Z", value: "4"}]}]}]"#;
+    live.write(
+        ".mesa/default/bots.yaml",
+        &format!("{}\n{goal}\n", bots.trim_end()),
+    );
+}

@@ -650,7 +650,7 @@
     },
     {
       "name": "bots show",
-      "summary": "One bot: its settings, the purpose and numbered memory in its vault note, its Home session, and the sessions under it that have not ended",
+      "summary": "One bot: its settings, the purpose and numbered memory in its vault note, its Home session, the sessions under it that have not ended, its rules, its Heartbeat and check-ins with what each costs a week, and what waits while it is paused",
       "args": [
         "name"
       ],
@@ -749,6 +749,51 @@
         }
       },
       "example": "mesa bots fresh scout"
+    },
+    {
+      "name": "bots heartbeat",
+      "summary": "Wake a bot at an interval to move its goals on by itself: each wake picks the next step and does it, quietly. One due while its Home works, waits on you or is paused is skipped. Says what it will cost a week, going by the last wake; refused while the bot has no active goal",
+      "args": [
+        "name",
+        "state"
+      ],
+      "flags": {
+        "every": {
+          "type": "string",
+          "description": "How often: 30m, 1h, 2h or 4h; default: as before, else 1h"
+        }
+      },
+      "example": "mesa bots heartbeat scout on --every 2h"
+    },
+    {
+      "name": "bots checkins",
+      "summary": "Turn a bot's check-ins on or off, each at 9:00: daily (read each milestone, then go on), weekly (write a report) and monthly (review the goals). Says what each will cost a week, going by the last wake; refused while the bot has no active goal",
+      "args": [
+        "name"
+      ],
+      "flags": {
+        "daily": {
+          "type": "string",
+          "description": "on or off"
+        },
+        "weekly": {
+          "type": "string",
+          "description": "A weekday, such as monday, or off"
+        },
+        "monthly": {
+          "type": "string",
+          "description": "on (the 1st) or off"
+        }
+      },
+      "example": "mesa bots checkins scout --daily on --weekly monday"
+    },
+    {
+      "name": "bots reports",
+      "summary": "A bot's weekly reports and monthly reviews, newest first: notes in the vault under bots/<name>/reports/",
+      "args": [
+        "name"
+      ],
+      "example": "mesa bots reports scout"
     },
     {
       "name": "bots remember",

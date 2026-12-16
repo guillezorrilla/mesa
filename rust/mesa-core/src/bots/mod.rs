@@ -2,16 +2,22 @@
 
 pub mod brief;
 pub mod command;
+pub mod cost;
 pub mod crew;
 pub mod fields;
 pub mod fresh;
+pub mod goals;
 pub mod guard;
 pub mod held;
 pub mod home;
 pub mod memory;
 pub mod note;
 pub mod pause;
+pub mod proactive;
+pub mod prompts;
 pub mod remove;
+pub mod reports;
 pub mod store;
+pub mod wake;
 pub mod workers;
 pub mod worktree;
