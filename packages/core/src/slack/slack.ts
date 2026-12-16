@@ -28,6 +28,8 @@ export type SlackStatus =
       listening: boolean;
       /** Why the listener ended for good. */
       stopped?: { at: string; reason: string };
+      /** When it last said it is connected; none until a listener just started has. */
+      lastHello?: string;
       /** When the last mention came. */
       lastEvent?: string;
       lastGap?: SlackGap;

@@ -100,6 +100,8 @@ const ConfigShape = z.strictObject({
       coordinatorAllows: z.boolean().default(false),
       /** Tell a session whose turn ended on a usage limit to continue once it resets (CONTEXT.md, Limited session). */
       continueAfterLimit: z.boolean().default(false),
+      /** What a bot's Home and the sessions it starts open in, whatever `terminal.sessionView` says. */
+      botView: z.enum(['structured', 'terminal']).default('structured'),
     })
     .prefault({}),
   usage: z

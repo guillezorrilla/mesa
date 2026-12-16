@@ -23,7 +23,8 @@
     "guidelines": true,
     "keepAwake": "off",
     "coordinatorAllows": false,
-    "continueAfterLimit": false
+    "continueAfterLimit": false,
+    "botView": "structured"
   },
   "usage": {
     "dailyAlertUsd": 0,

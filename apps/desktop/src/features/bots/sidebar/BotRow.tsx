@@ -22,8 +22,8 @@ const LINE: Record<BotState, string> = {
 
 /**
  * One bot in two lines: its animal with its state, its name (bold with something unread) and what
- * it is doing, then how long ago that was or its workers at work. A click opens its chat; the open
- * bot unfolds what it has running, unless the person folded it.
+ * it is doing, then how long ago that was or its workers at work. A click opens its chat; its arrow
+ * unfolds its sessions without opening it. The open bot is unfolded unless the person folded it.
  */
 export function BotRow(props: {
   bot: Bot;
@@ -38,7 +38,12 @@ export function BotRow(props: {
   const marks = useUnreadContext();
   const [kept, keep] = useKept(`mesa.sidebar.bot.${bot.id}`);
   const open = shown !== undefined;
-  const unfolded = open && kept !== 'folded';
+  const unfolded = open ? kept !== 'folded' : kept === 'unfolded';
+  const toggle = () => {
+    // What each bot does by itself is not kept: open it unfolds, else it is folded.
+    if (unfolded) keep(open ? 'folded' : undefined);
+    else keep(open ? undefined : 'unfolded');
+  };
   const unread = [home, ...workers].some((row) => row && marks?.unread(row));
   const label = botLabel(bot.name);
   const now = Date.now();
@@ -72,7 +77,10 @@ export function BotRow(props: {
               {label}
               {unread && <span className="sr-only">, unread</span>}
             </span>
-            <span data-testid="bot-line" className={cn('block truncate text-[11px]', LINE[state])}>
+            <span
+              data-testid="bot-line"
+              className={cn('block truncate pr-5 text-[11px]', LINE[state])}
+            >
               {line}
             </span>
           </span>
@@ -91,19 +99,19 @@ export function BotRow(props: {
           )}
         </span>
         <span className="pointer-events-none absolute top-1.5 right-1 flex items-center">
-          {open && (
-            <button
-              type="button"
-              aria-label={`${unfolded ? 'Fold' : 'Unfold'} ${label}`}
-              aria-expanded={unfolded}
-              className="rounded p-0.5 text-muted-foreground opacity-0 hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring group-focus-within/bot:pointer-events-auto group-focus-within/bot:opacity-100 group-hover/bot:pointer-events-auto group-hover/bot:opacity-100"
-              onClick={() => keep(unfolded ? 'folded' : undefined)}
-            >
-              <Chevron aria-hidden className="size-3.5" />
-            </button>
-          )}
           <BotMenu name={bot.name} bots={bots} />
         </span>
+        {(home || workers.length > 0) && (
+          <button
+            type="button"
+            aria-label={`${unfolded ? 'Fold' : 'Unfold'} ${label}`}
+            aria-expanded={unfolded}
+            className="absolute right-1 bottom-1 rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+            onClick={toggle}
+          >
+            <Chevron aria-hidden className="size-3.5" />
+          </button>
+        )}
       </div>
       <StartingSessions project={bot.name} starting={bots.starting} />
       {unfolded && (

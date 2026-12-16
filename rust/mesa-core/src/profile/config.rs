@@ -145,6 +145,7 @@ fn shape() -> S {
                 ("keepAwake", pick(&["off", "on", "working"], "off")),
                 ("coordinatorAllows", boolean(false)),
                 ("continueAfterLimit", boolean(false)),
+                ("botView", pick(&["structured", "terminal"], "structured")),
             ])),
         ),
         (

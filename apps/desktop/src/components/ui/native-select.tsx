@@ -14,15 +14,17 @@ import {
 type Choice = { value: string; label: string; disabled: boolean; group?: string };
 
 const choicesOf = (select: HTMLSelectElement) =>
-  [...select.options].map((option): Choice => {
-    const group = option.closest('optgroup');
-    return {
-      value: option.value,
-      label: option.text,
-      disabled: option.disabled || Boolean(group?.disabled),
-      group: group?.label,
-    };
-  });
+  [...select.options]
+    .filter(({ hidden }) => !hidden)
+    .map((option): Choice => {
+      const group = option.closest('optgroup');
+      return {
+        value: option.value,
+        label: option.text,
+        disabled: option.disabled || Boolean(group?.disabled),
+        group: group?.label,
+      };
+    });
 
 /**
  * A select the form reads as a native one, with the app's own menu in place of the system's: the
@@ -78,10 +80,16 @@ function NativeSelect({
           props.onChange?.(event);
         }}
         onMouseDown={(event) => {
-          if (event.button !== 0) return;
+          props.onMouseDown?.(event);
+          if (event.button !== 0 || event.defaultPrevented) return;
           // Keeps the system's own menu shut.
           event.preventDefault();
           open();
+        }}
+        // A screen reader's press is a click with no mouse down.
+        onClick={(event) => {
+          props.onClick?.(event);
+          if (!choices) open();
         }}
         onKeyDown={(event) => {
           props.onKeyDown?.(event);
@@ -115,7 +123,7 @@ function NativeSelect({
         </DropdownMenuTrigger>
         <DropdownMenuContent
           align="start"
-          aria-label={props['aria-label']}
+          aria-label={props['aria-label'] ?? select()?.labels[0]?.textContent ?? undefined}
           className="max-h-[min(20rem,var(--radix-dropdown-menu-content-available-height))] min-w-(--radix-dropdown-menu-trigger-width) max-w-sm overflow-y-auto rounded-xl p-1.5"
           // The menu's keys are its own, not those of the form or card around the select.
           onKeyDown={(event) => event.stopPropagation()}

@@ -114,6 +114,7 @@ export const HEALTHY: Record<string, (args: string[]) => unknown> = {
         keepAwake: 'off',
         coordinatorAllows: false,
         continueAfterLimit: false,
+        botView: 'structured',
       },
       usage: {
         dailyAlertUsd: 0,

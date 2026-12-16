@@ -254,6 +254,11 @@ pub(crate) fn start(call: &Call, config: Value, bot: &Value) -> Result<Home, Fai
     let on_project = text("project").is_some();
     let worktree = worktree::found(call, bot)?;
     let branch = worktree::branch(bot);
+    // Its own setting, not other sessions': a bot is talked to, so Chat is its default.
+    let view = match config["sessions"]["botView"].as_str() {
+        Some("terminal") => "terminal",
+        _ => "structured",
+    };
     let open = Open {
         worker: false,
         project: text("project"),
@@ -262,8 +267,7 @@ pub(crate) fn start(call: &Call, config: Value, bot: &Value) -> Result<Home, Fai
         mode: None,
         model: text("model"),
         effort: text("effort"),
-        // A bot is talked to, so its Home opens as Chat whatever other sessions open in.
-        view: Some("structured"),
+        view: Some(view),
         goal: Some(goal),
         parent: None,
         no_parent: true,

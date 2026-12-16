@@ -7,6 +7,7 @@ import {
   EyeOff,
   GraduationCap,
   Hourglass,
+  MessageSquare,
   Moon,
   RotateCw,
   ScrollText,
@@ -14,6 +15,7 @@ import {
   SquareTerminal,
 } from 'lucide-react';
 import { Muted } from '@/components/Muted';
+import { SegmentedControl } from '@/components/SegmentedControl';
 import { Button } from '@/components/ui/button';
 import { ChoiceField } from './controls/ChoiceField';
 import { ToggleField } from './controls/ToggleField';
@@ -21,6 +23,12 @@ import { ReviewVoiceRow } from './ReviewVoiceRow';
 import { SettingRow } from './SettingRow';
 import { SettingSection } from './SettingSection';
 import { useSettings } from './useSettings';
+
+/** Chat is the agent run under Mesa (Structured view), as a session's own switch has it. */
+const VIEWS = [
+  ['terminal', 'Terminal'],
+  ['structured', 'Chat'],
+] as const;
 
 /** The idle times a session may sleep after, in minutes; 0 is off (#897). */
 const SLEEP_AFTER = [
@@ -52,13 +60,13 @@ const REPORT_HOLD = [
  * agent gets the agent guidelines, when the Mac stays awake, the review voice, and saved prompts.
  */
 export function SessionSettingsPanel(props: { onSavedPrompts: () => void }) {
-  const { config } = useSettings();
+  const { config, save } = useSettings();
   return (
     <>
       <SettingSection
         id="defaults"
         title="Defaults"
-        description="Default Coding Agent for new sessions"
+        description="The agent and the view new sessions start with"
         group="Session defaults"
         groupIcon={SquareTerminal}
       >
@@ -73,6 +81,34 @@ export function SessionSettingsPanel(props: { onSavedPrompts: () => void }) {
               path="defaultAgent"
               value={config.defaultAgent}
               options={AGENT_NAMES.map((agent) => [agent, AGENT_LABELS[agent]] as const)}
+            />
+          }
+        />
+        <SettingRow
+          icon={MessageSquare}
+          title="New sessions open in"
+          description="Claude Code and Codex sessions open as Chat or in their own Terminal. Each session can switch at any time."
+          keywords="default view mode chat terminal structured"
+          control={
+            <SegmentedControl
+              label="New sessions open in"
+              value={config.terminal.sessionView === 'terminal' ? 'terminal' : 'structured'}
+              options={VIEWS}
+              onChange={(view) => save('terminal.sessionView', view)}
+            />
+          }
+        />
+        <SettingRow
+          icon={Bot}
+          title="Bots open in"
+          description="For a bot's own chat and the sessions it starts, from its next one on."
+          keywords="default view mode chat terminal bot"
+          control={
+            <SegmentedControl
+              label="Bots open in"
+              value={config.sessions.botView}
+              options={VIEWS}
+              onChange={(view) => save('sessions.botView', view)}
             />
           }
         />

@@ -2960,6 +2960,7 @@ test('shortcut settings validate conflicts and update the active profile key', a
       keepAwake: 'off',
       coordinatorAllows: false,
       continueAfterLimit: false,
+      botView: 'structured',
     },
     usage: {
       dailyAlertUsd: 0,

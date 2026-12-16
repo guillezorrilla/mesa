@@ -685,7 +685,11 @@ fn opened_for(call: &Call, config: Value, o: &Open, bot: Option<&Value>) -> Opti
         || (o.view.is_none()
             && !o.background
             && hosted
-            && ctx.config["terminal"]["sessionView"] == "structured");
+            && match bot {
+                // As its Home does (bots/home.rs).
+                Some(_) => ctx.config["sessions"]["botView"] == "structured",
+                None => ctx.config["terminal"]["sessionView"] == "structured",
+            });
     if structured && !hosted {
         return refuse(
             "usage",

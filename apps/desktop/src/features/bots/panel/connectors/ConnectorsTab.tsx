@@ -15,7 +15,7 @@ import { SlackRow } from './slack/SlackRow';
 
 /** How often Slack is looked at while the tab shows: each look asks Slack itself. */
 const SLACK_EVERY_MS = 30_000;
-/** While it is connected but not heard yet: the listener takes a second or two to start. */
+/** Until a listener just started is first heard: it takes a second or two. */
 const SLACK_STARTING_MS = 3_000;
 
 function Group({ name, children }: { name: string; children: ReactNode[] }) {
@@ -40,7 +40,7 @@ export function ConnectorsTab({ work }: { work: BotWork }) {
   const { change, acting } = useChange(refresh);
   const scheduler = useScheduler();
   const slack = useCommand('slack.status');
-  const starting = slack.data?.connected && !slack.data.listening && !slack.data.stopped;
+  const starting = slack.data?.connected && !slack.data.lastHello && !slack.data.stopped;
   useEvery(slack.refresh, starting ? SLACK_STARTING_MS : SLACK_EVERY_MS);
   if (!detail) return null;
   const { asks } = detail;
@@ -110,7 +110,7 @@ export function ConnectorsTab({ work }: { work: BotWork }) {
         <Muted>
           {name} has no project. Give it one in Edit bot to ask it on tickets and pull requests.
         </Muted>
-      )}{' '}
+      )}
     </div>
   );
 }
