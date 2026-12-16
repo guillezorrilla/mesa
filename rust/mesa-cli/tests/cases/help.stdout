@@ -355,6 +355,10 @@ Commands:
   skills set <project> <name>                Enable or disable a Mesa skill in a project's mesa.yaml policy
   skills sync <project>                      Link the enabled skills into a project's .claude/skills and .agents/skills, and unlink Mesa's others
   skills write <id>                          Save a writable skill file when its read revision is current
+  slack manifest                             Print the manifest to create the Slack app bots are asked from, or with --link the page that creates it
+  slack connect                              Check the Slack app's two tokens and save them in the Keychain: both come from hidden prompts, or stdin, never an argument
+  slack status                               Say whether Slack is connected, to which workspace and as which bot, and whether its token still works
+  slack disconnect                           Delete the Slack app's tokens from the Keychain and its settings from the profile
   sources connect <source>                   Sign in to a source in the browser through the broker; its token goes in the Keychain
   sources list                               List the sources, each with its connection status, account, and sites
   sources disconnect <source>                Remove a source's token from the Keychain

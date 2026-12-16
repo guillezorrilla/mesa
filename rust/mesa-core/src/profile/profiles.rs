@@ -290,10 +290,11 @@ fn kill_server(json: bool, name: &str) -> Result<(), ExitCode> {
     }
 }
 
-/// `KEY_PROVIDERS` then `SOURCE_IDS`: every Keychain item a profile's name is in.
+/// `KEY_PROVIDERS`, `SOURCE_IDS`, then Slack's tokens: every Keychain item a profile's name is in.
 fn items(name: &str) -> Vec<(String, &'static str)> {
     let keys = crate::profile::keyed::keys_service(name);
     let sources = format!("mesa.{name}.sources");
+    let slack = crate::slack::tokens::service(name);
     ["typesafe", "cloudflare"]
         .iter()
         .map(|p| (keys.clone(), *p))
@@ -301,6 +302,11 @@ fn items(name: &str) -> Vec<(String, &'static str)> {
             crate::sources::connection::SOURCES
                 .iter()
                 .map(|(id, _)| (sources.clone(), *id)),
+        )
+        .chain(
+            crate::slack::tokens::ACCOUNTS
+                .iter()
+                .map(|account| (slack.clone(), *account)),
         )
         .collect()
 }
@@ -310,7 +316,7 @@ fn keychain<T>(read: Option<Result<T, String>>) -> Result<T, String> {
     read.unwrap_or_else(|| Err("the Keychain's answer could not be read".into()))
 }
 
-/// `deleteSecrets`: the model keys, then every source's connection.
+/// `deleteSecrets`: the model keys, every source's connection, then Slack's tokens.
 fn delete_secrets(name: &str) -> Result<(), String> {
     for (service, account) in items(name) {
         keychain(crate::shared::keychain::delete(&service, account))?;
@@ -336,6 +342,9 @@ fn copy_secrets(from: &str, to: &str) -> Result<(), String> {
         if let Some(connection) = keychain(crate::sources::connection::read(from, source))? {
             keychain(crate::sources::connection::write(to, source, &connection))?;
         }
+    }
+    if let Some(tokens) = crate::slack::tokens::read(from).map_err(|f| f.message)? {
+        crate::slack::tokens::write(to, &tokens).map_err(|f| f.message)?;
     }
     Ok(())
 }

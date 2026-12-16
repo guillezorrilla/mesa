@@ -5590,6 +5590,43 @@
       "example": "mesa skills write /path/to/my-skill --text \"New text\" --revision <sha256>"
     },
     {
+      "name": "slack manifest",
+      "summary": "Print the manifest to create the Slack app bots are asked from, or with --link the page that creates it",
+      "flags": {
+        "name": {
+          "type": "string",
+          "description": "The name of the app and its bot (default Mesa)"
+        },
+        "link": {
+          "type": "boolean",
+          "description": "Print the link that opens Slack with the manifest filled in"
+        }
+      },
+      "example": "mesa slack manifest --link"
+    },
+    {
+      "name": "slack connect",
+      "summary": "Check the Slack app's two tokens and save them in the Keychain: both come from hidden prompts, or stdin, never an argument",
+      "flags": {
+        "me": {
+          "type": "string",
+          "required": true,
+          "description": "Your own Slack member id, from your profile in Slack"
+        }
+      },
+      "example": "mesa slack connect --me U012AB3CD"
+    },
+    {
+      "name": "slack status",
+      "summary": "Say whether Slack is connected, to which workspace and as which bot, and whether its token still works",
+      "example": "mesa slack status"
+    },
+    {
+      "name": "slack disconnect",
+      "summary": "Delete the Slack app's tokens from the Keychain and its settings from the profile",
+      "example": "mesa slack disconnect"
+    },
+    {
       "name": "sources connect",
       "summary": "Sign in to a source in the browser through the broker; its token goes in the Keychain",
       "args": [

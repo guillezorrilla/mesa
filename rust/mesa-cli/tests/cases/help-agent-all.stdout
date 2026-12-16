@@ -3109,6 +3109,37 @@ Save a writable skill file when its read revision is current
 
 Example: `mesa skills write /path/to/my-skill --text "New text" --revision <sha256>`
 
+## slack
+
+### `mesa slack manifest [--name <string>] [--link]`
+
+Print the manifest to create the Slack app bots are asked from, or with --link the page that creates it
+
+- `--name <string>`: The name of the app and its bot (default Mesa)
+- `--link`: Print the link that opens Slack with the manifest filled in
+
+Example: `mesa slack manifest --link`
+
+### `mesa slack connect --me <string>`
+
+Check the Slack app's two tokens and save them in the Keychain: both come from hidden prompts, or stdin, never an argument
+
+- `--me <string>` (required): Your own Slack member id, from your profile in Slack
+
+Example: `mesa slack connect --me U012AB3CD`
+
+### `mesa slack status`
+
+Say whether Slack is connected, to which workspace and as which bot, and whether its token still works
+
+Example: `mesa slack status`
+
+### `mesa slack disconnect`
+
+Delete the Slack app's tokens from the Keychain and its settings from the profile
+
+Example: `mesa slack disconnect`
+
 ## sources
 
 ### `mesa sources connect <source>`

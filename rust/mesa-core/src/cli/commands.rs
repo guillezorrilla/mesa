@@ -516,6 +516,10 @@ fn answer(call: &Call) -> Option<ExitCode> {
             let done = crate::bots::advisor::command::answer(call);
             Some(done.unwrap_or_else(|failure| failure.answer(call.json)))
         }
+        name if name.starts_with("slack ") => {
+            let done = crate::slack::command::answer(call);
+            Some(done.unwrap_or_else(|failure| failure.answer(call.json)))
+        }
         "worktrees rerun" => crate::worktrees::rerun::answer(call),
         "logs projects" | "logs envs" | "logs setup" | "logs login" | "logs enable" => {
             crate::logs::cloud::answer(call)

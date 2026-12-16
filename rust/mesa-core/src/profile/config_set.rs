@@ -10,11 +10,14 @@ use std::process::ExitCode;
 use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
-use crate::cli::output::{Failure, fail};
+use crate::cli::output::Failure;
 
 /// gcp-config.ts `PERSON_ONLY_LOGS` and `CLOUD_LOGS_FROM_SESSION`.
 const PERSON_ONLY_LOGS: [&str; 5] = ["gcp", "mask", "prodAsk", "fixProjects", "askModel"];
 const CLOUD_LOGS_FROM_SESSION: &str = "Cloud Logs' projects, masking, prod confirmation, the code each service's Ask reads and Ask's model can only be changed from the Mesa app or a terminal outside a Mesa session";
+
+/// Who can ask from Slack is the person's to say (ADR-0040).
+const SLACK_FROM_SESSION: &str = "Slack's settings can only be changed from the Mesa app or a terminal outside a Mesa session: mesa slack";
 
 /// trust.ts `APPROVAL_FROM_SESSION`.
 const APPROVAL_FROM_SESSION: &str = "worktree scripts and checks can only be approved from the Mesa app or a terminal outside a Mesa session";
@@ -135,12 +138,17 @@ pub fn set(call: &Call, given: &str, value: Value) -> Result<Value, ExitCode> {
 fn set_result(call: &Call, given: &str, value: Value) -> Result<(Value, Value), ExitCode> {
     // callerOf: a window's session record that does not read throws.
     let caller = crate::logs::cloud_agent::caller_read(call).map_err(|f| f.answer(call.json))?;
-    set_path(call, given, value, Some(caller.in_window))
+    set_path(call, given, Some(value), Some(caller.in_window)).map_err(|f| f.answer(call.json))
 }
 
 /// `setConfigValue` alone, as the decision models call it: no window guard, and
 /// `decisions.model` may change.
 pub fn set_value(call: &Call, given: &str, value: Value) -> Result<Value, ExitCode> {
+    put(call, given, Some(value)).map_err(|failure| failure.answer(call.json))
+}
+
+/// `set_value` with its failure unprinted; no value removes `given`.
+pub fn put(call: &Call, given: &str, value: Option<Value>) -> Result<Value, Failure> {
     set_path(call, given, value, None).map(|(next, _)| next)
 }
 
@@ -149,10 +157,9 @@ pub fn set_value(call: &Call, given: &str, value: Value) -> Result<Value, ExitCo
 fn set_path(
     call: &Call,
     given: &str,
-    value: Value,
+    value: Option<Value>,
     window: Option<bool>,
-) -> Result<(Value, Value), ExitCode> {
-    let json = call.json;
+) -> Result<(Value, Value), Failure> {
     let file = crate::profile::context::path_of(call, "config");
     let file = Path::new(&file);
     let keys = path(given);
@@ -161,16 +168,15 @@ fn set_path(
             "{}: board settings were removed with the Board view",
             file.display()
         );
-        return Err(fail(json, "invalid_config", &message));
+        return Err(Failure::new("invalid_config", message));
     }
     // configIfAny: a config that does not read is none, which this set may repair.
     let before = match crate::profile::config::read(file) {
         Ok(Some(config)) => config,
         Ok(None) => {
-            return Err(fail(
-                json,
+            return Err(Failure::new(
                 "not_found",
-                &crate::profile::config::not_found(file),
+                crate::profile::config::not_found(file),
             ));
         }
         Err(_) => Value::Null,
@@ -188,11 +194,13 @@ fn set_path(
         });
     match done {
         Ok(Ok(next)) => Ok((next, before)),
-        Ok(Err(failure)) => Err(failure.answer(json)),
+        Ok(Err(failure)) => Err(failure),
         // withFileLock: config.yaml held by another mesa through its wait.
-        Err(()) => {
-            Err(crate::shared::state::locked_by("config.yaml", &lock, "config.yaml").answer(json))
-        }
+        Err(()) => Err(crate::shared::state::locked_by(
+            "config.yaml",
+            &lock,
+            "config.yaml",
+        )),
     }
 }
 
@@ -229,12 +237,20 @@ impl Guards<'_> {
         {
             return refuse(CLOUD_LOGS_FROM_SESSION);
         }
+        if next.get("slack") != before.get("slack") {
+            return refuse(SLACK_FROM_SESSION);
+        }
         Ok(())
     }
 }
 
 /// setPath under the lock: the document read, changed, checked and written.
-fn write(file: &Path, keys: &[String], value: Value, guards: &Guards) -> Result<Value, Failure> {
+fn write(
+    file: &Path,
+    keys: &[String],
+    value: Option<Value>,
+    guards: &Guards,
+) -> Result<Value, Failure> {
     let (config, written) = change(file, keys, value)?;
     guards.check(&config)?;
     let shown = file.display().to_string();
@@ -248,7 +264,7 @@ fn write(file: &Path, keys: &[String], value: Value, guards: &Guards) -> Result<
 /// setPath's change worked out, nothing written: the config it parses to and the file's new text
 /// (the Document's, comments and styles kept), or what readFileSync, readDocument, setIn or
 /// parseWith throws.
-fn change(file: &Path, keys: &[String], value: Value) -> Result<(Value, String), Failure> {
+fn change(file: &Path, keys: &[String], value: Option<Value>) -> Result<(Value, String), Failure> {
     let shown = file.display().to_string();
     let text = crate::shared::state::read_text(file)?;
     let mut doc = crate::shared::yaml::document(file, &text)?;
@@ -257,7 +273,7 @@ fn change(file: &Path, keys: &[String], value: Value) -> Result<(Value, String),
         let message = format!("{shown}: {} is not inside a map", keys.join("."));
         Failure::internal(message)
     };
-    doc.set(keys, Some(&value)).ok_or_else(through)?;
+    doc.set(keys, value.as_ref()).ok_or_else(through)?;
     let raw = doc.value().ok_or_else(through)?;
     let config = crate::profile::config::checked(&raw)
         .map_err(|issues| crate::shared::schema::invalid_config(&shown, &issues))?;

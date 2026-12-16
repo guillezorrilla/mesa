@@ -62,6 +62,8 @@ const PERSONS: &[(&str, &str)] = &[
     ("bots suggest accept", ""),
     ("bots suggest dismiss", ""),
     ("bots set", "model|permission-mode|skills|rename <value>"),
+    ("slack connect", ""),
+    ("slack disconnect", ""),
 ];
 const MILESTONES: &str =
     "milestones <goal> '[{text: ..., measure: ..., target: ...}, {id: ..., state: ...}]'";
