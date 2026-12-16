@@ -80,13 +80,48 @@ test('the open bot unfolds its chat and workers until it is folded, which is rem
   expect(byTestId('bot-thread')).toHaveLength(3);
 });
 
-test('bots are found by name and by what they are doing', async () => {
-  const { byTestId } = await show([scout, standup], [home, worker]);
+test('folded, the Bots group says that a bot needs the person', async () => {
+  const waits = { ...standup, needsYou: { count: 2, sessions: [] } };
+  const { byTestId } = await show([scout, waits]);
+  expect(byTestId('bot-line')[1]?.textContent).toBe('2 need you');
+  await click(named('Fold Bots') ?? button('Bots'));
+  expect(byTestId('bots-need-you')[0]?.textContent).toBe('1 needs you');
+});
+
+test('with no bots and no scheduler, installing it is the first step, and it goes away once done', async () => {
+  let loaded = false;
+  const status = () => envelope({ installed: loaded, loaded, runs: [] });
+  let fails = true;
+  const { byTestId, asked } = await show([], [], {
+    'automations status': status,
+    'automations install': () => {
+      if (fails) return failure('launchctl refused');
+      loaded = true;
+      return status();
+    },
+  });
+  const step = () => byTestId('scheduler-step')[0]?.textContent;
+  expect(step()).toContain('Chat works without it.');
+  expect(asked('automations install')).toHaveLength(0);
+  await click(button('Install scheduler'));
+  expect(step()).toContain('could not be installed: launchctl refused');
+  fails = false;
+  await click(button('Try again'));
+  expect(step()).toBeUndefined();
+});
+
+test('bots are found by name, by their work and by what they are doing', async () => {
+  const { byTestId } = await show(
+    [{ ...scout, items: ['Round the tide heights'] }, standup],
+    [home, worker],
+  );
   const shown = () => byTestId('sidebar-bot').map((row) => row.dataset.bot);
   await click(named('Search bots'));
-  await fill(named('Bot name') as HTMLInputElement, 'daily st');
+  await fill(named('Bot or work item') as HTMLInputElement, 'daily st');
   expect(shown()).toEqual(['daily-standup']);
-  await press(named('Bot name'), 'Escape');
+  await fill(named('Bot or work item') as HTMLInputElement, 'tide heights');
+  expect(shown()).toEqual(['scout']);
+  await press(named('Bot or work item'), 'Escape');
   expect(shown()).toEqual(['scout', 'daily-standup']);
   await press(named('Filter bots'), 'Enter');
   await click(button('Working'));

@@ -323,6 +323,7 @@ export function SessionsScreen(
         selectedSession={props.selectedSession}
         crew={crew}
         logs={logs}
+        shownRun={tabs.shown?.id}
         openRun={(session, run) => {
           tabs.open(session, run);
           if (session !== props.selectedSession) props.onSelectSession?.(session);

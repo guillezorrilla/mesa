@@ -182,7 +182,7 @@ pub(crate) fn report(call: &Call) -> Option<Value> {
             leftovers.join().ok().flatten(),
         )
     });
-    let (binaries, obsidian, tmux_hook, leftovers) = (binaries?, obsidian?, tmux_hook?, leftovers?);
+    let binaries = binaries?;
 
     let agent_ok = BINARIES
         .iter()
@@ -203,90 +203,39 @@ pub(crate) fn report(call: &Call) -> Option<Value> {
         }
         checks.push(Value::Object(check));
     }
-    let mut rest = vec![obsidian, profile_dir(&root)?];
+    let mut rest = vec![
+        obsidian.unwrap_or_else(|| unread("obsidian")),
+        profile_dir(&root).unwrap_or_else(|| unread("profile dir")),
+    ];
     if let Some(config) = &config {
         rest.push(json!({"name": "config keys", "ok": true, "path": config_file, "hint": ""}));
-        rest.extend(decisions(config)?);
-        rest.push(vault(config["vault"].as_str()?)?);
+        rest.extend(decisions(config).unwrap_or_else(|| vec![unread("decisions")]));
+        let vault = config["vault"].as_str().and_then(vault);
+        rest.push(vault.unwrap_or_else(|| unread("vault")));
     }
     // sessionRecordsCheck: each record that does not read, named in core's words.
     let sessions = crate::profile::context::path_of(call, "sessions");
-    let reasons = crate::sessions::record::store::reasons(Path::new(&sessions))?;
-    rest.push(if reasons.is_empty() {
-        json!({"name": "session records", "ok": true, "hint": ""})
-    } else {
-        let hint = format!(
-            "Mesa cannot read {}, so they are left out of your sessions: {}",
-            reasons.len(),
-            reasons.join("; ")
-        );
-        json!({"name": "session records", "ok": false, "hint": hint})
+    let reasons = crate::sessions::record::store::reasons(Path::new(&sessions));
+    rest.push(match reasons {
+        None => unread("session records"),
+        Some(reasons) if reasons.is_empty() => {
+            json!({"name": "session records", "ok": true, "hint": ""})
+        }
+        Some(reasons) => {
+            let hint = format!(
+                "Mesa cannot read {}, so they are left out of your sessions: {}",
+                reasons.len(),
+                reasons.join("; ")
+            );
+            json!({"name": "session records", "ok": false, "hint": hint})
+        }
     });
-    // Mesa's entries are compared with this mesa's words: with none known, only a file that holds
-    // none of them answers.
-    let words = me.unwrap_or_default();
-    let known =
-        |status: &Value| me.is_some() || (status["installed"] == false && status["stale"] == false);
     let home_dir = Path::new(&home);
-    let claude_hooks = crate::hooks::install::claude(home_dir);
-    let claude = match hook_file::load(&claude_hooks.path)? {
-        Ok(loaded) => hook_file::status_of(&claude_hooks, &loaded.settings, words),
-        Err(_) => return None,
-    };
-    if !known(&claude) {
-        return None;
-    }
-    rest.push(json!({
-        "name": "claude hooks",
-        "ok": claude["installed"],
-        "path": claude["path"],
-        "hint": hook_hint(claude["installed"] == true, claude["stale"] == true),
-    }));
-    rest.push(tmux_hook);
-    // codexHooksChecks: each event installed and trusted (config.toml, hooks/codex_trust.rs).
-    let codex = crate::hooks::codex::status(&crate::hooks::codex::home(home_dir), words)?.ok()?;
-    if !known(&codex) {
-        return None;
-    }
-    for (event, installed) in codex["events"].as_object()? {
-        let (installed, trusted) = (*installed == true, codex["trusted"][event] == true);
-        let hint = match (installed, trusted) {
-            (false, _) => json!(hook_hint(false, codex["stale"] == true)),
-            (true, true) => json!(""),
-            (true, false) => codex["hint"].clone(),
-        };
-        rest.push(json!({
-            "name": format!("codex hooks {event}"),
-            "ok": installed && trusted,
-            "path": codex["path"],
-            "hint": hint,
-        }));
-    }
-    let antigravity = crate::agents::antigravity::status(home_dir, words)?.ok()?;
-    if !known(&antigravity) {
-        return None;
-    }
-    rest.push(json!({
-        "name": "antigravity hooks",
-        "ok": antigravity["installed"],
-        "path": antigravity["path"],
-        "hint": hook_hint(antigravity["installed"] == true, antigravity["stale"] == true),
-    }));
-    let mounts = crate::agents::antigravity::mounts(home_dir)?;
-    let left = mounts["left"] == true;
-    let hint = match mounts.get("conflict") {
-        Some(conflict) => conflict.clone(),
-        None if left => json!(
-            "Mesa's old mesa-vault and mesa-decisions entries are there: run `mesa hooks install` to remove them"
-        ),
-        None => json!(""),
-    };
-    rest.push(json!({
-        "name": "antigravity mcp",
-        "ok": !left && mounts.get("conflict").is_none(),
-        "path": mounts["path"],
-        "hint": hint,
-    }));
+    rest.push(claude_hooks(home_dir, me).unwrap_or_else(|| unread("claude hooks")));
+    rest.push(tmux_hook.unwrap_or_else(|| unread("tmux hooks")));
+    rest.extend(codex_hooks(home_dir, me).unwrap_or_else(|| vec![unread("codex hooks")]));
+    rest.push(antigravity_hooks(home_dir, me).unwrap_or_else(|| unread("antigravity hooks")));
+    rest.push(antigravity_mcp(home_dir).unwrap_or_else(|| unread("antigravity mcp")));
     let daemon = format!("{codex_home}/app-server-control/app-server-control.sock");
     if Path::new(&daemon).exists() {
         rest.push(json!({
@@ -296,7 +245,7 @@ pub(crate) fn report(call: &Call) -> Option<Value> {
             "hint": "a Codex app-server daemon runs: Mesa keeps its codex windows off it with a -c override, but a codex started without one attaches to it",
         }));
     }
-    rest.push(leftovers);
+    rest.push(leftovers.unwrap_or_else(|| unread("tmux servers")));
     for mut check in rest {
         let ok = check["ok"] == true;
         check["status"] = json!(status_of(ok, false));
@@ -307,9 +256,87 @@ pub(crate) fn report(call: &Call) -> Option<Value> {
     // A profile that was never initialised has no inbox: doctor must not create its folder.
     if config.is_some() {
         let file = crate::profile::context::path_of(call, "notifications");
-        crate::notifications::doctor::record(Path::new(&file), report["checks"].as_array()?)?;
+        // An inbox that does not take them keeps its old findings; the checks still answer.
+        let _ =
+            crate::notifications::doctor::record(Path::new(&file), report["checks"].as_array()?);
     }
     Some(report)
+}
+
+/// The check `name` when Mesa cannot read what it looks at: said on its own line, so the rest
+/// still answers.
+fn unread(name: &str) -> Value {
+    json!({"name": name, "ok": false, "hint": "Mesa could not read this check"})
+}
+
+/// Whether `status` says what is there: Mesa's entries are compared with this mesa's words, so
+/// with none known, only a file that holds none of them answers.
+fn known(me: Option<&[String]>, status: &Value) -> bool {
+    me.is_some() || (status["installed"] == false && status["stale"] == false)
+}
+
+fn claude_hooks(home: &Path, me: Option<&[String]>) -> Option<Value> {
+    let hooks = crate::hooks::install::claude(home);
+    let loaded = hook_file::load(&hooks.path)?.ok()?;
+    let status = hook_file::status_of(&hooks, &loaded.settings, me.unwrap_or_default());
+    known(me, &status).then(|| hooks_row("claude hooks", &status))
+}
+
+fn antigravity_hooks(home: &Path, me: Option<&[String]>) -> Option<Value> {
+    let status = crate::agents::antigravity::status(home, me.unwrap_or_default())?.ok()?;
+    known(me, &status).then(|| hooks_row("antigravity hooks", &status))
+}
+
+fn hooks_row(name: &str, status: &Value) -> Value {
+    json!({
+        "name": name,
+        "ok": status["installed"],
+        "path": status["path"],
+        "hint": hook_hint(status["installed"] == true, status["stale"] == true),
+    })
+}
+
+/// codexHooksChecks: each event installed and trusted (config.toml, hooks/codex_trust.rs).
+fn codex_hooks(home: &Path, me: Option<&[String]>) -> Option<Vec<Value>> {
+    let codex = crate::hooks::codex::home(home);
+    let codex = crate::hooks::codex::status(&codex, me.unwrap_or_default())?.ok()?;
+    if !known(me, &codex) {
+        return None;
+    }
+    let events = codex["events"].as_object()?.iter();
+    let row = |(event, installed): (&String, &Value)| {
+        let (installed, trusted) = (*installed == true, codex["trusted"][event] == true);
+        let hint = match (installed, trusted) {
+            (false, _) => json!(hook_hint(false, codex["stale"] == true)),
+            (true, true) => json!(""),
+            (true, false) => codex["hint"].clone(),
+        };
+        json!({
+            "name": format!("codex hooks {event}"),
+            "ok": installed && trusted,
+            "path": codex["path"],
+            "hint": hint,
+        })
+    };
+    Some(events.map(row).collect())
+}
+
+fn antigravity_mcp(home: &Path) -> Option<Value> {
+    let mounts = crate::agents::antigravity::mounts(home)?;
+    let left = mounts["left"] == true;
+    let hint = match mounts.get("conflict") {
+        Some(conflict) => conflict.clone(),
+        None if left => json!(
+            "Mesa's old mesa-vault and mesa-decisions entries are there: run `mesa hooks install` to remove them"
+        ),
+        None => json!(""),
+    };
+    Some(json!({
+        "name": "antigravity mcp",
+        "ok": !left && mounts.get("conflict").is_none(),
+        "path": mounts["path"],
+        "hint": hint,
+    }))
 }
 
 fn status_of(ok: bool, blocking: bool) -> &'static str {

@@ -35,7 +35,6 @@ export function BotThreads(props: {
     time?: string;
     current?: boolean;
     unread?: boolean;
-    inner?: boolean;
     onOpen: () => void;
   }) => (
     <li key={row.key}>
@@ -45,24 +44,21 @@ export function BotThreads(props: {
         aria-current={row.current ? 'page' : undefined}
         title={row.text}
         className={cn(
-          'flex w-full min-w-0 items-center gap-2 rounded py-1 pr-1.5 pl-4 text-left text-xs hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring',
-          row.inner && 'pl-8',
-          row.current && 'bg-accent font-medium',
+          'flex h-7 w-full min-w-0 items-center gap-2 rounded-md pr-1.5 pl-2 text-left text-xs hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring',
+          row.current && 'bg-ring/15 font-medium hover:bg-ring/20',
           row.unread && 'font-bold',
         )}
         onClick={row.onOpen}
       >
         {row.icon}
         <span className="min-w-0 flex-1 truncate">{row.text}</span>
-        <span className="shrink-0 font-mono text-[10px] text-muted-foreground tabular-nums">
-          {row.time}
-        </span>
+        <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">{row.time}</span>
       </button>
     </li>
   );
   const openChat = () => void bots.openChat(bot.name);
   return (
-    <ul aria-label="Its chat and workers" className="pb-1">
+    <ul aria-label="Its chat and workers" className="mt-0.5 mb-1.5 ml-6 border-l pl-1.5">
       {line({
         key: 'home',
         icon: <House aria-hidden className="size-3.5 shrink-0" />,
@@ -85,7 +81,6 @@ export function BotThreads(props: {
           time: elapsed(row, now),
           current: shown === row.id,
           unread: marks?.unread(row),
-          inner: true,
           onOpen: () => props.onSession(row.id),
         }),
       )}

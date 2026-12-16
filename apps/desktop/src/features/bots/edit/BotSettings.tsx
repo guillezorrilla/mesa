@@ -235,8 +235,8 @@ export function BotSettings(props: {
             htmlFor="bot-advisor"
             hint={
               words.advisor && words.advisorChecks !== 'pull-request' && agent === 'codex'
-                ? 'It answers their questions first. Mesa asks Codex for its plan, and cannot hold it.'
-                : 'It answers their questions first, and checks their work before it reaches you'
+                ? `It answers the questions of ${label} and its workers first. Mesa asks Codex for its plan, and cannot hold it.`
+                : `It answers the questions of ${label} and its workers first, and checks their work before it reaches you`
             }
             control={
               <AdvisorField

@@ -27,13 +27,13 @@ export function SidebarGroup(props: {
           type="button"
           aria-expanded={open}
           className={cn(
-            'flex min-w-0 items-center gap-2 rounded-md p-1 text-left font-semibold text-[13px] hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring',
+            'flex min-w-0 items-center gap-2 rounded-md p-1 text-left font-medium text-[13px] text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring',
             !open && props.folded && 'shrink-0',
           )}
           onClick={() => keep(open ? 'folded' : undefined)}
         >
-          <Chevron aria-hidden className="size-3 shrink-0 text-muted-foreground" />
-          <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+          <Chevron aria-hidden className="size-3 shrink-0" />
+          <Icon aria-hidden className="size-3.5 shrink-0" />
           <h2 className="truncate">{name}</h2>
         </button>
         {!open && props.folded}

@@ -1,9 +1,11 @@
-import { modelLabel, sendable, stoppable } from '@mesa/core/browser';
+import { crewTitle, modelLabel, reportedState, sendable, stoppable } from '@mesa/core/browser';
 import { ArrowUpRight, MessageSquare } from 'lucide-react';
 import { useState } from 'react';
 import { IconButton } from '@/components/IconButton';
 import { Muted } from '@/components/Muted';
 import { Stat } from '@/components/Stat';
+import { useBotsContext } from '@/features/bots/useBots';
+import { useNavigate } from '@/lib/useNavigate';
 import { cn } from '@/lib/utils';
 import { StateIcon } from '../StateIcon';
 import { type CrewCard, coordinatorWords, PHASE_STATE, phaseWords } from '../selected/crewPlan';
@@ -83,16 +85,28 @@ export function WorkerStartRow(props: { card: CrewCard; actions: CrewChatValue['
   );
 }
 
-/** A started worker the crew no longer holds (removed, or not this session's): its id only. */
+/** A started worker the crew does not hold: its name while its session is there, else its id. */
 export function GoneWorkerRow(props: { id: string; known: boolean }) {
+  const navigate = useNavigate();
+  const row = useBotsContext()?.sessions.find(({ id }) => id === props.id);
   return (
     <li
       data-testid="worker-start-row"
       data-known="false"
       className="flex items-center gap-2.5 px-2 py-1.5 text-sm"
     >
-      <StateIcon state="stopped" className="size-4" />
-      <code className="font-mono text-xs">{props.id}</code>
+      <StateIcon state={row ? reportedState(row) : 'stopped'} className="size-4" />
+      {row ? (
+        <button
+          type="button"
+          className="truncate text-left font-medium hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+          onClick={() => navigate?.({ kind: 'session', id: row.id })}
+        >
+          {crewTitle(row)}
+        </button>
+      ) : (
+        <code className="font-mono text-xs">{props.id}</code>
+      )}
       {props.known && <Muted size="xs">Not in this crew any more</Muted>}
     </li>
   );

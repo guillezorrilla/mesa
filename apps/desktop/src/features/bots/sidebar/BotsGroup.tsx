@@ -31,7 +31,7 @@ const FOLDED = 4;
 const FILTERS = ['needs-you', 'working', 'paused'] as const;
 
 /**
- * The Sessions tab's Bots: each bot's row with what it is doing, found by name or by state, or the
+ * The Sessions tab's Bots: each bot's row with what it is doing, found by its name, its work or its state, or the
  * first avatars while folded.
  */
 export function BotsGroup(props: { view: WorkspaceView; onView: (view: WorkspaceView) => void }) {
@@ -48,11 +48,13 @@ export function BotsGroup(props: { view: WorkspaceView; onView: (view: Workspace
   const shown = view.kind === 'session' ? view.id : undefined;
   const open = bots.ofSession(shown);
   const words = (search ?? '').trim().toLowerCase();
-  const found = all.filter(
-    ({ bot, activity }) =>
-      (!words || `${bot.name} ${botLabel(bot.name).toLowerCase()}`.includes(words)) &&
-      (!only.length || only.includes(activity.state)),
-  );
+  const found = all.filter(({ bot, activity }) => {
+    const said = [bot.name, botLabel(bot.name), ...(bot.items ?? [])].join('\n').toLowerCase();
+    return said.includes(words) && (!only.length || only.includes(activity.state));
+  });
+  const needing = all.filter(({ activity }) => activity.state === 'needs-you');
+  // Folded there is room for a few: the ones that need the person first.
+  const first = [...needing, ...all.filter((each) => !needing.includes(each))];
   return (
     <SidebarGroup
       name="Bots"
@@ -60,7 +62,12 @@ export function BotsGroup(props: { view: WorkspaceView; onView: (view: Workspace
       folded={
         all.length > 0 && (
           <span className="ml-auto flex shrink-0 items-center gap-1.5 pr-1">
-            {all.slice(0, FOLDED).map(({ bot, activity }) => (
+            {needing.length > 0 && (
+              <span data-testid="bots-need-you" className="text-state-waiting text-xs">
+                {needing.length} {needing.length === 1 ? 'needs' : 'need'} you
+              </span>
+            )}
+            {first.slice(0, FOLDED).map(({ bot, activity }) => (
               <span key={bot.id} title={`${botLabel(bot.name)}: ${activity.line}`} className="flex">
                 <BotAvatar avatar={bot.avatar} size={24} state={activity.state} />
               </span>
@@ -136,8 +143,8 @@ export function BotsGroup(props: { view: WorkspaceView; onView: (view: Workspace
             <Input
               autoFocus
               type="search"
-              aria-label="Bot name"
-              placeholder="Bot name"
+              aria-label="Bot or work item"
+              placeholder="Bot or work item"
               className="mb-1 h-8 text-xs"
               value={search}
               onChange={(event) => setSearch(event.target.value)}

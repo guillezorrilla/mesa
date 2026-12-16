@@ -1,4 +1,6 @@
-import { upperFirst, wordSlug } from '@mesa/core/browser';
+import { wordSlug } from '@mesa/core/browser';
+
+export { botLabel } from '@mesa/core/browser';
 
 /** The longest name a bot takes (rust/mesa-core/src/bots/store.rs). */
 const MAX = 40;
@@ -38,6 +40,3 @@ export function freeTitle(title: string, taken: readonly string[]) {
   const n = freeNumber(botName(title), taken);
   return n ? `${title} ${n}` : title;
 }
-
-/** A bot's name as a person reads it: `ci-watch` as "Ci watch". */
-export const botLabel = (name: string) => upperFirst(name.replaceAll('-', ' '));

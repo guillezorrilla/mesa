@@ -19,6 +19,7 @@ import { ChatMessages } from './ChatMessages';
 import { YOU } from './ChatRow';
 import { CrewChat } from './CrewChat';
 import { CrewStrip } from './CrewStrip';
+import { HeldMessages } from './HeldMessages';
 import { SessionControlsPanel } from './SessionControlsPanel';
 import { type ChatRead, useChat } from './useChat';
 import { useFollowedChat } from './useFollowedChat';
@@ -193,6 +194,9 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead & { card
             onFocusComposer={focusComposer}
             onOlder={older}
           />
+          {!props.run && props.row?.managed && props.row.home && (
+            <HeldMessages sessionId={props.sessionId} sent={props.sent} />
+          )}
           {!props.run &&
             sending &&
             (isCommand(sending.prompt) ? (
@@ -251,6 +255,7 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead & { card
           fieldRef={composer}
           fillRef={props.fillRef}
           sessionId={props.sessionId}
+          bot={props.row?.managed && props.row.home ? props.row.bot : undefined}
           acting={props.acting}
           answerAbove={read.prompt === undefined ? awaitsAnswer(props.row) : Boolean(read.prompt)}
           suggestion={chat?.suggestion}

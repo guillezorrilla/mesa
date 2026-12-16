@@ -11,7 +11,7 @@ const AT_MOST = /\b(or (less|fewer|under|lower)|at most|under|below|less than|ma
 /**
  * How near a milestone's latest reading is to its target, 0 to 1, and its readings as numbers for a
  * line. Readings and targets are words: one without a number has no bar. A target that the first
- * reading was above is one to come down to.
+ * reading was above is one to come down to, and its share is how much of the way down is done.
  */
 export function progress({ readings, target }: BotMilestone) {
   const counts = readings.map(({ value }) => numberIn(value));
@@ -25,13 +25,13 @@ export function progress({ readings, target }: BotMilestone) {
   const share = down
     ? last <= goal
       ? 1
-      : goal > 0
-        ? goal / last
-        : (first - last) / first
+      : first > goal
+        ? (first - last) / (first - goal)
+        : 0
     : goal > 0
       ? last / goal
       : last >= goal
         ? 1
         : 0;
-  return { counts: known, goal, share: Math.min(1, Math.max(0, share)) };
+  return { counts: known, goal, share: Math.min(1, Math.max(0, share)), down };
 }

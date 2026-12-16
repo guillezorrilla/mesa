@@ -3,9 +3,9 @@ import { type ReactNode, useId } from 'react';
 import { Muted } from '@/components/Muted';
 import { SectionLabel } from '@/components/SectionLabel';
 import { Button } from '@/components/ui/button';
-import { SchedulerAlert } from '@/features/automations/SchedulerAlert';
+import { SchedulerStep } from '@/features/automations/SchedulerStep';
+import { useScheduler } from '@/features/automations/useScheduler';
 import { useChange } from '@/lib/useChange';
-import { useCommand } from '@/lib/useCommand';
 import { botLabel } from '../../botName';
 import type { BotWork } from '../useBotWork';
 import { NotYetRow, ReadyRow, type SetBot } from './PlaceRows';
@@ -30,7 +30,7 @@ const isNotYet = (place: BotPlace): place is BotPlace & BotPlaceGap =>
 export function ConnectorsTab({ work }: { work: BotWork }) {
   const { bot, detail, refresh } = work;
   const { change, acting } = useChange(refresh);
-  const scheduler = useCommand('automations.status');
+  const scheduler = useScheduler();
   if (!detail) return null;
   const { asks } = detail;
   const name = botLabel(bot.name);
@@ -46,12 +46,7 @@ export function ConnectorsTab({ work }: { work: BotWork }) {
     !!(await change('bots.set', { name: bot.name, change: [[key, value]] }));
   return (
     <div className="space-y-5 p-4">
-      {asks.on && (
-        <SchedulerAlert
-          scheduler={scheduler.data}
-          onChanged={() => void Promise.all([scheduler.refresh(), refresh()])}
-        />
-      )}
+      {asks.on && <SchedulerStep scheduler={scheduler} onInstalled={() => void refresh()} />}
       {!asks.on && (
         <div className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5">
           <Muted>Every ask is off: {name} is asked only in its chat.</Muted>

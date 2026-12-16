@@ -55,7 +55,7 @@ test("its worker's pane has the panel behind its key, and another session's has 
   expect(named('Scout')).toBeUndefined();
 });
 
-test('its items are in four groups, the last two folded, and the filter leaves the picked ones', async () => {
+test('its items are in groups, none of them empty, and the filter leaves the picked ones', async () => {
   const closed = Array.from({ length: 14 }, (_, at) =>
     testItem(at + 1, `Closed ${at + 1}`, { group: 'closed', state: 'succeeded' }),
   );
@@ -64,7 +64,9 @@ test('its items are in four groups, the last two folded, and the filter leaves t
       group: 'inProgress',
       state: 'running',
       unread: true,
+      workers: [{ id: 'bbbbbbbb', name: null, state: 'working' }],
     }),
+    testItem(39, 'Count the buoys', { group: 'inProgress', state: 'running' }),
     testItem(42, 'Draw the chart in metres'),
     ...closed,
   ];
@@ -77,15 +79,18 @@ test('its items are in four groups, the last two folded, and the filter leaves t
       },
     },
   );
-  expect(group('Needs you')?.textContent).toContain('Nothing needs you');
+  expect(group('Needs you')).toBeNull();
+  // The ring turns only while a worker is at it.
+  const turns = [...(group('In progress')?.querySelectorAll('[aria-label="In progress"]') ?? [])];
+  expect(turns.map((ring) => ring.classList.contains('motion-safe:animate-spin'))).toEqual([
+    true,
+    false,
+  ]);
   expect(group('In progress')?.querySelector('li')?.textContent).toContain('#40Shorten');
   expect(group('In progress')?.querySelector('[aria-label="New"]')).not.toBeNull();
-  expect(group('Planned')?.querySelectorAll('li')).toHaveLength(0);
-  await click(button('Planned', group('Planned') ?? document));
   expect(group('Planned')?.querySelector('[aria-label="Planned"]')).not.toBeNull();
-  await click(button('Closed', group('Closed') ?? document));
-  expect(group('Closed')?.querySelectorAll('li')).toHaveLength(12);
-  await click(button('Show more'));
+  expect(group('Closed')?.querySelectorAll('li')).toHaveLength(3);
+  await click(button('Show 11 more'));
   expect(group('Closed')?.querySelectorAll('li')).toHaveLength(14);
   expect(asked('bots items --all')).not.toHaveLength(0);
   await click(named('Filter groups'));
@@ -171,6 +176,8 @@ test('without a goal it is not proactive; with one, its Heartbeat and check-ins 
       'bots checkins': () => envelope({ bot: 'scout', proactive }),
     },
   );
+  expect(button('Heartbeat')?.textContent).toBe('HeartbeatEvery 4 hours');
+  await click(button('Heartbeat'));
   expect(panel()?.textContent).toContain('skipped, busy · $1.20 a week');
   await choose(named('Heartbeat interval'), '2h');
   await click(named('Weekly check-in'));
@@ -178,6 +185,40 @@ test('without a goal it is not proactive; with one, its Heartbeat and check-ins 
     ['bots', 'heartbeat', '--every=2h', '--', 'scout', 'on'],
   ]);
   expect(asked('bots checkins')).toEqual([['bots', 'checkins', '--weekly=monday', '--', 'scout']]);
+});
+
+test('with no scheduler nothing looks on, and switching one on installs it first; a failing one shows', async () => {
+  const goal = { id: 'g1', text: 'No flaky test', state: 'active' as const, milestones: [] };
+  const last = { status: 'failed' as const, at: new Date().toISOString(), reason: 'no reply' };
+  const on = { ...NO_RUNS, on: true };
+  const off = { ...NO_RUNS, on: false };
+  const proactive = { heartbeat: on, daily: { ...on, last }, weekly: off, monthly: off };
+  const of = { detail: { goals: [goal], proactive } };
+  let loaded = false;
+  const status = () => envelope({ loaded, installed: loaded, runs: [] });
+  const { asked, byTestId } = await show(of, {
+    'automations status': status,
+    'automations install': () => {
+      loaded = true;
+      return status();
+    },
+    'bots checkins': () => envelope({ bot: 'scout', proactive }),
+  });
+  expect(button('Heartbeat')?.textContent).toBe('HeartbeatEvery hour');
+  const switchOf = (name: string) =>
+    document.querySelector(`[role="switch"][aria-label="${name}"]`);
+  expect(switchOf('Heartbeat')?.getAttribute('aria-checked')).toBe('false');
+  expect(byTestId('scheduler-step')).toHaveLength(1);
+  await click(named('Weekly check-in'));
+  expect(asked('bots checkins')).toHaveLength(0);
+  await click(button('Install and turn on'));
+  expect(asked('automations install')).toHaveLength(1);
+  expect(asked('bots checkins')).toHaveLength(1);
+  expect(byTestId('scheduler-step')).toHaveLength(0);
+  expect(switchOf('Heartbeat')?.getAttribute('aria-checked')).toBe('true');
+  document.body.innerHTML = '';
+  await show(of);
+  expect(button('Daily check-in')?.textContent).toBe('Daily check-inFailed now');
 });
 
 test('its rules read as sentences with a switch, and Add makes one that asks it', async () => {
@@ -201,6 +242,8 @@ test('its rules read as sentences with a switch, and Add makes one that asks it'
       projects: () => envelope(PROJECTS),
     },
   );
+  expect(button('morning-digest')?.textContent).toBe('morning-digestEvery day at 09:00');
+  await click(button('morning-digest'));
   expect(panel()?.textContent).toContain('Every day at 09:00, ask scout, runs without asking');
   await click(named('morning-digest'));
   expect(asked('automations disable')).toHaveLength(1);

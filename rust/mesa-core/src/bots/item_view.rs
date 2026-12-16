@@ -23,7 +23,7 @@ const GROUPS: [(&str, &str); 4] = [
 ];
 
 /// What an item's row is made of, read once.
-struct View {
+pub(crate) struct View {
     tasks: Vec<Value>,
     gates: Vec<Value>,
     reports: Value,
@@ -145,6 +145,59 @@ fn line(row: &Value) -> String {
         text("state"),
         text("title")
     )
+}
+
+/// What of `bot` waits on the person beside a prompt its sessions show: how many things, and the
+/// sessions on the items among them, whose prompts are not one more. With it the titles of its
+/// items, the closed ones the list shows among them.
+pub(crate) fn glance(view: &View, bot: &Value, others: usize) -> (Value, Vec<Value>) {
+    let graph = items::graph(bot);
+    let own = view
+        .tasks
+        .iter()
+        .filter(|t| is_item(t) && t["graph"] == graph);
+    let (mut closed, open): (Vec<&Value>, Vec<&Value>) = own.partition(|t| is_closed(t));
+    closed.sort_by_key(|t| std::cmp::Reverse(closed_at(t).as_str().unwrap_or_default().to_owned()));
+    let mut count = others;
+    let mut sessions = Vec::new();
+    let mut asked = Vec::new();
+    for item in &open {
+        let needs = view.needs(item);
+        if needs.iter().all(|need| need["kind"] == "prompt") {
+            continue;
+        }
+        count += 1;
+        sessions.extend(item["worker"].as_str());
+        asked.extend(
+            needs
+                .iter()
+                .filter_map(|need| need["question"]["id"].as_str())
+                .map(str::to_owned),
+        );
+    }
+    let name = bot["name"].as_str();
+    count += crate::reports::ledger::open_questions(&view.reports)
+        .filter(|q| {
+            q["parent"]
+                .as_str()
+                .is_some_and(|id| view.crew.bot_of(id) == name)
+        })
+        .filter(|q| {
+            q["id"]
+                .as_str()
+                .is_none_or(|id| !asked.iter().any(|a| a == id))
+        })
+        .count();
+    let titles = open.iter().chain(closed.iter().take(CLOSED));
+    let titles = titles.map(|t| t["title"].clone()).collect();
+    (json!({"count": count, "sessions": sessions}), titles)
+}
+
+impl View {
+    /// The profile's items, with no look at what their sessions do now.
+    pub(crate) fn still(call: &Call) -> Result<View, Failure> {
+        View::load(call, |_| false)
+    }
 }
 
 pub(crate) fn list(call: &Call) -> Result<ExitCode, Failure> {

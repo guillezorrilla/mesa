@@ -134,9 +134,9 @@ fn fresh(findings: &[Map<String, Value>], now: &str, version: &str) -> Value {
 }
 
 /// `merge` of the findings into a state this version has seen (InboxStateSchema), for a state whose
-/// notices are already merged: in time order, one per session, none repeated within 2 s, and
-/// every mark on a notice it keeps. Anything else (a mark on a failed run's notice, which only
-/// core reads, a field it would rewrite) is `None`.
+/// notices are already merged: in time order, one per session, none repeated within 2 s. A mark on a
+/// notice kept elsewhere (a bot's proposal, a failed run) stays. Anything else (a field it would
+/// rewrite) is `None`.
 fn merged(
     current: &Value,
     findings: &[Map<String, Value>],
@@ -241,30 +241,11 @@ fn merged(
             at.as_str()?.to_string()
         }
     };
-    let mut kept: std::collections::HashSet<String> = items
-        .iter()
-        .chain(&doctor)
-        .map(|v| {
-            Some(format!(
-                "{}:{}",
-                v["at"].as_str()?,
-                v["fingerprint"].as_str()?
-            ))
-        })
-        .collect::<Option<_>>()?;
-    for release in &releases {
-        kept.insert(format!(
-            "{}:release:{}",
-            release["at"].as_str()?,
-            release["version"].as_str()?
-        ));
-    }
     let mut next = Map::new();
     for key in ["read", "cleared", "delivered", "pushed"] {
         let mut marks: Vec<Value> = Vec::new();
         for mark in list(key)? {
-            let id = mark.as_str()?;
-            kept.contains(id).then_some(())?;
+            mark.as_str()?;
             if !marks.contains(&mark) {
                 marks.push(mark);
             }

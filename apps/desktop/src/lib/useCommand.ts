@@ -55,20 +55,26 @@ export type CommandError = Extract<Result<unknown>, { ok: false }>['error'];
 
 /**
  * For a read that refreshes by itself: alerts a failure when it first appears or changes, not
- * again while the same one repeats, so a dismissed alert stays closed; a success re-arms it.
- * Pass the failure, or undefined after a success.
+ * again while the same one repeats, so a dismissed alert stays closed, also on a screen opened
+ * again; a success re-arms it. `read` names what is read. Pass the failure, or undefined after a
+ * success.
  */
-export function useNewFailureAlert() {
+export function useNewFailureAlert(read: string) {
   const toast = useToast();
-  const last = useRef<string>(undefined);
+  const client = useClient();
   return useCallback(
     (error: CommandError | undefined) => {
-      if (error && error.message !== last.current) toast(error.message);
-      last.current = error?.message;
+      const last = alerted.get(client) ?? new Map<string, string>();
+      alerted.set(client, last);
+      if (error && error.message !== last.get(read)) toast(error.message);
+      if (error) last.set(read, error.message);
+      else last.delete(read);
     },
-    [toast],
+    [toast, client, read],
   );
 }
+/** The failure last alerted of each read, per client. */
+const alerted = new WeakMap<Client, Map<string, string>>();
 
 /**
  * The last good reply to each command and its arguments, per client (one per MesaRoot): a screen
@@ -155,11 +161,11 @@ function useRead<K extends CommandName>(
   ...args: CallArgs<K>
 ): CommandState<DataOf<K>> {
   const call = useCall();
-  const alertNew = useNewFailureAlert();
   const client = useClient();
   const cached = repliesOf(client);
   // By value: a caller passes a fresh object each render.
   const key = JSON.stringify([name, args, useContext(CommandScope)]);
+  const alertNew = useNewFailureAlert(key);
   const freshFor = useContext(FreshFor);
   const currentKey = useRef(key);
   useLayoutEffect(() => {

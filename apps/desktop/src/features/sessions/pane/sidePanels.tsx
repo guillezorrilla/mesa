@@ -51,6 +51,8 @@ export type PanelContext = Omit<PanelFacts, 'coordinates' | 'bot'> & {
   suggest?: (text: string) => boolean;
   /** Opens a rule's run beside its bot's chat, or that chat. */
   openRun?: OpenRun;
+  /** The run shown in place of the selected session's chat, by its id. */
+  shownRun?: string;
   /** The pane is over the whole session area. */
   full: boolean;
   /** A menu of the pane is open over the content, which a native view would hide. */
@@ -99,13 +101,14 @@ const PANELS = [
     face: ({ bot }) =>
       bot && { label: botLabel(bot.name), picture: <BotAvatar avatar={bot.avatar} size={16} /> },
     available: ({ bot }) => Boolean(bot),
-    render: ({ row, target, suggest, openRun }) =>
+    render: ({ row, target, suggest, openRun, shownRun }) =>
       row.managed && (
         <BotPanel
           row={row}
           asked={target.botTarget}
           suggest={row.home ? suggest : undefined}
           onRun={openRun}
+          shownRun={shownRun}
         />
       ),
   },

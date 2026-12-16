@@ -291,12 +291,11 @@ test('a project tab lists only its rules as sentences, warns while the scheduler
   expect(text()).toContain('Last run failed');
   expect(text()).toContain('Skill missing');
   expect(text()).not.toContain('Other');
-  expect(byTestId('scheduler-alert')[0]?.textContent).toContain(
-    "Scheduler not installed: rules won't run",
-  );
+  expect(byTestId('scheduler-step')[0]?.textContent).toContain('First, install the scheduler');
+  expect(text()).toContain('Scheduler not installed');
   await click(button('Install scheduler'));
   expect(calls).toContainEqual(['--json', 'automations', 'install']);
-  expect(byTestId('scheduler-alert')).toHaveLength(0);
+  expect(byTestId('scheduler-step')).toHaveLength(0);
   await click(button('Add automation'));
   expect((document.getElementById('automation-project') as HTMLSelectElement).value).toBe('tide');
 });

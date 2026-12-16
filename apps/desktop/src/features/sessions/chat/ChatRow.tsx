@@ -3,7 +3,9 @@ import { memo } from 'react';
 import { MarkdownView } from '@/components/MarkdownView';
 import { PROSE } from '@/features/vault/NoteMarkdown';
 import { cn } from '@/lib/utils';
+import { FoldedPrompt } from './FoldedPrompt';
 import { MessageTime } from './MessageTime';
+import { mesaPrompt } from './mesaPrompt';
 import { StepRun } from './StepRun';
 
 /** The person's message: a plain bubble on the right (a prompt still sending reads the same). */
@@ -23,10 +25,13 @@ export const ChatRow = memo(function ChatRow(props: {
 }) {
   const { message } = props;
   if (message.from === 'steps') return <StepRun run={message} />;
+  const folded = message.from === 'you' ? mesaPrompt(message.text) : undefined;
   return (
     <li className={cn('group/row relative flex', message.from === 'you' && 'justify-end')}>
       <MessageTime at={message.at} side={message.from === 'you' ? 'right' : 'left'} />
-      {message.from === 'you' ? (
+      {folded ? (
+        <FoldedPrompt summary={folded} text={message.text} />
+      ) : message.from === 'you' ? (
         <div className={YOU}>{message.text}</div>
       ) : (
         <div className={cn(PROSE, REPLY)}>

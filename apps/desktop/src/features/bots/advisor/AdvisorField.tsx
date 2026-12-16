@@ -45,7 +45,7 @@ export function AdvisorField(props: {
         </NativeSelect>
       </div>
       {!other && (
-        <div className="w-48">
+        <div className="w-58">
           <NativeSelect
             aria-label="What the advisor checks"
             data-testid="advisor-checks"

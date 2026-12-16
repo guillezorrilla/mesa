@@ -38,14 +38,14 @@ export function Timeline({ activity }: { activity: readonly ItemEntry[] }) {
   return (
     <ol aria-label="Activity">
       {entries.map((entry, at) => {
-        const { icon: Icon, parts, said } = entryWords(entry);
+        const { icon: Icon, ink = 'text-muted-foreground', parts, said } = entryWords(entry);
         return (
           // biome-ignore lint/suspicious/noArrayIndexKey: entries are only ever added at the end
           <li key={at} className="relative flex gap-3 pb-3.5 text-sm last:pb-0">
             {at < entries.length - 1 && (
               <span aria-hidden className="absolute top-5 bottom-0.5 left-2 w-px bg-border" />
             )}
-            <Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+            <Icon aria-hidden className={`mt-0.5 size-4 shrink-0 ${ink}`} />
             <div className="min-w-0 flex-1 text-muted-foreground">
               <p>
                 {parts.map((each, i) => (

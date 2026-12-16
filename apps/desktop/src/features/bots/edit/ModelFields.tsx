@@ -18,7 +18,7 @@ export function ModelFields(props: {
     listed || !props.model ? models : [{ id: props.model, label: props.model }, ...models];
   return (
     <div className="flex gap-2">
-      <div className="w-40">
+      <div className="w-52">
         {models.length ? (
           <NativeSelect
             aria-label={props.of}

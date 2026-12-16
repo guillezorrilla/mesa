@@ -31,7 +31,7 @@ function Chip(props: { icon?: ReactNode; children: string; onOpen?: () => void }
 export function EntryRow({ entry }: { entry: ChatEntry }) {
   const openItem = useOpenItem();
   const navigate = useNavigate();
-  const { icon: Icon, parts } = entryWords(entry);
+  const { icon: Icon, ink = '', parts } = entryWords(entry);
   const { item, worker, url } = entry;
   const part = (each: Part) => {
     if (typeof each === 'string') return each;
@@ -63,7 +63,7 @@ export function EntryRow({ entry }: { entry: ChatEntry }) {
       data-testid="chat-activity"
       className="-my-2 flex min-w-0 flex-wrap items-center gap-2 text-[13px] text-muted-foreground"
     >
-      <Icon aria-hidden className="size-4 shrink-0" />
+      <Icon aria-hidden className={`size-4 shrink-0 ${ink}`} />
       {parts.map((each, at) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: the words of one fixed line
         <span key={at} className="flex min-w-0">

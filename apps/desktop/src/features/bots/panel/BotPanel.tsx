@@ -1,7 +1,10 @@
 import type { Bot, ItemGroup } from '@mesa/core';
+import { House, LayoutDashboard, MessagesSquare, Plug, Target } from 'lucide-react';
 import { Tabs } from 'radix-ui';
 import { useEffect, useState } from 'react';
 import { CountPill } from '@/components/CountPill';
+import { ABOVE_TOAST } from '@/components/Toast';
+import { cn } from '@/lib/utils';
 import { OpenItemContext } from '../activity/openItem';
 import { botLabel } from '../botName';
 import { type BotSession, type Bots, useBotsContext } from '../useBots';
@@ -21,6 +24,7 @@ type BotPanelProps = {
   asked?: { item: string };
   suggest?: Suggest;
   onRun?: OpenRun;
+  shownRun?: string;
 };
 
 /** The side pane's panel of the bot that session `row` belongs to. */
@@ -31,11 +35,11 @@ export function BotPanel(props: BotPanelProps) {
 }
 
 const TABS = [
-  ['home', 'Home'],
-  ['goals', 'Goals'],
-  ['chats', 'Chats'],
-  ['connectors', 'Connectors'],
-  ['dashboard', 'Dashboard'],
+  ['home', 'Home', House],
+  ['goals', 'Goals', Target],
+  ['chats', 'Chats', MessagesSquare],
+  ['connectors', 'Connectors', Plug],
+  ['dashboard', 'Dashboard', LayoutDashboard],
 ] as const;
 type TabId = (typeof TABS)[number][0];
 
@@ -80,17 +84,19 @@ function Panel(props: BotPanelProps & { bots: Bots; bot: Bot }) {
             onValueChange={(next) => setTab(next as TabId)}
             className="flex min-h-0 flex-1 flex-col"
           >
-            <Tabs.List
-              aria-label="Bot"
-              className="flex shrink-0 gap-4 overflow-x-auto border-b px-4"
-            >
-              {TABS.map(([id, name]) => (
+            <Tabs.List aria-label="Bot" className="flex shrink-0 gap-1 overflow-x-auto px-2.5 pb-1">
+              {TABS.map(([id, name, Icon]) => (
                 <Tabs.Trigger
                   key={id}
                   value={id}
-                  className="-mb-px flex items-center gap-1.5 whitespace-nowrap border-transparent border-b-2 py-2 text-muted-foreground text-sm outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=active]:border-primary data-[state=active]:text-foreground"
+                  title={name}
+                  className="group/tab flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-[13px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset data-[state=active]:bg-accent data-[state=active]:font-medium data-[state=active]:text-foreground"
                 >
-                  {name}
+                  <Icon aria-hidden className="size-4 shrink-0" />
+                  {/* With no room for five names, the picked tab keeps its own. */}
+                  <span className="@max-lg:sr-only group-data-[state=active]/tab:not-sr-only">
+                    {name}
+                  </span>
                   {id === 'home' && work.waits.count > 0 && (
                     <>
                       <CountPill count={work.waits.count} />
@@ -102,10 +108,15 @@ function Panel(props: BotPanelProps & { bots: Bots; bot: Bot }) {
                 </Tabs.Trigger>
               ))}
             </Tabs.List>
-            <Tabs.Content value={tab} className="min-h-0 flex-1 overflow-y-auto outline-none">
+            <Tabs.Content
+              value={tab}
+              className={cn('min-h-0 flex-1 overflow-y-auto outline-none', ABOVE_TOAST)}
+            >
               {tab === 'home' && <HomeTab work={work} only={only} />}
               {tab === 'goals' && <GoalsTab work={work} />}
-              {tab === 'chats' && <ChatsTab bots={bots} work={work} onRun={props.onRun} />}
+              {tab === 'chats' && (
+                <ChatsTab bots={bots} work={work} onRun={props.onRun} shownRun={props.shownRun} />
+              )}
               {tab === 'connectors' && <ConnectorsTab work={work} />}
               {tab === 'dashboard' && <DashboardTab work={work} suggest={props.suggest} />}
             </Tabs.Content>

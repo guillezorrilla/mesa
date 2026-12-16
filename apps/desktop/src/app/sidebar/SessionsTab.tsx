@@ -20,7 +20,7 @@ export function SessionsTab(
       <SidebarGroup
         name="Projects"
         icon={Folders}
-        className="border-t"
+        className="mt-2"
         folded={
           <CountPill
             count={section.groups.visible.length}
@@ -33,9 +33,7 @@ export function SessionsTab(
           </AddProjectMenu>
         )}
       >
-        <div className="pl-2">
-          <SessionsSection {...section} />
-        </div>
+        <SessionsSection {...section} />
       </SidebarGroup>
     </>
   );

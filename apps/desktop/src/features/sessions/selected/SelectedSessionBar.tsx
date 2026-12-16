@@ -6,6 +6,7 @@ import { SegmentedControl } from '@/components/SegmentedControl';
 import { Button } from '@/components/ui/button';
 import { AutomationBanner } from '@/features/automations/AutomationBanner';
 import { BotMark } from '@/features/bots/avatar/BotMark';
+import { cn } from '@/lib/utils';
 import type { ShownView } from '../chat/useSessionView';
 import type { OpenDialog } from '../dialogs/SessionDialogs';
 import { AlertDot } from '../pane/PaneSwitch';
@@ -74,7 +75,15 @@ export function SelectedSessionBar({
       </Button>
       <span className="text-muted-foreground">/</span>
       {row?.managed && <BotMark bot={row.bot} />}
-      <span className="truncate font-medium">{row ? sessionTitle(row) : sessionId}</span>
+      {/* A bot's name is short and says whose chat it is: it never shrinks to nothing. */}
+      <span
+        className={cn(
+          'truncate font-medium',
+          row?.managed && row.home ? 'max-w-40 shrink-0' : 'min-w-12',
+        )}
+      >
+        {row ? sessionTitle(row) : sessionId}
+      </span>
       {row?.managed && row.automation && <AutomationBanner rule={row.automation.rule} />}
       {row?.managed && (
         <SelectedSessionDetails

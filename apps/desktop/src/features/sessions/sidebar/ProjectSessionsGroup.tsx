@@ -32,14 +32,17 @@ export function ProjectSessionsGroup(props: {
   const FolderIcon = busy && !closed ? FolderOpen : Folder;
   const color = nameColor(project.name);
   return (
-    <div className="mb-2" data-testid="sidebar-project-group" data-project={project.name}>
+    <div
+      className={busy && !closed ? 'mb-3' : 'mb-0.5'}
+      data-testid="sidebar-project-group"
+      data-project={project.name}
+    >
       <div
         className={cn(
-          'flex items-center gap-1 px-1 text-muted-foreground',
+          'flex items-center gap-1 px-1 text-[13px] text-muted-foreground',
           busy &&
             // Under the Projects group's own name (SidebarGroup), which sticks above it.
-            'sticky top-9 z-10 bg-[color-mix(in_oklch,var(--card)_50%,var(--background))] text-[13px]',
-          !busy && 'text-xs',
+            'sticky top-9 z-10 bg-[color-mix(in_oklch,var(--card)_50%,var(--background))]',
         )}
       >
         <button
@@ -48,7 +51,7 @@ export function ProjectSessionsGroup(props: {
           aria-label={`${closed ? 'Expand' : 'Collapse'} ${project.label} sessions`}
           aria-expanded={!closed}
           title={project.label}
-          className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md p-1 text-left hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+          className="flex min-w-0 flex-1 items-center gap-2 rounded-md p-1 text-left hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
           onClick={props.onToggle}
         >
           {closed ? (
@@ -80,7 +83,7 @@ export function ProjectSessionsGroup(props: {
       </div>
       {((count > 0 && !closed) || startingHere) && (
         <div
-          className="mt-1 ml-3 space-y-1 rounded-r-md border-l-2 pl-2 transition-colors has-[[data-dragging]]:bg-accent/40"
+          className="mt-1 ml-3.25 space-y-1 rounded-r-md border-l-2 pl-2 transition-colors has-[[data-dragging]]:bg-accent/40"
           style={{ borderColor: `color-mix(in oklch, ${color} 45%, transparent)` }}
         >
           {!closed && props.children}

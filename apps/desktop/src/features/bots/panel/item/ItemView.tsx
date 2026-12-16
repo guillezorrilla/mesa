@@ -3,12 +3,14 @@ import { ArrowLeft, House } from 'lucide-react';
 import { useEffect, useEffectEvent } from 'react';
 import { ExternalLink } from '@/components/ExternalLink';
 import { Muted } from '@/components/Muted';
+import { ABOVE_TOAST } from '@/components/Toast';
 import { Button } from '@/components/ui/button';
 import { StateIcon } from '@/features/sessions/StateIcon';
 import { useAct } from '@/lib/useAct';
 import { useCall, useCommand, useRun } from '@/lib/useCommand';
 import { useNavigate } from '@/lib/useNavigate';
 import { useSessionEvents } from '@/lib/useSessionEvents';
+import { cn } from '@/lib/utils';
 import { linkName } from '../../activity/entryWords';
 import { LinkIcon } from '../../activity/LinkIcon';
 import { botLabel } from '../../botName';
@@ -76,10 +78,12 @@ export function ItemView(props: {
         </Muted>
       ) : (
         <>
-          <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className={cn('min-h-0 flex-1 overflow-y-auto', ABOVE_TOAST)}>
             <header className="space-y-2.5 border-b px-4 pt-2 pb-4">
               <h2 className="font-semibold text-base">
-                <span className="font-mono font-normal text-muted-foreground">#{item.number}</span>{' '}
+                <span className="font-normal text-muted-foreground tabular-nums">
+                  #{item.number}
+                </span>{' '}
                 {item.title}
               </h2>
               <div className="flex flex-wrap items-center gap-2">
