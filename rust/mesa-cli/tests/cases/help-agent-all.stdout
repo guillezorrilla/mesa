@@ -3162,11 +3162,17 @@ List who can ask bots from Slack: you, then those you allowed, each with their n
 
 Example: `mesa slack askers list`
 
-### `mesa slack asks <state>`
+### `mesa slack asks [state]`
 
-Turn asks from Slack by anyone but you off, or on again for those on the list
+List what bots were asked from Slack, newest first: who asked, where, its state (queued, sent, answered, failed) and why it failed, never the words; with on or off, let those on the list ask, or only you
 
-Example: `mesa slack asks off`
+Example: `mesa slack asks --json`
+
+### `mesa slack default [name]`
+
+Choose the bot asked when a mention in Slack names none, or with no name say which it is
+
+Example: `mesa slack default scout`
 
 ### `mesa slack disconnect`
 

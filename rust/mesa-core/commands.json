@@ -5663,11 +5663,19 @@
     },
     {
       "name": "slack asks",
-      "summary": "Turn asks from Slack by anyone but you off, or on again for those on the list",
+      "summary": "List what bots were asked from Slack, newest first: who asked, where, its state (queued, sent, answered, failed) and why it failed, never the words; with on or off, let those on the list ask, or only you",
       "args": [
-        "state"
+        "state?"
       ],
-      "example": "mesa slack asks off"
+      "example": "mesa slack asks --json"
+    },
+    {
+      "name": "slack default",
+      "summary": "Choose the bot asked when a mention in Slack names none, or with no name say which it is",
+      "args": [
+        "name?"
+      ],
+      "example": "mesa slack default scout"
     },
     {
       "name": "slack disconnect",

@@ -71,6 +71,7 @@ fn usual(method: &str, args: &BTreeMap<String, String>, socket: &str) -> Value {
             };
             json!({"ok": true, "user": {"profile": {"display_name": name}}})
         }
+        "chat.postMessage" => json!({"ok": true, "ts": "1765800001.000200"}),
         "chat.postEphemeral" => json!({"ok": true, "message_ts": "1.1"}),
         _ => json!({"ok": false, "error": "unknown_method"}),
     }

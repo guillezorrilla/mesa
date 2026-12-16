@@ -1,5 +1,5 @@
-//! The mentions heard from Slack, in the profile's `slack.json`. A mention's text is there only
-//! while it waits to be handed on.
+//! The mentions heard from Slack, in the profile's `slack.json`, each with what became of it. A
+//! mention's text is there only until it is refused, or typed into its bot's Home.
 
 use std::path::{Path, PathBuf};
 
@@ -70,6 +70,19 @@ pub(crate) fn save(file: &Path, mention: Value) -> Option<bool> {
     })
 }
 
+/// The first mention that `is` the one, changed by `change`: what that gives, none when no mention is or
+/// it could not be saved.
+pub(crate) fn edit<T>(
+    file: &Path,
+    is: impl Fn(&Value) -> bool,
+    change: impl FnOnce(&mut Map<String, Value>) -> T,
+) -> Option<T> {
+    state::change_object(file, |all| {
+        let mention = list(all)?.iter_mut().find(|m| is(m))?;
+        Some(change(mention.as_object_mut()?))
+    })
+}
+
 /// Every mention kept, oldest first.
 pub(crate) fn all(file: &Path) -> Vec<Value> {
     let all = state::read_json(file).flatten().unwrap_or_default();
@@ -105,15 +118,6 @@ pub(crate) fn decide(file: &Path, id: &str, decided: &Value) -> Option<()> {
 pub(crate) fn untold(file: &Path) -> u64 {
     let all = state::read_json(file).flatten().unwrap_or_default();
     all[UNTOLD].as_u64().unwrap_or(0)
-}
-
-/// The mention `id` is done with: its text goes.
-pub(crate) fn settle(file: &Path, id: &str) -> Option<()> {
-    state::change_object(file, |all| {
-        let mention = list(all)?.iter_mut().find(|m| m["id"] == id)?;
-        mention.as_object_mut()?.shift_remove("text");
-        Some(())
-    })
 }
 
 #[cfg(test)]

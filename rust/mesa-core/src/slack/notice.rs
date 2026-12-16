@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::notifications::inbox::automation_item;
-use crate::slack::names::label;
+use crate::slack::names::{channel, label};
 use crate::slack::{mentions, settings};
 
 /// One item per person refused, their latest, until they are allowed.
@@ -25,11 +25,7 @@ pub(crate) fn items(call: &Call) -> Vec<Value> {
 fn item(slack: &Value, mention: &Value) -> Option<Value> {
     let user = mention["user"].as_str()?;
     let who = label(mention["name"].as_str(), user);
-    let channel = format!(
-        "{}archives/{}",
-        slack["url"].as_str()?,
-        mention["channel"].as_str()?
-    );
+    let channel = channel(slack, mention);
     let outside = mention["why"] == "other-team";
     if !outside && settings::asker(slack, user) {
         return None;

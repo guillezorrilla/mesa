@@ -6,12 +6,13 @@ use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 
 pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
-    let reads = matches!(
-        call.name.as_str(),
-        "slack manifest" | "slack status" | "slack askers list"
-    ) || call.name == "slack serve"
-        && !call.values.given("install")
-        && !call.values.given("uninstall");
+    let reads = match call.name.as_str() {
+        "slack manifest" | "slack status" | "slack askers list" => true,
+        "slack asks" => call.one("state").is_none(),
+        "slack default" => call.one("name").is_none(),
+        "slack serve" => !call.values.given("install") && !call.values.given("uninstall"),
+        _ => false,
+    };
     if !reads {
         // Who can ask from Slack is the person's to say (ADR-0040).
         crate::profile::context::person_only(&format!("mesa {}", call.name))?;
@@ -21,7 +22,9 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
         "slack connect" => crate::slack::connect::connect(call),
         "slack disconnect" => crate::slack::connect::disconnect(call),
         "slack serve" => crate::slack::serve::answer(call),
+        "slack asks" if reads => crate::slack::asks::list(call),
         "slack asks" => crate::slack::askers::switch(call),
+        "slack default" => crate::slack::default_bot::answer(call),
         "slack askers add" => crate::slack::askers::change(call, true),
         "slack askers remove" => crate::slack::askers::change(call, false),
         "slack askers list" => crate::slack::askers::list(call),

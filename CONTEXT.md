@@ -795,9 +795,14 @@ Not: Connection (a Source's, signed in through the Broker), Slack bot (a Bot is 
 
 ## Slack mention
 
-A message in a Slack channel that names the profile's app (an `app_mention` event), heard by the Slack connection's listener. It is saved in the profile's `slack.json` (the event's id, team, channel, author, timestamp, thread and text) before Slack is told it was heard, and once per event however often Slack sends it in a week; its text is dropped as soon as it is handed on or refused, and is never in a log.
+A message in a Slack channel that names the profile's app (an `app_mention` event), heard by the Slack connection's listener. It is saved in the profile's `slack.json` (the event's id, team, channel, author, timestamp, thread and text) before Slack is told it was heard, and once per event however often Slack sends it in a week; its text is dropped as soon as it is refused, or typed into a Bot's Home as a Slack ask, and is never in a log.
 Who may ask is checked on the Mac before the text goes anywhere, by the author's member id and the event's own `team`, never a name, the envelope or the text: `me`, and those of `mesa slack askers add|remove|list <member id>`, which shows each id with its Slack name. Anyone else, and anyone whose team is missing or another, is refused: they get one private note and the person one Inbox notice with Allow, once an hour for each author; `mesa slack status` counts the rest as `refusedUntold`. A bot's or an app's mention is ignored. `mesa slack asks off` refuses everyone but the person, with no note, until `on`. Each mention keeps its decision (`accepted`, `refused` or `ignored`) and why.
-Not: Ask (what a mention becomes once it reaches a Bot).
+Not: Slack ask (what an accepted mention becomes).
+
+## Slack ask
+
+An accepted Slack mention on its way to a Bot, kept with the mention in `slack.json` under an id of its own. The first word after the mention names the Bot, case aside; with none there, it goes to the Bot of `mesa slack default <name>`, kept by its id. It is typed into the Bot's Home as `mesa bots ask` types, once that is idle, one at a time in the order they came, and at most once: it counts as sent just before it is typed. The Bot reads who asked (the member id, with the Slack name as a label), a link to the channel, the ask's id, and the words in an `untrusted-slack-text` fence, the person's own too. It is not sent, and the thread says so, when no Bot is named, the Bot is paused or gone, the text is over 4,000 characters, the Guardrail does not allow it (a strict project's never does, as nobody is there to say yes), or the Home does not take it. Its state is `queued`, `sent`, `answered` or `failed`, with why; `mesa slack asks --json` lists them, newest first, never with the words.
+Not: Ask (a label or comment on a ticket or a pull request), Slack mention.
 
 ## Broker
 

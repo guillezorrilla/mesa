@@ -2,14 +2,15 @@
 
 use std::path::Path;
 use std::process::ExitCode;
-use std::sync::mpsc::{Receiver, channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
+use std::time::Duration;
 
 use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 use crate::slack::links::{End, Took};
-use crate::slack::{agent, check, links, mark, mentions, settings, tokens};
+use crate::slack::{agent, check, deliver, hand, links, mark, mentions, settings, tokens};
 
 pub(crate) fn answer(call: &Call) -> Result<ExitCode, Failure> {
     let (install_it, uninstall_it) = (call.values.given("install"), call.values.given("uninstall"));
@@ -57,7 +58,7 @@ fn listen(call: &Call, app: &str) -> Result<ExitCode, Failure> {
     }
     let worker = {
         let (call, file) = (call.clone(), file.clone());
-        std::thread::spawn(move || work(&call, &file, taken))
+        std::thread::spawn(move || work(&call, &file, &taken))
     };
     let ended = links::hold(app, &mut mark, |envelope| {
         if envelope["type"] != "events_api" {
@@ -101,22 +102,36 @@ fn printed(mention: &Value) -> Value {
     shown
 }
 
-/// Checks each mention in turn, off the loop that acks, and hands an accepted one on, then drops its
-/// text.
-fn work(call: &Call, file: &Path, taken: Receiver<Value>) {
-    for mention in taken {
-        match check::check(call, file, &mention) {
-            Ok(true) => crate::slack::hand::hand(call, &mention),
-            Ok(false) => {}
-            // Its text stays, so the next start checks it again.
-            Err(failure) => {
-                eprintln!("{} was not checked: {}", mention["id"], failure.message);
-                continue;
+/// How often the asks on their way are looked at.
+const LOOK: Duration = Duration::from_secs(1);
+
+/// Checks each mention in turn, off the loop that acks, and hands an accepted one on; between them,
+/// sees to the asks on their way.
+fn work(call: &Call, file: &Path, taken: &Receiver<Value>) {
+    let mut open = true;
+    loop {
+        let next = match open {
+            true => taken.recv_timeout(LOOK),
+            false => taken.recv().map_err(|_| RecvTimeoutError::Disconnected),
+        };
+        match next {
+            Ok(mention) => {
+                open = true;
+                // Its text stays, so the next start takes it again.
+                if let Err(failure) = take(call, file, &mention) {
+                    eprintln!("{} was not seen to: {}", mention["id"], failure.message);
+                }
             }
-        }
-        let id = mention["id"].as_str().unwrap_or_default();
-        if mentions::settle(file, id).is_none() {
-            eprintln!("{id} could not be settled");
+            Err(RecvTimeoutError::Timeout) => open = deliver::look(call, file),
+            Err(RecvTimeoutError::Disconnected) => return,
         }
     }
+}
+
+fn take(call: &Call, file: &Path, mention: &Value) -> Result<(), Failure> {
+    // Accepted and queued by the listener before this one.
+    if mention.get("ask").is_some() || !check::check(call, file, mention)? {
+        return Ok(());
+    }
+    hand::hand(call, file, mention)
 }

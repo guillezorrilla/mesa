@@ -71,6 +71,9 @@ fn proved(tokens: &Tokens, me: &str, before: Option<&Value>) -> Result<Value, Fa
         slack["asks"] = before["asks"].clone();
         slack["askers"] = before["askers"].clone();
     }
+    if let Some(bot) = before.and_then(|b| b.get("defaultBot")) {
+        slack["defaultBot"] = bot.clone();
+    }
     // Only bots.info names the app, and an app without users:read cannot call it.
     if let Some(id) = who["bot_id"].as_str()
         && let Ok(info) = api::call("bots.info", &tokens.bot, &[("bot", id)])
