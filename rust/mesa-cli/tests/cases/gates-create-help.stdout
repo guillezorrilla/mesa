@@ -3,8 +3,9 @@ Usage: mesa gates create <question> --task <string> --options <string> [flags]
 Put a decision only a person may make on a task: it reads blocked until they pick an option, and its coordinator gets the answer as a report
 
 Flags:
-  --task <string>     The task that waits on the decision
-  --options <string>  Two to eight distinct options, comma separated
+  --task <string>       The task that waits on the decision
+  --options <string>    Two to eight distinct options, comma separated
+  --recommend <string>  The option you would pick, marked for the person, who still decides
 
 Global flags:
   --profile <string>  Select the profile (default: MESA_PROFILE, else "default")

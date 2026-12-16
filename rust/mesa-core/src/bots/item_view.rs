@@ -1,0 +1,244 @@
+//! `mesa bots items` and `mesa bots items show`: a bot's items as the person reads them, by what
+//! each needs, and one with everything that happened to it.
+
+use std::process::ExitCode;
+
+use serde_json::{Value, json};
+
+use crate::bots::crew::{self, Crew};
+use crate::bots::{items, store};
+use crate::cli::dispatch::Call;
+use crate::cli::output::{Failure, say_data};
+use crate::tasks::activity::{self, is_item};
+
+/// How many closed items are listed without `--all`.
+const CLOSED: usize = 12;
+/// Each group's key and what a person reads above it.
+const GROUPS: [(&str, &str); 4] = [
+    ("needsYou", "Needs you"),
+    ("inProgress", "In progress"),
+    ("planned", "Planned"),
+    ("closed", "Closed"),
+];
+
+/// What an item's row is made of, read once.
+struct View {
+    tasks: Vec<Value>,
+    gates: Vec<Value>,
+    reports: Value,
+    crew: Crew,
+    board: Vec<Value>,
+}
+
+impl View {
+    /// The profile's tasks, and what the sessions on those that `wanted` takes are doing.
+    fn load(call: &Call, wanted: impl Fn(&Value) -> bool) -> Result<View, Failure> {
+        let (tasks, gates) = crate::tasks::commands::read(call, &items::file(call))?;
+        let running = |t: &Value| !is_closed(t) && t["worker"].is_string();
+        // Only the board's look knows that a session waits on the person now.
+        let board = match tasks.iter().any(|t| is_item(t) && wanted(t) && running(t)) {
+            true => crew::board(call)?,
+            false => Vec::new(),
+        };
+        let file = crate::profile::context::path_of(call, "reports");
+        let file = std::path::Path::new(&file);
+        let reports = match crate::reports::ledger::read(file) {
+            Some(Ok(state)) => state.unwrap_or_default(),
+            Some(Err(message)) => return Err(Failure::new("invalid_config", message)),
+            None => return Err(crate::profile::fresh::unread(file)),
+        };
+        Ok(View {
+            tasks,
+            gates,
+            reports,
+            crew: Crew::load(call)?,
+            board,
+        })
+    }
+
+    /// Session `id` as its board row, else as its record.
+    fn session(&self, id: &Value) -> Option<&Value> {
+        let row = self.board.iter().find(|r| r["id"] == *id);
+        row.or_else(|| self.crew.record(id.as_str()?))
+    }
+
+    /// What `item` waits on the person for.
+    fn needs(&self, item: &Value) -> Vec<Value> {
+        if is_closed(item) {
+            return Vec::new();
+        }
+        let gates = self.gates.iter();
+        let gates = gates.filter(|g| g["task"] == item["id"] && g.get("resolvedAt").is_none());
+        let mut needs: Vec<Value> = gates.map(|g| json!({"kind": "gate", "gate": g})).collect();
+        if !item["worker"].is_string() {
+            return needs;
+        }
+        let worker = &item["worker"];
+        let asked = crate::reports::ledger::open_questions(&self.reports);
+        needs.extend(
+            asked
+                .filter(|q| q["child"] == *worker)
+                .map(|q| json!({"kind": "question", "question": q})),
+        );
+        if let Some(row) = self
+            .session(worker)
+            .filter(|r| crate::sessions::input::send::waiting(r))
+        {
+            let state = &row["lastState"]["state"];
+            needs.push(json!({"kind": "prompt", "session": worker, "state": state}));
+        }
+        needs
+    }
+
+    /// The sessions that worked on `item`, the one on it last.
+    fn workers(&self, item: &Value) -> Vec<Value> {
+        let earlier = item["attempts"].as_array().into_iter().flatten();
+        let ids = earlier.map(|a| &a["worker"]).chain(item.get("worker"));
+        ids.map(|id| {
+            let session = self.session(id);
+            json!({"id": id, "name": session.and_then(crate::reports::ledger::name_of),
+                "state": session.map(|s| &s["lastState"]["state"])})
+        })
+        .collect()
+    }
+
+    fn row(&self, item: &Value) -> Value {
+        let needs = self.needs(item);
+        let group = match item["state"].as_str() {
+            _ if is_closed(item) => "closed",
+            _ if !needs.is_empty() => "needsYou",
+            Some("running") => "inProgress",
+            _ => "planned",
+        };
+        let mut row = json!({"id": item["id"], "number": item["number"], "title": item["title"],
+            "group": group, "state": item["state"], "doneMeans": item["doneMeans"],
+            "deps": item["deps"], "links": item.get("links").unwrap_or(&json!([])),
+            "workers": self.workers(item), "needs": needs, "createdAt": item["createdAt"],
+            "unread": activity::unread(item)});
+        for key in ["reason", "follows"] {
+            if let Some(value) = item.get(key) {
+                row[key] = value.clone();
+            }
+        }
+        if group == "closed" {
+            row["closedAt"] = closed_at(item);
+        }
+        row
+    }
+}
+
+fn is_closed(item: &Value) -> bool {
+    matches!(
+        item["state"].as_str(),
+        Some("succeeded" | "failed" | "cancelled")
+    )
+}
+
+fn closed_at(item: &Value) -> Value {
+    let mut moves = activity::entries(item).iter().rev();
+    moves
+        .find(|e| e["kind"] == "state")
+        .map_or(Value::Null, |e| e["at"].clone())
+}
+
+fn line(row: &Value) -> String {
+    let text = |key: &str| row[key].as_str().unwrap_or_default();
+    let new = if row["unread"] == true { "  (new)" } else { "" };
+    format!(
+        "{}  {}  {}  {}{new}",
+        items::label(row),
+        text("id"),
+        text("state"),
+        text("title")
+    )
+}
+
+pub(crate) fn list(call: &Call) -> Result<ExitCode, Failure> {
+    let bot = store::get(call, call.arg("name"))?;
+    let graph = items::graph(&bot);
+    let view = View::load(call, |t| t["graph"] == graph)?;
+    let own = view.tasks.iter();
+    let mut rows: Vec<Value> = own
+        .filter(|t| is_item(t) && t["graph"] == graph)
+        .map(|t| view.row(t))
+        .collect();
+    let mut data = json!({"bot": bot["name"]});
+    let mut lines = Vec::new();
+    for (group, said) in GROUPS {
+        let mut of: Vec<Value> = rows.extract_if(.., |r| r["group"] == group).collect();
+        let count = of.len();
+        if group == "closed" {
+            of.sort_by_key(|r| {
+                let at = r["closedAt"].as_str().unwrap_or_default().to_owned();
+                std::cmp::Reverse((at, r["number"].as_u64()))
+            });
+            if !call.values.given("all") {
+                of.truncate(CLOSED);
+            }
+            data["closedCount"] = json!(count);
+        }
+        if count > 0 {
+            lines.push(format!("{said} ({count})"));
+            lines.extend(of.iter().map(|r| format!("  {}", line(r))));
+            if of.len() < count {
+                lines.push("  (--all lists the rest)".to_owned());
+            }
+        }
+        data[group] = json!(of);
+    }
+    if lines.is_empty() {
+        lines.push("no items".to_owned());
+    }
+    Ok(say_data(call.json, &data, &lines.join("\n")))
+}
+
+/// The item `id` as a command that changed it answers.
+pub(crate) fn said(call: &Call, id: &str) -> Result<ExitCode, Failure> {
+    let view = View::load(call, |t| t["id"] == id)?;
+    let row = view.row(&view.tasks[items::position(&view.tasks, id)?]);
+    Ok(say_data(call.json, &row, &line(&row)))
+}
+
+pub(crate) fn show(call: &Call) -> Result<ExitCode, Failure> {
+    let id = call.arg("id");
+    let (tasks, _) = crate::tasks::commands::peek(&items::file(call))?;
+    let wanted = tasks[items::position(&tasks, id)?]["id"].clone();
+    let view = View::load(call, |t| t["id"] == wanted)?;
+    let item = &view.tasks[items::position(&view.tasks, id)?];
+    let bot = items::bot_of(call, item)?.map(|b| b["name"].clone());
+    if let Some(own) = view.crew.caller_bot().filter(|own| bot != Some(json!(own))) {
+        let message = format!(
+            "{own}, a bot, cannot read another bot's items, and {} is one",
+            items::label(item)
+        );
+        return Err(Failure::new("usage", message));
+    }
+    let mut data = view.row(item);
+    data["bot"] = json!(bot);
+    let on = |dep: &Value| view.tasks.iter().find(|t| t["id"] == *dep);
+    let deps = item["deps"].as_array().into_iter().flatten();
+    data["dependencies"] = deps
+        .filter_map(on)
+        .map(|d| json!({"id": d["id"], "number": d["number"], "title": d["title"], "state": d["state"]}))
+        .collect();
+    data["gates"] = view
+        .gates
+        .iter()
+        .filter(|g| g["task"] == item["id"])
+        .cloned()
+        .collect();
+    data["activity"] = named(activity::oldest_first(item), &view.crew).into();
+    let text = crate::shared::yaml::write(&data, None);
+    Ok(say_data(call.json, &data, text.trim_end()))
+}
+
+/// `entries`, each that names a worker with what that session is called.
+pub(crate) fn named(mut entries: Vec<Value>, crew: &Crew) -> Vec<Value> {
+    for entry in &mut entries {
+        let worker = entry["worker"].as_str().and_then(|id| crew.record(id));
+        if let Some(name) = worker.and_then(crate::reports::ledger::name_of) {
+            entry["workerName"] = json!(name);
+        }
+    }
+    entries
+}

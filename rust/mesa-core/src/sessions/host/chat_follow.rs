@@ -186,6 +186,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let mut suggested = read.data.get("suggestion").cloned().unwrap_or(Value::Null);
     let mut asked = "null".to_owned();
     let (mut hosted, mut size, mut pinged) = (false, None, 0);
+    let mut activity = read.data.get("activity").cloned().unwrap_or_default();
+    // Empty, so the first ping looks again: an item may have changed since the read.
+    let mut changed = Vec::new();
     // The first look always runs: the original checks `open` before stdin is read at all.
     let mut first_look = true;
     while std::mem::take(&mut first_look) || open.load(Ordering::SeqCst) {
@@ -235,6 +238,22 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             continue;
         }
         pinged = 0;
+        let now = activity_changed(call);
+        if record.get("bot").is_some() && now != changed {
+            changed = now;
+            let shown = read.data["messages"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default();
+            let more = read.data["more"] == json!(true);
+            let look = crate::bots::home_activity::of(call, &record, &shown, more);
+            if let Ok(Some(look)) = look
+                && activity != json!(look)
+            {
+                activity = json!(look);
+                emit(&json!({"type": "activity", "activity": activity}));
+            }
+        }
         if crate::sessions::host::client::ask(&socket, r#"{"type":"ping"}"#).is_some() {
             hosted = true;
         } else if hosted || ended(&sessions, &id) || !window_alive(call, &record) {
@@ -243,6 +262,17 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     }
     emit(&json!({"type": "end"}));
     Some(ExitCode::SUCCESS)
+}
+
+/// When each file a bot's Home activity is made from last changed.
+fn activity_changed(call: &Call) -> Vec<Option<std::time::SystemTime>> {
+    let files = crate::bots::home_activity::FILES.iter();
+    files
+        .map(|file| {
+            let file = crate::profile::context::path_of(call, file);
+            std::fs::metadata(file).and_then(|m| m.modified()).ok()
+        })
+        .collect()
 }
 
 /// Whether the session's record says it ended; a record gone ends the follow too.

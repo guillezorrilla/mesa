@@ -246,6 +246,10 @@ fn refusal(call: &Call) -> Result<Option<String>, ExitCode> {
                 "each option is 1 to 80 characters".into()
             } else if !options.iter().all(|o| seen.insert(*o)) {
                 "each option must differ from the others".into()
+            } else if let Some(option) = call.values.value("recommend")
+                && !options.contains(&crate::shared::schema::js_trim(option))
+            {
+                format!("--recommend is one of the options, not {option}")
             } else {
                 return Ok(None);
             }

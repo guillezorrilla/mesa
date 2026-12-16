@@ -67,6 +67,7 @@ pub fn ask(call: &Call, name: &str, text: &str, approved: bool) -> Done {
         ..Default::default()
     };
     let asked = crate::bots::home::asked(call, name, text, flags)?;
-    let data = json!({"session": asked.session, "home": asked.how, "receipt": asked.sent.receipt});
+    let data = json!({"session": asked.session, "home": asked.how, "at": asked.at,
+        "receipt": asked.sent.receipt});
     Ok((data, asked.sent.warning))
 }

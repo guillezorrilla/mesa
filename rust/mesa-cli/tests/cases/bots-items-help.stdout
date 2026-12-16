@@ -1,0 +1,20 @@
+Usage: mesa bots items <name> [flags]
+
+Subcommands:
+  bots items add <name> <title>      Add an item to a bot's work, with what done means; a worker starts on it with mesa worker <project> --task <id>. For the bot's own sessions and you
+  bots items show <id>               One item, by its number or id: what done means, its workers, links, gates and what happened to it, oldest first
+  bots items set <id> <key> <value>  Change an item's title, done (what done means) or state: pending (planned again), running (its bot works on it itself), succeeded, failed or cancelled. One with a worker on it keeps its state until the worker stops
+  bots items link <id> <url>         Link a pull request, a ticket or another page to an item, by its https URL
+  bots items close <id>              Close an item as done, or with --reason as not done (cancelled)
+  bots items seen <id>               Mark what happened to an item as seen, so it is unread no more; a person's command
+
+The work a bot owns, as numbered items in four groups: needs you (an open gate or question, or a worker waiting on a prompt), in progress, planned and closed (newest first, the last 12)
+
+Flags:
+  --all  Every closed item, not only the last 12
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

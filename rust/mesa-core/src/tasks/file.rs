@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::shared::schema::{Enum, S, Time, def, int, list, obj, opt, parse, text};
+use crate::tasks::activity;
 
 /// Why a task failed whose worker ended and said nothing.
 const NO_REPORT: &str = "ended without a report";
@@ -56,7 +57,7 @@ pub fn unknown(
             .into_iter()
             .find(|t| t["id"] == id)
             .unwrap_or_default();
-        Change::Next(json!({"tasks": tasks, "gates": gates}), shown)
+        Change::Next(next_file(tasks, gates), shown)
     })
     .unwrap_or_else(|| Err(crate::profile::fresh::unchanged(file)));
     Some(match changed {
@@ -73,7 +74,7 @@ pub fn unknown(
 }
 
 /// `task` waiting to be started again, its last attempt kept.
-fn retried(task: Value) -> Value {
+pub(crate) fn retried(task: Value) -> Value {
     let mut next = with_attempt(task);
     if let Some(task) = next.as_object_mut() {
         for key in ["worker", "reason", "startFailures", "startedAt"] {
@@ -111,7 +112,7 @@ pub(crate) fn back_to_ready(
             retried(task)
         });
         let tasks = with_states(tasks.collect());
-        Change::Next(json!({"tasks": tasks, "gates": gates}), back)
+        Change::Next(next_file(tasks, gates), back)
     })
     .unwrap_or_else(|| Err(crate::profile::fresh::unchanged(&file)))
 }
@@ -189,6 +190,11 @@ fn settle_at(
             continue;
         }
         let Some(worker) = task["worker"].as_str().map(str::to_owned) else {
+            // An item its bot works on itself (`mesa bots items set`): no start claimed it.
+            if activity::is_item(&task) && task.get("startedAt").is_none() {
+                settled.push(task);
+                continue;
+            }
             let since = task["startedAt"].as_str().or(task["createdAt"].as_str());
             // Date.parse of a time that does not read is NaN, never past the grace.
             let late = since
@@ -219,30 +225,44 @@ fn settle_at(
             report
         };
         let mut next = task;
+        activity::heard(&mut next, ledger.as_ref().unwrap_or(&Value::Null));
         if report["kind"] == "done" {
             next["state"] = json!("succeeded");
+            activity::finished(&mut next, &report["at"], "succeeded", &report["message"]);
         } else if report["kind"] == "failed" {
             next["state"] = json!("failed");
             next["reason"] = json!(report["message"].as_str().unwrap_or_default());
+            activity::finished(&mut next, &report["at"], "failed", &report["message"]);
         } else {
             let ended = match crate::sessions::record::store::find(sessions, &worker) {
                 Some(Ok(Some(record))) => record
                     .get("endedAt")
-                    .is_some_and(crate::shared::js_json::truthy),
-                Some(Ok(None)) => true,
+                    .filter(|at| crate::shared::js_json::truthy(at))
+                    .cloned(),
+                Some(Ok(None)) => Some(json!(crate::shared::state::iso(now))),
                 _ => {
                     let file = sessions.join(format!("{worker}.json"));
                     return Err(crate::profile::fresh::unread(&file));
                 }
             };
-            if ended {
+            if let Some(at) = ended {
                 next["state"] = json!("failed");
                 next["reason"] = json!(NO_REPORT);
+                activity::finished(&mut next, &at, "failed", &json!(NO_REPORT));
             }
         }
         settled.push(next);
     }
-    Ok(with_states(settled))
+    let mut settled = with_states(settled);
+    activity::note(&mut settled, &[], None, &crate::shared::state::iso(now));
+    Ok(settled)
+}
+
+/// The file a command writes: `tasks`, with what it did in the activity of each item, and `gates`.
+pub(crate) fn next_file(mut tasks: Vec<Value>, gates: Vec<Value>) -> Value {
+    let (by, now) = (activity::actor(), crate::shared::state::now_iso());
+    activity::note(&mut tasks, &gates, Some(&by), &now);
+    json!({"tasks": tasks, "gates": gates})
 }
 
 /// Whether `report` came before `task` started (a follow-up given to a worker that had reported).
@@ -393,12 +413,27 @@ fn schema() -> S {
                 ("endedAt", Time),
             ]))),
         ),
+        // A bot's item (bots/items.rs): its number in the profile, what the person reads, what
+        // happened (tasks/activity.rs) and how many of those entries the person has seen.
+        ("number", opt(int(1.0, 9_007_199_254_740_991.0))),
+        ("title", opt(text())),
+        ("doneMeans", opt(text())),
+        (
+            "links",
+            opt(list(obj(vec![
+                ("url", text()),
+                ("kind", Enum(&["pull-request", "ticket", "link"])),
+            ]))),
+        ),
+        ("activity", opt(activity::schema())),
+        ("seen", opt(int(0.0, 9_007_199_254_740_991.0))),
     ]);
     let gate = obj(vec![
         ("id", text()),
         ("task", text()),
         ("question", text()),
         ("options", list(text())),
+        ("recommend", opt(text())),
         ("by", opt(text())),
         ("at", Time),
         ("option", opt(text())),
