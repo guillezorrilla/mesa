@@ -164,6 +164,35 @@ pub fn cut(patch: &str) -> String {
         .collect()
 }
 
+/// An answer without the code fence an agent may open on its first line, around the title or the
+/// whole text; a block inside that names its language keeps its own fences.
+pub fn unfenced(text: &str) -> String {
+    use crate::sessions::native::responses::{closes_fence, opens_fence};
+    let text = js_trim(text).replace("\r\n", "\n");
+    let mut lines: Vec<&str> = text.split('\n').collect();
+    let Some((marker, _)) = opens_fence(lines[0]) else {
+        return text;
+    };
+    let mut inner: Option<String> = None;
+    let close = lines.iter().skip(1).position(|line| match &inner {
+        Some(open) => {
+            if closes_fence(line, open) {
+                inner = None;
+            }
+            false
+        }
+        None if closes_fence(line, &marker) => true,
+        None => {
+            inner = opens_fence(line).map(|(open, _)| open);
+            false
+        }
+    });
+    if let Some(at) = close {
+        lines.remove(at + 1);
+    }
+    js_trim(&lines[1..].join("\n")).to_owned()
+}
+
 /// `splitTitle`: the first line, without a heading's `# ` or a `Title:`, and the rest; a
 /// `Title:` alone on its line takes the next line.
 pub fn split_title(text: &str) -> (String, String) {
@@ -206,6 +235,23 @@ mod tests {
         );
         assert_eq!(s("## Add x\r\nmore"), ("Add x".into(), "more".into()));
         assert_eq!(s("title: Do y"), ("Do y".into(), String::new()));
+    }
+
+    #[test]
+    fn a_fence_around_the_answer_comes_off() {
+        for (answer, text) in [
+            ("```text\nAdd x\n```\n\nbody", "Add x\n\nbody"),
+            ("```\r\nAdd x\r\n\r\nbody\r\n```", "Add x\n\nbody"),
+            (
+                "```\nAdd x\n\n```ts\na()\n```\nend\n```",
+                "Add x\n\n```ts\na()\n```\nend",
+            ),
+            ("```\nAdd x\n```\n\n```\na()\n```", "Add x\n\n```\na()\n```"),
+            ("```text\nAdd x", "Add x"),
+            ("Add x\n\n```\na()\n```", "Add x\n\n```\na()\n```"),
+        ] {
+            assert_eq!(unfenced(answer), text);
+        }
     }
 
     #[test]
