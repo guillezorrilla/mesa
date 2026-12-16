@@ -11,20 +11,21 @@ function surfaceRect(element: HTMLElement | null): BrowserBounds | undefined {
 /**
  * The page in a session's native browser: its address, the URL loaded, and the surface the
  * WKWebView is laid over, kept to its bounds. The native view sits over the window, so while the
- * panel is hidden (SidePanels hides it when another session is selected) the view is hidden too,
- * and shown again as it was: same page, history and scroll. It is closed only when the panel
- * really goes: unmounted (closed, switched to another panel, its session gone, the screen gone),
- * which removes the surface from the document, or moved to another session. Every navigation
+ * panel is hidden (SidePane hides it when another panel or session is shown) or `covered` by a menu
+ * the view is hidden too, and shown again as it was: same page, history and scroll. The
+ * pane closes it when the panel goes (sidePanels.tsx). Every navigation
  * clears the page selection first.
  */
 export function useBrowserPage({
   sessionId,
   initialUrl,
+  covered,
   clearSelection,
   setError,
 }: {
   sessionId: string;
   initialUrl?: { url: string };
+  covered?: boolean;
   clearSelection: () => Promise<void>;
   setError: (error: string) => void;
 }) {
@@ -35,8 +36,6 @@ export function useBrowserPage({
   const [opened, setOpened] = useState(false);
   const [busy, setBusy] = useState(false);
   const lastInitialUrl = useRef<typeof initialUrl>(undefined);
-  // The session whose native view this panel owns, to close it when the panel moves on.
-  const viewSession = useRef<string>(undefined);
 
   useEffect(() => {
     let unsubscribe: (() => void) | undefined;
@@ -62,7 +61,7 @@ export function useBrowserPage({
   // Shown with the panel, at the surface's bounds; hidden with it, the page kept loaded.
   useEffect(() => {
     const element = surface.current;
-    if (!opened || !element) return;
+    if (!opened || !element || covered) return;
     const fit = () => {
       const rect = surfaceRect(element);
       if (rect) void platform.browser.bounds(sessionId, rect);
@@ -71,26 +70,14 @@ export function useBrowserPage({
     void platform.browser.show(sessionId).catch((cause) => setError(String(cause)));
     const observer = new ResizeObserver(fit);
     observer.observe(element);
+    // On the left the pane moves with the sidebar's edge, its own size the same.
+    const area = element.closest('aside')?.parentElement;
+    if (area) observer.observe(area);
     return () => {
       observer.disconnect();
       void platform.browser.hide(sessionId).catch(() => undefined);
     };
-  }, [opened, platform.browser, sessionId, setError]);
-
-  // React gives a cleanup no sign of why it runs. Activity hides a panel by keeping its DOM in
-  // the document, so a surface still connected means hidden (the effect above hides the view);
-  // a detached one means unmounted. Close runs even before the view opened: it queues after an
-  // open still in flight, and closing no view is a no-op.
-  useEffect(() => {
-    const element = surface.current;
-    const previous = viewSession.current;
-    if (previous && previous !== sessionId)
-      void platform.browser.close(previous).catch(() => undefined);
-    viewSession.current = sessionId;
-    return () => {
-      if (!element?.isConnected) void platform.browser.close(sessionId).catch(() => undefined);
-    };
-  }, [platform.browser, sessionId]);
+  }, [covered, opened, platform.browser, sessionId, setError]);
 
   const navigate = useCallback(
     async (url: string) => {

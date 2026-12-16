@@ -4,6 +4,7 @@ import { ActionDialog } from '@/components/ActionDialog';
 import { Muted } from '@/components/Muted';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { BotMark } from '@/features/bots/avatar/BotMark';
 import { useAct } from '@/lib/useAct';
 import { useRun } from '@/lib/useCommand';
 import { AutomationRuleDialog } from './AutomationRuleDialog';
@@ -40,7 +41,8 @@ export function AutomationRulesPanel(props: { automations: Automations; project?
           <Card key={rule.name}>
             <CardContent className="flex items-center justify-between gap-3 py-3">
               <div className="min-w-0">
-                <p className="font-medium">
+                <p className="flex items-center gap-2 font-medium">
+                  <BotMark session={rule.session} />
                   {rule.name}
                   {!props.project && (
                     <span className="font-normal text-muted-foreground">

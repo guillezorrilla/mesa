@@ -1,0 +1,156 @@
+import type { NativeResponse, TreeRow } from '@mesa/core';
+import { diffable, GENERAL_PROJECT, reviewable, sessionFolder } from '@mesa/core/browser';
+import {
+  GitCompareArrows,
+  Globe,
+  type LucideIcon,
+  MessageSquareQuote,
+  ScrollText,
+  Users,
+} from 'lucide-react';
+import { type ReactNode, useRef } from 'react';
+import { LogsPanel } from '@/features/logs/local/LogsPanel';
+import type { LogsActions } from '@/features/logs/local/useSessionLogs';
+import type { Platform } from '@/lib/platform';
+import { DiffPanel } from '../diff/DiffPanel';
+import { BrowserPanel } from '../review/BrowserPanel';
+import { RepliesPanel } from '../review/RepliesPanel';
+import { type CrewActions, CrewPanel } from '../selected/CrewPanel';
+import { crewStamp } from '../selected/crewPlan';
+
+/** What a panel was opened on: the reply to review, the page to load. */
+export type PanelTarget = { reviewResponse?: NativeResponse; browserTarget?: { url: string } };
+
+/** What says whether a session can show a panel. */
+export type PanelFacts = {
+  row: TreeRow;
+  /** It coordinates tasks, so it has a Crew before it has any worker. */
+  coordinates: boolean;
+  /** Its Logs stream and actions, while its project shows the Logs panel. */
+  logs?: LogsActions;
+};
+
+/** What a panel's content is drawn from. */
+export type PanelContext = Omit<PanelFacts, 'coordinates'> & {
+  rows?: readonly TreeRow[];
+  target: PanelTarget;
+  /** The Crew panel's Send and Stop. */
+  crew: CrewActions;
+  /** The pane is over the whole session area. */
+  full: boolean;
+  /** A menu of the pane is open over the content, which a native view would hide. */
+  covered: boolean;
+};
+
+type Entry = {
+  id: string;
+  label: string;
+  icon: LucideIcon;
+  shortcut: string;
+  available: (facts: PanelFacts) => boolean;
+  /** Something new to see in it, in words; its button wears a dot. */
+  alert?: (facts: PanelFacts) => string | undefined;
+  render: (context: PanelContext) => ReactNode;
+  /** Lets go of what it holds outside the page, once it is closed for `session`. */
+  closed?: (session: string, platform: Platform) => void;
+};
+
+const projectOf = (row: TreeRow) =>
+  row.managed && row.project !== GENERAL_PROJECT ? row.project : undefined;
+const checkoutOf = (row: TreeRow) => (row.managed ? sessionFolder(row) : undefined);
+const branchOf = (row: TreeRow) =>
+  row.managed ? (row.cwd ? row.gitBranch || undefined : row.worktree?.branch) : undefined;
+
+/** The Logs stream is the selected session's only: another's panel waits on the last it had. */
+function KeptLogs({ logs }: { logs?: LogsActions }) {
+  const last = useRef(logs);
+  if (logs) last.current = logs;
+  return last.current && <LogsPanel logs={last.current} />;
+}
+
+/**
+ * Every panel the side pane can show beside a session, in the switch's order (CONTEXT.md, Side
+ * pane). A new panel is one entry here: the pane, its switch, its menu, its keys and the shortcuts
+ * list read this.
+ */
+const PANELS = [
+  {
+    id: 'diff',
+    label: 'Diff',
+    icon: GitCompareArrows,
+    shortcut: 'Mod+Shift+D',
+    available: ({ row }) => diffable(row) && Boolean(projectOf(row)),
+    render: ({ row, full }) => {
+      const project = projectOf(row);
+      return (
+        diffable(row) &&
+        project && (
+          <DiffPanel
+            sessionId={row.id}
+            project={project}
+            checkout={checkoutOf(row)}
+            branch={branchOf(row)}
+            state={row.lastState.state}
+            full={full}
+          />
+        )
+      );
+    },
+  },
+  {
+    id: 'crew',
+    label: 'Crew',
+    icon: Users,
+    shortcut: 'Mod+Shift+C',
+    available: ({ row, coordinates }) => row.managed && (row.children.length > 0 || coordinates),
+    render: ({ row, rows, crew }) => (
+      <CrewPanel
+        sessionId={row.id}
+        project={projectOf(row)}
+        // Its children's states, so the Crew reads again when one changes.
+        stamp={crewStamp(row.managed ? row : undefined, rows)}
+        actions={crew}
+      />
+    ),
+  },
+  {
+    id: 'review',
+    label: 'Replies',
+    icon: MessageSquareQuote,
+    shortcut: 'Mod+Shift+R',
+    available: ({ row }) => reviewable(row),
+    render: ({ row, target }) => (
+      <RepliesPanel
+        key={target.reviewResponse?.source ?? ''}
+        sessionId={row.id}
+        initialResponse={target.reviewResponse}
+        project={projectOf(row)}
+        checkout={checkoutOf(row)}
+      />
+    ),
+  },
+  {
+    id: 'browser',
+    label: 'Browser',
+    icon: Globe,
+    shortcut: 'Mod+Shift+B',
+    available: ({ row }) => row.managed,
+    render: ({ row, target, covered }) => (
+      <BrowserPanel sessionId={row.id} initialUrl={target.browserTarget} covered={covered} />
+    ),
+    closed: (session, platform) => void platform.browser.close(session).catch(() => undefined),
+  },
+  {
+    id: 'logs',
+    label: 'Logs',
+    icon: ScrollText,
+    shortcut: 'Mod+Shift+L',
+    available: ({ logs }) => Boolean(logs),
+    alert: ({ logs }) => (logs?.watch.dot ? 'a new error' : undefined),
+    render: ({ logs }) => <KeptLogs logs={logs} />,
+  },
+] as const satisfies readonly Entry[];
+
+export type SidePanelId = (typeof PANELS)[number]['id'];
+export type SidePanel = Entry & { id: SidePanelId };
+export const SIDE_PANELS: readonly SidePanel[] = PANELS;

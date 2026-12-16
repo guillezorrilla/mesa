@@ -45,12 +45,12 @@ const openTab = (name: string) =>
   );
 /** Opens the selected session's Replies pane and returns it. */
 const openReplies = async () => {
+  await click(document.querySelector<HTMLElement>('button[aria-label="Side pane"]') ?? undefined);
   await click(
-    [...document.querySelectorAll<HTMLButtonElement>('button')].find(
-      (button) => button.textContent?.trim() === 'Replies',
-    ),
+    document.querySelector<HTMLElement>('[aria-label="Side panels"] [aria-label="Replies"]') ??
+      undefined,
   );
-  return document.querySelector('aside[aria-label="Replies"]') as HTMLElement;
+  return document.querySelector('section[aria-label="Replies"]') as HTMLElement;
 };
 const openProject = async (byTestId: (id: string) => HTMLElement[], index = 0) => {
   await click(
@@ -3050,13 +3050,15 @@ test('shortcut settings validate conflicts and update the active profile key', a
   expect(said()).toBe('Already used by Go to file.');
   expect(calls.some((args) => args[2] === 'set')).toBe(false);
   await record('j');
-  expect(calls).toContainEqual(['--json', 'config', 'set', '--', 'shortcuts.search', '"Mod+J"']);
+  expect(said()).toBe('Already used by Move between the session and the pane.');
+  await record('g');
+  expect(calls).toContainEqual(['--json', 'config', 'set', '--', 'shortcuts.search', '"Mod+G"']);
   await act(async () => {
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true }));
   });
   expect(byTestId('command-palette')).toHaveLength(0);
   await act(async () => {
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', metaKey: true }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'g', metaKey: true }));
   });
   expect(byTestId('command-palette')).toHaveLength(1);
 });

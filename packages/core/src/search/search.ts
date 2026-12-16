@@ -34,6 +34,7 @@ export type CommandId =
   | 'doctor'
   | 'help'
   | 'new-session'
+  | 'new-bot'
   | 'switch-session'
   | 'shortcuts'
   | 'open-vault'
@@ -99,6 +100,12 @@ function commands(shortcuts: Shortcuts, canStart: boolean): SearchHit[] {
       detail: canStart ? 'Start an agent in a project' : 'Add a project first',
       shortcut: shortcuts.newSession,
       ...(canStart ? {} : { disabled: true }),
+    },
+    {
+      kind: 'action',
+      id: 'new-bot',
+      label: 'New bot',
+      detail: 'Make a named agent you can keep',
     },
     {
       kind: 'action',

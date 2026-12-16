@@ -627,6 +627,10 @@
           "type": "string",
           "description": "The project it works on; default: none (General)"
         },
+        "avatar": {
+          "type": "string",
+          "description": "Its animal and colour, such as fox-blue (mesa bots avatars); default: picked from its name, one no other bot has"
+        },
         "agent": {
           "type": "string",
           "description": "claude or codex; default: the project mesa.yaml, else the profile default"
@@ -641,6 +645,18 @@
         }
       },
       "example": "mesa bots create scout --project lantern-cove --purpose \"Watch the tide-table issues\""
+    },
+    {
+      "name": "bots avatars",
+      "summary": "The animals and colours a bot's avatar is made of, and every id",
+      "args": [],
+      "flags": {
+        "for": {
+          "type": "string",
+          "description": "A bot's name: also say which avatar a new bot of that name gets"
+        }
+      },
+      "example": "mesa bots avatars"
     },
     {
       "name": "bots list",
@@ -658,12 +674,16 @@
     },
     {
       "name": "bots set",
-      "summary": "Change a bot: name, purpose, project, agent, model, effort, permissionMode (ask, edits, trust), workerModel, workerEffort, maxWorkers (0 is no limit), skills (comma-separated), branchPrefix, budgetUsdPerWeek (past it its Heartbeat and check-ins are skipped; 0 is none), showInSessions; several at once, all or none. An empty value clears one. Says whether each applies now or from its next Home session, and which sessions keep their permission mode",
+      "summary": "Change a bot: name, avatar (an id of mesa bots avatars), purpose, project, agent, model, effort, permissionMode (ask, edits, trust), workerModel, workerEffort, maxWorkers (0 is no limit), skills (comma-separated), branchPrefix, budgetUsdPerWeek (past it its Heartbeat and check-ins are skipped; 0 is none), showInSessions; several at once, all or none. An empty value clears one. Says whether each applies now or from its next Home session, and which sessions keep their permission mode",
       "args": [
         "name",
         "pairs..."
       ],
       "flags": {
+        "check": {
+          "type": "boolean",
+          "description": "Change nothing: say when each change would apply, and which need --widen"
+        },
         "widen": {
           "type": "boolean",
           "description": "Agree to a change that lets the bot do more without asking: more workers, or a permissionMode nearer trust than the one chosen"

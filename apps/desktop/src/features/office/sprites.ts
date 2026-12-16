@@ -1,6 +1,6 @@
-// The marks a speech bubble shows, as maps of pixels: 'x' is drawn in the bubble's own colour.
+import type { PixelMap } from '@/components/PixelSprite';
 
-export type PixelMap = readonly string[];
+// The marks a speech bubble shows, as maps of pixels: 'x' is drawn in the bubble's own colour.
 
 /** 7 by 7 each. */
 export const EMOTES = {

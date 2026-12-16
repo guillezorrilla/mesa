@@ -166,9 +166,8 @@ pub(crate) fn change_mode(call: &Call, live: &[&Value], mode: &str) -> Vec<Strin
         if record.get("permissionMode").is_none() {
             continue;
         }
-        let starts_later =
-            record.get("sleeping").is_some() || record["lastState"]["state"] == "queued";
-        if (starts_later || takes_now(call, record, id, mode)) && keeps(&sessions, id, mode) {
+        if (starts_later(record) || takes_now(call, record, id, mode)) && keeps(&sessions, id, mode)
+        {
             continue;
         }
         keep.push(id.to_owned());
@@ -184,19 +183,36 @@ fn keeps(sessions: &Path, id: &str, mode: &str) -> bool {
     .is_some()
 }
 
+/// The ids of `live` that would keep their permission mode if the bot's became `mode`.
+pub(crate) fn keep_theirs(live: &[&Value], mode: &str) -> Vec<String> {
+    live.iter()
+        .filter(|r| r["permissionMode"] != mode && r.get("permissionMode").is_some())
+        .filter(|r| !starts_later(r) && mode_word(r, mode).is_none())
+        .filter_map(|r| r["id"].as_str().map(str::to_owned))
+        .collect()
+}
+
+/// Whether the agent of `record` reads its mode when it next starts.
+fn starts_later(record: &Value) -> bool {
+    record.get("sleeping").is_some() || record["lastState"]["state"] == "queued"
+}
+
 /// Whether the running agent of `record` took `mode`, as `mesa sessions mode` gives it.
 fn takes_now(call: &Call, record: &Value, id: &str, mode: &str) -> bool {
+    mode_word(record, mode)
+        .is_some_and(|word| crate::sessions::host::controls::set_mode(call, id, word).is_ok())
+}
+
+/// What the running agent of `record` calls `mode`; none when it takes no other mode now.
+fn mode_word(record: &Value, mode: &str) -> Option<&'static str> {
     use crate::agents::permission_modes::bot_mode;
     let reviewed = |name: &str| bot_mode(name).is_some_and(|m| m.codex_reviewer == AUTO_REVIEW);
     let had = record["permissionMode"].as_str().unwrap_or_default();
-    let Some(mode) = bot_mode(mode).filter(|_| record["view"] == "structured") else {
-        return false;
-    };
-    let word = match record["agent"].as_str() {
-        Some("claude") => mode.claude,
+    let mode = bot_mode(mode).filter(|_| record["view"] == "structured")?;
+    match record["agent"].as_str() {
+        Some("claude") => Some(mode.claude),
         // Codex's reviewer is set when it starts, and only trust has the automatic one.
-        Some("codex") if !reviewed(mode.name) && !reviewed(had) => mode.codex,
-        _ => return false,
-    };
-    crate::sessions::host::controls::set_mode(call, id, word).is_ok()
+        Some("codex") if !reviewed(mode.name) && !reviewed(had) => Some(mode.codex),
+        _ => None,
+    }
 }

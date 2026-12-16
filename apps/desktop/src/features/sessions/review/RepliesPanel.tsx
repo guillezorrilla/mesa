@@ -1,16 +1,17 @@
 import type { NativeResponse } from '@mesa/core';
 import { RefreshCw } from 'lucide-react';
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { useCommand } from '@/lib/useCommand';
+import { PanelBody } from '../pane/PanelBody';
 import { ChangeReviewPanel } from './ChangeReviewPanel';
 import { RepliesTab } from './RepliesTab';
 
 /**
- * The Replies pane beside the selected terminal: Replies, or Changes for a session with a
+ * A session's Replies panel: Replies, or Changes for a session with a
  * project, over the session's replies and saved review comments.
  */
-export function RepliesPanel({
+export const RepliesPanel = memo(function RepliesPanel({
   sessionId,
   project,
   checkout,
@@ -24,10 +25,7 @@ export function RepliesPanel({
   const responses = useCommand('review.responses', { id: sessionId });
   const [mode, setMode] = useState<'replies' | 'changes'>('replies');
   return (
-    <aside
-      aria-label="Replies"
-      className="flex h-full min-h-0 w-[24rem] shrink-0 flex-col border-l bg-card"
-    >
+    <PanelBody label="Replies">
       <div className="flex items-center justify-between border-b px-3 py-2">
         <div className="flex gap-1">
           <Button
@@ -71,6 +69,6 @@ export function RepliesPanel({
         initialResponse={initialResponse}
         shown={mode === 'replies'}
       />
-    </aside>
+    </PanelBody>
   );
-}
+});

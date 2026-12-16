@@ -18,8 +18,7 @@ export type LogsActions = {
 
 /**
  * The selected session's Logs (CONTEXT.md, Logs panel): for a session with a project whose
- * `logs.panel` is on, the bar's toggle with its red dot and the panel's stream and actions; none
- * otherwise.
+ * `logs.panel` is on, the panel's stream (its red dot with it) and actions; none otherwise.
  */
 export function useSessionLogs(props: {
   row?: TreeRow;
@@ -31,7 +30,7 @@ export function useSessionLogs(props: {
   openSession: (input: { project: string; goal: string }) => void;
   /** After Hide for this project: the panel closes and the projects are read again. */
   onHidden: () => void;
-}) {
+}): LogsActions | undefined {
   const { row } = props;
   const toast = useToast();
   const project = row?.managed && row.project !== GENERAL_PROJECT ? row.project : undefined;
@@ -54,15 +53,13 @@ export function useSessionLogs(props: {
     });
     return true;
   };
-  const panel: LogsActions | undefined =
-    shown && project && row
-      ? {
-          watch,
-          takesPrompt: takesPrompt(row),
-          send,
-          start: (goal) => props.openSession({ project, goal }),
-          hide: () => void hide(),
-        }
-      : undefined;
-  return { bar: shown ? { dot: watch.dot } : undefined, panel };
+  return shown && project && row
+    ? {
+        watch,
+        takesPrompt: takesPrompt(row),
+        send,
+        start: (goal: string) => props.openSession({ project, goal }),
+        hide: () => void hide(),
+      }
+    : undefined;
 }

@@ -1,5 +1,5 @@
 import type { ProjectRow } from '@mesa/core';
-import { Plus, TerminalSquare } from 'lucide-react';
+import { Bot, Plus, TerminalSquare } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -9,11 +9,12 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { useBotsContext } from '@/features/bots/useBots';
 import type { SessionPreset } from './useStartSession';
 
 /**
  * The title bar's + menu: a session in any project that exists, a terminal in the project in view
- * (else the first that exists), or a General session.
+ * (else the first that exists), a new bot, or a General session.
  */
 export function NewSessionMenu(props: {
   projects: readonly ProjectRow[] | undefined;
@@ -23,6 +24,7 @@ export function NewSessionMenu(props: {
   onStart: (preset: SessionPreset) => void;
 }) {
   const { projects, onStart } = props;
+  const bots = useBotsContext();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -52,6 +54,11 @@ export function NewSessionMenu(props: {
           </DropdownMenuItem>
         )}
         <DropdownMenuSeparator />
+        {bots && (
+          <DropdownMenuItem onSelect={() => bots.openDialog({ kind: 'new' })}>
+            <Bot aria-hidden className="size-4" /> New bot
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem
           className="flex-col items-start gap-0"
           onSelect={() => onStart({ general: true })}

@@ -33,6 +33,8 @@ fn schema() -> S {
     let bot = obj(vec![
         ("id", line()),
         ("name", Pattern(is_name, "a bot's name is a slug")),
+        // One this version does not know shows as the name's (bots/avatar.rs).
+        ("avatar", opt(line())),
         ("project", opt(line())),
         ("agent", Enum(AGENTS)),
         ("model", opt(line())),

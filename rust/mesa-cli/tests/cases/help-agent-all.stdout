@@ -374,17 +374,26 @@ Example: `mesa --profile restored backup restore --vault /tmp/restored-vault /tm
 
 ## bots
 
-### `mesa bots create <name> [--purpose <string>] [--project <string>] [--agent <string>] [--model <string>] [--effort <string>]`
+### `mesa bots create <name> [--purpose <string>] [--project <string>] [--avatar <string>] [--agent <string>] [--model <string>] [--effort <string>]`
 
 Make a bot: a named agent with a purpose and a memory of its own, kept in the vault note bots/<name>.md
 
 - `--purpose <string>`: What the bot is for, in your words; it goes in its vault note
 - `--project <string>`: The project it works on; default: none (General)
+- `--avatar <string>`: Its animal and colour, such as fox-blue (mesa bots avatars); default: picked from its name, one no other bot has
 - `--agent <string>`: claude or codex; default: the project mesa.yaml, else the profile default
 - `--model <string>`: The model of its Home session; default: the agent's own
 - `--effort <string>`: The effort of its Home session; default: the agent's own
 
 Example: `mesa bots create scout --project lantern-cove --purpose "Watch the tide-table issues"`
+
+### `mesa bots avatars [--for <string>]`
+
+The animals and colours a bot's avatar is made of, and every id
+
+- `--for <string>`: A bot's name: also say which avatar a new bot of that name gets
+
+Example: `mesa bots avatars`
 
 ### `mesa bots list`
 
@@ -398,10 +407,11 @@ One bot: its settings, the purpose and numbered memory in its vault note, its Ho
 
 Example: `mesa bots show scout`
 
-### `mesa bots set <name> [pairs...] [--widen]`
+### `mesa bots set <name> [pairs...] [--check] [--widen]`
 
-Change a bot: name, purpose, project, agent, model, effort, permissionMode (ask, edits, trust), workerModel, workerEffort, maxWorkers (0 is no limit), skills (comma-separated), branchPrefix, budgetUsdPerWeek (past it its Heartbeat and check-ins are skipped; 0 is none), showInSessions; several at once, all or none. An empty value clears one. Says whether each applies now or from its next Home session, and which sessions keep their permission mode
+Change a bot: name, avatar (an id of mesa bots avatars), purpose, project, agent, model, effort, permissionMode (ask, edits, trust), workerModel, workerEffort, maxWorkers (0 is no limit), skills (comma-separated), branchPrefix, budgetUsdPerWeek (past it its Heartbeat and check-ins are skipped; 0 is none), showInSessions; several at once, all or none. An empty value clears one. Says whether each applies now or from its next Home session, and which sessions keep their permission mode
 
+- `--check`: Change nothing: say when each change would apply, and which need --widen
 - `--widen`: Agree to a change that lets the bot do more without asking: more workers, or a permissionMode nearer trust than the one chosen
 
 Example: `mesa bots set scout maxWorkers 2 workerModel sonnet`

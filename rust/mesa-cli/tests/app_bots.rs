@@ -52,6 +52,36 @@ fn bots_create_writes_the_record_and_its_note() {
 }
 
 #[test]
+fn bots_have_an_avatar_of_their_own() {
+    let live = Live::new();
+    let avatar = |args: &[&str]| {
+        let args = [&["bots"], args, &["--json"]].concat();
+        live.json(&args, &[])["data"]["avatar"].clone()
+    };
+    let picked = live.json(&["bots", "avatars", "--for", "scout", "--json"], &[])["data"].clone();
+    assert_eq!(picked["ids"].as_array().unwrap().len(), 96);
+    let first = avatar(&["create", "scout"]);
+    assert_eq!(first, picked["pick"]);
+    assert_ne!(avatar(&["create", "tide"]), first);
+    assert_eq!(
+        avatar(&["create", "lark", "--avatar", "pig-red"]),
+        "pig-red"
+    );
+    assert_eq!(avatar(&["set", "lark", "avatar", "owl"]), "owl-red");
+    let wrong = ["bots", "set", "lark", "avatar", "dragon"];
+    assert_eq!(refused(&live, &wrong, &[]).0, "usage");
+
+    let file = live.home.join(FILE);
+    let text = live.read(FILE).replace("owl-red", "dragon-red");
+    std::fs::write(&file, text).unwrap();
+    let shown = avatar(&["show", "lark"]);
+    assert!(
+        picked["ids"].as_array().unwrap().contains(&shown),
+        "{shown}"
+    );
+}
+
+#[test]
 fn bots_create_refuses_what_cannot_start() {
     let live = Live::new();
     scout(&live);
@@ -140,6 +170,8 @@ fn bots_set_refuses_a_name_in_use() {
     assert_eq!(refused(&live, &args, &[]).0, "usage");
     live.write("vault/bots/kept.md", "---\nsource: mesa\n---\n# kept\n");
     let args = ["bots", "set", "tide", "name", "kept"];
+    assert_eq!(refused(&live, &args, &[]).0, "usage");
+    let args = ["bots", "set", "tide", "name", "kept", "--check"];
     assert_eq!(refused(&live, &args, &[]).0, "usage");
     let shown = live.json(&["bots", "show", "tide", "--json"], &[]);
     assert_eq!(shown["data"]["purpose"], "");
@@ -327,18 +359,15 @@ fn sessions_name_the_bot_they_belong_to() {
         rows.iter().map(|r| r["id"].clone()).collect::<Vec<_>>()
     };
     assert_eq!(ids(&listed), [json!("mine0001")]);
-    let rows = live.json(&["sessions", "--bots", "--json"], &[]);
-    let bot = |id: &str| {
+    let rows = live.json(&["sessions", "--bots", "--full", "--json"], &[]);
+    let of = |id: &str| {
         let rows = rows["data"].as_array().unwrap();
-        rows.iter()
-            .find(|r| r["id"] == id)
-            .unwrap()
-            .get("bot")
-            .cloned()
+        let row = rows.iter().find(|r| r["id"] == id).unwrap();
+        (row.get("bot").cloned(), row.get("home").is_some())
     };
-    assert_eq!(bot("home0001"), Some(json!("scout")));
-    assert_eq!(bot("work0001"), Some(json!("scout")));
-    assert_eq!(bot("mine0001"), None);
+    assert_eq!(of("home0001"), (Some(json!("scout")), true));
+    assert_eq!(of("work0001"), (Some(json!("scout")), false));
+    assert_eq!(of("mine0001"), (None, false));
     live.json(
         &["bots", "set", "scout", "showInSessions", "true", "--json"],
         &[],
@@ -481,7 +510,17 @@ fn bots_set_widens_only_when_told_to() {
         let (code, message) = refused(&live, &args, &[]);
         assert_eq!(code, "usage", "{key} {value}");
         assert!(message.contains("--widen"), "{message}");
+        assert_eq!(
+            set(&live, &[key, value, "--check"]),
+            json!({"changes": [{"key": key, "applies": "now"}], "widens": [key]})
+        );
     }
+    let checked = set(&live, &["model", "sonnet", "maxWorkers", "0", "--check"]);
+    assert_eq!(checked["changes"][0]["applies"], "next-session");
+    let args = ["bots", "set", "scout", "name", "Not A Slug", "--check"];
+    assert_eq!(refused(&live, &args, &[]).0, "usage");
+    let kept = live.json(&["bots", "show", "scout", "--json"], &[])["data"].clone();
+    assert_eq!((&kept["maxWorkers"], kept.get("model")), (&json!(1), None));
     set(&live, &["permissionMode", "ask"]);
     let widened = set(&live, &["permissionMode", "trust", "--widen"]);
     assert_eq!(widened["permissionMode"], "trust");

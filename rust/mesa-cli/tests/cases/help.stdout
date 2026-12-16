@@ -46,9 +46,10 @@ Commands:
   backup create                            Back up profile settings, registered projects, and saved prompts; retain the latest five
   backup restore <file>                    Restore portable data into a new --profile with a new --vault path
   bots create <name>                       Make a bot: a named agent with a purpose and a memory of its own, kept in the vault note bots/<name>.md
+  bots avatars                             The animals and colours a bot's avatar is made of, and every id
   bots list                                The profile's bots, each with what it cost over the last 7 days
   bots show <name>                         One bot: its settings, the purpose and numbered memory in its vault note, its Home session, the sessions under it that have not ended, its rules, its Heartbeat and check-ins with what each costs a week, and what waits while it is paused
-  bots set <name> [pairs...]               Change a bot: name, purpose, project, agent, model, effort, permissionMode (ask, edits, trust), workerModel, workerEffort, maxWorkers (0 is no limit), skills (comma-separated), branchPrefix, budgetUsdPerWeek (past it its Heartbeat and check-ins are skipped; 0 is none), showInSessions; several at once, all or none. An empty value clears one. Says whether each applies now or from its next Home session, and which sessions keep their permission mode
+  bots set <name> [pairs...]               Change a bot: name, avatar (an id of mesa bots avatars), purpose, project, agent, model, effort, permissionMode (ask, edits, trust), workerModel, workerEffort, maxWorkers (0 is no limit), skills (comma-separated), branchPrefix, budgetUsdPerWeek (past it its Heartbeat and check-ins are skipped; 0 is none), showInSessions; several at once, all or none. An empty value clears one. Says whether each applies now or from its next Home session, and which sessions keep their permission mode
   bots remove <name>                       Remove a bot, and its worktree when that has no changes; its vault note and its branch stay
   bots chat <name>                         The bot's Home session, the one chat with it: opened on its project (General with none) when there is none, woken when it sleeps
   bots ask <name> <text>                   Type a prompt into the bot's Home session as mesa send does, opening it first when there is none

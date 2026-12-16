@@ -35,6 +35,16 @@ pub(crate) fn exists(config: &Value, name: &str) -> bool {
     std::fs::symlink_metadata(vault(config).join(path(name))).is_ok()
 }
 
+/// A rename to `name` would write over a note the vault has: one a removed bot left, or a person's.
+pub(crate) fn refuse_taken(config: &Value, name: &str) -> Result<(), Failure> {
+    if !exists(config, name) {
+        return Ok(());
+    }
+    let note = path(name);
+    let message = format!("the vault has a note {note} already: move it or pick another name");
+    Err(Failure::new("usage", message))
+}
+
 /// The text of bot `name`'s note past its frontmatter; empty when there is none.
 pub(crate) fn body(config: &Value, name: &str) -> Result<String, Failure> {
     let found = there(vault(config), &path(name))?;
@@ -187,10 +197,8 @@ pub(crate) fn change<T>(
         if let Some((fields, _)) = &previous {
             crate::vault::save::refuse_foreign(&vault.join(&from), fields)?;
         }
-        if of.renamed.is_some() && there(vault, &to)?.is_some() {
-            let message =
-                format!("the vault has a note {to} already: move it or pick another name");
-            return Err(Failure::new("usage", message));
+        if of.renamed.is_some() {
+            refuse_taken(config, now_name)?;
         }
         let folders = [of.bot, now_name].map(|name| vault.join(reports::folder(name)));
         let moves = of.renamed.is_some() && folders[0].is_dir();

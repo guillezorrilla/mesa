@@ -41,7 +41,7 @@ export function SegmentedControl<T extends string | number>(props: {
         <RadioGroup.Item
           key={String(value)}
           value={String(value)}
-          className="h-full rounded px-3 py-1 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=checked]:bg-accent data-[state=checked]:text-foreground"
+          className="h-full whitespace-nowrap rounded px-3 py-1 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=checked]:bg-accent data-[state=checked]:text-foreground"
         >
           {text}
         </RadioGroup.Item>

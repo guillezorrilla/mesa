@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use crate::bots::cost::Costs;
 use crate::bots::crew::{self, Crew};
 use crate::bots::note::{self, Change, Recorded};
-use crate::bots::{fields, store};
+use crate::bots::{avatar, fields, store};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 
@@ -17,6 +17,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         "bots list" => crate::bots::list::list(call),
         "bots show" => show(call),
         "bots create" => create(call),
+        "bots avatars" => crate::bots::avatar::list(call),
+        "bots set" if call.values.given("check") => check(call),
         "bots set" => crate::bots::home::alone(call, call.arg("name"), |_| set(call)),
         "bots chat" => crate::bots::home::chat(call),
         "bots ask" => crate::bots::home::ask(call),
@@ -118,10 +120,15 @@ fn create(call: &Call) -> Result<ExitCode, Failure> {
         let mut bot = json!({"id": id});
         fields::put(&mut bot, "name", name)?;
         fields::put(&mut bot, "agent", &agent)?;
-        for key in ["project", "model", "effort"] {
+        for key in ["avatar", "project", "model", "effort"] {
             if let Some(value) = given(key) {
                 fields::put(&mut bot, key, value)?;
             }
+        }
+        if bot.get("avatar").is_none() {
+            let taken = avatar::taken(bots);
+            let taken: Vec<&str> = taken.iter().map(String::as_str).collect();
+            bot["avatar"] = json!(avatar::pick(&words(&bot["name"]), &taken));
         }
         fields::check(call, &bot)?;
         let name = bot["name"].as_str().unwrap_or_default().to_owned();
@@ -160,6 +167,67 @@ fn taken(name: &str) -> Failure {
     Failure::new("usage", format!("there is a bot named {name} already"))
 }
 
+/// Where the bot the command names is in `bots`, and its record with `pairs` put in and checked.
+fn changed(call: &Call, bots: &[Value], pairs: &[(&str, &str)]) -> Result<(usize, Value), Failure> {
+    let name = call.arg("name");
+    let at = store::position(bots, name).ok_or_else(|| store::unknown(name))?;
+    let mut next = bots[at].clone();
+    for (key, value) in pairs.iter().filter(|(key, _)| *key != "purpose") {
+        fields::put(&mut next, key, value)?;
+    }
+    let now = words(&next["name"]);
+    if store::position(bots, &now).is_some_and(|other| other != at) {
+        return Err(taken(&now));
+    }
+    fields::check(call, &next)?;
+    Ok((at, next))
+}
+
+/// Each of `pairs` and when it applies; `keep` are the sessions that keep their permission mode.
+fn changes(pairs: &[(&str, &str)], keep: &[String]) -> Vec<Value> {
+    pairs
+        .iter()
+        .map(|(key, _)| {
+            if *key == "permissionMode" && !keep.is_empty() {
+                return json!({"key": key, "applies": fields::NEXT, "unchanged": keep});
+            }
+            json!({"key": key, "applies": fields::applies(key)})
+        })
+        .collect()
+}
+
+/// `mesa bots set --check`: when each change would apply and which ask for `--widen`.
+fn check(call: &Call) -> Result<ExitCode, Failure> {
+    let pairs = fields::pairs(call.rest("pairs"))?;
+    let config = crate::profile::config::opened(call)?;
+    if let Some((_, text)) = pairs.iter().find(|(key, _)| *key == "purpose") {
+        note::checked_purpose(&config, text)?;
+    }
+    let bots = store::list(call)?;
+    let (at, next) = changed(call, &bots, &pairs)?;
+    if next["name"] != bots[at]["name"] {
+        note::refuse_taken(&config, &words(&next["name"]))?;
+    }
+    let crew = Crew::load(call)?;
+    let live = crew.live(bots[at]["name"].as_str().unwrap_or_default());
+    let keep = if pairs.iter().any(|(key, _)| *key == "permissionMode") {
+        crate::bots::workers::keep_theirs(&live, crate::bots::workers::permission(&next))
+    } else {
+        Vec::new()
+    };
+    let changes = changes(&pairs, &keep);
+    let widens = fields::widened(&bots[at], &next);
+    let mut text: Vec<String> = changes
+        .iter()
+        .map(|c| format!("{}: {}", words(&c["key"]), words(&c["applies"])))
+        .collect();
+    if !widens.is_empty() {
+        text.push(format!("asks for --widen: {}", widens.join(", ")));
+    }
+    let data = json!({"changes": changes, "widens": widens});
+    Ok(say_data(call.json, &data, &text.join("\n")))
+}
+
 fn set(call: &Call) -> Result<ExitCode, Failure> {
     let pairs = fields::pairs(call.rest("pairs"))?;
     let config = crate::profile::config::opened(call)?;
@@ -173,17 +241,8 @@ fn set(call: &Call) -> Result<ExitCode, Failure> {
     // shortcut: a full disk between the note and bots.yaml keeps the note's half, put it back
     // when that is ever seen.
     let (was, bot, recorded) = store::update(call, |bots| {
-        let name = call.arg("name");
-        let at = store::position(bots, name).ok_or_else(|| store::unknown(name))?;
-        let mut next = bots[at].clone();
-        for (key, value) in pairs.iter().filter(|(key, _)| *key != "purpose") {
-            fields::put(&mut next, key, value)?;
-        }
+        let (at, next) = changed(call, bots, &pairs)?;
         let (was, now) = (words(&bots[at]["name"]), words(&next["name"]));
-        if store::position(bots, &now).is_some_and(|other| other != at) {
-            return Err(taken(&now));
-        }
-        fields::check(call, &next)?;
         let widened = fields::widened(&bots[at], &next);
         if !widened.is_empty() && !call.values.given("widen") {
             let message = format!(
@@ -232,15 +291,7 @@ fn set(call: &Call) -> Result<ExitCode, Failure> {
         Vec::new()
     };
     let mut data = shown(&config, bot)?;
-    let changes: Vec<Value> = pairs
-        .iter()
-        .map(|(key, _)| {
-            if *key == "permissionMode" && !keep.is_empty() {
-                return json!({"key": key, "applies": fields::NEXT, "unchanged": keep});
-            }
-            json!({"key": key, "applies": fields::applies(key)})
-        })
-        .collect();
+    let changes = changes(&pairs, &keep);
     let next = changes.iter().any(|c| c["applies"] == fields::NEXT);
     data["applies"] = json!(if next { fields::NEXT } else { fields::NOW });
     let text: Vec<String> = changes

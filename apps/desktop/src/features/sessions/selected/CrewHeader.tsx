@@ -1,11 +1,11 @@
-import { RefreshCw, Users, X } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
 import { cn } from '@/lib/utils';
 import { stateTone } from '../stateTone';
 import { type CrewCard, crewSummary, PHASE_STATE } from './crewPlan';
 
 /**
- * The Crew panel's header: its cards counted by state, Refresh and Close, over a bar with one
+ * The Crew panel's header: its cards counted by state and Refresh, over a bar with one
  * segment per card in `bar`.
  */
 export function CrewHeader(props: {
@@ -13,13 +13,10 @@ export function CrewHeader(props: {
   bar: readonly CrewCard[];
   refreshing: boolean;
   onRefresh: () => void;
-  onClose: () => void;
 }) {
   return (
     <header className="grid shrink-0 gap-2 border-b px-3 py-2">
       <div className="flex min-w-0 items-center gap-2">
-        <Users aria-hidden className="size-4 shrink-0 text-state-working" />
-        <span className="text-sm font-medium">Crew</span>
         <span data-testid="crew-summary" className="truncate text-xs text-muted-foreground">
           {crewSummary(props.cards)}
         </span>
@@ -31,7 +28,6 @@ export function CrewHeader(props: {
           className={cn(props.refreshing && '[&_svg]:animate-spin')}
           onClick={props.onRefresh}
         />
-        <IconButton label="Close crew" icon={X} onClick={props.onClose} />
       </div>
       {props.bar.length > 0 && (
         <div

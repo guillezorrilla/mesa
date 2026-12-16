@@ -95,7 +95,7 @@ fn is_over(r: &Value) -> bool {
     crate::shared::js_json::truthy(&r["endedAt"])
 }
 
-/// The board's `rows`, each session of a bot naming it; those of a bot that keeps out of the
+/// The board's `rows`, each session of a bot naming it and its Home saying so; those of a bot that keeps out of the
 /// Sessions list only with `all`.
 pub(crate) fn marked(call: &Call, mut rows: Vec<Value>, all: bool) -> Result<Vec<Value>, Failure> {
     // Most profiles have no bot, and the board is read often.
@@ -108,9 +108,12 @@ pub(crate) fn marked(call: &Call, mut rows: Vec<Value>, all: bool) -> Result<Vec
     }
     let crew = Crew::load(call)?;
     for row in &mut rows {
-        let bot = row["id"].as_str().and_then(|id| crew.bot_of(id));
-        if let Some(bot) = bot.map(str::to_owned) {
+        let id = row["id"].as_str().unwrap_or_default().to_owned();
+        if let Some(bot) = crew.bot_of(&id) {
             row["bot"] = bot.into();
+            if crew.records[&id]["bot"].is_string() {
+                row["home"] = true.into();
+            }
         }
     }
     rows.retain(|row| {

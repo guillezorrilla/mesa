@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { said } from '@/components/Toast';
 import { useAct } from '@/lib/useAct';
 import { useCall, useCommand } from '@/lib/useCommand';
+import { PanelBody } from '../pane/PanelBody';
 import { BrowserAnnotation } from './BrowserAnnotation';
 import { BrowserPageBar } from './BrowserPageBar';
 import { BrowserToolbar } from './BrowserToolbar';
@@ -9,14 +10,15 @@ import { useBrowserPage } from './useBrowserPage';
 import { useBrowserSelection } from './useBrowserSelection';
 
 /** A native child WKWebView alongside one selected session's terminal. */
-export function BrowserPanel({
+export const BrowserPanel = memo(function BrowserPanel({
   sessionId,
   initialUrl,
-  onClose,
+  covered,
 }: {
   sessionId: string;
   initialUrl?: { url: string };
-  onClose: () => void;
+  /** A menu is open over the panel: the native view, which sits over the window, hides for it. */
+  covered?: boolean;
 }) {
   const call = useCall();
   const { act, acting } = useAct();
@@ -27,15 +29,13 @@ export function BrowserPanel({
   const page = useBrowserPage({
     sessionId,
     initialUrl,
+    covered,
     clearSelection: selection.clearSelection,
     setError,
   });
 
   return (
-    <aside
-      aria-label="Session browser"
-      className="flex h-full min-h-0 w-[32rem] shrink-0 flex-col border-l bg-card"
-    >
+    <PanelBody label="Session browser">
       <BrowserToolbar
         address={page.address}
         current={page.current}
@@ -54,7 +54,6 @@ export function BrowserPanel({
               : { text: result.error.message, tone: 'alert' };
           })
         }
-        onClose={onClose}
       />
       {error && (
         <p role="alert" className="p-2 text-xs text-destructive">
@@ -89,6 +88,6 @@ export function BrowserPanel({
         acting={acting}
         onSent={() => void responses.refresh()}
       />
-    </aside>
+    </PanelBody>
   );
-}
+});

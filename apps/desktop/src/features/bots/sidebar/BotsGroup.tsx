@@ -1,0 +1,153 @@
+import { Bot as BotIcon, ListFilter, Plus, Search } from 'lucide-react';
+import { useState } from 'react';
+import { IconButton } from '@/components/IconButton';
+import { Muted } from '@/components/Muted';
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { Input } from '@/components/ui/input';
+import { SidebarGroup } from '@/features/sidebar/SidebarGroup';
+import type { WorkspaceView } from '@/lib/workspaceView';
+import { BOT_STATE_LABEL, BotAvatar } from '../avatar/BotAvatar';
+import { type BotState, botActivity } from '../botActivity';
+import { botLabel } from '../botName';
+import { useBotsContext } from '../useBots';
+import { BotRow } from './BotRow';
+
+/** How many avatars the folded group shows; the rest are a number. */
+const FOLDED = 4;
+const FILTERS = ['needs-you', 'working', 'paused'] as const;
+
+/**
+ * The Sessions tab's Bots: each bot's row with what it is doing, found by name or by state, or the
+ * first avatars while folded.
+ */
+export function BotsGroup(props: { view: WorkspaceView; onView: (view: WorkspaceView) => void }) {
+  const { view } = props;
+  const bots = useBotsContext();
+  const [search, setSearch] = useState<string>();
+  const [only, setOnly] = useState<readonly BotState[]>([]);
+  if (!bots) return null;
+  const now = Date.now();
+  const all = (bots.bots ?? []).map((bot) => ({
+    bot,
+    activity: botActivity(bot, bots.sessions, now),
+  }));
+  const shown = view.kind === 'session' ? view.id : undefined;
+  const open = bots.ofSession(shown);
+  const words = (search ?? '').trim().toLowerCase();
+  const found = all.filter(
+    ({ bot, activity }) =>
+      (!words || `${bot.name} ${botLabel(bot.name).toLowerCase()}`.includes(words)) &&
+      (!only.length || only.includes(activity.state)),
+  );
+  return (
+    <SidebarGroup
+      name="Bots"
+      icon={BotIcon}
+      folded={
+        all.length > 0 && (
+          <span className="ml-auto flex shrink-0 items-center gap-1.5 pr-1">
+            {all.slice(0, FOLDED).map(({ bot, activity }) => (
+              <span key={bot.id} title={`${botLabel(bot.name)}: ${activity.line}`} className="flex">
+                <BotAvatar avatar={bot.avatar} size={24} state={activity.state} />
+              </span>
+            ))}
+            {all.length > FOLDED && (
+              <span className="text-muted-foreground text-xs">+{all.length - FOLDED}</span>
+            )}
+          </span>
+        )
+      }
+      actions={(unfolded) => (
+        <>
+          {unfolded && all.length > 0 && (
+            <>
+              <IconButton
+                label="Search bots"
+                icon={Search}
+                size="icon-xs"
+                active={search !== undefined}
+                onClick={() => setSearch(search === undefined ? '' : undefined)}
+              />
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <IconButton
+                    label="Filter bots"
+                    icon={ListFilter}
+                    size="icon-xs"
+                    active={only.length > 0}
+                  />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  {FILTERS.map((state) => (
+                    <DropdownMenuCheckboxItem
+                      key={state}
+                      checked={only.includes(state)}
+                      onCheckedChange={(on) =>
+                        setOnly(on ? [...only, state] : only.filter((each) => each !== state))
+                      }
+                    >
+                      {BOT_STATE_LABEL[state]}
+                    </DropdownMenuCheckboxItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </>
+          )}
+          {/* Folded, the avatars take its place; the app's + menu still has it. */}
+          {(unfolded || !all.length) && (
+            <IconButton
+              label="New bot"
+              icon={Plus}
+              size="icon-xs"
+              onClick={() => bots.openDialog({ kind: 'new' })}
+            />
+          )}
+        </>
+      )}
+    >
+      {all.length > 0 && (
+        <div className="pb-2">
+          {search !== undefined && (
+            <Input
+              autoFocus
+              type="search"
+              aria-label="Bot name"
+              placeholder="Bot name"
+              className="mb-1 h-8 text-xs"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key !== 'Escape') return;
+                event.stopPropagation();
+                setSearch(undefined);
+              }}
+            />
+          )}
+          {found.length > 0 ? (
+            <ul aria-label="Bots" className="space-y-0.5">
+              {found.map(({ bot, activity }) => (
+                <BotRow
+                  key={bot.id}
+                  bot={bot}
+                  bots={bots}
+                  activity={activity}
+                  shown={open?.id === bot.id ? shown : undefined}
+                  onSession={(id) => props.onView({ kind: 'session', id })}
+                />
+              ))}
+            </ul>
+          ) : (
+            <Muted size="xs" className="px-2 py-1">
+              No bot matches
+            </Muted>
+          )}
+        </div>
+      )}
+    </SidebarGroup>
+  );
+}

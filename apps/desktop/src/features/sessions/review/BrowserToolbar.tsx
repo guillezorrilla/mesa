@@ -1,8 +1,8 @@
-import { ArrowLeft, ArrowRight, ExternalLink, RotateCcw, Search, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ExternalLink, RotateCcw, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
-/** The session browser's address bar: Back, Forward, the address, Reload, open outside, Close. */
+/** The session browser's address bar: Back, Forward, the address, Reload, open outside. */
 export function BrowserToolbar(props: {
   address: string;
   /** The URL loaded; empty until a page loads. */
@@ -15,7 +15,6 @@ export function BrowserToolbar(props: {
   onForward: () => void;
   onReload: () => void;
   onOpenExternal: () => void;
-  onClose: () => void;
 }) {
   return (
     <form
@@ -73,15 +72,6 @@ export function BrowserToolbar(props: {
         onClick={props.onOpenExternal}
       >
         <ExternalLink aria-hidden />
-      </Button>
-      <Button
-        type="button"
-        size="icon-sm"
-        variant="ghost"
-        aria-label="Close browser"
-        onClick={props.onClose}
-      >
-        <X aria-hidden />
       </Button>
     </form>
   );
