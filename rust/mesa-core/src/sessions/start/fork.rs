@@ -236,7 +236,7 @@ fn forked(call: &Call, config: Value, id: &str) -> Result<ExitCode, Failure> {
                 ""
             };
             // claudeDeny: a review's deny rules (reviewDeny).
-            let deny = agents::review_deny(&agent, r.get("review"));
+            let deny = crate::bots::signoff::lead::deny_again(call, &agent, r);
             let deny = if deny.is_empty() {
                 String::new()
             } else {

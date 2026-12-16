@@ -82,6 +82,21 @@ impl Crew {
         ids.filter(|id| self.bot_of(id) == Some(bot)).collect()
     }
 
+    /// The session that works on `branch` of `project`: the newest, before that one that has not ended.
+    pub fn on_branch(&self, project: &str, branch: &str) -> Option<&Value> {
+        let on = |r: &&Value| {
+            let own = r["worktree"]["branch"].as_str().or(r["gitBranch"].as_str());
+            r["project"] == project
+                && own == Some(branch)
+                && r["kind"] == "interactive"
+                && r["agent"] != "terminal"
+                // A review's worktree is on the branch of the pull request it reads.
+                && r.get("review").is_none()
+        };
+        let found = self.records.values().filter(on);
+        found.max_by_key(|r| (!is_over(r), r["startedAt"].as_str()))
+    }
+
     /// The sessions of `bot` not over yet, newest first, so a child comes before its parent.
     pub fn live(&self, bot: &str) -> Vec<&Value> {
         let mut live: Vec<&Value> = self

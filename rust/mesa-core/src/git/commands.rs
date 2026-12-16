@@ -26,6 +26,11 @@ pub(crate) fn answer(call: &Call) -> Option<ExitCode> {
     if crate::git::write::ANSWERED.contains(&call.name.as_str()) {
         return crate::git::write::answer(call);
     }
+    if call.name == "git push"
+        && let Err(failure) = crate::bots::signoff::lead::guard(call)
+    {
+        return Some(failure.answer(call.json));
+    }
     if call.name == "git push" || call.name == "git pull" {
         return crate::git::sync::answer(call);
     }

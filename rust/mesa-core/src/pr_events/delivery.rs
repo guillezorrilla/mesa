@@ -262,6 +262,8 @@ fn lines(e: &Value) -> Vec<String> {
         "check-failed" => vec![format!("- check \"{}\" failed: {url}", text("check"))],
         "check-fixed" => vec![format!("- check \"{}\" passes again: {url}", text("check"))],
         "opened" => vec![format!("- opened: {url}")],
+        "checks-passed" => vec![format!("- its checks passed: {url}")],
+        "review-asked" => vec![format!("- asks for your review: {url}")],
         _ if e["trusted"] != true => {
             let did = if review { "reviewed" } else { "commented" };
             vec![format!("- {who} (not a collaborator) {did}{at}: {url}")]

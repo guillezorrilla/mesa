@@ -118,7 +118,7 @@ pub fn provider_of(remote: &str) -> Option<(&'static str, String)> {
 }
 
 /// `setupRow`.
-fn setup_row(project: &str, found: Option<(&str, &Value)>) -> Value {
+pub(crate) fn setup_row(project: &str, found: Option<(&str, &Value)>) -> Value {
     let Some((provider, state)) = found else {
         return json!({"project": project, "provider": null, "cli": null, "state": null, "next": null});
     };

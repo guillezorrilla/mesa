@@ -49,6 +49,8 @@ fn report_schema() -> S {
         // A bot's proposal the person answered, and the bot's id.
         ("proposal", opt(text())),
         ("bot", opt(text())),
+        // The sign-off a `done` report waits for (bots/signoff/hold.rs).
+        ("signoff", opt(text())),
         ("files", opt(list(text()))),
         ("details", opt(text())),
         ("tool", opt(text())),

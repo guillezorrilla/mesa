@@ -17,5 +17,7 @@ export const RECORD_KINDS = [
   'answer',
   // The finished worktrees `mesa worktrees sweep` removed from one project.
   'worktree-cleanup',
+  // One look at recent sessions for bots to suggest (`mesa bots suggest`, CONTEXT.md, Bot).
+  'bot-suggestions',
 ] as const;
 export type RecordKind = (typeof RECORD_KINDS)[number];

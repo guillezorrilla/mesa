@@ -281,7 +281,7 @@ fn start_in_place(
     let agent = text("agent")?;
     let project = text("project")?;
     let dirs = crate::sessions::start::additional::dirs(found);
-    let deny = agents::review_deny(agent, found.get("review"));
+    let deny = crate::bots::signoff::lead::deny_again(call, agent, found);
     let carried = crate::sessions::start::additional::carried(call, found)?;
     let skills = match dir {
         Some(_) => Some(crate::skills::service::linker(call, project)?),

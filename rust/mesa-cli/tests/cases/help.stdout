@@ -46,10 +46,14 @@ Commands:
   backup create                              Back up profile settings, registered projects, and saved prompts; retain the latest five
   backup restore <file>                      Restore portable data into a new --profile with a new --vault path
   bots create [name]                         Make a bot: a named agent with goals, a purpose and a memory of its own, kept in the vault note bots/<name>.md. Needs a name or a --goal, which then names it. With no --purpose its first chat sets it up: it asks for a goal, milestones and check-ins
+  bots templates                             The templates a new bot can start from, Mesa's own and those in the profile folder's templates/bots/, each with what it does, its goal and rules, and whether this project has what it needs
+  bots suggest                               Suggest bots for the work you repeat: one headless run reads the goals of your recent sessions, not their chats, and Mesa keeps each suggestion that stands on three of them. Nothing is made until you accept one
+  bots suggest accept <id>                   Make the bot of a suggestion, as mesa bots create does, every rule switched off
+  bots suggest dismiss <id>                  Hide a suggestion; the same one stays away for 90 days
   bots avatars                               The animals and colours a bot's avatar is made of, and every id
   bots list                                  The profile's bots, each with what it cost over the last 7 days
   bots show <name>                           One bot: its settings, the purpose and numbered memory in its vault note, its Home session, the sessions under it that have not ended, its rules, its Heartbeat and check-ins with what each costs a week, and what waits while it is paused
-  bots set <name> [pairs...]                 Change a bot: name, avatar (an id of mesa bots avatars), purpose, project, agent, model, effort, permissionMode (ask, edits, trust), workerModel, workerEffort, maxWorkers (0 is no limit), skills (comma-separated), branchPrefix, budgetUsdPerWeek (past it its Heartbeat and check-ins are skipped; 0 is none), showInSessions; several at once, all or none. An empty value clears one. Says whether each applies now or from its next Home session, and which sessions keep their permission mode
+  bots set <name> [pairs...]                 Change a bot: name, avatar (an id of mesa bots avatars), purpose, project, agent, model, effort, permissionMode (ask, edits, trust), workerModel, workerEffort, maxWorkers (0 is no limit), skills (comma-separated), branchPrefix, budgetUsdPerWeek (past it its Heartbeat and check-ins are skipped; 0 is none), showInSessions, signoff (the lead its pull requests wait for), signoffLines (makes it a lead: the most changed lines it signs off by itself); several at once, all or none. An empty value clears one. Says whether each applies now or from its next Home session, and which sessions keep their permission mode
   bots remove <name>                         Remove a bot, and its worktree when that has no changes; its vault note and its branch stay
   bots chat <name>                           The bot's Home session, the one chat with it: opened on its project (General with none) when there is none, woken when it sleeps
   bots ask <name> <text>                     Type a prompt into the bot's Home session as mesa send does, opening it first when there is none
@@ -82,6 +86,9 @@ Commands:
   bots ask-again <id>                        Open an expired proposal for another 7 days; the person's to run, outside a Mesa window
   bots export <name>                         Write a bot to a file another person can import: its name, purpose, goals and milestones, rules, check-ins, agent and model, skill names and the lessons you give. Its memory, chats, reports, readings and permission mode stay here. Shows what is in the file and asks first
   bots import <file>                         Make a bot from a file of mesa bots export: every rule and check-in switched off, and a permission mode that asks. Shows what is in the file, and what this Mesa skips, and asks first
+  bots signoffs [name]                       The pull requests leads were asked about, newest first: each with its state (waiting, signed-off, changes, needs-you), the reason, and the agent and model that wrote and reviewed it
+  bots signoff check <pr>                    For a lead, from its own session: whether a pull request is ready to review, which session wrote it on which agent and model, why a person has to decide whatever the review says, and what to do next
+  bots signoff record <pr> <verdict>         For a lead, from its own session: its one verdict on a pull request, signed-off, changes or needs-you. Mesa posts it as one comment, sends changes to the session that wrote it, and lets the report that waited go; it never merges or approves
   bots reports <name>                        A bot's weekly reports and monthly reviews, newest first: notes in the vault under bots/<name>/reports/
   bots dashboard <name>                      A bot's dashboard: the vault note bots/<name>/dashboard.md the bot writes with mesa vault save note. What it writes is a draft until the person keeps it
   bots dashboard keep <name>                 Keep the draft of a bot's dashboard as the version to go back to
@@ -288,7 +295,7 @@ Commands:
   projects                                   List the projects registered with this profile
   projects clone <url>                       Clone an HTTPS/SSH repository or Mesa project link into this profile and register it
   projects discover <path>                   Find local Git repositories or mesa.yaml projects under a folder, within three levels
-  projects set <project> <path> [value]      Override a profile worktree or terminal setting in a project's mesa.yaml
+  projects set <project> <path> [value]      Override a profile worktree or terminal setting in a project's mesa.yaml, or say which paths a person signs off (signoff.human, such as '[billing, db/*.sql]')
   projects trust <project>                   Approve the reviewed setup, teardown and check a project's mesa.yaml names, so they run
   projects update <name>                     Set a project label, pin or hide it, or move it within its group
   projects visit <name>                      Record a local project workspace visit for sidebar sorting

@@ -15,8 +15,20 @@ use crate::cli::output::{Failure, usage_error};
 use crate::sessions::start::launch::{Ctx, GENERAL};
 use crate::shared::process::shell_word;
 
-/// Mesa's own pipeline skills (`PIPELINE_SKILLS` in skills/library.ts).
-const PIPELINE: [&str; 4] = ["import-notes", "vault-capture", "git-text", "cloud-logs"];
+/// Mesa's own pipeline skills.
+pub(crate) const PIPELINE: [&str; 5] = [
+    "import-notes",
+    "vault-capture",
+    "git-text",
+    "cloud-logs",
+    "bot-suggestions",
+];
+
+/// Those that only turn their input into text: no tool, no file.
+const TEXT_ONLY: [&str; 2] = ["git-text", "bot-suggestions"];
+
+/// What a Claude `bot-suggestions` run runs on.
+pub(crate) const SUGGEST_MODEL: &str = "claude-sonnet-5-5";
 
 /// `RUN_TIMEOUT_SECONDS`: 20 minutes.
 const RUN_TIMEOUT: u64 = 20 * 60;
@@ -632,7 +644,7 @@ fn headless(
     let (skill, model) = (input.skill, input.model);
     let code = input.code.as_ref().map(|(_, path)| path.as_str());
     let pipeline = PIPELINE.contains(&skill);
-    let text_only = skill == "git-text";
+    let text_only = TEXT_ONLY.contains(&skill);
     let read_tools: Option<[&str; 3]> = (skill == "cloud-logs").then_some([
         "Bash(mesa logs gcp:*)",
         "Bash(mesa logs errors:*)",
@@ -766,6 +778,7 @@ fn lean_profile(skill: &str) -> Option<(&'static str, bool, Option<&'static str>
     match skill {
         "vault-capture" => Some(("haiku", true, None)),
         "git-text" => Some(("haiku", false, Some("low"))),
+        "bot-suggestions" => Some((SUGGEST_MODEL, false, Some("low"))),
         "session-summary" => Some(("haiku", false, Some("low"))),
         "import-notes" => Some(("sonnet", true, None)),
         "cloud-logs" => Some(("sonnet", false, Some("low"))),

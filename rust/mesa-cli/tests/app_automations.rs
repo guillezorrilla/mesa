@@ -484,9 +484,9 @@ fn gh_pr(n: u64, at: &str, fork: bool) -> Value {
         "reviews": [], "comments": []})
 }
 
-/// `when: pr` takes one of the four events and only on a pr trigger.
+/// `when: pr` takes one of its events and only on a pr trigger.
 #[test]
-fn a_pr_rule_names_one_of_four_events() {
+fn a_pr_rule_names_one_of_its_events() {
     let live = Live::new();
     let add = |rule: &str| live.run(&["automations", "add", rule, "--json"], "", &[]).0;
     let rule = |when: &str, pr: &str| {
@@ -498,6 +498,45 @@ fn a_pr_rule_names_one_of_four_events() {
     assert_ne!(add(&rule("cron", "cron: '* * * * *', pr: opened")), Some(0));
     assert_ne!(add(&rule("pr", "state: idle")), Some(0));
     assert_eq!(add(&rule("pr", "pr: check-failed")), Some(0));
+}
+
+/// A review asked of me after the baseline queues one run, read as `mesa prs` reads it.
+#[test]
+fn a_review_asked_of_me_queues_one_run() {
+    let live = pr_rule("https://github.com/acme/lantern-cove.git", "review-asked");
+    live.tool(
+        "gh",
+        &GH_PRS.replace(
+            "esac",
+            "  'api graphql') cat \"$HOME/gh-mine.json\"; exit 0 ;;\nesac",
+        ),
+    );
+    let open = [
+        gh_pr(7, "2026-01-02T09:00:00Z", false),
+        gh_pr(8, "2026-01-02T09:00:00Z", true),
+    ];
+    live.write("gh-prs.json", &json!(open).to_string());
+    let asked = |me: &str| {
+        let pr = |n: u64| {
+            json!({"number": n, "title": "t", "url": format!("https://github.com/acme/lantern-cove/pull/{n}"),
+            "headRefName": "b", "updatedAt": "2026-01-01T00:00:00Z", "state": "OPEN", "author": {"login": "rosa"},
+            "reviewRequests": {"nodes": [{"requestedReviewer": {"login": me}}]}, "reviews": {"nodes": []},
+            "comments": {"nodes": []}, "commits": {"nodes": []}, "reviewThreads": {"nodes": []}})
+        };
+        let prs = json!({"nodes": [pr(7), pr(8)]});
+        let all = json!({"data": {"viewer": {"login": "me"}, "repository": {"pullRequests": prs}}});
+        live.write("gh-mine.json", &all.to_string());
+    };
+    asked("someone");
+    tick(&live);
+    assert_eq!(status(&live)["runs"], json!([]));
+    asked("me");
+    tick(&live);
+    tick(&live);
+    let runs = status(&live)["runs"].clone();
+    // PR 8 is a fork's.
+    assert_eq!(runs.as_array().map(Vec::len), Some(1), "{runs}");
+    assert_eq!(runs[0]["trigger"]["value"], "review-asked:7");
 }
 
 /// The first tick is a baseline; a new failed check then queues one run, once, and a fork's

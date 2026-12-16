@@ -233,7 +233,7 @@ fn settle_at(
             next["state"] = json!("failed");
             next["reason"] = json!(report["message"].as_str().unwrap_or_default());
             activity::finished(&mut next, &report["at"], "failed", &report["message"]);
-        } else {
+        } else if report.get("signoff").is_none() {
             let ended = match crate::sessions::record::store::find(sessions, &worker) {
                 Some(Ok(Some(record))) => record
                     .get("endedAt")
@@ -477,13 +477,25 @@ mod tests {
             json!({"id": "t-a", "deps": [], "state": "running", "worker": "a1b2c3d4", "createdAt": at(now)}),
             json!({"id": "t-b", "deps": [], "state": "running", "createdAt": at(now - 31 * 60_000)}),
             json!({"id": "t-c", "deps": [], "state": "running", "createdAt": at(now)}),
+            json!({"id": "t-d", "deps": [], "state": "running", "worker": "d1b2c3d4", "createdAt": at(now)}),
         ];
+        // Its done report waits for a lead, so its end is no failure.
+        let waits = json!({"id": "r", "parent": "p", "child": "d1b2c3d4", "childName": "d",
+            "kind": "blocked", "at": at(now), "signoff": "s1"});
+        std::fs::create_dir_all(&dir).expect("a folder");
+        let ledger = json!({"explicit": {"d1b2c3d4": waits}}).to_string();
+        std::fs::write(dir.join("reports.json"), ledger).expect("a ledger");
         let settled = settle_at(tasks, &dir.join("sessions"), &dir.join("reports.json"), now)
             .unwrap_or_default();
         let states: Vec<&Value> = settled.iter().map(|t| &t["state"]).collect();
         assert_eq!(
             states,
-            [&json!("failed"), &json!("ready"), &json!("running")]
+            [
+                &json!("failed"),
+                &json!("ready"),
+                &json!("running"),
+                &json!("running")
+            ]
         );
         assert_eq!(settled[0]["reason"], "ended without a report");
         assert_eq!(settled[1]["startFailures"], 1);

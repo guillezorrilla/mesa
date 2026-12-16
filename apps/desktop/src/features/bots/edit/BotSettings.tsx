@@ -26,6 +26,8 @@ const Group = (props: { title: string; children: ReactNode }) => (
 export function BotSettings(props: {
   draft: BotDraft;
   projects: readonly ProjectRow[] | undefined;
+  /** The other bots that sign off pull requests, by name. */
+  leads: readonly string[];
   agreed: boolean;
   onAgree: (agreed: boolean) => void;
 }) {
@@ -226,6 +228,30 @@ export function BotSettings(props: {
             />
           }
         />
+        {props.leads.length > 0 && (
+          <SettingLine
+            label="Signed off by"
+            htmlFor="bot-signoff"
+            hint="Its pull requests wait for this bot before they reach you"
+            waits={waits('signoff')}
+            control={
+              <div className="w-40">
+                <NativeSelect
+                  id="bot-signoff"
+                  value={words.signoff}
+                  onChange={({ target }) => edit({ signoff: target.value })}
+                >
+                  <NativeSelectOption value="">Nobody</NativeSelectOption>
+                  {props.leads.map((name) => (
+                    <NativeSelectOption key={name} value={name}>
+                      {botLabel(name)}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
+              </div>
+            }
+          />
+        )}
         <SettingLine
           label="Show in the Sessions list"
           htmlFor="bot-show-in-sessions"

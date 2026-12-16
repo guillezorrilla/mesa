@@ -8,6 +8,8 @@ import type {
   BotImportPlan,
   BotPreset,
   BotProactive,
+  BotSuggestions,
+  BotTemplates,
   BotUsage,
   SessionRecord,
 } from '@mesa/core';
@@ -16,6 +18,27 @@ import { command, commandWith, type Recorded } from './spec';
 /** A bot's fields as `mesa bots set` takes them: its words, an empty one clearing the field. */
 export type BotChange = readonly (readonly [key: string, value: string])[];
 const pairs = (change: BotChange) => change.flat();
+
+/** What New bot gives a bot that starts from a template or a suggestion. */
+export type BotStart = {
+  name: string;
+  goal: string;
+  avatar?: string;
+  project?: string;
+  agent?: string;
+  model?: string;
+  /** The rules to switch on, by name. */
+  enable: readonly string[];
+};
+const start = ({ goal, avatar, project, agent, model, enable }: BotStart) => [
+  `--goal=${goal}`,
+  ...(avatar ? [`--avatar=${avatar}`] : []),
+  // Empty is General, which a suggestion's own project must not replace.
+  `--project=${project ?? ''}`,
+  ...(agent ? [`--agent=${agent}`] : []),
+  ...(model ? [`--model=${model}`] : []),
+  ...(enable.length ? [`--enable=${enable.join(',')}`] : []),
+];
 
 /** The bots' commands: their records, their settings, and the chat with one. */
 export const botsCommands = {
@@ -47,6 +70,40 @@ export const botsCommands = {
     ...(model ? [`--model=${model}`] : []),
     '--',
     name,
+  ]),
+  /** The templates, and whether `project` has what each needs. */
+  'bots.templates': commandWith<{ project?: string }, BotTemplates>(({ project }) => [
+    'bots',
+    'templates',
+    ...(project ? [`--project=${project}`] : []),
+  ]),
+  'bots.createFrom': commandWith<BotStart & { template: string }, Recorded<BotDetail>>((args) => [
+    'bots',
+    'create',
+    `--template=${args.template}`,
+    ...start(args),
+    '--',
+    args.name,
+  ]),
+  /** What a look at the sessions would read and cost, and the suggestions that wait; sends nothing. */
+  'bots.suggestions': command<BotSuggestions>('bots', 'suggest', '--dry-run'),
+  /** Reads the goals of recent sessions in one headless run. */
+  'bots.suggest': command<Recorded<BotSuggestions>>('bots', 'suggest'),
+  'bots.accept': commandWith<BotStart & { id: string }, Recorded<BotDetail>>((args) => [
+    'bots',
+    'suggest',
+    'accept',
+    `--name=${args.name}`,
+    ...start(args),
+    '--',
+    args.id,
+  ]),
+  'bots.dismiss': commandWith<{ id: string }, { id: string }>(({ id }) => [
+    'bots',
+    'suggest',
+    'dismiss',
+    '--',
+    id,
   ]),
   /** When each change would apply and which need the person's yes; changes nothing. */
   'bots.check': commandWith<{ name: string; change: BotChange }, BotCheck>(({ name, change }) => [

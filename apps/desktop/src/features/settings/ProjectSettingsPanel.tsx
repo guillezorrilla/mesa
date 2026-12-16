@@ -9,6 +9,7 @@ import {
   ScrollText,
   ShieldAlert,
   Trash2,
+  UserCheck,
 } from 'lucide-react';
 import { useState } from 'react';
 import { warningOf } from '@/components/Toast';
@@ -250,6 +251,28 @@ export function ProjectSettingsPanel(props: { onChanged: () => void }) {
               value={project.overrides.git?.pullRequestRecipe}
               profile={config.git.pullRequestRecipe}
               onSave={(value) => save('git.pullRequestRecipe', value)}
+            />
+          </SettingSection>
+          <SettingSection
+            id="project-signoff"
+            title="Sign-off"
+            description="What a bot that signs off pull requests always leaves to you"
+          >
+            <SettingRow
+              icon={UserCheck}
+              title="Paths a person signs off"
+              description="Files, folders or patterns. Migrations, dependencies and CI always come to you."
+              keywords="project sign off lead human review paths"
+              htmlFor="project-signoff-human"
+              control={
+                <TextField
+                  id="project-signoff-human"
+                  value={project.overrides.signoff?.human?.join(', ') ?? ''}
+                  placeholder="e.g. billing, db/*.sql"
+                  parse={orInherit(commaList)}
+                  onSave={(value) => save('signoff.human', value)}
+                />
+              }
             />
           </SettingSection>
           <SettingSection

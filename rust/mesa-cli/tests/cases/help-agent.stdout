@@ -11,7 +11,7 @@ Each command family, with its subcommands. Global flags: --profile, --json, --he
 - automations: list, install, uninstall, status, tick, approve, cancel, add, remove, enable, disable
 - tickets: show, assign, progress, views, views add, views rename, views remove, preview, follow, unfollow, tracker, prompt, defaults, fields, fields set, boards, filters, repos, repo, locations, saved-views, teams, team
 - backup: create, restore
-- bots: create, avatars, list, show, set, remove, chat, ask, pause, resume, fresh, heartbeat, checkins, goals, goals add, goals edit, goals pause, goals resume, goals done, goals reopen, goals remove, milestones add, milestones edit, milestones pause, milestones resume, milestones done, milestones reopen, milestones remove, reading, propose, proposals, apply, decline, undo, ask-again, export, import, reports, dashboard, dashboard keep, dashboard discard, usage, remember, forget, items, items add, items show, items set, items link, items close, items seen
+- bots: create, templates, suggest, suggest accept, suggest dismiss, avatars, list, show, set, remove, chat, ask, pause, resume, fresh, heartbeat, checkins, goals, goals add, goals edit, goals pause, goals resume, goals done, goals reopen, goals remove, milestones add, milestones edit, milestones pause, milestones resume, milestones done, milestones reopen, milestones remove, reading, propose, proposals, apply, decline, undo, ask-again, export, import, signoffs, signoff check, signoff record, reports, dashboard, dashboard keep, dashboard discard, usage, remember, forget, items, items add, items show, items set, items link, items close, items seen
 - browser: annotate-preview, annotate-send, select, clear, external
 - chat
 - commands

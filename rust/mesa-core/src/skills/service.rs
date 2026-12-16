@@ -502,7 +502,7 @@ pub fn linker(call: &Call, project: &str) -> Option<Linker> {
 pub fn run_linker(call: &Call, project: Option<&str>, run: Option<&str>) -> Option<Linker> {
     let library_dir = library_dir().ok()?;
     let (_, mut enabled) = scope(call, project).ok()?;
-    let pipeline = ["import-notes", "vault-capture", "git-text", "cloud-logs"];
+    let pipeline = crate::sessions::run::skill::PIPELINE;
     if let Some(skill) = run.filter(|s| pipeline.contains(s) && !enabled.iter().any(|e| e == s)) {
         enabled.push(skill.to_owned());
     }

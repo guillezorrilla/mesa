@@ -127,7 +127,7 @@ pub fn resume(
     let codex_untrusted = crate::sessions::start::open::codex_untrusted(ctx, &agent)?;
     let carried = crate::sessions::start::additional::carried(call, old)?;
     let dirs = crate::sessions::start::additional::dirs(old);
-    let deny = agents::review_deny(&agent, old.get("review"));
+    let deny = crate::bots::signoff::lead::deny_again(call, &agent, old);
     let mut fields = Map::new();
     fields.insert("project".into(), json!(project));
     fields.insert("agent".into(), json!(agent));

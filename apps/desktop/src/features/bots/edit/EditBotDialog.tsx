@@ -143,6 +143,9 @@ function EditBot({ bots, projects, bot }: Props & { bot: BotDetail }) {
       <BotSettings
         draft={draft}
         projects={projects}
+        leads={(bots.bots ?? [])
+          .filter((each) => each.signoffLines && each.id !== bot.id)
+          .map(({ name }) => name)}
         agreed={agreed}
         onAgree={(yes) =>
           setAgreedTo(yes ? `${widens} ${words.permissionMode} ${words.maxWorkers}` : '')

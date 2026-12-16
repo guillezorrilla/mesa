@@ -245,12 +245,39 @@ fn add_dirs(agent: &str, dirs: &[String]) -> String {
 /// prs/review-guard.ts `reviewDeny`: a review session's Claude Code deny rules (REVIEW_DENY), the
 /// PR writes it must leave to `mesa prs`; none for another agent (canPost) or session.
 pub fn review_deny(agent: &str, review: Option<&Value>) -> Vec<String> {
-    if agent != "claude" || !review.is_some_and(crate::shared::js_json::truthy) {
+    match review.is_some_and(crate::shared::js_json::truthy) {
+        true => deny(
+            agent,
+            &["gh pr review", "gh pr comment", "gh pr merge", "gh api"],
+        ),
+        false => Vec::new(),
+    }
+}
+
+/// The deny rules of a lead's sessions (bots/signoff/): a review's, and it never pushes.
+/// shortcut: Codex has no such rules, and `git -C <dir> push` gets past these; the forge's branch
+/// protection is what holds then.
+pub fn lead_deny(agent: &str) -> Vec<String> {
+    deny(
+        agent,
+        &[
+            "gh pr review",
+            "gh pr comment",
+            "gh pr merge",
+            "gh pr edit",
+            "gh pr close",
+            "gh api",
+            "git push",
+        ],
+    )
+}
+
+/// Claude Code's deny rules for the commands `gh` starts with and twg's writes to a pull request.
+fn deny(agent: &str, gh: &[&str]) -> Vec<String> {
+    if agent != "claude" {
         return Vec::new();
     }
-    let mut prefixes = ["gh pr review", "gh pr comment", "gh pr merge", "gh api"]
-        .map(str::to_owned)
-        .to_vec();
+    let mut prefixes: Vec<String> = gh.iter().map(|prefix| (*prefix).to_owned()).collect();
     // twg takes `bitbucket` or `bb`, and `pull-requests` or `prs`.
     for product in ["bitbucket", "bb"] {
         for noun in ["pull-requests", "prs"] {

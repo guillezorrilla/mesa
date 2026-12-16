@@ -1,5 +1,5 @@
-//! A new bot: its record and its note, made together by `mesa bots create`, by a proposal the person
-//! applied, and by an import.
+//! A new bot: its record and its note, made together by `mesa bots create`, from a template, by a
+//! proposal the person applied, and by an import.
 
 use std::process::ExitCode;
 
@@ -42,7 +42,11 @@ impl<'a> New<'a> {
 
 /// The agent a new bot runs on with none given: its project's, else the profile's, when a bot
 /// can run on it.
-fn default_agent(call: &Call, config: &Value, project: Option<&str>) -> Result<String, Failure> {
+pub(crate) fn default_agent(
+    call: &Call,
+    config: &Value,
+    project: Option<&str>,
+) -> Result<String, Failure> {
     let own = match project.filter(|p| !p.is_empty()) {
         Some(project) => {
             let dir = crate::receipts::record_scope::project_path(call, project)?;
@@ -136,6 +140,13 @@ pub(crate) fn made(
 pub(crate) fn create(call: &Call) -> Result<ExitCode, Failure> {
     let config = crate::profile::config::opened(call)?;
     crew::refuse_from_a_bot(&Crew::load(call)?, "making a bot")?;
+    if let Some(id) = call.values.value("template") {
+        return crate::bots::templates::command::create(call, &config, id);
+    }
+    if let Some(flag) = ["enable", "dry-run"].iter().find(|f| call.values.given(f)) {
+        let message = format!("--{flag} goes with --template");
+        return Err(Failure::new("usage", message));
+    }
     let new = New::given(call, call.one("name"));
     let (bot, kept, recorded) = made(call, &config, &new, |_, _| {})?;
     let data = shown(&config, bot)?;

@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { describeAutomation } from './describe.js';
-import { AutomationRuleSchema } from './schema.js';
+import { type AutomationRule, AutomationRuleSchema } from './schema.js';
 
 const base = { name: 'r', project: 'lantern-cove', enabled: true } as const;
 
@@ -55,7 +55,7 @@ test('a rule of a bot names the bot it asks', () => {
 });
 
 test('a pull request rule reads as its event in its project', () => {
-  const rule = (pr: 'opened' | 'check-failed' | 'review' | 'comment') =>
+  const rule = (pr: NonNullable<AutomationRule['pr']>) =>
     describeAutomation({ ...base, when: 'pr', pr, run: 'open', goal: 'g', guardrail: 'ask' });
   expect(rule('check-failed')).toBe(
     'When a check fails on a pull request in lantern-cove, open a session, asks first',
@@ -65,6 +65,12 @@ test('a pull request rule reads as its event in its project', () => {
   );
   expect(rule('review')).toBe(
     'When a pull request in lantern-cove gets a review, open a session, asks first',
+  );
+  expect(rule('checks-passed')).toBe(
+    'When the checks of a pull request in lantern-cove pass, open a session, asks first',
+  );
+  expect(rule('review-asked')).toBe(
+    'When a pull request in lantern-cove asks for your review, open a session, asks first',
   );
   expect(rule('comment')).toBe(
     'When a pull request in lantern-cove gets a comment, open a session, asks first',

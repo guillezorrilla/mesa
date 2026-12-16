@@ -22,6 +22,7 @@ const wordsOf = (bot: BotDetail) => ({
   skills: bot.skills.join(','),
   branchPrefix: bot.branchPrefix,
   showInSessions: String(bot.showInSessions),
+  signoff: bot.signoff ?? '',
 });
 export type BotWords = ReturnType<typeof wordsOf>;
 

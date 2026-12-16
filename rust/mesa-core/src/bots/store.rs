@@ -47,6 +47,10 @@ fn schema() -> S {
         ("branchPrefix", opt(line())),
         ("budgetUsdPerWeek", opt(num(0.0, f64::MAX))),
         ("showInSessions", opt(Bool)),
+        // The lead whose verdict its pull requests wait for; and of a lead, the most lines it signs
+        // off without the person (bots/signoff/).
+        ("signoff", opt(line())),
+        ("signoffLines", opt(PosInt)),
         // The branch its Home's worktree is on, once made (bots/worktree.rs).
         ("branch", opt(line())),
         ("paused", opt(paused())),

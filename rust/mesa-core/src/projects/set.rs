@@ -14,7 +14,7 @@ use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, fail, usage_error};
 
 /// project-file.ts `PROJECT_OVERRIDES`.
-const OVERRIDES: [&str; 12] = [
+const OVERRIDES: [&str; 13] = [
     "worktrees.base",
     "worktrees.fetch",
     "worktrees.sparseDirectories",
@@ -26,6 +26,7 @@ const OVERRIDES: [&str; 12] = [
     "git.pullRequestRecipe",
     "terminal.theme",
     "logs.panel",
+    "signoff.human",
     "check",
 ];
 
@@ -69,6 +70,13 @@ fn set_override(call: &Call) -> Result<ExitCode, ExitCode> {
             OVERRIDES.join(", ")
         );
         return Ok(usage_error(json, &message));
+    }
+    if dotted == "signoff.human" {
+        // What a bot's work waits for is not the bot's to change.
+        use crate::bots::crew::{Crew, refuse_from_a_bot};
+        Crew::load(call)
+            .and_then(|crew| refuse_from_a_bot(&crew, "what a person signs off"))
+            .map_err(|f| f.answer(json))?;
     }
     let value = match call.one("value") {
         Some(text) => Some(override_value(dotted, text).map_err(|f| f.answer(json))?),

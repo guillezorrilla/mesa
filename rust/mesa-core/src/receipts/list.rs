@@ -8,25 +8,12 @@ use serde_json::Value;
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, fail, say_data, usage_error};
+use crate::receipts::store::KINDS;
 
 /// store.ts DEFAULT_RECEIPT_LIMIT.
 const LIMIT: usize = 20;
 /// vault/receipt-file.ts RECEIPT_TYPES (receipts/store.rs keeps its copy private).
 const TYPES: [&str; 4] = ["session", "skill", "decision", "action"];
-/// receipts/policy.ts RECORD_KINDS (receipts/store.rs keeps its copy private).
-const KINDS: [&str; 11] = [
-    "decision",
-    "guardrail",
-    "vault-change",
-    "connection",
-    "refresh",
-    "automation",
-    "capture",
-    "merge",
-    "phone",
-    "answer",
-    "worktree-cleanup",
-];
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     Some(run(call).unwrap_or_else(|code| code))

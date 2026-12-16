@@ -21,10 +21,22 @@ export function nameFromGoal(goal: string, taken: readonly string[]) {
       .join('-')
       .slice(0, MAX - 3)
       .replace(/-$/, '') || 'bot';
-  if (!taken.includes(name)) return name;
+  const n = freeNumber(name, taken);
+  return n ? `${name}-${n}` : name;
+}
+
+/** The first number that makes the slug `name` one no bot in `taken` has; none when it is free. */
+function freeNumber(name: string, taken: readonly string[]) {
+  if (!taken.includes(name)) return undefined;
   let n = 2;
   while (taken.includes(`${name}-${n}`)) n++;
-  return `${name}-${n}`;
+  return n;
+}
+
+/** `title` as a name for a new bot: with a number when a bot in `taken` has it. */
+export function freeTitle(title: string, taken: readonly string[]) {
+  const n = freeNumber(botName(title), taken);
+  return n ? `${title} ${n}` : title;
 }
 
 /** A bot's name as a person reads it: `ci-watch` as "Ci watch". */

@@ -8,7 +8,7 @@ use serde_json::{Map, Value, json};
 
 use crate::automations::project_read::ProjectRead;
 use crate::cli::dispatch::Call;
-use crate::pr_events::scan::{FAILED, authored, link_or, view_of};
+use crate::pr_events::scan::{Check, FAILED, authored, link_or, view_of};
 
 /// One project's forge for this tick: its state, as `automations status` reports it under
 /// `forges`, and its open pull requests' events when it read.
@@ -32,7 +32,8 @@ pub fn forges(call: &Call, enabled: &[&Value]) -> Option<Vec<Forge>> {
                     .iter()
                     .find(|e| e["name"] == project)
                     .and_then(|e| e["path"].as_str());
-                let (state, events) = read(path);
+                let asked = |r: &&Value| r["pr"] == "review-asked" && r["project"] == project;
+                let (state, events) = read(path, enabled.iter().copied().any(|r| asked(&r)));
                 Forge {
                     project: project.to_owned(),
                     state,
@@ -43,8 +44,9 @@ pub fn forges(call: &Call, enabled: &[&Value]) -> Option<Vec<Forge>> {
     )
 }
 
-/// One project's forge state and, when its CLI is ready and answers, its events.
-fn read(path: Option<&str>) -> (Value, Option<Vec<Value>>) {
+/// One project's forge state and, when its CLI is ready and answers, its events; with `asked`, those
+/// of the reviews asked of me too, which take a read of their own.
+fn read(path: Option<&str>, asked: bool) -> (Value, Option<Vec<Value>>) {
     let remote = path
         .and_then(|p| crate::git::command::git(p, &["remote", "get-url", "origin"]))
         .and_then(Result::ok);
@@ -63,6 +65,12 @@ fn read(path: Option<&str>) -> (Value, Option<Vec<Value>>) {
     } else {
         bitbucket(&repo)
     };
+    let read = read.and_then(|mut events| {
+        if asked {
+            events.extend(review_asked(provider, &repo, &events)?);
+        }
+        Ok(events)
+    });
     match read {
         Ok(events) => (state, Some(events)),
         Err(reason) => {
@@ -73,10 +81,49 @@ fn read(path: Option<&str>) -> (Value, Option<Vec<Value>>) {
     }
 }
 
+/// Each pull request of `opened` that waits for my first review, as `mesa prs` puts it in need.
+fn review_asked(provider: &str, repo: &str, opened: &[Value]) -> Result<Vec<Value>, &'static str> {
+    let read = match provider {
+        "github" => crate::prs::list::read(repo),
+        _ => crate::prs::bitbucket::read(repo),
+    };
+    let (me, prs) = read.ok_or("timeout")?.map_err(|(reason, _)| reason)?;
+    let waits = |n: &Value| {
+        let pr = prs.iter().find(|pr| pr.number.as_f64() == n.as_f64());
+        pr.and_then(|pr| crate::prs::list::bucket(pr, &me))
+            .is_some_and(|(bucket, _)| bucket == "need")
+    };
+    Ok(opened
+        .iter()
+        .filter(|e| e["event"] == "opened" && waits(&e["pr"]))
+        .map(|e| {
+            let mut e = e.clone();
+            e["event"] = json!("review-asked");
+            let id = e["id"].as_str().unwrap_or_default();
+            e["id"] = json!(id.replacen("opened", "review-asked", 1));
+            e
+        })
+        .collect())
+}
+
+/// How long a pull request with no check stays quiet before that reads as a project with none.
+const NO_CHECKS_MS: i64 = 5 * 60_000;
+
+/// Whether a pull request with no check, last changed at `updated`, has had the time to start one.
+pub(crate) fn checkless(updated: &str) -> bool {
+    let at = crate::shared::schema::iso_offset_ms(updated);
+    at.is_none_or(|at| crate::shared::state::now_ms() - at > NO_CHECKS_MS)
+}
+
+/// The event of a pull request whose checks all passed at the commit `head`.
+fn checks_passed(on: &PrRef, head: &Value) -> Value {
+    let head = head.as_str().unwrap_or_default().to_owned();
+    event("checks-passed", on, head, on.url.clone()).into()
+}
+
 /// gh's open pull requests with their checks, reviews and comments, in one call.
 fn github(repo: &str) -> Result<Vec<Value>, &'static str> {
-    const FIELDS: &str =
-        "number,url,headRefName,isCrossRepository,statusCheckRollup,reviews,comments";
+    const FIELDS: &str = "number,url,headRefName,headRefOid,updatedAt,isCrossRepository,statusCheckRollup,reviews,comments";
     let args = [
         "pr", "list", "-R", repo, "--state", "open", "--limit", "100", "--json", FIELDS,
     ];
@@ -135,6 +182,12 @@ fn github_events(pr: &Value) -> Result<Vec<Value>, &'static str> {
         let mut e = event("comment", &on, c.id.clone(), link);
         authored(&mut e, c, "github-actions").ok_or("invalid-data")?;
         events.push(e.into());
+    }
+    let passed = |c: &Check| ["SUCCESS", "NEUTRAL", "SKIPPED"].contains(&c.outcome.as_str());
+    if checks.iter().all(passed)
+        && (!checks.is_empty() || checkless(pr["updatedAt"].as_str().unwrap_or_default()))
+    {
+        events.push(checks_passed(&on, &pr["headRefOid"]));
     }
     Ok(events)
 }
@@ -240,6 +293,12 @@ fn bitbucket_events(pr: &Value) -> Option<Vec<Value>> {
         untrusted_author(&mut e, &c["user"])?;
         events.push(e.into());
     }
+    let statuses = pr["_statuses"].as_array().map_or(&[][..], Vec::as_slice);
+    if statuses.iter().all(|s| s["state"] == "SUCCESSFUL")
+        && (!statuses.is_empty() || checkless(pr["updated_on"].as_str().unwrap_or_default()))
+    {
+        events.push(checks_passed(&on, &pr["source"]["commit"]["hash"]));
+    }
     Some(events)
 }
 
@@ -313,6 +372,27 @@ mod tests {
             ),
             (&json!("pebble"), &json!(false), None)
         );
+    }
+
+    #[test]
+    fn checks_pass_once_all_of_them_did() {
+        let passes = |outcomes: &[Option<&str>], updated: &str| {
+            let checks: Vec<Value> = outcomes
+                .iter()
+                .map(|o| json!({"__typename": "CheckRun", "name": "ci", "conclusion": o, "completedAt": "D"}))
+                .collect();
+            let pr = json!({"number": 7, "url": "https://github.com/acme/web/pull/7", "headRefOid": "abc",
+                "isCrossRepository": false, "statusCheckRollup": checks, "updatedAt": updated});
+            let events = github_events(&pr).unwrap_or_default();
+            events.iter().any(|e| e["id"] == "checks-passed:7:abc")
+        };
+        let now = crate::shared::state::now_iso();
+        assert!(passes(&[Some("SUCCESS"), Some("SKIPPED")], &now));
+        assert!(!passes(&[Some("SUCCESS"), None], &now));
+        assert!(!passes(&[Some("SUCCESS"), Some("FAILURE")], &now));
+        // Checks take a moment to start: none yet is not none at all.
+        assert!(!passes(&[], &now));
+        assert!(passes(&[], "2026-01-02T09:00:00Z"));
     }
 
     #[test]

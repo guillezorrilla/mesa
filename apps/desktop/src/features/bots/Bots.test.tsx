@@ -1,24 +1,9 @@
 // @vitest-environment happy-dom
 
-import type { Bot, TreeRow } from '@mesa/core';
-import { act } from 'react';
 import { beforeEach, expect, test } from 'vitest';
-import {
-  choose,
-  click,
-  fakeBridge,
-  fill,
-  managedRow,
-  PROJECTS,
-  press,
-  renderWithMesa,
-  testBot,
-} from '@/lib/testing';
+import { choose, click, fill, managedRow, press, testBot } from '@/lib/testing';
 import { envelope, failure } from '@/lib/testing/replies';
-import type { WorkspaceView } from '@/lib/workspaceView';
-import { BotDialogs } from './BotDialogs';
-import { BotsGroup } from './sidebar/BotsGroup';
-import { BotsContext, projectSessions, useBots } from './useBots';
+import { button, named, settled, show } from './botsFixture';
 
 beforeEach(() => localStorage.clear());
 
@@ -31,53 +16,6 @@ const worker = managedRow('bbbbbbbb', {
   parentNow: 'aaaaaaaa',
   goal: 'Fix the tide clock',
 });
-
-/** The group and its dialogs over `bots`, with what was opened and what was asked of the CLI. */
-async function show(
-  bots: Bot[],
-  sessions: TreeRow[] = [],
-  answers: Parameters<typeof fakeBridge>[0] = {},
-  shown = 'bbbbbbbb',
-) {
-  const views: WorkspaceView[] = [];
-  const { bridge, calls } = fakeBridge({
-    'bots list': () => envelope(bots),
-    'bots avatars': () => envelope({ animals: [], colors: [], ids: [], pick: 'owl-teal' }),
-    'bots show': (args) =>
-      envelope({
-        ...bots.find(({ name }) => name === args.at(-1)),
-        purpose: 'Keeps CI on main green.',
-        memory: [],
-        note: 'bots/scout.md',
-      }),
-    'bots chat': () => envelope({ ...managedRow('cccccccc'), home: 'started', receipt: null }),
-    ...answers,
-  });
-  function Screen() {
-    const value = useBots({ sessions, navigateLatest: (view) => views.push(view) });
-    return (
-      <BotsContext value={value}>
-        <BotsGroup view={{ kind: 'session', id: shown }} onView={(view) => views.push(view)} />
-        <i data-testid="in-projects">{projectSessions(sessions, value.bots).length}</i>
-        <BotDialogs projects={PROJECTS} project="lantern-cove" />
-      </BotsContext>
-    );
-  }
-  const byTestId = await renderWithMesa(<Screen />, bridge);
-  const asked = (command: string) =>
-    calls.filter((args) => args.slice(1).join(' ').startsWith(command));
-  return { byTestId, views, asked };
-}
-const named = (label: string) =>
-  document.querySelector<HTMLElement>(`[aria-label="${label}"]`) ?? undefined;
-const button = (text: string) =>
-  [
-    ...document.querySelectorAll<HTMLElement>(
-      'button, [role="menuitem"], [role="menuitemcheckbox"]',
-    ),
-  ].find((each) => each.textContent?.trim() === text);
-/** The pause after which a change is checked, and its answer. */
-const settled = () => act(async () => new Promise((done) => setTimeout(done, 250)));
 
 test('two bots, one with a worker: the one whose session is open is marked, a click opens its chat', async () => {
   const { byTestId, views, asked } = await show([scout, standup], [home, worker]);
@@ -157,45 +95,6 @@ test('bots that cannot be read leave their sessions under Projects', async () =>
   ).toBe('2');
 });
 
-test('with no bots the group is its header and New bot', async () => {
-  const { byTestId } = await show([]);
-  expect(byTestId('sidebar-group')[0]?.querySelectorAll('button')).toHaveLength(2);
-  expect(named('New bot')).toBeDefined();
-});
-
-test('a goal alone makes a bot, named and drawn from it, and opens its chat', async () => {
-  const { byTestId, views, asked } = await show([testBot('keeps-ci-main')], [], {
-    'bots create': (args) => envelope({ ...testBot(args.at(-1) ?? ''), receipt: null }),
-  });
-  await click(named('New bot'));
-  const create = () => byTestId('new-bot-create')[0] as HTMLButtonElement;
-  expect(create().disabled).toBe(true);
-  await fill('new-bot-goal', 'Keeps CI on main green');
-  await settled();
-  expect(document.getElementById('new-bot-name-note')?.textContent).toBe('Named keeps-ci-main-2');
-  expect(byTestId('new-bot-dialog')[0]?.querySelector('[data-avatar="owl-teal"]')).not.toBeNull();
-  await fill('new-bot-name', 'Keeps CI main');
-  expect(create().disabled).toBe(true);
-  await fill('new-bot-name', '');
-  await choose(named('Agent and model'), 'claude opus');
-  await click(create());
-  expect(asked('bots create')).toEqual([
-    [
-      '--json',
-      'bots',
-      'create',
-      '--purpose=Keeps CI on main green',
-      '--project=lantern-cove',
-      '--agent=claude',
-      '--model=opus',
-      '--',
-      'keeps-ci-main-2',
-    ],
-  ]);
-  expect(byTestId('new-bot-dialog')).toHaveLength(0);
-  expect(views).toEqual([{ kind: 'session', id: 'cccccccc' }]);
-});
-
 test('Edit bot saves what changed once, marks what waits, and asks for a yes before it widens', async () => {
   const { byTestId, asked } = await show([scout], [home], {
     'bots set': (args) => {
@@ -252,6 +151,22 @@ test('a change the CLI refuses says why and cannot be saved', async () => {
     'there is a bot named tide already',
   );
   expect((byTestId('edit-bot-save')[0] as HTMLButtonElement).disabled).toBe(true);
+});
+
+test('Edit bot picks who signs off, once a bot is a lead', async () => {
+  const lead = testBot('harbour-lead', { signoffLines: 400 });
+  const { asked, byTestId } = await show([scout, lead], [], {
+    'bots set': () =>
+      envelope({ ...scout, changes: [{ key: 'signoff', applies: 'next-session' }], widens: [] }),
+  });
+  await press(named('More actions for Scout'), 'Enter');
+  await click(button('Edit bot'));
+  await choose(document.getElementById('bot-signoff') ?? undefined, 'harbour-lead');
+  await settled();
+  await click(byTestId('edit-bot-save')[0]);
+  expect(asked('bots set').at(-1)).toEqual([
+    ...['--json', 'bots', 'set', '--', 'scout', 'signoff', 'harbour-lead'],
+  ]);
 });
 
 test('Remove says what stops and what stays, and asks first', async () => {

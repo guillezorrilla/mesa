@@ -29,6 +29,8 @@ const ProjectSchema = z.strictObject({
   terminal: z.strictObject({ theme: z.enum(PROJECT_TERMINAL_THEMES).optional() }).optional(),
   /** Whether its sessions show the Logs panel's button (CONTEXT.md, Logs panel). */
   logs: z.strictObject({ panel: z.boolean().optional() }).optional(),
+  /** The paths a lead never signs off by itself (CONTEXT.md, Sign-off). */
+  signoff: z.strictObject({ human: z.array(z.string().min(1)).optional() }).optional(),
   /** The shell command `mesa check` runs (CONTEXT.md, Check). */
   check: z.string().trim().min(1).optional(),
 });

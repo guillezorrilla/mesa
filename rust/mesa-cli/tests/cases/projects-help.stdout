@@ -3,7 +3,7 @@ Usage: mesa projects [flags]
 Subcommands:
   projects clone <url>                   Clone an HTTPS/SSH repository or Mesa project link into this profile and register it
   projects discover <path>               Find local Git repositories or mesa.yaml projects under a folder, within three levels
-  projects set <project> <path> [value]  Override a profile worktree or terminal setting in a project's mesa.yaml
+  projects set <project> <path> [value]  Override a profile worktree or terminal setting in a project's mesa.yaml, or say which paths a person signs off (signoff.human, such as '[billing, db/*.sql]')
   projects trust <project>               Approve the reviewed setup, teardown and check a project's mesa.yaml names, so they run
   projects update <name>                 Set a project label, pin or hide it, or move it within its group
   projects visit <name>                  Record a local project workspace visit for sidebar sorting
