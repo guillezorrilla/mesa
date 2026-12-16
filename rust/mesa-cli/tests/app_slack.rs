@@ -175,6 +175,19 @@ fn a_token_that_does_not_prove_is_never_saved_nor_shown() {
 }
 
 #[test]
+fn connect_says_to_turn_on_delayed_events() {
+    let live = Live::new();
+    let slack = Slack::new(&live);
+    let args = ["slack", "connect", "--me", "U0OWNER"];
+    let (code, said, err) = live.run(&args, &format!("{BOT_TOKEN} {APP_TOKEN}"), &slack.env());
+    assert_eq!(code, Some(0), "{err}");
+    assert!(
+        said.contains("turn on Delayed Events: without it, a mention sent while this Mac is away"),
+        "{said}"
+    );
+}
+
+#[test]
 fn a_session_cannot_change_who_slack_listens_to() {
     let live = Live::new();
     let slack = Slack::new(&live);

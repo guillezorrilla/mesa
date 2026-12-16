@@ -28,6 +28,7 @@ export const HEALTHY: Record<string, (args: string[]) => unknown> = {
   'bots suggest': () =>
     envelope({ sessions: 0, days: 30, enough: false, estimatedCostUsd: null, suggestions: [] }),
   'advisor log': () => envelope([]),
+  'slack status': () => envelope({ connected: false, status: 'disconnected' }),
   'automations list': () => envelope([]),
   'automations status': () =>
     envelope({

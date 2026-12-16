@@ -533,13 +533,14 @@ test('a cleanup notice names the branches that went and links to its setting', a
 });
 
 test('a notice of someone who asked from Slack allows them, and goes', async () => {
+  const channel = 'https://lantern-cove.slack.com/archives/C0COVE';
   const stranger: InboxItem = {
     id: '2026-09-23T11:00:00.000Z:slack:Ev0001',
     session: '',
     at: '2026-09-23T11:00:00.000Z',
     kind: 'automation',
     title: 'Pebble (U0PEBBLE) asked from Slack, but may not',
-    slack: { channel: 'https://lantern-cove.slack.com/archives/C0COVE', allow: 'U0PEBBLE' },
+    slack: { channel, allow: 'U0PEBBLE' },
     read: false,
     target: { kind: 'inbox' },
   };
@@ -564,7 +565,7 @@ test('a notice of someone who asked from Slack allows them, and goes', async () 
     bridge,
   );
   const row = byTestId('inbox-item')[0];
-  expect(row?.querySelector('a')?.getAttribute('href')).toBe(stranger.slack?.channel);
+  expect(row?.querySelector('a')?.getAttribute('href')).toBe(channel);
   expect(row?.textContent).not.toContain('Review automation');
   await click(button('Allow'));
   expect(calls.find((args) => args[1] === 'slack')).toEqual([

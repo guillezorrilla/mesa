@@ -85,20 +85,32 @@ pub fn check(call: &Call, text: &str, project: Option<&str>) -> Option<Check> {
     Some(checked(call, text, project))
 }
 
+/// configIfAny: a config that does not read holds no keys.
+fn config(call: &Call) -> Option<Value> {
+    crate::profile::config::read(Path::new(&crate::profile::context::path_of(call, "config")))
+        .ok()
+        .flatten()
+}
+
+/// The secret `text` holds, as the check names it: one of a known shape, or a key of the profile.
+pub(crate) fn secret(call: &Call, text: &str) -> Option<String> {
+    held(config(call).as_ref(), text)
+}
+
+fn held(config: Option<&Value>, text: &str) -> Option<String> {
+    if let Some(shape) = crate::decisions::guardrail_patterns::secret(text) {
+        return Some(shape.to_owned());
+    }
+    secrets(config)?
+        .iter()
+        .any(|s| s.encode_utf16().count() >= 4 && text.contains(s.as_str()))
+        .then(|| "one of the profile's keys".to_owned())
+}
+
 fn checked(call: &Call, text: &str, project: Option<&str>) -> Check {
     let started = crate::shared::state::now_ms();
-    // configIfAny: a config that does not read holds no keys.
-    let config =
-        crate::profile::config::read(Path::new(&crate::profile::context::path_of(call, "config")))
-            .ok()
-            .flatten();
-    let held = secrets(config.as_ref())
-        .unwrap_or_default()
-        .iter()
-        .any(|s| s.encode_utf16().count() >= 4 && text.contains(s.as_str()));
-    let secret = crate::decisions::guardrail_patterns::secret(text)
-        .map(str::to_owned)
-        .or_else(|| held.then(|| "one of the profile's keys".to_owned()));
+    let config = config(call);
+    let secret = held(config.as_ref(), text);
     let destructive = crate::decisions::guardrail_patterns::destructive_command(text);
     let level = match project {
         None => Some("normal".to_owned()),

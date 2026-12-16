@@ -14,6 +14,10 @@ use crate::shared::untrusted::short;
 use crate::slack::tokens::Tokens;
 use crate::slack::{agent, api, mark, mentions, settings, status, tokens};
 
+/// What the manifest cannot set and Slack does not tell, so it is said each time; the app's setup
+/// says the same (SlackSetupDialog.tsx).
+const DELAYED_EVENTS: &str = "In the app's settings, Event Subscriptions, turn on Delayed Events: without it, a mention sent while this Mac is away for more than about 6 minutes is lost. Mesa cannot check it.";
+
 /// Both tokens, typed at hidden prompts or piped in.
 fn given() -> Result<Tokens, Failure> {
     let unread = || Failure::internal("the tokens could not be read");
@@ -71,6 +75,9 @@ fn proved(tokens: &Tokens, me: &str, before: Option<&Value>) -> Result<Value, Fa
         slack["asks"] = before["asks"].clone();
         slack["askers"] = before["askers"].clone();
     }
+    if let Some(bot) = before.and_then(|b| b.get("defaultBot")) {
+        slack["defaultBot"] = bot.clone();
+    }
     // Only bots.info names the app, and an app without users:read cannot call it.
     if let Some(id) = who["bot_id"].as_str()
         && let Ok(info) = api::call("bots.info", &tokens.bot, &[("bot", id)])
@@ -117,7 +124,7 @@ pub(crate) fn connect(call: &Call) -> Result<ExitCode, Failure> {
     let mut row = status::row(&slack);
     row["token"] = json!("ok");
     let mut text = status::text(&row);
-    let installed = agent::install(call);
+    let installed = agent::install(call, true);
     row["installed"] = json!(installed.is_ok());
     if let Err(failure) = installed {
         let why = failure.message;
@@ -126,6 +133,7 @@ pub(crate) fn connect(call: &Call) -> Result<ExitCode, Failure> {
         ));
         row["listenerError"] = json!(why);
     }
+    text.push_str(&format!("\n{DELAYED_EVENTS}"));
     Ok(recorded(call.json, row, &text, kept))
 }
 

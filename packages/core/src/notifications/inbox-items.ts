@@ -1,4 +1,5 @@
 import type { ReleaseNotes } from '../release/notes.js';
+import type { SlackMissed } from '../slack/slack.js';
 import type { Gate } from '../tasks/task-file.js';
 
 /**
@@ -39,8 +40,11 @@ export type InboxItem = {
   notes?: ReleaseNotes;
   /** A gate notice's gate: its question and the options a person picks from (`mesa gates resolve`). */
   gate?: Pick<Gate, 'id' | 'options' | 'question'>;
-  /** Someone who may not ask from Slack (ADR-0040): a link to their channel, and who to allow. */
-  slack?: { channel: string; allow?: string };
+  /**
+   * Of Slack (ADR-0040): someone who may not ask, with a link to their channel and who to allow, or
+   * the gaps in which mentions may have been lost.
+   */
+  slack?: { channel: string; allow?: string } | { missed: SlackMissed };
   /** A limit notice's percent used. */
   percent?: number;
   read: boolean;

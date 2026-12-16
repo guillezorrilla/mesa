@@ -46,6 +46,8 @@ enum Word {
 pub(crate) enum End {
     /// Slack was disconnected or connected again here: this listener is no longer the one.
     LetGo,
+    /// The person pressed Ctrl-C.
+    Interrupted,
     /// Slack's code for what no retry mends.
     Stopped(String),
 }
@@ -185,6 +187,11 @@ pub(crate) fn hold(app: &str, mark: &mut Mark, mut take: impl FnMut(&Value) -> T
         if !mark.mine() {
             close(links);
             return End::LetGo;
+        }
+        if crate::shared::interrupt::pressed() {
+            close(links);
+            mark.let_go(at);
+            return End::Interrupted;
         }
         mark.beat(at);
         if !asking && at >= dial_at && links.iter().all(|l| l.leaving.is_some()) {

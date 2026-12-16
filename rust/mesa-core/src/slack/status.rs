@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
-use crate::slack::{agent, api, mark, mentions, settings, tokens};
+use crate::slack::{agent, api, hand, mark, mentions, settings, tokens};
 
 /// The connected app `slack`, as every Slack command shows it.
 pub(crate) fn row(slack: &Value) -> Value {
@@ -115,6 +115,9 @@ pub(crate) fn answer(call: &Call) -> Result<ExitCode, Failure> {
     row["installed"] = json!(agent.exists());
     for (key, value) in mark::shown(&mark::file(call)) {
         row[key] = value;
+    }
+    if let Some(bot) = hand::default(&slack, &crate::bots::store::list(call)?) {
+        row["defaultBot"] = bot["name"].clone();
     }
     row["refusedUntold"] = json!(mentions::untold(&mentions::file(call)));
     // Only the listener uses the app-level token, so only it knows that one is refused.

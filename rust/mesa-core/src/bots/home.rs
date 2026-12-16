@@ -84,13 +84,9 @@ pub(crate) struct Asked {
     pub sent: send::Delivered,
 }
 
-/// `text` typed into the Home of the bot `name`, opened first when it is not.
-pub(crate) fn asked(
-    call: &Call,
-    name: &str,
-    text: &str,
-    flags: send::Flags,
-) -> Result<Asked, Failure> {
+/// The Home of the bot `name`, opened when it is not, once its agent takes input: a `timeout`
+/// failure when it does not yet.
+pub(crate) fn taking_input(call: &Call, name: &str) -> Result<Home, Failure> {
     let home = home(call, name)?;
     let id = id_of(&home.record);
     let started = crate::shared::schema::iso_ms(&home.since).unwrap_or_default();
@@ -111,6 +107,18 @@ pub(crate) fn asked(
             return Err(Failure::new("timeout", message).with(json!({"session": id})));
         }
     }
+    Ok(home)
+}
+
+/// `text` typed into the Home of the bot `name`, opened first when it is not.
+pub(crate) fn asked(
+    call: &Call,
+    name: &str,
+    text: &str,
+    flags: send::Flags,
+) -> Result<Asked, Failure> {
+    let home = taking_input(call, name)?;
+    let id = id_of(&home.record);
     let at = crate::shared::state::now_iso();
     let sent = send::sent_with(call, &id, text, None, flags)
         .ok_or_else(|| Failure::internal(format!("could not send to session {id}")))?;

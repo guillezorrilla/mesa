@@ -21,6 +21,8 @@ pub(crate) fn schema() -> S {
         // Who else may ask, and whether they may now.
         ("askers", def(list(member()), json!([]))),
         ("asks", def(Bool, json!(true))),
+        // The id of the bot asked when a mention names none.
+        ("defaultBot", opt(text())),
     ])
 }
 

@@ -1,13 +1,16 @@
-//! The Inbox's notice of each person who asked from Slack and may not.
+//! The Inbox's notices of Slack: each person who asked and may not, and the mentions Mesa may have
+//! missed while nothing listened.
 
 use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::notifications::inbox::automation_item;
-use crate::slack::names::label;
-use crate::slack::{mentions, settings};
+use crate::shared::local_time::said;
+use crate::shared::schema::iso_ms;
+use crate::slack::names::{channel, label};
+use crate::slack::{mark, mentions, settings};
 
-/// One item per person refused, their latest, until they are allowed.
+/// One item per person refused, their latest, until they are allowed, and one for the gaps.
 pub(crate) fn items(call: &Call) -> Vec<Value> {
     let Ok(Some(slack)) = settings::read(call) else {
         return Vec::new();
@@ -19,17 +22,44 @@ pub(crate) fn items(call: &Call) -> Vec<Value> {
             latest.push(mention);
         }
     }
-    latest.iter().filter_map(|m| item(&slack, m)).collect()
+    let refused = latest.iter().filter_map(|m| item(&slack, m));
+    let gaps = mark::missed(&mark::file(call));
+    refused.chain(gaps.as_ref().map(missed)).collect()
+}
+
+/// The one notice of the gaps `missed` (slack/mark.rs): a new gap makes it a new notice.
+pub(crate) fn missed(missed: &Value) -> Value {
+    let time = |gap: &str, end: &str| {
+        let at = missed[gap][end].as_str().and_then(iso_ms);
+        said(at.unwrap_or_default())
+    };
+    let gap = |which: &str| format!("from {} to {}", time(which, "from"), time(which, "to"));
+    let (title, when) = match missed["count"].as_u64() {
+        Some(count) if count > 1 => (
+            format!("Mesa did not hear Slack {count} times"),
+            format!("The first was {}, the last {}.", gap("first"), gap("last")),
+        ),
+        _ => (
+            "Mesa did not hear Slack for a while".to_owned(),
+            format!("It was not listening {}.", gap("last")),
+        ),
+    };
+    let detail = format!("{when} Mentions sent then may not have arrived: ask again.");
+    let mut item = automation_item(
+        &missed["last"]["to"],
+        title,
+        json!(detail),
+        "slack-gap".to_owned(),
+        "inbox",
+    );
+    item["slack"] = json!({"missed": missed});
+    item
 }
 
 fn item(slack: &Value, mention: &Value) -> Option<Value> {
     let user = mention["user"].as_str()?;
     let who = label(mention["name"].as_str(), user);
-    let channel = format!(
-        "{}archives/{}",
-        slack["url"].as_str()?,
-        mention["channel"].as_str()?
-    );
+    let channel = channel(slack, mention);
     let outside = mention["why"] == "other-team";
     if !outside && settings::asker(slack, user) {
         return None;

@@ -1,15 +1,20 @@
 //! What the listener says of itself, in the profile's `slack-listener.json`: written by the one
-//! listener that runs, read by `mesa slack status`.
+//! listener that runs, read by `mesa slack status` and the Inbox's notice of what it missed.
 
 use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value, json};
 
 use crate::cli::dispatch::Call;
+use crate::notifications::inbox;
 use crate::shared::state;
+use crate::slack::notice;
 
 /// How often a listener with nothing new says it still runs.
 pub(crate) const BEAT_MS: i64 = 60_000;
+/// The longest gap that loses no mention: with the app's Delayed Events on, which the setup asks for,
+/// Slack retries each hour for 24 hours (docs/spikes/slack-socket-mode.md).
+const COVERED_MS: i64 = 24 * 60 * 60_000;
 
 pub(crate) fn file(call: &Call) -> PathBuf {
     Path::new(&crate::profile::context::path_of(call, "root")).join("slack-listener.json")
@@ -23,6 +28,7 @@ fn read(file: &Path) -> Map<String, Value> {
 
 /// The running listener's mark.
 pub(crate) struct Mark {
+    call: Call,
     file: PathBuf,
     says: Map<String, Value>,
     beat: i64,
@@ -30,7 +36,8 @@ pub(crate) struct Mark {
 
 impl Mark {
     /// This process is the listener now: its gap began when the one before was last seen.
-    pub fn start(file: PathBuf) -> Option<Mark> {
+    pub fn start(call: &Call) -> Option<Mark> {
+        let file = file(call);
         let before = read(&file);
         let lost = before.get("lostAt").or(before.get("seenAt"));
         let mut says = Map::new();
@@ -40,7 +47,7 @@ impl Mark {
             json!(crate::cli::table::table().version.as_str()),
         );
         says.insert("connected".into(), json!(false));
-        for key in ["hello", "event", "gap"] {
+        for key in ["hello", "event", "gap", "missed", "letGo"] {
             if let Some(value) = before.get(key) {
                 says.insert(key.into(), value.clone());
             }
@@ -49,6 +56,7 @@ impl Mark {
             says.insert("lostAt".into(), lost.clone());
         }
         let mut mark = Mark {
+            call: call.clone(),
             file,
             says,
             beat: 0,
@@ -81,12 +89,43 @@ impl Mark {
 
     /// Slack said hello on a connection.
     pub fn hello(&mut self, at: i64) {
+        let let_go = self.says.shift_remove("letGo").is_some();
         if let Some(lost) = self.says.shift_remove("lostAt") {
-            let gap = json!({"from": lost, "to": state::iso(at)});
+            let since = lost.as_str().and_then(crate::shared::schema::iso_ms);
+            let long = since.is_some_and(|since| at - since > COVERED_MS);
+            let mut gap = json!({"from": lost, "to": state::iso(at)});
+            if long && !let_go {
+                self.miss(&gap);
+                gap["missed"] = json!(true);
+            }
             self.says.insert("gap".into(), gap);
         }
         self.says.insert("connected".into(), json!(true));
         self.set(at, "hello", json!(state::iso(at)));
+    }
+
+    /// Mentions of `gap` may be lost: told with the gaps before it that the person has not read of.
+    fn miss(&mut self, gap: &Value) {
+        let unread = self
+            .says
+            .get("missed")
+            .filter(|missed| !inbox::seen(&self.call, &notice::missed(missed)));
+        let missed = match unread {
+            Some(before) => json!({
+                "first": before["first"],
+                "last": gap,
+                "count": before["count"].as_u64().unwrap_or(1) + 1,
+            }),
+            None => json!({"first": gap, "last": gap, "count": 1}),
+        };
+        self.says.insert("missed".into(), missed);
+    }
+
+    /// The person stops this listener: what is not heard from now on is as they want it.
+    pub fn let_go(&mut self, at: i64) {
+        self.says.insert("letGo".into(), json!(true));
+        self.says.insert("connected".into(), json!(false));
+        self.set(at, "lostAt", json!(state::iso(at)));
     }
 
     /// No connection is left since `at`.
@@ -114,8 +153,9 @@ impl Mark {
     }
 }
 
-/// The running listener told to end, what it heard kept.
-pub(crate) fn retire(file: &Path) -> Option<()> {
+/// The running listener told to end, what it heard kept. `let_go` when the person stops it, or
+/// connects anew, so the gap until the next one is no news to them.
+pub(crate) fn retire(file: &Path, let_go: bool) -> Option<()> {
     if !file.exists() {
         return Some(());
     }
@@ -124,8 +164,17 @@ pub(crate) fn retire(file: &Path) -> Option<()> {
             says.shift_remove(key);
         }
         says.insert("connected".into(), json!(false));
+        if let_go {
+            says.insert("letGo".into(), json!(true));
+        }
         Some(())
     })
+}
+
+/// The gaps in which mentions may have been lost, that one notice tells of: the first, the last and
+/// how many.
+pub(crate) fn missed(file: &Path) -> Option<Value> {
+    read(file).get("missed").cloned()
 }
 
 /// The listener as `status` shows it.

@@ -2,6 +2,8 @@
 
 /// `UNTRUSTED_FENCE`: the code fence GitHub text is quoted in.
 pub const FENCE: &str = "untrusted-github-text";
+/// The fence Slack text is quoted in.
+pub const SLACK_FENCE: &str = "untrusted-slack-text";
 
 /// What `typeable` drops (\p{Cc}, \p{Cf} and the fillers that show as nothing, but newline and
 /// tab), as node 26's ICU lists them.

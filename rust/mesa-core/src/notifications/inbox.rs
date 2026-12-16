@@ -1006,6 +1006,16 @@ pub fn pending_pushes(call: &Call, since: &str, finished: bool) -> Option<Vec<Va
     outcome(call, &op)?.ok()?.0.as_array().cloned()
 }
 
+/// Whether the person has read or cleared the notice `candidate`.
+pub(crate) fn seen(call: &Call, candidate: &Value) -> bool {
+    let file = PathBuf::from(crate::profile::context::path_of(call, "notifications"));
+    let state = read_json(&file).flatten().unwrap_or_default();
+    let id = id_of(candidate);
+    ["read", "cleared"]
+        .iter()
+        .any(|key| strings(&state[*key]).contains(&id))
+}
+
 /// A read notice on session `session` for the person to review, `title` and `detail`, raised
 /// by no hook (a coordinator's allow, ADR-0003); `None` when the Inbox does not read.
 pub fn notice(call: &Call, session: &str, title: &str, detail: &str) -> Option<()> {

@@ -74,7 +74,7 @@ test('each place is a row in the group it is in, and one that cannot ask is a li
   );
   expect(rows('Can ask Scout')).toHaveLength(1);
   expect(rows('Can ask Scout')?.[0]?.textContent).toBe('GitHub ConnectedOnly you');
-  expect(rows('Not yet')).toHaveLength(2);
+  expect(rows('Not yet')).toHaveLength(3);
   expect(rows('Not yet')?.[0]?.textContent).toContain('Needs a reconnect');
   expect(rows('Not yet')?.[1]?.textContent).toContain('twg is not installed');
   expect(document.body.textContent).toContain(reason);
@@ -84,7 +84,7 @@ test('each place is a row in the group it is in, and one that cannot ask is a li
   await click(button('Reconnect'));
   expect(asked('sources connect')).toEqual([['sources', 'connect', 'atlassian']]);
   expect(rows('Can ask Scout')).toHaveLength(2);
-  expect(rows('Not yet')).toBeUndefined();
+  expect(rows('Not yet')).toHaveLength(1);
 });
 
 test('a row unfolds to the words that ask and to who may, each added and removed', async () => {

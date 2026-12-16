@@ -15,9 +15,10 @@ fn threw(Threw(code, message): Threw) -> Failure {
     Failure::new(code, message)
 }
 
-/// The LaunchAgent running from the start: a listener that ran reads the tokens kept now.
-pub(crate) fn install(call: &Call) -> Result<(), Failure> {
-    mark::retire(&mark::file(call))
+/// The LaunchAgent running from the start: a listener that ran reads the tokens kept now. `anew`
+/// when the person connects, after which no mention was missed.
+pub(crate) fn install(call: &Call, anew: bool) -> Result<(), Failure> {
+    mark::retire(&mark::file(call), anew)
         .ok_or_else(|| Failure::internal("the listener's state could not be written"))?;
     let renewed = agent(call)?.renew(me().as_deref());
     let unknown = || Failure::internal("the Slack listener could not be installed");
@@ -32,6 +33,6 @@ pub(crate) fn uninstall(call: &Call) -> Result<bool, Failure> {
     if installed {
         agent.uninstall().map_err(threw)?;
     }
-    mark::retire(&mark::file(call));
+    mark::retire(&mark::file(call), true);
     Ok(installed)
 }

@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::shared::state;
-use crate::slack::names::{escaped, name};
+use crate::slack::names::{name, owner};
 use crate::slack::{api, mentions, settings, tokens};
 
 /// One note and one notice per author in this long.
@@ -80,11 +80,13 @@ pub(crate) fn check(call: &Call, file: &Path, mention: &Value) -> Result<bool, F
             .map(|t| t.bot),
         false => None,
     };
-    let named = |id: &Value| name(bot.as_deref()?, id.as_str()?).ok().flatten();
     let mut decided = json!({"decision": decision, "why": why});
     if tell {
         decided["told"] = json!(true);
-        if let Some(name) = named(&mention["user"]) {
+        let user = mention["user"].as_str();
+        if let (Some(bot), Some(user)) = (&bot, user)
+            && let Ok(Some(name)) = name(bot, user)
+        {
             decided["name"] = json!(name);
         }
     }
@@ -94,9 +96,8 @@ pub(crate) fn check(call: &Call, file: &Path, mention: &Value) -> Result<bool, F
     if tell {
         // The notice first: the note says the person was told.
         crate::notifications::inbox::deliver(call);
-        let owner = named(&slack["me"]);
         if let Some(bot) = &bot
-            && let Err(refused) = note(bot, mention, owner.as_deref())
+            && let Err(refused) = note(bot, mention, &owner(bot, &slack))
         {
             eprintln!("{id}: the note was not sent: {}", refused.code);
         }
@@ -106,8 +107,7 @@ pub(crate) fn check(call: &Call, file: &Path, mention: &Value) -> Result<bool, F
 
 /// Tells the author of `mention`, and nobody else, that they cannot ask. Slack shows such a note in a
 /// thread only where one is already going on.
-fn note(bot: &str, mention: &Value, owner: Option<&str>) -> Result<Value, api::Refused> {
-    let owner = owner.map_or_else(|| "its owner".into(), escaped);
+fn note(bot: &str, mention: &Value, owner: &str) -> Result<Value, api::Refused> {
     let text = format!("Only {owner} can ask this bot. They have been told.");
     let s = |key: &str| mention[key].as_str().unwrap_or_default();
     let mut args = vec![

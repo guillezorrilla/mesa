@@ -26,6 +26,8 @@ struct State {
     called: Vec<Called>,
     /// The answer of a method that is not its usual one.
     answers: BTreeMap<String, Value>,
+    /// The methods whose next call is limited, and for how many seconds.
+    limited: BTreeMap<String, u64>,
     /// The socket each connection got, in order; what is sent on it goes to the listener, and
     /// `None` ends it with no close frame.
     links: Vec<Sender<Option<Value>>>,
@@ -71,6 +73,7 @@ fn usual(method: &str, args: &BTreeMap<String, String>, socket: &str) -> Value {
             };
             json!({"ok": true, "user": {"profile": {"display_name": name}}})
         }
+        "chat.postMessage" => json!({"ok": true, "ts": "1765800001.000200"}),
         "chat.postEphemeral" => json!({"ok": true, "message_ts": "1.1"}),
         _ => json!({"ok": false, "error": "unknown_method"}),
     }
@@ -128,6 +131,16 @@ fn answer(mut stream: TcpStream, state: &Mutex<State>, socket: &str) -> Option<(
         .filter_map(|pair| pair.split_once('='))
         .map(|(key, value)| (key.to_owned(), decoded(value)))
         .collect();
+    let limited = state.lock().unwrap().limited.remove(&method);
+    if let Some(seconds) = limited {
+        let mut state = state.lock().unwrap();
+        state.called.push((method, token, args));
+        return write!(
+            stream,
+            "HTTP/1.1 429 Too Many Requests\r\nRetry-After: {seconds}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        )
+        .ok();
+    }
     let body = {
         let mut state = state.lock().unwrap();
         state
@@ -207,6 +220,12 @@ impl Slack {
             Some(answer) => answers.insert(method.into(), answer),
             None => answers.remove(method),
         };
+    }
+
+    /// The next call of `method` is limited for `seconds`.
+    pub fn limits(&self, method: &str, seconds: u64) {
+        let limited = &mut self.state.lock().unwrap().limited;
+        limited.insert(method.into(), seconds);
     }
 
     /// The arguments of each call of `method` so far.
