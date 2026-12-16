@@ -122,6 +122,18 @@ fn a_plain_turn_works_then_rests() {
     );
 }
 
+/// The event log cuts a long path; the thread's id still finds its rollout.
+#[test]
+fn a_rollout_whose_logged_path_was_cut_still_ends_a_turn() {
+    let mut asked = hook("UserPromptSubmit", "t1", "13.814");
+    asked["payload"]["transcript_path"] = json!("~/.codex/sessions/2026/12/15/rollout-...");
+    let rollout = [
+        turn("task_started", "t1", "13.657"),
+        turn("task_complete", "t1", "22.687"),
+    ];
+    reads(&[asked], &rollout, &resting("• hi"), ("idle", "listing"));
+}
+
 #[test]
 fn a_prompt_on_screen_waits() {
     reads(

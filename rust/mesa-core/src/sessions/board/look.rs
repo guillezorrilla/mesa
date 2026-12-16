@@ -1092,9 +1092,7 @@ fn agent_row(
         None
     };
     let dead = window.is_some_and(|w| w["dead"] == true);
-    let moved_on = event
-        .filter(|_| agent == "codex" && found["view"] != "structured")
-        .and_then(|e| super::codex::moved_on(e, now_ms, tail.as_deref()));
+    let moved_on = event.and_then(|e| super::codex::moved_on(found, e, now_ms, tail.as_deref()));
     let last_output = tail
         .as_deref()
         .and_then(|t| crate::agents::screen::last_line(agent, t))

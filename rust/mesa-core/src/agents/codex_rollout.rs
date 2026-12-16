@@ -19,16 +19,21 @@ pub struct Turn {
     pub at: String,
 }
 
-/// The rollout a hook event's payload names, its home as the event log shortens it.
+/// The rollout a hook event's payload names, its home as the event log shortens it; found by its
+/// thread when the log cut a long path.
 pub fn file(payload: &Value) -> Option<PathBuf> {
     let path = payload["transcript_path"].as_str()?;
-    Some(match path.strip_prefix("~/") {
+    let named = match path.strip_prefix("~/") {
         Some(rest) => Path::new(&crate::profile::context::home()).join(rest),
         None => PathBuf::from(path),
-    })
+    };
+    if named.exists() {
+        return Some(named);
+    }
+    crate::usage::readers::transcript("codex", payload["session_id"].as_str()?)?
 }
 
-/// The latest line of type `kind`, read by `read`.
+/// What `read` makes of the latest line it reads, of those holding one of `words`.
 fn latest<T>(
     file: &Path,
     limit: Option<u64>,

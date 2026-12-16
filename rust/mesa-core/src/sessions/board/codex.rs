@@ -1,6 +1,8 @@
 //! Where a Codex session is once its last hook no longer says (ADR-0003, 2026-12-15): no hook fires
 //! when a person allows a prompt or a turn ends in an error, and one can be missed or late.
 
+use serde_json::Value;
+
 use crate::agents::codex_rollout::{self, Turn};
 use crate::hooks::signals::{Event, hook_state};
 use crate::sessions::board::faro::{LISTING_LAG_MS, PROCESS, TAIL, ms, waiting};
@@ -8,9 +10,13 @@ use crate::sessions::board::faro::{LISTING_LAG_MS, PROCESS, TAIL, ms, waiting};
 /// A state with its confidence and source.
 pub type Reading = (&'static str, f64, &'static str);
 
-/// What the rollout and the pane's `tail` say in place of the state hook event `e` gave; none while
-/// that stands.
-pub fn moved_on(e: &Event, now_ms: i64, tail: Option<&str>) -> Option<Reading> {
+/// What the rollout and the pane's `tail` say of session `r` in place of the state hook event `e`
+/// gave; none while that stands, for another agent, and for a Structured session, whose pane is
+/// Mesa's own.
+pub fn moved_on(r: &Value, e: &Event, now_ms: i64, tail: Option<&str>) -> Option<Reading> {
+    if r["agent"] != "codex" || r["view"] == "structured" {
+        return None;
+    }
     let state = hook_state("codex", e)??;
     if state == "done" {
         return None;
@@ -36,7 +42,7 @@ fn read(
             .map(|s| (s, TAIL, "tmux"));
     };
     let own = e["payload"]["turn_id"].as_str() == Some(turn.id.as_str());
-    let newer = turn.at.as_str() > e["at"].as_str()?;
+    let newer = ms(&turn.at)? > ms(e["at"].as_str()?)?;
     if !turn.going {
         return (own || newer).then_some(("idle", PROCESS, "listing"));
     }

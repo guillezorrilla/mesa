@@ -164,8 +164,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 // A Codex turn that ends in an error fires no hook; its rollout says it is over.
                 let moved_on = latest
                     .or(known[i].as_ref())
-                    .filter(|_| agent == "codex" && r["view"] != "structured")
-                    .and_then(|e| crate::sessions::board::codex::moved_on(e, now_ms, None));
+                    .and_then(|e| crate::sessions::board::codex::moved_on(&r, e, now_ms, None));
                 let hooked = latest.and_then(|e| crate::hooks::signals::hook_state(agent, e)?);
                 match moved_on.map(|(state, ..)| state).or(hooked) {
                     Some(s) => s.to_owned(),
