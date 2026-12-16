@@ -4651,7 +4651,7 @@
         },
         "kind": {
           "type": "string",
-          "description": "Only one kind: decision, guardrail, vault-change, connection, refresh, automation, capture, merge, phone, answer, worktree-cleanup"
+          "description": "Only one kind: decision, guardrail, vault-change, connection, refresh, automation, capture, merge, phone, answer, worktree-cleanup, bot-suggestions"
         },
         "type": {
           "type": "string",

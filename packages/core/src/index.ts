@@ -45,6 +45,14 @@ export type {
   BotUsage,
   DashboardVersion,
 } from './bots/records.js';
+export type {
+  BotNeed,
+  BotSuggestion,
+  BotSuggestions,
+  BotTemplate,
+  BotTemplateRule,
+  BotTemplates,
+} from './bots/templates.js';
 export type { CheckResult } from './checks/check-text.js';
 export type { CommandReference } from './command-reference.js';
 export type { SlashCommand } from './commands/catalog.js';

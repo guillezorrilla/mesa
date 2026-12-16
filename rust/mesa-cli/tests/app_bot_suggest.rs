@@ -119,6 +119,9 @@ fn a_repeated_ask_is_one_suggestion_with_its_sessions() {
         !receipt.contains(SECRET) && !receipt.contains("tide fixture"),
         "{receipt}"
     );
+    // The receipts still read, with this one among them.
+    let listed = live.json(&["receipts", "--kind", "bot-suggestions", "--json"], &[]);
+    assert_eq!(listed["data"].as_array().map(Vec::len), Some(1), "{listed}");
     // Nothing is made, and it waits for an answer.
     assert_eq!(done(&live, &["list"]), json!([]));
     assert_eq!(

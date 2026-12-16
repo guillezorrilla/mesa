@@ -24,6 +24,9 @@ export const HEALTHY: Record<string, (args: string[]) => unknown> = {
   gates: () => envelope({ gates: [] }),
   ports: () => envelope({ ports: [] }),
   'bots list': () => envelope([]),
+  'bots templates': () => envelope({ templates: [], broken: [] }),
+  'bots suggest': () =>
+    envelope({ sessions: 0, days: 30, enough: false, estimatedCostUsd: null, suggestions: [] }),
   'automations list': () => envelope([]),
   'automations status': () =>
     envelope({

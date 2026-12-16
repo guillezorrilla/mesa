@@ -4,6 +4,7 @@ use std::process::ExitCode;
 
 use serde_json::{Value, json};
 
+use crate::bots::avatar;
 use crate::bots::create::New;
 use crate::bots::suggest::{gather, idea, store};
 use crate::bots::templates::command::{finish, shown};
@@ -187,7 +188,9 @@ fn waiting(
         return Ok(Vec::new());
     }
     let mut does = Vec::new();
-    for bot in crate::bots::store::list(call)? {
+    let bots = crate::bots::store::list(call)?;
+    let mut avatars = avatar::taken(&bots);
+    for bot in bots {
         let bot = crate::bots::command::shown(config, bot)?;
         does.push(bot["purpose"].as_str().unwrap_or_default().to_owned());
     }
@@ -205,9 +208,15 @@ fn waiting(
         {
             continue;
         }
-        let Ok(template) = idea::as_template(&own, templates) else {
+        let Ok(mut template) = idea::as_template(&own, templates) else {
             continue;
         };
+        if template.get("avatar").is_none() {
+            let taken: Vec<&str> = avatars.iter().map(String::as_str).collect();
+            let picked = avatar::pick(template["id"].as_str().unwrap_or_default(), &taken);
+            avatars.push(picked.clone());
+            template["avatar"] = json!(picked);
+        }
         let titled = |id: &Value| {
             let record = id.as_str().and_then(|id| {
                 crate::sessions::record::store::get(std::path::Path::new(&sessions), id)

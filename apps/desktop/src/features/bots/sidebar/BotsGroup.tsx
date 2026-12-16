@@ -24,6 +24,7 @@ import { type BotState, botActivity } from '../botActivity';
 import { botLabel } from '../botName';
 import { useBotsContext } from '../useBots';
 import { BotRow } from './BotRow';
+import { NoBotsYet } from './NoBotsYet';
 
 /** How many avatars the folded group shows; the rest are a number. */
 const FOLDED = 4;
@@ -128,6 +129,7 @@ export function BotsGroup(props: { view: WorkspaceView; onView: (view: Workspace
         </>
       )}
     >
+      {bots.bots?.length === 0 && <NoBotsYet bots={bots} />}
       {all.length > 0 && (
         <div className="pb-2">
           {search !== undefined && (

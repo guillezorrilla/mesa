@@ -1,0 +1,79 @@
+import { PencilLine, Sparkles } from 'lucide-react';
+import { Fragment, type ReactNode } from 'react';
+import { Muted } from '@/components/Muted';
+import { cn } from '@/lib/utils';
+import { BotAvatar } from '../avatar/BotAvatar';
+import type { Choice, NewBot } from './useNewBot';
+
+/** New bot's left column: From scratch, From my sessions with what was found there, then the templates by group. */
+export function StartList({ bot }: { bot: NewBot }) {
+  const { choice, templates, suggestions, broken } = bot;
+  const entry = (to: Choice, icon: ReactNode, label: string, extra?: ReactNode) => {
+    const id = 'id' in to ? to.id : undefined;
+    const current = choice?.kind === to.kind && ('id' in choice ? choice.id : undefined) === id;
+    return (
+      <button
+        type="button"
+        data-testid="new-bot-start"
+        data-start={id ?? to.kind}
+        aria-current={current || undefined}
+        onClick={() => bot.choose(to)}
+        className={cn(
+          'flex min-h-9 w-full items-center gap-2.5 rounded-md px-2 py-1 text-left text-sm outline-none hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/50',
+          current && 'bg-accent font-semibold hover:bg-accent',
+        )}
+      >
+        {icon}
+        <span className="min-w-0 flex-1 truncate">{label}</span>
+        {extra}
+      </button>
+    );
+  };
+  const glyph = 'mx-1 size-4 shrink-0';
+  return (
+    <nav aria-label="Start from" className="-mx-2 space-y-1">
+      {entry({ kind: 'scratch' }, <PencilLine aria-hidden className={glyph} />, 'From scratch')}
+      {entry({ kind: 'sessions' }, <Sparkles aria-hidden className={glyph} />, 'From my sessions')}
+      {suggestions.length > 0 && (
+        <ul aria-label="Suggested from my sessions" className="ml-3">
+          {suggestions.map(({ id, template }) => (
+            <li key={id}>
+              {entry(
+                { kind: 'suggestion', id },
+                <BotAvatar avatar={template.avatar ?? 'cat-blue'} size={24} />,
+                template.name,
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {templates.length > 0 && (
+        <section aria-label="Templates" className="!mt-3 border-t pt-3">
+          <h3 className="px-2 font-semibold text-[13px]">Templates</h3>
+          {templates.map((template, at) => (
+            <Fragment key={template.id}>
+              {template.group !== templates[at - 1]?.group && (
+                <Muted size="xs" className="px-2 pt-2 pb-1">
+                  {template.group}
+                </Muted>
+              )}
+              <div className={cn(!template.available && 'opacity-55')}>
+                {entry(
+                  { kind: 'template', id: template.id },
+                  <BotAvatar avatar={template.avatar ?? 'cat-blue'} size={24} />,
+                  template.name,
+                  !template.available && <span className="sr-only">, needs a connection</span>,
+                )}
+              </div>
+            </Fragment>
+          ))}
+        </section>
+      )}
+      {broken.map(({ file, why }) => (
+        <Muted key={file} size="xs" className="break-words px-2">
+          Skipped {file}: {why}
+        </Muted>
+      ))}
+    </nav>
+  );
+}

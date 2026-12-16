@@ -6,9 +6,10 @@ import { useOptional, useRun } from '@/lib/useCommand';
 import { useSessionEvents } from '@/lib/useSessionEvents';
 import type { WorkspaceView } from '@/lib/workspaceView';
 
-/** The bot dialog that is open: a new or imported bot, several paused, or what one bot, by its name, is asked. */
+/** The bot dialog that is open: a new bot, on a template when one was picked, an imported one, several paused, or what one bot, by its name, is asked. */
 export type BotDialogView =
-  | { kind: 'new' | 'import' | 'pause-several' }
+  | { kind: 'new'; template?: string }
+  | { kind: 'import' | 'pause-several' }
   | { kind: 'edit' | 'remove' | 'pause' | 'fresh' | 'export'; name: string };
 
 /** A Mesa session, as the board has it. */
@@ -75,6 +76,7 @@ export function useBots(props: {
         }
       },
       openDialog: setDialog,
+      openView: navigateLatest,
       refresh,
     };
   }, [bots, sessions, starting, dialog, navigateLatest, run, toast, refresh]);

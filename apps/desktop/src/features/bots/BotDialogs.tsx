@@ -18,7 +18,7 @@ export function BotDialogs(props: {
   const bots = useBotsContext();
   const open = bots?.dialog;
   if (!open) return null;
-  if (open.kind === 'new') return <NewBotDialog bots={bots} {...props} />;
+  if (open.kind === 'new') return <NewBotDialog bots={bots} template={open.template} {...props} />;
   if (open.kind === 'import') return <ImportBotDialog bots={bots} projects={props.projects} />;
   if (open.kind === 'pause-several') return <PauseSeveralDialog bots={bots} />;
   const bot = 'name' in open ? bots.named(open.name) : undefined;

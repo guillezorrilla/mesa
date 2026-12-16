@@ -70,7 +70,11 @@ fn state(call: &Call, need: &str, project: Option<&str>) -> Value {
             let why = state["reason"].as_str().unwrap_or_default();
             // The fix says it.
             let why = why.trim_end_matches("; see mesa tickets follow");
-            missing(label, why, &fix)
+            let mut need = missing(label, why, &fix);
+            if let Some(source) = state.get("connect") {
+                need["connect"] = source.clone();
+            }
+            need
         }
     }
 }

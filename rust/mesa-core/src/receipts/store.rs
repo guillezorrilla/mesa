@@ -9,7 +9,8 @@ use std::path::Path;
 use serde_json::{Map, Value};
 
 const TYPES: [&str; 4] = ["session", "skill", "decision", "action"];
-const KINDS: [&str; 11] = [
+/// receipts/policy.ts RECORD_KINDS.
+pub(crate) const KINDS: [&str; 12] = [
     "decision",
     "guardrail",
     "vault-change",
@@ -21,6 +22,7 @@ const KINDS: [&str; 11] = [
     "phone",
     "answer",
     "worktree-cleanup",
+    "bot-suggestions",
 ];
 const FIELDS: [&str; 16] = [
     "type",

@@ -2,7 +2,7 @@
 
 A receipt is a Markdown note in the profile vault's `receipts/`. Since #274, new receipts record durable knowledge: a deliberate Faro decision with its rationale, a guardrail block or override, or an actual change to a vault note or the profile's vault. Routine session lifecycle, sends, configuration other than a vault switch, polls, no-op retries, and failures outside a guardrail do not create receipts. A command may therefore return `receipt: null` without a warning. A required receipt that cannot be written gives a warning while preserving the action result. Existing receipts remain readable through `mesa receipts` and `mesa receipts show`.
 
-`kind` identifies the new policy's entries: `decision`, `guardrail`, `vault-change`, `refresh`, `connection` (a Source connected or disconnected, CONTEXT.md, Connection), `phone` (a phone paired or unpaired, CONTEXT.md, Pairing), `answer` (a person's answer to a session's prompt, CONTEXT.md, Pending prompt), `capture` (a Vault capture, CONTEXT.md), and `worktree-cleanup` (a sweep removed a project's finished worktrees, CONTEXT.md, Worktree). Older receipts have no `kind`; they retain their `type` (`session`, `skill`, `decision`, or `action`) and remain readable. `mesa receipts [--project <slug>] [--session <id>] [--kind <kind>] [--type <type>] [--limit <n>] --json` filters at the core store and lists newest first. The desktop shows the same filtered entries in project and session context, with direct links to the changed vault note. It has no global receipt feed.
+`kind` identifies the new policy's entries: `decision`, `guardrail`, `vault-change`, `refresh`, `connection` (a Source connected or disconnected, CONTEXT.md, Connection), `phone` (a phone paired or unpaired, CONTEXT.md, Pairing), `answer` (a person's answer to a session's prompt, CONTEXT.md, Pending prompt), `capture` (a Vault capture, CONTEXT.md), `bot-suggestions` (a `mesa bots suggest` run: how many sessions it read, how many bots it suggested, and its cost), and `worktree-cleanup` (a sweep removed a project's finished worktrees, CONTEXT.md, Worktree). Older receipts have no `kind`; they retain their `type` (`session`, `skill`, `decision`, or `action`) and remain readable. `mesa receipts [--project <slug>] [--session <id>] [--kind <kind>] [--type <type>] [--limit <n>] --json` filters at the core store and lists newest first. The desktop shows the same filtered entries in project and session context, with direct links to the changed vault note. It has no global receipt feed.
 
 ## What is kept
 
@@ -33,7 +33,7 @@ The owner chose both vaults for `mesa config set vault <new>` (#152): after a su
 | Field | Required | Meaning |
 | --- | --- | --- |
 | `type` | yes | `session`, `skill`, `decision`, or `action` |
-| `kind` | no | New entries use `decision`, `guardrail`, `vault-change`, `refresh`, `connection`, `phone`, `answer`, `capture`, or `worktree-cleanup`; absent on historical receipts |
+| `kind` | no | New entries use `decision`, `guardrail`, `vault-change`, `refresh`, `connection`, `phone`, `answer`, `capture`, `worktree-cleanup`, or `bot-suggestions`; absent on historical receipts |
 | `id` | yes | A ULID: 26 Crockford base32 characters, time first, so ids sort by time |
 | `profile` | yes | The profile the receipt belongs to |
 | `project` | no | The registered project's name |

@@ -30,6 +30,10 @@ export type Bot = {
   /** What it may cost a week, estimated, before its presets stop; 0 is no budget. */
   budgetUsdPerWeek: number;
   showInSessions: boolean;
+  /** The lead its pull requests wait for (CONTEXT.md, Sign-off). */
+  signoff?: string;
+  /** Makes it a lead: the most changed lines it signs off by itself. */
+  signoffLines?: number;
   /** Its worktree's branch, once made. */
   branch?: string;
   /** Since when a person has it paused (#1306). */
