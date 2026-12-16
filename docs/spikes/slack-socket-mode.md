@@ -1,6 +1,6 @@
 # Slack Socket Mode: what a mention does when nobody is listening
 
-Date: 2026-12-15. Issue #1312, epic #1311, decision [ADR-0040](../adr/0040-slack-asks-over-socket-mode.md). Run on 2026-12-16 UTC.
+Date: 2026-12-15. Issue #1312, epic #1311, decision [ADR-0040](../adr/0040-slack-asks-over-socket-mode.md). Run on 2026-12-16 UTC; the Delayed Events setting is not measured yet.
 
 ## Question
 
@@ -81,9 +81,18 @@ Is it delivered on reconnect, late, or lost?
 - **Run:** the owner replaced the two-hour sleep of #1312 with a longer freeze, made twice. Again freezes and not sleeps.
   1. Frozen for 10 minutes, 06:02:08 to 06:12:08 (a gap of 603 s on the script's clock). The owner posted a mention at about 06:04, by their own word. They also installed the app again, to add `users:read`, at about 06:05, so this one alone proves nothing.
   2. The repeat, with no reinstall. A control mention arrived at once, at 06:15:32. Frozen for 500 s, 06:15:34 to 06:23:54 (a gap of 501 s on the script's clock). The owner posted a mention in the freeze and said so by 06:16:04, so Slack's last retry was due by about 06:22:15, still inside it.
-- **Seen:** lost, both times. After the repeat a new connection said `hello` at 06:23:54.5, and by 06:24:54 nothing had come: not that mention, and not the one of 06:04.
+- **Seen:** lost, both times, with the Delayed Events setting off. After the repeat a new connection said `hello` at 06:23:54.5, and by 06:24:54 nothing had come: not that mention, and not the one of 06:04.
 - **Limit of the freezes:** A freeze is not a sleep in one way that matters: the Mac's network stays up, so Slack's side may hold the old socket open for a time, and when it gave up is not in the log (the script saw code 1006 only on the thaw). What Slack does with a mention when no socket is open at all was not isolated. #1418's five-minute sleep check covers a real sleep and wake.
 - **Bears on:** #1418's out-of-scope line, and the catch-up issue, #1490.
+
+## The Delayed Events setting
+
+Does Slack keep a mention for longer when the app asks it to, over a socket too?
+
+- **Docs:** an app setting, off by default: app settings, Event Subscriptions, Delayed Events. It makes Slack "follow those three retries with hourly retries for 24 hours" ([Events API](https://docs.slack.dev/apis/events-api#delayed-events-retry)). Without it Slack does not try to deliver an event more than two hours late. The Socket Mode page does not mention it. The [app manifest reference](https://docs.slack.dev/reference/app-manifest) has no field for it: `settings.event_subscriptions` lists `request_url`, `bot_events`, `user_events` and `metadata_subscriptions`. So Mesa's manifest cannot turn it on, and the person would do it by hand.
+- **Run:** not measured yet. Every run above had the setting at its default, off.
+- **Seen:** not measured yet.
+- **Bears on:** whether a mention past the third retry is lost or up to an hour late, and so #1490; a step in the setup of #1421 part 3; and how long #1418 part 2 must remember an event id, which would be more than 24 hours.
 
 ## Where the docs already disagree with the issues
 
@@ -98,7 +107,7 @@ With the two bot scopes of the run, `users.info` answered `missing_scope`, needi
 
 ## Outcome
 
-- **A mention is lost once the listener is away past Slack's last retry, about 6 minutes after it is sent.** Reconnecting brings nothing back. Within that time it comes late, by the next retry.
-- So #1490 joins the epic: say in the Inbox that mentions may have been missed, or read them with a history scope. The owner chooses.
+- **With the Delayed Events setting off, its default, a mention is lost once the listener is away past Slack's last retry, about 6 minutes after it is sent.** Reconnecting brings nothing back. With the setting on: not measured yet. Within that time it comes late, by the next retry.
+- So #1490 joined the epic. The owner chose on 2026-12-15 to say in the Inbox that mentions may have been missed, and not to read them with a history scope.
 - #1418 changed in one point by the run: it saves a mention before acknowledging it. The rest holds: a mention in a thread names its parent, one message gives one event, and an event not acknowledged in about 3 seconds comes again with the same event id.
 - Not established: whether a fourth retry follows, what the event's `team` holds in a channel shared with another company, and what Slack does with a mention when no socket is open at all.
