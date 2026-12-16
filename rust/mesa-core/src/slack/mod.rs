@@ -26,5 +26,6 @@ pub mod reply;
 pub mod serve;
 pub mod settings;
 pub mod status;
+pub mod tell;
 pub mod tokens;
 pub mod unanswered;

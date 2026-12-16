@@ -74,7 +74,7 @@ struct Links<'a> {
     app: &'a str,
     /// Where the connections and the dials say what they hear.
     words: Sender<Word>,
-    open: Vec<Link>,
+    held: Vec<Link>,
     /// The id of the last one dialed.
     last: u64,
     /// Dials in a row that gave no connection.
@@ -89,7 +89,7 @@ impl Links<'_> {
         Links {
             app,
             words,
-            open: Vec::new(),
+            held: Vec::new(),
             last: 0,
             misses: 0,
             asking: false,
@@ -100,7 +100,7 @@ impl Links<'_> {
     /// Asks Slack for the next connection's URL once none is asked for and Slack is closing every
     /// one held. Off the loop, which must ack what it hears meanwhile.
     fn ask(&mut self, at: i64) {
-        if self.asking || at < self.dial_at || self.open.iter().any(|l| l.leaving.is_none()) {
+        if self.asking || at < self.dial_at || self.held.iter().any(|l| l.leaving.is_none()) {
             return;
         }
         (self.asking, self.dial_at) = (true, at + RETRY_MS);
@@ -124,7 +124,7 @@ impl Links<'_> {
         let socket = ws::connect_watched(url, QUIET, move |event| {
             let _ = words.send(Word::Said(id, event));
         });
-        self.open.push(Link {
+        self.held.push(Link {
             id,
             socket,
             dialed: at,
@@ -149,23 +149,23 @@ impl Links<'_> {
 
     /// The connection `id` closed.
     fn closed(&mut self, id: u64, at: i64) {
-        if self.open.iter().any(|l| l.id == id && !l.up) {
+        if self.held.iter().any(|l| l.id == id && !l.up) {
             self.missed(at);
         }
-        self.open.retain(|l| l.id != id);
+        self.held.retain(|l| l.id != id);
     }
 
     /// Closes each connection that is `done`: how many.
     fn close(&mut self, done: impl Fn(&Link) -> bool) -> usize {
-        let before = self.open.len();
-        self.open.retain(|link| {
+        let before = self.held.len();
+        self.held.retain(|link| {
             let done = done(link);
             if done {
                 link.socket.close();
             }
             !done
         });
-        before - self.open.len()
+        before - self.held.len()
     }
 
     /// After a sleep no connection can be trusted: all are closed, and the next is dialed at once.
@@ -179,7 +179,7 @@ impl Links<'_> {
         for _ in 0..self.close(|l| !l.up && at - l.dialed > HELLO_MS) {
             self.missed(at);
         }
-        if self.open.iter().any(|l| l.up && l.leaving.is_none()) {
+        if self.held.iter().any(|l| l.up && l.leaving.is_none()) {
             self.close(|l| l.leaving.is_some_and(|since| at - since > DRAIN_MS));
         }
     }
@@ -206,7 +206,7 @@ pub(crate) fn hold(app: &str, mark: &mut Mark, mut take: impl FnMut(&Value) -> T
             Some(Word::Said(id, ws::Event::Message(text))) => {
                 let said = crate::shared::js_json::parse(&text).flatten();
                 let said = said.unwrap_or_default();
-                let link = links.open.iter_mut().find(|l| l.id == id);
+                let link = links.held.iter_mut().find(|l| l.id == id);
                 if let Some(envelope) = said["envelope_id"].as_str() {
                     let took = take(&said);
                     if matches!(took, Took::New) {
@@ -240,7 +240,7 @@ pub(crate) fn hold(app: &str, mark: &mut Mark, mut take: impl FnMut(&Value) -> T
             links.woke(at);
         }
         links.sweep(at);
-        if was_up && !links.open.iter().any(|l| l.up) {
+        if was_up && !links.held.iter().any(|l| l.up) {
             was_up = false;
             // After a sleep the gap began at the last turn before it.
             mark.lost(if slept { turn } else { at });

@@ -12,7 +12,7 @@ use crate::sessions::input::send::waiting;
 use crate::shared::schema::iso_ms;
 use crate::shared::state::now_ms;
 use crate::slack::asks;
-use crate::slack::post::tell;
+use crate::slack::tell::tell;
 
 /// How long a Home that ended a turn must stay so: a prompt it had queued starts the next at once.
 const SETTLED_MS: i64 = 5_000;

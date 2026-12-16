@@ -8,7 +8,7 @@ use crate::cli::dispatch::Call;
 use crate::slack::asks;
 use crate::slack::escape::escaped;
 use crate::slack::parts::LONGEST;
-use crate::slack::post::tell;
+use crate::slack::tell::tell;
 
 pub(crate) enum Refusal {
     NoBot,

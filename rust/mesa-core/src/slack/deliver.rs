@@ -11,8 +11,8 @@ use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::sessions::input::send::Flags;
 use crate::shared::state;
-use crate::slack::post::tell;
 use crate::slack::refusal::{Refusal, refuse};
+use crate::slack::tell::tell;
 use crate::slack::{asks, prompt, settings};
 
 /// Types the first queued ask of each bot whose Home can take it: whether any is left to look at.
