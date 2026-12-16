@@ -124,6 +124,29 @@ fn connect_proves_both_tokens_then_status_and_disconnect() {
 }
 
 #[test]
+fn people_lists_who_is_there_before_anything_is_connected() {
+    let live = Live::new();
+    let slack = Slack::new(&live);
+    let env = slack.env();
+    let people = || live.run(&["slack", "people", "--json"], BOT_TOKEN, &env);
+    let (code, out, err) = people();
+    assert_eq!(code, Some(0), "{err}");
+    assert_eq!(
+        serde_json::from_str::<Value>(&out).unwrap()["data"],
+        json!([{"id": "U0KELP", "name": "Kelp"}, {"id": "U0OWNER", "name": "Wren"}])
+    );
+    no_token_on_disk(&live);
+    for (error, exit) in [("invalid_auth", 2), ("missing_scope", 1)] {
+        slack.answers("users.list", Some(json!({"ok": false, "error": error})));
+        let (code, out, err) = people();
+        assert_eq!(code, Some(exit));
+        hides_tokens("people", &format!("{out}{err}"));
+    }
+    let (code, _, _) = live.run(&["slack", "people"], APP_TOKEN, &env);
+    assert_eq!(code, Some(2));
+}
+
+#[test]
 fn a_token_that_does_not_prove_is_never_saved_nor_shown() {
     let live = Live::new();
     let slack = Slack::new(&live);

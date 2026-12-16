@@ -60,7 +60,8 @@
     "decisionTip": "pending",
     "phoneBeta": "pending",
     "botsTour": "pending",
-    "chatTip": "pending"
+    "chatTip": "pending",
+    "slackTip": "pending"
   },
   "appearance": {
     "theme": "system",

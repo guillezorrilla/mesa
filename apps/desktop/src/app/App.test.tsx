@@ -3002,6 +3002,7 @@ test('shortcut settings validate conflicts and update the active profile key', a
       phoneBeta: 'dismissed',
       botsTour: 'dismissed',
       chatTip: 'dismissed',
+      slackTip: 'dismissed',
     },
     appearance: {
       theme: 'system',

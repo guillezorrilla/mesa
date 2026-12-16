@@ -82,6 +82,7 @@ test('the discovery dialog never opens over onboarding, from the vault step on',
           phoneBeta: 'pending',
           botsTour: 'pending',
           chatTip: 'pending',
+          slackTip: 'pending',
         },
       };
       return envelope({

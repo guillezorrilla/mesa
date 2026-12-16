@@ -144,6 +144,7 @@ export const HEALTHY: Record<string, (args: string[]) => unknown> = {
         phoneBeta: 'dismissed',
         botsTour: 'dismissed',
         chatTip: 'dismissed',
+        slackTip: 'dismissed',
       },
       appearance: {
         theme: 'system',

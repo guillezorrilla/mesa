@@ -19,6 +19,7 @@ pub mod mentions;
 pub mod names;
 pub mod notice;
 pub mod parts;
+pub mod people;
 pub mod post;
 pub mod prompt;
 pub mod refusal;

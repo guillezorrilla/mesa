@@ -21,6 +21,7 @@ pub fn answer(call: &Call) -> Result<ExitCode, Failure> {
     }
     match call.name.as_str() {
         "slack manifest" => crate::slack::manifest::answer(call),
+        "slack people" => crate::slack::people::answer(call),
         "slack connect" => crate::slack::connect::connect(call),
         "slack disconnect" => crate::slack::connect::disconnect(call),
         "slack serve" => crate::slack::serve::answer(call),

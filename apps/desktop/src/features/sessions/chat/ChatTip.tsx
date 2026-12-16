@@ -1,36 +1,14 @@
 import type { TreeRow } from '@mesa/core';
 import { reportedState, switchable, WAITING_STATES } from '@mesa/core/browser';
 import { MessagesSquare } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { WorkspaceCard } from '@/components/WorkspaceCard';
-import { readKept, writeKept } from '@/lib/keptValue';
 import { useCommand, useRun } from '@/lib/useCommand';
+import { ownSession, useNewSessions } from '../useNewSessions';
 
 /** How many new sessions a person opens in Terminal before Chat is offered. */
 const AFTER = 5;
-const KEY = 'mesa.chatTip';
-type Seen = { since: string; ids: string[] };
-
-const readSeen = (): Seen | undefined => {
-  try {
-    const seen = JSON.parse(readKept(KEY) ?? '') as Partial<Seen>;
-    if (typeof seen.since === 'string' && Array.isArray(seen.ids)) return seen as Seen;
-  } catch {}
-  return undefined;
-};
-
-const keep = (seen: Seen) => writeKept(KEY, JSON.stringify(seen));
-const fresh = (): Seen => ({ since: new Date().toISOString(), ids: [] });
-
-/** The sessions started since Mesa first looked that were opened in Terminal, `id` now among them. */
-function count(id: string, startedAt: string) {
-  const seen = readSeen() ?? fresh();
-  if (startedAt > seen.since && !seen.ids.includes(id) && seen.ids.length < AFTER)
-    seen.ids.push(id);
-  keep(seen);
-  return seen.ids.length;
-}
 
 /**
  * Offers Chat once to a person whose sessions keep opening in Terminal, over the fifth new one:
@@ -44,19 +22,10 @@ export function ChatTip(props: {
   onChat: () => void;
 }) {
   const { row, terminal } = props;
-  const own =
-    terminal && row?.managed && !row.bot && !row.parent && !row.automation && switchable(row);
-  const id = own ? row.id : undefined;
-  const startedAt = own ? row.startedAt : undefined;
-  const [seen, setSeen] = useState(0);
-  useEffect(() => {
-    if (!readSeen()) keep(fresh());
-  }, []);
-  useEffect(() => {
-    if (id && startedAt) setSeen(count(id, startedAt));
-  }, [id, startedAt]);
+  const own = terminal && row && switchable(row) ? ownSession(row) : undefined;
+  const due = useNewSessions('mesa.chatTip', AFTER, own);
   // Not over a prompt that waits for an answer.
-  return own && seen >= AFTER && !WAITING_STATES.has(reportedState(row)) ? (
+  return own && due && !WAITING_STATES.has(reportedState(own)) ? (
     <Offer onChat={props.onChat} />
   ) : null;
 }

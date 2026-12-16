@@ -1,6 +1,5 @@
 //! `mesa slack connect` and `disconnect`: the app's tokens proved, then kept, and all of it let go.
 
-use std::io::IsTerminal;
 use std::process::ExitCode;
 
 use serde_json::{Value, json};
@@ -17,19 +16,6 @@ use crate::slack::{agent, api, mark, mentions, settings, status, tokens};
 /// What the manifest cannot set and Slack does not tell, so it is said each time; the app's setup
 /// says the same (SlackSetupDialog.tsx).
 const DELAYED_EVENTS: &str = "In the app's settings, Event Subscriptions, turn on Delayed Events: without it, a mention sent while this Mac is away for more than about 6 minutes is lost. Mesa cannot check it.";
-
-/// Both tokens, typed at hidden prompts or piped in.
-fn given() -> Result<Tokens, Failure> {
-    let unread = || Failure::internal("the tokens could not be read");
-    if !std::io::stdin().is_terminal() {
-        let piped = crate::cli::piped::read_stdin().ok_or_else(unread)?;
-        return tokens::parse(&String::from_utf8_lossy(&piped));
-    }
-    let ask = |what: &str| crate::cli::ask_secret::ask(what).ok_or_else(unread);
-    let app = ask("App-level token (xapp-): ")?;
-    let bot = ask("Bot token (xoxb-): ")?;
-    tokens::parse(&format!("{app}\n{bot}"))
-}
 
 /// A refused check of the token `what`, as it is said.
 fn refused(what: &str, refused: &api::Refused) -> Failure {
@@ -103,11 +89,11 @@ fn receipt(call: &Call, done: &str, team: &Value) -> (Value, Option<String>) {
 pub(crate) fn connect(call: &Call) -> Result<ExitCode, Failure> {
     let me = call.flag("me").trim();
     if !settings::member_id(me) {
-        let message = "--me is your Slack member id, as U012AB3CD: in Slack, open your profile, then Copy member ID";
+        let message = "--me is your Slack member id, as U012AB3CD: in Slack, open your profile, then Copy member ID, or run mesa slack people";
         return Err(Failure::usage(message));
     }
     let before = settings::read(call)?;
-    let tokens = given()?;
+    let tokens = tokens::given()?;
     let slack = proved(&tokens, me, before.as_ref())?;
     // Another workspace's mentions are not this one's.
     if before.is_some_and(|before| before["teamId"] != slack["teamId"]) {

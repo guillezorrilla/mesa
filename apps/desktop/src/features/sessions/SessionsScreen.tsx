@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { ChatTabsBar } from '@/features/bots/activity/ChatTabsBar';
 import { OpenItemContext } from '@/features/bots/activity/openItem';
 import { useChatTabs } from '@/features/bots/activity/useChatTabs';
+import { SlackTip } from '@/features/bots/panel/connectors/slack/SlackTip';
 import { useSessionLogs } from '@/features/logs/local/useSessionLogs';
 import type { ProjectAddRequest } from '@/features/projects/AddProjectMenu';
 import { useRun } from '@/lib/useCommand';
@@ -205,6 +206,7 @@ export function SessionsScreen(
           terminal={view.available && view.view === 'terminal'}
           onChat={() => view.choose('chat')}
         />
+        <SlackTip row={selected} />
         {chat && props.selectedSession && (
           <ChatTabsBar session={props.selectedSession} tabs={tabs} />
         )}

@@ -164,6 +164,8 @@ const ConfigShape = z.strictObject({
       botsTour: z.enum(['pending', 'dismissed']).default('pending'),
       // The one-time offer of Chat to a person who keeps opening sessions in Terminal.
       chatTip: z.enum(['pending', 'dismissed']).default('pending'),
+      // The one-time offer to ask bots from Slack.
+      slackTip: z.enum(['pending', 'dismissed']).default('pending'),
     })
     .prefault({}),
   appearance: z

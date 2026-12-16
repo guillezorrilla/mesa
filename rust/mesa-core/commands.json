@@ -5622,6 +5622,11 @@
       "example": "mesa slack manifest --link"
     },
     {
+      "name": "slack people",
+      "summary": "List the people in the Slack workspace of an app's bot token, with their member ids, to find your own before connecting: the token comes from a hidden prompt, or stdin, never an argument",
+      "example": "mesa slack people"
+    },
+    {
       "name": "slack connect",
       "summary": "Check the Slack app's two tokens, save them in the Keychain and start listening: both come from hidden prompts, or stdin, never an argument",
       "flags": {

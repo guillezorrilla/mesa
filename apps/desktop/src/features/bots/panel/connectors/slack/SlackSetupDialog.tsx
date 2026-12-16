@@ -1,28 +1,34 @@
-import type { SlackStatus } from '@mesa/core';
+import type { SlackPerson, SlackStatus } from '@mesa/core';
 import { ExternalLink as LinkIcon } from 'lucide-react';
-import { type ComponentProps, useState } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
 import { ActionDialog } from '@/components/ActionDialog';
 import { CopyField } from '@/components/CopyField';
 import { ExternalLink } from '@/components/ExternalLink';
+import { Muted } from '@/components/Muted';
 import { NumberedStep } from '@/components/NumberedStep';
 import { useToast, warningOf } from '@/components/Toast';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { useAct } from '@/lib/useAct';
 import { useCall, useCommand } from '@/lib/useCommand';
+import { SetupClicks } from './SetupClicks';
+import { TokenField } from './TokenField';
 import { type Step, useSetupSteps } from './useSetupSteps';
+import { WhoField } from './WhoField';
 
-/** What each field takes: the two tokens by their prefix, and a member id. */
-const TAKES = {
-  app: /^xapp-\S+$/,
-  bot: /^xoxb-\S+$/,
-  me: /^[UW][A-Z0-9]{2,29}$/,
-} as const;
-type FieldStep = keyof typeof TAKES;
+const APPS = 'https://api.slack.com/apps';
+
+/** A page of Slack's, opened in the browser. */
+function SlackPage({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <ExternalLink href={href} className={buttonVariants({ size: 'sm' })}>
+      <LinkIcon aria-hidden /> {children}
+    </ExternalLink>
+  );
+}
 
 /**
- * Connects Slack in five steps on one page: a finished one is checked and folds, and the next gets
- * the focus. The two tokens are only ever in their inputs, which are emptied as they are sent.
+ * Connects Slack one step at a time: each opens the Slack page it is about and says what to click
+ * there. The two tokens are only ever in their inputs, which are emptied as they are sent.
  */
 export function SlackSetupDialog(props: {
   slack: SlackStatus;
@@ -34,25 +40,42 @@ export function SlackSetupDialog(props: {
   const call = useCall();
   const toast = useToast();
   const { act, acting } = useAct();
-  const steps = useSetupSteps({ again: slack.connected, linked: manifest.data !== undefined });
-  const { done, folded, ready, mark, fold, finish } = steps;
+  const [me, setMe] = useState(slack.connected ? slack.me : '');
+  const [people, setPeople] = useState<readonly SlackPerson[]>();
+  const [page, setPage] = useState(APPS);
   const [failure, setFailure] = useState<string>();
+  const asked = useRef(0);
+  const steps = useSetupSteps({
+    again: slack.connected,
+    loaded: `${manifest.data !== undefined} ${people?.length}`,
+  });
 
+  /** The bot token is here: it says who is in the workspace, so the person only picks a name. */
+  const meet = async (bot: string) => {
+    setFailure(undefined);
+    steps.finish('bot');
+    if (me) return;
+    asked.current += 1;
+    const turn = asked.current;
+    setPeople(undefined);
+    const found = await call('slack.people', { bot });
+    if (turn !== asked.current) return;
+    setPeople(found.ok ? found.data : []);
+    if (found.ok || found.error.code !== 'usage') return;
+    setFailure(`${found.error.message}. Copy it again.`);
+    steps.reopen('bot');
+  };
   const connect = (form: HTMLFormElement) => {
-    const input = (step: FieldStep) => form.elements.namedItem(step) as HTMLInputElement;
-    const [app, bot, me] = [input('app'), input('bot'), input('me')];
-    const sent = { app: app.value.trim(), bot: bot.value.trim(), me: me.value.trim() };
+    const input = (name: string) => form.elements.namedItem(name) as HTMLInputElement;
+    const [app, bot] = [input('app'), input('bot')];
+    const sent = { app: app.value.trim(), bot: bot.value.trim(), me };
     for (const token of [app, bot]) token.value = '';
     void act(async () => {
       setFailure(undefined);
       const result = await call('slack.connect', sent);
       if (!result.ok) {
-        setFailure(result.error.message);
-        // The app token last, so that it has the focus.
-        for (const step of ['bot', 'app'] as const) {
-          mark(step, false);
-          steps.open(step);
-        }
+        setFailure(`${result.error.message}. Paste both tokens again.`);
+        steps.reopen('app', ['bot']);
         return undefined;
       }
       await props.onConnected();
@@ -64,144 +87,205 @@ export function SlackSetupDialog(props: {
     });
   };
 
-  const step = (name: Step, title: string, line?: string) => ({
-    n: steps.number(name),
-    title,
-    line,
-    done: done.has(name),
-    action: folded.has(name) && (
-      <Button
-        type="button"
-        size="xs"
-        variant="ghost"
-        className="-my-1 text-muted-foreground"
-        aria-label={`Change: ${title}`}
-        disabled={acting}
-        onClick={() => steps.open(name)}
-      >
-        Change
-      </Button>
-    ),
-  });
-  const field = (name: FieldStep, label: string, more: ComponentProps<typeof Input>) => (
-    <div data-step={name} hidden={folded.has(name)}>
-      <Input
-        name={name}
-        aria-label={label}
-        autoComplete="off"
-        spellCheck={false}
-        disabled={acting}
-        onChange={({ target, nativeEvent }) => {
-          const good = TAKES[name].test(target.value.trim());
-          const pasted = (nativeEvent as InputEvent).inputType === 'insertFromPaste';
-          if (good && pasted) finish(name);
-          else mark(name, good);
-        }}
-        onBlur={({ relatedTarget }) =>
-          // On to another field, not to the button, which must not move under the pointer.
-          done.has(name) && relatedTarget instanceof HTMLInputElement && fold(name, true)
-        }
-        onKeyDown={(event) => {
-          if (event.key !== 'Enter' || ready) return;
-          event.preventDefault();
-          if (done.has(name)) finish(name);
-        }}
-        {...more}
-      />
-    </div>
+  const step = (name: Step, title: string, body: ReactNode) => (
+    <NumberedStep
+      n={steps.number(name)}
+      title={title}
+      // Mesa cannot check Delayed Events, so it never says they are on.
+      done={steps.passed(name) && name !== 'delayed'}
+      action={
+        steps.passed(name) && (
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost"
+            className="-my-1 text-muted-foreground"
+            aria-label={`Change: ${title}`}
+            disabled={acting}
+            onClick={() => steps.show(name)}
+          >
+            Change
+          </Button>
+        )
+      }
+    >
+      {/* Hidden and not gone: a token is only in its input. */}
+      <div data-step={name} hidden={steps.open !== name}>
+        <div className="grid justify-items-start gap-3 *:max-w-full [&>:has(input)]:w-full">
+          {body}
+        </div>
+      </div>
+    </NumberedStep>
+  );
+  const next = (name: Step, label: string) => (
+    <Button type="button" size="sm" variant="outline" onClick={() => steps.finish(name)}>
+      {label}
+    </Button>
   );
   return (
     <ActionDialog
       testId="slack-setup"
       size="wide"
       title={slack.connected ? 'Reconnect Slack' : 'Connect Slack'}
-      description="About 5 minutes, once for this Mac. Tokens go to the Keychain, and Mesa listens from here: no cloud."
+      description="You make a small Slack app of your own, about 5 minutes, once. Its tokens stay in this Mac's Keychain."
       note={steps.progress}
       submit={{
         label: acting ? 'Checking...' : 'Check and connect',
         testId: 'slack-connect',
-        disabled: acting || !ready,
+        disabled: acting || !steps.ready,
       }}
       onSubmit={connect}
       onCancel={props.onClose}
     >
-      <ol ref={steps.list} className="grid gap-5">
-        <NumberedStep
-          {...step('create', 'Create the app', 'Opens Slack with the settings filled in.')}
-        >
-          <div data-step="create" hidden={folded.has('create')} className="space-y-2">
-            {manifest.data && (
-              <>
-                <ExternalLink
-                  href={manifest.data.link}
-                  className={buttonVariants({ size: 'sm', variant: 'outline' })}
-                  onClick={() => finish('create')}
-                >
-                  <LinkIcon aria-hidden /> Create the app in Slack
-                </ExternalLink>
-                <details className="text-muted-foreground text-xs">
-                  <summary className="cursor-pointer rounded-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
-                    Or paste its manifest yourself
-                  </summary>
-                  <div className="mt-2 text-foreground">
-                    <CopyField
-                      multiline
-                      value={manifest.data.manifest.trimEnd()}
-                      onCopied={() => mark('create', true)}
-                    />
-                  </div>
-                </details>
-              </>
-            )}
-          </div>
-          {/* Stays when the step folds: Mesa cannot check it, so nothing here says it is done. */}
-          <p className="text-muted-foreground text-xs">
-            Then, in the app's settings, Event Subscriptions, turn on{' '}
-            <strong className="font-medium text-foreground">Delayed Events</strong>: without it, a
-            mention sent while this Mac is away for more than about 6 minutes is lost. Mesa cannot
-            check it.
-          </p>
-        </NumberedStep>
-        <NumberedStep
-          {...step(
-            'app',
-            'App token',
-            'Basic Information, App-Level Tokens, with connections:write.',
-          )}
-        >
-          {field('app', 'App token', { type: 'password', placeholder: 'xapp-...' })}
-        </NumberedStep>
-        <NumberedStep
-          {...step(
-            'bot',
-            'Install it, then copy the Bot token',
-            'OAuth & Permissions, Install to Workspace.',
-          )}
-        >
-          {field('bot', 'Bot token', { type: 'password', placeholder: 'xoxb-...' })}
-        </NumberedStep>
-        <NumberedStep
-          {...step('me', 'Your member id', 'Your Slack profile, the three dots, Copy member ID.')}
-        >
-          {field('me', 'Your member id', {
-            placeholder: 'U...',
-            defaultValue: slack.connected ? slack.me : '',
-          })}
-        </NumberedStep>
-        <NumberedStep
-          {...step('invite', 'Invite it to a channel', 'Send this in each channel it should hear.')}
-        >
-          <div data-step="invite" hidden={folded.has('invite')}>
-            <CopyField
-              value={`/invite @${(slack.connected && slack.bot.name) || 'Mesa'}`}
-              onCopied={() => mark('invite', true)}
+      <ol ref={steps.list} className="grid gap-4">
+        {step(
+          'create',
+          'Create the app',
+          manifest.data && (
+            <>
+              <SetupClicks>
+                <li>Open Slack with the button below, and sign in if it asks</li>
+                <li>
+                  Pick your workspace, then <b>Next</b>
+                </li>
+                <li>
+                  Mesa filled in the rest: press <b>Next</b> if it shows, then <b>Create</b>
+                </li>
+              </SetupClicks>
+              <div className="flex flex-wrap gap-2">
+                <SlackPage href={manifest.data.link}>Open Slack</SlackPage>
+                {next('create', 'I created it')}
+              </div>
+              <details className="w-full text-muted-foreground text-xs">
+                <summary className="cursor-pointer rounded-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
+                  The page came up empty? Paste this manifest there
+                </summary>
+                <div className="mt-2 text-foreground">
+                  <CopyField multiline value={manifest.data.manifest.trimEnd()} />
+                </div>
+              </details>
+            </>
+          ),
+        )}
+        {step(
+          'app',
+          'Copy the app token',
+          <>
+            <SetupClicks>
+              <li>
+                On your app's page, <b>Basic Information</b>, scroll down to <b>App-Level Tokens</b>
+              </li>
+              <li>
+                Press <b>Generate Token and Scopes</b>, and type any name
+              </li>
+              <li>
+                Press <b>Add Scope</b>, pick <b>connections:write</b>, then <b>Generate</b>
+              </li>
+              <li>
+                Press <b>Copy</b>, and paste it here
+              </li>
+            </SetupClicks>
+            <TokenField
+              name="app"
+              label="app token"
+              prefix="xapp-"
+              disabled={acting}
+              onGiven={(token) => {
+                // It names its app, so the next steps can open that app's own pages.
+                const app = /^xapp-\d+-(A[A-Z0-9]+)-/.exec(token)?.[1];
+                setPage(app ? `${APPS}/${app}` : APPS);
+                setFailure(undefined);
+                steps.finish('app');
+              }}
             />
-          </div>
-        </NumberedStep>
+            <Muted size="xs">
+              Closed the page? <ExternalLink href={APPS}>Open your Slack apps</ExternalLink> and
+              pick it.
+            </Muted>
+          </>,
+        )}
+        {step(
+          'delayed',
+          'Keep what is sent while this Mac is away',
+          <>
+            <SetupClicks>
+              <li>
+                Open <b>Event Subscriptions</b> with the button below
+              </li>
+              <li>
+                Turn on <b>Delayed Events</b>, then <b>Save Changes</b>
+              </li>
+            </SetupClicks>
+            <div className="flex flex-wrap gap-2">
+              <SlackPage href={page === APPS ? APPS : `${page}/event-subscriptions`}>
+                Open Event Subscriptions
+              </SlackPage>
+              {next('delayed', 'Next')}
+            </div>
+            <Muted size="xs">
+              Without it, a message sent while this Mac is away for more than about 6 minutes is
+              lost. Mesa cannot check it.
+            </Muted>
+          </>,
+        )}
+        {step(
+          'bot',
+          'Install it, and copy the bot token',
+          <>
+            <SetupClicks>
+              <li>
+                Open <b>OAuth & Permissions</b> with the button below
+              </li>
+              <li>
+                Press <b>Install to</b> your workspace, then <b>Allow</b>
+              </li>
+              <li>
+                Copy the <b>Bot User OAuth Token</b>, and paste it here
+              </li>
+            </SetupClicks>
+            <SlackPage href={page === APPS ? APPS : `${page}/oauth`}>
+              Open OAuth & Permissions
+            </SlackPage>
+            <TokenField
+              name="bot"
+              label="bot token"
+              prefix="xoxb-"
+              disabled={acting}
+              onGiven={(token) => void meet(token)}
+            />
+          </>,
+        )}
+        {step(
+          'me',
+          'Which one is you?',
+          <>
+            <Muted>Only you can ask your bots, until you add other people.</Muted>
+            <WhoField
+              key={String(people !== undefined)}
+              people={slack.connected ? (people ?? []) : people}
+              me={me}
+              disabled={acting}
+              onPick={(id) => {
+                setMe(id);
+                steps.finish('me');
+              }}
+            />
+          </>,
+        )}
+        {step(
+          'invite',
+          'Invite it to a channel',
+          <>
+            <Muted>In Slack, send this in each channel where you want to ask your bots.</Muted>
+            <div className="w-full">
+              <CopyField value={`/invite @${(slack.connected && slack.bot.name) || 'Mesa'}`} />
+            </div>
+          </>,
+        )}
       </ol>
       {failure && (
         <p role="alert" className="text-destructive text-xs">
-          {failure}. Paste both tokens again.
+          {failure}
         </p>
       )}
     </ActionDialog>
