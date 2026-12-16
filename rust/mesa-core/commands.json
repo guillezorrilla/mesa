@@ -5590,6 +5590,91 @@
       "example": "mesa skills write /path/to/my-skill --text \"New text\" --revision <sha256>"
     },
     {
+      "name": "slack manifest",
+      "summary": "Print the manifest to create the Slack app bots are asked from, or with --link the page that creates it",
+      "flags": {
+        "name": {
+          "type": "string",
+          "description": "The name of the app and its bot (default Mesa)"
+        },
+        "link": {
+          "type": "boolean",
+          "description": "Print the link that opens Slack with the manifest filled in"
+        }
+      },
+      "example": "mesa slack manifest --link"
+    },
+    {
+      "name": "slack connect",
+      "summary": "Check the Slack app's two tokens, save them in the Keychain and start listening: both come from hidden prompts, or stdin, never an argument",
+      "flags": {
+        "me": {
+          "type": "string",
+          "required": true,
+          "description": "Your own Slack member id, from your profile in Slack"
+        }
+      },
+      "example": "mesa slack connect --me U012AB3CD"
+    },
+    {
+      "name": "slack status",
+      "summary": "Say whether Slack is connected, to which workspace and as which bot, whether its tokens still work, and whether it is listened to",
+      "example": "mesa slack status"
+    },
+    {
+      "name": "slack serve",
+      "summary": "Listen to Slack in the foreground (the LaunchAgent runs this), or with --install or --uninstall put that LaunchAgent in or take it out",
+      "flags": {
+        "install": {
+          "type": "boolean",
+          "description": "Install the LaunchAgent that listens, or start it again"
+        },
+        "uninstall": {
+          "type": "boolean",
+          "description": "Stop listening and remove the LaunchAgent"
+        },
+        "verbose": {
+          "type": "boolean",
+          "description": "Print each mention heard, with only the length of its text"
+        }
+      },
+      "example": "mesa slack serve --install"
+    },
+    {
+      "name": "slack askers add",
+      "summary": "Let someone in the workspace ask bots from Slack",
+      "args": [
+        "member"
+      ],
+      "example": "mesa slack askers add U012AB3CD"
+    },
+    {
+      "name": "slack askers remove",
+      "summary": "Stop someone from asking bots from Slack",
+      "args": [
+        "member"
+      ],
+      "example": "mesa slack askers remove U012AB3CD"
+    },
+    {
+      "name": "slack askers list",
+      "summary": "List who can ask bots from Slack: you, then those you allowed, each with their name in Slack",
+      "example": "mesa slack askers list"
+    },
+    {
+      "name": "slack asks",
+      "summary": "Turn asks from Slack by anyone but you off, or on again for those on the list",
+      "args": [
+        "state"
+      ],
+      "example": "mesa slack asks off"
+    },
+    {
+      "name": "slack disconnect",
+      "summary": "Stop listening to Slack, and delete the app's tokens from the Keychain and its settings from the profile",
+      "example": "mesa slack disconnect"
+    },
+    {
       "name": "sources connect",
       "summary": "Sign in to a source in the browser through the broker; its token goes in the Keychain",
       "args": [

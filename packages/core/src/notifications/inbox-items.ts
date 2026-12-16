@@ -39,6 +39,8 @@ export type InboxItem = {
   notes?: ReleaseNotes;
   /** A gate notice's gate: its question and the options a person picks from (`mesa gates resolve`). */
   gate?: Pick<Gate, 'id' | 'options' | 'question'>;
+  /** Someone who may not ask from Slack (ADR-0040): a link to their channel, and who to allow. */
+  slack?: { channel: string; allow?: string };
   /** A limit notice's percent used. */
   percent?: number;
   read: boolean;

@@ -109,6 +109,19 @@ impl Agent {
         })
     }
 
+    /// The Slack listener's agent: `mesa slack serve`, kept alive until it ends by itself.
+    pub fn slack(call: &Call) -> Option<Agent> {
+        let (label, plist) = place(call, "slack")?;
+        Some(Agent {
+            label,
+            plist,
+            command: &["slack", "serve"],
+            log: "slack",
+            what: "Slack listener",
+            ..Agent::phone(call)?
+        })
+    }
+
     /// The profile's scheduler (automations/launchd.ts): `automations tick` every 30 seconds.
     pub fn scheduler(call: &Call) -> Option<Agent> {
         let home = std::env::var("HOME").ok().filter(|h| !h.is_empty())?;
@@ -210,6 +223,25 @@ impl Agent {
         Ok(())
     }
 
+    /// The agent run from the start, so it reads what changed: installed when it is not.
+    pub fn renew(&self, me: Option<&[String]>) -> Step<Status> {
+        if !self.exists() {
+            return self.install(me);
+        }
+        let renewed = self.status().and_then(|found| match found.loaded {
+            true => self.restart().and_then(|()| self.status()),
+            false => self.start(),
+        });
+        Some(renewed)
+    }
+
+    /// A running agent of another version restarted onto this one; one that ended stays ended.
+    pub fn update(&self, me: Option<&[String]>) {
+        if self.exists() && self.status().is_ok_and(|s| s.pid.is_some_and(|p| p != 0.0)) {
+            self.ensure(me);
+        }
+    }
+
     /// `install`; `None` when this Mesa CLI's words are unknown, which the original knows.
     pub fn install(&self, me: Option<&[String]>) -> Step<Status> {
         if self.exists() {
@@ -308,10 +340,11 @@ impl Agent {
         Ok(())
     }
 
-    /// The version the listener running as `pid` recorded in phone-listener.json.
+    /// The version the listener running as `pid` recorded in `<log>-listener.json`.
     fn version_of(&self, pid: Option<f64>) -> Option<String> {
         let pid = pid.filter(|p| *p != 0.0)?;
-        let text = std::fs::read(Path::new(&self.root).join("phone-listener.json")).ok()?;
+        let text = std::fs::read(Path::new(&self.root).join(format!("{}-listener.json", self.log)))
+            .ok()?;
         let record = crate::shared::js_json::parse(std::str::from_utf8(&text).ok()?)??;
         (record.get("pid").and_then(Value::as_f64) == Some(pid))
             .then(|| record.get("version")?.as_str().map(str::to_owned))?

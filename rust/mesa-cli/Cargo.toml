@@ -17,3 +17,5 @@ mesa-core = { path = "../mesa-core" }
 # The app cases (tests/common) normalize as rust-anything does, with the crate it uses.
 regex = "1"
 serde_json = { version = "1", features = ["preserve_order"] }
+# The fake Slack's Socket Mode server (tests/common/slack.rs), with the crate mesa-core dials with.
+tungstenite = "=0.30.0"

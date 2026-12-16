@@ -257,7 +257,7 @@ fn admin_in(call: &Call) -> Result<ExitCode, ExitCode> {
     }
 }
 
-/// `refuseWhileRunning`: why `doing` must wait, while windows run or the scheduler is installed.
+/// `refuseWhileRunning`: why `doing` must wait, while windows run or the scheduler or the Slack listener is installed.
 fn running(home: &str, name: &str, doing: &str) -> Option<String> {
     let live = live_sessions(name);
     if live > 0 {
@@ -266,10 +266,18 @@ fn running(home: &str, name: &str, doing: &str) -> Option<String> {
             "cannot {doing} profile {name}: {live} session{s} still running; stop {them} first"
         ));
     }
-    let plist = format!("{home}/Library/LaunchAgents/com.mesa.automations.{name}.plist");
-    Path::new(&plist).exists().then(|| {
+    [
+        ("automations", "automation scheduler", "automations uninstall"),
+        ("slack", "Slack listener", "slack serve --uninstall"),
+    ]
+    .iter()
+    .find(|(agent, ..)| {
+        let plist = format!("{home}/Library/LaunchAgents/com.mesa.{agent}.{name}.plist");
+        Path::new(&plist).exists()
+    })
+    .map(|(_, what, command)| {
         format!(
-            "cannot {doing} profile {name}: its automation scheduler is installed; run mesa --profile {name} automations uninstall first"
+            "cannot {doing} profile {name}: its {what} is installed; run mesa --profile {name} {command} first"
         )
     })
 }
@@ -290,10 +298,11 @@ fn kill_server(json: bool, name: &str) -> Result<(), ExitCode> {
     }
 }
 
-/// `KEY_PROVIDERS` then `SOURCE_IDS`: every Keychain item a profile's name is in.
+/// `KEY_PROVIDERS`, `SOURCE_IDS`, then Slack's tokens: every Keychain item a profile's name is in.
 fn items(name: &str) -> Vec<(String, &'static str)> {
     let keys = crate::profile::keyed::keys_service(name);
     let sources = format!("mesa.{name}.sources");
+    let slack = crate::slack::tokens::service(name);
     ["typesafe", "cloudflare"]
         .iter()
         .map(|p| (keys.clone(), *p))
@@ -302,18 +311,18 @@ fn items(name: &str) -> Vec<(String, &'static str)> {
                 .iter()
                 .map(|(id, _)| (sources.clone(), *id)),
         )
+        .chain(
+            crate::slack::tokens::ACCOUNTS
+                .iter()
+                .map(|account| (slack.clone(), *account)),
+        )
         .collect()
 }
 
-/// The Keychain's answer, `None` (one shared/keychain.rs did not read) as its error.
-fn keychain<T>(read: Option<Result<T, String>>) -> Result<T, String> {
-    read.unwrap_or_else(|| Err("the Keychain's answer could not be read".into()))
-}
-
-/// `deleteSecrets`: the model keys, then every source's connection.
+/// `deleteSecrets`: the model keys, every source's connection, then Slack's tokens.
 fn delete_secrets(name: &str) -> Result<(), String> {
     for (service, account) in items(name) {
-        keychain(crate::shared::keychain::delete(&service, account))?;
+        crate::shared::keychain::answered(crate::shared::keychain::delete(&service, account))?;
     }
     Ok(())
 }
@@ -322,10 +331,12 @@ fn delete_secrets(name: &str) -> Result<(), String> {
 /// under `to`.
 fn copy_secrets(from: &str, to: &str) -> Result<(), String> {
     for provider in ["typesafe", "cloudflare"] {
-        if let Some((key, added)) = keychain(crate::profile::keyed::read_key(from, provider))? {
+        if let Some((key, added)) =
+            crate::shared::keychain::answered(crate::profile::keyed::read_key(from, provider))?
+        {
             let added = added.unwrap_or_else(|| json!(crate::shared::state::now_iso()));
             let text = crate::shared::js_json::compact(&json!({"key": key, "addedAt": added}));
-            keychain(crate::shared::keychain::set(
+            crate::shared::keychain::answered(crate::shared::keychain::set(
                 &crate::profile::keyed::keys_service(to),
                 provider,
                 &text,
@@ -333,9 +344,18 @@ fn copy_secrets(from: &str, to: &str) -> Result<(), String> {
         }
     }
     for (source, _) in crate::sources::connection::SOURCES {
-        if let Some(connection) = keychain(crate::sources::connection::read(from, source))? {
-            keychain(crate::sources::connection::write(to, source, &connection))?;
+        if let Some(connection) =
+            crate::shared::keychain::answered(crate::sources::connection::read(from, source))?
+        {
+            crate::shared::keychain::answered(crate::sources::connection::write(
+                to,
+                source,
+                &connection,
+            ))?;
         }
+    }
+    if let Some(tokens) = crate::slack::tokens::read(from).map_err(|f| f.message)? {
+        crate::slack::tokens::write(to, &tokens).map_err(|f| f.message)?;
     }
     Ok(())
 }

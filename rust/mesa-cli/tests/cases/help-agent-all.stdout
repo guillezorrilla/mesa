@@ -3109,6 +3109,71 @@ Save a writable skill file when its read revision is current
 
 Example: `mesa skills write /path/to/my-skill --text "New text" --revision <sha256>`
 
+## slack
+
+### `mesa slack manifest [--name <string>] [--link]`
+
+Print the manifest to create the Slack app bots are asked from, or with --link the page that creates it
+
+- `--name <string>`: The name of the app and its bot (default Mesa)
+- `--link`: Print the link that opens Slack with the manifest filled in
+
+Example: `mesa slack manifest --link`
+
+### `mesa slack connect --me <string>`
+
+Check the Slack app's two tokens, save them in the Keychain and start listening: both come from hidden prompts, or stdin, never an argument
+
+- `--me <string>` (required): Your own Slack member id, from your profile in Slack
+
+Example: `mesa slack connect --me U012AB3CD`
+
+### `mesa slack status`
+
+Say whether Slack is connected, to which workspace and as which bot, whether its tokens still work, and whether it is listened to
+
+Example: `mesa slack status`
+
+### `mesa slack serve [--install] [--uninstall] [--verbose]`
+
+Listen to Slack in the foreground (the LaunchAgent runs this), or with --install or --uninstall put that LaunchAgent in or take it out
+
+- `--install`: Install the LaunchAgent that listens, or start it again
+- `--uninstall`: Stop listening and remove the LaunchAgent
+- `--verbose`: Print each mention heard, with only the length of its text
+
+Example: `mesa slack serve --install`
+
+### `mesa slack askers add <member>`
+
+Let someone in the workspace ask bots from Slack
+
+Example: `mesa slack askers add U012AB3CD`
+
+### `mesa slack askers remove <member>`
+
+Stop someone from asking bots from Slack
+
+Example: `mesa slack askers remove U012AB3CD`
+
+### `mesa slack askers list`
+
+List who can ask bots from Slack: you, then those you allowed, each with their name in Slack
+
+Example: `mesa slack askers list`
+
+### `mesa slack asks <state>`
+
+Turn asks from Slack by anyone but you off, or on again for those on the list
+
+Example: `mesa slack asks off`
+
+### `mesa slack disconnect`
+
+Stop listening to Slack, and delete the app's tokens from the Keychain and its settings from the profile
+
+Example: `mesa slack disconnect`
+
 ## sources
 
 ### `mesa sources connect <source>`

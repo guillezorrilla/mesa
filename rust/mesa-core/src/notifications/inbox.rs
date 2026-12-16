@@ -50,6 +50,10 @@ fn candidate_schema() -> S {
         ("fix", opt(Enum(FIXES))),
         ("gate", opt(gate)),
         ("percent", opt(num(0.0, f64::MAX))),
+        (
+            "slack",
+            opt(obj(vec![("channel", text()), ("allow", opt(text()))])),
+        ),
         ("fingerprint", text()),
         ("target", record(text())),
     ])
@@ -254,8 +258,8 @@ fn budget_items(runs: &[Value]) -> Vec<Value> {
 
 /// inbox.ts `projected`: the failed runs the run ledger holds, the runs of bots' rules that wait
 /// for a yes, the budgets they reached, the asks of those who may not ask a bot, the asks
-/// held as too many, the bots' open proposals, what their advisors pass on, then the open
-/// gates of tasks.json.
+/// held as too many, the bots' open proposals, what their advisors pass on, those who may not ask
+/// from Slack, then the open gates of tasks.json.
 fn projected(call: &Call) -> Option<Vec<Value>> {
     let path = |key: &str| PathBuf::from(crate::profile::context::path_of(call, key));
     let ledger = crate::automations::scheduler::run_ledger(&path("automationState"))?;
@@ -267,6 +271,7 @@ fn projected(call: &Call) -> Option<Vec<Value>> {
     items.extend(crate::bots::asks::brake::items(runs));
     items.extend(crate::bots::proposals::notice::items(call));
     items.extend(crate::bots::advisor::notice::items(call));
+    items.extend(crate::slack::notice::items(call));
     items.extend(gate_items(read_json(&path("tasks"))?.as_ref())?);
     Some(items)
 }

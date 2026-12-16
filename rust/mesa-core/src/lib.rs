@@ -25,6 +25,7 @@ mod serve;
 mod sessions;
 mod shared;
 mod skills;
+mod slack;
 mod sources;
 mod tasks;
 mod tickets;

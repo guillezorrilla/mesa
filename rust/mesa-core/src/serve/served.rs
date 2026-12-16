@@ -92,6 +92,7 @@ pub fn refusal(name: &str, given: impl Fn(&str) -> bool, json: bool) -> Option<E
     let serves = match name {
         "serve" | "host" | "phone serve" => true,
         "chat" => given("follow"),
+        "slack serve" => !given("install") && !given("uninstall"),
         "vault mcp" | "decisions mcp" => !given("tools"),
         _ => false,
     };

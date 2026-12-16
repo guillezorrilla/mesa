@@ -521,6 +521,7 @@ fn shape() -> S {
             "update",
             pre(obj(vec![("channel", opt(Enum(&["stable", "beta"])))])),
         ),
+        ("slack", opt(crate::slack::settings::schema())),
         ("keys", def(record(text()), json!({}))),
     ])
 }

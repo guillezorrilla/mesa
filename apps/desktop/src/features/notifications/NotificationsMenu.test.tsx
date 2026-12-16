@@ -531,3 +531,48 @@ test('a cleanup notice names the branches that went and links to its setting', a
   await click(button('Cleanup settings'));
   expect(opened).toEqual(['git']);
 });
+
+test('a notice of someone who asked from Slack allows them, and goes', async () => {
+  const stranger: InboxItem = {
+    id: '2026-09-23T11:00:00.000Z:slack:Ev0001',
+    session: '',
+    at: '2026-09-23T11:00:00.000Z',
+    kind: 'automation',
+    title: 'Pebble (U0PEBBLE) asked from Slack, but may not',
+    slack: { channel: 'https://lantern-cove.slack.com/archives/C0COVE', allow: 'U0PEBBLE' },
+    read: false,
+    target: { kind: 'inbox' },
+  };
+  let allowed = false;
+  const { bridge, calls } = fakeBridge({
+    notifications: () => envelope(allowed ? [] : [stranger]),
+    'slack askers': () => {
+      allowed = true;
+      return envelope({ asker: { id: 'U0PEBBLE' }, allowed: true, changed: true });
+    },
+  });
+  const byTestId = await renderWithMesa(
+    <NotificationsMenu
+      open
+      onOpenChange={() => {}}
+      onSession={() => {}}
+      onDoctor={() => {}}
+      onAutomations={() => {}}
+      onSettings={() => {}}
+      onRecheck={async () => {}}
+    />,
+    bridge,
+  );
+  const row = byTestId('inbox-item')[0];
+  expect(row?.querySelector('a')?.getAttribute('href')).toBe(stranger.slack?.channel);
+  expect(row?.textContent).not.toContain('Review automation');
+  await click(button('Allow'));
+  expect(calls.find((args) => args[1] === 'slack')).toEqual([
+    '--json',
+    'slack',
+    'askers',
+    'add',
+    'U0PEBBLE',
+  ]);
+  expect(byTestId('inbox-item')).toHaveLength(0);
+});

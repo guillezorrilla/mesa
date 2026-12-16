@@ -125,6 +125,12 @@ export function NotificationsMenu(props: {
       await inbox.refresh();
       return warningOf(result.data);
     });
+  const allow = (member: string) =>
+    act(async () => {
+      await run('slack.askers.add', { member });
+      await inbox.refresh();
+      return undefined;
+    });
   return (
     <>
       <Popover open={props.open} onOpenChange={props.onOpenChange}>
@@ -223,6 +229,7 @@ export function NotificationsMenu(props: {
                   if (!target.read) void mark('notifications.read', [target]);
                 }}
                 onFix={(command) => void fix(command)}
+                onAllow={(member) => void allow(member)}
                 onClear={(target) => void mark('notifications.clear', [target])}
                 onGateDone={async (refused) => {
                   setGateRefused(refused);

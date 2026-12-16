@@ -9,6 +9,7 @@ import {
   TriangleAlert,
   X,
 } from 'lucide-react';
+import { ExternalLink } from '@/components/ExternalLink';
 import { IconButton } from '@/components/IconButton';
 import { Muted } from '@/components/Muted';
 import { useOpenSettings } from '@/features/settings/useOpenSettings';
@@ -48,6 +49,8 @@ export function NotificationRow(props: {
   onOpen: (item: InboxItem) => void;
   onRead: (item: InboxItem) => void;
   onFix: (fix: InboxFix) => void;
+  /** Lets the Slack member a notice names ask. */
+  onAllow: (member: string) => void;
   onClear: (item: InboxItem) => void;
   /** After a gate option was picked: the refused resolve's reason, if any. */
   onGateDone: (refused?: string) => Promise<unknown>;
@@ -97,8 +100,23 @@ export function NotificationRow(props: {
         {item.gate && <GateOptions gate={item.gate} onDone={props.onGateDone} />}
         {item.kind === 'limit' && <LimitNotice item={item} onOpen={() => props.onOpen(item)} />}
         {item.kind === 'cleanup' && <CleanupSettingsButton />}
-        {item.kind === 'automation' && (
+        {item.kind === 'automation' && !item.slack && (
           <NoticeButton onClick={() => props.onOpen(item)}>Review automation</NoticeButton>
+        )}
+        {item.slack && (
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            {item.slack.allow && (
+              <NoticeButton
+                disabled={props.busy}
+                onClick={() => item.slack?.allow && props.onAllow(item.slack.allow)}
+              >
+                Allow
+              </NoticeButton>
+            )}
+            <ExternalLink href={item.slack.channel} className="text-xs hover:underline">
+              Open channel
+            </ExternalLink>
+          </div>
         )}
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1">
