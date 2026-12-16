@@ -195,6 +195,13 @@ fn a_fresh_start_archives_the_home_and_keeps_its_workers() {
         "{message}"
     );
     hook(&live, &home, "Stop");
+    let queued =
+        json!([{"id": "q1", "session": home, "text": "later", "at": "2026-01-01T10:00:00.000Z"}]);
+    let queue = ".mesa/default/phone-queue.json";
+    live.write(queue, &queued.to_string());
+    let (_, message) = refused(&live, &["bots", "fresh", "scout"], &[]);
+    assert!(message.contains("messages queued"), "{message}");
+    std::fs::remove_file(live.home.join(queue)).unwrap();
     let fresh = live.json(&["bots", "fresh", "scout", "--json"], &[])["data"].clone();
     assert_eq!(fresh["archived"], home.as_str());
     let new = fresh["session"].as_str().unwrap().to_owned();

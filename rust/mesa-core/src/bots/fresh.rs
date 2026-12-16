@@ -57,6 +57,12 @@ fn busy(call: &Call, bot: &Value, old: Option<&str>) -> Result<Option<&'static s
     {
         return Ok(Some("is paused with messages waiting"));
     }
+    let invalid = |message: String| Failure::new("invalid_config", message);
+    let queue = crate::phone::answer::queue_file(call).map_err(invalid)?;
+    let queued = crate::phone::queue::all(&queue).map_err(invalid)?;
+    if old.is_some_and(|old| queued.iter().any(|m| m["session"] == old)) {
+        return Ok(Some("has messages queued from the phone"));
+    }
     // Its pause ended the turn, which Claude Code logs nothing of.
     if bot.get("paused").is_some() {
         return Ok(None);

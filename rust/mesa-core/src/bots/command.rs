@@ -22,8 +22,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         "bots ask" => crate::bots::home::ask(call),
         "bots pause" => crate::bots::pause::pause(call),
         "bots resume" => crate::bots::pause::resume(call),
-        "bots fresh" => crate::bots::home::alone(call, call.arg("name"), |bot| {
-            crate::bots::fresh::fresh(call, bot)
+        "bots fresh" => crate::bots::pause::alone(call, call.arg("name"), |_| {
+            crate::bots::home::alone(call, call.arg("name"), |bot| {
+                crate::bots::fresh::fresh(call, bot)
+            })
         }),
         "bots heartbeat" => crate::bots::proactive::heartbeat(call),
         "bots checkins" => crate::bots::proactive::checkins(call),

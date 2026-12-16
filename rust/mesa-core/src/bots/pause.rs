@@ -43,8 +43,8 @@ fn each(
     Ok(if failed { ExitCode::from(2) } else { code })
 }
 
-/// `f` while nothing else pauses or resumes the bot `name`.
-fn alone<T>(
+/// `f` while nothing else pauses, resumes or starts over the bot `name`; taken before its Home's lock.
+pub(crate) fn alone<T>(
     call: &Call,
     name: &str,
     f: impl FnOnce(&Value) -> Result<T, Failure>,

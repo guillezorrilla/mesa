@@ -220,6 +220,11 @@ pub(crate) fn change<T>(
             let shown = vault.join(what).display().to_string();
             Failure::internal(format!("{shown} could not be written"))
         };
+        // First, so that a move that fails leaves the bot as it was.
+        if moves {
+            std::fs::rename(&folders[0], &folders[1])
+                .map_err(|_| unwritten(&reports::folder(now_name)))?;
+        }
         let now = crate::shared::state::now_ms();
         let was = previous.as_ref().map(|(fields, _)| fields);
         crate::vault::save::write_note(vault, &to, was, fields, &body, now)
@@ -228,10 +233,6 @@ pub(crate) fn change<T>(
         if of.renamed.is_some() {
             // A note that was never there has no file to take away.
             let _ = std::fs::remove_file(vault.join(&from));
-            if moves {
-                std::fs::rename(&folders[0], &folders[1])
-                    .map_err(|_| unwritten(&reports::folder(now_name)))?;
-            }
             relink(vault, of.bot, now_name).ok_or_else(|| unwritten("index.md"))?;
         }
         crate::vault::save::add_to_index(vault, &link, &format!("bot {now_name}"))
