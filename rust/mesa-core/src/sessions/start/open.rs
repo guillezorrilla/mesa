@@ -622,11 +622,11 @@ fn opened_for(call: &Call, config: Value, o: &Open, bot: Option<&Value>) -> Opti
         return refuse("agent_unavailable", &why);
     }
     let defaults = permission_modes::session_defaults(&ctx.config["agents"], permission);
-    if let Some(g) = goal
-        .as_mut()
-        .filter(|_| brief && bot.is_some() && agent == "codex")
-    {
-        g.push_str(&format!("\n\n{}", permission_modes::CODEX_SANDBOX_NOTE));
+    if let Some(g) = goal.as_mut().filter(|_| brief && bot.is_some()) {
+        g.push_str(&format!("\n\n{}", crate::bots::asks::mark::told()));
+        if agent == "codex" {
+            g.push_str(&format!("\n\n{}", permission_modes::CODEX_SANDBOX_NOTE));
+        }
     }
     let plan = o.mode == Some("plan");
     if plan && !agents::supports(&agent, "plan") {

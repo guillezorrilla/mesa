@@ -178,7 +178,10 @@ fn failure_items(runs: &[Value]) -> Option<Vec<Value>> {
 
 /// One notice per run of a bot's rule that waits for the person's yes, for as long as it waits.
 fn approval_items(runs: &[Value]) -> Vec<Value> {
-    let asks = |r: &&Value| r["status"] == "pending" && r["rule"]["run"] == "ask";
+    // A held ask has the notice of its ticket or pull request (bots/asks/brake.rs).
+    let asks = |r: &&Value| {
+        r["status"] == "pending" && r["rule"]["run"] == "ask" && !crate::bots::asks::brake::waits(r)
+    };
     let text = |v: &Value| v.as_str().unwrap_or_default().to_owned();
     runs.iter()
         .filter(asks)
@@ -228,8 +231,9 @@ fn budget_items(runs: &[Value]) -> Vec<Value> {
 }
 
 /// inbox.ts `projected`: the failed runs the run ledger holds, the runs of bots' rules that wait
-/// for a yes, the budgets they reached, the asks of those who may not ask a bot, the bots' open
-/// proposals, the pull requests their leads pass on, then the open gates of tasks.json.
+/// for a yes, the budgets they reached, the asks of those who may not ask a bot, the asks
+/// held as too many, the bots' open proposals, the pull requests their leads pass on, then the open
+/// gates of tasks.json.
 fn projected(call: &Call) -> Option<Vec<Value>> {
     let path = |key: &str| PathBuf::from(crate::profile::context::path_of(call, key));
     let ledger = crate::automations::scheduler::run_ledger(&path("automationState"))?;
@@ -238,6 +242,7 @@ fn projected(call: &Call) -> Option<Vec<Value>> {
     items.extend(approval_items(runs));
     items.extend(budget_items(runs));
     items.extend(crate::bots::asks::notice::items(runs));
+    items.extend(crate::bots::asks::brake::items(runs));
     items.extend(crate::bots::proposals::notice::items(call));
     items.extend(crate::bots::signoff::notice::items(call));
     items.extend(gate_items(read_json(&path("tasks"))?.as_ref())?);

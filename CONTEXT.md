@@ -216,6 +216,8 @@ A prompt that reaches a Bot from where the work is, found by each scheduler tick
 
 An Asker is who may ask it: the account the person is signed in with there, and those of `mesa bots set <name> askers <login,...>`, each a login, an email or an account id, for every place or for one (`github:pebble`). Nobody is known by a display name, which anyone can take. An ask of anyone else is not sent: its run is `skipped` and the Inbox has one notice that names them. ClickUp does not say who tagged a task, so a tag there asks only with the asker `clickup:tags`. An Asker's words that are not the person's are fenced as untrusted text.
 
+A comment with the line `(from a Mesa bot)` is a bot's and asks nobody: a Bot and its workers end each comment with it, as they write with the person's account. After three asks of one bot on one ticket or pull request within 10 minutes as the person, the next ones there are held: their runs are `pending`, the Inbox has one notice, and `mesa automations approve <id>` sends one.
+
 ## Bot goal
 
 What a Bot works toward for as long as the person wants it: one or more on its record in `bots.yaml`, each with an id (`g1`), its words and a state, `active`, `paused` or `done`. `mesa bots goals <name>` lists them with their Milestones, and `mesa bots goals add|edit|pause|resume|done|reopen|remove` change them, the person's to run. The bot brief, the Heartbeat and the Check-ins name only the active ones; a paused or finished one keeps its readings. With no active goal neither a Heartbeat nor a Check-in can be turned on.

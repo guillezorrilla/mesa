@@ -220,9 +220,10 @@ fn comment(lead: &str, signoff: &Value) -> String {
         ));
     }
     said.push_str(&format!(
-        "\nReviewed by {}; written by {}.",
+        "\nReviewed by {}; written by {}.\n\n{}",
         runs_on(&signoff["reviewer"]),
-        runs_on(&signoff["author"])
+        runs_on(&signoff["author"]),
+        crate::bots::asks::mark::MARK
     ));
     // Nobody is notified by a name the review quotes.
     said.replace('@', "@\u{200b}")

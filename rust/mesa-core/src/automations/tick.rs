@@ -278,6 +278,12 @@ fn claim(
             run["status"] = json!("skipped");
             run["endedAt"] = run["trigger"]["at"].clone();
             run["reason"] = json!(reason);
+        } else if let Some(since) =
+            crate::bots::asks::brake::held(ledger["runs"].as_array()?, &rule, &run["trigger"])
+        {
+            run["status"] = json!("pending");
+            run["trigger"]["held"] = since;
+            run["reason"] = json!(crate::bots::asks::brake::reason(rule["bot"].as_str()?));
         }
         ledger.get_mut("runs")?.as_array_mut()?.push(run);
     }
