@@ -62,17 +62,38 @@ pub fn say(json: bool, text: &str) -> ExitCode {
 
 /// A command's data with `--json` (its numbers as JSON.stringify prints them), else its text.
 pub fn say_data(json: bool, data: &serde_json::Value, text: &str) -> ExitCode {
-    if json && kept(&json!({"ok": true, "data": data})) {
-        return ExitCode::SUCCESS;
-    }
-    if json {
+    // The envelope is written around the data: a usage report is too large to copy for it.
+    if json && CAPTURE.with(|c| c.borrow().is_some()) {
+        kept(&json!({"ok": true, "data": data}));
+    } else if json {
+        let data = crate::shared::js_json::compact(data);
         print(
             std::io::stdout().lock(),
-            &crate::shared::js_json::compact(&json!({"ok": true, "data": data})),
+            &format!("{{\"ok\":true,\"data\":{data}}}"),
         );
     } else {
         print(std::io::stdout().lock(), text);
     }
+    ExitCode::SUCCESS
+}
+
+/// `say_data` with --json for `data` with `rows` first in it: they are too many to hold as JSON.
+pub fn say_rows<T: serde::Serialize>(rows: &[T], data: &serde_json::Value) -> ExitCode {
+    let capturing = CAPTURE.with(|c| c.borrow().is_some());
+    let rest = crate::shared::js_json::compact(data);
+    let comma = if rest == "{}" { "" } else { "," };
+    if capturing {
+        let mut whole = serde_json::Map::from_iter([("rows".to_owned(), json!(rows))]);
+        whole.extend(data.as_object().cloned().unwrap_or_default());
+        kept(&json!({"ok": true, "data": whole}));
+        return ExitCode::SUCCESS;
+    }
+    let mut out = std::io::BufWriter::new(std::io::stdout().lock());
+    // A closed pipe is the reader's choice, as in `print`.
+    let _ = write!(out, "{{\"ok\":true,\"data\":{{\"rows\":")
+        .and_then(|()| serde_json::to_writer(&mut out, rows).map_err(Into::into))
+        .and_then(|()| writeln!(out, "{comma}{}}}", &rest[1..]))
+        .and_then(|()| out.flush());
     ExitCode::SUCCESS
 }
 

@@ -1,0 +1,272 @@
+//! The usage ledger (`usage.json`): every reading of every session, with the stamps of what was
+//! read. It holds hundreds of thousands of rows, so a row is typed, never a JSON tree: one tree a
+//! row took gigabytes.
+
+use std::collections::HashMap;
+use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+use std::path::Path;
+
+use serde::{Deserialize, Serialize, Serializer};
+use serde_json::{Map, Value, json};
+
+use crate::shared::js_json::number;
+
+/// One reading: what an agent said a message or turn charged.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Row {
+    pub id: String,
+    pub session: String,
+    pub agent: String,
+    pub native_session_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    pub at: String,
+    pub source: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tier: Option<String>,
+    pub tokens: Tokens,
+    pub price_version: Option<String>,
+    #[serde(serialize_with = "as_js")]
+    pub estimated_cost_usd: Option<f64>,
+}
+
+/// A reading's tokens, each unknown when its agent did not say.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Tokens {
+    pub input: Option<u64>,
+    pub output: Option<u64>,
+    pub cache_read: Option<u64>,
+    pub cache_write: Option<u64>,
+    #[serde(rename = "cacheWrite5m")]
+    pub cache_write_5m: Option<u64>,
+    #[serde(rename = "cacheWrite1h")]
+    pub cache_write_1h: Option<u64>,
+}
+
+/// A number as JavaScript prints it: 5, not 5.0.
+fn as_js<S: Serializer>(n: &Option<f64>, s: S) -> Result<S::Ok, S::Error> {
+    n.map(number).serialize(s)
+}
+
+impl Row {
+    fn valid(&self) -> bool {
+        ["claude", "codex", "antigravity"].contains(&self.agent.as_str())
+            && ["claude-transcript", "codex-rollout"].contains(&self.source.as_str())
+            && crate::shared::schema::iso_datetime(&self.at)
+            && self.estimated_cost_usd.is_none_or(|n| n >= 0.0)
+    }
+}
+
+/// The rows, each read source's stamp and each session's place in its hook log.
+#[derive(Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Ledger {
+    pub rows: Vec<Row>,
+    pub sources: Map<String, Value>,
+    #[serde(default)]
+    pub hooks: Map<String, Value>,
+}
+
+/// The file as it was read: changed since when its size or time differs.
+type Seen = Option<(u64, std::time::SystemTime)>;
+
+fn seen(file: &Path) -> Seen {
+    let meta = std::fs::metadata(file).ok()?;
+    Some((meta.len(), meta.modified().ok()?))
+}
+
+/// The ledger in `file`, empty when there is none; `None` for one that does not read.
+pub fn read(file: &Path) -> Option<(Ledger, Seen)> {
+    let stamp = seen(file);
+    if stamp.is_none() {
+        return Some((Ledger::default(), None));
+    }
+    let bytes = std::fs::read(file).ok()?;
+    // The first ledgers were the rows alone.
+    let ledger = if bytes.trim_ascii_start().starts_with(b"[") {
+        Ledger {
+            rows: serde_json::from_slice(&bytes).ok()?,
+            ..Ledger::default()
+        }
+    } else {
+        serde_json::from_slice(&bytes).ok()?
+    };
+    let valid = ledger.rows.iter().all(Row::valid)
+        && ledger.sources.values().all(|s| source_of(s).is_some())
+        && ledger.hooks.values().all(|h| hook_of(h).is_some());
+    valid.then_some((ledger, stamp))
+}
+
+/// `fresh` rows, `sources` and `hooks` merged into the ledger in `file` and written, over what
+/// another process added since `ledger` was read.
+pub fn add(
+    file: &Path,
+    (ledger, stamp): (Ledger, Seen),
+    fresh: Vec<Row>,
+    sources: Map<String, Value>,
+    hooks: &Map<String, Value>,
+) -> Option<Ledger> {
+    let same = fresh.is_empty()
+        && sources.is_empty()
+        && hooks
+            .iter()
+            .all(|(id, hook)| ledger.hooks.get(id) == Some(hook));
+    if same {
+        return Some(ledger);
+    }
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(file.parent()?)
+        .ok()?;
+    let _lock = crate::shared::state::Lock::take_file(file)?;
+    let current = if seen(file) == stamp {
+        ledger
+    } else {
+        drop(ledger);
+        read(file)?.0
+    };
+    let next = merge(current, fresh, sources, hooks)?;
+    let size = stamp.map_or(0, |(size, _)| usize::try_from(size).unwrap_or(0));
+    let mut text = Vec::with_capacity(size + (1 << 20));
+    serde_json::to_writer(&mut text, &next).ok()?;
+    text.push(b'\n');
+    let mode = std::fs::metadata(file).map_or(0o600, |m| m.permissions().mode() & 0o777);
+    crate::shared::state::write_atomic(file, &text, mode)?;
+    Some(next)
+}
+
+/// Fresh rows over the ledger's by id, sorted by time then id; sources and hook stamps over the old.
+fn merge(
+    mut ledger: Ledger,
+    fresh: Vec<Row>,
+    sources: Map<String, Value>,
+    hooks: &Map<String, Value>,
+) -> Option<Ledger> {
+    let mut new: HashMap<String, Row> = HashMap::with_capacity(fresh.len());
+    for row in fresh {
+        new.insert(row.id.clone(), row);
+    }
+    for row in &mut ledger.rows {
+        if let Some(newer) = new.remove(&row.id) {
+            *row = newer;
+        }
+    }
+    ledger.rows.extend(new.into_values());
+    let cmp = crate::shared::collate::locale_cmp;
+    ledger
+        .rows
+        .sort_by(|a, b| cmp(&a.at, &b.at).then_with(|| cmp(&a.id, &b.id)));
+    ledger.sources.extend(sources);
+    for (id, hook) in hooks {
+        let prior = ledger.hooks.get(id);
+        let union = |k: &str| -> Vec<Value> {
+            let mut all: Vec<Value> = Vec::new();
+            for v in prior
+                .and_then(|p| p[k].as_array())
+                .into_iter()
+                .flatten()
+                .chain(hook[k].as_array().into_iter().flatten())
+            {
+                if !all.contains(v) {
+                    all.push(v.clone());
+                }
+            }
+            all
+        };
+        let offset = prior
+            .and_then(|p| p["offset"].as_f64())
+            .unwrap_or(0.0)
+            .max(hook["offset"].as_f64()?);
+        let merged = json!({"offset": number(offset), "nativeIds": union("nativeIds"), "changedIds": union("changedIds")});
+        ledger.hooks.insert(id.clone(), merged);
+    }
+    Some(ledger)
+}
+
+/// A field of a strict object: its name and its check.
+type Field<'a> = (&'a str, fn(&Value) -> bool);
+
+/// `v` when it is an object of exactly `fields`, each passing its check.
+fn strict<'a>(v: &'a Value, fields: &[Field]) -> Option<&'a Value> {
+    let o = v.as_object()?;
+    let whole = o.len() == fields.len()
+        && fields
+            .iter()
+            .all(|(name, check)| o.get(*name).is_some_and(check));
+    whole.then_some(v)
+}
+
+fn safe_int(v: &Value) -> bool {
+    v.as_f64()
+        .is_some_and(|n| n.fract() == 0.0 && n.abs() <= 9_007_199_254_740_991.0)
+}
+
+fn source_of(v: &Value) -> Option<&Value> {
+    strict(
+        v,
+        &[
+            ("session", Value::is_string),
+            ("nativeSessionId", Value::is_string),
+            ("file", Value::is_string),
+            ("size", safe_int),
+            ("mtimeMs", Value::is_number),
+            ("reader", |v| {
+                safe_int(v) && v.as_f64().is_some_and(|n| n > 0.0)
+            }),
+        ],
+    )
+}
+
+pub(crate) fn hook_of(v: &Value) -> Option<&Value> {
+    let strings: fn(&Value) -> bool =
+        |v| v.as_array().is_some_and(|a| a.iter().all(Value::is_string));
+    strict(
+        v,
+        &[
+            ("offset", |v| {
+                safe_int(v) && v.as_f64().is_some_and(|n| n >= 0.0)
+            }),
+            ("nativeIds", strings),
+            ("changedIds", strings),
+        ],
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn row(id: &str, input: u64) -> Row {
+        serde_json::from_value(json!({"id": id, "session": "s", "agent": "claude",
+            "nativeSessionId": "n", "at": "2026-01-01T00:00:00Z", "source": "claude-transcript",
+            "tokens": {"input": input, "output": 1, "cacheRead": 0, "cacheWrite": 0,
+                "cacheWrite5m": null, "cacheWrite1h": null},
+            "priceVersion": null, "estimatedCostUsd": null}))
+        .unwrap()
+    }
+
+    #[test]
+    fn what_another_process_added_meanwhile_stays() {
+        let dir = std::env::temp_dir().join(format!(
+            "mesa-ledger-{}",
+            crate::shared::state::uuid().unwrap()
+        ));
+        let file = dir.join("usage.json");
+        let none = Map::new();
+        let (first, second) = (read(&file).unwrap(), read(&file).unwrap());
+        add(&file, first, vec![row("a", 1)], Map::new(), &none).unwrap();
+        let both = add(&file, second, vec![row("b", 2)], Map::new(), &none).unwrap();
+        let ids: Vec<&str> = both.rows.iter().map(|r| r.id.as_str()).collect();
+        assert_eq!(ids, ["a", "b"]);
+        // A newer reading of the same message replaces it.
+        let now = read(&file).unwrap();
+        assert_eq!(now.0, both);
+        let next = add(&file, now, vec![row("a", 9)], Map::new(), &none).unwrap();
+        assert_eq!(next.rows.len(), 2);
+        assert_eq!(next.rows[0].tokens.input, Some(9));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}

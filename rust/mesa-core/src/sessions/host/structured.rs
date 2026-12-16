@@ -40,7 +40,7 @@ fn waiting_request(lines: &[&str], agent: &str) -> Option<Option<Waiting>> {
         None => pending.push(w),
     };
     for line in lines {
-        let Some(entry) = crate::shared::js_json::parse(line)? else {
+        let Some(entry) = crate::shared::js_json::parse_lossy(line) else {
             continue;
         };
         // `entry.at` of a null line throws in the original.

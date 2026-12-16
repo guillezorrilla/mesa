@@ -6,6 +6,7 @@ publish = false
 description = "Mesa's logic, by domain: every command the mesa binary answers"
 
 [dependencies]
+serde = { version = "1", features = ["derive"] }
 cli-help = { path = "../crates/cli-help" }
 serde_json = { version = "1", features = ["preserve_order"] }
 profile-paths = { path = "../crates/profile-paths" }

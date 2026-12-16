@@ -293,7 +293,7 @@ pub(crate) fn first_prompt(file: &Path, agent: &str) -> Option<(Option<String>, 
     let unsure = std::cell::Cell::new(false);
     let found = |head: &str| -> Option<Option<String>> {
         for raw in head.split('\n') {
-            let line = match crate::shared::js_json::parse(raw)? {
+            let line = match crate::shared::js_json::parse_lossy(raw) {
                 None => continue,
                 Some(Value::Null) => return None,
                 Some(line) => line,
@@ -342,7 +342,7 @@ pub(crate) fn prompts(file: &Path, agent: &str, count: usize) -> Vec<String> {
     let found = |head: &str| -> Vec<String> {
         let mut prompts = Vec::new();
         for raw in head.split('\n') {
-            let Some(Some(line)) = crate::shared::js_json::parse(raw) else {
+            let Some(line) = crate::shared::js_json::parse_lossy(raw) else {
                 continue;
             };
             for text in user_texts(&line, agent).unwrap_or_default() {
@@ -534,7 +534,7 @@ pub(crate) fn plain(held: Option<String>) -> Option<Option<String>> {
 
 /// JSON.parse of a line (shared/js_json.rs), `Some(None)` when it is no object or does not parse.
 pub(crate) fn parsed(line: &str) -> Option<Option<serde_json::Map<String, Value>>> {
-    Some(match crate::shared::js_json::parse(line)? {
+    Some(match crate::shared::js_json::parse_lossy(line) {
         Some(Value::Object(entry)) => Some(entry),
         _ => None,
     })

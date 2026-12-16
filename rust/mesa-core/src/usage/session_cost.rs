@@ -95,9 +95,10 @@ pub fn cost(sessions: &Path, costs: &Path, config: &Path, record: &Value) -> Opt
             })?;
             for reading in readings {
                 let Some(reading) = reading? else { continue };
-                let (_, cost) = pricing.price(&reading)?;
-                let key = reading["id"].as_str()?.to_owned();
-                tally["readings"][key] = json!({"at": reading["at"], "cost": cost});
+                let row: crate::usage::ledger::Row = serde_json::from_value(reading).ok()?;
+                let (model, tier) = (row.model.as_deref(), row.tier.as_deref());
+                let (_, cost) = pricing.price(model, tier, &row.tokens);
+                tally["readings"][row.id] = json!({"at": row.at, "cost": cost.map(number)});
             }
             tally["files"][name] = json!({"offset": offset, "size": size,
                 "mtimeMs": number(mtime), "tail": tail_of(source, offset)?});
@@ -149,7 +150,7 @@ fn valid(t: &Value) -> bool {
     let count = |v: &Value| v.as_u64().is_some();
     only(o, &["prices", "hook", "transcripts", "files", "readings"])
         && o["prices"].is_string()
-        && crate::usage::service::hook_of(&o["hook"]).is_some()
+        && crate::usage::ledger::hook_of(&o["hook"]).is_some()
         && each(&o["transcripts"], &Value::is_string)
         && each(&o["files"], &|f| {
             f.as_object().is_some_and(|f| {

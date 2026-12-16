@@ -88,6 +88,31 @@ pub fn parse_strings(text: &str) -> Option<Option<Value>> {
     }
 }
 
+/// `JSON.parse(text)` for a log or transcript Mesa only reads, where one odd value must not hide
+/// the rest: a lone surrogate (half an emoji a tool cut) reads as U+FFFD and a number past f64 as
+/// null. `None` for a line that is not JSON. Never for a file that is written back (`parse`).
+pub fn parse_lossy(text: &str) -> Option<Value> {
+    ::js_json::parse(text).map(|js| lossy_value(&js))
+}
+
+fn lossy_value(js: &::js_json::Js) -> Value {
+    use ::js_json::Js;
+    match js {
+        Js::Bool(b) => Value::Bool(*b),
+        Js::Num(n) if n.is_finite() => number(*n),
+        Js::Str(units) => Value::String(String::from_utf16_lossy(units)),
+        Js::Arr(items) => Value::Array(items.iter().map(lossy_value).collect()),
+        Js::Obj(entries) => Value::Object(
+            entries
+                .iter()
+                .map(|(k, v)| (String::from_utf16_lossy(k), lossy_value(v)))
+                .collect(),
+        ),
+        // JSON.parse makes none of the rest.
+        _ => Value::Null,
+    }
+}
+
 /// `JSON.parse(text)` holding every value JS reads: a lone surrogate, a number past f64
 /// (Infinity) and a marker-shaped object as the js-json unit's bridge markers (`marker`), a key
 /// with a lone surrogate as `key_of` holds it, all of which the writers here and in shared/yaml.rs print

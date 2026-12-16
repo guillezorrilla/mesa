@@ -3,12 +3,15 @@
 //! each agent's transcript lookup (claude `transcriptFile`, codex `rolloutForThread`). `None` is
 //! unsure: a line serde_json refuses where JSON.parse may not, a time V8 may read another way.
 
+use std::collections::HashMap;
+use std::collections::hash_map::Entry;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value, json};
 
 use crate::sessions::native::history::{codex_home, env_dir, parsed, rollout_files};
+use crate::usage::ledger::Row;
 
 /// Whether a folder from the environment joins as Node's path.join would leave it: absolute, no
 /// empty, `.` or `..` part, no trailing slash.
@@ -91,29 +94,10 @@ pub fn files(agent: &str, file: &Path) -> Option<Vec<PathBuf>> {
     Some(out)
 }
 
-/// readline's lines of a file (crlfDelay Infinity): split at \n, \r\n and \r, the last kept
-/// when it is not empty.
-fn lines(file: &Path) -> std::io::Result<Vec<String>> {
-    let text = String::from_utf8_lossy(&fs::read(file)?).into_owned();
-    let mut out = Vec::new();
-    let mut line = String::new();
-    let mut chars = text.chars().peekable();
-    while let Some(c) = chars.next() {
-        match c {
-            '\n' => out.push(std::mem::take(&mut line)),
-            '\r' => {
-                if chars.peek() == Some(&'\n') {
-                    chars.next();
-                }
-                out.push(std::mem::take(&mut line));
-            }
-            c => line.push(c),
-        }
-    }
-    if !line.is_empty() {
-        out.push(line);
-    }
-    Ok(out)
+/// readline's lines of a file (crlfDelay Infinity): split at \n, \r\n and \r.
+fn lines(text: &str) -> impl Iterator<Item = &str> {
+    text.split('\n')
+        .flat_map(|line| line.strip_suffix('\r').unwrap_or(line).split('\r'))
 }
 
 /// usage/records.ts `count`: a safe, non-negative integer, else null.
@@ -143,30 +127,47 @@ pub fn read(
     files: &[PathBuf],
     session: &str,
     native: &str,
-) -> std::io::Result<Option<Vec<Value>>> {
-    let mut all = Vec::new();
+) -> std::io::Result<Option<Vec<Row>>> {
+    let mut rows = Vec::new();
+    let mut at = HashMap::new();
+    // One file at a time: a session's transcripts can be gigabytes together.
     for file in files {
-        all.extend(lines(file)?);
+        let text = String::from_utf8(fs::read(file)?)
+            .unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned());
+        let sure = match agent {
+            "claude" => claude(lines(&text), session, native, &mut rows, &mut at),
+            _ => codex(lines(&text), session, native, &mut rows),
+        };
+        if sure.is_none() {
+            return Ok(None);
+        }
     }
-    Ok(match agent {
-        "claude" => claude(&all, session, native),
-        _ => codex(&all, session, native),
-    })
+    Ok(Some(rows))
 }
 
-/// `claudeUsage`: each line's reading (`claudeReading`), a repeated message id updating its first.
-fn claude(lines: &[String], session: &str, native: &str) -> Option<Vec<Value>> {
-    let mut readings: Vec<Value> = Vec::new();
+/// `claudeUsage`: each line's reading (`claudeReading`) added to `rows`, a repeated message id
+/// updating its first, whose place `at` keeps.
+fn claude<'a>(
+    lines: impl Iterator<Item = &'a str>,
+    session: &str,
+    native: &str,
+    rows: &mut Vec<Row>,
+    at: &mut HashMap<String, usize>,
+) -> Option<()> {
     for line in lines {
         let Some(reading) = claude_reading(line, session, native)? else {
             continue;
         };
-        match readings.iter_mut().find(|r| r["id"] == reading["id"]) {
-            Some(slot) => *slot = reading,
-            None => readings.push(reading),
+        let row: Row = serde_json::from_value(reading).ok()?;
+        match at.entry(row.id.clone()) {
+            Entry::Occupied(slot) => rows[*slot.get()] = row,
+            Entry::Vacant(slot) => {
+                slot.insert(rows.len());
+                rows.push(row);
+            }
         }
     }
-    Some(readings)
+    Some(())
 }
 
 /// `claudeReading` through `usageLine`.
@@ -176,8 +177,13 @@ pub(crate) fn claude_reading(line: &str, session: &str, native: &str) -> Option<
     {
         return Some(None);
     }
-    let Some(entry) = parsed(line)? else {
-        return Some(None);
+    // serde_json is several times faster; what it refuses (a broken character) `parsed` reads.
+    let entry = match serde_json::from_str(line) {
+        Ok(entry) => entry,
+        Err(_) => match parsed(line)? {
+            Some(entry) => entry,
+            None => return Some(None),
+        },
     };
     let message = entry.get("message").and_then(Value::as_object);
     let usage = match message.and_then(|m| m.get("usage")) {
@@ -229,7 +235,10 @@ pub(crate) fn claude_reading(line: &str, session: &str, native: &str) -> Option<
         ("service_tier", &["standard"][..], ""),
         ("inference_geo", &["not_available", "global"][..], "geo-"),
     ] {
-        let Some(v) = usage.get(key) else { continue };
+        // Claude Code's own messages (no model) say null.
+        let Some(v) = usage.get(key).filter(|v| !v.is_null()) else {
+            continue;
+        };
         if v.as_str().is_some_and(|s| plain_values.contains(&s)) {
             continue;
         }
@@ -262,8 +271,12 @@ pub(crate) fn claude_reading(line: &str, session: &str, native: &str) -> Option<
 }
 
 /// `codexUsage`: a reading per token_count total that grew, the turn's model with it.
-fn codex(lines: &[String], session: &str, native: &str) -> Option<Vec<Value>> {
-    let mut rows: Vec<Value> = Vec::new();
+fn codex<'a>(
+    lines: impl Iterator<Item = &'a str>,
+    session: &str,
+    native: &str,
+    rows: &mut Vec<Row>,
+) -> Option<()> {
     let mut previous = [0.0f64; 4];
     let mut model: Option<String> = None;
     for line in lines {
@@ -350,14 +363,36 @@ fn codex(lines: &[String], session: &str, native: &str) -> Option<Vec<Value>> {
         );
         row.insert("priceVersion".into(), Value::Null);
         row.insert("estimatedCostUsd".into(), Value::Null);
-        rows.push(Value::Object(row));
+        rows.push(serde_json::from_value(Value::Object(row)).ok()?);
     }
-    Some(rows)
+    Some(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_broken_character_hides_no_reading_and_a_repeated_message_counts_once() {
+        let line = |id: &str, output: u64, text: &str| {
+            format!(
+                r#"{{"type":"assistant","timestamp":"2026-01-01T00:00:00Z","message":{{"id":"{id}","content":"{text}","usage":{{"input_tokens":1,"output_tokens":{output}}}}}}}"#
+            )
+        };
+        let text = [
+            line("a", 1, r"half \ud83d"),
+            line("b", 2, ""),
+            line("a", 3, ""),
+        ]
+        .join("\r\n");
+        let (mut rows, mut at) = (Vec::new(), HashMap::new());
+        claude(lines(&text), "s", "n", &mut rows, &mut at).unwrap();
+        let read: Vec<_> = rows
+            .iter()
+            .map(|r| (r.id.as_str(), r.tokens.output))
+            .collect();
+        assert_eq!(read, [("claude:n:a", Some(3)), ("claude:n:b", Some(2))]);
+    }
 
     #[test]
     fn codex_charges_what_its_totals_grew() {
@@ -367,15 +402,16 @@ mod tests {
                 "output_tokens": output, "cache_write_input_tokens": 0}}}})
             .to_string()
         };
-        let lines = vec![
+        let lines = [
             line("2026-01-01T00:00:00Z", 100, 10, 5),
             line("2026-01-01T00:00:01Z", 100, 10, 5),
             line("2026-01-01T00:00:02Z", 50, 0, 1),
             line("2026-01-01T00:00:03Z", 300, 30, 9),
         ];
-        let rows = codex(&lines, "s", "n").unwrap();
+        let mut rows = Vec::new();
+        codex(lines.iter().map(String::as_str), "s", "n", &mut rows).unwrap();
         assert_eq!(rows.len(), 2);
-        assert_eq!(rows[1]["tokens"]["input"], 180);
-        assert_eq!(rows[1]["id"], "codex:n:2");
+        assert_eq!(rows[1].tokens.input, Some(180));
+        assert_eq!(rows[1].id, "codex:n:2");
     }
 }

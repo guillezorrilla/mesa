@@ -1,8 +1,9 @@
 //! A session's hook event log as sessions/signals/hook-events.ts `readHookEvents` reads it
 //! (`sessions/events/<id>.jsonl`, oldest first by `at`), and what an event means as a state
-//! (agents/claude/hook-state.ts, agents/codex/hook-state.ts). A log that is not UTF-8, a line
-//! serde_json and JSON.parse could read apart, or times shared/collate.rs cannot order go to the original.
+//! (agents/claude/hook-state.ts, agents/codex/hook-state.ts). A line with a broken character still
+//! reads (`js_json::parse_lossy`); one that is not JSON is skipped.
 
+use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 
 use serde_json::{Map, Value};
@@ -15,7 +16,6 @@ pub fn read(dir: &Path, id: &str) -> Option<Vec<Map<String, Value>>> {
 /// `readHookEvents(eventsDir, id, maxBytes)`: a log past `max` bytes read from its last `max`,
 /// from the first whole line in them.
 pub fn read_tail(dir: &Path, id: &str, max: Option<u64>) -> Option<Vec<Map<String, Value>>> {
-    use std::io::{Read, Seek, SeekFrom};
     if !crate::profile::context::is_session_id(id) {
         return Some(Vec::new());
     }
@@ -36,11 +36,11 @@ pub fn read_tail(dir: &Path, id: &str, max: Option<u64>) -> Option<Vec<Map<Strin
                 None => text,
             }
         }
-        _ => String::from_utf8(std::fs::read(file).ok()?).ok()?,
+        _ => String::from_utf8_lossy(&std::fs::read(file).ok()?).into_owned(),
     };
     let mut events = Vec::new();
     for line in text.split('\n') {
-        if let Some(Value::Object(e)) = crate::shared::js_json::parse(line)?
+        if let Some(Value::Object(e)) = crate::shared::js_json::parse_lossy(line)
             && e.get("event").is_some_and(Value::is_string)
             && e.get("at").is_some_and(Value::is_string)
         {
@@ -60,10 +60,12 @@ pub fn scan(dir: &Path, id: &str, offset: u64) -> Option<(Vec<Map<String, Value>
     if !crate::profile::context::is_session_id(id) || !file.exists() {
         return Some((Vec::new(), offset));
     }
-    let bytes = std::fs::read(&file).ok()?;
-    let size = bytes.len() as u64;
+    let mut log = std::fs::File::open(&file).ok()?;
+    let size = log.metadata().ok()?.len();
     let start = if offset <= size { offset } else { 0 };
-    let tail = &bytes[usize::try_from(start).ok()?..];
+    log.seek(SeekFrom::Start(start)).ok()?;
+    let mut tail = Vec::new();
+    log.read_to_end(&mut tail).ok()?;
     let complete = tail.iter().rposition(|b| *b == b'\n').map_or(0, |i| i + 1);
     let mut found = Vec::new();
     for line in tail[..complete].split(|b| *b == b'\n') {
@@ -169,6 +171,30 @@ pub fn state(agent: &str, e: &Map<String, Value>) -> Option<Option<&'static str>
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn half_an_emoji_in_one_event_hides_no_other() {
+        let dir = std::env::temp_dir().join(format!("mesa-events-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let log = concat!(
+            r#"{"event":"PostToolUse","at":"2026-01-01T00:00:00Z","payload":{"tool_response":"cut \ud83d"}}"#,
+            "\n",
+            r#"{"event":"Stop","at":"2026-01-01T00:00:01Z"}"#,
+            "\n"
+        );
+        std::fs::write(dir.join("ab12cd34.jsonl"), log).unwrap();
+        let events = read(&dir, "ab12cd34").unwrap();
+        assert_eq!(events.len(), 2);
+        assert_eq!(
+            events[0]["payload"]["tool_response"]
+                .as_str()
+                .map(|t| t.ends_with(char::REPLACEMENT_CHARACTER)),
+            Some(true)
+        );
+        let (found, end) = scan(&dir, "ab12cd34", 0).unwrap();
+        assert_eq!((found.len(), end), (2, log.len() as u64));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn hook_states_as_core_reads_them() {

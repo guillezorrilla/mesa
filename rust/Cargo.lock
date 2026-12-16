@@ -674,6 +674,7 @@ dependencies = [
  "regress",
  "release-notes",
  "rustls",
+ "serde",
  "serde_json",
  "sha2",
  "tungstenite",

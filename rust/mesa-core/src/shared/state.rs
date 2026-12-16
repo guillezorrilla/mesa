@@ -265,7 +265,7 @@ impl Lock {
     }
 
     /// `file`'s lock, as `withFileLock` waits for it; a lock still held is `None`.
-    fn take_file(file: &Path) -> Option<Lock> {
+    pub(crate) fn take_file(file: &Path) -> Option<Lock> {
         Lock::wait(&PathBuf::from(format!("{}.lock", file.to_str()?)), 400, 5)?.ok()
     }
 
