@@ -6,7 +6,8 @@ use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
-use crate::slack::{agent, api, hand, mark, mentions, settings, tokens};
+use crate::slack::names::label;
+use crate::slack::{agent, api, default_bot, mark, mentions, settings, tokens};
 
 /// The connected app `slack`, as every Slack command shows it.
 pub(crate) fn row(slack: &Value) -> Value {
@@ -36,10 +37,7 @@ pub(crate) fn text(row: &Value) -> String {
         ),
         _ => format!("connected: {}", text(&row["team"]["name"])),
     }];
-    let bot = match row["bot"]["name"].as_str() {
-        Some(name) => format!("{name} ({})", text(&row["bot"]["id"])),
-        None => text(&row["bot"]["id"]),
-    };
+    let bot = label(row["bot"]["name"].as_str(), &text(&row["bot"]["id"]));
     lines.push(format!("bot: {bot}"));
     lines.push(format!("me: {}", text(&row["me"])));
     let askers = row["askers"].as_array().map_or(0, Vec::len);
@@ -107,7 +105,7 @@ pub(crate) fn answer(call: &Call) -> Result<ExitCode, Failure> {
         let data = json!({"connected": false, "status": "disconnected"});
         return Ok(say_data(call.json, &data, &text(&data)));
     };
-    let tokens = tokens::read(&crate::profile::context::current(call))?;
+    let tokens = tokens::of(call)?;
     let mut row = row(&slack);
     check(&mut row, tokens.as_ref().map(|t| t.bot.as_str()));
     let agent = agent::agent(call)?;
@@ -116,7 +114,7 @@ pub(crate) fn answer(call: &Call) -> Result<ExitCode, Failure> {
     for (key, value) in mark::shown(&mark::file(call)) {
         row[key] = value;
     }
-    if let Some(bot) = hand::default(&slack, &crate::bots::store::list(call)?) {
+    if let Some(bot) = default_bot::of(&slack, &crate::bots::store::list(call)?) {
         row["defaultBot"] = bot["name"].clone();
     }
     row["refusedUntold"] = json!(mentions::untold(&mentions::file(call)));

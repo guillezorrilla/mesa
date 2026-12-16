@@ -12,7 +12,7 @@ use crate::cli::output::{Failure, say_data};
 use crate::decisions::{guardrail, guardrail_gate};
 use crate::notifications::hook_notice::hash20;
 use crate::shared::state::{self, Lock};
-use crate::slack::{api, asks, hand, mentions, parts, post, settings};
+use crate::slack::{api, asks, mentions, parts, post, settings, tokens};
 
 /// Between two messages: Slack takes about one a second in a channel.
 const PAUSE: Duration = Duration::from_secs(1);
@@ -57,7 +57,7 @@ fn no_secret(call: &Call, id: &str, text: &str) -> Result<(), Failure> {
 }
 
 pub(crate) fn answer(call: &Call) -> Result<ExitCode, Failure> {
-    settings::read(call)?.ok_or_else(settings::not_connected)?;
+    settings::connected(call)?;
     let id = call.arg("ask");
     let file = mentions::file(call);
     let text = match call.one("text") {
@@ -78,7 +78,7 @@ pub(crate) fn answer(call: &Call) -> Result<ExitCode, Failure> {
         .ok_or_else(|| Failure::new("locked", "another answer is being posted; try again"))?;
     let mention = mine(call, &file, id)?;
     no_secret(call, id, &text)?;
-    let token = hand::token(call).ok_or_else(settings::not_connected)?;
+    let token = tokens::bot(call).ok_or_else(settings::not_connected)?;
     let parts = parts::parts(&text);
     // The same text given again goes on where it stopped.
     let digest = hash20(&text);

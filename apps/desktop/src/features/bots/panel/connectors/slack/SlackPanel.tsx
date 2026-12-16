@@ -1,16 +1,12 @@
 import { timeAgo } from '@mesa/core/browser';
-import { ChevronDown } from 'lucide-react';
 import { useState } from 'react';
 import { Muted } from '@/components/Muted';
-import { PickMenu } from '@/components/PickMenu';
 import { Button } from '@/components/ui/button';
 import type { useChange } from '@/lib/useChange';
 import { useCommand } from '@/lib/useCommand';
-import { BotAvatar } from '../../../avatar/BotAvatar';
-import { botLabel } from '../../../botName';
-import { useBotsContext } from '../../../useBots';
-import { AskLine } from '../HowToAsk';
+import { AskLine } from '../AskLine';
 import { PeopleField } from '../PeopleField';
+import { DefaultBotField } from './DefaultBotField';
 import { DisconnectSlackDialog } from './DisconnectSlackDialog';
 import { SlackAsks } from './SlackAsks';
 import { type ConnectedSlack, deafWords, gapWords } from './slackWords';
@@ -76,24 +72,22 @@ export function SlackPanel(props: {
       <ul aria-label="How to ask in Slack">
         <AskLine words={`@${app} ${bot}`} after=" then your question, in a channel it is in" />
       </ul>
-      <DefaultBot
+      <DefaultBotField
         of={slack.defaultBot}
         disabled={acting}
         onPick={(name) => change('slack.default', { bot: name })}
       />
-      <div className="space-y-1.5">
-        <Muted size="xs">Who can ask. Asks run on this Mac with your access.</Muted>
-        <PeopleField
-          label="Who can ask in Slack"
-          people={people.map(({ id, name }) => ({ key: id, name: name ?? id, id: name && id }))}
-          disabled={acting}
-          add="Add a member id"
-          field={{ label: 'Their Slack member id', placeholder: 'U...' }}
-          onAdd={(typed) => set(typed.trim(), true)}
-          onRemove={(member) => set(member, false)}
-        />
+      <PeopleField
+        label="Who can ask in Slack"
+        people={people.map(({ id, name }) => ({ key: id, name: name ?? id, id: name && id }))}
+        disabled={acting}
+        add="Add a member id"
+        field={{ label: 'Their Slack member id', placeholder: 'U...' }}
+        onAdd={(typed) => set(typed.trim(), true)}
+        onRemove={(member) => set(member, false)}
+      >
         {!slack.asks && <Muted size="xs">Asks are off: only you can ask.</Muted>}
-      </div>
+      </PeopleField>
       <SlackAsks bot={bot} />
       <div className="flex justify-end">
         <Button
@@ -115,41 +109,5 @@ export function SlackPanel(props: {
         />
       )}
     </>
-  );
-}
-
-/** The bot asked when a mention names none, with its picker. */
-function DefaultBot(props: {
-  of: string | undefined;
-  disabled: boolean;
-  onPick: (name: string) => unknown;
-}) {
-  const bots = useBotsContext()?.bots ?? [];
-  const picked = bots.find(({ name }) => name === props.of);
-  return (
-    <div className="flex items-center justify-between gap-3">
-      <Muted size="xs">When no bot is named</Muted>
-      <PickMenu
-        label="The bot asked when none is named"
-        search="Find a bot"
-        empty="No bot by that name"
-        items={bots.map(({ name }) => ({ value: name, name: botLabel(name) }))}
-        picked={props.of ? [props.of] : []}
-        onPick={props.onPick}
-        trigger={
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={props.disabled}
-            aria-label={`When no bot is named: ${props.of ? botLabel(props.of) : 'nobody'}`}
-          >
-            {picked && <BotAvatar avatar={picked.avatar} size={16} />}
-            {props.of ? botLabel(props.of) : 'Pick a bot'}
-            <ChevronDown aria-hidden className="text-muted-foreground" />
-          </Button>
-        }
-      />
-    </div>
   );
 }

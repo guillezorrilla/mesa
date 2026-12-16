@@ -9,7 +9,6 @@ import {
   TriangleAlert,
   X,
 } from 'lucide-react';
-import { ExternalLink } from '@/components/ExternalLink';
 import { IconButton } from '@/components/IconButton';
 import { Muted } from '@/components/Muted';
 import { useOpenSettings } from '@/features/settings/useOpenSettings';
@@ -18,6 +17,7 @@ import { cn } from '@/lib/utils';
 import { LimitNotice } from './LimitNotice';
 import { NoticeButton } from './NoticeButton';
 import { ReleaseNotesPanel } from './ReleaseNotesPanel';
+import { SlackStrangerNotice } from './SlackStrangerNotice';
 
 /** What each Doctor fix's button says. */
 const FIX_LABEL: Record<InboxFix, string> = {
@@ -104,7 +104,7 @@ export function NotificationRow(props: {
           <NoticeButton onClick={() => props.onOpen(item)}>Review automation</NoticeButton>
         )}
         {item.slack && 'channel' in item.slack && (
-          <SlackStranger {...item.slack} busy={props.busy} onAllow={props.onAllow} />
+          <SlackStrangerNotice {...item.slack} busy={props.busy} onAllow={props.onAllow} />
         )}
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1">
@@ -120,28 +120,6 @@ export function NotificationRow(props: {
         />
       </div>
     </li>
-  );
-}
-
-/** Someone who asked from Slack and may not: their channel, and Allow. */
-function SlackStranger(props: {
-  channel: string;
-  allow?: string;
-  busy: boolean;
-  onAllow: (member: string) => void;
-}) {
-  const { allow } = props;
-  return (
-    <div className="flex flex-wrap items-center gap-2 pt-1">
-      {allow && (
-        <NoticeButton disabled={props.busy} onClick={() => props.onAllow(allow)}>
-          Allow
-        </NoticeButton>
-      )}
-      <ExternalLink href={props.channel} className="text-xs hover:underline">
-        Open channel
-      </ExternalLink>
-    </div>
   );
 }
 

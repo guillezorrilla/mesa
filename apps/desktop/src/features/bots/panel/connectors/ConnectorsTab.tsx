@@ -1,5 +1,5 @@
 import type { BotPlace, BotPlaceGap } from '@mesa/core';
-import { type ReactNode, useEffect, useId } from 'react';
+import { type ReactNode, useId } from 'react';
 import { Muted } from '@/components/Muted';
 import { SectionLabel } from '@/components/SectionLabel';
 import { Button } from '@/components/ui/button';
@@ -7,6 +7,7 @@ import { SchedulerStep } from '@/features/automations/SchedulerStep';
 import { useScheduler } from '@/features/automations/useScheduler';
 import { useChange } from '@/lib/useChange';
 import { useCommand } from '@/lib/useCommand';
+import { useEvery } from '@/lib/useEvery';
 import { botLabel } from '../../botName';
 import type { BotWork } from '../useBotWork';
 import { NotYetRow, ReadyRow, type SetBot } from './PlaceRows';
@@ -37,11 +38,7 @@ export function ConnectorsTab({ work }: { work: BotWork }) {
   const { change, acting } = useChange(refresh);
   const scheduler = useScheduler();
   const slack = useCommand('slack.status');
-  const { refresh: lookAgain } = slack;
-  useEffect(() => {
-    const timer = window.setInterval(() => void lookAgain(), SLACK_EVERY_MS);
-    return () => window.clearInterval(timer);
-  }, [lookAgain]);
+  useEvery(slack.refresh, SLACK_EVERY_MS);
   if (!detail) return null;
   const { asks } = detail;
   const { project } = bot;

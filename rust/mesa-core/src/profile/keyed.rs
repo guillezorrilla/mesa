@@ -302,11 +302,7 @@ fn keyed(call: &Call) -> Result<ExitCode, ExitCode> {
                     outputs: json!({"source": source}),
                     ..Default::default()
                 };
-                // A receipt that cannot be written is the warning recorder.ts gives.
-                crate::receipts::write::record(call, action).unwrap_or_else(|| {
-                    let warning = "no receipt: the receipt could not be written";
-                    (Value::Null, Some(warning.to_owned()))
-                })
+                crate::receipts::write::record_or_warn(call, action)
             } else {
                 (Value::Null, None)
             };

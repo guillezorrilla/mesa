@@ -50,6 +50,11 @@ pub(crate) fn not_connected() -> Failure {
     )
 }
 
+/// The connected app's settings, for a command that needs Slack.
+pub(crate) fn connected(call: &Call) -> Result<Value, Failure> {
+    read(call)?.ok_or_else(not_connected)
+}
+
 /// The connected app's settings, none when Slack is not connected.
 pub(crate) fn read(call: &Call) -> Result<Option<Value>, Failure> {
     let config = crate::profile::config::opened(call)?;

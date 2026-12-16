@@ -1,7 +1,9 @@
 //! The Slack app's two tokens, kept in the Keychain as ADR-0014 keeps a Source's: two items under
 //! service `mesa.<profile>.slack`.
 
+use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
+use crate::profile::context;
 use crate::shared::keychain;
 
 pub(crate) const ACCOUNTS: [&str; 2] = ["app-token", "bot-token"];
@@ -56,6 +58,16 @@ pub(crate) fn read(profile: &str) -> Result<Option<Tokens>, Failure> {
         (Some(app), Some(bot)) => Some(Tokens { app, bot }),
         _ => None,
     })
+}
+
+/// Both tokens of the call's profile.
+pub(crate) fn of(call: &Call) -> Result<Option<Tokens>, Failure> {
+    read(&context::current(call))
+}
+
+/// The bot token, none when the Keychain has none or does not answer.
+pub(crate) fn bot(call: &Call) -> Option<String> {
+    Some(of(call).ok()??.bot)
 }
 
 pub(crate) fn write(profile: &str, tokens: &Tokens) -> Result<(), Failure> {

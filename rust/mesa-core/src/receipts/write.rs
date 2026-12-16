@@ -342,6 +342,17 @@ pub fn kept(
     }
 }
 
+/// `record`, an action that cannot be recorded at all warned of as one whose write failed.
+pub(crate) fn record_or_warn(
+    call: &crate::cli::dispatch::Call,
+    action: Action,
+) -> (Value, Option<String>) {
+    record(call, action).unwrap_or_else(|| {
+        let warning = "no receipt: the receipt could not be written";
+        (Value::Null, Some(warning.to_owned()))
+    })
+}
+
 /// schema.ts `decisionEntries` of a Decision with no key value in its labels.
 pub fn decision_entries(decision: &Value) -> Vec<Value> {
     decision_entries_with(decision, &|t: &str| t.to_owned())

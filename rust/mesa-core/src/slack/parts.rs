@@ -1,6 +1,6 @@
 //! An answer cut into the messages Slack shows whole.
 
-use crate::slack::names::escaped;
+use crate::slack::escape::escaped;
 
 /// The most characters of one message: Slack's own advice, its escapes counted.
 pub(crate) const LONGEST: usize = 4000;
