@@ -87,16 +87,16 @@ fn write_text(call: &Call) -> Result<ExitCode, ExitCode> {
     Ok(say_data(json, &data, text))
 }
 
-/// `textOf`'s answer: the output trimmed and the run, or why the run wrote no text.
+/// `textOf`'s answer: the output trimmed and out of any fence around it, with the run, or why the
+/// run wrote no text.
 fn text_of(result: &Map<String, Value>) -> Result<(String, Value), String> {
-    let message = js_trim(
+    let message = crate::git::recipes::unfenced(
         result
             .get("output")
             .unwrap_or(&Value::Null)
             .as_str()
             .unwrap_or_default(),
-    )
-    .to_owned();
+    );
     if result.get("ok").unwrap_or(&Value::Null) != true || message.is_empty() {
         let reason = result
             .get("reason")
