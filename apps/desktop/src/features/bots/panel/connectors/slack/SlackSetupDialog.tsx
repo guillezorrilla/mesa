@@ -193,7 +193,7 @@ export function SlackSetupDialog(props: {
               onGiven={(token) => {
                 // It names its app, so the next steps can open that app's own pages.
                 const app = /^xapp-\d+-(A[A-Z0-9]+)-/.exec(token)?.[1];
-                setPage(app ? `${APPS}/${app}` : APPS);
+                setPage(app ? `${APPS}/${encodeURIComponent(app)}` : APPS);
                 setFailure(undefined);
                 steps.finish('app');
               }}
