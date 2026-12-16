@@ -86,6 +86,13 @@ Commands:
   bots usage <name>                          What a bot used, estimated from the usage ledger: its Home sessions, its workers and the runs of its rules together, with turns, when it was last used, and the same by model
   bots remember [words...]                   Add one dated fact to a bot's memory in its vault note, at most 500 characters; inside the bot's own sessions its name may be left out
   bots forget <name> <line>                  Take one line out of a bot's memory, by its number in mesa bots show
+  bots items <name>                          The work a bot owns, as numbered items in four groups: needs you (an open gate or question, or a worker waiting on a prompt), in progress, planned and closed (newest first, the last 12)
+  bots items add <name> <title>              Add an item to a bot's work, with what done means; a worker starts on it with mesa worker <project> --task <id>. For the bot's own sessions and you
+  bots items show <id>                       One item, by its number or id: what done means, its workers, links, gates and what happened to it, oldest first
+  bots items set <id> <key> <value>          Change an item's title, done (what done means) or state: pending (planned again), running (its bot works on it itself), succeeded, failed or cancelled. One with a worker on it keeps its state until the worker stops
+  bots items link <id> <url>                 Link a pull request, a ticket or another page to an item, by its https URL
+  bots items close <id>                      Close an item as done, or with --reason as not done (cancelled)
+  bots items seen <id>                       Mark what happened to an item as seen, so it is unread no more; a person's command
   browser annotate-preview <session>         Preview the exact page element and user comment for a session
   browser annotate-send <session>            Recheck and send a page annotation through the session guardrail
   browser select <session>                   Register the current browser element for a session

@@ -81,6 +81,8 @@ pub(crate) fn ask(call: &Call) -> Result<ExitCode, Failure> {
 pub(crate) struct Asked {
     pub session: String,
     pub how: &'static str,
+    /// Just before it was typed, so what it started comes after.
+    pub at: String,
     pub sent: send::Delivered,
 }
 
@@ -106,6 +108,7 @@ pub(crate) fn asked(
             return Err(Failure::new("timeout", message).with(json!({"session": id})));
         }
     }
+    let at = crate::shared::state::now_iso();
     let sent = send::sent_with(call, &id, text, None, flags)
         .ok_or_else(|| Failure::internal(format!("could not send to session {id}")))?;
     let mut sent = match sent {
@@ -116,6 +119,7 @@ pub(crate) fn asked(
     Ok(Asked {
         session: id,
         how: home.how,
+        at,
         sent,
     })
 }

@@ -692,6 +692,55 @@ Take one line out of a bot's memory, by its number in mesa bots show
 
 Example: `mesa bots forget scout 2`
 
+### `mesa bots items <name> [--all]`
+
+The work a bot owns, as numbered items in four groups: needs you (an open gate or question, or a worker waiting on a prompt), in progress, planned and closed (newest first, the last 12)
+
+- `--all`: Every closed item, not only the last 12
+
+Example: `mesa bots items scout`
+
+### `mesa bots items add <name> <title> --done <string> [--deps <string>]`
+
+Add an item to a bot's work, with what done means; a worker starts on it with mesa worker <project> --task <id>. For the bot's own sessions and you
+
+- `--done <string>` (required): What must be true for it to be done
+- `--deps <string>`: The items it waits on, comma separated, by number or id
+
+Example: `mesa bots items add scout "Tide chart shows metres" --done "Every height on the chart is in metres, with a test"`
+
+### `mesa bots items show <id>`
+
+One item, by its number or id: what done means, its workers, links, gates and what happened to it, oldest first
+
+Example: `mesa bots items show 41`
+
+### `mesa bots items set <id> <key> <value>`
+
+Change an item's title, done (what done means) or state: pending (planned again), running (its bot works on it itself), succeeded, failed or cancelled. One with a worker on it keeps its state until the worker stops
+
+Example: `mesa bots items set 41 done "The chart and the table are in metres"`
+
+### `mesa bots items link <id> <url>`
+
+Link a pull request, a ticket or another page to an item, by its https URL
+
+Example: `mesa bots items link 41 https://github.com/acme/web/pull/1287`
+
+### `mesa bots items close <id> [--reason <string>]`
+
+Close an item as done, or with --reason as not done (cancelled)
+
+- `--reason <string>`: Why it is closed without being done
+
+Example: `mesa bots items close 41 --reason "the chart was removed"`
+
+### `mesa bots items seen <id>`
+
+Mark what happened to an item as seen, so it is unread no more; a person's command
+
+Example: `mesa bots items seen 41`
+
 ## browser
 
 ### `mesa browser annotate-preview <session> --url <string> --title <string> --selector <string> --text <string> --comment <string> --selection-profile <string>`
@@ -2173,12 +2222,13 @@ List the open decision gates, oldest first; only a person resolves one
 
 Example: `mesa gates --task t-1a2b3c4d`
 
-### `mesa gates create <question> --task <string> --options <string>`
+### `mesa gates create <question> --task <string> --options <string> [--recommend <string>]`
 
 Put a decision only a person may make on a task: it reads blocked until they pick an option, and its coordinator gets the answer as a report
 
 - `--task <string>` (required): The task that waits on the decision
 - `--options <string>` (required): Two to eight distinct options, comma separated
+- `--recommend <string>`: The option you would pick, marked for the person, who still decides
 
 Example: `mesa gates create --task t-1a2b3c4d "Store tide heights in metres or feet?" --options metres,feet`
 

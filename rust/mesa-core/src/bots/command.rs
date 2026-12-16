@@ -40,6 +40,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         name if name.starts_with("bots goals") || name.starts_with("bots milestones") => {
             crate::bots::goals_command::answer(call)
         }
+        "bots items" => crate::bots::item_view::list(call),
+        "bots items show" => crate::bots::item_view::show(call),
+        name if name.starts_with("bots items ") => crate::bots::items::answer(call),
         "bots reports" => crate::bots::reports::reports(call),
         "bots usage" => crate::bots::usage::usage(call),
         "bots remember" => crate::bots::memory::remember(call),

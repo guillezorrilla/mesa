@@ -1215,6 +1215,89 @@
       "example": "mesa bots forget scout 2"
     },
     {
+      "name": "bots items",
+      "summary": "The work a bot owns, as numbered items in four groups: needs you (an open gate or question, or a worker waiting on a prompt), in progress, planned and closed (newest first, the last 12)",
+      "args": [
+        "name"
+      ],
+      "flags": {
+        "all": {
+          "type": "boolean",
+          "description": "Every closed item, not only the last 12"
+        }
+      },
+      "example": "mesa bots items scout"
+    },
+    {
+      "name": "bots items add",
+      "summary": "Add an item to a bot's work, with what done means; a worker starts on it with mesa worker <project> --task <id>. For the bot's own sessions and you",
+      "args": [
+        "name",
+        "title"
+      ],
+      "flags": {
+        "done": {
+          "type": "string",
+          "required": true,
+          "description": "What must be true for it to be done"
+        },
+        "deps": {
+          "type": "string",
+          "description": "The items it waits on, comma separated, by number or id"
+        }
+      },
+      "example": "mesa bots items add scout \"Tide chart shows metres\" --done \"Every height on the chart is in metres, with a test\""
+    },
+    {
+      "name": "bots items show",
+      "summary": "One item, by its number or id: what done means, its workers, links, gates and what happened to it, oldest first",
+      "args": [
+        "id"
+      ],
+      "example": "mesa bots items show 41"
+    },
+    {
+      "name": "bots items set",
+      "summary": "Change an item's title, done (what done means) or state: pending (planned again), running (its bot works on it itself), succeeded, failed or cancelled. One with a worker on it keeps its state until the worker stops",
+      "args": [
+        "id",
+        "key",
+        "value"
+      ],
+      "example": "mesa bots items set 41 done \"The chart and the table are in metres\""
+    },
+    {
+      "name": "bots items link",
+      "summary": "Link a pull request, a ticket or another page to an item, by its https URL",
+      "args": [
+        "id",
+        "url"
+      ],
+      "example": "mesa bots items link 41 https://github.com/acme/web/pull/1287"
+    },
+    {
+      "name": "bots items close",
+      "summary": "Close an item as done, or with --reason as not done (cancelled)",
+      "args": [
+        "id"
+      ],
+      "flags": {
+        "reason": {
+          "type": "string",
+          "description": "Why it is closed without being done"
+        }
+      },
+      "example": "mesa bots items close 41 --reason \"the chart was removed\""
+    },
+    {
+      "name": "bots items seen",
+      "summary": "Mark what happened to an item as seen, so it is unread no more; a person's command",
+      "args": [
+        "id"
+      ],
+      "example": "mesa bots items seen 41"
+    },
+    {
       "name": "browser annotate-preview",
       "summary": "Preview the exact page element and user comment for a session",
       "args": [
@@ -3920,6 +4003,10 @@
           "type": "string",
           "required": true,
           "description": "Two to eight distinct options, comma separated"
+        },
+        "recommend": {
+          "type": "string",
+          "description": "The option you would pick, marked for the person, who still decides"
         }
       },
       "example": "mesa gates create --task t-1a2b3c4d \"Store tide heights in metres or feet?\" --options metres,feet"

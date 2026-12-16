@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, fail, say_data, usage_error};
 use crate::shared::state::{Change, change_json, now_iso};
-use crate::tasks::file::{is_live, settled_file, with_states};
+use crate::tasks::file::{is_live, next_file, settled_file, with_states};
 
 /// `tasks.create`.
 pub fn task(call: &Call, file: &Path) -> Option<ExitCode> {
@@ -105,7 +105,7 @@ pub fn task(call: &Call, file: &Path) -> Option<ExitCode> {
         }
         made["createdAt"] = json!(at);
         tasks.push(made.clone());
-        Change::Next(json!({"tasks": tasks, "gates": gates}), made)
+        Change::Next(next_file(tasks, gates), made)
     })?;
     Some(match made {
         Ok(mut made) => {
@@ -155,12 +155,15 @@ pub fn gate(call: &Call, file: &Path) -> Option<ExitCode> {
             return Change::Fail(("usage", message));
         }
         let mut made = json!({"id": id, "task": task, "question": question, "options": options});
+        if let Some(option) = call.values.value("recommend") {
+            made["recommend"] = json!(crate::shared::schema::js_trim(option));
+        }
         if let Some(by) = &by {
             made["by"] = json!(by);
         }
         made["at"] = json!(at);
         gates.push(made.clone());
-        Change::Next(json!({"tasks": tasks, "gates": gates}), made)
+        Change::Next(next_file(tasks, gates), made)
     })?;
     Some(match made {
         Ok(made) => say_data(json, &made, &format!("{id} open on {task}")),
@@ -170,7 +173,7 @@ pub fn gate(call: &Call, file: &Path) -> Option<ExitCode> {
 }
 
 /// `commaList`: the trimmed, non-empty parts.
-fn comma_list(text: &str) -> Vec<String> {
+pub(crate) fn comma_list(text: &str) -> Vec<String> {
     text.split(',')
         .map(crate::shared::schema::js_trim)
         .filter(|p| !p.is_empty())

@@ -45,6 +45,7 @@ const PERSONS: &[(&str, &str)] = &[
     ("bots goals resume", "goal --id <goal> --state active"),
     ("bots heartbeat", "heartbeat on|off --every 30m|1h|2h|4h"),
     ("bots import", ""),
+    ("bots items seen", ""),
     ("bots milestones add", MILESTONES),
     ("bots milestones done", MILESTONES),
     ("bots milestones edit", MILESTONES),
@@ -70,6 +71,8 @@ pub(crate) fn check(call: &Call) -> Result<(), Failure> {
             | "bots chat"
             | "bots goals"
             | "bots proposals"
+            | "bots items"
+            | "bots items add"
             | "bots reports"
             | "bots show"
             | "bots usage"

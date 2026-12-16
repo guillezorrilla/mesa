@@ -12,7 +12,7 @@ use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 use crate::sessions::start::open::Opened;
 use crate::shared::state::{Change, change_json, now_iso};
-use crate::tasks::file::{failed_start, settled_file, valid, with_gates, with_states};
+use crate::tasks::file::{failed_start, next_file, settled_file, valid, with_gates, with_states};
 
 /// The claim's checks, before the worker's own: core's not_found or not-ready refusal, or the
 /// task's spec.
@@ -54,7 +54,7 @@ pub fn start(
             Ok(task) => task.clone(),
             Err(refusal) => return Change::Fail(refusal),
         };
-        let tasks = tasks
+        let tasks: Vec<Value> = tasks
             .into_iter()
             .map(|mut t| {
                 if t["id"] == id {
@@ -64,7 +64,7 @@ pub fn start(
                 t
             })
             .collect();
-        Change::Next(written(tasks, gates), task)
+        Change::Next(written(next_file(tasks, gates)), task)
     })
     .unwrap_or_else(|| Err(crate::profile::fresh::unchanged(file)));
     let before = match claimed {
@@ -176,7 +176,7 @@ fn change(call: &Call, file: &Path, id: &str, next: impl FnOnce(&Value) -> Value
             .into_iter()
             .find(|t| t["id"] == id);
         match shown {
-            Some(shown) => Change::Next(written(tasks, gates), shown),
+            Some(shown) => Change::Next(written(next_file(tasks, gates)), shown),
             None => Change::Fail(()),
         }
     })?
@@ -185,8 +185,7 @@ fn change(call: &Call, file: &Path, id: &str, next: impl FnOnce(&Value) -> Value
 
 /// The file as TaskFile writes it: each task and gate in the schema's order (as read, for one
 /// the schema would refuse, which no change here makes).
-fn written(tasks: Vec<Value>, gates: Vec<Value>) -> Value {
-    let file = json!({"tasks": tasks, "gates": gates});
+fn written(file: Value) -> Value {
     match valid(Some(&file)) {
         Some((tasks, gates)) => json!({"tasks": tasks, "gates": gates}),
         None => file,
@@ -194,7 +193,11 @@ fn written(tasks: Vec<Value>, gates: Vec<Value>) -> Value {
 }
 
 /// The claim's check: the task, `ready` as it reads (an open gate makes it `blocked`).
-fn claimable<'a>(tasks: &'a [Value], gates: &[Value], id: &str) -> Result<&'a Value, Failure> {
+pub(crate) fn claimable<'a>(
+    tasks: &'a [Value],
+    gates: &[Value],
+    id: &str,
+) -> Result<&'a Value, Failure> {
     let Some(found) = tasks.iter().find(|t| t["id"] == id) else {
         return Err(Failure::new(
             "not_found",

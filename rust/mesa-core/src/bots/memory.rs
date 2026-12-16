@@ -30,7 +30,7 @@ pub(crate) fn named(call: &Call, given: Option<&str>) -> Result<String, Failure>
     let name = bot["name"].as_str().unwrap_or_default();
     if crate::profile::context::window_id().is_some() && own != Some(name) {
         let message = format!(
-            "only {name}'s own sessions and the person change its memory, readings and reports"
+            "only {name}'s own sessions and the person change its memory, readings, reports and items"
         );
         return Err(usage(message));
     }
