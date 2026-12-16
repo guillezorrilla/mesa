@@ -146,6 +146,22 @@ pub fn runs(live: &Live) -> Value {
     said["data"]["runs"].clone()
 }
 
+/// What `mesa bots <args>` gives, run as the person.
+pub fn done(live: &Live, args: &[&str]) -> Value {
+    live.json(&[&["bots"], args, &["--json"]].concat(), &[])["data"].clone()
+}
+
+/// What the bot of session `home` proposes from it.
+pub fn propose(live: &Live, home: &str, args: &[&str]) -> Value {
+    let words = [
+        &["bots", "propose"],
+        args,
+        &["--reason", "It helps", "--json"],
+    ]
+    .concat();
+    live.json(&words, &inside(home))["data"].clone()
+}
+
 /// The active goal `scout` works toward, with one milestone read once, on a day of its own.
 pub fn goal(live: &Live) {
     let bots = live.read(".mesa/default/bots.yaml");

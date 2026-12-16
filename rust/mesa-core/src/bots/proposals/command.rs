@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use crate::bots::crew::Crew;
 use crate::bots::proposals::{kinds, outcome, store as proposals};
-use crate::bots::{goals, home, store};
+use crate::bots::{goals, home, setup_brief, store};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 
@@ -179,8 +179,15 @@ fn closed(proposal: &mut Value, state: &str) {
     proposal["answeredAt"] = json!(crate::shared::state::now_iso());
 }
 
-/// Tells the bot what became of `proposal`, and answers with it, its receipt and what went wrong.
+/// Ends a setup that waited for `proposal`, tells the bot what became of it, and answers with it, its receipt and what went wrong.
 fn said(call: &Call, bot: &Value, proposal: &Value, receipt: bool) -> Result<ExitCode, Failure> {
+    if proposal["kind"] == "milestones" && proposal["state"] != "undone" {
+        store::update(call, |bots| {
+            let bot = bots.iter_mut().find(|b| b["id"] == proposal["bot"]);
+            bot.into_iter().for_each(setup_brief::settle);
+            Ok(())
+        })?;
+    }
     // A rename changed it.
     let bot = of(&store::list(call)?, proposal).unwrap_or_else(|| bot.clone());
     let told = outcome::tell(call, proposal).err();

@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::bots::{inside, refused, scout, set, tick};
+use common::bots::{done, inside, propose, refused, scout, set, tick};
 use common::{Live, case};
 use serde_json::{Value, json};
 
@@ -14,10 +14,6 @@ fn bots_propose_help() {
     case("bots-propose-help", &["bots", "propose", "--help"], 0);
 }
 
-fn done(live: &Live, args: &[&str]) -> Value {
-    live.json(&[&["bots"], args, &["--json"]].concat(), &[])["data"].clone()
-}
-
 /// `scout` with a Home and a worker of it, and a session of the person's.
 fn crew() -> Live {
     let live = Live::new();
@@ -26,17 +22,6 @@ fn crew() -> Live {
     live.session("work0001", json!({"parent": "home0001"}));
     live.session("mine0001", json!({}));
     live
-}
-
-/// What `scout` proposes from its Home.
-fn propose(live: &Live, args: &[&str]) -> Value {
-    let words = [
-        &["bots", "propose"],
-        args,
-        &["--reason", "It helps", "--json"],
-    ]
-    .concat();
-    live.json(&words, &inside("home0001"))["data"].clone()
 }
 
 fn id(proposal: &Value) -> &str {
@@ -74,7 +59,7 @@ fn a_bot_proposes_and_the_person_applies() {
             assert!(message.contains(hint), "{message}");
         }
     }
-    let proposal = propose(&live, &["model", "opus"]);
+    let proposal = propose(&live, "home0001", &["model", "opus"]);
     assert_eq!(
         (&proposal["from"], &proposal["to"], &proposal["widens"]),
         (
@@ -123,7 +108,7 @@ fn a_bot_proposes_and_the_person_applies() {
 #[test]
 fn a_stale_one_is_refused_and_a_declined_one_says_why() {
     let live = crew();
-    propose(&live, &["model", "opus"]);
+    propose(&live, "home0001", &["model", "opus"]);
     set(&live, &["model", "sonnet"]);
     assert_eq!(done(&live, &["proposals"])[0]["stale"], true);
     let (_, message) = refused(&live, &["bots", "apply", "p1"], &[]);
@@ -148,7 +133,7 @@ fn one_that_widens_needs_the_person_to_agree() {
         (&["rule", rule], "p2"),
         (&["new-bot", "gull", "--goal", "Count the gulls"], "p3"),
     ] {
-        assert_eq!(propose(&live, args)["widens"], true, "{args:?}");
+        assert_eq!(propose(&live, "home0001", args)["widens"], true, "{args:?}");
         let (_, message) = refused(&live, &["bots", "apply", ids], &[]);
         assert!(message.contains("--widen"), "{message}");
         done(&live, &["apply", ids, "--widen"]);
@@ -193,7 +178,7 @@ fn an_undo_puts_back_what_each_kind_changed() {
         &["rule", rule],
         &["new-bot", "gull"],
     ] {
-        let proposal = propose(&live, args);
+        let proposal = propose(&live, "home0001", args);
         let name = id(&proposal);
         done(&live, &["apply", name, "--widen"]);
         let held = done(&live, &["list"]);
@@ -207,7 +192,7 @@ fn an_undo_puts_back_what_each_kind_changed() {
         let (_, message) = refused(&live, &["bots", "undo", name], &[]);
         assert!(message.contains("is undone"), "{message}");
     }
-    propose(&live, &["model", "opus"]);
+    propose(&live, "home0001", &["model", "opus"]);
     done(&live, &["apply", "p12"]);
     set(&live, &["model", "sonnet"]);
     let (_, message) = refused(&live, &["bots", "undo", "p12"], &[]);
@@ -217,7 +202,7 @@ fn an_undo_puts_back_what_each_kind_changed() {
 #[test]
 fn an_unanswered_one_expires_and_can_be_asked_again() {
     let live = crew();
-    let proposal = propose(&live, &["model", "opus"]);
+    let proposal = propose(&live, "home0001", &["model", "opus"]);
     let late = live.read(FILE).replace(
         proposal["expiresAt"].as_str().unwrap(),
         "2026-01-01T00:00:00.000Z",

@@ -45,7 +45,7 @@ Commands:
   tickets team <team>                        List a Linear team's current and next cycles, its open projects, and the custom views a view can follow
   backup create                              Back up profile settings, registered projects, and saved prompts; retain the latest five
   backup restore <file>                      Restore portable data into a new --profile with a new --vault path
-  bots create <name>                         Make a bot: a named agent with a purpose and a memory of its own, kept in the vault note bots/<name>.md
+  bots create [name]                         Make a bot: a named agent with goals, a purpose and a memory of its own, kept in the vault note bots/<name>.md. Needs a name or a --goal, which then names it. With no --purpose its first chat sets it up: it asks for a goal, milestones and check-ins
   bots avatars                               The animals and colours a bot's avatar is made of, and every id
   bots list                                  The profile's bots, each with what it cost over the last 7 days
   bots show <name>                           One bot: its settings, the purpose and numbered memory in its vault note, its Home session, the sessions under it that have not ended, its rules, its Heartbeat and check-ins with what each costs a week, and what waits while it is paused

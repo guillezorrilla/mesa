@@ -121,6 +121,10 @@ pub(crate) fn made(
             if let Some(purpose) = &purpose {
                 note::set_purpose(body, purpose);
             }
+            // One that knows what it is for needs no first chat about it.
+            if note::purpose(body).is_empty() {
+                bot["setup"] = json!("pending");
+            }
             more(&mut bot, body);
             Ok(())
         })?;

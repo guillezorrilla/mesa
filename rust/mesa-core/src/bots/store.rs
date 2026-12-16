@@ -51,6 +51,8 @@ fn schema() -> S {
         ("branch", opt(line())),
         ("paused", opt(paused())),
         ("goals", opt(crate::bots::goals::schema())),
+        // Its first chat still asks for what is missing (bots/setup_brief.rs).
+        ("setup", opt(Enum(&["pending"]))),
     ]);
     refine(
         List(Box::new(bot)),

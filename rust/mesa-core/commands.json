@@ -614,11 +614,15 @@
     },
     {
       "name": "bots create",
-      "summary": "Make a bot: a named agent with a purpose and a memory of its own, kept in the vault note bots/<name>.md",
+      "summary": "Make a bot: a named agent with goals, a purpose and a memory of its own, kept in the vault note bots/<name>.md. Needs a name or a --goal, which then names it. With no --purpose its first chat sets it up: it asks for a goal, milestones and check-ins",
       "args": [
-        "name"
+        "name?"
       ],
       "flags": {
+        "goal": {
+          "type": "string",
+          "description": "Its first standing goal, such as \"Keep the tests steady\""
+        },
         "purpose": {
           "type": "string",
           "description": "What the bot is for, in your words; it goes in its vault note"

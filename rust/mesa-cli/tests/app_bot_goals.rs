@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::bots::{argv, chat, inside, refused, scout, with_claude};
+use common::bots::{argv, chat, done, inside, refused, scout, with_claude};
 use common::{Live, case};
 use serde_json::{Value, json};
 
@@ -14,10 +14,6 @@ fn bots_milestones_add_help() {
         &["bots", "milestones", "add", "--help"],
         0,
     );
-}
-
-fn done(live: &Live, args: &[&str]) -> Value {
-    live.json(&[&["bots"], args, &["--json"]].concat(), &[])["data"].clone()
 }
 
 fn with_goal(live: &Live) {

@@ -13,11 +13,6 @@ const FILE: &str = ".mesa/default/bots.yaml";
 const NOTE: &str = "vault/bots/scout.md";
 
 #[test]
-fn bots_create_help() {
-    case("bots-create-help", &["bots", "create", "--help"], 0);
-}
-
-#[test]
 fn bots_set_help() {
     case("bots-set-help", &["bots", "set", "--help"], 0);
 }

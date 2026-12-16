@@ -5,7 +5,7 @@ use std::process::ExitCode;
 
 use serde_json::{Value, json};
 
-use crate::bots::{goals, store};
+use crate::bots::{goals, setup_brief, store};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 
@@ -128,6 +128,9 @@ fn change(call: &Call) -> Result<ExitCode, Failure> {
             goals::put(item, &fields)?;
             Ok(item.clone())
         })?;
+        if !of_goal {
+            setup_brief::settle(bot);
+        }
         Ok((bot["name"].clone(), item))
     })?;
     let shown = |key: &str| item[key].as_str().unwrap_or_default();

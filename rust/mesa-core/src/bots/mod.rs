@@ -24,6 +24,7 @@ pub mod proposals;
 pub mod remove;
 pub mod reports;
 pub mod set;
+pub mod setup_brief;
 pub mod store;
 pub mod usage;
 pub mod wake;
