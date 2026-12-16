@@ -39,11 +39,12 @@ fn rich() -> Live {
         &live,
         &["checkins", "scout", "--daily", "on", "--weekly", "friday"],
     );
-    let rule = r#"{name: tides, when: pr, pr: opened, run: ask, bot: scout, prompt: "Read PLACE/tides.md"}"#;
+    let rule = r#"{name: tides, when: pr, pr: opened, run: ask, bot: scout, prompt: "Read PLACE/tides.md and HOME/.mesa/default/x"}"#;
     let projects = live.json(&["projects", "--json"], &[])["data"].clone();
     let projects = projects.as_array().unwrap();
     let cove = projects.iter().find(|p| p["name"] == "lantern-cove");
     let rule = rule.replace("PLACE", cove.unwrap()["path"].as_str().unwrap());
+    let rule = rule.replace("HOME", live.home.to_str().unwrap());
     live.json(&["automations", "add", &rule, "--json"], &[]);
     live
 }
@@ -87,7 +88,10 @@ fn a_file_has_what_the_bot_is_and_nothing_it_has_seen() {
     ] {
         assert!(!text.contains(never), "{never}: {text}");
     }
-    assert_eq!(file["rules"][0]["prompt"], "Read lantern-cove/tides.md");
+    assert_eq!(
+        file["rules"][0]["prompt"],
+        "Read lantern-cove/tides.md and ~/.mesa/<profile>/x"
+    );
     assert_eq!(
         file["checkIns"],
         json!({"daily": "0 9 * * *", "weekly": "0 9 * * 5"})

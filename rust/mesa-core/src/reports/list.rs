@@ -25,6 +25,9 @@ fn deliver(call: &Call, dir: &Path) -> Option<ExitCode> {
             "child reports are off; turn them on with mesa config set sessions.childReports true";
         return Some(fail(json, "usage", message));
     }
+    // The app delivers with no scheduler on: a bot hears here that its proposal expired. One that
+    // cannot be read holds up no report: mesa bots proposals says why.
+    let _ = crate::bots::proposals::store::expire(call);
     let file = PathBuf::from(crate::profile::context::path_of(call, "reports"));
     let events = PathBuf::from(crate::profile::context::path_of(call, "events"));
     let Some(records) = ledger::reporting_records(dir) else {

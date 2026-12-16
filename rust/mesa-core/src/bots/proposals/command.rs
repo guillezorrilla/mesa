@@ -6,7 +6,8 @@ use std::process::ExitCode;
 use serde_json::{Value, json};
 
 use crate::bots::crew::Crew;
-use crate::bots::proposals::{kinds, outcome, store as proposals};
+use crate::bots::proposals::kinds::name_of;
+use crate::bots::proposals::{asked, kinds, outcome, store as proposals};
 use crate::bots::{goals, home, setup_brief, store};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
@@ -41,10 +42,6 @@ fn usage(message: impl Into<String>) -> Failure {
     Failure::new("usage", message)
 }
 
-fn name_of(bot: &Value) -> &str {
-    bot["name"].as_str().unwrap_or_default()
-}
-
 /// The bot of `proposal` among `bots`.
 fn of(bots: &[Value], proposal: &Value) -> Option<Value> {
     bots.iter().find(|b| b["id"] == proposal["bot"]).cloned()
@@ -77,7 +74,7 @@ fn propose(call: &Call) -> Result<ExitCode, Failure> {
     };
     let bot = store::get(call, name)?;
     let reason = goals::line("the reason", call.flag("reason"))?;
-    let asked = kinds::asked(call, &bot)?;
+    let asked = asked::asked(call, &bot)?;
     let mut proposal = json!({
         "id": "",
         "bot": bot["id"],

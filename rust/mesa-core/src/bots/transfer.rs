@@ -54,7 +54,7 @@ fn text_of(path: &Path) -> Result<String, Failure> {
 }
 
 /// What takes out of a text what must not leave the profile: each project's folder becomes its
-/// name, the home folder `~`, and a key `***`.
+/// name, the profile's folder one with no name, the home folder `~`, and a key `***`.
 fn stripped(call: &Call, config: &Value) -> Result<impl Fn(&str) -> String, Failure> {
     let registry = crate::profile::context::path_of(call, "registry");
     let projects = crate::projects::registry::registry_read(Path::new(&registry))?;
@@ -70,12 +70,13 @@ fn stripped(call: &Call, config: &Value) -> Result<impl Fn(&str) -> String, Fail
     // The longest first, as one can be inside another.
     folders.sort_by_key(|(path, _)| std::cmp::Reverse(path.len()));
     let redactor = crate::vault::save::Redactor::of(config);
+    let own = redactor.whole(&crate::profile::context::path_of(call, "root"));
     Ok(move |text: &str| {
         let mut text = redactor.whole(text);
         for (path, name) in &folders {
             text = text.replace(&redactor.whole(path), name);
         }
-        text
+        text.replace(&own, "~/.mesa/<profile>")
     })
 }
 

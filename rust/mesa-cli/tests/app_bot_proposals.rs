@@ -200,6 +200,22 @@ fn an_undo_puts_back_what_each_kind_changed() {
 }
 
 #[test]
+fn a_new_bot_with_more_than_was_proposed_is_not_undone() {
+    let live = crew();
+    propose(&live, "home0001", &["new-bot", "gull"]);
+    done(&live, &["apply", "p1", "--widen"]);
+    done(&live, &["goals", "add", "gull", "Count the gulls"]);
+    let (_, message) = refused(&live, &["bots", "undo", "p1"], &[]);
+    assert!(message.contains("goals or rules of its own"), "{message}");
+    done(&live, &["goals", "remove", "gull", "g1"]);
+    done(&live, &["undo", "p1"]);
+    assert_eq!(
+        refused(&live, &["bots", "show", "gull"], &[]).0,
+        "not_found"
+    );
+}
+
+#[test]
 fn an_unanswered_one_expires_and_can_be_asked_again() {
     let live = crew();
     let proposal = propose(&live, "home0001", &["model", "opus"]);
