@@ -95,7 +95,7 @@ test('the app reads every field of the sessions it lists and shows, wherever it 
     sessionsCommands['sessions.crew'].argv(id),
     sessionsCommands['sessions.show'].argv(id),
   ]).toEqual([
-    ['sessions', '--tree', '--full'],
+    ['sessions', '--tree', '--bots', '--full'],
     ['sessions', '--all', '--tree', '--full'],
     ['sessions', '--archived', '--full'],
     ['sessions', '--children', '--full', '--', 'aaaaaaaa'],

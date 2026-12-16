@@ -52,7 +52,7 @@ export function drawRoom(
   }
   for (const member of members) {
     const { row, pose } = member;
-    const style = look(row.id, member.family);
+    const style = look(row.id, member.family, member.animal);
     const pc = member.visitor ? undefined : plan.pcs[row.id];
     if (pc) {
       const on = pose.state === 'working';

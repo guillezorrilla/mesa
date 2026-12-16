@@ -1,6 +1,10 @@
+import type { TreeRow } from '@mesa/core';
 import { expect, test } from 'vitest';
 import { foreignRow, managedRow, PROJECTS } from '@/lib/testing';
+import { buildingPlan } from './buildingPlan';
+import { look } from './characterArt';
 import { officeRooms } from './officeLayout';
+import { officeMembers } from './officeMembers';
 import { officePose } from './officePose';
 
 const at = (minute: number) => `2026-09-25T12:${String(minute).padStart(2, '0')}:00.000Z`;
@@ -44,6 +48,24 @@ test('a room per project in registry order, a family in one pod, a parent elsewh
     ['dddddddd', 'aaaaaaaa', 'Chart shoals'],
     ['eeeeeeee', 'eeeeeeee', undefined],
   ]);
+});
+
+test("a bot's Home session has its animal, and the session under it none", () => {
+  const home = managedRow('aaaaaaaa', { bot: 'scout', home: true, children: ['bbbbbbbb'] });
+  const worker = managedRow('bbbbbbbb', {
+    bot: 'scout',
+    parent: 'aaaaaaaa',
+    parentNow: 'aaaaaaaa',
+  });
+  const rooms = officeRooms([home, worker], PROJECTS);
+  const animalOf = (row: TreeRow) => (row.managed && row.home ? 'fox' : undefined);
+  const members = officeMembers(rooms, buildingPlan(rooms, 40), animalOf);
+  expect(members.map((member) => [member.key, member.animal])).toEqual([
+    ['aaaaaaaa', 'fox'],
+    ['bbbbbbbb', undefined],
+  ]);
+  expect(look('aaaaaaaa', 'aaaaaaaa', 'fox')).toMatchObject({ animal: 'fox' });
+  expect(look('aaaaaaaa', 'aaaaaaaa')).not.toHaveProperty('animal');
 });
 
 test('a pose follows the state, and a working one the last tool', () => {

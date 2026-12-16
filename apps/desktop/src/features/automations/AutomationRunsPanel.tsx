@@ -1,6 +1,11 @@
 import type { AutomationRun } from '@mesa/core';
 import { Muted } from '@/components/Muted';
 import { Button } from '@/components/ui/button';
+import { BotMark } from '@/features/bots/avatar/BotMark';
+
+/** The session a run started or typed into, else the one its rule names. */
+const sessionOf = (run: AutomationRun) =>
+  typeof run.result?.session === 'string' ? run.result.session : run.rule.session;
 
 /** Waiting approvals and the latest saved results. */
 export function AutomationRunsPanel({
@@ -24,7 +29,8 @@ export function AutomationRunsPanel({
       {!visible.length && <Muted>No automation runs yet.</Muted>}
       {visible.map((run) => (
         <div key={run.id} className="rounded border p-3 text-sm">
-          <p className="font-medium">
+          <p className="flex items-center gap-2 font-medium">
+            <BotMark session={sessionOf(run)} />
             {run.rule.name}: {run.status}
           </p>
           <Muted>

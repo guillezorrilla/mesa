@@ -1,4 +1,7 @@
+import type { TreeRow } from '@mesa/core';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { avatarParts } from '@/features/bots/avatar/avatarId';
+import { useBotsContext } from '@/features/bots/useBots';
 import { buildingPlan } from './buildingPlan';
 import { look } from './characterArt';
 import { drawRoom } from './drawRoom';
@@ -35,7 +38,14 @@ export function OfficeCanvas(props: {
   const layout = `${maxCols}|${layoutKey(rooms)}`;
   // biome-ignore lint/correctness/useExhaustiveDependencies: the plan changes with who sits where (layout), not with each look's new rows.
   const plan = useMemo(() => buildingPlan(rooms, maxCols), [layout]);
-  const members = useMemo(() => officeMembers(rooms, plan), [rooms, plan]);
+  const named = useBotsContext()?.named;
+  const members = useMemo(() => {
+    const animalOf = (row: TreeRow) => {
+      const bot = row.managed && row.home ? named?.(row.bot) : undefined;
+      return bot && avatarParts(bot.avatar).animal;
+    };
+    return officeMembers(rooms, plan, animalOf);
+  }, [rooms, plan, named]);
   const canvas = useRef<HTMLCanvasElement>(null);
   const markers = useRef(new Map<string, HTMLElement>());
   const register = useCallback((key: string, element: HTMLElement | null) => {

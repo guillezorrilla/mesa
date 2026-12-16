@@ -1,6 +1,7 @@
 import { contextPercent, sessionTitle } from '@mesa/core/browser';
 import { Crown } from 'lucide-react';
 import { memo } from 'react';
+import { PixelSprite } from '@/components/PixelSprite';
 import { ToneProgress } from '@/components/ToneProgress';
 import { contextTone } from '@/features/sessions/ContextBar';
 import { stateTone } from '@/features/sessions/stateTone';
@@ -8,7 +9,6 @@ import { cn } from '@/lib/utils';
 import { FRAME, look } from './characterArt';
 import type { Member } from './officeMembers';
 import { type Cell, TILE } from './officePlan';
-import { PixelSprite } from './PixelSprite';
 import { EMOTES } from './sprites';
 
 /** Screen pixels to an art pixel. */

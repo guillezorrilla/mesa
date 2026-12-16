@@ -16,6 +16,7 @@ pub(crate) const NEXT: &str = "next-session";
 /// Each field and when a change of it applies, in the order `mesa bots show` lists them.
 const FIELDS: &[(&str, &str)] = &[
     ("name", NOW),
+    ("avatar", NOW),
     ("purpose", NEXT),
     ("project", NEXT),
     ("agent", NEXT),
@@ -32,6 +33,7 @@ const FIELDS: &[(&str, &str)] = &[
 ];
 /// Fields a bot can be without: an empty value takes them away.
 const OPTIONAL: &[&str] = &[
+    "avatar",
     "project",
     "model",
     "effort",
@@ -84,6 +86,11 @@ pub(crate) fn pairs(words: &[String]) -> Result<Vec<(&str, &str)>, Failure> {
 /// `text` put in the record `bot` as its `key`; the purpose is its note's (bots/note.rs).
 pub(crate) fn put(bot: &mut Value, key: &str, text: &str) -> Result<(), Failure> {
     let text = js_trim(text);
+    let avatar = match key {
+        "avatar" if !text.is_empty() => Some(crate::bots::avatar::checked(bot, text)?),
+        _ => None,
+    };
+    let text = avatar.as_deref().unwrap_or(text);
     let Some(record) = bot.as_object_mut() else {
         return Ok(());
     };
@@ -163,6 +170,7 @@ pub(crate) fn settled(mut bot: Value) -> Value {
             bot[key] = value.clone();
         }
     }
+    bot["avatar"] = json!(crate::bots::avatar::of(&bot));
     bot
 }
 

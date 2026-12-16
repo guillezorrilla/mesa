@@ -56,7 +56,8 @@ export const sessionsCommands = {
   ]),
   // The board as mesa orders it: attention, children under their parent.
   // --full: every field, as the app reads them, even from inside a session's window (agent-view.ts).
-  'sessions.list': command<TreeRow[]>('sessions', '--tree', '--full'),
+  // --bots: the bots' sessions too, which the Bots group shows.
+  'sessions.list': command<TreeRow[]>('sessions', '--tree', '--bots', '--full'),
   /** The local URLs sessions' dev servers printed, listening first (Advertised URL). */
   'sessions.ports': command<{ ports: AdvertisedUrl[] }>('ports'),
   // The archived sessions, newest archive first: Mesa's own, so no foreign row.

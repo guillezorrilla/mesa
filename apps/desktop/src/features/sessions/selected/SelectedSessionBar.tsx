@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { SegmentedControl } from '@/components/SegmentedControl';
 import { Button } from '@/components/ui/button';
 import { AutomationBanner } from '@/features/automations/AutomationBanner';
+import { BotMark } from '@/features/bots/avatar/BotMark';
 import type { ShownView } from '../chat/useSessionView';
 import type { OpenDialog } from '../dialogs/SessionDialogs';
 import { AlertDot } from '../pane/PaneSwitch';
@@ -72,6 +73,7 @@ export function SelectedSessionBar({
         {projectLabel(row?.project ?? null)}
       </Button>
       <span className="text-muted-foreground">/</span>
+      {row?.managed && <BotMark bot={row.bot} />}
       <span className="truncate font-medium">{row ? sessionTitle(row) : sessionId}</span>
       {row?.managed && row.automation && <AutomationBanner rule={row.automation.rule} />}
       {row?.managed && (

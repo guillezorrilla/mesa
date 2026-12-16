@@ -1,3 +1,10 @@
+import {
+  type Animal,
+  animalBack,
+  animalHead,
+  animalPalette,
+  animalSide,
+} from '@/features/bots/avatar/animalArt';
 import { nameHash } from '@/lib/nameColor';
 import { outline, painter, shade, sheet } from './pixels';
 
@@ -32,16 +39,26 @@ const INK = '#221a1c';
 const SHOE = '#2a2430';
 const PAPER = '#f1f1f4';
 
-export type Look = { skin: string; hair: string; shirt: string; pants: string; style: number };
+export type Look = {
+  skin: string;
+  hair: string;
+  shirt: string;
+  pants: string;
+  style: number;
+  /** A bot's animal, whose head and fur it has in place of a person's. */
+  animal?: Animal;
+};
 
 /**
  * How a session's character looks, the same on every look: its skin, hair and trousers from its
- * own id, and its shirt from its family's, so a parent and its children wear one colour.
+ * own id, and its shirt from its family's, so a parent and its children wear one colour. A bot
+ * has its animal's head and fur.
  */
-export function look(id: string, family: string): Look {
+export function look(id: string, family: string, animal?: Animal): Look {
   const hash = nameHash(id);
   return {
-    skin: SKIN[hash % SKIN.length] as string,
+    ...(animal && { animal }),
+    skin: animal ? (animalPalette(animal).a as string) : (SKIN[hash % SKIN.length] as string),
     hair: HAIR[(hash >>> 4) % HAIR.length] as string,
     shirt: SHIRT[nameHash(family) % SHIRT.length] as string,
     pants: PANTS[(hash >>> 8) % PANTS.length] as string,
@@ -67,11 +84,29 @@ function paintSheet(of: Look) {
       if (row === 2) side(p, of, frame);
       else front(p, of, frame, row === 1);
       outline(made.ctx, frame * FRAME.w, row * FRAME.h, FRAME.w, FRAME.h, INK);
+      if (of.animal) animalFace(p, of.animal, frame, row);
     }
   return made.canvas;
 }
 
 type P = ReturnType<typeof painter>;
+
+/** An animal's head over its body, which has its own outline; a waved hand shows before it. */
+function animalFace(p: P, animal: Animal, frame: number, row: number) {
+  const palette = animalPalette(animal);
+  const map = [animalHead, animalBack, animalSide][row]?.(animal) ?? [];
+  map.forEach((line, y) => {
+    [...line].forEach((letter, x) => {
+      const color = palette[letter];
+      if (color) p(color, x, y + 2);
+    });
+  });
+  if (row === 0 && (frame === 7 || frame === 8)) {
+    const y = frame === 8 ? 12 : 13;
+    p(INK, 12, y, 4, 5);
+    p(palette.a as string, 13, y + 1, 2, 4);
+  }
+}
 
 /** Facing the viewer, or away (`back`): the head is most of it, as in a top-down office. */
 function front(p: P, of: Look, frame: number, back: boolean) {
@@ -129,6 +164,7 @@ function front(p: P, of: Look, frame: number, back: boolean) {
     p('#9aa1ad', 6, 21, 4, 1);
     p('#9aa1ad', 6, 23, second ? 4 : 3, 1);
   }
+  if (of.animal) return;
   p(skin, 4, 8, 8, 10);
   p(shade(skin, 0.86), 4, 17, 8, 1);
   if (!back) {
@@ -213,6 +249,7 @@ function side(p: P, of: Look, frame: number) {
     p(sleeve, 7 + step, 18, 2, 3);
     p(skin, 7 + step, 21, 2, 2);
   }
+  if (of.animal) return;
   p(skin, 4, 8, 8, 10);
   p(shade(skin, 0.86), 4, 17, 8, 1);
   p(INK, 10, 13, 1, 2);

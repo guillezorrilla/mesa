@@ -12,6 +12,7 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 import { ResizeHandle } from '@/components/ResizeHandle';
 import { Button } from '@/components/ui/button';
 import { usePendingRuns } from '@/features/automations/usePendingRuns';
+import { projectSessions, useBotsContext } from '@/features/bots/useBots';
 import { CloudLogsSection } from '@/features/logs/cloud/views/CloudLogsSection';
 import type { ProjectAddRequest } from '@/features/projects/AddProjectMenu';
 import { ProjectsSection } from '@/features/projects/ProjectsSection';
@@ -93,7 +94,8 @@ export function WorkspaceSidebar(props: {
     if (view.kind === 'prs-setup' || view.kind === 'pr') setTab('reviews');
     if (view.kind === 'logs') setTab('logs');
   }, [view.kind]);
-  const groups = sidebarGroups(props.projects, props.sessions);
+  const bots = useBotsContext()?.bots;
+  const groups = sidebarGroups(props.projects, projectSessions(props.sessions, bots));
   const { visible, active, stranded } = groups;
   const order = sidebarOrder(groups, closedProjects);
   useUnfoldOnNewSession(active, setClosedProjects);
