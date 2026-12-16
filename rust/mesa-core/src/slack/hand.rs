@@ -32,7 +32,11 @@ pub(crate) fn hand(call: &Call, file: &Path, mention: &Value) -> Result<(), Fail
     let (bot, words) = prompt::words(&slack, &bots, mention);
     let ask =
         asks::open(file, id, bot).ok_or_else(|| Failure::internal("the ask could not be saved"))?;
-    if let Some(refusal) = bot.map_or(Some(Refusal::NoBot), |bot| unfit(bot, &words)) {
+    let refusal = match bot {
+        Some(bot) => unfit(bot, &words),
+        None => Some(Refusal::NoBot),
+    };
+    if let Some(refusal) = refusal {
         refuse(call, file, &ask, &refusal);
     }
     Ok(())
