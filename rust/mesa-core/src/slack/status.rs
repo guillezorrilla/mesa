@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
-use crate::slack::{api, mark, serve, settings, tokens};
+use crate::slack::{api, mark, mentions, serve, settings, tokens};
 
 /// The connected app `slack`, as every Slack command shows it.
 pub(crate) fn row(slack: &Value) -> Value {
@@ -16,6 +16,8 @@ pub(crate) fn row(slack: &Value) -> Value {
         "team": {"id": slack["teamId"], "name": slack["team"], "url": slack["url"]},
         "bot": {"id": slack["botUserId"]},
         "me": slack["me"],
+        "asks": slack["asks"],
+        "askers": slack["askers"],
     });
     if let Some(app) = slack.get("appId") {
         row["appId"] = app.clone();
@@ -40,6 +42,14 @@ pub(crate) fn text(row: &Value) -> String {
     };
     lines.push(format!("bot: {bot}"));
     lines.push(format!("me: {}", text(&row["me"])));
+    let askers = row["askers"].as_array().map_or(0, Vec::len);
+    lines.push(match row["asks"] == false {
+        true => "asks: off, only you can ask".into(),
+        false => format!("asks: on, you and {askers} more can ask"),
+    });
+    if let Some(untold) = row["refusedUntold"].as_u64().filter(|n| *n > 0) {
+        lines.push(format!("refused without a notice: {untold}"));
+    }
     if row["token"] == "unchecked" {
         lines.push(format!("token not checked: {}", text(&row["error"])));
     }
@@ -106,6 +116,7 @@ pub(crate) fn answer(call: &Call) -> Result<ExitCode, Failure> {
     for (key, value) in mark::shown(&mark::file(call)) {
         row[key] = value;
     }
+    row["refusedUntold"] = json!(mentions::untold(&mentions::file(call)));
     // Only the listener uses the app-level token, so only it knows that one is refused.
     if let Some(reason) = row["stopped"]["reason"].as_str()
         && api::refuses_token(reason)

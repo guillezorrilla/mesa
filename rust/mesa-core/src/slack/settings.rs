@@ -1,6 +1,6 @@
 //! The connected Slack app as the profile config's `slack` keeps it: nothing in it is secret.
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
@@ -18,6 +18,9 @@ pub(crate) fn schema() -> S {
         ("botUserId", text()),
         // The person's own member id.
         ("me", member()),
+        // Who else may ask, and whether they may now.
+        ("askers", def(list(member()), json!([]))),
+        ("asks", def(Bool, json!(true))),
     ])
 }
 
@@ -28,6 +31,21 @@ pub(crate) fn member_id(id: &str) -> bool {
         && id
             .bytes()
             .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit())
+}
+
+/// Whether `slack` lets `user`, who is not the person, ask.
+pub(crate) fn asker(slack: &Value, user: &str) -> bool {
+    slack["askers"]
+        .as_array()
+        .is_some_and(|a| a.iter().any(|id| id == user))
+}
+
+/// What a command that needs Slack says without it.
+pub(crate) fn not_connected() -> Failure {
+    Failure::new(
+        "not_found",
+        "Slack is not connected: run mesa slack connect",
+    )
 }
 
 /// The connected app's settings, none when Slack is not connected.

@@ -16,9 +16,6 @@ use crate::cli::output::Failure;
 const PERSON_ONLY_LOGS: [&str; 5] = ["gcp", "mask", "prodAsk", "fixProjects", "askModel"];
 const CLOUD_LOGS_FROM_SESSION: &str = "Cloud Logs' projects, masking, prod confirmation, the code each service's Ask reads and Ask's model can only be changed from the Mesa app or a terminal outside a Mesa session";
 
-/// Who can ask from Slack is the person's to say (ADR-0040).
-const SLACK_FROM_SESSION: &str = "Slack's settings can only be changed from the Mesa app or a terminal outside a Mesa session: mesa slack";
-
 /// trust.ts `APPROVAL_FROM_SESSION`.
 const APPROVAL_FROM_SESSION: &str = "worktree scripts and checks can only be approved from the Mesa app or a terminal outside a Mesa session";
 
@@ -238,7 +235,7 @@ impl Guards<'_> {
             return refuse(CLOUD_LOGS_FROM_SESSION);
         }
         if next.get("slack") != before.get("slack") {
-            return refuse(SLACK_FROM_SESSION);
+            return crate::profile::context::person_only("Changing Slack's settings");
         }
         Ok(())
     }

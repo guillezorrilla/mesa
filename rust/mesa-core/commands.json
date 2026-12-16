@@ -5641,6 +5641,35 @@
       "example": "mesa slack serve --install"
     },
     {
+      "name": "slack askers add",
+      "summary": "Let someone in the workspace ask bots from Slack",
+      "args": [
+        "member"
+      ],
+      "example": "mesa slack askers add U012AB3CD"
+    },
+    {
+      "name": "slack askers remove",
+      "summary": "Stop someone from asking bots from Slack",
+      "args": [
+        "member"
+      ],
+      "example": "mesa slack askers remove U012AB3CD"
+    },
+    {
+      "name": "slack askers list",
+      "summary": "List who can ask bots from Slack: you, then those you allowed, each with their name in Slack",
+      "example": "mesa slack askers list"
+    },
+    {
+      "name": "slack asks",
+      "summary": "Turn asks from Slack by anyone but you off, or on again for those on the list",
+      "args": [
+        "state"
+      ],
+      "example": "mesa slack asks off"
+    },
+    {
       "name": "slack disconnect",
       "summary": "Stop listening to Slack, and delete the app's tokens from the Keychain and its settings from the profile",
       "example": "mesa slack disconnect"

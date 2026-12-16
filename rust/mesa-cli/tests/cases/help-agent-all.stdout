@@ -3144,6 +3144,30 @@ Listen to Slack in the foreground (the LaunchAgent runs this), or with --install
 
 Example: `mesa slack serve --install`
 
+### `mesa slack askers add <member>`
+
+Let someone in the workspace ask bots from Slack
+
+Example: `mesa slack askers add U012AB3CD`
+
+### `mesa slack askers remove <member>`
+
+Stop someone from asking bots from Slack
+
+Example: `mesa slack askers remove U012AB3CD`
+
+### `mesa slack askers list`
+
+List who can ask bots from Slack: you, then those you allowed, each with their name in Slack
+
+Example: `mesa slack askers list`
+
+### `mesa slack asks <state>`
+
+Turn asks from Slack by anyone but you off, or on again for those on the list
+
+Example: `mesa slack asks off`
+
 ### `mesa slack disconnect`
 
 Stop listening to Slack, and delete the app's tokens from the Keychain and its settings from the profile

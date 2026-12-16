@@ -82,7 +82,7 @@ fn connect_proves_both_tokens_then_status_and_disconnect() {
     assert_eq!(
         config["data"]["slack"],
         json!({"teamId": "T0TIDE", "team": "Lantern Cove", "url": "https://lantern-cove.slack.com/",
-            "appId": "A0TIDE", "botUserId": "U0BOT", "me": "U0OWNER"})
+            "appId": "A0TIDE", "botUserId": "U0BOT", "me": "U0OWNER", "askers": [], "asks": true})
     );
     for (item, token) in [("app-token", APP_TOKEN), ("bot-token", BOT_TOKEN)] {
         assert_eq!(

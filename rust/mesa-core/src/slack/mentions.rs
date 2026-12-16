@@ -10,6 +10,7 @@ use crate::shared::state;
 
 /// How many settled mentions are kept. Slack sends one again for five minutes at most.
 const KEPT: usize = 500;
+const UNTOLD: &str = "refusedUntold";
 
 pub(crate) fn file(call: &Call) -> PathBuf {
     Path::new(&crate::profile::context::path_of(call, "root")).join("slack.json")
@@ -67,11 +68,41 @@ pub(crate) fn save(file: &Path, mention: Value) -> Option<bool> {
     })
 }
 
+/// Every mention kept, oldest first.
+pub(crate) fn all(file: &Path) -> Vec<Value> {
+    let all = state::read_json(file).flatten().unwrap_or_default();
+    all["mentions"].as_array().cloned().unwrap_or_default()
+}
+
 /// The mentions that still hold their text, oldest first.
 pub(crate) fn waiting(file: &Path) -> Vec<Value> {
+    let mut held = all(file);
+    held.retain(|m| m.get("text").is_some());
+    held
+}
+
+/// What was `decided` of the mention `id` kept with it; the text of one not accepted goes, and a
+/// refusal nobody was told of is counted.
+pub(crate) fn decide(file: &Path, id: &str, decided: &Value) -> Option<()> {
+    state::change_object(file, |all| {
+        let mention = list(all)?.iter_mut().find(|m| m["id"] == id)?;
+        let mention = mention.as_object_mut()?;
+        mention.extend(decided.as_object()?.clone());
+        if decided["decision"] != "accepted" {
+            mention.shift_remove("text");
+        }
+        if decided["decision"] == "refused" && decided.get("told").is_none() {
+            let untold = all.get(UNTOLD).and_then(Value::as_u64).unwrap_or(0);
+            all.insert(UNTOLD.into(), json!(untold + 1));
+        }
+        Some(())
+    })
+}
+
+/// How many refusals nobody was told of.
+pub(crate) fn untold(file: &Path) -> u64 {
     let all = state::read_json(file).flatten().unwrap_or_default();
-    let held = all["mentions"].as_array().into_iter().flatten();
-    held.filter(|m| m.get("text").is_some()).cloned().collect()
+    all[UNTOLD].as_u64().unwrap_or(0)
 }
 
 /// The mention `id` is done with: its text goes.

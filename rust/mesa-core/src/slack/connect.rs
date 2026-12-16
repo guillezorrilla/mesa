@@ -40,7 +40,7 @@ fn refused(what: &str, refused: &api::Refused) -> Failure {
 }
 
 /// What Slack says of both tokens, as the config's `slack`.
-fn proved(tokens: &Tokens, me: &str) -> Result<Value, Failure> {
+fn proved(tokens: &Tokens, me: &str, before: Option<&Value>) -> Result<Value, Failure> {
     let who = api::call("auth.test", &tokens.bot, &[]).map_err(|r| refused("bot token", &r))?;
     api::call("apps.connections.open", &tokens.app, &[])
         .map_err(|r| refused("app-level token", &r))?;
@@ -62,7 +62,14 @@ fn proved(tokens: &Tokens, me: &str) -> Result<Value, Failure> {
         "url": format!("{}/", text("url")?.trim_end_matches('/')),
         "botUserId": bot,
         "me": me,
+        "askers": [],
+        "asks": true,
     });
+    // Those allowed in this workspace stay so.
+    if let Some(before) = before.filter(|b| b["teamId"] == slack["teamId"]) {
+        slack["asks"] = before["asks"].clone();
+        slack["askers"] = before["askers"].clone();
+    }
     // Only bots.info names the app, and an app without users:read cannot call it.
     if let Some(id) = who["bot_id"].as_str()
         && let Ok(info) = api::call("bots.info", &tokens.bot, &[("bot", id)])
@@ -94,9 +101,9 @@ pub(crate) fn connect(call: &Call) -> Result<ExitCode, Failure> {
         let message = "--me is your Slack member id, as U012AB3CD: in Slack, open your profile, then Copy member ID";
         return Err(Failure::usage(message));
     }
-    settings::read(call)?;
+    let before = settings::read(call)?;
     let tokens = given()?;
-    let slack = proved(&tokens, me)?;
+    let slack = proved(&tokens, me, before.as_ref())?;
     tokens::write(&crate::profile::context::current(call), &tokens)?;
     config_set::put(call, "slack", Some(slack.clone()))?;
     let kept = receipt(call, "Connected", &slack["team"]);

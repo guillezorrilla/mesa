@@ -11,7 +11,7 @@ use crate::cli::output::{Failure, say_data};
 use crate::shared::launch_agent::{Agent, Threw};
 use crate::shared::self_path::me;
 use crate::slack::links::{End, Took};
-use crate::slack::{links, mark, mentions, settings, tokens};
+use crate::slack::{check, links, mark, mentions, settings, tokens};
 
 /// The profile's LaunchAgent for the listener.
 pub(crate) fn agent(call: &Call) -> Result<Agent, Failure> {
@@ -57,14 +57,9 @@ pub(crate) fn answer(call: &Call) -> Result<ExitCode, Failure> {
         let data = json!({"installed": false, "removed": removed});
         return Ok(say_data(call.json, &data, text));
     }
-    let not = || {
-        Failure::new(
-            "not_found",
-            "Slack is not connected: run mesa slack connect",
-        )
-    };
-    settings::read(call)?.ok_or_else(not)?;
-    let tokens = tokens::read(&crate::profile::context::current(call))?.ok_or_else(not)?;
+    settings::read(call)?.ok_or_else(settings::not_connected)?;
+    let tokens = tokens::read(&crate::profile::context::current(call))?
+        .ok_or_else(settings::not_connected)?;
     if install_it {
         install(call)?;
         let data = json!({"installed": true});
@@ -138,10 +133,19 @@ fn printed(mention: &Value) -> Value {
     shown
 }
 
-/// Hands each mention on in turn, off the loop that acks, then drops its text.
+/// Checks each mention in turn, off the loop that acks, and hands an accepted one on, then drops its
+/// text.
 fn work(call: &Call, file: &Path, taken: Receiver<Value>) {
     for mention in taken {
-        crate::slack::hand::hand(call, &mention);
+        match check::check(call, file, &mention) {
+            Ok(true) => crate::slack::hand::hand(call, &mention),
+            Ok(false) => {}
+            // Its text stays, so the next start checks it again.
+            Err(failure) => {
+                eprintln!("{} was not checked: {}", mention["id"], failure.message);
+                continue;
+            }
+        }
         let id = mention["id"].as_str().unwrap_or_default();
         if mentions::settle(file, id).is_none() {
             eprintln!("{id} could not be settled");

@@ -58,12 +58,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
 
 /// `personOnly`: what only a person does to Google Cloud; an agent in a Mesa window is refused.
 fn person_only(call: &Call, what: &str) -> Option<ExitCode> {
-    crate::profile::context::window_id().map(|_| {
-        let message = format!(
-            "{what} is a person's to do: from the app, or a terminal outside a Mesa session"
-        );
-        usage_error(call.json, &message)
-    })
+    let refused = crate::profile::context::person_only(what).err()?;
+    Some(refused.answer(call.json))
 }
 
 /// `gcpConfig`: the profile's config and its `logs.gcp`; not_found when unset.

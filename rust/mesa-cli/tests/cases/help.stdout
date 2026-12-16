@@ -359,6 +359,10 @@ Commands:
   slack connect                              Check the Slack app's two tokens, save them in the Keychain and start listening: both come from hidden prompts, or stdin, never an argument
   slack status                               Say whether Slack is connected, to which workspace and as which bot, whether its tokens still work, and whether it is listened to
   slack serve                                Listen to Slack in the foreground (the LaunchAgent runs this), or with --install or --uninstall put that LaunchAgent in or take it out
+  slack askers add <member>                  Let someone in the workspace ask bots from Slack
+  slack askers remove <member>               Stop someone from asking bots from Slack
+  slack askers list                          List who can ask bots from Slack: you, then those you allowed, each with their name in Slack
+  slack asks <state>                         Turn asks from Slack by anyone but you off, or on again for those on the list
   slack disconnect                           Stop listening to Slack, and delete the app's tokens from the Keychain and its settings from the profile
   sources connect <source>                   Sign in to a source in the browser through the broker; its token goes in the Keychain
   sources list                               List the sources, each with its connection status, account, and sites

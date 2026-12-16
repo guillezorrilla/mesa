@@ -791,6 +791,7 @@ Not: Connection (a Source's, signed in through the Broker), Slack bot (a Bot is 
 ## Slack mention
 
 A message in a Slack channel that names the profile's app (an `app_mention` event), heard by the Slack connection's listener. It is saved in the profile's `slack.json` (the event's id, team, channel, author, timestamp, thread and text) before Slack is told it was heard, and once per event however often Slack sends it; its text is dropped as soon as it is handed on or refused, and is never in a log.
+Who may ask is checked on the Mac before the text goes anywhere, by the author's member id and the event's own `team`, never a name, the envelope or the text: `me`, and those of `mesa slack askers add|remove|list <member id>`, which shows each id with its Slack name. Anyone else, and anyone whose team is missing or another, is refused: they get one private note and the person one Inbox notice with Allow, once an hour for each author; `mesa slack status` counts the rest as `refusedUntold`. A bot's or an app's mention is ignored. `mesa slack asks off` refuses everyone but the person, with no note, until `on`. Each mention keeps its decision (`accepted`, `refused` or `ignored`) and why.
 Not: Ask (what a mention becomes once it reaches a Bot).
 
 ## Broker
