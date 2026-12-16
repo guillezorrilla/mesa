@@ -220,15 +220,21 @@ fn codex_state(tail: &str) -> Option<&'static str> {
     let shows = |texts: &[&str]| texts.iter().any(|t| lower.contains(t));
     if shows(&[
         "do you trust the contents of this directory?",
+        "trust this folder?",
         "hooks need review",
         "choose working directory to resume this session",
     ]) {
         return Some("waiting-question");
     }
-    if shows(&[
-        "would you like to run the following command?",
-        "press enter to confirm or esc to cancel",
-    ]) {
+    // A dialog takes the composer's place, so its keys end the pane; above a composer they are text
+    // the agent wrote. A narrow pane wraps the line.
+    let last: Vec<&str> = lower
+        .lines()
+        .map(js_trim)
+        .filter(|l| !l.is_empty())
+        .collect();
+    let end = last[last.len().saturating_sub(2)..].join(" ");
+    if end.contains("press enter to confirm or esc to cancel") {
         return Some("waiting-permission");
     }
     if shows(&[STATUS, "esc to interrupt"]) {

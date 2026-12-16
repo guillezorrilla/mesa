@@ -165,6 +165,13 @@ fn agent_hook(call: &Call, input: &str, fired: &str) -> Result<ExitCode, Failure
         "payload".into(),
         crate::shared::redact::payload(&payload, &home, &secrets, Some(200)),
     );
+    if agent == "codex"
+        && event == "PermissionRequest"
+        && crate::agents::codex_rollout::file(&payload)
+            .is_some_and(|f| crate::agents::codex_rollout::reviews_itself(&f))
+    {
+        line.insert("selfReviewed".into(), json!(true));
+    }
     let held = record
         .as_ref()
         .and_then(|r| r["agentSessionId"].as_str())

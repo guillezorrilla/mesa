@@ -114,6 +114,11 @@ fn limited(error: &Option<String>, said: &Option<String>) -> bool {
     crate::usage::limit_message::claude_turn(error.as_deref(), said.as_deref(), 0).is_some()
 }
 
+/// Whether a Codex PermissionRequest asks nobody, as its own review answers it (`mesa hook` marks it).
+pub fn self_reviewed(e: &Map<String, Value>) -> bool {
+    e.get("selfReviewed") == Some(&Value::Bool(true))
+}
+
 /// The state one hook event of `agent` means: `Some(None)` for none, `None` for the original.
 pub fn state(agent: &str, e: &Map<String, Value>) -> Option<Option<&'static str>> {
     let event = e.get("event").and_then(Value::as_str).unwrap_or_default();
@@ -151,6 +156,7 @@ pub fn state(agent: &str, e: &Map<String, Value>) -> Option<Option<&'static str>
         "codex" => match event {
             "SessionStart" | "Interrupt" | "Stop" => Some("idle"),
             "UserPromptSubmit" | "PostToolUse" | "StopContinued" => Some("working"),
+            "PermissionRequest" if self_reviewed(e) => Some("working"),
             "PermissionRequest" => Some("waiting-permission"),
             "SessionEnd" => Some("done"),
             _ => None,

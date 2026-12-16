@@ -942,6 +942,7 @@ fn foreign_row(
         },
         tail: None,
         listed,
+        moved_on: None,
         placed: None,
         priority: project.as_deref().map_or(Some(0.5), |p| priority.of(p))?,
     };
@@ -1091,6 +1092,9 @@ fn agent_row(
         None
     };
     let dead = window.is_some_and(|w| w["dead"] == true);
+    let moved_on = event
+        .filter(|_| agent == "codex" && found["view"] != "structured")
+        .and_then(|e| super::codex::moved_on(e, now_ms, tail.as_deref()));
     let last_output = tail
         .as_deref()
         .and_then(|t| crate::agents::screen::last_line(agent, t))
@@ -1133,6 +1137,7 @@ fn agent_row(
                 now,
                 now_ms,
                 listing,
+                moved_on,
                 placed.clone(),
                 0.5,
             );
@@ -1154,6 +1159,7 @@ fn agent_row(
             now,
             now_ms,
             listing,
+            moved_on,
             placed,
             p,
         );
@@ -1292,6 +1298,7 @@ fn signals_for<'a>(
     now: &str,
     now_ms: i64,
     listed: Option<(&'static str, f64)>,
+    moved_on: Option<super::codex::Reading>,
     placed: Option<(String, f64, String)>,
     priority: f64,
 ) -> Signals<'a> {
@@ -1312,6 +1319,7 @@ fn signals_for<'a>(
         // The screen speaks for state only from a live pane no hook speaks for.
         tail: tail.filter(|_| window.is_some() && !dead && event.is_none() && listed.is_none()),
         listed,
+        moved_on,
         placed,
         priority,
     }
