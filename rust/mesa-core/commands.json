@@ -644,7 +644,7 @@
     },
     {
       "name": "bots list",
-      "summary": "The profile's bots",
+      "summary": "The profile's bots, each with what it cost over the last 7 days",
       "args": [],
       "example": "mesa bots list"
     },
@@ -658,7 +658,7 @@
     },
     {
       "name": "bots set",
-      "summary": "Change a bot: name, purpose, project, agent, model, effort, permissionMode (ask, edits, trust), workerModel, workerEffort, maxWorkers (0 is no limit), skills (comma-separated), branchPrefix, showInSessions; several at once, all or none. An empty value clears one. Says whether each applies now or from its next Home session, and which sessions keep their permission mode",
+      "summary": "Change a bot: name, purpose, project, agent, model, effort, permissionMode (ask, edits, trust), workerModel, workerEffort, maxWorkers (0 is no limit), skills (comma-separated), branchPrefix, budgetUsdPerWeek (past it its Heartbeat and check-ins are skipped; 0 is none), showInSessions; several at once, all or none. An empty value clears one. Says whether each applies now or from its next Home session, and which sessions keep their permission mode",
       "args": [
         "name",
         "pairs..."
@@ -794,6 +794,20 @@
         "name"
       ],
       "example": "mesa bots reports scout"
+    },
+    {
+      "name": "bots usage",
+      "summary": "What a bot used, estimated from the usage ledger: its Home sessions, its workers and the runs of its rules together, with turns, when it was last used, and the same by model",
+      "args": [
+        "name"
+      ],
+      "flags": {
+        "days": {
+          "type": "string",
+          "description": "The last 1, 7 or 30 days, today among them; default 7"
+        }
+      },
+      "example": "mesa bots usage scout --days 30"
     },
     {
       "name": "bots remember",

@@ -72,6 +72,12 @@ impl Crew {
         self.live(bot).into_iter().find(|r| r["bot"] == bot)
     }
 
+    /// Every session of `bot` there was: each Home it had and the sessions under them.
+    pub fn all(&self, bot: &str) -> Vec<&str> {
+        let ids = self.records.keys().map(String::as_str);
+        ids.filter(|id| self.bot_of(id) == Some(bot)).collect()
+    }
+
     /// The sessions of `bot` not over yet, newest first, so a child comes before its parent.
     pub fn live(&self, bot: &str) -> Vec<&Value> {
         let mut live: Vec<&Value> = self

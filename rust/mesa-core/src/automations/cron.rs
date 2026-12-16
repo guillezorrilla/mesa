@@ -75,9 +75,10 @@ pub(crate) fn next(expression: &str, after: i64) -> Option<i64> {
     None
 }
 
-/// How many times a week `expression` is due, over four years' average.
+/// How many times a week `expression` is due, as 28 years average it.
 pub(crate) fn a_week(expression: &str) -> Option<f64> {
-    const DAYS: i64 = 1_461;
+    // As many of each weekday, and seven leap days.
+    const DAYS: i64 = 10_227;
     let fields = fields(expression)?;
     let days = (0..DAYS).filter(|n| {
         let (_, month, day, _) = crate::shared::state::civil(n * 86_400_000);

@@ -28,6 +28,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         "bots heartbeat" => crate::bots::proactive::heartbeat(call),
         "bots checkins" => crate::bots::proactive::checkins(call),
         "bots reports" => crate::bots::reports::reports(call),
+        "bots usage" => crate::bots::usage::usage(call),
         "bots remember" => crate::bots::memory::remember(call),
         "bots forget" => crate::bots::memory::forget(call),
         "bots remove" => crate::bots::home::alone(call, call.arg("name"), |bot| {
@@ -40,15 +41,36 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
 
 fn list(call: &Call) -> Result<ExitCode, Failure> {
     let bots = store::list(call)?;
-    let rows: Vec<Vec<&str>> = bots
+    // A ledger that does not read leaves the costs unknown, and the bots listed.
+    let costs = match bots.is_empty() {
+        true => None,
+        false => Costs::load(call).ok().zip(Crew::load(call).ok()),
+    };
+    let weeks: Vec<Option<f64>> = bots
         .iter()
         .map(|b| {
+            let (costs, crew) = costs.as_ref()?;
+            crate::bots::usage::week_usd(costs, crew, b["name"].as_str()?)
+        })
+        .collect();
+    let said: Vec<String> = weeks
+        .iter()
+        .map(|week| match week {
+            Some(usd) => format!("{} in 7 days", crate::shared::js_json::usd(*usd, Some(2))),
+            None => String::new(),
+        })
+        .collect();
+    let rows: Vec<Vec<&str>> = bots
+        .iter()
+        .zip(&said)
+        .map(|(b, said)| {
             let text = |key: &str| b[key].as_str();
             vec![
                 text("name").unwrap_or_default(),
                 text("agent").unwrap_or_default(),
                 text("project").unwrap_or("General"),
                 text("model").unwrap_or_default(),
+                said,
             ]
         })
         .collect();
@@ -57,7 +79,15 @@ fn list(call: &Call) -> Result<ExitCode, Failure> {
     } else {
         crate::cli::columns::columns(&rows).join("\n")
     };
-    let bots: Vec<Value> = bots.into_iter().map(fields::settled).collect();
+    let bots: Vec<Value> = bots
+        .into_iter()
+        .zip(weeks)
+        .map(|(bot, week)| {
+            let mut bot = fields::settled(bot);
+            bot["cost7dUsd"] = json!(week.map(crate::shared::js_json::number));
+            bot
+        })
+        .collect();
     Ok(say_data(call.json, &json!(bots), &text))
 }
 

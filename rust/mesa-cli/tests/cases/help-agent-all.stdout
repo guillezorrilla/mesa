@@ -388,7 +388,7 @@ Example: `mesa bots create scout --project lantern-cove --purpose "Watch the tid
 
 ### `mesa bots list`
 
-The profile's bots
+The profile's bots, each with what it cost over the last 7 days
 
 Example: `mesa bots list`
 
@@ -400,7 +400,7 @@ Example: `mesa bots show scout`
 
 ### `mesa bots set <name> [pairs...] [--widen]`
 
-Change a bot: name, purpose, project, agent, model, effort, permissionMode (ask, edits, trust), workerModel, workerEffort, maxWorkers (0 is no limit), skills (comma-separated), branchPrefix, showInSessions; several at once, all or none. An empty value clears one. Says whether each applies now or from its next Home session, and which sessions keep their permission mode
+Change a bot: name, purpose, project, agent, model, effort, permissionMode (ask, edits, trust), workerModel, workerEffort, maxWorkers (0 is no limit), skills (comma-separated), branchPrefix, budgetUsdPerWeek (past it its Heartbeat and check-ins are skipped; 0 is none), showInSessions; several at once, all or none. An empty value clears one. Says whether each applies now or from its next Home session, and which sessions keep their permission mode
 
 - `--widen`: Agree to a change that lets the bot do more without asking: more workers, or a permissionMode nearer trust than the one chosen
 
@@ -474,6 +474,14 @@ Example: `mesa bots checkins scout --daily on --weekly monday`
 A bot's weekly reports and monthly reviews, newest first: notes in the vault under bots/<name>/reports/
 
 Example: `mesa bots reports scout`
+
+### `mesa bots usage <name> [--days <string>]`
+
+What a bot used, estimated from the usage ledger: its Home sessions, its workers and the runs of its rules together, with turns, when it was last used, and the same by model
+
+- `--days <string>`: The last 1, 7 or 30 days, today among them; default 7
+
+Example: `mesa bots usage scout --days 30`
 
 ### `mesa bots remember [words...]`
 

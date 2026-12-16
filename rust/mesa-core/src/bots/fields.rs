@@ -28,6 +28,7 @@ const FIELDS: &[(&str, &str)] = &[
     ("maxWorkers", NOW),
     ("skills", NEXT),
     ("branchPrefix", NEXT),
+    ("budgetUsdPerWeek", NOW),
     ("showInSessions", NOW),
 ];
 /// Fields a bot can be without: an empty value takes them away.
@@ -41,6 +42,7 @@ const OPTIONAL: &[&str] = &[
     "maxWorkers",
     "skills",
     "branchPrefix",
+    "budgetUsdPerWeek",
     "showInSessions",
 ];
 /// More workers at once than this is a typing mistake.
@@ -125,6 +127,14 @@ pub(crate) fn put(bot: &mut Value, key: &str, text: &str) -> Result<(), Failure>
                 return Err(usage(message));
             }
         },
+        "budgetUsdPerWeek" => match text.parse::<f64>() {
+            Ok(usd) if usd.is_finite() && usd >= 0.0 => crate::shared::js_json::number(usd),
+            _ => {
+                let message =
+                    format!("budgetUsdPerWeek is dollars such as 5, 0 for no budget, not {text}");
+                return Err(usage(message));
+            }
+        },
         "showInSessions" => match text {
             "true" => json!(true),
             "false" => json!(false),
@@ -156,6 +166,7 @@ pub(crate) fn settled(mut bot: Value) -> Value {
         "maxWorkers": 0,
         "skills": [],
         "branchPrefix": BRANCH_PREFIX,
+        "budgetUsdPerWeek": 0,
         "showInSessions": false,
     });
     for (key, value) in defaults.as_object().into_iter().flatten() {

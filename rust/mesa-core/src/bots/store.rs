@@ -43,6 +43,7 @@ fn schema() -> S {
         ("maxWorkers", opt(int(0.0, f64::MAX))),
         ("skills", opt(List(Box::new(line())))),
         ("branchPrefix", opt(line())),
+        ("budgetUsdPerWeek", opt(num(0.0, f64::MAX))),
         ("showInSessions", opt(Bool)),
         // The branch its Home's worktree is on, once made (bots/worktree.rs).
         ("branch", opt(line())),

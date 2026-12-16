@@ -38,8 +38,20 @@ impl Costs {
         })
     }
 
+    /// The usage rows of `sessions` from `since` on.
+    pub fn rows_of(&self, sessions: &[&str], since: i64) -> Vec<&Value> {
+        let own = |r: &&Value| {
+            r["session"]
+                .as_str()
+                .is_some_and(|id| sessions.contains(&id))
+        };
+        let rows = self.rows.iter().filter(own);
+        rows.filter(|r| at(&r["at"]).is_some_and(|at| at >= since))
+            .collect()
+    }
+
     /// When each prompt reached session `id`, oldest first.
-    fn prompts(&self, id: &str) -> Vec<i64> {
+    pub fn prompts(&self, id: &str) -> Vec<i64> {
         let events = crate::hooks::events::read(&self.events, id).unwrap_or_default();
         events
             .iter()

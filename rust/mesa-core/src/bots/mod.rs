@@ -18,6 +18,7 @@ pub mod prompts;
 pub mod remove;
 pub mod reports;
 pub mod store;
+pub mod usage;
 pub mod wake;
 pub mod workers;
 pub mod worktree;
