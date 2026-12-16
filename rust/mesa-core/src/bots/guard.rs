@@ -58,6 +58,9 @@ const PERSONS: &[(&str, &str)] = &[
     ("bots pause", ""),
     ("bots remove", ""),
     ("bots resume", ""),
+    ("bots suggest", ""),
+    ("bots suggest accept", ""),
+    ("bots suggest dismiss", ""),
     ("bots set", "model|permission-mode|skills|rename <value>"),
 ];
 const MILESTONES: &str =

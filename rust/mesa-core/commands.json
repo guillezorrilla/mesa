@@ -675,6 +675,79 @@
       "example": "mesa bots templates --project lantern-cove"
     },
     {
+      "name": "bots suggest",
+      "summary": "Suggest bots for the work you repeat: one headless run reads the goals of your recent sessions, not their chats, and Mesa keeps each suggestion that stands on three of them. Nothing is made until you accept one",
+      "flags": {
+        "project": {
+          "type": "string",
+          "description": "Only the sessions of this project; default: every project"
+        },
+        "days": {
+          "type": "string",
+          "description": "How far back to read, 1 to 365; default: 30"
+        },
+        "dry-run": {
+          "type": "boolean",
+          "description": "Send nothing: say how many sessions would be read and about what it costs, and list the suggestions that wait"
+        }
+      },
+      "example": "mesa bots suggest --dry-run"
+    },
+    {
+      "name": "bots suggest accept",
+      "summary": "Make the bot of a suggestion, as mesa bots create does, every rule switched off",
+      "args": [
+        "id"
+      ],
+      "flags": {
+        "name": {
+          "type": "string",
+          "description": "Its name; default: made from the suggestion"
+        },
+        "goal": {
+          "type": "string",
+          "description": "Its first standing goal, in place of the suggested one"
+        },
+        "purpose": {
+          "type": "string",
+          "description": "What the bot is for, in place of the suggested words"
+        },
+        "project": {
+          "type": "string",
+          "description": "The project it works on; default: the one most of its sessions were on"
+        },
+        "avatar": {
+          "type": "string",
+          "description": "Its animal and colour, such as fox-blue (mesa bots avatars); default: picked from its name, one no other bot has"
+        },
+        "agent": {
+          "type": "string",
+          "description": "claude or codex; default: the project mesa.yaml, else the profile default"
+        },
+        "model": {
+          "type": "string",
+          "description": "The model of its Home session; default: the agent's own"
+        },
+        "effort": {
+          "type": "string",
+          "description": "The effort of its Home session; default: the agent's own"
+        },
+        "enable": {
+          "type": "string",
+          "description": "Its rules to switch on, by name; default: none"
+        }
+      },
+      "example": "mesa bots suggest accept b1"
+    },
+    {
+      "name": "bots suggest dismiss",
+      "summary": "Hide a suggestion; the same one stays away for 90 days",
+      "args": [
+        "id"
+      ],
+      "example": "mesa bots suggest dismiss b1"
+    },
+    {
       "name": "bots avatars",
       "summary": "The animals and colours a bot's avatar is made of, and every id",
       "args": [],

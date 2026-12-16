@@ -168,7 +168,7 @@ mesa bots propose goal "Keep the tide tables right" --reason "Three were wrong t
 
 `mesa bots proposals --json` lists what waits. Only the person applies or declines one.
 
-`mesa bots templates --project <slug> --json` lists bots to start from, and `mesa bots create <name> --template <id> --project <slug> --json` makes one, every rule off; suggest it, the person runs it. When a bot has a lead, `mesa report done` on a pull request waits for the lead to sign it off: end your turn, and changes it asks for come as your next prompt. `mesa bots signoffs --json` lists the verdicts.
+`mesa bots templates --project <slug> --json` lists bots to start from, and `mesa bots create <name> --template <id> --project <slug> --json` makes one, every rule off; suggest it, the person runs it. `mesa bots suggest --dry-run --json` says what finding bots in the person's repeated work would read and cost; running it, accepting and dismissing are the person's. When a bot has a lead, `mesa report done` on a pull request waits for the lead to sign it off: end your turn, and changes it asks for come as your next prompt. `mesa bots signoffs --json` lists the verdicts.
 
 ## Everything else
 

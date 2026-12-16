@@ -37,6 +37,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         | "bots ask-again" => crate::bots::proposals::command::answer(call),
         "bots export" => crate::bots::transfer::export(call),
         "bots import" => crate::bots::transfer::import(call),
+        name if name.starts_with("bots suggest") => crate::bots::suggest::command::answer(call),
         name if name.starts_with("bots signoff") => crate::bots::signoff::command::answer(call),
         "bots reading" => crate::bots::goals_command::answer(call),
         name if name.starts_with("bots goals") || name.starts_with("bots milestones") => {

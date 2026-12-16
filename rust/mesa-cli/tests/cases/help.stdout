@@ -47,6 +47,9 @@ Commands:
   backup restore <file>                      Restore portable data into a new --profile with a new --vault path
   bots create [name]                         Make a bot: a named agent with goals, a purpose and a memory of its own, kept in the vault note bots/<name>.md. Needs a name or a --goal, which then names it. With no --purpose its first chat sets it up: it asks for a goal, milestones and check-ins
   bots templates                             The templates a new bot can start from, Mesa's own and those in the profile folder's templates/bots/, each with what it does, its goal and rules, and whether this project has what it needs
+  bots suggest                               Suggest bots for the work you repeat: one headless run reads the goals of your recent sessions, not their chats, and Mesa keeps each suggestion that stands on three of them. Nothing is made until you accept one
+  bots suggest accept <id>                   Make the bot of a suggestion, as mesa bots create does, every rule switched off
+  bots suggest dismiss <id>                  Hide a suggestion; the same one stays away for 90 days
   bots avatars                               The animals and colours a bot's avatar is made of, and every id
   bots list                                  The profile's bots, each with what it cost over the last 7 days
   bots show <name>                           One bot: its settings, the purpose and numbered memory in its vault note, its Home session, the sessions under it that have not ended, its rules, its Heartbeat and check-ins with what each costs a week, and what waits while it is paused

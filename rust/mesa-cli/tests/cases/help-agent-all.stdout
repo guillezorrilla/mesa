@@ -399,6 +399,38 @@ The templates a new bot can start from, Mesa's own and those in the profile fold
 
 Example: `mesa bots templates --project lantern-cove`
 
+### `mesa bots suggest [--project <string>] [--days <string>] [--dry-run]`
+
+Suggest bots for the work you repeat: one headless run reads the goals of your recent sessions, not their chats, and Mesa keeps each suggestion that stands on three of them. Nothing is made until you accept one
+
+- `--project <string>`: Only the sessions of this project; default: every project
+- `--days <string>`: How far back to read, 1 to 365; default: 30
+- `--dry-run`: Send nothing: say how many sessions would be read and about what it costs, and list the suggestions that wait
+
+Example: `mesa bots suggest --dry-run`
+
+### `mesa bots suggest accept <id> [--name <string>] [--goal <string>] [--purpose <string>] [--project <string>] [--avatar <string>] [--agent <string>] [--model <string>] [--effort <string>] [--enable <string>]`
+
+Make the bot of a suggestion, as mesa bots create does, every rule switched off
+
+- `--name <string>`: Its name; default: made from the suggestion
+- `--goal <string>`: Its first standing goal, in place of the suggested one
+- `--purpose <string>`: What the bot is for, in place of the suggested words
+- `--project <string>`: The project it works on; default: the one most of its sessions were on
+- `--avatar <string>`: Its animal and colour, such as fox-blue (mesa bots avatars); default: picked from its name, one no other bot has
+- `--agent <string>`: claude or codex; default: the project mesa.yaml, else the profile default
+- `--model <string>`: The model of its Home session; default: the agent's own
+- `--effort <string>`: The effort of its Home session; default: the agent's own
+- `--enable <string>`: Its rules to switch on, by name; default: none
+
+Example: `mesa bots suggest accept b1`
+
+### `mesa bots suggest dismiss <id>`
+
+Hide a suggestion; the same one stays away for 90 days
+
+Example: `mesa bots suggest dismiss b1`
+
 ### `mesa bots avatars [--for <string>]`
 
 The animals and colours a bot's avatar is made of, and every id

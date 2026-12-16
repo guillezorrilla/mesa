@@ -85,9 +85,13 @@ fn schema() -> S {
 
 /// The template `text` of `file` holds, once a bot can be made from it.
 fn read(file: &Path, text: &str) -> Result<Value, Failure> {
+    checked(file, &crate::shared::yaml::read(file, text)?)
+}
+
+/// The template `given`, of `file`, once a bot can be made from it.
+pub(crate) fn checked(file: &Path, given: &Value) -> Result<Value, Failure> {
     let name = file.display().to_string();
-    let given = crate::shared::yaml::read(file, text)?;
-    let template = crate::shared::yaml_list::parsed(&schema(), &given, &name)?;
+    let template = crate::shared::yaml_list::parsed(&schema(), given, &name)?;
     let template = bot_file::texts(&template, &crate::shared::untrusted::typeable);
     let wrong = |why: String| Failure::new("invalid_config", format!("{name}: {why}"));
     bot_file::goals(&template)?;

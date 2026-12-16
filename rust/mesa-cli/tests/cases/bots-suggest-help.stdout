@@ -1,0 +1,18 @@
+Usage: mesa bots suggest [flags]
+
+Subcommands:
+  bots suggest accept <id>   Make the bot of a suggestion, as mesa bots create does, every rule switched off
+  bots suggest dismiss <id>  Hide a suggestion; the same one stays away for 90 days
+
+Suggest bots for the work you repeat: one headless run reads the goals of your recent sessions, not their chats, and Mesa keeps each suggestion that stands on three of them. Nothing is made until you accept one
+
+Flags:
+  --project <string>  Only the sessions of this project; default: every project
+  --days <string>     How far back to read, 1 to 365; default: 30
+  --dry-run           Send nothing: say how many sessions would be read and about what it costs, and list the suggestions that wait
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

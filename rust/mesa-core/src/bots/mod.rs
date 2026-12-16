@@ -32,6 +32,7 @@ pub mod set;
 pub mod setup_brief;
 pub mod signoff;
 pub mod store;
+pub mod suggest;
 pub mod templates;
 pub mod transfer;
 pub mod usage;

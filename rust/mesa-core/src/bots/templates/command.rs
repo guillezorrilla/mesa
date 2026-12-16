@@ -5,6 +5,7 @@ use std::process::ExitCode;
 
 use serde_json::{Value, json};
 
+use crate::bots::create::New;
 use crate::bots::templates::needs::{self, Needs};
 use crate::bots::templates::{catalog, make};
 use crate::cli::dispatch::Call;
@@ -79,19 +80,32 @@ pub(crate) fn list(call: &Call) -> Result<ExitCode, Failure> {
 /// `mesa bots create --template`.
 pub(crate) fn create(call: &Call, config: &Value, id: &str) -> Result<ExitCode, Failure> {
     let template = catalog::get(call, id)?;
-    let given = crate::bots::create::New::given(call, call.one("name"));
+    let given = New::given(call, call.one("name"));
+    finish(call, config, &template, given, |_| Ok(()))
+}
+
+/// The bot of `template` made with what the person chose, `given` and `--enable`, then `done`; only said with
+/// `--dry-run`.
+pub(crate) fn finish(
+    call: &Call,
+    config: &Value,
+    template: &Value,
+    given: New,
+    done: impl FnOnce(&Value) -> Result<(), Failure>,
+) -> Result<ExitCode, Failure> {
     let enable = call.values.value("enable").unwrap_or_default();
     let enable: Vec<&str> = enable
         .split(',')
         .map(str::trim)
         .filter(|name| !name.is_empty())
         .collect();
-    let plan = make::plan(call, config, &template, given, &enable)?;
+    let plan = make::plan(call, config, template, given, &enable)?;
     if call.values.given("dry-run") {
         let (data, text) = plan.said();
         return Ok(say_data(call.json, &data, &text));
     }
     let (data, text, recorded) = plan.made(call, config)?;
+    done(&data)?;
     Ok(crate::receipts::write::recorded(
         call.json, data, &text, recorded,
     ))
