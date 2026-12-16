@@ -33,12 +33,13 @@ export function useBots(props: {
   const run = useRun();
   const toast = useToast();
   // Optional: before a profile exists there is no bot to list, and that is no failure.
-  const { data, refresh } = useOptional('bots.list');
+  const { data, error, refresh } = useOptional('bots.list');
   useSessionEvents(() => void refresh());
   const [dialog, setDialog] = useState<BotDialogView>();
   const [starting, setStarting] = useState<readonly string[]>([]);
   // Most looks bring the same bots back; what reads them then stays as it is.
-  const text = JSON.stringify(data);
+  // Bots that cannot be read are none, so their sessions show under Projects and not nowhere.
+  const text = JSON.stringify(data ?? (error ? [] : undefined));
   const bots = useMemo(
     () => (text === undefined ? undefined : (JSON.parse(text) as Bot[])),
     [text],

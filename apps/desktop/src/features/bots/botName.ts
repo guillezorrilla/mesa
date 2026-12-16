@@ -10,12 +10,17 @@ const SMALL = new Set(
 /** What a person typed as the slug a bot is named by. */
 export const botName = (typed: string) => wordSlug(typed, MAX);
 
-/** A name from the first words of `goal` that say something, one no bot in `taken` has. */
+/** A name from the first words of `goal` that say something, one no bot in `taken` has; its number has room. */
 export function nameFromGoal(goal: string, taken: readonly string[]) {
   const words = botName(goal.slice(0, 200))
     .split('-')
     .filter((word) => word && !SMALL.has(word));
-  const name = words.slice(0, 3).join('-') || 'bot';
+  const name =
+    words
+      .slice(0, 3)
+      .join('-')
+      .slice(0, MAX - 3)
+      .replace(/-$/, '') || 'bot';
   if (!taken.includes(name)) return name;
   let n = 2;
   while (taken.includes(`${name}-${n}`)) n++;

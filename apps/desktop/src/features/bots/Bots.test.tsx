@@ -17,7 +17,7 @@ import { envelope, failure } from '@/lib/testing/replies';
 import type { WorkspaceView } from '@/lib/workspaceView';
 import { BotDialogs } from './BotDialogs';
 import { BotsGroup } from './sidebar/BotsGroup';
-import { BotsContext, useBots } from './useBots';
+import { BotsContext, projectSessions, useBots } from './useBots';
 
 beforeEach(() => localStorage.clear());
 
@@ -69,6 +69,7 @@ async function show(
     return (
       <BotsContext.Provider value={value}>
         <BotsGroup view={{ kind: 'session', id: shown }} onView={(view) => views.push(view)} />
+        <i data-testid="in-projects">{projectSessions(sessions, value.bots).length}</i>
         <BotDialogs projects={PROJECTS} project="lantern-cove" />
       </BotsContext.Provider>
     );
@@ -156,6 +157,15 @@ test('folded, the group shows four avatars and the rest as a number, and stays f
   expect(byTestId('sidebar-bot')).toHaveLength(0);
   await click(button('Bots+1') ?? button('Bots'));
   expect(byTestId('sidebar-bot')).toHaveLength(5);
+});
+
+test('bots that cannot be read leave their sessions under Projects', async () => {
+  const listed = async (answers = {}) =>
+    (await show([scout], [home, worker], answers)).byTestId('in-projects')[0]?.textContent;
+  expect(await listed()).toBe('0');
+  expect(
+    await listed({ 'bots list': () => failure('bots.yaml does not parse', 'invalid_config') }),
+  ).toBe('2');
 });
 
 test('with no bots the group is its header and New bot', async () => {
