@@ -32,7 +32,7 @@ A Slack ask here is an accepted mention of the app's bot user, sent to one Bot. 
 
 - Slack's docs, read 2026-12-14 and 2026-12-15: [Socket Mode](https://docs.slack.dev/apis/events-api/using-socket-mode) (up to 10 connections, each payload to any of them, a refresh every few hours, not in the Marketplace, a pre-authenticated socket), [`app_mention`](https://docs.slack.dev/reference/events/app_mention) and [the Events API](https://docs.slack.dev/apis/events-api) (retries).
 - The owner created an app from the manifest in #1418 in a free test workspace on 2026-12-14, and Slack accepted it with these scopes.
-- The measured run: not measured yet. Its results go in the spike and are summed up here before this ADR is accepted.
+- The measured run of 2026-12-16, in the spike: a mention in a thread carries its parent's `ts`; one message gave one event, also when edited; an event not acknowledged came again after about 3 seconds, 1 minute and 5 minutes with the same event id and a new envelope id; the app's own messages gave no event. Mentions sent while the Mac does not listen: not measured yet, and added here before this ADR is accepted.
 
 ## Consequences
 
