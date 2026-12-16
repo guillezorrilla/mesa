@@ -17,6 +17,36 @@ const TASK_STATES = [
   'cancelled',
 ] as const;
 
+/** One thing that happened to a bot's item (CONTEXT.md, Item), written by Mesa. */
+const ItemActivitySchema = z.strictObject({
+  at: z.iso.datetime(),
+  kind: z.enum([
+    'added',
+    'state',
+    'started',
+    'finished',
+    'link',
+    'question',
+    'answered',
+    'gate',
+    'decided',
+  ]),
+  /** The session that did it, or `person`; none when Mesa found it out. */
+  by: z.string().optional(),
+  from: z.string().optional(),
+  to: z.string().optional(),
+  worker: z.string().optional(),
+  outcome: z.enum(['succeeded', 'failed']).optional(),
+  question: z.string().optional(),
+  gate: z.string().optional(),
+  option: z.string().optional(),
+  recommend: z.string().optional(),
+  url: z.string().optional(),
+  link: z.string().optional(),
+  text: z.string().optional(),
+});
+export type ItemActivity = z.infer<typeof ItemActivitySchema>;
+
 /** A unit of planned work a worker session may do, in a Task graph (CONTEXT.md, Task). */
 const TaskSchema = z.strictObject({
   id: z.string(),
@@ -53,6 +83,16 @@ const TaskSchema = z.strictObject({
       }),
     )
     .optional(),
+  /** A bot's item has these: its number in the profile, shown as `#41`, and what the person reads. */
+  number: z.number().int().positive().optional(),
+  title: z.string().optional(),
+  doneMeans: z.string().optional(),
+  links: z
+    .array(z.strictObject({ url: z.string(), kind: z.enum(['pull-request', 'ticket', 'link']) }))
+    .optional(),
+  activity: z.array(ItemActivitySchema).optional(),
+  /** How many entries of `activity` the person has seen. */
+  seen: z.number().int().nonnegative().optional(),
 });
 export type Task = z.infer<typeof TaskSchema>;
 
@@ -65,6 +105,8 @@ const GateSchema = z.strictObject({
   task: z.string(),
   question: z.string(),
   options: z.array(z.string()),
+  /** The option whoever asked would pick. */
+  recommend: z.string().optional(),
   /** The session that opened it: the Caller's; none from a person outside a Mesa window. */
   by: z.string().optional(),
   at: z.iso.datetime(),

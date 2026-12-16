@@ -62,6 +62,10 @@ impl Crew {
         None
     }
 
+    pub fn record(&self, id: &str) -> Option<&Value> {
+        self.records.get(id)
+    }
+
     /// The bot whose session runs this mesa.
     pub fn caller_bot(&self) -> Option<&str> {
         self.bot_of(&crate::profile::context::window_id()?)

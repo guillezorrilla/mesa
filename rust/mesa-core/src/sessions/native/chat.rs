@@ -299,6 +299,15 @@ fn read_chat(call: &Call) -> Result<Read, ExitCode> {
     if let Some(suggestion) = suggestion {
         data["suggestion"] = json!(suggestion);
     }
+    let record = Value::Object(record);
+    let shown = data["messages"].as_array().map_or(&[][..], Vec::as_slice);
+    // The chat reads even when the bot's items or runs do not: their own commands say why.
+    if let Ok(Some(activity)) = crate::bots::home_activity::of(call, &record, shown, more) {
+        data["activity"] = json!(activity);
+    }
+    let Value::Object(record) = record else {
+        return Err(unread("record"));
+    };
     Ok(Read {
         record,
         history,

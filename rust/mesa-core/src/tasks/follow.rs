@@ -14,7 +14,8 @@ use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 use crate::shared::js_json::truthy;
 use crate::shared::state::{Change, change_json, now_iso};
-use crate::tasks::file::settled_file;
+use crate::tasks::activity;
+use crate::tasks::file::{next_file, settled_file};
 
 pub fn answer(call: &Call, text: &str) -> Option<ExitCode> {
     Some(followed(call, text).unwrap_or_else(|failure| failure.answer(call.json)))
@@ -178,8 +179,15 @@ fn followed(call: &Call, text: &str) -> Result<ExitCode, Failure> {
             Ok(read) => read,
             Err(failure) => return Change::Fail(failure),
         };
-        tasks.push(task.clone());
-        match crate::tasks::file::valid(Some(&json!({"tasks": tasks, "gates": gates}))) {
+        let mut task = task.clone();
+        // More work on a bot's item is an item of its own.
+        if first.as_ref().is_some_and(activity::is_item) {
+            let title = crate::agents::turns::first_line_of(text);
+            let title = crate::shared::untrusted::short(&title, crate::bots::items::TITLE_CHARS);
+            activity::begin(&mut task, &tasks, &title.unwrap_or_default());
+        }
+        tasks.push(task);
+        match crate::tasks::file::valid(Some(&next_file(tasks, gates))) {
             Some((tasks, gates)) => Change::Next(json!({"tasks": tasks, "gates": gates}), ()),
             None => Change::Fail(crate::profile::fresh::unread(file)),
         }

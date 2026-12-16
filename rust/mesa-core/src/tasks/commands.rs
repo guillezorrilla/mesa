@@ -83,7 +83,7 @@ fn invalid(file: &Path) -> Failure {
 
 /// task-store.ts `change`: under the file's lock, the file read through TaskFile and its running
 /// tasks settled, then `f`'s next file written when its text differs.
-fn change<R>(
+pub(crate) fn change<R>(
     call: &Call,
     file: &Path,
     f: impl FnOnce(Vec<Value>, Vec<Value>) -> Result<(Vec<Value>, Vec<Value>, R), Failure>,
@@ -98,7 +98,7 @@ fn change<R>(
             Err(failure) => return Change::Fail(failure),
         };
         // parseWith puts each key in the schema's order.
-        match valid(Some(&json!({"tasks": tasks, "gates": gates}))) {
+        match valid(Some(&crate::tasks::file::next_file(tasks, gates))) {
             Some((tasks, gates)) => Change::Next(json!({"tasks": tasks, "gates": gates}), result),
             None => Change::Fail(invalid(file)),
         }
@@ -119,7 +119,7 @@ fn change<R>(
 }
 
 /// tasks.ts `read`: the tasks as they read (withGates) and every gate, settled.
-fn read(call: &Call, file: &Path) -> Result<(Vec<Value>, Vec<Value>), Failure> {
+pub(crate) fn read(call: &Call, file: &Path) -> Result<(Vec<Value>, Vec<Value>), Failure> {
     change(call, file, |tasks, gates| {
         let shown = (with_gates(&tasks, &gates), gates.clone());
         Ok((tasks, gates, shown))
@@ -279,7 +279,7 @@ fn resolve_gate(call: &Call, file: &Path) -> Result<ExitCode, Failure> {
         return Err(Failure::new("usage", message));
     }
     let at = crate::shared::state::now_iso();
-    let (gate, coordinator) = change(call, file, |tasks, gates| {
+    let (gate, task) = change(call, file, |tasks, gates| {
         let Some(found) = gates.iter().find(|g| g["id"] == id) else {
             return Err(Failure::new(
                 "not_found",
@@ -303,11 +303,7 @@ fn resolve_gate(call: &Call, file: &Path) -> Result<ExitCode, Failure> {
         let mut resolved = found.clone();
         resolved["option"] = json!(option);
         resolved["resolvedAt"] = json!(at);
-        let coordinator = tasks
-            .iter()
-            .find(|t| t["id"] == found["task"])
-            .and_then(|t| t["coordinator"].as_str())
-            .map(str::to_owned);
+        let task = tasks.iter().find(|t| t["id"] == found["task"]).cloned();
         let gates = gates
             .iter()
             .map(|g| {
@@ -318,8 +314,11 @@ fn resolve_gate(call: &Call, file: &Path) -> Result<ExitCode, Failure> {
                 }
             })
             .collect();
-        Ok((tasks, gates, (resolved, coordinator)))
+        Ok((tasks, gates, (resolved, task.unwrap_or_default())))
     })?;
+    // A bot's item outlives the Home that planned it: the Home it has now is told.
+    let coordinator = crate::bots::items::home_of(call, &task)?
+        .or_else(|| task["coordinator"].as_str().map(str::to_owned));
     if let Some(coordinator) = coordinator {
         report_gate(call, &gate, &coordinator)?;
     }

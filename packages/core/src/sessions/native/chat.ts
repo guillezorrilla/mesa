@@ -1,4 +1,5 @@
 import type { PlanUsage } from '../../agents/claude/plan-usage.js';
+import type { ItemActivity } from '../../tasks/task-file.js';
 import type { ChatFileEdit } from './file-edits.js';
 
 /**
@@ -54,6 +55,25 @@ export type ChatRun = {
 /** A message or a run of steps, as the chat lists them. */
 export type ChatItem = ChatMessage | ChatRun;
 
+/** What happened between the messages of a bot's Home chat: to one of its items, or a run of a rule that asked it. */
+export type ChatActivity =
+  | (ItemActivity & {
+      id: string;
+      item: { id: string; number: number; title: string };
+      workerName?: string;
+    })
+  | {
+      id: string;
+      at: string;
+      kind: 'run';
+      /** Scheduled, File, Session, or the forge or tracker it came from. */
+      source: string;
+      rule: string;
+      event?: string;
+      preset?: string;
+      url?: string;
+    };
+
 /** A session's chat as `mesa chat` prints it: oldest first, how many, and whether older replies exist. */
 export type SessionChat = {
   messages: ChatItem[];
@@ -63,4 +83,6 @@ export type SessionChat = {
   unavailable?: string;
   /** The prompt a Structured Claude session's agent predicts the person sends next, until one is sent. */
   suggestion?: string;
+  /** Oldest first, for a bot's Home only. */
+  activity?: ChatActivity[];
 };
