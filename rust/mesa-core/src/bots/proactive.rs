@@ -174,6 +174,22 @@ pub(crate) fn any_on(choices: &Map<String, Value>) -> bool {
     choices.values().any(|choice| choice["on"] == true)
 }
 
+/// The rule that is the `preset` of `bot`, coming at `cron`.
+pub(crate) fn rule(bot: &Value, preset: &str, cron: &Value) -> Value {
+    let name = bot["name"].as_str().unwrap_or_default();
+    json!({
+        "name": rules::preset_name(name, preset),
+        "project": bot["project"].as_str().unwrap_or(GENERAL_PROJECT),
+        "enabled": true,
+        "when": "cron",
+        "cron": cron,
+        "run": "ask",
+        "bot": name,
+        "preset": preset,
+        "guardrail": "allow",
+    })
+}
+
 /// Each preset of `choices` made or changed to what is chosen, or taken away with null; one turned
 /// on needs a goal.
 pub(crate) fn put(call: &Call, bot: &Value, choices: &Map<String, Value>) -> Result<(), Failure> {
@@ -195,17 +211,11 @@ pub(crate) fn put(call: &Call, bot: &Value, choices: &Map<String, Value>) -> Res
                 (Some(at), None) => {
                     rules.remove(at);
                 }
-                (None, Some(cron)) => rules.push(json!({
-                    "name": rules::preset_name(name, preset),
-                    "project": bot["project"].as_str().unwrap_or(GENERAL_PROJECT),
-                    "enabled": choice["on"],
-                    "when": "cron",
-                    "cron": cron,
-                    "run": "ask",
-                    "bot": name,
-                    "preset": preset,
-                    "guardrail": "allow",
-                })),
+                (None, Some(cron)) => {
+                    let mut rule = rule(bot, preset, cron);
+                    rule["enabled"] = choice["on"].clone();
+                    rules.push(rule);
+                }
                 (None, None) => {}
             }
         }

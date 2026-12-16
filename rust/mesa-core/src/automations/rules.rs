@@ -24,7 +24,7 @@ const AGENT_STATES: &[&str] = &[
     "failed",
 ];
 /// Each trigger's details, and those it requires.
-const TRIGGERS: &[(&str, &[&str], &[&str])] = &[
+pub(crate) const TRIGGERS: &[(&str, &[&str], &[&str])] = &[
     ("cron", &["cron"], &["cron"]),
     ("file", &["file"], &["file"]),
     ("state", &["state"], &["state"]),
@@ -75,7 +75,13 @@ pub(crate) fn checked(call: &Call, mut input: Value) -> Result<Value, Failure> {
     if input["run"] == "ask" {
         for_bot(call, &mut input)?;
     }
-    let rule = parsed(&rule_schema(), &input, "automation")?;
+    valid(call, &input)
+}
+
+/// `input` as the rule it is, once its project and its view are there; its bot is the caller's to
+/// know.
+pub(crate) fn valid(call: &Call, input: &Value) -> Result<Value, Failure> {
+    let rule = parsed(&rule_schema(), input, "automation")?;
     crate::profile::config::opened(call)?;
     let project = rule["project"].as_str().unwrap_or_default();
     // A bot of no project runs in General, whose sessions and clock a rule can watch too.

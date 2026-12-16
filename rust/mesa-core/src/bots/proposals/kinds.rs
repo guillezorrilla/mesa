@@ -4,6 +4,7 @@
 use serde_json::{Map, Value, json};
 
 use crate::automations::rules;
+use crate::bots::bot_file::only;
 use crate::bots::create::{self, New};
 use crate::bots::crew::Crew;
 use crate::bots::{fields, goals, note, proactive, remove, set, store};
@@ -52,14 +53,6 @@ fn fields_of(kind: &str) -> &'static [&'static str] {
 
 fn name_of(bot: &Value) -> &str {
     bot["name"].as_str().unwrap_or_default()
-}
-
-/// `keys` of `item`, those it has.
-fn only(item: &Value, keys: &[&str]) -> Value {
-    let kept = keys
-        .iter()
-        .filter_map(|key| Some(((*key).to_owned(), item.get(*key)?.clone())));
-    Value::Object(kept.collect())
 }
 
 /// What `call`, a `mesa bots propose`, asks to change in `bot`, checked as the change will be.

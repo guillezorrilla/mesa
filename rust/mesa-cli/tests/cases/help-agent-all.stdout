@@ -644,6 +644,28 @@ Open an expired proposal for another 7 days; the person's to run, outside a Mesa
 
 Example: `mesa bots ask-again p3`
 
+### `mesa bots export <name> --out <string> [--lessons <string>] [--check] [--yes]`
+
+Write a bot to a file another person can import: its name, purpose, goals and milestones, rules, check-ins, agent and model, skill names and the lessons you give. Its memory, chats, reports, readings and permission mode stay here. Shows what is in the file and asks first
+
+- `--out <string>` (required): The file to write; it must not be there yet
+- `--lessons <string>`: What it learned that others can use, one fact a line, or a text file of them
+- `--check`: Write nothing: show what would be in the file
+- `--yes`: Do not ask
+
+Example: `mesa bots export scout --out scout.bot.json --lessons "Heights are in metres"`
+
+### `mesa bots import <file> [--name <string>] [--project <string>] [--check] [--yes]`
+
+Make a bot from a file of mesa bots export: every rule and check-in switched off, and a permission mode that asks. Shows what is in the file, and what this Mesa skips, and asks first
+
+- `--name <string>`: The bot's name here; default: the file's
+- `--project <string>`: The project it works on; default: none (General)
+- `--check`: Make nothing: show what is in the file and what would be skipped
+- `--yes`: Do not ask
+
+Example: `mesa bots import scout.bot.json --project lantern-cove`
+
 ### `mesa bots reports <name>`
 
 A bot's weekly reports and monthly reviews, newest first: notes in the vault under bots/<name>/reports/
