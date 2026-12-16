@@ -51,7 +51,7 @@ pub struct Signals<'a> {
     pub tail: Option<&'a str>,
     /// What the agent listing says of it (`listing.state`), while it lists the session.
     pub listed: Option<(&'static str, f64)>,
-    /// What a Codex session's rollout and pane say over its last hook (board/codex.rs).
+    /// What the agent's own record says over its last hook (board/codex.rs, board/claude.rs).
     pub moved_on: Option<super::codex::Reading>,
     /// What the chosen model placed from this very screen, when its answer was accepted.
     pub placed: Option<(String, f64, String)>,

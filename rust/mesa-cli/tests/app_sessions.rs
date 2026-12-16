@@ -287,6 +287,41 @@ fn sessions_code_mode_chat_reads_the_transcript_on_an_older_claude() {
     }
 }
 
+/// An interrupted Claude turn fires no Stop hook: its transcript says the agent rests, until the
+/// next prompt's hook.
+#[test]
+fn sessions_an_interrupted_claude_turn_reads_idle() {
+    let live = Live::new();
+    let (id, conversation) = ("c0dedead", "7a1d2c11-90be-4c55-8f0a-6d2f1b7c3e02");
+    live.tool("claude", "echo '[]'");
+    let window = live.window("sleep 60");
+    let tmux = serde_json::json!({"socket": "mesa", "session": "mesa", "window": window});
+    live.session(
+        id,
+        serde_json::json!({"tmux": tmux, "agentSessionId": conversation}),
+    );
+    let state = |prompted: &str| {
+        let event = serde_json::json!({"at": prompted, "agent": "claude",
+            "event": "UserPromptSubmit", "mesaSessionId": id, "agentSessionId": conversation,
+            "payload": {"session_id": conversation}});
+        live.write(
+            &format!(".mesa/default/sessions/events/{id}.jsonl"),
+            &format!("{event}\n"),
+        );
+        let board = live.json(&["sessions", "--json"], &[]);
+        let rows = board["data"].as_array().unwrap();
+        rows.iter().find(|r| r["id"] == id).unwrap()["lastState"]["state"].clone()
+    };
+    let stopped = serde_json::json!({"type": "user", "timestamp": "2026-01-01T10:00:05.000Z", "message":
+        {"role": "user", "content": [{"type": "text", "text": "[Request interrupted by user]"}]}});
+    live.write(
+        &format!(".claude/projects/-lantern/{conversation}.jsonl"),
+        &format!("{stopped}\n{{\"type\":\"last-prompt\"}}\n"),
+    );
+    assert_eq!(state("2026-01-01T10:00:01.000Z"), "idle");
+    assert_eq!(state("2026-01-01T10:00:09.000Z"), "working");
+}
+
 /// The host keeps a Code Mode conversation in Code Mode: `claude -p` is told so in its settings.
 #[test]
 fn host_resumes_a_code_mode_conversation_in_code_mode() {

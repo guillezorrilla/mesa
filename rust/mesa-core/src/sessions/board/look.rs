@@ -1110,7 +1110,10 @@ fn agent_row(
         None
     };
     let dead = window.is_some_and(|w| w["dead"] == true);
-    let moved_on = event.and_then(|e| super::codex::moved_on(found, e, now_ms, tail.as_deref()));
+    let moved_on = event.and_then(|e| {
+        super::codex::moved_on(found, e, now_ms, tail.as_deref())
+            .or_else(|| super::claude::interrupted(found, e))
+    });
     let last_output = tail
         .as_deref()
         .and_then(|t| crate::agents::screen::last_line(agent, t))
