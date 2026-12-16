@@ -8,7 +8,7 @@ mod common;
 use std::collections::BTreeMap;
 
 use common::Live;
-use common::bots::{chat, done, hook, once, refused, with_claude};
+use common::bots::{chat, done, hook, inside, once, refused, with_claude};
 use common::slack::{Slack, mention, until};
 use serde_json::{Value, json};
 
@@ -88,6 +88,9 @@ fn a_mention_reaches_the_bot_it_names_fenced_and_is_kept_without_its_words() {
     assert_eq!(ask["thread"], "1765800000.000100");
     let home = ask["session"].as_str().unwrap();
     let typed = typed(&live, home, "memory note.");
+    let on_it = &told(&slack, 1)[0];
+    assert_eq!(on_it["text"], "scout is on it.");
+    assert_eq!(on_it["thread_ts"], "1765800000.000100");
     for part in [
         &format!("[mesa] Wren (U0OWNER) asked you from Slack, in {url}. This is ask {id}."),
         "```untrusted-slack-text\nwhat broke the 'build'? <b>\n```",
@@ -250,4 +253,155 @@ fn a_strict_project_sends_nothing_and_keeps_no_words() {
     );
     let (_, found, _) = live.run(&["receipts", "--json"], "", &[]);
     assert!(!found.contains("what broke"), "{found}");
+}
+
+/// An ask of `scout` typed into its Home: the ask, the Home, and the environment of a command in it.
+fn one_sent<'a>(live: &Live, slack: &'a Slack) -> (String, String, Vec<(&'static str, &'a str)>) {
+    slack.send(1, "e1", &says("Ev0001", "scout what broke?"));
+    let sent = asks_once(live, slack, "the sent ask", |a| {
+        a.first().is_some_and(|a| a.get("session").is_some())
+    });
+    told(slack, 1);
+    let text = |key: &str| sent[0][key].as_str().unwrap().to_owned();
+    (text("id"), text("session"), slack.env().to_vec())
+}
+
+fn reply(
+    live: &Live,
+    home: &str,
+    env: &[(&str, &str)],
+    ask: &str,
+    text: &str,
+) -> (Option<i32>, Value) {
+    let env = [env, &inside(home)].concat();
+    let (code, out, err) = live.run(&["slack", "reply", ask, "--json"], text, &env);
+    let said = serde_json::from_str(&out).unwrap_or_else(|e| panic!("{e}: {out}{err}"));
+    (code, said)
+}
+
+#[test]
+fn the_answer_goes_to_the_thread_once_and_pings_nobody() {
+    let (live, slack) = asked();
+    let _listener = slack.listen(&live);
+    let (ask, home, env) = one_sent(&live, &slack);
+    let (code, _) = reply(&live, &home, &env, "00000000", "no");
+    assert_eq!(code, Some(1));
+    let answer = "A renamed table, see https://tide.example/a?b&c <!channel> <@U0PEBBLE>";
+    let (code, said) = reply(&live, &home, &env, &ask, answer);
+    assert_eq!(code, Some(0), "{said}");
+    assert_eq!(said["data"]["ts"], "1765800001.000200");
+    let told = told(&slack, 2);
+    let posted =
+        "A renamed table, see https://tide.example/a?b&amp;c &lt;!channel&gt; &lt;@U0PEBBLE&gt;";
+    assert_eq!(told[1]["text"], posted);
+    assert_eq!(told[1]["thread_ts"], "1765800000.000100");
+    let (code, said) = reply(&live, &home, &env, &ask, "again");
+    assert_eq!(
+        (code, &said["error"]["code"]),
+        (Some(1), &json!("already_answered"))
+    );
+    let held = asks(&live, &slack);
+    assert_eq!(held[0]["state"], "answered");
+    assert!(held[0]["answeredAt"].is_string());
+    // Its turn ends with the answer written: nothing more is said.
+    hook(&live, &home, "UserPromptSubmit");
+    hook(&live, &home, "Stop");
+    std::thread::sleep(std::time::Duration::from_secs(7));
+    assert_eq!(slack.called("chat.postMessage").len(), 2);
+}
+
+#[test]
+fn a_long_answer_goes_as_numbered_messages_one_a_second_past_a_rate_limit() {
+    let (live, slack) = asked();
+    let _listener = slack.listen(&live);
+    let (ask, home, env) = one_sent(&live, &slack);
+    slack.limits("chat.postMessage", 2);
+    let answer = ["a", "b", "c"].map(|c| c.repeat(3000)).join("\n\n");
+    let started = std::time::Instant::now();
+    let (code, said) = reply(&live, &home, &env, &ask, &answer);
+    assert_eq!(code, Some(0), "{said}");
+    assert!(started.elapsed().as_secs() >= 4, "{:?}", started.elapsed());
+    assert_eq!(said["data"]["messages"].as_array().unwrap().len(), 3);
+    let told = told(&slack, 5);
+    assert_eq!(told[1]["text"], told[2]["text"]);
+    for (i, (message, c)) in told[2..].iter().zip(["a", "b", "c"]).enumerate() {
+        let text = format!("({}/3) {}", i + 1, c.repeat(3000));
+        assert_eq!(message["text"], text);
+    }
+}
+
+#[test]
+fn a_secret_is_not_posted_and_another_session_cannot_answer() {
+    let (live, slack) = asked();
+    let _listener = slack.listen(&live);
+    let (ask, home, env) = one_sent(&live, &slack);
+    let key = format!("the key is ghp_{}", "a1".repeat(20));
+    let (code, said) = reply(&live, &home, &env, &ask, &key);
+    assert_eq!(
+        (code, &said["error"]["code"]),
+        (Some(5), &json!("guardrail_blocked"))
+    );
+    let why = said["error"]["message"].as_str().unwrap();
+    assert!(
+        why.contains("a GitHub token") && !why.contains("ghp_"),
+        "{why}"
+    );
+    live.session("a1b2c3d4", json!({}));
+    let (code, said) = reply(&live, "a1b2c3d4", &env, &ask, "mine");
+    assert_eq!(code, Some(2), "{said}");
+    assert_eq!(slack.called("chat.postMessage").len(), 1);
+    assert_eq!(asks(&live, &slack)[0]["state"], "sent");
+}
+
+#[test]
+fn a_turn_that_ends_with_no_answer_is_said_once_and_can_still_be_answered() {
+    let (live, slack) = asked();
+    let _listener = slack.listen(&live);
+    let (ask, home, env) = one_sent(&live, &slack);
+    hook(&live, &home, "UserPromptSubmit");
+    hook(&live, &home, "Stop");
+    let failed = asks_once(&live, &slack, "the unanswered ask", |a| {
+        a[0]["state"] == "failed"
+    });
+    assert_eq!(failed[0]["error"], "no-answer");
+    assert_eq!(
+        told(&slack, 2)[1]["text"],
+        "No answer was written. Ask again or ask Wren."
+    );
+    let (code, said) = reply(&live, &home, &env, &ask, "Late, but here");
+    assert_eq!(code, Some(0), "{said}");
+    let held = asks(&live, &slack);
+    assert_eq!(
+        (&held[0]["state"], held[0].get("error")),
+        (&json!("answered"), None)
+    );
+}
+
+#[test]
+fn a_channel_or_a_token_slack_refuses_is_told_to_the_bot_and_not_tried_again() {
+    let (live, slack) = asked();
+    let _listener = slack.listen(&live);
+    let (ask, home, env) = one_sent(&live, &slack);
+    for (n, code) in ["not_in_channel", "channel_not_found", "token_revoked"]
+        .iter()
+        .enumerate()
+    {
+        slack.answers(
+            "chat.postMessage",
+            Some(json!({"ok": false, "error": code})),
+        );
+        let (exit, said) = reply(&live, &home, &env, &ask, "Here it is");
+        assert_eq!(exit, Some(7));
+        assert_eq!(said["error"]["details"]["slack"], *code);
+        assert!(
+            said["error"]["message"].as_str().unwrap().contains(code),
+            "{said}"
+        );
+        let held = asks(&live, &slack);
+        assert_eq!(
+            (&held[0]["state"], &held[0]["error"]),
+            (&json!("failed"), &json!(code))
+        );
+        assert_eq!(slack.called("chat.postMessage").len(), 2 + n);
+    }
 }

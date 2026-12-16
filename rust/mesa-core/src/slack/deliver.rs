@@ -81,6 +81,8 @@ fn deliver(call: &Call, file: &Path, mention: &Value) -> Result<(), Failure> {
                 ask.insert("sentAt".into(), json!(asked.at));
                 ask.insert("session".into(), json!(asked.session));
             });
+            // Its work takes minutes: the first sign that it was heard.
+            hand::say(call, file, id, |_, bot, _| format!("{bot} is on it."));
         }
         Err(failure) => refuse(call, file, id, &No::Home(failure.message)),
     }

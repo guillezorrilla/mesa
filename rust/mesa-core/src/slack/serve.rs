@@ -10,7 +10,9 @@ use serde_json::{Value, json};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 use crate::slack::links::{End, Took};
-use crate::slack::{agent, check, deliver, hand, links, mark, mentions, settings, tokens};
+use crate::slack::{
+    agent, check, deliver, hand, links, mark, mentions, settings, tokens, unanswered,
+};
 
 pub(crate) fn answer(call: &Call) -> Result<ExitCode, Failure> {
     let (install_it, uninstall_it) = (call.values.given("install"), call.values.given("uninstall"));
@@ -122,7 +124,13 @@ fn work(call: &Call, file: &Path, taken: &Receiver<Value>) {
                     eprintln!("{} was not seen to: {}", mention["id"], failure.message);
                 }
             }
-            Err(RecvTimeoutError::Timeout) => open = deliver::look(call, file),
+            Err(RecvTimeoutError::Timeout) => {
+                let sent = unanswered::look(call, file).unwrap_or_else(|failure| {
+                    eprintln!("the bots' turns were not looked at: {}", failure.message);
+                    true
+                });
+                open = deliver::look(call, file) || sent;
+            }
             Err(RecvTimeoutError::Disconnected) => return,
         }
     }
