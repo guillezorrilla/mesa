@@ -1,6 +1,6 @@
 # Slack Socket Mode: what a mention does when nobody is listening
 
-Date: 2026-12-15. Issue #1312, epic #1311, decision [ADR-0040](../adr/0040-slack-asks-over-socket-mode.md). Status: draft. Run on 2026-12-16 UTC; mentions sent while nobody listens are not measured yet.
+Date: 2026-12-15. Issue #1312, epic #1311, decision [ADR-0040](../adr/0040-slack-asks-over-socket-mode.md). Status: draft. Run on 2026-12-16 UTC; a mention sent while the Mac sleeps is not measured yet.
 
 ## Question
 
@@ -16,7 +16,7 @@ What arrives, and how soon?
 
 - **Docs:** an `events_api` envelope whose event has `type`, `user`, `text`, `ts`, `channel` and `event_ts`; the examples have no `thread_ts`.
 - **Run:** a person mentioned the bot at the top of the channel.
-- **Seen:** one `app_mention`, 0.3 s after the message's `ts`, with no `thread_ts`. The first delivery has `retry_attempt` 0.
+- **Seen:** one `app_mention`, 0.3 s after the message's `ts`, with no `thread_ts`. The event also had `user`, `team`, `client_msg_id` and `blocks`; the script logged that `team` was there, not its value, and the docs do not define it. The first delivery has `retry_attempt` 0.
 - **Bears on:** the mention record of #1418 part 2.
 
 ## A mention inside a thread
@@ -53,7 +53,7 @@ How long does Slack wait, how often does it retry, and what stays the same in a 
   | fourth | 05:57:20.5 | 5 min 4 s | 3 | `timeout` |
 
   So Slack waits about 3 seconds on a socket, as it does over HTTP, and the retries keep HTTP's times. The last one came on a new connection, as the first had closed in the freeze below: a retry is not tied to the socket that missed it. Whether a fifth delivery follows is not established.
-- **Bears on:** acknowledging before the work, and the repeat check by event id and not by `envelope_id`, in #1418 part 2. Both hold.
+- **Bears on:** the repeat check by event id and not by `envelope_id` in #1418 part 2, which holds, and its order: 3 seconds is time to save the mention before the acknowledgement, so one that dies in between is sent again. #1418 acknowledged first and was changed on 2026-12-16.
 
 ## A mention the app itself writes
 
@@ -69,8 +69,8 @@ Does the app hear its own messages when they mention it?
 Is it delivered on reconnect, late, or lost?
 
 - **Docs:** not said. If the HTTP retries hold for a socket, the last is about 6 minutes after the mention.
-- **Run:** the owner replaced the ten-minute sleep of #1312 with a frozen listener. This was a freeze and not a sleep: the script's process was stopped (`SIGSTOP`) for 2 min 42 s, 05:54:18 to 05:57:00, while the Mac stayed awake and online.
-- **Seen:** the result for a mention sent in that time is not measured yet. On waking, the old socket was closed (code 1006) and a new one said `hello` in under a second.
+- **Run:** the owner replaced the ten-minute sleep of #1312 with a frozen listener. This was a freeze and not a sleep: the script's process was stopped (`SIGSTOP`) for 2 min 42 s, 05:54:18 to 05:57:00, while the Mac stayed awake and online. A person sent one mention at 05:54:40, 22 s into the freeze.
+- **Seen:** late, not lost. On the thaw the old socket was closed (code 1006) and a new one said `hello` in about a second, but the mention did not come with it. It came once, at 06:00:48, on the new connection: 6 min 8 s after it was sent and 3 min 48 s after the thaw, with `retry_attempt` 3 and `retry_reason` `timeout`. The three deliveries before it never reached the script. So the retry schedule brought it, not the reconnect. The freeze was shorter than that schedule, so this says nothing about a longer gap; the overnight sleep does.
 - **Bears on:** whether a catch-up issue is needed, and #1418's out-of-scope line.
 
 ## A mention sent while the Mac sleeps overnight
@@ -89,6 +89,10 @@ Read 2026-12-15; neither needs the run. Both were corrected in the issues on 202
 - **The private note may not show.** #1418 part 3 posted an ephemeral note to a stranger "in the thread". [`chat.postEphemeral`](https://docs.slack.dev/reference/methods/chat.postEphemeral): "Ephemeral messages in threads are only shown if there is already an active thread." A refused mention at the top of a channel has no thread, so its note must go to the channel, without `thread_ts`. The person must also be active in Slack at that time.
 - **The history limit does not apply to the person's own app.** #1311 and #1421 said reading a thread is limited to 1 request a minute and 15 messages. [`conversations.replies`](https://docs.slack.dev/reference/methods/conversations.replies#non-marketplace-rate-limits) sets that for unlisted apps "installed outside their own org"; internal apps keep 50 or more a minute and 1,000 messages. An app made from the manifest and installed in its own workspace reads as internal. The decision not to read threads stands on its scope (ADR-0040), not on this limit, but a catch-up would not be held to it either.
 
+## Names need a scope
+
+With the two bot scopes of the run, `users.info` answered `missing_scope`, needing `users:read`, and `conversations.info` needed `channels:read` (`groups:read` for a private channel). #1418 and #1421 showed display and channel names. The owner chose on 2026-12-15 to add `users:read` and not `channels:read` (ADR-0040): a channel is shown as a link. The run was made without the new scope.
+
 ## Outcome
 
-So far the run contradicts none of #1418 and #1421: a mention in a thread names its parent, one message gives one event, and an event not acknowledged in about 3 seconds comes again with the same event id. What happens to a mention sent while nobody listens is not measured yet, and with it whether a catch-up issue is needed.
+So far the run changes one point of #1418, saving a mention before acknowledging it: a mention in a thread names its parent, one message gives one event, and an event not acknowledged in about 3 seconds comes again with the same event id. A mention sent in a gap of under three minutes came late, by the last retry. What happens in a gap longer than the retries, about 6 minutes, is not measured yet, and with it whether a catch-up issue is needed.
