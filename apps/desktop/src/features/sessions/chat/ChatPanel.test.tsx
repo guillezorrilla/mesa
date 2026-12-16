@@ -61,6 +61,19 @@ test('chat shows the prompts as plain bubbles and the replies as Markdown, oldes
   expect(list?.querySelector('[aria-label="Copy code"]')).not.toBeNull();
 });
 
+test('a running session with no transcript yet asks for the first message, an ended one says why', async () => {
+  const none = { ...chatOf([]), unavailable: 'Native transcript is not available' };
+  const { bridge } = fakeBridge({ chat: () => envelope(none) });
+  const lastState = { confidence: 1, at, source: 'hook' } as const;
+  const says = async (state: 'idle' | 'stopped') => {
+    const row = managedRow('a1b2c3d4', { lastState: { ...lastState, state } });
+    const panel = <ChatPanel sessionId="a1b2c3d4" row={row} acting={false} onSend={() => {}} />;
+    return (await renderWithMesa(panel, bridge))('chat-messages')[0]?.textContent;
+  };
+  expect(await says('idle')).toBe('No messages yet. Write the first one below.');
+  expect(await says('stopped')).toBe('Native transcript is not available');
+});
+
 test('Enter sends what is typed, Shift+Enter does not', async () => {
   const { bridge } = fakeBridge({ chat: () => envelope(chatOf([])) });
   const onSend = vi.fn();
