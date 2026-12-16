@@ -99,6 +99,7 @@ function SettingsBody(props: Parameters<typeof SettingsDialog>[0]) {
           doctorBusy={props.doctorBusy}
           onRecheck={props.onRecheck}
           onDoctor={() => go('doctor')}
+          onBotsTour={() => props.onOpenChange(false)}
           onReplayTour={() => {
             props.onOpenChange(false);
             props.onReplayTour();

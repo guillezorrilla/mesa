@@ -380,7 +380,7 @@ Example: `mesa --profile restored backup restore --vault /tmp/restored-vault /tm
 
 ## bots
 
-### `mesa bots create [name] [--goal <string>] [--purpose <string>] [--project <string>] [--avatar <string>] [--agent <string>] [--model <string>] [--effort <string>] [--template <string>] [--enable <string>] [--dry-run]`
+### `mesa bots create [name] [--goal <string>] [--purpose <string>] [--project <string>] [--avatar <string>] [--agent <string>] [--model <string>] [--effort <string>] [--template <string>] [--enable <string>] [--connect-later] [--dry-run]`
 
 Make a bot: a named agent with goals, a purpose and a memory of its own, kept in the vault note bots/<name>.md. Needs a name or a --goal, which then names it. With no --purpose its first chat sets it up: it asks for a goal, milestones and check-ins
 
@@ -393,6 +393,7 @@ Make a bot: a named agent with goals, a purpose and a memory of its own, kept in
 - `--effort <string>`: The effort of its Home session; default: the agent's own
 - `--template <string>`: Start from a template (mesa bots templates): its goal, purpose and rules, every rule switched off; the other flags change what it fills in
 - `--enable <string>`: With --template, its rules to switch on, such as failed-check,weekly; default: none
+- `--connect-later`: With --template, make it though something it needs is not connected yet: its rules that are on start once it is
 - `--dry-run`: With --template, print what would be written and write nothing
 
 Example: `mesa bots create scout --project lantern-cove --purpose "Watch the tide-table issues"`
@@ -415,7 +416,7 @@ Suggest bots for the work you repeat: one headless run reads the goals of your r
 
 Example: `mesa bots suggest --dry-run`
 
-### `mesa bots suggest accept <id> [--name <string>] [--goal <string>] [--purpose <string>] [--project <string>] [--avatar <string>] [--agent <string>] [--model <string>] [--effort <string>] [--enable <string>]`
+### `mesa bots suggest accept <id> [--name <string>] [--goal <string>] [--purpose <string>] [--project <string>] [--avatar <string>] [--agent <string>] [--model <string>] [--effort <string>] [--enable <string>] [--connect-later]`
 
 Make the bot of a suggestion, as mesa bots create does, every rule switched off
 
@@ -428,6 +429,7 @@ Make the bot of a suggestion, as mesa bots create does, every rule switched off
 - `--model <string>`: The model of its Home session; default: the agent's own
 - `--effort <string>`: The effort of its Home session; default: the agent's own
 - `--enable <string>`: Its rules to switch on, by name; default: none
+- `--connect-later`: Make it though something it needs is not connected yet: its rules that are on start once it is
 
 Example: `mesa bots suggest accept b1`
 
@@ -3125,6 +3127,12 @@ Print the manifest to create the Slack app bots are asked from, or with --link t
 - `--link`: Print the link that opens Slack with the manifest filled in
 
 Example: `mesa slack manifest --link`
+
+### `mesa slack people`
+
+List the people in the Slack workspace of an app's bot token, with their member ids, to find your own before connecting: the token comes from a hidden prompt, or stdin, never an argument
+
+Example: `mesa slack people`
 
 ### `mesa slack connect --me <string>`
 

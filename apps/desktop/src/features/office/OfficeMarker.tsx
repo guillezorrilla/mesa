@@ -11,12 +11,12 @@ import type { Member } from './officeMembers';
 import { type Cell, TILE } from './officePlan';
 import { EMOTES } from './sprites';
 
-/** Screen pixels to an art pixel. */
-export const ZOOM = 2;
-
-/** Where a marker sits for a character whose tile's corner is at (`x`, `y`): over its whole frame. */
-export const place = (x: number, y: number) =>
-  `translate(${Math.round(x) * ZOOM}px, ${(Math.round(y) + TILE - FRAME.h) * ZOOM}px)`;
+/**
+ * Where a marker sits for a character whose tile's corner is at (`x`, `y`), at `zoom` screen pixels
+ * to an art pixel: over its whole frame.
+ */
+export const place = (x: number, y: number, zoom: number) =>
+  `translate(${Math.round(x) * zoom}px, ${(Math.round(y) + TILE - FRAME.h) * zoom}px)`;
 
 /**
  * The button over one character: its bubble, and a nameplate with its unread dot, its family's
@@ -26,11 +26,12 @@ export const place = (x: number, y: number) =>
 export const OfficeMarker = memo(function OfficeMarker(props: {
   member: Member;
   at: Cell;
+  zoom: number;
   register: (key: string, element: HTMLElement | null) => void;
   onOpen: (id: string) => void;
   onPeek: (id: string | undefined) => void;
 }) {
-  const { member, at, register, onOpen, onPeek } = props;
+  const { member, at, zoom, register, onOpen, onPeek } = props;
   const { row, pose, visitor } = member;
   const tone = stateTone(pose.state);
   const title = sessionTitle(row);
@@ -47,9 +48,9 @@ export const OfficeMarker = memo(function OfficeMarker(props: {
       aria-label={`Open session ${title}: ${pose.says}${visitor ? `, visiting from ${visitor}` : ''}`}
       className="absolute top-0 left-0 rounded-sm outline-none hover:z-10 focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring"
       style={{
-        width: FRAME.w * ZOOM,
-        height: FRAME.h * ZOOM,
-        transform: place(at.col * TILE, at.row * TILE),
+        width: FRAME.w * zoom,
+        height: FRAME.h * zoom,
+        transform: place(at.col * TILE, at.row * TILE, zoom),
       }}
       onClick={() => onOpen(row.id)}
       onMouseEnter={() => onPeek(row.id)}

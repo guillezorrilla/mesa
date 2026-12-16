@@ -24,8 +24,8 @@ export function AutomationWhenField(props: {
   onWhen: (when: When) => void;
   pr: PrEvent;
   onPr: (pr: PrEvent) => void;
-  /** The rule being changed, whose details the fields start on. */
-  rule?: AutomationRule;
+  /** The rule whose details the fields start on. */
+  rule?: Partial<AutomationRule>;
 }) {
   const { rule } = props;
   const detail = {

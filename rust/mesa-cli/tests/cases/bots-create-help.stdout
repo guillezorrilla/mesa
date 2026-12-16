@@ -12,6 +12,7 @@ Flags:
   --effort <string>    The effort of its Home session; default: the agent's own
   --template <string>  Start from a template (mesa bots templates): its goal, purpose and rules, every rule switched off; the other flags change what it fills in
   --enable <string>    With --template, its rules to switch on, such as failed-check,weekly; default: none
+  --connect-later      With --template, make it though something it needs is not connected yet: its rules that are on start once it is
   --dry-run            With --template, print what would be written and write nothing
 
 Global flags:

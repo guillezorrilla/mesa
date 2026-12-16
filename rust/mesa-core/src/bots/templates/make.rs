@@ -79,13 +79,15 @@ fn reviewer(config: &Value, author: &str) -> Vec<(String, String)> {
 }
 
 /// What `template` makes with what the person chose, `given`, and the rules of `enable` on; refused when
-/// something it needs is missing, with the fix.
+/// something it needs is missing, with the fix, unless it is connected `later`: an event rule reads
+/// nothing until then, and starts with its first look after.
 pub(crate) fn plan(
     call: &Call,
     config: &Value,
     template: &Value,
     given: New,
     enable: &[&str],
+    later: bool,
 ) -> Result<Plan, Failure> {
     let text = |key: &str| template[key].as_str().unwrap_or_default();
     let names = catalog::rule_names(template);
@@ -103,7 +105,11 @@ pub(crate) fn plan(
         crate::projects::registry::registered_failure(call, project)?;
     }
     let states = Needs::on(call, project).of(template);
-    if let [missing, ..] = needs::missing(&states)[..] {
+    // A need is of a project, so with none there is nothing to connect later.
+    let waits = later && project.is_some_and(|p| !p.is_empty());
+    if let [missing, ..] = needs::missing(&states)[..]
+        && !waits
+    {
         let message = format!("{} needs {}", text("name"), needs::said(missing));
         return Err(Failure::usage(message).with(json!({"needs": states})));
     }

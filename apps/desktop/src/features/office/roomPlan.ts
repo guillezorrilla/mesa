@@ -122,8 +122,12 @@ export function roomPlan(room: Room, seed = 0, fit: { cols?: number; rows?: numb
     tall = Math.max(tall, station.rows);
     wide = Math.max(wide, col - 2);
   }
-  const lounge = 2 + Math.max(wide, 8);
-  const cols = Math.max(lounge + 6, fit.cols ?? 0);
+  // Room to spare goes to both sides: more sofas in the lounge, free desks on the work floor.
+  const least = 2 + Math.max(wide, 8);
+  const cols = Math.max(least + 6, fit.cols ?? 0);
+  const sofas = 1 + Math.floor((cols - least - 6) / 12);
+  const lounge = cols - 6 * sofas;
+  for (let free = 2 + wide; free + 4 <= lounge; free += 4) solo().place(free, FLOOR + 1);
   const lastFloor = Math.max(row + tall - 1, FLOOR + 7, (fit.rows ?? 0) - 2);
   const rows = lastFloor + 2;
   const blocked = Array.from({ length: rows }, () => Array<boolean>(cols).fill(false));
@@ -137,59 +141,43 @@ export function roomPlan(room: Room, seed = 0, fit: { cols?: number; rows?: numb
     wall.push({ art: WALL_ART[(i + seed) % WALL_ART.length] as string, col: 2 + i * 4, row: 0 });
     wall.push({ art: (i + seed) % 2 ? 'clock' : 'painting', col: 5 + i * 4, row: 0 });
   }
-  wall.push({ art: 'painting_wide', col: lounge, row: 0 });
   // The lounge: a coffee bar on the back wall, then two sofas facing over a table, one at each end.
   const top = FLOOR + 2;
+  const sets = Array.from({ length: sofas }, (_, i) => lounge + 6 * i);
+  for (const at of sets) {
+    wall.push({ art: 'painting_wide', col: at, row: 0 });
+    items.push(
+      { art: 'sofa_front', col: at + 1, row: top, under: true },
+      { art: 'sofa_side', col: at, row: top + 1, under: true },
+      { art: 'table', col: at + 1, row: top + 1 },
+      { art: 'sofa_side', col: at + 3, row: top + 1, flip: true, under: true },
+      { art: 'sofa_back', col: at + 1, row: top + 3, over: top + 4 },
+    );
+    block(at, top, 4, 4);
+  }
   items.push(
     { art: 'coffee_bar', col: lounge + 2, row: FLOOR - 1 },
-    { art: 'sofa_front', col: lounge + 1, row: top, under: true },
-    { art: 'sofa_side', col: lounge, row: top + 1, under: true },
-    { art: 'table', col: lounge + 1, row: top + 1 },
-    { art: 'sofa_side', col: lounge + 3, row: top + 1, flip: true, under: true },
-    { art: 'sofa_back', col: lounge + 1, row: top + 3, over: top + 4 },
     { art: 'plant', col: cols - 2, row: FLOOR - 1 },
     { art: 'bin', col: lounge - 1, row: lastFloor },
   );
   block(lounge + 2, FLOOR, 2);
-  block(lounge, top, 4, 4);
   block(cols - 2, FLOOR);
   block(lounge - 1, lastFloor);
+  const rest = (col: number, row: number, face: Rest['face'], sit = true): Rest => ({
+    col,
+    row,
+    face,
+    sit,
+    room: room.key,
+  });
   const rests: Rest[] = [
-    ...[1, 2].map((c) => ({
-      col: lounge + c,
-      row: top,
-      face: 'down' as const,
-      sit: true,
-      room: room.key,
-    })),
-    ...[1, 2].map((r) => ({
-      col: lounge,
-      row: top + r,
-      face: 'right' as const,
-      sit: true,
-      room: room.key,
-    })),
-    ...[1, 2].map((r) => ({
-      col: lounge + 3,
-      row: top + r,
-      face: 'left' as const,
-      sit: true,
-      room: room.key,
-    })),
-    ...[1, 2].map((c) => ({
-      col: lounge + c,
-      row: top + 3,
-      face: 'up' as const,
-      sit: true,
-      room: room.key,
-    })),
-    ...[2, 3].map((c) => ({
-      col: lounge + c,
-      row: FLOOR + 1,
-      face: 'up' as const,
-      sit: false,
-      room: room.key,
-    })),
+    ...sets.flatMap((at) => [
+      ...[1, 2].map((c) => rest(at + c, top, 'down')),
+      ...[1, 2].map((r) => rest(at, top + r, 'right')),
+      ...[1, 2].map((r) => rest(at + 3, top + r, 'left')),
+      ...[1, 2].map((c) => rest(at + c, top + 3, 'up')),
+    ]),
+    ...[2, 3].map((c) => rest(lounge + c, FLOOR + 1, 'up', false)),
   ];
   const floor = blocked.map((line, r) =>
     line.map((_, c) => c >= 1 && c <= cols - 2 && r >= FLOOR && r <= lastFloor),

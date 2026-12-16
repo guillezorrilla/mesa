@@ -9,15 +9,19 @@ use crate::slack::escape::escaped;
 /// The name `member` shows in Slack, cleaned; none when they have none.
 pub(crate) fn name(bot: &str, member: &str) -> Result<Option<String>, Refused> {
     let found = api::call("users.info", bot, &[("user", member)])?;
-    let user = &found["user"];
-    Ok([
+    Ok(shown(&found["user"]))
+}
+
+/// The name a `user` of Slack's shows, cleaned.
+pub(crate) fn shown(user: &Value) -> Option<String> {
+    [
         &user["profile"]["display_name"],
         &user["profile"]["real_name"],
         &user["name"],
     ]
     .into_iter()
     .filter_map(|name| short(name.as_str()?, 60))
-    .find(|name| !name.is_empty()))
+    .find(|name| !name.is_empty())
 }
 
 /// `name` with the member id beside it, or the id alone.

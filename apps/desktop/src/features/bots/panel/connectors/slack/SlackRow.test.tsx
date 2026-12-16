@@ -85,41 +85,69 @@ const row = () =>
   );
 const input = (label: string) => named(label) as HTMLInputElement;
 const submit = () =>
-  document.querySelector<HTMLButtonElement>('[data-testid="slack-connect"]') ?? undefined;
-/** Pastes `text` into `field`, as the clipboard does. */
-const paste = (field: HTMLInputElement, text: string) =>
-  act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field, text);
-    field.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertFromPaste' }));
-  });
+  document.querySelector<HTMLButtonElement>('[data-testid="slack-next"]') ?? undefined;
+const dialog = () => document.querySelector<HTMLElement>('[data-testid="slack-setup"]');
+const page = () => dialog()?.querySelector<HTMLElement>('[data-step]:not([hidden])')?.dataset.step;
+const link = (words: string) =>
+  [...(dialog()?.querySelectorAll('a') ?? [])].find((a) => a.textContent?.includes(words))?.href;
+const people = () =>
+  envelope([
+    { id: 'U0PEBBLE', name: 'Pebble' },
+    { id: 'U0WREN', name: 'Wren' },
+  ]);
+const pick = (name: string) =>
+  click(
+    [...document.querySelectorAll<HTMLElement>('[cmdk-item]')].find(
+      (each) => each.textContent === name,
+    ),
+  );
 
-test('not connected: five steps on one page, and the tokens go on stdin only', async () => {
-  const { asked, sent } = await show({ connected: false, status: 'disconnected' });
+test('not connected: one step a page, each with its Slack page, and a name for an id', async () => {
+  const given: (string | undefined)[] = [];
+  const { asked, sent } = await show(
+    { connected: false, status: 'disconnected' },
+    {
+      'slack people': (_args, stdin) => {
+        given.push(stdin);
+        return people();
+      },
+    },
+  );
   expect(row()?.textContent).toBe('SlackNot connectedConnect');
   await click(button('Connect', row()));
-  const dialog = () => document.querySelector<HTMLElement>('[data-testid="slack-setup"]');
-  expect(dialog()?.textContent).toContain('0 of 5 done');
-  expect(dialog()?.querySelector('a')?.href).toBe('https://api.slack.com/apps?new_app=1');
-  await click(dialog()?.querySelector('a') ?? undefined);
-  expect(dialog()?.textContent).toContain('1 of 5 done');
-  expect(document.activeElement).toBe(input('App token'));
-  // Not checked by Mesa, so it still shows once its step is done.
-  const note = [...(dialog()?.querySelectorAll('p') ?? [])].find((p) =>
-    p.textContent?.includes('turn on Delayed Events: without it'),
-  );
-  expect(note?.closest('[hidden]')).toBeNull();
-  expect(note?.textContent).toContain('Mesa cannot check it.');
+  expect(dialog()?.textContent).toContain('Step 1 of 6');
+  expect(link('Open Slack')).toBe('https://api.slack.com/apps?new_app=1');
+  await click(submit());
+  expect(page()).toBe('app');
+  expect(document.activeElement).toBe(input('app token'));
 
-  await fill(input('App token'), BOT);
-  expect(dialog()?.textContent).toContain('1 of 5 done');
-  await paste(input('App token'), APP);
-  expect(input('App token').closest<HTMLElement>('[data-step]')?.hidden).toBe(true);
-  expect(document.activeElement).toBe(input('Bot token'));
-  await paste(input('Bot token'), BOT);
+  // The other token is named as such, and goes nowhere.
   expect(submit()?.disabled).toBe(true);
-  await fill(input('Your member id'), 'U0WREN');
-  expect(submit()?.disabled).toBe(false);
-  expect([input('App token').type, input('Bot token').type]).toEqual(['password', 'password']);
+  await fill(input('app token'), BOT);
+  expect(dialog()?.textContent).toContain('That is not the app token: it starts with xapp-');
+  expect(submit()?.disabled).toBe(true);
+  await fill(input('app token'), APP);
+  await click(submit());
+  // The token names its app, so each page is that app's own.
+  expect(page()).toBe('delayed');
+  expect(dialog()?.textContent).toContain('Mesa cannot check it.');
+  expect(link('Event Subscriptions')).toBe('https://api.slack.com/apps/A0COVE/event-subscriptions');
+  expect(link('OAuth')).toBe('https://api.slack.com/apps/A0COVE/oauth');
+  await click(submit());
+  await fill(input('bot token'), BOT);
+  // Back keeps what was given.
+  await click(button('Back'));
+  await click(submit());
+  expect(input('bot token').value).toBe(BOT);
+  await click(submit());
+  expect(given).toEqual([`${BOT}\n`]);
+  expect(page()).toBe('me');
+  expect(submit()?.disabled).toBe(true);
+  await pick('Wren');
+  await click(submit());
+  expect(dialog()?.textContent).toContain('Step 6 of 6');
+  expect(asked('slack connect')).toEqual([]);
+  expect([input('app token').type, input('bot token').type]).toEqual(['password', 'password']);
 
   await click(submit());
   expect(asked('slack connect')).toEqual([['slack', 'connect', '--me=U0WREN']]);
@@ -129,23 +157,80 @@ test('not connected: five steps on one page, and the tokens go on stdin only', a
   expect(document.body.innerHTML).not.toContain(APP);
 });
 
-test('both token fields are cleared as they are sent, and stay so when Slack refuses them', async () => {
-  let answer: (reply: unknown) => void = () => {};
-  await show(
-    { connected: false, status: 'disconnected' },
-    { 'slack connect': () => new Promise((resolve) => (answer = resolve)) },
-  );
+/** The setup up to its bot token, with both tokens given. */
+async function toBot() {
   await click(button('Connect', row()));
-  await fill(input('App token'), APP);
-  await fill(input('Bot token'), BOT);
-  await fill(input('Your member id'), 'U0WREN');
   await click(submit());
-  expect([input('App token').value, input('Bot token').value]).toEqual(['', '']);
-  await act(async () => answer(failure('Slack refused the bot token: invalid_auth', 'usage')));
-  expect(document.querySelector('[role="alert"]')?.textContent).toContain('invalid_auth');
-  expect([input('App token').value, input('Bot token').value]).toEqual(['', '']);
-  expect(input('Your member id').value).toBe('U0WREN');
+  await fill(input('app token'), APP);
+  await click(submit());
+  await click(submit());
+  await fill(input('bot token'), BOT);
+}
+
+test('a bot token Slack refuses is asked for again, and with no list the id is typed', async () => {
+  let answer: () => unknown = () => failure('Slack refused the bot token: invalid_auth', 'usage');
+  await show({ connected: false, status: 'disconnected' }, { 'slack people': () => answer() });
+  await toBot();
+  await click(submit());
+  expect(page()).toBe('bot');
+  expect(dialog()?.textContent).toContain('invalid_auth. Copy it again.');
+  answer = () => failure('Slack did not list its people: missing_scope', 'internal');
+  await click(submit());
+  expect(page()).toBe('me');
+  expect(dialog()?.textContent).not.toContain('invalid_auth');
+  await fill(input('Your member id'), 'wren');
   expect(submit()?.disabled).toBe(true);
+  await fill(input('Your member id'), 'U0WREN');
+  expect(submit()?.disabled).toBe(false);
+});
+
+test("another workspace's bot token asks who they are again", async () => {
+  let answer = people;
+  await show({ connected: false, status: 'disconnected' }, { 'slack people': () => answer() });
+  await toBot();
+  await click(submit());
+  await pick('Wren');
+  await click(button('Back'));
+  await click(submit());
+  expect(submit()?.disabled).toBe(false);
+  await click(button('Back'));
+  answer = () => envelope([{ id: 'U0TERN', name: 'Tern' }]);
+  await click(submit());
+  expect(page()).toBe('me');
+  expect(submit()?.disabled).toBe(true);
+});
+
+test('both token fields are cleared as they are sent, and only they are asked for when refused', async () => {
+  let answer: (reply: unknown) => void = () => {};
+  const { asked } = await show(
+    { connected: false, status: 'disconnected' },
+    {
+      'slack people': people,
+      'slack connect': () => new Promise((resolve) => (answer = resolve)),
+    },
+  );
+  await toBot();
+  await click(submit());
+  await pick('Wren');
+  await click(submit());
+  await click(submit());
+  expect([input('app token').value, input('bot token').value]).toEqual(['', '']);
+  await act(async () => answer(failure('Slack refused the bot token: invalid_auth', 'usage')));
+  expect(dialog()?.textContent).toContain('invalid_auth. Paste both tokens again.');
+  expect(dialog()?.textContent).toContain('Step 1 of 3');
+  expect([input('app token').value, input('bot token').value]).toEqual(['', '']);
+  expect(submit()?.disabled).toBe(true);
+  // Who they are is kept, and can be changed.
+  await fill(input('app token'), APP);
+  await click(submit());
+  await fill(input('bot token'), BOT);
+  await click(submit());
+  expect(page()).toBe('me');
+  await click(submit());
+  // Closing would not stop it, so it stays while it connects.
+  await click(button('Cancel', dialog() ?? undefined));
+  expect(dialog()).not.toBeNull();
+  expect(asked('slack connect').at(-1)).toEqual(['slack', 'connect', '--me=U0WREN']);
 });
 
 test('connected and listening: how to ask, who may, and the last asks', async () => {
@@ -255,11 +340,10 @@ test('needs reconnect opens the same steps, with only the tokens left to give', 
   await click(button('Slack', row()));
   expect(row()?.textContent).toContain("no longer takes the app's tokens (token_revoked)");
   await click(button('Reconnect', row()));
-  const dialog = document.querySelector('[data-testid="slack-setup"]');
-  expect(dialog?.textContent).toContain('3 of 5 done');
-  expect(input('Your member id').value).toBe('U0WREN');
-  await fill(input('App token'), APP);
-  await fill(input('Bot token'), BOT);
+  expect(dialog()?.textContent).toContain('Step 1 of 2');
+  await fill(input('app token'), APP);
+  await click(submit());
+  await fill(input('bot token'), BOT);
   await click(submit());
   expect(sent).toHaveLength(1);
   expect(row()?.textContent).toContain('Connected');

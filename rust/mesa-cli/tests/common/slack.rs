@@ -73,6 +73,15 @@ fn usual(method: &str, args: &BTreeMap<String, String>, socket: &str) -> Value {
             };
             json!({"ok": true, "user": {"profile": {"display_name": name}}})
         }
+        "users.list" if args["cursor"].is_empty() => json!({"ok": true, "members": [
+            {"id": "U0OWNER", "profile": {"display_name": "Wren"}},
+            {"id": "U0BOT", "is_bot": true, "profile": {"display_name": "mesa"}},
+            {"id": "USLACKBOT", "profile": {"display_name": "Slackbot"}},
+            {"id": "U0GONE", "deleted": true, "profile": {"display_name": "Gull"}},
+        ], "response_metadata": {"next_cursor": "two"}}),
+        "users.list" => json!({"ok": true, "members": [
+            {"id": "U0KELP", "profile": {"display_name": "", "real_name": "Kelp"}},
+        ]}),
         "chat.postMessage" => json!({"ok": true, "ts": "1765800001.000200"}),
         "chat.postEphemeral" => json!({"ok": true, "message_ts": "1.1"}),
         _ => json!({"ok": false, "error": "unknown_method"}),

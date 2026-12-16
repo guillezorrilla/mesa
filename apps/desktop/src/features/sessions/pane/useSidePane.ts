@@ -1,6 +1,7 @@
 import type { TreeRow } from '@mesa/core';
 import { FIXED_SHORTCUTS, GENERAL_PROJECT } from '@mesa/core/browser';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useBotsTourContext } from '@/features/bots/tour/useBotsTour';
 import { useBotsContext } from '@/features/bots/useBots';
 import type { LogsActions } from '@/features/logs/local/useSessionLogs';
 import { pressed } from '@/lib/shortcutKeys';
@@ -60,6 +61,11 @@ export function useSidePane(props: {
   useEffect(() => {
     if (greets) greet();
   }, [greets]);
+  // The bots tour is in that panel: it opens there also when the panel was closed before.
+  const touring = Boolean(useBotsTourContext()?.stepOf(bot?.name) && row?.managed && row.home);
+  useEffect(() => {
+    if (touring) greet();
+  }, [touring]);
 
   const show = (panel: SidePanelId) => {
     side.show(panel);

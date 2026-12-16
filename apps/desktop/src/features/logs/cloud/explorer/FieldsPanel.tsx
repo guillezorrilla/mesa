@@ -12,7 +12,7 @@ import { useMemo, useRef, useState } from 'react';
 import { IconButton } from '@/components/IconButton';
 import { Muted } from '@/components/Muted';
 import { Input } from '@/components/ui/input';
-import { useElementWidth } from '@/lib/useElementWidth';
+import { useElementWidth } from '@/lib/useElementSize';
 import { LevelBadge } from '../../shared/LevelBadge';
 import { ServiceDot } from '../../shared/ServiceDot';
 import { CLOUD_RANGES, type CloudRange } from '../cloudLines';

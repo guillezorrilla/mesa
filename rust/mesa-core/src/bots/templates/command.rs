@@ -26,7 +26,8 @@ pub(crate) fn shown(template: &Value, needs: &[Value], project: Option<&str>) ->
             let preset = format!("Looks at its goals and writes to you, {name}");
             let note = notes.get(at).map_or(json!(preset), |note| (*note).clone());
             let says = crate::profile::fresh::when_words(rule);
-            json!({"name": name, "says": says, "note": note, "when": rule["when"]})
+            let check_in = at >= notes.len();
+            json!({"name": name, "says": says, "note": note, "when": rule["when"], "checkIn": check_in})
         })
         .collect();
     let mut shown = template.clone();
@@ -84,8 +85,8 @@ pub(crate) fn create(call: &Call, config: &Value, id: &str) -> Result<ExitCode, 
     finish(call, config, &template, given, |_| Ok(()))
 }
 
-/// The bot of `template` made with what the person chose, `given` and `--enable`, then `done`; only said with
-/// `--dry-run`.
+/// The bot of `template` made with what the person chose, `given`, `--enable` and `--connect-later`, then
+/// `done`; only said with `--dry-run`.
 pub(crate) fn finish(
     call: &Call,
     config: &Value,
@@ -99,7 +100,8 @@ pub(crate) fn finish(
         .map(str::trim)
         .filter(|name| !name.is_empty())
         .collect();
-    let plan = make::plan(call, config, template, given, &enable)?;
+    let later = call.values.given("connect-later");
+    let plan = make::plan(call, config, template, given, &enable, later)?;
     if call.values.given("dry-run") {
         let (data, text) = plan.said();
         return Ok(say_data(call.json, &data, &text));

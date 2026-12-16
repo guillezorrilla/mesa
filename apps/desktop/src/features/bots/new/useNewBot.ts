@@ -7,8 +7,9 @@ import { DEFAULT_AVATAR } from '../avatar/avatarId';
 import { botName, freeTitle, nameFromGoal } from '../botName';
 import type { Bots } from '../useBots';
 
-/** The template New bot opens on when none is asked for. */
+/** The template New bot opens on when none is asked for, and the one the bots tour opens it on. */
 const FIRST = 'ci-failures';
+const GUIDED = 'pr-review';
 
 /** What New bot can start from: an empty bot, a look at the sessions, a template or a suggestion by its id. */
 export type Choice =
@@ -16,6 +17,15 @@ export type Choice =
   | { kind: 'template' | 'suggestion'; id: string };
 /** What the person changed of what a choice fills in. */
 type Draft = { name?: string; goal?: string; avatar?: string; on?: readonly string[] };
+
+/**
+ * What a template's bot is for, on from the start: without it the bot only answers. With a need
+ * missing, only what waits for it: a timed rule would run, and spend, with nothing to read.
+ */
+const itsWork = ({ rules, available }: BotTemplate) =>
+  rules
+    .filter(({ checkIn, when }) => !checkIn && (available || when !== 'cron'))
+    .map(({ name }) => name);
 
 const keyOf = (choice: Choice) => ('id' in choice ? `${choice.kind} ${choice.id}` : choice.kind);
 
@@ -28,6 +38,10 @@ export function useNewBot(props: {
   projects: readonly ProjectRow[] | undefined;
   template?: string;
   project?: string;
+  /**
+   * In the bots tour: opens on a template even when what it needs is not connected yet; in `connected`, a project on GitHub or Bitbucket, if any.
+   */
+  guided?: { connected?: string };
 }) {
   const [picked, setPicked] = useState<Choice | undefined>(
     props.template ? { kind: 'template', id: props.template } : undefined,
@@ -36,6 +50,7 @@ export function useNewBot(props: {
   // Most templates work on a project, so with none in view they start on the first one.
   const project =
     chosen ??
+    props.guided?.connected ??
     (picked?.kind === 'scratch' ? undefined : props.projects?.[0]?.name) ??
     GENERAL_PROJECT;
   const read = useOptional('bots.templates', {
@@ -59,8 +74,10 @@ export function useNewBot(props: {
   }, picked?.kind === 'sessions');
   const suggestions = look.data?.suggestions ?? [];
   const first =
+    (props.guided && listed.find(({ id }) => id === GUIDED)) ??
     listed.find(({ id, available }) => id === FIRST && available) ??
-    listed.find(({ available }) => available);
+    listed.find(({ available }) => available) ??
+    (props.guided && listed[0]);
   const choice: Choice | undefined =
     picked ??
     (first
@@ -104,9 +121,15 @@ export function useNewBot(props: {
     chosenAvatar: draft.avatar ?? template?.avatar ?? own,
     avatar: draft.avatar ?? template?.avatar ?? own ?? DEFAULT_AVATAR,
     /** The rules switched on. */
-    on: draft.on ?? [],
+    on: draft.on ?? (template ? itsWork(template) : []),
     wrong,
-    ready: (choice?.kind === 'scratch' || !!template?.available) && !!goal.trim() && !wrong,
+    /** Something it needs is missing, but can be connected once the bot is there. */
+    later: !!template && !template.available && project !== GENERAL_PROJECT,
+    ready:
+      (choice?.kind === 'scratch' ||
+        (!!template && (template.available || project !== GENERAL_PROJECT))) &&
+      !!goal.trim() &&
+      !wrong,
     edit: (change: Draft) => {
       if (!choice) return;
       const key = keyOf(choice);

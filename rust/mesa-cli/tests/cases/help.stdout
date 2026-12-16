@@ -357,6 +357,7 @@ Commands:
   skills sync <project>                      Link the enabled skills into a project's .claude/skills and .agents/skills, and unlink Mesa's others
   skills write <id>                          Save a writable skill file when its read revision is current
   slack manifest                             Print the manifest to create the Slack app bots are asked from, or with --link the page that creates it
+  slack people                               List the people in the Slack workspace of an app's bot token, with their member ids, to find your own before connecting: the token comes from a hidden prompt, or stdin, never an argument
   slack connect                              Check the Slack app's two tokens, save them in the Keychain and start listening: both come from hidden prompts, or stdin, never an argument
   slack status                               Say whether Slack is connected, to which workspace and as which bot, whether its tokens still work, and whether it is listened to
   slack serve                                Listen to Slack in the foreground (the LaunchAgent runs this), or with --install or --uninstall put that LaunchAgent in or take it out

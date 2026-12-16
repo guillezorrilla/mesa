@@ -98,14 +98,17 @@ export function AutomationRuleDialog(props: {
   bot?: string;
   /** The rule to change, its fields filled in; without one the dialog adds a rule. */
   rule?: AutomationRule;
+  /** What a new rule's fields start on. */
+  start?: Partial<AutomationRule>;
   onClose: () => void;
   onChanged: () => void;
 }) {
   const was = props.rule;
-  const [when, setWhen] = useState<When>(!was || was.when === 'asked' ? 'cron' : was.when);
-  const [pr, setPr] = useState<PrEvent>(was?.pr ?? 'check-failed');
+  const from = was ?? props.start;
+  const [when, setWhen] = useState<When>(!from?.when || from.when === 'asked' ? 'cron' : from.when);
+  const [pr, setPr] = useState<PrEvent>(from?.pr ?? 'check-failed');
   const [action, setAction] = useState<AutomationRule['run']>(
-    was?.run ?? (props.bot ? 'ask' : 'refresh'),
+    from?.run ?? (props.bot ? 'ask' : 'refresh'),
   );
   // The fields as last typed, for the sentence; taken again on each change.
   const [fields, setFields] = useState<FormData>();
@@ -130,11 +133,11 @@ export function AutomationRuleDialog(props: {
           name={id}
           required
           maxLength={20000}
-          defaultValue={was?.[id]}
+          defaultValue={from?.[id]}
           className="min-h-40"
         />
       ) : (
-        <Input id={`automation-${id}`} name={id} required defaultValue={was?.[id]} />
+        <Input id={`automation-${id}`} name={id} required defaultValue={from?.[id]} />
       )}
     </div>
   );
@@ -203,7 +206,7 @@ export function AutomationRuleDialog(props: {
               name="name"
               required
               placeholder="Rule name"
-              defaultValue={was?.name}
+              defaultValue={from?.name}
               className="h-auto border-transparent px-0 text-2xl font-semibold shadow-none md:text-2xl dark:bg-transparent"
             />
           </div>
@@ -238,13 +241,13 @@ export function AutomationRuleDialog(props: {
               {field('skill', 'Skill name')}
               <div className="space-y-1">
                 <Label htmlFor="automation-args">Arguments (one per line)</Label>
-                <Textarea id="automation-args" name="args" defaultValue={was?.args?.join('\n')} />
+                <Textarea id="automation-args" name="args" defaultValue={from?.args?.join('\n')} />
               </div>
             </>
           )}
           {action === 'refresh' && (
             <Label className="flex items-center gap-2">
-              <input type="checkbox" name="notes" defaultChecked={was?.notes} />
+              <input type="checkbox" name="notes" defaultChecked={from?.notes} />
               Write notes for changed items
             </Label>
           )}
@@ -269,7 +272,7 @@ export function AutomationRuleDialog(props: {
                 id="automation-project"
                 projects={projects.data}
                 general={Boolean(props.bot)}
-                defaultValue={was?.project ?? props.project}
+                defaultValue={from?.project ?? props.project}
               />
             )}
             {projects.error && (
@@ -286,7 +289,7 @@ export function AutomationRuleDialog(props: {
               onWhen={setWhen}
               pr={pr}
               onPr={setPr}
-              rule={was}
+              rule={from}
             />
           </div>
           <div className="space-y-5">
@@ -295,7 +298,7 @@ export function AutomationRuleDialog(props: {
                 <SectionLabel>
                   <label htmlFor="automation-agent">Agent</label>
                 </SectionLabel>
-                <NativeSelect id="automation-agent" name="agent" defaultValue={was?.agent}>
+                <NativeSelect id="automation-agent" name="agent" defaultValue={from?.agent}>
                   {AUTOMATION_AGENTS.map((agent) => (
                     <option key={agent} value={agent}>
                       {AGENT_LABELS[agent]}
@@ -311,7 +314,7 @@ export function AutomationRuleDialog(props: {
               <NativeSelect
                 id="automation-guardrail"
                 name="guardrail"
-                defaultValue={was?.guardrail ?? (props.bot && 'allow')}
+                defaultValue={from?.guardrail ?? (props.bot && 'allow')}
               >
                 <option value="ask">Ask first</option>
                 <option value="allow">Run unattended</option>

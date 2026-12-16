@@ -22,6 +22,8 @@ import { SessionsPanel } from './new/SessionsPanel';
 import { StartList } from './new/StartList';
 import { TemplatePanel } from './new/TemplatePanel';
 import { useNewBot } from './new/useNewBot';
+import { TourNote } from './tour/TourNote';
+import { useBotsTourContext } from './tour/useBotsTour';
 import type { Bots } from './useBots';
 
 /** The agent and the model a new bot runs with, as one choice, `claude opus`, by agent. */
@@ -49,12 +51,22 @@ export function NewBotDialog(props: {
   const run = useRun();
   const { act, acting } = useAct();
   const scheduler = useScheduler();
-  const bot = useNewBot(props);
+  const tour = useBotsTourContext();
+  const guided = tour?.step === 'make';
+  const bot = useNewBot({ ...props, guided: guided ? { connected: tour.connected } : undefined });
   const { choice, template, suggestion, project } = bot;
   const [runsWith, setRunsWith] = useState('');
   /** A rule switched on needs the scheduler, which Create installs first. */
   const installs = bot.on.length > 0 && scheduler.missing !== undefined;
   const close = () => bots.closeDialog();
+  const cancel = () => {
+    close();
+    if (guided) tour?.end();
+  };
+  const leave = () => {
+    close();
+    if (guided) tour?.leave({ template: template?.id, project });
+  };
   const create = () =>
     void act(async () => {
       if (!bot.ready) return undefined;
@@ -68,7 +80,7 @@ export function NewBotDialog(props: {
         agent: agent || undefined,
         model,
       };
-      const start = { ...given, goal, enable: bot.on };
+      const start = { ...given, goal, enable: bot.on, connectLater: bot.later };
       const made = suggestion
         ? await run('bots.accept', { ...start, id: suggestion.id })
         : template
@@ -77,6 +89,7 @@ export function NewBotDialog(props: {
       if (!made) return undefined;
       await bots.refresh();
       close();
+      tour?.made(made.name);
       void bots.openChat(made.name);
       return undefined;
     });
@@ -92,7 +105,7 @@ export function NewBotDialog(props: {
       testId="new-bot-dialog"
       title="New bot"
       description="Makes a named agent that keeps one chat and its own memory."
-      onCancel={close}
+      onCancel={cancel}
       onSubmit={create}
       left={<StartList bot={bot} />}
       footer={
@@ -126,22 +139,41 @@ export function NewBotDialog(props: {
               ))}
             </NativeSelect>
           </div>
-          <Button type="button" variant="ghost" className="ml-auto" onClick={close}>
+          <Button type="button" variant="ghost" className="ml-auto" onClick={cancel}>
             Cancel
           </Button>
           <Button type="submit" data-testid="new-bot-create" disabled={acting || !bot.ready}>
             {installs
               ? scheduler.failed
                 ? 'Try again'
-                : 'Install scheduler and create'
-              : 'Create bot'}
+                : guided
+                  ? 'Install scheduler and continue'
+                  : 'Install scheduler and create'
+              : guided
+                ? 'Continue'
+                : 'Create bot'}
           </Button>
         </>
       }
     >
+      {guided && (
+        <TourNote step="make" title="Your first bot is filled in" className="mb-5">
+          <Muted>
+            {bot.later
+              ? 'Connect what it needs below, then come back here. Or press Continue: it can chat now, and starts its work once that is connected.'
+              : 'Press Continue to make it, or pick another on the left. You can change all of it later.'}
+          </Muted>
+        </TourNote>
+      )}
       <SchedulerStep scheduler={scheduler} className="mb-5" />
       {template ? (
-        <TemplatePanel bot={bot} bots={bots} start={{ template, suggestion }} onDismiss={dismiss} />
+        <TemplatePanel
+          bot={bot}
+          bots={bots}
+          start={{ template, suggestion }}
+          onDismiss={dismiss}
+          onLeave={leave}
+        />
       ) : choice?.kind === 'scratch' ? (
         <ScratchPanel bot={bot} />
       ) : choice?.kind === 'sessions' ? (

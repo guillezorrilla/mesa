@@ -8,22 +8,25 @@ import { AvatarButton } from '../avatar/AvatarPicker';
 import type { Bots } from '../useBots';
 import { longDay } from '../when';
 import { GoalField } from './GoalField';
-import { NeedRow } from './NeedRow';
+import { ConnectNeed, NeedRow } from './NeedRow';
 import type { NewBot, Start } from './useNewBot';
 
 /**
  * A template or a suggestion as the bot it makes: who it is, its goal, what it does, and what it
- * comes with, each rule off until it is switched on here.
+ * comes with, its work switched on and its check-ins off.
  */
 export function TemplatePanel(props: {
   bot: NewBot;
   bots: Bots;
   start: Start;
   onDismiss: (suggestion: BotSuggestion) => void;
+  /** Closes New bot to connect something on another screen. */
+  onLeave: () => void;
 }) {
   const { bot, start } = props;
   const { template, suggestion } = start;
   const missing = template.needs.filter((need) => !need.ready);
+  const timed = template.rules.some(({ checkIn, when }) => !checkIn && when === 'cron');
   return (
     <div className="space-y-6" data-testid="new-bot-template">
       <div className="flex items-start gap-5">
@@ -48,14 +51,26 @@ export function TemplatePanel(props: {
         <Reason suggestion={suggestion} onDismiss={() => props.onDismiss(suggestion)} />
       )}
       {missing.length > 0 && (
-        <p
-          role="status"
+        <div
           data-testid="new-bot-missing"
-          className="rounded-md border border-state-waiting/50 bg-state-waiting/10 px-3 py-2 text-sm"
+          className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-state-waiting/50 bg-state-waiting/10 px-3 py-2 text-sm"
         >
-          {template.name} cannot work here yet. Not connected:{' '}
-          {missing.map((need) => need.label).join(', ')}.
-        </p>
+          <p role="status" className="min-w-48 flex-1">
+            {bot.later
+              ? `${template.name} ${timed ? 'has nothing to read until this is connected; switch its work on then' : 'starts its work once this is connected'}: `
+              : `${template.name} cannot work here yet. Not connected: `}
+            {missing.map((need) => need.label).join(', ')}.
+          </p>
+          {missing.map((need) => (
+            <ConnectNeed
+              key={need.need}
+              need={need}
+              project={bot.project}
+              bots={props.bots}
+              onLeave={props.onLeave}
+            />
+          ))}
+        </div>
       )}
       <GoalField rows={1} goal={bot.goal} onGoal={(goal) => bot.edit({ goal })} />
       <section aria-label="What it does" className="space-y-2.5">
@@ -72,7 +87,7 @@ export function TemplatePanel(props: {
         <div className="flex items-baseline justify-between gap-4">
           <h3 className="font-semibold text-sm">Comes with</h3>
           {template.rules.length > 0 && (
-            <Muted size="xs">Runs by itself only if you switch it on</Muted>
+            <Muted size="xs">What is on runs by itself, on your plan</Muted>
           )}
         </div>
         <ul className="divide-y rounded-md border">
@@ -91,7 +106,7 @@ export function TemplatePanel(props: {
             />
           ))}
           {template.needs.map((need) => (
-            <NeedRow key={need.need} need={need} project={bot.project} bots={props.bots} />
+            <NeedRow key={need.need} need={need} project={bot.project} />
           ))}
           {template.skills.map((skill) => (
             <li key={skill} className="flex items-center gap-3 px-3 py-2.5 text-sm">

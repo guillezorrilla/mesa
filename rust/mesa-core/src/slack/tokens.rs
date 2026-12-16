@@ -1,6 +1,8 @@
 //! The Slack app's two tokens, kept in the Keychain as ADR-0014 keeps a Source's: two items under
 //! service `mesa.<profile>.slack`.
 
+use std::io::IsTerminal;
+
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::profile::context;
@@ -33,23 +35,57 @@ pub(crate) fn service(profile: &str) -> String {
     format!("mesa.{profile}.slack")
 }
 
+/// The one of `words` that starts with `prefix`.
+fn one(words: &[&str], prefix: &str, what: &str) -> Result<String, Failure> {
+    let mut found = words.iter().filter(|w| w.starts_with(prefix));
+    match (found.next(), found.next()) {
+        (Some(token), None) if token.len() > prefix.len() && token.is_ascii() => {
+            Ok((*token).to_owned())
+        }
+        _ => Err(Failure::usage(format!(
+            "give one {what}, which starts with {prefix}: type it at the prompt or pipe it in"
+        ))),
+    }
+}
+
+/// What was typed at a hidden prompt for each of `asks`, or piped in.
+fn secret(asks: &[&str]) -> Result<String, Failure> {
+    let unread = || Failure::internal("the tokens could not be read");
+    if !std::io::stdin().is_terminal() {
+        let piped = crate::cli::piped::read_stdin().ok_or_else(unread)?;
+        return Ok(String::from_utf8_lossy(&piped).into_owned());
+    }
+    let typed: Option<Vec<String>> = asks
+        .iter()
+        .map(|a| crate::cli::ask_secret::ask(a))
+        .collect();
+    Ok(typed.ok_or_else(unread)?.join("\n"))
+}
+
+/// Both tokens, typed at hidden prompts or piped in.
+pub(crate) fn given() -> Result<Tokens, Failure> {
+    parse(&secret(&[
+        "App-level token (xapp-): ",
+        "Bot token (xoxb-): ",
+    ])?)
+}
+
+/// The bot token alone, given the same way.
+pub(crate) fn given_bot() -> Result<String, Failure> {
+    let given = secret(&["Bot token (xoxb-): "])?;
+    one(
+        &given.split_whitespace().collect::<Vec<_>>(),
+        BOT,
+        "bot token",
+    )
+}
+
 /// The two tokens among `given`'s words, in either order. The refusal names only the prefix.
 pub(crate) fn parse(given: &str) -> Result<Tokens, Failure> {
     let words: Vec<&str> = given.split_whitespace().collect();
-    let one = |prefix: &str, what: &str| {
-        let mut found = words.iter().filter(|w| w.starts_with(prefix));
-        match (found.next(), found.next()) {
-            (Some(token), None) if token.len() > prefix.len() && token.is_ascii() => {
-                Ok((*token).to_owned())
-            }
-            _ => Err(Failure::usage(format!(
-                "give one {what}, which starts with {prefix}: type it at the prompt or pipe it in"
-            ))),
-        }
-    };
     let tokens = Tokens {
-        app: one(APP, "app-level token")?,
-        bot: one(BOT, "bot token")?,
+        app: one(&words, APP, "app-level token")?,
+        bot: one(&words, BOT, "bot token")?,
     };
     if words.len() > 2 {
         return Err(Failure::usage("give the two tokens and nothing else"));

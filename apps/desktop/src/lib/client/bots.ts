@@ -29,8 +29,10 @@ export type BotStart = {
   model?: string;
   /** The rules to switch on, by name. */
   enable: readonly string[];
+  /** Made though something it needs is not connected yet. */
+  connectLater: boolean;
 };
-const start = ({ goal, avatar, project, agent, model, enable }: BotStart) => [
+const start = ({ goal, avatar, project, agent, model, enable, connectLater }: BotStart) => [
   `--goal=${goal}`,
   ...(avatar ? [`--avatar=${avatar}`] : []),
   // Empty is General, which a suggestion's own project must not replace.
@@ -38,6 +40,7 @@ const start = ({ goal, avatar, project, agent, model, enable }: BotStart) => [
   ...(agent ? [`--agent=${agent}`] : []),
   ...(model ? [`--model=${model}`] : []),
   ...(enable.length ? [`--enable=${enable.join(',')}`] : []),
+  ...(connectLater ? ['--connect-later'] : []),
 ];
 
 /** The bots' commands: their records, their settings, and the chat with one. */

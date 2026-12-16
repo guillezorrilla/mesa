@@ -1,4 +1,4 @@
-import type { SlackAsk, SlackAskers, SlackStatus } from '@mesa/core';
+import type { SlackAsk, SlackAskers, SlackPerson, SlackStatus } from '@mesa/core';
 import { command, commandWith, commandWithStdin, type Recorded } from './spec';
 
 /** The Slack app bots are asked from (ADR-0040). */
@@ -7,6 +7,11 @@ export const slackCommands = {
   'slack.manifest': command<{ manifest: string; link: string }>('slack', 'manifest', '--link'),
   /** Asks Slack whether it still takes the token. */
   'slack.status': command<SlackStatus>('slack', 'status'),
+  /** Who is in the workspace of a bot token not kept yet, which goes on stdin. */
+  'slack.people': commandWithStdin<{ bot: string }, SlackPerson[]>(
+    () => ['slack', 'people'],
+    ({ bot }) => `${bot}\n`,
+  ),
   // Both tokens go on stdin, never in argv.
   'slack.connect': commandWithStdin<
     { me: string; app: string; bot: string },

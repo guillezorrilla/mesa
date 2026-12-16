@@ -1,5 +1,5 @@
 import type { Config, SessionImage, TreeRow } from '@mesa/core';
-import { sessionFolder } from '@mesa/core/browser';
+import { exited, sessionFolder } from '@mesa/core/browser';
 import { ArrowDown } from 'lucide-react';
 import { type Ref, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Muted } from '@/components/Muted';
@@ -219,7 +219,12 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead & { card
             ))}
         </ol>
         {chat && !messages.length && !sending && !chat.activity?.length && (
-          <Muted className="p-6 text-center">{chat.unavailable ?? 'No messages yet.'}</Muted>
+          <Muted className="p-6 text-center">
+            {/* An agent that runs writes its transcript with its first prompt: none is no fault. */}
+            {props.row && !exited(props.row)
+              ? 'No messages yet. Write the first one below.'
+              : (chat.unavailable ?? 'No messages yet.')}
+          </Muted>
         )}
         {error && !chat && <Muted className="p-6 text-center">{error.message}</Muted>}
       </div>

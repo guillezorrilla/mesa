@@ -9,6 +9,7 @@ import {
   Stethoscope,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { useBotsTourContext } from '@/features/bots/tour/useBotsTour';
 import { ProfilesSettingsPanel } from '@/features/profile/ProfilesSettingsPanel';
 import { UpdateSettingsPanel } from '@/features/update/UpdateSettingsPanel';
 import { usePlatform } from '@/lib/MesaRoot';
@@ -27,11 +28,14 @@ export function GeneralSettingsPanel(props: {
   onRecheck: () => void;
   onDoctor: () => void;
   onReplayTour: () => void;
+  /** The bots tour opens over the window: Settings gives way. */
+  onBotsTour: () => void;
 }) {
   const { config, acting, save } = useSettings();
   const { pickFolder } = usePlatform();
   const { acting: picking, act } = useAct();
   const { application } = config;
+  const tour = useBotsTourContext();
   return (
     <>
       <SettingSection
@@ -77,6 +81,25 @@ export function GeneralSettingsPanel(props: {
             </Button>
           }
         />
+        {tour && (
+          <SettingRow
+            title="Bots tour"
+            description="Make a bot, give it a routine, and ask it from Slack or a pull request."
+            keywords="bots tour welcome what's new slack automation"
+            control={
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  props.onBotsTour();
+                  tour.open();
+                }}
+              >
+                Take the tour
+              </Button>
+            }
+          />
+        )}
         <CliLinkRow />
       </SettingSection>
       <UpdateSettingsPanel />

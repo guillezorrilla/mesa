@@ -1,4 +1,5 @@
-import { CalendarClock } from 'lucide-react';
+import { CalendarClock, X } from 'lucide-react';
+import { IconButton } from '@/components/IconButton';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import type { Scheduler } from './useScheduler';
@@ -7,6 +8,8 @@ import type { Scheduler } from './useScheduler';
 export function SchedulerStep(props: {
   scheduler: Scheduler;
   onInstalled?: () => void;
+  /** Where it is a reminder and not what the screen needs: closes it. */
+  onClose?: () => void;
   className?: string;
 }) {
   const { scheduler } = props;
@@ -21,6 +24,14 @@ export function SchedulerStep(props: {
       <h3 className="flex items-center gap-2 font-medium">
         <CalendarClock aria-hidden className="size-4 shrink-0 text-ring" />
         {stopped ? 'Start the scheduler' : 'First, install the scheduler'}
+        {props.onClose && (
+          <IconButton
+            label="Close scheduler reminder"
+            icon={X}
+            className="-my-1.5 -mr-1.5 ml-auto"
+            onClick={props.onClose}
+          />
+        )}
       </h3>
       <p className="mt-1 text-muted-foreground text-xs leading-relaxed">
         Bots need it to work by themselves: Heartbeat, check-ins, automations, and asks from tickets

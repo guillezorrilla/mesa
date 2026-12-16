@@ -120,6 +120,18 @@ test('with no bots and no scheduler, installing it is the first step, and it goe
   expect(step()).toBeUndefined();
 });
 
+test('the reminder to install the scheduler can be closed, and stays closed', async () => {
+  const missing = {
+    'automations status': () => envelope({ installed: false, loaded: false, runs: [] }),
+  };
+  const first = await show([], [], missing);
+  await click(named('Close scheduler reminder'));
+  expect(first.byTestId('scheduler-step')).toHaveLength(0);
+  const again = await show([], [], missing);
+  expect(again.byTestId('scheduler-step')).toHaveLength(0);
+  localStorage.removeItem('mesa.schedulerReminder');
+});
+
 test('bots are found by name, by their work and by what they are doing', async () => {
   const { byTestId } = await show(
     [{ ...scout, items: ['Round the tide heights'] }, standup],

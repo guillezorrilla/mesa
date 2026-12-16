@@ -10,7 +10,7 @@ import { botLabel } from './botName';
 
 /** The bot dialog that is open: a new bot, on a template when one was picked, an imported one, several paused, or what one bot, by its name, is asked. */
 type BotDialogView =
-  | { kind: 'new'; template?: string }
+  | { kind: 'new'; template?: string; project?: string }
   | { kind: 'import' | 'pause-several' }
   | { kind: 'edit' | 'remove' | 'pause' | 'fresh' | 'export'; name: string };
 

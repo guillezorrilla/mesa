@@ -60,9 +60,9 @@ fn the_list_says_what_a_project_is_missing() {
         ci["rules"],
         json!([
             {"name": "failed-check", "says": "When a check fails on a pull request in lantern-cove",
-             "note": "Explains it in its chat", "when": "pr"},
+             "note": "Explains it in its chat", "when": "pr", "checkIn": false},
             {"name": "weekly", "says": "Mondays at 09:00",
-             "note": "Looks at its goals and writes to you, weekly", "when": "cron"},
+             "note": "Looks at its goals and writes to you, weekly", "when": "cron", "checkIn": true},
         ])
     );
     let triage = template(&listed, "ticket-triage");
@@ -84,7 +84,14 @@ fn the_list_says_what_a_project_is_missing() {
     assert!(message.contains("gh auth login"), "{message}");
     let (_, message) = refused(&live, &args, &[]);
     assert!(message.contains("--project"), "{message}");
+    let later = ["--enable", "failed-check", "--connect-later"];
+    let (_, message) = refused(&live, &[&args[..], &later].concat(), &[]);
+    assert!(message.contains("--project"), "{message}");
     assert_eq!(done(&live, &["list"]), json!([]));
+
+    // Connected later, it is made at once, its rule on and waiting.
+    let made = done(&live, &[&args[1..], &COVE, &later].concat());
+    assert_eq!(made["rules"][0]["enabled"], true);
 }
 
 #[test]

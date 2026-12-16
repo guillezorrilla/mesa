@@ -317,3 +317,18 @@ test('without Homebrew, Install shows the official installer to copy, then Check
   await click(button('Check again'));
   expect(calls.filter((c) => c[1] === 'prs' && c[2] === 'setup').length).toBeGreaterThan(reads);
 });
+
+test('a project that is not on GitHub or Bitbucket gets a way to put it there', async () => {
+  const opened: string[] = [];
+  const { bridge, calls } = fakeBridge({
+    'prs setup': () => envelope([{ project: 'pos-bridge' }]),
+    open: () => envelope({ id: 'termterm', receipt: null }),
+  });
+  await renderWithMesa(
+    <PrSetupScreen project="pos-bridge" onSession={(id) => opened.push(id)} />,
+    bridge,
+  );
+  await click(button('Put it on GitHub'));
+  expect(calls.some((c) => c.includes('--run=gh repo create'))).toBe(true);
+  expect(opened).toEqual(['termterm']);
+});
