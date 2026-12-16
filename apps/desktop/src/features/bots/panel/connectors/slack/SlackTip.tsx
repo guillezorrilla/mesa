@@ -1,6 +1,6 @@
 import type { TreeRow } from '@mesa/core';
 import { reportedState, WAITING_STATES } from '@mesa/core/browser';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ownSession, useNewSessions } from '@/features/sessions/useNewSessions';
 import { useCommand, useRun } from '@/lib/useCommand';
 import { useBotsContext } from '../../../useBots';
@@ -36,19 +36,23 @@ function Dialogs({ onSaved }: { onSaved: () => Promise<unknown> }) {
   const run = useRun();
   const [closed, setClosed] = useState(false);
   const [setup, setSetup] = useState(false);
-  if (closed || !slack.data || (slack.data.connected && !setup)) return null;
-  const first = bots?.bots?.length === 0;
+  const already = slack.data?.connected && !setup;
   const dismiss = async () => {
     setClosed(true);
     await run('config.set', { path: 'onboarding.slackTip', value: 'dismissed' });
     await onSaved();
   };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: connected without it, it is settled once, so Slack is not asked over every session.
+  useEffect(() => {
+    if (already) void dismiss();
+  }, [already]);
+  if (closed || !slack.data || already) return null;
+  const first = bots?.bots?.length === 0;
   return setup ? (
     <SlackSetupDialog
       slack={slack.data}
       onConnected={async () => {
         await slack.refreshEverywhere();
-        await dismiss();
         if (first) bots.openDialog({ kind: 'new' });
       }}
       // Left half way, it is offered no more: a bot's Connectors tab has it.

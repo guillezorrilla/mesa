@@ -50,10 +50,10 @@ export function PrSetupScreen(props: { project: string; onSession: (id: string) 
       <section data-testid="pr-setup-no-origin" className="max-w-2xl space-y-5">
         <PageHeader title={`Put ${props.project} on GitHub or Bitbucket`} />
         <Muted>
-          This project is only on this Mac: its folder has no <code>origin</code> on GitHub or
-          Bitbucket. For GitHub, the button opens a terminal that asks for a name and who can see
-          it, then pushes the project; choose "Push an existing local repository". For Bitbucket,
-          create the repository there and add it as <code>origin</code>.
+          This project's folder has no <code>origin</code> on GitHub or Bitbucket. For GitHub, the
+          button opens a terminal that asks for a name and who can see it, then pushes the project;
+          choose "Push an existing local repository". For Bitbucket, create the repository there and
+          add it as <code>origin</code>.
         </Muted>
         <div className="flex gap-2">
           <Button size="sm" onClick={() => void inTerminal('gh repo create')}>

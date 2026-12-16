@@ -30,7 +30,9 @@ test('the fifteenth new session offers Slack once, after Chat was, and only whil
   for (let n = 1; n < 15; n += 1) expect((await show(n, due)).byTestId('slack-offer')).toEqual([]);
   expect((await show(15, due)).byTestId('slack-offer')).toHaveLength(1);
   expect((await show(16, { ...due, chatTip: 'pending' })).byTestId('slack-offer')).toEqual([]);
-  expect((await show(16, due, true)).byTestId('slack-offer')).toEqual([]);
+  const connected = await show(16, due, true);
+  expect(connected.byTestId('slack-offer')).toEqual([]);
+  expect(connected.calls.some((args) => args.includes('onboarding.slackTip'))).toBe(true);
   expect((await show(16, { ...due, slackTip: 'dismissed' })).byTestId('slack-offer')).toEqual([]);
 
   const { byTestId, calls } = await show(16, due);

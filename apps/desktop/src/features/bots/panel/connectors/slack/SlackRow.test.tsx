@@ -184,6 +184,22 @@ test('a bot token Slack refuses is asked for again, and with no list the id is t
   expect(submit()?.disabled).toBe(false);
 });
 
+test("another workspace's bot token asks who they are again", async () => {
+  let answer = people;
+  await show({ connected: false, status: 'disconnected' }, { 'slack people': () => answer() });
+  await toBot();
+  await click(submit());
+  await pick('Wren');
+  await click(button('Back'));
+  await click(submit());
+  expect(submit()?.disabled).toBe(false);
+  await click(button('Back'));
+  answer = () => envelope([{ id: 'U0TERN', name: 'Tern' }]);
+  await click(submit());
+  expect(page()).toBe('me');
+  expect(submit()?.disabled).toBe(true);
+});
+
 test('both token fields are cleared as they are sent, and only they are asked for when refused', async () => {
   let answer: (reply: unknown) => void = () => {};
   const { asked } = await show(
@@ -201,14 +217,19 @@ test('both token fields are cleared as they are sent, and only they are asked fo
   expect([input('app token').value, input('bot token').value]).toEqual(['', '']);
   await act(async () => answer(failure('Slack refused the bot token: invalid_auth', 'usage')));
   expect(dialog()?.textContent).toContain('invalid_auth. Paste both tokens again.');
-  expect(dialog()?.textContent).toContain('Step 1 of 2');
+  expect(dialog()?.textContent).toContain('Step 1 of 3');
   expect([input('app token').value, input('bot token').value]).toEqual(['', '']);
   expect(submit()?.disabled).toBe(true);
-  // Who they are is kept.
+  // Who they are is kept, and can be changed.
   await fill(input('app token'), APP);
   await click(submit());
   await fill(input('bot token'), BOT);
   await click(submit());
+  expect(page()).toBe('me');
+  await click(submit());
+  // Closing would not stop it, so it stays while it connects.
+  await click(button('Cancel', dialog() ?? undefined));
+  expect(dialog()).not.toBeNull();
   expect(asked('slack connect').at(-1)).toEqual(['slack', 'connect', '--me=U0WREN']);
 });
 

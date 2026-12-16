@@ -205,6 +205,22 @@ test('a template with a missing need says which, links to the fix, and can be ma
   );
 });
 
+test('timed work stays off while what it reads is not connected', async () => {
+  const timed = template('docs-upkeep', {
+    rules: [{ name: 'merged', says: 'Weekdays', note: 'Reads them', when: 'cron', checkIn: false }],
+    needs: [{ ...github, ready: false }],
+    available: false,
+  });
+  const { byTestId, start, create, asked } = await opened({
+    'bots templates': () => envelope({ templates: [timed], broken: [] }),
+  });
+  await start('docs-upkeep');
+  expect(byTestId('new-bot-missing')[0]?.textContent).toContain('switch its work on then');
+  await click(create());
+  expect(asked('bots create')[0]).toContain('--connect-later');
+  expect(asked('bots create')[0]?.join()).not.toContain('--enable');
+});
+
 test('the way to connect a missing need leaves New bot for it', async () => {
   const { byTestId, start, views, dialog } = await opened();
   await start('ticket-triage');

@@ -26,6 +26,7 @@ export function TemplatePanel(props: {
   const { bot, start } = props;
   const { template, suggestion } = start;
   const missing = template.needs.filter((need) => !need.ready);
+  const timed = template.rules.some(({ checkIn, when }) => !checkIn && when === 'cron');
   return (
     <div className="space-y-6" data-testid="new-bot-template">
       <div className="flex items-start gap-5">
@@ -56,7 +57,7 @@ export function TemplatePanel(props: {
         >
           <p role="status" className="min-w-48 flex-1">
             {bot.later
-              ? `${template.name} starts its work once this is connected: `
+              ? `${template.name} ${timed ? 'has nothing to read until this is connected; switch its work on then' : 'starts its work once this is connected'}: `
               : `${template.name} cannot work here yet. Not connected: `}
             {missing.map((need) => need.label).join(', ')}.
           </p>

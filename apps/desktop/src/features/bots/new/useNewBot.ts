@@ -7,7 +7,7 @@ import { DEFAULT_AVATAR } from '../avatar/avatarId';
 import { botName, freeTitle, nameFromGoal } from '../botName';
 import type { Bots } from '../useBots';
 
-/** The template New bot opens on when none is asked for, and the one the bots tour starts with. */
+/** The template New bot opens on when none is asked for, and the one the bots tour opens it on. */
 const FIRST = 'ci-failures';
 const GUIDED = 'pr-review';
 
@@ -18,9 +18,14 @@ export type Choice =
 /** What the person changed of what a choice fills in. */
 type Draft = { name?: string; goal?: string; avatar?: string; on?: readonly string[] };
 
-/** What a template's bot is for, on from the start: without it the bot only answers. */
-const itsWork = ({ rules }: BotTemplate) =>
-  rules.filter(({ checkIn }) => !checkIn).map(({ name }) => name);
+/**
+ * What a template's bot is for, on from the start: without it the bot only answers. With a need
+ * missing, only what waits for it: a timed rule would run, and spend, with nothing to read.
+ */
+const itsWork = ({ rules, available }: BotTemplate) =>
+  rules
+    .filter(({ checkIn, when }) => !checkIn && (available || when !== 'cron'))
+    .map(({ name }) => name);
 
 const keyOf = (choice: Choice) => ('id' in choice ? `${choice.kind} ${choice.id}` : choice.kind);
 

@@ -19,6 +19,9 @@ const STEPS = ['create', 'app', 'delayed', 'bot', 'me', 'invite'] as const;
 type Step = (typeof STEPS)[number];
 /** All that is left to give when the app is there and set up. */
 const TOKENS: readonly Step[] = ['app', 'bot'];
+/** After a refusal, which can be about who the person is too. */
+const AGAIN: readonly Step[] = [...TOKENS, 'me'];
+const idsOf = (people: readonly SlackPerson[]) => people.map(({ id }) => id).join();
 
 const TITLES: Record<Step, string> = {
   create: 'Create your Slack app',
@@ -79,7 +82,7 @@ export function SlackSetupDialog(props: {
     setGood({ app: false, bot: false });
     const result = await call('slack.connect', sent);
     if (!result.ok) {
-      setSteps(TOKENS);
+      setSteps(AGAIN);
       setAt(0);
       setFailure(`${result.error.message}. Paste both tokens again.`);
       return undefined;
@@ -108,7 +111,10 @@ export function SlackSetupDialog(props: {
           setFailure(`${found.error.message}. Copy it again.`);
           return undefined;
         }
-        setPeople(found.ok ? found.data : []);
+        const listed = found.ok ? found.data : [];
+        // Another workspace's token: who they were in the last one is no one here.
+        if (idsOf(listed) !== idsOf(people) && !listed.some(({ id }) => id === me)) setMe('');
+        setPeople(listed);
       }
       setAt(at + 1);
       return undefined;
@@ -204,7 +210,7 @@ export function SlackSetupDialog(props: {
     me: (
       <>
         <Muted>Only you can ask your bots, until you add other people.</Muted>
-        <WhoField people={people} me={me} disabled={acting} onPick={setMe} />
+        <WhoField key={idsOf(people)} people={people} me={me} disabled={acting} onPick={setMe} />
       </>
     ),
     invite: (
@@ -246,7 +252,8 @@ export function SlackSetupDialog(props: {
         disabled: acting || !given,
       }}
       onSubmit={next}
-      onCancel={props.onClose}
+      // While it connects, closing would not stop it.
+      onCancel={() => !acting && props.onClose()}
     >
       <StepBar at={at + 1} of={steps.length} />
       <div ref={body} className="min-h-56">
