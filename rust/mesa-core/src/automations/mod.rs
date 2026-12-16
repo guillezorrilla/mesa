@@ -1,6 +1,7 @@
 //! Automations: rules, the scheduler under launchd, and each tick's actions.
 
 pub mod action;
+pub mod cron;
 pub mod forges;
 pub mod holder;
 pub mod observations;
@@ -11,4 +12,5 @@ pub mod run_event;
 pub mod scheduler;
 pub mod tick;
 pub mod ticket_trigger;
+pub mod to_bot;
 pub mod trackers;

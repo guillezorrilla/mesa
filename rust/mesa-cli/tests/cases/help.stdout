@@ -47,12 +47,19 @@ Commands:
   backup restore <file>                    Restore portable data into a new --profile with a new --vault path
   bots create <name>                       Make a bot: a named agent with a purpose and a memory of its own, kept in the vault note bots/<name>.md
   bots avatars                             The animals and colours a bot's avatar is made of, and every id
-  bots list                                The profile's bots
-  bots show <name>                         One bot: its settings, the purpose and numbered memory in its vault note, its Home session, and the sessions under it that have not ended
-  bots set <name> [pairs...]               Change a bot: name, avatar (an id of mesa bots avatars), purpose, project, agent, model, effort, permissionMode (ask, edits, trust), workerModel, workerEffort, maxWorkers (0 is no limit), skills (comma-separated), branchPrefix, showInSessions; several at once, all or none. An empty value clears one. Says whether each applies now or from its next Home session, and which sessions keep their permission mode
+  bots list                                The profile's bots, each with what it cost over the last 7 days
+  bots show <name>                         One bot: its settings, the purpose and numbered memory in its vault note, its Home session, the sessions under it that have not ended, its rules, its Heartbeat and check-ins with what each costs a week, and what waits while it is paused
+  bots set <name> [pairs...]               Change a bot: name, avatar (an id of mesa bots avatars), purpose, project, agent, model, effort, permissionMode (ask, edits, trust), workerModel, workerEffort, maxWorkers (0 is no limit), skills (comma-separated), branchPrefix, budgetUsdPerWeek (past it its Heartbeat and check-ins are skipped; 0 is none), showInSessions; several at once, all or none. An empty value clears one. Says whether each applies now or from its next Home session, and which sessions keep their permission mode
   bots remove <name>                       Remove a bot, and its worktree when that has no changes; its vault note and its branch stay
   bots chat <name>                         The bot's Home session, the one chat with it: opened on its project (General with none) when there is none, woken when it sleeps
   bots ask <name> <text>                   Type a prompt into the bot's Home session as mesa send does, opening it first when there is none
+  bots pause <name> [more...]              Stop what bots are doing and let them start nothing new: each one's Home turn ends, and messages to it and runs of its rules wait for mesa bots resume. Its workers carry on; mesa bots show lists what waits. Exits 2 when any failed
+  bots resume <name> [more...]             Let paused bots work again: each is told what its pause stopped, then gets the messages that waited, in order; the runs of its rules follow once its Home is idle. Exits 2 when any failed
+  bots fresh <name>                        Start the bot's Home over: a new session with its purpose, memory and goals, and the old one archived with its transcript; refused in the middle of a turn or with messages waiting
+  bots heartbeat <name> <state>            Wake a bot at an interval to move its goals on by itself: each wake picks the next step and does it, quietly. One due while its Home works, waits on you or is paused is skipped. Says what it will cost a week, going by the last wake; refused while the bot has no active goal
+  bots checkins <name>                     Turn a bot's check-ins on or off, each at 9:00: daily (read each milestone, then go on), weekly (write a report) and monthly (review the goals). Says what each will cost a week, going by the last wake; refused while the bot has no active goal
+  bots reports <name>                      A bot's weekly reports and monthly reviews, newest first: notes in the vault under bots/<name>/reports/
+  bots usage <name>                        What a bot used, estimated from the usage ledger: its Home sessions, its workers and the runs of its rules together, with turns, when it was last used, and the same by model
   bots remember [words...]                 Add one dated fact to a bot's memory in its vault note, at most 500 characters; inside the bot's own sessions its name may be left out
   bots forget <name> <line>                Take one line out of a bot's memory, by its number in mesa bots show
   browser annotate-preview <session>       Preview the exact page element and user comment for a session

@@ -583,7 +583,7 @@ pub fn totals(rows: &[&Value], unknown: &[&str]) -> Value {
 }
 
 /// `byModel`: rows split by provider and model, in first-seen order.
-fn by_model(rows: &[&Value]) -> Value {
+pub fn by_model(rows: &[&Value]) -> Value {
     let mut buckets: Vec<((String, String), Vec<&Value>)> = Vec::new();
     for row in rows {
         let key = (

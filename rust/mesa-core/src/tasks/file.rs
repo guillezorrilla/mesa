@@ -6,6 +6,9 @@ use serde_json::{Value, json};
 use crate::cli::dispatch::Call;
 use crate::shared::schema::{Enum, S, Time, def, int, list, obj, opt, parse, text};
 
+/// Why a task failed whose worker ended and said nothing.
+const NO_REPORT: &str = "ended without a report";
+
 /// `tasks retry` and `tasks cancel` (tasks/tasks.ts `retry`, `cancel`): task `id` changed under
 /// the lock, the file settled first as its store reads; not_found for an id `file` lacks.
 pub fn unknown(
@@ -34,14 +37,7 @@ pub fn unknown(
             if found["state"] != "failed" && found["state"] != "cancelled" {
                 return Change::Fail(state_error(&found, "retry", "failed or cancelled"));
             }
-            let mut next = with_attempt(found);
-            if let Some(task) = next.as_object_mut() {
-                for key in ["worker", "reason", "startFailures", "startedAt"] {
-                    task.remove(key);
-                }
-            }
-            next["state"] = json!("pending");
-            next
+            retried(found)
         } else {
             if !is_open(&found) {
                 return Change::Fail(state_error(&found, "cancel", "pending or ready"));
@@ -74,6 +70,50 @@ pub fn unknown(
         }
         Err(failure) => failure.answer(call.json),
     })
+}
+
+/// `task` waiting to be started again, its last attempt kept.
+fn retried(task: Value) -> Value {
+    let mut next = with_attempt(task);
+    if let Some(task) = next.as_object_mut() {
+        for key in ["worker", "reason", "startFailures", "startedAt"] {
+            task.remove(key);
+        }
+    }
+    next["state"] = json!("pending");
+    next
+}
+
+/// The tasks the stopped `workers` left without a report, each back where it can be started again:
+/// its worker and its id.
+pub(crate) fn back_to_ready(
+    call: &crate::cli::dispatch::Call,
+    workers: &[&str],
+) -> Result<Vec<(String, String)>, crate::cli::output::Failure> {
+    use crate::shared::state::{Change, change_json};
+    let file = std::path::PathBuf::from(crate::profile::context::path_of(call, "tasks"));
+    if workers.is_empty() || !file.exists() {
+        return Ok(Vec::new());
+    }
+    change_json(&file, |current| {
+        let (tasks, gates) = match settled_file(call, &file, current) {
+            Ok(read) => read,
+            Err(failure) => return Change::Fail(failure),
+        };
+        let mut back = Vec::new();
+        let tasks = tasks.into_iter().map(|task| {
+            let text = |key: &str| task[key].as_str().unwrap_or_default().to_owned();
+            let left = task["state"] == "failed" && task["reason"] == NO_REPORT;
+            if !left || !workers.contains(&text("worker").as_str()) {
+                return task;
+            }
+            back.push((text("worker"), text("id")));
+            retried(task)
+        });
+        let tasks = with_states(tasks.collect());
+        Change::Next(json!({"tasks": tasks, "gates": gates}), back)
+    })
+    .unwrap_or_else(|| Err(crate::profile::fresh::unchanged(&file)))
 }
 
 /// tasks.ts `stateError`: a running task names its worker to stop; another, the states `verb`
@@ -197,7 +237,7 @@ fn settle_at(
             };
             if ended {
                 next["state"] = json!("failed");
-                next["reason"] = json!("ended without a report");
+                next["reason"] = json!(NO_REPORT);
             }
         }
         settled.push(next);

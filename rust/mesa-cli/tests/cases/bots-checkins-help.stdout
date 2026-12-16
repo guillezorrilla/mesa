@@ -1,0 +1,14 @@
+Usage: mesa bots checkins <name> [flags]
+
+Turn a bot's check-ins on or off, each at 9:00: daily (read each milestone, then go on), weekly (write a report) and monthly (review the goals). Says what each will cost a week, going by the last wake; refused while the bot has no active goal
+
+Flags:
+  --daily <string>    on or off
+  --weekly <string>   A weekday, such as monday, or off
+  --monthly <string>  on (the 1st) or off
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

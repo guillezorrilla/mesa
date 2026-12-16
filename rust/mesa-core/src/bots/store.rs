@@ -45,14 +45,33 @@ fn schema() -> S {
         ("maxWorkers", opt(int(0.0, f64::MAX))),
         ("skills", opt(List(Box::new(line())))),
         ("branchPrefix", opt(line())),
+        ("budgetUsdPerWeek", opt(num(0.0, f64::MAX))),
         ("showInSessions", opt(Bool)),
         // The branch its Home's worktree is on, once made (bots/worktree.rs).
         ("branch", opt(line())),
+        ("paused", opt(paused())),
+        ("goals", opt(crate::bots::goals::schema())),
     ]);
     refine(
         List(Box::new(bot)),
         vec![(unique, "bot names must be unique", &[])],
     )
+}
+
+/// Since when a bot is paused, what the pause stopped, and the messages that came since
+/// (bots/held.rs).
+fn paused() -> S {
+    let stopped = obj(vec![
+        ("session", text()),
+        ("what", Enum(&["turn", "worker"])),
+        ("task", opt(text())),
+    ]);
+    let message = obj(vec![("text", text()), ("from", opt(text())), ("at", Time)]);
+    obj(vec![
+        ("at", Time),
+        ("stopped", opt(crate::shared::schema::list(stopped))),
+        ("waiting", opt(crate::shared::schema::list(message))),
+    ])
 }
 
 fn unique(bots: &Value) -> bool {

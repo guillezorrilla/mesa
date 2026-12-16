@@ -7,7 +7,7 @@ use std::process::ExitCode;
 use serde_json::{Map, Value, json};
 
 use crate::bots::crew::Crew;
-use crate::bots::{brief, store, worktree};
+use crate::bots::{brief, held, store, worktree};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 use crate::sessions::input::send;
@@ -23,17 +23,17 @@ const LOCK_PAUSE_MS: u64 = 100;
 const STARTING_MS: i64 = 60_000;
 
 /// A bot's Home, and what opening it did: `open` (it ran already), `woke` or `started`.
-struct Home {
-    record: Map<String, Value>,
+pub(crate) struct Home {
+    pub record: Map<String, Value>,
     how: &'static str,
     /// When its agent was last started.
     since: String,
-    warning: Option<String>,
+    pub warning: Option<String>,
 }
 
 /// `mesa bots chat`: the Home's record, as `mesa open` gives one.
 pub(crate) fn chat(call: &Call) -> Result<ExitCode, Failure> {
-    let home = home(call)?;
+    let home = home(call, call.arg("name"))?;
     let id = id_of(&home.record);
     let mut data = home.record;
     if crate::profile::context::window_id().is_some() {
@@ -58,7 +58,40 @@ pub(crate) fn ask(call: &Call) -> Result<ExitCode, Failure> {
     if crate::shared::schema::js_trim(text).is_empty() {
         return Err(Failure::new("usage", "nothing to ask: the text is empty"));
     }
-    let home = home(call)?;
+    let name = call.arg("name");
+    let flags = send::flags(call);
+    if let Some(held) = held::hold(call, &store::get(call, name)?, text, &flags)? {
+        let said = held::said(name);
+        return Ok(say_data(call.json, &held.into(), &said));
+    }
+    let asked = asked(call, name, text, flags)?;
+    let mut data = asked.sent.result;
+    data.insert("bot".into(), json!(name));
+    data.insert("home".into(), json!(asked.how));
+    data.insert("receipt".into(), asked.sent.receipt);
+    let mut said = format!("asked {name} in session {}", asked.session);
+    if let Some(warning) = asked.sent.warning {
+        said.push_str(&format!("\nwarning: {warning}"));
+        data.insert("warning".into(), json!(warning));
+    }
+    Ok(say_data(call.json, &data.into(), &said))
+}
+
+/// What asking a bot did: the send's answer, and what opening its Home did.
+pub(crate) struct Asked {
+    pub session: String,
+    pub how: &'static str,
+    pub sent: send::Delivered,
+}
+
+/// `text` typed into the Home of the bot `name`, opened first when it is not.
+pub(crate) fn asked(
+    call: &Call,
+    name: &str,
+    text: &str,
+    flags: send::Flags,
+) -> Result<Asked, Failure> {
+    let home = home(call, name)?;
     let id = id_of(&home.record);
     let started = crate::shared::schema::iso_ms(&home.since).unwrap_or_default();
     let new = crate::shared::state::now_ms() - started < STARTING_MS;
@@ -73,22 +106,27 @@ pub(crate) fn ask(call: &Call) -> Result<ExitCode, Failure> {
             return Err(Failure::new("timeout", message).with(json!({"session": id})));
         }
     }
-    let sent = send::sent(call, &id, text, None)
+    let sent = send::sent_with(call, &id, text, None, flags)
         .ok_or_else(|| Failure::internal(format!("could not send to session {id}")))?;
-    let sent = match sent {
+    let mut sent = match sent {
         Ok(sent) => sent,
         Err(send::Refused::Failed(failure)) => return Err(failure),
     };
-    let mut data = sent.result;
-    data.insert("bot".into(), json!(call.arg("name")));
-    data.insert("home".into(), json!(home.how));
-    data.insert("receipt".into(), sent.receipt);
-    let mut said = format!("asked {} in session {id}", call.arg("name"));
-    if let Some(warning) = join_warnings(home.warning, sent.warning) {
-        said.push_str(&format!("\nwarning: {warning}"));
-        data.insert("warning".into(), json!(warning));
-    }
-    Ok(say_data(call.json, &data.into(), &said))
+    sent.warning = join_warnings(home.warning, sent.warning);
+    Ok(Asked {
+        session: id,
+        how: home.how,
+        sent,
+    })
+}
+
+/// The running, awake Home of the bot `name`: none when asking it would start or wake one.
+pub(crate) fn awake(call: &Call, name: &str) -> Result<Option<Value>, Failure> {
+    let crew = Crew::load(call)?;
+    let Some(home) = crew.home(name).filter(|h| h.get("sleeping").is_none()) else {
+        return Ok(None);
+    };
+    Ok(is_up(call, home)?.then(|| home.clone()))
 }
 
 fn id_of(record: &Map<String, Value>) -> String {
@@ -99,10 +137,10 @@ fn started_at(record: &Map<String, Value>) -> String {
     record["startedAt"].as_str().unwrap_or_default().to_owned()
 }
 
-/// The Home of the bot `call` names, opened by one caller at a time so it has only one.
-fn home(call: &Call) -> Result<Home, Failure> {
+/// The Home of the bot `name`, opened by one caller at a time so it has only one.
+fn home(call: &Call, name: &str) -> Result<Home, Failure> {
     let config = crate::profile::config::opened(call)?;
-    alone(call, |bot| {
+    alone(call, name, |bot| {
         let name = bot["name"].as_str().unwrap_or_default();
         let crew = Crew::load(call)?;
         match crew.home(name) {
@@ -117,12 +155,12 @@ fn home(call: &Call) -> Result<Home, Failure> {
     })
 }
 
-/// `f` on the bot `call` names while nothing else opens its Home, renames or removes it.
+/// `f` on the bot `name` while nothing else opens its Home, renames or removes it.
 pub(crate) fn alone<T>(
     call: &Call,
+    name: &str,
     f: impl FnOnce(&Value) -> Result<T, Failure>,
 ) -> Result<T, Failure> {
-    let name = call.arg("name");
     let lock = lock(call, &store::get(call, name)?, "home");
     // Read again: the one before may have renamed or removed it.
     one_at_a_time(&lock, "the bot's Home", || f(&store::get(call, name)?))
@@ -183,7 +221,8 @@ fn unopened() -> Failure {
     Failure::internal("the bot's Home could not be opened")
 }
 
-fn start(call: &Call, config: Value, bot: &Value) -> Result<Home, Failure> {
+/// A new Home of `bot`, for a caller that holds the bot's Home (`alone`).
+pub(crate) fn start(call: &Call, config: Value, bot: &Value) -> Result<Home, Failure> {
     let text = |key: &str| bot[key].as_str();
     let goal = brief::goal(&config, bot)?;
     let on_project = text("project").is_some();

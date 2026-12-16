@@ -397,19 +397,19 @@ Example: `mesa bots avatars`
 
 ### `mesa bots list`
 
-The profile's bots
+The profile's bots, each with what it cost over the last 7 days
 
 Example: `mesa bots list`
 
 ### `mesa bots show <name>`
 
-One bot: its settings, the purpose and numbered memory in its vault note, its Home session, and the sessions under it that have not ended
+One bot: its settings, the purpose and numbered memory in its vault note, its Home session, the sessions under it that have not ended, its rules, its Heartbeat and check-ins with what each costs a week, and what waits while it is paused
 
 Example: `mesa bots show scout`
 
 ### `mesa bots set <name> [pairs...] [--check] [--widen]`
 
-Change a bot: name, avatar (an id of mesa bots avatars), purpose, project, agent, model, effort, permissionMode (ask, edits, trust), workerModel, workerEffort, maxWorkers (0 is no limit), skills (comma-separated), branchPrefix, showInSessions; several at once, all or none. An empty value clears one. Says whether each applies now or from its next Home session, and which sessions keep their permission mode
+Change a bot: name, avatar (an id of mesa bots avatars), purpose, project, agent, model, effort, permissionMode (ask, edits, trust), workerModel, workerEffort, maxWorkers (0 is no limit), skills (comma-separated), branchPrefix, budgetUsdPerWeek (past it its Heartbeat and check-ins are skipped; 0 is none), showInSessions; several at once, all or none. An empty value clears one. Says whether each applies now or from its next Home session, and which sessions keep their permission mode
 
 - `--check`: Change nothing: say when each change would apply, and which need --widen
 - `--widen`: Agree to a change that lets the bot do more without asking: more workers, or a permissionMode nearer trust than the one chosen
@@ -438,6 +438,60 @@ Type a prompt into the bot's Home session as mesa send does, opening it first wh
 - `--force`: Send it past a guardrail block, or to a session waiting on a person
 
 Example: `mesa bots ask scout "what changed in the tide tables this week?"`
+
+### `mesa bots pause <name> [more...] [--stop-workers]`
+
+Stop what bots are doing and let them start nothing new: each one's Home turn ends, and messages to it and runs of its rules wait for mesa bots resume. Its workers carry on; mesa bots show lists what waits. Exits 2 when any failed
+
+- `--stop-workers`: Stop its workers too and make their tasks ready again; one waiting on you is left as it is
+
+Example: `mesa bots pause scout`
+
+### `mesa bots resume <name> [more...]`
+
+Let paused bots work again: each is told what its pause stopped, then gets the messages that waited, in order; the runs of its rules follow once its Home is idle. Exits 2 when any failed
+
+Example: `mesa bots resume scout`
+
+### `mesa bots fresh <name> [--stop]`
+
+Start the bot's Home over: a new session with its purpose, memory and goals, and the old one archived with its transcript; refused in the middle of a turn or with messages waiting
+
+- `--stop`: Start over even so: the turn is cut off, and waiting messages go to the new session
+
+Example: `mesa bots fresh scout`
+
+### `mesa bots heartbeat <name> <state> [--every <string>]`
+
+Wake a bot at an interval to move its goals on by itself: each wake picks the next step and does it, quietly. One due while its Home works, waits on you or is paused is skipped. Says what it will cost a week, going by the last wake; refused while the bot has no active goal
+
+- `--every <string>`: How often: 30m, 1h, 2h or 4h; default: as before, else 1h
+
+Example: `mesa bots heartbeat scout on --every 2h`
+
+### `mesa bots checkins <name> [--daily <string>] [--weekly <string>] [--monthly <string>]`
+
+Turn a bot's check-ins on or off, each at 9:00: daily (read each milestone, then go on), weekly (write a report) and monthly (review the goals). Says what each will cost a week, going by the last wake; refused while the bot has no active goal
+
+- `--daily <string>`: on or off
+- `--weekly <string>`: A weekday, such as monday, or off
+- `--monthly <string>`: on (the 1st) or off
+
+Example: `mesa bots checkins scout --daily on --weekly monday`
+
+### `mesa bots reports <name>`
+
+A bot's weekly reports and monthly reviews, newest first: notes in the vault under bots/<name>/reports/
+
+Example: `mesa bots reports scout`
+
+### `mesa bots usage <name> [--days <string>]`
+
+What a bot used, estimated from the usage ledger: its Home sessions, its workers and the runs of its rules together, with turns, when it was last used, and the same by model
+
+- `--days <string>`: The last 1, 7 or 30 days, today among them; default 7
+
+Example: `mesa bots usage scout --days 30`
 
 ### `mesa bots remember [words...]`
 

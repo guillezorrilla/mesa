@@ -660,13 +660,13 @@
     },
     {
       "name": "bots list",
-      "summary": "The profile's bots",
+      "summary": "The profile's bots, each with what it cost over the last 7 days",
       "args": [],
       "example": "mesa bots list"
     },
     {
       "name": "bots show",
-      "summary": "One bot: its settings, the purpose and numbered memory in its vault note, its Home session, and the sessions under it that have not ended",
+      "summary": "One bot: its settings, the purpose and numbered memory in its vault note, its Home session, the sessions under it that have not ended, its rules, its Heartbeat and check-ins with what each costs a week, and what waits while it is paused",
       "args": [
         "name"
       ],
@@ -674,7 +674,7 @@
     },
     {
       "name": "bots set",
-      "summary": "Change a bot: name, avatar (an id of mesa bots avatars), purpose, project, agent, model, effort, permissionMode (ask, edits, trust), workerModel, workerEffort, maxWorkers (0 is no limit), skills (comma-separated), branchPrefix, showInSessions; several at once, all or none. An empty value clears one. Says whether each applies now or from its next Home session, and which sessions keep their permission mode",
+      "summary": "Change a bot: name, avatar (an id of mesa bots avatars), purpose, project, agent, model, effort, permissionMode (ask, edits, trust), workerModel, workerEffort, maxWorkers (0 is no limit), skills (comma-separated), branchPrefix, budgetUsdPerWeek (past it its Heartbeat and check-ins are skipped; 0 is none), showInSessions; several at once, all or none. An empty value clears one. Says whether each applies now or from its next Home session, and which sessions keep their permission mode",
       "args": [
         "name",
         "pairs..."
@@ -731,6 +731,103 @@
         }
       },
       "example": "mesa bots ask scout \"what changed in the tide tables this week?\""
+    },
+    {
+      "name": "bots pause",
+      "summary": "Stop what bots are doing and let them start nothing new: each one's Home turn ends, and messages to it and runs of its rules wait for mesa bots resume. Its workers carry on; mesa bots show lists what waits. Exits 2 when any failed",
+      "args": [
+        "name",
+        "more..."
+      ],
+      "flags": {
+        "stop-workers": {
+          "type": "boolean",
+          "description": "Stop its workers too and make their tasks ready again; one waiting on you is left as it is"
+        }
+      },
+      "example": "mesa bots pause scout"
+    },
+    {
+      "name": "bots resume",
+      "summary": "Let paused bots work again: each is told what its pause stopped, then gets the messages that waited, in order; the runs of its rules follow once its Home is idle. Exits 2 when any failed",
+      "args": [
+        "name",
+        "more..."
+      ],
+      "example": "mesa bots resume scout"
+    },
+    {
+      "name": "bots fresh",
+      "summary": "Start the bot's Home over: a new session with its purpose, memory and goals, and the old one archived with its transcript; refused in the middle of a turn or with messages waiting",
+      "args": [
+        "name"
+      ],
+      "flags": {
+        "stop": {
+          "type": "boolean",
+          "description": "Start over even so: the turn is cut off, and waiting messages go to the new session"
+        }
+      },
+      "example": "mesa bots fresh scout"
+    },
+    {
+      "name": "bots heartbeat",
+      "summary": "Wake a bot at an interval to move its goals on by itself: each wake picks the next step and does it, quietly. One due while its Home works, waits on you or is paused is skipped. Says what it will cost a week, going by the last wake; refused while the bot has no active goal",
+      "args": [
+        "name",
+        "state"
+      ],
+      "flags": {
+        "every": {
+          "type": "string",
+          "description": "How often: 30m, 1h, 2h or 4h; default: as before, else 1h"
+        }
+      },
+      "example": "mesa bots heartbeat scout on --every 2h"
+    },
+    {
+      "name": "bots checkins",
+      "summary": "Turn a bot's check-ins on or off, each at 9:00: daily (read each milestone, then go on), weekly (write a report) and monthly (review the goals). Says what each will cost a week, going by the last wake; refused while the bot has no active goal",
+      "args": [
+        "name"
+      ],
+      "flags": {
+        "daily": {
+          "type": "string",
+          "description": "on or off"
+        },
+        "weekly": {
+          "type": "string",
+          "description": "A weekday, such as monday, or off"
+        },
+        "monthly": {
+          "type": "string",
+          "description": "on (the 1st) or off"
+        }
+      },
+      "example": "mesa bots checkins scout --daily on --weekly monday"
+    },
+    {
+      "name": "bots reports",
+      "summary": "A bot's weekly reports and monthly reviews, newest first: notes in the vault under bots/<name>/reports/",
+      "args": [
+        "name"
+      ],
+      "example": "mesa bots reports scout"
+    },
+    {
+      "name": "bots usage",
+      "summary": "What a bot used, estimated from the usage ledger: its Home sessions, its workers and the runs of its rules together, with turns, when it was last used, and the same by model",
+      "args": [
+        "name"
+      ],
+      "flags": {
+        "days": {
+          "type": "string",
+          "description": "The last 1, 7 or 30 days, today among them; default 7"
+        }
+      },
+      "example": "mesa bots usage scout --days 30"
     },
     {
       "name": "bots remember",

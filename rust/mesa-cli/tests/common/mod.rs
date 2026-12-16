@@ -11,6 +11,8 @@
 //! generated files compile to nothing in a release build), a proxy that refuses, and tmux only
 //! through a guard that keeps it on the case's own TMUX_TMPDIR.
 
+pub mod bots;
+
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};

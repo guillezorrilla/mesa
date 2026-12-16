@@ -1,6 +1,6 @@
 //! automations/actions.ts `automationAction`: a queued run's action through its owner, behind the
 //! guardrail with the run's approval and no force, kept in an `automation` receipt with the
-//! trigger's Decision and the guardrail's: `send`, `open`, `skill` and `refresh`.
+//! trigger's Decision and the guardrail's: `send`, `open`, `skill`, `refresh` and `ask`.
 
 use std::path::Path;
 
@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 
 use crate::automations::holder::{WAITING, to_holder};
 use crate::automations::run_event::{event_of, with_event};
+use crate::bots::wake;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 
@@ -22,8 +23,8 @@ pub fn quiet_failure() -> Failure {
 }
 
 /// `automationAction` for `run`: what the ledger keeps as its result, or the status the run takes
-/// (`pending` when the guardrail asked, `queued` while it waits for a busy session, else
-/// `failed`) with the failure's message redacted; `None` before anything is done for the original's.
+/// (`pending` when the guardrail asked, `queued` while it waits for a busy session, `skipped` for a
+/// bot's preset that is not to run now, else `failed`) with the failure's message redacted; `None` before anything is done for the original's.
 pub fn automation(call: &Call, run: &Value) -> Option<Result<Value, (&'static str, String)>> {
     let rule = &run["rule"];
     let (name, action) = (rule["name"].as_str()?, rule["run"].as_str()?);
@@ -54,7 +55,7 @@ pub fn automation(call: &Call, run: &Value) -> Option<Result<Value, (&'static st
             kind_type: "action",
             kind: "automation",
             summary,
-            project: Some(project.to_owned()),
+            project: scope(project).map(str::to_owned),
             session: None,
             agent: None,
             actor: None,
@@ -65,21 +66,32 @@ pub fn automation(call: &Call, run: &Value) -> Option<Result<Value, (&'static st
             cost: None,
         }
     };
-    let text = match (rule["prompt"].as_str(), rule["goal"].as_str()) {
+    let built = match (rule["preset"].as_str(), rule["bot"].as_str()) {
+        (Some(preset), Some(bot)) => Some(wake::prompt(call, bot, preset)),
+        _ => None,
+    };
+    let (text, refused) = match built {
+        Some(Ok(text)) => (Some(text), None),
+        Some(Err(failure)) => (None, Some(failure)),
+        None => (None, None),
+    };
+    let text = text.unwrap_or_else(|| match (rule["prompt"].as_str(), rule["goal"].as_str()) {
         (Some(prompt), _) => prompt.to_owned(),
         (None, Some(goal)) => goal.to_owned(),
         _ => format!(
             "{action} {}",
             rule["skill"].as_str().unwrap_or("imported items")
         ),
-    };
+    });
     let text = with_event(&text, &run["trigger"]);
     let target = rule["session"].as_str().unwrap_or(project);
     let done = match action {
+        _ if refused.is_some() => Err(refused?),
         "send" => send(call, rule, approved, &text, target, &mut decisions)?,
         "open" => open(call, run, approved, &text, target, &mut decisions)?,
         "skill" => skill(call, run, approved, &text, target, &mut decisions)?,
         "refresh" => refresh(call, run, approved, &text, target, &mut decisions)?,
+        "ask" => ask(call, rule, approved, &text, &mut decisions)?,
         _ => return None,
     };
     match done {
@@ -104,7 +116,13 @@ pub fn automation(call: &Call, run: &Value) -> Option<Result<Value, (&'static st
         }
         Err(failure) => {
             let message = crate::shared::redact::whole(&failure.message, &home, &secrets);
-            // Nothing was done yet: no receipt until the run is tried again.
+            // Nothing was done: no receipt until the run is tried again, and none for a skip.
+            if failure.code == wake::SKIPPED {
+                return Some(Err(("skipped", message)));
+            }
+            if failure.code == WAITING && rule["preset"] == "heartbeat" {
+                return Some(Err(("skipped", wake::BUSY.to_owned())));
+            }
             if failure.code == WAITING {
                 return Some(Err(("queued", message)));
             }
@@ -136,6 +154,31 @@ pub fn automation(call: &Call, run: &Value) -> Option<Result<Value, (&'static st
     }
 }
 
+/// The project a rule's action is checked and kept under: none in General.
+fn scope(project: &str) -> Option<&str> {
+    Some(project).filter(|p| *p != crate::sessions::record::store::GENERAL_PROJECT)
+}
+
+/// The `ask` action: the rule's prompt to its bot, once the bot's Home can take it.
+fn ask(
+    call: &Call,
+    rule: &Value,
+    approved: bool,
+    text: &str,
+    decisions: &mut Vec<Value>,
+) -> Option<Done> {
+    let bot = rule["bot"].as_str()?;
+    if let Err(failure) = crate::automations::to_bot::ready(call, bot) {
+        return Some(Err(failure));
+    }
+    if let Err(failure) = gate(call, rule, approved, text, bot, decisions)? {
+        return Some(Err(failure));
+    }
+    let asked =
+        crate::cli::output::quietly(|| crate::automations::to_bot::ask(call, bot, text, approved));
+    Some(asked)
+}
+
 /// The guardrail's gate on the action, its Decision kept; a stop as the failure.
 fn gate(
     call: &Call,
@@ -151,7 +194,7 @@ fn gate(
         action,
         target,
         text,
-        Some(project),
+        scope(project),
         [false, approved, false],
     )?;
     decisions.extend(crate::receipts::write::decision_entries(&check.decision));

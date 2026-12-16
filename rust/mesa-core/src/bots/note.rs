@@ -6,6 +6,7 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
+use crate::bots::reports;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::receipts::write::Action;
@@ -199,6 +200,13 @@ pub(crate) fn change<T>(
         if of.renamed.is_some() {
             refuse_taken(config, now_name)?;
         }
+        let folders = [of.bot, now_name].map(|name| vault.join(reports::folder(name)));
+        let moves = of.renamed.is_some() && folders[0].is_dir();
+        if moves && folders[1].exists() {
+            let shown = reports::folder(now_name);
+            let message = format!("the vault has reports in {shown} already: move them first");
+            return Err(Failure::new("usage", message));
+        }
         let before = previous.as_ref().map(|(_, body)| body.clone());
         let mut body = before
             .clone()
@@ -220,6 +228,11 @@ pub(crate) fn change<T>(
             let shown = vault.join(what).display().to_string();
             Failure::internal(format!("{shown} could not be written"))
         };
+        // First, so that a move that fails leaves the bot as it was.
+        if moves {
+            std::fs::rename(&folders[0], &folders[1])
+                .map_err(|_| unwritten(&reports::folder(now_name)))?;
+        }
         let now = crate::shared::state::now_ms();
         let was = previous.as_ref().map(|(fields, _)| fields);
         crate::vault::save::write_note(vault, &to, was, fields, &body, now)
@@ -281,7 +294,11 @@ fn relink(vault: &Path, old: &str, new: &str) -> Option<()> {
     let line = |name: &str| format!("- {}: bot {name}\n", link(name));
     let next = text
         .replace(&line(old), &line(new))
-        .replace(&link(old), &link(new));
+        .replace(&link(old), &link(new))
+        .replace(
+            &format!("[[{}/", reports::folder(old)),
+            &format!("[[{}/", reports::folder(new)),
+        );
     if next == text {
         return Some(());
     }

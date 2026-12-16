@@ -57,6 +57,7 @@ export function describeAutomation(rule: AutomationRule): string {
     send: `message session ${rule.session}`,
     open: 'open a session',
     refresh: 'refresh sources',
+    ask: `ask ${rule.bot}`,
   }[rule.run];
   const agent = rule.agent ? ` with ${AGENT_LABELS[rule.agent]}` : '';
   const guardrail = rule.guardrail === 'ask' ? 'asks first' : 'runs without asking';

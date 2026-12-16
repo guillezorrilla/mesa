@@ -290,8 +290,13 @@ fn note(call: &Call, piped: Option<String>) -> Result<ExitCode, ExitCode> {
         return Err(usage_error(json, &format!("vault path {path} is {why}")));
     }
     let parts: Vec<&str> = path.split('/').collect();
-    let fits =
-        (parts[0] == "wiki" && parts.len() >= 2) || (parts[0] == "projects" && parts.len() >= 3);
+    let bot = crate::bots::reports::bot_of(&path);
+    if let Some(bot) = bot {
+        crate::bots::memory::named(call, Some(bot)).map_err(|f| f.answer(json))?;
+    }
+    let fits = bot.is_some()
+        || (parts[0] == "wiki" && parts.len() >= 2)
+        || (parts[0] == "projects" && parts.len() >= 3);
     if !fits {
         let message = format!("a note goes under wiki/ or projects/<project>/, not {given}");
         return Err(usage_error(json, &message));
@@ -453,12 +458,7 @@ fn decision(call: &Call, (given, confidence): Odds) -> Result<ExitCode, ExitCode
         odds.insert("confidence".into(), yaml_number(c));
     }
     let name = name_of(json, &title)?;
-    // localDay; a zone local_time cannot read is taken as UTC.
-    let now = crate::shared::state::now_ms();
-    let day = crate::shared::local_time::at(now).map_or_else(
-        || crate::shared::state::iso(now)[..10].to_owned(),
-        |l| l.day(),
-    );
+    let day = crate::shared::local_time::today();
     let body = format!(
         "# {title}\n\n{decision}\n\n## Rationale\n\n{rationale}\n\nProject: [[projects/{project}]]\n"
     );

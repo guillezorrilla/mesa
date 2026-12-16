@@ -1,0 +1,161 @@
+//! The app cases of what a bot costs (ADR-0039), over a usage ledger of its sessions.
+#![cfg(debug_assertions)]
+
+mod common;
+
+use common::bots::{goal, hook, later, refused, scheduled, scout, set, tick, with_claude};
+use common::{Live, case};
+use serde_json::{Value, json};
+
+const OLD: &str = "2026-01-02T09:00:00.000Z";
+
+#[test]
+fn bots_usage_help() {
+    case("bots-usage-help", &["bots", "usage", "--help"], 0);
+}
+
+fn now() -> String {
+    let date = std::process::Command::new("date")
+        .args(["-u", "+%Y-%m-%dT%H:%M:%S.000Z"])
+        .output()
+        .unwrap();
+    String::from_utf8(date.stdout).unwrap().trim().to_owned()
+}
+
+/// A usage row of `session` at `at`: a million input tokens of `model`.
+fn row(session: &str, at: &str, model: &str) -> Value {
+    json!({"id": format!("{session}:{at}:{model}"), "session": session, "agent": "claude",
+        "nativeSessionId": session, "model": model, "at": at, "source": "claude-transcript",
+        "tokens": {"input": 1_000_000, "output": 0, "cacheRead": 10, "cacheWrite": 0, "cacheWrite5m": 0, "cacheWrite1h": 0},
+        "priceVersion": null, "estimatedCostUsd": null})
+}
+
+fn used(live: &Live, rows: &[Value]) {
+    let ledger = json!({"rows": rows, "sources": {}, "hooks": {}});
+    live.write(".mesa/default/usage.json", &ledger.to_string());
+}
+
+const SONNET: &str = "claude-sonnet-5-5";
+const OPUS: &str = "claude-opus-5-5";
+
+#[test]
+fn a_bots_homes_and_workers_are_summed_with_the_same_by_model() {
+    let live = Live::new();
+    scout(&live);
+    live.session("home0001", json!({"bot": "scout", "endedAt": OLD}));
+    live.session("work0001", json!({"parent": "home0001", "endedAt": OLD}));
+    live.session(
+        "home0002",
+        json!({"bot": "scout", "handoffFrom": "home0001"}),
+    );
+    live.session("work0002", json!({"parent": "home0002"}));
+    live.session("mine0001", json!({}));
+    let now = now();
+    let recent = ["home0001", "home0002", "work0001", "mine0001"].map(|id| row(id, &now, SONNET));
+    let mut rows = recent.to_vec();
+    rows.extend([row("work0002", &now, OPUS), row("home0001", OLD, OPUS)]);
+    used(&live, &rows);
+    let args = ["bots", "usage", "scout", "--json"];
+    let data = live.json(&args, &[])["data"].clone();
+    assert_eq!(
+        (
+            &data["days"],
+            &data["input"],
+            &data["cacheRead"],
+            &data["lastUsed"]
+        ),
+        (&json!(7), &json!(4_000_000), &json!(40), &json!(now)),
+        "{data}"
+    );
+    // Three of sonnet at $2 a million, one of opus at $4.
+    let usd = |v: &Value| v["estimatedCostUsd"].as_f64().unwrap().round();
+    assert_eq!(usd(&data), 10.0);
+    let models = data["models"].as_array().unwrap();
+    assert_eq!(models.len(), 2, "{data}");
+    let sonnet = models.iter().find(|m| m["model"] == SONNET).unwrap();
+    assert_eq!(usd(&sonnet["totals"]), 6.0);
+    let listed = live.json(&["bots", "list", "--json"], &[])["data"][0].clone();
+    assert_eq!(listed["cost7dUsd"].as_f64().unwrap().round(), 10.0);
+    let (_, said, _) = live.run(&["bots", "usage", "scout", "--days", "1"], "", &[]);
+    assert!(said.starts_with("scout, last 1 days: $10.00"), "{said}");
+    assert_eq!(
+        refused(&live, &["bots", "usage", "scout", "--days", "3"], &[]).0,
+        "usage"
+    );
+}
+
+#[test]
+fn a_rules_weekly_cost_goes_by_its_last_wake() {
+    let live = with_claude();
+    goal(&live);
+    scheduled(&live);
+    let daily = ["bots", "checkins", "scout", "--daily", "on"];
+    live.json(&[&daily[..], &["--json"]].concat(), &[]);
+    let shown = || live.json(&["bots", "show", "scout", "--json"], &[])["data"].clone();
+    assert!(shown()["proactive"]["daily"]["weeklyCost"].is_null());
+    let id = tick(&live)[0]["result"]["session"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    hook(&live, &id, "UserPromptSubmit");
+    // The second of the run's start may be past the one `date` gives.
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    used(&live, &[row(&id, &now(), SONNET)]);
+    let shown = shown();
+    let cost = &shown["proactive"]["daily"]["weeklyCost"];
+    assert_eq!(
+        (&cost["wakes"], &cost["tokens"]),
+        (&json!(7), &json!(7_000_070))
+    );
+    assert_eq!(cost["estimatedCostUsd"].as_f64().unwrap().round(), 14.0);
+    assert_eq!(shown["rules"][0]["weeklyCost"], *cost);
+    // One that never ran goes by the bot's last wake.
+    let (_, said, _) = live.run(
+        &["bots", "checkins", "scout", "--weekly", "monday"],
+        "",
+        &[],
+    );
+    assert!(
+        said.contains("about $2.00 a week: 1000010 tokens over 1 wakes"),
+        "{said}"
+    );
+    let used = live.json(&["bots", "usage", "scout", "--json"], &[])["data"].clone();
+    assert_eq!(used["turns"], 1);
+}
+
+#[test]
+fn past_its_budget_a_bot_wakes_for_the_person_only() {
+    let live = with_claude();
+    goal(&live);
+    scheduled(&live);
+    live.session("home0001", json!({"bot": "scout", "endedAt": OLD}));
+    used(&live, &[row("home0001", &now(), SONNET)]);
+    live.json(&["bots", "heartbeat", "scout", "on", "--json"], &[]);
+    assert_eq!(
+        set(&live, &["budgetUsdPerWeek", "1.5"])["budgetUsdPerWeek"],
+        1.5
+    );
+    for _ in 0..2 {
+        let skipped = tick(&live)[0].clone();
+        later(&live);
+        assert_eq!(
+            (&skipped["status"], &skipped["reason"]),
+            (&json!("skipped"), &json!("budget"))
+        );
+    }
+    let inbox = live.json(&["notifications", "--json"], &[])["data"].to_string();
+    assert_eq!(
+        inbox.matches("scout has spent its weekly budget").count(),
+        1,
+        "{inbox}"
+    );
+    let asked = live.json(
+        &["bots", "ask", "scout", "how are the tides?", "--json"],
+        &[],
+    );
+    assert_eq!(asked["data"]["home"], "started", "{asked}");
+    let set_wrong = ["bots", "set", "scout", "budgetUsdPerWeek", "-1"];
+    assert_eq!(refused(&live, &set_wrong, &[]).0, "usage");
+    set(&live, &["budgetUsdPerWeek", "0"]);
+    assert_ne!(tick(&live)[0]["reason"], "budget");
+}

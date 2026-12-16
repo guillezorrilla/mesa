@@ -10,47 +10,11 @@ use std::process::ExitCode;
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 
+use crate::automations::cron;
 use crate::automations::forges::Forge;
 use crate::automations::project_read::{self, ProjectRead};
 use crate::automations::trackers::Tracker;
 use crate::cli::dispatch::Call;
-
-/// triggers.ts `due`: the latest minute in (after, until] that matches `expression`, in local
-/// time; `None` when unsure. It walks back from `until` and skips a day that cannot match whole,
-/// where the original walks every minute forward: the same minute, without a minute-by-minute
-/// walk over a long gap.
-fn due(expression: &str, after: i64, until: i64) -> Option<Option<i64>> {
-    let fields = crate::automations::rules::cron_fields(expression)?;
-    let words: Vec<&str> = crate::shared::schema::js_trim(expression)
-        .split(crate::shared::schema::is_js_space)
-        .filter(|w| !w.is_empty())
-        .collect();
-    let any_day = words[2] == "*" || words[4] == "*";
-    let first = after.div_euclid(60_000) * 60_000 + 60_000;
-    let mut at = until.div_euclid(60_000) * 60_000;
-    while at >= first {
-        let local = crate::shared::local_time::at(at)?;
-        let weekday = (at + crate::shared::local_time::offset_ms(at)?)
-            .div_euclid(86_400_000)
-            .wrapping_add(4)
-            .rem_euclid(7);
-        let has = |n: usize, v: i64| fields[n][v as usize];
-        let (day, wday) = (has(2, local.day), has(4, weekday));
-        let days = if any_day { day && wday } else { day || wday };
-        if !(has(3, local.month) && days) {
-            // Back to the day before: the wall clock's minutes since midnight, less an hour, so a
-            // change of offset today never skips a minute of the day before.
-            let since_midnight = local.hour * 60 + local.minute;
-            at -= (since_midnight + 1 - 60).max(1) * 60_000;
-            continue;
-        }
-        if has(0, local.minute) && has(1, local.hour) {
-            return Some(Some(at));
-        }
-        at -= 60_000;
-    }
-    Some(None)
-}
 
 /// `observeRules` over `ledger`, with the board's `rows` for state rules, the `forges` read for
 /// pr rules and the `trackers` read for ticket rules: each rule that triggers, with its trigger;
@@ -71,16 +35,25 @@ fn observe(
     let registry = crate::projects::registry::registry(Path::new(
         &crate::profile::context::path_of(call, "registry"),
     ))?;
+    let paused = paused_bots(call, rules)?;
     let mut observed = Vec::new();
     for rule in rules {
+        let waits = rule["run"] == "ask" && waits(ledger, rule);
+        let paused = paused.iter().any(|name| rule["bot"] == name.as_str());
+        // One run of a paused bot's rule waits; what happens meanwhile is seen once it is resumed.
+        if paused && waits {
+            continue;
+        }
         let key = hex(Sha256::digest(crate::shared::js_json::compact(rule).as_bytes()).as_slice());
         match rule["when"].as_str()? {
+            // A bot still to be asked for the last occurrence is asked once, not once for each.
+            "cron" if waits => {}
             "cron" => {
                 let after = match &observed_at {
                     Some(at) => crate::shared::schema::iso_ms(at)?,
                     None => now - 60_000,
                 };
-                if let Some(occurrence) = due(rule["cron"].as_str()?, after, now)? {
+                if let Some(occurrence) = cron::due(rule["cron"].as_str()?, after, now)? {
                     let value = crate::shared::state::iso(occurrence);
                     observed.push((
                         (*rule).clone(),
@@ -110,9 +83,11 @@ fn observe(
             }
             "state" => {
                 let observations = ledger.get_mut("observations")?.as_object_mut()?;
-                for trigger in state_triggers(observations, rule, &key, rows, &at)? {
-                    observed.push(((*rule).clone(), trigger));
+                let mut triggers = state_triggers(observations, rule, &key, rows, &at)?;
+                if paused {
+                    keep_first(observations, &key, &mut triggers);
                 }
+                observed.extend(triggers.into_iter().map(|t| ((*rule).clone(), t)));
             }
             // A forge or tracker that did not read queues nothing and keeps the baseline as it was.
             "pr" => {
@@ -120,8 +95,11 @@ fn observe(
                     continue;
                 };
                 let observations = ledger.get_mut("observations")?.as_object_mut()?;
-                let triggers =
+                let mut triggers =
                     crate::automations::pr_trigger::triggers(observations, rule, &key, events, &at);
+                if paused {
+                    keep_first(observations, &key, &mut triggers);
+                }
                 observed.extend(triggers.into_iter().map(|t| ((*rule).clone(), t)));
             }
             "ticket" => {
@@ -129,13 +107,16 @@ fn observe(
                     continue;
                 };
                 let observations = ledger.get_mut("observations")?.as_object_mut()?;
-                let triggers = crate::automations::ticket_trigger::triggers(
+                let mut triggers = crate::automations::ticket_trigger::triggers(
                     observations,
                     rule,
                     &key,
                     views,
                     &at,
                 );
+                if paused {
+                    keep_first(observations, &key, &mut triggers);
+                }
                 observed.extend(triggers.into_iter().map(|t| ((*rule).clone(), t)));
             }
             _ => return None,
@@ -148,6 +129,43 @@ fn observe(
         ledger.insert("observedAt".into(), json!(at));
     }
     Some(observed)
+}
+
+/// The paused bots, read only when a rule asks one.
+fn paused_bots(call: &Call, rules: &[&Value]) -> Option<Vec<String>> {
+    if !rules.iter().any(|r| r["run"] == "ask") {
+        return Some(Vec::new());
+    }
+    let bots = crate::bots::store::list(call).ok()?;
+    let paused = bots.iter().filter(|b| b.get("paused").is_some());
+    Some(
+        paused
+            .filter_map(|b| b["name"].as_str().map(str::to_owned))
+            .collect(),
+    )
+}
+
+/// The first of `triggers` kept, and the others as if they had not been seen, so that a later
+/// tick finds them.
+fn keep_first(observations: &mut Map<String, Value>, key: &str, triggers: &mut Vec<Value>) {
+    for later in triggers.drain(1.min(triggers.len())..) {
+        let text = |k: &str| later[k].as_str().unwrap_or_default();
+        if later["kind"] == "state" {
+            let seen = format!("{key}:{}", text("session"));
+            observations.insert(seen, later["previous"].clone());
+        } else {
+            observations.shift_remove(&format!("{key}:{}", text("value")));
+        }
+    }
+}
+
+/// Whether a run of `rule` waits already.
+fn waits(ledger: &Map<String, Value>, rule: &Value) -> bool {
+    let mut runs = ledger["runs"].as_array().into_iter().flatten();
+    runs.any(|run| {
+        (run["status"] == "queued" || run["status"] == "pending")
+            && run["rule"]["name"] == rule["name"]
+    })
 }
 
 /// What a tick saw before it observes: the board's rows, the forges and the trackers.
@@ -502,7 +520,7 @@ fn tick(call: &Call, rules: &[Value]) -> Result<Option<ExitCode>, ExitCode> {
                         r["status"] = json!(status);
                         r["reason"] = json!(reason);
                         match *status {
-                            "failed" => r["endedAt"] = json!(ended),
+                            "failed" | "skipped" => r["endedAt"] = json!(ended),
                             "queued" => {
                                 r.as_object_mut()?.shift_remove("startedAt");
                             }
@@ -557,41 +575,6 @@ fn tick(call: &Call, rules: &[Value]) -> Result<Option<ExitCode>, ExitCode> {
 mod tests {
     use super::*;
 
-    /// The original's walk, every minute forward.
-    fn walked(expression: &str, after: i64, until: i64) -> Option<Option<i64>> {
-        let mut latest = None;
-        let mut at = after.div_euclid(60_000) * 60_000 + 60_000;
-        while at <= until {
-            if due(expression, at - 60_000, at)?.is_some() {
-                latest = Some(at);
-            }
-            at += 60_000;
-        }
-        Some(latest)
-    }
-
-    #[test]
-    fn the_walk_back_finds_the_minute_the_walk_forward_does() {
-        let start = 1_772_000_000_000; // 2026-02-25
-        for expression in [
-            "0 9 * * 1",
-            "30 2 * 3 *",
-            "*/7 * 1-3 * 0",
-            "0 0 29 2 *",
-            "5 23 * * *",
-        ] {
-            for (after, days) in [(0, 2), (17, 9), (33, 14)] {
-                let after = start + after * 3_600_000;
-                let until = after + days * 86_400_000;
-                assert_eq!(
-                    due(expression, after, until),
-                    walked(expression, after, until),
-                    "{expression}"
-                );
-            }
-        }
-    }
-
     #[test]
     fn a_session_turning_to_the_rules_state_triggers_once() {
         let rule = json!({"project": "p", "state": "idle"});
@@ -627,8 +610,16 @@ mod tests {
     }
 
     #[test]
-    fn a_minute_past_is_due_for_every_minute() {
-        assert_eq!(due("* * * * *", 0, 120_000), Some(Some(120_000)));
-        assert_eq!(due("* * * * *", 0, 59_999), Some(None));
+    fn a_paused_bots_later_events_are_seen_again() {
+        let mut seen = Map::new();
+        for key in ["k", "k:c1", "k:c2"] {
+            seen.insert(key.into(), json!("pr"));
+        }
+        let pr = |id: &str| json!({"kind": "pr", "value": id});
+        let mut triggers = vec![pr("c1"), pr("c2")];
+        keep_first(&mut seen, "k", &mut triggers);
+        assert_eq!(triggers, [pr("c1")]);
+        assert!(seen.contains_key("k:c1") && !seen.contains_key("k:c2"));
+        keep_first(&mut seen, "k", &mut Vec::new());
     }
 }

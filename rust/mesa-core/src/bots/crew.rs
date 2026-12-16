@@ -19,6 +19,16 @@ pub(crate) fn sessions(call: &Call) -> PathBuf {
     crate::profile::context::path_of(call, "sessions").into()
 }
 
+/// The board's rows, each session with the state it is in now.
+pub(crate) fn board(call: &Call) -> Result<Vec<Value>, Failure> {
+    if crate::sessions::board::list::empty(call).is_some() {
+        return Ok(Vec::new());
+    }
+    let rows = crate::sessions::board::look::rows(call, "board")
+        .ok_or_else(|| Failure::internal("the board does not read"))?;
+    Ok(rows?)
+}
+
 impl Crew {
     pub fn load(call: &Call) -> Result<Crew, Failure> {
         let dir = sessions(call);
@@ -60,6 +70,12 @@ impl Crew {
     /// The Home of `bot`: the newest session not over yet that names it.
     pub fn home(&self, bot: &str) -> Option<&Value> {
         self.live(bot).into_iter().find(|r| r["bot"] == bot)
+    }
+
+    /// Every session of `bot` there was: each Home it had and the sessions under them.
+    pub fn all(&self, bot: &str) -> Vec<&str> {
+        let ids = self.records.keys().map(String::as_str);
+        ids.filter(|id| self.bot_of(id) == Some(bot)).collect()
     }
 
     /// The sessions of `bot` not over yet, newest first, so a child comes before its parent.

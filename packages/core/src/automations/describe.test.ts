@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import { describeAutomation } from './describe.js';
+import { AutomationRuleSchema } from './schema.js';
 
 const base = { name: 'r', project: 'lantern-cove', enabled: true } as const;
 
@@ -36,6 +37,21 @@ test('a rule reads as its trigger, action and guardrail', () => {
       guardrail: 'ask',
     }),
   ).toBe('When a session becomes done, message session lantern-cove-1, asks first');
+});
+
+test('a rule of a bot names the bot it asks', () => {
+  const rule = AutomationRuleSchema.parse({
+    ...base,
+    when: 'cron',
+    cron: '0 9 * * *',
+    run: 'ask',
+    bot: 'scout',
+    prompt: 'Read the tides',
+    guardrail: 'allow',
+  });
+  expect(describeAutomation(rule)).toBe('Every day at 09:00, ask scout, runs without asking');
+  expect(AutomationRuleSchema.safeParse({ ...rule, bot: undefined }).success).toBe(false);
+  expect(AutomationRuleSchema.safeParse({ ...rule, run: 'send' }).success).toBe(false);
 });
 
 test('a pull request rule reads as its event in its project', () => {

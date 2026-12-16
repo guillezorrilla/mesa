@@ -29,7 +29,7 @@ const RunSchema = z.strictObject({
   id: z.string().regex(ULID),
   rule: AutomationRuleSchema,
   trigger: TriggerSchema,
-  status: z.enum(['pending', 'queued', 'running', 'done', 'failed', 'cancelled']),
+  status: z.enum(['pending', 'queued', 'running', 'done', 'failed', 'cancelled', 'skipped']),
   approved: z.boolean().default(false),
   startedAt: z.iso.datetime().optional(),
   endedAt: z.iso.datetime().optional(),

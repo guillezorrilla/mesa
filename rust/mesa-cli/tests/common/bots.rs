@@ -1,0 +1,153 @@
+//! The bot `scout` and a claude its sessions run, for the app cases of bots and of their rules.
+#![allow(dead_code)]
+
+use serde_json::Value;
+
+use super::Live;
+
+/// The bot `scout` on lantern-cove, with a purpose.
+pub fn scout(live: &Live) -> Value {
+    let purpose = "Watch the tide tables.";
+    let args = [
+        "bots",
+        "create",
+        "scout",
+        "--project",
+        "lantern-cove",
+        "--purpose",
+        purpose,
+        "--json",
+    ];
+    live.json(&args, &[])["data"].clone()
+}
+
+/// `mesa <args> --json` that must fail: its code and message.
+pub fn refused(live: &Live, args: &[&str], env: &[(&str, &str)]) -> (String, String) {
+    let args = [args, &["--json"]].concat();
+    let (status, out, err) = live.run(&args, "", env);
+    assert_ne!(status, Some(0), "mesa {args:?}: {out}");
+    let said: Value = serde_json::from_str(&out).unwrap_or_else(|e| panic!("{e}: {out}{err}"));
+    let text = |key: &str| said["error"][key].as_str().unwrap().to_owned();
+    (text("code"), text("message"))
+}
+
+/// A claude that keeps its argv by session, logs its SessionStart as the real one's hook does, then
+/// takes what is typed.
+pub const CLAUDE: &str = r#"case "$1" in
+  --version) echo '2.1.400 (Claude Code)'; exit 0 ;;
+  agents) echo '[]'; exit 0 ;;
+  --help) echo '(choices: "acceptEdits", "auto", "manual")'; exit 0 ;;
+esac
+printf '%s\n' "$@" > "$HOME/argv-$MESA_SESSION_ID"
+for arg in "$@"; do
+  case "$was" in --session-id|--resume) conversation=$arg ;; esac
+  case "$arg" in --session-id=*|--resume=*) conversation=${arg#*=} ;; esac
+  was=$arg
+done
+printf '{"hook_event_name":"SessionStart","source":"startup","session_id":"%s"}' "$conversation" | mesa hook claude
+exec cat > "$HOME/typed-$MESA_SESSION_ID"
+"#;
+
+/// A home with the bot `scout` and a claude its Home can run.
+pub fn with_claude() -> Live {
+    let live = Live::new();
+    live.tool("claude", CLAUDE);
+    scout(&live);
+    live
+}
+
+/// `mesa bots chat scout`: the Home's id and what opening it did.
+pub fn chat(live: &Live) -> (String, String) {
+    let home = live.json(&["bots", "chat", "scout", "--json"], &[])["data"].clone();
+    let text = |key: &str| home[key].as_str().unwrap().to_owned();
+    (text("id"), text("home"))
+}
+
+/// The window of session `id` closed.
+pub fn close(live: &Live, project: &str, id: &str) {
+    let window = format!("={project}:=claude-{id}");
+    let killed = live.tmux(&["-L", "mesa-default", "kill-window", "-t", &window]);
+    assert!(killed.status.success(), "{killed:?}");
+}
+
+pub fn record(live: &Live, id: &str) -> Value {
+    serde_json::from_str(&live.read(&format!(".mesa/default/sessions/{id}.json"))).unwrap()
+}
+
+/// What `path` holds once it has `text`, or after 10 s.
+pub fn once(live: &Live, path: &str, text: &str) -> String {
+    let since = std::time::Instant::now();
+    loop {
+        let read = std::fs::read_to_string(live.home.join(path)).unwrap_or_default();
+        if read.contains(text) || since.elapsed().as_secs() > 10 {
+            return read;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+}
+
+/// The environment of a command run in session `id`.
+pub fn inside(id: &str) -> [(&str, &str); 2] {
+    [("MESA_SESSION_ID", id), ("MESA_PROFILE", "default")]
+}
+
+pub fn set(live: &Live, pairs: &[&str]) -> Value {
+    let args = [&["bots", "set", "scout"], pairs, &["--json"]].concat();
+    live.json(&args, &[])["data"].clone()
+}
+
+/// The hook `event` of the claude in session `id`: `UserPromptSubmit` starts a turn and `Stop`
+/// ends it.
+pub fn hook(live: &Live, id: &str, event: &str) {
+    // Its SessionStart comes first: the fake claude takes input after it.
+    while !live.home.join(format!("typed-{id}")).exists() {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let conversation = record(live, id)["agentSessionId"].clone();
+    let said = serde_json::json!({"hook_event_name": event, "session_id": conversation});
+    let (status, out, err) = live.run(&["hook", "claude"], &said.to_string(), &inside(id));
+    assert_eq!(status, Some(0), "{out}{err}");
+}
+
+pub const LEDGER: &str = ".mesa/default/automation-state.yaml";
+
+/// The scheduler marked installed, its last look long enough ago for every cron to be due.
+pub fn scheduled(live: &Live) {
+    let ledger = serde_json::json!({"installed": true, "observations": {}, "observedAt": "2026-01-01T10:00:00.000Z", "runs": []});
+    live.write(LEDGER, &ledger.to_string());
+}
+
+/// The runs one tick did.
+pub fn tick(live: &Live) -> Value {
+    live.json(&["automations", "tick", "--json"], &[])["data"]["runs"].clone()
+}
+
+/// Every cron due again.
+pub fn later(live: &Live) {
+    let ledger = live.read(LEDGER);
+    let at = ledger
+        .lines()
+        .find(|l| l.starts_with("observedAt:"))
+        .unwrap();
+    live.write(
+        LEDGER,
+        &ledger.replace(at, "observedAt: 2026-01-01T10:00:00.000Z"),
+    );
+}
+
+pub fn runs(live: &Live) -> Value {
+    let (_, out, err) = live.run(&["automations", "status", "--json"], "", &[]);
+    let said: Value = serde_json::from_str(&out).unwrap_or_else(|e| panic!("{e}: {out}{err}"));
+    said["data"]["runs"].clone()
+}
+
+/// The active goal `scout` works toward, with one milestone read once. Nothing changes goals yet
+/// (#1389), so it is written on the record.
+pub fn goal(live: &Live) {
+    let bots = live.read(".mesa/default/bots.yaml");
+    let goal = r#"  goals: [{id: g1, text: Keep the tables right, state: active, milestones: [{id: m1, text: None wrong, state: active, measure: wrong heights, target: "0", readings: [{at: "2026-01-02T09:00:00.000Z", value: "4"}]}]}]"#;
+    live.write(
+        ".mesa/default/bots.yaml",
+        &format!("{}\n{goal}\n", bots.trim_end()),
+    );
+}

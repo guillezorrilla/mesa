@@ -1,10 +1,11 @@
-//! `mesa bots create`, `list`, `show` and `set`: a bot's record and its note, made, read and
+//! `mesa bots create`, `show` and `set`: a bot's record and its note, made, read and
 //! changed together.
 
 use std::process::ExitCode;
 
 use serde_json::{Value, json};
 
+use crate::bots::cost::Costs;
 use crate::bots::crew::{self, Crew};
 use crate::bots::note::{self, Change, Recorded};
 use crate::bots::{avatar, fields, store};
@@ -13,45 +14,33 @@ use crate::cli::output::{Failure, say_data};
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let done = match call.name.as_str() {
-        "bots list" => list(call),
+        "bots list" => crate::bots::list::list(call),
         "bots show" => show(call),
         "bots create" => create(call),
         "bots avatars" => crate::bots::avatar::list(call),
         "bots set" if call.values.given("check") => check(call),
-        "bots set" => crate::bots::home::alone(call, |_| set(call)),
+        "bots set" => crate::bots::home::alone(call, call.arg("name"), |_| set(call)),
         "bots chat" => crate::bots::home::chat(call),
         "bots ask" => crate::bots::home::ask(call),
+        "bots pause" => crate::bots::pause::pause(call),
+        "bots resume" => crate::bots::pause::resume(call),
+        "bots fresh" => crate::bots::pause::alone(call, call.arg("name"), |_| {
+            crate::bots::home::alone(call, call.arg("name"), |bot| {
+                crate::bots::fresh::fresh(call, bot)
+            })
+        }),
+        "bots heartbeat" => crate::bots::proactive::heartbeat(call),
+        "bots checkins" => crate::bots::proactive::checkins(call),
+        "bots reports" => crate::bots::reports::reports(call),
+        "bots usage" => crate::bots::usage::usage(call),
         "bots remember" => crate::bots::memory::remember(call),
         "bots forget" => crate::bots::memory::forget(call),
-        "bots remove" => {
-            crate::bots::home::alone(call, |bot| crate::bots::remove::remove(call, bot))
-        }
+        "bots remove" => crate::bots::home::alone(call, call.arg("name"), |bot| {
+            crate::bots::remove::remove(call, bot)
+        }),
         _ => return None,
     };
     Some(done.unwrap_or_else(|failure| failure.answer(call.json)))
-}
-
-fn list(call: &Call) -> Result<ExitCode, Failure> {
-    let bots = store::list(call)?;
-    let rows: Vec<Vec<&str>> = bots
-        .iter()
-        .map(|b| {
-            let text = |key: &str| b[key].as_str();
-            vec![
-                text("name").unwrap_or_default(),
-                text("agent").unwrap_or_default(),
-                text("project").unwrap_or("General"),
-                text("model").unwrap_or_default(),
-            ]
-        })
-        .collect();
-    let text = if rows.is_empty() {
-        "no bots".to_owned()
-    } else {
-        crate::cli::columns::columns(&rows).join("\n")
-    };
-    let bots: Vec<Value> = bots.into_iter().map(fields::settled).collect();
-    Ok(say_data(call.json, &json!(bots), &text))
 }
 
 fn show(call: &Call) -> Result<ExitCode, Failure> {
@@ -59,12 +48,22 @@ fn show(call: &Call) -> Result<ExitCode, Failure> {
     let bot = store::get(call, call.arg("name"))?;
     let crew = Crew::load(call)?;
     let name = words(&bot["name"]);
+    let waiting = crate::bots::held::waiting(call, &bot)?;
+    let costs = Costs::load(call).ok();
+    let proactive = crate::bots::proactive::block(call, &bot, costs.as_ref())?;
     let mut data = shown(&config, bot)?;
+    data["waiting"] = json!(waiting);
+    data["proactive"] = proactive;
     data["home"] = crew
         .home(&name)
         .map_or(Value::Null, |home| home["id"].clone());
     let sessions: Vec<Value> = crew.live(&name).into_iter().map(session_row).collect();
     data["sessions"] = json!(sessions);
+    let mut rules = crate::automations::rules::of_bot(call, &name)?;
+    for rule in &mut rules {
+        rule["weeklyCost"] = costs.as_ref().map_or(Value::Null, |c| c.a_week(rule));
+    }
+    data["rules"] = json!(rules);
     let text = crate::shared::yaml::write(&data, None);
     Ok(say_data(call.json, &data, text.trim_end()))
 }
@@ -277,6 +276,12 @@ fn set(call: &Call) -> Result<ExitCode, Failure> {
     let name = words(&bot["name"]);
     if name != was {
         crew::rename(&crew::sessions(call), &crew, &was, &name)?;
+    }
+    if pairs
+        .iter()
+        .any(|(key, _)| ["name", "project"].contains(key))
+    {
+        crate::automations::rules::follow_bot(call, &was, &bot)?;
     }
     let keep = if pairs.iter().any(|(key, _)| *key == "permissionMode") {
         let mode = crate::bots::workers::permission(&bot);

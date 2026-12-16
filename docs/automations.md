@@ -36,8 +36,15 @@ Cron supports numeric values, `*`, comma lists, inclusive ranges and positive st
 | `run: send` | Required Mesa `session` ID and `prompt` |
 | `run: open` | Required `goal` |
 | `run: refresh` | Optional `notes: false` to avoid notes runs |
+| `run: ask` | Required `bot` and `prompt`: what `mesa bots ask` would type into the bot's Home |
 
-Skill, Open and Refresh can specify `agent: claude` or `agent: codex`. Every rule must explicitly choose `guardrail: ask` or `guardrail: allow`; Allow never implies overriding Mesa's blocking guardrails. An absent `enabled` means true.
+Skill, Open and Refresh can specify `agent: claude` or `agent: codex`. Every rule must explicitly choose `guardrail: ask` or `guardrail: allow`, except a bot's, which starts as `allow`; Allow never implies overriding Mesa's blocking guardrails. An absent `enabled` means true.
+
+A `run: ask` rule belongs to its bot. It takes the bot's project when none is given (General for a bot with none, on a `cron` or `state` trigger), follows the bot's new name, is listed under `rules` by `mesa bots show <name> --json`, and is turned off when the bot is removed. A run opens the bot's Home when there is none. While the Home works or waits on the person the run stays queued, by the rule PR events use, and a `cron` rule has one waiting run at most. With `guardrail: ask` each run also shows in the Inbox until it is approved or cancelled. A bot's own sessions cannot add or change a rule: it proposes one in its chat.
+
+A bot's Heartbeat and check-ins are such rules too, with a `preset` in place of the prompt. `mesa bots heartbeat` and `mesa bots checkins` make them and `mesa automations add` refuses one. A run that is not to happen now ends as `skipped` with its reason: `busy` (a Heartbeat only), `paused`, `budget` or `no active goal`.
+
+While a bot is paused its other rules' runs stay queued, one per rule: what a `pr`, `ticket`, `state` or `file` rule would see next is left for the ticks after `mesa bots resume`.
 
 ## Change-aware refresh
 
