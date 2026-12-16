@@ -1,5 +1,5 @@
 import type { ChatItem, PendingPrompt, SessionChat } from '@mesa/core';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { type CommandError, useCommand } from '@/lib/useCommand';
 import { useSessionEvents } from '@/lib/useSessionEvents';
 import type { SentPrompt } from '../selected/useSessionPrompt';
@@ -52,11 +52,10 @@ export function useChat(sessionId: string, sent?: SentPrompt): ChatRead {
   useSessionEvents(() => void read.refresh());
   const sending =
     sent?.id === sessionId && chat && !transcriptHolds(chat.messages, sent) ? sent : undefined;
-  const refresh = useRef(read.refresh);
-  refresh.current = read.refresh;
+  const refresh = useEffectEvent(read.refresh);
   useEffect(() => {
     if (!sending) return;
-    const timer = window.setInterval(() => void refresh.current(), SENDING_POLL_MS);
+    const timer = window.setInterval(() => void refresh(), SENDING_POLL_MS);
     const stop = window.setTimeout(() => window.clearInterval(timer), SENDING_POLL_FOR_MS);
     return () => {
       window.clearInterval(timer);

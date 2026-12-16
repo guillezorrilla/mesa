@@ -67,11 +67,11 @@ async function show(
   function Screen() {
     const value = useBots({ sessions, navigateLatest: (view) => views.push(view) });
     return (
-      <BotsContext.Provider value={value}>
+      <BotsContext value={value}>
         <BotsGroup view={{ kind: 'session', id: shown }} onView={(view) => views.push(view)} />
         <i data-testid="in-projects">{projectSessions(sessions, value.bots).length}</i>
         <BotDialogs projects={PROJECTS} project="lantern-cove" />
-      </BotsContext.Provider>
+      </BotsContext>
     );
   }
   const byTestId = await renderWithMesa(<Screen />, bridge);

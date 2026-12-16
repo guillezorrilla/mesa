@@ -6,7 +6,7 @@ import {
   type SESSION_VIEWS,
   switchable,
 } from '@mesa/core/browser';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import { warningOf } from '@/components/Toast';
 import { useKept } from '@/lib/keptValue';
 import { pressed } from '@/lib/shortcutKeys';
@@ -55,15 +55,14 @@ export function useSessionView(row: TreeRow | undefined, fallback: SessionView, 
     if (row && inTurn(row)) setAsking(next);
     else switchTo(next);
   };
-  const toggle = useRef(() => {});
-  toggle.current = () => {
+  const toggle = useEffectEvent(() => {
     if (available) choose(view === 'chat' ? 'terminal' : 'chat');
-  };
+  });
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.repeat || !pressed(event, FIXED_SHORTCUTS.toggleChat)) return;
       event.preventDefault();
-      toggle.current();
+      toggle();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);

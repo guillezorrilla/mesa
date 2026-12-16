@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useEffectEvent } from 'react';
 import { usePlatform } from './MesaRoot';
 import { useWindowFocused } from './useWindowFocused';
 
@@ -14,14 +14,13 @@ export const UNFOCUSED_POLL_MS = 30_000;
 export function useSessionEvents(run: () => void) {
   const { sessions } = usePlatform();
   const focused = useWindowFocused();
-  const latest = useRef(run);
-  latest.current = run;
+  const look = useEffectEvent(run);
   useEffect(() => {
     let active = true;
     let stop: (() => void) | undefined;
     void sessions
       .onChanged(() => {
-        if (active) latest.current();
+        if (active) look();
       })
       .then((unlisten) => {
         if (active) stop = unlisten;
@@ -33,11 +32,8 @@ export function useSessionEvents(run: () => void) {
     };
   }, [sessions]);
   useEffect(() => {
-    latest.current();
-    const timer = window.setInterval(
-      () => latest.current(),
-      focused ? FOCUSED_POLL_MS : UNFOCUSED_POLL_MS,
-    );
+    look();
+    const timer = window.setInterval(() => look(), focused ? FOCUSED_POLL_MS : UNFOCUSED_POLL_MS);
     return () => window.clearInterval(timer);
   }, [focused]);
 }

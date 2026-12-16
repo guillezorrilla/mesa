@@ -24,8 +24,6 @@ export function CrewChat(props: {
   const crew = useCrew(props.sessionId);
   useRefreshOnStamp(props.stamp, crew.refresh);
   return (
-    <CrewChatContext.Provider value={{ ...crew, actions: props.actions }}>
-      {props.children}
-    </CrewChatContext.Provider>
+    <CrewChatContext value={{ ...crew, actions: props.actions }}>{props.children}</CrewChatContext>
   );
 }

@@ -1,5 +1,5 @@
 import { FIXED_SHORTCUTS } from '@mesa/core/browser';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { pressed } from '@/lib/shortcutKeys';
 
 /** The Files tab's side pane, Files or Search, and Cmd+P and Cmd+Shift+F, which show and focus it. */
@@ -12,8 +12,7 @@ export function useFilePanes() {
     setPane(name);
     requestAnimationFrame(() => (name === 'search' ? searchInput : goToInput).current?.focus());
   };
-  const focusPaneRef = useRef(focusPane);
-  focusPaneRef.current = focusPane;
+  const onShortcut = useEffectEvent(focusPane);
   useEffect(() => {
     const shortcut = (event: KeyboardEvent) => {
       const pane = pressed(event, FIXED_SHORTCUTS.findInFiles)
@@ -23,7 +22,7 @@ export function useFilePanes() {
           : undefined;
       if (!pane) return;
       event.preventDefault();
-      focusPaneRef.current(pane);
+      onShortcut(pane);
     };
     window.addEventListener('keydown', shortcut);
     return () => window.removeEventListener('keydown', shortcut);

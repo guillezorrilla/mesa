@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useEffectEvent } from 'react';
 import { useCall } from '@/lib/useCommand';
 import { useWindowFocused } from '@/lib/useWindowFocused';
 import type { WorkspaceView } from '@/lib/workspaceView';
@@ -19,17 +19,15 @@ export function useSleepIdle(
 ) {
   const call = useCall();
   const focused = useWindowFocused();
-  const shown = useRef<string | undefined>(undefined);
-  shown.current = focused && view.kind === 'session' ? view.id : undefined;
+  const shown = focused && view.kind === 'session' ? view.id : undefined;
+  const pass = useEffectEvent(
+    () => void call('sessions.sleep', shown ? { shown } : {}).catch(() => undefined),
+  );
   const on = Boolean(afterMinutes || workerMinutes);
   useEffect(() => {
     if (!on) return;
-    const pass = () =>
-      void call('sessions.sleep', shown.current ? { shown: shown.current } : {}).catch(
-        () => undefined,
-      );
     pass();
-    const timer = window.setInterval(pass, SLEEP_PASS_MS);
+    const timer = window.setInterval(() => pass(), SLEEP_PASS_MS);
     return () => window.clearInterval(timer);
-  }, [on, call]);
+  }, [on]);
 }

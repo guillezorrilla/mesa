@@ -1,6 +1,6 @@
 import type { Shortcuts } from '@mesa/core';
 import { FIXED_SHORTCUTS, shortcutFromKeys } from '@mesa/core/browser';
-import { useEffect, useRef } from 'react';
+import { useEffect, useEffectEvent } from 'react';
 import { pressed } from '@/lib/shortcutKeys';
 
 /**
@@ -18,41 +18,40 @@ export function useGlobalShortcuts(props: {
   onNewSession: () => void;
   onToggleUnread: () => void;
 }) {
-  const latest = useRef(props);
-  latest.current = props;
+  const onKey = useEffectEvent((event: KeyboardEvent) => {
+    if (event.repeat) return;
+    const {
+      shortcuts,
+      onSearch,
+      onSwitchSession,
+      onKeyboardShortcuts,
+      onBoard,
+      onNewSession,
+      onToggleUnread,
+    } = props;
+    const key = shortcutFromKeys(event);
+    if (key === shortcuts.search) {
+      event.preventDefault();
+      onSearch();
+    } else if (key === shortcuts.switchSession) {
+      event.preventDefault();
+      onSwitchSession();
+    } else if (pressed(event, FIXED_SHORTCUTS.keyboardShortcuts)) {
+      event.preventDefault();
+      onKeyboardShortcuts();
+    } else if (key === shortcuts.board) {
+      event.preventDefault();
+      onBoard();
+    } else if (key === shortcuts.newSession) {
+      event.preventDefault();
+      onNewSession();
+    } else if (key === shortcuts.toggleUnread) {
+      event.preventDefault();
+      onToggleUnread();
+    }
+  });
   useEffect(() => {
-    const shortcut = (event: KeyboardEvent) => {
-      if (event.repeat) return;
-      const {
-        shortcuts,
-        onSearch,
-        onSwitchSession,
-        onKeyboardShortcuts,
-        onBoard,
-        onNewSession,
-        onToggleUnread,
-      } = latest.current;
-      const key = shortcutFromKeys(event);
-      if (key === shortcuts.search) {
-        event.preventDefault();
-        onSearch();
-      } else if (key === shortcuts.switchSession) {
-        event.preventDefault();
-        onSwitchSession();
-      } else if (pressed(event, FIXED_SHORTCUTS.keyboardShortcuts)) {
-        event.preventDefault();
-        onKeyboardShortcuts();
-      } else if (key === shortcuts.board) {
-        event.preventDefault();
-        onBoard();
-      } else if (key === shortcuts.newSession) {
-        event.preventDefault();
-        onNewSession();
-      } else if (key === shortcuts.toggleUnread) {
-        event.preventDefault();
-        onToggleUnread();
-      }
-    };
+    const shortcut = (event: KeyboardEvent) => onKey(event);
     window.addEventListener('keydown', shortcut);
     return () => window.removeEventListener('keydown', shortcut);
   }, []);

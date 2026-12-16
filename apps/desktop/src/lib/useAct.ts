@@ -4,7 +4,8 @@ import { type Message, useToast } from '@/components/Toast';
 /**
  * One action at a time: `acting` while one runs, a second press meanwhile ignored (so a double
  * click opens one session, not two), and the message it returns toasted, in its tone and with its
- * link, when it ends.
+ * link, when it ends. Not useTransition: React holds every async transition pending until all of
+ * them end, so a session starting would keep each other button off.
  */
 export function useAct() {
   const toast = useToast();

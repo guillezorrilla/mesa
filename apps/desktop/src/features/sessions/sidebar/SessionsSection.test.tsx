@@ -73,7 +73,7 @@ async function sidebar(sessions = SESSIONS) {
   const archived: string[] = [];
   const groups = sidebarGroups(PROJECTS, sessions);
   const byTestId = await renderWithMesa(
-    <UnreadContext.Provider value={UNREAD}>
+    <UnreadContext value={UNREAD}>
       <SessionsSection
         groups={groups}
         onBoard={sessions.map((s) => s.id)}
@@ -89,7 +89,7 @@ async function sidebar(sessions = SESSIONS) {
         onArchiveSession={(id) => archived.push(id)}
         onArchiveSessions={(ids) => archived.push(...ids.map((id) => `card:${id}`))}
       />
-    </UnreadContext.Provider>,
+    </UnreadContext>,
     fakeBridge().bridge,
   );
   return { byTestId, views, groups, archived };

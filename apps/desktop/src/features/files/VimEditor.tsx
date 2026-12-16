@@ -2,7 +2,7 @@ import { EditorState } from '@codemirror/state';
 import type { Config } from '@mesa/core';
 import { vim } from '@replit/codemirror-vim';
 import { basicSetup, EditorView } from 'codemirror';
-import { useEffect, useRef } from 'react';
+import { useEffect, useEffectEvent, useRef } from 'react';
 
 /** The editor in Vim mode: CodeMirror with Vim keys, opened at the target line. */
 export function VimEditor(props: {
@@ -14,11 +14,10 @@ export function VimEditor(props: {
 }) {
   const host = useRef<HTMLFieldSetElement>(null);
   const view = useRef<EditorView>(null);
-  const onChange = useRef(props.onChange);
+  const onChange = useEffectEvent(props.onChange);
   const currentText = useRef(props.value);
   currentText.current = props.value;
   const { fontSize, tabSize, wordWrap } = props.preferences;
-  onChange.current = props.onChange;
   useEffect(() => {
     if (!host.current) return;
     const editor = new EditorView({
@@ -40,7 +39,7 @@ export function VimEditor(props: {
           '.cm-scroller': { fontFamily: 'monospace' },
         }),
         EditorView.updateListener.of((update) => {
-          if (update.docChanged) onChange.current(update.state.doc.toString());
+          if (update.docChanged) onChange(update.state.doc.toString());
         }),
       ],
     });

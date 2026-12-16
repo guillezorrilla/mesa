@@ -6,7 +6,7 @@ import {
   type TerminalPaletteChoice,
   terminalPalette,
 } from '@mesa/core/browser';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useInterfaceDark } from '@/lib/useInterfaceDark';
 import { useSettings } from '../useSettings';
 
@@ -20,8 +20,7 @@ const sameColors = (a: Partial<TerminalColors> | undefined, b: TerminalColors) =
  */
 export function useTerminalPalette() {
   const { config, acting, saveAll } = useSettings();
-  const saveAllRef = useRef(saveAll);
-  saveAllRef.current = saveAll;
+  const saveDraft = useEffectEvent(saveAll);
   const { terminal } = config;
   const dark = useInterfaceDark();
   // Colors being edited, ahead of the save.
@@ -37,7 +36,7 @@ export function useTerminalPalette() {
     if (!draft || acting || sent.current === draft) return;
     const timer = setTimeout(() => {
       sent.current = draft;
-      saveAllRef.current([
+      saveDraft([
         ['terminal.colors', draft],
         ...(custom ? [] : [['terminal.theme', 'custom'] as const]),
       ]);
@@ -53,7 +52,7 @@ export function useTerminalPalette() {
   const apply = (theme: TerminalPaletteChoice) => {
     setConfirming(undefined);
     setDraft(undefined);
-    saveAllRef.current([['terminal.theme', theme]]);
+    saveAll([['terminal.theme', theme]]);
   };
   return {
     shown,
