@@ -14,6 +14,10 @@ use crate::shared::untrusted::short;
 use crate::slack::tokens::Tokens;
 use crate::slack::{agent, api, mark, mentions, settings, status, tokens};
 
+/// What the manifest cannot set and Slack does not tell, so it is said each time; the app's setup
+/// says the same (SlackSetupDialog.tsx).
+const DELAYED_EVENTS: &str = "In the app's settings, Event Subscriptions, turn on Delayed Events: without it, a mention sent while this Mac is away for more than about 6 minutes is lost. Mesa cannot check it.";
+
 /// Both tokens, typed at hidden prompts or piped in.
 fn given() -> Result<Tokens, Failure> {
     let unread = || Failure::internal("the tokens could not be read");
@@ -129,6 +133,7 @@ pub(crate) fn connect(call: &Call) -> Result<ExitCode, Failure> {
         ));
         row["listenerError"] = json!(why);
     }
+    text.push_str(&format!("\n{DELAYED_EVENTS}"));
     Ok(recorded(call.json, row, &text, kept))
 }
 

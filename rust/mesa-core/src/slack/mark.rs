@@ -12,9 +12,9 @@ use crate::slack::notice;
 
 /// How often a listener with nothing new says it still runs.
 pub(crate) const BEAT_MS: i64 = 60_000;
-/// The longest gap that loses no mention: Slack's last retry comes about 6 minutes after one is sent
-/// (docs/spikes/slack-socket-mode.md).
-const COVERED_MS: i64 = 6 * 60_000;
+/// The longest gap that loses no mention: with the app's Delayed Events on, which the setup asks for,
+/// Slack retries each hour for 24 hours (docs/spikes/slack-socket-mode.md).
+const COVERED_MS: i64 = 24 * 60 * 60_000;
 
 pub(crate) fn file(call: &Call) -> PathBuf {
     Path::new(&crate::profile::context::path_of(call, "root")).join("slack-listener.json")

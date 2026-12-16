@@ -191,6 +191,13 @@ export function SlackSetupDialog(props: {
               </>
             )}
           </div>
+          {/* Stays when the step folds: Mesa cannot check it, so nothing here says it is done. */}
+          <p className="text-muted-foreground text-xs">
+            Then, in the app's settings, Event Subscriptions, turn on{' '}
+            <strong className="font-medium text-foreground">Delayed Events</strong>: without it, a
+            mention sent while this Mac is away for more than about 6 minutes is lost. Mesa cannot
+            check it.
+          </p>
         </NumberedStep>
         <NumberedStep
           {...step(

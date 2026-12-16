@@ -103,6 +103,12 @@ test('not connected: five steps on one page, and the tokens go on stdin only', a
   await click(dialog()?.querySelector('a') ?? undefined);
   expect(dialog()?.textContent).toContain('1 of 5 done');
   expect(document.activeElement).toBe(input('App token'));
+  // Not checked by Mesa, so it still shows once its step is done.
+  const note = [...(dialog()?.querySelectorAll('p') ?? [])].find((p) =>
+    p.textContent?.includes('turn on Delayed Events: without it'),
+  );
+  expect(note?.closest('[hidden]')).toBeNull();
+  expect(note?.textContent).toContain('Mesa cannot check it.');
 
   await fill(input('App token'), BOT);
   expect(dialog()?.textContent).toContain('1 of 5 done');
@@ -152,7 +158,7 @@ test('connected and listening: how to ask, who may, and the last asks', async ()
   const { asked, change } = await show(
     {
       ...connected,
-      lastGap: { from: '2026-01-02T09:10:00.000Z', to: '2026-01-02T09:17:00.000Z', missed: true },
+      lastGap: { from: '2026-01-02T09:10:00.000Z', to: '2026-01-03T11:17:00.000Z', missed: true },
     },
     {
       'slack asks': (args) => envelope(args.length > 3 ? { asks: false } : asks),

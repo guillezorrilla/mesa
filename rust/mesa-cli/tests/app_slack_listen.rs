@@ -208,11 +208,11 @@ fn missed(live: &Live, slack: &Slack) -> Vec<Value> {
     items
 }
 
-/// Runs the next listener as if nothing had listened for `minutes`, until it is connected.
-fn listens_after(live: &Live, slack: &Slack, minutes: u64) -> Value {
+/// Runs the next listener as if nothing had listened for `hours`, until it is connected.
+fn listens_after(live: &Live, slack: &Slack, hours: u64) -> Value {
     let file = ".mesa/default/slack-listener.json";
     let mut mark: Value = serde_json::from_str(&live.read(file)).unwrap();
-    mark["lostAt"] = json!(ago(minutes * 60));
+    mark["lostAt"] = json!(ago(hours * 60 * 60));
     live.write(file, &mark.to_string());
     let _listener = slack.listen(live);
     until("listening", || status(live, slack)["listening"] == true);
@@ -228,13 +228,13 @@ fn a_long_gap_is_one_notice_until_it_is_read_and_a_short_one_none() {
     until("the first mark", || {
         live.home.join(".mesa/default/slack-listener.json").exists()
     });
-    let gap = listens_after(&live, &slack, 5);
+    let gap = listens_after(&live, &slack, 23);
     assert_eq!(
         (gap.get("missed"), missed(&live, &slack)),
         (None, Vec::new())
     );
 
-    let first = listens_after(&live, &slack, 7);
+    let first = listens_after(&live, &slack, 25);
     assert_eq!(first["missed"], true);
     let told = missed(&live, &slack);
     assert_eq!(told.len(), 1);
@@ -246,7 +246,7 @@ fn a_long_gap_is_one_notice_until_it_is_read_and_a_short_one_none() {
         "{detail}"
     );
 
-    let second = listens_after(&live, &slack, 8);
+    let second = listens_after(&live, &slack, 26);
     let told = missed(&live, &slack);
     assert_eq!((told.len(), &told[0]["read"]), (1, &json!(false)));
     let both = &told[0]["slack"]["missed"];
@@ -257,7 +257,7 @@ fn a_long_gap_is_one_notice_until_it_is_read_and_a_short_one_none() {
 
     let id = told[0]["id"].as_str().unwrap();
     live.json(&["notifications", "read", id, "--json"], &slack.env());
-    listens_after(&live, &slack, 9);
+    listens_after(&live, &slack, 27);
     let told = missed(&live, &slack);
     assert_eq!(
         (told.len(), &told[0]["slack"]["missed"]["count"]),
@@ -279,7 +279,7 @@ fn a_listener_the_person_stopped_or_connected_anew_missed_nothing() {
         .status()
         .unwrap();
     assert_eq!(listener.ended(), Some(0), "{}", listener.printed());
-    let gap = listens_after(&live, &slack, 60);
+    let gap = listens_after(&live, &slack, 48);
     assert!(
         gap["from"].is_string() && gap.get("missed").is_none(),
         "{gap}"
@@ -287,11 +287,11 @@ fn a_listener_the_person_stopped_or_connected_anew_missed_nothing() {
 
     live.json(&["slack", "serve", "--uninstall", "--json"], &slack.env());
     live.json(&["slack", "serve", "--install", "--json"], &slack.env());
-    assert!(listens_after(&live, &slack, 60).get("missed").is_none());
+    assert!(listens_after(&live, &slack, 48).get("missed").is_none());
     slack.connect(&live);
-    assert!(listens_after(&live, &slack, 60).get("missed").is_none());
+    assert!(listens_after(&live, &slack, 48).get("missed").is_none());
     assert_eq!(missed(&live, &slack), Vec::<Value>::new());
-    assert_eq!(listens_after(&live, &slack, 60)["missed"], true);
+    assert_eq!(listens_after(&live, &slack, 48)["missed"], true);
 }
 
 /// `payload` as Slack's Delayed Events send it an hour later.

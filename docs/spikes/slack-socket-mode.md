@@ -1,6 +1,6 @@
 # Slack Socket Mode: what a mention does when nobody is listening
 
-Date: 2026-12-15. Issue #1312, epic #1311, decision [ADR-0040](../adr/0040-slack-asks-over-socket-mode.md). Run on 2026-12-16 UTC; the hourly retries of the Delayed Events setting are not measured yet.
+Date: 2026-12-15. Issue #1312, epic #1311, decision [ADR-0040](../adr/0040-slack-asks-over-socket-mode.md). Run on 2026-12-16 UTC.
 
 ## Question
 
@@ -91,8 +91,9 @@ Does Slack keep a mention for longer when the app asks it to, over a socket too?
 
 - **Docs:** an app setting, off by default: app settings, Event Subscriptions, Delayed Events. It makes Slack "follow those three retries with hourly retries for 24 hours" ([Events API](https://docs.slack.dev/apis/events-api#delayed-events-retry)). Without it Slack does not try to deliver an event more than two hours late. The Socket Mode page does not mention it. The [app manifest reference](https://docs.slack.dev/reference/app-manifest) has no field for it: `settings.event_subscriptions` lists `request_url`, `bot_events`, `user_events` and `metadata_subscriptions`. So Mesa's manifest cannot turn it on, and the person would do it by hand.
 - **Run:** every run above had the setting at its default, off. With it on, the listener was frozen from 06:27:51 to 06:36:11 and a person sent one mention in that time.
-- **Seen:** the mention had not come by 06:37:38. That is before the first hourly retry is due, so it shows only that the setting brings nothing at the reconnect. Whether the hourly retries come over a socket is not measured yet.
-- **Bears on:** whether a mention past the third retry is lost or up to an hour late, and so #1490; a step in the setup of #1421 part 3; and how long #1418 part 2 remembers an event id: 48 hours, so that a retry a day late is not taken for a new ask.
+- **Seen:** late, not lost. The mention, sent at 06:28:14, did not come with the reconnect: it had not come by 06:52:36, when the script was stopped. It came once, at 07:34:21, 66 min after it was sent, on a connection that a new run of the script had held idle since 06:56:55: `retry_attempt` 4, `retry_reason` `timeout`, a new `envelope_id`, and an event id the script had not seen before, as its first three deliveries were missed.
+- **Limits:** one run. The 24 hours are from Slack's docs; only the first hourly retry was seen.
+- **Bears on:** #1490, whose notice is now for a gap of more than 24 hours; the setup of #1421 part 3 and `mesa slack connect`, which tell the person to turn the setting on; and how long #1418 part 2 remembers an event id: 48 hours, so that a retry a day late is not taken for a new ask.
 
 ## Where the docs already disagree with the issues
 
@@ -107,7 +108,7 @@ With the two bot scopes of the run, `users.info` answered `missing_scope`, needi
 
 ## Outcome
 
-- **With the Delayed Events setting off, its default, a mention is lost once the listener is away past Slack's last retry, about 6 minutes after it is sent.** Reconnecting brings nothing back. With the setting on, Slack's docs promise hourly retries for 24 hours; over a socket that is not measured yet. Within that time it comes late, by the next retry.
-- So #1490 joined the epic. The owner chose on 2026-12-15 to say in the Inbox that mentions may have been missed, and not to read them with a history scope.
+- **With the Delayed Events setting off, its default, a mention is lost once the listener is away past Slack's last retry, about 6 minutes after it is sent.** Reconnecting brings nothing back. With the setting on, Slack retries each hour for 24 hours, by its docs; over a socket the first of those retries came 66 minutes after the mention was sent. Within that time it comes late, by the next retry.
+- So #1490 joined the epic. The owner chose on 2026-12-15 to say in the Inbox that mentions may have been missed, and not to read them with a history scope, and on 2026-12-16 to have the setup ask for Delayed Events and the notice only after a gap of more than 24 hours.
 - #1418 changed in one point by the run: it saves a mention before acknowledging it. The rest holds: a mention in a thread names its parent, one message gives one event, and an event not acknowledged in about 3 seconds comes again with the same event id.
-- Not established: whether a fourth retry follows, what the event's `team` holds in a channel shared with another company, and what Slack does with a mention when no socket is open at all.
+- Not established: whether a fourth retry follows with the setting off, how long the hourly retries go on over a socket, what the event's `team` holds in a channel shared with another company, and what Slack does with a mention when no socket is open at all.
