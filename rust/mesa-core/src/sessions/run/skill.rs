@@ -15,7 +15,7 @@ use crate::cli::output::{Failure, usage_error};
 use crate::sessions::start::launch::{Ctx, GENERAL};
 use crate::shared::process::shell_word;
 
-/// Mesa's own pipeline skills (`PIPELINE_SKILLS` in skills/library.ts).
+/// Mesa's own pipeline skills.
 pub(crate) const PIPELINE: [&str; 5] = [
     "import-notes",
     "vault-capture",
