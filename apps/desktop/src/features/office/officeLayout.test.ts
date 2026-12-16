@@ -1,10 +1,11 @@
 import type { TreeRow } from '@mesa/core';
 import { expect, test } from 'vitest';
 import { foreignRow, managedRow, PROJECTS } from '@/lib/testing';
-import { buildingPlan } from './buildingPlan';
+import { buildingPlan, fittedPlan } from './buildingPlan';
 import { look } from './characterArt';
 import { officeRooms } from './officeLayout';
 import { officeMembers } from './officeMembers';
+import { pathTo } from './officePlan';
 import { officePose } from './officePose';
 
 const at = (minute: number) => `2026-09-25T12:${String(minute).padStart(2, '0')}:00.000Z`;
@@ -88,4 +89,27 @@ test('a pose follows the state, and a working one the last tool', () => {
   expect(pose(state('idle'))).toEqual(['sleep', 'stroll', 'idle']);
   expect(pose({ ...state('idle'), unread: true })).toEqual(['check', 'turn', 'finished its turn']);
   expect(pose(state('failed'))).toEqual(['cross', 'turn', 'failed']);
+});
+
+test('the building fills its pane, at the zoom that still shows every room', () => {
+  const projects = ['cove', 'tide', 'reef'].map((name, i) =>
+    managedRow(`${i}`.repeat(8), { project: name, startedAt: at(i) }),
+  );
+  const rooms = officeRooms(projects, []);
+  for (const [width, height] of [
+    [1172, 665],
+    [1900, 900],
+    [700, 1200],
+  ] as const) {
+    const { plan, zoom } = fittedPlan(rooms, width, height);
+    expect(plan.cols * 16 * zoom).toBeCloseTo(width);
+    const tall = plan.rows * 16 * zoom;
+    expect(tall).toBeLessThanOrEqual(height);
+    expect(tall).toBeGreaterThan(height - 16 * zoom);
+    // Every seat can still be walked to.
+    for (const seat of Object.values(plan.seats))
+      expect(pathTo(plan, plan.entry, seat).length).toBeGreaterThan(0);
+  }
+  // Too small for all: the smallest zoom, to scroll.
+  expect(fittedPlan(rooms, 700, 200).zoom).toBeLessThan(1.7);
 });

@@ -2,10 +2,10 @@ import type { TreeRow } from '@mesa/core';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { avatarParts } from '@/features/bots/avatar/avatarId';
 import { useBotsContext } from '@/features/bots/useBots';
-import { buildingPlan } from './buildingPlan';
+import { fittedPlan } from './buildingPlan';
 import { look } from './characterArt';
 import { drawRoom } from './drawRoom';
-import { OfficeMarker, place, ZOOM } from './OfficeMarker';
+import { OfficeMarker, place } from './OfficeMarker';
 import type { Room } from './officeLayout';
 import { layoutKey, officeMembers } from './officeMembers';
 import { TILE } from './officePlan';
@@ -15,7 +15,7 @@ import { sheet } from './pixels';
 
 /** The cast is kept between visits to the screen, so coming back finds everyone where they were. */
 const cast = new Map<string, Actor>();
-/** The layout the cast last stood on (layoutKey and the width): another one moves the furniture. */
+/** The layout the cast last stood on (layoutKey and its size in tiles): another one moves the furniture. */
 let castLayout: string | undefined;
 /** While nobody walks, the little that moves (a screen, a typing hand) is drawn this often (ms). */
 const STILL_FRAME_MS = 90;
@@ -29,15 +29,17 @@ const STILL_FRAME_MS = 90;
  */
 export function OfficeCanvas(props: {
   rooms: readonly Room[];
-  /** The widest the building may be, in tiles, before its rooms wrap to a new row. */
-  maxCols: number;
+  /** The pane to fill, in pixels. */
+  width: number;
+  height: number;
   onOpen: (id: string) => void;
   onPeek: (id: string | undefined) => void;
 }) {
-  const { rooms, maxCols } = props;
-  const layout = `${maxCols}|${layoutKey(rooms)}`;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the plan changes with who sits where (layout), not with each look's new rows.
-  const plan = useMemo(() => buildingPlan(rooms, maxCols), [layout]);
+  const { rooms, width, height } = props;
+  const seats = layoutKey(rooms);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the plan changes with who sits where (seats), not with each look's new rows.
+  const { plan, zoom } = useMemo(() => fittedPlan(rooms, width, height), [seats, width, height]);
+  const layout = `${plan.cols}x${plan.rows}|${seats}`;
   const named = useBotsContext()?.named;
   const members = useMemo(() => {
     const animalOf = (row: TreeRow) => {
@@ -83,7 +85,7 @@ export function OfficeCanvas(props: {
       }
       for (const actor of cast.values()) {
         const marker = markers.current.get(actor.id);
-        if (marker) marker.style.transform = place(actor.x, actor.y);
+        if (marker) marker.style.transform = place(actor.x, actor.y, zoom);
       }
     };
     if (reduced) {
@@ -105,13 +107,13 @@ export function OfficeCanvas(props: {
       request = requestAnimationFrame(tick);
     });
     return () => cancelAnimationFrame(request);
-  }, [plan, reduced, reduced && members]);
+  }, [plan, zoom, reduced, reduced && members]);
 
   return (
     <div
       data-testid="office-building"
       className="relative shrink-0 overflow-hidden rounded-md border"
-      style={{ width: plan.cols * TILE * ZOOM, height: plan.rows * TILE * ZOOM }}
+      style={{ width: plan.cols * TILE * zoom, height: plan.rows * TILE * zoom }}
     >
       <canvas
         ref={canvas}
@@ -127,7 +129,7 @@ export function OfficeCanvas(props: {
           data-room={area.key}
           aria-label={`${area.label} room`}
           className="absolute rounded-sm bg-black/75 px-1.5 font-mono font-semibold text-[10px] text-white uppercase leading-4 tracking-wide"
-          style={{ left: (area.col + 1) * TILE * ZOOM + 4, top: area.row * TILE * ZOOM + 2 }}
+          style={{ left: (area.col + 1) * TILE * zoom + 4, top: area.row * TILE * zoom + 2 }}
         >
           {area.label}
           <span className="ml-1.5 font-normal text-white/60">
@@ -140,6 +142,7 @@ export function OfficeCanvas(props: {
           key={member.key}
           member={member}
           at={member.seat ?? plan.entry}
+          zoom={zoom}
           register={register}
           onOpen={props.onOpen}
           onPeek={props.onPeek}

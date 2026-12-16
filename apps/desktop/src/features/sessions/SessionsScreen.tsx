@@ -15,6 +15,7 @@ import { cn } from '@/lib/utils';
 import { PromptCard } from './answer/PromptCard';
 import type { FillComposer } from './chat/ChatComposer';
 import { ChatPanel } from './chat/ChatPanel';
+import { ChatTip } from './chat/ChatTip';
 import { SwitchViewDialog } from './chat/SwitchViewDialog';
 import { useSessionView } from './chat/useSessionView';
 import { type OpenDialog, SessionDialogs } from './dialogs/SessionDialogs';
@@ -199,6 +200,11 @@ export function SessionsScreen(
             </Button>
           </PageHeader>
         ) : null}
+        <ChatTip
+          row={selected}
+          terminal={view.available && view.view === 'terminal'}
+          onChat={() => view.choose('chat')}
+        />
         {chat && props.selectedSession && (
           <ChatTabsBar session={props.selectedSession} tabs={tabs} />
         )}

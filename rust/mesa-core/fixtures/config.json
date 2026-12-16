@@ -58,7 +58,9 @@
     "step": 0,
     "discovery": "pending",
     "decisionTip": "pending",
-    "phoneBeta": "pending"
+    "phoneBeta": "pending",
+    "botsTour": "pending",
+    "chatTip": "pending"
   },
   "appearance": {
     "theme": "system",

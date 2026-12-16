@@ -3000,6 +3000,8 @@ test('shortcut settings validate conflicts and update the active profile key', a
       discovery: 'complete',
       decisionTip: 'dismissed',
       phoneBeta: 'dismissed',
+      botsTour: 'dismissed',
+      chatTip: 'dismissed',
     },
     appearance: {
       theme: 'system',

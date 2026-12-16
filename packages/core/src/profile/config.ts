@@ -160,6 +160,10 @@ const ConfigShape = z.strictObject({
       decisionTip: z.enum(['pending', 'dismissed']).default('pending'),
       // The one-time dialog that offers the iPhone beta, until it is closed; a paired phone hides it.
       phoneBeta: z.enum(['pending', 'dismissed']).default('pending'),
+      // The one-time welcome of the bots tour, until it is taken or closed.
+      botsTour: z.enum(['pending', 'dismissed']).default('pending'),
+      // The one-time offer of Chat to a person who keeps opening sessions in Terminal.
+      chatTip: z.enum(['pending', 'dismissed']).default('pending'),
     })
     .prefault({}),
   appearance: z

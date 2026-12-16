@@ -218,6 +218,8 @@ fn shape() -> S {
                 ),
                 ("decisionTip", pick(&["pending", "dismissed"], "pending")),
                 ("phoneBeta", pick(&["pending", "dismissed"], "pending")),
+                ("botsTour", pick(&["pending", "dismissed"], "pending")),
+                ("chatTip", pick(&["pending", "dismissed"], "pending")),
             ])),
         ),
         (

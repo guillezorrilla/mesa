@@ -7,6 +7,8 @@ import { ABOVE_TOAST } from '@/components/Toast';
 import { cn } from '@/lib/utils';
 import { OpenItemContext } from '../activity/openItem';
 import { botLabel } from '../botName';
+import { TourCard } from '../tour/TourCard';
+import { type TourStep, useBotsTourContext } from '../tour/useBotsTour';
 import { type BotSession, type Bots, useBotsContext } from '../useBots';
 import { ChatsTab, type OpenRun } from './ChatsTab';
 import { ConnectorsTab } from './connectors/ConnectorsTab';
@@ -44,6 +46,12 @@ const TABS = [
   ['dashboard', 'Dashboard', LayoutDashboard],
 ] as const;
 type TabId = (typeof TABS)[number][0];
+/** The tab each step of the bots tour is about. */
+const TOUR_TABS: Partial<Record<TourStep, TabId>> = {
+  schedule: 'schedule',
+  slack: 'connectors',
+  events: 'connectors',
+};
 
 function Panel(props: BotPanelProps & { bots: Bots; bot: Bot }) {
   const { bots, bot, row, asked } = props;
@@ -55,6 +63,12 @@ function Panel(props: BotPanelProps & { bots: Bots; bot: Bot }) {
   const work = useBotWork(bot, row, sessions);
   const [tab, setTab] = useState<TabId>('home');
   const [only, setOnly] = useState<readonly ItemGroup[]>([]);
+  const touring = useBotsTourContext()?.stepOf(bot.name);
+  useEffect(() => {
+    if (!touring) return;
+    setItem(undefined);
+    setTab(TOUR_TABS[touring] ?? 'home');
+  }, [touring]);
   return (
     <section
       aria-label={`${botLabel(bot.name)}'s panel`}
@@ -81,6 +95,7 @@ function Panel(props: BotPanelProps & { bots: Bots; bot: Bot }) {
       ) : (
         <OpenItemContext value={setItem}>
           <PanelHeader bots={bots} work={work} only={only} onOnly={setOnly} />
+          <TourCard work={work} suggest={props.suggest} />
           <Tabs.Root
             value={tab}
             onValueChange={(next) => setTab(next as TabId)}

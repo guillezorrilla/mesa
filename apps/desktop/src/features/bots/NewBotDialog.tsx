@@ -22,6 +22,8 @@ import { SessionsPanel } from './new/SessionsPanel';
 import { StartList } from './new/StartList';
 import { TemplatePanel } from './new/TemplatePanel';
 import { useNewBot } from './new/useNewBot';
+import { TourNote } from './tour/TourNote';
+import { useBotsTourContext } from './tour/useBotsTour';
 import type { Bots } from './useBots';
 
 /** The agent and the model a new bot runs with, as one choice, `claude opus`, by agent. */
@@ -49,12 +51,17 @@ export function NewBotDialog(props: {
   const run = useRun();
   const { act, acting } = useAct();
   const scheduler = useScheduler();
+  const tour = useBotsTourContext();
   const bot = useNewBot(props);
   const { choice, template, suggestion, project } = bot;
   const [runsWith, setRunsWith] = useState('');
   /** A rule switched on needs the scheduler, which Create installs first. */
   const installs = bot.on.length > 0 && scheduler.missing !== undefined;
   const close = () => bots.closeDialog();
+  const cancel = () => {
+    close();
+    if (tour?.step === 'make') tour.end();
+  };
   const create = () =>
     void act(async () => {
       if (!bot.ready) return undefined;
@@ -77,6 +84,7 @@ export function NewBotDialog(props: {
       if (!made) return undefined;
       await bots.refresh();
       close();
+      tour?.made(made.name);
       void bots.openChat(made.name);
       return undefined;
     });
@@ -92,7 +100,7 @@ export function NewBotDialog(props: {
       testId="new-bot-dialog"
       title="New bot"
       description="Makes a named agent that keeps one chat and its own memory."
-      onCancel={close}
+      onCancel={cancel}
       onSubmit={create}
       left={<StartList bot={bot} />}
       footer={
@@ -126,7 +134,7 @@ export function NewBotDialog(props: {
               ))}
             </NativeSelect>
           </div>
-          <Button type="button" variant="ghost" className="ml-auto" onClick={close}>
+          <Button type="button" variant="ghost" className="ml-auto" onClick={cancel}>
             Cancel
           </Button>
           <Button type="submit" data-testid="new-bot-create" disabled={acting || !bot.ready}>
@@ -139,6 +147,14 @@ export function NewBotDialog(props: {
         </>
       }
     >
+      {tour?.step === 'make' && (
+        <TourNote step="make" title="Pick what your bot looks after" className="mb-5">
+          <Muted>
+            Choose a template on the left, or start from scratch. Keep the rest as it is and press
+            Create bot: you can change all of it later.
+          </Muted>
+        </TourNote>
+      )}
       <SchedulerStep scheduler={scheduler} className="mb-5" />
       {template ? (
         <TemplatePanel bot={bot} bots={bots} start={{ template, suggestion }} onDismiss={dismiss} />
