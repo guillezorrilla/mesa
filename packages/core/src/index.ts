@@ -198,6 +198,13 @@ export type { GridGroup } from './sessions/window/grid-groups.js';
 export type { SessionLog } from './sessions/window/output-log.js';
 export type { SkillInventoryRow } from './skills/inventory.js';
 export type { SkillSync } from './skills/sync.js';
+export type {
+  SlackAsk,
+  SlackAskers,
+  SlackGap,
+  SlackPerson,
+  SlackStatus,
+} from './slack/slack.js';
 export type { BrowseChild, BrowseResult } from './sources/browse.js';
 export type {
   ClickupList,
