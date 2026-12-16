@@ -272,7 +272,7 @@ test('with no bots the group shows two to start from, each opening New bot on it
   expect(asked('bots create')).toEqual([]);
 });
 
-test('a goal alone makes a bot, named and drawn from it, and opens its chat', async () => {
+test('a goal alone makes a bot, named from it with one avatar throughout, and opens its chat', async () => {
   const { byTestId, views, asked } = await show([testBot('keeps-ci-main')], [], {
     'bots create': (args) => envelope({ ...testBot(args.at(-1) ?? ''), receipt: null }),
   });
@@ -287,6 +287,8 @@ test('a goal alone makes a bot, named and drawn from it, and opens its chat', as
   await fill('new-bot-name', 'Keeps CI main');
   expect(create().disabled).toBe(true);
   await fill('new-bot-name', '');
+  // Typing a name or a goal never draws another animal.
+  expect(asked('bots avatars')).toHaveLength(1);
   await choose(named('Agent and model'), 'claude opus');
   await click(create());
   expect(asked('bots create')).toEqual([
@@ -295,6 +297,7 @@ test('a goal alone makes a bot, named and drawn from it, and opens its chat', as
       'bots',
       'create',
       '--goal=Keeps CI on main green',
+      '--avatar=owl-teal',
       '--project=lantern-cove',
       '--agent=claude',
       '--model=opus',

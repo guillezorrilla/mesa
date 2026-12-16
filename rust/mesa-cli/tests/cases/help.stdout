@@ -16,6 +16,7 @@ Commands:
   automations approve <id>                   Approve one saved pending run; never overrides a block
   automations cancel <id>                    Cancel one pending or queued run
   automations add <definition>               Add one rule supplied as YAML or JSON; rule management does not install the scheduler
+  automations edit <name> <definition>       Replace a rule whole with another definition, keeping its place; an event rule then takes a first look again
   automations remove <name>                  Remove a rule from the active profile
   automations enable <name>                  Enable a rule; does not install the scheduler
   automations disable <name>                 Disable a rule in the active profile

@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::bots::{CLAUDE, argv, done, inside, propose, refused};
+use common::bots::{CLAUDE, brief, done, inside, propose, refused};
 use common::{Live, case};
 use serde_json::json;
 
@@ -18,7 +18,7 @@ fn first_chat(live: &Live, bot: &str) -> (String, String) {
         .as_str()
         .unwrap()
         .to_owned();
-    (argv(live, &id), id)
+    (brief(live, &id), id)
 }
 
 #[test]

@@ -53,6 +53,12 @@ fn connected(live: &Live, status: &str) {
     );
 }
 
+/// The bot's Home is up, so what is asked comes after its start.
+fn home_up(live: &Live) {
+    let (home, _) = common::bots::chat(live);
+    common::bots::started(live, &home);
+}
+
 /// lantern-cove with the bot scout, the scheduler installed, its followed view `view` and an import
 /// of its ticket `id`.
 fn tracked(provider: &str, view: &str, id: &str, url: &str) -> Live {
@@ -68,6 +74,7 @@ fn tracked(provider: &str, view: &str, id: &str, url: &str) -> Live {
         &format!("---\ncreated: 2026-01-02T09:00\nupdated: 2026-01-02T09:00\nsource: {provider}\nproject: lantern-cove\nurl: {url}\nid: {id}\ntitle: Tide table skips leap days\nfetched: 2026-01-02T09:00:00.000Z\nrevision: r1\n---\n\nThe tide table skips February 29.\n"),
     );
     scheduled(&live);
+    home_up(&live);
     live
 }
 
@@ -324,6 +331,7 @@ fn origin(live: &Live, url: &str) {
     live.tool("gh", GH);
     live.tool("twg", TWG);
     scheduled(live);
+    home_up(live);
 }
 
 #[test]
@@ -537,6 +545,14 @@ fn show_says_each_place_of_the_project_and_what_keeps_one_from_asking() {
              "reason": "Jira needs a reconnect", "connect": "atlassian", "askers": ["712020:ab"]},
             {"place": "github", "name": "GitHub", "on": false, "asks": ["pull-requests"], "state": "ready",
              "askers": ["github:pebble", "712020:ab"]},
+            // Those the project does not use yet come after, each with what it needs.
+            {"place": "clickup", "name": "ClickUp", "on": true, "asks": [], "state": "needs-reconnect",
+             "reason": "ClickUp needs a reconnect", "connect": "clickup", "askers": ["712020:ab"],
+             "note": "ClickUp does not say who tags a task, so a tag asks only with clickup:tags among who can ask."},
+            {"place": "linear", "name": "Linear", "on": true, "asks": [], "state": "needs-reconnect",
+             "reason": "Linear needs a reconnect", "connect": "linear", "askers": ["712020:ab"]},
+            {"place": "bitbucket", "name": "Bitbucket", "on": true, "asks": [], "state": "unavailable",
+             "reason": "lantern-cove has no remote on Bitbucket", "askers": ["712020:ab"]},
             {"place": "notion", "name": "Notion", "on": false, "asks": [], "state": "cannot",
              "reason": "Notion has no comments Mesa can read, so nobody can ask from it.", "askers": []},
         ])

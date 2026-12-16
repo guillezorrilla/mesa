@@ -68,7 +68,7 @@
     "density": "comfortable",
     "colorVision": "normal",
     "statusBar": true,
-    "statusBarLayout": "detailed",
+    "statusBarLayout": "compact",
     "statusBarPercent": "used",
     "statusBarHidden": []
   },

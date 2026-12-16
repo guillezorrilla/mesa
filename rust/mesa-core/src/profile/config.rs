@@ -233,10 +233,7 @@ fn shape() -> S {
                     pick(&["normal", "red-green", "blue-yellow"], "normal"),
                 ),
                 ("statusBar", boolean(true)),
-                (
-                    "statusBarLayout",
-                    pick(&["detailed", "compact"], "detailed"),
-                ),
+                ("statusBarLayout", pick(&["detailed", "compact"], "compact")),
                 ("statusBarPercent", pick(&["used", "remaining"], "used")),
                 (
                     "statusBarHidden",

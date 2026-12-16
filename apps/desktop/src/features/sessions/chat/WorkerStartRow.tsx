@@ -38,7 +38,7 @@ export function WorkerStartRow(props: { card: CrewCard; actions: CrewChatValue['
         </span>
         <span
           data-testid="worker-start-state"
-          className={cn('truncate text-xs', stateTone(state).ink)}
+          className={cn('max-w-1/2 shrink-0 truncate text-xs', stateTone(state).ink)}
         >
           {phaseWords(card, Date.now())}
         </span>

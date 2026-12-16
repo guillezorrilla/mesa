@@ -262,7 +262,8 @@ pub(crate) fn start(call: &Call, config: Value, bot: &Value) -> Result<Home, Fai
         mode: None,
         model: text("model"),
         effort: text("effort"),
-        view: None,
+        // A bot is talked to, so its Home opens as Chat whatever other sessions open in.
+        view: Some("structured"),
         goal: Some(goal),
         parent: None,
         no_parent: true,

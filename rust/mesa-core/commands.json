@@ -144,6 +144,15 @@
       "example": "mesa automations add \"{name: refresh-docs, project: lantern-cove, when: cron, cron: '*/2 * * * *', run: refresh, guardrail: ask}\""
     },
     {
+      "name": "automations edit",
+      "summary": "Replace a rule whole with another definition, keeping its place; an event rule then takes a first look again",
+      "args": [
+        "name",
+        "definition"
+      ],
+      "example": "mesa automations edit refresh-docs \"{name: refresh-docs, project: lantern-cove, when: cron, cron: '0 9 * * 1-5', run: refresh, guardrail: ask}\""
+    },
+    {
       "name": "automations remove",
       "summary": "Remove a rule from the active profile",
       "args": [

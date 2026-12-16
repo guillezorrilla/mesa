@@ -39,7 +39,7 @@ export function StatusBar(props: {
         <footer
           ref={bar}
           data-testid="status-bar"
-          className="flex h-6 shrink-0 items-center gap-1 overflow-hidden border-t bg-background px-2"
+          className="flex h-6 shrink-0 items-center gap-2 overflow-hidden border-t bg-sidebar px-2"
           onBlur={() => setReturned(false)}
           onPointerOver={() => setReturned(false)}
         >

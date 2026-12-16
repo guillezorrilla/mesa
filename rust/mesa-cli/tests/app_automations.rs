@@ -500,6 +500,39 @@ fn a_pr_rule_names_one_of_its_events() {
     assert_eq!(add(&rule("pr", "pr: check-failed")), Some(0));
 }
 
+/// `automations edit` replaces a rule in its place, its name too, and keeps the rules apart.
+#[test]
+fn an_edited_rule_keeps_its_place_and_its_name_is_its_own() {
+    let live = Live::new();
+    let rule = |name: &str, goal: &str| {
+        format!(
+            "{{name: {name}, project: lantern-cove, enabled: false, when: pr, pr: opened, run: open, goal: {goal}, guardrail: ask}}"
+        )
+    };
+    for name in ["tides", "boats"] {
+        live.json(&["automations", "add", &rule(name, "Look"), "--json"], &[]);
+    }
+    let edit =
+        |name: &str, to: &str| live.run(&["automations", "edit", name, to, "--json"], "", &[]);
+    assert_eq!(edit("Tides", &rule("charts", "Read")).0, Some(0));
+    let rules = live.json(&["automations", "list", "--json"], &[])["data"].clone();
+    assert_eq!(
+        (&rules[0]["name"], &rules[0]["goal"], &rules[0]["enabled"]),
+        (&json!("charts"), &json!("Read"), &json!(false))
+    );
+    assert_eq!(
+        (&rules[1]["name"], &rules[2]),
+        (&json!("boats"), &Value::Null)
+    );
+    assert_eq!(edit("charts", &rule("boats", "Read")).0, Some(2));
+    assert!(
+        edit("tides", &rule("tides", "Read"))
+            .1
+            .contains("not_found")
+    );
+    assert_ne!(edit("boats", "{name: boats}").0, Some(0));
+}
+
 /// A review asked of me after the baseline queues one run, read as `mesa prs` reads it.
 #[test]
 fn a_review_asked_of_me_queues_one_run() {

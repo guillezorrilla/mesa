@@ -2,7 +2,7 @@ import { doingNow } from '@mesa/core/browser';
 import { type CrewCard, coordinatorWords } from './crewPlan';
 
 /**
- * What a Crew card says under its heading: what its worker is doing now, or its newest report
+ * What a Crew card says under its heading: that a follow-up is its first task's worker; what its worker is doing now, or its newest report
  * once done; who it reports to when that is not its first parent; its report's details file; and
  * what else it waits for, by task title.
  */
@@ -15,6 +15,11 @@ export function CrewCardNotes(props: { card: CrewCard }) {
   const also = card.phase === 'needs-you' && card.waitsFor.length > 0;
   return (
     <>
+      {card.task?.follows && worker && (
+        <p data-testid="crew-card-follows" className="ml-6.5 text-xs text-muted-foreground">
+          Follow-up, same worker and branch
+        </p>
+      )}
       {card.phase === 'working' && doing ? (
         <p className="ml-6.5 truncate font-mono text-xs text-state-working" title={doing}>
           Now: {doing}

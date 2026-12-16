@@ -119,7 +119,7 @@ export type BotPlaceGap = {
   next?: string;
 };
 
-/** A Source or a forge of the bot's project. */
+/** A Source or a forge, those the bot's project uses first. */
 export type BotPlace = {
   place: 'jira' | 'github' | 'clickup' | 'linear' | 'bitbucket' | 'notion' | 'confluence';
   name: string;

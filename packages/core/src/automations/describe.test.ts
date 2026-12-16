@@ -97,6 +97,7 @@ test('common cron shapes read as words, any other as the expression', () => {
   expect(when('* * * * *')).toBe('Every minute');
   expect(when('*/15 * * * *')).toBe('Every 15 minutes');
   expect(when('30 * * * *')).toBe('Every hour at :30');
+  expect(when('0 */6 * * *')).toBe('Every 6 hours');
   expect(when('5 18 * * *')).toBe('Every day at 18:05');
   expect(when('0 10 * * 0,6')).toBe('Weekends at 10:00');
   expect(when('0 8 * * 1')).toBe('Mondays at 08:00');

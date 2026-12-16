@@ -46,16 +46,16 @@ async function show(run?: { id: string; name: string; note?: string }) {
 test("a bot's chat has what happened to its items between its messages, each chip opening its own", async () => {
   const { byTestId, openItem, navigate, chip } = await show();
   expect(byTestId('chat-activity').map((row) => row.textContent)).toEqual([
-    'Added#41 Pay buttonto In progress',
+    'AddedPay buttonto In progress',
     'StartedFix the tap',
   ]);
   const text = document.body.textContent ?? '';
   expect(text.indexOf('Started')).toBeLessThan(text.indexOf('On it'));
-  await click(chip('#41 Pay button'));
+  await click(chip('Pay button'));
   expect(openItem).toHaveBeenCalledWith('t-41');
   await click(chip('Fix the tap'));
   expect(navigate).toHaveBeenCalledWith({ kind: 'session', id: 'bbbbbbbb' });
-  expect(byTestId('chat-run')[0]?.textContent).toContain('ScheduledMorning digest');
+  expect(byTestId('chat-run')[0]?.textContent).toContain('Scheduled · Morning digest · ');
 });
 
 test('a run alone is its header and what followed; one that is not in the chat says so', async () => {

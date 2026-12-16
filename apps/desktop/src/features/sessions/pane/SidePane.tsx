@@ -63,7 +63,7 @@ export function SidePane(props: {
       data-full={covers || undefined}
       onKeyDown={onKeyDown}
       className={cn(
-        'group/pane flex min-h-0 flex-col bg-card',
+        'group/pane flex min-h-0 flex-col bg-sidebar',
         covers
           ? 'absolute inset-0 z-20'
           : props.fill

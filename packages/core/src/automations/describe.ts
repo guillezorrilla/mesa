@@ -6,8 +6,8 @@ const WEEKDAYS: Record<string, string> = { '*': 'Every day', '1-5': 'Weekdays', 
 const two = (n: string) => n.padStart(2, '0');
 
 /**
- * A cron schedule in words for its common shapes: every minute or N minutes, hourly, or a daily
- * time on every day, weekdays, weekends or one weekday.
+ * A cron schedule in words for its common shapes: every minute or N minutes, hourly or every N
+ * hours, or a daily time on every day, weekdays, weekends or one weekday.
  * ponytail: any other shape reads as its expression; add a shape when rules use it.
  */
 export function cronWords(expression: string) {
@@ -19,6 +19,8 @@ export function cronWords(expression: string) {
       if (/^\*\/\d+$/.test(minute)) return `Every ${minute.slice(2)} minutes`;
       if (number.test(minute)) return `Every hour at :${two(minute)}`;
     }
+    if (minute === '0' && weekday === '*' && /^\*\/\d+$/.test(hour))
+      return `Every ${hour.slice(2)} hours`;
     const days =
       WEEKDAYS[weekday] ?? (number.test(weekday) ? DAYS[Number(weekday) % 7] : undefined);
     if (days && number.test(minute) && number.test(hour))

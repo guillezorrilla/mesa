@@ -45,6 +45,7 @@ import { useExternalLinks } from './hooks/useExternalLinks';
 import { useGlobalShortcuts } from './hooks/useGlobalShortcuts';
 import { useInitialView } from './hooks/useInitialView';
 import { useMesaLinks } from './hooks/useMesaLinks';
+import { useNewProjects } from './hooks/useNewProjects';
 import { useWorkspaceNavigation } from './hooks/useWorkspaceNavigation';
 import { LoadingScreen } from './LoadingScreen';
 import { paletteView } from './navigation';
@@ -92,6 +93,7 @@ function AppShell() {
   const config = useCommand('config.get');
   const prompts = useCommand('prompts.list');
   const projects = useCommand('projects.list');
+  useNewProjects(projects.data, sessions, projects.refresh);
   const prs = usePrs();
   const tabBar = useSidebarTabs();
   // A hidden tab's count reaches the Inbox instead.

@@ -175,7 +175,7 @@ export function WorkspaceSidebar(props: {
       data-collapsed={collapsed}
       // The Sessions tab's empty space gives the keyboard back to the open session.
       data-returns-focus={tab === 'sessions' || undefined}
-      className={cn('relative flex shrink-0 flex-col border-r bg-card/50', collapsed && 'w-14')}
+      className={cn('relative flex shrink-0 flex-col border-r bg-sidebar', collapsed && 'w-14')}
       style={collapsed ? undefined : { width }}
     >
       {!collapsed && (

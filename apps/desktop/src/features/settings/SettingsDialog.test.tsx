@@ -767,11 +767,9 @@ test('Status bar previews the chips and saves its switch, layout, percent and hi
   });
   await render(bridge);
   const section = document.querySelector('[aria-label="Status bar"]');
-  expect(section?.querySelector('[data-testid="status-bar-preview"]')?.textContent).toBe(
-    'X5-hour47%',
-  );
+  expect(section?.querySelector('[data-testid="status-bar-preview"]')?.textContent).toBe('47%');
   await click(section?.querySelector<HTMLElement>('#appearance-status-bar') ?? undefined);
-  await click(section?.querySelector<HTMLElement>('[role="radio"][value="compact"]') ?? undefined);
+  await click(section?.querySelector<HTMLElement>('[role="radio"][value="detailed"]') ?? undefined);
   await click(
     section?.querySelector<HTMLElement>('[role="radio"][value="remaining"]') ?? undefined,
   );
@@ -782,7 +780,7 @@ test('Status bar previews the chips and saves its switch, layout, percent and hi
   );
   expect(sets(calls)).toEqual([
     ['appearance.statusBar', 'false'],
-    ['appearance.statusBarLayout', '"compact"'],
+    ['appearance.statusBarLayout', '"detailed"'],
     ['appearance.statusBarPercent', '"remaining"'],
     ['appearance.statusBarHidden', '["antigravity"]'],
   ]);

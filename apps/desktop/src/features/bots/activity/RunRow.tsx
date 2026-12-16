@@ -8,20 +8,18 @@ export function RunRow({ run, prompt }: { run: RunHeader; prompt?: string }) {
   const line = (
     <>
       <Icon aria-hidden className="size-4 shrink-0" />
-      <span>{run.source}</span>
-      <span className="font-medium text-foreground">{run.rule}</span>
-      {run.event && <span className="min-w-0 truncate">{run.event}</span>}
-      <time dateTime={run.at} className="ml-auto shrink-0 tabular-nums">
-        {clock(run.at)}
-      </time>
+      <span className="min-w-0 truncate">
+        {run.source} · <span className="text-foreground">{run.rule}</span>
+        {run.event && ` · ${run.event}`} ·{' '}
+        <time dateTime={run.at} className="tabular-nums">
+          {clock(run.at)}
+        </time>
+      </span>
     </>
   );
   const row = 'flex min-w-0 items-center gap-2';
   return (
-    <li
-      data-testid="chat-run"
-      className="border-t pt-5 text-[13px] text-muted-foreground first:border-t-0 first:pt-0"
-    >
+    <li data-testid="chat-run" className="pt-2 text-[15px] text-muted-foreground first:pt-0">
       {prompt ? (
         <details>
           <summary

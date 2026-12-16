@@ -256,6 +256,12 @@ fn cron_words(expression: &str) -> String {
                 return format!("Every hour at :{}", two(minute));
             }
         }
+        if minute == "0"
+            && weekday == "*"
+            && let Some(n) = hour.strip_prefix("*/").filter(|n| number(n))
+        {
+            return format!("Every {n} hours");
+        }
         const DAYS: [&str; 7] = [
             "Sundays",
             "Mondays",
@@ -366,6 +372,7 @@ mod tests {
         assert_eq!(cron_words("* * * * *"), "Every minute");
         assert_eq!(cron_words("*/5 * * * *"), "Every 5 minutes");
         assert_eq!(cron_words("7 * * * *"), "Every hour at :07");
+        assert_eq!(cron_words("0 */6 * * *"), "Every 6 hours");
         assert_eq!(cron_words("30 9 * * 1-5"), "Weekdays at 09:30");
         assert_eq!(cron_words("0 8 * * 7"), "Sundays at 08:00");
         assert_eq!(cron_words("0 8 1 * *"), "On cron 0 8 1 * *");

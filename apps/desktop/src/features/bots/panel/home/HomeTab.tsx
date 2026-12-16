@@ -8,17 +8,14 @@ import { useScheduler } from '@/features/automations/useScheduler';
 import { settledProposals } from '../openWaits';
 import type { BotWork } from '../useBotWork';
 import { AdviceRows } from './AdviceRows';
-import { AutomationRows } from './AutomationRows';
 import { ClosedItems } from './ClosedItems';
 import { ItemRow } from './ItemRow';
 import { NeedsYou } from './NeedsYou';
-import { ProactiveRows } from './ProactiveRows';
 import { UsageLine } from './UsageLine';
 import { WaitingRows } from './WaitingRows';
 
 /**
- * The bot's work in folding groups, what waits on the person first, then how it wakes by itself
- * and what it costs. `only` leaves the groups the person picked.
+ * The bot's work in folding groups, what waits on the person first, then what it costs. `only` leaves the groups the person picked.
  */
 export function HomeTab({ work, only }: { work: BotWork; only: readonly ItemGroup[] }) {
   const { detail, items, refresh } = work;
@@ -76,15 +73,7 @@ export function HomeTab({ work, only }: { work: BotWork; only: readonly ItemGrou
           {only.length ? 'Nothing in the groups you picked.' : 'No work yet. Ask it in its chat.'}
         </Muted>
       )}
-      {detail && (
-        <>
-          <div className={paused ? 'space-y-4 opacity-60' : 'space-y-4'}>
-            <ProactiveRows bot={detail} scheduler={scheduler} onChanged={refresh} />
-            <AutomationRows bot={detail} scheduler={scheduler} onChanged={refresh} />
-          </div>
-          <UsageLine bot={work.bot} />
-        </>
-      )}
+      {detail && <UsageLine bot={work.bot} />}
     </div>
   );
 }

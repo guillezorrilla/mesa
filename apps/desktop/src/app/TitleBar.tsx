@@ -43,7 +43,7 @@ export function TitleBar(props: {
   return (
     <header
       data-tauri-drag-region="deep"
-      className="relative z-40 flex h-12 shrink-0 select-none items-center gap-3 border-b bg-background pr-4 pl-20"
+      className="relative z-40 flex h-12 shrink-0 select-none items-center gap-3 border-b bg-sidebar pr-4 pl-20"
     >
       <h1
         data-testid="app-name"

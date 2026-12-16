@@ -122,6 +122,12 @@ Add one rule supplied as YAML or JSON; rule management does not install the sche
 
 Example: `mesa automations add "{name: refresh-docs, project: lantern-cove, when: cron, cron: '*/2 * * * *', run: refresh, guardrail: ask}"`
 
+### `mesa automations edit <name> <definition>`
+
+Replace a rule whole with another definition, keeping its place; an event rule then takes a first look again
+
+Example: `mesa automations edit refresh-docs "{name: refresh-docs, project: lantern-cove, when: cron, cron: '0 9 * * 1-5', run: refresh, guardrail: ask}"`
+
 ### `mesa automations remove <name>`
 
 Remove a rule from the active profile

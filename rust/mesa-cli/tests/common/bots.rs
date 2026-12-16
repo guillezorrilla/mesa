@@ -32,7 +32,8 @@ pub fn refused(live: &Live, args: &[&str], env: &[(&str, &str)]) -> (String, Str
 }
 
 /// A claude that keeps its argv by session, logs its SessionStart as the real one's hook does, then
-/// takes what is typed.
+/// takes what is typed. Under `mesa host` (`-p`) its brief's turn has ended already and the brief
+/// is kept apart; a later message's turn runs until `hook` stops it, as a terminal's does.
 pub const CLAUDE: &str = r#"case "$1" in
   --version) echo '2.1.400 (Claude Code)'; exit 0 ;;
   agents) echo '[]'; exit 0 ;;
@@ -44,8 +45,20 @@ for arg in "$@"; do
   case "$arg" in --session-id=*|--resume=*) conversation=${arg#*=} ;; esac
   was=$arg
 done
+if [ "$1" = -p ]; then
+  printf '{"type":"system","subtype":"init","model":"claude-sonnet-4-5","permissionMode":"default","session_id":"%s"}\n' "$conversation"
+  echo '{"type":"result","subtype":"success","is_error":false,"result":"ok","total_cost_usd":0}'
+fi
 printf '{"hook_event_name":"SessionStart","source":"startup","session_id":"%s"}' "$conversation" | mesa hook claude
-exec cat > "$HOME/typed-$MESA_SESSION_ID"
+typed="$HOME/typed-$MESA_SESSION_ID"
+[ "$1" = -p ] || exec cat > "$typed"
+: > "$typed"
+while IFS= read -r line; do
+  case "$line" in *'"type":"user"'*) ;; *) continue ;; esac
+  said=$(printf '%s' "$line" | sed 's/.*"content":"\(.*\)"}}$/\1/; s/\\"/"/g')
+  case "$said" in '[mesa] You are '*) ;; *) printf '%b\n' "$said" >> "$typed"; continue ;; esac
+  printf '%b\n' "$said" > "$HOME/brief-$MESA_SESSION_ID"
+done
 "#;
 
 /// A home with the bot `scout` and a claude its Home can run.
@@ -96,18 +109,27 @@ pub fn argv(live: &Live, id: &str) -> String {
     once(live, &format!("argv-{id}"), "--allowedTools")
 }
 
+/// What session `id`'s Chat was told first: its bot's brief.
+pub fn brief(live: &Live, id: &str) -> String {
+    once(live, &format!("brief-{id}"), "\n")
+}
+
 pub fn set(live: &Live, pairs: &[&str]) -> Value {
     let args = [&["bots", "set", "scout"], pairs, &["--json"]].concat();
     live.json(&args, &[])["data"].clone()
 }
 
-/// The hook `event` of the claude in session `id`: `UserPromptSubmit` starts a turn and `Stop`
-/// ends it.
-pub fn hook(live: &Live, id: &str, event: &str) {
-    // Its SessionStart comes first: the fake claude takes input after it.
+/// Waits until the claude in session `id` has logged its SessionStart: it takes input after it.
+pub fn started(live: &Live, id: &str) {
     while !live.home.join(format!("typed-{id}")).exists() {
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
+}
+
+/// The hook `event` of the claude in session `id`: `UserPromptSubmit` starts a turn and `Stop`
+/// ends it.
+pub fn hook(live: &Live, id: &str, event: &str) {
+    started(live, id);
     let conversation = record(live, id)["agentSessionId"].clone();
     let said = serde_json::json!({"hook_event_name": event, "session_id": conversation});
     let (status, out, err) = live.run(&["hook", "claude"], &said.to_string(), &inside(id));

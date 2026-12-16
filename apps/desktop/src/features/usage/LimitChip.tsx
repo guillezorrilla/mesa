@@ -6,7 +6,7 @@ import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/h
 import { cn } from '@/lib/utils';
 import { AgentMark } from './AgentLabel';
 import { isStale, tightestOf, windowsShown } from './agentLimits';
-import { CHIP_MARK, CHIP_TINT } from './chipTone';
+import { CHIP_MARK } from './chipTone';
 import { LimitBar } from './LimitBar';
 import { LimitDetails } from './LimitDetails';
 import { type PercentShown, shownPercent, shownValue, shownWord } from './percentShown';
@@ -14,7 +14,7 @@ import type { ChipStyle } from './statusBarFit';
 
 /**
  * One agent's chip in the status bar (#1315): its mark, then each window (Detailed) or its tightest
- * (Compact) as a mini bar and percent, or the percent alone (bare); the warning tint and mark from
+ * (Compact) as a mini bar and percent, or the percent alone (bare); a coloured bar and a mark from
  * 80, dimmed once stale; a question mark for an agent with no numbers. Hovering or focusing it
  * shows the agent's details, its status in words with no numbers, and the pointer can move into
  * them; a click opens the Usage popover.
@@ -58,7 +58,6 @@ export function LimitChip(props: {
           }}
           className={cn(
             'flex h-5 shrink-0 items-center gap-1.5 rounded px-1.5 text-xs tabular-nums outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50',
-            CHIP_TINT[tone],
             tightest
               ? isStale({ at: tightest.at ?? agent.at }, Date.now()) && 'opacity-60'
               : 'text-muted-foreground',
@@ -94,12 +93,17 @@ export function LimitChip(props: {
 function ChipWindow(props: { limit: PlanLimitWindow; style: ChipStyle; shown: PercentShown }) {
   const { limit, style, shown } = props;
   return (
-    <span className="flex items-center gap-1">
+    <span className="flex items-center gap-1.5">
       {style === 'detailed' && <span className="text-muted-foreground">{limit.window}</span>}
       {style !== 'bare' && (
-        <LimitBar percent={limit.percent} shown={shown} aria-hidden className="h-1 w-12" />
+        <LimitBar
+          percent={limit.percent}
+          shown={shown}
+          aria-hidden
+          className="h-1 w-12 [&>[data-slot=progress-indicator]]:bg-muted-foreground"
+        />
       )}
-      <span>{shownPercent(limit.percent, shown)}</span>
+      <span className="text-muted-foreground">{shownPercent(limit.percent, shown)}</span>
     </span>
   );
 }

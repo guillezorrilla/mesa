@@ -4,7 +4,7 @@
 //! sessions mode` change them through its host and wait for Claude's confirmation
 //! (`applyControls`, recorded as sessions/service/windows.ts `setControls` records it: no receipt).
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use serde_json::{Map, Value, json};
@@ -129,11 +129,31 @@ fn structured_agent(r: &Map<String, Value>) -> Result<&'static str, Failure> {
     Ok(agent)
 }
 
+/// The mode session `r`'s Claude is launched in (as host_args words it), which it reports only once
+/// its first turn starts; none when Mesa leaves it to Claude's own settings.
+fn launch_mode(agents: &Value, r: &Map<String, Value>) -> Option<String> {
+    let text = |k: &str| r.get(k).and_then(Value::as_str).filter(|v| !v.is_empty());
+    if text("agent") != Some("claude") {
+        return None;
+    }
+    if text("mode").is_some() {
+        return Some("plan".into());
+    }
+    let defaults =
+        crate::agents::permission_modes::session_defaults(agents, text("permissionMode"));
+    let claude = &defaults["claude"];
+    if crate::shared::js_json::truthy(&claude["skipPermissions"]) {
+        return Some("bypassPermissions".into());
+    }
+    claude["permissionMode"].as_str().map(str::to_owned)
+}
+
 /// `readControls`: session `r`'s controls from its journal's `lines`, its record's model and
-/// effort first.
+/// effort first, and the mode it was `launched` in until the journal names one.
 pub fn read_controls(
     r: &Map<String, Value>,
     lines: &[&str],
+    launched: Option<&str>,
 ) -> Result<Map<String, Value>, Failure> {
     let agent = structured_agent(r)?;
     let claude = agent == "claude";
@@ -170,6 +190,9 @@ pub fn read_controls(
             c.insert("defaultMode".into(), json!(mode));
         }
     };
+    if let Some(mode) = launched {
+        set_mode(&mut c, mode);
+    }
     let mut asked: Option<String> = None;
     for entry in entries(lines) {
         let e = match entry {
@@ -358,10 +381,52 @@ fn read(call: &Call, id: &str) -> Result<(Map<String, Value>, String), Failure> 
     Ok((r, text))
 }
 
+/// The folder Claude session `r` reads its own settings from; none for Codex or a folder that is gone.
+fn claude_folder(call: &Call, r: &Map<String, Value>) -> Option<PathBuf> {
+    if r.get("agent").and_then(Value::as_str) != Some("claude") {
+        return None;
+    }
+    let project = r.get("project").and_then(Value::as_str)?;
+    let dir = crate::sessions::start::launch::project_dir(call, project)?.ok()?;
+    crate::sessions::start::launch::folder_of(r, dir.as_deref())
+        .ok()
+        .map(PathBuf::from)
+}
+
+/// What Mesa did not choose for Claude session `r`, Claude takes from its own settings (`saved`):
+/// it names them only once its first turn starts, so they stand until its journal does.
+fn fill_saved(
+    r: &mut Map<String, Value>,
+    launched: &mut Option<String>,
+    saved: &Map<String, Value>,
+) {
+    for (key, from) in [("model", "model"), ("effort", "effortLevel")] {
+        let chosen = r.get(key).is_some_and(crate::shared::js_json::truthy);
+        if let Some(v) = saved.get(from).filter(|v| !chosen && *v != "default") {
+            r.insert(key.into(), v.clone());
+        }
+    }
+    if launched.is_none() {
+        *launched = saved
+            .get("permissionMode")
+            .and_then(Value::as_str)
+            .map(str::to_owned);
+    }
+}
+
 /// `sessionControls`: session `id`'s controls as its journal shows them now.
 fn session_controls(call: &Call, id: &str) -> Result<Map<String, Value>, Failure> {
-    let (r, text) = read(call, id)?;
-    read_controls(&r, &crate::sessions::host::session::journal_lines(&text))
+    let (mut r, text) = read(call, id)?;
+    let config = crate::profile::config::opened(call)?;
+    let mut launched = launch_mode(&config["agents"], &r);
+    if let Some(folder) = claude_folder(call, &r) {
+        let keys = ["model", "effortLevel", "permissionMode"].map(String::from);
+        let home = crate::profile::context::home();
+        let saved = crate::agents::config_values::values(&keys, &folder, Path::new(&home));
+        fill_saved(&mut r, &mut launched, &saved);
+    }
+    let lines = crate::sessions::host::session::journal_lines(&text);
+    read_controls(&r, &lines, launched.as_deref())
 }
 
 /// `mesa sessions controls <session>`.
@@ -585,7 +650,7 @@ mod tests {
             r#"{"at":"t","event":{"type":"assistant","message":{"model":"<synthetic>","content":"Set effort level to high"}}}"#,
             "not json",
         ];
-        let c = read_controls(&record("claude"), &lines).unwrap();
+        let c = read_controls(&record("claude"), &lines, None).unwrap();
         assert_eq!(c["model"], "claude-opus");
         assert_eq!(c["mode"], "plan");
         assert_eq!(c["defaultMode"], "manual");
@@ -600,12 +665,46 @@ mod tests {
     }
 
     #[test]
+    fn a_claude_with_no_turn_yet_shows_the_mode_it_was_launched_in() {
+        let mut bot = record("claude");
+        bot.insert("permissionMode".into(), json!("trust"));
+        let launched = launch_mode(&json!({}), &bot);
+        let c = read_controls(&bot, &[], launched.as_deref()).unwrap();
+        assert_eq!(
+            (&c["mode"], &c["defaultMode"]),
+            (&json!("auto"), &json!("auto"))
+        );
+        let init = r#"{"at":"t","event":{"type":"system","subtype":"init","permissionMode":"acceptEdits"}}"#;
+        let c = read_controls(&bot, &[init], launched.as_deref()).unwrap();
+        assert_eq!(c["mode"], "acceptEdits");
+        // A profile that says nothing leaves it to Claude's own settings (`fill_saved`).
+        assert_eq!(launch_mode(&json!({}), &record("claude")), None);
+        assert_eq!(launch_mode(&json!({}), &record("codex")), None);
+    }
+
+    #[test]
+    fn a_claude_with_no_turn_yet_shows_its_saved_settings_where_mesa_chose_nothing() {
+        let saved = json!({"model": "opus", "effortLevel": "xhigh", "permissionMode": "auto"});
+        let saved = saved.as_object().unwrap();
+        let (mut r, mut launched) = (record("claude"), None);
+        fill_saved(&mut r, &mut launched, saved);
+        let c = read_controls(&r, &[], launched.as_deref()).unwrap();
+        assert_eq!(controls_text(&c), "a1b2c3d4: opus, effort xhigh, mode auto");
+        let mut chosen = record("claude");
+        chosen.insert("model".into(), json!("sonnet"));
+        let mut launched = Some("plan".to_owned());
+        fill_saved(&mut chosen, &mut launched, saved);
+        assert_eq!(chosen["model"], "sonnet");
+        assert_eq!(launched.as_deref(), Some("plan"));
+    }
+
+    #[test]
     fn codex_controls_read_its_thread_and_models() {
         let lines = [
             r#"{"at":"t","event":{"id":"thread/start#1","result":{"thread":{"id":"th"},"model":"gpt-5","approvalPolicy":"never","sandbox":{"type":"dangerFullAccess"}}}}"#,
             r#"{"at":"t","event":{"id":"model/list#2","result":{"data":[{"id":"gpt-5","displayName":"GPT-5","isDefault":true},{"id":"x","hidden":true}]}}}"#,
         ];
-        let c = read_controls(&record("codex"), &lines).unwrap();
+        let c = read_controls(&record("codex"), &lines, None).unwrap();
         assert_eq!(c["model"], "gpt-5");
         assert_eq!(c["mode"], "full-access");
         assert_eq!(c["models"], json!(["gpt-5"]));
@@ -617,7 +716,7 @@ mod tests {
     fn a_terminal_session_has_no_controls() {
         let mut r = record("claude");
         r.remove("view");
-        let refused = read_controls(&r, &[]).unwrap_err();
+        let refused = read_controls(&r, &[], None).unwrap_err();
         assert!(
             refused
                 .message

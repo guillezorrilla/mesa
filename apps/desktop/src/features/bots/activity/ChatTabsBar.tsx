@@ -14,8 +14,8 @@ export function ChatTabsBar({ session, tabs }: { session: string; tabs: ChatTabs
       type="button"
       aria-current={current ? 'page' : undefined}
       className={cn(
-        'flex min-w-0 items-center gap-2 rounded-md px-2 py-1 text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring',
-        current && 'bg-accent font-medium text-foreground',
+        '-mb-px flex h-10 min-w-0 items-center gap-2 border-transparent border-b-2 px-2 text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2',
+        current && 'border-foreground text-foreground',
       )}
       onClick={onShow}
     >
@@ -25,7 +25,7 @@ export function ChatTabsBar({ session, tabs }: { session: string; tabs: ChatTabs
   return (
     <nav
       aria-label="Its chats"
-      className="flex shrink-0 items-center gap-1 overflow-x-auto border-b px-3 py-1.5 text-sm"
+      className="flex shrink-0 items-center gap-1 overflow-x-auto overflow-y-hidden border-b px-3 text-sm [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
     >
       {tab(
         !tabs.shown,
