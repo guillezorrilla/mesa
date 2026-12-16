@@ -62,7 +62,14 @@ function Panel(props: BotPanelProps & { bots: Bots; bot: Bot }) {
         />
       )}
       {item ? (
-        <ItemView key={item} bots={bots} work={work} id={item} onBack={() => setItem(undefined)} />
+        <ItemView
+          key={item}
+          bots={bots}
+          work={work}
+          id={item}
+          onRun={props.onRun}
+          onBack={() => setItem(undefined)}
+        />
       ) : (
         <OpenItemContext value={setItem}>
           <PanelHeader bots={bots} work={work} only={only} onOnly={setOnly} />

@@ -1,4 +1,5 @@
 import { type RefObject, useEffect, useMemo, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useBotsContext } from '@/features/bots/useBots';
 import { useCall } from '@/lib/useCommand';
 import { useMenuKeys } from '../chat/useMenuKeys';
@@ -54,9 +55,10 @@ export function useMentionMenu(
     text,
     pick: ({ name }) => {
       const next = complete(text, caret, name);
-      setText(next.text, next.caret);
-      // The field's own caret goes to its end when its text is set.
-      requestAnimationFrame(() => field.current?.setSelectionRange(next.caret, next.caret));
+      // The field's own caret goes to its end when its text is set, and the next key may be down
+      // already: both are done before this returns.
+      flushSync(() => setText(next.text, next.caret));
+      field.current?.setSelectionRange(next.caret, next.caret);
       return next.text;
     },
   });

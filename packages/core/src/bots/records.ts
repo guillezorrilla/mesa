@@ -16,7 +16,7 @@ export type BotUsage = Omit<UsageTotals, 'events'> & {
 export type BotReport = { path: string; title: string | null; created: string | null };
 
 /** A version of a bot's dashboard, and when it was written or kept. */
-export type DashboardVersion = { text: string; at: string };
+export type DashboardVersion = { text: string; at: string | null };
 /** `draft` is what the bot wrote since the person kept `kept`. */
 export type BotDashboard = {
   bot: string;

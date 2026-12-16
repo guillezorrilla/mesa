@@ -22,11 +22,11 @@ export function useChatTabs(selected: string | undefined) {
   return {
     tabs: tabs.open,
     shown: tabs.open.find(({ id }) => id === tabs.shown),
-    /** Opens `run` beside the chat of `session`. */
-    open: (session: string, run: RunTab) =>
+    /** Opens `run` beside the chat of `session`; with none, shows that chat. */
+    open: (session: string, run?: RunTab) =>
       change(session, ({ open }) => ({
-        open: open.some(({ id }) => id === run.id) ? open : [...open, run],
-        shown: run.id,
+        open: !run || open.some(({ id }) => id === run.id) ? open : [...open, run],
+        shown: run?.id,
       })),
     /** Shows tab `id`, or the chat itself. */
     show: (id?: string) => selected && change(selected, ({ open }) => ({ open, shown: id })),

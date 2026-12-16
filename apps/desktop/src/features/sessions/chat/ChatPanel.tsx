@@ -1,7 +1,7 @@
 import type { Config, SessionImage, TreeRow } from '@mesa/core';
 import { sessionFolder } from '@mesa/core/browser';
 import { ArrowDown } from 'lucide-react';
-import { type Ref, useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { type Ref, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Muted } from '@/components/Muted';
 import { said } from '@/components/Toast';
 import { Button } from '@/components/ui/button';
@@ -125,6 +125,16 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead & { card
     else if (newest !== seen.current) setFresh(true);
     seen.current = newest;
   }, [newest, loadingOlder]);
+  // The worker chips and cards under the messages come later, and take height from them.
+  useEffect(() => {
+    const view = scroller.current;
+    if (!view) return;
+    const resized = new ResizeObserver(() => {
+      if (atBottom.current) view.scrollTop = view.scrollHeight;
+    });
+    resized.observe(view);
+    return () => resized.disconnect();
+  }, []);
   const toBottom = () => {
     const view = scroller.current;
     if (view) view.scrollTop = view.scrollHeight;

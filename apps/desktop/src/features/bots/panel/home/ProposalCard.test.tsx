@@ -42,6 +42,15 @@ test('a proposal that widens is applied only once its tick is on', async () => {
   expect(asked('bots apply')).toEqual([['bots', 'apply', '--widen', '--', 'p1']]);
 });
 
+test('a side the bot never had is said, and a model reads as it is written', () => {
+  expect(proposalWords('heartbeat', { heartbeat: null })).toBe('Heartbeat off');
+  expect(proposalWords('permission-mode', { permissionMode: null })).toBe(
+    'Works without asking you.',
+  );
+  expect(proposalWords('model', { model: null })).toBe('The default');
+  expect(proposalWords('model', { model: 'claude-opus-5-5' })).toBe('claude-opus-5-5');
+});
+
 test('a settled one is a line for a day: applied with Undo, expired with Ask again', async () => {
   const answeredAt = new Date(now).toISOString();
   const { byTestId, asked } = await showPanel(

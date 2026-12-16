@@ -31,8 +31,8 @@ const item: BotItemDetail = {
   gates: [gate],
   activity: [
     { at: at(2), kind: 'added', by: 'aaaaaaaa', to: 'pending' },
-    { at: at(3), kind: 'started', by: 'aaaaaaaa', worker: 'bbbbbbbb', workerName: 'Fix the clock' },
     { at: at(3), kind: 'state', from: 'pending', to: 'running' },
+    { at: at(4), kind: 'started', by: 'aaaaaaaa', worker: 'bbbbbbbb', workerName: 'Fix the clock' },
     {
       at: at(9),
       kind: 'link',

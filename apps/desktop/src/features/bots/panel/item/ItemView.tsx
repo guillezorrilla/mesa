@@ -14,6 +14,7 @@ import { LinkIcon } from '../../activity/LinkIcon';
 import { since } from '../../botActivity';
 import { botLabel } from '../../botName';
 import type { Bots } from '../../useBots';
+import type { OpenRun } from '../ChatsTab';
 import type { BotWork } from '../useBotWork';
 import { ItemAsk } from './ItemAsk';
 import { StateMenu } from './StateMenu';
@@ -36,7 +37,13 @@ function added({ activity, createdAt }: BotItemDetail, work: BotWork) {
  * One item in the place of the panel's lists: what it is, where it stands, who works on it, and all
  * that happened to it, with what it asks pinned under that.
  */
-export function ItemView(props: { bots: Bots; work: BotWork; id: string; onBack: () => void }) {
+export function ItemView(props: {
+  bots: Bots;
+  work: BotWork;
+  id: string;
+  onRun?: OpenRun;
+  onBack: () => void;
+}) {
   const { bots, work, id } = props;
   const { data: item, error, refresh } = useCommand('bots.item', { id });
   const call = useCall();
@@ -121,7 +128,10 @@ export function ItemView(props: { bots: Bots; work: BotWork; id: string; onBack:
                   <button
                     type="button"
                     className="inline-flex items-center gap-1.5 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
-                    onClick={() => void bots.openChat(work.bot.name)}
+                    onClick={() => {
+                      if (work.home) props.onRun?.(work.home.id);
+                      void bots.openChat(work.bot.name);
+                    }}
                   >
                     <House aria-hidden className="size-4" /> Home chat
                   </button>

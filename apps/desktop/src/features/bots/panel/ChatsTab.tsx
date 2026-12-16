@@ -14,8 +14,8 @@ import type { Bots } from '../useBots';
 import { ENDS } from './runWords';
 import type { BotWork } from './useBotWork';
 
-/** Opens a run beside the chat of `session`. */
-export type OpenRun = (session: string, run: RunTab) => void;
+/** Opens a run beside the chat of `session`, or with none that chat itself. */
+export type OpenRun = (session: string, run?: RunTab) => void;
 
 function ChatLine(props: {
   icon: ReactNode;
@@ -55,15 +55,22 @@ export function ChatsTab(props: { bots: Bots; work: BotWork; onRun?: OpenRun }) 
   const runs = (data?.runs ?? [])
     .filter((run) => run.rule.bot === bot.name && run.status !== 'pending')
     .sort((a, b) => b.trigger.at.localeCompare(a.trigger.at));
-  const openChat = () => void bots.openChat(bot.name);
+  const openChat = () => {
+    if (home) onRun?.(home.id);
+    void bots.openChat(bot.name);
+  };
   const runLine = (run: AutomationRun) => {
     const failed = run.status === 'failed';
     const Icon = failed
       ? CircleX
       : (TRIGGERS.find(([when]) => when === run.trigger.kind)?.[2] ?? Clock);
     const note = [ENDS[run.status], run.reason].filter(Boolean).join(': ');
-    const { session } = run.result ?? {};
-    const chat = typeof session === 'string' ? session : home?.id;
+    // A chat resumed or gone since is the Home's now.
+    const chat = bots.sessions.some(
+      (row) => row.managed && row.id === run.result?.session && !row.resumedBy,
+    )
+      ? (run.result?.session as string)
+      : home?.id;
     return (
       <li key={run.id}>
         <ChatLine

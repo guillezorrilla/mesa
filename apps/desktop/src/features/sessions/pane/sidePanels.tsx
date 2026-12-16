@@ -49,7 +49,7 @@ export type PanelContext = Omit<PanelFacts, 'coordinates' | 'bot'> & {
   crew: CrewActions;
   /** Puts a prompt in the selected session's empty chat composer, while it shows one. */
   suggest?: (text: string) => boolean;
-  /** Opens a rule's run beside its bot's chat. */
+  /** Opens a rule's run beside its bot's chat, or that chat. */
   openRun?: OpenRun;
   /** The pane is over the whole session area. */
   full: boolean;

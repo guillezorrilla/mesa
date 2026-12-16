@@ -54,8 +54,9 @@ const messages = [
 ];
 const activity = [
   entry('added', at(0, 10)),
-  entry('started', at(0, 12)),
+  // As Mesa writes them: the move, then the worker that made it.
   entry('state', at(0, 12)),
+  entry('started', at(0, 13)),
   run('a', at(0)),
 ];
 

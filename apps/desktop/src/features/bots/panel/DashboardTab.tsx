@@ -65,7 +65,7 @@ export function DashboardTab({ work, suggest }: { work: BotWork; suggest?: Sugge
             onChange={setPicked}
           />
         )}
-        {data?.kept && <Muted size="xs">Kept {day(data.kept.at)}</Muted>}
+        {data?.kept?.at && <Muted size="xs">Kept {day(data.kept.at)}</Muted>}
         {error && !data && (
           <p role="alert" className="text-destructive text-sm">
             {error.message}
@@ -111,7 +111,8 @@ export function DashboardTab({ work, suggest }: { work: BotWork; suggest?: Sugge
       {shown === 'draft' && data?.draft && (
         <footer className="sticky bottom-0 flex items-center gap-2 border-t bg-card px-4 py-3">
           <Muted size="xs" className="min-w-0 flex-1">
-            Draft from {day(data.draft.at)} {time(data.draft.at)}, by {botLabel(name)}
+            Draft by {botLabel(name)}
+            {data.draft.at && `, ${since(data.draft.at, Date.now())} ${time(data.draft.at)}`}
           </Muted>
           <Button
             size="sm"

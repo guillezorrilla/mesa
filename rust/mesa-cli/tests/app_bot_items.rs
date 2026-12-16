@@ -339,6 +339,10 @@ fn a_rules_run_has_a_header_in_the_home_chat() {
         "{said} {}",
         live.read(LEDGER)
     );
+    // The Home its chat was resumed as has it too.
+    live.session("home0002", json!({"bot": "scout", "resumedFrom": home}));
+    let resumed = mesa(&live, &["chat", "home0002"], &[]);
+    assert_eq!(resumed["activity"][0], *header, "{resumed}");
 }
 
 #[test]

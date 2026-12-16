@@ -55,7 +55,11 @@ export function entryWords(entry: ItemEntry): { icon: LucideIcon; parts: Part[];
     case 'question':
       return { icon: MessageCircleQuestion, parts: ['Its worker asked about', ITEM], said };
     case 'answered':
-      return { icon: MessageCircleReply, parts: ['Answered about', ITEM], said };
+      return {
+        icon: MessageCircleReply,
+        parts: [entry.by === 'person' ? 'You answered about' : 'Answered about', ITEM],
+        said,
+      };
     case 'gate':
       return { icon: MessageCircleQuestion, parts: ['Asked you about', ITEM], said };
     case 'decided':
@@ -63,18 +67,16 @@ export function entryWords(entry: ItemEntry): { icon: LucideIcon; parts: Part[];
   }
 }
 
-/** The entries that say something new: a move that a start or an end made says it twice. */
-export const telling = <T extends ItemEntry>(entries: readonly T[], itemOf: (entry: T) => string) =>
-  entries.filter(
-    (entry) =>
-      entry.kind !== 'state' ||
-      !entries.some(
-        (other) =>
-          (other.kind === 'started' || other.kind === 'finished') &&
-          other.at === entry.at &&
-          itemOf(other) === itemOf(entry),
-      ),
-  );
+/** The entries that say something new: the start of a worker, or its end, says the move it made. */
+export function telling<T extends ItemEntry>(entries: readonly T[], itemOf: (entry: T) => string) {
+  return entries.filter((entry) => {
+    if (entry.kind !== 'state') return true;
+    const own = entries.filter((other) => itemOf(other) === itemOf(entry));
+    const at = own.indexOf(entry);
+    const started = entry.to === 'running' && own[at + 1]?.kind === 'started';
+    return !started && own[at - 1]?.kind !== 'finished';
+  });
+}
 
 /** A link in a word or two: `web#1287`, `LC-12`, else its host. */
 export function linkName(url: string) {

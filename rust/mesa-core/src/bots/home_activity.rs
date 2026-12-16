@@ -70,12 +70,24 @@ fn item_entries(call: &Call, bot: &Value) -> Result<Vec<Value>, Failure> {
     Ok(all)
 }
 
-/// A header for each run of a rule that asked the Home `record`.
+/// A header for each run of a rule that asked the Home `record`, or one it was resumed from, as
+/// their chat is one.
 fn run_headers(call: &Call, record: &Value) -> Result<Vec<Value>, Failure> {
     let file = crate::profile::context::path_of(call, "automationState");
     let ledger = crate::automations::scheduler::ledger(Path::new(&file))?;
     let runs = ledger["runs"].as_array().into_iter().flatten();
-    let asked = |r: &&Value| r["rule"]["run"] == "ask" && r["result"]["session"] == record["id"];
+    let folder = crate::bots::crew::sessions(call);
+    let mut ids = vec![record["id"].clone()];
+    let mut from = record["resumedFrom"].as_str().map(str::to_owned);
+    while let Some(earlier) = from.and_then(|id| crate::sessions::record::store::get(&folder, &id))
+    {
+        ids.push(earlier["id"].clone());
+        from = earlier
+            .get("resumedFrom")
+            .and_then(Value::as_str)
+            .map(str::to_owned);
+    }
+    let asked = |r: &&Value| r["rule"]["run"] == "ask" && ids.contains(&r["result"]["session"]);
     Ok(runs.filter(asked).map(header).collect())
 }
 

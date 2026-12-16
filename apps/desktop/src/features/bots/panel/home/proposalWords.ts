@@ -18,7 +18,8 @@ const PRESETS: Record<string, string> = {
 };
 
 function preset([name, choice]: [string, unknown]) {
-  const { on, every, weekday } = choice as Fields;
+  // A wake the bot never had is null.
+  const { on, every, weekday } = (choice ?? {}) as Fields;
   if (!on) return `${PRESETS[name] ?? name} off`;
   const often = EVERY.find(([each]) => each === every)?.[1].toLowerCase();
   const when = often
@@ -43,7 +44,7 @@ export function proposalWords(kind: ProposalKind, side: BotProposal['to']): stri
       case 'goal':
         return goalWords(value);
       case 'milestones':
-        return (value.milestones as Fields[]).map(milestoneWords).join('\n');
+        return ((value.milestones ?? []) as Fields[]).map(milestoneWords).join('\n');
       case 'check-ins':
       case 'heartbeat':
         return Object.entries(value).map(preset).join(', ');
@@ -52,10 +53,11 @@ export function proposalWords(kind: ProposalKind, side: BotProposal['to']): stri
           `${text(value.name)}: ${describeAutomation(value as Parameters<typeof describeAutomation>[0])}`,
           text(value.prompt),
         ].join('\n');
-      case 'permission-mode':
-        return (
-          MODES.find(([mode]) => mode === value.permissionMode)?.[2] ?? text(value.permissionMode)
-        );
+      case 'permission-mode': {
+        // None set is the default, trust (rust/mesa-core/src/bots/store.rs).
+        const mode = value.permissionMode ?? 'trust';
+        return MODES.find(([each]) => each === mode)?.[2] ?? text(mode);
+      }
       case 'new-bot':
         return Object.entries(value)
           .filter(([key]) => key !== 'id')
@@ -66,7 +68,9 @@ export function proposalWords(kind: ProposalKind, side: BotProposal['to']): stri
     }
   };
   const words = said();
-  return words ? words.charAt(0).toUpperCase() + words.slice(1) : 'None';
+  // A model, a skill and a name read as they are written.
+  const asWritten = kind === 'model' || kind === 'skills' || kind === 'rename';
+  return words ? (asWritten ? words : words.charAt(0).toUpperCase() + words.slice(1)) : 'None';
 }
 
 /** How long an open proposal has left: 23h, 6d. */

@@ -2,7 +2,7 @@
 import type { AutomationRun } from '@mesa/core';
 import { beforeEach, expect, test } from 'vitest';
 import { click, envelope } from '@/lib/testing';
-import { button, group, openTab, scout, showPanel as show } from './panelTesting';
+import { button, group, openTab, panel, scout, showPanel as show } from './panelTesting';
 
 beforeEach(() => localStorage.clear());
 
@@ -47,4 +47,7 @@ test("its Home chat, its Slack threads and its rules' runs, newest first, each o
   await click(rows[1]?.querySelector('button') ?? undefined);
   expect(runs[0]?.[0]).toBe('aaaaaaaa');
   expect(runs[0]?.[1]).toMatchObject({ id: 'old', name: 'morning-digest' });
+  // Its Home chat shows the chat itself, not the run left open beside it.
+  await click(button('Home chat', panel()));
+  expect(runs[1]).toEqual(['aaaaaaaa']);
 });

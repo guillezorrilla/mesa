@@ -26,7 +26,7 @@ export const HOME_GROUPS: readonly (readonly [ItemGroup, string])[] = [
 export function HomeTab({ work, only }: { work: BotWork; only: readonly ItemGroup[] }) {
   const { detail, items, refresh } = work;
   const shows = (group: ItemGroup) => !only.length || only.includes(group);
-  const paused = Boolean(detail?.paused);
+  const paused = Boolean(work.bot.paused);
   return (
     <div className="space-y-4 p-4">
       {paused && !!detail?.waiting.length && (

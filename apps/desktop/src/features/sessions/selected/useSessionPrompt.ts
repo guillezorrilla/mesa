@@ -62,8 +62,17 @@ export function useSessionPrompt({
         form.reset();
         if (attachment) setImage(undefined);
         closeDialog();
+        const asked = await askMentioned(id, prompt);
+        if ('waiting' in sent.data && sent.data.waiting === 'paused') {
+          setSent((last) => (last === shown ? undefined : last));
+          const held = 'This bot is paused: it gets this once you resume it.';
+          return {
+            text: asked ? `${held} ${asked.text}` : held,
+            tone: asked?.tone ?? 'confirmation',
+          };
+        }
         // Typed either way: a warning says so, so the prompt is not sent twice.
-        return (await askMentioned(id, prompt)) ?? warningOf(sent.data);
+        return asked ?? warningOf(sent.data);
       }
       const { error } = sent;
       setSent((last) => (last === shown ? undefined : last));
