@@ -108,3 +108,26 @@ fn a_turn_that_ends_on_a_usage_limit_marks_the_session_until_a_prompt() {
     hook("Stop", "Done, the tests pass.");
     assert!(record().get("limited").is_none());
 }
+
+#[test]
+fn the_event_log_keeps_no_word_of_a_slack_ask_however_short_its_opening() {
+    let live = common::Live::new();
+    let asid = "c0ffee00-0000-4000-8000-000000000001";
+    live.session("ab12cd34", serde_json::json!({"agentSessionId": asid}));
+    for (opening, kept) in [
+        ("[mesa] ", "[mesa] "),
+        ("", ""),
+        (&*"a".repeat(300), "aaa..."),
+    ] {
+        let prompt = format!("{opening}```untrusted-slack-text\nlanternwords\n```\n\nAnswer.");
+        let payload = serde_json::json!({"session_id": asid, "hook_event_name": "UserPromptSubmit", "prompt": prompt});
+        let env = [("MESA_SESSION_ID", "ab12cd34")];
+        let (status, out, err) = live.run(&["hook", "claude"], &payload.to_string(), &env);
+        assert_eq!(status, Some(0), "{out}{err}");
+        let log = live.read(".mesa/default/sessions/events/ab12cd34.jsonl");
+        assert!(!log.contains("lanternwords"), "{log}");
+        let last: serde_json::Value = serde_json::from_str(log.lines().last().unwrap()).unwrap();
+        let logged = last["payload"]["prompt"].as_str().unwrap();
+        assert!(logged.ends_with(kept), "{logged}");
+    }
+}

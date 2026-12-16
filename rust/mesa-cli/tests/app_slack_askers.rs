@@ -59,6 +59,12 @@ impl Case {
         let notes = || self.slack.called("chat.postEphemeral");
         until(&format!("{count} notes"), || notes().len() >= count);
         assert_eq!(notes().len(), count);
+        for note in notes() {
+            assert_eq!(
+                (&*note["unfurl_links"], &*note["unfurl_media"]),
+                ("false", "false")
+            );
+        }
         notes()
     }
 
@@ -175,9 +181,18 @@ fn another_team_is_refused_and_a_bot_ignored() {
     assert_eq!(case.asks(&no_team)["why"], "other-team");
     case.notes(2);
 
-    let mut by_app = mention("Ev0003", "U0PEBBLE", TEXT);
-    by_app["event"]["bot_id"] = json!("B0OTHER");
-    assert_eq!(case.asks(&by_app)["decision"], "ignored");
+    let ids = [
+        json!("B0OTHER"),
+        json!(""),
+        json!("B0 odd/id"),
+        json!(7),
+        json!(null),
+    ];
+    for (n, id) in ids.into_iter().enumerate() {
+        let mut by_app = mention(&format!("Ev003{n}"), "U0OWNER", TEXT);
+        by_app["event"]["bot_id"] = id;
+        assert_eq!(case.asks(&by_app)["decision"], "ignored", "{by_app}");
+    }
     assert_eq!(case.says("Ev0004", "U0BOT")["decision"], "ignored");
     case.says("Ev0005", "U0OWNER");
     case.notes(2);

@@ -1,5 +1,6 @@
 //! `mesa slack serve`: the listener, which holds Slack's socket and hands each mention on.
 
+use std::collections::HashSet;
 use std::path::Path;
 use std::process::ExitCode;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
@@ -55,9 +56,8 @@ fn listen(call: &Call, app: &str) -> Result<ExitCode, Failure> {
     let file = mentions::file(call);
     let verbose = call.values.given("verbose");
     let (hand, taken) = channel();
-    for mention in mentions::waiting(&file) {
-        let _ = hand.send(mention);
-    }
+    // What the listener before this one left.
+    let _ = hand.send(());
     let worker = {
         let (call, file) = (call.clone(), file.clone());
         std::thread::spawn(move || work(&call, &file, &taken))
@@ -74,7 +74,7 @@ fn listen(call: &Call, app: &str) -> Result<ExitCode, Failure> {
                 if verbose {
                     eprintln!("{}", printed(&mention));
                 }
-                let _ = hand.send(mention);
+                let _ = hand.send(());
                 Took::New
             }
             Some(false) => Took::Nothing,
@@ -108,29 +108,37 @@ fn printed(mention: &Value) -> Value {
 /// How often the asks on their way are looked at.
 const LOOK: Duration = Duration::from_secs(1);
 
-/// Checks each mention in turn, off the loop that acks, and hands an accepted one on; between them,
-/// sees to the asks on their way.
-fn work(call: &Call, file: &Path, taken: &Receiver<Value>) {
+/// Checks each saved mention in turn, off the loop that acks, and hands an accepted one on; while
+/// none comes, sees to the asks on their way. `saved` says only that there is one to read.
+fn work(call: &Call, file: &Path, saved: &Receiver<()>) {
     let mut open = true;
+    let mut said = HashSet::new();
     loop {
         let next = match open {
-            true => taken.recv_timeout(LOOK),
-            false => taken.recv().map_err(|_| RecvTimeoutError::Disconnected),
+            true => saved.recv_timeout(LOOK),
+            false => saved.recv().map_err(|_| RecvTimeoutError::Disconnected),
         };
-        match next {
-            Ok(mention) => {
-                open = true;
-                // Its text stays, so the next start takes it again.
+        let mut left = false;
+        if next != Err(RecvTimeoutError::Disconnected) {
+            for mention in mentions::waiting(file) {
+                // Its text stays, so the next look takes it again.
                 if let Err(failure) = take(call, file, &mention) {
-                    eprintln!("{} was not seen to: {}", mention["id"], failure.message);
+                    left = true;
+                    let line = format!("{} was not seen to: {}", mention["id"], failure.message);
+                    if said.insert(line.clone()) {
+                        eprintln!("{line}");
+                    }
                 }
             }
+        }
+        match next {
+            Ok(()) => open = true,
             Err(RecvTimeoutError::Timeout) => {
                 let sent = unanswered::look(call, file).unwrap_or_else(|failure| {
                     eprintln!("the bots' turns were not looked at: {}", failure.message);
                     true
                 });
-                open = deliver::look(call, file) || sent;
+                open = deliver::look(call, file) || sent || left;
             }
             Err(RecvTimeoutError::Disconnected) => return,
         }
@@ -138,9 +146,8 @@ fn work(call: &Call, file: &Path, taken: &Receiver<Value>) {
 }
 
 fn take(call: &Call, file: &Path, mention: &Value) -> Result<(), Failure> {
-    // Accepted and queued by the listener before this one.
-    if mention.get("ask").is_some() || !check::check(call, file, mention)? {
-        return Ok(());
+    match check::check(call, file, mention)? {
+        true => hand::hand(call, file, mention),
+        false => Ok(()),
     }
-    hand::hand(call, file, mention)
 }

@@ -11,7 +11,8 @@ use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::sessions::input::send::Flags;
 use crate::shared::state;
-use crate::slack::refusal::{Refusal, refuse};
+use crate::slack::check::barred;
+use crate::slack::refusal::{Refusal, refuse, unfit};
 use crate::slack::tell::tell;
 use crate::slack::{asks, prompt, settings};
 
@@ -45,11 +46,18 @@ fn deliver(call: &Call, file: &Path, mention: &Value) -> Result<(), Failure> {
     };
     let bots = store::list(call)?;
     let Some(bot) = store::by_id(&bots, &mention["ask"]["bot"]["id"]) else {
-        refuse(call, file, id, &Refusal::Gone);
+        let refusal = match mention["ask"].get("bot") {
+            Some(_) => Refusal::Gone,
+            None => Refusal::NoBot,
+        };
+        refuse(call, file, id, &refusal);
         return Ok(());
     };
-    if store::is_paused(bot) {
-        refuse(call, file, id, &Refusal::Paused);
+    // Read against its own bot alone: one made since it was queued takes no word of it.
+    let (_, words) = prompt::words(&slack, std::slice::from_ref(bot), mention);
+    // Looked at again: its listener may have died before it refused it.
+    if let Some(refusal) = unfit(bot, &words) {
+        refuse(call, file, id, &refusal);
         return Ok(());
     }
     let name = bot["name"].as_str().unwrap_or_default();
@@ -57,8 +65,6 @@ fn deliver(call: &Call, file: &Path, mention: &Value) -> Result<(), Failure> {
         Err(failure) if failure.code == WAITING => return Ok(()),
         ready => ready?,
     }
-    // Read against its own bot alone: one made since it was queued takes no word of it.
-    let (_, words) = prompt::words(&slack, std::slice::from_ref(bot), mention);
     let text = prompt::block(&slack, mention, id, &words);
     // Asked here and not by the send, whose receipt of a stop would hold the words.
     let check = crate::decisions::guardrail::check(call, &text, bot["project"].as_str())
@@ -75,6 +81,14 @@ fn deliver(call: &Call, file: &Path, mention: &Value) -> Result<(), Failure> {
             return Ok(());
         }
         Ok(_) => {}
+    }
+    // Read again, now that the wait is over: the person may have changed who can ask.
+    let Some(slack) = settings::read(call)? else {
+        return Ok(());
+    };
+    if let Some(why) = barred(&slack, mention) {
+        refuse(call, file, id, &Refusal::Barred(why));
+        return Ok(());
     }
     // Sent before it is typed: a listener that dies between the two never types it twice.
     let sent = asks::change(file, id, &[asks::QUEUED], |ask| {

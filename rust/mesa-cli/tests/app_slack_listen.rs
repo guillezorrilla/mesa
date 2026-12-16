@@ -90,6 +90,25 @@ fn a_mention_that_cannot_be_saved_is_not_acked() {
 }
 
 #[test]
+fn an_acked_mention_that_could_not_be_taken_is_tried_again() {
+    let live = Live::new();
+    let slack = Slack::new(&live);
+    slack.connect(&live);
+    let listener = slack.listen(&live);
+    let config = live.read(".mesa/default/config.yaml");
+    live.write(".mesa/default/config.yaml", "vault: [");
+    slack.send(1, "e1", &mention("Ev0001", "U0OWNER", TEXT));
+    until("the failure", || {
+        listener.printed().contains("was not seen to")
+    });
+    std::thread::sleep(std::time::Duration::from_secs(3));
+    live.write(".mesa/default/config.yaml", &config);
+    kept(&live, 1);
+    // Said once, however often it was tried.
+    assert_eq!(listener.printed().matches("was not seen to").count(), 1);
+}
+
+#[test]
 fn a_connection_slack_will_close_is_followed_by_the_next_first() {
     let live = Live::new();
     let slack = Slack::new(&live);

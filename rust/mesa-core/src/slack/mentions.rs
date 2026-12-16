@@ -42,11 +42,14 @@ pub(crate) fn of(payload: &Value) -> Option<Value> {
         ("team", &event["team"]),
         ("user", &event["user"]),
         ("threadTs", &event["thread_ts"]),
-        ("bot", &event["bot_id"]),
     ] {
         if let Some(value) = id(value) {
             mention[key] = json!(value);
         }
+    }
+    // Whatever it says: no person's message has one.
+    if let Some(bot) = event.get("bot_id") {
+        mention["bot"] = id(bot).map_or(json!(true), |bot| json!(bot));
     }
     Some(mention)
 }
@@ -116,10 +119,10 @@ pub(crate) fn all(file: &Path) -> Vec<Value> {
         .unwrap_or_default()
 }
 
-/// The mentions that still hold their text, oldest first.
+/// The mentions not seen to yet, oldest first: neither refused nor made an ask.
 pub(crate) fn waiting(file: &Path) -> Vec<Value> {
     let mut held = all(file);
-    held.retain(|m| m.get("text").is_some());
+    held.retain(|m| m.get("text").is_some() && m.get("ask").is_none());
     held
 }
 

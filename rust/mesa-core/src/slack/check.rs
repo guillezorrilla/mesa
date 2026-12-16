@@ -49,6 +49,14 @@ fn verdict(slack: &Value, mention: &Value) -> Verdict {
     }
 }
 
+/// Why the author of `mention` may not ask under the settings `slack`, if they may not.
+pub(crate) fn barred(slack: &Value, mention: &Value) -> Option<&'static str> {
+    match verdict(slack, mention) {
+        Verdict::Accepted(_) => None,
+        Verdict::Ignored(why) | Verdict::Refused(why) | Verdict::Quietly(why) => Some(why),
+    }
+}
+
 /// Whether the author of `mention` was told within the hour before it.
 fn told(all: &[Value], mention: &Value) -> bool {
     let at = |m: &Value| crate::shared::schema::iso_ms(m["at"].as_str()?);
