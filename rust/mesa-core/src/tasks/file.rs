@@ -298,6 +298,14 @@ pub fn is_live(t: &Value) -> bool {
     is_open(t) || t["state"] == "running"
 }
 
+/// Not `!is_live`: a task with an open gate reads `blocked`, which is neither.
+pub(crate) fn is_closed(t: &Value) -> bool {
+    matches!(
+        t["state"].as_str(),
+        Some("succeeded" | "failed" | "cancelled")
+    )
+}
+
 /// `withStates`: a waiting task is ready when every dep before it succeeded, else pending.
 pub fn with_states(tasks: Vec<Value>) -> Vec<Value> {
     let mut states: Vec<(Value, Value)> = Vec::new();

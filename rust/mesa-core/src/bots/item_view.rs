@@ -10,6 +10,7 @@ use crate::bots::{items, store};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 use crate::tasks::activity::{self, is_item};
+use crate::tasks::file::is_closed;
 
 /// How many closed items are listed without `--all`.
 const CLOSED: usize = 12;
@@ -125,13 +126,6 @@ impl View {
         }
         row
     }
-}
-
-fn is_closed(item: &Value) -> bool {
-    matches!(
-        item["state"].as_str(),
-        Some("succeeded" | "failed" | "cancelled")
-    )
 }
 
 fn closed_at(item: &Value) -> Value {

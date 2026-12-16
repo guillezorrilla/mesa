@@ -135,11 +135,12 @@ pub(crate) fn answer(call: &Call) -> Result<ExitCode, Failure> {
             );
             Ok(())
         }),
-        // bots items seen, the last of the family: bots/guard.rs keeps it the person's.
-        _ => edit(call, |item, _| {
+        // The person's only: bots/guard.rs.
+        "bots items seen" => edit(call, |item, _| {
             item["seen"] = json!(activity::entries(item).len());
             Ok(())
         }),
+        name => Err(usage(format!("unknown command: {name}"))),
     }
 }
 
