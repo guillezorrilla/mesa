@@ -2,8 +2,9 @@
 //! as the person, the next ones wait for their yes. It needs nothing of the agent, whose mark
 //! (mark.rs) may be missing.
 
-use serde_json::{Value, json};
+use serde_json::Value;
 
+use crate::notifications::inbox::automation_item;
 use crate::shared::schema::iso_ms;
 
 const MOST: usize = 3;
@@ -68,15 +69,17 @@ pub(crate) fn items(runs: &[Value]) -> Vec<Value> {
         {
             continue;
         }
-        items.push(json!({
-            "session": "",
-            "at": since,
-            "kind": "automation",
-            "title": format!("New asks of {bot} on {on} wait for you"),
-            "detail": format!("{} Approve it in Automations to send it, or cancel it.", reason(bot)),
-            "fingerprint": fingerprint,
-            "target": {"kind": "automations"},
-        }));
+        items.push(automation_item(
+            &since.into(),
+            format!("New asks of {bot} on {on} wait for you"),
+            format!(
+                "{} Approve it in Automations to send it, or cancel it.",
+                reason(bot)
+            )
+            .into(),
+            fingerprint,
+            "automations",
+        ));
     }
     items
 }

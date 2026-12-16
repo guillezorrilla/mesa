@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use crate::bots::crew::{self, Crew};
 use crate::bots::{held, home, store};
 use crate::cli::dispatch::Call;
-use crate::cli::output::{Failure, say_data};
+use crate::cli::output::{Failure, add_warning, say_data};
 use crate::sessions::input::send;
 
 /// `of` done for every bot `call` names, each with its own result; exits 2 when one failed.
@@ -49,23 +49,7 @@ pub(crate) fn alone<T>(
     name: &str,
     f: impl FnOnce(&Value) -> Result<T, Failure>,
 ) -> Result<T, Failure> {
-    let lock = home::lock(call, &store::get(call, name)?, "pause");
-    home::one_at_a_time(&lock, "the bot's pause", || f(&store::get(call, name)?))
-}
-
-/// `change` made to the record of `bot`.
-fn update(
-    call: &Call,
-    bot: &Value,
-    change: impl FnOnce(&mut serde_json::Map<String, Value>),
-) -> Result<(), Failure> {
-    store::update(call, |bots| {
-        let kept = bots.iter_mut().find(|b| b["id"] == bot["id"]);
-        if let Some(kept) = kept.and_then(Value::as_object_mut) {
-            change(kept);
-        }
-        Ok(())
-    })
+    home::alone_for(call, name, "pause", "the bot's pause", f)
 }
 
 pub(crate) fn pause(call: &Call) -> Result<ExitCode, Failure> {
@@ -74,7 +58,7 @@ pub(crate) fn pause(call: &Call) -> Result<ExitCode, Failure> {
             paused(call, bot, call.values.given("stop-workers"))
         })
     });
-    crate::bots::advisor::pass::overdue(call);
+    crate::bots::advisor::overdue::pass_on(call);
     done
 }
 
@@ -84,7 +68,7 @@ fn paused(call: &Call, bot: &Value, workers: bool) -> Result<(Value, String), Fa
     let name = bot["name"].as_str().unwrap_or_default();
     let at = bot["paused"]["at"].as_str().map(str::to_owned);
     let at = at.unwrap_or_else(crate::shared::state::now_iso);
-    update(call, bot, |kept| {
+    store::edit(call, &bot["id"], |kept| {
         kept.entry("paused").or_insert_with(|| json!({"at": at}));
     })?;
     let crew = Crew::load(call)?;
@@ -140,7 +124,7 @@ fn paused(call: &Call, bot: &Value, workers: bool) -> Result<(Value, String), Fa
             }
         }
     }
-    update(call, bot, |kept| {
+    store::edit(call, &bot["id"], |kept| {
         let mut all = kept["paused"]["stopped"].as_array().cloned();
         let all = all.get_or_insert_default();
         for stop in &stopped {
@@ -170,11 +154,7 @@ fn paused(call: &Call, bot: &Value, workers: bool) -> Result<(Value, String), Fa
     }
     let mut data =
         json!({"bot": name, "paused": {"at": at}, "stopped": stopped, "running": running});
-    if !warnings.is_empty() {
-        let warning = warnings.join("; ");
-        said.push_str(&format!("\nwarning: {warning}"));
-        data["warning"] = json!(warning);
-    }
+    add_warning(&mut data, &mut said, joined(&warnings));
     Ok((data, said))
 }
 
@@ -206,7 +186,7 @@ fn resumed(call: &Call, name: &str) -> Result<(Value, String), Failure> {
             (None, Some(waiting)) => held::as_typed(call, &waiting[0]),
             (None, None) => {
                 let mut left = false;
-                update(call, &bot, |kept| {
+                store::edit(call, &bot["id"], |kept| {
                     let waiting = kept["paused"]["waiting"].as_array();
                     // One came since the look above.
                     left = waiting.is_some_and(|w| !w.is_empty());
@@ -231,7 +211,7 @@ fn resumed(call: &Call, name: &str) -> Result<(Value, String), Failure> {
         warnings.extend(asked.sent.warning);
         let note = first("stopped").is_some();
         delivered += usize::from(!note);
-        update(call, &bot, |kept| {
+        store::edit(call, &bot["id"], |kept| {
             if note {
                 kept["paused"]["stopped"] = json!([]);
             } else if let Some(waiting) = kept["paused"]["waiting"].as_array_mut() {
@@ -253,12 +233,12 @@ fn resumed(call: &Call, name: &str) -> Result<(Value, String), Failure> {
     if !session.is_null() {
         data["session"] = session;
     }
-    if !warnings.is_empty() {
-        let warning = warnings.join("; ");
-        said.push_str(&format!("\nwarning: {warning}"));
-        data["warning"] = json!(warning);
-    }
+    add_warning(&mut data, &mut said, joined(&warnings));
     Ok((data, said))
+}
+
+fn joined(warnings: &[String]) -> Option<String> {
+    (!warnings.is_empty()).then(|| warnings.join("; "))
 }
 
 /// What the bot is told its pause stopped.

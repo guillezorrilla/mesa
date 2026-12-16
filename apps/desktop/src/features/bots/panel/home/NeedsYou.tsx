@@ -4,10 +4,11 @@ import { PendingPromptCard } from '@/features/sessions/answer/PendingPromptCard'
 import { useOpenItem } from '../../activity/openItem';
 import { askerOf } from '../../advisor/AdviceSubject';
 import { botLabel } from '../../botName';
+import { needOf } from '../itemNeed';
 import { settledProposals } from '../openWaits';
 import type { BotWork } from '../useBotWork';
 import { AdviceCard } from './AdviceCard';
-import { NeedAnswer, needSince } from './NeedAnswer';
+import { NeedAnswer } from './NeedAnswer';
 import { NeedCard } from './NeedCard';
 import { ProposalCard } from './ProposalCard';
 import { SettledProposal } from './SettledProposal';
@@ -36,22 +37,12 @@ export function NeedsYou({ work }: { work: BotWork }) {
             </>
           }
           at={
-            item.needs.map(needSince).find(Boolean) ??
+            item.needs.map((need) => needOf(need).at).find(Boolean) ??
             sessions.find(({ id }) => id === item.workers.at(-1)?.id)?.lastState.at
           }
         >
           {item.needs.map((need) => (
-            <NeedAnswer
-              key={
-                need.kind === 'gate'
-                  ? need.gate.id
-                  : need.kind === 'question'
-                    ? need.question.id
-                    : need.session
-              }
-              need={need}
-              onDone={refresh}
-            />
+            <NeedAnswer key={needOf(need).id} need={need} onDone={refresh} />
           ))}
         </NeedCard>
       ))}

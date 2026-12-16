@@ -1,5 +1,6 @@
 import { Plus } from 'lucide-react';
 import { useOptional } from '@/lib/useCommand';
+import { DEFAULT_AVATAR } from '../avatar/avatarId';
 import { BotAvatar } from '../avatar/BotAvatar';
 import type { Bots } from '../useBots';
 
@@ -23,7 +24,7 @@ export function NoBotsYet({ bots }: { bots: Bots }) {
           onClick={() => bots.openDialog({ kind: 'new', template: id })}
           className="flex w-full items-center gap-2.5 rounded-md border border-dashed px-2 py-1 text-left text-sm outline-none hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/50"
         >
-          <BotAvatar avatar={avatar ?? 'cat-blue'} size={24} />
+          <BotAvatar avatar={avatar ?? DEFAULT_AVATAR} size={24} />
           <span className="min-w-0 flex-1 truncate">{name}</span>
           <Plus aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
         </button>

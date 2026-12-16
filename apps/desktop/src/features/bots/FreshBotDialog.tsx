@@ -26,7 +26,7 @@ export function FreshBotDialog({ bots, bot }: { bots: Bots; bot: Bot }) {
         disabled: acting,
         variant: refused ? 'destructive' : 'default',
       }}
-      onCancel={() => bots.openDialog(undefined)}
+      onCancel={() => bots.closeDialog()}
       onSubmit={() =>
         void act(async () => {
           const reply = await call('bots.fresh', { name: bot.name, stop: Boolean(refused) });
@@ -35,7 +35,7 @@ export function FreshBotDialog({ bots, bot }: { bots: Bots; bot: Bot }) {
             return undefined;
           }
           await bots.refresh();
-          bots.openDialog(undefined);
+          bots.closeDialog();
           navigate?.({ kind: 'session', id: reply.data.session });
           return said(`${label} starts fresh`, reply.data);
         })

@@ -166,7 +166,7 @@ pub(crate) fn guard(call: &Call, payload: &str) -> ExitCode {
         Ok(None) => allowed(),
         Ok(Some(why)) => {
             // An advisor that went silent is noticed by the session that waits for it too.
-            crate::bots::advisor::pass::overdue(call);
+            crate::bots::advisor::overdue::pass_on(call);
             usage_error(call.json, &why)
         }
         Err(failure) => usage_error(

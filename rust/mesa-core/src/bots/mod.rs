@@ -24,6 +24,7 @@ pub mod list;
 pub mod memory;
 pub mod name;
 pub mod note;
+pub mod note_text;
 pub mod pause;
 pub mod proactive;
 pub mod prompts;

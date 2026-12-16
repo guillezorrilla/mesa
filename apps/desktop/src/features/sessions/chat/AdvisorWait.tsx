@@ -1,11 +1,10 @@
 import type { TreeRow } from '@mesa/core';
 import { Hourglass } from 'lucide-react';
-import { warningOf } from '@/components/Toast';
 import { Button } from '@/components/ui/button';
 import { botLabel } from '@/features/bots/botName';
 import { useBotsContext } from '@/features/bots/useBots';
-import { useAct } from '@/lib/useAct';
-import { useCommand, useRun } from '@/lib/useCommand';
+import { useChange } from '@/lib/useChange';
+import { useCommand } from '@/lib/useCommand';
 import { useSessionEvents } from '@/lib/useSessionEvents';
 
 /** What the session's advisor has of it: a line above its composer while it waits for an answer. */
@@ -30,8 +29,7 @@ const WAITS = {
 function Waits({ session, advisor }: { session: string; advisor: string }) {
   const { data, refresh } = useCommand('advisor.log', { name: advisor });
   useSessionEvents(() => void refresh());
-  const run = useRun();
-  const { act, acting } = useAct();
+  const { change, acting } = useChange(refresh);
   const entry = data?.find(
     ({ author, state, person }) =>
       author.session === session && (state === 'waiting' || (state === 'needs-you' && !person)),
@@ -54,13 +52,7 @@ function Waits({ session, advisor }: { session: string; advisor: string }) {
           size="xs"
           variant="outline"
           disabled={acting}
-          onClick={() =>
-            void act(async () => {
-              const done = await run('advisor.answer', { id: entry.id, answer: 'go' });
-              await refresh();
-              return done && warningOf(done);
-            })
-          }
+          onClick={() => void change('advisor.answer', { id: entry.id, answer: 'go' })}
         >
           Give the go
         </Button>

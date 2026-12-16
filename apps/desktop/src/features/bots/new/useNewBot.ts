@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { runSteps, type StartStep } from '@/lib/runSteps';
 import { useCall, useCommand, useOptional, useRun } from '@/lib/useCommand';
 import { useDebouncedValue } from '@/lib/useDebouncedValue';
+import { DEFAULT_AVATAR } from '../avatar/avatarId';
 import { botName, freeTitle, nameFromGoal } from '../botName';
 import type { Bots } from '../useBots';
 
@@ -159,7 +160,7 @@ function useLook(onFound: (found: readonly BotSuggestion[]) => void, shown: bool
 function useAvatarOf(name: string) {
   const call = useCall();
   const settled = useDebouncedValue(name, 200);
-  const [own, setOwn] = useState('cat-blue');
+  const [own, setOwn] = useState(DEFAULT_AVATAR);
   useEffect(() => {
     let superseded = false;
     void call('bots.avatars', { name: settled }).then((reply) => {

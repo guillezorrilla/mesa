@@ -46,7 +46,7 @@ fn days(call: &Call) -> Result<u32, Failure> {
         .filter(|days| (1..=MOST_DAYS).contains(days));
     days.ok_or_else(|| {
         let message = format!("--days is a whole number from 1 to {MOST_DAYS}, not {given}");
-        Failure::new("usage", message)
+        Failure::usage(message)
     })
 }
 

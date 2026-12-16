@@ -2,11 +2,10 @@ import type { BotPlace, BotPlaceGap } from '@mesa/core';
 import { type ReactNode, useId } from 'react';
 import { Muted } from '@/components/Muted';
 import { SectionLabel } from '@/components/SectionLabel';
-import { warningOf } from '@/components/Toast';
 import { Button } from '@/components/ui/button';
 import { SchedulerAlert } from '@/features/automations/SchedulerAlert';
-import { useAct } from '@/lib/useAct';
-import { useCommand, useRun } from '@/lib/useCommand';
+import { useChange } from '@/lib/useChange';
+import { useCommand } from '@/lib/useCommand';
 import { botLabel } from '../../botName';
 import type { BotWork } from '../useBotWork';
 import { NotYetRow, ReadyRow, type SetBot } from './PlaceRows';
@@ -30,8 +29,7 @@ const isNotYet = (place: BotPlace): place is BotPlace & BotPlaceGap =>
 /** Where the bot can be asked beside its chat: each Source and forge of its project, and by whom. */
 export function ConnectorsTab({ work }: { work: BotWork }) {
   const { bot, detail, refresh } = work;
-  const run = useRun();
-  const { act, acting } = useAct();
+  const { change, acting } = useChange(refresh);
   const scheduler = useCommand('automations.status');
   if (!detail) return null;
   const { asks } = detail;
@@ -44,16 +42,8 @@ export function ConnectorsTab({ work }: { work: BotWork }) {
       </Muted>
     );
   const project = bot.project;
-  const set: SetBot = async (key, value) => {
-    let done = false;
-    await act(async () => {
-      const changed = await run('bots.set', { name: bot.name, change: [[key, value]] });
-      done = !!changed;
-      await refresh();
-      return changed && warningOf(changed);
-    });
-    return done;
-  };
+  const set: SetBot = async (key, value) =>
+    !!(await change('bots.set', { name: bot.name, change: [[key, value]] }));
   return (
     <div className="space-y-5 p-4">
       {asks.on && (

@@ -1,9 +1,9 @@
-//! The app cases of sign-off (ADR-0039): an advisor's verdict on the pull requests of other bots.
+//! The app cases of the pull request check (ADR-0039): an advisor's verdict on the pull requests of other bots.
 #![cfg(debug_assertions)]
 
 mod common;
 
-use common::bots::{done, inside, once, refused, set, with_claude};
+use common::bots::{advisor_log, done, home_of, inside, once, refused, set, with_claude};
 use common::{Live, case};
 use serde_json::{Value, json};
 
@@ -86,15 +86,6 @@ fn ledger(live: &Live) -> Value {
     serde_json::from_str(&live.read(".mesa/default/reports.json")).unwrap()
 }
 
-fn advisor_log(live: &Live) -> Value {
-    live.json(&["advisor", "log", "--json"], &[])["data"].clone()
-}
-
-fn advisor_home(live: &Live) -> String {
-    let home = done(live, &["show", "advisor"])["home"].clone();
-    home.as_str().unwrap().to_owned()
-}
-
 fn record(live: &Live, home: &str, verdict: &str) -> Value {
     let args = [
         "advisor",
@@ -139,7 +130,7 @@ fn a_done_report_waits_for_the_verdict_and_goes_with_it() {
     let kept = ledger(&live);
     assert_eq!(kept["pending"], json!([]));
     assert_eq!(kept["explicit"]["work0001"]["kind"], "blocked");
-    let home = advisor_home(&live);
+    let home = home_of(&live, "advisor");
     let asked = once(&live, &format!("typed-{home}"), "advisor check 12");
     assert!(asked.contains("scout's session work0001"), "{asked}");
     let waits = advisor_log(&live);
@@ -319,7 +310,7 @@ fn a_review_runs_on_another_model_than_the_author() {
 fn changes_that_reach_nobody_go_to_the_parent() {
     let live = advised();
     report(&live);
-    let home = advisor_home(&live);
+    let home = home_of(&live, "advisor");
     // work0001 has no window, so nothing can be typed into it.
     let said = record(&live, &home, "changes");
     assert!(
@@ -373,7 +364,7 @@ fn a_bot_without_its_advisor_gets_its_reports_back() {
 fn a_verdict_is_on_the_commit_that_was_reviewed() {
     let live = advised();
     report(&live);
-    let home = advisor_home(&live);
+    let home = home_of(&live, "advisor");
     let check = ["advisor", "check", "12", "--json"];
     let case = live.json(&check, &inside(&home))["data"].clone();
     assert!(case["do"].as_str().unwrap().contains("--head a1"), "{case}");
@@ -442,7 +433,7 @@ fn a_renamed_bot_keeps_its_waiting_reports() {
 fn an_advisors_claude_refuses_to_push_or_merge() {
     let live = advised();
     report(&live);
-    let argv = common::bots::argv(&live, &advisor_home(&live));
+    let argv = common::bots::argv(&live, &home_of(&live, "advisor"));
     for rule in [
         "Bash(git push:*)",
         "Bash(gh pr merge:*)",

@@ -74,10 +74,7 @@ pub(super) fn replace(
 ) -> Result<(), Failure> {
     let now = crate::shared::state::now_ms();
     yaml_list::update(&file(call), &schema(), HEADER, |all| {
-        let numbers = all
-            .iter()
-            .filter_map(|s| s["id"].as_str()?.strip_prefix('b')?.parse::<u64>().ok());
-        let mut number = numbers.max().unwrap_or(0);
+        let mut number = yaml_list::next_number(all, 'b');
         let away = |idea: &Value| {
             let at = idea["answeredAt"].as_str().and_then(iso_ms);
             at.is_some_and(|at| now - at < AWAY_DAYS * 24 * 3_600_000)
@@ -93,8 +90,8 @@ pub(super) fn replace(
             if dismissed.into_iter().any(|old| same(old, &idea)) {
                 continue;
             }
-            number += 1;
             idea["id"] = json!(format!("b{number}"));
+            number += 1;
             idea["state"] = json!("new");
             idea["at"] = json!(crate::shared::state::iso(now));
             all.push(idea);

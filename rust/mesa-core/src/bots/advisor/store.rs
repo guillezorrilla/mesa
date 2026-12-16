@@ -75,6 +75,26 @@ fn schema() -> S {
     ]))
 }
 
+/// The longest reason an answer or a verdict has.
+pub(super) const REASON_CHARS: usize = 1_000;
+
+/// `given` as an entry keeps it, without what is secret: refused unless it has 1 to `most` characters.
+pub(crate) fn said(
+    config: &Value,
+    what: &str,
+    given: &str,
+    most: usize,
+) -> Result<String, Failure> {
+    let given = crate::shared::schema::js_trim(given);
+    let chars = given.chars().count();
+    if chars == 0 || chars > most {
+        return Err(Failure::usage(format!(
+            "{what} has 1 to {most} characters, not {chars}"
+        )));
+    }
+    Ok(crate::vault::save::Redactor::of(config).whole(given))
+}
+
 pub(crate) fn list_all(call: &Call) -> Result<Vec<Value>, Failure> {
     yaml_list::read(&file(call), &schema())
 }
@@ -86,6 +106,14 @@ pub(crate) fn waits(review: &Value) -> bool {
 /// Whether `entry` is the person's to settle.
 pub(crate) fn needs_person(entry: &Value) -> bool {
     entry["state"] == "needs-you" && entry.get("person").is_none()
+}
+
+/// Why `review` got its verdict: what forces it to the person, then the advisor's reason.
+pub(crate) fn why(review: &Value) -> Vec<&str> {
+    let forced = review["forced"].as_array().into_iter().flatten();
+    let mut why: Vec<&str> = forced.filter_map(Value::as_str).collect();
+    why.extend(review["reason"].as_str());
+    why
 }
 
 /// Whether `review` is of the pull request `pr` of `project`.
@@ -143,10 +171,7 @@ fn replaces(new: &Value, old: &Value) -> bool {
 /// `entry` kept with its id and time, in the place of one it replaces.
 pub(crate) fn put(call: &Call, mut entry: Value) -> Result<Value, Failure> {
     yaml_list::update(&file(call), &schema(), HEADER, |all| {
-        let numbers = all
-            .iter()
-            .filter_map(|s| s["id"].as_str()?.strip_prefix('a')?.parse::<u64>().ok());
-        entry["id"] = json!(format!("a{}", numbers.max().unwrap_or(0) + 1));
+        entry["id"] = json!(format!("a{}", yaml_list::next_number(all, 'a')));
         entry["at"] = json!(crate::shared::state::now_iso());
         let replaced = all.iter().find(|old| replaces(&entry, old));
         let asked = replaced.filter(|_| entry["kind"] == PULL);
@@ -155,12 +180,7 @@ pub(crate) fn put(call: &Call, mut entry: Value) -> Result<Value, Failure> {
         all.retain(|old| !replaces(&entry, old));
         all.push(entry.clone());
         let open = |s: &Value| waits(s) || needs_person(s) && s["kind"] != PULL;
-        let mut drop = all.iter().filter(|s| !open(s)).count().saturating_sub(DONE);
-        all.retain(|s| {
-            let goes = drop > 0 && !open(s);
-            drop -= usize::from(goes);
-            !goes
-        });
+        yaml_list::keep_newest(all, DONE, open);
         Ok(entry)
     })
 }

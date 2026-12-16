@@ -1,5 +1,5 @@
 import type { BotProposal, ProposalKind } from '@mesa/core';
-import { describeAutomation } from '@mesa/core/browser';
+import { describeAutomation, upperFirst } from '@mesa/core/browser';
 import { MODES } from '../../edit/modes';
 import { EVERY } from '../runWords';
 
@@ -22,11 +22,7 @@ function preset([name, choice]: [string, unknown]) {
   const { on, every, weekday } = (choice ?? {}) as Fields;
   if (!on) return `${PRESETS[name] ?? name} off`;
   const often = EVERY.find(([each]) => each === every)?.[1].toLowerCase();
-  const when = often
-    ? ` ${often}`
-    : weekday
-      ? ` on ${text(weekday).replace(/^./, (first) => first.toUpperCase())}`
-      : '';
+  const when = often ? ` ${often}` : weekday ? ` on ${upperFirst(text(weekday))}` : '';
   return `${PRESETS[name] ?? name}${when || ' on'}`;
 }
 
@@ -70,7 +66,7 @@ export function proposalWords(kind: ProposalKind, side: BotProposal['to']): stri
   const words = said();
   // A model, a skill and a name read as they are written.
   const asWritten = kind === 'model' || kind === 'skills' || kind === 'rename';
-  return words ? (asWritten ? words : words.charAt(0).toUpperCase() + words.slice(1)) : 'None';
+  return words ? (asWritten ? words : upperFirst(words)) : 'None';
 }
 
 /** How long an open proposal has left: 23h, 6d. */

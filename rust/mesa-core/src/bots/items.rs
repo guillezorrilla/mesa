@@ -21,10 +21,6 @@ const DONE_CHARS: usize = 3_000;
 const REASON_CHARS: usize = 500;
 const URL_CHARS: usize = 2_000;
 
-fn usage(message: impl Into<String>) -> Failure {
-    Failure::new("usage", message)
-}
-
 pub(crate) fn file(call: &Call) -> PathBuf {
     crate::profile::context::path_of(call, "tasks").into()
 }
@@ -75,10 +71,10 @@ fn checked(text: &str, what: &str, max: usize) -> Result<String, Failure> {
     let text = js_trim(text);
     let chars = text.chars().count();
     if chars == 0 {
-        return Err(usage(format!("{what} is empty")));
+        return Err(Failure::usage(format!("{what} is empty")));
     }
     if chars > max {
-        return Err(usage(format!(
+        return Err(Failure::usage(format!(
             "{what} has at most {max} characters, not {chars}"
         )));
     }
@@ -109,7 +105,11 @@ pub(crate) fn answer(call: &Call) -> Result<ExitCode, Failure> {
                     item["doneMeans"] = json!(checked(value, "what done means", DONE_CHARS)?);
                 }
                 "state" => return move_to(item, gates, value),
-                key => return Err(usage(format!("set title, done or state, not {key}"))),
+                key => {
+                    return Err(Failure::usage(format!(
+                        "set title, done or state, not {key}"
+                    )));
+                }
             }
             item["spec"] = spec(item);
             Ok(())
@@ -118,7 +118,10 @@ pub(crate) fn answer(call: &Call) -> Result<ExitCode, Failure> {
         "bots items close" => edit(call, |item, _| {
             if !is_live(item) {
                 let state = item["state"].as_str().unwrap_or_default();
-                return Err(usage(format!("{} is closed already: {state}", label(item))));
+                return Err(Failure::usage(format!(
+                    "{} is closed already: {state}",
+                    label(item)
+                )));
             }
             free(item)?;
             let reason = call.values.value("reason");
@@ -140,7 +143,7 @@ pub(crate) fn answer(call: &Call) -> Result<ExitCode, Failure> {
             item["seen"] = json!(activity::entries(item).len());
             Ok(())
         }),
-        name => Err(usage(format!("unknown command: {name}"))),
+        name => Err(Failure::usage(format!("unknown command: {name}"))),
     }
 }
 
@@ -167,7 +170,10 @@ fn add(call: &Call) -> Result<ExitCode, Failure> {
         for dep in &wanted {
             let on = &tasks[position(&tasks, dep)?];
             if on["graph"] != graph {
-                return Err(usage(format!("{} is not an item of {name}", label(on))));
+                return Err(Failure::usage(format!(
+                    "{} is not an item of {name}",
+                    label(on)
+                )));
             }
             if !deps.contains(&on["id"]) {
                 deps.push(on["id"].clone());
@@ -214,7 +220,7 @@ fn free(item: &Value) -> Result<(), Failure> {
         return Ok(());
     }
     let worker = item["worker"].as_str().unwrap_or("<worker>");
-    Err(usage(format!(
+    Err(Failure::usage(format!(
         "{} has a worker on it; stop it first: mesa stop {worker}",
         label(item)
     )))
@@ -246,7 +252,7 @@ fn move_to(item: &mut Value, gates: &[Value], state: &str) -> Result<(), Failure
         _ => {
             let message =
                 format!("a state is pending, running, succeeded, failed or cancelled, not {state}");
-            return Err(usage(message));
+            return Err(Failure::usage(message));
         }
     }
     Ok(())
@@ -255,7 +261,7 @@ fn move_to(item: &mut Value, gates: &[Value], state: &str) -> Result<(), Failure
 fn link(item: &mut Value, url: &str) -> Result<(), Failure> {
     let url = checked(url, "the link", URL_CHARS)?;
     if !crate::prs::list::https_url(&url) {
-        return Err(usage(format!("a link is an https URL, not {url}")));
+        return Err(Failure::usage(format!("a link is an https URL, not {url}")));
     }
     let links = item["links"].as_array().cloned().unwrap_or_default();
     if links.iter().any(|l| l["url"] == url) {

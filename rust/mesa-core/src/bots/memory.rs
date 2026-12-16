@@ -7,15 +7,11 @@ use serde_json::{Value, json};
 
 use crate::bots::crew::Crew;
 use crate::bots::note::{self, Change, Recorded};
-use crate::bots::store;
+use crate::bots::{note_text, store};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 
 const FACT_CHARS: usize = 500;
-
-fn usage(message: impl Into<String>) -> Failure {
-    Failure::new("usage", message)
-}
 
 /// The bot named `given`, else the one whose session this runs in; from inside a session, only
 /// its own bot's.
@@ -24,7 +20,7 @@ pub(crate) fn named(call: &Call, given: Option<&str>) -> Result<String, Failure>
     let own = crew.caller_bot();
     let Some(given) = given.or(own) else {
         let message = "name the bot: mesa bots remember <name> \"<fact>\" (only its own sessions leave it out)";
-        return Err(usage(message));
+        return Err(Failure::usage(message));
     };
     let bot = store::get(call, given)?;
     let name = bot["name"].as_str().unwrap_or_default();
@@ -32,7 +28,7 @@ pub(crate) fn named(call: &Call, given: Option<&str>) -> Result<String, Failure>
         let message = format!(
             "only {name}'s own sessions and the person change its memory, readings, reports and items"
         );
-        return Err(usage(message));
+        return Err(Failure::usage(message));
     }
     Ok(name.to_owned())
 }
@@ -45,7 +41,7 @@ pub(crate) fn remember(call: &Call) -> Result<ExitCode, Failure> {
         [fact] => (None, fact),
         [name, fact] => (Some(name.as_str()), fact),
         _ => {
-            return Err(usage(
+            return Err(Failure::usage(
                 "give one fact, in quotes: mesa bots remember <name> \"<fact>\"",
             ));
         }
@@ -68,12 +64,12 @@ pub(crate) fn add(
     let fact = crate::vault::save::Redactor::of(config).whole(&crate::vault::daily::one_line(fact));
     let chars = fact.chars().count();
     if fact.is_empty() {
-        return Err(usage("the fact is empty"));
+        return Err(Failure::usage("the fact is empty"));
     }
     if chars > FACT_CHARS {
         let message =
             format!("a fact has at most {FACT_CHARS} characters, not {chars}: say it shorter");
-        return Err(usage(message));
+        return Err(Failure::usage(message));
     }
     let day = crate::shared::local_time::today();
     let line = format!("{day}: {fact}");
@@ -83,8 +79,8 @@ pub(crate) fn add(
         said: &format!("Bot {name} remembers a fact"),
     };
     let (number, recorded) = note::change(call, config, &of, |body| {
-        note::add_memory(body, &line);
-        Ok(note::memory(body).len())
+        note_text::add_memory(body, &line);
+        Ok(note_text::memory(body).len())
     })?;
     let data = json!({"bot": name, "line": number, "memory": line, "note": note::path(name)});
     let text = format!("{name} remembers (line {number}): {line}");
@@ -101,7 +97,7 @@ pub(crate) fn forget(call: &Call) -> Result<ExitCode, Failure> {
         .parse()
         .ok()
         .filter(|n| *n > 0)
-        .ok_or_else(|| usage(format!("a line is a number from 1, not {line}")))?;
+        .ok_or_else(|| Failure::usage(format!("a line is a number from 1, not {line}")))?;
     let config = crate::profile::config::opened(call)?;
     let of = Change {
         bot: &name,
@@ -109,7 +105,7 @@ pub(crate) fn forget(call: &Call) -> Result<ExitCode, Failure> {
         said: &format!("Bot {name} forgot a fact"),
     };
     let (gone, recorded) = note::change(call, &config, &of, |body| {
-        note::remove_memory(body, number).ok_or_else(|| {
+        note_text::remove_memory(body, number).ok_or_else(|| {
             let message = format!("{name} has no memory line {number}; see mesa bots show {name}");
             Failure::new("not_found", message)
         })

@@ -48,7 +48,7 @@ pub(crate) fn usage(call: &Call) -> Result<ExitCode, Failure> {
         "30" => 30,
         other => {
             let message = format!("--days is 1, 7 or 30, not {other}");
-            return Err(Failure::new("usage", message));
+            return Err(Failure::usage(message));
         }
     };
     let costs = Costs::load(call)?;

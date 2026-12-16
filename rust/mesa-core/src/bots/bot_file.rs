@@ -12,10 +12,6 @@ const KIND: &str = "mesa-bot";
 /// The version this Mesa writes, and the newest it reads.
 const VERSION: u64 = 1;
 
-fn usage(message: impl Into<String>) -> Failure {
-    Failure::new("usage", message)
-}
-
 /// `keys` of `item`, those it has.
 pub(crate) fn only(item: &Value, keys: &[&str]) -> Value {
     let kept = keys
@@ -25,7 +21,7 @@ pub(crate) fn only(item: &Value, keys: &[&str]) -> Value {
 }
 
 /// What the file says of a rule: its name, its trigger and its prompt.
-pub(crate) fn rule_keys() -> Vec<&'static str> {
+fn rule_keys() -> Vec<&'static str> {
     let triggers = TRIGGERS
         .iter()
         .flat_map(|trigger| trigger.1.iter().copied());
@@ -103,12 +99,14 @@ pub(crate) fn texts(value: &Value, f: &impl Fn(&str) -> String) -> Value {
 pub(crate) fn read(text: &str) -> Result<Value, Failure> {
     let file: Value = serde_json::from_str(text).unwrap_or_default();
     if file["kind"] != KIND {
-        return Err(usage("this is not a file of mesa bots export"));
+        return Err(Failure::usage("this is not a file of mesa bots export"));
     }
     match file["version"].as_u64() {
         Some(1..=VERSION) => Ok(texts(&file, &typeable)),
-        Some(0) | None => Err(usage("this file of mesa bots export has no version")),
-        Some(_) => Err(usage(
+        Some(0) | None => Err(Failure::usage(
+            "this file of mesa bots export has no version",
+        )),
+        Some(_) => Err(Failure::usage(
             "a newer Mesa made this file: update Mesa, then import it",
         )),
     }

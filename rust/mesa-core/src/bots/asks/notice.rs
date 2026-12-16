@@ -1,8 +1,9 @@
 //! An ask by someone who may not ask: its run, which never runs, and the Inbox's notice of it.
 
-use serde_json::{Map, Value, json};
+use serde_json::{Map, Value};
 
 use crate::bots::asks::settings::{TAGS, name_of};
+use crate::notifications::inbox::automation_item;
 
 /// The runs of `ledger` without the earlier ask that `refused` takes the place of: one notice for each
 /// person a bot does not take asks from, however often they ask.
@@ -45,15 +46,13 @@ pub(crate) fn items(runs: &[Value]) -> Vec<Value> {
         let (bot, trigger) = (run["rule"]["bot"].as_str()?, &run["trigger"]);
         let who = trigger["author"].as_str().unwrap_or("Someone");
         let place = name_of(trigger["source"].as_str()?);
-        Some(json!({
-            "session": "",
-            "at": trigger["at"],
-            "kind": "automation",
-            "title": format!("{who} asked {bot} on {place}, but may not"),
-            "detail": run["reason"],
-            "fingerprint": format!("asked:{}", run["id"].as_str()?),
-            "target": {"kind": "inbox"},
-        }))
+        Some(automation_item(
+            &trigger["at"],
+            format!("{who} asked {bot} on {place}, but may not"),
+            run["reason"].clone(),
+            format!("asked:{}", run["id"].as_str()?),
+            "inbox",
+        ))
     };
     refused.filter_map(item).collect()
 }

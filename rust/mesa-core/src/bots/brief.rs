@@ -3,7 +3,7 @@
 
 use serde_json::Value;
 
-use crate::bots::{goals, note, setup_brief};
+use crate::bots::{goals, note, note_text, setup_brief};
 use crate::cli::output::Failure;
 
 /// How long the brief may be as a word of the one shell line tmux takes (launch.rs
@@ -15,7 +15,11 @@ const GOALS_BYTES: usize = 1_500;
 pub(crate) fn goal(config: &Value, bot: &Value) -> Result<String, Failure> {
     let name = bot["name"].as_str().unwrap_or_default();
     let body = note::body(config, name)?;
-    Ok(text(bot, note::purpose(&body), &note::memory(&body)))
+    Ok(text(
+        bot,
+        note_text::purpose(&body),
+        &note_text::memory(&body),
+    ))
 }
 
 fn text(bot: &Value, purpose: &str, memory: &[&str]) -> String {

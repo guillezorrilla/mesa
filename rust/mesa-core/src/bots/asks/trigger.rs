@@ -6,42 +6,12 @@ use serde_json::{Map, Value, json};
 
 use crate::automations::forges::Pulls;
 use crate::automations::trackers::View;
+use crate::bots::asks::ask::{ask_of, is_label_of, labelled};
 use crate::bots::asks::look::{Look, stamp};
 use crate::bots::asks::mark::is_marked;
-use crate::bots::asks::settings::{is_on, key, may_ask};
-use crate::shared::schema::js_trim;
-use crate::shared::untrusted::typeable;
-use crate::tickets::remarks::{BOT_LABEL, Comment, Person, bot_labels};
-
-/// How much of an ask reaches a bot; it can read the rest where it was asked.
-const ASK_CHARS: usize = 4_000;
-
-/// What `text` asks of the bot `name`: the words after `@mesa <name>` at its start.
-fn ask_of(text: &str, name: &str) -> Option<String> {
-    let text = typeable(text);
-    let text = js_trim(&text);
-    let (mesa, rest) = text.split_once([' ', '\t'])?;
-    let rest = rest.trim_start_matches([' ', '\t']);
-    let end = rest.find(char::is_whitespace).unwrap_or(rest.len());
-    let (to, ask) = rest.split_at(end);
-    let to = to.trim_end_matches([':', ',']);
-    if !mesa.eq_ignore_ascii_case("@mesa") || !to.eq_ignore_ascii_case(name) {
-        return None;
-    }
-    let ask = js_trim(ask);
-    if ask.chars().count() <= ASK_CHARS {
-        return Some(ask.to_owned());
-    }
-    let cut: String = ask.chars().take(ASK_CHARS).collect();
-    Some(format!("{cut}... (cut)"))
-}
-
-/// Whether the ticket row `ticket` carries the label of the bot `name`.
-pub(crate) fn labelled(ticket: &Value, name: &str) -> bool {
-    bot_labels(ticket)
-        .iter()
-        .any(|l| l[BOT_LABEL.len()..].eq_ignore_ascii_case(name))
-}
+use crate::bots::asks::seen::Keys;
+use crate::bots::asks::settings::{is_on, may_ask};
+use crate::tickets::remarks::{Comment, Person, Remarks};
 
 /// The trigger of an ask in `place` by `by`, `refused` when they may not ask `bot`.
 fn asked(bot: &Value, place: &str, value: String, by: Option<&Person>, at: &str) -> Value {
@@ -62,17 +32,49 @@ struct Place<'a> {
     bot: &'a Value,
     name: &'a str,
     place: &'a str,
-    key: String,
+    keys: Keys,
     seen: &'a mut Map<String, Value>,
     at: &'a str,
 }
 
-impl Place<'_> {
+impl<'a> Place<'a> {
+    /// The asks of `bot` in `place`; none, and what was seen of them forgotten, where it is off.
+    fn on(
+        seen: &'a mut Map<String, Value>,
+        bot: &'a Value,
+        place: &'a str,
+        at: &'a str,
+    ) -> Option<Place<'a>> {
+        let keys = Keys::of(bot, place);
+        if !is_on(bot, place) {
+            seen.retain(|k, _| !k.starts_with(keys.prefix()));
+            return None;
+        }
+        Some(Place {
+            bot,
+            name: bot["name"].as_str().unwrap_or_default(),
+            place,
+            keys,
+            seen,
+            at,
+        })
+    }
+
+    /// Since when what `key` names is watched: none the first time, which is its baseline.
+    fn since(&mut self, key: String) -> Option<i64> {
+        let since = self.seen.get(&key).and_then(Value::as_str);
+        let since = since.and_then(crate::shared::schema::iso_ms);
+        if since.is_none() {
+            self.seen.insert(key, json!(self.at));
+        }
+        since
+    }
+
     /// The trigger of `comment` when it asks the bot, was written after `since` and is new.
     /// shortcut: the id of an ask is kept for good, some 50 bytes each; drop those of closed work if
     /// a ledger ever grows by them.
     fn of_comment(&mut self, comment: &Comment, since: i64) -> Option<Value> {
-        let seen = format!("{}:c:{}", self.key, comment.id);
+        let seen = self.keys.comment(&comment.id);
         if comment.at <= since || self.seen.contains_key(&seen) {
             return None;
         }
@@ -89,9 +91,34 @@ impl Place<'_> {
         Some(trigger)
     }
 
-    fn since(&self, what: &str) -> Option<i64> {
-        let at = self.seen.get(&format!("{}:{what}", self.key))?;
-        crate::shared::schema::iso_ms(at.as_str()?)
+    /// The trigger of the bot's label on `ticket`, as `remarks` tell of it, when it was put there
+    /// after `since` and is new.
+    fn of_label(
+        &mut self,
+        ticket: &Value,
+        remarks: &Remarks,
+        since: i64,
+        now: i64,
+    ) -> Option<Value> {
+        let id = ticket["id"].as_str().unwrap_or_default();
+        let mut labels = remarks.labels.iter();
+        let own = labels.find(|l| is_label_of(&l.name, self.name))?;
+        // When it was put there, as a label taken off and put back asks again.
+        let when = own.at.map_or("now".into(), crate::shared::state::iso);
+        let before = self.seen.insert(self.keys.label(id), json!(when));
+        let new = match (&before, own.at) {
+            (Some(before), Some(_)) => *before != json!(when),
+            (Some(_), None) => false,
+            (None, _) => true,
+        };
+        if !new || own.at.is_some_and(|at| at <= since) {
+            return None;
+        }
+        let value = format!("label:{id}");
+        let mut ask = asked(self.bot, self.place, value, own.by.as_ref(), self.at);
+        ask["url"] = ticket["url"].clone();
+        ask["said"] = json!(crate::shared::state::iso(own.at.unwrap_or(now)));
+        Some(ask)
     }
 }
 
@@ -107,65 +134,38 @@ pub fn triggers(
 ) -> Vec<Value> {
     let at = crate::shared::state::iso(now);
     let mut found = Vec::new();
-    let (bot, name) = (&look.bot, look.bot["name"].as_str().unwrap_or_default());
-    let mut place = |place: &str| {
-        let key = key(bot, place);
-        if !is_on(bot, place) {
-            seen.retain(|k, _| !k.starts_with(&format!("{key}:")));
-            return None;
-        }
-        Some(key)
-    };
-    let tickets = views.and_then(|(provider, views)| Some((provider, views, place(provider)?)));
-    let pulls = pulls.and_then(|(provider, pulls)| Some((provider, pulls, place(provider)?)));
-    if let Some((provider, views, key)) = tickets {
-        let mut place = Place {
-            bot,
-            name,
-            place: provider,
-            key,
-            seen,
-            at: &at,
-        };
+    if let Some((provider, views)) = views
+        && let Some(mut place) = Place::on(seen, &look.bot, provider, &at)
+    {
         found.extend(of_tickets(&mut place, look, views, now));
     }
-    if let Some((provider, pulls, key)) = pulls {
-        let mut place = Place {
-            bot,
-            name,
-            place: provider,
-            key,
-            seen,
-            at: &at,
-        };
-        let since = place.since("prs");
-        if since.is_none() {
-            let based = format!("{}:prs", place.key);
-            place.seen.insert(based, json!(at));
-        }
-        for said in &pulls.comments {
-            let Some(mut trigger) = since.and_then(|s| place.of_comment(&said.comment, s)) else {
-                continue;
-            };
-            trigger["pr"] = crate::shared::js_json::number(said.number);
-            trigger["prUrl"] = json!(said.url);
-            found.push(trigger);
-        }
+    if let Some((provider, pulls)) = pulls
+        && let Some(mut place) = Place::on(seen, &look.bot, provider, &at)
+    {
+        found.extend(of_pulls(&mut place, pulls));
     }
     found
 }
 
-fn of_tickets(place: &mut Place, look: &Look, views: &[View], now: i64) -> Vec<Value> {
-    let mut found = Vec::new();
-    // Each ticket with the view it is first in, and since when one of its views is watched.
+fn of_pulls(place: &mut Place, pulls: &Pulls) -> Vec<Value> {
+    let Some(since) = place.since(place.keys.pulls()) else {
+        return Vec::new();
+    };
+    let of = |said: &crate::automations::forges::PrComment| {
+        let mut trigger = place.of_comment(&said.comment, since)?;
+        trigger["pr"] = crate::shared::js_json::number(said.number);
+        trigger["prUrl"] = json!(said.url);
+        Some(trigger)
+    };
+    pulls.comments.iter().filter_map(of).collect()
+}
+
+/// Each ticket of `views` with the view it is first in, and since when the first watched of its views
+/// is.
+fn watched<'v>(place: &mut Place, views: &'v [View]) -> Vec<(&'v Value, &'v str, Option<i64>)> {
     let mut tickets: Vec<(&Value, &str, Option<i64>)> = Vec::new();
     for view in views {
-        let marker = format!("view:{}", view.name.trim().to_lowercase());
-        let since = place.since(&marker);
-        if since.is_none() {
-            let based = format!("{}:{marker}", place.key);
-            place.seen.insert(based, json!(place.at));
-        }
+        let since = place.since(place.keys.view(&view.name));
         for ticket in &view.tickets {
             match tickets.iter_mut().find(|(t, ..)| t["id"] == ticket["id"]) {
                 Some((_, _, earlier)) => {
@@ -175,18 +175,24 @@ fn of_tickets(place: &mut Place, look: &Look, views: &[View], now: i64) -> Vec<V
             }
         }
     }
-    let stamps = format!("{}:t:", place.key);
+    tickets
+}
+
+fn of_tickets(place: &mut Place, look: &Look, views: &[View], now: i64) -> Vec<Value> {
+    let mut found = Vec::new();
+    let tickets = watched(place, views);
+    let stamps = place.keys.tickets();
     let mut was: HashMap<String, Value> = HashMap::new();
     place.seen.retain(|k, stamp| {
         let id = k.strip_prefix(&stamps);
         was.extend(id.map(|id| (id.to_owned(), stamp.clone())));
         id.is_none()
     });
-    let problem = format!("{}:problem", place.key);
+    let problem = place.keys.problem();
     place.seen.shift_remove(&problem);
     for (ticket, view, since) in tickets {
         let id = ticket["id"].as_str().unwrap_or_default();
-        let (stamped, label) = (format!("{stamps}{id}"), format!("{}:l:{id}", place.key));
+        let (stamped, label) = (place.keys.ticket(id), place.keys.label(id));
         let has_label = labelled(ticket, place.name);
         if !has_label {
             place.seen.shift_remove(&label);
@@ -218,24 +224,8 @@ fn of_tickets(place: &mut Place, look: &Look, views: &[View], now: i64) -> Vec<V
             .iter()
             .filter_map(|c| place.of_comment(c, since))
             .collect();
-        let mut labels = remarks.labels.iter();
-        let own = labels.find(|l| l.name[BOT_LABEL.len()..].eq_ignore_ascii_case(place.name));
-        if let Some(own) = own.filter(|_| has_label) {
-            // When it was put there, as a label taken off and put back asks again.
-            let when = own.at.map_or("now".into(), crate::shared::state::iso);
-            let before = place.seen.insert(label, json!(when));
-            let new = match (&before, own.at) {
-                (Some(before), Some(_)) => *before != json!(when),
-                (Some(_), None) => false,
-                (None, _) => true,
-            };
-            if new && own.at.is_none_or(|at| at > since) {
-                let value = format!("label:{id}");
-                let mut ask = asked(place.bot, place.place, value, own.by.as_ref(), place.at);
-                ask["url"] = ticket["url"].clone();
-                ask["said"] = json!(crate::shared::state::iso(own.at.unwrap_or(now)));
-                asks.push(ask);
-            }
+        if has_label {
+            asks.extend(place.of_label(ticket, remarks, since, now));
         }
         for mut ask in asks {
             ask["ticket"] = json!(id);
@@ -250,7 +240,7 @@ fn of_tickets(place: &mut Place, look: &Look, views: &[View], now: i64) -> Vec<V
 mod tests {
     use super::*;
     use crate::automations::forges::PrComment;
-    use crate::tickets::remarks::{Label, Remarks};
+    use crate::tickets::remarks::Label;
 
     const DAY: i64 = 86_400_000;
 
@@ -289,28 +279,6 @@ mod tests {
             tickets: tickets.collect(),
         };
         ("jira".into(), vec![view])
-    }
-
-    #[test]
-    fn an_ask_starts_a_comment_and_names_the_bot() {
-        let ask = |text: &str| ask_of(text, "scout");
-        assert_eq!(
-            ask("@mesa scout fix it\nand soon").as_deref(),
-            Some("fix it\nand soon")
-        );
-        assert_eq!(ask(" @Mesa  Scout: fix it").as_deref(), Some("fix it"));
-        assert_eq!(ask("@mesa scout").as_deref(), Some(""));
-        for no in [
-            "> @mesa scout fix",
-            "hey @mesa scout",
-            "@mesa scouts fix",
-            "@mesa",
-            "@mesa\nscout x",
-            "",
-        ] {
-            assert_eq!(ask(no), None, "{no}");
-        }
-        assert!(ask(&format!("@mesa scout {}", "x".repeat(5000))).is_some_and(|a| a.len() < 4100));
     }
 
     #[test]

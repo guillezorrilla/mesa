@@ -1,11 +1,10 @@
 import type { Advice } from '@mesa/core';
 import { Pencil } from 'lucide-react';
 import { useState } from 'react';
-import { warningOf } from '@/components/Toast';
+import { FactList } from '@/components/FactList';
 import { Button } from '@/components/ui/button';
 import { AnswerField } from '@/features/sessions/answer/AnswerField';
-import { useAct } from '@/lib/useAct';
-import { useRun } from '@/lib/useCommand';
+import { useChange } from '@/lib/useChange';
 import { AdviceSubject } from '../../advisor/AdviceSubject';
 import { NeedCard } from './NeedCard';
 
@@ -19,16 +18,11 @@ const WORDS = {
 /** What an advisor left to the person: what was asked, what it would say and why, answered here. */
 export function AdviceCard(props: { entry: Advice; asker: string; onDone: () => Promise<void> }) {
   const { entry, asker } = props;
-  const run = useRun();
-  const { act, acting } = useAct();
+  const { change, acting } = useChange(props.onDone);
   const [typing, setTyping] = useState(false);
   const words = WORDS[entry.kind];
   const answer = (of: { answer?: string; because?: string }) =>
-    act(async () => {
-      const done = await run('advisor.answer', { id: entry.id, ...of });
-      await props.onDone();
-      return done && warningOf(done);
-    });
+    change('advisor.answer', { id: entry.id, ...of });
   const offered = entry.options ?? [];
   const options =
     entry.recommendation && !offered.includes(entry.recommendation)
@@ -39,20 +33,12 @@ export function AdviceCard(props: { entry: Advice; asker: string; onDone: () => 
   return (
     <NeedCard label={title} title={<span className="truncate">{title}</span>} at={entry.at}>
       <AdviceSubject entry={entry} />
-      <dl className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-2 gap-y-1">
-        {entry.recommendation && (
-          <>
-            <dt className="text-muted-foreground">Advises</dt>
-            <dd className="whitespace-pre-wrap break-words">{entry.recommendation}</dd>
-          </>
-        )}
-        {why && (
-          <>
-            <dt className="text-muted-foreground">Why you</dt>
-            <dd className="whitespace-pre-wrap break-words">{why}</dd>
-          </>
-        )}
-      </dl>
+      <FactList
+        facts={[
+          ['Advises', entry.recommendation],
+          ['Why you', why],
+        ]}
+      />
       <div className="flex flex-wrap gap-1.5">
         {entry.kind === 'plan' && (
           <Button size="xs" disabled={acting} onClick={() => void answer({ answer: 'go' })}>

@@ -50,7 +50,3 @@ export function NeedAnswer(props: {
     </div>
   );
 }
-
-/** Since when `need` waits, a prompt's being its session's to say. */
-export const needSince = (need: ItemNeed) =>
-  need.kind === 'gate' ? need.gate.at : need.kind === 'question' ? need.question.at : undefined;

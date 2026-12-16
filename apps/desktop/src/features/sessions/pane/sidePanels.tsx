@@ -31,7 +31,7 @@ export type PanelTarget = {
 };
 
 /** What says whether a session can show a panel. */
-export type PanelFacts = {
+type PanelFacts = {
   row: TreeRow;
   /** It coordinates tasks, so it has a Crew before it has any worker. */
   coordinates: boolean;

@@ -22,10 +22,10 @@ export function PauseBotDialog({ bots, bot }: { bots: Bots; bot: Bot }) {
       title={`Pause ${botLabel(bot.name)}?`}
       description="Its rules, check-ins and new messages wait until you resume it."
       submit={{ label: 'Pause', testId: 'pause-bot', disabled: acting }}
-      onCancel={() => bots.openDialog(undefined)}
+      onCancel={() => bots.closeDialog()}
       onSubmit={() =>
         void act(async () => {
-          if (await pause(bot.name, stop && running > 0)) bots.openDialog(undefined);
+          if (await pause(bot.name, stop && running > 0)) bots.closeDialog();
           return undefined;
         })
       }

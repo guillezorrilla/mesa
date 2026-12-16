@@ -1,15 +1,18 @@
-import type { BotItemDetail } from '@mesa/core';
 import { ExternalLink } from '@/components/ExternalLink';
 import { useNavigate } from '@/lib/useNavigate';
-import { entryWords, linkName, type Part, telling } from '../../activity/entryWords';
+import {
+  entryWords,
+  type ItemEntry,
+  linkName,
+  type Part,
+  telling,
+} from '../../activity/entryWords';
 import { stamp } from '../../when';
 
-type Entry = BotItemDetail['activity'][number];
-
 /** Everything that happened to an item, oldest first, each line with its time. */
-export function Timeline({ activity }: { activity: readonly Entry[] }) {
+export function Timeline({ activity }: { activity: readonly ItemEntry[] }) {
   const navigate = useNavigate();
-  const part = (entry: Entry, each: Part) => {
+  const part = (entry: ItemEntry, each: Part) => {
     if (typeof each === 'string') return each;
     if (each.of === 'item') return 'this item';
     const { worker, url } = entry;

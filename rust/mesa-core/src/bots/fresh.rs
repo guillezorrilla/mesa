@@ -6,9 +6,9 @@ use std::process::ExitCode;
 use serde_json::{Value, json};
 
 use crate::bots::crew::{self, Crew};
-use crate::bots::home;
+use crate::bots::{home, store};
 use crate::cli::dispatch::Call;
-use crate::cli::output::{Failure, say_data};
+use crate::cli::output::{Failure, add_warning, say_data};
 
 pub(crate) fn fresh(call: &Call, bot: &Value) -> Result<ExitCode, Failure> {
     let name = bot["name"].as_str().unwrap_or_default();
@@ -18,7 +18,7 @@ pub(crate) fn fresh(call: &Call, bot: &Value) -> Result<ExitCode, Failure> {
         && let Some(why) = busy(call, bot, old)?
     {
         let message = format!("{name} {why}: wait for it, or pass --stop");
-        return Err(Failure::new("usage", message));
+        return Err(Failure::usage(message));
     }
     if let Some(old) = old {
         crate::sessions::ops::archived(call, old)?;
@@ -42,10 +42,7 @@ pub(crate) fn fresh(call: &Call, bot: &Value) -> Result<ExitCode, Failure> {
             warning = crate::sessions::start::launch::join_warnings(warning, Some(lost));
         }
     }
-    if let Some(warning) = warning {
-        said.push_str(&format!("\nwarning: {warning}"));
-        data["warning"] = json!(warning);
-    }
+    add_warning(&mut data, &mut said, warning);
     Ok(say_data(call.json, &data, &said))
 }
 
@@ -64,7 +61,7 @@ fn busy(call: &Call, bot: &Value, old: Option<&str>) -> Result<Option<&'static s
         return Ok(Some("has messages queued from the phone"));
     }
     // Its pause ended the turn, which Claude Code logs nothing of.
-    if bot.get("paused").is_some() {
+    if store::is_paused(bot) {
         return Ok(None);
     }
     let rows = crew::board(call)?;

@@ -48,7 +48,7 @@ export function ExportBotDialog({ bots, bot }: { bots: Bots; bot: Bot }) {
         testId: 'export-bot',
         disabled: acting || !read?.contents || read.of !== lessons.trim(),
       }}
-      onCancel={() => bots.openDialog(undefined)}
+      onCancel={() => bots.closeDialog()}
       onSubmit={() =>
         void act(async () => {
           const folder = await pickFolder();
@@ -56,7 +56,7 @@ export function ExportBotDialog({ bots, bot }: { bots: Bots; bot: Bot }) {
           const out = `${folder}/${file}`;
           const written = await run('bots.export', { name: bot.name, out, lessons: given });
           if (!written) return undefined;
-          bots.openDialog(undefined);
+          bots.closeDialog();
           return said(`Wrote ${written.file}`);
         })
       }

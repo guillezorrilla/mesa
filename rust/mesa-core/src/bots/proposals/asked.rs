@@ -20,10 +20,6 @@ pub(crate) struct Asked {
     pub widens: bool,
 }
 
-fn usage(message: impl Into<String>) -> Failure {
-    Failure::new("usage", message)
-}
-
 /// What `call`, a `mesa bots propose`, asks to change in `bot`, checked as the change will be.
 pub(crate) fn asked(call: &Call, bot: &Value) -> Result<Asked, Failure> {
     let kind = call.arg("kind");
@@ -37,7 +33,7 @@ pub(crate) fn asked(call: &Call, bot: &Value) -> Result<Asked, Failure> {
         _ if KINDS.contains(&kind) => changed_fields(call, bot, kind, &words)?,
         _ => {
             let message = format!("a proposal is one of {}, not {kind}", KINDS.join(", "));
-            return Err(usage(message));
+            return Err(Failure::usage(message));
         }
     };
     let from = match call.values.value("remove").filter(|_| kind == "rule") {
@@ -47,10 +43,10 @@ pub(crate) fn asked(call: &Call, bot: &Value) -> Result<Asked, Failure> {
     if kind == "rule" && from.get("preset").is_some() {
         let message =
             "a Heartbeat or a check-in is changed with mesa bots propose heartbeat or check-ins";
-        return Err(usage(message));
+        return Err(Failure::usage(message));
     }
     if from == to {
-        return Err(usage(format!("{} has that already", name_of(bot))));
+        return Err(Failure::usage(format!("{} has that already", name_of(bot))));
     }
     Ok(Asked { from, to, widens })
 }
@@ -59,8 +55,16 @@ pub(crate) fn asked(call: &Call, bot: &Value) -> Result<Asked, Failure> {
 fn word<'a>(words: &[&'a str], what: &str) -> Result<&'a str, Failure> {
     match words {
         [word] => Ok(word),
-        _ => Err(usage(format!("give {what}, in quotes when it has spaces"))),
+        _ => Err(Failure::usage(format!(
+            "give {what}, in quotes when it has spaces"
+        ))),
     }
+}
+
+/// The `keys` of `item`, with no id when it `is_new`: it gets one once it is applied.
+fn proposed(item: &Value, keys: &[&str], is_new: bool) -> Value {
+    let keys = keys.iter().copied().filter(|key| !is_new || *key != "id");
+    only(item, &keys.collect::<Vec<_>>())
 }
 
 fn goal(call: &Call, bot: &Value, words: &[&str]) -> Result<Value, Failure> {
@@ -82,35 +86,30 @@ fn goal(call: &Call, bot: &Value, words: &[&str]) -> Result<Value, Failure> {
         goals::put(goal, &fields)?;
         Ok(goal.clone())
     })?;
-    let mut goal = only(&changed, GOAL);
-    if call.values.value("id").is_none()
-        && let Some(goal) = goal.as_object_mut()
-    {
-        goal.shift_remove("id");
-    }
-    Ok(goal)
+    let is_new = call.values.value("id").is_none();
+    Ok(proposed(&changed, GOAL, is_new))
 }
 
 /// `<goal> '[{text, measure, target}, {id, state}]'`: new milestones, and changes of those with an id.
 fn milestones(bot: &Value, words: &[&str]) -> Result<Value, Failure> {
     let wanted = "give the goal's id and its milestones: mesa bots propose milestones g1 '[{text: ..., measure: ..., target: ...}]'";
     let [of, definition] = words else {
-        return Err(usage(wanted));
+        return Err(Failure::usage(wanted));
     };
-    let given = crate::shared::yaml::caught(definition).map_err(|_| usage(wanted))?;
+    let given = crate::shared::yaml::caught(definition).map_err(|_| Failure::usage(wanted))?;
     let given = given
         .as_array()
         .filter(|m| (1..=MILESTONES).contains(&m.len()));
-    let given = given.ok_or_else(|| usage(format!("{wanted}, at most {MILESTONES}")))?;
+    let given = given.ok_or_else(|| Failure::usage(format!("{wanted}, at most {MILESTONES}")))?;
     let mut copy = bot.clone();
     let mut asked = Vec::new();
     for item in given {
-        let item = item.as_object().ok_or_else(|| usage(wanted))?;
+        let item = item.as_object().ok_or_else(|| Failure::usage(wanted))?;
         let mut fields = Vec::new();
         for (key, value) in item {
             if !MILESTONE.contains(&key.as_str()) {
                 let message = format!("a milestone has {}, not {key}", MILESTONE.join(", "));
-                return Err(usage(message));
+                return Err(Failure::usage(message));
             }
             // A target such as 0 reads as a number.
             let text = value
@@ -127,7 +126,7 @@ fn milestones(bot: &Value, words: &[&str]) -> Result<Value, Failure> {
             .filter(|(key, _)| *key != "id")
             .map(|(key, text)| (*key, text.as_str()))
             .collect();
-        let mut milestone = goals::change(&mut copy, |goals| {
+        let milestone = goals::change(&mut copy, |goals| {
             let Some(id) = &id else {
                 return goals::add_milestone(goals, of, &fields);
             };
@@ -136,13 +135,7 @@ fn milestones(bot: &Value, words: &[&str]) -> Result<Value, Failure> {
             goals::put(milestone, &fields)?;
             Ok(milestone.clone())
         })?;
-        milestone = only(&milestone, MILESTONE);
-        if id.is_none()
-            && let Some(milestone) = milestone.as_object_mut()
-        {
-            milestone.shift_remove("id");
-        }
-        asked.push(milestone);
+        asked.push(proposed(&milestone, MILESTONE, id.is_none()));
     }
     Ok(json!({"goal": of, "milestones": asked}))
 }
@@ -172,13 +165,15 @@ fn rule(call: &Call, bot: &Value, words: &[&str]) -> Result<(Value, bool), Failu
     }
     let mut input = rules::definition(word(words, "the rule as mesa automations add takes it")?)?;
     let Some(fields) = input.as_object_mut() else {
-        return Err(usage("a rule is {name: ..., when: ..., prompt: ...}"));
+        return Err(Failure::usage(
+            "a rule is {name: ..., when: ..., prompt: ...}",
+        ));
     };
     for (key, own) in [("run", "ask"), ("bot", name_of(bot))] {
         let given = fields.entry(key).or_insert_with(|| json!(own));
         if given != own {
             let message = format!("a bot proposes only rules that ask itself: leave out {key}");
-            return Err(usage(message));
+            return Err(Failure::usage(message));
         }
     }
     Ok((rules::checked(call, input)?, true))

@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { AvatarButton } from '../avatar/AvatarPicker';
 import type { Bots } from '../useBots';
+import { longDay } from '../when';
 import { GoalField } from './GoalField';
 import { NeedRow } from './NeedRow';
 import type { NewBot, Start } from './useNewBot';
@@ -130,7 +131,6 @@ function RuleRow(props: {
 /** Why Mesa suggests it: the sessions that asked for the same work. */
 function Reason(props: { suggestion: BotSuggestion; onDismiss: () => void }) {
   const { sessions, since } = props.suggestion;
-  const day = new Date(since).toLocaleDateString(undefined, { day: 'numeric', month: 'long' });
   const more = sessions.length - 2;
   return (
     <div
@@ -140,7 +140,7 @@ function Reason(props: { suggestion: BotSuggestion; onDismiss: () => void }) {
       <History aria-hidden className="mt-0.5 size-4 shrink-0" />
       <div className="min-w-0 flex-1" title={sessions.map(({ title }) => title).join('\n')}>
         <p className="font-medium text-sm">
-          You started {sessions.length} sessions like this since {day}
+          You started {sessions.length} sessions like this since {longDay(since)}
         </p>
         <Muted size="xs">
           {sessions

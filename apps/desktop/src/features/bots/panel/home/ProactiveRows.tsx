@@ -1,4 +1,5 @@
 import type { BotDetail } from '@mesa/core';
+import { upperFirst } from '@mesa/core/browser';
 import { CalendarCheck, CalendarDays, CalendarRange, HeartPulse } from 'lucide-react';
 import { Muted } from '@/components/Muted';
 import { SectionLabel } from '@/components/SectionLabel';
@@ -10,7 +11,6 @@ import { EVERY } from '../runWords';
 import { WakeRow } from './WakeRow';
 
 const WEEKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
-const capital = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 
 /**
  * How the bot works on its goals by itself: its Heartbeat with its interval, and its daily, weekly
@@ -105,7 +105,7 @@ export function ProactiveRows({
               >
                 {WEEKDAYS.map((day) => (
                   <NativeSelectOption key={day} value={day}>
-                    {capital(day)}s
+                    {upperFirst(day)}s
                   </NativeSelectOption>
                 ))}
               </NativeSelect>

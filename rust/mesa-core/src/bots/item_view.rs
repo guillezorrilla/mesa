@@ -205,7 +205,7 @@ pub(crate) fn show(call: &Call) -> Result<ExitCode, Failure> {
             "{own}, a bot, cannot read another bot's items, and {} is one",
             items::label(item)
         );
-        return Err(Failure::new("usage", message));
+        return Err(Failure::usage(message));
     }
     let mut data = view.row(item);
     data["bot"] = json!(bot);

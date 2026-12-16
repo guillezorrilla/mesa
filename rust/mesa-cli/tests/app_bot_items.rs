@@ -8,14 +8,10 @@ use std::io::{BufRead, BufReader};
 use std::process::{Command, Stdio};
 
 use common::bots::{
-    LEDGER, chat, hook, inside, once, refused, scheduled, scout, tick, with_claude,
+    LEDGER, chat, hook, inside, mesa, once, refused, scheduled, scout, tick, with_claude,
 };
 use common::{Live, case};
 use serde_json::{Value, json};
-
-fn mesa(live: &Live, args: &[&str], env: &[(&str, &str)]) -> Value {
-    live.json(&[args, &["--json"]].concat(), env)["data"].clone()
-}
 
 fn add(live: &Live, title: &str, more: &[&str], env: &[(&str, &str)]) -> Value {
     let args = ["bots", "items", "add", "scout", title, "--done", "It is so"];

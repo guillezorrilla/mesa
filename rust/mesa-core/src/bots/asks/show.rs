@@ -4,6 +4,7 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
+use crate::bots::asks::seen::Keys;
 use crate::bots::asks::settings::{self, PLACES, askers_in, is_on, name_of};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
@@ -27,13 +28,21 @@ const READY: &str = "ready";
 /// are from, and its forge.
 struct Uses {
     tracker: Option<String>,
+    /// Whether any of its tracker's views is read.
+    views: bool,
     sources: Vec<String>,
     forge: Option<&'static str>,
 }
 
+impl Uses {
+    fn has(&self, source: &str) -> bool {
+        self.sources.iter().any(|s| s == source)
+    }
+}
+
 fn uses(call: &Call, project: &str) -> Result<Uses, Failure> {
     let tickets = crate::tickets::views::loaded(call)?;
-    let (tracker, _) = crate::tickets::views::read_views(&tickets, project);
+    let (tracker, read) = crate::tickets::views::read_views(&tickets, project);
     let mut sources: Vec<String> = tracker.iter().cloned().collect();
     let views = crate::tickets::views::followed(&tickets, project);
     let followed = views.iter().filter_map(|v| v["provider"].as_str());
@@ -56,6 +65,7 @@ fn uses(call: &Call, project: &str) -> Result<Uses, Failure> {
     let forge = path.and_then(|e| crate::automations::forges::forge_of(e["path"].as_str()));
     Ok(Uses {
         tracker,
+        views: !read.is_empty(),
         sources,
         forge: forge.map(|(provider, _)| provider),
     })
@@ -83,9 +93,7 @@ fn tickets(call: &Call, place: &str, project: &str, uses: &Uses) -> Value {
             return json!({"state": "unavailable", "reason": "The Keychain does not answer"});
         }
     }
-    let tickets = crate::tickets::views::loaded(call).unwrap_or_default();
-    let (tracker, views) = crate::tickets::views::read_views(&tickets, project);
-    if uses.tracker.as_deref() != Some(place) || tracker.is_none() || views.is_empty() {
+    if uses.tracker.as_deref() != Some(place) || !uses.views {
         let reason = format!("{project} follows no {name} view, so its tickets are not looked at");
         return json!({"state": "not-followed", "reason": reason});
     }
@@ -132,7 +140,7 @@ pub(crate) fn block(call: &Call, bot: &Value) -> Result<Value, Failure> {
     let uses = uses(call, project)?;
     let mut places = Vec::new();
     for (place, name) in PLACES {
-        let from_tickets = uses.sources.iter().any(|s| s == place);
+        let from_tickets = uses.has(place);
         let from_forge = uses.forge == Some(*place);
         let mut parts = Vec::new();
         if from_tickets {
@@ -167,7 +175,7 @@ pub(crate) fn block(call: &Call, bot: &Value) -> Result<Value, Failure> {
             ));
         }
         // Of one ticket, or of the whole place: its views or its pull requests did not read.
-        let problem = format!("{}:problem", settings::key(bot, place));
+        let problem = Keys::of(bot, place).problem();
         let whole = ["trackers", "forges"].into_iter().find_map(|read| {
             let state = ledger.get(read)?.get(project)?;
             let failed = state["provider"] == *place && state["state"] == "unavailable";
@@ -179,7 +187,7 @@ pub(crate) fn block(call: &Call, bot: &Value) -> Result<Value, Failure> {
         places.push(row);
     }
     for (source, name, reason) in NO_ASKS {
-        if uses.sources.iter().any(|s| s == source) {
+        if uses.has(source) {
             places.push(
                 json!({"place": source, "name": name, "on": false, "asks": [],
                 "state": "cannot", "reason": reason, "askers": []}),

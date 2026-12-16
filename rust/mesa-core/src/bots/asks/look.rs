@@ -7,8 +7,9 @@ use serde_json::{Map, Value, json};
 
 use crate::automations::project_read;
 use crate::automations::trackers::{Tracker, View};
-use crate::bots::asks::settings::{is_on, key};
-use crate::bots::asks::trigger::labelled;
+use crate::bots::asks::ask::labelled;
+use crate::bots::asks::seen::Keys;
+use crate::bots::asks::settings::is_on;
 use crate::cli::dispatch::Call;
 use crate::sources::fetch::Sources;
 use crate::tickets::remarks::{self, Remarks};
@@ -44,19 +45,18 @@ fn changed<'a>(
     views: &'a [View],
     now: i64,
 ) -> Vec<(&'a View, &'a Value, i64)> {
-    let key = key(bot, provider);
+    let keys = Keys::of(bot, provider);
     let name = bot["name"].as_str().unwrap_or_default();
     let mut tickets = Vec::new();
     for view in views {
-        let marker = format!("{key}:view:{}", view.name.trim().to_lowercase());
-        let since = seen.get(&marker).and_then(Value::as_str);
+        let since = seen.get(&keys.view(&view.name)).and_then(Value::as_str);
         let Some(since) = since.and_then(crate::shared::schema::iso_ms) else {
             continue;
         };
         for ticket in &view.tickets {
             let id = ticket["id"].as_str().unwrap_or_default();
-            let same = seen.get(&format!("{key}:t:{id}")) == Some(&json!(stamp(ticket, now)));
-            let known = seen.contains_key(&format!("{key}:l:{id}"));
+            let same = seen.get(&keys.ticket(id)) == Some(&json!(stamp(ticket, now)));
+            let known = seen.contains_key(&keys.label(id));
             if !same || labelled(ticket, name) && !known {
                 tickets.push((view, ticket, since));
             }

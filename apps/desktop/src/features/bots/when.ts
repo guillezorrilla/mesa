@@ -5,6 +5,10 @@ export const clock = (at: string | Date) =>
 const monthDay = (at: Date) => at.toLocaleDateString([], { month: 'short', day: 'numeric' });
 const weekday = (at: Date) => at.toLocaleDateString([], { weekday: 'long' });
 
+/** A date in full words: 3 October. */
+export const longDay = (at: string) =>
+  new Date(at).toLocaleDateString([], { day: 'numeric', month: 'long' });
+
 /** A day as a person says it: today, Monday within the week, else its date. */
 export function since(at: string, now: number) {
   const day = new Date(at);

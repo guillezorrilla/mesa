@@ -1,26 +1,24 @@
 import type { BotGoal } from '@mesa/core';
-import { relativeAgo } from '@mesa/core/browser';
+import { relativeAgo, upperFirst } from '@mesa/core/browser';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { IconButton } from '@/components/IconButton';
 import { Muted } from '@/components/Muted';
 import type { GoalMove } from '@/lib/client/botWork';
+import { longDay } from '../../when';
 import { GoalForm } from './GoalForm';
 import { MilestoneRow } from './MilestoneRow';
 import { MoveMenu } from './MoveMenu';
 
 /** Since when the bot works toward it, and when it last took a reading of it. */
 function dates({ createdAt, milestones }: BotGoal) {
-  const since =
-    createdAt &&
-    `Since ${new Date(createdAt).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}`;
+  const since = createdAt && `Since ${longDay(createdAt)}`;
   const read = milestones
     .flatMap(({ readings }) => readings.at(-1)?.at ?? [])
     .sort()
     .at(-1);
   const checked = read ? `checked ${relativeAgo(read, Date.now())}` : 'not checked yet';
-  const said = [since, checked].filter(Boolean).join(', ');
-  return said.charAt(0).toUpperCase() + said.slice(1);
+  return upperFirst([since, checked].filter(Boolean).join(', '));
 }
 
 const reached = ({ milestones }: BotGoal) =>

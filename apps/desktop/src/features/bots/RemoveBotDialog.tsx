@@ -21,7 +21,7 @@ export function RemoveBotDialog({ bots, bot }: { bots: Bots; bot: Bot }) {
     running.length > workers && 'Its chat',
     workers > 0 && `${workers} ${workers === 1 ? 'worker' : 'workers'}`,
   ].filter(Boolean);
-  const close = () => bots.openDialog(undefined);
+  const close = () => bots.closeDialog();
   return (
     <ActionDialog
       testId="remove-bot-dialog"

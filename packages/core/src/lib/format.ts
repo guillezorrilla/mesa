@@ -77,3 +77,6 @@ export const plainLine = (text: string) =>
     .replace(/__([^_]+)__/g, '$1')
     .replace(/(?<![\w*])\*([^*\s][^*]*)\*(?![\w*])/g, '$1')
     .replace(/`([^`]+)`/g, '$1');
+
+/** `text` as a sentence starts it: its first letter a capital. */
+export const upperFirst = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);

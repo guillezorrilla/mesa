@@ -156,6 +156,11 @@ pub fn key_units(key: &str) -> Vec<u16> {
     out
 }
 
+/// The text `key` of `v` holds; empty for none.
+pub fn str_of<'a>(v: &'a Value, key: &str) -> &'a str {
+    v[key].as_str().unwrap_or_default()
+}
+
 /// A JS string `units` reads, held as `key_of` holds it, so Rust's string search and trim act on it as
 /// JS's do (the escape is neither space nor a word character).
 pub fn text_of(v: &Value) -> Option<String> {

@@ -8,7 +8,7 @@ import { guardrailOf } from '../dialogs/GuardrailDialog';
 import { reviewOutcome } from '../review/reviewOutcome';
 
 /** Where Send notes sends: the open file's only (`path`), and to whom (`to`: none is its own). */
-export type NotesSend = { path?: string; to?: string };
+type NotesSend = { path?: string; to?: string };
 
 /**
  * A session's review notes on its Session diff (the `branch` scope), with what changes them, and

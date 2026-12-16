@@ -4,11 +4,11 @@ import { ExternalLink } from '@/components/ExternalLink';
 import { MarkdownView } from '@/components/MarkdownView';
 import { Muted } from '@/components/Muted';
 import { SegmentedControl } from '@/components/SegmentedControl';
-import { useToast, warningOf } from '@/components/Toast';
+import { useToast } from '@/components/Toast';
 import { Button } from '@/components/ui/button';
 import { PROSE } from '@/features/vault/NoteMarkdown';
-import { useAct } from '@/lib/useAct';
-import { useCommand, useRun } from '@/lib/useCommand';
+import { useChange } from '@/lib/useChange';
+import { useCommand } from '@/lib/useCommand';
 import { useSessionEvents } from '@/lib/useSessionEvents';
 import { botLabel } from '../botName';
 import { clock, since } from '../when';
@@ -36,18 +36,11 @@ export function DashboardTab({ work, suggest }: { work: BotWork; suggest?: Sugge
   const { name } = work.bot;
   const { data, error, refresh } = useCommand('bots.dashboard', { name });
   useSessionEvents(() => void refresh());
-  const run = useRun();
   const toast = useToast();
-  const { act, acting } = useAct();
+  const { change, acting } = useChange(refresh);
   const [picked, setPicked] = useState<'draft' | 'kept'>('draft');
   const shown = data?.draft && (picked === 'draft' || !data.kept) ? 'draft' : 'kept';
   const version: DashboardVersion | null | undefined = data?.[shown];
-  const answer = (how: 'bots.dashboardKeep' | 'bots.dashboardDiscard') =>
-    void act(async () => {
-      const done = await run(how, { name });
-      await refresh();
-      return warningOf(done);
-    });
   return (
     <div className="flex min-h-full flex-col">
       <div className="flex-1 space-y-4 p-4">
@@ -116,11 +109,15 @@ export function DashboardTab({ work, suggest }: { work: BotWork; suggest?: Sugge
             size="sm"
             variant="outline"
             disabled={acting}
-            onClick={() => answer('bots.dashboardDiscard')}
+            onClick={() => void change('bots.dashboardDiscard', { name })}
           >
             Discard
           </Button>
-          <Button size="sm" disabled={acting} onClick={() => answer('bots.dashboardKeep')}>
+          <Button
+            size="sm"
+            disabled={acting}
+            onClick={() => void change('bots.dashboardKeep', { name })}
+          >
             Keep
           </Button>
         </footer>

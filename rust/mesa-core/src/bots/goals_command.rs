@@ -111,7 +111,7 @@ fn change(call: &Call) -> Result<ExitCode, Failure> {
             if let Some((next, from)) = next_state(verb) {
                 let now = item["state"].as_str().unwrap_or_default();
                 if !from.contains(&now) {
-                    return Err(Failure::new("usage", format!("{what} {id} is {now}")));
+                    return Err(Failure::usage(format!("{what} {id} is {now}")));
                 }
                 goals::put(item, &[("state", next)])?;
                 return Ok(item.clone());
@@ -123,7 +123,7 @@ fn change(call: &Call) -> Result<ExitCode, Failure> {
                 .collect();
             if fields.is_empty() {
                 let message = "say what to change: --text, --measure or --target";
-                return Err(Failure::new("usage", message));
+                return Err(Failure::usage(message));
             }
             goals::put(item, &fields)?;
             Ok(item.clone())

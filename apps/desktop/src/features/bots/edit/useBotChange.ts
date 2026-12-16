@@ -26,7 +26,7 @@ const wordsOf = (bot: BotDetail) => ({
   advisor: bot.advisor ?? '',
   advisorChecks: checksWord(bot.advisorChecks),
 });
-export type BotWords = ReturnType<typeof wordsOf>;
+type BotWords = ReturnType<typeof wordsOf>;
 
 /**
  * Edit bot's draft of `bot`: its fields as they are in the dialog, the ones that changed, and what

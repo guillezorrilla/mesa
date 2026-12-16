@@ -7,7 +7,7 @@ import { useSessionEvents } from '@/lib/useSessionEvents';
 import type { WorkspaceView } from '@/lib/workspaceView';
 
 /** The bot dialog that is open: a new bot, on a template when one was picked, an imported one, several paused, or what one bot, by its name, is asked. */
-export type BotDialogView =
+type BotDialogView =
   | { kind: 'new'; template?: string }
   | { kind: 'import' | 'pause-several' }
   | { kind: 'edit' | 'remove' | 'pause' | 'fresh' | 'export'; name: string };
@@ -75,7 +75,8 @@ export function useBots(props: {
           setStarting((current) => current.filter((each) => each !== name));
         }
       },
-      openDialog: setDialog,
+      openDialog: (view: BotDialogView) => setDialog(view),
+      closeDialog: () => setDialog(undefined),
       openView: navigateLatest,
       refresh,
     };

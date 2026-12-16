@@ -82,13 +82,7 @@ pub(crate) fn update<T>(
 ) -> Result<T, Failure> {
     yaml_list::update(&file(call), &schema(), HEADER, |all| {
         let out = change(all)?;
-        let closed = all.iter().filter(|p| !is_open(p)).count();
-        let mut drop = closed.saturating_sub(CLOSED);
-        all.retain(|p| {
-            let goes = drop > 0 && !is_open(p);
-            drop -= usize::from(goes);
-            !goes
-        });
+        yaml_list::keep_newest(all, CLOSED, is_open);
         Ok(out)
     })
 }
@@ -113,12 +107,9 @@ pub(crate) fn add(call: &Call, mut proposal: Value) -> Result<Value, Failure> {
         if let Some(same) = all.iter().find(same) {
             let id = same["id"].as_str().unwrap_or_default();
             let message = format!("{id} proposes that already and waits for the person");
-            return Err(Failure::new("usage", message));
+            return Err(Failure::usage(message));
         }
-        let numbers = all
-            .iter()
-            .filter_map(|p| p["id"].as_str()?.strip_prefix('p')?.parse::<u64>().ok());
-        proposal["id"] = json!(format!("p{}", numbers.max().unwrap_or(0) + 1));
+        proposal["id"] = json!(format!("p{}", yaml_list::next_number(all, 'p')));
         all.push(proposal.clone());
         Ok(proposal)
     })

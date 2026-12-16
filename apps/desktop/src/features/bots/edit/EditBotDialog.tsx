@@ -35,7 +35,7 @@ export function EditBotDialog(props: Props & { name: string }) {
       testId="edit-bot-dialog"
       title="Edit bot"
       description="Changes a bot's settings."
-      onCancel={() => props.bots.openDialog(undefined)}
+      onCancel={() => props.bots.closeDialog()}
       onSubmit={() => {}}
       left={null}
       footer={null}
@@ -64,7 +64,7 @@ function EditBot({ bots, projects, bot }: Props & { bot: BotDetail }) {
   const waiting = checked?.changes.some(({ applies }) => applies === 'next-session');
   const waits = (key: string) =>
     checked?.changes.some((each) => each.key === key && each.applies === 'next-session');
-  const close = () => bots.openDialog(undefined);
+  const close = () => bots.closeDialog();
   const save = () =>
     void act(async () => {
       if (!ready) return undefined;

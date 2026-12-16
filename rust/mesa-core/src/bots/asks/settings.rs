@@ -5,6 +5,7 @@ use std::path::Path;
 
 use serde_json::{Map, Value, json};
 
+use crate::bots::asks::seen::Keys;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::shared::schema::js_trim;
@@ -64,7 +65,7 @@ pub(crate) fn put(record: &mut Map<String, Value>, key: &str, text: &str) -> Res
         "off" => off.push(json!(what)),
         _ => {
             let message = format!("{key} is on or off, not {text}");
-            return Err(Failure::new("usage", message));
+            return Err(Failure::usage(message));
         }
     }
     if off.is_empty() {
@@ -77,7 +78,6 @@ pub(crate) fn put(record: &mut Map<String, Value>, key: &str, text: &str) -> Res
 
 /// The askers of `text`, each once.
 fn askers(text: &str) -> Result<Vec<&str>, Failure> {
-    let usage = |message: String| Failure::new("usage", message);
     let mut askers: Vec<&str> = Vec::new();
     for asker in text.split(',').map(js_trim).filter(|a| !a.is_empty()) {
         let (_, login) = split(asker);
@@ -85,14 +85,16 @@ fn askers(text: &str) -> Result<Vec<&str>, Failure> {
             let message = format!(
                 "an asker is a login, an email or an account id, such as github:pebble, not {asker}"
             );
-            return Err(usage(message));
+            return Err(Failure::usage(message));
         }
         if !askers.iter().any(|a| a.eq_ignore_ascii_case(asker)) {
             askers.push(asker);
         }
     }
     if askers.len() > MAX_ASKERS {
-        return Err(usage(format!("a bot has at most {MAX_ASKERS} askers")));
+        return Err(Failure::usage(format!(
+            "a bot has at most {MAX_ASKERS} askers"
+        )));
     }
     Ok(askers)
 }
@@ -148,11 +150,6 @@ pub fn rules(call: &Call) -> Result<Vec<Value>, Failure> {
     Ok(bots.iter().filter_map(rule).collect())
 }
 
-/// Where the ledger's observations keep what was seen of `bot`'s asks in `place`.
-pub(crate) fn key(bot: &Value, place: &str) -> String {
-    format!("asks:{}:{place}", bot["id"].as_str().unwrap_or_default())
-}
-
 /// What was said while `bot` could not be asked is not for it: after `changed`, the fields set, each
 /// place that turned on or moved starts again from now.
 pub(crate) fn start_again(call: &Call, bot: &Value, changed: &[&str]) -> Result<(), Failure> {
@@ -164,9 +161,7 @@ pub(crate) fn start_again(call: &Call, bot: &Value, changed: &[&str]) -> Result<
                 .any(|what| what == "all" || what == place)
     };
     let places = PLACES.iter().filter(|(place, _)| again(place));
-    let keys: Vec<String> = places
-        .map(|(place, _)| format!("{}:", key(bot, place)))
-        .collect();
+    let keys: Vec<Keys> = places.map(|(place, _)| Keys::of(bot, place)).collect();
     let file = crate::profile::context::path_of(call, "automationState");
     let file = Path::new(&file);
     if keys.is_empty() || !file.exists() {
@@ -177,7 +172,7 @@ pub(crate) fn start_again(call: &Call, bot: &Value, changed: &[&str]) -> Result<
             .get_mut("observations")
             .and_then(Value::as_object_mut)
         {
-            seen.retain(|k, _| !keys.iter().any(|key| k.starts_with(key)));
+            seen.retain(|k, _| !keys.iter().any(|key| k.starts_with(key.prefix())));
         }
     })
     .ok_or_else(|| crate::automations::scheduler::refusal(file))

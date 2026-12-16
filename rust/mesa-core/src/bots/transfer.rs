@@ -11,17 +11,13 @@ use crate::automations::rules;
 use crate::bots::command::shown;
 use crate::bots::create::{self, New};
 use crate::bots::crew::{self, Crew};
-use crate::bots::{bot_file, note, proactive, store};
+use crate::bots::{bot_file, note, note_text, proactive, store};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 
 const LEFT_OUT: &str = "Not in it: its memory, chats, reports and readings, its permission mode, keys, project paths and the profile's name.";
 /// The largest file an import or `--lessons` reads.
 const BYTES: u64 = 512 * 1024;
-
-fn usage(message: impl Into<String>) -> Failure {
-    Failure::new("usage", message)
-}
 
 /// Asks the person whether to go on after `said`, what the file holds: `--yes` is their yes, and
 /// with no terminal to ask on nothing is done without it.
@@ -31,24 +27,24 @@ fn agreed(call: &Call, said: &str, question: &str) -> Result<(), Failure> {
     }
     if call.json || !std::io::stdin().is_terminal() {
         let message = "look at what is in the file with --check, then confirm with --yes";
-        return Err(usage(message));
+        return Err(Failure::usage(message));
     }
     eprintln!("{said}\n");
     if crate::decisions::guardrail_gate::confirm(question) {
         return Ok(());
     }
-    Err(usage("nothing was written"))
+    Err(Failure::usage("nothing was written"))
 }
 
 /// The text of the file at `path`.
 fn text_of(path: &Path) -> Result<String, Failure> {
-    let unread = || usage(format!("{} cannot be read as text", path.display()));
+    let unread = || Failure::usage(format!("{} cannot be read as text", path.display()));
     let file = std::fs::File::open(path).map_err(|_| unread())?;
     let mut text = String::new();
     let read = file.take(BYTES + 1).read_to_string(&mut text);
     if read.map_err(|_| unread())? as u64 > BYTES {
         let message = format!("{} is larger than 512 KB", path.display());
-        return Err(usage(message));
+        return Err(Failure::usage(message));
     }
     Ok(text)
 }
@@ -91,14 +87,16 @@ pub(crate) fn export(call: &Call) -> Result<ExitCode, Failure> {
     };
     let file = bot_file::of(
         &bot,
-        note::purpose(&note::body(&config, name)?),
+        note_text::purpose(&note::body(&config, name)?),
         &rules::of_bot(call, name)?,
         &bot_file::lessons(&lessons)?,
     );
     let file = bot_file::texts(&file, &stripped(call, &config)?);
     let out = crate::shared::state::absolute(call.flag("out"))?;
     if std::fs::symlink_metadata(&out).is_ok() {
-        return Err(usage(format!("{out} is there already: pick another name")));
+        return Err(Failure::usage(format!(
+            "{out} is there already: pick another name"
+        )));
     }
     let said = format!("{}{LEFT_OUT}", crate::shared::yaml::write(&file, None));
     let mut data = json!({"bot": name, "file": out, "contents": file, "written": false});
@@ -175,7 +173,7 @@ fn rules_of(call: &Call, file: &Value, bot: &Value) -> Result<(Vec<Value>, Vec<S
             rule["name"] = json!(format!("{name} {said}"));
         }
         let checked = match rules::position(&all, rule["name"].as_str().unwrap_or_default()) {
-            Some(_) => Err(usage("its name is in use")),
+            Some(_) => Err(Failure::usage("its name is in use")),
             None => rules::valid(call, &rule),
         };
         match checked {
@@ -192,7 +190,7 @@ fn plan(call: &Call, config: &Value, file: &Value, name: &str) -> Result<Plan, F
     if store::position(&bots, name).is_some() || note::exists(config, name) {
         let message =
             format!("{name} is in use here, as a bot or a note in bots/: pass --name <new>");
-        return Err(usage(message));
+        return Err(Failure::usage(message));
     }
     let record = |fields: &[(&str, String)]| {
         let new = New {
@@ -257,7 +255,7 @@ pub(crate) fn import(call: &Call) -> Result<ExitCode, Failure> {
             bot.shift_remove("setup");
         }
         for lesson in &plan.lessons {
-            note::add_memory(body, &format!("{day}: {lesson}"));
+            note_text::add_memory(body, &format!("{day}: {lesson}"));
         }
     })?;
     for rule in &plan.rules {

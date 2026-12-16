@@ -3,9 +3,11 @@
 use serde_json::{Value, json};
 
 use crate::bots::crew::Crew;
-use crate::bots::proposals::{kinds, store as proposals};
+use crate::bots::proposals::store as proposals;
+use crate::bots::proposals::summary::summary;
 use crate::bots::store;
 use crate::cli::dispatch::Call;
+use crate::notifications::inbox::{automation_item, title};
 
 /// One item per open proposal, on its bot's Home when it has one.
 pub(crate) fn items(call: &Call) -> Vec<Value> {
@@ -18,25 +20,24 @@ pub(crate) fn items(call: &Call) -> Vec<Value> {
         return Vec::new();
     };
     let item = |proposal: &Value| {
-        let bot = bots.iter().find(|b| b["id"] == proposal["bot"])?["name"].as_str()?;
+        let bot = store::by_id(&bots, &proposal["bot"])?["name"].as_str()?;
         let home = crew.home(bot).and_then(|home| home["id"].as_str());
         let id = proposal["id"].as_str()?;
-        let title = format!("{bot} proposes {}", kinds::summary(proposal));
-        Some(json!({
-            "session": home.unwrap_or_default(),
-            "at": proposal["at"],
-            "kind": "automation",
-            "title": title.chars().take(200).collect::<String>(),
-            "detail": format!(
+        let mut item = automation_item(
+            &proposal["at"],
+            title(&format!("{bot} proposes {}", summary(proposal))),
+            json!(format!(
                 "{} Answer {id} with mesa bots apply or mesa bots decline.",
                 proposal["reason"].as_str()?
-            ),
-            "fingerprint": format!("proposal:{id}"),
-            "target": match home {
-                Some(id) => json!({"kind": "session", "id": id}),
-                None => json!({"kind": "inbox"}),
-            },
-        }))
+            )),
+            format!("proposal:{id}"),
+            "inbox",
+        );
+        if let Some(home) = home {
+            item["session"] = json!(home);
+            item["target"] = json!({"kind": "session", "id": home});
+        }
+        Some(item)
     };
     open.iter().filter_map(item).collect()
 }

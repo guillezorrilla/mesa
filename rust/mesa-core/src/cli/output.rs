@@ -183,6 +183,14 @@ pub fn fail_held(
     exit_of(code)
 }
 
+/// `warning` put in a command's `data` and on the last line of its `text`.
+pub fn add_warning(data: &mut serde_json::Value, text: &mut String, warning: Option<String>) {
+    if let Some(warning) = warning {
+        text.push_str(&format!("\nwarning: {warning}"));
+        data["warning"] = serde_json::json!(warning);
+    }
+}
+
 /// A `MesaError('usage', message)`: exit code 2.
 pub fn usage_error(json: bool, message: &str) -> ExitCode {
     fail(json, "usage", message)
@@ -204,6 +212,10 @@ impl Failure {
             message: message.into(),
             details: None,
         }
+    }
+
+    pub fn usage(message: impl Into<String>) -> Failure {
+        Failure::new("usage", message)
     }
 
     pub fn internal(message: impl Into<String>) -> Failure {

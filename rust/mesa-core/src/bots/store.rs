@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 use crate::agents::permission_modes::BOT_MODE_NAMES;
 use crate::cli::dispatch::Call;
@@ -25,11 +25,7 @@ pub(crate) fn is_name(name: &str) -> bool {
 }
 
 fn schema() -> S {
-    let line = || Text {
-        trim: true,
-        min: 1,
-        max: 200,
-    };
+    let line = || filled(200);
     let bot = obj(vec![
         ("id", line()),
         ("name", Pattern(is_name, "a bot's name is a slug")),
@@ -113,6 +109,15 @@ pub(crate) fn position(bots: &[Value], name: &str) -> Option<usize> {
     })
 }
 
+/// The bot of `bots` with the id `id`, which a rename leaves as it is.
+pub(crate) fn by_id<'a>(bots: &'a [Value], id: &Value) -> Option<&'a Value> {
+    bots.iter().find(|bot| bot["id"] == *id)
+}
+
+pub(crate) fn is_paused(bot: &Value) -> bool {
+    bot.get("paused").is_some()
+}
+
 pub(crate) fn unknown(name: &str) -> Failure {
     Failure::new("not_found", format!("no bot {name}; see mesa bots list"))
 }
@@ -130,4 +135,16 @@ pub(crate) fn update<T>(
     change: impl FnOnce(&mut Vec<Value>) -> Result<T, Failure>,
 ) -> Result<T, Failure> {
     crate::shared::yaml_list::update(&file(call), &schema(), HEADER, change)
+}
+
+/// `change` made to the record of the bot with the id `id`: what it gives, none when the bot is gone.
+pub(crate) fn edit<T>(
+    call: &Call,
+    id: &Value,
+    change: impl FnOnce(&mut Map<String, Value>) -> T,
+) -> Result<Option<T>, Failure> {
+    update(call, |bots| {
+        let bot = bots.iter_mut().find(|bot| bot["id"] == *id);
+        Ok(bot.and_then(Value::as_object_mut).map(change))
+    })
 }
