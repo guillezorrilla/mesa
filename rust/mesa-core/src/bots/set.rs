@@ -143,6 +143,7 @@ pub(crate) fn changed_to(
     let name = words(&bot["name"]);
     if name != was {
         crew::rename(&crew::sessions(call), &crew, &was, &name)?;
+        crate::bots::signoff::store::rename(call, &was, &name)?;
     }
     if pairs
         .iter()

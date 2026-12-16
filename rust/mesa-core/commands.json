@@ -1311,6 +1311,10 @@
           "type": "string",
           "description": "Its project; default: the lead's"
         },
+        "head": {
+          "type": "string",
+          "description": "The commit that was reviewed, as bots signoff check gives it; refused when the pull request has moved on"
+        },
         "by": {
           "type": "string",
           "description": "The worker of yours that reviewed it, when you did not"

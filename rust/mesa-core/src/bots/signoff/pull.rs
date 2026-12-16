@@ -43,6 +43,11 @@ impl Pull {
         format!("PR #{number} ({})", self.text("url"))
     }
 
+    /// The commit it is at, when the forge says.
+    pub fn head(&self) -> Option<&str> {
+        self.detail["headSha"].as_str()
+    }
+
     /// Why it cannot be reviewed yet; none when it can.
     pub fn not_ready(&self) -> Option<String> {
         let state = self.text("state");
@@ -72,7 +77,32 @@ impl Pull {
         let project = crate::projects::registry::project_full(&self.at.path)?;
         let human = project["signoff"]["human"].as_array().into_iter().flatten();
         let human: Vec<&str> = human.filter_map(Value::as_str).collect();
-        Ok(forced::reasons(&self.detail, &human, limit))
+        Ok(forced::reasons(
+            &self.detail,
+            &self.moved_from()?,
+            &human,
+            limit,
+        ))
+    }
+
+    /// Where each file it renames was: `detail` names only where it is now.
+    fn moved_from(&self) -> Result<Vec<String>, Failure> {
+        // shortcut: GitHub only; read the diffstat's old paths when a lead works on Bitbucket.
+        if self.at.provider != "github" {
+            return Ok(Vec::new());
+        }
+        let number = crate::shared::js_json::number_text(self.number);
+        let files = format!("repos/{}/pulls/{number}/files?per_page=100", self.at.repo);
+        let args = ["api", &files, "--jq", ".[].previous_filename // empty"];
+        let ran = crate::shared::process::run("gh", &args, 30);
+        let ran = ran.ok_or_else(|| Failure::internal("gh did not answer in time"))?;
+        if !ran.ok {
+            let why = ran.detail().unwrap_or("it failed").to_owned();
+            return Err(Failure::internal(format!(
+                "gh could not list the files: {why}"
+            )));
+        }
+        Ok(ran.stdout.lines().map(str::to_owned).collect())
     }
 
     /// The session that wrote it; none for one no session of this profile works on.

@@ -723,12 +723,13 @@ For a lead, from its own session: whether a pull request is ready to review, whi
 
 Example: `mesa bots signoff check 12`
 
-### `mesa bots signoff record <pr> <verdict> --reason <string> [--project <string>] [--by <string>]`
+### `mesa bots signoff record <pr> <verdict> --reason <string> [--project <string>] [--head <string>] [--by <string>]`
 
 For a lead, from its own session: its one verdict on a pull request, signed-off, changes or needs-you. Mesa posts it as one comment, sends changes to the session that wrote it, and lets the report that waited go; it never merges or approves
 
 - `--reason <string>` (required): Why, or each change to make
 - `--project <string>`: Its project; default: the lead's
+- `--head <string>`: The commit that was reviewed, as bots signoff check gives it; refused when the pull request has moved on
 - `--by <string>`: The worker of yours that reviewed it, when you did not
 
 Example: `mesa bots signoff record 12 signed-off --reason "Meets every criterion of the issue"`

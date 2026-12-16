@@ -183,8 +183,10 @@ fn check(call: &Call) -> Result<ExitCode, Failure> {
                 case.forced.join("; ")
             ));
         }
+        let head = case.pull.head().map(|head| format!(" --head {head}"));
+        let head = head.unwrap_or_default();
         todo.push(format!(
-            "Then record one verdict: mesa bots signoff record {number} signed-off|changes|needs-you --project {project} --reason \"<why, or each change to make>\". Mesa posts it and tells who has to know."
+            "Then record one verdict: mesa bots signoff record {number} signed-off|changes|needs-you --project {project}{head} --reason \"<why, or each change to make>\". Mesa posts it and tells who has to know."
         ));
     } else {
         let why = not_ready.as_deref().unwrap_or_default();
@@ -248,6 +250,15 @@ fn record(call: &Call) -> Result<ExitCode, Failure> {
     }
     if let Some(why) = case.pull.not_ready() {
         return Err(usage(format!("{} is not ready: {why}", case.pull.named())));
+    }
+    let head = case.pull.head();
+    if head.is_some() && call.values.value("head") != head {
+        return Err(usage(format!(
+            "{} is at commit {} now: --head names the commit you reviewed, as mesa bots signoff check {} gives it; run that again and review what is new",
+            case.pull.named(),
+            head.unwrap_or_default(),
+            case.pull.detail["number"]
+        )));
     }
     let author = case.author.clone().unwrap_or_default();
     let reviewer = case.reviewer(call.values.value("by"))?;

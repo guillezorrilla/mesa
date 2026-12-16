@@ -27,7 +27,11 @@ const SECRET: &str = "Ship the winter timetable";
 fn ago(hours: i64) -> String {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
     let at = now.unwrap().as_secs() as i64 - hours * 3_600;
-    let args = ["-u", "-r", &at.to_string(), "+%Y-%m-%dT%H:%M:%S.000Z"];
+    let (flag, at) = match cfg!(target_os = "macos") {
+        true => ("-r", at.to_string()),
+        false => ("-d", format!("@{at}")),
+    };
+    let args = ["-u", flag, &at, "+%Y-%m-%dT%H:%M:%S.000Z"];
     let date = std::process::Command::new("/bin/date").args(args).output();
     String::from_utf8(date.unwrap().stdout)
         .unwrap()
@@ -230,6 +234,25 @@ fn a_dismissed_suggestion_stays_away_for_90_days() {
             .unwrap()
             .len(),
         1
+    );
+}
+
+#[test]
+fn a_look_at_one_project_keeps_the_suggestions_of_the_others() {
+    let live = twelve();
+    answers(&live, &[idea(&ids(0, 6))]);
+    done(&live, &["suggest"]);
+    let file = ".mesa/default/bot-suggestions.yaml";
+    let kept = live.read(file);
+    live.write(
+        file,
+        &kept.replace("project: lantern-cove", "project: harbor"),
+    );
+    done(&live, &["suggest", "--project", "lantern-cove"]);
+    let kept = live.read(file);
+    assert!(
+        kept.contains("project: harbor") && kept.contains("project: lantern-cove"),
+        "{kept}"
     );
 }
 

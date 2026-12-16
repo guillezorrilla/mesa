@@ -70,6 +70,23 @@ pub(crate) fn last<'a>(all: &'a [Value], project: &str, pr: f64) -> Option<&'a V
     all.iter().rev().find(|s| is_of(s, project, pr))
 }
 
+/// The bot `was` is `now` in each record of what it wrote or reviewed.
+pub(crate) fn rename(call: &Call, was: &str, now: &str) -> Result<(), Failure> {
+    if !file(call).exists() {
+        return Ok(());
+    }
+    yaml_list::update(&file(call), &schema(), HEADER, |all| {
+        for signoff in all {
+            for who in ["author", "reviewer"] {
+                if signoff.get(who).is_some_and(|runner| runner["bot"] == was) {
+                    signoff[who]["bot"] = json!(now);
+                }
+            }
+        }
+        Ok(())
+    })
+}
+
 /// `signoff` kept, in the place of one of the same pull request that waits; its id.
 pub(crate) fn put(call: &Call, mut signoff: Value) -> Result<Value, Failure> {
     yaml_list::update(&file(call), &schema(), HEADER, |all| {

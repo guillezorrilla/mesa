@@ -27,7 +27,8 @@ fn line(max: usize) -> S {
 pub(super) fn said() -> Vec<(&'static str, S)> {
     vec![
         ("name", line(60)),
-        ("purpose", line(1_000)),
+        // All of it is shown before the person says yes: it is what the bot's rule does.
+        ("purpose", line(200)),
         ("goal", line(200)),
         ("does", Items(Box::new(line(200)), 1, 3)),
         ("sessions", list(text())),
@@ -85,6 +86,7 @@ fn held(given: &Value, sessions: &[Value], templates: &[Value]) -> Option<Value>
             idea[key] = value.clone();
         }
     }
+    idea.get("when")?;
     as_template(&idea, templates).ok()?;
     Some(idea)
 }
@@ -119,7 +121,7 @@ pub(super) fn as_template(idea: &Value, templates: &[Value]) -> Result<Value, Fa
     made["id"] = json!(id.unwrap_or_default());
     made["group"] = json!("From my sessions");
     made["name"] = idea["name"].clone();
-    made["pitch"] = json!(crate::shared::untrusted::short(text("purpose"), 200));
+    made["pitch"] = idea["purpose"].clone();
     made["purpose"] = idea["purpose"].clone();
     made["does"] = idea["does"].clone();
     made["goals"][0]["text"] = idea["goal"].clone();
@@ -199,6 +201,13 @@ mod tests {
             let (held, dropped) = read(&answer(change), &sessions(), &[]).unwrap();
             assert_eq!((held.len(), dropped), (0, 1));
         }
+        // A template it names gives it no trigger.
+        let untimed = answer(|idea| {
+            idea["template"] = json!("tides");
+            idea["trigger"] = Value::Null;
+        });
+        let tides = json!({"id": "tides", "goals": [{}], "rules": []});
+        assert_eq!(read(&untimed, &sessions(), &[tides]).unwrap().1, 1);
         assert!(read("Nothing repeats.", &sessions(), &[]).is_err());
         assert_eq!(
             read(r#"{"suggestions": []}"#, &sessions(), &[])

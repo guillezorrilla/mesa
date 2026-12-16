@@ -118,7 +118,7 @@ fn suggest(call: &Call) -> Result<ExitCode, Failure> {
         ))),
     };
     let (ideas, dropped) = found.map_err(|failure| failure.with(json!({"run": data["run"]})))?;
-    store::replace(call, ideas)?;
+    store::replace(call, project, ideas)?;
     let open = waiting(call, &config, &templates, project)?;
     let kept = crate::receipts::write::record(
         call,

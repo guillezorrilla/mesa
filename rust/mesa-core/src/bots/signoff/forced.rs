@@ -84,10 +84,16 @@ fn is_dependency(path: &str) -> bool {
 }
 
 /// Why the pull request `detail`, as `mesa prs show` reads it, needs the person, each reason with the
-/// path it is about: none when the review decides.
-pub(crate) fn reasons(detail: &Value, human: &[&str], limit: u64) -> Vec<String> {
+/// path it is about: none when the review decides. `moved_from` is where the files it renames were.
+pub(crate) fn reasons(
+    detail: &Value,
+    moved_from: &[String],
+    human: &[&str],
+    limit: u64,
+) -> Vec<String> {
     let files = detail["files"].as_array().map_or(&[][..], Vec::as_slice);
-    let paths: Vec<&str> = files.iter().filter_map(|f| f["path"].as_str()).collect();
+    let paths = files.iter().filter_map(|f| f["path"].as_str());
+    let paths: Vec<&str> = paths.chain(moved_from.iter().map(String::as_str)).collect();
     let mut reasons = Vec::new();
     let mut first = |what: &str, is: &dyn Fn(&str) -> bool| {
         if let Some(path) = paths.iter().find(|path| is(&path.to_lowercase())) {
@@ -113,7 +119,7 @@ pub(crate) fn reasons(detail: &Value, human: &[&str], limit: u64) -> Vec<String>
             "it changes {lines} lines, over the limit of {limit}"
         ));
     }
-    if paths.len() >= FILES {
+    if files.len() >= FILES {
         reasons.push(format!(
             "it changes {FILES} files or more, and Mesa reads no more of them"
         ));
@@ -129,7 +135,7 @@ mod tests {
     fn of(paths: &[&str], lines: u64) -> Vec<String> {
         let files: Vec<Value> = paths.iter().map(|path| json!({"path": path})).collect();
         let detail = json!({"files": files, "additions": lines, "deletions": 0});
-        reasons(&detail, &["billing", "docs/*.md", "src/Auth/"], 400)
+        reasons(&detail, &[], &["billing", "docs/*.md", "src/Auth/"], 400)
     }
 
     #[test]

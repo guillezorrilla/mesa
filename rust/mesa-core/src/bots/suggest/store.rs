@@ -65,8 +65,13 @@ fn same(a: &Value, b: &Value) -> bool {
     one || alike(&about(a), &about(b))
 }
 
-/// `ideas` kept in the place of those nobody answered, but for what was dismissed in the last 90 days.
-pub(super) fn replace(call: &Call, ideas: Vec<Value>) -> Result<(), Failure> {
+/// `ideas` kept in the place of those nobody answered, of `project` alone when the run was about it, but
+/// for what was dismissed in the last 90 days.
+pub(super) fn replace(
+    call: &Call,
+    project: Option<&str>,
+    ideas: Vec<Value>,
+) -> Result<(), Failure> {
     let now = crate::shared::state::now_ms();
     yaml_list::update(&file(call), &schema(), HEADER, |all| {
         let numbers = all
@@ -77,8 +82,12 @@ pub(super) fn replace(call: &Call, ideas: Vec<Value>) -> Result<(), Failure> {
             let at = idea["answeredAt"].as_str().and_then(iso_ms);
             at.is_some_and(|at| now - at < AWAY_DAYS * 24 * 3_600_000)
         };
+        let elsewhere = |idea: &Value| project.is_some_and(|project| idea["project"] != project);
         // The rest has nothing more to say.
-        all.retain(|idea| idea["state"] != "new" && away(idea));
+        all.retain(|idea| match idea["state"] == "new" {
+            true => elsewhere(idea),
+            false => away(idea),
+        });
         for mut idea in ideas {
             let dismissed = all.iter().filter(|old| old["state"] == "dismissed");
             if dismissed.into_iter().any(|old| same(old, &idea)) {

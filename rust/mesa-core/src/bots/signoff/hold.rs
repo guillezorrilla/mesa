@@ -72,26 +72,29 @@ pub(crate) fn taken(
     let branch = child["worktree"]["branch"]
         .as_str()
         .or(child["gitBranch"].as_str());
-    let number = pull::linked(&at, said).or_else(|| pull::open_on(&at, branch?));
+    // Its own branch first: a report may link to another pull request before its own.
+    let own = branch.and_then(|branch| pull::open_on(&at, branch));
+    let number = own.or_else(|| pull::linked(&at, said));
     let Some(number) = number else {
         return Ok(Report::Goes(report));
     };
     let name = text(&lead, "name").to_owned();
+    let unsigned = |mut report: Value, why: &str| {
+        let number = crate::shared::js_json::number_text(number);
+        let message = text(&report, "message");
+        let message = format!("{message}\nPR #{number} is not signed off by {name}: {why}");
+        report["message"] = json!(message);
+        Ok(Report::Goes(report))
+    };
     let pull = match pull::Pull::read(call, project, number) {
         Ok(pull) => pull,
         // With no forge to ask, a worker would be stuck: the report goes, and says what it lacks.
-        Err(failure) => {
-            let mut report = report;
-            let message = format!(
-                "{}\nPR #{} is not signed off by {name}: {}",
-                text(&report, "message"),
-                crate::shared::js_json::number_text(number),
-                failure.message
-            );
-            report["message"] = json!(message);
-            return Ok(Report::Goes(report));
-        }
+        Err(failure) => return unsigned(report, &failure.message),
     };
+    // No verdict can change it any more, and its session can do nothing about that.
+    if let Some(state @ ("merged" | "closed")) = pull.detail["state"].as_str() {
+        return unsigned(report, &format!("it is {state} already"));
+    }
     if let Some(why) = pull.not_ready() {
         let message = format!(
             "{} is not ready for {name} to sign off: {why}. Fix what fails, wait for its checks, then run mesa report done again; mesa report failed or blocked still goes to your parent",
@@ -110,6 +113,13 @@ pub(crate) fn taken(
             return Err(Failure::new("usage", message));
         }
         return Ok(Report::Goes(with_verdict(report, &name, last)));
+    }
+    // One report waits for a pull request: that of another session goes to its parent now.
+    let other = store::last(&all, project, number)
+        .filter(|last| store::waits(last) && last["author"]["session"] != child["id"]);
+    if let Some(other) = other {
+        let reason = format!("session {} reported on it since", text(&child, "id"));
+        let_go(call, other, &reason)?;
     }
     let config = crate::profile::config::opened(call)?;
     let author = pull::runner(&config, &crew, &child);

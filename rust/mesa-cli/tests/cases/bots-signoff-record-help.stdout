@@ -5,6 +5,7 @@ For a lead, from its own session: its one verdict on a pull request, signed-off,
 Flags:
   --reason <string>   Why, or each change to make
   --project <string>  Its project; default: the lead's
+  --head <string>     The commit that was reviewed, as bots signoff check gives it; refused when the pull request has moved on
   --by <string>       The worker of yours that reviewed it, when you did not
 
 Global flags:
