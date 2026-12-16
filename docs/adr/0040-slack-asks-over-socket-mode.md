@@ -1,6 +1,6 @@
 # ADR-0040: A bot is asked from Slack over a socket the Mac opens
 
-Status: proposed
+Status: accepted (owner, 2026-12-15)
 Date: 2026-12-15
 
 ## Context
@@ -37,7 +37,7 @@ A Slack ask here is an accepted mention of the app's bot user, sent to one Bot. 
 - The owner created an app from the manifest in #1418 in a free test workspace on 2026-12-14, and Slack accepted it. That manifest and the measured run had two bot scopes, `app_mentions:read` and `chat:write`. With them, on 2026-12-16, `users.info` answered `missing_scope` and asked for `users:read`, and `conversations.info` asked for `channels:read` (`groups:read` for a private channel). The third scope has not been run; what it opens is from [its page](https://docs.slack.dev/reference/scopes/users.read).
 - Links and pings: [unfurling](https://docs.slack.dev/messaging/unfurling-links-in-messages) ("set both `unfurl_links` and `unfurl_media` to `false` when posting messages to stop Slack from crawling a link") and [escaping text](https://docs.slack.dev/messaging/formatting-message-text#escaping), read 2026-12-16.
 - The author's team: the mentions of the run had a `team` field, which the `app_mention` page does not show or define. For a shared channel, [Slack Connect](https://docs.slack.dev/apis/slack-connect#data) says the outer `team_id` is the workspace the message came from, and also that it is the first of the users who installed the app; those differ for an outside author. No shared channel was tried.
-- The measured run of 2026-12-16, in the spike: a mention in a thread carries its parent's `ts`; one message gave one event, also when edited; an event not acknowledged came again after about 3 seconds, 1 minute and 5 minutes with the same event id and a new envelope id; the app's own messages gave no event. A mention sent while the listener was frozen for 2 min 42 s came 6 min 8 s after it was sent, by the last retry. A mention sent in a longer gap, with the Mac asleep: not measured yet, and added here before this ADR is accepted.
+- The measured run of 2026-12-16, in the spike: a mention in a thread carries its parent's `ts`; one message gave one event, also when edited; an event not acknowledged came again after about 3 seconds, 1 minute and 5 minutes with the same event id and a new envelope id; the app's own messages gave no event. A mention sent while the listener was frozen for 2 min 42 s came 6 min 8 s after it was sent, by the last retry. A mention sent in a gap longer than the retries: not measured yet; a ten-minute freeze is running.
 
 ## Consequences
 

@@ -1,6 +1,6 @@
 # Slack Socket Mode: what a mention does when nobody is listening
 
-Date: 2026-12-15. Issue #1312, epic #1311, decision [ADR-0040](../adr/0040-slack-asks-over-socket-mode.md). Status: draft. Run on 2026-12-16 UTC; a mention sent while the Mac sleeps is not measured yet.
+Date: 2026-12-15. Issue #1312, epic #1311, decision [ADR-0040](../adr/0040-slack-asks-over-socket-mode.md). Status: draft. Run on 2026-12-16 UTC; a mention sent in a gap longer than Slack's retries is not measured yet.
 
 ## Question
 
@@ -70,15 +70,15 @@ Is it delivered on reconnect, late, or lost?
 
 - **Docs:** not said. If the HTTP retries hold for a socket, the last is about 6 minutes after the mention.
 - **Run:** the owner replaced the ten-minute sleep of #1312 with a frozen listener. This was a freeze and not a sleep: the script's process was stopped (`SIGSTOP`) for 2 min 42 s, 05:54:18 to 05:57:00, while the Mac stayed awake and online. A person sent one mention at 05:54:40, 22 s into the freeze.
-- **Seen:** late, not lost. On the thaw the old socket was closed (code 1006) and a new one said `hello` in about a second, but the mention did not come with it. It came once, at 06:00:48, on the new connection: 6 min 8 s after it was sent and 3 min 48 s after the thaw, with `retry_attempt` 3 and `retry_reason` `timeout`. The three deliveries before it never reached the script. So the retry schedule brought it, not the reconnect. The freeze was shorter than that schedule, so this says nothing about a longer gap; the overnight sleep does.
+- **Seen:** late, not lost. On the thaw the old socket was closed (code 1006) and a new one said `hello` in about a second, but the mention did not come with it. It came once, at 06:00:48, on the new connection: 6 min 8 s after it was sent and 3 min 48 s after the thaw, with `retry_attempt` 3 and `retry_reason` `timeout`. The three deliveries before it never reached the script. So the retry schedule brought it, not the reconnect. The freeze was shorter than that schedule, so this says nothing about a longer gap; the next section does.
 - **Bears on:** whether a catch-up issue is needed, and #1418's out-of-scope line.
 
-## A mention sent while the Mac sleeps overnight
+## A mention sent in a freeze longer than the retries
 
 Is it delivered on reconnect, late, or lost?
 
 - **Docs:** not said.
-- **Run:** not measured yet.
+- **Run:** the owner replaced the two-hour sleep of #1312 with a second freeze, of about ten minutes from 06:02:08. Again a freeze and not a sleep.
 - **Seen:** not measured yet.
 - **Bears on:** the same.
 
