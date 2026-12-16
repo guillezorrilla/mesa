@@ -188,7 +188,9 @@ fn one_listener_runs_and_connecting_or_disconnecting_lets_it_go() {
     live.json(&["slack", "disconnect", "--json"], &slack.env());
     assert_eq!(listener.ended(), Some(0));
     assert!(!live.home.join(plist).exists());
-    assert!(!live.home.join(".mesa/default/slack-listener.json").exists());
+    for file in ["slack-listener.json", "slack.json"] {
+        assert!(!live.home.join(".mesa/default").join(file).exists());
+    }
 
     slack.connect(&live);
     let off = live.json(&["slack", "serve", "--uninstall", "--json"], &slack.env());
@@ -196,6 +198,86 @@ fn one_listener_runs_and_connecting_or_disconnecting_lets_it_go() {
     assert_eq!(status(&live, &slack)["installed"], false);
     live.json(&["slack", "serve", "--install", "--json"], &slack.env());
     assert!(live.home.join(plist).exists());
+}
+
+/// `payload` as Slack's Delayed Events send it an hour later.
+fn retried(envelope: &str, payload: &Value) -> Value {
+    json!({"type": "events_api", "envelope_id": envelope, "payload": payload,
+        "retry_attempt": 4, "retry_reason": "timeout"})
+}
+
+#[test]
+fn a_retry_an_hour_after_a_missed_delivery_is_one_mention() {
+    let live = Live::new();
+    let slack = Slack::new(&live);
+    slack.connect(&live);
+    let _listener = slack.listen(&live);
+    let hour_ago = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+    let sent = hour_ago
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let mut said = mention("Ev0001", "U0OWNER", TEXT);
+    said["event_time"] = json!(sent);
+    said["event"]["ts"] = json!(format!("{sent}.000100"));
+    // Missed: it could not be saved, so it was not acked.
+    live.write(".mesa/default/slack.json", "{\"mentions\": 1}");
+    slack.say(
+        1,
+        json!({"type": "events_api", "envelope_id": "e1", "payload": said}),
+    );
+    slack.say(1, json!({"type": "interactive", "envelope_id": "e2"}));
+    until("the ack of what came next", || !slack.acks().is_empty());
+    std::fs::remove_file(live.home.join(".mesa/default/slack.json")).unwrap();
+    slack.cut(1);
+    until("the second connection", || slack.links() == 2);
+    slack.say(2, retried("e3", &said));
+    until("the ack of the retry", || slack.acks().len() == 2);
+    assert_eq!(slack.acks()[1], (2, "e3".to_owned()));
+    assert_eq!(kept(&live, 1)[0]["decision"], "accepted");
+}
+
+#[test]
+fn a_retry_of_a_handled_mention_is_dropped_by_the_next_listener_too() {
+    let live = Live::new();
+    let slack = Slack::new(&live);
+    slack.connect(&live);
+    let listener = slack.listen(&live);
+    let said = mention("Ev0001", "U0OWNER", TEXT);
+    slack.send(1, "e1", &said);
+    let mut handled = kept(&live, 1)[0].clone();
+    drop(listener);
+    // Handled three days ago, longer than Slack goes on.
+    handled["at"] = json!(days_ago(3));
+    let before = json!({"mentions": [handled]});
+    live.write(".mesa/default/slack.json", &before.to_string());
+    let listener = slack.listen(&live);
+    slack.say(2, retried("e2", &said));
+    until("the ack of the retry", || slack.acks().len() == 2);
+    // What comes next is handled, so the retry was seen to before it.
+    slack.send(2, "e3", &mention("Ev0002", "U0OWNER", TEXT));
+    let held = kept(&live, 2);
+    assert_eq!((&held[0], &held[1]["id"]), (&handled, &json!("Ev0002")));
+    assert!(
+        !listener.printed().contains("Ev0001"),
+        "{}",
+        listener.printed()
+    );
+}
+
+/// The time `days` days ago, as the records keep it, from macOS's date or Linux's.
+fn days_ago(days: u64) -> String {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    let at = now.unwrap().as_secs() - days * 24 * 60 * 60;
+    let form = "+%Y-%m-%dT%H:%M:%S.000Z";
+    let date = format!("date -u -r {at} {form} 2>/dev/null || date -u -d @{at} {form}");
+    let ran = std::process::Command::new("/bin/sh")
+        .args(["-c", &date])
+        .output();
+    String::from_utf8(ran.unwrap().stdout)
+        .unwrap()
+        .trim()
+        .to_owned()
 }
 
 /// A stopped process sees the clock jump as one does when the Mac wakes.

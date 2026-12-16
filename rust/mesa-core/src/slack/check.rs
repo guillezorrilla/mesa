@@ -32,15 +32,15 @@ fn verdict(slack: &Value, mention: &Value) -> Verdict {
     let Some(user) = user else {
         return Verdict::Quietly("no-author");
     };
+    if slack["asks"] == false && slack["me"] != user {
+        return Verdict::Quietly("asks-off");
+    }
     // No team is no proof of this one: a channel shared with another company has outsiders.
     if mention["team"].as_str() != slack["teamId"].as_str() {
         return Verdict::Refused("other-team");
     }
     if slack["me"] == user {
         return Verdict::Accepted("me");
-    }
-    if slack["asks"] == false {
-        return Verdict::Quietly("asks-off");
     }
     match settings::asker(slack, user) {
         true => Verdict::Accepted("asker"),
@@ -73,7 +73,11 @@ pub(crate) fn check(call: &Call, file: &Path, mention: &Value) -> Result<bool, F
         Verdict::Refused(why) => ("refused", why, !told(&mentions::all(file), mention)),
     };
     let bot = match tell {
-        true => tokens::read(&crate::profile::context::current(call))?.map(|t| t.bot),
+        // Without the token they are refused all the same, with no names and no note.
+        true => tokens::read(&crate::profile::context::current(call))
+            .ok()
+            .flatten()
+            .map(|t| t.bot),
         false => None,
     };
     let named = |id: &Value| name(bot.as_deref()?, id.as_str()?).ok().flatten();
@@ -141,6 +145,8 @@ mod tests {
         assert_eq!(verdict(&slack, &by_app), Verdict::Ignored("bot"));
         slack["asks"] = json!(false);
         assert_eq!(of(&slack, "U0WREN"), Verdict::Quietly("asks-off"));
+        let outside = verdict(&slack, &said("U0WREN", "T0OTHER"));
+        assert_eq!(outside, Verdict::Quietly("asks-off"));
         assert_eq!(of(&slack, "U0OWNER"), Verdict::Accepted("me"));
     }
 }

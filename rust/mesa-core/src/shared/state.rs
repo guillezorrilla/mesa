@@ -352,6 +352,11 @@ pub enum Change<R, E> {
     Original,
 }
 
+/// `file` removed under its lock, no file being no failure.
+pub fn remove(file: &Path) -> Option<()> {
+    change_json::<(), ()>(file, |_| Change::Remove(()))?.ok()
+}
+
 /// `changeJson`: under `<file>.lock`, `change` gets the current value (`None` with no file); the
 /// next is written whole (`JSON.stringify(next, null, 2)`) only when its text differs, a new file
 /// 0600 and an old one keeping its mode. `change` validates the value as the schema would.

@@ -44,10 +44,8 @@ pub(crate) fn parse(given: &str) -> Result<Tokens, Failure> {
     Ok(tokens)
 }
 
-/// The Keychain's answer, or why there is none.
 fn answered<T>(read: Option<Result<T, String>>) -> Result<T, Failure> {
-    read.unwrap_or_else(|| Err("the Keychain's answer could not be read".into()))
-        .map_err(Failure::internal)
+    keychain::answered(read).map_err(Failure::internal)
 }
 
 /// Both tokens; none when either is missing.

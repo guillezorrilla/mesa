@@ -8,8 +8,9 @@ use serde_json::{Map, Value, json};
 use crate::cli::dispatch::Call;
 use crate::shared::state;
 
-/// How many settled mentions are kept. Slack sends one again for five minutes at most.
-const KEPT: usize = 500;
+/// How long a settled mention is kept, so that its event counts once however late Slack sends it
+/// again: an app's Delayed Events go on for a day.
+const KEPT_MS: i64 = 7 * 24 * 60 * 60 * 1000;
 const UNTOLD: &str = "refusedUntold";
 
 pub(crate) fn file(call: &Call) -> PathBuf {
@@ -63,7 +64,8 @@ pub(crate) fn save(file: &Path, mention: Value) -> Option<bool> {
             return Some(false);
         }
         held.push(mention);
-        crate::shared::yaml_list::keep_newest(held, KEPT, |m| m.get("text").is_some());
+        let since = state::iso(state::now_ms() - KEPT_MS);
+        held.retain(|m| m.get("text").is_some() || m["at"].as_str() >= Some(&since));
         Some(true)
     })
 }
@@ -107,22 +109,9 @@ pub(crate) fn untold(file: &Path) -> u64 {
 
 /// The mention `id` is done with: its text goes.
 pub(crate) fn settle(file: &Path, id: &str) -> Option<()> {
-    strip(file, |m| m["id"] == id)
-}
-
-/// Every text still held goes.
-pub(crate) fn forget(file: &Path) -> Option<()> {
-    match file.exists() {
-        true => strip(file, |_| true),
-        false => Some(()),
-    }
-}
-
-fn strip(file: &Path, which: impl Fn(&Value) -> bool) -> Option<()> {
     state::change_object(file, |all| {
-        for mention in list(all)?.iter_mut().filter(|m| which(m)) {
-            mention.as_object_mut()?.shift_remove("text");
-        }
+        let mention = list(all)?.iter_mut().find(|m| m["id"] == id)?;
+        mention.as_object_mut()?.shift_remove("text");
         Some(())
     })
 }
@@ -130,6 +119,22 @@ fn strip(file: &Path, which: impl Fn(&Value) -> bool) -> Option<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_event_counts_once_for_a_week() {
+        let dir = std::env::temp_dir().join(format!("mesa-mentions-{}", std::process::id()));
+        let file = dir.join("slack.json");
+        let heard = |id: &str, hours: i64| {
+            let at = state::iso(state::now_ms() - hours * 60 * 60 * 1000);
+            save(&file, json!({"id": id, "at": at})).unwrap()
+        };
+        assert!(heard("EvOld", 8 * 24));
+        assert!(heard("EvDay", 49));
+        assert!(!heard("EvDay", 0));
+        let ids: Vec<Value> = all(&file).iter().map(|m| m["id"].clone()).collect();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(ids, ["EvDay"]);
+    }
 
     #[test]
     fn a_mention_keeps_the_events_own_team_and_no_odd_id() {

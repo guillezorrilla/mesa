@@ -1,5 +1,6 @@
 //! Slack: the one app this Mac is asked from (ADR-0040), its tokens and its settings.
 
+pub mod agent;
 pub mod api;
 pub mod askers;
 pub mod check;

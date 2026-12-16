@@ -319,15 +319,10 @@ fn items(name: &str) -> Vec<(String, &'static str)> {
         .collect()
 }
 
-/// The Keychain's answer, `None` (one shared/keychain.rs did not read) as its error.
-fn keychain<T>(read: Option<Result<T, String>>) -> Result<T, String> {
-    read.unwrap_or_else(|| Err("the Keychain's answer could not be read".into()))
-}
-
 /// `deleteSecrets`: the model keys, every source's connection, then Slack's tokens.
 fn delete_secrets(name: &str) -> Result<(), String> {
     for (service, account) in items(name) {
-        keychain(crate::shared::keychain::delete(&service, account))?;
+        crate::shared::keychain::answered(crate::shared::keychain::delete(&service, account))?;
     }
     Ok(())
 }
@@ -336,10 +331,12 @@ fn delete_secrets(name: &str) -> Result<(), String> {
 /// under `to`.
 fn copy_secrets(from: &str, to: &str) -> Result<(), String> {
     for provider in ["typesafe", "cloudflare"] {
-        if let Some((key, added)) = keychain(crate::profile::keyed::read_key(from, provider))? {
+        if let Some((key, added)) =
+            crate::shared::keychain::answered(crate::profile::keyed::read_key(from, provider))?
+        {
             let added = added.unwrap_or_else(|| json!(crate::shared::state::now_iso()));
             let text = crate::shared::js_json::compact(&json!({"key": key, "addedAt": added}));
-            keychain(crate::shared::keychain::set(
+            crate::shared::keychain::answered(crate::shared::keychain::set(
                 &crate::profile::keyed::keys_service(to),
                 provider,
                 &text,
@@ -347,8 +344,14 @@ fn copy_secrets(from: &str, to: &str) -> Result<(), String> {
         }
     }
     for (source, _) in crate::sources::connection::SOURCES {
-        if let Some(connection) = keychain(crate::sources::connection::read(from, source))? {
-            keychain(crate::sources::connection::write(to, source, &connection))?;
+        if let Some(connection) =
+            crate::shared::keychain::answered(crate::sources::connection::read(from, source))?
+        {
+            crate::shared::keychain::answered(crate::sources::connection::write(
+                to,
+                source,
+                &connection,
+            ))?;
         }
     }
     if let Some(tokens) = crate::slack::tokens::read(from).map_err(|f| f.message)? {

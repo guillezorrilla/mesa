@@ -53,23 +53,25 @@ impl Mark {
             says,
             beat: 0,
         };
-        mark.write(state::now_ms())?;
+        mark.write(state::now_ms(), true)?;
         Some(mark)
     }
 
-    fn write(&mut self, at: i64) -> Option<()> {
+    /// Written under the file's lock, and only over this listener's own mark unless it `starts`: one
+    /// told to end never takes the mark back.
+    fn write(&mut self, at: i64, starts: bool) -> Option<()> {
         self.beat = at;
         self.says.insert("seenAt".into(), json!(state::iso(at)));
-        let text = crate::shared::js_json::compact(&Value::Object(self.says.clone()));
-        state::write_atomic(&self.file, text.as_bytes(), 0o600)
+        let says = &self.says;
+        state::change_object(&self.file, |kept| {
+            (starts || kept.get("pid") == says.get("pid")).then(|| *kept = says.clone())
+        })
     }
 
     fn set(&mut self, at: i64, key: &str, value: Value) {
         self.says.insert(key.into(), value);
         // A mark that cannot be written is only status's loss: the listener hears on.
-        if self.mine() {
-            self.write(at);
-        }
+        let _ = self.write(at, false);
     }
 
     /// Whether this listener still is the one to run: connecting again or disconnecting says no.
@@ -106,8 +108,8 @@ impl Mark {
 
     /// Says it still runs, once in BEAT_MS.
     pub fn beat(&mut self, at: i64) {
-        if at - self.beat >= BEAT_MS && self.mine() {
-            self.write(at);
+        if at - self.beat >= BEAT_MS {
+            let _ = self.write(at, false);
         }
     }
 }

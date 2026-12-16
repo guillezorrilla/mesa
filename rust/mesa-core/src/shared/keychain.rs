@@ -77,6 +77,11 @@ pub fn delete(service: &str, account: &str) -> Option<Result<bool, String>> {
     Some(call("delete", service, account, None)?.map(|found| found.is_some()))
 }
 
+/// The Keychain's answer, `None` (one this module did not read) as its error.
+pub fn answered<T>(read: Option<Result<T, String>>) -> Result<T, String> {
+    read.unwrap_or_else(|| Err("the Keychain's answer could not be read".into()))
+}
+
 /// A Keychain failure as the command's answer: core's MesaError('internal').
 pub fn failed(json: bool, message: &str) -> ExitCode {
     crate::cli::output::fail(json, "internal", message)

@@ -127,9 +127,9 @@ export function NotificationsMenu(props: {
     });
   const allow = (member: string) =>
     act(async () => {
-      const result = await run('slack.askers.add', { member });
+      await run('slack.askers.add', { member });
       await inbox.refresh();
-      return result && warningOf(result);
+      return undefined;
     });
   return (
     <>

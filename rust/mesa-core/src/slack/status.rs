@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
-use crate::slack::{api, mark, mentions, serve, settings, tokens};
+use crate::slack::{agent, api, mark, mentions, settings, tokens};
 
 /// The connected app `slack`, as every Slack command shows it.
 pub(crate) fn row(slack: &Value) -> Value {
@@ -110,7 +110,7 @@ pub(crate) fn answer(call: &Call) -> Result<ExitCode, Failure> {
     let tokens = tokens::read(&crate::profile::context::current(call))?;
     let mut row = row(&slack);
     check(&mut row, tokens.as_ref().map(|t| t.bot.as_str()));
-    let agent = serve::agent(call)?;
+    let agent = agent::agent(call)?;
     agent.update(crate::shared::self_path::me().as_deref());
     row["installed"] = json!(agent.exists());
     for (key, value) in mark::shown(&mark::file(call)) {

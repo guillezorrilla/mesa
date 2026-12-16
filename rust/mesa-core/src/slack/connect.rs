@@ -9,9 +9,10 @@ use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::profile::config_set;
 use crate::receipts::write::{Action, record, recorded};
+use crate::shared::state;
 use crate::shared::untrusted::short;
 use crate::slack::tokens::Tokens;
-use crate::slack::{api, mark, mentions, serve, settings, status, tokens};
+use crate::slack::{agent, api, mark, mentions, settings, status, tokens};
 
 /// Both tokens, typed at hidden prompts or piped in.
 fn given() -> Result<Tokens, Failure> {
@@ -104,13 +105,19 @@ pub(crate) fn connect(call: &Call) -> Result<ExitCode, Failure> {
     let before = settings::read(call)?;
     let tokens = given()?;
     let slack = proved(&tokens, me, before.as_ref())?;
+    // Another workspace's mentions are not this one's.
+    if before.is_some_and(|before| before["teamId"] != slack["teamId"]) {
+        state::remove(&mentions::file(call)).ok_or_else(|| {
+            Failure::internal("the last workspace's mentions could not be removed")
+        })?;
+    }
     tokens::write(&crate::profile::context::current(call), &tokens)?;
     config_set::put(call, "slack", Some(slack.clone()))?;
     let kept = receipt(call, "Connected", &slack["team"]);
     let mut row = status::row(&slack);
     row["token"] = json!("ok");
     let mut text = status::text(&row);
-    let installed = serve::install(call);
+    let installed = agent::install(call);
     row["installed"] = json!(installed.is_ok());
     if let Err(failure) = installed {
         let why = failure.message;
@@ -124,11 +131,14 @@ pub(crate) fn connect(call: &Call) -> Result<ExitCode, Failure> {
 
 pub(crate) fn disconnect(call: &Call) -> Result<ExitCode, Failure> {
     let slack = settings::read(call)?;
-    let mut removed = serve::uninstall(call)?;
+    let mut removed = agent::uninstall(call)?;
     removed |= tokens::remove(&crate::profile::context::current(call))?;
-    let _ = std::fs::remove_file(mark::file(call));
-    mentions::forget(&mentions::file(call))
-        .ok_or_else(|| Failure::internal("the mentions still waiting could not be dropped"))?;
+    for file in [mark::file(call), mentions::file(call)] {
+        state::remove(&file).ok_or_else(|| {
+            let message = format!("{} could not be removed", file.display());
+            Failure::internal(message)
+        })?;
+    }
     if slack.is_some() {
         config_set::put(call, "slack", None)?;
     }
