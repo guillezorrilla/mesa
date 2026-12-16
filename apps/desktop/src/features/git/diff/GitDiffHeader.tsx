@@ -26,7 +26,7 @@ export function GitDiffHeader(props: {
         {props.path}
       </span>
       {props.children}
-      <span className="text-xs text-muted-foreground">
+      <span className="whitespace-nowrap text-xs text-muted-foreground">
         {props.at + 1} / {props.total}
       </span>
       <IconButton

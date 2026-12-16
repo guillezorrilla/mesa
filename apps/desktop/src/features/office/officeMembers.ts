@@ -1,4 +1,5 @@
 import type { TreeRow } from '@mesa/core';
+import type { Animal } from '@/features/bots/avatar/animalArt';
 import type { Room } from './officeLayout';
 import type { Dir, Plan, Seat } from './officePlan';
 import { officePose, type Pose } from './officePose';
@@ -11,6 +12,8 @@ export type Member = {
   row: TreeRow;
   family: string;
   pose: Pose;
+  /** A bot's Home session: its animal (`animalOf`). */
+  animal?: Animal;
   /** It reports to a session at its table, or is the one they report to. */
   child: boolean;
   lead: boolean;
@@ -32,7 +35,11 @@ export const layoutKey = (rooms: readonly Room[]) =>
  * Every character of `rooms` on `plan`: each seated session, at its seat unless its pose strolls,
  * turned to the room when it waves or has news; then each room's visitors, who have no seat.
  */
-export function officeMembers(rooms: readonly Room[], plan: Plan): Member[] {
+export function officeMembers(
+  rooms: readonly Room[],
+  plan: Plan,
+  animalOf?: (row: TreeRow) => Animal | undefined,
+): Member[] {
   return rooms.flatMap((room) => {
     const size = new Map<string, number>();
     for (const desk of room.desks) size.set(desk.pod, (size.get(desk.pod) ?? 0) + 1);
@@ -46,6 +53,7 @@ export function officeMembers(rooms: readonly Room[], plan: Plan): Member[] {
           row: desk.row,
           family: desk.family,
           pose,
+          animal: animalOf?.(desk.row),
           child: !lead,
           lead: lead && (size.get(desk.pod) ?? 0) > 1,
           reportsTo: desk.reportsTo,
@@ -60,6 +68,7 @@ export function officeMembers(rooms: readonly Room[], plan: Plan): Member[] {
           row: visitor.row,
           family: visitor.family,
           pose: officePose(visitor.row),
+          animal: animalOf?.(visitor.row),
           child: false,
           lead: false,
           visitor: visitor.home,

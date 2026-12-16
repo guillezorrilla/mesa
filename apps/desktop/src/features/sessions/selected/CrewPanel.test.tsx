@@ -86,13 +86,7 @@ const ACTIONS: CrewActions = {
 
 async function crew(bridge: ReturnType<typeof fakeBridge>['bridge'], actions = ACTIONS) {
   await renderWithMesa(
-    <CrewPanel
-      sessionId="aaaaaaaa"
-      project="lantern-cove"
-      stamp=""
-      actions={actions}
-      onClose={() => {}}
-    />,
+    <CrewPanel sessionId="aaaaaaaa" project="lantern-cove" stamp="" actions={actions} />,
     bridge,
   );
 }

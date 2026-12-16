@@ -1,5 +1,7 @@
 import type { CSSProperties } from 'react';
-import type { PixelMap } from './sprites';
+
+/** Rows of letters, one per art pixel, each a colour of the palette it is drawn with. */
+export type PixelMap = readonly string[];
 
 /**
  * A pixel map drawn as crisp squares, `scale` screen pixels each: every letter in `palette` is a

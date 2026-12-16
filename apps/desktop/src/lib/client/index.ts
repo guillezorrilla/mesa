@@ -1,6 +1,7 @@
 import type { Result } from '@mesa/core';
 import { aboutCommands } from './about';
 import { automationsCommands } from './automations';
+import { botsCommands } from './bots';
 import { decisionsCommands } from './decisions';
 import { doctorCommands } from './doctor';
 import { feedbackCommands } from './feedback';
@@ -40,6 +41,7 @@ export type Bridge = (args: string[], stdin?: string) => Promise<unknown>;
 const COMMANDS = {
   ...aboutCommands,
   ...automationsCommands,
+  ...botsCommands,
   ...decisionsCommands,
   ...sessionsCommands,
   ...logsCommands,

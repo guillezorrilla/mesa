@@ -1,5 +1,6 @@
 //! Bots (ADR-0039): named agents a person keeps, each a record, a vault note and a Home session.
 
+pub mod avatar;
 pub mod brief;
 pub mod command;
 pub mod crew;

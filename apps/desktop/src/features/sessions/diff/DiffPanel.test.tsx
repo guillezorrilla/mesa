@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import type { DiffRow } from '@mesa/core';
-import { act } from 'react';
+import { act, useState } from 'react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import {
   asking,
@@ -45,7 +45,6 @@ test('the session diff lists every changed file in its folder tree, walks them w
       checkout="/w/reef"
       branch="session/reef"
       state="idle"
-      onClose={() => {}}
     />,
     bridge,
   );
@@ -86,52 +85,21 @@ test('the session diff lists every changed file in its folder tree, walks them w
 test('a session with nothing changed says so, naming its base', async () => {
   const { bridge } = fakeBridge({ diff: diff({ rows: [], ahead: 0 }) });
   await renderWithMesa(
-    <DiffPanel
-      sessionId="aaaaaaaa"
-      project="lantern-cove"
-      checkout="/w/reef"
-      state="idle"
-      onClose={() => {}}
-    />,
+    <DiffPanel sessionId="aaaaaaaa" project="lantern-cove" checkout="/w/reef" state="idle" />,
     bridge,
   );
   expect(document.body.textContent).toContain('No changes since main');
 });
 
-test('dragging the edge widens the panel only as far as the terminal keeps 256px', async () => {
+test("the file list's edge widens it as far as the diff keeps 240px, kept, and a full width panel starts it wider", async () => {
   const { bridge } = fakeBridge({ diff: diff({}) });
-  await renderWithMesa(
-    <div>
-      <DiffPanel
-        sessionId="aaaaaaaa"
-        project="lantern-cove"
-        checkout="/w/reef"
-        state="idle"
-        onClose={() => {}}
-      />
-    </div>,
-    bridge,
-  );
-  const handle = document.querySelector<HTMLElement>('[aria-label="Resize changes panel"]');
-  if (!handle?.parentElement?.parentElement) throw new Error('handle missing');
-  layoutWidth(handle.parentElement.parentElement, 1100);
-  await pointer(handle, 'pointerdown', { clientX: 700 });
-  await pointer(document, 'pointermove', { clientX: 600 });
-  expect(handle.getAttribute('aria-valuenow')).toBe('820');
-  await pointer(document, 'pointermove', { clientX: 100 });
-  expect(handle.getAttribute('aria-valuenow')).toBe('844');
-  await pointer(document, 'pointerup', { clientX: 100 });
-});
-
-test("the file list's edge widens it as far as the diff keeps 240px, kept, and an expanded panel starts it wider", async () => {
-  const { bridge } = fakeBridge({ diff: diff({}) });
-  const panel = () => (
+  const panel = (full = false) => (
     <DiffPanel
       sessionId="aaaaaaaa"
       project="lantern-cove"
       checkout="/w/reef"
       state="idle"
-      onClose={() => {}}
+      full={full}
     />
   );
   await renderWithMesa(panel(), bridge);
@@ -157,16 +125,13 @@ test("the file list's edge widens it as far as the diff keeps 240px, kept, and a
   });
   expect(handle()?.getAttribute('aria-valuenow')).toBe('224');
 
-  // Nothing kept: the expanded panel's list starts at 288px.
+  // Nothing kept: the full width panel's list starts at 288px.
   localStorage.clear();
-  await renderWithMesa(panel(), bridge);
-  await click(
-    buttons().find((button) => button.getAttribute('aria-label') === 'Expand over terminal'),
-  );
+  await renderWithMesa(panel(true), bridge);
   expect(handle()?.getAttribute('aria-valuenow')).toBe('288');
 });
 
-test('Expand covers the terminal side by side, Escape shrinks it back, and left-out new files are named', async () => {
+test('full width shows the diff side by side, and inline again after, and left-out new files are named', async () => {
   const removal: DiffRow[] = [
     diffMeta('diff --git a/tide.ts b/tide.ts'),
     diffMeta('@@ -4,1 +3,0 @@'),
@@ -176,24 +141,25 @@ test('Expand covers the terminal side by side, Escape shrinks it back, and left-
     diff: diff({ rows: removal, omitted: 3 }),
     'files open': () => envelope({ result: { opened: true } }),
   });
-  await renderWithMesa(
-    <DiffPanel
-      sessionId="aaaaaaaa"
-      project="lantern-cove"
-      checkout="/w/reef"
-      state="idle"
-      onClose={() => {}}
-    />,
-    bridge,
-  );
-  const panel = () => document.querySelector<HTMLElement>('[aria-label="Session changes"]');
-  expect(panel()?.textContent).toContain('3 more new files not shown');
-  await click(buttons().find((button) => button.title === 'Expand over terminal'));
-  expect(panel()?.className).toContain('absolute');
+  let setFull: (full: boolean) => void = () => {};
+  function Panel() {
+    const [full, set] = useState(false);
+    setFull = set;
+    return (
+      <DiffPanel
+        sessionId="aaaaaaaa"
+        project="lantern-cove"
+        checkout="/w/reef"
+        state="idle"
+        full={full}
+      />
+    );
+  }
+  await renderWithMesa(<Panel />, bridge);
+  expect(document.body.textContent).toContain('3 more new files not shown');
+  await act(async () => setFull(true));
   expect(document.querySelector('[data-testid="git-side-diff"]')).not.toBeNull();
-  expect(document.querySelector('[aria-label="Resize changes panel"]')).toBeNull();
-  await press(panel(), 'Escape');
-  expect(panel()?.className).not.toContain('absolute');
+  await act(async () => setFull(false));
   expect(document.querySelector('[data-testid="git-inline-diff"]')).not.toBeNull();
   await click(buttons().find((button) => button.textContent?.includes('Open in editor')));
   expect(calls).toContainEqual(expect.arrayContaining(['files', 'open', '--line', '4', 'tide.ts']));
@@ -218,13 +184,7 @@ test("picking a branch to compare with reads the session's changes against it", 
       }),
   });
   await renderWithMesa(
-    <DiffPanel
-      sessionId="aaaaaaaa"
-      project="lantern-cove"
-      checkout="/w/reef"
-      state="idle"
-      onClose={() => {}}
-    />,
+    <DiffPanel sessionId="aaaaaaaa" project="lantern-cove" checkout="/w/reef" state="idle" />,
     bridge,
   );
   const picker = (base: string) =>
@@ -256,7 +216,6 @@ test("the header names the branch the diff read, ahead of the board's, as a move
       checkout="/w/kelp"
       branch="main"
       state="idle"
-      onClose={() => {}}
     />,
     bridge,
   );
@@ -321,7 +280,6 @@ test('a note goes on a line with its +, on a range with a drag, and both go in o
       checkout="/w/reef"
       branch="session/reef"
       state="idle"
-      onClose={() => {}}
     />,
     bridge,
   );
@@ -370,7 +328,7 @@ test('a note goes on a line with its +, on a range with a drag, and both go in o
 test('the header counts what the next send holds: sent notes stay in it until resolved', async () => {
   const { bridge } = notesBridge();
   await renderWithMesa(
-    <DiffPanel sessionId="aaaaaaaa" project="lantern-cove" state="idle" onClose={() => {}} />,
+    <DiffPanel sessionId="aaaaaaaa" project="lantern-cove" state="idle" />,
     bridge,
   );
   expect(toSend()).toBeUndefined();
@@ -399,7 +357,7 @@ test('the header counts what the next send holds: sent notes stay in it until re
 test('Esc closes a note being written, and Add file note writes one on the whole file', async () => {
   const { bridge, calls } = notesBridge();
   await renderWithMesa(
-    <DiffPanel sessionId="aaaaaaaa" project="lantern-cove" state="idle" onClose={() => {}} />,
+    <DiffPanel sessionId="aaaaaaaa" project="lantern-cove" state="idle" />,
     bridge,
   );
   await click(
@@ -447,7 +405,7 @@ test('the Notes list groups notes by file, unsent before sent; a click jumps to 
   });
   const scroll = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {});
   await renderWithMesa(
-    <DiffPanel sessionId="aaaaaaaa" project="lantern-cove" state="idle" onClose={() => {}} />,
+    <DiffPanel sessionId="aaaaaaaa" project="lantern-cove" state="idle" />,
     bridge,
   );
   const list = () => document.querySelector<HTMLElement>('aside[aria-label="Notes"]');
@@ -497,7 +455,7 @@ test("Send notes' menu lists this session, the live ones in its checkout and its
   ];
   const { bridge, calls } = notesBridge(rows);
   const byTestId = await renderWithMesa(
-    <DiffPanel sessionId="aaaaaaaa" project="lantern-cove" state="idle" onClose={() => {}} />,
+    <DiffPanel sessionId="aaaaaaaa" project="lantern-cove" state="idle" />,
     bridge,
   );
   await click(
@@ -536,7 +494,7 @@ test("Send notes' menu lists this session, the live ones in its checkout and its
 test('New agent here starts a session with the notes', async () => {
   const { bridge, calls } = notesBridge();
   await renderWithMesa(
-    <DiffPanel sessionId="aaaaaaaa" project="lantern-cove" state="idle" onClose={() => {}} />,
+    <DiffPanel sessionId="aaaaaaaa" project="lantern-cove" state="idle" />,
     bridge,
   );
   await click(
@@ -555,7 +513,7 @@ test('New agent here starts a session with the notes', async () => {
 test('c on a focused line opens the note composer there, Shift+arrows on a range, and not in a text field', async () => {
   const { bridge } = notesBridge();
   await renderWithMesa(
-    <DiffPanel sessionId="aaaaaaaa" project="lantern-cove" state="idle" onClose={() => {}} />,
+    <DiffPanel sessionId="aaaaaaaa" project="lantern-cove" state="idle" />,
     bridge,
   );
   const plus = (n: number) =>
@@ -585,7 +543,7 @@ test('c on a focused line opens the note composer there, Shift+arrows on a range
 /** Renders the diff, writes one note on line 1 and opens nothing else. */
 async function withOneNote(bridge: Parameters<typeof renderWithMesa>[1]) {
   const byTestId = await renderWithMesa(
-    <DiffPanel sessionId="aaaaaaaa" project="lantern-cove" state="idle" onClose={() => {}} />,
+    <DiffPanel sessionId="aaaaaaaa" project="lantern-cove" state="idle" />,
     bridge,
   );
   await click(

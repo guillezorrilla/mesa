@@ -5,6 +5,7 @@ Make a bot: a named agent with a purpose and a memory of its own, kept in the va
 Flags:
   --purpose <string>  What the bot is for, in your words; it goes in its vault note
   --project <string>  The project it works on; default: none (General)
+  --avatar <string>   Its animal and colour, such as fox-blue (mesa bots avatars); default: picked from its name, one no other bot has
   --agent <string>    claude or codex; default: the project mesa.yaml, else the profile default
   --model <string>    The model of its Home session; default: the agent's own
   --effort <string>   The effort of its Home session; default: the agent's own

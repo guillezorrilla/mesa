@@ -37,7 +37,8 @@ export function ProjectSessionsGroup(props: {
         className={cn(
           'flex items-center gap-1 px-1 text-muted-foreground',
           busy &&
-            'sticky top-0 z-10 bg-[color-mix(in_oklch,var(--card)_50%,var(--background))] text-[13px]',
+            // Under the Projects group's own name (SidebarGroup), which sticks above it.
+            'sticky top-9 z-10 bg-[color-mix(in_oklch,var(--card)_50%,var(--background))] text-[13px]',
           !busy && 'text-xs',
         )}
       >

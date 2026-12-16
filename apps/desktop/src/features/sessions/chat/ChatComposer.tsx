@@ -92,6 +92,7 @@ export function ChatComposer(props: {
         )}
         <Textarea
           ref={field}
+          data-session-input
           name="prompt"
           aria-label={`Message ${props.sessionId}`}
           placeholder={props.answerAbove ? 'Answer above' : (ghost ?? 'Type / for commands')}

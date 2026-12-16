@@ -1,0 +1,233 @@
+import type { BotMode, ProjectRow } from '@mesa/core';
+import { AGENT_LABELS, GENERAL_PROJECT } from '@mesa/core/browser';
+import { Minus, Plus } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { IconButton } from '@/components/IconButton';
+import { SegmentedControl } from '@/components/SegmentedControl';
+import { Input } from '@/components/ui/input';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { Switch } from '@/components/ui/switch';
+import { ProjectField } from '@/features/sessions/fields/ProjectField';
+import { botLabel, botName } from '../botName';
+import { ModelFields } from './ModelFields';
+import { SettingLine, WidenWarning } from './SettingLine';
+import { SkillsField } from './SkillsField';
+import type { BotDraft } from './useBotChange';
+
+const MODES: readonly (readonly [BotMode, string, string])[] = [
+  ['ask', 'Ask first', 'Asks you before it changes a file or runs a command.'],
+  ['edits', 'Edit files', 'Edits files without asking; asks before it runs a command.'],
+  ['trust', 'Trust', 'Works without asking you.'],
+];
+
+const Group = (props: { title: string; children: ReactNode }) => (
+  <section aria-label={props.title} className="space-y-4">
+    <h3 className="font-semibold text-sm">{props.title}</h3>
+    {props.children}
+  </section>
+);
+
+/** Edit bot's settings, each with what it waits for and, when it widens the bot, its warning. */
+export function BotSettings(props: {
+  draft: BotDraft;
+  projects: readonly ProjectRow[] | undefined;
+  agreed: boolean;
+  onAgree: (agreed: boolean) => void;
+}) {
+  const { draft } = props;
+  const { words, edit } = draft;
+  const agent = words.agent === 'codex' ? 'codex' : 'claude';
+  const label = botLabel(botName(words.name));
+  const waits = (...keys: string[]) =>
+    draft.checked?.changes.some(
+      ({ key, applies }) => keys.includes(key) && applies === 'next-session',
+    );
+  const widens = (key: string) => draft.checked?.widens.includes(key);
+  /** Two warnings share one yes. */
+  const warning = (title: string, text: string) => (
+    <WidenWarning bot={label} title={title} agreed={props.agreed} onAgree={props.onAgree}>
+      {text}
+    </WidenWarning>
+  );
+  const atOnce = Number(words.maxWorkers);
+  return (
+    <div className="space-y-7">
+      <Group title="Runs with">
+        <SettingLine
+          label="Project"
+          htmlFor="bot-project"
+          hint="Where its chat runs. Its workers can start in any project."
+          waits={waits('project')}
+          control={
+            <div className="w-70">
+              <ProjectField
+                id="bot-project"
+                projects={props.projects ? [...props.projects] : undefined}
+                general
+                value={words.project || GENERAL_PROJECT}
+                onChange={({ target }) =>
+                  edit({ project: target.value === GENERAL_PROJECT ? '' : target.value })
+                }
+              />
+            </div>
+          }
+        />
+        <SettingLine
+          label="Agent"
+          htmlFor="bot-agent"
+          waits={waits('agent')}
+          control={
+            <div className="w-70">
+              <NativeSelect
+                id="bot-agent"
+                value={agent}
+                // The models and efforts are the agent's own.
+                onChange={({ target }) =>
+                  edit({
+                    agent: target.value,
+                    model: '',
+                    effort: '',
+                    workerModel: '',
+                    workerEffort: '',
+                  })
+                }
+              >
+                {(['claude', 'codex'] as const).map((name) => (
+                  <NativeSelectOption key={name} value={name}>
+                    {AGENT_LABELS[name]}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            </div>
+          }
+        />
+        <SettingLine
+          label="Model and effort"
+          waits={waits('model', 'effort')}
+          control={
+            <ModelFields
+              of="Model"
+              agent={agent}
+              model={words.model}
+              effort={words.effort}
+              onModel={(model) => edit({ model })}
+              onEffort={(effort) => edit({ effort })}
+            />
+          }
+        />
+        <SettingLine
+          label="Permission mode"
+          hint={MODES.find(([mode]) => mode === words.permissionMode)?.[2]}
+          waits={waits('permissionMode')}
+          control={
+            <SegmentedControl
+              label="Permission mode"
+              options={MODES.map(([mode, name]) => [mode, name] as const)}
+              value={words.permissionMode as BotMode}
+              onChange={(permissionMode) => edit({ permissionMode })}
+            />
+          }
+        >
+          {widens('permissionMode') &&
+            warning(
+              words.permissionMode === 'trust'
+                ? `${label} and its workers will stop asking you`
+                : `${label} and its workers will edit files without asking you`,
+              words.permissionMode === 'trust'
+                ? "They can edit files, run commands and push to their own branches in any of your projects. The agent's own review can still stop a step."
+                : 'They still ask before they run a command.',
+            )}
+        </SettingLine>
+      </Group>
+      <Group title="Its workers">
+        <SettingLine
+          label="Model and effort"
+          waits={waits('workerModel', 'workerEffort')}
+          control={
+            <ModelFields
+              of="Worker model"
+              agent={agent}
+              model={words.workerModel}
+              effort={words.workerEffort}
+              onModel={(workerModel) => edit({ workerModel })}
+              onEffort={(workerEffort) => edit({ workerEffort })}
+            />
+          }
+        />
+        <SettingLine
+          label="How many at once"
+          waits={waits('maxWorkers')}
+          control={
+            // biome-ignore lint/a11y/useSemanticElements: a fieldset has a frame and a legend of its own.
+            <div
+              role="group"
+              aria-label="How many at once"
+              className="flex h-9 items-center rounded-md border"
+            >
+              <IconButton
+                label="Fewer workers"
+                icon={Minus}
+                disabled={atOnce === 0}
+                onClick={() => edit({ maxWorkers: String(atOnce - 1) })}
+              />
+              <output className="min-w-16 text-center text-sm tabular-nums">
+                {atOnce || 'No limit'}
+              </output>
+              <IconButton
+                label="More workers"
+                icon={Plus}
+                disabled={atOnce >= 100}
+                onClick={() => edit({ maxWorkers: String(atOnce + 1) })}
+              />
+            </div>
+          }
+        >
+          {widens('maxWorkers') &&
+            warning(
+              `${label} may run more workers at once`,
+              'Each is an agent of its own, at work in any of your projects and counted in your usage.',
+            )}
+        </SettingLine>
+      </Group>
+      <Group title="Work and limits">
+        <SettingLine
+          label="Skills"
+          waits={waits('skills')}
+          control={
+            <SkillsField
+              skills={words.skills.split(',').filter(Boolean)}
+              onChange={(skills) => edit({ skills: skills.join(',') })}
+            />
+          }
+        />
+        <SettingLine
+          label="Branch prefix"
+          htmlFor="bot-branch-prefix"
+          hint={`Its branch is ${words.branchPrefix}${botName(words.name)}`}
+          waits={waits('branchPrefix')}
+          control={
+            <Input
+              id="bot-branch-prefix"
+              className="w-36"
+              value={words.branchPrefix}
+              onChange={({ target }) => edit({ branchPrefix: target.value })}
+            />
+          }
+        />
+        <SettingLine
+          label="Show in the Sessions list"
+          htmlFor="bot-show-in-sessions"
+          hint="Its sessions also appear under their project"
+          waits={waits('showInSessions')}
+          control={
+            <Switch
+              id="bot-show-in-sessions"
+              checked={words.showInSessions === 'true'}
+              onCheckedChange={(on) => edit({ showInSessions: String(on) })}
+            />
+          }
+        />
+      </Group>
+    </div>
+  );
+}

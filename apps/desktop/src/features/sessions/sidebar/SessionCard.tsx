@@ -22,6 +22,7 @@ import {
 import type { ReactNode } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { AutomationBanner } from '@/features/automations/AutomationBanner';
+import { BotMark } from '@/features/bots/avatar/BotMark';
 import { useRun } from '@/lib/useCommand';
 import { cn } from '@/lib/utils';
 import type { SessionLocation } from '../start/useStartSession';
@@ -157,6 +158,7 @@ export function SessionCard(props: {
                 )}
               />
             )}
+            {session.managed && <BotMark bot={session.bot} />}
             <span className={cn('truncate', unread && 'font-bold')}>{sessionTitle(session)}</span>
             {session.managed && session.sleeping && (
               <Badge

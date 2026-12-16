@@ -43,6 +43,21 @@ const CLAUDE_MODES: ControlChoice[] = [
   { id: 'bypassPermissions', label: 'Bypass permissions', description: 'Accepts all permissions' },
 ];
 
+/** The efforts each agent starts with (rust/mesa-core/src/agents/command.rs). */
+const START_EFFORTS = {
+  claude: ['low', 'medium', 'high', 'xhigh', 'max'],
+  codex: ['minimal', 'low', 'medium', 'high', 'xhigh'],
+} as const;
+
+/**
+ * What a session not started yet can be given: `agent`'s models and efforts. Codex's models are in
+ * its own list, which only a running session has, so it names none here.
+ */
+export const startChoices = (agent: 'claude' | 'codex') => ({
+  models: agent === 'claude' ? [...CLAUDE_MODELS, ...CLAUDE_MORE_MODELS] : [],
+  efforts: START_EFFORTS[agent].map((id): ControlChoice => ({ id, label: effortLabel(id) })),
+});
+
 /** What a session's pickers need of its controls (SessionControls). */
 type Controls = {
   agent: 'claude' | 'codex';

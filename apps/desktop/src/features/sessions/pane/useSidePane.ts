@@ -1,0 +1,113 @@
+import type { TreeRow } from '@mesa/core';
+import { FIXED_SHORTCUTS, GENERAL_PROJECT } from '@mesa/core/browser';
+import { useEffect, useRef, useState } from 'react';
+import type { LogsActions } from '@/features/logs/local/useSessionLogs';
+import { pressed } from '@/lib/shortcutKeys';
+import { focusPane, focusSession } from './paneFocus';
+import { SIDE_PANELS, type SidePanelId } from './sidePanels';
+import { useCoordinates } from './useCoordinates';
+import { usePaneLayout } from './usePaneLayout';
+import type { useSidePanel } from './useSidePanel';
+
+/**
+ * The selected session's side pane (CONTEXT.md, Side pane): the panels it can show, where the pane
+ * sits, the keyboard's way between it and the session, and its keys: one per panel, Mod+J across,
+ * Mod+Shift+M for the full width. `side` holds which panel is open.
+ */
+export function useSidePane(props: {
+  row?: TreeRow;
+  side: ReturnType<typeof useSidePanel>;
+  logs?: LogsActions;
+}) {
+  const { row, side, logs } = props;
+  const coordinates = useCoordinates(row?.id, row?.lastState.state);
+  const layout = usePaneLayout(
+    row?.managed && row.project !== GENERAL_PROJECT ? row.project : undefined,
+  );
+  const session = useRef<HTMLDivElement>(null);
+  const pane = useRef<HTMLElement>(null);
+  const facts = row && { row, coordinates, logs };
+  const open = row && side.open;
+  const available = SIDE_PANELS.filter((panel) => facts && panel.available(facts));
+  /** The switch's panels; the open one stays listed while what it needs is read again. */
+  const listed = SIDE_PANELS.filter((panel) => available.includes(panel) || panel.id === open);
+  const alerts = Object.fromEntries(
+    available.map((panel) => [panel.id, facts && panel.alert?.(facts)]),
+  ) as Partial<Record<SidePanelId, string>>;
+  const covers = Boolean(open) && (layout.full || layout.narrow);
+
+  // Asked for, then done once the panel is drawn or the session is no longer covered.
+  const [asked, ask] = useState<{ to: 'session' | 'pane' }>();
+  useEffect(() => {
+    if (asked?.to === 'session') focusSession(session.current);
+    else if (asked) focusPane(pane.current);
+  }, [asked]);
+  // The session is inert under the pane: a keyboard left there, or nowhere, goes to the pane.
+  useEffect(() => {
+    const held = document.activeElement;
+    if (covers && (!held || held === document.body || session.current?.contains(held)))
+      focusPane(pane.current);
+  }, [covers]);
+
+  const show = (panel: SidePanelId) => {
+    side.show(panel);
+    ask({ to: 'pane' });
+  };
+  const toSession = () => {
+    if (layout.full) layout.setFull(false);
+    if (layout.narrow) side.hide();
+    ask({ to: 'session' });
+  };
+  const close = () => {
+    side.close();
+    ask({ to: 'session' });
+  };
+  /** Across to the other: a pane put away in a narrow window comes back, a closed one stays closed. */
+  const cross = () => {
+    if (open && pane.current?.contains(document.activeElement)) toSession();
+    else if (side.current?.kept.length) show(side.current.panel);
+  };
+  const keys = useRef<readonly (readonly [string, () => void])[]>([]);
+  keys.current = [
+    ...available.map((panel) => [panel.shortcut, () => show(panel.id)] as const),
+    [FIXED_SHORTCUTS.focusPane, cross],
+    ...(open ? [[FIXED_SHORTCUTS.fullPane, () => layout.setFull(!layout.full)] as const] : []),
+  ];
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      // Command only: a terminal's own Ctrl+J is a new line.
+      if (event.repeat || !event.metaKey) return;
+      const key = keys.current.find(([shortcut]) => pressed(event, shortcut));
+      if (!key) return;
+      event.preventDefault();
+      key[1]();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const last = side.current?.panel;
+  const first = available.find((panel) => panel.id === last) ?? available[0];
+  return {
+    session,
+    pane,
+    open,
+    listed,
+    alerts,
+    layout,
+    covers,
+    /** Shows a panel from the switch or the menu: the keyboard stays where it is. */
+    pick: side.show,
+    toSession,
+    close,
+    /** The session bar's button, none with no panel to show. */
+    button: first && {
+      open: Boolean(open),
+      left: layout.left,
+      alert: open ? undefined : Object.values(alerts).find(Boolean),
+      toggle: () => (open ? side.close() : side.show(first.id)),
+    },
+  };
+}
+
+export type SidePaneView = ReturnType<typeof useSidePane>;
