@@ -8,8 +8,8 @@ mod common;
 use std::collections::BTreeMap;
 
 use common::Live;
-use common::bots::{CLAUDE, chat, done, hook, inside, once, refused, with_claude};
-use common::slack::{Slack, mention, until};
+use common::bots::{CLAUDE, chat, done, hook, inside, once, record, refused, with_claude};
+use common::slack::{APP_TOKEN, BOT_TOKEN, Slack, mention, until};
 use serde_json::{Value, json};
 
 /// The bot `scout` with a claude, and Slack connected.
@@ -391,6 +391,153 @@ fn a_secret_is_not_posted_and_another_session_cannot_answer() {
     assert_eq!(code, Some(2), "{said}");
     assert_eq!(slack.called("chat.postMessage").len(), 1);
     assert_eq!(asks(&live, &slack)[0]["state"], "sent");
+}
+
+#[test]
+fn neither_of_the_apps_tokens_is_posted_whatever_its_form() {
+    let (live, slack) = asked();
+    let _listener = slack.listen(&live);
+    let (ask, home, env) = one_sent(&live, &slack);
+    for token in [APP_TOKEN, BOT_TOKEN] {
+        let (start, end) = token.split_at(token.len() - 8);
+        for text in [
+            format!("it is {token}."),
+            format!("it is `{start}`\n*{end}*"),
+            token.replace('-', " - "),
+        ] {
+            let (code, said) = reply(&live, &home, &env, &ask, &text);
+            assert_eq!(
+                (code, &said["error"]["code"]),
+                (Some(5), &json!("guardrail_blocked")),
+                "{text}: {said}"
+            );
+            assert!(!said.to_string().contains(end), "{said}");
+        }
+    }
+    assert_eq!(slack.called("chat.postMessage").len(), 1);
+}
+
+#[test]
+fn an_asker_who_may_not_ask_any_more_is_not_typed() {
+    let (live, slack) = asked();
+    let env = slack.env();
+    let (home, _) = chat(&live);
+    hook(&live, &home, "UserPromptSubmit");
+    live.json(&["slack", "askers", "add", "U0PEBBLE", "--json"], &env);
+    live.json(&["slack", "askers", "add", "U0KELP", "--json"], &env);
+    let _listener = slack.listen(&live);
+    for (id, user) in [("Ev0001", "U0PEBBLE"), ("Ev0002", "U0KELP")] {
+        slack.send(1, id, &mention(id, user, "<@U0BOT> scout lanternwords?"));
+    }
+    slack.send(1, "e3", &says("Ev0003", "scout mine?"));
+    asks_once(&live, &slack, "three queued asks", |a| a.len() == 3);
+    live.json(&["slack", "askers", "remove", "U0PEBBLE", "--json"], &env);
+    live.json(&["slack", "asks", "off", "--json"], &env);
+    hook(&live, &home, "Stop");
+    let held = asks_once(&live, &slack, "the owner's ask", |a| {
+        a[0]["state"] == "sent"
+    });
+    for refused in &held[1..] {
+        assert_eq!(
+            (&refused["state"], &refused["error"]),
+            (&json!("failed"), &json!("asks-off"))
+        );
+    }
+    let told = told(&slack, 3);
+    for message in &told[..2] {
+        assert_eq!(
+            message["text"],
+            "Wren's Mesa does not let this through. Nothing was sent."
+        );
+    }
+    let typed = typed(&live, &home, "mine?");
+    assert!(!typed.contains("lanternwords"), "{typed}");
+    let held = live.read(".mesa/default/slack.json");
+    assert!(!held.contains("lanternwords"), "{held}");
+}
+
+#[test]
+fn an_ask_its_listener_died_before_refusing_is_refused_by_the_next() {
+    let (live, slack) = asked();
+    let bot = done(&live, &["show", "scout"])["id"].clone();
+    let queued = |n: usize, ask: Value, text: &str| {
+        json!({"id": format!("Ev000{n}"), "at": "2099-01-01T10:00:00.000Z", "channel": "C0COVE",
+            "ts": "1765800000.000100", "team": "T0TIDE", "user": "U0OWNER", "decision": "accepted",
+            "why": "me", "text": format!("<@U0BOT> {text}"), "ask": ask})
+    };
+    let long = json!({"id": "a1a1a1a1", "state": "queued", "bot": {"id": bot, "name": "scout"}});
+    let no_bot = json!({"id": "b2b2b2b2", "state": "queued"});
+    let long = queued(1, long, &format!("scout {}", "x".repeat(4001)));
+    let mentions = [long, queued(2, no_bot, "what broke?")];
+    live.write(
+        ".mesa/default/slack.json",
+        &json!({"mentions": mentions}).to_string(),
+    );
+    let _listener = slack.listen(&live);
+    let told = told(&slack, 2);
+    assert!(told[0]["text"].contains("4001 characters"), "{told:?}");
+    assert!(told[1]["text"].contains("ask: scout."), "{told:?}");
+    let failed = asks(&live, &slack);
+    assert_eq!(
+        (&failed[0]["error"], &failed[1]["error"]),
+        (&json!("no-bot"), &json!("too-long"))
+    );
+}
+
+/// The conversation of the session `id`, over an hour old: `first`, then eleven messages more.
+fn talked(live: &Live, id: &str, first: &str) {
+    let mut kept = record(live, id);
+    kept["startedAt"] = json!("2026-01-01T10:00:00.000Z");
+    live.write(
+        &format!(".mesa/default/sessions/{id}.json"),
+        &kept.to_string(),
+    );
+    let lines: Vec<String> = (0..12)
+        .map(|n| {
+            let role = ["user", "assistant"][n % 2];
+            let text = if n == 0 {
+                first
+            } else {
+                "The tables are right."
+            };
+            json!({"type": role, "timestamp": format!("2026-01-01T10:{n:02}:00.000Z"),
+                "message": {"role": role, "content": text}})
+            .to_string()
+        })
+        .collect();
+    let conversation = kept["agentSessionId"].as_str().unwrap();
+    let file = format!(".claude/projects/cove/{conversation}.jsonl");
+    live.write(&file, &format!("{}\n", lines.join("\n")));
+}
+
+#[test]
+fn vault_capture_never_reads_a_home_that_was_asked_from_slack() {
+    let (live, slack) = asked();
+    let _listener = slack.listen(&live);
+    let (_, home, _) = one_sent(&live, &slack);
+    let captured = |id: &str| {
+        hook(&live, id, "UserPromptSubmit");
+        hook(&live, id, "Stop");
+        record(&live, id).get("capture").is_some()
+    };
+    talked(&live, &home, &typed(&live, &home, "memory note."));
+    assert!(!captured(&home), "{}", record(&live, &home));
+    let (code, why) = refused(&live, &["vault", "capture", &home], &[]);
+    assert_eq!(code, "usage");
+    assert!(why.contains("asked from Slack"), "{why}");
+    // The one that carries it on may say the words again.
+    let next =
+        json!({"agentSessionId": "c0ffee00-0000-4000-8000-000000000002", "handoffFrom": home});
+    live.session("a1b2c3d4", next);
+    live.write("typed-a1b2c3d4", "");
+    talked(&live, "a1b2c3d4", "Go on.");
+    assert!(!captured("a1b2c3d4"));
+    // Any other session is captured as before.
+    let other = json!({"agentSessionId": "c0ffee00-0000-4000-8000-000000000003"});
+    live.session("b2c3d4e5", other);
+    live.write("typed-b2c3d4e5", "");
+    talked(&live, "b2c3d4e5", "Check the tables.");
+    assert!(captured("b2c3d4e5"));
 }
 
 #[test]

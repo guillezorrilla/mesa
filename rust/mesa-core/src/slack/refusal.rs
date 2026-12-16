@@ -4,6 +4,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
+use crate::bots::store::is_paused;
 use crate::cli::dispatch::Call;
 use crate::slack::asks;
 use crate::slack::escape::escaped;
@@ -16,6 +17,8 @@ pub(crate) enum Refusal {
     Paused,
     /// Its bot was removed while it waited.
     Gone,
+    /// Its author may not ask any more.
+    Barred(&'static str),
     Guardrail(String),
     /// Its Home did not take it.
     Home(String),
@@ -28,6 +31,7 @@ impl Refusal {
             Refusal::Long(_) => "too-long".into(),
             Refusal::Paused => "paused".into(),
             Refusal::Gone => "bot-removed".into(),
+            Refusal::Barred(why) => (*why).into(),
             Refusal::Guardrail(reason) => format!("guardrail: {reason}"),
             Refusal::Home(message) => message.clone(),
         }
@@ -50,7 +54,7 @@ impl Refusal {
             ),
             Refusal::Paused => format!("{bot} is paused. Nothing was sent."),
             Refusal::Gone => format!("{bot} is no longer here. Nothing was sent."),
-            Refusal::Guardrail(_) => {
+            Refusal::Guardrail(_) | Refusal::Barred(_) => {
                 format!(
                     "{}'s Mesa does not let this through. Nothing was sent.",
                     owner()
@@ -61,6 +65,15 @@ impl Refusal {
             }
         }
     }
+}
+
+/// Why `bot` is not asked `words`, if it is not.
+pub(crate) fn unfit(bot: &Value, words: &str) -> Option<Refusal> {
+    let chars = words.chars().count();
+    if chars > LONGEST {
+        return Some(Refusal::Long(chars));
+    }
+    is_paused(bot).then_some(Refusal::Paused)
 }
 
 /// The ask `id`, queued or just typed, failed for `refusal`, and its thread told once.

@@ -36,6 +36,8 @@ const FAILED: Record<string, string> = {
   'too-long': 'The question was too long',
   paused: 'The bot was paused',
   'bot-removed': 'The bot was removed',
+  'not-an-asker': 'They may not ask any more',
+  'asks-off': 'Asks were turned off',
   not_in_channel: 'The app is not in that channel',
   channel_not_found: 'Slack does not know that channel',
 };

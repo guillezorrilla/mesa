@@ -1,0 +1,94 @@
+//! Whether a session's conversation was asked something from Slack, whose words never reach the
+//! vault (ADR-0040). One such ask keeps all of it out: a later turn or the summary of a compacted
+//! conversation may say the words again, and nothing marks them there.
+
+use std::path::Path;
+
+use serde_json::{Map, Value};
+
+use crate::shared::untrusted::SLACK_FENCE;
+
+type Record = Map<String, Value>;
+
+/// Whether Slack's words were typed into `s`, or into a session it carries on; `None` when one of
+/// them does not read.
+pub(crate) fn asked(dir: &Path, home: &str, s: &Record) -> Option<bool> {
+    let mut seen: Vec<String> = Vec::new();
+    let mut at = Some(s.clone());
+    while let Some(r) = at {
+        let text = |key: &str| r.get(key).and_then(Value::as_str);
+        let id = text("id")?.to_owned();
+        if seen.contains(&id) {
+            break;
+        }
+        if let (Some(agent @ ("claude" | "codex")), Some(conversation)) =
+            (text("agent"), text("agentSessionId"))
+            && let Some(file) =
+                crate::sessions::native::conversation_search::transcript(home, agent, conversation)?
+            && String::from_utf8_lossy(&std::fs::read(file).ok()?)
+                .lines()
+                .any(typed)
+        {
+            return Some(true);
+        }
+        seen.push(id);
+        at = match text("handoffFrom").or(text("resumedFrom")) {
+            Some(from) => crate::sessions::record::store::find(dir, from)?.ok()?,
+            None => None,
+        };
+    }
+    Some(false)
+}
+
+/// Whether the transcript's `line` is a prompt with Slack's words, and not a file or a command's
+/// output that names their fence.
+fn typed(line: &str) -> bool {
+    if !line.contains(SLACK_FENCE) {
+        return false;
+    }
+    let entry: Value = serde_json::from_str(line).unwrap_or_default();
+    // Claude Code keeps a prompt typed in the middle of a turn as an attachment.
+    if entry["attachment"]["type"] == "queued_command" {
+        return true;
+    }
+    let message = match entry.get("payload") {
+        Some(payload) => payload,
+        None => &entry["message"],
+    };
+    let results = message["content"]
+        .as_array()
+        .is_some_and(|blocks| blocks.iter().any(|b| b["type"] == "tool_result"));
+    message["role"] == "user" && !results
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn only_a_prompt_counts() {
+        let words = format!("```{SLACK_FENCE}\nwhich tide?\n```");
+        let is = |entry: Value| typed(&entry.to_string());
+        let said = |role: &str, content: Value| json!({"role": role, "content": content});
+        assert!(is(
+            json!({"type": "user", "message": said("user", json!(words))})
+        ));
+        let parts = json!([{"type": "input_text", "text": words}]);
+        assert!(is(
+            json!({"type": "response_item", "payload": said("user", parts)})
+        ));
+        let queued = json!({"type": "queued_command", "prompt": words});
+        assert!(is(json!({"type": "attachment", "attachment": queued})));
+        let result = json!([{"type": "tool_result", "content": words}]);
+        assert!(!is(
+            json!({"type": "user", "message": said("user", result)})
+        ));
+        assert!(!is(
+            json!({"type": "assistant", "message": said("assistant", json!(words))})
+        ));
+        assert!(!is(
+            json!({"type": "user", "message": said("user", json!("which tide?"))})
+        ));
+    }
+}

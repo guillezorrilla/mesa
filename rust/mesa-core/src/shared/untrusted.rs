@@ -3,6 +3,15 @@
 /// `UNTRUSTED_FENCE`: the code fence GitHub text is quoted in.
 pub const FENCE: &str = "untrusted-github-text";
 
+/// The code fence the words of a Slack ask are quoted in.
+pub const SLACK_FENCE: &str = "untrusted-slack-text";
+
+/// `text` up to its first block of Slack words, which no log keeps (ADR-0040).
+pub fn before_slack(text: &str) -> &str {
+    text.find(&format!("```{SLACK_FENCE}"))
+        .map_or(text, |at| &text[..at])
+}
+
 /// What `typeable` drops (\p{Cc}, \p{Cf} and the fillers that show as nothing, but newline and
 /// tab), as node 26's ICU lists them.
 const DROPPED: [(u32, u32); 30] = [

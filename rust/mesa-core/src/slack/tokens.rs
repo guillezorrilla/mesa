@@ -18,6 +18,17 @@ pub(crate) struct Tokens {
     pub bot: String,
 }
 
+impl Tokens {
+    /// The one of the two that `text` holds, whole or broken up by marks and spaces.
+    pub(crate) fn held(&self, text: &str) -> Option<&str> {
+        let bare = |s: &str| -> String { s.chars().filter(char::is_ascii_alphanumeric).collect() };
+        let text = bare(text);
+        [&*self.app, &*self.bot]
+            .into_iter()
+            .find(|token| text.contains(&bare(token)))
+    }
+}
+
 pub(crate) fn service(profile: &str) -> String {
     format!("mesa.{profile}.slack")
 }

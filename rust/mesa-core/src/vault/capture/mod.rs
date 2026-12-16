@@ -2,6 +2,7 @@
 
 pub mod by_hand;
 pub mod claim;
+pub(crate) mod from_slack;
 pub mod input;
 pub mod items;
 pub mod land;

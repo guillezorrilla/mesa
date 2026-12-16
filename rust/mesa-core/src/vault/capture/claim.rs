@@ -67,6 +67,11 @@ pub fn claim(
     if in_flight(s, crate::shared::state::now_ms())? {
         return Some(Err(running));
     }
+    if crate::vault::capture::from_slack::asked(dir, home, s)? {
+        return Some(Err(format!(
+            "session {id} was asked from Slack, and what is said there is never saved to the vault"
+        )));
+    }
     let through = mark(dir, s)?;
     let input = crate::vault::capture::input::input(
         home,

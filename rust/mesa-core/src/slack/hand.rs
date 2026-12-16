@@ -9,8 +9,7 @@ use crate::bots::store;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::slack::names::name;
-use crate::slack::parts::LONGEST;
-use crate::slack::refusal::{Refusal, refuse};
+use crate::slack::refusal::{Refusal, refuse, unfit};
 use crate::slack::{asks, mentions, prompt, settings, tokens};
 
 /// Takes `mention` (slack/mentions.rs `of`), accepted, whose text stays until it is typed or refused,
@@ -33,13 +32,8 @@ pub(crate) fn hand(call: &Call, file: &Path, mention: &Value) -> Result<(), Fail
     let (bot, words) = prompt::words(&slack, &bots, mention);
     let ask =
         asks::open(file, id, bot).ok_or_else(|| Failure::internal("the ask could not be saved"))?;
-    let chars = words.chars().count();
-    let refusal = match bot {
-        None => Refusal::NoBot,
-        Some(_) if chars > LONGEST => Refusal::Long(chars),
-        Some(bot) if store::is_paused(bot) => Refusal::Paused,
-        Some(_) => return Ok(()),
-    };
-    refuse(call, file, &ask, &refusal);
+    if let Some(refusal) = bot.map_or(Some(Refusal::NoBot), |bot| unfit(bot, &words)) {
+        refuse(call, file, &ask, &refusal);
+    }
     Ok(())
 }

@@ -12,7 +12,8 @@ use crate::cli::output::{Failure, say_data};
 use crate::decisions::{guardrail, guardrail_gate};
 use crate::notifications::hook_notice::hash20;
 use crate::shared::state::{self, Lock};
-use crate::slack::{api, asks, mentions, parts, post, settings, tokens};
+use crate::slack::tokens::{self, Tokens};
+use crate::slack::{api, asks, mentions, parts, post, settings};
 
 /// Between two messages: Slack takes about one a second in a channel.
 const PAUSE: Duration = Duration::from_secs(1);
@@ -44,11 +45,19 @@ fn mine(call: &Call, file: &Path, id: &str) -> Result<Value, Failure> {
     Ok(mention)
 }
 
-/// Refuses `text` when it holds a secret, the stop kept in the Decision log as a send's is.
-fn no_secret(call: &Call, id: &str, text: &str) -> Result<(), Failure> {
-    let Some(secret) = guardrail::secret(call, text) else {
+/// Refuses `text` when it holds a secret or one of the app's own `tokens`, the stop kept in the
+/// Decision log as a send's is.
+fn no_secret(call: &Call, id: &str, text: &str, tokens: &Tokens) -> Result<(), Failure> {
+    let own = tokens.held(text);
+    let secret = match own {
+        Some(_) => Some("a token of the Slack app".to_owned()),
+        None => guardrail::secret(call, text),
+    };
+    let Some(secret) = secret else {
         return Ok(());
     };
+    // A token broken up is logged as the one it is.
+    let text = own.unwrap_or(text);
     guardrail_gate::pass_with(call, "post", id, text, None, [false; 3]);
     let message = format!(
         "blocked: the text holds {secret}, so nothing was posted; take it out and reply again"
@@ -77,8 +86,8 @@ pub(crate) fn answer(call: &Call) -> Result<ExitCode, Failure> {
         .and_then(Result::ok)
         .ok_or_else(|| Failure::new("locked", "another answer is being posted; try again"))?;
     let mention = mine(call, &file, id)?;
-    no_secret(call, id, &text)?;
-    let token = tokens::bot(call).ok_or_else(settings::not_connected)?;
+    let tokens = tokens::of(call)?.ok_or_else(settings::not_connected)?;
+    no_secret(call, id, &text, &tokens)?;
     let parts = parts::parts(&text);
     // The same text given again goes on where it stopped.
     let digest = hash20(&text);
@@ -92,7 +101,7 @@ pub(crate) fn answer(call: &Call) -> Result<ExitCode, Failure> {
         if !posted.is_empty() {
             std::thread::sleep(PAUSE);
         }
-        match post::post(&token, &mention, part) {
+        match post::post(&tokens.bot, &mention, part) {
             Ok(ts) => {
                 posted.push(ts);
                 let _ = asks::change(&file, id, &any, |ask| {

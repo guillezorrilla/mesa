@@ -99,10 +99,11 @@ fn secret_key(key: &str) -> bool {
 }
 
 /// `redactPayload(value, home, secrets, max)`: values under a key naming a secret become `***`,
-/// as do the key values; the home folder becomes `~`; strings longer than `max` UTF-16 units are
-/// cut. Objects keep JavaScript's key order (crate::shared::js_json::object_order).
+/// as do the key values; the home folder becomes `~`; a string ends where it quotes Slack's words, and
+/// one longer than `max` UTF-16 units is cut. Objects keep JavaScript's key order (crate::shared::js_json::object_order).
 pub fn payload(value: &Value, home_dir: &str, secrets: &[String], max: Option<usize>) -> Value {
     let text_of = |s: &str| {
+        let s = crate::shared::untrusted::before_slack(s);
         let t = text(&home(s, home_dir), secrets);
         match max {
             Some(max) => cut(t, max),

@@ -7,19 +7,20 @@ use serde_json::Value;
 use crate::slack::api::{self, RATE_LIMITED, Refused};
 use crate::slack::mentions::thread;
 
+/// Slack fetches no URL in what Mesa writes.
+const UNFETCHED: [(&str, &str); 2] = [("unfurl_links", "false"), ("unfurl_media", "false")];
 /// How often a message Slack limits is sent again.
 const TRIES: u32 = 5;
 
 /// `text`, which has what Slack reads as a mention or a link escaped already, posted as `bot` in the
-/// thread of `mention`: the message's `ts`. Slack fetches no URL in it, and only the thread has it.
+/// thread of `mention`: the message's `ts`. Only the thread has it.
 pub(crate) fn post(bot: &str, mention: &Value, text: &str) -> Result<String, Refused> {
-    let args = [
+    let mut args = vec![
         ("channel", mention["channel"].as_str().unwrap_or_default()),
         ("thread_ts", thread(mention).as_str().unwrap_or_default()),
         ("text", text),
-        ("unfurl_links", "false"),
-        ("unfurl_media", "false"),
     ];
+    args.extend(UNFETCHED);
     let mut tries = 0;
     loop {
         tries += 1;
@@ -42,6 +43,7 @@ pub(crate) fn whisper(bot: &str, mention: &Value, text: &str) -> Result<Value, R
         ("user", s("user")),
         ("text", text),
     ];
+    args.extend(UNFETCHED);
     if mention.get("threadTs").is_some() {
         args.push(("thread_ts", s("threadTs")));
     }

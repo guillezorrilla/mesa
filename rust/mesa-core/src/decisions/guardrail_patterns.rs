@@ -13,7 +13,11 @@ const SECRETS: [(&str, &str); 8] = [
         r"\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_\w{22,})",
     ),
     ("an AWS access key id", r"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b"),
-    ("a Slack token", r"\bxox[abprs]-[A-Za-z0-9-]{10,}"),
+    // A browser's xoxd- token is URL-encoded.
+    (
+        "a Slack token",
+        r"\b(?:xox[a-eprs]|xapp)-[A-Za-z0-9%+/=-]{10,}",
+    ),
     ("a Stripe secret key", r"\b[rs]k_live_[A-Za-z0-9]{20,}"),
     ("a Google API key", r"\bAIza[\w-]{35}(?![\w-])"),
     (
@@ -86,6 +90,17 @@ mod tests {
             secret("-----BEGIN RSA PRIVATE KEY-----\nabc"),
             Some("a private key")
         );
+        for slack in [
+            "xapp-1-A0TIDE-7788-tide",
+            "xoxb-5566-lantern",
+            "xoxc-5566-lantern",
+            "xoxd-a%2Bb%2Fc%3D%3D",
+            "xoxe-1-lanterntide",
+            "xoxe.xoxp-1-lanterntide",
+        ] {
+            assert_eq!(secret(&format!("it is {slack}")), Some("a Slack token"));
+        }
+        assert_eq!(secret("a token starts with xapp- or xoxb-"), None);
         assert_eq!(secret("hello world"), None);
     }
 
