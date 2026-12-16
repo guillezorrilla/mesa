@@ -1,6 +1,6 @@
 # Slack Socket Mode: what a mention does when nobody is listening
 
-Date: 2026-12-15. Issue #1312, epic #1311, decision [ADR-0040](../adr/0040-slack-asks-over-socket-mode.md). Status: draft. Run on 2026-12-16 UTC; the freeze longer than Slack's retries waits for a repeat.
+Date: 2026-12-15. Issue #1312, epic #1311, decision [ADR-0040](../adr/0040-slack-asks-over-socket-mode.md). Run on 2026-12-16 UTC.
 
 ## Question
 
@@ -78,11 +78,12 @@ Is it delivered on reconnect, late, or lost?
 Is it delivered on reconnect, late, or lost?
 
 - **Docs:** not said.
-- **Run:** the owner replaced the two-hour sleep of #1312 with a second freeze, of 10 minutes, 06:02:08 to 06:12:08 (a gap of 603 s on the script's clock). Again a freeze and not a sleep. The owner posted one mention at about 06:04, by their own word, as the script cannot see when.
-- **Seen:** it did not arrive, with the new connection (`hello` at 06:12:08.9) or after it, up to 06:14:14 when the log was last read. The retries, about 6 minutes in all, would have ended at about 06:10, inside the freeze.
-- **Caveat:** waiting for the repeat. The owner reinstalled the app with `users:read` at about 06:05, inside the freeze, which may have dropped the mention or its retries. A repeat with no reinstall, and a control mention first, is being run.
-- **Limit of both freezes:** A freeze is not a sleep in one way that matters: the Mac's network stays up, so Slack's side may hold the old socket open for a time, and when it gave up is not in the log (the script saw code 1006 only on the thaw). What Slack does with a mention when no socket is open at all was not isolated. #1418's five-minute sleep check covers a real sleep and wake.
-- **Bears on:** the same.
+- **Run:** the owner replaced the two-hour sleep of #1312 with a longer freeze, made twice. Again freezes and not sleeps.
+  1. Frozen for 10 minutes, 06:02:08 to 06:12:08 (a gap of 603 s on the script's clock). The owner posted a mention at about 06:04, by their own word. They also installed the app again, to add `users:read`, at about 06:05, so this one alone proves nothing.
+  2. The repeat, with no reinstall. A control mention arrived at once, at 06:15:32. Frozen for 500 s, 06:15:34 to 06:23:54 (a gap of 501 s on the script's clock). The owner posted a mention in the freeze and said so by 06:16:04, so Slack's last retry was due by about 06:22:15, still inside it.
+- **Seen:** lost, both times. After the repeat a new connection said `hello` at 06:23:54.5, and by 06:24:54 nothing had come: not that mention, and not the one of 06:04.
+- **Limit of the freezes:** A freeze is not a sleep in one way that matters: the Mac's network stays up, so Slack's side may hold the old socket open for a time, and when it gave up is not in the log (the script saw code 1006 only on the thaw). What Slack does with a mention when no socket is open at all was not isolated. #1418's five-minute sleep check covers a real sleep and wake.
+- **Bears on:** #1418's out-of-scope line, and the catch-up issue, #1490.
 
 ## Where the docs already disagree with the issues
 
@@ -97,4 +98,7 @@ With the two bot scopes of the run, `users.info` answered `missing_scope`, needi
 
 ## Outcome
 
-So far the run changes one point of #1418, saving a mention before acknowledging it: a mention in a thread names its parent, one message gives one event, and an event not acknowledged in about 3 seconds comes again with the same event id. A mention sent in a gap of under three minutes came late, by the last retry. One sent in a ten-minute gap did not come at all, in a run with a reinstall in it, so that waits for a repeat. If the repeat agrees, Slack sends a mention for about 6 minutes and a listener away for longer does not hear it, and the catch-up issue, #1490, joins the epic.
+- **A mention is lost once the listener is away past Slack's last retry, about 6 minutes after it is sent.** Reconnecting brings nothing back. Within that time it comes late, by the next retry.
+- So #1490 joins the epic: say in the Inbox that mentions may have been missed, or read them with a history scope. The owner chooses.
+- #1418 changed in one point by the run: it saves a mention before acknowledging it. The rest holds: a mention in a thread names its parent, one message gives one event, and an event not acknowledged in about 3 seconds comes again with the same event id.
+- Not established: whether a fourth retry follows, what the event's `team` holds in a channel shared with another company, and what Slack does with a mention when no socket is open at all.
