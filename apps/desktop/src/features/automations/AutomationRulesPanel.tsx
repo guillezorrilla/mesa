@@ -1,3 +1,4 @@
+import type { AutomationRule } from '@mesa/core';
 import { describeAutomation, projectLabel } from '@mesa/core/browser';
 import { useState } from 'react';
 import { ActionDialog } from '@/components/ActionDialog';
@@ -5,9 +6,12 @@ import { Muted } from '@/components/Muted';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { BotMark } from '@/features/bots/avatar/BotMark';
+import { stamp } from '@/features/bots/when';
 import { useAct } from '@/lib/useAct';
 import { useRun } from '@/lib/useCommand';
+import { cn } from '@/lib/utils';
 import { AutomationRuleDialog } from './AutomationRuleDialog';
+import { RUN_MARKS } from './runWords';
 import { SchedulerOffer, SchedulerStep } from './SchedulerStep';
 import type { Automations } from './useAutomations';
 
@@ -20,6 +24,7 @@ export function AutomationRulesPanel(props: { automations: Automations; project?
   const run = useRun();
   const { act, acting } = useAct();
   const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<AutomationRule>();
   const [remove, setRemove] = useState<string>();
   /** The rule switched on while there is no scheduler to run it. */
   const [offered, setOffered] = useState<string>();
@@ -45,12 +50,32 @@ export function AutomationRulesPanel(props: { automations: Automations; project?
       {shown?.map((rule) => {
         const last = lastRun(rule.name, rule.project);
         return (
-          <Card key={rule.name}>
+          <Card
+            key={rule.name}
+            className={cn(
+              'relative rounded-lg py-0 shadow-none',
+              !rule.preset && 'hover:bg-accent/60',
+            )}
+          >
             <CardContent className="flex items-center justify-between gap-3 py-3">
               <div className="min-w-0">
                 <p className="flex items-center gap-2 font-medium">
                   <BotMark session={rule.session} />
-                  {rule.name}
+                  {rule.preset ? (
+                    // A preset is its bot's, changed in the bot's Schedule tab.
+                    rule.name
+                  ) : (
+                    // Its click area is the whole row; the row's own buttons sit above it.
+                    <button
+                      type="button"
+                      disabled={acting}
+                      aria-label={`Edit ${rule.name}`}
+                      className="text-left outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:outline-2 focus-visible:after:outline-ring"
+                      onClick={() => setEditing(rule)}
+                    >
+                      {rule.name}
+                    </button>
+                  )}
                   {!props.project && (
                     <span className="font-normal text-muted-foreground">
                       {' '}
@@ -67,26 +92,28 @@ export function AutomationRulesPanel(props: { automations: Automations; project?
                     </span>
                   )}
                 </p>
-                <p className="text-sm">{describeAutomation(rule)}</p>
+                <p className="text-muted-foreground text-sm">{describeAutomation(rule)}</p>
                 {last && (
                   <Muted size="xs">
-                    Last run {last.status},{' '}
-                    {new Date(last.endedAt ?? last.trigger.at).toLocaleString()}
+                    Last run {RUN_MARKS[last.status].label.toLowerCase()},{' '}
+                    {stamp(last.endedAt ?? last.trigger.at, Date.now())}
                     {last.reason ? `: ${last.reason}` : ''}
                   </Muted>
                 )}
                 {offered === rule.name && scheduler.missing && (
-                  <SchedulerOffer
-                    scheduler={scheduler}
-                    onInstalled={() => {
-                      setOffered(undefined);
-                      change('automations.enable', rule.name);
-                    }}
-                    onDecline={() => setOffered(undefined)}
-                  />
+                  <div className="relative">
+                    <SchedulerOffer
+                      scheduler={scheduler}
+                      onInstalled={() => {
+                        setOffered(undefined);
+                        change('automations.enable', rule.name);
+                      }}
+                      onDecline={() => setOffered(undefined)}
+                    />
+                  </div>
                 )}
               </div>
-              <div className="flex gap-2">
+              <div className="relative flex gap-2">
                 <Button
                   size="sm"
                   variant="outline"
@@ -117,6 +144,14 @@ export function AutomationRulesPanel(props: { automations: Automations; project?
         <AutomationRuleDialog
           project={props.project}
           onClose={() => setAdding(false)}
+          onChanged={refresh}
+        />
+      )}
+      {editing && (
+        <AutomationRuleDialog
+          rule={editing}
+          bot={editing.bot}
+          onClose={() => setEditing(undefined)}
           onChanged={refresh}
         />
       )}

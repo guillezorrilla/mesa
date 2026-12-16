@@ -22,7 +22,7 @@ export function SidebarGroup(props: {
   const Chevron = open ? ChevronDown : ChevronRight;
   return (
     <section aria-label={name} data-testid="sidebar-group" className={props.className}>
-      <div className="sticky top-0 z-20 flex h-9 items-center gap-1 bg-[color-mix(in_oklch,var(--card)_50%,var(--background))] px-1">
+      <div className="sticky top-0 z-20 flex h-9 items-center gap-1 bg-sidebar px-1">
         <button
           type="button"
           aria-expanded={open}

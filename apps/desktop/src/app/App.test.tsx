@@ -284,6 +284,28 @@ test('the sidebar Add project menu keeps the selected project open and refreshes
   expect(document.activeElement).toBe(addTrigger);
 });
 
+test('a session of a project registered outside the app shows under it once the projects are read again', async () => {
+  let reads = 0;
+  const { bridge } = fakeBridge({
+    projects: () => {
+      reads++;
+      const sunset = { ...PROJECTS[0], name: 'sunset', label: 'sunset', path: '/src/sunset' };
+      return envelope(reads === 1 ? PROJECTS : [...PROJECTS, sunset]);
+    },
+    sessions: () =>
+      envelope([
+        managedRow('aaaaaaaa', { project: 'sunset' }),
+        managedRow('bbbbbbbb', { project: 'gone' }),
+      ]),
+  });
+  const byTestId = await renderWithMesa(<App />, bridge);
+  expect(
+    byTestId('sidebar-project').some((element) => element.textContent?.includes('sunset')),
+  ).toBe(true);
+  // A name that stays unknown is asked for once, not on every look.
+  expect(reads).toBeLessThan(6);
+});
+
 test('the sidebar Add project menu finds projects from native sessions', async () => {
   const { bridge, calls } = fakeBridge({
     projects: () => envelope(PROJECTS),
@@ -2938,6 +2960,7 @@ test('shortcut settings validate conflicts and update the active profile key', a
       keepAwake: 'off',
       coordinatorAllows: false,
       continueAfterLimit: false,
+      botView: 'structured',
     },
     usage: {
       dailyAlertUsd: 0,
@@ -2987,7 +3010,7 @@ test('shortcut settings validate conflicts and update the active profile key', a
       density: 'comfortable',
       colorVision: 'normal',
       statusBar: true,
-      statusBarLayout: 'detailed',
+      statusBarLayout: 'compact',
       statusBarPercent: 'used',
       statusBarHidden: [],
     },

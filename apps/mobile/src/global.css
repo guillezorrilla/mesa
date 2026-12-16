@@ -51,9 +51,9 @@
     @variant dark {
       --color-background: oklch(0.105 0.005 250);
       --color-foreground: oklch(0.93 0.005 250);
-      --color-card: oklch(0.145 0.008 250);
+      --color-card: oklch(0.17 0.008 250);
       --color-card-foreground: oklch(0.93 0.005 250);
-      --color-popover: oklch(0.17 0.008 250);
+      --color-popover: oklch(0.185 0.008 250);
       --color-popover-foreground: oklch(0.93 0.005 250);
       --color-primary: oklch(0.93 0.005 250);
       --color-primary-foreground: oklch(0.2 0.01 250);

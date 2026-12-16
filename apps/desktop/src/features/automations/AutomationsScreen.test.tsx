@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import type { AutomationRule } from '@mesa/core';
 import { act } from 'react';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import {
   click,
   envelope,
@@ -11,6 +11,7 @@ import {
   renderWithMesa,
   toastTexts,
 } from '@/lib/testing';
+import { NavigateContext } from '@/lib/useNavigate';
 import { AutomationsScreen } from './AutomationsScreen';
 import { AutomationsTab } from './AutomationsTab';
 
@@ -24,6 +25,13 @@ const type = (id: string, value: string) =>
     const field = document.getElementById(id) as HTMLInputElement;
     Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), 'value')?.set?.call(field, value);
     field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+
+const choose = (id: string, value: string) =>
+  act(async () => {
+    const field = document.getElementById(id) as HTMLSelectElement;
+    field.value = value;
+    field.dispatchEvent(new Event('change', { bubbles: true }));
   });
 
 test('empty rules, form defaults, adding, toggling and confirmed removal use real client commands', async () => {
@@ -54,6 +62,10 @@ test('empty rules, form defaults, adding, toggling and confirmed removal use rea
   expect(byTestId('automations-screen')[0]?.textContent).toContain('No automations defined.');
   await click(button('Add automation'));
   await type('automation-name', 'Refresh docs');
+  expect(byTestId('automation-sentence')[0]?.textContent).toContain('Every day at 09:00');
+  await choose('automation-repeat', 'every');
+  expect(byTestId('automation-sentence')[0]?.textContent).toContain('Every 5 minutes');
+  await choose('automation-repeat', 'custom');
   await type('automation-cron', '*/2 * * * *');
   await click(byTestId('automation-add')[0]);
   expect(rules[0]).toMatchObject({
@@ -245,9 +257,94 @@ test('install, saved approvals, failure history and uninstall use explicit clien
   expect(byTestId('automations-screen')[0]?.textContent).toContain('Source needs reconnect');
   await click(button('Approve Refresh docs'));
   expect(calls).toContainEqual(['--json', 'automations', 'approve', '--', id]);
-  expect(byTestId('automations-screen')[0]?.textContent).toContain('Refresh docs: queued');
+  expect(byTestId('automations-screen')[0]?.textContent).toContain('Starts soon');
   await click(button('Uninstall scheduler'));
   expect(installed).toBe(false);
+});
+
+test('Edit opens the form on the rule and saves it whole, still off', async () => {
+  const rule = {
+    name: 'Triage',
+    project: 'tide',
+    enabled: false,
+    when: 'ticket',
+    view: 'Sprint',
+    run: 'open',
+    goal: 'Look for duplicates',
+    agent: 'codex',
+    guardrail: 'allow',
+  };
+  const { bridge, calls } = fakeBridge({
+    'automations list': () => envelope([rule]),
+    'automations status': () => envelope({ installed: false, loaded: false, runs: [] }),
+    'automations edit': () => envelope(rule),
+    'tickets views': () => envelope([]),
+    projects: () => envelope(PROJECTS.map((p) => ({ ...p, exists: true }))),
+  });
+  const byTestId = await renderWithMesa(<AutomationsScreen />, bridge);
+  await click(button('Edit Triage'));
+  expect(byTestId('automation-save')[0]?.textContent).toBe('Save rule');
+  await type('automation-name', 'Triage tickets');
+  await click(byTestId('automation-save')[0]);
+  const edited = calls.find((args) => args.includes('edit')) ?? [];
+  expect(edited.slice(0, -1)).toEqual(['--json', 'automations', 'edit', '--', 'Triage']);
+  expect(JSON.parse(edited.at(-1) ?? '')).toEqual({ ...rule, name: 'Triage tickets' });
+  expect(calls.some((args) => args.includes('install'))).toBe(false);
+});
+
+test('a run says what started it and links to it, and a finished one opens its session', async () => {
+  const rule = {
+    name: 'Answer comments',
+    project: 'lantern-cove',
+    enabled: true,
+    when: 'pr',
+    pr: 'comment',
+    run: 'open',
+    goal: 'Read it',
+    guardrail: 'ask',
+  };
+  const url = 'https://github.com/acme/lantern-cove/pull/7#c1';
+  const { bridge } = fakeBridge({
+    'automations list': () => envelope([rule]),
+    'automations status': () =>
+      envelope({
+        installed: true,
+        loaded: true,
+        runs: [
+          {
+            id: '01ARZ3NDEKTSV4RRFFQ69G5FAV',
+            rule,
+            trigger: {
+              kind: 'pr',
+              at: '2026-10-02T12:00:00Z',
+              value: 'comment:7:c1',
+              event: 'comment',
+              pr: 7,
+              url,
+              author: 'harbor',
+              excerpt: 'Add the low tide',
+            },
+            status: 'done',
+            approved: true,
+            result: { session: 'aaaaaaaa' },
+          },
+        ],
+      }),
+  });
+  const navigate = vi.fn();
+  const byTestId = await renderWithMesa(
+    <NavigateContext value={navigate}>
+      <AutomationsScreen />
+    </NavigateContext>,
+    bridge,
+  );
+  const row = byTestId('automation-run')[0];
+  expect(row?.textContent).toContain('harbor commented on pull request #7');
+  expect(row?.textContent).toContain('Add the low tide');
+  expect(row?.textContent).not.toContain('2026-10-02T');
+  expect(row?.querySelector('a')?.getAttribute('href')).toBe(url);
+  await click(button('Open the session of Answer comments'));
+  expect(navigate).toHaveBeenCalledWith({ kind: 'session', id: 'aaaaaaaa' });
 });
 
 test('a project tab lists only its rules as sentences, warns while the scheduler is not installed and preselects the project', async () => {

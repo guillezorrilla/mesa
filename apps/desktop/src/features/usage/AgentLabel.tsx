@@ -1,10 +1,22 @@
 import type { AgentLimits } from '@mesa/core';
 import { cn } from '@/lib/utils';
+import { AGENT_LOGOS } from './agentLogos';
 
-const MARK: Record<string, string> = { claude: 'C', codex: 'X', antigravity: 'A' };
-
-/** An agent's small lettered mark, as orca's provider icons sit beside a usage bar. */
+/** An agent's logo, as orca's provider icons sit beside a usage bar; its first letter without one. */
 export function AgentMark(props: { agent: string; className?: string }) {
+  const logo = AGENT_LOGOS[props.agent];
+  if (logo)
+    return (
+      <svg
+        aria-hidden
+        viewBox="0 0 24 24"
+        fill="currentColor"
+        data-logo={props.agent}
+        className={cn('size-3.5 shrink-0', logo.className, props.className)}
+      >
+        <path d={logo.path} />
+      </svg>
+    );
   return (
     <span
       aria-hidden
@@ -13,7 +25,7 @@ export function AgentMark(props: { agent: string; className?: string }) {
         props.className,
       )}
     >
-      {MARK[props.agent] ?? props.agent.slice(0, 1).toUpperCase()}
+      {props.agent.slice(0, 1).toUpperCase()}
     </span>
   );
 }

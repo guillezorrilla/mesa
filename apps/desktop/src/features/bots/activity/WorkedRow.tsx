@@ -6,7 +6,7 @@ import { type ReactNode, useState } from 'react';
 export function WorkedRow(props: { seconds: number; children: () => ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
-    <li className="text-[13px] text-muted-foreground">
+    <li className="border-b pb-2.5 text-[15px] text-muted-foreground">
       <button
         type="button"
         aria-expanded={open}
@@ -19,7 +19,7 @@ export function WorkedRow(props: { seconds: number; children: () => ReactNode })
           className={`size-3.5 transition-transform ${open ? 'rotate-90' : ''}`}
         />
       </button>
-      {open && <ol className="mt-4 flex flex-col gap-5 border-l pl-4">{props.children()}</ol>}
+      {open && <ol className="mt-4 flex flex-col gap-5 border-l pb-2 pl-4">{props.children()}</ol>}
     </li>
   );
 }

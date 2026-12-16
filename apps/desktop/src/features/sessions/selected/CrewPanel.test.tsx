@@ -247,13 +247,21 @@ test("a done worker's Follow up gives it a follow-up task, and its card says it 
       envelope({
         tasks: [
           task('t-legend00', 'Harbor map legend', { state: 'succeeded', worker: 'cccccccc' }),
+          task('t-scale000', 'Add a scale bar', {
+            state: 'succeeded',
+            worker: 'cccccccc',
+            follows: 't-legend00',
+          }),
         ],
       }),
     gates: () => envelope({ gates: [] }),
     worker: () => envelope({ task: 't-follow00', worker: 'cccccccc', delivery: 'woke' }),
   });
   await crew(bridge);
-  expect(text('crew-card-state')).toEqual(['Done 6m ago, asleep']);
+  expect(text('crew-card-state')).toEqual(['Done 6m ago, asleep', 'Done 6m ago, asleep']);
+  // Only the second task is a follow-up: the same worker, not a new one.
+  expect(text('crew-card-follows')).toEqual(['Follow-up, same worker and branch']);
+  expect(all('crew-card')[1]?.querySelector('[data-testid="crew-card-follows"]')).not.toBeNull();
   await click(all('crew-follow-up')[0]);
   const box = document.querySelector<HTMLTextAreaElement>(
     '[aria-label="Follow-up for Harbor map legend"]',
@@ -273,7 +281,7 @@ test("a done worker's Follow up gives it a follow-up task, and its card says it 
     'Also show depth contours',
   ]);
   expect(all('crew-card')[0]?.querySelector('[role="status"]')?.textContent).toBe(
-    'Follow-up t-follow00: woke',
+    'Follow-up given to this worker',
   );
 });
 

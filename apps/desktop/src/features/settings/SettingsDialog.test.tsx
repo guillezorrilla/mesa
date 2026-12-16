@@ -88,6 +88,24 @@ test('the window lists the setting categories and saves the default coding agent
   expect(sets(calls)).toEqual([['defaultAgent', '"codex"']]);
 });
 
+test('Sessions picks Terminal or Chat for new sessions and for bots', async () => {
+  const { bridge, calls } = fakeBridge({ 'config set': () => envelope({}) });
+  await render(bridge);
+  await click(nav('Sessions'));
+  const view = (label: string, name: string) =>
+    [...document.querySelectorAll<HTMLElement>(`[aria-label="${label}"] [role="radio"]`)].find(
+      (each) => each.textContent === name,
+    );
+  expect(view('New sessions open in', 'Terminal')?.getAttribute('aria-checked')).toBe('true');
+  expect(view('Bots open in', 'Chat')?.getAttribute('aria-checked')).toBe('true');
+  await click(view('New sessions open in', 'Chat'));
+  await click(view('Bots open in', 'Terminal'));
+  expect(sets(calls)).toEqual([
+    ['terminal.sessionView', '"structured"'],
+    ['sessions.botView', '"terminal"'],
+  ]);
+});
+
 test('Coding Agents has Poll usage first for Claude Code and Codex, on by default, saved to usage.polling', async () => {
   const { bridge, calls } = fakeBridge({ 'config set': () => envelope({}) });
   await render(bridge);
@@ -767,11 +785,9 @@ test('Status bar previews the chips and saves its switch, layout, percent and hi
   });
   await render(bridge);
   const section = document.querySelector('[aria-label="Status bar"]');
-  expect(section?.querySelector('[data-testid="status-bar-preview"]')?.textContent).toBe(
-    'X5-hour47%',
-  );
+  expect(section?.querySelector('[data-testid="status-bar-preview"]')?.textContent).toBe('47%');
   await click(section?.querySelector<HTMLElement>('#appearance-status-bar') ?? undefined);
-  await click(section?.querySelector<HTMLElement>('[role="radio"][value="compact"]') ?? undefined);
+  await click(section?.querySelector<HTMLElement>('[role="radio"][value="detailed"]') ?? undefined);
   await click(
     section?.querySelector<HTMLElement>('[role="radio"][value="remaining"]') ?? undefined,
   );
@@ -782,7 +798,7 @@ test('Status bar previews the chips and saves its switch, layout, percent and hi
   );
   expect(sets(calls)).toEqual([
     ['appearance.statusBar', 'false'],
-    ['appearance.statusBarLayout', '"compact"'],
+    ['appearance.statusBarLayout', '"detailed"'],
     ['appearance.statusBarPercent', '"remaining"'],
     ['appearance.statusBarHidden', '["antigravity"]'],
   ]);

@@ -1,5 +1,6 @@
 import type { ProjectRow } from '@mesa/core';
 import { GENERAL_PROJECT } from '@mesa/core/browser';
+import { Folder, MessageSquare } from 'lucide-react';
 import type { ComponentProps } from 'react';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 
@@ -18,9 +19,12 @@ export function ProjectField({
 }) {
   const props = rest;
   return (
-    // ponytail: native, so the form reads it and a project whose folder is gone is a disabled
-    // option; shadcn's Select when the list needs search.
-    <NativeSelect name="project" required {...props}>
+    <NativeSelect
+      name="project"
+      required
+      icon={(value) => (value === GENERAL_PROJECT ? <MessageSquare /> : <Folder />)}
+      {...props}
+    >
       {general && <NativeSelectOption value={GENERAL_PROJECT}>General</NativeSelectOption>}
       {projects?.map((p) => (
         <NativeSelectOption key={p.name} value={p.name} disabled={!p.exists}>

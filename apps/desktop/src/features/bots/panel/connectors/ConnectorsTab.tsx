@@ -15,6 +15,8 @@ import { SlackRow } from './slack/SlackRow';
 
 /** How often Slack is looked at while the tab shows: each look asks Slack itself. */
 const SLACK_EVERY_MS = 30_000;
+/** Until a listener just started is first heard: it takes a second or two. */
+const SLACK_STARTING_MS = 3_000;
 
 function Group({ name, children }: { name: string; children: ReactNode[] }) {
   const id = useId();
@@ -32,13 +34,14 @@ const isReady = (place: BotPlace): place is BotPlace & { state: 'ready' } =>
 const isNotYet = (place: BotPlace): place is BotPlace & BotPlaceGap =>
   place.state !== 'ready' && place.state !== 'cannot';
 
-/** Where the bot can be asked beside its chat: Slack, and each Source and forge of its project. */
+/** Where the bot can be asked beside its chat: Slack, and every Source and forge that can ask. */
 export function ConnectorsTab({ work }: { work: BotWork }) {
   const { bot, detail, refresh } = work;
   const { change, acting } = useChange(refresh);
   const scheduler = useScheduler();
   const slack = useCommand('slack.status');
-  useEvery(slack.refresh, SLACK_EVERY_MS);
+  const starting = slack.data?.connected && !slack.data.lastHello && !slack.data.stopped;
+  useEvery(slack.refresh, starting ? SLACK_STARTING_MS : SLACK_EVERY_MS);
   if (!detail) return null;
   const { asks } = detail;
   const { project } = bot;
@@ -106,12 +109,6 @@ export function ConnectorsTab({ work }: { work: BotWork }) {
       {!project && (
         <Muted>
           {name} has no project. Give it one in Edit bot to ask it on tickets and pull requests.
-        </Muted>
-      )}
-      {project && !places.length && (
-        <Muted>
-          {project} has no tracker and no remote on GitHub or Bitbucket yet, so nobody can ask{' '}
-          {name} on a ticket or a pull request.
         </Muted>
       )}
     </div>

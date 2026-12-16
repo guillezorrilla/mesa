@@ -1,13 +1,19 @@
 import type { BotSuggestion, ProjectRow } from '@mesa/core';
 import { AGENT_LABELS, GENERAL_PROJECT, startChoices } from '@mesa/core/browser';
+import { Bot } from 'lucide-react';
 import { useState } from 'react';
 import { Muted } from '@/components/Muted';
 import { said } from '@/components/Toast';
 import { Button } from '@/components/ui/button';
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import {
+  NativeSelect,
+  NativeSelectOptGroup,
+  NativeSelectOption,
+} from '@/components/ui/native-select';
 import { SchedulerStep } from '@/features/automations/SchedulerStep';
 import { useScheduler } from '@/features/automations/useScheduler';
 import { ProjectField } from '@/features/sessions/fields/ProjectField';
+import { AgentMark } from '@/features/usage/AgentLabel';
 import { useAct } from '@/lib/useAct';
 import { useRun } from '@/lib/useCommand';
 import { BotDialogFrame } from './BotDialogFrame';
@@ -18,15 +24,14 @@ import { TemplatePanel } from './new/TemplatePanel';
 import { useNewBot } from './new/useNewBot';
 import type { Bots } from './useBots';
 
-/** The agent and the model a new bot runs with, as one choice: `claude opus`. */
-const RUNS_WITH = [
-  ['', 'Default agent'],
-  ['claude', AGENT_LABELS.claude],
-  ...startChoices('claude').models.map(
-    ({ id, label }) => [`claude ${id}`, `${AGENT_LABELS.claude}, ${label}`] as const,
-  ),
-  ['codex', AGENT_LABELS.codex],
-] as const;
+/** The agent and the model a new bot runs with, as one choice, `claude opus`, by agent. */
+const RUNS_WITH = (['claude', 'codex'] as const).map((agent) => ({
+  label: AGENT_LABELS[agent],
+  choices: [
+    [agent, `${AGENT_LABELS[agent]} default`] as const,
+    ...startChoices(agent).models.map(({ id, label }) => [`${agent} ${id}`, label] as const),
+  ],
+}));
 
 /**
  * New bot: where to start from at the left, and the bot that gives at the right, already whole,
@@ -95,24 +100,32 @@ export function NewBotDialog(props: {
           <Muted size="xs" className="w-full">
             Its chat runs in this project. Its workers can start in any project.
           </Muted>
-          <ProjectField
-            projects={props.projects ? [...props.projects] : undefined}
-            general
-            aria-label="Project"
-            value={project}
-            onChange={(event) => bot.setProject(event.target.value)}
-          />
-          <NativeSelect
-            aria-label="Agent and model"
-            value={runsWith}
-            onChange={(event) => setRunsWith(event.target.value)}
-          >
-            {RUNS_WITH.map(([value, label]) => (
-              <NativeSelectOption key={value} value={value}>
-                {label}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
+          <div className="grid w-full grid-cols-2 gap-2">
+            <ProjectField
+              projects={props.projects ? [...props.projects] : undefined}
+              general
+              aria-label="Project"
+              value={project}
+              onChange={(event) => bot.setProject(event.target.value)}
+            />
+            <NativeSelect
+              aria-label="Agent and model"
+              value={runsWith}
+              icon={(value) => (value ? <AgentMark agent={value.split(' ')[0] ?? ''} /> : <Bot />)}
+              onChange={(event) => setRunsWith(event.target.value)}
+            >
+              <NativeSelectOption value="">Default agent</NativeSelectOption>
+              {RUNS_WITH.map(({ label, choices }) => (
+                <NativeSelectOptGroup key={label} label={label}>
+                  {choices.map(([value, name]) => (
+                    <NativeSelectOption key={value} value={value}>
+                      {name}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelectOptGroup>
+              ))}
+            </NativeSelect>
+          </div>
           <Button type="button" variant="ghost" className="ml-auto" onClick={close}>
             Cancel
           </Button>

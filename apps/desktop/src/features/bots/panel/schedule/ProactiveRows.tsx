@@ -40,7 +40,11 @@ export function ProactiveRows({
       return undefined;
     });
   return (
-    <FoldGroup name="Proactive">
+    <FoldGroup name="Works on its own">
+      <Muted size="xs" className="pb-1">
+        Heartbeat does the next step toward its goals. Check-ins read its milestones, write a weekly
+        report and review the goals each month. Each wake uses tokens.
+      </Muted>
       <ul>
         <WakeRow
           icon={HeartPulse}

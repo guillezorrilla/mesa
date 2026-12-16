@@ -118,7 +118,19 @@ fn pull_requests(place: &str) -> Value {
     }
 }
 
-/// The `asks` of `bot`: the words that ask it, who may, and each place its project uses.
+/// What a place the project does not use needs first, so a person sees every place there is.
+fn unused(call: &Call, place: &str, project: &str, uses: &Uses) -> (&'static str, Value) {
+    if place != "bitbucket" {
+        return ("tickets", tickets(call, place, project, uses));
+    }
+    let reason = format!("{project} has no remote on {}", name_of(place));
+    (
+        "pull-requests",
+        json!({"state": "unavailable", "reason": reason}),
+    )
+}
+
+/// The `asks` of `bot`: the words that ask it, who may, and every place, those its project uses first.
 pub(crate) fn block(call: &Call, bot: &Value) -> Result<Value, Failure> {
     let name = bot["name"].as_str().unwrap_or_default();
     let askers = bot.get("askers").cloned().unwrap_or(json!([]));
@@ -138,7 +150,7 @@ pub(crate) fn block(call: &Call, bot: &Value) -> Result<Value, Failure> {
         block["reason"] = json!(reason);
     }
     let uses = uses(call, project)?;
-    let mut places = Vec::new();
+    let (mut places, mut others) = (Vec::new(), Vec::new());
     for (place, name) in PLACES {
         let from_tickets = uses.has(place);
         let from_forge = uses.forge == Some(*place);
@@ -149,8 +161,9 @@ pub(crate) fn block(call: &Call, bot: &Value) -> Result<Value, Failure> {
         if from_forge {
             parts.push(("pull-requests", pull_requests(place)));
         }
-        if parts.is_empty() {
-            continue;
+        let used = !parts.is_empty();
+        if !used {
+            parts.push(unused(call, place, project, &uses));
         }
         let ready = |p: &(&str, Value)| p.1["state"] == READY;
         let mut row = json!({"place": place, "name": name, "on": is_on(bot, place),
@@ -184,8 +197,13 @@ pub(crate) fn block(call: &Call, bot: &Value) -> Result<Value, Failure> {
         if let Some(problem) = whole.or(ledger["observations"].get(&problem)) {
             row["problem"] = problem.clone();
         }
-        places.push(row);
+        if used {
+            places.push(row);
+        } else {
+            others.push(row);
+        }
     }
+    places.extend(others);
     for (source, name, reason) in NO_ASKS {
         if uses.has(source) {
             places.push(

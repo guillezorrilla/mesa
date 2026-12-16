@@ -274,6 +274,18 @@ fn bots_chat_has_one_home_that_knows_its_purpose() {
 }
 
 #[test]
+fn a_bot_and_its_workers_open_in_terminal_when_the_person_says_so() {
+    let live = with_claude();
+    let args = ["config", "set", "sessions.botView", "terminal", "--json"];
+    live.json(&args, &[]);
+    let (home, _) = chat(&live);
+    assert_eq!(record(&live, &home)["view"], Value::Null);
+    let args = ["worker", "lantern-cove", "count the boats", "--json"];
+    let worker = live.json(&args, &inside(&home))["data"]["worker"].clone();
+    assert_eq!(record(&live, worker.as_str().unwrap())["view"], Value::Null);
+}
+
+#[test]
 fn bots_chat_runs_in_general_without_a_project_and_replaces_a_home_that_died() {
     let live = with_claude();
     live.json(&["bots", "set", "scout", "project", "", "--json"], &[]);
@@ -628,9 +640,10 @@ fn a_bots_workers_have_its_settings_and_its_limit_in_any_project() {
     );
     let words = argv(&live, &id);
     assert!(words.contains("--permission-mode\nacceptEdits\n"));
-    assert!(
-        words.contains("a line of its own: (from a Mesa bot)"),
-        "{words}"
+    once(
+        &live,
+        &format!("typed-{id}"),
+        "a line of its own: (from a Mesa bot)",
     );
 
     let second = ["worker", "lantern-cove", "draw the chart"];

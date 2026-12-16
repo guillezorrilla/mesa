@@ -57,7 +57,13 @@ export function useCrewCardActions(
     said(
       card.key,
       done.ok
-        ? { text: `Follow-up ${done.data.task}: ${done.data.delivery}`, failed: false }
+        ? {
+            text:
+              done.data.delivery === 'queued'
+                ? 'Follow-up queued: this worker starts it after its turn'
+                : 'Follow-up given to this worker',
+            failed: false,
+          }
         : { text: done.error.message, failed: true },
     );
     if (done.ok) sent();

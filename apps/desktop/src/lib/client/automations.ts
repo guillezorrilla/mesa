@@ -24,6 +24,9 @@ export const automationsCommands = {
     '--',
     JSON.stringify(rule),
   ]),
+  'automations.edit': commandWith<{ name: string; rule: AutomationRule }, AutomationRule>(
+    ({ name, rule }) => ['automations', 'edit', '--', name, JSON.stringify(rule)],
+  ),
   'automations.remove': commandWith<{ name: string }, AutomationRule>(({ name }) => [
     'automations',
     'remove',

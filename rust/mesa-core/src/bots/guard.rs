@@ -25,6 +25,7 @@ const PERSONS: &[(&str, &str)] = &[
     ("automations approve", ""),
     ("automations cancel", ""),
     ("automations disable", "rule \"<rule>\""),
+    ("automations edit", "rule \"<rule>\""),
     ("automations enable", "rule \"<rule>\""),
     ("automations install", ""),
     ("automations remove", "rule --remove <name>"),

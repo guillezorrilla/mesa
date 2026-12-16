@@ -168,7 +168,7 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead & { card
       <div
         ref={scroller}
         data-testid="chat-messages"
-        className="min-h-0 flex-1 overflow-y-auto"
+        className="min-h-0 flex-1 overflow-y-auto [scrollbar-color:var(--border)_transparent] [scrollbar-width:thin]"
         onScroll={(event) => {
           const view = event.currentTarget;
           atBottom.current = view.scrollHeight - view.scrollTop - view.clientHeight < NEAR;

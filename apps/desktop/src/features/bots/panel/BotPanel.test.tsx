@@ -18,6 +18,7 @@ import {
   group,
   home,
   named,
+  openTab,
   panel,
   scout,
   showPanel as show,
@@ -164,6 +165,7 @@ test('without a goal it is not proactive; with one, its Heartbeat and check-ins 
   const off = { ...NO_RUNS, on: false };
   const proactive = { heartbeat, daily: off, weekly: off, monthly: off };
   await show({ detail: { goals: [], proactive } });
+  await openTab('Schedule');
   expect((named('Heartbeat') as HTMLButtonElement).disabled).toBe(true);
   expect(named('Heartbeat')?.getAttribute('aria-checked')).toBe('false');
   expect(panel()?.textContent).toContain('Give it a goal first');
@@ -176,6 +178,7 @@ test('without a goal it is not proactive; with one, its Heartbeat and check-ins 
       'bots checkins': () => envelope({ bot: 'scout', proactive }),
     },
   );
+  await openTab('Schedule');
   expect(button('Heartbeat')?.textContent).toBe('HeartbeatEvery 4 hours');
   await click(button('Heartbeat'));
   expect(panel()?.textContent).toContain('skipped, busy · $1.20 a week');
@@ -204,6 +207,7 @@ test('with no scheduler nothing looks on, and switching one on installs it first
     },
     'bots checkins': () => envelope({ bot: 'scout', proactive }),
   });
+  await openTab('Schedule');
   expect(button('Heartbeat')?.textContent).toBe('HeartbeatEvery hour');
   const switchOf = (name: string) =>
     document.querySelector(`[role="switch"][aria-label="${name}"]`);
@@ -218,6 +222,7 @@ test('with no scheduler nothing looks on, and switching one on installs it first
   expect(switchOf('Heartbeat')?.getAttribute('aria-checked')).toBe('true');
   document.body.innerHTML = '';
   await show(of);
+  await openTab('Schedule');
   expect(button('Daily check-in')?.textContent).toBe('Daily check-inFailed now');
 });
 
@@ -242,6 +247,7 @@ test('its rules read as sentences with a switch, and Add makes one that asks it'
       projects: () => envelope(PROJECTS),
     },
   );
+  await openTab('Schedule');
   expect(button('morning-digest')?.textContent).toBe('morning-digestEvery day at 09:00');
   await click(button('morning-digest'));
   expect(panel()?.textContent).toContain('Every day at 09:00, ask scout, runs without asking');
@@ -250,7 +256,7 @@ test('its rules read as sentences with a switch, and Add makes one that asks it'
   await click(button('Add'));
   expect(named('Action')).toBeUndefined();
   await fill('automation-name', 'tides');
-  await fill('automation-cron', '0 8 * * *');
+  await fill('automation-time', '08:00');
   await fill('automation-prompt', 'Read the tides');
   await click(byTestId('automation-add')[0]);
   const added = asked('automations add')[0]?.find((arg) => arg.startsWith('{')) ?? '{}';

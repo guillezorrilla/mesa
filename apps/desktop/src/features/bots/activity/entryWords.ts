@@ -34,6 +34,10 @@ const mark = (state = '') =>
     ink: undefined,
   };
 
+/** The state an entry left its item in, where it says one. */
+export const itemStateMark = ({ kind, to }: ItemEntry) =>
+  kind === 'added' || kind === 'state' ? mark(to) : kind === 'gate' ? MARKS.blocked : undefined;
+
 /** An entry as one line, its mark, and the words said with it. */
 export function entryWords(entry: ItemEntry): {
   icon: LucideIcon;

@@ -3,6 +3,7 @@ import { PageHeader } from '@/components/PageHeader';
 import { Button } from '@/components/ui/button';
 import { useAct } from '@/lib/useAct';
 import { useRun } from '@/lib/useCommand';
+import { useSessionEvents } from '@/lib/useSessionEvents';
 import { AutomationRulesPanel } from './AutomationRulesPanel';
 import { AutomationRunsPanel } from './AutomationRunsPanel';
 import { useAutomations } from './useAutomations';
@@ -11,34 +12,17 @@ import { useAutomations } from './useAutomations';
 export function AutomationsScreen() {
   const automations = useAutomations();
   const { scheduler, refresh } = automations;
+  // A run moves on its own (a tick queues it, starts it, ends it), so its row follows while shown.
+  useSessionEvents(refresh);
   const run = useRun();
   const { act, acting } = useAct();
   return (
-    <section data-testid="automations-screen" className="max-w-3xl space-y-4">
+    <section data-testid="automations-screen" className="max-w-3xl space-y-6">
       <PageHeader
         title="Automations"
         description="Optional profile rules. They run once the scheduler is installed."
       />
       <AutomationRulesPanel automations={automations} />
-      <div className="flex gap-2">
-        {scheduler.data?.installed && (
-          <Button
-            variant="outline"
-            disabled={acting}
-            onClick={() =>
-              void act(async () => {
-                if (await run('automations.uninstall')) refresh();
-                return undefined;
-              })
-            }
-          >
-            Uninstall scheduler
-          </Button>
-        )}
-        <Button variant="ghost" onClick={refresh}>
-          Refresh status
-        </Button>
-      </div>
       {scheduler.error && (
         <p role="alert" className="text-destructive">
           {scheduler.error.message}
@@ -46,10 +30,6 @@ export function AutomationsScreen() {
       )}
       {scheduler.data && (
         <>
-          <Muted role="status">
-            Scheduler {scheduler.data.loaded ? 'loaded' : 'not loaded'}
-            {scheduler.data.worker ? ', running' : ''}.
-          </Muted>
           <AutomationRunsPanel
             runs={scheduler.data.runs}
             acting={acting}
@@ -65,6 +45,30 @@ export function AutomationsScreen() {
               })
             }
           />
+          <div className="flex items-center gap-1 border-t pt-3">
+            <Muted role="status" size="xs" className="mr-auto">
+              Scheduler {scheduler.data.loaded ? 'loaded' : 'not loaded'}
+              {scheduler.data.worker ? ', running' : ''}.
+            </Muted>
+            {scheduler.data.installed && (
+              <Button
+                size="xs"
+                variant="ghost"
+                disabled={acting}
+                onClick={() =>
+                  void act(async () => {
+                    if (await run('automations.uninstall')) refresh();
+                    return undefined;
+                  })
+                }
+              >
+                Uninstall scheduler
+              </Button>
+            )}
+            <Button size="xs" variant="ghost" onClick={refresh}>
+              Refresh status
+            </Button>
+          </div>
         </>
       )}
     </section>

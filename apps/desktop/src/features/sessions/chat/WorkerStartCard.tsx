@@ -10,22 +10,26 @@ import { GoneWorkerRow, WorkerStartRow } from './WorkerStartRow';
 export function WorkerStartCard(props: { workers: readonly string[]; command: string }) {
   const crew = useCrewChat();
   const count = props.workers.length;
+  // A longer script's first line says nothing of the start: only a plain `mesa worker` call shows.
+  const command = /^\S+ (mesa worker (?!--help).*)/.exec(props.command)?.[1];
   return (
     <CrewChatCard
       label="Workers started"
       testId="worker-start-card"
       title={
-        <span className="font-medium text-sm">
+        <span className="shrink-0 font-medium text-sm">
           Started {count} {count === 1 ? 'worker' : 'workers'}
         </span>
       }
       aside={
-        <code
-          className="ml-auto truncate font-mono text-muted-foreground text-xs"
-          title={props.command}
-        >
-          {props.command}
-        </code>
+        command && (
+          <code
+            className="ml-auto truncate font-mono text-muted-foreground text-xs"
+            title={command}
+          >
+            {command}
+          </code>
+        )
       }
     >
       <ul className="grid gap-0.5 p-1.5">

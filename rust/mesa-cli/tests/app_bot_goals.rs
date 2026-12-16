@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::bots::{argv, chat, done, inside, refused, scout, with_claude};
+use common::bots::{brief, chat, done, inside, refused, scout, with_claude};
 use common::{Live, case};
 use serde_json::{Value, json};
 
@@ -136,7 +136,7 @@ fn the_brief_has_the_active_goals_and_no_wake_without_one() {
     done(&live, &["goals", "pause", "scout", "g2"]);
     done(&live, &["reading", "scout", "m1", "4"]);
     let (id, _) = chat(&live);
-    let brief = argv(&live, &id);
+    let brief = brief(&live, &id);
     assert!(
         brief.contains("- g1 Keep the tests steady\n  - m1 No flaky tests: flaky tests per week, target 0, was 4 on"),
         "{brief}"

@@ -2,8 +2,7 @@ import type { BotSuggestion, BotTemplate, ProjectRow } from '@mesa/core';
 import { counted, GENERAL_PROJECT } from '@mesa/core/browser';
 import { useEffect, useRef, useState } from 'react';
 import { runSteps, type StartStep } from '@/lib/runSteps';
-import { useCall, useCommand, useOptional, useRun } from '@/lib/useCommand';
-import { useDebouncedValue } from '@/lib/useDebouncedValue';
+import { useCommand, useOptional, useRun } from '@/lib/useCommand';
 import { DEFAULT_AVATAR } from '../avatar/avatarId';
 import { botName, freeTitle, nameFromGoal } from '../botName';
 import type { Bots } from '../useBots';
@@ -80,7 +79,7 @@ export function useNewBot(props: {
   const typed = draft.name ?? (template ? freeTitle(template.name, taken) : '');
   const goal = draft.goal ?? template?.goals[0]?.text ?? '';
   const name = typed.trim() || template ? botName(typed) : nameFromGoal(goal, taken);
-  const own = useAvatarOf(name);
+  const own = useFreshAvatar();
   const wrong = !name
     ? 'Use at least one letter or digit.'
     : taken.includes(name)
@@ -101,9 +100,9 @@ export function useNewBot(props: {
     typed,
     name,
     goal,
-    /** The avatar the person picked or the template has; else the one the CLI gives a bot of this name. */
-    chosenAvatar: draft.avatar ?? template?.avatar,
-    avatar: draft.avatar ?? template?.avatar ?? own,
+    /** The avatar the person picked or the template has; else the one the dialog opened with. */
+    chosenAvatar: draft.avatar ?? template?.avatar ?? own,
+    avatar: draft.avatar ?? template?.avatar ?? own ?? DEFAULT_AVATAR,
     /** The rules switched on. */
     on: draft.on ?? [],
     wrong,
@@ -156,19 +155,8 @@ function useLook(onFound: (found: readonly BotSuggestion[]) => void, shown: bool
   };
 }
 
-/** The avatar the CLI gives a new bot of `name`, the last one until it answers. */
-function useAvatarOf(name: string) {
-  const call = useCall();
-  const settled = useDebouncedValue(name, 200);
-  const [own, setOwn] = useState(DEFAULT_AVATAR);
-  useEffect(() => {
-    let superseded = false;
-    void call('bots.avatars', { name: settled }).then((reply) => {
-      if (reply.ok && reply.data.pick && !superseded) setOwn(reply.data.pick);
-    });
-    return () => {
-      superseded = true;
-    };
-  }, [call, settled]);
-  return own;
+/** An avatar no other bot has, picked once so it stays while the name and goal are typed; none until the CLI answers. */
+function useFreshAvatar() {
+  const [seed] = useState(() => `bot-${Math.random().toString(36).slice(2, 10)}`);
+  return useCommand('bots.avatars', { name: seed }).data?.pick ?? undefined;
 }

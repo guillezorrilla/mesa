@@ -1,3 +1,4 @@
+import type { AutomationRule } from '@mesa/core';
 import { AGENT_STATES } from '@mesa/core/browser';
 import { GitFork } from 'lucide-react';
 import { RadioGroup as RadioGroupPrimitive } from 'radix-ui';
@@ -8,11 +9,12 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { useCommand } from '@/lib/useCommand';
 import { cn } from '@/lib/utils';
+import { ScheduleField } from './ScheduleField';
 import { PR_EVENTS, type PrEvent, TRIGGERS, type When } from './triggers';
 
 /**
  * The rule dialog's When list: one row per trigger, the chosen one opening in place on its
- * detail (a cron, a file, a state, a pull request event as chips, or a ticket view). The text
+ * detail (a schedule, a file, a state, a pull request event as chips, or a ticket view). The text
  * details and the view are the form's fields; the trigger and the event are the dialog's state.
  */
 export function AutomationWhenField(props: {
@@ -22,24 +24,32 @@ export function AutomationWhenField(props: {
   onWhen: (when: When) => void;
   pr: PrEvent;
   onPr: (pr: PrEvent) => void;
+  /** The rule being changed, whose details the fields start on. */
+  rule?: AutomationRule;
 }) {
-  const text = (id: string, label: string, placeholder: string) => (
-    <div className="space-y-1">
-      <Label htmlFor={`automation-${id}`} className="text-xs text-muted-foreground">
-        {label}
-      </Label>
-      <Input id={`automation-${id}`} name={id} required placeholder={placeholder} />
-    </div>
-  );
+  const { rule } = props;
   const detail = {
-    cron: text('cron', 'Cron (minute hour day month weekday)', '0 9 * * 1-5'),
-    file: text('file', 'File path within the project', 'docs/plan.md'),
+    cron: <ScheduleField cron={rule?.cron} />,
+    file: (
+      <div className="space-y-1">
+        <Label htmlFor="automation-file" className="text-xs text-muted-foreground">
+          File path within the project
+        </Label>
+        <Input
+          id="automation-file"
+          name="file"
+          required
+          placeholder="docs/plan.md"
+          defaultValue={rule?.file}
+        />
+      </div>
+    ),
     state: (
       <div className="space-y-1">
         <Label htmlFor="automation-state" className="text-xs text-muted-foreground">
           State
         </Label>
-        <NativeSelect id="automation-state" name="state">
+        <NativeSelect id="automation-state" name="state" defaultValue={rule?.state}>
           {AGENT_STATES.map((s) => (
             <option key={s} value={s}>
               {s}
@@ -79,7 +89,13 @@ export function AutomationWhenField(props: {
       </div>
     ),
     // Keyed by project, so a view picked for another project is not saved with this one.
-    ticket: <TicketViewField key={props.project} project={props.project} />,
+    ticket: (
+      <TicketViewField
+        key={props.project}
+        project={props.project}
+        saved={!props.project || props.project === rule?.project ? rule?.view : undefined}
+      />
+    ),
   };
   return (
     <RadioGroup
@@ -123,21 +139,28 @@ export function AutomationWhenField(props: {
 }
 
 /** The followed view a ticket rule watches, or every one; read when the ticket row opens. */
-function TicketViewField(props: { project?: string }) {
+function TicketViewField(props: {
+  project?: string;
+  /** The view the rule has, an option before the views are read. */
+  saved?: string;
+}) {
   const views = useCommand('tickets.views');
   const followed = (views.data ?? []).filter(
     (v) => props.project && v.following.includes(props.project),
   );
+  const names = [
+    ...new Set([...(props.saved ? [props.saved] : []), ...followed.map((v) => v.name)]),
+  ];
   return (
     <div className="space-y-1">
       <Label htmlFor="automation-view" className="text-xs text-muted-foreground">
         View
       </Label>
-      <NativeSelect id="automation-view" name="view">
+      <NativeSelect id="automation-view" name="view" defaultValue={props.saved}>
         <option value="">Any followed view</option>
-        {followed.map((v) => (
-          <option key={v.name} value={v.name}>
-            {v.name}
+        {names.map((name) => (
+          <option key={name} value={name}>
+            {name}
           </option>
         ))}
       </NativeSelect>

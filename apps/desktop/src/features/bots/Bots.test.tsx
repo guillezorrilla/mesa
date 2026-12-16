@@ -80,6 +80,16 @@ test('the open bot unfolds its chat and workers until it is folded, which is rem
   expect(byTestId('bot-thread')).toHaveLength(3);
 });
 
+test("a bot's arrow shows its sessions without opening it", async () => {
+  const { byTestId, views, asked } = await show([scout], [home, worker], {}, 'eeeeeeee');
+  expect(byTestId('bot-thread')).toHaveLength(0);
+  await click(named('Unfold Scout'));
+  expect(byTestId('bot-thread')).toHaveLength(2);
+  expect([views, asked('bots chat')]).toEqual([[], []]);
+  await click(named('Fold Scout'));
+  expect(byTestId('bot-thread')).toHaveLength(0);
+});
+
 test('folded, the Bots group says that a bot needs the person', async () => {
   const waits = { ...standup, needsYou: { count: 2, sessions: [] } };
   const { byTestId } = await show([scout, waits]);

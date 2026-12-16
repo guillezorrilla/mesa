@@ -6,8 +6,8 @@ import { Switch } from '@/components/ui/switch';
 import { SchedulerOffer } from '@/features/automations/SchedulerStep';
 import type { Scheduler } from '@/features/automations/useScheduler';
 import { cn } from '@/lib/utils';
+import { HomeRow, RowValue } from '../home/HomeRow';
 import { costWords, runWords } from '../runWords';
-import { HomeRow, RowValue } from './HomeRow';
 
 /**
  * One way the bot wakes by itself, in one line: its name and when it runs. A click opens how it is

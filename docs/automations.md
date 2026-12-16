@@ -1,6 +1,6 @@
 # Automations
 
-Automations are optional, profile-local rules. With none defined, Mesa behaves as before. Rule management is available in the Automations screen and with `mesa automations list|add|remove|enable|disable --json`. Creating or enabling a rule never installs a scheduler or starts a run. Install, uninstall, status and pending approvals are also available there.
+Automations are optional, profile-local rules. With none defined, Mesa behaves as before. Rule management is available in the Automations screen and with `mesa automations list|add|edit|remove|enable|disable --json`. Creating or enabling a rule never installs a scheduler or starts a run. Install, uninstall, status and pending approvals are also available there.
 
 Add one rule as YAML or JSON:
 

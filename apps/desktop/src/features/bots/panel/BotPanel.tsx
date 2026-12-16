@@ -1,5 +1,5 @@
 import type { Bot, ItemGroup } from '@mesa/core';
-import { House, LayoutDashboard, MessagesSquare, Plug, Target } from 'lucide-react';
+import { CalendarClock, House, LayoutDashboard, MessagesSquare, Plug, Target } from 'lucide-react';
 import { Tabs } from 'radix-ui';
 import { useEffect, useState } from 'react';
 import { CountPill } from '@/components/CountPill';
@@ -16,6 +16,7 @@ import { HomeTab } from './home/HomeTab';
 import { ItemView } from './item/ItemView';
 import { PanelHeader } from './PanelHeader';
 import { PausedBanner } from './PausedBanner';
+import { ScheduleTab } from './schedule/ScheduleTab';
 import { useBotWork } from './useBotWork';
 
 type BotPanelProps = {
@@ -37,6 +38,7 @@ export function BotPanel(props: BotPanelProps) {
 const TABS = [
   ['home', 'Home', House],
   ['goals', 'Goals', Target],
+  ['schedule', 'Schedule', CalendarClock],
   ['chats', 'Chats', MessagesSquare],
   ['connectors', 'Connectors', Plug],
   ['dashboard', 'Dashboard', LayoutDashboard],
@@ -84,19 +86,22 @@ function Panel(props: BotPanelProps & { bots: Bots; bot: Bot }) {
             onValueChange={(next) => setTab(next as TabId)}
             className="flex min-h-0 flex-1 flex-col"
           >
-            <Tabs.List aria-label="Bot" className="flex shrink-0 gap-1 overflow-x-auto px-2.5 pb-1">
+            <Tabs.List
+              aria-label="Bot"
+              className="flex shrink-0 scroll-pr-8 gap-1 overflow-x-auto pr-8 pb-1 pl-2.5 [mask-image:linear-gradient(to_right,black_calc(100%-2rem),transparent)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            >
               {TABS.map(([id, name, Icon]) => (
                 <Tabs.Trigger
                   key={id}
                   value={id}
-                  title={name}
-                  className="group/tab flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-[13px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset data-[state=active]:bg-accent data-[state=active]:font-medium data-[state=active]:text-foreground"
+                  // One cut off at the edge comes fully into view when picked.
+                  onClick={(event) =>
+                    event.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+                  }
+                  className="flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-[13px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset data-[state=active]:bg-accent data-[state=active]:font-medium data-[state=active]:text-foreground"
                 >
                   <Icon aria-hidden className="size-4 shrink-0" />
-                  {/* With no room for five names, the picked tab keeps its own. */}
-                  <span className="@max-lg:sr-only group-data-[state=active]/tab:not-sr-only">
-                    {name}
-                  </span>
+                  {name}
                   {id === 'home' && work.waits.count > 0 && (
                     <>
                       <CountPill count={work.waits.count} />
@@ -114,6 +119,7 @@ function Panel(props: BotPanelProps & { bots: Bots; bot: Bot }) {
             >
               {tab === 'home' && <HomeTab work={work} only={only} />}
               {tab === 'goals' && <GoalsTab work={work} />}
+              {tab === 'schedule' && <ScheduleTab work={work} />}
               {tab === 'chats' && (
                 <ChatsTab bots={bots} work={work} onRun={props.onRun} shownRun={props.shownRun} />
               )}

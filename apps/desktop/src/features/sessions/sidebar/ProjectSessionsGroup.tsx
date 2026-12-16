@@ -42,7 +42,7 @@ export function ProjectSessionsGroup(props: {
           'flex items-center gap-1 px-1 text-[13px] text-muted-foreground',
           busy &&
             // Under the Projects group's own name (SidebarGroup), which sticks above it.
-            'sticky top-9 z-10 bg-[color-mix(in_oklch,var(--card)_50%,var(--background))]',
+            'sticky top-9 z-10 bg-sidebar',
         )}
       >
         <button

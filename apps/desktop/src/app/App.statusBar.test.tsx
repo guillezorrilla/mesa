@@ -64,9 +64,10 @@ test('the status bar shows a chip per agent with a reading; focus shows its deta
   expect(chip('claude')?.getAttribute('aria-label')).toBe(
     'Claude Code plan limit, 38 percent used',
   );
-  // Below 1100 px the bar is Compact: the tightest window alone.
-  expect(chip('claude')?.textContent).toBe('C38%');
-  expect(chip('codex')?.textContent).toBe('X12%');
+  // Compact unless set otherwise: each agent's logo and its tightest window alone.
+  expect(chip('claude')?.querySelector('[data-logo="claude"]')).not.toBeNull();
+  expect(chip('claude')?.textContent).toBe('38%');
+  expect(chip('codex')?.textContent).toBe('12%');
   // An installed agent with no numbers shows its status, never zero.
   expect(chip('antigravity')?.getAttribute('aria-label')).toBe(
     'Antigravity plan limit: Not signed in',
@@ -88,21 +89,21 @@ test('the status bar shows a chip per agent with a reading; focus shows its deta
   expect(rows).toEqual(['roster-claude', 'roster-codex', 'roster-antigravity']);
   expect(text('roster-claude')).toContain('resets in 2h 0m');
   expect(text('roster-claude')).toContain('5-hour38%');
-  expect(text('roster-claude')).toContain('Weekly21%');
+  expect(text('roster-claude')).not.toContain('Weekly');
   expect(text('roster-antigravity')).toContain('Not signed in');
   expect(text('limit-roster')).toContain('Tightest first · read 1 to 42m ago');
   expect(button('Refresh all')).toBeDefined();
-  await click(document.querySelector<HTMLElement>('[role="radio"][value="compact"]') ?? undefined);
+  await click(document.querySelector<HTMLElement>('[role="radio"][value="detailed"]') ?? undefined);
   expect(
     calls.some((args) =>
-      args.join(' ').includes('config set -- appearance.statusBarLayout "compact"'),
+      args.join(' ').includes('config set -- appearance.statusBarLayout "detailed"'),
     ),
   ).toBe(true);
   await click(button('Open Usage'));
   expect(document.querySelector('[aria-label="Plan limits"]')).not.toBeNull();
 });
 
-test('a limit at 80 percent takes the warning tint and mark', async () => {
+test('a limit at 80 percent takes the warning mark', async () => {
   const hot = {
     ...claude,
     tightest: { label: 'Current session', kind: '5h', window: '5-hour', percent: 82 },
@@ -110,11 +111,10 @@ test('a limit at 80 percent takes the warning tint and mark', async () => {
   const { bridge } = fakeBridge({ 'usage limits': () => envelope({ agents: [hot] }) });
   await renderWithMesa(<App />, bridge);
   expect(chip('claude')?.dataset.tone).toBe('amber');
-  expect(chip('claude')?.className).toContain('bg-state-waiting/15');
-  expect(chip('claude')?.querySelector('svg')).not.toBeNull();
+  expect(chip('claude')?.querySelector('svg.text-state-waiting')).not.toBeNull();
 });
 
-test('a limit at 95 percent takes the red tint', async () => {
+test('a limit at 95 percent takes the red mark', async () => {
   const full = {
     ...claude,
     tightest: { label: 'Current session', kind: '5h', window: '5-hour', percent: 96 },
@@ -122,12 +122,13 @@ test('a limit at 95 percent takes the red tint', async () => {
   const { bridge } = fakeBridge({ 'usage limits': () => envelope({ agents: [full] }) });
   await renderWithMesa(<App />, bridge);
   expect(chip('claude')?.dataset.tone).toBe('red');
-  expect(chip('claude')?.className).toContain('bg-destructive/15');
+  expect(chip('claude')?.querySelector('svg.text-destructive')).not.toBeNull();
 });
 
 test('wide and Detailed, a chip shows every window; % left counts what is left; a hidden agent has no chip', async () => {
   atWidth(1400);
   const config = await withAppearance({
+    statusBarLayout: 'detailed',
     statusBarPercent: 'remaining',
     statusBarHidden: ['codex'],
   });
@@ -136,7 +137,7 @@ test('wide and Detailed, a chip shows every window; % left counts what is left; 
     'usage limits': () => envelope({ agents: [claude, codex] }),
   });
   await renderWithMesa(<App />, bridge);
-  expect(chip('claude')?.textContent).toBe('C5-hour62%Weekly79%');
+  expect(chip('claude')?.textContent).toBe('5-hour62%Weekly79%');
   expect(chip('claude')?.getAttribute('aria-label')).toBe(
     'Claude Code plan limit, 62 percent left',
   );
@@ -149,7 +150,7 @@ test('in a narrow window the bars go, then chips fold into +N, the tightest kept
   atWidth(110);
   const { bridge } = fakeBridge({ 'usage limits': () => envelope({ agents: [claude, codex] }) });
   await renderWithMesa(<App />, bridge);
-  expect(chip('claude')?.textContent).toBe('C38%');
+  expect(chip('claude')?.textContent).toBe('38%');
   expect(chip('codex')).toBeUndefined();
   await click(button("1 more agents' plan limits"));
   expect(text('limit-roster')).toContain('Codex');
@@ -158,7 +159,7 @@ test('in a narrow window the bars go, then chips fold into +N, the tightest kept
 test('with no reading the chip opens the roster with its status, never zero', async () => {
   const { bridge } = fakeBridge({ 'usage limits': () => envelope({ agents: [signedOut] }) });
   await renderWithMesa(<App />, bridge);
-  expect(chip('antigravity')?.textContent).toBe('A?');
+  expect(chip('antigravity')?.textContent).toBe('?');
   await click(chip('antigravity'));
   expect(text('roster-antigravity')).toContain('Not signed in');
   expect(text('roster-antigravity')).not.toContain('0%');

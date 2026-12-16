@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import type { SlackAsk, SlackStatus } from '@mesa/core';
 import { act } from 'react';
-import { beforeEach, expect, test } from 'vitest';
+import { beforeEach, expect, test, vi } from 'vitest';
 import { click, envelope, failure, fakePlatform, fill } from '@/lib/testing';
 import { button, named, openTab, showPanel } from '../../panelTesting';
 import type { ConnectedSlack } from './slackWords';
@@ -228,6 +228,19 @@ test('connected and not listening says why, and starts again when that can help'
   expect(asked('slack serve')).toEqual([['slack', 'serve', '--install']]);
   expect(row()?.textContent).toContain('No connection to Slack now. Mesa keeps trying.');
   expect(button('Start again')).toBeUndefined();
+});
+
+test('a listener that just started reads as connected within seconds', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  try {
+    const { change } = await show({ ...connected, listening: false });
+    expect(row()?.textContent).toContain('Not listening');
+    change(connected);
+    await act(() => vi.advanceTimersByTimeAsync(3_000));
+    expect(row()?.textContent).not.toContain('Not listening');
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test('needs reconnect opens the same steps, with only the tokens left to give', async () => {

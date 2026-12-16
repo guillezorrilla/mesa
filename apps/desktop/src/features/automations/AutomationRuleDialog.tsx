@@ -22,6 +22,7 @@ import { useAct } from '@/lib/useAct';
 import { useCommand, useRun } from '@/lib/useCommand';
 import { AutomationWhenField } from './AutomationWhenField';
 import { InstallFailure } from './SchedulerStep';
+import { cronOf } from './schedule';
 import type { PrEvent, When } from './triggers';
 import { useScheduler } from './useScheduler';
 
@@ -61,7 +62,7 @@ function ruleOf(
     run: action,
     guardrail: value('guardrail') === 'allow' ? 'allow' : 'ask',
   };
-  if (when === 'cron') rule.cron = value('cron');
+  if (when === 'cron') rule.cron = cronOf(data);
   if (when === 'file') rule.file = value('file');
   if (when === 'state') rule.state = AGENT_STATES.find((s) => s === value('state'));
   if (when === 'pr') rule.pr = pr;
@@ -95,25 +96,32 @@ export function AutomationRuleDialog(props: {
   project?: string;
   /** The rule asks this bot, and does nothing else. */
   bot?: string;
+  /** The rule to change, its fields filled in; without one the dialog adds a rule. */
+  rule?: AutomationRule;
   onClose: () => void;
   onChanged: () => void;
 }) {
-  const [when, setWhen] = useState<When>('cron');
-  const [pr, setPr] = useState<PrEvent>('check-failed');
-  const [action, setAction] = useState<AutomationRule['run']>(props.bot ? 'ask' : 'refresh');
+  const was = props.rule;
+  const [when, setWhen] = useState<When>(!was || was.when === 'asked' ? 'cron' : was.when);
+  const [pr, setPr] = useState<PrEvent>(was?.pr ?? 'check-failed');
+  const [action, setAction] = useState<AutomationRule['run']>(
+    was?.run ?? (props.bot ? 'ask' : 'refresh'),
+  );
   // The fields as last typed, for the sentence; taken again on each change.
   const [fields, setFields] = useState<FormData>();
   const projects = useCommand('projects.list');
   const run = useRun();
   const { act, acting } = useAct();
   const scheduler = useScheduler();
+  /** Adding a rule installs what runs it; changing one only saves it. */
+  const installs = !was && scheduler.missing;
   const pane = useRef<HTMLDivElement>(null);
   // The project select starts on its default once its options are in.
   useEffect(() => {
     if (projects.data) setFields(fieldsOf(pane.current));
   }, [projects.data]);
   const sentence = fields && describeAutomation(ruleOf(fields, when, pr, action, props.bot));
-  const field = (id: string, label: string, multiline = false) => (
+  const field = (id: 'prompt' | 'goal' | 'session' | 'skill', label: string, multiline = false) => (
     <div className="space-y-1">
       <Label htmlFor={`automation-${id}`}>{label}</Label>
       {multiline ? (
@@ -122,37 +130,42 @@ export function AutomationRuleDialog(props: {
           name={id}
           required
           maxLength={20000}
+          defaultValue={was?.[id]}
           className="min-h-40"
         />
       ) : (
-        <Input id={`automation-${id}`} name={id} required />
+        <Input id={`automation-${id}`} name={id} required defaultValue={was?.[id]} />
       )}
     </div>
   );
   return (
     <ActionDialog
       testId="automation-rule-dialog"
-      title="Add automation"
+      title={was ? 'Edit automation' : 'Add automation'}
       description="Rules belong to this profile."
       size="split"
       note={
         <>
           <Info aria-hidden className="size-3.5 shrink-0" />
           <span>
-            {scheduler.missing &&
+            {installs &&
               "It runs on Mesa's scheduler, one small background job this installs on your Mac. "}
-            Event rules start after a first look that queues nothing.
+            {was
+              ? 'An event rule you change takes a first look again, which queues nothing.'
+              : 'Event rules start after a first look that queues nothing.'}
             {scheduler.failed && <InstallFailure message={scheduler.failed} />}
           </span>
         </>
       }
       submit={{
-        label: scheduler.missing
+        label: installs
           ? scheduler.failed
             ? 'Try again'
             : 'Install scheduler and add'
-          : 'Add rule',
-        testId: 'automation-add',
+          : was
+            ? 'Save rule'
+            : 'Add rule',
+        testId: was ? 'automation-save' : 'automation-add',
         // A bot works in General too.
         disabled: acting || !(props.bot ? projects.data : projects.data?.some((p) => p.exists)),
       }}
@@ -160,8 +173,14 @@ export function AutomationRuleDialog(props: {
       onSubmit={(form) => {
         const rule = ruleOf(new FormData(form), when, pr, action, props.bot);
         void act(async () => {
-          if (scheduler.missing && !(await scheduler.install())) return undefined;
-          if (await run('automations.add', { rule })) {
+          if (installs && !(await scheduler.install())) return undefined;
+          const saved = was
+            ? await run('automations.edit', {
+                name: was.name,
+                rule: { ...rule, enabled: was.enabled },
+              })
+            : await run('automations.add', { rule });
+          if (saved) {
             props.onChanged();
             props.onClose();
           }
@@ -184,6 +203,7 @@ export function AutomationRuleDialog(props: {
               name="name"
               required
               placeholder="Rule name"
+              defaultValue={was?.name}
               className="h-auto border-transparent px-0 text-2xl font-semibold shadow-none md:text-2xl dark:bg-transparent"
             />
           </div>
@@ -218,13 +238,13 @@ export function AutomationRuleDialog(props: {
               {field('skill', 'Skill name')}
               <div className="space-y-1">
                 <Label htmlFor="automation-args">Arguments (one per line)</Label>
-                <Textarea id="automation-args" name="args" />
+                <Textarea id="automation-args" name="args" defaultValue={was?.args?.join('\n')} />
               </div>
             </>
           )}
           {action === 'refresh' && (
             <Label className="flex items-center gap-2">
-              <input type="checkbox" name="notes" />
+              <input type="checkbox" name="notes" defaultChecked={was?.notes} />
               Write notes for changed items
             </Label>
           )}
@@ -249,7 +269,7 @@ export function AutomationRuleDialog(props: {
                 id="automation-project"
                 projects={projects.data}
                 general={Boolean(props.bot)}
-                defaultValue={props.project}
+                defaultValue={was?.project ?? props.project}
               />
             )}
             {projects.error && (
@@ -266,15 +286,16 @@ export function AutomationRuleDialog(props: {
               onWhen={setWhen}
               pr={pr}
               onPr={setPr}
+              rule={was}
             />
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-5">
             {runsAgent(action) && (
               <div className="space-y-2">
                 <SectionLabel>
                   <label htmlFor="automation-agent">Agent</label>
                 </SectionLabel>
-                <NativeSelect id="automation-agent" name="agent">
+                <NativeSelect id="automation-agent" name="agent" defaultValue={was?.agent}>
                   {AUTOMATION_AGENTS.map((agent) => (
                     <option key={agent} value={agent}>
                       {AGENT_LABELS[agent]}
@@ -290,7 +311,7 @@ export function AutomationRuleDialog(props: {
               <NativeSelect
                 id="automation-guardrail"
                 name="guardrail"
-                defaultValue={props.bot && 'allow'}
+                defaultValue={was?.guardrail ?? (props.bot && 'allow')}
               >
                 <option value="ask">Ask first</option>
                 <option value="allow">Run unattended</option>

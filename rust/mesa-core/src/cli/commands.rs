@@ -511,6 +511,10 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "vault context" => crate::vault::project_context::answer(call),
         "vault mcp" => crate::vault::mcp::answer(call),
         "automations add" => crate::automations::rules::answer(call),
+        "automations edit" => {
+            let done = crate::automations::rules::edit(call);
+            Some(done.unwrap_or_else(|failure| failure.answer(call.json)))
+        }
         name if name.starts_with("bots ") => crate::bots::command::answer(call),
         name if name.starts_with("advisor ") => {
             let done = crate::bots::advisor::command::answer(call);

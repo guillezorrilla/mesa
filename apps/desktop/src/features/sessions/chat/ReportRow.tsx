@@ -43,16 +43,22 @@ export function ReportRow(props: { report: ChildReport; open: boolean; onToggle:
       <button
         type="button"
         aria-expanded={props.open}
-        className="flex min-w-0 items-center gap-2.5 text-left"
+        className="flex min-w-0 items-start gap-2.5 text-left"
         onClick={props.onToggle}
       >
-        <StateIcon state={kind.state} className="size-4" />
-        <span className="shrink-0 font-medium text-sm">{title}</span>
-        <span className={cn('truncate text-xs', stateTone(kind.state).ink)}>
-          {kind.words}
-          {!props.open && report.text && ` · ${report.text.split('\n')[0]}`}
+        <StateIcon state={kind.state} className="mt-0.5 size-4" />
+        <span className="grid min-w-0 flex-1 gap-0.5">
+          <span className="flex min-w-0 items-baseline gap-2 text-xs">
+            <span className="truncate text-muted-foreground" title={title}>
+              {title}
+            </span>
+            <span className={cn('shrink-0', stateTone(kind.state).ink)}>{kind.words}</span>
+          </span>
+          {!props.open && report.text && (
+            <span className="line-clamp-2 text-sm">{report.text.split('\n')[0]}</span>
+          )}
         </span>
-        <Chevron aria-hidden className="ml-auto size-4 shrink-0 text-muted-foreground" />
+        <Chevron aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
       </button>
       {props.open && (
         <div className="ml-6.5 grid gap-2 text-sm">

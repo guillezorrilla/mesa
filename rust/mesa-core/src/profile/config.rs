@@ -145,6 +145,7 @@ fn shape() -> S {
                 ("keepAwake", pick(&["off", "on", "working"], "off")),
                 ("coordinatorAllows", boolean(false)),
                 ("continueAfterLimit", boolean(false)),
+                ("botView", pick(&["structured", "terminal"], "structured")),
             ])),
         ),
         (
@@ -233,10 +234,7 @@ fn shape() -> S {
                     pick(&["normal", "red-green", "blue-yellow"], "normal"),
                 ),
                 ("statusBar", boolean(true)),
-                (
-                    "statusBarLayout",
-                    pick(&["detailed", "compact"], "detailed"),
-                ),
+                ("statusBarLayout", pick(&["detailed", "compact"], "compact")),
                 ("statusBarPercent", pick(&["used", "remaining"], "used")),
                 (
                     "statusBarHidden",

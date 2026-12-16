@@ -49,6 +49,29 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     Some(add(call).unwrap_or_else(|code| code))
 }
 
+/// `mesa automations edit`: the rule `name` replaced whole by another definition, in its place.
+pub fn edit(call: &Call) -> Result<ExitCode, Failure> {
+    crate::profile::config::opened(call)?;
+    let name = call.arg("name");
+    let file = crate::profile::context::path_of(call, "automations");
+    let was = rules(Path::new(&file))?;
+    let was = position(&was, name)
+        .map(|at| was[at].clone())
+        .ok_or_else(|| Failure::new("not_found", format!("no automation {name}")))?;
+    if was.get("preset").is_some() {
+        let message = "mesa bots heartbeat and mesa bots checkins change a bot's presets";
+        return Err(Failure::new("usage", message));
+    }
+    let rule = checked(call, definition(call.arg("definition"))?)?;
+    replaced(call, &was, &rule)?;
+    let text = format!("Changed {}", rule["name"].as_str().unwrap_or_default());
+    Ok(say_data(
+        call.json,
+        &rule,
+        &with_scheduler(call, &rule, text),
+    ))
+}
+
 fn add(call: &Call) -> Result<ExitCode, ExitCode> {
     let json = call.json;
     let rule = definition(call.arg("definition"))

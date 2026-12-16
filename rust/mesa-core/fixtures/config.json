@@ -23,7 +23,8 @@
     "guidelines": true,
     "keepAwake": "off",
     "coordinatorAllows": false,
-    "continueAfterLimit": false
+    "continueAfterLimit": false,
+    "botView": "structured"
   },
   "usage": {
     "dailyAlertUsd": 0,
@@ -68,7 +69,7 @@
     "density": "comfortable",
     "colorVision": "normal",
     "statusBar": true,
-    "statusBarLayout": "detailed",
+    "statusBarLayout": "compact",
     "statusBarPercent": "used",
     "statusBarHidden": []
   },

@@ -8,7 +8,8 @@ use std::io::{BufRead, BufReader};
 use std::process::{Command, Stdio};
 
 use common::bots::{
-    LEDGER, chat, goal, hook, inside, mesa, once, refused, scheduled, scout, tick, with_claude,
+    LEDGER, chat, goal, hook, inside, mesa, once, record, refused, scheduled, scout, tick,
+    with_claude,
 };
 use common::{Live, case};
 use serde_json::{Value, json};
@@ -51,7 +52,9 @@ fn an_item_tells_its_workers_whole_life() {
     let args = ["worker", "lantern-cove", "--task", id];
     let worker = mesa(&live, &args, &inside(&home))["worker"].clone();
     let worker = worker.as_str().unwrap();
-    let goal = once(&live, &format!("argv-{worker}"), "Done means");
+    // A bot's worker opens in Chat, so its goal is typed to it and not in its command.
+    assert_eq!(record(&live, worker)["view"], "structured");
+    let goal = once(&live, &format!("typed-{worker}"), "Done means");
     assert!(
         goal.contains("Pay button ignores first tap\n\nDone means: It is so"),
         "{goal}"

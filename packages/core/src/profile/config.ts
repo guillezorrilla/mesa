@@ -100,6 +100,8 @@ const ConfigShape = z.strictObject({
       coordinatorAllows: z.boolean().default(false),
       /** Tell a session whose turn ended on a usage limit to continue once it resets (CONTEXT.md, Limited session). */
       continueAfterLimit: z.boolean().default(false),
+      /** What a bot's Home and the sessions it starts open in, whatever `terminal.sessionView` says. */
+      botView: z.enum(['structured', 'terminal']).default('structured'),
     })
     .prefault({}),
   usage: z
@@ -177,7 +179,7 @@ const ConfigShape = z.strictObject({
       /** The status bar of plan limit chips along the window's bottom edge (#1315). */
       statusBar: z.boolean().default(true),
       /** Detailed: every window with its bar; Compact: each agent's tightest window. */
-      statusBarLayout: z.enum(['detailed', 'compact']).default('detailed'),
+      statusBarLayout: z.enum(['detailed', 'compact']).default('compact'),
       /** Whether a plan limit's percent counts what is used or what is left. */
       statusBarPercent: z.enum(['used', 'remaining']).default('used'),
       /** The agents whose chip is hidden; a hidden Antigravity is not read in the background. */
