@@ -7,8 +7,6 @@ import { ActionDialog } from '@/components/ActionDialog';
 export const guardrailOf = (error: { code: string; details?: unknown }) =>
   error.code === 'guardrail_blocked' ? (error.details as GuardrailCheck) : undefined;
 
-/** The first letter up. */
-
 /** What the guardrail stopped on a row's Send. Its submit says to do it anyway. */
 const ACTIONS = {
   send: { label: 'Send anyway', icon: Send },

@@ -6,7 +6,7 @@ use std::process::ExitCode;
 use serde_json::{Value, json};
 
 use crate::bots::advisor::reply::{deliver, noun, prompt, told};
-use crate::bots::advisor::store::{self, said};
+use crate::bots::advisor::store::{self, REASON_CHARS, said};
 use crate::bots::advisor::{link, pull};
 use crate::bots::crew::Crew;
 use crate::cli::dispatch::Call;
@@ -14,8 +14,6 @@ use crate::cli::output::Failure;
 use crate::shared::js_json::str_of;
 
 const ANSWER_CHARS: usize = 2_000;
-/// The longest reason an answer or a verdict has.
-pub(super) const REASON_CHARS: usize = 1_000;
 
 /// Refuses `what` from inside a session.
 pub(super) fn persons(what: &str) -> Result<(), Failure> {

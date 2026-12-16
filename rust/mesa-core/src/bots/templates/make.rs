@@ -87,7 +87,6 @@ pub(crate) fn plan(
     given: New,
     enable: &[&str],
 ) -> Result<Plan, Failure> {
-    let usage = |message: String| Failure::usage(message);
     let text = |key: &str| template[key].as_str().unwrap_or_default();
     let names = catalog::rule_names(template);
     if let Some(unknown) = enable.iter().find(|name| !names.contains(name)) {
@@ -96,7 +95,7 @@ pub(crate) fn plan(
             text("id"),
             names.join(", ")
         );
-        return Err(usage(message));
+        return Err(Failure::usage(message));
     }
     let project = given.fields.iter().find(|(key, _)| *key == "project");
     let project = project.map(|(_, project)| *project);
@@ -106,7 +105,7 @@ pub(crate) fn plan(
     let states = Needs::on(call, project).of(template);
     if let [missing, ..] = needs::missing(&states)[..] {
         let message = format!("{} needs {}", text("name"), needs::said(missing));
-        return Err(usage(message).with(json!({"needs": states})));
+        return Err(Failure::usage(message).with(json!({"needs": states})));
     }
     let fields = fields(call, config, template, &given);
     let name = given.name.unwrap_or(text("id"));
@@ -134,7 +133,7 @@ pub(crate) fn plan(
         rule["enabled"] = json!(enable.contains(&short));
         let name = rule["name"].as_str().unwrap_or_default();
         if rules::position(&here, name).is_some() {
-            return Err(usage(format!(
+            return Err(Failure::usage(format!(
                 "there is a rule {name} already: name the bot something else"
             )));
         }

@@ -160,7 +160,8 @@ fn of_pulls(place: &mut Place, pulls: &Pulls) -> Vec<Value> {
     pulls.comments.iter().filter_map(of).collect()
 }
 
-/// Each ticket of `views` with the view it is first in, and since when one of its views is watched.
+/// Each ticket of `views` with the view it is first in, and since when the first watched of its views
+/// is.
 fn watched<'v>(place: &mut Place, views: &'v [View]) -> Vec<(&'v Value, &'v str, Option<i64>)> {
     let mut tickets: Vec<(&Value, &str, Option<i64>)> = Vec::new();
     for view in views {
@@ -180,7 +181,7 @@ fn watched<'v>(place: &mut Place, views: &'v [View]) -> Vec<(&'v Value, &'v str,
 fn of_tickets(place: &mut Place, look: &Look, views: &[View], now: i64) -> Vec<Value> {
     let mut found = Vec::new();
     let tickets = watched(place, views);
-    let stamps = place.keys.ticket("");
+    let stamps = place.keys.tickets();
     let mut was: HashMap<String, Value> = HashMap::new();
     place.seen.retain(|k, stamp| {
         let id = k.strip_prefix(&stamps);

@@ -75,6 +75,9 @@ fn schema() -> S {
     ]))
 }
 
+/// The longest reason an answer or a verdict has.
+pub(super) const REASON_CHARS: usize = 1_000;
+
 /// `given` as an entry keeps it, without what is secret: refused unless it has 1 to `most` characters.
 pub(crate) fn said(
     config: &Value,

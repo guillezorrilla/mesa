@@ -1,4 +1,4 @@
-//! Where the ledger's observations keep what was seen of a bot's asks in one place.
+//! The keys under which the run ledger keeps what was seen of one bot in one place.
 
 use serde_json::Value;
 
@@ -26,9 +26,14 @@ impl Keys {
         format!("{}prs", self.0)
     }
 
-    /// The stamp of the ticket `id` at its last look; with no id, what each stamp's key starts with.
+    /// What the stamp of each ticket starts with; the ticket's id follows.
+    pub fn tickets(&self) -> String {
+        format!("{}t:", self.0)
+    }
+
+    /// The stamp of the ticket `id` at its last look.
     pub fn ticket(&self, id: &str) -> String {
-        format!("{}t:{id}", self.0)
+        format!("{}{id}", self.tickets())
     }
 
     /// When the bot's label was put on the ticket `id`.

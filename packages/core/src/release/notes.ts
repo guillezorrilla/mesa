@@ -1,3 +1,5 @@
+import { upperFirst } from '../lib/format.js';
+
 
 /** One version's section of CHANGELOG.md: its notes as plain text, without `(#123)` references. */
 export type ReleaseNotes = {
@@ -47,7 +49,7 @@ function withoutReferences(text: string) {
 /** A bullet as plain text: no `(#123)` references, no older `**area**: ` labels, a capital first. */
 function plain(line: string) {
   const text = withoutReferences(line.slice(2)).replace(/^(?:\*\*[^*]+\*\*(?:, )?)+: /, '');
-  return text.charAt(0).toUpperCase() + text.slice(1);
+  return upperFirst(text);
 }
 
 /** Every version section of `changelog`, in its order (newest first). */

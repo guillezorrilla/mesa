@@ -5,10 +5,9 @@ use std::process::ExitCode;
 
 use serde_json::{Value, json};
 
-use crate::bots::advisor::answer::REASON_CHARS;
 use crate::bots::advisor::log::shown;
 use crate::bots::advisor::pull::{Pull, runner, runs_on, same_model};
-use crate::bots::advisor::store::{self, said};
+use crate::bots::advisor::store::{self, REASON_CHARS, said};
 use crate::bots::advisor::{hold, link};
 use crate::bots::crew::Crew;
 use crate::cli::dispatch::Call;

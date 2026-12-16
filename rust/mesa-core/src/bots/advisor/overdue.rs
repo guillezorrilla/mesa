@@ -19,10 +19,10 @@ const WORKING: i64 = 120 * MINUTE;
 /// or said nothing for too long.
 pub(crate) fn pass_on(call: &Call) {
     // What fails here is tried again by the next command that looks.
-    let _ = passed_on(call);
+    let _ = try_pass_on(call);
 }
 
-fn passed_on(call: &Call) -> Result<(), Failure> {
+fn try_pass_on(call: &Call) -> Result<(), Failure> {
     let waits: Vec<Value> = store::list_all(call)?
         .into_iter()
         .filter(store::waits)
