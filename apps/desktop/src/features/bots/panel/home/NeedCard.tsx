@@ -23,7 +23,7 @@ export function NeedCard(props: {
         !props.calm && 'border-state-waiting bg-state-waiting/10',
       )}
     >
-      <header className="flex min-w-0 items-baseline gap-2 text-muted-foreground text-xs">
+      <header className="flex min-w-0 items-center gap-2 text-muted-foreground text-xs">
         <span className="flex min-w-0 flex-1 items-center gap-1.5">{props.title}</span>
         {props.aside && <span className="shrink-0">{props.aside}</span>}
         {props.at && <AgoTime at={props.at} />}

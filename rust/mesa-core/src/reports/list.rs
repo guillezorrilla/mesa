@@ -110,7 +110,7 @@ fn deliver(call: &Call, dir: &Path) -> Option<ExitCode> {
             let claimed = match ledger::change(&file, |state| ledger::claim(state, &ids)) {
                 Some(Ok(claimed)) => claimed,
                 Some(Err(message)) => return Some(fail(json, "invalid_config", &message)),
-                None => return Some(unread(&file).answer(json)),
+                None => return Some(crate::profile::fresh::unchanged(&file).answer(json)),
             };
             // Another mesa claimed them since: its pass delivers them.
             if claimed.is_empty() {
@@ -165,7 +165,7 @@ fn deliver(call: &Call, dir: &Path) -> Option<ExitCode> {
                     Some((state, ()))
                 });
                 if !matches!(released, Some(Ok(()))) {
-                    return Some(unread(&file).answer(json));
+                    return Some(crate::profile::fresh::unchanged(&file).answer(json));
                 }
             }
             delivery.insert("reports".into(), json!(claimed_ids));
@@ -199,19 +199,7 @@ fn collected(
     match crate::reports::delivery::collect_all(file, events, records, hold) {
         Some(Ok(read)) => Ok(read),
         Some(Err(message)) => Err(crate::cli::output::Failure::new("invalid_config", message)),
-        None => Err(unread(file)),
-    }
-}
-
-/// The reports ledger that did not read or change: readFileSync's error, else its schema's.
-fn unread(file: &Path) -> crate::cli::output::Failure {
-    let shown = file.display().to_string();
-    match crate::shared::state::read_text(file) {
-        Err(failure) => failure,
-        Ok(_) => crate::cli::output::Failure::new(
-            "invalid_config",
-            format!("{shown}: (root): Invalid input"),
-        ),
+        None => Err(crate::profile::fresh::unchanged(file)),
     }
 }
 
@@ -293,7 +281,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 ))
             }
             Some(Err(message)) => Err(crate::cli::output::Failure::new("invalid_config", message)),
-            None => Err(unread(&file)),
+            None => Err(crate::profile::fresh::unchanged(&file)),
         }
     };
     let (reports, state) = match read {

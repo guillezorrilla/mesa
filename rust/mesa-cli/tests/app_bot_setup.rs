@@ -100,6 +100,25 @@ fn a_bot_made_from_its_goal_has_a_name_and_is_asked_for_milestones() {
 }
 
 #[test]
+fn a_fresh_home_is_told_what_still_waits_for_the_person() {
+    let live = Live::new();
+    live.tool("claude", CLAUDE);
+    done(&live, &["create", "scout", "--purpose", "Watch the tides"]);
+    let (brief, id) = first_chat(&live, "scout");
+    assert!(!brief.contains("What you proposed"), "{brief}");
+    propose(&live, &id, &["goal", "Keep the tables right"]);
+    propose(&live, &id, &["model", "opus"]);
+    done(&live, &["decline", "p2"]);
+    done(&live, &["fresh", "scout", "--stop"]);
+    let (brief, _) = first_chat(&live, "scout");
+    assert!(
+        brief.contains("do not propose it again:\n- p1 goal: Keep the tables right"),
+        "{brief}"
+    );
+    assert!(!brief.contains("- p2 "), "{brief}");
+}
+
+#[test]
 fn a_bot_with_a_purpose_skips_the_setup() {
     let live = Live::new();
     let made = done(&live, &["create", "scout", "--purpose", "Watch the tides"]);

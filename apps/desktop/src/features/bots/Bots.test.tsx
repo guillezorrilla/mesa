@@ -35,6 +35,31 @@ test('two bots, one with a worker: the one whose session is open is marked, a cl
   ]);
 });
 
+test('a paused bot starts nothing when its row is opened: it offers Resume, or shows the chat it had', async () => {
+  const paused = { ...standup, paused: { at: '2026-12-15T09:00:00.000Z', waiting: [] } };
+  const answers = {
+    'bots resume': () => envelope({ items: [{ name: paused.name, ok: true, result: {} }] }),
+  };
+  const never = await show([paused], [], answers);
+  await click(never.byTestId('sidebar-bot')[0]);
+  expect(never.asked('bots chat')).toEqual([]);
+  expect(never.views).toEqual([]);
+  expect(never.byTestId('toast')[0]?.textContent).toContain('Daily standup is paused');
+  await click(never.byTestId('toast-link')[0]);
+  expect(never.asked('bots resume')).toHaveLength(1);
+  expect(never.views).toEqual([{ kind: 'session', id: 'cccccccc' }]);
+
+  const ended = managedRow('dddddddd', {
+    bot: paused.name,
+    home: true,
+    endedAt: '2026-12-15T08:00:00.000Z',
+  });
+  const once = await show([paused], [ended], answers);
+  await click(once.byTestId('sidebar-bot')[0]);
+  expect(once.asked('bots chat')).toEqual([]);
+  expect(once.views).toEqual([{ kind: 'session', id: 'dddddddd' }]);
+});
+
 test('the open bot unfolds its chat and workers until it is folded, which is remembered', async () => {
   const threads = [{ channel: 'harbour', text: 'is CI red for you?', at: home.startedAt }];
   const open = () => show([{ ...scout, threads }, standup], [home, worker]);
@@ -55,13 +80,48 @@ test('the open bot unfolds its chat and workers until it is folded, which is rem
   expect(byTestId('bot-thread')).toHaveLength(3);
 });
 
-test('bots are found by name and by what they are doing', async () => {
-  const { byTestId } = await show([scout, standup], [home, worker]);
+test('folded, the Bots group says that a bot needs the person', async () => {
+  const waits = { ...standup, needsYou: { count: 2, sessions: [] } };
+  const { byTestId } = await show([scout, waits]);
+  expect(byTestId('bot-line')[1]?.textContent).toBe('2 need you');
+  await click(named('Fold Bots') ?? button('Bots'));
+  expect(byTestId('bots-need-you')[0]?.textContent).toBe('1 needs you');
+});
+
+test('with no bots and no scheduler, installing it is the first step, and it goes away once done', async () => {
+  let loaded = false;
+  const status = () => envelope({ installed: loaded, loaded, runs: [] });
+  let fails = true;
+  const { byTestId, asked } = await show([], [], {
+    'automations status': status,
+    'automations install': () => {
+      if (fails) return failure('launchctl refused');
+      loaded = true;
+      return status();
+    },
+  });
+  const step = () => byTestId('scheduler-step')[0]?.textContent;
+  expect(step()).toContain('Chat works without it.');
+  expect(asked('automations install')).toHaveLength(0);
+  await click(button('Install scheduler'));
+  expect(step()).toContain('could not be installed: launchctl refused');
+  fails = false;
+  await click(button('Try again'));
+  expect(step()).toBeUndefined();
+});
+
+test('bots are found by name, by their work and by what they are doing', async () => {
+  const { byTestId } = await show(
+    [{ ...scout, items: ['Round the tide heights'] }, standup],
+    [home, worker],
+  );
   const shown = () => byTestId('sidebar-bot').map((row) => row.dataset.bot);
   await click(named('Search bots'));
-  await fill(named('Bot name') as HTMLInputElement, 'daily st');
+  await fill(named('Bot or work item') as HTMLInputElement, 'daily st');
   expect(shown()).toEqual(['daily-standup']);
-  await press(named('Bot name'), 'Escape');
+  await fill(named('Bot or work item') as HTMLInputElement, 'tide heights');
+  expect(shown()).toEqual(['scout']);
+  await press(named('Bot or work item'), 'Escape');
   expect(shown()).toEqual(['scout', 'daily-standup']);
   await press(named('Filter bots'), 'Enter');
   await click(button('Working'));

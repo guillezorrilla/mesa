@@ -28,7 +28,8 @@ fn schema() -> S {
         ("when", text()),
         ("cron", opt(text())),
         ("pr", opt(text())),
-        ("state", Enum(&["new", "dismissed", "created"])),
+        // The newest is kept as `replaced` when a later run leaves it out, so its id is never reused.
+        ("state", Enum(&["new", "dismissed", "created", "replaced"])),
         ("at", Time),
         ("answeredAt", opt(Time)),
         // The id of the bot it became.
@@ -75,6 +76,8 @@ pub(super) fn replace(
     let now = crate::shared::state::now_ms();
     yaml_list::update(&file(call), &schema(), HEADER, |all| {
         let mut number = yaml_list::next_number(all, 'b');
+        let newest = json!(format!("b{}", number - 1));
+        let newest = all.iter().find(|idea| idea["id"] == newest).cloned();
         let away = |idea: &Value| {
             let at = idea["answeredAt"].as_str().and_then(iso_ms);
             at.is_some_and(|at| now - at < AWAY_DAYS * 24 * 3_600_000)
@@ -95,6 +98,10 @@ pub(super) fn replace(
             idea["state"] = json!("new");
             idea["at"] = json!(crate::shared::state::iso(now));
             all.push(idea);
+        }
+        if let Some(mut newest) = newest.filter(|_| yaml_list::next_number(all, 'b') < number) {
+            newest["state"] = json!("replaced");
+            all.push(newest);
         }
         Ok(())
     })

@@ -144,7 +144,7 @@ export function SessionCard(props: {
           >
             {unread ? (
               // Unread's own mark in place of the state's; the state line still names the state.
-              <span aria-hidden className="size-2.5 shrink-0 rounded-full bg-state-unread" />
+              <span aria-hidden className="mx-0.5 size-2.5 shrink-0 rounded-full bg-state-unread" />
             ) : session.managed && session.kind === 'terminal' ? (
               <TerminalSquare aria-hidden className="size-3.5 shrink-0 text-state-working" />
             ) : session.lastState.state === 'idle' ? (
@@ -153,7 +153,7 @@ export function SessionCard(props: {
               <span
                 aria-hidden
                 className={cn(
-                  'size-2 shrink-0 rounded-full border',
+                  'mx-[3px] size-2 shrink-0 rounded-full border',
                   stateTone(session.lastState.state).dot,
                 )}
               />
@@ -201,7 +201,7 @@ export function SessionCard(props: {
           {!compact && (
             <>
               {branch && (
-                <span className="flex min-w-0 items-center gap-1 pl-4 font-mono text-[11px] text-state-working">
+                <span className="flex min-w-0 items-center gap-1 pl-5.5 font-mono text-[11px] text-state-working">
                   <GitBranch aria-hidden className="size-3 shrink-0" />
                   <span className="truncate">{branch}</span>
                   {lines && (
@@ -214,7 +214,7 @@ export function SessionCard(props: {
               )}
               <span
                 className={cn(
-                  'pl-4 font-mono text-[11px]',
+                  'pl-5.5 font-mono text-[11px]',
                   stateTone(session.lastState.state).line,
                 )}
               >
@@ -225,7 +225,7 @@ export function SessionCard(props: {
                 <span
                   data-testid="session-progress"
                   title={`Set ${new Date(progress.at).toLocaleString()}`}
-                  className={cn('truncate pl-4 text-[11px]', pr && !reply && 'pr-12')}
+                  className={cn('truncate pl-5.5 text-[11px]', pr && !reply && 'pr-12')}
                 >
                   {progress.text}
                 </span>
@@ -234,7 +234,7 @@ export function SessionCard(props: {
                 <span
                   data-testid="session-reply"
                   title={reply.text}
-                  className={cn('truncate pl-4 text-[11px] text-muted-foreground', pr && 'pr-12')}
+                  className={cn('truncate pl-5.5 text-[11px] text-muted-foreground', pr && 'pr-12')}
                 >
                   {plainLine(reply.text)}
                 </span>

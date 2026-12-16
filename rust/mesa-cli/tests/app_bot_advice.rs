@@ -376,6 +376,21 @@ fn no_file_changes_before_the_go() {
     assert_eq!(edits(&live, &id).0, Some(2));
     live.json(&["advisor", "go", &id, "--json"], &[]);
     assert_eq!(edits(&live, &id).0, Some(0));
+    // Words that go on with the goal keep the go; a new goal ends it, with no report before.
+    let typed = |prompt: &str| {
+        let payload = json!({"hook_event_name": "UserPromptSubmit", "prompt": prompt,
+            "session_id": record(&live, &id)["agentSessionId"]});
+        let (status, _, err) = live.run(&["hook", "claude"], &payload.to_string(), &inside(&id));
+        assert_eq!(status, Some(0), "{err}");
+    };
+    typed("also the labels, please");
+    assert_eq!(edits(&live, &id).0, Some(0));
+    typed("/goal Draw the harbour map");
+    let (status, said) = edits(&live, &id);
+    assert!(
+        status == Some(2) && said.contains("has not seen your plan"),
+        "{said}"
+    );
     // A corrected go is none.
     let args = ["advisor", "correct", "a5", "Keep the old chart", "--json"];
     live.json(&args, &[]);

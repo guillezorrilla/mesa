@@ -1,14 +1,40 @@
-//! `mesa bots list`: every bot with what it cost over the last 7 days.
+//! `mesa bots list`: every bot with what it cost over the last 7 days and what of it waits on the
+//! person.
 
 use std::process::ExitCode;
 
 use serde_json::{Value, json};
 
+use crate::bots::advisor::store as advice;
 use crate::bots::cost::Costs;
 use crate::bots::crew::Crew;
+use crate::bots::item_view::{self, View};
+use crate::bots::proposals::store as proposals;
 use crate::bots::{fields, store};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
+
+/// How many open proposals of `bot` and questions left by it as an advisor wait on the person. Of a
+/// pull request reviewed again only the last review waits.
+fn to_settle(bot: &Value, proposals: &[Value], advice: &[Value]) -> usize {
+    let open = proposals.iter().filter(|p| p["bot"] == bot["id"]);
+    let left = advice.iter().enumerate().filter(|(at, entry)| {
+        let same = |e: &Value| e["pr"] == entry["pr"] && e["project"] == entry["project"];
+        entry["advisor"] == bot["id"]
+            && advice::needs_person(entry)
+            && !(entry["pr"].is_number() && advice[at + 1..].iter().any(same))
+    });
+    open.count() + left.count()
+}
+
+/// What `item_view::glance` says of each of `bots`; None when the items do not read, which leaves
+/// the bots listed.
+fn glances(call: &Call, bots: &[Value]) -> Option<Vec<(Value, Vec<Value>)>> {
+    let view = View::still(call).ok()?;
+    let (proposals, advice) = (proposals::open(call).ok()?, advice::list_all(call).ok()?);
+    let of = |bot| item_view::glance(&view, bot, to_settle(bot, &proposals, &advice));
+    Some(bots.iter().map(of).collect())
+}
 
 pub(crate) fn list(call: &Call) -> Result<ExitCode, Failure> {
     let bots = store::list(call)?;
@@ -24,6 +50,20 @@ pub(crate) fn list(call: &Call) -> Result<ExitCode, Failure> {
             crate::bots::usage::week_usd(costs, crew, b["name"].as_str()?)
         })
         .collect();
+    let glances = match bots.is_empty() {
+        true => None,
+        false => glances(call, &bots),
+    };
+    let needs: Vec<String> = (0..bots.len())
+        .map(|at| {
+            let glance = glances.as_ref().and_then(|all| all.get(at));
+            match glance.map_or(0, |(needs, _)| needs["count"].as_u64().unwrap_or_default()) {
+                0 => String::new(),
+                1 => "1 needs you".to_owned(),
+                n => format!("{n} need you"),
+            }
+        })
+        .collect();
     let said: Vec<String> = weeks
         .iter()
         .map(|week| match week {
@@ -33,8 +73,8 @@ pub(crate) fn list(call: &Call) -> Result<ExitCode, Failure> {
         .collect();
     let rows: Vec<Vec<&str>> = bots
         .iter()
-        .zip(&said)
-        .map(|(b, said)| {
+        .zip(said.iter().zip(&needs))
+        .map(|(b, (said, needs))| {
             let text = |key: &str| b[key].as_str();
             vec![
                 text("name").unwrap_or_default(),
@@ -42,6 +82,7 @@ pub(crate) fn list(call: &Call) -> Result<ExitCode, Failure> {
                 text("project").unwrap_or("General"),
                 text("model").unwrap_or_default(),
                 said,
+                needs,
             ]
         })
         .collect();
@@ -53,9 +94,14 @@ pub(crate) fn list(call: &Call) -> Result<ExitCode, Failure> {
     let bots: Vec<Value> = bots
         .into_iter()
         .zip(weeks)
-        .map(|(bot, week)| {
+        .enumerate()
+        .map(|(at, (bot, week))| {
             let mut bot = fields::settled(bot);
             bot["cost7dUsd"] = json!(week.map(crate::shared::js_json::number));
+            if let Some((needs, titles)) = glances.as_ref().and_then(|all| all.get(at)) {
+                bot["needsYou"] = needs.clone();
+                bot["items"] = json!(titles);
+            }
             bot
         })
         .collect();

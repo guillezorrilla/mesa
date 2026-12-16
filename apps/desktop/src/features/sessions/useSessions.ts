@@ -21,7 +21,7 @@ export const LOOK_LIMIT_MS = 30_000;
  */
 export function useSessions() {
   const call = useCall();
-  const alertNew = useNewFailureAlert();
+  const alertNew = useNewFailureAlert('board');
   const [data, setData] = useState<TreeRow[]>();
   // The first look has answered, rows or a failure.
   const [loaded, setLoaded] = useState(false);

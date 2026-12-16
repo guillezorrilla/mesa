@@ -125,6 +125,28 @@ test('it opens on a template that fills the bot in, every rule off', async () =>
   expect(asked('bots create')).toEqual([]);
 });
 
+test('a rule switched on with no scheduler installs it on Create, and a failed install makes no bot', async () => {
+  let fails = true;
+  const { byTestId, asked } = await opened(
+    {
+      'automations status': () => envelope({ installed: false, loaded: false, runs: [] }),
+      'automations install': () =>
+        fails ? failure('launchctl refused') : envelope({ installed: true }),
+    },
+    ['ci-failures'],
+  );
+  const create = () => byTestId('new-bot-create')[0];
+  expect(create()?.textContent).toBe('Create bot');
+  await click(byTestId('bot-rule')[0]?.querySelector<HTMLElement>('[role="switch"]') ?? undefined);
+  expect(create()?.textContent).toBe('Install scheduler and create');
+  await click(create());
+  expect(byTestId('scheduler-step')[0]?.textContent).toContain('launchctl refused');
+  expect(asked('bots create')).toHaveLength(0);
+  fails = false;
+  await click(create());
+  expect(asked('bots create')).toHaveLength(1);
+});
+
 test('Create makes the bot with only the rules switched on, and opens its chat', async () => {
   const { byTestId, asked, views, create } = await opened({}, ['ci-failures']);
   expect(value('new-bot-name')).toBe('CI failures 2');
@@ -272,7 +294,7 @@ test('a goal alone makes a bot, named and drawn from it, and opens its chat', as
       '--json',
       'bots',
       'create',
-      '--purpose=Keeps CI on main green',
+      '--goal=Keeps CI on main green',
       '--project=lantern-cove',
       '--agent=claude',
       '--model=opus',

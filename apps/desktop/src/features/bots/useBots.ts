@@ -1,10 +1,12 @@
 import type { Bot, TreeRow } from '@mesa/core';
 import { exited } from '@mesa/core/browser';
+import { Play } from 'lucide-react';
 import { createContext, useContext, useMemo, useState } from 'react';
 import { useToast, warningOf } from '@/components/Toast';
 import { useOptional, useRun } from '@/lib/useCommand';
 import { useSessionEvents } from '@/lib/useSessionEvents';
 import type { WorkspaceView } from '@/lib/workspaceView';
+import { botLabel } from './botName';
 
 /** The bot dialog that is open: a new bot, on a template when one was picked, an imported one, several paused, or what one bot, by its name, is asked. */
 type BotDialogView =
@@ -56,24 +58,41 @@ export function useBots(props: {
       named,
       /** The bot that session `id` belongs to. */
       ofSession: (id: string | undefined) => named(owner.get(id ?? '')),
-      /** Shows the bot's Home session, started or woken first when it is not running. */
+      /**
+       * Shows the bot's Home session, started or woken first when it is not running. Nothing of a
+       * paused bot starts: it shows the Home it had, or says what Resume is for.
+       */
       openChat: async (name: string) => {
         const home = homeOf(name, sessions);
-        if (home && !exited(home)) {
+        const paused = named(name)?.paused !== undefined;
+        if (home && (paused || !exited(home))) {
           navigateLatest({ kind: 'session', id: home.id });
           return;
         }
         if (starting.includes(name)) return;
-        setStarting((current) => [...current, name]);
-        try {
-          const opened = await run('bots.chat', { name });
-          if (!opened) return;
-          const warning = warningOf(opened);
-          if (warning) toast(warning.text, warning.tone);
-          navigateLatest({ kind: 'session', id: opened.id });
-        } finally {
-          setStarting((current) => current.filter((each) => each !== name));
-        }
+        const start = async () => {
+          setStarting((current) => [...current, name]);
+          try {
+            const opened = await run('bots.chat', { name });
+            if (!opened) return;
+            const warning = warningOf(opened);
+            if (warning) toast(warning.text, warning.tone);
+            navigateLatest({ kind: 'session', id: opened.id });
+          } finally {
+            setStarting((current) => current.filter((each) => each !== name));
+          }
+        };
+        if (!paused) return start();
+        toast(`${botLabel(name)} is paused and has no chat yet.`, 'confirmation', {
+          label: 'Resume and open its chat',
+          icon: Play,
+          onFollow: async () => {
+            const [resumed] = (await run('bots.resume', { names: [name] }))?.items ?? [];
+            await refresh();
+            if (resumed?.ok) await start();
+            else if (resumed) toast(`${botLabel(name)}: ${resumed.error.message}`);
+          },
+        });
       },
       openDialog: (view: BotDialogView) => setDialog(view),
       closeDialog: () => setDialog(undefined),

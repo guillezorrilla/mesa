@@ -14,6 +14,11 @@ use crate::cli::output::{Failure, say_data, usage_error};
 /// The tools of Claude Code that change files or run a command.
 const TOOLS: &str = "Edit|MultiEdit|Write|NotebookEdit|Bash|PowerShell|Monitor";
 
+/// How much of a session's events a file change reads for a new goal.
+/// shortcut: one further back, with no file change tried since, is missed; keep the goal's time on
+/// the record when that happens.
+const EVENTS_BYTES: u64 = 4_000_000;
+
 /// The hooks of a Claude Code session that may be held to a plan. A bot's session has them
 /// whatever its link says, which the person can change while it runs.
 pub(crate) fn hooks(record: &Map<String, Value>, me: &[String]) -> Option<Value> {
@@ -56,6 +61,26 @@ fn done_at(call: &Call, id: &str) -> Option<String> {
     (last["kind"] == "done").then(|| last["at"].as_str().unwrap_or_default().to_owned())
 }
 
+/// When the person last gave session `id` a new goal as it ran: `/goal`, or `/clear`, after which
+/// what they ask is new. Other words may go on with the goal it has, so they end nothing.
+fn goal_at(call: &Call, id: &str) -> Option<String> {
+    let events = crate::profile::context::path_of(call, "events");
+    let events = crate::hooks::events::read_tail(Path::new(&events), id, Some(EVENTS_BYTES))?;
+    let new_goal = |e: &Map<String, Value>| {
+        crate::hooks::events::parent(e)
+            && match e["event"].as_str() {
+                Some("UserPromptSubmit") => e.get("payload").is_some_and(|p| {
+                    let prompt = p["prompt"].as_str().unwrap_or_default();
+                    crate::tickets::start::goal_condition(prompt).is_some()
+                }),
+                Some("SessionStart") => e.get("payload").is_some_and(|p| p["source"] == "clear"),
+                _ => false,
+            }
+    };
+    let last = events.iter().rev().find(|e| new_goal(e))?;
+    last["at"].as_str().map(str::to_owned)
+}
+
 /// How many plans in a row of session `id` were sent back, up to its newest.
 pub(crate) fn sent_back(all: &[Value], id: &str) -> usize {
     let plans = all.iter().rev();
@@ -78,9 +103,13 @@ pub(crate) fn held(call: &Call, crew: &Crew, id: &str) -> Result<Option<String>,
                 .as_str()
                 .is_some_and(|s| ids.contains(&s))
     });
-    // A go is for one goal, which is over once the session reports it done.
+    // A go is for one goal, over once the session reports it done or is given another.
     let over = |e: &Value| {
-        done_at(call, id).is_some_and(|done| done.as_str() > e["at"].as_str().unwrap_or_default())
+        let given = e["at"].as_str().unwrap_or_default();
+        [done_at(call, id), goal_at(call, id)]
+            .iter()
+            .flatten()
+            .any(|at| at.as_str() > given)
     };
     let last = last.filter(|e| e["state"] != "go" || !over(e));
     if last.is_some_and(|e| e["state"] == "go") {

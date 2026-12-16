@@ -2,7 +2,7 @@
 import type { BotProposal } from '@mesa/core';
 import { beforeEach, expect, test } from 'vitest';
 import { click, envelope } from '@/lib/testing';
-import { button, named, panel, showPanel } from '../panelTesting';
+import { button, named, showPanel } from '../panelTesting';
 import { proposalWords } from './proposalWords';
 
 beforeEach(() => localStorage.clear());
@@ -67,7 +67,6 @@ test('a settled one is a line for a day: applied with Undo, expired with Ask aga
       'bots ask-again': () => envelope(proposal({})),
     },
   );
-  expect(panel()?.textContent).toContain('Nothing needs you');
   expect(byTestId('settled-proposal')).toHaveLength(2);
   await click(button('Undo'));
   await click(button('Ask again'));

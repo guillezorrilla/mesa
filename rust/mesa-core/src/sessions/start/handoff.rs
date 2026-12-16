@@ -103,7 +103,7 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
         ));
     };
     let goal = match &bot {
-        Some(bot) => match crate::bots::brief::goal(&ctx.config, bot) {
+        Some(bot) => match crate::bots::brief::goal(call, &ctx.config, bot) {
             Ok(brief) => brief,
             Err(failure) => return Some(failure.answer(json)),
         },

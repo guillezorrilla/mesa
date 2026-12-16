@@ -238,6 +238,19 @@ fn a_dismissed_suggestion_stays_away_for_90_days() {
 }
 
 #[test]
+fn the_id_of_a_suggestion_that_went_is_never_given_to_another() {
+    let live = twelve();
+    let suggested = |ideas: &[Value]| {
+        answers(&live, ideas);
+        done(&live, &["suggest"])["suggestions"].clone()
+    };
+    assert_eq!(suggested(&[idea(&ids(0, 6))])[0]["id"], "b1");
+    assert_eq!(suggested(&[]), json!([]));
+    assert_eq!(suggested(&[]), json!([]));
+    assert_eq!(suggested(&[idea(&ids(0, 6))])[0]["id"], "b2");
+}
+
+#[test]
 fn a_look_at_one_project_keeps_the_suggestions_of_the_others() {
     let live = twelve();
     answers(&live, &[idea(&ids(0, 6))]);

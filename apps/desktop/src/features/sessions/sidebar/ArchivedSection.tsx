@@ -64,12 +64,12 @@ export function ArchivedSection(props: {
   });
   const now = Date.now();
   return (
-    <div data-testid="archived-sessions" className="mt-4">
+    <div data-testid="archived-sessions" className="mt-3">
       <button
         type="button"
         data-testid="archived-toggle"
         aria-expanded={open}
-        className="flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-left text-xs text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+        className="flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-[13px] text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
         onClick={() => setOpen((value) => !value)}
       >
         {open ? (
@@ -78,7 +78,7 @@ export function ArchivedSection(props: {
           <ChevronRight aria-hidden className="size-3 shrink-0" />
         )}
         <Archive aria-hidden className="size-3.5 shrink-0" />
-        <span className="flex-1 font-medium">Archived</span>
+        <span className="flex-1">Archived</span>
         <CountPill
           count={rows.length}
           className="bg-muted text-[10px] leading-4 font-medium text-muted-foreground tabular-nums"

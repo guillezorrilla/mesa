@@ -1,15 +1,17 @@
 import { useEffect } from 'react';
-import { useCommand } from '@/lib/useCommand';
+import { useScheduler } from './useScheduler';
 
 const PENDING_INTERVAL_MS = 60_000;
 
-/** How many automation runs wait for approval, read again every minute. */
+/**
+ * How many automation runs wait for approval, read again every minute; a scheduler removed
+ * meanwhile shows everywhere with it.
+ */
 export function usePendingRuns() {
-  const status = useCommand('automations.status');
-  const { refresh } = status;
+  const { data, refresh } = useScheduler();
   useEffect(() => {
     const timer = window.setInterval(() => void refresh(), PENDING_INTERVAL_MS);
     return () => window.clearInterval(timer);
   }, [refresh]);
-  return status.data?.runs.filter((run) => run.status === 'pending').length ?? 0;
+  return data?.runs.filter((run) => run.status === 'pending').length ?? 0;
 }

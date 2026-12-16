@@ -14,8 +14,16 @@ const MESA_READS = [
 ];
 /** The commands that write a session's notes, which a read-only run refuses. */
 const MESA_SAVES = ['mesa vault save'];
+/** What a session says to Mesa as its work: to its parent, to its advisor, and what a bot keeps. */
+const MESA_WORK = [
+  'mesa report',
+  'mesa advisor ask',
+  'mesa advisor plan',
+  'mesa bots remember',
+  'mesa bots items',
+];
 /** Every Mesa command a session's agent runs unasked, as the app's Session details lists them. */
-export const MESA_SESSION_COMMANDS = [...MESA_READS, ...MESA_SAVES];
+export const MESA_SESSION_COMMANDS = [...MESA_READS, ...MESA_SAVES, ...MESA_WORK];
 
 /**
  * Codex's rules for them (`<CODEX_HOME>/rules/mesa.rules`): an allowed prefix runs without a

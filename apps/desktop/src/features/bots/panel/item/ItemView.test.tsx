@@ -54,6 +54,14 @@ const open = async () => {
   return shown;
 };
 
+test('what an item asks is pinned without the last words of the chat', async () => {
+  const said = { ...home, lastReply: { text: 'The moon chart is done.', at: at(30) } };
+  await show({ sessions: [said, worker], items: [listed] }, answers);
+  await click(button('Pay button', group('Needs you') ?? document));
+  expect(panel()?.textContent).toContain('Wait 100 ms?');
+  expect(panel()?.textContent).not.toContain('The moon chart is done.');
+});
+
 test('an item opens in the place of the lists with all that happened to it, and goes back', async () => {
   const { asked, views } = await open();
   expect(panel()?.querySelector('h2')?.textContent).toContain('#41 Pay button');

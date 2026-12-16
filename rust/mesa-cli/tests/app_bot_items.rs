@@ -8,7 +8,7 @@ use std::io::{BufRead, BufReader};
 use std::process::{Command, Stdio};
 
 use common::bots::{
-    LEDGER, chat, hook, inside, mesa, once, refused, scheduled, scout, tick, with_claude,
+    LEDGER, chat, goal, hook, inside, mesa, once, refused, scheduled, scout, tick, with_claude,
 };
 use common::{Live, case};
 use serde_json::{Value, json};
@@ -66,6 +66,10 @@ fn an_item_tells_its_workers_whole_life() {
     assert_eq!(numbers(&listed, "needsYou"), [1], "{listed}");
     let need = &listed["needsYou"][0]["needs"][0];
     assert_eq!(need["question"]["text"], "Safari only?");
+    // The sidebar's count: the item once, with the session whose prompt is not one more.
+    let bot = mesa(&live, &["bots", "list"], &[])[0].clone();
+    assert_eq!(bot["needsYou"], json!({"count": 1, "sessions": [worker]}));
+    assert_eq!(bot["items"], json!(["Pay button ignores first tap"]));
     hook(&live, worker, "PermissionRequest");
     let need = items(&live)["needsYou"][0]["needs"][1].clone();
     assert_eq!(
@@ -184,6 +188,17 @@ fn an_item_tells_its_workers_whole_life() {
             .get("activity")
             .is_none()
     );
+}
+
+#[test]
+fn a_proposal_waits_on_the_person_in_the_list_of_bots() {
+    let live = with_claude();
+    let (home, _) = chat(&live);
+    goal(&live);
+    let args = ["bots", "propose", "model", "opus", "--reason", "Slow"];
+    mesa(&live, &args, &inside(&home));
+    let (_, said, _) = live.run(&["bots", "list"], "", &[]);
+    assert!(said.contains("1 needs you"), "{said}");
 }
 
 #[test]

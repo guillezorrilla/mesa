@@ -26,18 +26,29 @@ const ITEM = { of: 'item' } as const;
 const WORKER = { of: 'worker' } as const;
 const LINK = { of: 'link' } as const;
 
-/** The Home group an item went to, or how it ended; one that waits on another is among the planned. */
-const group = (state = '') =>
-  MARKS[(state === 'pending' ? 'ready' : state) as keyof typeof MARKS]?.label ?? state;
+/** The mark of where an item went, or of how it ended; one that waits on another is among the planned. */
+const mark = (state = '') =>
+  MARKS[(state === 'pending' ? 'ready' : state) as keyof typeof MARKS] ?? {
+    label: state,
+    icon: MoveRight,
+    ink: undefined,
+  };
 
 /** An entry as one line, its mark, and the words said with it. */
-export function entryWords(entry: ItemEntry): { icon: LucideIcon; parts: Part[]; said?: string } {
+export function entryWords(entry: ItemEntry): {
+  icon: LucideIcon;
+  ink?: string;
+  parts: Part[];
+  said?: string;
+} {
   const { kind, text: said } = entry;
   switch (kind) {
     case 'added':
-      return { icon: ListPlus, parts: ['Added', ITEM, `to ${group(entry.to)}`] };
-    case 'state':
-      return { icon: MoveRight, parts: ['Moved', ITEM, `to ${group(entry.to)}`], said };
+      return { icon: ListPlus, parts: ['Added', ITEM, `to ${mark(entry.to).label}`] };
+    case 'state': {
+      const { icon, ink, label } = mark(entry.to);
+      return { icon, ink, parts: ['Moved', ITEM, `to ${label}`], said };
+    }
     case 'started':
       return { icon: Play, parts: ['Started', WORKER] };
     case 'finished':

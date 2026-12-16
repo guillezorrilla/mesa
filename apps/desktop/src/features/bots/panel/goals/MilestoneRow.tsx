@@ -18,12 +18,18 @@ export function MilestoneRow({ milestone }: { milestone: BotMilestone }) {
   const { text, target, readings, measure } = milestone;
   const { icon: Icon, label, ink } = MARKS[milestone.state];
   const last = readings.at(-1);
-  const { counts, goal, share } = progress(milestone);
+  const { counts, goal, share, down } = progress(milestone);
+  const from = readings[0]?.value;
   return (
     <li className="flex gap-2 text-sm">
       <Icon role="img" aria-label={label} className={`mt-0.5 size-4 shrink-0 ${ink}`} />
       <div className="min-w-0 flex-1">
-        <p title={measure}>{text}</p>
+        <p>{text}</p>
+        {measure && (
+          <Muted size="xs" data-testid="milestone-measure">
+            Measured by {measure}
+          </Muted>
+        )}
         <div className="mt-1 flex items-end gap-3">
           <div className="min-w-0 flex-1 space-y-1.5">
             {last ? (
@@ -31,7 +37,10 @@ export function MilestoneRow({ milestone }: { milestone: BotMilestone }) {
                 <span className="font-semibold text-base text-foreground tabular-nums">
                   {last.value}
                 </span>
-                {target && ` of ${target}`}
+                {target &&
+                  (down
+                    ? `${from && from !== last.value ? ` from ${from}` : ''}, target ${target}`
+                    : ` of ${target}`)}
               </p>
             ) : (
               <Muted>{target ? `No reading yet, target ${target}` : 'No reading yet'}</Muted>

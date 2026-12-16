@@ -134,9 +134,9 @@ fn fresh(findings: &[Map<String, Value>], now: &str, version: &str) -> Value {
 }
 
 /// `merge` of the findings into a state this version has seen (InboxStateSchema), for a state whose
-/// notices are already merged: in time order, one per session, none repeated within 2 s, and
-/// every mark on a notice it keeps. Anything else (a mark on a failed run's notice, which only
-/// core reads, a field it would rewrite) is `None`.
+/// notices are already merged: in time order, one per session, none repeated within 2 s. A mark on a
+/// notice kept elsewhere (a bot's proposal, a failed run) stays. Anything else (a field it would
+/// rewrite) is `None`.
 fn merged(
     current: &Value,
     findings: &[Map<String, Value>],
@@ -241,30 +241,11 @@ fn merged(
             at.as_str()?.to_string()
         }
     };
-    let mut kept: std::collections::HashSet<String> = items
-        .iter()
-        .chain(&doctor)
-        .map(|v| {
-            Some(format!(
-                "{}:{}",
-                v["at"].as_str()?,
-                v["fingerprint"].as_str()?
-            ))
-        })
-        .collect::<Option<_>>()?;
-    for release in &releases {
-        kept.insert(format!(
-            "{}:release:{}",
-            release["at"].as_str()?,
-            release["version"].as_str()?
-        ));
-    }
     let mut next = Map::new();
     for key in ["read", "cleared", "delivered", "pushed"] {
         let mut marks: Vec<Value> = Vec::new();
         for mark in list(key)? {
-            let id = mark.as_str()?;
-            kept.contains(id).then_some(())?;
+            mark.as_str()?;
             if !marks.contains(&mark) {
                 marks.push(mark);
             }
@@ -378,6 +359,14 @@ fn iso_ms(text: &str) -> Option<i64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_mark_on_a_notice_kept_elsewhere_stays() {
+        let mark = json!(["2026-12-12T20:39:15.168Z:proposal:p1"]);
+        let state = json!({"read": mark, "cleared": [], "seenVersion": "1.0.0"});
+        let next = merged(&state, &[], "2026-12-13T20:39:15.168Z", "1.0.0").unwrap();
+        assert_eq!(next["read"], mark);
+    }
 
     #[test]
     fn iso_times_read_as_date_parse_reads_them() {

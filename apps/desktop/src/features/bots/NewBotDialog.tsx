@@ -5,6 +5,8 @@ import { Muted } from '@/components/Muted';
 import { said } from '@/components/Toast';
 import { Button } from '@/components/ui/button';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { SchedulerStep } from '@/features/automations/SchedulerStep';
+import { useScheduler } from '@/features/automations/useScheduler';
 import { ProjectField } from '@/features/sessions/fields/ProjectField';
 import { useAct } from '@/lib/useAct';
 import { useRun } from '@/lib/useCommand';
@@ -41,13 +43,17 @@ export function NewBotDialog(props: {
   const { bots } = props;
   const run = useRun();
   const { act, acting } = useAct();
+  const scheduler = useScheduler();
   const bot = useNewBot(props);
   const { choice, template, suggestion, project } = bot;
   const [runsWith, setRunsWith] = useState('');
+  /** A rule switched on needs the scheduler, which Create installs first. */
+  const installs = bot.on.length > 0 && scheduler.missing !== undefined;
   const close = () => bots.closeDialog();
   const create = () =>
     void act(async () => {
       if (!bot.ready) return undefined;
+      if (installs && !(await scheduler.install())) return undefined;
       const [agent, model] = runsWith.split(' ');
       const goal = bot.goal.trim();
       const given = {
@@ -62,7 +68,7 @@ export function NewBotDialog(props: {
         ? await run('bots.accept', { ...start, id: suggestion.id })
         : template
           ? await run('bots.createFrom', { ...start, template: template.id })
-          : await run('bots.create', { ...given, purpose: goal });
+          : await run('bots.create', { ...given, goal });
       if (!made) return undefined;
       await bots.refresh();
       close();
@@ -86,6 +92,9 @@ export function NewBotDialog(props: {
       left={<StartList bot={bot} />}
       footer={
         <>
+          <Muted size="xs" className="w-full">
+            Its chat runs in this project. Its workers can start in any project.
+          </Muted>
           <ProjectField
             projects={props.projects ? [...props.projects] : undefined}
             general
@@ -108,11 +117,16 @@ export function NewBotDialog(props: {
             Cancel
           </Button>
           <Button type="submit" data-testid="new-bot-create" disabled={acting || !bot.ready}>
-            Create bot
+            {installs
+              ? scheduler.failed
+                ? 'Try again'
+                : 'Install scheduler and create'
+              : 'Create bot'}
           </Button>
         </>
       }
     >
+      <SchedulerStep scheduler={scheduler} className="mb-5" />
       {template ? (
         <TemplatePanel bot={bot} bots={bots} start={{ template, suggestion }} onDismiss={dismiss} />
       ) : choice?.kind === 'scratch' ? (

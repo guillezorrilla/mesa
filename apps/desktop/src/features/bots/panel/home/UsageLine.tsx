@@ -1,12 +1,13 @@
 import type { Bot } from '@mesa/core';
 import { money, relativeAgo, usd } from '@mesa/core/browser';
-import { ChevronRight, CircleDollarSign } from 'lucide-react';
+import { CircleDollarSign } from 'lucide-react';
 import { useState } from 'react';
 import { Muted } from '@/components/Muted';
 import { SegmentedControl } from '@/components/SegmentedControl';
 import { ToneProgress } from '@/components/ToneProgress';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useCommand } from '@/lib/useCommand';
+import { HomeRow, RowValue } from './HomeRow';
 
 type Days = 1 | 7 | 30;
 const spentOf = (spent: number | null, budget: number) =>
@@ -16,13 +17,17 @@ const spentOf = (spent: number | null, budget: number) =>
 export function UsageLine({ bot }: { bot: Bot }) {
   return (
     <Popover>
-      <PopoverTrigger className="flex w-full items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left text-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring">
-        <CircleDollarSign aria-hidden className="size-4 text-muted-foreground" />
-        <span className="font-medium">Usage</span>
-        <span className="ml-auto text-muted-foreground text-xs tabular-nums">
-          {spentOf(bot.cost7dUsd ?? null, bot.budgetUsdPerWeek)} this week
-        </span>
-        <ChevronRight aria-hidden className="size-4 text-muted-foreground" />
+      <PopoverTrigger asChild>
+        <HomeRow
+          mark={<CircleDollarSign aria-hidden className="text-muted-foreground" />}
+          title="Usage"
+        >
+          <RowValue className="tabular-nums">
+            {bot.cost7dUsd === null
+              ? 'No price for its model'
+              : `${spentOf(bot.cost7dUsd ?? null, bot.budgetUsdPerWeek)} this week`}
+          </RowValue>
+        </HomeRow>
       </PopoverTrigger>
       <PopoverContent align="end" aria-label="Usage" className="w-84 max-w-[calc(100vw-2rem)]">
         <UsageCard bot={bot} />
@@ -83,7 +88,11 @@ function UsageCard({ bot }: { bot: Bot }) {
             />
           )}
           {data.excluded > 0 && (
-            <Muted size="xs">Leaves out what could not be priced, so it may be more.</Muted>
+            <Muted size="xs">
+              {cost === null
+                ? 'Its tokens are counted, but Mesa has no price for its model. Set one in its config, under usage.prices.'
+                : 'Leaves out what could not be priced, so it may be more.'}
+            </Muted>
           )}
           <dl className="grid grid-cols-4 gap-2 text-xs">
             {(

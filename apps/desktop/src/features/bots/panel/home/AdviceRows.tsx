@@ -5,17 +5,18 @@ import { useId, useState } from 'react';
 import { AgoTime } from '@/components/AgoTime';
 import { FactList } from '@/components/FactList';
 import { warningOf } from '@/components/Toast';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { AnswerField } from '@/features/sessions/answer/AnswerField';
 import { useAct } from '@/lib/useAct';
 import { useRun } from '@/lib/useCommand';
 import { AdviceSubject, askerOf } from '../../advisor/AdviceSubject';
 import type { BotWork } from '../useBotWork';
+import { HomeRow, RowValue } from './HomeRow';
 
 const STATES: Record<Advice['state'], string> = {
   waiting: 'Waiting',
-  'needs-you': 'You decided',
+  // The person never answered it: a newer review of the same pull request took its place.
+  'needs-you': 'Replaced',
   answered: 'Answered',
   go: 'Go',
   change: 'Change',
@@ -37,7 +38,7 @@ export function AdviceRows({ entries, work }: { entries: readonly Advice[]; work
       </ul>
       {!all && entries.length > FIRST && (
         <Button size="xs" variant="ghost" onClick={() => setAll(true)}>
-          Show more
+          Show {entries.length - FIRST} more
         </Button>
       )}
     </>
@@ -54,22 +55,18 @@ function AdviceRow({ entry, work }: { entry: Advice; work: BotWork }) {
       : plainLine(entry.text ?? '');
   return (
     <li data-testid="advice-row" data-id={entry.id}>
-      <button
-        type="button"
+      <HomeRow
+        mark={<Chevron aria-hidden className="text-muted-foreground" />}
+        title={about}
         aria-expanded={open}
         aria-controls={id}
-        className="flex w-full min-w-0 items-center gap-2 rounded-md px-1.5 py-1.5 text-left text-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
         onClick={() => setOpen(!open)}
       >
-        <Chevron aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-        <span className="min-w-0 flex-1 truncate" title={about}>
-          {about}
-        </span>
-        <Badge variant="secondary">
+        <RowValue>
           {entry.correction ? 'Corrected' : entry.person ? 'You decided' : STATES[entry.state]}
-        </Badge>
+        </RowValue>
         <AgoTime at={entry.at} />
-      </button>
+      </HomeRow>
       {open && <AdviceDetail id={id} entry={entry} work={work} />}
     </li>
   );

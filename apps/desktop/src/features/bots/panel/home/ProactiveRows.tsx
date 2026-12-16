@@ -1,9 +1,10 @@
 import type { BotDetail } from '@mesa/core';
 import { upperFirst } from '@mesa/core/browser';
 import { CalendarCheck, CalendarDays, CalendarRange, HeartPulse } from 'lucide-react';
+import { FoldGroup } from '@/components/FoldGroup';
 import { Muted } from '@/components/Muted';
-import { SectionLabel } from '@/components/SectionLabel';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import type { Scheduler } from '@/features/automations/useScheduler';
 import type { CallArgs, CommandName } from '@/lib/client';
 import { useAct } from '@/lib/useAct';
 import { useRun } from '@/lib/useCommand';
@@ -18,9 +19,11 @@ const WEEKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'satur
  */
 export function ProactiveRows({
   bot,
+  scheduler,
   onChanged,
 }: {
   bot: BotDetail;
+  scheduler: Scheduler;
   onChanged: () => Promise<void>;
 }) {
   const run = useRun();
@@ -37,12 +40,13 @@ export function ProactiveRows({
       return undefined;
     });
   return (
-    <section aria-label="Proactive" className="space-y-1.5">
-      <SectionLabel>Proactive</SectionLabel>
-      <ul className="divide-y rounded-lg border">
+    <FoldGroup name="Proactive">
+      <ul>
         <WakeRow
           icon={HeartPulse}
           name="Heartbeat"
+          when={EVERY.find(([every]) => every === (heartbeat.every ?? '1h'))?.[1]}
+          scheduler={scheduler}
           runs={heartbeat}
           on={wakes(heartbeat)}
           disabled={disabled}
@@ -71,6 +75,8 @@ export function ProactiveRows({
         <WakeRow
           icon={CalendarCheck}
           name="Daily check-in"
+          when="Every day"
+          scheduler={scheduler}
           runs={proactive.daily}
           on={wakes(proactive.daily)}
           disabled={disabled}
@@ -81,6 +87,8 @@ export function ProactiveRows({
         <WakeRow
           icon={CalendarDays}
           name="Weekly check-in"
+          when={`${upperFirst(weekly.weekday ?? 'monday')}s`}
+          scheduler={scheduler}
           runs={weekly}
           on={wakes(weekly)}
           disabled={disabled}
@@ -115,6 +123,8 @@ export function ProactiveRows({
         <WakeRow
           icon={CalendarRange}
           name="Monthly check-in"
+          when="Every month"
+          scheduler={scheduler}
           runs={proactive.monthly}
           on={wakes(proactive.monthly)}
           disabled={disabled}
@@ -124,8 +134,10 @@ export function ProactiveRows({
         />
       </ul>
       {aimless && (
-        <Muted size="xs">Give it a goal first: it wakes by itself to work toward one.</Muted>
+        <Muted size="xs" className="pt-1">
+          Give it a goal first: it wakes by itself to work toward one.
+        </Muted>
       )}
-    </section>
+    </FoldGroup>
   );
 }

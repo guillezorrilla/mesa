@@ -1,4 +1,6 @@
 import { Plus } from 'lucide-react';
+import { SchedulerStep } from '@/features/automations/SchedulerStep';
+import { useScheduler } from '@/features/automations/useScheduler';
 import { useOptional } from '@/lib/useCommand';
 import { DEFAULT_AVATAR } from '../avatar/avatarId';
 import { BotAvatar } from '../avatar/BotAvatar';
@@ -7,13 +9,18 @@ import type { Bots } from '../useBots';
 /** The templates a profile with no bots sees in the sidebar. */
 const SHOWN = ['ci-failures', 'pr-review'];
 
-/** In the place of the bots there are not yet: two to start from, each opening New bot on it. */
+/**
+ * In the place of the bots there are not yet: the scheduler they need, and two to start from, each
+ * opening New bot on it.
+ */
 export function NoBotsYet({ bots }: { bots: Bots }) {
+  const scheduler = useScheduler();
   const templates = useOptional('bots.templates', {}).data?.templates ?? [];
   const shown = SHOWN.flatMap((id) => templates.find((each) => each.id === id) ?? []);
-  if (!shown.length) return null;
+  if (!shown.length) return <SchedulerStep scheduler={scheduler} className="mb-2" />;
   return (
     <div className="space-y-1 pb-2">
+      <SchedulerStep scheduler={scheduler} className="mb-2" />
       {shown.map(({ id, name, pitch, avatar }) => (
         <button
           key={id}

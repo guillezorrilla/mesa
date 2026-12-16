@@ -128,3 +128,9 @@ test('a newer report outdates the progress line', () => {
     'Charted it.',
   );
 });
+
+test("a bot's Home is called by the bot's name, a worker of it by its own", () => {
+  const of = { id: 'aaaaaaaa', bot: 'tide-watch', agentName: 'first-line', goal: '[mesa] You are' };
+  expect(sessionTitle({ ...of, home: true })).toBe('Tide watch');
+  expect(sessionTitle(of)).toBe('first-line');
+});

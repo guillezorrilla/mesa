@@ -47,26 +47,42 @@ export function botActivity(bot: Bot, sessions: readonly TreeRow[], now: number)
     )
     .sort((a, b) => a.startedAt.localeCompare(b.startedAt));
   const all = home ? [home, ...workers] : workers;
-  const waiting = all.filter(waitingForInput).length;
+  // A session whose item waits already is one thing to settle, not two.
+  const counted = bot.needsYou?.sessions ?? [];
+  const asking = all.filter((row) => waitingForInput(row) && !counted.includes(row.id));
+  const needs = (bot.needsYou?.count ?? 0) + asking.length;
   const working = workers.filter(atWork).length;
   const times = all.flatMap((row) => [row.lastState.at, row.lastReply?.at ?? '']);
   const lastAt = times.sort().at(-1) || undefined;
   const of = { home, workers, working, lastAt };
-  if (waiting)
-    return {
-      ...of,
-      state: 'needs-you',
-      line: `${waiting} ${waiting === 1 ? 'needs' : 'need'} you`,
-    };
+  if (needs) return { ...of, state: 'needs-you', line: needsYou(needs, bot) };
   if (working) return { ...of, state: 'working', line: `${working} working` };
   if (home && atWork(home)) return { ...of, state: 'working', line: 'Working' };
   const failed = failure(home, workers);
   if (failed) return { ...of, state: 'failed', line: failed };
   if (bot.paused)
     return { ...of, state: 'paused', line: `Paused since ${since(bot.paused.at, now)}` };
-  const said = home?.lastReply && plainLine(home.lastReply.text);
-  return { ...of, state: 'idle', line: said || (home ? 'Nothing said yet' : 'Not started yet') };
+  return { ...of, state: 'idle', line: home ? lastWords(home) : 'Not started yet' };
 }
+
+/** The last thing a bot's chat said, or why there is none to show. */
+export const lastWords = (home: BotSession | undefined) => {
+  if (home?.lastReply) return plainLine(home.lastReply.text);
+  // It answers its brief first, so one at rest has said something that no hook brought.
+  return home?.agent === 'codex' && home.lastState.state === 'idle'
+    ? "Its words could not be read: trust Mesa's hooks at the next Codex start"
+    : 'Nothing said yet';
+};
+
+/** That a bot waits on the person, with what else the person must know: the sidebar's and the panel's words. */
+export const needsYou = (count: number, bot: Bot, working = 0) =>
+  [
+    `${count} ${count === 1 ? 'needs' : 'need'} you`,
+    working > 0 && `${working} working`,
+    bot.paused && 'paused',
+  ]
+    .filter(Boolean)
+    .join(', ');
 
 /** How many of its workers a pause would leave running. */
 export const runningWorkers = ({ workers }: BotActivity) => workers.filter(activeSession).length;

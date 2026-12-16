@@ -8,12 +8,12 @@ import { BotMark } from '@/features/bots/avatar/BotMark';
 import { useAct } from '@/lib/useAct';
 import { useRun } from '@/lib/useCommand';
 import { AutomationRuleDialog } from './AutomationRuleDialog';
-import { SchedulerAlert } from './SchedulerAlert';
+import { SchedulerOffer, SchedulerStep } from './SchedulerStep';
 import type { Automations } from './useAutomations';
 
 /**
  * The profile's rules, or one project's when `project` is given, each as a sentence with its last
- * run, a toggle and removal; the scheduler alert shows while they cannot run.
+ * run, a toggle and removal; the scheduler's step shows while they cannot run.
  */
 export function AutomationRulesPanel(props: { automations: Automations; project?: string }) {
   const { rules, scheduler, refresh } = props.automations;
@@ -21,12 +21,19 @@ export function AutomationRulesPanel(props: { automations: Automations; project?
   const { act, acting } = useAct();
   const [adding, setAdding] = useState(false);
   const [remove, setRemove] = useState<string>();
+  /** The rule switched on while there is no scheduler to run it. */
+  const [offered, setOffered] = useState<string>();
+  const change = (command: 'automations.enable' | 'automations.disable', name: string) =>
+    void act(async () => {
+      if (await run(command, { name })) refresh();
+      return undefined;
+    });
   const shown = rules.data?.filter((rule) => !props.project || rule.project === props.project);
   const lastRun = (name: string, project: string) =>
     scheduler.data?.runs.filter((r) => r.rule.name === name && r.rule.project === project).at(-1);
   return (
     <section aria-label="Automation rules" className="space-y-3">
-      {!!shown?.length && <SchedulerAlert scheduler={scheduler.data} onChanged={refresh} />}
+      <SchedulerStep scheduler={scheduler} />
       <Button onClick={() => setAdding(true)}>Add automation</Button>
       {rules.error && (
         <p role="alert" className="text-destructive">
@@ -53,6 +60,12 @@ export function AutomationRulesPanel(props: { automations: Automations; project?
                   {!rule.enabled && (
                     <span className="font-normal text-muted-foreground"> · disabled</span>
                   )}
+                  {rule.enabled && scheduler.missing && (
+                    <span className="font-normal text-muted-foreground">
+                      {' '}
+                      · {scheduler.missing}
+                    </span>
+                  )}
                 </p>
                 <p className="text-sm">{describeAutomation(rule)}</p>
                 {last && (
@@ -62,6 +75,16 @@ export function AutomationRulesPanel(props: { automations: Automations; project?
                     {last.reason ? `: ${last.reason}` : ''}
                   </Muted>
                 )}
+                {offered === rule.name && scheduler.missing && (
+                  <SchedulerOffer
+                    scheduler={scheduler}
+                    onInstalled={() => {
+                      setOffered(undefined);
+                      change('automations.enable', rule.name);
+                    }}
+                    onDecline={() => setOffered(undefined)}
+                  />
+                )}
               </div>
               <div className="flex gap-2">
                 <Button
@@ -69,17 +92,11 @@ export function AutomationRulesPanel(props: { automations: Automations; project?
                   variant="outline"
                   disabled={acting}
                   aria-label={`${rule.enabled ? 'Disable' : 'Enable'} ${rule.name}`}
-                  onClick={() =>
-                    void act(async () => {
-                      if (
-                        await run(rule.enabled ? 'automations.disable' : 'automations.enable', {
-                          name: rule.name,
-                        })
-                      )
-                        refresh();
-                      return undefined;
-                    })
-                  }
+                  onClick={() => {
+                    if (rule.enabled) change('automations.disable', rule.name);
+                    else if (scheduler.missing) setOffered(rule.name);
+                    else change('automations.enable', rule.name);
+                  }}
                 >
                   {rule.enabled ? 'Disable' : 'Enable'}
                 </Button>

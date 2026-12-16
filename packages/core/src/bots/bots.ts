@@ -48,6 +48,13 @@ export type Bot = {
   paused?: { at: string };
   /** What it cost over the last 7 days, estimated; `mesa bots list` only. */
   cost7dUsd?: number | null;
+  /**
+   * What of it waits on the person beside a prompt its sessions show, and the sessions that those
+   * are about; `mesa bots list` only.
+   */
+  needsYou?: { count: number; sessions: string[] };
+  /** The titles of its work items, to find it by; `mesa bots list` only. */
+  items?: string[];
   /** Its open Slack threads: the channel and the first words (#1421). */
   threads?: { channel: string; text: string; at: string }[];
 };

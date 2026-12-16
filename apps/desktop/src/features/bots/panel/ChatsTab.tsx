@@ -1,5 +1,5 @@
 import type { AutomationRun } from '@mesa/core';
-import { plainLine, upperFirst } from '@mesa/core/browser';
+import { upperFirst } from '@mesa/core/browser';
 import { CircleX, Clock, Hash, MessageCircle } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { AgoTime } from '@/components/AgoTime';
@@ -11,6 +11,7 @@ import { useCommand } from '@/lib/useCommand';
 import { useSessionEvents } from '@/lib/useSessionEvents';
 import type { RunTab } from '../activity/useChatTabs';
 import { BotAvatar } from '../avatar/BotAvatar';
+import { lastWords } from '../botActivity';
 import type { Bots } from '../useBots';
 import { ENDS } from './runWords';
 import type { BotWork } from './useBotWork';
@@ -44,7 +45,13 @@ function ChatLine(props: {
 }
 
 /** The bot's conversations: its Home chat, the Slack threads it was asked in, and its rules' runs. */
-export function ChatsTab(props: { bots: Bots; work: BotWork; onRun?: OpenRun }) {
+export function ChatsTab(props: {
+  bots: Bots;
+  work: BotWork;
+  onRun?: OpenRun;
+  /** The run shown now, by its id; none shows the chat itself. */
+  shownRun?: string;
+}) {
   const { bots, work, onRun } = props;
   const { bot, home } = work;
   const { data, refresh } = useCommand('automations.status');
@@ -73,6 +80,7 @@ export function ChatsTab(props: { bots: Bots; work: BotWork; onRun?: OpenRun }) 
     return (
       <li key={run.id}>
         <ChatLine
+          className={run.id === props.shownRun ? 'bg-accent' : undefined}
           icon={
             <Icon
               aria-hidden
@@ -92,10 +100,10 @@ export function ChatsTab(props: { bots: Bots; work: BotWork; onRun?: OpenRun }) 
   return (
     <div className="space-y-3 px-2 py-3">
       <ChatLine
-        className="bg-accent"
+        className={props.shownRun ? undefined : 'bg-accent'}
         icon={<BotAvatar avatar={bot.avatar} size={24} />}
         title="Home chat"
-        said={home?.lastReply ? plainLine(home.lastReply.text) : 'Nothing said yet'}
+        said={lastWords(home)}
         at={home?.lastState.at}
         onOpen={openChat}
       />

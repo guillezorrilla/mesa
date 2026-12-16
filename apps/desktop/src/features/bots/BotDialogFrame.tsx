@@ -35,8 +35,10 @@ export function BotDialogFrame(props: {
             {props.left}
           </div>
           <div className="grid min-h-0 grid-rows-[minmax(0,1fr)_auto]">
-            <div className="min-h-0 overflow-y-auto p-6 pr-8">{props.children}</div>
-            <div className="flex items-center gap-2 border-t px-6 py-3">{props.footer}</div>
+            <div className="min-h-0 overflow-y-auto p-6 pr-12">{props.children}</div>
+            <div className="flex flex-wrap items-center gap-2 border-t px-6 py-3">
+              {props.footer}
+            </div>
           </div>
         </form>
       </DialogContent>

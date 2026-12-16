@@ -1,48 +1,54 @@
 import type { BotDetail } from '@mesa/core';
 import { describeAutomation } from '@mesa/core/browser';
-import { Clock, Plus } from 'lucide-react';
+import { CalendarClock, Plus, Zap } from 'lucide-react';
 import { useState } from 'react';
+import { FoldGroup } from '@/components/FoldGroup';
 import { Muted } from '@/components/Muted';
-import { SectionLabel } from '@/components/SectionLabel';
 import { Button } from '@/components/ui/button';
 import { AutomationRuleDialog } from '@/features/automations/AutomationRuleDialog';
-import { SchedulerAlert } from '@/features/automations/SchedulerAlert';
+import type { Scheduler } from '@/features/automations/useScheduler';
 import { useAct } from '@/lib/useAct';
-import { useCommand, useRun } from '@/lib/useCommand';
+import { useRun } from '@/lib/useCommand';
+import { startWords } from '../ruleWords';
 import { WakeRow } from './WakeRow';
 
 /** The bot's own rules, each a sentence with its switch; Add makes one that asks this bot. */
 export function AutomationRows({
   bot,
+  scheduler,
   onChanged,
 }: {
   bot: BotDetail;
+  scheduler: Scheduler;
   onChanged: () => Promise<void>;
 }) {
   const run = useRun();
   const { act, acting } = useAct();
-  const scheduler = useCommand('automations.status');
   const [adding, setAdding] = useState(false);
   const rules = bot.rules.filter((rule) => !rule.preset);
-  const changed = () => void Promise.all([scheduler.refresh(), onChanged()]);
   return (
-    <section aria-label="Automations" className="space-y-1.5">
-      <div className="flex items-center justify-between">
-        <SectionLabel>Automations</SectionLabel>
-        <Button size="xs" variant="ghost" onClick={() => setAdding(true)}>
+    <FoldGroup
+      name="Automations"
+      action={
+        <Button
+          size="xs"
+          variant="ghost"
+          className="-mr-1.5 text-muted-foreground"
+          onClick={() => setAdding(true)}
+        >
           <Plus aria-hidden /> Add
         </Button>
-      </div>
-      {bot.rules.some((rule) => rule.enabled) && (
-        <SchedulerAlert scheduler={scheduler.data} onChanged={changed} />
-      )}
+      }
+    >
       {rules.length ? (
-        <ul className="divide-y rounded-lg border">
+        <ul>
           {rules.map((rule) => (
             <WakeRow
               key={rule.name}
-              icon={Clock}
+              icon={rule.when === 'cron' ? CalendarClock : Zap}
               name={rule.name}
+              when={startWords(rule)}
+              scheduler={scheduler}
               sentence={describeAutomation(rule)}
               runs={rule}
               on={rule.enabled}
@@ -69,9 +75,9 @@ export function AutomationRows({
           bot={bot.name}
           project={bot.project}
           onClose={() => setAdding(false)}
-          onChanged={changed}
+          onChanged={() => void onChanged()}
         />
       )}
-    </section>
+    </FoldGroup>
   );
 }

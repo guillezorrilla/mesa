@@ -276,6 +276,20 @@ pub fn installed(call: &Call) -> Result<bool, crate::cli::output::Failure> {
     }
 }
 
+/// What a command that made a bot or turned a rule `on` adds while the scheduler is not installed:
+/// what it is for and what to run. None once it is, or when its ledger does not read.
+pub fn missing(call: &Call, on: bool) -> Option<&'static str> {
+    if installed(call).ok()? {
+        return None;
+    }
+    Some(match on {
+        true => "nothing runs until the scheduler is on: mesa automations install",
+        false => {
+            "to work by itself (Heartbeat, check-ins, automations, asks from tickets and pull requests) it needs the scheduler, a background job on this Mac: mesa automations install. Its chat works without it."
+        }
+    })
+}
+
 fn default() -> Map<String, Value> {
     let mut m = Map::new();
     m.insert("installed".into(), json!(false));

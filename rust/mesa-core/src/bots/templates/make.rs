@@ -215,8 +215,8 @@ impl Plan {
             None => text.push_str("; its rules are on"),
         }
         let on = self.rules.iter().any(|rule| rule["enabled"] == true);
-        if on && !scheduler::installed(call)? {
-            text.push_str("\nnothing runs until the scheduler is on: mesa automations install");
+        if let Some(missing) = scheduler::missing(call, on) {
+            text.push_str(&format!("\n{missing}"));
         }
         Ok((data, text, recorded))
     }

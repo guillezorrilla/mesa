@@ -2,6 +2,7 @@
 import type { ChatItem, ChatMessage, ChatRun, SessionChat } from '@mesa/core';
 import { act } from 'react';
 import { expect, test, vi } from 'vitest';
+import { type Bots, BotsContext } from '@/features/bots/useBots';
 import {
   asking,
   click,
@@ -11,6 +12,8 @@ import {
   managedRow,
   press,
   renderWithMesa,
+  testBot,
+  testBotDetail,
 } from '@/lib/testing';
 import { ChatPanel } from './ChatPanel';
 import { transcriptHolds } from './useChat';
@@ -264,6 +267,35 @@ test('a turn that edited files closes with their card, and See all opens the dif
     [...(card?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'See all'),
   );
   expect(onOpenDiff).toHaveBeenCalled();
+});
+
+test('a bot chat folds its brief, names the bot, and shows what waits for Resume', async () => {
+  const brief = '[mesa] You are scout, a bot: a named agent.\nRead AGENTS.md.';
+  const bot = testBot('scout', { paused: { at } });
+  const waiting = [
+    { kind: 'message' as const, text: 'Check the tides', from: 'person', since: at },
+    { kind: 'run' as const, text: '', from: 'morning-digest', since: at },
+  ];
+  const { bridge } = fakeBridge({
+    chat: () => envelope(chatOf([said('you', brief), said('agent', 'Hello')])),
+    'bots show': () => envelope(testBotDetail(bot, { waiting })),
+  });
+  const home = managedRow('a1b2c3d4', { bot: 'scout', home: true });
+  const bots = { ofSession: () => bot, sessions: [home] } as unknown as Bots;
+  const byTestId = await renderWithMesa(
+    <BotsContext value={bots}>
+      <ChatPanel sessionId="a1b2c3d4" row={home} acting={false} onSend={() => {}} />
+    </BotsContext>,
+    bridge,
+  );
+  const list = byTestId('chat-messages')[0];
+  expect(list?.textContent).not.toContain('Read AGENTS.md.');
+  await click(list?.querySelector('button[aria-expanded]') ?? undefined);
+  expect(list?.textContent).toContain('Read AGENTS.md.');
+  expect(byTestId('held-message').map((row) => row.textContent)).toEqual([
+    'Check the tidesWaits for Resume',
+  ]);
+  expect(document.querySelector('textarea')?.placeholder).toContain('Message Scout');
 });
 
 test('a Code Mode chat lists each script and what it did, and Stop interrupts its terminal', async () => {

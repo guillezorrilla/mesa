@@ -36,6 +36,9 @@ export const warningOf = (data?: { warning?: string }): Message | undefined =>
 /** How long a confirmation stays. */
 export const CONFIRMATION_MS = 4000;
 
+/** On a list that ends in the toasts' corner: room to scroll its end out from under one. */
+export const ABOVE_TOAST = 'in-[body:has([data-testid=toast])]:pb-36';
+
 const ToastContext = createContext<(text: string, tone?: Tone, link?: ToastLink) => void>(() => {});
 
 /**

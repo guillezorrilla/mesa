@@ -31,8 +31,8 @@ export const HEALTHY: Record<string, (args: string[]) => unknown> = {
   'automations list': () => envelope([]),
   'automations status': () =>
     envelope({
-      installed: false,
-      loaded: false,
+      installed: true,
+      loaded: true,
       label: 'com.mesa.automations.default',
       plist: '/test/LaunchAgents/com.mesa.automations.default.plist',
       observations: {},

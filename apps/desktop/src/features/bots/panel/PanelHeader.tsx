@@ -18,7 +18,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { useAct } from '@/lib/useAct';
 import { BotAvatar } from '../avatar/BotAvatar';
-import { botActivity } from '../botActivity';
+import { botActivity, needsYou } from '../botActivity';
 import { botLabel } from '../botName';
 import { usePauses } from '../pause/usePauses';
 import type { Bots } from '../useBots';
@@ -45,12 +45,9 @@ export function PanelHeader(props: {
         <h2 className="truncate font-semibold text-base">{botLabel(bot.name)}</h2>
         <p data-testid="bot-counts" className="truncate text-muted-foreground text-xs">
           {needs ? (
-            <>
-              <span className="text-state-waiting">
-                {waits.count} {waits.count === 1 ? 'needs' : 'need'} you
-              </span>
-              {activity.working > 0 && `, ${activity.working} working`}
-            </>
+            <span className="text-state-waiting">
+              {needsYou(waits.count, bot, activity.working)}
+            </span>
           ) : (
             activity.line
           )}

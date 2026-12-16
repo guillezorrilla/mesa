@@ -54,14 +54,21 @@ export function BotRow(props: {
           aria-current={open ? 'page' : undefined}
           title={`${label}: ${line}`}
           className={cn(
-            'flex w-full min-w-0 items-center gap-3 rounded-md border border-transparent px-1.5 py-1.5 text-left hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring',
-            open && 'border-ring bg-ring/15 hover:bg-ring/20',
+            'flex w-full min-w-0 items-center gap-2.5 rounded-md px-2 py-1.5 text-left hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring',
+            // Unfolded, the open line under it is the one selected.
+            open && !unfolded && 'bg-ring/15 hover:bg-ring/20',
           )}
           onClick={() => void bots.openChat(bot.name)}
         >
           <BotAvatar avatar={bot.avatar} size={32} state={state} />
           <span className="min-w-0 flex-1">
-            <span className={cn('block truncate pr-10 text-[13px]', unread && 'font-bold')}>
+            <span
+              className={cn(
+                'block truncate pr-10 text-[13px]',
+                open && 'font-medium',
+                unread && 'font-bold',
+              )}
+            >
               {label}
               {unread && <span className="sr-only">, unread</span>}
             </span>

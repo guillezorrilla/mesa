@@ -23,7 +23,7 @@ export {
   supportsPlanStart,
 } from './agents/names.js';
 export { AGENT_STATES } from './agents/states.js';
-export { describeAutomation } from './automations/describe.js';
+export { cronWords, describeAutomation } from './automations/describe.js';
 export { checkText } from './checks/check-text.js';
 export { invocation } from './commands/invocation.js';
 export { measuredText, siteMeasure } from './decisions/measured.js';

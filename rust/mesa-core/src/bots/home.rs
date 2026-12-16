@@ -242,7 +242,7 @@ fn unopened() -> Failure {
 /// A new Home of `bot`, for a caller that holds the bot's Home (`alone`).
 pub(crate) fn start(call: &Call, config: Value, bot: &Value) -> Result<Home, Failure> {
     let text = |key: &str| bot[key].as_str();
-    let goal = brief::goal(&config, bot)?;
+    let goal = brief::goal(call, &config, bot)?;
     let on_project = text("project").is_some();
     let worktree = worktree::found(call, bot)?;
     let branch = worktree::branch(bot);

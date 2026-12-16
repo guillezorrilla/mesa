@@ -21,7 +21,9 @@ import { ProjectField } from '@/features/sessions/fields/ProjectField';
 import { useAct } from '@/lib/useAct';
 import { useCommand, useRun } from '@/lib/useCommand';
 import { AutomationWhenField } from './AutomationWhenField';
+import { InstallFailure } from './SchedulerStep';
 import type { PrEvent, When } from './triggers';
+import { useScheduler } from './useScheduler';
 
 /** The agents an automation can run, as core's rule schema allows them. */
 const AUTOMATION_AGENTS: NonNullable<AutomationRule['agent']>[] = ['claude', 'codex'];
@@ -85,7 +87,8 @@ function ruleOf(
 /**
  * A rule's trigger, action and explicit permission choice, in two panes: the name, the action
  * and its details on the left with the sentence the rule reads as; the project, the trigger, the
- * agent and the permission in a sidebar. Saving never starts it.
+ * agent and the permission in a sidebar. Saving never starts it, and installs the scheduler first
+ * when there is none to run it.
  */
 export function AutomationRuleDialog(props: {
   /** The project chosen at first. */
@@ -103,6 +106,7 @@ export function AutomationRuleDialog(props: {
   const projects = useCommand('projects.list');
   const run = useRun();
   const { act, acting } = useAct();
+  const scheduler = useScheduler();
   const pane = useRef<HTMLDivElement>(null);
   // The project select starts on its default once its options are in.
   useEffect(() => {
@@ -134,12 +138,20 @@ export function AutomationRuleDialog(props: {
       note={
         <>
           <Info aria-hidden className="size-3.5 shrink-0" />
-          Saving does not install the scheduler. Event rules start after a first look that queues
-          nothing.
+          <span>
+            {scheduler.missing &&
+              "It runs on Mesa's scheduler, one small background job this installs on your Mac. "}
+            Event rules start after a first look that queues nothing.
+            {scheduler.failed && <InstallFailure message={scheduler.failed} />}
+          </span>
         </>
       }
       submit={{
-        label: 'Add rule',
+        label: scheduler.missing
+          ? scheduler.failed
+            ? 'Try again'
+            : 'Install scheduler and add'
+          : 'Add rule',
         testId: 'automation-add',
         // A bot works in General too.
         disabled: acting || !(props.bot ? projects.data : projects.data?.some((p) => p.exists)),
@@ -148,6 +160,7 @@ export function AutomationRuleDialog(props: {
       onSubmit={(form) => {
         const rule = ruleOf(new FormData(form), when, pr, action, props.bot);
         void act(async () => {
+          if (scheduler.missing && !(await scheduler.install())) return undefined;
           if (await run('automations.add', { rule })) {
             props.onChanged();
             props.onClose();

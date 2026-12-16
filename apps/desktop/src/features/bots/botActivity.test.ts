@@ -47,6 +47,24 @@ test('a bot says what presses most: you, its workers, what failed, its pause, el
   expect(of([])).toEqual(['idle', 'Not started yet', 0]);
 });
 
+test('what waits on the person counts once, and a pause is said beside it', () => {
+  const asks = worker('cccccccc', in_('waiting-question', 1));
+  const waits = (count: number, sessions: string[]) => ({ needsYou: { count, sessions } });
+  expect(of([home(), asks], waits(1, ['cccccccc']))[1]).toBe('1 needs you');
+  expect(of([home(), asks], waits(1, []))[1]).toBe('2 need you');
+  const paused = { paused: { at: ago(60) } };
+  expect(of([home()], { ...waits(1, []), ...paused })).toEqual([
+    'needs-you',
+    '1 needs you, paused',
+    0,
+  ]);
+});
+
+test('a Codex bot at rest whose words no hook brought says why', () => {
+  expect(of([home({ agent: 'codex' })])[1]).toContain("trust Mesa's hooks");
+  expect(of([home({ agent: 'codex', lastReply: said })])[1]).toBe('The flaky test is fixed.');
+});
+
 test('a failure its chat has answered since is no longer news', () => {
   const broke = worker('dddddddd', { ...in_('idle', 40), ...failedReport(40) });
   expect(of([home({ lastReply: said }), broke])).toEqual(['idle', 'The flaky test is fixed.', 0]);

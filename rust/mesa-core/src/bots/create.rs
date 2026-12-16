@@ -151,11 +151,14 @@ pub(crate) fn create(call: &Call) -> Result<ExitCode, Failure> {
     let (bot, kept, recorded) = made(call, &config, &new, |_, _| {})?;
     let data = shown(&config, bot)?;
     let (name, path) = (words(&data["name"]), words(&data["note"]));
-    let text = if kept {
+    let mut text = if kept {
         format!("made bot {name}; it keeps the memory in {path}, which was there already")
     } else {
         format!("made bot {name}; its purpose and memory are in {path}")
     };
+    if let Some(missing) = crate::automations::scheduler::missing(call, false) {
+        text.push_str(&format!("\n{missing}"));
+    }
     Ok(crate::receipts::write::recorded(
         call.json, data, &text, recorded,
     ))

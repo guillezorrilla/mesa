@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import type { ChatItem, SessionChat } from '@mesa/core';
 import { expect, test, vi } from 'vitest';
+import { type Bots, BotsContext } from '@/features/bots/useBots';
 import { click, envelope, fakeBridge, managedRow, renderWithMesa } from '@/lib/testing';
 import type { CrewActions } from '../selected/CrewPanel';
 import { ChatPanel } from './ChatPanel';
@@ -217,4 +218,22 @@ test('without a crew to read, the cards show what the transcript knows and no st
     5,
   );
   expect(byTestId('crew-strip')).toEqual([]);
+});
+
+test('a worker the crew does not hold shows its name while its session is there', async () => {
+  const { bridge } = fakeBridge({ chat: () => envelope(chatOf([start])) });
+  const bots = {
+    ofSession: () => undefined,
+    sessions: [managedRow('bbbbbbbb', { taskTitle: 'Sort berths by length' })],
+  } as unknown as Bots;
+  const byTestId = await renderWithMesa(
+    <BotsContext value={bots}>
+      <ChatPanel sessionId="aaaaaaaa" acting={false} onSend={() => {}} />
+    </BotsContext>,
+    bridge,
+  );
+  expect(byTestId('worker-start-row').map((row) => row.textContent)).toEqual([
+    'Sort berths by length',
+    'zzzzzzzz',
+  ]);
 });

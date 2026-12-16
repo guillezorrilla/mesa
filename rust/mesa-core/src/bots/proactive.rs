@@ -237,8 +237,8 @@ fn change(call: &Call, bot: &Value, choices: &Map<String, Value>) -> Result<Exit
             false => format!("{name}'s {preset} is off"),
         })
         .collect();
-    if any_on(choices) && !scheduler::installed(call)? {
-        lines.push("nothing runs until the scheduler is on: mesa automations install".to_owned());
+    if any_on(choices) {
+        lines.extend(scheduler::missing(call, true).map(str::to_owned));
     }
     let data = json!({"bot": name, "proactive": block});
     Ok(say_data(call.json, &data, &lines.join("\n")))

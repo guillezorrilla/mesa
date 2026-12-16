@@ -1,5 +1,4 @@
 import { crewTitle } from '@mesa/core/browser';
-import { Muted } from '@/components/Muted';
 import { PendingPromptCard } from '@/features/sessions/answer/PendingPromptCard';
 import { useOpenItem } from '../../activity/openItem';
 import { askerOf } from '../../advisor/AdviceSubject';
@@ -19,14 +18,13 @@ export function NeedsYou({ work }: { work: BotWork }) {
   const openItem = useOpenItem();
   return (
     <div className="grid gap-2">
-      {!waits.count && <Muted className="py-1">Nothing needs you</Muted>}
       {waits.items.map((item) => (
         <NeedCard
           key={item.id}
           label={`#${item.number} ${item.title}`}
           title={
             <>
-              <span className="font-mono">#{item.number}</span>
+              <span className="tabular-nums">#{item.number}</span>
               <button
                 type="button"
                 className="truncate hover:underline focus-visible:outline-2 focus-visible:outline-ring"

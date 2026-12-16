@@ -35,8 +35,8 @@ export function AdviceCard(props: { entry: Advice; asker: string; onDone: () => 
       <AdviceSubject entry={entry} />
       <FactList
         facts={[
-          ['Advises', entry.recommendation],
-          ['Why you', why],
+          ['Recommends', entry.recommendation],
+          ['Why it asks you', why],
         ]}
       />
       <div className="flex flex-wrap gap-1.5">

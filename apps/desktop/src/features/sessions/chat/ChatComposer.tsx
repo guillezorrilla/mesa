@@ -1,4 +1,5 @@
 import type { SessionImage } from '@mesa/core';
+import { botLabel } from '@mesa/core/browser';
 import { ArrowUp, Plus, Square, X } from 'lucide-react';
 import {
   type Ref,
@@ -28,6 +29,8 @@ export type FillComposer = (prompt: string) => boolean;
  */
 export function ChatComposer(props: {
   sessionId: string;
+  /** The bot whose chat this is, which the empty field names. */
+  bot?: string;
   acting: boolean;
   /** The agent waits on a prompt's answer: typing would not reach it. */
   answerAbove?: boolean;
@@ -135,7 +138,8 @@ export function ChatComposer(props: {
           placeholder={
             props.answerAbove
               ? 'Answer above'
-              : (ghost ?? 'Type / for commands, @ for bots and files')
+              : (ghost ??
+                `${props.bot ? `Message ${botLabel(props.bot)}, or type` : 'Type'} / for commands, @ for bots and files`)
           }
           aria-description={ghost ? 'Suggested prompt: Tab or Right arrow takes it' : undefined}
           disabled={props.answerAbove}
