@@ -257,7 +257,7 @@ fn admin_in(call: &Call) -> Result<ExitCode, ExitCode> {
     }
 }
 
-/// `refuseWhileRunning`: why `doing` must wait, while windows run or the scheduler is installed.
+/// `refuseWhileRunning`: why `doing` must wait, while windows run or the scheduler or the Slack listener is installed.
 fn running(home: &str, name: &str, doing: &str) -> Option<String> {
     let live = live_sessions(name);
     if live > 0 {
@@ -266,10 +266,18 @@ fn running(home: &str, name: &str, doing: &str) -> Option<String> {
             "cannot {doing} profile {name}: {live} session{s} still running; stop {them} first"
         ));
     }
-    let plist = format!("{home}/Library/LaunchAgents/com.mesa.automations.{name}.plist");
-    Path::new(&plist).exists().then(|| {
+    [
+        ("automations", "automation scheduler", "automations uninstall"),
+        ("slack", "Slack listener", "slack serve --uninstall"),
+    ]
+    .iter()
+    .find(|(agent, ..)| {
+        let plist = format!("{home}/Library/LaunchAgents/com.mesa.{agent}.{name}.plist");
+        Path::new(&plist).exists()
+    })
+    .map(|(_, what, command)| {
         format!(
-            "cannot {doing} profile {name}: its automation scheduler is installed; run mesa --profile {name} automations uninstall first"
+            "cannot {doing} profile {name}: its {what} is installed; run mesa --profile {name} {command} first"
         )
     })
 }

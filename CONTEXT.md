@@ -785,7 +785,13 @@ Not: account, login, integration.
 ## Slack connection
 
 The profile's one Slack app, which the person makes in their own workspace from `mesa slack manifest` and bots are asked from (ADR-0040). `mesa slack connect --me <member id>` takes its app-level token (`xapp-`) and bot token (`xoxb-`) at hidden prompts or on stdin, has Slack prove both, and only then keeps them: two Keychain items, `app-token` and `bot-token`, under service `mesa.<profile>.slack`. The profile config's `slack` holds what is not secret: the workspace's id, name and URL, the app's id, the bot's member id, and `me`, the person's own. `mesa slack status` asks Slack whether the bot token still works, and says `needs-reconnect` with Slack's error code once it does not. `mesa slack disconnect` deletes both tokens and the settings. A Mesa session cannot change any of it.
+Its listener, `mesa slack serve`, is the profile's LaunchAgent `com.mesa.slack.<profile>`, which connecting installs and disconnecting removes (`mesa slack serve --install` and `--uninstall` do so alone). It holds one Socket Mode connection, opens the next before Slack closes the one it warns of, dials again after a lost socket or a sleep, and ends for good when Slack refuses the app-level token or Socket Mode is turned off, which `mesa slack status` names. A mention made while it has no connection comes minutes late, by Slack's retries, or not at all: `status` gives the last such gap as `lastGap`.
 Not: Connection (a Source's, signed in through the Broker), Slack bot (a Bot is Mesa's).
+
+## Slack mention
+
+A message in a Slack channel that names the profile's app (an `app_mention` event), heard by the Slack connection's listener. It is saved in the profile's `slack.json` (the event's id, team, channel, author, timestamp, thread and text) before Slack is told it was heard, and once per event however often Slack sends it; its text is dropped as soon as it is handed on or refused, and is never in a log.
+Not: Ask (what a mention becomes once it reaches a Bot).
 
 ## Broker
 

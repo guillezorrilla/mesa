@@ -5606,7 +5606,7 @@
     },
     {
       "name": "slack connect",
-      "summary": "Check the Slack app's two tokens and save them in the Keychain: both come from hidden prompts, or stdin, never an argument",
+      "summary": "Check the Slack app's two tokens, save them in the Keychain and start listening: both come from hidden prompts, or stdin, never an argument",
       "flags": {
         "me": {
           "type": "string",
@@ -5618,12 +5618,31 @@
     },
     {
       "name": "slack status",
-      "summary": "Say whether Slack is connected, to which workspace and as which bot, and whether its token still works",
+      "summary": "Say whether Slack is connected, to which workspace and as which bot, whether its tokens still work, and whether it is listened to",
       "example": "mesa slack status"
     },
     {
+      "name": "slack serve",
+      "summary": "Listen to Slack in the foreground (the LaunchAgent runs this), or with --install or --uninstall put that LaunchAgent in or take it out",
+      "flags": {
+        "install": {
+          "type": "boolean",
+          "description": "Install the LaunchAgent that listens, or start it again"
+        },
+        "uninstall": {
+          "type": "boolean",
+          "description": "Stop listening and remove the LaunchAgent"
+        },
+        "verbose": {
+          "type": "boolean",
+          "description": "Print each mention heard, with only the length of its text"
+        }
+      },
+      "example": "mesa slack serve --install"
+    },
+    {
       "name": "slack disconnect",
-      "summary": "Delete the Slack app's tokens from the Keychain and its settings from the profile",
+      "summary": "Stop listening to Slack, and delete the app's tokens from the Keychain and its settings from the profile",
       "example": "mesa slack disconnect"
     },
     {

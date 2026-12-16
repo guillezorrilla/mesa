@@ -3,7 +3,12 @@
 pub mod api;
 pub mod command;
 pub mod connect;
+pub mod hand;
+pub mod links;
 pub mod manifest;
+pub mod mark;
+pub mod mentions;
+pub mod serve;
 pub mod settings;
 pub mod status;
 pub mod tokens;

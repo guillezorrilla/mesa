@@ -1,4 +1,4 @@
-//! `mesa slack status`: whether Slack is connected and its token still works.
+//! `mesa slack status`: whether Slack is connected, its tokens still work and it is listened to.
 
 use std::process::ExitCode;
 
@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
-use crate::slack::{api, settings, tokens};
+use crate::slack::{api, mark, serve, settings, tokens};
 
 /// The connected app `slack`, as every Slack command shows it.
 pub(crate) fn row(slack: &Value) -> Value {
@@ -43,7 +43,31 @@ pub(crate) fn text(row: &Value) -> String {
     if row["token"] == "unchecked" {
         lines.push(format!("token not checked: {}", text(&row["error"])));
     }
+    if row.get("listening").is_some() {
+        lines.push(listens(row));
+    }
+    if let Some(gap) = row.get("lastGap") {
+        let (from, to) = (text(&gap["from"]), text(&gap["to"]));
+        lines.push(format!("last gap: {from} to {to}"));
+    }
     lines.join("\n")
+}
+
+/// Whether mentions are heard, and why not.
+fn listens(row: &Value) -> String {
+    let why = match row["stopped"]["reason"].as_str() {
+        _ if row["listening"] == true => {
+            let heard = row["lastEvent"].as_str().unwrap_or("none yet");
+            return format!("listening; last mention: {heard}");
+        }
+        Some("link_disabled") => {
+            "Socket Mode is off for the app; turn it on in Slack, then mesa slack serve --install"
+        }
+        Some(_) => "Slack refused the app-level token; run mesa slack connect",
+        None if row["installed"] == false => "run mesa slack serve --install",
+        None => "connecting",
+    };
+    format!("not listening: {why}")
 }
 
 /// What Slack says of the bot token now, put in `row`.
@@ -76,5 +100,19 @@ pub(crate) fn answer(call: &Call) -> Result<ExitCode, Failure> {
     let tokens = tokens::read(&crate::profile::context::current(call))?;
     let mut row = row(&slack);
     check(&mut row, tokens.as_ref().map(|t| t.bot.as_str()));
+    let agent = serve::agent(call)?;
+    agent.update(crate::shared::self_path::me().as_deref());
+    row["installed"] = json!(agent.exists());
+    for (key, value) in mark::shown(&mark::file(call)) {
+        row[key] = value;
+    }
+    // Only the listener uses the app-level token, so only it knows that one is refused.
+    if let Some(reason) = row["stopped"]["reason"].as_str()
+        && api::refuses_token(reason)
+        && row["status"] == "connected"
+    {
+        row["error"] = json!(reason);
+        row["status"] = json!("needs-reconnect");
+    }
     Ok(say_data(call.json, &row, &text(&row)))
 }

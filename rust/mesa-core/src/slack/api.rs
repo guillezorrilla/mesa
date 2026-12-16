@@ -19,21 +19,27 @@ const REFUSED_TOKEN: &[&str] = &[
     "token_revoked",
 ];
 
-/// Why a call gave nothing: Slack's error code.
+/// Why a call gave nothing: Slack's error code, and the seconds it asks to wait.
 #[derive(Debug)]
 pub(crate) struct Refused {
     pub code: String,
+    pub wait: Option<u64>,
 }
 
 impl Refused {
-    fn new(code: impl Into<String>) -> Refused {
-        Refused { code: code.into() }
+    pub fn new(code: impl Into<String>) -> Refused {
+        let code = code.into();
+        Refused { code, wait: None }
     }
 
     /// Whether the token is at fault, so it must be given again.
     pub fn token(&self) -> bool {
-        REFUSED_TOKEN.contains(&self.code.as_str())
+        refuses_token(&self.code)
     }
+}
+
+pub(crate) fn refuses_token(code: &str) -> bool {
+    REFUSED_TOKEN.contains(&code)
 }
 
 /// `method` called with `token`. Its arguments go as a form, which every method reads; not all read
@@ -60,7 +66,11 @@ pub(crate) fn call(method: &str, token: &str, args: &[(&str, &str)]) -> Result<V
         return Err(Refused::new(UNREACHABLE));
     };
     if response.status == 429 {
-        return Err(Refused::new(RATE_LIMITED));
+        let wait = response.header("retry-after").and_then(|s| s.parse().ok());
+        return Err(Refused {
+            code: RATE_LIMITED.into(),
+            wait,
+        });
     }
     let Some(answer) = response.json().flatten().filter(Value::is_object) else {
         return Err(Refused::new(format!("http_{}", response.status)));

@@ -11,7 +11,7 @@ use crate::profile::config_set;
 use crate::receipts::write::{Action, record, recorded};
 use crate::shared::untrusted::short;
 use crate::slack::tokens::Tokens;
-use crate::slack::{api, settings, status, tokens};
+use crate::slack::{api, mark, mentions, serve, settings, status, tokens};
 
 /// Both tokens, typed at hidden prompts or piped in.
 fn given() -> Result<Tokens, Failure> {
@@ -102,13 +102,26 @@ pub(crate) fn connect(call: &Call) -> Result<ExitCode, Failure> {
     let kept = receipt(call, "Connected", &slack["team"]);
     let mut row = status::row(&slack);
     row["token"] = json!("ok");
-    let text = status::text(&row);
+    let mut text = status::text(&row);
+    let installed = serve::install(call);
+    row["installed"] = json!(installed.is_ok());
+    if let Err(failure) = installed {
+        let why = failure.message;
+        text.push_str(&format!(
+            "\nnot listening: {why}; try mesa slack serve --install"
+        ));
+        row["listenerError"] = json!(why);
+    }
     Ok(recorded(call.json, row, &text, kept))
 }
 
 pub(crate) fn disconnect(call: &Call) -> Result<ExitCode, Failure> {
     let slack = settings::read(call)?;
-    let removed = tokens::remove(&crate::profile::context::current(call))?;
+    let mut removed = serve::uninstall(call)?;
+    removed |= tokens::remove(&crate::profile::context::current(call))?;
+    let _ = std::fs::remove_file(mark::file(call));
+    mentions::forget(&mentions::file(call))
+        .ok_or_else(|| Failure::internal("the mentions still waiting could not be dropped"))?;
     if slack.is_some() {
         config_set::put(call, "slack", None)?;
     }

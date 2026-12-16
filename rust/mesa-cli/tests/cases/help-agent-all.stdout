@@ -3122,7 +3122,7 @@ Example: `mesa slack manifest --link`
 
 ### `mesa slack connect --me <string>`
 
-Check the Slack app's two tokens and save them in the Keychain: both come from hidden prompts, or stdin, never an argument
+Check the Slack app's two tokens, save them in the Keychain and start listening: both come from hidden prompts, or stdin, never an argument
 
 - `--me <string>` (required): Your own Slack member id, from your profile in Slack
 
@@ -3130,13 +3130,23 @@ Example: `mesa slack connect --me U012AB3CD`
 
 ### `mesa slack status`
 
-Say whether Slack is connected, to which workspace and as which bot, and whether its token still works
+Say whether Slack is connected, to which workspace and as which bot, whether its tokens still work, and whether it is listened to
 
 Example: `mesa slack status`
 
+### `mesa slack serve [--install] [--uninstall] [--verbose]`
+
+Listen to Slack in the foreground (the LaunchAgent runs this), or with --install or --uninstall put that LaunchAgent in or take it out
+
+- `--install`: Install the LaunchAgent that listens, or start it again
+- `--uninstall`: Stop listening and remove the LaunchAgent
+- `--verbose`: Print each mention heard, with only the length of its text
+
+Example: `mesa slack serve --install`
+
 ### `mesa slack disconnect`
 
-Delete the Slack app's tokens from the Keychain and its settings from the profile
+Stop listening to Slack, and delete the app's tokens from the Keychain and its settings from the profile
 
 Example: `mesa slack disconnect`
 

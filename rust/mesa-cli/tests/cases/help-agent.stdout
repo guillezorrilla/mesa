@@ -92,7 +92,7 @@ Each command family, with its subcommands. Global flags: --profile, --json, --he
 - show
 - swap
 - skills: list, read, set, sync, write
-- slack: manifest, connect, status, disconnect
+- slack: manifest, connect, status, serve, disconnect
 - sources: connect, list, disconnect, browse
 - statusline
 - sleep

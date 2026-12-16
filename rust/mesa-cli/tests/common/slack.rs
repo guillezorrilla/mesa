@@ -1,12 +1,17 @@
 //! A fake Slack on 127.0.0.1 for the app cases: its Web API, which the binary reaches through
-//! MESA_TEST_BASE_URL with curl let through only there, and a Keychain of files in the case's folder.
+//! MESA_TEST_BASE_URL with curl let through only there, its Socket Mode server, and a Keychain of
+//! files in the case's folder.
 
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
+use std::process::{Child, Command, Stdio};
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
+use tungstenite::Message;
 
 use super::Live;
 
@@ -21,6 +26,11 @@ struct State {
     called: Vec<Called>,
     /// The answer of a method that is not its usual one.
     answers: BTreeMap<String, Value>,
+    /// The socket each connection got, in order; what is sent on it goes to the listener, and
+    /// `None` ends it with no close frame.
+    links: Vec<Sender<Option<Value>>>,
+    /// The acks heard: on which connection (from 1), of which envelope.
+    acks: Vec<(usize, String)>,
 }
 
 pub struct Slack {
@@ -46,12 +56,12 @@ fn decoded(text: &str) -> String {
 }
 
 /// What Slack answers when nothing is wrong.
-fn usual(method: &str, args: &BTreeMap<String, String>) -> Value {
+fn usual(method: &str, args: &BTreeMap<String, String>, socket: &str) -> Value {
     match method {
         "auth.test" => json!({"ok": true, "url": "https://lantern-cove.slack.com/",
             "team": "Lantern Cove", "user": "mesa", "team_id": "T0TIDE", "user_id": "U0BOT",
             "bot_id": "B0BOT"}),
-        "apps.connections.open" => json!({"ok": true, "url": "wss://slack.invalid/link"}),
+        "apps.connections.open" => json!({"ok": true, "url": socket}),
         "bots.info" => json!({"ok": true, "bot": {"id": "B0BOT", "app_id": "A0TIDE"}}),
         "users.info" => {
             let name = match args["user"].as_str() {
@@ -66,7 +76,33 @@ fn usual(method: &str, args: &BTreeMap<String, String>) -> Value {
     }
 }
 
-fn answer(mut stream: TcpStream, state: &Mutex<State>) -> Option<()> {
+/// One Socket Mode connection, the `n`th: hello, then what the case sends, and the acks it gets.
+fn link(tcp: TcpStream, n: usize, says: &Receiver<Option<Value>>, state: &Mutex<State>) {
+    let mut socket = tungstenite::accept(tcp).unwrap();
+    let poll = Some(Duration::from_millis(10));
+    socket.get_ref().set_read_timeout(poll).unwrap();
+    let hello = json!({"type": "hello", "num_connections": 1});
+    socket.send(Message::text(hello.to_string())).unwrap();
+    loop {
+        match says.try_recv() {
+            Ok(Some(value)) => socket.send(Message::text(value.to_string())).unwrap(),
+            Ok(None) => return,
+            Err(_) => {}
+        }
+        match socket.read() {
+            Ok(Message::Text(text)) => {
+                let ack: Value = serde_json::from_str(text.as_str()).unwrap();
+                let id = ack["envelope_id"].as_str().unwrap().to_owned();
+                state.lock().unwrap().acks.push((n, id));
+            }
+            Err(tungstenite::Error::Io(e)) if e.kind() == std::io::ErrorKind::WouldBlock => {}
+            Ok(_) => {}
+            Err(_) => return,
+        }
+    }
+}
+
+fn answer(mut stream: TcpStream, state: &Mutex<State>, socket: &str) -> Option<()> {
     let mut reader = BufReader::new(stream.try_clone().ok()?);
     let mut line = String::new();
     reader.read_line(&mut line).ok()?;
@@ -104,7 +140,7 @@ fn answer(mut stream: TcpStream, state: &Mutex<State>) -> Option<()> {
         match state.answers.get(&method) {
             Some(answer) => answer.clone(),
             None if token != wanted => json!({"ok": false, "error": "invalid_auth"}),
-            None => usual(&method, &args),
+            None => usual(&method, &args, socket),
         }
     }
     .to_string();
@@ -122,13 +158,32 @@ impl Slack {
         let server = TcpListener::bind("127.0.0.1:0").unwrap();
         let base = format!("http://{}", server.local_addr().unwrap());
         let state: Arc<Mutex<State>> = Arc::default();
+        let sockets = TcpListener::bind("127.0.0.1:0").unwrap();
+        let socket = format!("ws://{}/link", sockets.local_addr().unwrap());
         let heard = state.clone();
         std::thread::spawn(move || {
             for stream in server.incoming().flatten() {
-                let state = heard.clone();
-                std::thread::spawn(move || answer(stream, &state));
+                let (state, socket) = (heard.clone(), socket.clone());
+                std::thread::spawn(move || answer(stream, &state, &socket));
             }
         });
+        let heard = state.clone();
+        std::thread::spawn(move || {
+            for tcp in sockets.incoming().flatten() {
+                let (says, said) = channel();
+                let state = heard.clone();
+                let mut links = heard.lock().unwrap();
+                links.links.push(says);
+                let n = links.links.len();
+                std::thread::spawn(move || link(tcp, n, &said, &state));
+            }
+        });
+        // launchd takes what it is told; nothing runs, so a case starts its own listener.
+        live.tool("id", "echo 501\n");
+        live.tool(
+            "launchctl",
+            "echo \"$1 $2\" >> \"$HOME/launchctl.log\"\n[ \"$1\" != print ]\n",
+        );
         live.tool(
             "curl",
             "config=$(cat)\ncase \"$config\" in\n  'url = \"http://127.0.0.1:'*) printf '%s\\n' \"$config\" | /usr/bin/curl --noproxy '*' -K - ;;\n  *) echo 'fake curl: 127.0.0.1 only' >&2; exit 97 ;;\nesac\n",
@@ -161,6 +216,56 @@ impl Slack {
         calls.map(|(.., args)| args.clone()).collect()
     }
 
+    /// `mesa slack serve` started and heard on its first connection.
+    pub fn listen(&self, live: &Live) -> Listener {
+        let before = self.links();
+        let log = live.root.join("listener.log");
+        let out = std::fs::File::create(&log).unwrap();
+        let child = Command::new(env!("CARGO_BIN_EXE_mesa"))
+            .args(["slack", "serve", "--verbose"])
+            .current_dir(&live.cwd)
+            .env_clear()
+            .envs(live.env())
+            .envs(self.env())
+            .stdin(Stdio::null())
+            .stdout(out.try_clone().unwrap())
+            .stderr(out)
+            .spawn()
+            .unwrap();
+        until("the first connection", || self.links() > before);
+        Listener { child, log }
+    }
+
+    /// How many connections were opened.
+    pub fn links(&self) -> usize {
+        self.state.lock().unwrap().links.len()
+    }
+
+    /// Slack says `value` on connection `n`, from 1.
+    pub fn say(&self, n: usize, value: Value) {
+        self.state.lock().unwrap().links[n - 1]
+            .send(Some(value))
+            .unwrap();
+    }
+
+    /// Connection `n` ends with no close frame.
+    pub fn cut(&self, n: usize) {
+        self.state.lock().unwrap().links[n - 1].send(None).unwrap();
+    }
+
+    pub fn acks(&self) -> Vec<(usize, String)> {
+        self.state.lock().unwrap().acks.clone()
+    }
+
+    /// Slack sends `event` as `envelope` on connection `n`, and has its ack.
+    pub fn send(&self, n: usize, envelope: &str, event: &Value) {
+        self.say(n, enveloped(envelope, event));
+        let ack = (n, envelope.to_owned());
+        until(&format!("the ack of {envelope}"), || {
+            self.acks().contains(&ack)
+        });
+    }
+
     /// Slack connected as U0OWNER, from `mesa slack connect`.
     pub fn connect(&self, live: &Live) -> Value {
         let tokens = format!("{APP_TOKEN}\n{BOT_TOKEN}\n");
@@ -169,4 +274,53 @@ impl Slack {
         assert_eq!(code, Some(0), "{out}{err}");
         serde_json::from_str::<Value>(&out).unwrap()["data"].clone()
     }
+}
+
+/// A running `mesa slack serve`, killed when the case ends.
+pub struct Listener {
+    pub child: Child,
+    log: std::path::PathBuf,
+}
+
+impl Listener {
+    /// What it printed so far.
+    pub fn printed(&self) -> String {
+        std::fs::read_to_string(&self.log).unwrap()
+    }
+
+    /// Waits for it to end by itself.
+    pub fn ended(&mut self) -> Option<i32> {
+        until("the listener's end", || {
+            self.child.try_wait().unwrap().is_some()
+        });
+        self.child.wait().unwrap().code()
+    }
+}
+
+impl Drop for Listener {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+/// Waits for `done`, up to 20 seconds.
+pub fn until(what: &str, mut done: impl FnMut() -> bool) {
+    let started = Instant::now();
+    while !done() {
+        assert!(started.elapsed().as_secs() < 20, "no {what}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// The payload of a mention `id` by `user` in #tide-tables, saying `text`.
+pub fn mention(id: &str, user: &str, text: &str) -> Value {
+    json!({"type": "event_callback", "team_id": "T0TIDE", "event_id": id, "event": {
+        "type": "app_mention", "user": user, "text": text, "team": "T0TIDE",
+        "channel": "C0COVE", "ts": "1765800000.000100"}})
+}
+
+fn enveloped(envelope: &str, payload: &Value) -> Value {
+    json!({"type": "events_api", "envelope_id": envelope, "accepts_response_payload": false,
+        "payload": payload})
 }

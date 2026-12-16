@@ -193,6 +193,7 @@ fn a_renamed_profile_keeps_slack_connected() {
     let slack = Slack::new(&live);
     slack.connect(&live);
     let env = slack.env();
+    live.json(&["slack", "serve", "--uninstall", "--json"], &env);
     let (code, out, err) = live.run(&["profile", "rename", "default", "tide"], "", &env);
     assert_eq!(code, Some(0), "{out}{err}");
     let status = live.json(&["--profile", "tide", "slack", "status", "--json"], &env);

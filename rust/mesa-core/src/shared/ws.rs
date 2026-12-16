@@ -8,7 +8,7 @@ use std::net::{IpAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use tungstenite::stream::MaybeTlsStream;
 use tungstenite::{Message, WebSocket};
@@ -48,13 +48,27 @@ const POLL: Duration = Duration::from_millis(20);
 /// `new WebSocket(url)` with its handlers: a socket that does not open is a close, as the
 /// runtime's `onclose` after its `onerror`.
 pub fn connect(url: &str, on: impl FnMut(Event) + Send + 'static) -> Socket {
+    opened(url, None, on)
+}
+
+/// `connect` to a peer that may die without a close: after `quiet` with no frame of any kind it is
+/// pinged, and after as long again with no answer it is closed.
+pub fn connect_watched(
+    url: &str,
+    quiet: Duration,
+    on: impl FnMut(Event) + Send + 'static,
+) -> Socket {
+    opened(url, Some(quiet), on)
+}
+
+fn opened(url: &str, quiet: Option<Duration>, on: impl FnMut(Event) + Send + 'static) -> Socket {
     let (out, sends) = channel();
     let url = url.to_owned();
-    std::thread::spawn(move || run(&url, sends, on));
+    std::thread::spawn(move || run(&url, quiet, sends, on));
     Socket { out }
 }
 
-fn run(url: &str, sends: Receiver<Out>, mut on: impl FnMut(Event)) {
+fn run(url: &str, quiet: Option<Duration>, sends: Receiver<Out>, mut on: impl FnMut(Event)) {
     let Ok((mut socket, _)) = tungstenite::connect(url) else {
         return on(Event::Close);
     };
@@ -67,10 +81,25 @@ fn run(url: &str, sends: Receiver<Out>, mut on: impl FnMut(Event)) {
         return on(Event::Close);
     }
     on(Event::Open);
+    let (mut heard, mut pinged) = (Instant::now(), false);
     loop {
-        match pump(&mut socket, &sends) {
+        let pumped = pump(&mut socket, &sends);
+        match (&pumped, quiet) {
+            (Pumped::Going(_), _) => (heard, pinged) = (Instant::now(), false),
+            (Pumped::Idle, Some(quiet)) if heard.elapsed() > quiet * 2 => {
+                return on(Event::Close);
+            }
+            (Pumped::Idle, Some(quiet)) if !pinged && heard.elapsed() > quiet => {
+                pinged = true;
+                if socket.send(Message::Ping(Default::default())).is_err() {
+                    return on(Event::Close);
+                }
+            }
+            _ => {}
+        }
+        match pumped {
             Pumped::Going(Some(text)) => on(Event::Message(text)),
-            Pumped::Going(None) => {}
+            Pumped::Going(None) | Pumped::Idle => {}
             Pumped::LetGo => return,
             Pumped::Closed => return on(Event::Close),
         }
@@ -152,7 +181,7 @@ fn peer(tcp: TcpStream, max: usize, sends: Receiver<Out>, mut on: Box<dyn FnMut(
     loop {
         match pump(&mut socket, &sends) {
             Pumped::Going(Some(text)) => on(Event::Message(text)),
-            Pumped::Going(None) => {}
+            Pumped::Going(None) | Pumped::Idle => {}
             Pumped::LetGo => return on(Event::Close),
             Pumped::Closed => return on(Event::Close),
         }
@@ -160,7 +189,9 @@ fn peer(tcp: TcpStream, max: usize, sends: Receiver<Out>, mut on: Box<dyn FnMut(
 }
 
 enum Pumped {
+    /// A frame came: a text's, or none that its side hears of.
     Going(Option<String>),
+    Idle,
     LetGo,
     Closed,
 }
@@ -195,9 +226,34 @@ fn pump(socket: &mut WebSocket<MaybeTlsStream<TcpStream>>, sends: &Receiver<Out>
                 Err(tungstenite::Error::Io(e)) if e.kind() != ErrorKind::WouldBlock => {
                     Pumped::Closed
                 }
-                _ => Pumped::Going(None),
+                _ => Pumped::Idle,
             }
         }
         Err(_) => Pumped::Closed,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_watched_socket_closes_when_its_peer_goes_silent() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("ws://{}", listener.local_addr().unwrap());
+        let (events, heard) = channel();
+        let quiet = Duration::from_millis(60);
+        let _socket = connect_watched(&url, quiet, move |event| {
+            let _ = events.send(matches!(event, Event::Close));
+        });
+        let mut peer = tungstenite::accept(listener.accept().unwrap().0).unwrap();
+        assert!(!heard.recv().unwrap(), "it opens");
+        // Reading answers its ping, which keeps it.
+        assert!(matches!(peer.read(), Ok(Message::Ping(_))));
+        peer.flush().unwrap();
+        assert!(heard.recv_timeout(quiet).is_err());
+        // Then the peer reads no more, and never closes.
+        let silent = Duration::from_secs(5);
+        assert_eq!(heard.recv_timeout(silent), Ok(true));
     }
 }

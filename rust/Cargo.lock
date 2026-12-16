@@ -651,6 +651,7 @@ dependencies = [
  "mesa-core",
  "regex",
  "serde_json",
+ "tungstenite",
 ]
 
 [[package]]
