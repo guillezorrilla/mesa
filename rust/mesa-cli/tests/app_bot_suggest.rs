@@ -162,9 +162,21 @@ fn an_accepted_suggestion_is_a_bot_with_its_rule_off() {
 #[test]
 fn a_suggestion_of_a_template_is_made_through_it() {
     let live = twelve();
-    let mut standup = idea(&ids(0, 6));
-    standup["template"] = json!("daily-standup");
-    answers(&live, &[standup]);
+    live.write(
+        ".mesa/default/templates/bots/tides.yaml",
+        "id: tides
+group: Mine
+name: Tide watch
+pitch: Reads the tide tables.
+purpose: Watch the tide tables.
+does: [Reads them]
+goals: [{text: Keep the tables right}]
+rules: [{name: morning, note: Reads them, when: cron, cron: 0 9 * * *, prompt: Read the tides}]
+",
+    );
+    let mut watch = idea(&ids(0, 6));
+    watch["template"] = json!("tides");
+    answers(&live, &[watch]);
     let id = done(&live, &["suggest"])["suggestions"][0]["id"]
         .as_str()
         .unwrap()

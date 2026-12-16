@@ -47,7 +47,6 @@ const TEMPLATES = [
     ],
     available: false,
   }),
-  template('daily-standup', { group: 'Your day', name: 'Daily standup', needs: [] }),
 ];
 const suggestion = {
   id: 'b1',
@@ -109,7 +108,6 @@ test('it opens on a template that fills the bot in, every rule off', async () =>
     ['Pull request review', null],
     ['CI failures', 'true'],
     ['Ticket triage, needs a connection', null],
-    ['Daily standup', null],
   ]);
   expect([value('new-bot-name'), value('new-bot-goal')]).toEqual([
     'CI failures',
@@ -222,7 +220,7 @@ test('too little history says why and keeps the templates; a run that fails goes
   await thin.start('sessions');
   expect(thin.byTestId('thin-history')[0]?.textContent).toContain(message);
   expect(thin.byTestId('look-at-sessions')).toHaveLength(0);
-  expect(thin.byTestId('new-bot-start')).toHaveLength(6);
+  expect(thin.byTestId('new-bot-start')).toHaveLength(5);
   const failing = await opened({
     'bots suggest': (args) =>
       args.includes('--dry-run') ? envelope(looked()) : failure('the run failed'),
@@ -233,7 +231,7 @@ test('too little history says why and keeps the templates; a run that fails goes
   expect(failing.byTestId('look-at-sessions')).toHaveLength(1);
 });
 
-test('with no bots the group shows three to start from, each opening New bot on it', async () => {
+test('with no bots the group shows two to start from, each opening New bot on it', async () => {
   const { byTestId, asked } = await show([], [], {
     'bots templates': () => envelope({ templates: TEMPLATES, broken: [] }),
     'bots suggest': () => envelope(looked()),
@@ -241,11 +239,10 @@ test('with no bots the group shows three to start from, each opening New bot on 
   expect(byTestId('starter-bot').map((each) => each.textContent)).toEqual([
     'CI failures',
     'Pull request review',
-    'Daily standup',
   ]);
-  await click(named('New bot: Daily standup'));
+  await click(named('New bot: Pull request review'));
   await settled();
-  expect(value('new-bot-name')).toBe('Daily standup');
+  expect(value('new-bot-name')).toBe('Pull request review');
   await click(button('Cancel'));
   await click(button('All templates'));
   await settled();

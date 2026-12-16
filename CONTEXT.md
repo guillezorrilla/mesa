@@ -234,7 +234,7 @@ Not: ticket (it is in no tracker), Inbox notice, Task (an item is one, with thes
 
 ## Bot template
 
-A Bot to start from: a YAML file with an id, a group, a name, a pitch, a purpose, what it does, one Bot goal with a Milestone, rules, Check-ins, a permission mode, what it needs (`forge`, `tracker`, `slack`) and an avatar. Mesa ships eight, and `templates/bots/*.yaml` in the profile folder adds the person's own; one that does not read is named and skipped. `mesa bots templates [--project]` lists them, each `available` or with the need that is missing and its fix. `mesa bots create <name> --template <id> --project <slug> [--enable <rule,...>] [--dry-run]` makes the bot with its goal and rules, every rule off unless `--enable` names it.
+A Bot to start from: a YAML file with an id, a group, a name, a pitch, a purpose, what it does, one Bot goal with a Milestone, rules, Check-ins, a permission mode, what it needs (`forge`, `tracker`, `slack`) and an avatar. Mesa ships seven, and `templates/bots/*.yaml` in the profile folder adds the person's own; one that does not read is named and skipped. `mesa bots templates [--project]` lists them, each `available` or with the need that is missing and its fix. `mesa bots create <name> --template <id> --project <slug> [--enable <rule,...>] [--dry-run]` makes the bot with its goal and rules, every rule off unless `--enable` names it.
 Not: an exported bot file (someone's own bot, from `mesa bots export`), a skill.
 
 ## Bot suggestion

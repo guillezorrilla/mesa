@@ -47,8 +47,7 @@ fn the_list_says_what_a_project_is_missing() {
             "ci-failures",
             "release-readiness",
             "ticket-triage",
-            "docs-upkeep",
-            "daily-standup"
+            "docs-upkeep"
         ]
     );
     let ci = template(&listed, "ci-failures");
@@ -164,8 +163,9 @@ fn what_the_person_chose_goes_before_the_template() {
     assert!(message.contains("--template"), "{message}");
     // A bot makes none.
     live.session("home0001", json!({"bot": "red"}));
-    let wrong = ["bots", "create", "b", "--template", "daily-standup"];
-    assert_eq!(refused(&live, &wrong, &inside("home0001")).0, "usage");
+    let wrong = ["bots", "create", "b", "--template", "ci-failures"];
+    let (code, _) = refused(&live, &[&wrong[..], &COVE].concat(), &inside("home0001"));
+    assert_eq!(code, "usage");
 }
 
 #[test]

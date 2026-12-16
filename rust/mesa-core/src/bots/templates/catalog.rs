@@ -27,7 +27,6 @@ const SHIPPED: &[(&str, &str)] = shipped![
     "release-readiness",
     "ticket-triage",
     "docs-upkeep",
-    "daily-standup",
 ];
 /// What a template can need before its bot can work.
 pub(crate) const NEEDS: &[&str] = &["forge", "tracker", "slack"];

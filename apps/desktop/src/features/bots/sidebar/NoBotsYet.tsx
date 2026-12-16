@@ -4,9 +4,9 @@ import { BotAvatar } from '../avatar/BotAvatar';
 import type { Bots } from '../useBots';
 
 /** The templates a profile with no bots sees in the sidebar. */
-const SHOWN = ['ci-failures', 'pr-review', 'daily-standup'];
+const SHOWN = ['ci-failures', 'pr-review'];
 
-/** In the place of the bots there are not yet: three to start from, each opening New bot on it. */
+/** In the place of the bots there are not yet: two to start from, each opening New bot on it. */
 export function NoBotsYet({ bots }: { bots: Bots }) {
   const templates = useOptional('bots.templates', {}).data?.templates ?? [];
   const shown = SHOWN.flatMap((id) => templates.find((each) => each.id === id) ?? []);
