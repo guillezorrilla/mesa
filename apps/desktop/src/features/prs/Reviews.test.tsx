@@ -329,6 +329,18 @@ test('a project that is not on GitHub or Bitbucket gets a way to put it there', 
     bridge,
   );
   await click(button('Put it on GitHub'));
-  expect(calls.some((c) => c.includes('--run=gh repo create'))).toBe(true);
+  expect(calls.some((c) => c.some((arg) => /^--run=.*&& gh repo create$/.test(arg)))).toBe(true);
   expect(opened).toEqual(['termterm']);
+});
+
+test('a project whose origin is on another host is not offered GitHub', async () => {
+  const { bridge } = fakeBridge({
+    'prs setup': () => envelope([{ project: 'pos-bridge', elsewhere: true }]),
+  });
+  const byTestId = await renderWithMesa(
+    <PrSetupScreen project="pos-bridge" onSession={() => undefined} />,
+    bridge,
+  );
+  expect(byTestId('pr-setup-elsewhere')).toHaveLength(1);
+  expect(button('Put it on GitHub')).toBeUndefined();
 });

@@ -305,11 +305,8 @@ fn merge_state(raw: &Value) -> Option<(String, String, Value, String)> {
     Some((state.to_lowercase(), mergeable.to_lowercase(), checks, head))
 }
 
-/// A registered project's name, and its provider and repo when its origin has them.
-type Reached = (String, Option<(&'static str, String)>);
-
 /// `projects()`: each registered project's provider and repo, from its origin.
-fn projects(call: &Call) -> Result<Vec<Reached>, ExitCode> {
+fn projects(call: &Call) -> Result<crate::prs::service::Providers, ExitCode> {
     crate::prs::service::projects(call, None)
         .unwrap_or_else(|| Err(unsure(call.json, "the projects' remotes")))
 }
@@ -329,7 +326,7 @@ fn url_target(call: &Call, url: &str) -> Result<(String, f64), ExitCode> {
     let rows = projects(call)?;
     // projectOf runs core's projects(), which probes each provider's CLI.
     let mut probed: Vec<&str> = Vec::new();
-    for (_, found) in &rows {
+    for (_, found, _) in &rows {
         if let Some((p, _)) = found
             && !probed.contains(p)
         {
@@ -342,9 +339,9 @@ fn url_target(call: &Call, url: &str) -> Result<(String, f64), ExitCode> {
     let wanted = format!("{owner}/{repo}").to_lowercase();
     let project = rows
         .iter()
-        .find(|(_, f)| f.as_ref().is_some_and(|(_, r)| r.to_lowercase() == wanted));
+        .find(|(_, f, _)| f.as_ref().is_some_and(|(_, r)| r.to_lowercase() == wanted));
     match project {
-        Some((name, _)) => Ok((name.clone(), number)),
+        Some((name, ..)) => Ok((name.clone(), number)),
         None => Err(fail(
             call.json,
             "not_found",

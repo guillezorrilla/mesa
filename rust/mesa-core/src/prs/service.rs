@@ -139,8 +139,8 @@ pub(crate) fn setup_row(project: &str, found: Option<(&str, &Value)>) -> Value {
 }
 
 /// `projects`: the registered projects (or the one asked for), each with its provider if any.
-/// Each project's name, and its provider when its origin is on one.
-pub type Providers = Vec<(String, Option<(&'static str, String)>)>;
+/// Each project's name, its provider when its origin is on one, and whether its origin is elsewhere.
+pub type Providers = Vec<(String, Option<(&'static str, String)>, bool)>;
 
 pub fn projects(call: &Call, only: Option<&str>) -> Option<Result<Providers, ExitCode>> {
     Some(providers(call, only))
@@ -172,7 +172,9 @@ fn providers(call: &Call, only: Option<&str>) -> Result<Providers, ExitCode> {
         // resolveRemote: a remote git does not give (failed, or not in time) is no provider.
         let remote =
             crate::git::command::git(path, &["remote", "get-url", "origin"]).and_then(Result::ok);
-        rows.push((name.to_owned(), remote.and_then(|url| provider_of(&url))));
+        let found = remote.as_deref().and_then(provider_of);
+        let elsewhere = remote.is_some() && found.is_none();
+        rows.push((name.to_owned(), found, elsewhere));
     }
     Ok(rows)
 }
@@ -192,7 +194,7 @@ pub fn setup(call: &Call) -> Option<ExitCode> {
     // One probe per provider, shared by its projects.
     let mut probes: Vec<(&str, Value)> = Vec::new();
     let mut data = Vec::new();
-    for (name, provider) in &rows {
+    for (name, provider, elsewhere) in &rows {
         if let Some((p, _)) = provider
             && !probes.iter().any(|(q, _)| q == p)
         {
@@ -202,7 +204,11 @@ pub fn setup(call: &Call) -> Option<ExitCode> {
             .as_ref()
             .and_then(|(p, _)| probes.iter().find(|(q, _)| q == p))
             .map(|(q, s)| (*q, s));
-        data.push(setup_row(name, found));
+        let mut row = setup_row(name, found);
+        if *elsewhere {
+            row["elsewhere"] = json!(true);
+        }
+        data.push(row);
     }
     let cells: Vec<Vec<String>> = data
         .iter()
@@ -240,7 +246,7 @@ pub fn list(call: &Call) -> Option<ExitCode> {
     let mut probes: Vec<(&str, Value)> = Vec::new();
     let (mut prs, mut blocked, mut problems, mut quiet) =
         (Vec::new(), Vec::new(), Vec::new(), Vec::new());
-    for (name, found) in &rows {
+    for (name, found, _) in &rows {
         let Some((provider, repo)) = found else {
             continue;
         };
