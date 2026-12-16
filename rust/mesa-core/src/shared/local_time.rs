@@ -3,7 +3,9 @@
 //! seconds, a time past the file's last transition in a zone that still changes its clocks): the
 //! original decides then.
 
+use std::cell::RefCell;
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
 /// The local wall-clock date and time of one instant, to the minute.
 pub struct Local {
@@ -239,7 +241,24 @@ fn offset_secs(t: i64) -> Option<i64> {
         Err(_) => return None,
         Ok(tz) => zone_file(tz.strip_prefix(':').unwrap_or(&tz))?,
     };
-    tzif(&std::fs::read(file).ok()?, t)
+    ZONE.with_borrow_mut(|kept| {
+        let fresh = kept
+            .as_ref()
+            .is_some_and(|(name, read, _)| *name == file && read.elapsed() < ZONE_KEPT);
+        if !fresh {
+            let data = std::fs::read(&file).ok()?;
+            *kept = Some((file, Instant::now(), data));
+        }
+        tzif(&kept.as_ref()?.2, t)
+    })
+}
+
+/// How long a zone file read is used again: a usage report asks for hundreds of thousands of
+/// times at once, and a running server still follows a change of zone.
+const ZONE_KEPT: Duration = Duration::from_secs(1);
+
+thread_local! {
+    static ZONE: RefCell<Option<(PathBuf, Instant, Vec<u8>)>> = const { RefCell::new(None) };
 }
 
 /// The zone file of zone `name`; none for a name that could leave the zone folder.

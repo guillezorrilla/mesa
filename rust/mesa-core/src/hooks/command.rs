@@ -73,8 +73,8 @@ fn agent_hook(call: &Call, input: &str, fired: &str) -> Result<ExitCode, Failure
         return Ok(said(call, None, ""));
     };
     // A payload that is not JSON still marks that the hook fired.
-    let payload = match crate::shared::js_json::parse(input) {
-        Some(Some(v @ (Value::Object(_) | Value::Array(_)))) => v,
+    let payload = match crate::shared::js_json::parse_lossy(input) {
+        Some(v @ (Value::Object(_) | Value::Array(_))) => v,
         _ => Value::Object(Map::new()),
     };
     let agent_session = payload["session_id"].as_str().map(str::to_owned);

@@ -96,7 +96,7 @@ fn week(call: &Call) -> Result<ExitCode, ExitCode> {
         .collect();
     let mut rows = Vec::new();
     for row in &listed.rows {
-        if within(row["at"].as_str().and_then(iso_ms)) {
+        if within(iso_ms(&row.at)) {
             rows.push(row);
         }
     }

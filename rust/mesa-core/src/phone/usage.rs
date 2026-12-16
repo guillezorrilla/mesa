@@ -2,6 +2,8 @@
 
 use serde_json::{Map, Value, json};
 
+use crate::usage::ledger::Row;
+
 /// How many days, sessions and models a day the phone shows.
 const DAYS: usize = 14;
 const SESSIONS: usize = 40;
@@ -14,11 +16,11 @@ fn by_cost(list: &mut [Value]) {
 }
 
 /// `costBySession`: each session's summed estimated cost, null once a reading has no price.
-fn cost_by_session(report: &Value) -> Map<String, Value> {
+fn cost_by_session(readings: &[Row], report: &Value) -> Map<String, Value> {
     let mut costs = Map::new();
-    for row in report["rows"].as_array().into_iter().flatten() {
-        let session = row["session"].as_str().unwrap_or_default().to_owned();
-        let next = match (costs.get(&session), row["estimatedCostUsd"].as_f64()) {
+    for row in readings {
+        let session = row.session.clone();
+        let next = match (costs.get(&session), row.estimated_cost_usd) {
             (Some(Value::Null), _) | (_, None) => Value::Null,
             (sum, Some(cost)) => {
                 crate::shared::js_json::number(sum.and_then(Value::as_f64).unwrap_or(0.0) + cost)
@@ -33,11 +35,16 @@ fn cost_by_session(report: &Value) -> Map<String, Value> {
     costs
 }
 
-/// `phoneUsage(report, rows)`: the periods, the last 14 days with each day's costliest models,
+/// `phoneUsage`: from the ledger's readings and `mesa usage`'s report, the periods, the last 14 days with each day's costliest models,
 /// each board session (phone rows) with its cost and context, costliest first, and `limits`, each
 /// agent's Plan limits (usage/limits.rs).
-pub fn phone_usage(report: &Value, rows: &[Value], limits: Vec<Value>) -> Option<Value> {
-    let costs = cost_by_session(report);
+pub fn phone_usage(
+    readings: &[Row],
+    report: &Value,
+    rows: &[Value],
+    limits: Vec<Value>,
+) -> Option<Value> {
+    let costs = cost_by_session(readings, report);
     let mut sessions: Vec<Value> = rows
         .iter()
         .map(|row| {
@@ -92,21 +99,40 @@ mod tests {
 
     #[test]
     fn sums_and_orders_costs() {
+        let reading = |session: &str, cost: Option<f64>| Row {
+            id: String::new(),
+            session: session.into(),
+            agent: "claude".into(),
+            native_session_id: String::new(),
+            model: None,
+            at: String::new(),
+            source: String::new(),
+            tier: None,
+            tokens: Default::default(),
+            price_version: None,
+            estimated_cost_usd: cost,
+        };
+        let readings = [
+            reading("a", Some(0.1)),
+            reading("a", Some(0.2)),
+            reading("b", None),
+            reading("b", Some(5.0)),
+            reading("c", Some(1.0)),
+        ];
         let report = json!({
-            "rows": [
-                {"session": "a", "estimatedCostUsd": 0.1},
-                {"session": "a", "estimatedCostUsd": 0.2},
-                {"session": "b", "estimatedCostUsd": null},
-                {"session": "b", "estimatedCostUsd": 5},
-                {"session": "c", "estimatedCostUsd": 1}
-            ],
             "unknown": [{"session": "c", "reason": "x"}],
             "periods": {"today": {"estimatedCostUsd": 1, "excluded": 0},
                 "7d": {"estimatedCostUsd": 2, "excluded": 1}, "month": {"estimatedCostUsd": 3, "excluded": 1}},
             "daily": [], "alerts": [{"period": "month", "thresholdUsd": 5}]
         });
         let row = |id: &str| json!({"id": id, "title": id, "project": "p", "context": null});
-        let got = phone_usage(&report, &[row("c"), row("d"), row("a"), row("b")], vec![]).unwrap();
+        let got = phone_usage(
+            &readings,
+            &report,
+            &[row("c"), row("d"), row("a"), row("b")],
+            vec![],
+        )
+        .unwrap();
         let order: Vec<&str> = got["sessions"]
             .as_array()
             .unwrap()

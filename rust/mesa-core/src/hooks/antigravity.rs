@@ -34,7 +34,7 @@ fn instruction(call: &Call, payload: &str) -> Option<Option<String>> {
     if started["agent"] != "antigravity" || started.get("endedAt").is_some() {
         return Some(None);
     }
-    let conversation = match crate::shared::js_json::parse(payload)? {
+    let conversation = match crate::shared::js_json::parse_lossy(payload) {
         Some(Value::Object(p)) => p.get("conversationId").cloned(),
         _ => None,
     };

@@ -1,7 +1,12 @@
 //! usage/pricing.ts `listPricing`: a reading's estimated cost from the built-in list prices, the
 //! profile's `usage.prices` winning, with the same arithmetic in the same order so the doubles agree.
 
+use std::cell::RefCell;
+use std::collections::HashMap;
+
 use serde_json::{Map, Value};
+
+use crate::usage::ledger::Tokens;
 
 /// A model's rates in USD per million tokens (`Price`).
 #[derive(Clone, Debug)]
@@ -79,6 +84,8 @@ pub fn alias(model: &str) -> String {
 /// The profile's `usage.prices` by alias, later entries winning; `None` when one is unsure.
 pub struct Pricing {
     custom: Vec<(String, Rates)>,
+    /// Each model's alias once worked out: a ledger prices the same few models over and over.
+    aliases: RefCell<HashMap<String, String>>,
 }
 
 impl Pricing {
@@ -104,7 +111,10 @@ impl Pricing {
                 None => custom.push((alias, rates)),
             }
         }
-        Some(Pricing { custom })
+        Some(Pricing {
+            custom,
+            aliases: RefCell::default(),
+        })
     }
 
     /// `version`: changes whenever the effective prices do, as the built-in list ships with each
@@ -116,52 +126,71 @@ impl Pricing {
         hash.iter().take(8).map(|b| format!("{b:02x}")).collect()
     }
 
-    /// `price(row)`: its priceVersion and estimatedCostUsd. `None` when unsure.
-    pub fn price(&self, row: &Value) -> Option<(Value, Value)> {
-        let tokens = row["tokens"].as_object()?;
-        let unknown = (Value::Null, Value::Null);
-        if tokens.values().all(|v| v.as_f64() == Some(0.0)) {
-            return Some((Value::Null, Value::from(0)));
+    /// A reading's priceVersion and estimatedCostUsd, each unknown where its price is.
+    pub fn price(
+        &self,
+        model: Option<&str>,
+        tier: Option<&str>,
+        tokens: &Tokens,
+    ) -> (Option<String>, Option<f64>) {
+        let unknown = (None, None);
+        let all = [
+            tokens.input,
+            tokens.output,
+            tokens.cache_read,
+            tokens.cache_write,
+            tokens.cache_write_5m,
+            tokens.cache_write_1h,
+        ];
+        if all.iter().all(|n| *n == Some(0)) {
+            return (None, Some(0.0));
         }
-        let Some(model) = row.get("model") else {
-            return Some(unknown);
+        let Some(model) = model else {
+            return unknown;
         };
-        let alias = alias(model.as_str()?);
+        let known = self.aliases.borrow().get(model).cloned();
+        let alias = known.unwrap_or_else(|| {
+            let alias = alias(model);
+            let mut aliases = self.aliases.borrow_mut();
+            aliases.insert(model.to_owned(), alias.clone());
+            alias
+        });
         if alias.is_empty() {
-            return Some(unknown);
+            return unknown;
         }
         let own = self
             .custom
             .iter()
             .find(|(a, _)| *a == alias)
             .map(|(_, r)| r.clone());
-        let tier = match row.get("tier") {
-            None => None,
-            Some(t) => Some(t.as_str()?),
-        };
         let times = match tier {
             None => 1.0,
             Some("fast") => 2.0,
-            Some(_) => return Some(unknown),
+            Some(_) => return unknown,
         };
         let Some(rates) = own.or_else(|| listed(&alias)) else {
-            return Some(unknown);
+            return unknown;
         };
-        let t = |k: &str| tokens.get(k).and_then(Value::as_f64);
-        let (Some(input), Some(output), Some(cache_read), Some(cache_write)) =
-            (t("input"), t("output"), t("cacheRead"), t("cacheWrite"))
+        let [
+            Some(input),
+            Some(output),
+            Some(cache_read),
+            Some(cache_write),
+            five,
+            hour,
+        ] = all.map(|n| n.map(|n| n as f64))
         else {
-            return Some(unknown);
+            return unknown;
         };
         let write = rates.cache_write.unwrap_or(rates.input * 1.25);
-        let writes = match (t("cacheWrite5m"), t("cacheWrite1h")) {
+        let writes = match (five, hour) {
             (Some(five), Some(hour)) => {
                 if five + hour != cache_write {
-                    return Some(unknown);
+                    return unknown;
                 }
                 five * write + hour * rates.input * 2.0
             }
-            _ if rates.anthropic && cache_write > 0.0 => return Some(unknown),
+            _ if rates.anthropic && cache_write > 0.0 => return unknown,
             _ => cache_write * write,
         };
         let long = rates
@@ -171,7 +200,7 @@ impl Pricing {
         let (long_in, long_out) = long.map_or((1.0, 1.0), |(_, i, o)| (i, o));
         let cost = (times * (long_in * prompt + long_out * output * rates.output)) / 1_000_000.0;
         let version = format!("{alias}:{}:{}-api", rates.as_of, tier.unwrap_or("standard"));
-        Some((Value::String(version), crate::shared::js_json::number(cost)))
+        (Some(version), Some(cost))
     }
 }
 

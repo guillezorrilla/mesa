@@ -83,15 +83,19 @@ pub(super) fn input(sessions: &[Value], templates: &[Value]) -> String {
 pub(super) fn cost(config: &Value, input: &str) -> Option<f64> {
     /// What a run reads besides its input, and what it writes: measured on 2026-12-15.
     const OWN_TOKENS: usize = 20_000;
-    const WRITTEN_TOKENS: usize = 1_500;
+    const WRITTEN_TOKENS: u64 = 1_500;
     let agent = config["defaultAgent"].as_str().unwrap_or("claude");
     let model = match agent {
         "claude" => SUGGEST_MODEL,
         _ => config["agents"][agent]["model"].as_str()?,
     };
-    let row = json!({"model": model, "tokens": {
-        "input": OWN_TOKENS + input.len() / 4, "output": WRITTEN_TOKENS, "cacheRead": 0, "cacheWrite": 0,
-    }});
+    let tokens = crate::usage::ledger::Tokens {
+        input: Some((OWN_TOKENS + input.len() / 4) as u64),
+        output: Some(WRITTEN_TOKENS),
+        cache_read: Some(0),
+        cache_write: Some(0),
+        ..Default::default()
+    };
     let prices = crate::usage::pricing::Pricing::new(config["usage"]["prices"].as_object())?;
-    prices.price(&row)?.1.as_f64()
+    prices.price(Some(model), None, &tokens).1
 }

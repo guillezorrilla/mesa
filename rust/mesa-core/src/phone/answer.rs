@@ -309,7 +309,7 @@ fn usage(call: &Call, kept: &Kept) -> Result<Value, String> {
             crate::usage::limits::read(call, &config, crate::usage::limits::Ask::Readings).0
         })
         .unwrap_or_default();
-    crate::phone::usage::phone_usage(&listed.report, &rows, limits).ok_or_else(unsure)
+    crate::phone::usage::phone_usage(&listed.rows, &listed.report, &rows, limits).ok_or_else(unsure)
 }
 
 /// pushes.ts `answerPushes`: each of `set` as `mesa config set phone.<key>` sets it, in the

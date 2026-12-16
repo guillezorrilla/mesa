@@ -194,7 +194,7 @@ pub(crate) fn plan(
         }
         "UserPromptSubmit" => {
             if let Some(asking) = owner {
-                let prompt = match crate::shared::js_json::parse(input)? {
+                let prompt = match crate::shared::js_json::parse_lossy(input) {
                     Some(v) => v["prompt"].as_str().map(str::to_owned),
                     None => None,
                 };

@@ -9,12 +9,13 @@ use crate::automations::cron;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::shared::schema::iso_ms;
+use crate::usage::ledger::Row;
 
 const WEEK_MS: i64 = 7 * 86_400_000;
 
 /// The usage ledger's rows and the automation runs, read once.
 pub(crate) struct Costs {
-    rows: Vec<Value>,
+    rows: Vec<Row>,
     runs: Vec<Value>,
     events: PathBuf,
 }
@@ -25,9 +26,7 @@ fn at(value: &Value) -> Option<i64> {
 
 impl Costs {
     pub fn load(call: &Call) -> Result<Costs, Failure> {
-        // Another reader of the ledger may have written it meanwhile: read once more then.
         let listed = crate::usage::service::list(call, None)
-            .or_else(|| crate::usage::service::list(call, None))
             .ok_or_else(|| Failure::internal("the usage ledger does not read"))?;
         let file = crate::profile::context::path_of(call, "automationState");
         let ledger = crate::automations::scheduler::ledger(std::path::Path::new(&file))?;
@@ -39,14 +38,10 @@ impl Costs {
     }
 
     /// The usage rows of `sessions` from `since` on.
-    pub fn rows_of(&self, sessions: &[&str], since: i64) -> Vec<&Value> {
-        let own = |r: &&Value| {
-            r["session"]
-                .as_str()
-                .is_some_and(|id| sessions.contains(&id))
-        };
-        let rows = self.rows.iter().filter(own);
-        rows.filter(|r| at(&r["at"]).is_some_and(|at| at >= since))
+    pub fn rows_of(&self, sessions: &[&str], since: i64) -> Vec<&Row> {
+        let rows = self.rows.iter();
+        rows.filter(|r| sessions.contains(&r.session.as_str()))
+            .filter(|r| iso_ms(&r.at).is_some_and(|at| at >= since))
             .collect()
     }
 
@@ -61,7 +56,7 @@ impl Costs {
     }
 
     /// The usage rows of the turn `run` started in its bot's Home: to the next prompt after its own.
-    fn wake(&self, run: &Value) -> Vec<&Value> {
+    fn wake(&self, run: &Value) -> Vec<&Row> {
         let (Some(session), Some(from)) =
             (run["result"]["session"].as_str(), at(&run["startedAt"]))
         else {
@@ -73,8 +68,8 @@ impl Costs {
             .filter(|p| *p >= from)
             .nth(1);
         let within = |at: i64| at >= from && until.is_none_or(|until| at < until);
-        let rows = self.rows.iter().filter(|r| r["session"] == session);
-        rows.filter(|r| at(&r["at"]).is_some_and(within)).collect()
+        let rows = self.rows.iter().filter(|r| r.session == session);
+        rows.filter(|r| iso_ms(&r.at).is_some_and(within)).collect()
     }
 
     /// What `rule` of a bot comes to in a week, from its last wake, or its bot's when it had none:

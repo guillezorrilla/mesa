@@ -56,7 +56,7 @@ pub(crate) fn usage(call: &Call) -> Result<ExitCode, Failure> {
     let (sessions, from) = (crew.all(name), since(days));
     let rows = costs.rows_of(&sessions, from);
     let last = costs.rows_of(&sessions, i64::MIN);
-    let last = last.iter().filter_map(|r| r["at"].as_str()).max();
+    let last = last.iter().map(|r| r.at.as_str()).max();
     let turns: usize = sessions
         .iter()
         .map(|id| {

@@ -361,7 +361,7 @@ pub type Folded = (Vec<Value>, Option<String>);
 fn entries(lines: &[&str]) -> Option<Vec<Entry>> {
     let mut out = Vec::new();
     for line in lines {
-        let Some(entry) = crate::shared::js_json::parse(line)? else {
+        let Some(entry) = crate::shared::js_json::parse_lossy(line) else {
             continue;
         };
         let at = match entry.get("at") {
