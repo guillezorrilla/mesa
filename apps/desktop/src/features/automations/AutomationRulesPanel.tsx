@@ -43,7 +43,10 @@ export function AutomationRulesPanel(props: { automations: Automations; project?
                 <p className="font-medium">
                   {rule.name}
                   {!props.project && (
-                    <span className="font-normal text-muted-foreground"> · {projectLabel(rule.project)}</span>
+                    <span className="font-normal text-muted-foreground">
+                      {' '}
+                      · {projectLabel(rule.project)}
+                    </span>
                   )}
                   {!rule.enabled && (
                     <span className="font-normal text-muted-foreground"> · disabled</span>

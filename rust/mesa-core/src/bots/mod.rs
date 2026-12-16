@@ -10,6 +10,7 @@ pub mod goals;
 pub mod guard;
 pub mod held;
 pub mod home;
+pub mod list;
 pub mod memory;
 pub mod note;
 pub mod pause;

@@ -118,6 +118,7 @@ pub(crate) fn words(week: &Value) -> String {
     };
     let wakes = crate::shared::js_json::number_text(week["wakes"].as_f64().unwrap_or_default());
     let usd = match week["estimatedCostUsd"].as_f64() {
+        Some(usd) if usd > 0.0 && usd < 0.01 => "under $0.01 a week".to_owned(),
         Some(usd) => format!("about {} a week", crate::shared::js_json::usd(usd, Some(2))),
         None => "its price is unknown".to_owned(),
     };

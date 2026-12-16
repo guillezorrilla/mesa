@@ -57,6 +57,10 @@ fn busy(call: &Call, bot: &Value, old: Option<&str>) -> Result<Option<&'static s
     {
         return Ok(Some("is paused with messages waiting"));
     }
+    // Its pause ended the turn, which Claude Code logs nothing of.
+    if bot.get("paused").is_some() {
+        return Ok(None);
+    }
     let rows = crew::board(call)?;
     let row = old.and_then(|old| rows.iter().find(|r| r["id"] == old));
     let in_turn = row

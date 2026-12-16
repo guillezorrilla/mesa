@@ -140,7 +140,13 @@ fn paused(call: &Call, bot: &Value, workers: bool) -> Result<(Value, String), Fa
     }
     update(call, bot, |kept| {
         let mut all = kept["paused"]["stopped"].as_array().cloned();
-        all.get_or_insert_default().extend(stopped.iter().cloned());
+        let all = all.get_or_insert_default();
+        for stop in &stopped {
+            // Paused again, the turn this pause cut off may still read as one.
+            if !all.contains(stop) {
+                all.push(stop.clone());
+            }
+        }
         kept["paused"]["stopped"] = json!(all);
     })?;
     let crew = Crew::load(call)?;
