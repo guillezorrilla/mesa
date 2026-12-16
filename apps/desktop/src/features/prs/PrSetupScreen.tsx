@@ -34,8 +34,43 @@ export function PrSetupScreen(props: { project: string; onSession: (id: string) 
   const row: PrSetupRow | undefined = setup.data?.find((r) => r.project === props.project);
   if (!row)
     return <Muted>{setup.busy || !setup.data ? 'Reading setup...' : 'Unknown project.'}</Muted>;
+  /** A terminal session in the project that runs `command`, shown to finish it there. */
+  const inTerminal = async (command: string) => {
+    const opened = await run('sessions.open', {
+      project: props.project,
+      terminal: true,
+      run: command,
+    });
+    if (!opened) return false;
+    props.onSession(opened.id);
+    return true;
+  };
   if (!row.provider)
-    return <Muted>{props.project}'s origin remote is not on GitHub or Bitbucket.</Muted>;
+    return (
+      <section data-testid="pr-setup-no-origin" className="max-w-2xl space-y-5">
+        <PageHeader title={`Put ${props.project} on GitHub or Bitbucket`} />
+        <Muted>
+          This project is only on this Mac: its folder has no <code>origin</code> on GitHub or
+          Bitbucket. For GitHub, the button opens a terminal that asks for a name and who can see
+          it, then pushes the project; choose "Push an existing local repository". For Bitbucket,
+          create the repository there and add it as <code>origin</code>.
+        </Muted>
+        <div className="flex gap-2">
+          <Button size="sm" onClick={() => void inTerminal('gh repo create')}>
+            <SquareTerminal aria-hidden />
+            Put it on GitHub
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={setup.busy}
+            onClick={() => void setup.refresh()}
+          >
+            Check again
+          </Button>
+        </div>
+      </section>
+    );
   const cli = PR_CLIS[row.provider];
   const connect = 'connect' in cli ? cli.connect : undefined;
 
@@ -50,17 +85,6 @@ export function PrSetupScreen(props: { project: string; onSession: (id: string) 
     if (result.ok) return void setup.refresh();
     if (result.error.code === 'not_found') setNoBrew(true);
     else toast(result.error.message);
-  };
-  /** A terminal session in the project that runs `command`, shown to finish it there. */
-  const inTerminal = async (command: string) => {
-    const opened = await run('sessions.open', {
-      project: props.project,
-      terminal: true,
-      run: command,
-    });
-    if (!opened) return false;
-    props.onSession(opened.id);
-    return true;
   };
   // Listing the project is the proof: its blocked row or read problem says what is still missing.
   const check = async () => {

@@ -664,6 +664,10 @@
           "type": "string",
           "description": "With --template, its rules to switch on, such as failed-check,weekly; default: none"
         },
+        "connect-later": {
+          "type": "boolean",
+          "description": "With --template, make it though something it needs is not connected yet: its rules that are on start once it is"
+        },
         "dry-run": {
           "type": "boolean",
           "description": "With --template, print what would be written and write nothing"
@@ -744,6 +748,10 @@
         "enable": {
           "type": "string",
           "description": "Its rules to switch on, by name; default: none"
+        },
+        "connect-later": {
+          "type": "boolean",
+          "description": "Make it though something it needs is not connected yet: its rules that are on start once it is"
         }
       },
       "example": "mesa bots suggest accept b1"

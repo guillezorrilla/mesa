@@ -220,7 +220,7 @@ A comment with the line `(from a Mesa bot)` is a bot's and asks nobody: a Bot an
 
 ## Bots tour
 
-The guide to a first Bot, offered once after the update by the "Meet bots" window (`onboarding.botsTour`, `pending` until it is taken or closed) and again from Settings > General. Five steps, each where the thing is done: make a bot (the New bot dialog), ask it something, give it a morning question (an automation), connect Slack, ask it from a pull request. A step does nothing by itself, and leaving the app ends the tour. A person who already has a bot starts at the second step.
+The guide to a first Bot, offered once after the update by the "Meet bots" window (`onboarding.botsTour`, `pending` until it is taken or closed) and again from Settings > General. Five steps, each where the thing is done: make a bot (the New bot dialog), ask it something, give it a morning question (an automation), connect Slack, ask it from a pull request. New bot opens on a template already filled in, so each step is one press of Continue; where the template's connection is missing, Continue makes the bot to connect later, and leaving New bot to connect it keeps a way back. A step does nothing by itself, and closing the app ends the tour. A person who already has a bot starts at the second step.
 Not: onboarding (a first run's own steps).
 
 ## Bot goal
@@ -247,7 +247,7 @@ Not: ticket (it is in no tracker), Inbox notice, Task (an item is one, with thes
 
 ## Bot template
 
-A Bot to start from: a YAML file with an id, a group, a name, a pitch, a purpose, what it does, one Bot goal with a Milestone, rules, Check-ins, a permission mode, what it needs (`forge`, `tracker`, `slack`) and an avatar. Mesa ships seven, and `templates/bots/*.yaml` in the profile folder adds the person's own; one that does not read is named and skipped. `mesa bots templates [--project]` lists them, each `available` or with the need that is missing and its fix. `mesa bots create <name> --template <id> --project <slug> [--enable <rule,...>] [--dry-run]` makes the bot with its goal and rules, every rule off unless `--enable` names it.
+A Bot to start from: a YAML file with an id, a group, a name, a pitch, a purpose, what it does, one Bot goal with a Milestone, rules, Check-ins, a permission mode, what it needs (`forge`, `tracker`, `slack`) and an avatar. Mesa ships seven, and `templates/bots/*.yaml` in the profile folder adds the person's own; one that does not read is named and skipped. `mesa bots templates [--project]` lists them, each `available` or with the need that is missing and its fix. `mesa bots create <name> --template <id> --project <slug> [--enable <rule,...>] [--dry-run]` makes the bot with its goal and rules, every rule off unless `--enable` names it. New bot in the app has the rules a template is for on already and its Check-ins off. `--connect-later` makes a bot whose connection is missing: its rules that are on start once it is there.
 Not: an exported bot file (someone's own bot, from `mesa bots export`), a skill.
 
 ## Bot suggestion

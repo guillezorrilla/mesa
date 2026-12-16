@@ -52,7 +52,8 @@ export function NewBotDialog(props: {
   const { act, acting } = useAct();
   const scheduler = useScheduler();
   const tour = useBotsTourContext();
-  const bot = useNewBot(props);
+  const guided = tour?.step === 'make';
+  const bot = useNewBot({ ...props, guided: guided ? { connected: tour.connected } : undefined });
   const { choice, template, suggestion, project } = bot;
   const [runsWith, setRunsWith] = useState('');
   /** A rule switched on needs the scheduler, which Create installs first. */
@@ -60,7 +61,11 @@ export function NewBotDialog(props: {
   const close = () => bots.closeDialog();
   const cancel = () => {
     close();
-    if (tour?.step === 'make') tour.end();
+    if (guided) tour?.end();
+  };
+  const leave = () => {
+    close();
+    if (guided) tour?.leave({ template: template?.id, project });
   };
   const create = () =>
     void act(async () => {
@@ -75,7 +80,7 @@ export function NewBotDialog(props: {
         agent: agent || undefined,
         model,
       };
-      const start = { ...given, goal, enable: bot.on };
+      const start = { ...given, goal, enable: bot.on, connectLater: bot.later };
       const made = suggestion
         ? await run('bots.accept', { ...start, id: suggestion.id })
         : template
@@ -141,23 +146,34 @@ export function NewBotDialog(props: {
             {installs
               ? scheduler.failed
                 ? 'Try again'
-                : 'Install scheduler and create'
-              : 'Create bot'}
+                : guided
+                  ? 'Install scheduler and continue'
+                  : 'Install scheduler and create'
+              : guided
+                ? 'Continue'
+                : 'Create bot'}
           </Button>
         </>
       }
     >
-      {tour?.step === 'make' && (
-        <TourNote step="make" title="Pick what your bot looks after" className="mb-5">
+      {guided && (
+        <TourNote step="make" title="Your first bot is filled in" className="mb-5">
           <Muted>
-            Choose a template on the left, or start from scratch. Keep the rest as it is and press
-            Create bot: you can change all of it later.
+            {bot.later
+              ? 'Connect what it needs below, then come back here. Or press Continue: it can chat now, and starts its work once that is connected.'
+              : 'Press Continue to make it, or pick another on the left. You can change all of it later.'}
           </Muted>
         </TourNote>
       )}
       <SchedulerStep scheduler={scheduler} className="mb-5" />
       {template ? (
-        <TemplatePanel bot={bot} bots={bots} start={{ template, suggestion }} onDismiss={dismiss} />
+        <TemplatePanel
+          bot={bot}
+          bots={bots}
+          start={{ template, suggestion }}
+          onDismiss={dismiss}
+          onLeave={leave}
+        />
       ) : choice?.kind === 'scratch' ? (
         <ScratchPanel bot={bot} />
       ) : choice?.kind === 'sessions' ? (

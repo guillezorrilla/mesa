@@ -12,11 +12,20 @@ const ICONS: Record<BotNeed['need'], LucideIcon> = {
   slack: MessageSquare,
 };
 
+type FixProps = {
+  need: BotNeed;
+  project: string;
+  bots: Bots;
+  /** Closes New bot, as the fix is on another screen. */
+  onLeave: () => void;
+};
+
 /** Where the app fixes a missing `need` of `project`, and what its link says; none where it cannot. */
-function useFix(need: BotNeed, project: string, bots: Bots) {
+function useFix(props: FixProps) {
+  const { need, project, bots } = props;
   const openSettings = useOpenSettings();
   const leave = (go: () => void) => () => {
-    bots.closeDialog();
+    props.onLeave();
     go();
   };
   if (need.ready || need.need === 'slack' || project === GENERAL_PROJECT) return undefined;
@@ -34,10 +43,18 @@ function useFix(need: BotNeed, project: string, bots: Bots) {
     : undefined;
 }
 
-/** One thing a template's bot needs: connected, or why not with the way to fix it. */
-export function NeedRow(props: { need: BotNeed; project: string; bots: Bots }) {
-  const { need, project } = props;
-  const fix = useFix(need, project, props.bots);
+/** Goes to where a missing need is connected; nothing where the app cannot. */
+export function ConnectNeed(props: FixProps) {
+  const fix = useFix(props);
+  return fix ? (
+    <Button type="button" size="sm" onClick={fix.go}>
+      {fix.label}
+    </Button>
+  ) : null;
+}
+
+/** One thing a template's bot needs: connected, or why not. */
+export function NeedRow({ need, project }: { need: BotNeed; project: string }) {
   const Icon = ICONS[need.need];
   const needsProject = project === GENERAL_PROJECT && need.need !== 'slack';
   return (
@@ -53,10 +70,6 @@ export function NeedRow(props: { need: BotNeed; project: string; bots: Bots }) {
       </div>
       {need.ready ? (
         <span className="text-state-idle text-xs">Connected</span>
-      ) : fix ? (
-        <Button type="button" variant="outline" size="sm" onClick={fix.go}>
-          {fix.label}
-        </Button>
       ) : (
         <span className="text-state-waiting text-xs">
           {needsProject ? 'Pick a project' : 'Not connected'}

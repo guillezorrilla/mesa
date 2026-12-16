@@ -19,8 +19,20 @@ const template = (id: string, extra: Partial<BotTemplate> = {}): BotTemplate => 
   does: ['Reads each failed check'],
   goals: [{ text: 'Main stays green' }],
   rules: [
-    { name: 'failed-check', says: 'When a check fails', note: 'Explains it', when: 'pr' },
-    { name: 'weekly', says: 'Mondays at 09:00', note: 'Lists the flakes', when: 'cron' },
+    {
+      name: 'failed-check',
+      says: 'When a check fails',
+      note: 'Explains it',
+      when: 'pr',
+      checkIn: false,
+    },
+    {
+      name: 'weekly',
+      says: 'Mondays at 09:00',
+      note: 'Lists the flakes',
+      when: 'cron',
+      checkIn: true,
+    },
   ],
   needs: [github],
   skills: [],
@@ -61,7 +73,15 @@ const suggestion = {
   template: template('fixture-keeper', {
     name: 'Fixture keeper',
     goals: [{ text: 'No stale fixture' }],
-    rules: [{ name: 'ask', says: 'Wednesdays at 09:00', note: 'Checks them', when: 'cron' }],
+    rules: [
+      {
+        name: 'ask',
+        says: 'Wednesdays at 09:00',
+        note: 'Checks them',
+        when: 'cron',
+        checkIn: false,
+      },
+    ],
     needs: [],
     avatar: 'bear-yellow',
     source: 'sessions',
@@ -98,7 +118,7 @@ async function opened(answers: Parameters<typeof show>[2] = {}, names: string[] 
 }
 const value = (id: string) => (document.getElementById(id) as HTMLInputElement).value;
 
-test('it opens on a template that fills the bot in, every rule off', async () => {
+test('it opens on a template that fills the bot in, its work on and its check-in off', async () => {
   const { byTestId, asked } = await opened();
   expect(
     byTestId('new-bot-start').map((each) => [each.textContent, each.getAttribute('aria-current')]),
@@ -118,14 +138,14 @@ test('it opens on a template that fills the bot in, every rule off', async () =>
     'Mondays at 09:00Lists the flakes',
   ]);
   const switches = [...document.querySelectorAll('[role="switch"]')];
-  expect(switches.map((each) => each.getAttribute('aria-checked'))).toEqual(['false', 'false']);
+  expect(switches.map((each) => each.getAttribute('aria-checked'))).toEqual(['true', 'false']);
   expect(byTestId('bot-need')[0]?.textContent).toBe('GitHubConnected');
   // Opening it reads, and starts or makes nothing.
   expect(asked('bots suggest')).toEqual([['--json', 'bots', 'suggest', '--dry-run']]);
   expect(asked('bots create')).toEqual([]);
 });
 
-test('a rule switched on with no scheduler installs it on Create, and a failed install makes no bot', async () => {
+test('a rule that is on with no scheduler installs it on Create, and a failed install makes no bot', async () => {
   let fails = true;
   const { byTestId, asked } = await opened(
     {
@@ -136,9 +156,12 @@ test('a rule switched on with no scheduler installs it on Create, and a failed i
     ['ci-failures'],
   );
   const create = () => byTestId('new-bot-create')[0];
-  expect(create()?.textContent).toBe('Create bot');
-  await click(byTestId('bot-rule')[0]?.querySelector<HTMLElement>('[role="switch"]') ?? undefined);
+  const rule = () =>
+    byTestId('bot-rule')[0]?.querySelector<HTMLElement>('[role="switch"]') ?? undefined;
   expect(create()?.textContent).toBe('Install scheduler and create');
+  await click(rule());
+  expect(create()?.textContent).toBe('Create bot');
+  await click(rule());
   await click(create());
   expect(byTestId('scheduler-step')[0]?.textContent).toContain('launchctl refused');
   expect(asked('bots create')).toHaveLength(0);
@@ -151,7 +174,6 @@ test('Create makes the bot with only the rules switched on, and opens its chat',
   const { byTestId, asked, views, create } = await opened({}, ['ci-failures']);
   expect(value('new-bot-name')).toBe('CI failures 2');
   await fill('new-bot-goal', 'No red check waits');
-  await click(byTestId('bot-rule')[0]?.querySelector<HTMLElement>('[role="switch"]') ?? undefined);
   await click(create());
   expect(asked('bots create')).toEqual([
     [
@@ -171,11 +193,21 @@ test('Create makes the bot with only the rules switched on, and opens its chat',
   expect(views).toEqual([{ kind: 'session', id: 'cccccccc' }]);
 });
 
-test('a template with a missing need says which, links to the fix, and cannot be created', async () => {
-  const { byTestId, start, create, views, dialog } = await opened();
+test('a template with a missing need says which, links to the fix, and can be made to connect later', async () => {
+  const { byTestId, start, create, asked } = await opened();
   await start('ticket-triage');
-  expect(byTestId('new-bot-missing')[0]?.textContent).toContain('Not connected: Tracker');
-  expect(create().disabled).toBe(true);
+  expect(byTestId('new-bot-missing')[0]?.textContent).toContain(
+    'starts its work once this is connected: Tracker',
+  );
+  await click(create());
+  expect(asked('bots create')[0]).toEqual(
+    expect.arrayContaining(['--template=ticket-triage', '--connect-later']),
+  );
+});
+
+test('the way to connect a missing need leaves New bot for it', async () => {
+  const { byTestId, start, views, dialog } = await opened();
+  await start('ticket-triage');
   expect(dialog()?.textContent).toContain('lantern-cove follows no ticket view');
   await click(button('Follow a ticket view'));
   expect(byTestId('new-bot-dialog')).toHaveLength(0);
@@ -214,6 +246,7 @@ test('a look at the sessions says what it reads and costs, then its suggestions 
       '--goal=No stale fixture',
       '--avatar=bear-yellow',
       '--project=harbour-lights',
+      '--enable=ask',
       '--',
       'b1',
     ],

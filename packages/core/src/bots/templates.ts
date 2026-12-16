@@ -9,6 +9,8 @@ export type BotTemplateRule = {
   says: string;
   note: string;
   when: 'cron' | 'file' | 'state' | 'pr' | 'ticket';
+  /** A look at its goals, not the work it is for. */
+  checkIn: boolean;
 };
 
 /** What a template's bot needs to work, and whether the project has it. */

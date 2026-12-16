@@ -1,11 +1,15 @@
 import type { Config } from '@mesa/core';
 import { createContext, useContext, useState } from 'react';
-import { useRun } from '@/lib/useCommand';
+import { useCall, useRun } from '@/lib/useCommand';
 import type { Bots } from '../useBots';
 
 /** The steps after the welcome, in order: the first in New bot, the rest in the bot's panel. */
 export const TOUR_STEPS = ['make', 'chat', 'schedule', 'slack', 'events'] as const;
 export type TourStep = (typeof TOUR_STEPS)[number];
+
+/** What New bot was on when the person left it to connect something. */
+type Left = { template?: string; project: string };
+type At = { step: TourStep; bot?: string; left?: Left };
 
 /**
  * The bots tour (CONTEXT.md): offered once while `onboarding.botsTour` is pending, and again from
@@ -21,10 +25,15 @@ export function useBotsTour(props: {
 }) {
   const { bots, config, allowed, onSaved } = props;
   const run = useRun();
+  const call = useCall();
+  /** A project whose pull requests Mesa can read, where a first bot has work from the start. */
+  const [connected, setConnected] = useState<string>();
   /** Closed here: the saved answer takes a moment to be read again. */
   const [closed, setClosed] = useState(false);
   const [asked, setAsked] = useState(false);
-  const [at, setAt] = useState<{ step: TourStep; bot?: string }>();
+  const [now, setAt] = useState<At>();
+  // A bot removed on the way takes its tour with it.
+  const at = now?.bot && bots.bots && !bots.named(now.bot) ? undefined : now;
   const pending = config?.onboarding?.botsTour === 'pending';
   const answer = () => {
     setClosed(true);
@@ -39,12 +48,17 @@ export function useBotsTour(props: {
   return {
     /** Whether the welcome shows. */
     welcome: !at && !!bots.bots && (asked || (pending && !closed && allowed)),
-    active: at !== undefined,
+    /** Shown, or about to be once the bots are read: another offer waits for it. */
+    busy: at !== undefined || asked || (pending && !closed && allowed),
     step: at?.step,
     existing,
+    connected,
     /** The step the tour is on in the panel of the bot `name`. */
     stepOf: (name: string | undefined) => (name && at?.bot === name ? at.step : undefined),
-    open: () => setAsked(true),
+    open: () => {
+      setAt(undefined);
+      setAsked(true);
+    },
     dismiss: answer,
     start: () => {
       answer();
@@ -54,7 +68,17 @@ export function useBotsTour(props: {
       } else {
         setAt({ step: 'make' });
         bots.openDialog({ kind: 'new' });
+        void call('prs.setup', {}).then((read) => {
+          if (read.ok) setConnected(read.data.find(({ state }) => state === 'ready')?.project);
+        });
       }
+    },
+    /** Whether New bot waits while the person connects something on another screen. */
+    away: at?.left !== undefined,
+    leave: (left: Left) => setAt({ step: 'make', left }),
+    back: () => {
+      setAt({ step: 'make' });
+      bots.openDialog({ kind: 'new', ...at?.left });
     },
     /** New bot made `name` while the tour waited for it. */
     made: (name: string) =>

@@ -4,7 +4,7 @@ import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { LimitChips } from '@/features/usage/LimitChips';
 import { LimitRoster } from '@/features/usage/LimitRoster';
 import type { PlanLimits } from '@/features/usage/usePlanLimits';
-import { useElementWidth } from '@/lib/useElementWidth';
+import { useElementWidth } from '@/lib/useElementSize';
 
 /**
  * The window's status bar (#1315): 24 px under the sidebar and the workspace, on every screen,

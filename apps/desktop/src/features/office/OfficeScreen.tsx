@@ -11,7 +11,7 @@ import { useMemo, useRef, useState } from 'react';
 import { Muted } from '@/components/Muted';
 import { PageHeader } from '@/components/PageHeader';
 import { StateBadge } from '@/features/sessions/StateBadge';
-import { useElementSize } from '@/lib/useElementWidth';
+import { useElementSize } from '@/lib/useElementSize';
 import { OfficeCanvas } from './OfficeCanvas';
 import { officeRooms } from './officeLayout';
 import { officePose } from './officePose';

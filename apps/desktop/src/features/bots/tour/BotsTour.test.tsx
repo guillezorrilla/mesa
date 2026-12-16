@@ -27,7 +27,22 @@ const template = {
   purpose: 'Watch the checks.',
   does: ['Reads each failed check'],
   goals: [{ text: 'Main stays green' }],
-  rules: [],
+  rules: [
+    {
+      name: 'checks-failed',
+      says: 'When a check fails',
+      note: 'Reads it',
+      when: 'pr',
+      checkIn: false,
+    },
+    {
+      name: 'weekly',
+      says: 'Fridays at 09:00',
+      note: 'Writes to you',
+      when: 'cron',
+      checkIn: true,
+    },
+  ],
   needs: [],
   skills: [],
   permissionMode: 'trust',
@@ -35,8 +50,14 @@ const template = {
   available: true,
 };
 
+const unconnected = {
+  ...template,
+  needs: [{ need: 'forge', label: 'GitHub or Bitbucket', ready: false, why: 'no origin', fix: '' }],
+  available: false,
+};
+
 /** The App with the tour `botsTour` and the bots `had`; creating one adds ci-failures. */
-async function render(botsTour: 'pending' | 'dismissed', had: Bot[] = []) {
+async function render(botsTour: 'pending' | 'dismissed', had: Bot[] = [], connected = true) {
   const base = ((await fakeBridge().bridge(['--json', 'config'])) as { data: Config }).data;
   const state = { botsTour, bots: had };
   const { bridge, calls } = fakeBridge({
@@ -50,7 +71,8 @@ async function render(botsTour: 'pending' | 'dismissed', had: Bot[] = []) {
     sessions: () => envelope([home]),
     'bots list': () => envelope(state.bots),
     'bots avatars': () => envelope({ animals: [], colors: [], ids: [], pick: 'owl-teal' }),
-    'bots templates': () => envelope({ templates: [template], broken: [] }),
+    'bots templates': () =>
+      envelope({ templates: [connected ? template : unconnected], broken: [] }),
     'bots create': () => {
       state.bots = [scout];
       return envelope({ ...testBotDetail(scout), receipt: null });
@@ -58,6 +80,11 @@ async function render(botsTour: 'pending' | 'dismissed', had: Bot[] = []) {
     'bots show': () => envelope(testBotDetail(scout)),
     'bots items': () => envelope(itemGroups(scout.name, [])),
     'bots proposals': () => envelope([]),
+    'prs setup': () =>
+      envelope([
+        { project: 'lantern-cove', provider: null, state: null },
+        { project: 'tide', provider: 'github', state: 'ready' },
+      ]),
     'automations status': () => envelope({ loaded: true, installed: true, runs: [] }),
     'automations add': () => envelope({ receipt: null }),
     'slack status': () => envelope({ connected: false, status: 'disconnected' }),
@@ -82,10 +109,14 @@ test('the tour makes the first bot, gives it a routine, and shows Slack and pull
   expect(note()).toContain('Step 1 of 5');
 
   await settled();
-  await click(button('Create bot'));
+  await click(button('Continue'));
   await settled();
+  // On the project that is connected, with the rule it is for switched on and its schedule off.
+  expect(ran('bots create')[0]).toEqual(
+    expect.arrayContaining(['--template=ci-failures', '--project=tide', '--enable=checks-failed']),
+  );
   expect(note()).toContain('Say hi to Ci failures');
-  await click(button('Next'));
+  await click(button('Continue'));
   expect(tab()).toBe('Schedule');
 
   await click(button('Set up a morning question'));
@@ -97,16 +128,36 @@ test('the tour makes the first bot, gives it a routine, and shows Slack and pull
   expect(rule).toMatchObject({ bot: 'ci-failures', cron: '0 9 * * 1-5', run: 'ask' });
   expect(note()).toContain('Its routine is set');
 
-  await click(button('Next'));
+  await click(button('Continue'));
   expect(tab()).toBe('Connectors');
   expect(note()).toContain('@Mesa ci-failures');
   await click(button('Connect Slack'));
   expect(document.querySelector('[data-testid="slack-setup"]')).not.toBeNull();
   await click(button('Cancel'));
-  await click(button('Later'));
+  await click(button('Continue'));
   expect(note()).toContain('@mesa ci-failures');
   await click(button('Done'));
   expect(note()).toBe('');
+});
+
+test('with nothing connected, a template is still filled in, with the way to connect it and back', async () => {
+  const { ran } = await render('pending', [], false);
+  await click(button('Make my first bot'));
+  await settled();
+  const missing = () => document.querySelector('[data-testid="new-bot-missing"]');
+  expect(missing()?.textContent).toContain('once this is connected: GitHub or Bitbucket');
+  await click(button('Connect GitHub or Bitbucket'));
+  expect(missing()).toBeNull();
+  expect(note()).toContain('Connect it here, then carry on');
+  await click(button('Back to my bot'));
+  await settled();
+  expect(missing()).not.toBeNull();
+  await click(button('Continue'));
+  await settled();
+  expect(ran('bots create')[0]).toEqual(
+    expect.arrayContaining(['--template=ci-failures', '--enable=checks-failed', '--connect-later']),
+  );
+  expect(note()).toContain('Step 2 of 5');
 });
 
 test('Not now keeps it away', async () => {

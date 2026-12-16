@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import { warningOf } from '@/components/Toast';
 import { BotDialogs } from '@/features/bots/BotDialogs';
 import { BotsTourDialog } from '@/features/bots/tour/BotsTourDialog';
+import { TourReturn } from '@/features/bots/tour/TourReturn';
 import { BotsTourContext, useBotsTour } from '@/features/bots/tour/useBotsTour';
 import { BotsContext, useBots } from '@/features/bots/useBots';
 import { UnsavedFilesDialog } from '@/features/files/UnsavedFilesDialog';
@@ -382,10 +383,11 @@ function AppShell() {
               navigate={navigate}
               screen={view.kind}
               onReplayTour={startOnboarding}
-              offerPhoneBeta={settled && !tour.welcome && !tour.active}
+              offerPhoneBeta={settled && !tour.busy}
               openSettings={workspace.openSettings}
             />
             <BotsTourDialog />
+            <TourReturn />
             <BotDialogs projects={projects.data} project={project?.name} />
             {cloneLink && (
               <CloneProjectDialog

@@ -73,7 +73,8 @@ function Offer({ onChat }: { onChat: () => void }) {
     return null;
   const answer = async (always: boolean) => {
     setClosed(true);
-    if (always) await run('config.set', { path: 'terminal.sessionView', value: 'structured' });
+    if (always && !(await run('config.set', { path: 'terminal.sessionView', value: 'structured' })))
+      return;
     await run('config.set', { path: 'onboarding.chatTip', value: 'dismissed' });
     await config.refreshEverywhere();
   };

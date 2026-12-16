@@ -46,7 +46,7 @@ function ChatStep({ tour, name, suggest }: StepProps & { suggest?: Suggest }) {
             </Button>
           )}
           <Button size="sm" onClick={() => tour.go('schedule')}>
-            Next
+            Continue
           </Button>
         </>
       }
@@ -76,7 +76,7 @@ function ScheduleStep({ tour, work, name }: StepProps) {
             </Button>
           )}
           <Button size="sm" onClick={() => tour.go('slack')}>
-            Next
+            Continue
           </Button>
         </>
       }
@@ -129,10 +129,10 @@ function SlackStep({ tour, work, name }: StepProps) {
           )}
           <Button
             size="sm"
-            variant={connected ? 'default' : 'ghost'}
+            variant={connected ? 'default' : 'outline'}
             onClick={() => tour.go('events')}
           >
-            {connected ? 'Next' : 'Later'}
+            Continue
           </Button>
         </>
       }
