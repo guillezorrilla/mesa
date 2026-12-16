@@ -90,6 +90,15 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         .iter()
         .map(|id| std::fs::metadata(log(id)).map_or(0, |m| m.len()))
         .collect();
+    // Each session's last state hook before this, which the rollout may still settle.
+    let known: Vec<Option<Value>> = wanted
+        .iter()
+        .zip(&records)
+        .map(|(id, r)| {
+            let logged = crate::hooks::signals::read(Path::new(&events), id)?;
+            crate::hooks::signals::state_event(r["agent"].as_str()?, &logged)?.cloned()
+        })
+        .collect();
     let rows = match crate::sessions::board::list::empty(call) {
         Some(()) => Vec::new(),
         None => match crate::sessions::board::look::rows(call, "board") {
@@ -123,6 +132,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             break;
         }
         std::thread::sleep(std::time::Duration::from_millis(POLL_MS));
+        let now_ms = crate::shared::state::now_ms();
         for (i, id) in wanted.iter().enumerate() {
             let Some(Ok(Some(record))) = crate::sessions::record::store::find(dir, id) else {
                 continue;
@@ -151,7 +161,12 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                     crate::shared::collate::locale_cmp(&at(a), &at(b))
                 });
                 let latest = crate::hooks::signals::state_event(agent, &seen[i]).flatten();
-                match latest.and_then(|e| crate::hooks::signals::hook_state(agent, e).flatten()) {
+                // A Codex turn that ends in an error fires no hook; its rollout says it is over.
+                let moved_on = latest
+                    .or(known[i].as_ref())
+                    .and_then(|e| crate::sessions::board::codex::moved_on(&r, e, now_ms, None));
+                let hooked = latest.and_then(|e| crate::hooks::signals::hook_state(agent, e)?);
+                match moved_on.map(|(state, ..)| state).or(hooked) {
                     Some(s) => s.to_owned(),
                     None => states[i].clone(),
                 }

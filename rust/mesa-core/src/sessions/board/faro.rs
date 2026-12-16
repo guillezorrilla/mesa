@@ -20,8 +20,8 @@ const LEVELS: [&str; 5] = ["none", "low", "medium", "high", "urgent"];
 const FRESH_MS: f64 = 60_000.0;
 const HOOK: f64 = 0.95;
 const STALE_HOOK: f64 = 0.8;
-const PROCESS: f64 = 0.85;
-const TAIL: f64 = 0.6;
+pub(super) const PROCESS: f64 = 0.85;
+pub(super) const TAIL: f64 = 0.6;
 
 pub fn waiting(state: &str) -> bool {
     state == "waiting-permission" || state == "waiting-question"
@@ -51,13 +51,15 @@ pub struct Signals<'a> {
     pub tail: Option<&'a str>,
     /// What the agent listing says of it (`listing.state`), while it lists the session.
     pub listed: Option<(&'static str, f64)>,
+    /// What a Codex session's rollout and pane say over its last hook (board/codex.rs).
+    pub moved_on: Option<super::codex::Reading>,
     /// What the chosen model placed from this very screen, when its answer was accepted.
     pub placed: Option<(String, f64, String)>,
     pub priority: f64,
 }
 
 /// The listing trails a hook by about 0.3 s (the spike): a newer wait does not yield to it.
-const LISTING_LAG_MS: f64 = 2_000.0;
+pub(super) const LISTING_LAG_MS: f64 = 2_000.0;
 
 /// claude/listing.ts `claudeListedState` of an AgentProcess: the state the listing alone gives;
 /// none for a listing that names no state (Codex's).
@@ -130,6 +132,9 @@ pub fn classify(s: &Signals) -> Option<Value> {
             "done"
         };
         return Some(seen(state, PROCESS, "tmux"));
+    }
+    if let Some((state, confidence, source)) = s.moved_on {
+        return Some(seen(state, confidence, source));
     }
     if let (Some(state), Some(e)) = (from_hook, s.event) {
         let age = (s.now_ms - ms(e["at"].as_str()?)?) as f64;
@@ -303,6 +308,7 @@ mod tests {
             },
             tail: None,
             listed: None,
+            moved_on: None,
             placed: None,
             priority: 0.5,
         };
@@ -336,6 +342,7 @@ mod tests {
             },
             tail: None,
             listed: busy,
+            moved_on: None,
             placed: None,
             priority: 0.5,
         };
