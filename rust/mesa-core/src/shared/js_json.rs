@@ -90,7 +90,8 @@ pub fn parse_strings(text: &str) -> Option<Option<Value>> {
 
 /// `JSON.parse(text)` for a log or transcript Mesa only reads, where one odd value must not hide
 /// the rest: a lone surrogate (half an emoji a tool cut) reads as U+FFFD and a number past f64 as
-/// null. `None` for a line that is not JSON. Never for a file that is written back (`parse`).
+/// null. `None` for a line that is not JSON. Never for a file that is
+/// rewritten (`parse`); a hook's payload is logged as read here, rather than not at all.
 pub fn parse_lossy(text: &str) -> Option<Value> {
     ::js_json::parse(text).map(|js| lossy_value(&js))
 }
