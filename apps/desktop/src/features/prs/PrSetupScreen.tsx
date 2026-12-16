@@ -11,6 +11,11 @@ import { useCall, useCommand, useRun } from '@/lib/useCommand';
 import { cn } from '@/lib/utils';
 import { useSharedPrs } from './usePrs';
 
+/** Puts the project there from nothing: gh is installed and signed in first when it is not. */
+const ON_GITHUB =
+  'command -v gh >/dev/null || brew install gh && ' +
+  '{ gh auth status >/dev/null 2>&1 || gh auth login --web; } && gh repo create';
+
 type Step = { title: string; how: ReactNode; action?: ReactNode; done: boolean };
 
 /**
@@ -45,18 +50,28 @@ export function PrSetupScreen(props: { project: string; onSession: (id: string) 
     props.onSession(opened.id);
     return true;
   };
+  if (row.elsewhere)
+    return (
+      <section data-testid="pr-setup-elsewhere" className="max-w-2xl space-y-5">
+        <PageHeader title={`${props.project} is on another host`} />
+        <Muted>
+          Its <code>origin</code> is not on GitHub or Bitbucket, the two Mesa reads pull requests
+          from.
+        </Muted>
+      </section>
+    );
   if (!row.provider)
     return (
       <section data-testid="pr-setup-no-origin" className="max-w-2xl space-y-5">
         <PageHeader title={`Put ${props.project} on GitHub or Bitbucket`} />
         <Muted>
-          This project's folder has no <code>origin</code> on GitHub or Bitbucket. For GitHub, the
-          button opens a terminal that asks for a name and who can see it, then pushes the project;
-          choose "Push an existing local repository". For Bitbucket, create the repository there and
-          add it as <code>origin</code>.
+          This project is only on this Mac: its folder has no <code>origin</code>. For GitHub, the
+          button opens a terminal that installs gh and signs you in if needed, asks for a name and
+          who can see it, then pushes the project; choose "Push an existing local repository". For
+          Bitbucket, create the repository there and add it as <code>origin</code>.
         </Muted>
         <div className="flex gap-2">
-          <Button size="sm" onClick={() => void inTerminal('gh repo create')}>
+          <Button size="sm" onClick={() => void inTerminal(ON_GITHUB)}>
             <SquareTerminal aria-hidden />
             Put it on GitHub
           </Button>

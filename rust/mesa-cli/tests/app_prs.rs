@@ -223,6 +223,18 @@ fn prs_setup_project_json() {
 }
 
 #[test]
+fn setup_says_an_origin_is_on_another_host() {
+    let live = Live::new();
+    let project = live.home.join("code/lantern-cove");
+    let remote = "https://gitlab.com/acme/lantern-cove.git";
+    live.git(&project, &["remote", "add", "origin", remote]);
+    let said = live.json(&["prs", "setup", "--json"], &[]);
+    let rows = said["data"].as_array().unwrap();
+    let elsewhere: Vec<_> = rows.iter().map(|row| row.get("elsewhere")).collect();
+    assert_eq!(elsewhere, [Some(&serde_json::json!(true)), None]);
+}
+
+#[test]
 fn prs_setup_text() {
     case("prs-setup-text", &["prs", "setup"], 0);
 }

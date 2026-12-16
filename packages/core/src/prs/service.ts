@@ -13,6 +13,8 @@ export type PrSetupRow = {
   state: CliState['state'] | null;
   version?: string;
   next: string | null;
+  /** Its origin is on a host that is neither GitHub nor Bitbucket. */
+  elsewhere?: true;
 };
 
 /** One PR in the Reviews list (CONTEXT.md, Review bucket). */
