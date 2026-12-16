@@ -46,6 +46,8 @@ export function OverviewTab(props: {
       if (!session) return undefined;
       if (input.from) props.state.setDraft(undefined);
       props.state.setAdditional([]);
+      props.state.setAdvisor('');
+      props.state.setAdvisorChecks('');
       props.state.setComposerOpen(false);
       props.onSession(session.id);
       return warningOf(session);

@@ -188,8 +188,19 @@ fn project_schema(full: bool) -> S {
         ),
         ("terminal", opt(obj(vec![("theme", opt(Enum(themes)))]))),
         ("logs", opt(obj(vec![("panel", opt(Bool))]))),
-        // The paths a lead never signs off by itself (bots/signoff/forced.rs).
-        ("signoff", opt(obj(vec![("human", opt(list(text())))]))),
+        // The advisor of its new sessions and what that checks (bots/advisor/link.rs), and the paths
+        // one never signs off by itself (bots/advisor/forced.rs).
+        (
+            "advisor",
+            opt(obj(vec![
+                ("name", opt(text())),
+                (
+                    "checks",
+                    opt(list(Enum(crate::bots::advisor::link::CHECKS))),
+                ),
+                ("human", opt(list(text()))),
+            ])),
+        ),
         // A check is a script to approve.
         (
             "check",
@@ -304,7 +315,7 @@ pub fn rows_read(registry: &[Value], config: &Value) -> Result<Vec<Value>, Failu
             } else {
                 let p = load(&Path::new(path).join("mesa.yaml"), false)?;
                 let mut overrides = serde_json::Map::new();
-                for key in ["worktrees", "git", "terminal", "logs", "signoff", "check"] {
+                for key in ["worktrees", "git", "terminal", "logs", "advisor", "check"] {
                     if let Some(v) = p.get(key) {
                         overrides.insert(key.into(), v.clone());
                     }

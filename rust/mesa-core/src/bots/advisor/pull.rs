@@ -1,11 +1,11 @@
-//! A pull request as a lead has to know it: whether its checks let it be reviewed, which session
+//! A pull request as an advisor has to know it: whether its checks let it be reviewed, which session
 //! wrote it, and who may review it.
 
 use serde_json::{Value, json};
 
 use crate::agents::command::label;
+use crate::bots::advisor::forced;
 use crate::bots::crew::Crew;
-use crate::bots::signoff::forced;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::prs::reach::Reached;
@@ -75,7 +75,7 @@ impl Pull {
     /// Why it needs the person whatever the review says.
     pub fn forced(&self, limit: u64) -> Result<Vec<String>, Failure> {
         let project = crate::projects::registry::project_full(&self.at.path)?;
-        let human = project["signoff"]["human"].as_array().into_iter().flatten();
+        let human = project["advisor"]["human"].as_array().into_iter().flatten();
         let human: Vec<&str> = human.filter_map(Value::as_str).collect();
         Ok(forced::reasons(
             &self.detail,
@@ -87,7 +87,7 @@ impl Pull {
 
     /// Where each file it renames was: `detail` names only where it is now.
     fn moved_from(&self) -> Result<Vec<String>, Failure> {
-        // shortcut: GitHub only; read the diffstat's old paths when a lead works on Bitbucket.
+        // shortcut: GitHub only; read the diffstat's old paths when an advisor works on Bitbucket.
         if self.at.provider != "github" {
             return Ok(Vec::new());
         }
@@ -111,24 +111,24 @@ impl Pull {
         Some(runner(config, crew, record))
     }
 
-    /// What a record of it starts with, for the lead `lead` and its `author`.
-    pub fn signoff(&self, lead: &Value, author: &Value, state: &str) -> Value {
-        let mut signoff = json!({
-            "lead": lead["id"], "project": self.project(), "pr": self.detail["number"],
+    /// What a record of it starts with, for the advisor `advisor` and its `author`.
+    pub fn review(&self, advisor: &Value, author: &Value, state: &str) -> Value {
+        let mut review = json!({
+            "kind": crate::bots::advisor::store::PULL, "advisor": advisor["id"], "project": self.project(), "pr": self.detail["number"],
             "url": self.detail["url"], "title": self.detail["title"], "state": state,
             "author": author,
         });
         if let Some(head) = self.detail.get("headSha") {
-            signoff["head"] = head.clone();
+            review["head"] = head.clone();
         }
-        signoff
+        review
     }
 
-    /// Whether `signoff` is a verdict on the commit it is at now.
-    pub fn judged(&self, signoff: &Value) -> bool {
-        signoff["state"] != "waiting"
-            && signoff.get("head").is_some()
-            && signoff.get("head") == self.detail.get("headSha")
+    /// Whether `review` is a verdict on the commit it is at now.
+    pub fn judged(&self, review: &Value) -> bool {
+        review["state"] != "waiting"
+            && review.get("head").is_some()
+            && review.get("head") == self.detail.get("headSha")
     }
 
     /// `text` posted as a comment on it; the comment's link, when the forge gives one.

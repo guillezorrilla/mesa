@@ -453,7 +453,7 @@ Example: `mesa bots show scout`
 
 ### `mesa bots set <name> [pairs...] [--check] [--widen]`
 
-Change a bot: name, avatar (an id of mesa bots avatars), purpose, project, agent, model, effort, permissionMode (ask, edits, trust), workerModel, workerEffort, maxWorkers (0 is no limit), skills (comma-separated), branchPrefix, budgetUsdPerWeek (past it its Heartbeat and check-ins are skipped; 0 is none), showInSessions, asks and asks.<jira, github, clickup, linear or bitbucket> (on or off: whether the label bot:<name>, or a comment that starts with @mesa <name>, on a followed ticket or an open pull request asks it), askers (who may ask it there beside you, comma-separated: a login, an email or an account id, as github:pebble for one place only; clickup:tags takes every tag in ClickUp, which does not say who tagged), signoff (the lead its pull requests wait for), signoffLines (makes it a lead: the most changed lines it signs off by itself); several at once, all or none. An empty value clears one. Says whether each applies now or from its next Home session, and which sessions keep their permission mode
+Change a bot: name, avatar (an id of mesa bots avatars), purpose, project, agent, model, effort, permissionMode (ask, edits, trust), workerModel, workerEffort, maxWorkers (0 is no limit), skills (comma-separated), branchPrefix, budgetUsdPerWeek (past it its Heartbeat and check-ins are skipped; 0 is none), showInSessions, asks and asks.<jira, github, clickup, linear or bitbucket> (on or off: whether the label bot:<name>, or a comment that starts with @mesa <name>, on a followed ticket or an open pull request asks it), askers (who may ask it there beside you, comma-separated: a login, an email or an account id, as github:pebble for one place only; clickup:tags takes every tag in ClickUp, which does not say who tagged), advisor (the advisor its sessions ask and check with), advisorChecks (plan, pull-request or both, the default), advisorLines (makes it an advisor: the most changed lines it signs off by itself); several at once, all or none. An empty value clears one. Says whether each applies now or from its next Home session, and which sessions keep their permission mode
 
 - `--check`: Change nothing: say when each change would apply, and which need --widen
 - `--widen`: Agree to a change that lets the bot do more without asking: more workers, or a permissionMode nearer trust than the one chosen
@@ -709,31 +709,6 @@ Make a bot from a file of mesa bots export: every rule and check-in switched off
 
 Example: `mesa bots import scout.bot.json --project lantern-cove`
 
-### `mesa bots signoffs [name]`
-
-The pull requests leads were asked about, newest first: each with its state (waiting, signed-off, changes, needs-you), the reason, and the agent and model that wrote and reviewed it
-
-Example: `mesa bots signoffs`
-
-### `mesa bots signoff check <pr> [--project <string>]`
-
-For a lead, from its own session: whether a pull request is ready to review, which session wrote it on which agent and model, why a person has to decide whatever the review says, and what to do next
-
-- `--project <string>`: Its project; default: the lead's
-
-Example: `mesa bots signoff check 12`
-
-### `mesa bots signoff record <pr> <verdict> --reason <string> [--project <string>] [--head <string>] [--by <string>]`
-
-For a lead, from its own session: its one verdict on a pull request, signed-off, changes or needs-you. Mesa posts it as one comment, sends changes to the session that wrote it, and lets the report that waited go; it never merges or approves
-
-- `--reason <string>` (required): Why, or each change to make
-- `--project <string>`: Its project; default: the lead's
-- `--head <string>`: The commit that was reviewed, as bots signoff check gives it; refused when the pull request has moved on
-- `--by <string>`: The worker of yours that reviewed it, when you did not
-
-Example: `mesa bots signoff record 12 signed-off --reason "Meets every criterion of the issue"`
-
 ### `mesa bots reports <name>`
 
 A bot's weekly reports and monthly reviews, newest first: notes in the vault under bots/<name>/reports/
@@ -826,6 +801,70 @@ Example: `mesa bots items close 41 --reason "the chart was removed"`
 Mark what happened to an item as seen, so it is unread no more; a person's command
 
 Example: `mesa bots items seen 41`
+
+## advisor
+
+### `mesa advisor log [name]`
+
+What advisors were asked and said, newest first: each question, plan and pull request with who asked, its state (waiting, needs-you, answered, go, change, signed-off, changes), the reason, and the agents and models. What waits for an advisor that is paused, over its budget, removed or silent for 30 minutes is passed to you first
+
+Example: `mesa advisor log`
+
+### `mesa advisor ask <question> [--option <string>]`
+
+Ask this session's advisor a question: it is typed into the advisor's Home, and the answer comes as your next prompt. Put text you quote from a ticket, a pull request or a message in a fenced block
+
+- `--option <string>`: An answer that would do; repeat it for each
+
+Example: `mesa advisor ask "Metres or feet?" --option metres --option feet`
+
+### `mesa advisor plan [text] [--file <string>]`
+
+Send this session's plan to its advisor before any file changes. The answer comes as your next prompt: go, or what to change; after three plans in a row sent back the person decides
+
+- `--file <string>`: The plan from this file, in place of the text
+
+Example: `mesa advisor plan 'Round the tide heights in chart.ts, and test it with a half metre'`
+
+### `mesa advisor answer <id> [answer] [--because <string>] [--person]`
+
+Answer what an advisor was asked: from its own session, or as the person. A plan gets go or change. A pull request left to you takes words for its session, or none once you dealt with it
+
+- `--because <string>`: Why; for a plan's change, each change to make
+- `--person`: From the advisor: leave it to the person, with the answer as your recommendation
+
+Example: `mesa advisor answer a12 "Metres" --because "AGENTS.md says SI units"`
+
+### `mesa advisor go <session>`
+
+Give a session the go yourself, whatever its plan waits for
+
+Example: `mesa advisor go k3v9x2ab`
+
+### `mesa advisor correct <id> <correction>`
+
+Correct an answer of an advisor: the session that asked is told when it still runs, and the advisor remembers it. A corrected plan needs a go again
+
+Example: `mesa advisor correct a12 "Feet, the charts are for sailors"`
+
+### `mesa advisor check <pr> [--project <string>]`
+
+For an advisor, from its own session: whether a pull request is ready to review, which session wrote it on which agent and model, why a person has to decide whatever the review says, and what to do next
+
+- `--project <string>`: Its project; default: the advisor's
+
+Example: `mesa advisor check 12`
+
+### `mesa advisor record <pr> <verdict> --reason <string> [--project <string>] [--head <string>] [--by <string>]`
+
+For an advisor, from its own session: its one verdict on a pull request, signed-off, changes or needs-you. Mesa posts it as one comment, sends changes to the session that wrote it, and lets the report that waited go; it never merges or approves
+
+- `--reason <string>` (required): Why, or each change to make
+- `--project <string>`: Its project; default: the advisor's
+- `--head <string>`: The commit that was reviewed, as advisor check gives it; refused when the pull request has moved on
+- `--by <string>`: The worker of yours that reviewed it, when you did not
+
+Example: `mesa advisor record 12 signed-off --reason "Meets every criterion of the issue"`
 
 ## browser
 
@@ -1620,6 +1659,12 @@ Refuse any command but one read-only mesa logs read (the Bash hook of an Ask's r
 
 Example: `mesa hook ask-guard < payload.json`
 
+### `mesa hook plan-guard`
+
+Refuse a file change of a session whose advisor has not given its plan the go (the hook of a linked Claude Code session), from a PreToolUse payload on stdin
+
+Example: `mesa hook plan-guard < payload.json`
+
 ## host
 
 ### `mesa host <session>`
@@ -2104,7 +2149,7 @@ Example: `mesa notifications delivered 2026-09-24T12:00:00.000Z:abc123`
 
 ## open
 
-### `mesa open [project] [--general] [--agent <string>] [--attach] [--terminal] [--run <string>] [--background] [--mode <string>] [--view <string>] [--model <string>] [--effort <string>] [--goal <string>] [--goal-file <string>] [--from <string>] [--no-notes] [--as <string>] [--exact-goal] [--parent <string>] [--no-parent] [--after <string>] [--branch <string>] [--checkout <string>] [--worktree] [--with <string>] [--base <string>]`
+### `mesa open [project] [--general] [--agent <string>] [--attach] [--terminal] [--run <string>] [--background] [--mode <string>] [--view <string>] [--model <string>] [--effort <string>] [--goal <string>] [--goal-file <string>] [--from <string>] [--no-notes] [--as <string>] [--exact-goal] [--advisor <string>] [--advisor-checks <string>] [--parent <string>] [--no-parent] [--after <string>] [--branch <string>] [--checkout <string>] [--worktree] [--with <string>] [--base <string>]`
 
 Start an agent session for a project in a new tmux window
 
@@ -2124,6 +2169,8 @@ Start an agent session for a project in a new tmux window
 - `--no-notes`: With --from, import a new item with no import-notes run
 - `--as <string>`: A Jira issue's goal is this Ticket start's prompt: session, investigate, goal
 - `--exact-goal`: With --from, --goal is the whole goal, in place of the item's
+- `--advisor <string>`: The advisor it asks and checks with, or none; default: its parent's, its bot's, else the project's
+- `--advisor-checks <string>`: What that advisor checks: plan, pull-request or both, comma-separated (default both)
 - `--parent <string>`: The session this one is started from; default: the Mesa window this runs in
 - `--no-parent`: Start it with no parent, even inside a session
 - `--after <string>`: Queue it until this session is over, then start it; it is the parent when no session of yours runs this. At once if it is over
@@ -2551,7 +2598,7 @@ Example: `mesa projects discover ~/src`
 
 ### `mesa projects set <project> <path> [value] [--unset]`
 
-Override a profile worktree or terminal setting in a project's mesa.yaml, or say which paths a person signs off (signoff.human, such as '[billing, db/*.sql]')
+Override a profile worktree or terminal setting in a project's mesa.yaml, give its new sessions an advisor (advisor.name, and advisor.checks such as '[plan]'), or say which paths a person signs off (advisor.human, such as '[billing, db/*.sql]')
 
 - `--unset`: Remove the override, so the profile's setting applies
 

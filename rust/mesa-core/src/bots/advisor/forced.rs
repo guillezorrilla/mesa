@@ -1,5 +1,5 @@
 //! When a pull request needs the person whatever its review says: a path of the project's
-//! `signoff.human`, a migration, a dependency or CI change, and a change over the lead's limit.
+//! `advisor.human`, a migration, a dependency or CI change, and a change over the advisor's limit.
 
 use serde_json::Value;
 

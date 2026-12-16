@@ -1,13 +1,13 @@
-//! `mesa bots signoffs`, `mesa bots signoff check` and `mesa bots signoff record`: what leads said,
-//! what one has to know before it reviews a pull request, and its one verdict.
+//! `mesa advisor`: what advisors were asked and said, and the pull request check: what one has to
+//! know before it reviews, and its one verdict.
 
 use std::process::ExitCode;
 
 use serde_json::{Value, json};
 
+use crate::bots::advisor::pull::{Pull, runner, runs_on, same_model};
+use crate::bots::advisor::{answer, hold, link, pass, store};
 use crate::bots::crew::Crew;
-use crate::bots::signoff::pull::{Pull, runner, runs_on, same_model};
-use crate::bots::signoff::{hold, lead, store};
 use crate::bots::store as bots;
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
@@ -20,17 +20,22 @@ fn usage(message: impl Into<String>) -> Failure {
 
 pub(crate) fn answer(call: &Call) -> Result<ExitCode, Failure> {
     match call.name.as_str() {
-        "bots signoff check" => check(call),
-        "bots signoff record" => record(call),
+        "advisor ask" => pass::ask(call),
+        "advisor plan" => pass::plan(call),
+        "advisor answer" => answer::answer(call),
+        "advisor go" => answer::go(call),
+        "advisor correct" => answer::correct(call),
+        "advisor check" => check(call),
+        "advisor record" => record(call),
         _ => list(call),
     }
 }
 
-/// `signoff` as a person reads it: its lead by name, and whether a report waits for it.
-fn shown(signoff: &Value, all: &[Value]) -> Value {
-    let mut shown = signoff.clone();
-    let lead = all.iter().find(|bot| bot["id"] == signoff["lead"]);
-    shown["lead"] = lead.map_or(json!("a removed bot"), |bot| bot["name"].clone());
+/// `review` as a person reads it: its advisor by name, and whether a report waits for it.
+pub(crate) fn shown(review: &Value, all: &[Value]) -> Value {
+    let mut shown = review.clone();
+    let advisor = all.iter().find(|bot| bot["id"] == review["advisor"]);
+    shown["advisor"] = advisor.map_or(json!("a removed bot"), |bot| bot["name"].clone());
     if let Some(shown) = shown.as_object_mut() {
         shown.shift_remove("report");
     }
@@ -39,47 +44,75 @@ fn shown(signoff: &Value, all: &[Value]) -> Value {
 
 fn list(call: &Call) -> Result<ExitCode, Failure> {
     let all = bots::list(call)?;
-    let lead = match call.one("name") {
+    let advisor = match call.one("name") {
         Some(name) => Some(bots::get(call, name)?["id"].clone()),
         None => None,
     };
+    pass::overdue(call);
     let mut rows = store::list_all(call)?;
-    rows.retain(|s| lead.as_ref().is_none_or(|lead| s["lead"] == *lead));
+    rows.retain(|s| {
+        advisor
+            .as_ref()
+            .is_none_or(|advisor| s["advisor"] == *advisor)
+    });
     rows.reverse();
     let rows: Vec<Value> = rows.iter().map(|s| shown(s, &all)).collect();
-    let line = |s: &Value| {
-        let text = |key: &str| s[key].as_str().unwrap_or_default().to_owned();
-        let said = match s["reviewer"].is_object() {
-            true => format!(
-                "{}; reviewed by {}, written by {}",
-                text("reason"),
-                runs_on(&s["reviewer"]),
-                runs_on(&s["author"])
-            ),
-            false => text("reason"),
-        };
-        format!(
-            "{}  {} #{}  {}  {}  {said}",
-            text("at"),
-            text("project"),
-            s["pr"],
-            text("lead"),
-            text("state")
-        )
-    };
     let lines: Vec<String> = rows.iter().map(line).collect();
     let text = match lines.is_empty() {
-        true => "no pull request was signed off yet".to_owned(),
+        true => "no advisor was asked anything yet".to_owned(),
         false => lines.join("\n"),
     };
     Ok(say_data(call.json, &json!(rows), &text))
 }
 
-/// What a lead's command is about.
+/// An entry of the log on one line: when, what, who said what, and why.
+fn line(s: &Value) -> String {
+    let text = |key: &str| s[key].as_str().unwrap_or_default();
+    let what = match text("kind") {
+        store::PULL => format!("#{}", s["pr"]),
+        _ => crate::shared::untrusted::short(&crate::vault::daily::one_line(text("text")), 80)
+            .unwrap_or_default(),
+    };
+    let mut said: Vec<String> = Vec::new();
+    said.extend(s["answer"].as_str().map(str::to_owned));
+    said.extend(
+        s["recommendation"]
+            .as_str()
+            .map(|r| format!("recommends {r}")),
+    );
+    said.extend(
+        s["correction"]["text"]
+            .as_str()
+            .map(|c| format!("corrected: {c}")),
+    );
+    if text("kind") == store::PULL && s["reviewer"].is_object() {
+        said.push(format!(
+            "reviewed by {}, written by {}",
+            runs_on(&s["reviewer"]),
+            runs_on(&s["author"])
+        ));
+    }
+    said.extend(s["reason"].as_str().map(str::to_owned));
+    let by = match s.get("person") {
+        Some(_) => "you",
+        None => text("advisor"),
+    };
+    format!(
+        "{}  {}  {} {}  {what}  {by}  {}  {}",
+        text("at"),
+        text("id"),
+        text("project"),
+        text("kind"),
+        text("state"),
+        said.join("; ")
+    )
+}
+
+/// What an advisor's command is about.
 struct Case {
     config: Value,
     crew: Crew,
-    lead: Value,
+    advisor: Value,
     pull: Pull,
     author: Option<Value>,
     /// The newest record of the pull request.
@@ -91,10 +124,10 @@ impl Case {
     fn read(call: &Call) -> Result<Case, Failure> {
         let config = crate::profile::config::opened(call)?;
         let crew = Crew::load(call)?;
-        let lead = lead::caller(call, &crew)?.ok_or_else(|| {
-            usage("a lead signs off, from its own session: make one with mesa bots create <name> --template eng-lead")
+        let advisor = link::caller(call, &crew)?.ok_or_else(|| {
+            usage("an advisor signs off, from its own session: make one with mesa bots create <name> --template advisor")
         })?;
-        let project = call.values.value("project").or(lead["project"].as_str());
+        let project = call.values.value("project").or(advisor["project"].as_str());
         let project = project.ok_or_else(|| usage("say which project: --project <slug>"))?;
         let number = call.arg("pr").trim_start_matches('#');
         let number = number
@@ -108,11 +141,11 @@ impl Case {
             Some(waits) => Some(waits["author"].clone()),
             None => pull.author(&config, &crew),
         };
-        let forced = pull.forced(lead["signoffLines"].as_u64().unwrap_or(0))?;
+        let forced = pull.forced(advisor["advisorLines"].as_u64().unwrap_or(0))?;
         Ok(Case {
             config,
             crew,
-            lead,
+            advisor,
             pull,
             author,
             last,
@@ -120,12 +153,12 @@ impl Case {
         })
     }
 
-    /// Why the lead has nothing to say of it: no session wrote it, its own did, or it has spoken.
+    /// Why the advisor has nothing to say of it: no session wrote it, its own did, or it has spoken.
     fn not_its(&self) -> Option<String> {
         let Some(author) = &self.author else {
             return Some("no session of this profile wrote it".to_owned());
         };
-        if author["bot"] == self.lead["name"] {
+        if author["bot"] == self.advisor["name"] {
             return Some("your own session wrote it".to_owned());
         }
         let last = self.last.as_ref().filter(|last| self.pull.judged(last))?;
@@ -138,7 +171,7 @@ impl Case {
         let own = crate::profile::context::window_id().unwrap_or_default();
         let id = by.unwrap_or(&own);
         let record = self.crew.record(id);
-        let record = record.filter(|_| self.crew.bot_of(id) == self.lead["name"].as_str());
+        let record = record.filter(|_| self.crew.bot_of(id) == self.advisor["name"].as_str());
         let record = record.ok_or_else(|| usage(format!("{id} is no session of yours")))?;
         Ok(runner(&self.config, &self.crew, record))
     }
@@ -186,7 +219,7 @@ fn check(call: &Call) -> Result<ExitCode, Failure> {
         let head = case.pull.head().map(|head| format!(" --head {head}"));
         let head = head.unwrap_or_default();
         todo.push(format!(
-            "Then record one verdict: mesa bots signoff record {number} signed-off|changes|needs-you --project {project}{head} --reason \"<why, or each change to make>\". Mesa posts it and tells who has to know."
+            "Then record one verdict: mesa advisor record {number} signed-off|changes|needs-you --project {project}{head} --reason \"<why, or each change to make>\". Mesa posts it and tells who has to know."
         ));
     } else {
         let why = not_ready.as_deref().unwrap_or_default();
@@ -202,18 +235,18 @@ fn check(call: &Call) -> Result<ExitCode, Failure> {
 }
 
 /// The one comment a verdict is on the forge.
-fn comment(lead: &str, signoff: &Value) -> String {
-    let text = |key: &str| signoff[key].as_str().unwrap_or_default();
+fn comment(advisor: &str, review: &Value) -> String {
+    let text = |key: &str| review[key].as_str().unwrap_or_default();
     let verdict = match text("state") {
         "signed-off" => "Signed off",
         "changes" => "Changes needed",
         _ => "Needs a person",
     };
     let mut said = format!(
-        "**{verdict}**, says {lead}, a Mesa bot.\n\n{}\n",
+        "**{verdict}**, says {advisor}, a Mesa bot.\n\n{}\n",
         text("reason")
     );
-    for why in signoff["forced"].as_array().into_iter().flatten() {
+    for why in review["forced"].as_array().into_iter().flatten() {
         said.push_str(&format!(
             "\n- A person decides: {}",
             why.as_str().unwrap_or_default()
@@ -221,8 +254,8 @@ fn comment(lead: &str, signoff: &Value) -> String {
     }
     said.push_str(&format!(
         "\nReviewed by {}; written by {}.\n\n{}",
-        runs_on(&signoff["reviewer"]),
-        runs_on(&signoff["author"]),
+        runs_on(&review["reviewer"]),
+        runs_on(&review["author"]),
         crate::bots::asks::mark::MARK
     ));
     // Nobody is notified by a name the review quotes.
@@ -255,7 +288,7 @@ fn record(call: &Call) -> Result<ExitCode, Failure> {
     let head = case.pull.head();
     if head.is_some() && call.values.value("head") != head {
         return Err(usage(format!(
-            "{} is at commit {} now: --head names the commit you reviewed, as mesa bots signoff check {} gives it; run that again and review what is new",
+            "{} is at commit {} now: --head names the commit you reviewed, as mesa advisor check {} gives it; run that again and review what is new",
             case.pull.named(),
             head.unwrap_or_default(),
             case.pull.detail["number"]
@@ -266,27 +299,27 @@ fn record(call: &Call) -> Result<ExitCode, Failure> {
     if same_model(&author, &reviewer) && verdict != "needs-you" {
         return Err(usage(case.another(&author)));
     }
-    let name = case.lead["name"].as_str().unwrap_or_default();
+    let name = case.advisor["name"].as_str().unwrap_or_default();
     let state = if case.forced.is_empty() {
         verdict
     } else {
         "needs-you"
     };
     let redact = crate::vault::save::Redactor::of(&case.config);
-    let mut signoff = case.pull.signoff(&case.lead, &author, state);
-    signoff["reason"] = json!(redact.whole(reason));
-    signoff["reviewer"] = reviewer;
+    let mut review = case.pull.review(&case.advisor, &author, state);
+    review["reason"] = json!(redact.whole(reason));
+    review["reviewer"] = reviewer;
     if !case.forced.is_empty() {
-        signoff["forced"] = json!(case.forced);
+        review["forced"] = json!(case.forced);
     }
-    if let Some(link) = case.pull.comment(&comment(name, &signoff))? {
-        signoff["comment"] = json!(link);
+    if let Some(link) = case.pull.comment(&comment(name, &review))? {
+        review["comment"] = json!(link);
     }
-    let signoff = store::put(call, signoff)?;
+    let review = store::put(call, review)?;
     let report = case.last.as_ref().filter(|last| store::waits(last));
     let report = report.and_then(|last| last.get("report"));
-    let warning = hold::decided(call, name, &signoff, report)?;
-    let mut data = shown(&signoff, std::slice::from_ref(&case.lead));
+    let warning = hold::decided(call, name, &review, report)?;
+    let mut data = shown(&review, std::slice::from_ref(&case.advisor));
     let mut text = format!("{} is {state}", case.pull.named());
     if state != verdict {
         text.push_str(&format!(", not {verdict}: {}", case.forced.join("; ")));

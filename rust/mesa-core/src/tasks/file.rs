@@ -233,7 +233,7 @@ fn settle_at(
             next["state"] = json!("failed");
             next["reason"] = json!(report["message"].as_str().unwrap_or_default());
             activity::finished(&mut next, &report["at"], "failed", &report["message"]);
-        } else if report.get("signoff").is_none() {
+        } else if report.get("advisor").is_none() {
             let ended = match crate::sessions::record::store::find(sessions, &worker) {
                 Some(Ok(Some(record))) => record
                     .get("endedAt")
@@ -479,9 +479,9 @@ mod tests {
             json!({"id": "t-c", "deps": [], "state": "running", "createdAt": at(now)}),
             json!({"id": "t-d", "deps": [], "state": "running", "worker": "d1b2c3d4", "createdAt": at(now)}),
         ];
-        // Its done report waits for a lead, so its end is no failure.
+        // Its done report waits for an advisor, so its end is no failure.
         let waits = json!({"id": "r", "parent": "p", "child": "d1b2c3d4", "childName": "d",
-            "kind": "blocked", "at": at(now), "signoff": "s1"});
+            "kind": "blocked", "at": at(now), "advisor": "s1"});
         std::fs::create_dir_all(&dir).expect("a folder");
         let ledger = json!({"explicit": {"d1b2c3d4": waits}}).to_string();
         std::fs::write(dir.join("reports.json"), ledger).expect("a ledger");

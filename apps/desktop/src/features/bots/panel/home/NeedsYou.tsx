@@ -2,9 +2,11 @@ import { crewTitle } from '@mesa/core/browser';
 import { Muted } from '@/components/Muted';
 import { PendingPromptCard } from '@/features/sessions/answer/PendingPromptCard';
 import { useOpenItem } from '../../activity/openItem';
+import { askerOf } from '../../advisor/AdviceSubject';
 import { botLabel } from '../../botName';
 import { settledProposals } from '../openWaits';
 import type { BotWork } from '../useBotWork';
+import { AdviceCard } from './AdviceCard';
 import { NeedAnswer, needSince } from './NeedAnswer';
 import { NeedCard } from './NeedCard';
 import { ProposalCard } from './ProposalCard';
@@ -76,6 +78,14 @@ export function NeedsYou({ work }: { work: BotWork }) {
           </NeedCard>
         );
       })}
+      {waits.advice.map((entry) => (
+        <AdviceCard
+          key={entry.id}
+          entry={entry}
+          asker={askerOf(entry, sessions)}
+          onDone={refresh}
+        />
+      ))}
       {waits.proposals.map((proposal) => (
         <ProposalCard key={proposal.id} proposal={proposal} onDone={refresh} />
       ))}

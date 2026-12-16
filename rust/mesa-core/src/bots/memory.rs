@@ -3,10 +3,10 @@
 
 use std::process::ExitCode;
 
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::bots::crew::Crew;
-use crate::bots::note::{self, Change};
+use crate::bots::note::{self, Change, Recorded};
 use crate::bots::store;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
@@ -52,8 +52,20 @@ pub(crate) fn remember(call: &Call) -> Result<ExitCode, Failure> {
     };
     let name = named(call, given)?;
     let config = crate::profile::config::opened(call)?;
-    let fact =
-        crate::vault::save::Redactor::of(&config).whole(&crate::vault::daily::one_line(fact));
+    let (data, text, recorded) = add(call, &config, &name, fact)?;
+    Ok(crate::receipts::write::recorded(
+        call.json, data, &text, recorded,
+    ))
+}
+
+/// `fact` added to the memory of the bot `name`, dated: the line, what is said of it and its receipt.
+pub(crate) fn add(
+    call: &Call,
+    config: &Value,
+    name: &str,
+    fact: &str,
+) -> Result<(Value, String, Recorded), Failure> {
+    let fact = crate::vault::save::Redactor::of(config).whole(&crate::vault::daily::one_line(fact));
     let chars = fact.chars().count();
     if fact.is_empty() {
         return Err(usage("the fact is empty"));
@@ -66,19 +78,17 @@ pub(crate) fn remember(call: &Call) -> Result<ExitCode, Failure> {
     let day = crate::shared::local_time::today();
     let line = format!("{day}: {fact}");
     let of = Change {
-        bot: &name,
+        bot: name,
         renamed: None,
         said: &format!("Bot {name} remembers a fact"),
     };
-    let (number, recorded) = note::change(call, &config, &of, |body| {
+    let (number, recorded) = note::change(call, config, &of, |body| {
         note::add_memory(body, &line);
         Ok(note::memory(body).len())
     })?;
-    let data = json!({"bot": name, "line": number, "memory": line, "note": note::path(&name)});
+    let data = json!({"bot": name, "line": number, "memory": line, "note": note::path(name)});
     let text = format!("{name} remembers (line {number}): {line}");
-    Ok(crate::receipts::write::recorded(
-        call.json, data, &text, recorded,
-    ))
+    Ok((data, text, recorded))
 }
 
 pub(crate) fn forget(call: &Call) -> Result<ExitCode, Failure> {

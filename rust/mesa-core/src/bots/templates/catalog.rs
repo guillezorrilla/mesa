@@ -22,7 +22,7 @@ macro_rules! shipped {
 const SHIPPED: &[(&str, &str)] = shipped![
     "pr-review",
     "bug-investigation",
-    "eng-lead",
+    "advisor",
     "ci-failures",
     "release-readiness",
     "ticket-triage",
@@ -78,7 +78,7 @@ fn schema() -> S {
         ("needs", def(list(Enum(NEEDS)), json!([]))),
         ("skills", def(list(line()), json!([]))),
         ("avatar", opt(line())),
-        ("signoffLines", opt(PosInt)),
+        ("advisorLines", opt(PosInt)),
     ])
 }
 

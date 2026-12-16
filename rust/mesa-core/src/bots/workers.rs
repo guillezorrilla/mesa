@@ -137,9 +137,17 @@ pub(crate) fn fields(bot: &Value) -> Map<String, Value> {
     fields
 }
 
-/// The same fields for a session started from `record` (a fork, a resume, a handoff): its bot's
-/// as they are now, else those it had, so one of a removed bot never falls back to the profile's.
+/// The same fields for a session started from `record` (a fork, a resume, a handoff), and the
+/// advisor it was started with: its bot's as they are now, else those it had, so one of a removed bot never falls back to the profile's.
 pub(crate) fn carried(call: &Call, record: &Map<String, Value>) -> Map<String, Value> {
+    let mut carried = of_bot(call, record);
+    if let Some(advisor) = record.get("advisor") {
+        carried.insert("advisor".into(), advisor.clone());
+    }
+    carried
+}
+
+fn of_bot(call: &Call, record: &Map<String, Value>) -> Map<String, Value> {
     let had = || {
         let keys = ["permissionMode", "skills"].into_iter();
         keys.filter_map(|key| Some((key.to_owned(), record.get(key)?.clone())))

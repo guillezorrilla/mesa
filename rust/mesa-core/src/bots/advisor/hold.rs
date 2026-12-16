@@ -1,13 +1,14 @@
-//! A `done` report on a pull request kept from its parent until the lead of its bot gives a verdict,
+//! A `done` report on a pull request kept from its parent until the advisor of its bot gives a verdict,
 //! and let go with it.
 
 use std::path::Path;
 
 use serde_json::{Map, Value, json};
 
+use crate::bots::advisor::link::{self, Link};
+use crate::bots::advisor::{pull, store};
 use crate::bots::crew::Crew;
 use crate::bots::home;
-use crate::bots::signoff::{lead, pull, store};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::reports::ledger;
@@ -26,18 +27,18 @@ fn text<'a>(value: &'a Value, key: &str) -> &'a str {
     value[key].as_str().unwrap_or_default()
 }
 
-/// `report` with what `lead` said of its pull request after its message.
-fn with_verdict(mut report: Value, lead: &str, signoff: &Value) -> Value {
-    let said = match text(signoff, "state") {
-        "signed-off" => format!("signed off by {lead}"),
-        "needs-you" => format!("{lead}: needs you"),
-        _ => format!("not done: {lead} asked for changes"),
+/// `report` with what `advisor` said of its pull request after its message.
+fn with_verdict(mut report: Value, advisor: &str, review: &Value) -> Value {
+    let said = match text(review, "state") {
+        "signed-off" => format!("signed off by {advisor}"),
+        "needs-you" => format!("{advisor}: needs you"),
+        _ => format!("not done: {advisor} asked for changes"),
     };
-    let forced = signoff["forced"].as_array().into_iter().flatten();
+    let forced = review["forced"].as_array().into_iter().flatten();
     let mut why: Vec<&str> = forced.filter_map(Value::as_str).collect();
-    why.extend(signoff["reason"].as_str());
+    why.extend(review["reason"].as_str());
     let why = why.join("; ");
-    let verdict = format!("PR #{} {said}. {why}", signoff["pr"]);
+    let verdict = format!("PR #{} {said}. {why}", review["pr"]);
     let message = format!("{}\n{verdict}", text(&report, "message"));
     let chars = crate::reports::report::REPORT_CHARS;
     let verdict = short(&verdict, chars).unwrap_or_default();
@@ -45,7 +46,7 @@ fn with_verdict(mut report: Value, lead: &str, signoff: &Value) -> Value {
     report
 }
 
-/// What the `done` `report` of session `child` becomes when its bot has a lead and it is on a pull
+/// What the `done` `report` of session `child` becomes when its bot has an advisor and it is on a pull
 /// request; refused while that is not ready, so the session comes back once it is.
 pub(crate) fn taken(
     call: &Call,
@@ -53,16 +54,11 @@ pub(crate) fn taken(
     said: &str,
     report: Value,
 ) -> Result<Report, Failure> {
-    // Most profiles have no bot with a lead.
-    if crate::bots::store::list(call)?
-        .iter()
-        .all(|b| b.get("signoff").is_none())
-    {
-        return Ok(Report::Goes(report));
-    }
     let crew = Crew::load(call)?;
     let child = Value::Object(child.clone());
-    let Some((bot, lead)) = lead::of_session(call, &crew, text(&child, "id"))? else {
+    let id = text(&child, "id");
+    let link = link::of_session(call, &crew, id)?.filter(|link| link.holds("pull-request"));
+    let Some(Link { advisor, .. }) = link else {
         return Ok(Report::Goes(report));
     };
     let project = text(&child, "project");
@@ -78,7 +74,7 @@ pub(crate) fn taken(
     let Some(number) = number else {
         return Ok(Report::Goes(report));
     };
-    let name = text(&lead, "name").to_owned();
+    let name = text(&advisor, "name").to_owned();
     let unsigned = |mut report: Value, why: &str| {
         let number = crate::shared::js_json::number_text(number);
         let message = text(&report, "message");
@@ -123,26 +119,27 @@ pub(crate) fn taken(
     }
     let config = crate::profile::config::opened(call)?;
     let author = pull::runner(&config, &crew, &child);
-    let mut signoff = pull.signoff(&lead, &author, "waiting");
-    signoff["report"] = report.clone();
-    let signoff = store::put(call, signoff)?;
-    mark(call, &report, &signoff, &name)?;
+    let mut review = pull.review(&advisor, &author, "waiting");
+    review["report"] = report.clone();
+    let review = store::put(call, review)?;
+    let waiting = format!("waits for {name} to sign off PR #{}", review["pr"]);
+    waits(call, &child, &review, &waiting)?;
+    let whose = crew.bot_of(id).map(|bot| format!("{bot}'s session"));
     let asks = format!(
-        "[mesa] {}'s session {} reports {} done, and the report waits for your verdict. Run mesa bots signoff check {} --project {project} and do what it says.",
-        text(&bot, "name"),
-        text(&child, "id"),
+        "[mesa] {} {id} reports {} done, and the report waits for your verdict. Run mesa advisor check {} --project {project} and do what it says.",
+        whose.as_deref().unwrap_or("Session"),
         pull.named(),
-        signoff["pr"],
+        review["pr"],
     );
-    let asked = match lead.get("paused") {
-        Some(_) => Err(format!("{name} is paused")),
+    let asked = match crate::bots::advisor::pass::unable(call, &advisor)? {
+        Some(why) => Err(why),
         None => home::asked(call, &name, &asks, send::Flags::default())
             .map_err(|failure| format!("{name} could not be asked: {}", failure.message)),
     };
     if let Err(why) = asked {
         // Nobody signs it off, so it is the person's.
         let reason = format!("{why}, so nobody reviewed it");
-        let_go(call, &signoff, &reason)?;
+        let_go(call, &review, &reason)?;
         return Ok(Report::Waits(format!("reported done; {reason}")));
     }
     Ok(Report::Waits(format!(
@@ -151,52 +148,50 @@ pub(crate) fn taken(
     )))
 }
 
-/// Marks the session of `report` as one that waits: it has spoken, and its task is not over.
-fn mark(call: &Call, report: &Value, signoff: &Value, lead: &str) -> Result<(), Failure> {
-    let mut waits = report.clone();
-    waits["id"] = json!(format!("{}:signoff", text(report, "id")));
-    waits["kind"] = json!("blocked");
-    waits["signoff"] = signoff["id"].clone();
-    waits["message"] = json!(format!(
-        "waits for {lead} to sign off PR #{}",
-        signoff["pr"]
-    ));
-    if let Some(waits) = waits.as_object_mut() {
-        waits.shift_remove("outcome");
-    }
-    crate::reports::report::kept(call, &waits, false)
+/// Marks `child` as one that waits for `entry`: it has spoken, and its task is not over. One that
+/// reports to nobody needs no mark.
+pub(crate) fn waits(call: &Call, child: &Value, entry: &Value, what: &str) -> Result<(), Failure> {
+    let Some(parent) = child["parent"].as_str() else {
+        return Ok(());
+    };
+    let id = text(child, "id");
+    let name = ledger::name_of(child).unwrap_or_else(|| id.to_owned());
+    let mark = json!({"id": format!("{id}:advisor:{}", text(entry, "id")), "parent": parent,
+        "child": id, "childName": name, "kind": "blocked", "at": entry["at"],
+        "advisor": entry["id"], "message": what});
+    crate::reports::report::kept(call, &mark, false)
 }
 
-/// `signoff`, which waited, given to the person without a verdict of its lead.
-pub(crate) fn let_go(call: &Call, signoff: &Value, reason: &str) -> Result<(), Failure> {
-    let mut signoff = signoff.clone();
-    signoff["state"] = json!("needs-you");
-    signoff["reason"] = json!(reason);
-    let report = signoff
-        .as_object_mut()
-        .and_then(|s| s.shift_remove("report"));
-    let signoff = store::put(call, signoff)?;
-    match report {
-        Some(report) => told(call, &report, "Mesa", &signoff),
-        None => Ok(()),
+/// `entry`, which waited, given to the person without its advisor's word: it as it is then, none
+/// when it was settled meanwhile.
+pub(crate) fn let_go(call: &Call, entry: &Value, reason: &str) -> Result<Option<Value>, Failure> {
+    let mut report = None;
+    let settled = store::settle(call, &entry["id"], store::waits, |entry| {
+        entry["state"] = json!("needs-you");
+        entry["reason"] = json!(reason);
+        report = entry.as_object_mut().and_then(|s| s.shift_remove("report"));
+    })?;
+    if let (Some(report), Some(review)) = (&report, &settled) {
+        told(call, report, "Mesa", review)?;
     }
+    Ok(settled)
 }
 
-/// Every pull request of `bot` that waits, given to the person: its lead is no more.
+/// All of `bot` that waits, given to the person: its advisor is no more.
 pub(crate) fn let_go_of_bot(call: &Call, bot: &str) -> Result<(), Failure> {
-    for signoff in store::list_all(call)?.iter().filter(|s| store::waits(s)) {
-        if signoff["author"]["bot"] == bot {
-            let_go(call, signoff, "its bot no longer has a lead that signs off")?;
+    for review in store::list_all(call)?.iter().filter(|s| store::waits(s)) {
+        if review["author"]["bot"] == bot {
+            let_go(call, review, "its bot no longer has an advisor")?;
         }
     }
     Ok(())
 }
 
-/// The kept `report` sent on to its parent with the verdict `signoff` of `lead`.
-fn told(call: &Call, report: &Value, lead: &str, signoff: &Value) -> Result<(), Failure> {
-    let mut report = with_verdict(report.clone(), lead, signoff);
+/// The kept `report` sent on to its parent with the verdict `review` of `advisor`.
+fn told(call: &Call, report: &Value, advisor: &str, review: &Value) -> Result<(), Failure> {
+    let mut report = with_verdict(report.clone(), advisor, review);
     let at = crate::shared::state::now_iso();
-    let failed = signoff["state"] == "changes";
+    let failed = review["state"] == "changes";
     let kind = if failed { "failed" } else { "done" };
     report["kind"] = json!(kind);
     report["outcome"] = json!(if failed { "failed" } else { "succeeded" });
@@ -205,24 +200,24 @@ fn told(call: &Call, report: &Value, lead: &str, signoff: &Value) -> Result<(), 
     crate::reports::report::kept(call, &report, true)
 }
 
-/// What the verdict `signoff` of `lead` does: the changes go to the session that wrote it, and anything
+/// What the verdict `review` of `advisor` does: the changes go to the session that wrote it, and anything
 /// else lets the `report` that waited go to its parent. A warning when the changes reached nobody.
 pub(crate) fn decided(
     call: &Call,
-    lead: &str,
-    signoff: &Value,
+    advisor: &str,
+    review: &Value,
     report: Option<&Value>,
 ) -> Result<Option<String>, Failure> {
-    let tell = || report.map_or(Ok(()), |report| told(call, report, lead, signoff));
-    if signoff["state"] != "changes" {
+    let tell = || report.map_or(Ok(()), |report| told(call, report, advisor, review));
+    if review["state"] != "changes" {
         return tell().map(|()| None);
     }
-    let author = text(&signoff["author"], "session");
+    let author = text(&review["author"], "session");
     let prompt = format!(
-        "[mesa] {lead} read PR #{} ({}) and asks for changes before it signs it off:\n{}\nPush them, wait for the checks, then report done again.",
-        signoff["pr"],
-        text(signoff, "url"),
-        text(signoff, "reason")
+        "[mesa] {advisor} read PR #{} ({}) and asks for changes before it signs it off:\n{}\nPush them, wait for the checks, then report done again.",
+        review["pr"],
+        text(review, "url"),
+        text(review, "reason")
     );
     let sent = send::sent_with(call, author, &prompt, None, send::Flags::default());
     let why = match sent {
@@ -244,13 +239,13 @@ pub(crate) fn decided(
 }
 
 /// The session `author` works again: what it says next is news.
-fn unmark(call: &Call, author: &str) -> Result<(), Failure> {
+pub(crate) fn unmark(call: &Call, author: &str) -> Result<(), Failure> {
     let file = crate::profile::context::path_of(call, "reports");
     let changed = ledger::change(Path::new(&file), |mut state| {
         let explicit = state["explicit"].as_object_mut()?;
         if explicit
             .get(author)
-            .is_some_and(|r| r.get("signoff").is_some())
+            .is_some_and(|r| r.get("advisor").is_some())
         {
             explicit.shift_remove(author);
         }

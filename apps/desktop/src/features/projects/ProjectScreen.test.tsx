@@ -12,7 +12,11 @@ import {
   PROJECTS,
   press,
   renderWithMesa,
+  testBot,
 } from '@/lib/testing';
+import { BotsContext, useBots } from '../bots/useBots';
+import { SessionComposer } from './overview/SessionComposer';
+import { useOverviewState } from './overview/useOverviewState';
 import { ProjectScreen } from './ProjectScreen';
 
 const PROJECT = PROJECTS[0] as (typeof PROJECTS)[number];
@@ -254,4 +258,37 @@ test('the Impact tab, after Vault, shows Impact scoped to the project', async ()
     `In the last 7 days in ${PROJECT.name}, Mesa caught 1 question the rules missed, across 1 session.`,
   );
   expect(calls).toContainEqual(['--json', 'impact', '--days', '7', '--project', PROJECT.name]);
+});
+
+test('the composer starts a session with another advisor than its project has, and what it checks', async () => {
+  const { bridge } = fakeBridge({
+    'bots list': () => envelope(['sage', 'harbour'].map((n) => testBot(n, { advisorLines: 400 }))),
+  });
+  const project = { ...PROJECT, overrides: { advisor: { name: 'sage' } } };
+  function Screen() {
+    return (
+      <BotsContext value={useBots({ sessions: [], navigateLatest: () => undefined })}>
+        <SessionComposer
+          project={project}
+          state={useOverviewState(project)}
+          busy={false}
+          onStart={(input) => void started.push(input)}
+        />
+      </BotsContext>
+    );
+  }
+  const started: unknown[] = [];
+  const byTestId = await renderWithMesa(<Screen />, bridge);
+  const field = document.getElementById('session-advisor') as HTMLSelectElement;
+  expect([...field.options].map((option) => option.text)).toEqual([
+    'Sage (project)',
+    'No advisor',
+    'Sage',
+    'Harbour',
+  ]);
+  await choose(field, 'harbour');
+  await choose(byTestId('advisor-checks')[0], 'pull-request');
+  const form = byTestId('project-session-form')[0] as HTMLFormElement;
+  await act(async () => form.requestSubmit());
+  expect(started).toMatchObject([{ advisor: 'harbour', advisorChecks: 'pull-request' }]);
 });

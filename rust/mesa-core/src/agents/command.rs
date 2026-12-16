@@ -254,10 +254,10 @@ pub fn review_deny(agent: &str, review: Option<&Value>) -> Vec<String> {
     }
 }
 
-/// The deny rules of a lead's sessions (bots/signoff/): a review's, and it never pushes.
+/// The deny rules of an advisor's sessions (bots/advisor/): a review's, and it never pushes.
 /// shortcut: Codex has no such rules, and `git -C <dir> push` gets past these; the forge's branch
 /// protection is what holds then.
-pub fn lead_deny(agent: &str) -> Vec<String> {
+pub fn advisor_deny(agent: &str) -> Vec<String> {
     deny(
         agent,
         &[

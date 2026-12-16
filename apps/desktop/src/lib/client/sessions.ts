@@ -355,6 +355,10 @@ export const sessionsCommands = {
       from?: string;
       /** Its additional projects, each in a worktree on its branch (implies `worktree`). */
       with?: readonly string[];
+      /** The advisor it asks and checks with, or `none`; unset is its project's. */
+      advisor?: string;
+      /** What that advisor checks, comma-separated; unset is both. */
+      advisorChecks?: string;
     },
     Recorded<SessionRecord>
   >(
@@ -373,6 +377,8 @@ export const sessionsCommands = {
       parent,
       from,
       with: extra,
+      advisor,
+      advisorChecks,
     }) => [
       'open',
       ...(from ? [`--from=${from}`, '--exact-goal'] : []),
@@ -385,6 +391,8 @@ export const sessionsCommands = {
       ...(branch?.trim() ? [`--branch=${branch.trim()}`] : []),
       ...(worktree ? ['--worktree'] : []),
       ...(checkout ? [`--checkout=${checkout}`] : []),
+      ...(advisor ? [`--advisor=${advisor}`] : []),
+      ...(advisorChecks ? [`--advisor-checks=${advisorChecks}`] : []),
       ...(terminal ? ['--terminal'] : []),
       ...(run ? [`--run=${run}`] : []),
       ...(general ? ['--general'] : []),

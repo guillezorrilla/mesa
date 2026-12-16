@@ -14,7 +14,7 @@ use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, fail, usage_error};
 
 /// project-file.ts `PROJECT_OVERRIDES`.
-const OVERRIDES: [&str; 13] = [
+const OVERRIDES: [&str; 15] = [
     "worktrees.base",
     "worktrees.fetch",
     "worktrees.sparseDirectories",
@@ -26,7 +26,9 @@ const OVERRIDES: [&str; 13] = [
     "git.pullRequestRecipe",
     "terminal.theme",
     "logs.panel",
-    "signoff.human",
+    "advisor.name",
+    "advisor.checks",
+    "advisor.human",
     "check",
 ];
 
@@ -71,17 +73,21 @@ fn set_override(call: &Call) -> Result<ExitCode, ExitCode> {
         );
         return Ok(usage_error(json, &message));
     }
-    if dotted == "signoff.human" {
+    if dotted.starts_with("advisor.") {
         // What a bot's work waits for is not the bot's to change.
         use crate::bots::crew::{Crew, refuse_from_a_bot};
         Crew::load(call)
-            .and_then(|crew| refuse_from_a_bot(&crew, "what a person signs off"))
+            .and_then(|crew| refuse_from_a_bot(&crew, "what the advisor of a project checks"))
             .map_err(|f| f.answer(json))?;
     }
     let value = match call.one("value") {
         Some(text) => Some(override_value(dotted, text).map_err(|f| f.answer(json))?),
         None => None,
     };
+    if let (true, Some(name)) = (dotted == "advisor.name", &value) {
+        let name = name.as_str().unwrap_or_default();
+        crate::bots::advisor::link::named(call, name).map_err(|f| f.answer(json))?;
+    }
     let keys: Vec<String> = dotted.split('.').map(String::from).collect();
     let mut next = set(&file, &keys, value.as_ref());
     // The old name would otherwise outlive a carry set or unset under the new one.

@@ -258,6 +258,7 @@ pub(crate) fn start(call: &Call, config: Value, bot: &Value) -> Result<Home, Fai
         automation: None,
         review: None,
         bot: text("name"),
+        advisor: None,
     };
     match crate::sessions::start::open::opened(call, config, &open).ok_or_else(unopened)? {
         Opened::Started(record, _, warning, _) => {

@@ -64,6 +64,18 @@ test('decisions.keys.set puts the key on stdin and never in argv', () => {
   expect(set.stdin?.(args)).toBe('cf-test-key');
 });
 
+test('sessions.open names the advisor and what it checks', () => {
+  const open = sessionsCommands['sessions.open'].argv;
+  expect(open({ project: 'lantern-cove', advisor: 'sage', advisorChecks: 'plan' })).toEqual([
+    'open',
+    '--no-parent',
+    '--advisor=sage',
+    '--advisor-checks=plan',
+    '--',
+    'lantern-cove',
+  ]);
+});
+
 test("sessions.open names each additional project with --with=, before the session's branch", () => {
   const open = sessionsCommands['sessions.open'].argv;
   expect(open({ project: 'lantern-cove', with: ['tide-pool', 'harbor'], worktree: true })).toEqual([

@@ -11,7 +11,7 @@ export type ItemDraft = { from: string; title: string; goal: string };
 /**
  * The composer's open state, where a session starts, the agent picked (back to the project's
  * own when that changes), the imported item it starts from, if any, the other projects it also
- * works in, and whether native history shows.
+ * works in, its advisor, and whether native history shows.
  */
 export function useOverviewState(project: ProjectRow) {
   const [location, setLocation] = useState<'main' | 'worktree'>('main');
@@ -19,6 +19,9 @@ export function useOverviewState(project: ProjectRow) {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [draft, setDraft] = useState<ItemDraft>();
   const [additional, setAdditional] = useState<string[]>([]);
+  /** The advisor picked for this session: its project's while empty. */
+  const [advisor, setAdvisor] = useState('');
+  const [advisorChecks, setAdvisorChecks] = useState('');
   const [selectedAgent, setSelectedAgent] = useState<Agent>(
     (project.agent as Agent | undefined) ?? DEFAULT_AGENT,
   );
@@ -39,5 +42,9 @@ export function useOverviewState(project: ProjectRow) {
     setDraft,
     additional,
     setAdditional,
+    advisor,
+    setAdvisor,
+    advisorChecks,
+    setAdvisorChecks,
   };
 }

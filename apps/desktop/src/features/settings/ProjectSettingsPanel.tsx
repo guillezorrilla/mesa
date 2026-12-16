@@ -9,7 +9,6 @@ import {
   ScrollText,
   ShieldAlert,
   Trash2,
-  UserCheck,
 } from 'lucide-react';
 import { useState } from 'react';
 import { warningOf } from '@/components/Toast';
@@ -20,8 +19,10 @@ import { ProjectField } from '@/features/sessions/fields/ProjectField';
 import { useAct } from '@/lib/useAct';
 import { useCommand, useRun } from '@/lib/useCommand';
 import { label, options } from './controls/options';
+import { orInherit } from './controls/orInherit';
 import { TextField } from './controls/TextField';
 import { commaList } from './controls/textLists';
+import { AdvisorSection } from './project/AdvisorSection';
 import { ApproveScriptsDialog, type PendingScripts } from './project/ApproveScriptsDialog';
 import { CheckRow } from './project/CheckRow';
 import { profileValue } from './project/profileValue';
@@ -33,11 +34,6 @@ import { useSettings } from './useSettings';
 
 type Worktrees = NonNullable<ProjectRow['overrides']['worktrees']>;
 
-/** An empty field leaves the override out, so the profile's setting applies. */
-const orInherit = (parse: (text: string) => { value: unknown }) => (text: string) => {
-  const { value } = parse(text);
-  return { value: Array.isArray(value) && !value.length ? undefined : value };
-};
 const branch = (text: string) => ({ value: text.trim() || undefined });
 
 /**
@@ -253,28 +249,7 @@ export function ProjectSettingsPanel(props: { onChanged: () => void }) {
               onSave={(value) => save('git.pullRequestRecipe', value)}
             />
           </SettingSection>
-          <SettingSection
-            id="project-signoff"
-            title="Sign-off"
-            description="What a bot that signs off pull requests always leaves to you"
-          >
-            <SettingRow
-              icon={UserCheck}
-              title="Paths a person signs off"
-              description="Files, folders or patterns. Migrations, dependencies and CI always come to you."
-              keywords="project sign off lead human review paths"
-              htmlFor="project-signoff-human"
-              control={
-                <TextField
-                  id="project-signoff-human"
-                  value={project.overrides.signoff?.human?.join(', ') ?? ''}
-                  placeholder="e.g. billing, db/*.sql"
-                  parse={orInherit(commaList)}
-                  onSave={(value) => save('signoff.human', value)}
-                />
-              }
-            />
-          </SettingSection>
+          <AdvisorSection project={project} disabled={acting} onSave={save} />
           <SettingSection
             id="project-check"
             title="Check"

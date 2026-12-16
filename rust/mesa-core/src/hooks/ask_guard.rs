@@ -5,6 +5,7 @@ use std::process::ExitCode;
 
 use serde_json::json;
 
+use crate::bots::advisor::reads;
 use crate::cli::dispatch::Call;
 use crate::cli::output::{say_data, usage_error};
 
@@ -40,33 +41,7 @@ pub(crate) fn allowed(command: &str) -> bool {
     {
         return false;
     }
-    let mut quote = None;
-    for c in text.chars() {
-        match quote {
-            Some('\'') => {
-                if c == '\'' {
-                    quote = None;
-                }
-            }
-            Some(_) => {
-                if c == '"' {
-                    quote = None;
-                } else if matches!(c, '`' | '$' | '\\') {
-                    return false;
-                }
-            }
-            None if c == '\'' || c == '"' => quote = Some(c),
-            None => {
-                if matches!(
-                    c,
-                    ';' | '&' | '|' | '<' | '>' | '`' | '$' | '(' | ')' | '\n' | '\r' | '\\'
-                ) {
-                    return false;
-                }
-            }
-        }
-    }
-    quote.is_none()
+    !text.contains('\\') && reads::commands(text).is_some_and(|all| all.len() == 1)
 }
 
 #[cfg(test)]

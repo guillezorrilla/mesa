@@ -269,6 +269,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         automation: None,
         review: None,
         bot: None,
+        advisor: value("advisor").map(|name| (name, value("advisor-checks"))),
     };
     // lifecycle.ts `open` with `guardrail: { yes }`, a person starting it from the phone (its
     // `guardrail` option, which no flag carries): the goal passes the guardrail first.

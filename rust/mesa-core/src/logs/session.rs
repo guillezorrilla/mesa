@@ -135,6 +135,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         automation: None,
         review: None,
         bot: None,
+        advisor: None,
     };
     let how = match gate {
         crate::decisions::guardrail_gate::Gate::Through(how) => how,

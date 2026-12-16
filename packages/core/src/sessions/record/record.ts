@@ -328,6 +328,14 @@ const SessionRecordFields = z.strictObject({
   handoffFrom: z.string().regex(SHORT_ID).optional(),
   /** Its parent, when the parent's own `mesa stop` ended it: its ended news then rides quietly. */
   stoppedBy: z.string().regex(SHORT_ID).optional(),
+  /** The advisor it was started with, by id: its own or its project's; no id is none. */
+  advisor: z
+    .strictObject({
+      from: z.enum(['session', 'project']),
+      id: z.string().optional(),
+      checks: z.array(z.enum(['plan', 'pull-request'])).optional(),
+    })
+    .optional(),
   resumedFrom: z.string().optional(),
   resumedBy: z.string().optional(),
   /**

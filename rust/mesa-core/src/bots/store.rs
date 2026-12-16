@@ -47,10 +47,16 @@ fn schema() -> S {
         ("branchPrefix", opt(line())),
         ("budgetUsdPerWeek", opt(num(0.0, f64::MAX))),
         ("showInSessions", opt(Bool)),
-        // The lead whose verdict its pull requests wait for; and of a lead, the most lines it signs
-        // off without the person (bots/signoff/).
-        ("signoff", opt(line())),
-        ("signoffLines", opt(PosInt)),
+        // Its advisor and what that checks, both when it does not say; and of an advisor, the most
+        // lines it signs off without the person (bots/advisor/).
+        ("advisor", opt(line())),
+        (
+            "advisorChecks",
+            opt(crate::shared::schema::list(Enum(
+                crate::bots::advisor::link::CHECKS,
+            ))),
+        ),
+        ("advisorLines", opt(PosInt)),
         // Where it cannot be asked, and who may ask it beside the person (bots/asks).
         (
             "asksOff",

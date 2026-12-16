@@ -1,0 +1,15 @@
+Usage: mesa advisor record <pr> <verdict> --reason <string> [flags]
+
+For an advisor, from its own session: its one verdict on a pull request, signed-off, changes or needs-you. Mesa posts it as one comment, sends changes to the session that wrote it, and lets the report that waited go; it never merges or approves
+
+Flags:
+  --reason <string>   Why, or each change to make
+  --project <string>  Its project; default: the advisor's
+  --head <string>     The commit that was reviewed, as advisor check gives it; refused when the pull request has moved on
+  --by <string>       The worker of yours that reviewed it, when you did not
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

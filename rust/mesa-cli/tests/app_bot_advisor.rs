@@ -1,4 +1,4 @@
-//! The app cases of sign-off (ADR-0039): a lead's verdict on the pull requests of other bots.
+//! The app cases of sign-off (ADR-0039): an advisor's verdict on the pull requests of other bots.
 #![cfg(debug_assertions)]
 
 mod common;
@@ -8,12 +8,8 @@ use common::{Live, case};
 use serde_json::{Value, json};
 
 #[test]
-fn bots_signoff_record_help() {
-    case(
-        "bots-signoff-record-help",
-        &["bots", "signoff", "record", "--help"],
-        0,
-    );
+fn advisor_record_help() {
+    case("advisor-record-help", &["advisor", "record", "--help"], 0);
 }
 
 /// A gh that knows PR #12 and keeps each comment it is asked to post.
@@ -49,23 +45,23 @@ fn pr(live: &Live, branch: &str, state: &str, head: &str, path: &str) {
     live.write("list.json", &all.to_string());
 }
 
-/// `scout`, whose worker `work0001` wrote PR #12 on sonnet, and the lead `lead` it waits for.
-fn led() -> Live {
+/// `scout`, whose worker `work0001` wrote PR #12 on sonnet, and the advisor `advisor` it waits for.
+fn advised() -> Live {
     let live = with_claude();
     let project = live.home.join("code/lantern-cove");
     let remote = "https://github.com/acme/lantern-cove.git";
     live.git(&project, &["remote", "add", "origin", remote]);
     live.tool("gh", GH);
-    let lead = [
+    let advisor = [
         "create",
-        "lead",
+        "advisor",
         "--template",
-        "eng-lead",
+        "advisor",
         "--project",
         "lantern-cove",
     ];
-    done(&live, &lead);
-    set(&live, &["signoff", "Lead"]);
+    done(&live, &advisor);
+    set(&live, &["advisor", "Advisor"]);
     live.session(
         "home0001",
         json!({"bot": "scout", "permissionMode": "trust"}),
@@ -90,15 +86,18 @@ fn ledger(live: &Live) -> Value {
     serde_json::from_str(&live.read(".mesa/default/reports.json")).unwrap()
 }
 
-fn lead_home(live: &Live) -> String {
-    let home = done(live, &["show", "lead"])["home"].clone();
+fn advisor_log(live: &Live) -> Value {
+    live.json(&["advisor", "log", "--json"], &[])["data"].clone()
+}
+
+fn advisor_home(live: &Live) -> String {
+    let home = done(live, &["show", "advisor"])["home"].clone();
     home.as_str().unwrap().to_owned()
 }
 
 fn record(live: &Live, home: &str, verdict: &str) -> Value {
     let args = [
-        "bots",
-        "signoff",
+        "advisor",
         "record",
         "12",
         verdict,
@@ -112,44 +111,44 @@ fn record(live: &Live, home: &str, verdict: &str) -> Value {
 }
 
 #[test]
-fn a_bot_waits_for_a_lead_and_no_other() {
-    let live = led();
-    assert_eq!(done(&live, &["show", "scout"])["signoff"], "lead");
-    for (bot, lead, why) in [
-        ("lead", "lead", "its own work"),
-        ("lead", "scout", "is no lead"),
+fn a_bot_waits_for_an_advisor_and_no_other() {
+    let live = advised();
+    assert_eq!(done(&live, &["show", "scout"])["advisor"], "advisor");
+    for (bot, advisor, why) in [
+        ("advisor", "advisor", "an advisor has none"),
+        ("scout", "scout", "is no advisor"),
         ("scout", "nobody", "no bot nobody"),
     ] {
-        let args = ["bots", "set", bot, "signoff", lead];
+        let args = ["bots", "set", bot, "advisor", advisor];
         let (_, message) = refused(&live, &args, &[]);
         assert!(message.contains(why), "{message}");
     }
-    let (_, message) = refused(&live, &["bots", "remove", "lead"], &[]);
+    let (_, message) = refused(&live, &["bots", "remove", "advisor"], &[]);
     assert!(message.contains("scout"), "{message}");
-    done(&live, &["set", "lead", "name", "chief"]);
-    assert_eq!(done(&live, &["show", "scout"])["signoff"], "chief");
+    done(&live, &["set", "advisor", "name", "chief"]);
+    assert_eq!(done(&live, &["show", "scout"])["advisor"], "chief");
 }
 
 #[test]
 fn a_done_report_waits_for_the_verdict_and_goes_with_it() {
-    let live = led();
+    let live = advised();
     let (status, said) = report(&live);
     assert_eq!(status, Some(0), "{said}");
-    assert!(said.contains("lead signs off PR #12"), "{said}");
+    assert!(said.contains("advisor signs off PR #12"), "{said}");
     // Nobody hears of it yet, and its turn's end is no news either.
     let kept = ledger(&live);
     assert_eq!(kept["pending"], json!([]));
     assert_eq!(kept["explicit"]["work0001"]["kind"], "blocked");
-    let home = lead_home(&live);
-    let asked = once(&live, &format!("typed-{home}"), "signoff check 12");
+    let home = advisor_home(&live);
+    let asked = once(&live, &format!("typed-{home}"), "advisor check 12");
     assert!(asked.contains("scout's session work0001"), "{asked}");
-    let waits = done(&live, &["signoffs"]);
+    let waits = advisor_log(&live);
     assert_eq!(
-        (&waits[0]["state"], &waits[0]["lead"]),
-        (&json!("waiting"), &json!("lead"))
+        (&waits[0]["state"], &waits[0]["advisor"]),
+        (&json!("waiting"), &json!("advisor"))
     );
 
-    let args = ["bots", "signoff", "check", "12", "--json"];
+    let args = ["advisor", "check", "12", "--json"];
     let case = live.json(&args, &inside(&home))["data"].clone();
     assert_eq!(
         (&case["ready"], &case["forced"]),
@@ -177,11 +176,14 @@ fn a_done_report_waits_for_the_verdict_and_goes_with_it() {
     );
     let message = news["message"].as_str().unwrap();
     assert!(
-        message.contains("Tide alarms ring") && message.contains("PR #12 signed off by lead"),
+        message.contains("Tide alarms ring") && message.contains("PR #12 signed off by advisor"),
         "{message}"
     );
     let comment = live.read("comments");
-    assert!(comment.contains("**Signed off**, says lead"), "{comment}");
+    assert!(
+        comment.contains("**Signed off**, says advisor"),
+        "{comment}"
+    );
     assert!(comment.contains("Reviewed by Claude Code (opus); written by Claude Code (sonnet)."));
     assert!(!comment.contains("@rosa"), "{comment}");
     let inbox = live.json(&["notifications", "--json"], &[])["data"].to_string();
@@ -196,9 +198,7 @@ fn a_done_report_waits_for_the_verdict_and_goes_with_it() {
         case["do"].as_str().unwrap().contains("verdict already"),
         "{case}"
     );
-    let again = [
-        "bots", "signoff", "record", "12", "changes", "--reason", "x",
-    ];
+    let again = ["advisor", "record", "12", "changes", "--reason", "x"];
     assert_eq!(refused(&live, &again, &inside(&home)).0, "usage");
     assert_eq!(report(&live).0, Some(0));
     assert_eq!(live.read("comments"), comment);
@@ -206,7 +206,7 @@ fn a_done_report_waits_for_the_verdict_and_goes_with_it() {
 
 #[test]
 fn checks_come_before_the_review() {
-    let live = led();
+    let live = advised();
     for (state, why) in [
         ("FAILURE", "its checks fail: ci"),
         ("PENDING", "have not finished: ci"),
@@ -216,50 +216,42 @@ fn checks_come_before_the_review() {
         assert_ne!(status, Some(0));
         assert!(said.contains("not ready") && said.contains(why), "{said}");
     }
-    assert_eq!(done(&live, &["signoffs"]), json!([]));
-    assert_eq!(done(&live, &["show", "lead"])["home"], Value::Null);
+    assert_eq!(advisor_log(&live), json!([]));
+    assert_eq!(done(&live, &["show", "advisor"])["home"], Value::Null);
     live.session(
-        "lead0001",
-        json!({"bot": "lead", "model": "opus", "permissionMode": "trust"}),
+        "advi0001",
+        json!({"bot": "advisor", "model": "opus", "permissionMode": "trust"}),
     );
-    let args = ["bots", "signoff", "check", "12", "--json"];
-    let case = live.json(&args, &inside("lead0001"))["data"].clone();
+    let args = ["advisor", "check", "12", "--json"];
+    let case = live.json(&args, &inside("advi0001"))["data"].clone();
     assert_eq!(case["ready"], false);
     assert!(
         case["do"].as_str().unwrap().contains("review nothing"),
         "{case}"
     );
-    let wrong = [
-        "bots",
-        "signoff",
-        "record",
-        "12",
-        "signed-off",
-        "--reason",
-        "x",
-    ];
-    let (_, message) = refused(&live, &wrong, &inside("lead0001"));
+    let wrong = ["advisor", "record", "12", "signed-off", "--reason", "x"];
+    let (_, message) = refused(&live, &wrong, &inside("advi0001"));
     assert!(message.contains("not ready"), "{message}");
 }
 
 #[test]
 fn some_changes_are_a_persons_whatever_the_review_says() {
-    let live = led();
+    let live = advised();
     let human = [
         "projects",
         "set",
         "lantern-cove",
-        "signoff.human",
+        "advisor.human",
         "[billing]",
     ];
     live.json(&[&human[..], &["--json"]].concat(), &[]);
     assert_eq!(refused(&live, &human, &inside("work0001")).0, "usage");
     live.session(
-        "lead0001",
-        json!({"bot": "lead", "model": "opus", "permissionMode": "trust"}),
+        "advi0001",
+        json!({"bot": "advisor", "model": "opus", "permissionMode": "trust"}),
     );
     pr(&live, "feat/tide", "SUCCESS", "a1", "billing/rates.rs");
-    let said = record(&live, "lead0001", "signed-off");
+    let said = record(&live, "advi0001", "signed-off");
     assert_eq!(said["state"], "needs-you");
     assert!(
         said["forced"][0]
@@ -270,8 +262,8 @@ fn some_changes_are_a_persons_whatever_the_review_says() {
     // A file moved out of a kept folder is a change to it too.
     pr(&live, "feat/tide", "SUCCESS", "a1", "src/rates.rs");
     live.write("moved", "billing/rates.rs\n");
-    let check = ["bots", "signoff", "check", "12", "--json"];
-    let case = live.json(&check, &inside("lead0001"))["data"].clone();
+    let check = ["advisor", "check", "12", "--json"];
+    let case = live.json(&check, &inside("advi0001"))["data"].clone();
     assert!(case["forced"].to_string().contains("billing/rates.rs"));
     assert!(live.read("comments").contains("**Needs a person**"));
     let inbox = live.json(&["notifications", "--json"], &[])["data"].to_string();
@@ -280,18 +272,17 @@ fn some_changes_are_a_persons_whatever_the_review_says() {
 
 #[test]
 fn a_review_runs_on_another_model_than_the_author() {
-    let live = led();
+    let live = advised();
     live.session(
-        "lead0001",
-        json!({"bot": "lead", "model": "claude-sonnet-5-5", "permissionMode": "trust"}),
+        "advi0001",
+        json!({"bot": "advisor", "model": "claude-sonnet-5-5", "permissionMode": "trust"}),
     );
     live.session(
         "read0001",
-        json!({"parent": "lead0001", "model": "opus", "permissionMode": "trust"}),
+        json!({"parent": "advi0001", "model": "opus", "permissionMode": "trust"}),
     );
     let args = [
-        "bots",
-        "signoff",
+        "advisor",
         "record",
         "12",
         "signed-off",
@@ -300,35 +291,35 @@ fn a_review_runs_on_another_model_than_the_author() {
         "--reason",
         "Good",
     ];
-    let (_, message) = refused(&live, &args, &inside("lead0001"));
+    let (_, message) = refused(&live, &args, &inside("advi0001"));
     assert!(message.contains("--by"), "{message}");
     let (_, message) = refused(
         &live,
         &[&args[..], &["--by", "work0001"]].concat(),
-        &inside("lead0001"),
+        &inside("advi0001"),
     );
     assert!(message.contains("no session of yours"), "{message}");
     let said = live.json(
         &[&args[..], &["--by", "read0001", "--json"]].concat(),
-        &inside("lead0001"),
+        &inside("advi0001"),
     );
     assert_eq!(said["data"]["reviewer"]["session"], "read0001");
-    // Only a lead signs off, and it has no other power over a pull request.
+    // Only an advisor signs off, and it has no other power over a pull request.
     assert_eq!(refused(&live, &args, &inside("work0001")).0, "usage");
     for never in [
         &["prs", "merge", "lantern-cove", "12"][..],
         &["git", "push", "lantern-cove"],
     ] {
-        let (_, message) = refused(&live, never, &inside("lead0001"));
+        let (_, message) = refused(&live, never, &inside("advi0001"));
         assert!(message.contains("never merges"), "{message}");
     }
 }
 
 #[test]
 fn changes_that_reach_nobody_go_to_the_parent() {
-    let live = led();
+    let live = advised();
     report(&live);
-    let home = lead_home(&live);
+    let home = advisor_home(&live);
     // work0001 has no window, so nothing can be typed into it.
     let said = record(&live, &home, "changes");
     assert!(
@@ -346,29 +337,32 @@ fn changes_that_reach_nobody_go_to_the_parent() {
 }
 
 #[test]
-fn a_lead_that_cannot_be_asked_leaves_it_to_the_person() {
-    let live = led();
-    done(&live, &["pause", "lead"]);
+fn an_advisor_that_cannot_be_asked_leaves_it_to_the_person() {
+    let live = advised();
+    done(&live, &["pause", "advisor"]);
     assert_eq!(report(&live).0, Some(0));
-    let news = ledger(&live)["pending"][0].clone();
-    assert!(
-        news["message"].as_str().unwrap().contains("lead is paused"),
-        "{news}"
-    );
-    assert_eq!(done(&live, &["signoffs"])[0]["state"], "needs-you");
-}
-
-#[test]
-fn a_bot_without_its_lead_gets_its_reports_back() {
-    let live = led();
-    report(&live);
-    set(&live, &["signoff", ""]);
     let news = ledger(&live)["pending"][0].clone();
     assert!(
         news["message"]
             .as_str()
             .unwrap()
-            .contains("no longer has a lead"),
+            .contains("advisor is paused"),
+        "{news}"
+    );
+    assert_eq!(advisor_log(&live)[0]["state"], "needs-you");
+}
+
+#[test]
+fn a_bot_without_its_advisor_gets_its_reports_back() {
+    let live = advised();
+    report(&live);
+    set(&live, &["advisor", ""]);
+    let news = ledger(&live)["pending"][0].clone();
+    assert!(
+        news["message"]
+            .as_str()
+            .unwrap()
+            .contains("no longer has an advisor"),
         "{news}"
     );
     // And the next one goes straight to its parent.
@@ -377,32 +371,24 @@ fn a_bot_without_its_lead_gets_its_reports_back() {
 
 #[test]
 fn a_verdict_is_on_the_commit_that_was_reviewed() {
-    let live = led();
+    let live = advised();
     report(&live);
-    let home = lead_home(&live);
-    let check = ["bots", "signoff", "check", "12", "--json"];
+    let home = advisor_home(&live);
+    let check = ["advisor", "check", "12", "--json"];
     let case = live.json(&check, &inside(&home))["data"].clone();
     assert!(case["do"].as_str().unwrap().contains("--head a1"), "{case}");
     pr(&live, "feat/tide", "SUCCESS", "b2", "src/tide.rs");
     for head in [&["--head", "a1"][..], &[]] {
-        let args = [
-            "bots",
-            "signoff",
-            "record",
-            "12",
-            "signed-off",
-            "--reason",
-            "x",
-        ];
+        let args = ["advisor", "record", "12", "signed-off", "--reason", "x"];
         let (_, message) = refused(&live, &[&args[..], head].concat(), &inside(&home));
         assert!(message.contains("at commit b2 now"), "{message}");
     }
-    assert_eq!(done(&live, &["signoffs"])[0]["state"], "waiting");
+    assert_eq!(advisor_log(&live)[0]["state"], "waiting");
 }
 
 #[test]
 fn a_report_on_a_merged_pull_request_goes_to_the_parent() {
-    let live = led();
+    let live = advised();
     let show = live.read("show.json").replace("OPEN", "MERGED");
     live.write("show.json", &show);
     let (status, said) = report(&live);
@@ -410,12 +396,12 @@ fn a_report_on_a_merged_pull_request_goes_to_the_parent() {
     let news = ledger(&live)["pending"][0].clone();
     assert_eq!(news["kind"], "done");
     let message = news["message"].as_str().unwrap();
-    assert!(message.contains("not signed off by lead: it is merged"));
+    assert!(message.contains("not signed off by advisor: it is merged"));
 }
 
 #[test]
 fn a_second_session_on_a_pull_request_loses_no_report() {
-    let live = led();
+    let live = advised();
     report(&live);
     let tree = live.home.join("trees/tide");
     live.session(
@@ -429,7 +415,7 @@ fn a_second_session_on_a_pull_request_loses_no_report() {
     let news = ledger(&live)["pending"].clone();
     assert_eq!(news.as_array().unwrap().len(), 1, "{news}");
     assert_eq!(news[0]["child"], "work0001");
-    let waits = done(&live, &["signoffs"]);
+    let waits = advisor_log(&live);
     assert_eq!(
         (&waits[0]["state"], &waits[0]["author"]["session"]),
         (&json!("waiting"), &json!("work0002"))
@@ -438,21 +424,25 @@ fn a_second_session_on_a_pull_request_loses_no_report() {
 
 #[test]
 fn a_renamed_bot_keeps_its_waiting_reports() {
-    let live = led();
+    let live = advised();
     report(&live);
     set(&live, &["name", "ranger"]);
-    assert_eq!(done(&live, &["signoffs"])[0]["author"]["bot"], "ranger");
-    done(&live, &["set", "ranger", "signoff", ""]);
+    assert_eq!(advisor_log(&live)[0]["author"]["bot"], "ranger");
+    done(&live, &["set", "ranger", "advisor", ""]);
     let news = ledger(&live)["pending"][0].clone();
-    assert!(news["message"].to_string().contains("no longer has a lead"));
+    assert!(
+        news["message"]
+            .to_string()
+            .contains("no longer has an advisor")
+    );
 }
 
-/// A lead's claude is told what it may never run.
+/// An advisor's claude is told what it may never run.
 #[test]
-fn a_leads_claude_refuses_to_push_or_merge() {
-    let live = led();
+fn an_advisors_claude_refuses_to_push_or_merge() {
+    let live = advised();
     report(&live);
-    let argv = common::bots::argv(&live, &lead_home(&live));
+    let argv = common::bots::argv(&live, &advisor_home(&live));
     for rule in [
         "Bash(git push:*)",
         "Bash(gh pr merge:*)",

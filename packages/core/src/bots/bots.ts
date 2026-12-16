@@ -2,6 +2,7 @@ import type { Agent } from '../agents/names.js';
 import type { AutomationRule } from '../automations/schema.js';
 import type { AutomationRun } from '../automations/state.js';
 import type { SourceId } from '../sources/sources.js';
+import type { AdvisorCheck } from './advice.js';
 
 // What `mesa bots` prints (ADR-0039), as the app reads it. The records, their rules and their
 // checks are the CLI's: rust/mesa-core/src/bots/.
@@ -31,10 +32,12 @@ export type Bot = {
   /** What it may cost a week, estimated, before its presets stop; 0 is no budget. */
   budgetUsdPerWeek: number;
   showInSessions: boolean;
-  /** The lead its pull requests wait for (CONTEXT.md, Sign-off). */
-  signoff?: string;
-  /** Makes it a lead: the most changed lines it signs off by itself. */
-  signoffLines?: number;
+  /** The advisor it and its sessions ask and check with (CONTEXT.md, Advisor). */
+  advisor?: string;
+  /** What that advisor checks; both when it does not say. */
+  advisorChecks?: AdvisorCheck[];
+  /** Makes it an advisor: the most changed lines it signs off by itself. */
+  advisorLines?: number;
   /** Where it cannot be asked: `all`, or each place that is off. */
   asksOff?: string[];
   /** Who may ask it there beside the person: a login, or one of one place as `github:pebble`. */

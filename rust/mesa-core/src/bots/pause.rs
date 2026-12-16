@@ -69,11 +69,13 @@ fn update(
 }
 
 pub(crate) fn pause(call: &Call) -> Result<ExitCode, Failure> {
-    each(call, |name| {
+    let done = each(call, |name| {
         alone(call, name, |bot| {
             paused(call, bot, call.values.given("stop-workers"))
         })
-    })
+    });
+    crate::bots::advisor::pass::overdue(call);
+    done
 }
 
 /// `bot` paused, or paused already: nothing new reaches it from the first write on, then its Home's

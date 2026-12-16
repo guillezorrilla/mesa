@@ -241,6 +241,7 @@ fn resolve(call: &Call) -> Result<ExitCode, ExitCode> {
         automation: None,
         review: None,
         bot: None,
+        advisor: None,
     };
     let opened = crate::sessions::start::open::opened(call, config, &open)
         .ok_or_else(|| broken("the new session's settings"))?;

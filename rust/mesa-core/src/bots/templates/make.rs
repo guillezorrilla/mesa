@@ -33,7 +33,7 @@ fn fields(call: &Call, config: &Value, template: &Value, given: &New) -> Vec<(St
         .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
         .collect();
     let has = |fields: &[(String, String)], key: &str| fields.iter().any(|(k, _)| k == key);
-    for key in ["permissionMode", "avatar", "signoffLines"] {
+    for key in ["permissionMode", "avatar", "advisorLines"] {
         let value = match &template[key] {
             Value::String(text) => text.clone(),
             Value::Number(number) => number.to_string(),
@@ -49,7 +49,7 @@ fn fields(call: &Call, config: &Value, template: &Value, given: &New) -> Vec<(St
         fields.push(("skills".to_owned(), skills.join(",")));
     }
     let chosen = has(&fields, "agent") || has(&fields, "model");
-    if template.get("signoffLines").is_some() && !chosen {
+    if template.get("advisorLines").is_some() && !chosen {
         let project = given.fields.iter().find(|(key, _)| *key == "project");
         let author = create::default_agent(call, config, project.map(|(_, project)| *project));
         fields.extend(reviewer(config, &author.unwrap_or_default()));
@@ -57,7 +57,7 @@ fn fields(call: &Call, config: &Value, template: &Value, given: &New) -> Vec<(St
     fields
 }
 
-/// The agent and model of a lead, not those its authors run on by default: Claude Code when it is
+/// The agent and model of an advisor, not those its authors run on by default: Claude Code when it is
 /// there, as only its rules also keep a session from pushing or approving.
 fn reviewer(config: &Value, author: &str) -> Vec<(String, String)> {
     let there = |agent: &str| {

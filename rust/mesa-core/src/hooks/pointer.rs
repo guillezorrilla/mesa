@@ -62,7 +62,18 @@ pub(crate) fn started_pointer(
         .as_ref()
         .is_some_and(|c| c["sessions"]["guidelines"] == true);
     let profile = crate::profile::context::current(call);
-    Some(pointer(started, &profile, cwd, decisions, guidelines))
+    let mut said = pointer(started, &profile, cwd, decisions, guidelines);
+    let id = started["id"].as_str()?;
+    let link = crate::bots::crew::Crew::load(call)
+        .and_then(|crew| crate::bots::advisor::link::of_session(call, &crew, id));
+    if let Ok(Some(link)) = link {
+        said.push('\n');
+        said.push_str(&crate::bots::advisor::link::brief(
+            &link,
+            started["agent"].as_str()?,
+        ));
+    }
+    Some(said)
 }
 
 /// sessions/native/instructions.ts `mesaPointer`: the session, how to reach Mesa and the vault,

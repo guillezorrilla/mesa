@@ -31,8 +31,9 @@ const FIELDS: &[(&str, &str)] = &[
     ("branchPrefix", NEXT),
     ("budgetUsdPerWeek", NOW),
     ("showInSessions", NOW),
-    ("signoff", NOW),
-    ("signoffLines", NOW),
+    ("advisor", NOW),
+    ("advisorChecks", NOW),
+    ("advisorLines", NOW),
     ("asks", NOW),
     ("asks.jira", NOW),
     ("asks.github", NOW),
@@ -55,8 +56,9 @@ const OPTIONAL: &[&str] = &[
     "branchPrefix",
     "budgetUsdPerWeek",
     "showInSessions",
-    "signoff",
-    "signoffLines",
+    "advisor",
+    "advisorChecks",
+    "advisorLines",
 ];
 /// More workers at once than this is a typing mistake.
 const MAX_WORKERS: u64 = 100;
@@ -148,15 +150,16 @@ pub(crate) fn put(bot: &mut Value, key: &str, text: &str) -> Result<(), Failure>
                 return Err(usage(message));
             }
         },
-        "signoffLines" => match text.parse::<u64>() {
+        "advisorLines" => match text.parse::<u64>() {
             Ok(lines) if lines > 0 => json!(lines),
             _ => {
                 let message = format!(
-                    "signoffLines is how many changed lines a lead signs off by itself, such as 400, not {text}"
+                    "advisorLines is how many changed lines an advisor signs off by itself, such as 400, not {text}"
                 );
                 return Err(usage(message));
             }
         },
+        "advisorChecks" => json!(crate::bots::advisor::link::checks(text)?),
         "budgetUsdPerWeek" => match text.parse::<f64>() {
             Ok(usd) if usd.is_finite() && usd >= 0.0 => crate::shared::js_json::number(usd),
             _ => {

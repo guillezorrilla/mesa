@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Switch } from '@/components/ui/switch';
 import { ProjectField } from '@/features/sessions/fields/ProjectField';
+import { AdvisorField } from '../advisor/AdvisorField';
 import { botLabel, botName } from '../botName';
 import { ModelFields } from './ModelFields';
 import { MODES } from './modes';
@@ -26,8 +27,8 @@ const Group = (props: { title: string; children: ReactNode }) => (
 export function BotSettings(props: {
   draft: BotDraft;
   projects: readonly ProjectRow[] | undefined;
-  /** The other bots that sign off pull requests, by name. */
-  leads: readonly string[];
+  /** The bots that can advise this one, by name. */
+  advisors: readonly string[];
   agreed: boolean;
   onAgree: (agreed: boolean) => void;
 }) {
@@ -228,27 +229,27 @@ export function BotSettings(props: {
             />
           }
         />
-        {props.leads.length > 0 && (
+        {props.advisors.length > 0 && (
           <SettingLine
-            label="Signed off by"
-            htmlFor="bot-signoff"
-            hint="Its pull requests wait for this bot before they reach you"
-            waits={waits('signoff')}
+            label="Advisor"
+            htmlFor="bot-advisor"
+            hint={
+              words.advisor && words.advisorChecks !== 'pull-request' && agent === 'codex'
+                ? 'It answers their questions first. Mesa asks Codex for its plan, and cannot hold it.'
+                : 'It answers their questions first, and checks their work before it reaches you'
+            }
             control={
-              <div className="w-40">
-                <NativeSelect
-                  id="bot-signoff"
-                  value={words.signoff}
-                  onChange={({ target }) => edit({ signoff: target.value })}
-                >
-                  <NativeSelectOption value="">Nobody</NativeSelectOption>
-                  {props.leads.map((name) => (
-                    <NativeSelectOption key={name} value={name}>
-                      {botLabel(name)}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelect>
-              </div>
+              <AdvisorField
+                id="bot-advisor"
+                advisors={props.advisors}
+                others={[['', 'Nobody']]}
+                value={words.advisor}
+                checks={words.advisorChecks}
+                onAdvisor={(advisor) =>
+                  edit(advisor ? { advisor } : { advisor, advisorChecks: '' })
+                }
+                onChecks={(advisorChecks) => edit({ advisorChecks })}
+              />
             }
           />
         )}
