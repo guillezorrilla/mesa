@@ -230,6 +230,119 @@ fn sessions_model_and_mode_change_a_live_session() {
     );
 }
 
+/// A live Code Mode conversation in a Terminal session, last written by Claude Code 2.1.337, with a
+/// `claude` on PATH that answers its version as `installed` and prints its other arguments.
+fn code_mode_session(live: &Live, id: &str, fields: serde_json::Value, installed: &str) {
+    const CONVERSATION: &str = "5f0c6a52-27a4-4f4e-9d1e-3c1b2f0a9e11";
+    live.tool(
+        "claude",
+        &format!(
+            r#"case "$1" in --version) echo '{installed} (Claude Code)'; exit 0 ;; agents) echo '[]'; exit 0 ;; esac
+printf '%s\n' "$@" > "$HOME/claude-args""#
+        ),
+    );
+    live.write(
+        &format!(".claude/projects/-lantern/{CONVERSATION}.jsonl"),
+        concat!(
+            r#"{"type":"user","version":"2.1.337","message":{"role":"user","content":"Add a lantern"}}"#,
+            "\n",
+            r#"{"type":"repl-mode","replMode":true}"#,
+            "\n"
+        ),
+    );
+    let mut record = fields;
+    record["agentSessionId"] = CONVERSATION.into();
+    live.session(id, record);
+}
+
+/// A Claude Code that cannot resume Code Mode in `claude -p`: the row says its Chat reads the
+/// transcript, and the switch to Structured is refused before its agent is stopped. A newer one
+/// installed under it switches as any session does.
+#[test]
+fn sessions_code_mode_chat_reads_the_transcript_on_an_older_claude() {
+    for (installed, chat) in [("2.1.337", Some("transcript")), ("2.1.348", None)] {
+        let live = Live::new();
+        let id = "c0de5678";
+        let window = live.window("sleep 60");
+        let tmux = serde_json::json!({"socket": "mesa", "session": "mesa", "window": window});
+        code_mode_session(&live, id, serde_json::json!({"tmux": tmux}), installed);
+        let board = live.json(&["sessions", "--json"], &[]);
+        let row = board["data"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["id"] == id)
+            .unwrap();
+        assert_eq!(row["alive"], true, "{row}");
+        assert_eq!(row["chat"].as_str(), chat, "{row}");
+        if chat.is_some() {
+            let (code, out, _) =
+                live.run(&["sessions", "view", id, "structured", "--json"], "", &[]);
+            assert_eq!(code, Some(2), "{out}");
+            assert!(
+                out.contains("Code Mode") && out.contains("2.1.339"),
+                "{out}"
+            );
+        }
+    }
+}
+
+/// An interrupted Claude turn fires no Stop hook: its transcript says the agent rests, until the
+/// next prompt's hook.
+#[test]
+fn sessions_an_interrupted_claude_turn_reads_idle() {
+    let live = Live::new();
+    let (id, conversation) = ("c0dedead", "7a1d2c11-90be-4c55-8f0a-6d2f1b7c3e02");
+    live.tool("claude", "echo '[]'");
+    let window = live.window("sleep 60");
+    let tmux = serde_json::json!({"socket": "mesa", "session": "mesa", "window": window});
+    live.session(
+        id,
+        serde_json::json!({"tmux": tmux, "agentSessionId": conversation}),
+    );
+    let state = |prompted: &str| {
+        let event = serde_json::json!({"at": prompted, "agent": "claude",
+            "event": "UserPromptSubmit", "mesaSessionId": id, "agentSessionId": conversation,
+            "payload": {"session_id": conversation}});
+        live.write(
+            &format!(".mesa/default/sessions/events/{id}.jsonl"),
+            &format!("{event}\n"),
+        );
+        let board = live.json(&["sessions", "--json"], &[]);
+        let rows = board["data"].as_array().unwrap();
+        rows.iter().find(|r| r["id"] == id).unwrap()["lastState"]["state"].clone()
+    };
+    let stopped = serde_json::json!({"type": "user", "timestamp": "2026-01-01T10:00:05.000Z", "message":
+        {"role": "user", "content": [{"type": "text", "text": "[Request interrupted by user]"}]}});
+    live.write(
+        &format!(".claude/projects/-lantern/{conversation}.jsonl"),
+        &format!("{stopped}\n{{\"type\":\"last-prompt\"}}\n"),
+    );
+    assert_eq!(state("2026-01-01T10:00:01.000Z"), "idle");
+    assert_eq!(state("2026-01-01T10:00:09.000Z"), "working");
+}
+
+/// The host keeps a Code Mode conversation in Code Mode: `claude -p` is told so in its settings.
+#[test]
+fn host_resumes_a_code_mode_conversation_in_code_mode() {
+    let live = Live::new();
+    let id = "c0de9abc";
+    code_mode_session(
+        &live,
+        id,
+        serde_json::json!({"view": "structured"}),
+        "2.1.348",
+    );
+    let (code, out, err) = live.run(&["host", id], "", &[]);
+    assert_eq!(code, Some(0), "{out}{err}");
+    let args = live.read("claude-args");
+    assert!(args.contains("--resume"), "{args}");
+    assert!(
+        args.contains(r#"--settings={"env":{"CLAUDE_CODE_EXPERIMENTAL_CODE_MODE":"1"}}"#),
+        "{args}"
+    );
+}
+
 /// `sessions <id> --children` as an agent in a window reads it (MESA_SESSION_ID): its crew's
 /// agent-view rows, oldest first, each with its newest report.
 #[test]

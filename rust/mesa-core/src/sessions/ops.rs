@@ -484,8 +484,8 @@ fn resize(call: &Call) -> Option<ExitCode> {
     Some(say_data(call.json, &data, &text))
 }
 
-/// sessions/host/interrupt.ts `interruptSession`: a Structured session's agent stopped mid-turn
-/// through its host's socket, `{"type":"interrupt"}` and one reply line back (socket.ts askHost).
+/// `mesa interrupt`: a Claude Code or Codex session's agent stopped mid-turn, a Structured one
+/// through its host's socket and a Terminal one with Esc in its window.
 fn interrupt(call: &Call) -> Option<ExitCode> {
     use crate::cli::output::{fail, usage_error};
     let id = call.arg("session");
@@ -493,13 +493,12 @@ fn interrupt(call: &Call) -> Option<ExitCode> {
         Ok((_, found)) => found,
         Err(code) => return Some(code),
     };
-    if found.get("view").and_then(Value::as_str) != Some("structured") {
-        let message = format!(
-            "session {id} is not in Structured view; in its terminal, Esc interrupts the agent"
-        );
+    let text = |k: &str| found.get(k).and_then(Value::as_str);
+    if text("kind") != Some("interactive") || !matches!(text("agent"), Some("claude" | "codex")) {
+        let message = format!("session {id} is not a Claude Code or Codex session");
         return Some(usage_error(call.json, &message));
     }
-    if let Err(why) = interrupt_host(call, id) {
+    if let Err(why) = interrupt_turn(call, &Value::Object(found)) {
         let message = format!("session {id}: {why}");
         return Some(fail(call.json, "agent_unavailable", &message));
     }

@@ -265,3 +265,56 @@ test('a turn that edited files closes with their card, and See all opens the dif
   );
   expect(onOpenDiff).toHaveBeenCalled();
 });
+
+test('a Code Mode chat lists each script and what it did, and Stop interrupts its terminal', async () => {
+  const run: ChatRun = {
+    id: 'steps:s',
+    at,
+    text: 'Ran 1 command, edited 1 file',
+    from: 'steps',
+    steps: [
+      { id: 's', status: 'done', line: 'Add a lantern to the notes', script: true },
+      { id: 'b', status: 'done', line: 'Bash ls' },
+      { id: 'e', status: 'done', line: 'Edited notes.txt +1 -0' },
+    ],
+    edits: [{ path: 'notes.txt', added: 1, removed: 0 }],
+  };
+  const { bridge, calls } = fakeBridge({
+    chat: () => envelope(chatOf([said('you', 'Add a lantern'), run])),
+    interrupt: () => envelope({ session: 'a1b2c3d4', interrupted: true, receipt: null }),
+  });
+  const row = managedRow('a1b2c3d4', { chat: 'transcript' });
+  const byTestId = await renderWithMesa(
+    <ChatPanel sessionId="a1b2c3d4" row={row} acting={false} onSend={() => {}} />,
+    bridge,
+  );
+  const steps = [...(byTestId('chat-messages')[0]?.querySelectorAll('details li') ?? [])];
+  expect(steps.map((step) => step.textContent)).toEqual(run.steps.map((step) => step.line));
+  expect(byTestId('chat-messages')[0]?.textContent).toContain('notes.txt');
+  await click(document.querySelector<HTMLButtonElement>('button[aria-label^="Stop"]') ?? undefined);
+  expect(calls).toContainEqual(['--json', 'interrupt', '--', 'a1b2c3d4']);
+});
+
+test('a prompt the chat cannot answer offers the terminal', async () => {
+  const { bridge } = fakeBridge({
+    chat: () => envelope(chatOf([])),
+    prompt: () => envelope({ status: 'unsupported', session: 'a1b2c3d4', reason: 'In the pane' }),
+  });
+  const row = managedRow('a1b2c3d4', {
+    chat: 'transcript',
+    lastState: { state: 'waiting-question', confidence: 0.95, at, source: 'hook' },
+  });
+  const onTerminal = vi.fn();
+  const byTestId = await renderWithMesa(
+    <ChatPanel
+      sessionId="a1b2c3d4"
+      row={row}
+      acting={false}
+      onSend={() => {}}
+      onTerminal={onTerminal}
+    />,
+    bridge,
+  );
+  await click(byTestId('session-prompt')[0]?.querySelector('button') ?? undefined);
+  expect(onTerminal).toHaveBeenCalled();
+});

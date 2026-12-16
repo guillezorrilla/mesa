@@ -14,8 +14,8 @@ const LABEL: Record<string, string> = {
   'blue-yellow': 'Blue-yellow',
   custom: 'Custom',
   terminal: 'Terminal',
-  chat: 'Chat (beta)',
-  structured: 'Structured (beta)',
+  chat: 'Chat',
+  structured: 'Structured',
   ...Object.fromEntries(Object.entries(TERMINAL_PRESETS).map(([id, { label }]) => [id, label])),
 };
 /** The word for one of core's choices. */

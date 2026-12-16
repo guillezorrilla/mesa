@@ -3,6 +3,7 @@
 pub mod antigravity;
 pub mod capabilities;
 pub mod claude_background;
+pub mod code_mode;
 pub mod codex_rollout;
 pub mod command;
 pub mod commands;

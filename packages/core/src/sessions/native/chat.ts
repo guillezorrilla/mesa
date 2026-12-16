@@ -34,6 +34,8 @@ export type ChatStepLine = {
   id: string;
   line: string;
   status: string;
+  /** A Code Mode script: `line` is what it set out to do, and the steps after it what it did. */
+  script?: true;
   /** The ids of the workers a `mesa worker` call started, read from what it printed; none for another step. */
   workers?: string[];
 };

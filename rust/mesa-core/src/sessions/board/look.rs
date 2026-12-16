@@ -401,12 +401,16 @@ fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Result<Vec<Value>, 
     };
     let rows = crew_news(rows, &tasks, &latest, &asking);
     let logs_dir = sessions.join("logs");
+    let installed = crate::agents::code_mode::installed();
     let mut rows: Vec<Value> = rows
         .into_iter()
         .map(|mut row| {
             if row["managed"] == true {
                 let log = logs_dir.join(format!("{}.log", row["id"].as_str().unwrap_or_default()));
                 row["hasOutputLog"] = json!(log.exists());
+                if chat_reads_transcript(&row, &installed) {
+                    row["chat"] = json!("transcript");
+                }
             }
             row
         })
@@ -476,6 +480,21 @@ fn look(call: &Call, scope: &str, reconcile: bool) -> Option<Result<Vec<Value>, 
     } else {
         Some(Ok(rows))
     }
+}
+
+/// Whether Chat shows live Terminal session `row` from its transcript, its agent running on, as
+/// `mesa sessions view` cannot restart it in Structured view (code_mode::terminal_only).
+fn chat_reads_transcript(row: &Value, installed: &crate::agents::code_mode::Installed) -> bool {
+    row["agent"] == "claude"
+        && row["kind"] == "interactive"
+        && row["alive"] == true
+        && row["view"] != "structured"
+        && row["background"].is_null()
+        && row["endedAt"].is_null()
+        && row["agentSessionId"]
+            .as_str()
+            .and_then(|id| crate::usage::readers::transcript("claude", id).flatten())
+            .is_some_and(|file| crate::agents::code_mode::terminal_only(&file, installed))
 }
 
 /// store.update's `{...current, ...patch}` of what a look changed: each field `value` sets apart
@@ -1092,7 +1111,7 @@ fn agent_row(
         None
     };
     let dead = window.is_some_and(|w| w["dead"] == true);
-    let moved_on = event.and_then(|e| super::codex::moved_on(found, e, now_ms, tail.as_deref()));
+    let moved_on = event.and_then(|e| super::moved_on(found, e, now_ms, tail.as_deref()));
     let last_output = tail
         .as_deref()
         .and_then(|t| crate::agents::screen::last_line(agent, t))

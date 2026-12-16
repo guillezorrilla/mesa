@@ -16,7 +16,8 @@ import { usePendingPrompt } from './usePendingPrompt';
  * what each means. The card takes the keys when it shows, so a key meant for the composer answers
  * nothing; a number key selects that option and Enter gives it (orca's select, then confirm); the
  * option pressed spins until the answer is in. A typed answer
- * where it takes one, or why Mesa cannot answer it. `prompt` is the one its chat's follow
+ * where it takes one, or why Mesa cannot answer it, with a button to the terminal that can
+ * (`onTerminal`). `prompt` is the one its chat's follow
  * streamed, else the card reads it.
  */
 export function PendingPromptCard(props: {
@@ -24,6 +25,8 @@ export function PendingPromptCard(props: {
   prompt?: PendingPrompt;
   /** Leaves the keyboard where it is: the card is one of several. */
   quiet?: boolean;
+  /** Shows the session's terminal, where a prompt Mesa cannot answer is answered. */
+  onTerminal?: () => void;
   className?: string;
 }) {
   const { prompt, acting, pressed, answer } = usePendingPrompt(props.session, props.prompt);
@@ -34,10 +37,27 @@ export function PendingPromptCard(props: {
   }, [shown, props.quiet]);
   if (!prompt) return null;
   if (prompt.status === 'unsupported') {
+    if (!props.onTerminal)
+      return (
+        <Muted data-testid="session-prompt" className={cn('mx-4 mt-3', props.className)}>
+          {prompt.reason}
+        </Muted>
+      );
     return (
-      <Muted data-testid="session-prompt" className={cn('mx-4 mt-3', props.className)}>
-        {prompt.reason}
-      </Muted>
+      <section
+        data-testid="session-prompt"
+        aria-label="The agent waits on an answer"
+        className={cn(
+          'mx-4 mt-3 flex items-center gap-3 rounded-xl border bg-card p-4 text-sm',
+          props.className,
+        )}
+      >
+        <ShieldQuestion aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+        <p className="min-w-0 flex-1">The agent waits on an answer only its terminal can take.</p>
+        <Button size="sm" onClick={props.onTerminal}>
+          Answer in the terminal
+        </Button>
+      </section>
     );
   }
   const question = prompt.kind === 'question';

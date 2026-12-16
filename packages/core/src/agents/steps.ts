@@ -3,7 +3,16 @@
 // read under agents/<agent>/steps.ts; this file holds the shapes and the pass they share.
 
 /** What a tool call did, by the kind of work, as orca's chat words and draws it. */
-export type ToolKind = 'read' | 'search' | 'list' | 'command' | 'web' | 'agent' | 'plan' | 'other';
+export type ToolKind =
+  | 'read'
+  | 'search'
+  | 'list'
+  | 'command'
+  | 'web'
+  | 'agent'
+  | 'plan'
+  | 'script'
+  | 'other';
 
 /** Where a tool call or an edit is: still running, done, or failed. */
 export type StepStatus = 'running' | 'done' | 'failed';

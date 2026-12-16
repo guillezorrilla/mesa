@@ -59,6 +59,7 @@ fn plain_step_line(step: &Step) -> Value {
             removed,
             ..
         } => (step.status, format!("Edited {path} +{added} -{removed}")),
+        StepKind::Tool { kind: "script", .. } => (step.status, script_line(step)),
         StepKind::Tool { name, target, .. } => (
             step.status,
             js_trim(&format!(
@@ -68,14 +69,37 @@ fn plain_step_line(step: &Step) -> Value {
             .to_owned(),
         ),
     };
-    json!({"id": step.id, "status": status, "line": clip(&line, LINE)})
+    let mut line = json!({"id": step.id, "status": status, "line": clip(&line, LINE)});
+    if is_script(step) {
+        line["script"] = json!(true);
+    }
+    line
 }
 
-/// step-words.ts runSentence: a run in one sentence, its clauses in first-seen order.
+/// What a Code Mode script set out to do, as the agent described it.
+fn script_line(step: &Step) -> String {
+    match &step.kind {
+        StepKind::Tool { target, .. } if !target.is_empty() => clip(target, LINE),
+        _ => "Ran a script".to_owned(),
+    }
+}
+
+fn is_script(step: &Step) -> bool {
+    matches!(step.kind, StepKind::Tool { kind: "script", .. })
+}
+
+/// step-words.ts runSentence: a run in one sentence, its clauses in first-seen order; a script
+/// counts only when nothing it did is there to count, and one alone reads as what it set out to do.
 fn run_sentence(steps: &[&Step]) -> String {
     let mut clauses: Vec<(&str, usize)> = Vec::new();
     let mut edited: Vec<&str> = Vec::new();
-    for step in steps {
+    if let [step] = steps
+        && is_script(step)
+    {
+        return script_line(step);
+    }
+    let only_scripts = steps.iter().all(|s| is_script(s));
+    for step in steps.iter().filter(|s| only_scripts || !is_script(s)) {
         let key = match &step.kind {
             StepKind::Tool { kind, .. } => kind,
             StepKind::Edit { path, .. } => {
@@ -109,6 +133,7 @@ fn run_sentence(steps: &[&Step]) -> String {
                     "command" => ("Ran", "command", "commands"),
                     "web" => ("Searched the web", "time", "times"),
                     "agent" => ("Ran", "agent", "agents"),
+                    "script" => ("Ran", "script", "scripts"),
                     "plan" => ("Updated the plan", "time", "times"),
                     _ => ("Used", "tool", "tools"),
                 };
@@ -372,7 +397,11 @@ mod tests {
                 output: String::new(),
             },
         };
+        let script = tool("script");
+        assert_eq!(run_sentence(&[&script]), "Ran a script");
+        assert_eq!(run_sentence(&[&script, &script]), "Ran 2 scripts");
         let (a, b, c) = (tool("command"), tool("command"), tool("plan"));
+        assert_eq!(run_sentence(&[&script, &a]), "Ran 1 command");
         assert_eq!(
             run_sentence(&[&a, &b, &c]),
             "Ran 2 commands, updated the plan"
