@@ -108,6 +108,9 @@ fn run_schema() -> S {
                 ("ticket", opt(text())),
                 ("login", opt(text())),
                 ("refused", opt(Bool)),
+                // When it was written, and since when asks there are held (bots/asks/brake.rs).
+                ("said", opt(Time)),
+                ("held", opt(Time)),
             ]),
         ),
         (

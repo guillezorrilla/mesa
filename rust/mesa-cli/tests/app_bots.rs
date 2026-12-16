@@ -615,7 +615,12 @@ fn a_bots_workers_have_its_settings_and_its_limit_in_any_project() {
         (&made["permissionMode"], &made["parent"]),
         (&json!("edits"), &json!(home))
     );
-    assert!(argv(&live, &id).contains("--permission-mode\nacceptEdits\n"));
+    let words = argv(&live, &id);
+    assert!(words.contains("--permission-mode\nacceptEdits\n"));
+    assert!(
+        words.contains("a line of its own: (from a Mesa bot)"),
+        "{words}"
+    );
 
     let second = ["worker", "lantern-cove", "draw the chart"];
     let (code, message) = refused(&live, &second, &env);

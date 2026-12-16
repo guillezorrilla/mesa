@@ -28,6 +28,9 @@ const TriggerSchema = z.strictObject({
   ticket: z.string().optional(),
   login: z.string().optional(),
   refused: z.boolean().optional(),
+  // When it was written, and since when asks there are held for the person's yes.
+  said: z.iso.datetime().optional(),
+  held: z.iso.datetime().optional(),
 });
 const RunSchema = z.strictObject({
   id: z.string().regex(ULID),

@@ -351,7 +351,7 @@ fn a_comment_on_a_github_pull_request_asks_and_a_stranger_is_named_until_allowed
     let text = typed(&live, &ran[0], "gh pr comment");
     assert_eq!(
         text,
-        "[mesa] The person asked you on pull request #7 (https://github.com/acme/lantern-cove/pull/7), in https://github.com/acme/lantern-cove/pull/7#c3\n\nIs the table right?\n\nAnswer there with gh pr comment.\n"
+        "[mesa] The person asked you on pull request #7 (https://github.com/acme/lantern-cove/pull/7), in https://github.com/acme/lantern-cove/pull/7#c3\n\nIs the table right?\n\nAnswer there with gh pr comment. End a comment there with a line of its own: (from a Mesa bot)\n"
     );
     // One notice for one stranger, however often they ask.
     let refused: Vec<_> = asks(&live)
@@ -405,7 +405,7 @@ fn a_comment_on_a_bitbucket_pull_request_asks() {
     let ran = tick(&live);
     let text = typed(&live, &ran[0], "twg");
     assert!(
-        text.contains("Read the table\n\nAnswer there with twg."),
+        text.contains("Read the table\n\nAnswer there with twg. End a comment there with a line of its own: (from a Mesa bot)"),
         "{text}"
     );
     let trigger = runs(&live)
@@ -570,4 +570,112 @@ fn show_says_each_place_of_the_project_and_what_keeps_one_from_asking() {
         (&github["state"], &github["next"]),
         (&json!("not-connected"), &json!("gh auth login --web"))
     );
+}
+
+/// The open pull requests of lantern-cove, each with what the person's account wrote on it: the
+/// comment `<number>-<n>` a minute after the one before.
+fn written(live: &Live, on: &[(u64, &[&str])]) {
+    let pr = |(number, texts): &(u64, &[&str])| {
+        let url = format!("https://github.com/acme/lantern-cove/pull/{number}");
+        let comment = |(n, text): (usize, &&str)| {
+            json!({"id": format!("{number}-{n}"), "author": {"login": "harbor"}, "viewerDidAuthor": true, "body": text,
+                "createdAt": format!("2099-01-02T09:{n:02}:00Z"), "url": format!("{url}#{n}")})
+        };
+        let comments: Vec<Value> = texts.iter().enumerate().map(comment).collect();
+        json!({"number": number, "url": url, "headRefName": "fix-tide", "isCrossRepository": false,
+            "statusCheckRollup": [], "reviews": [], "comments": comments})
+    };
+    let prs: Vec<Value> = on.iter().map(pr).collect();
+    live.write("gh-prs.json", &json!(prs).to_string());
+}
+
+/// A home whose bot is asked on pull requests, past its baseline.
+fn on_pull_requests() -> Live {
+    let live = with_claude();
+    origin(&live, "https://github.com/acme/lantern-cove.git");
+    written(&live, &[(7, &[]), (8, &[])]);
+    tick(&live);
+    live
+}
+
+#[test]
+fn a_bots_marked_comment_asks_nobody_and_the_person_still_does_after_it_or_quoting_it() {
+    let live = on_pull_requests();
+    let marked = "@mesa scout the table is right\n\n(from a Mesa bot)";
+    written(&live, &[(7, &[marked])]);
+    tick(&live);
+    assert_eq!(asks(&live), []);
+    let quote = "@mesa scout is it?\n\n> the table is right\n>\n> (from a Mesa bot)";
+    written(&live, &[(7, &[marked, "@mesa scout look again", quote])]);
+    tick(&live);
+    let found: Vec<String> = asks(&live).into_iter().map(|a| a.1).collect();
+    assert_eq!(found, ["comment:7-1", "comment:7-2"]);
+}
+
+#[test]
+fn bots_that_ask_each_other_without_the_mark_are_held_at_the_fourth_with_one_notice_each() {
+    let live = on_pull_requests();
+    let make = [
+        "bots",
+        "create",
+        "otter",
+        "--project",
+        "lantern-cove",
+        "--purpose",
+        "Watch",
+        "--json",
+    ];
+    live.json(&make, &[]);
+    tick(&live);
+    let said: Vec<&str> = (0..10)
+        .map(|n| ["@mesa scout go on", "@mesa otter go on"][n % 2])
+        .collect();
+    for n in 1..=said.len() {
+        written(&live, &[(7, &said[..n])]);
+        tick(&live);
+    }
+    let held = || {
+        let all = runs(&live);
+        let pending = all
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|r| r["status"] == "pending");
+        let ids = pending.map(|r| {
+            (
+                r["id"].as_str().unwrap().to_owned(),
+                r["trigger"]["value"].clone(),
+            )
+        });
+        ids.collect::<Vec<_>>()
+    };
+    let values: Vec<Value> = held().into_iter().map(|h| h.1).collect();
+    assert_eq!(
+        values,
+        ["comment:7-6", "comment:7-7", "comment:7-8", "comment:7-9"]
+    );
+    let notices = || live.json(&["notifications", "--json"], &[])["data"].to_string();
+    for bot in ["scout", "otter"] {
+        let title = format!(
+            "New asks of {bot} on https://github.com/acme/lantern-cove/pull/7 wait for you"
+        );
+        assert_eq!(notices().matches(&title).count(), 1, "{}", notices());
+    }
+    assert!(
+        notices().contains("may be bots answering each other"),
+        "{}",
+        notices()
+    );
+    assert!(!notices().contains("asks before it runs"), "{}", notices());
+    // Elsewhere the bot is still asked, and what is approved goes on.
+    written(&live, &[(7, &said), (8, &["@mesa scout look"])]);
+    tick(&live);
+    assert_eq!(asks(&live).pop().unwrap().1, "comment:8-0");
+    assert_eq!(held().len(), 4);
+    for (id, _) in held() {
+        live.json(&["automations", "approve", &id, "--json"], &[]);
+    }
+    tick(&live);
+    assert_eq!(held(), []);
+    assert!(!notices().contains("wait for you"), "{}", notices());
 }

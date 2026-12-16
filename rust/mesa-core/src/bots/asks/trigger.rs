@@ -7,6 +7,7 @@ use serde_json::{Map, Value, json};
 use crate::automations::forges::Pulls;
 use crate::automations::trackers::View;
 use crate::bots::asks::look::{Look, stamp};
+use crate::bots::asks::mark::is_marked;
 use crate::bots::asks::settings::{is_on, key, may_ask};
 use crate::shared::schema::js_trim;
 use crate::shared::untrusted::typeable;
@@ -76,11 +77,15 @@ impl Place<'_> {
             return None;
         }
         let ask = ask_of(&comment.text, self.name)?;
+        if is_marked(&comment.text) {
+            return None;
+        }
         self.seen.insert(seen, json!(self.at));
         let value = format!("comment:{}", comment.id);
         let mut trigger = asked(self.bot, self.place, value, Some(&comment.by), self.at);
         trigger["url"] = json!(comment.url);
         trigger["excerpt"] = json!(ask);
+        trigger["said"] = json!(crate::shared::state::iso(comment.at));
         Some(trigger)
     }
 
@@ -228,6 +233,7 @@ fn of_tickets(place: &mut Place, look: &Look, views: &[View], now: i64) -> Vec<V
                 let value = format!("label:{id}");
                 let mut ask = asked(place.bot, place.place, value, own.by.as_ref(), place.at);
                 ask["url"] = ticket["url"].clone();
+                ask["said"] = json!(crate::shared::state::iso(own.at.unwrap_or(now)));
                 asks.push(ask);
             }
         }
