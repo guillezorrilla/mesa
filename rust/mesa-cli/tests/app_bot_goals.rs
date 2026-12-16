@@ -50,6 +50,7 @@ fn a_bot_has_goals_with_milestones_and_readings() {
         .map(|r| &r["value"])
         .collect();
     assert_eq!(values, ["7", "4"]);
+    assert!(goals[0]["createdAt"].is_string());
     assert_eq!(done(&live, &["show", "scout"])["goals"], goals);
     let (_, said, _) = live.run(&["bots", "goals", "scout"], "", &[]);
     assert!(

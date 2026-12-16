@@ -22,14 +22,16 @@ import { usePendingPrompt } from './usePendingPrompt';
 export function PendingPromptCard(props: {
   session: string;
   prompt?: PendingPrompt;
+  /** Leaves the keyboard where it is: the card is one of several. */
+  quiet?: boolean;
   className?: string;
 }) {
   const { prompt, acting, pressed, answer } = usePendingPrompt(props.session, props.prompt);
   const card = useRef<HTMLElement>(null);
   const shown = prompt?.status === 'pending' ? prompt.id : undefined;
   useEffect(() => {
-    if (shown) card.current?.focus();
-  }, [shown]);
+    if (shown && !props.quiet) card.current?.focus();
+  }, [shown, props.quiet]);
   if (!prompt) return null;
   if (prompt.status === 'unsupported') {
     return (

@@ -10,6 +10,7 @@ import {
   waitingForInput,
 } from '@mesa/core/browser';
 import { type BotSession, homeOf } from './useBots';
+import { since } from './when';
 
 /** What a bot's badge says, most pressing first. */
 export type BotState = 'needs-you' | 'working' | 'failed' | 'paused' | 'idle';
@@ -67,6 +68,9 @@ export function botActivity(bot: Bot, sessions: readonly TreeRow[], now: number)
   return { ...of, state: 'idle', line: said || (home ? 'Nothing said yet' : 'Not started yet') };
 }
 
+/** How many of its workers a pause would leave running. */
+export const runningWorkers = ({ workers }: BotActivity) => workers.filter(activeSession).length;
+
 const atWork = (row: BotSession) => activeSession(row) && row.lastState.state === 'working';
 
 /** What failed: the chat itself, or a worker the chat has said nothing since. */
@@ -79,13 +83,4 @@ function failure(home: BotSession | undefined, workers: readonly BotSession[]) {
     )
     .at(-1);
   return worker && `Failed: ${crewTitle(worker)}`;
-}
-
-/** A day as a person says it: today, Monday within the week, else its date. */
-function since(at: string, now: number) {
-  const day = new Date(at);
-  if (day.toDateString() === new Date(now).toDateString()) return 'today';
-  return now - day.getTime() < 6 * 24 * 60 * 60_000
-    ? day.toLocaleDateString(undefined, { weekday: 'long' })
-    : day.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }

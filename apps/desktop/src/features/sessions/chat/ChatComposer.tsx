@@ -1,12 +1,24 @@
 import type { SessionImage } from '@mesa/core';
 import { ArrowUp, Plus, Square, X } from 'lucide-react';
-import { type RefObject, useLayoutEffect, useRef, useState } from 'react';
+import {
+  type Ref,
+  type RefObject,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { IconButton } from '@/components/IconButton';
 import { Kbd } from '@/components/Kbd';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
+import { MentionMenu } from '../mention/MentionMenu';
+import { type MentionFiles, useMentionMenu } from '../mention/useMentionMenu';
 import { SlashMenu } from '../slash/SlashMenu';
 import { useSlashMenu } from '../slash/useSlashMenu';
+
+/** Puts a prompt in the empty composer, with the keyboard; false when it holds a draft. */
+export type FillComposer = (prompt: string) => boolean;
 
 /**
  * Chat's composer, a card docked at the chat's foot: + attaches an image, Enter sends what is
@@ -26,17 +38,37 @@ export function ChatComposer(props: {
   onSend: (prompt: string, form: HTMLFormElement, image?: SessionImage) => void;
   /** Takes a prompt the chat answers itself (`/model` opens its menu): true when it did, so nothing is sent. */
   onCommand?: (prompt: string) => boolean;
+  /** Where the files `@` offers are. */
+  files?: MentionFiles;
   /** The prompt the agent predicts comes next: dim in the empty field, Tab or Right takes it. */
   suggestion?: string;
   /** The field, for a card that gives the keys back when it closes. */
   fieldRef?: RefObject<HTMLTextAreaElement | null>;
+  fillRef?: Ref<FillComposer>;
   /** Stop for an agent mid-turn: Send becomes Stop while the field is empty, and Esc stops it. */
   stop?: { working: boolean; stopping: boolean; onStop: () => void };
 }) {
   const [text, setText] = useState('');
+  const [caret, setCaret] = useState(0);
   const slash = useSlashMenu(props.sessionId, text, setText);
   const own = useRef<HTMLTextAreaElement>(null);
   const field = props.fieldRef ?? own;
+  const mention = useMentionMenu(
+    text,
+    caret,
+    (next, at) => {
+      setText(next);
+      setCaret(at);
+    },
+    field,
+    props.files,
+  );
+  useImperativeHandle(props.fillRef, () => (prompt: string) => {
+    if (text.trim() || props.answerAbove) return false;
+    setText(prompt);
+    field.current?.focus();
+    return true;
+  });
   // shortcut: a web view without field-sizing (Safari before 26.2) grows the field here instead.
   // biome-ignore lint/correctness/useExhaustiveDependencies: it measures the field each time its text changes.
   useLayoutEffect(() => {
@@ -70,6 +102,11 @@ export function ChatComposer(props: {
           <SlashMenu groups={slash.groups} active={slash.active} onPick={slash.pick} />
         </div>
       )}
+      {mention.groups.length > 0 && (
+        <div className="absolute inset-x-0 bottom-full mb-2">
+          <MentionMenu groups={mention.groups} active={mention.active} onPick={mention.pick} />
+        </div>
+      )}
       {image && (
         <div className="mb-2 flex items-center gap-2 px-1 text-xs">
           <img
@@ -95,16 +132,24 @@ export function ChatComposer(props: {
           data-session-input
           name="prompt"
           aria-label={`Message ${props.sessionId}`}
-          placeholder={props.answerAbove ? 'Answer above' : (ghost ?? 'Type / for commands')}
+          placeholder={
+            props.answerAbove
+              ? 'Answer above'
+              : (ghost ?? 'Type / for commands, @ for bots and files')
+          }
           aria-description={ghost ? 'Suggested prompt: Tab or Right arrow takes it' : undefined}
           disabled={props.answerAbove}
           rows={1}
           autoFocus
           className="max-h-60 min-h-8 flex-1 resize-none border-0 bg-transparent px-1.5 py-1.5 shadow-none focus-visible:ring-0 md:text-[15px] dark:bg-transparent"
           value={text}
-          onChange={(event) => setText(event.target.value)}
+          onChange={(event) => {
+            setText(event.target.value);
+            setCaret(event.target.selectionStart);
+          }}
+          onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
           onKeyDown={(event) => {
-            if (slash.onKeyDown(event)) return;
+            if (slash.onKeyDown(event) || mention.onKeyDown(event)) return;
             if (ghost && (event.key === 'Tab' || event.key === 'ArrowRight') && !event.shiftKey) {
               event.preventDefault();
               setText(ghost);

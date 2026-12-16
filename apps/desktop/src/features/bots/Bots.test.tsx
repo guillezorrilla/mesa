@@ -12,6 +12,7 @@ import {
   PROJECTS,
   press,
   renderWithMesa,
+  testBot,
 } from '@/lib/testing';
 import { envelope, failure } from '@/lib/testing/replies';
 import type { WorkspaceView } from '@/lib/workspaceView';
@@ -21,20 +22,8 @@ import { BotsContext, projectSessions, useBots } from './useBots';
 
 beforeEach(() => localStorage.clear());
 
-const bot = (name: string, extra: Partial<Bot> = {}): Bot => ({
-  id: `bot-${name}`,
-  name,
-  avatar: 'fox-blue',
-  agent: 'claude',
-  permissionMode: 'ask',
-  maxWorkers: 2,
-  skills: [],
-  branchPrefix: 'bot/',
-  showInSessions: false,
-  ...extra,
-});
-const scout = bot('scout', { project: 'lantern-cove', branch: 'bot/scout' });
-const standup = bot('daily-standup', { avatar: 'rabbit-pink' });
+const scout = testBot('scout', { project: 'lantern-cove', branch: 'bot/scout' });
+const standup = testBot('daily-standup', { avatar: 'rabbit-pink' });
 const home = managedRow('aaaaaaaa', { bot: 'scout', home: true, children: ['bbbbbbbb'] });
 const worker = managedRow('bbbbbbbb', {
   bot: 'scout',
@@ -147,7 +136,7 @@ test('bots are found by name and by what they are doing', async () => {
 });
 
 test('folded, the group shows four avatars and the rest as a number, and stays folded', async () => {
-  const five = ['ebb', 'flow', 'gull', 'kelp', 'reef'].map((name) => bot(name));
+  const five = ['ebb', 'flow', 'gull', 'kelp', 'reef'].map((name) => testBot(name));
   let { byTestId } = await show(five);
   await click(button('Bots'));
   expect(byTestId('sidebar-bot')).toHaveLength(0);
@@ -175,8 +164,8 @@ test('with no bots the group is its header and New bot', async () => {
 });
 
 test('a goal alone makes a bot, named and drawn from it, and opens its chat', async () => {
-  const { byTestId, views, asked } = await show([bot('keeps-ci-main')], [], {
-    'bots create': (args) => envelope({ ...bot(args.at(-1) ?? ''), receipt: null }),
+  const { byTestId, views, asked } = await show([testBot('keeps-ci-main')], [], {
+    'bots create': (args) => envelope({ ...testBot(args.at(-1) ?? ''), receipt: null }),
   });
   await click(named('New bot'));
   const create = () => byTestId('new-bot-create')[0] as HTMLButtonElement;
@@ -277,4 +266,28 @@ test('Remove says what stops and what stays, and asks first', async () => {
   expect(text).toContain('Its memory note stays in your vault, and its branch bot/scout stays');
   await click(byTestId('remove-bot')[0]);
   expect(asked('bots remove')).toEqual([['--json', 'bots', 'remove', '--stop', '--', 'scout']]);
+});
+
+test('several are paused at once from the group menu, each with its own result', async () => {
+  const { byTestId, asked } = await show([scout, standup], [], {
+    'bots pause': () =>
+      envelope({
+        items: [
+          { name: 'scout', ok: true, result: {} },
+          { name: 'daily-standup', ok: false, error: { code: 'usage', message: 'it is busy' } },
+        ],
+      }),
+  });
+  await click(named('Bots menu'));
+  await click(button('Pause or resume several'));
+  const dialog = byTestId('pause-several-dialog')[0];
+  for (const box of dialog?.querySelectorAll<HTMLElement>('[role="checkbox"]') ?? [])
+    await click(box);
+  await click(byTestId('pause-several')[0]);
+  expect(asked('bots pause')).toEqual([
+    ['--json', 'bots', 'pause', '--', 'scout', 'daily-standup'],
+  ]);
+  expect(
+    [...(dialog?.querySelectorAll('[role="status"]') ?? [])].map((s) => s.textContent),
+  ).toEqual(['Paused', 'Not paused: it is busy']);
 });

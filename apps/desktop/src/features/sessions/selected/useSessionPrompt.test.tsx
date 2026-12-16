@@ -49,3 +49,14 @@ test('a prompt sent stays shown once the CLI says it was sent', async () => {
   });
   expect(byTestId('sent')[0]?.textContent).toBe('chart the tide');
 });
+
+test('a prompt held for a paused bot is not shown as sending', async () => {
+  const { bridge } = fakeBridge({
+    send: () => envelope({ sent: false, bot: 'scout', queued: true, waiting: 'paused', chars: 5 }),
+  });
+  const byTestId = await renderWithMesa(<Probe />, bridge);
+  await act(async () => {
+    await held.prompt?.send('aaaaaaaa', 'chart the tide', document.createElement('form'));
+  });
+  expect(byTestId('sent')[0]?.textContent).toBe('');
+});

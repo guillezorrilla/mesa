@@ -6,7 +6,7 @@ use std::process::ExitCode;
 
 use serde_json::{Value, json};
 
-use crate::bots::store;
+use crate::bots::{dashboard, store};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 
@@ -20,10 +20,11 @@ pub(crate) fn path(name: &str, kind: &str, day: &str) -> String {
     format!("{}/reports/{day}-{kind}.md", folder(name))
 }
 
-/// The bot whose report the vault path `path` is, if it is one.
+/// The bot whose report or dashboard the vault path `path` is, if it is one.
 pub(crate) fn bot_of(path: &str) -> Option<&str> {
     match path.split('/').collect::<Vec<_>>()[..] {
         ["bots", name, "reports", _] if store::is_name(name) => Some(name),
+        ["bots", name, dashboard::FILE] if store::is_name(name) => Some(name),
         _ => None,
     }
 }
@@ -82,9 +83,11 @@ mod tests {
             bot_of(&path("scout", "weekly", "2026-01-02")),
             Some("scout")
         );
+        assert_eq!(bot_of("bots/scout/dashboard.md"), Some("scout"));
         for other in [
             "bots/scout.md",
             "bots/scout/x.md",
+            "bots/scout/dashboard-kept.md",
             "bots/scout/reports/a/b.md",
             "wiki/x.md",
         ] {

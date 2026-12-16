@@ -7,6 +7,7 @@ pub mod command;
 pub mod cost;
 pub mod create;
 pub mod crew;
+pub mod dashboard;
 pub mod fields;
 pub mod fresh;
 pub mod goals;

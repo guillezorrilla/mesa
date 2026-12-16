@@ -1,6 +1,7 @@
-import type { NativeResponse, TreeRow } from '@mesa/core';
+import type { Bot, NativeResponse, TreeRow } from '@mesa/core';
 import { diffable, GENERAL_PROJECT, reviewable, sessionFolder } from '@mesa/core/browser';
 import {
+  Bot as BotIcon,
   GitCompareArrows,
   Globe,
   type LucideIcon,
@@ -9,6 +10,10 @@ import {
   Users,
 } from 'lucide-react';
 import { type ReactNode, useRef } from 'react';
+import { BotAvatar } from '@/features/bots/avatar/BotAvatar';
+import { botLabel } from '@/features/bots/botName';
+import { BotPanel } from '@/features/bots/panel/BotPanel';
+import type { OpenRun } from '@/features/bots/panel/ChatsTab';
 import { LogsPanel } from '@/features/logs/local/LogsPanel';
 import type { LogsActions } from '@/features/logs/local/useSessionLogs';
 import type { Platform } from '@/lib/platform';
@@ -18,24 +23,34 @@ import { RepliesPanel } from '../review/RepliesPanel';
 import { type CrewActions, CrewPanel } from '../selected/CrewPanel';
 import { crewStamp } from '../selected/crewPlan';
 
-/** What a panel was opened on: the reply to review, the page to load. */
-export type PanelTarget = { reviewResponse?: NativeResponse; browserTarget?: { url: string } };
+/** What a panel was opened on: the reply to review, the page to load, the bot's item. */
+export type PanelTarget = {
+  reviewResponse?: NativeResponse;
+  browserTarget?: { url: string };
+  botTarget?: { item: string };
+};
 
 /** What says whether a session can show a panel. */
 export type PanelFacts = {
   row: TreeRow;
   /** It coordinates tasks, so it has a Crew before it has any worker. */
   coordinates: boolean;
+  /** The bot it belongs to. */
+  bot?: Bot;
   /** Its Logs stream and actions, while its project shows the Logs panel. */
   logs?: LogsActions;
 };
 
 /** What a panel's content is drawn from. */
-export type PanelContext = Omit<PanelFacts, 'coordinates'> & {
+export type PanelContext = Omit<PanelFacts, 'coordinates' | 'bot'> & {
   rows?: readonly TreeRow[];
   target: PanelTarget;
   /** The Crew panel's Send and Stop. */
   crew: CrewActions;
+  /** Puts a prompt in the selected session's empty chat composer, while it shows one. */
+  suggest?: (text: string) => boolean;
+  /** Opens a rule's run beside its bot's chat, or that chat. */
+  openRun?: OpenRun;
   /** The pane is over the whole session area. */
   full: boolean;
   /** A menu of the pane is open over the content, which a native view would hide. */
@@ -47,6 +62,8 @@ type Entry = {
   label: string;
   icon: LucideIcon;
   shortcut: string;
+  /** Its name and picture when they are the session's own. */
+  face?: (facts: PanelFacts) => { label: string; picture: ReactNode } | undefined;
   available: (facts: PanelFacts) => boolean;
   /** Something new to see in it, in words; its button wears a dot. */
   alert?: (facts: PanelFacts) => string | undefined;
@@ -74,6 +91,24 @@ function KeptLogs({ logs }: { logs?: LogsActions }) {
  * list read this.
  */
 const PANELS = [
+  {
+    id: 'bot',
+    label: 'Bot',
+    icon: BotIcon,
+    shortcut: 'Mod+Shift+O',
+    face: ({ bot }) =>
+      bot && { label: botLabel(bot.name), picture: <BotAvatar avatar={bot.avatar} size={16} /> },
+    available: ({ bot }) => Boolean(bot),
+    render: ({ row, target, suggest, openRun }) =>
+      row.managed && (
+        <BotPanel
+          row={row}
+          asked={target.botTarget}
+          suggest={row.home ? suggest : undefined}
+          onRun={openRun}
+        />
+      ),
+  },
   {
     id: 'diff',
     label: 'Diff',
@@ -154,3 +189,5 @@ const PANELS = [
 export type SidePanelId = (typeof PANELS)[number]['id'];
 export type SidePanel = Entry & { id: SidePanelId };
 export const SIDE_PANELS: readonly SidePanel[] = PANELS;
+/** A panel as the switch and the menu list it, by its own name and picture. */
+export type ListedPanel = SidePanel & { picture?: ReactNode };

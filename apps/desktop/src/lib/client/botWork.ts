@@ -1,0 +1,150 @@
+import type {
+  BotDashboard,
+  BotGoal,
+  BotItem,
+  BotItemDetail,
+  BotItems,
+  BotMilestone,
+  BotProposal,
+  BotReport,
+} from '@mesa/core';
+import { commandWith, type Recorded } from './spec';
+
+/** What a goal or a milestone can be moved to: the command's word. */
+export type GoalMove = 'pause' | 'resume' | 'done' | 'reopen' | 'remove';
+export type MilestoneFields = { text: string; measure: string; target: string };
+const milestoneFlags = ({ text, measure, target }: MilestoneFields) => [
+  `--text=${text}`,
+  `--measure=${measure}`,
+  `--target=${target}`,
+];
+
+/** What a bot works on and toward: its items, goals, proposals, reports and dashboard. */
+export const botWorkCommands = {
+  'bots.items': commandWith<{ name: string; all?: boolean }, BotItems>(({ name, all }) => [
+    'bots',
+    'items',
+    ...(all ? ['--all'] : []),
+    '--',
+    name,
+  ]),
+  'bots.item': commandWith<{ id: string }, BotItemDetail>(({ id }) => [
+    'bots',
+    'items',
+    'show',
+    '--',
+    id,
+  ]),
+  'bots.itemState': commandWith<{ id: string; state: string }, BotItem>(({ id, state }) => [
+    'bots',
+    'items',
+    'set',
+    '--',
+    id,
+    'state',
+    state,
+  ]),
+  /** The person has seen what happened to it. */
+  'bots.itemSeen': commandWith<{ id: string }, BotItem>(({ id }) => [
+    'bots',
+    'items',
+    'seen',
+    '--',
+    id,
+  ]),
+  /** The settled ones too. */
+  'bots.proposals': commandWith<{ name: string }, BotProposal[]>(({ name }) => [
+    'bots',
+    'proposals',
+    '--all',
+    '--',
+    name,
+  ]),
+  /** `widen` is the person's yes to one that lets the bot do more unasked. */
+  'bots.apply': commandWith<{ id: string; widen?: boolean }, Recorded<BotProposal>>(
+    ({ id, widen }) => ['bots', 'apply', ...(widen ? ['--widen'] : []), '--', id],
+  ),
+  'bots.decline': commandWith<{ id: string }, BotProposal>(({ id }) => [
+    'bots',
+    'decline',
+    '--',
+    id,
+  ]),
+  'bots.undo': commandWith<{ id: string }, Recorded<BotProposal>>(({ id }) => [
+    'bots',
+    'undo',
+    '--',
+    id,
+  ]),
+  'bots.askAgain': commandWith<{ id: string }, BotProposal>(({ id }) => [
+    'bots',
+    'ask-again',
+    '--',
+    id,
+  ]),
+  'bots.goalAdd': commandWith<{ name: string; text: string }, { goal: BotGoal }>(
+    ({ name, text }) => ['bots', 'goals', 'add', '--', name, text],
+  ),
+  'bots.goalEdit': commandWith<{ name: string; id: string; text: string }, { goal: BotGoal }>(
+    ({ name, id, text }) => ['bots', 'goals', 'edit', '--', name, id, text],
+  ),
+  'bots.goalMove': commandWith<{ name: string; id: string; to: GoalMove }, { goal: BotGoal }>(
+    ({ name, id, to }) => ['bots', 'goals', to, '--', name, id],
+  ),
+  'bots.milestoneAdd': commandWith<
+    { name: string; goal: string } & MilestoneFields,
+    { milestone: BotMilestone }
+  >(({ name, goal, text, measure, target }) => [
+    'bots',
+    'milestones',
+    'add',
+    `--measure=${measure}`,
+    ...(target ? [`--target=${target}`] : []),
+    '--',
+    name,
+    goal,
+    text,
+  ]),
+  'bots.milestoneEdit': commandWith<
+    { name: string; id: string } & MilestoneFields,
+    { milestone: BotMilestone }
+  >(({ name, id, ...fields }) => [
+    'bots',
+    'milestones',
+    'edit',
+    ...milestoneFlags(fields),
+    '--',
+    name,
+    id,
+  ]),
+  'bots.milestoneMove': commandWith<
+    { name: string; id: string; to: GoalMove },
+    { milestone: BotMilestone }
+  >(({ name, id, to }) => ['bots', 'milestones', to, '--', name, id]),
+  'bots.reports': commandWith<{ name: string }, BotReport[]>(({ name }) => [
+    'bots',
+    'reports',
+    '--',
+    name,
+  ]),
+  'bots.dashboard': commandWith<{ name: string }, BotDashboard>(({ name }) => [
+    'bots',
+    'dashboard',
+    '--',
+    name,
+  ]),
+  'bots.dashboardKeep': commandWith<{ name: string }, Recorded<BotDashboard>>(({ name }) => [
+    'bots',
+    'dashboard',
+    'keep',
+    '--',
+    name,
+  ]),
+  'bots.dashboardDiscard': commandWith<{ name: string }, Recorded<BotDashboard>>(({ name }) => [
+    'bots',
+    'dashboard',
+    'discard',
+    '--',
+    name,
+  ]),
+};

@@ -1,6 +1,7 @@
 import type { TreeRow } from '@mesa/core';
 import { FIXED_SHORTCUTS, GENERAL_PROJECT } from '@mesa/core/browser';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useBotsContext } from '@/features/bots/useBots';
 import type { LogsActions } from '@/features/logs/local/useSessionLogs';
 import { pressed } from '@/lib/shortcutKeys';
 import { focusPane, focusSession } from './paneFocus';
@@ -26,11 +27,14 @@ export function useSidePane(props: {
   );
   const session = useRef<HTMLDivElement>(null);
   const pane = useRef<HTMLElement>(null);
-  const facts = row && { row, coordinates, logs };
+  const bot = useBotsContext()?.ofSession(row?.id);
+  const facts = row && { row, coordinates, bot, logs };
   const open = row && side.open;
   const available = SIDE_PANELS.filter((panel) => facts && panel.available(facts));
   /** The switch's panels; the open one stays listed while what it needs is read again. */
-  const listed = SIDE_PANELS.filter((panel) => available.includes(panel) || panel.id === open);
+  const listed = SIDE_PANELS.filter((panel) => available.includes(panel) || panel.id === open).map(
+    (panel) => ({ ...panel, ...(facts && panel.face?.(facts)) }),
+  );
   const alerts = Object.fromEntries(
     available.map((panel) => [panel.id, facts && panel.alert?.(facts)]),
   ) as Partial<Record<SidePanelId, string>>;
@@ -48,6 +52,14 @@ export function useSidePane(props: {
     if (covers && (!held || held === document.body || session.current?.contains(held)))
       focusPane(pane.current);
   }, [covers]);
+
+  // A bot's chat opens with its panel beside it, once: closed, it stays closed. A narrow window's
+  // pane would cover the chat.
+  const greets = Boolean(bot && row?.managed && row.home && !side.current && !layout.narrow);
+  const greet = useEffectEvent(() => side.show('bot'));
+  useEffect(() => {
+    if (greets) greet();
+  }, [greets]);
 
   const show = (panel: SidePanelId) => {
     side.show(panel);

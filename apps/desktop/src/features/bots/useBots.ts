@@ -6,8 +6,10 @@ import { useOptional, useRun } from '@/lib/useCommand';
 import { useSessionEvents } from '@/lib/useSessionEvents';
 import type { WorkspaceView } from '@/lib/workspaceView';
 
-/** The bot dialog that is open: a new bot, or one bot's settings or removal, by its name. */
-export type BotDialogView = { kind: 'new' } | { kind: 'edit' | 'remove'; name: string };
+/** The bot dialog that is open: a new or imported bot, several paused, or what one bot, by its name, is asked. */
+export type BotDialogView =
+  | { kind: 'new' | 'import' | 'pause-several' }
+  | { kind: 'edit' | 'remove' | 'pause' | 'fresh' | 'export'; name: string };
 
 /** A Mesa session, as the board has it. */
 export type BotSession = Extract<TreeRow, { managed: true }>;

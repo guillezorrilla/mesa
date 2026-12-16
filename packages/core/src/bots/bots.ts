@@ -1,4 +1,6 @@
 import type { Agent } from '../agents/names.js';
+import type { AutomationRule } from '../automations/schema.js';
+import type { AutomationRun } from '../automations/state.js';
 
 // What `mesa bots` prints (ADR-0039), as the app reads it. The records, their rules and their
 // checks are the CLI's: rust/mesa-core/src/bots/.
@@ -25,11 +27,15 @@ export type Bot = {
   maxWorkers: number;
   skills: string[];
   branchPrefix: string;
+  /** What it may cost a week, estimated, before its presets stop; 0 is no budget. */
+  budgetUsdPerWeek: number;
   showInSessions: boolean;
   /** Its worktree's branch, once made. */
   branch?: string;
   /** Since when a person has it paused (#1306). */
   paused?: { at: string };
+  /** What it cost over the last 7 days, estimated; `mesa bots list` only. */
+  cost7dUsd?: number | null;
   /** Its open Slack threads: the channel and the first words (#1421). */
   threads?: { channel: string; text: string; at: string }[];
 };
@@ -40,6 +46,48 @@ export type BotDetail = Bot & {
   memory: string[];
   /** Its note's path in the vault. */
   note: string;
+  goals: BotGoal[];
+  /** What a pause holds back, oldest first. */
+  waiting: BotWaiting[];
+  proactive: Record<BotPreset, BotProactive>;
+  /** Its rules and its presets', each with how it is doing. */
+  rules: (AutomationRule & BotRuns)[];
+};
+
+/** A bot's Heartbeat and its check-ins. */
+export type BotPreset = NonNullable<AutomationRule['preset']>;
+
+/** When a rule of a bot runs next, how its last run went and what it costs a week, estimated. */
+export type BotRuns = {
+  next: string | null;
+  last: { status: AutomationRun['status']; at: string; reason: string | null } | null;
+  weeklyCost: { wakes: number; tokens: number; estimatedCostUsd: number | null } | null;
+};
+export type BotProactive = BotRuns & {
+  on: boolean;
+  every?: string | null;
+  weekday?: string | null;
+};
+
+export type BotWaiting = { kind: 'message' | 'run'; text: string; from: string; since: string };
+
+export type BotGoalState = 'active' | 'paused' | 'done';
+export type BotMilestone = {
+  id: string;
+  text: string;
+  state: BotGoalState;
+  /** How the bot takes a reading of it. */
+  measure: string;
+  target?: string;
+  readings: { at: string; value: string; note?: string }[];
+};
+export type BotGoal = {
+  id: string;
+  text: string;
+  state: BotGoalState;
+  /** None for a goal set before Mesa kept it. */
+  createdAt?: string;
+  milestones: BotMilestone[];
 };
 
 /** What `mesa bots set --check` says of a change: when each field applies, and which need a yes. */

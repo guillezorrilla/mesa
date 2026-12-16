@@ -32,6 +32,9 @@ const ACTIONS: [AutomationRule['run'], string, LucideIcon][] = [
   ['refresh', 'Refresh items', RefreshCw],
 ];
 
+/** A rule that starts an agent of its own, not one that types to a session there is. */
+const runsAgent = (action: AutomationRule['run']) => action !== 'send' && action !== 'ask';
+
 /** The fields of the form `el` is in. */
 const fieldsOf = (el: HTMLElement | null) => {
   const form = el?.closest('form');
@@ -44,6 +47,7 @@ function ruleOf(
   when: AutomationRule['when'],
   pr: PrEvent,
   action: AutomationRule['run'],
+  bot?: string,
 ): AutomationRule {
   const value = (name: string) => String(data.get(name) ?? '');
   const rule: AutomationRule = {
@@ -67,9 +71,13 @@ function ruleOf(
     rule.session = value('session');
     rule.prompt = value('prompt');
   }
+  if (action === 'ask') {
+    rule.bot = bot;
+    rule.prompt = value('prompt');
+  }
   if (action === 'open') rule.goal = value('goal');
   if (action === 'refresh') rule.notes = data.get('notes') === 'on';
-  if (action !== 'send') rule.agent = value('agent') === 'codex' ? 'codex' : 'claude';
+  if (runsAgent(action)) rule.agent = value('agent') === 'codex' ? 'codex' : 'claude';
   return rule;
 }
 
@@ -81,12 +89,14 @@ function ruleOf(
 export function AutomationRuleDialog(props: {
   /** The project chosen at first. */
   project?: string;
+  /** The rule asks this bot, and does nothing else. */
+  bot?: string;
   onClose: () => void;
   onChanged: () => void;
 }) {
   const [when, setWhen] = useState<AutomationRule['when']>('cron');
   const [pr, setPr] = useState<PrEvent>('check-failed');
-  const [action, setAction] = useState<AutomationRule['run']>('refresh');
+  const [action, setAction] = useState<AutomationRule['run']>(props.bot ? 'ask' : 'refresh');
   // The fields as last typed, for the sentence; taken again on each change.
   const [fields, setFields] = useState<FormData>();
   const projects = useCommand('projects.list');
@@ -97,7 +107,7 @@ export function AutomationRuleDialog(props: {
   useEffect(() => {
     if (projects.data) setFields(fieldsOf(pane.current));
   }, [projects.data]);
-  const sentence = fields && describeAutomation(ruleOf(fields, when, pr, action));
+  const sentence = fields && describeAutomation(ruleOf(fields, when, pr, action, props.bot));
   const field = (id: string, label: string, multiline = false) => (
     <div className="space-y-1">
       <Label htmlFor={`automation-${id}`}>{label}</Label>
@@ -130,11 +140,12 @@ export function AutomationRuleDialog(props: {
       submit={{
         label: 'Add rule',
         testId: 'automation-add',
-        disabled: acting || !projects.data?.some((p) => p.exists),
+        // A bot works in General too.
+        disabled: acting || !(props.bot ? projects.data : projects.data?.some((p) => p.exists)),
       }}
       onCancel={props.onClose}
       onSubmit={(form) => {
-        const rule = ruleOf(new FormData(form), when, pr, action);
+        const rule = ruleOf(new FormData(form), when, pr, action, props.bot);
         void act(async () => {
           if (await run('automations.add', { rule })) {
             props.onChanged();
@@ -162,22 +173,25 @@ export function AutomationRuleDialog(props: {
               className="h-auto border-transparent px-0 text-2xl font-semibold shadow-none md:text-2xl dark:bg-transparent"
             />
           </div>
-          <div className="space-y-2">
-            <SectionLabel>What should it do?</SectionLabel>
-            <SegmentedControl
-              label="Action"
-              value={action}
-              onChange={setAction}
-              className="w-fit"
-              options={ACTIONS.map(([value, label, Icon]) => [
-                value,
-                <span key={value} className="flex items-center gap-1.5">
-                  <Icon aria-hidden className="size-3.5" />
-                  {label}
-                </span>,
-              ])}
-            />
-          </div>
+          {!props.bot && (
+            <div className="space-y-2">
+              <SectionLabel>What should it do?</SectionLabel>
+              <SegmentedControl
+                label="Action"
+                value={action}
+                onChange={setAction}
+                className="w-fit"
+                options={ACTIONS.map(([value, label, Icon]) => [
+                  value,
+                  <span key={value} className="flex items-center gap-1.5">
+                    <Icon aria-hidden className="size-3.5" />
+                    {label}
+                  </span>,
+                ])}
+              />
+            </div>
+          )}
+          {action === 'ask' && field('prompt', `What to ask ${props.bot}`, true)}
           {action === 'open' && field('goal', 'Goal', true)}
           {action === 'send' && (
             <>
@@ -220,6 +234,7 @@ export function AutomationRuleDialog(props: {
               <ProjectField
                 id="automation-project"
                 projects={projects.data}
+                general={Boolean(props.bot)}
                 defaultValue={props.project}
               />
             )}
@@ -240,7 +255,7 @@ export function AutomationRuleDialog(props: {
             />
           </div>
           <div className="grid grid-cols-2 gap-3">
-            {action !== 'send' && (
+            {runsAgent(action) && (
               <div className="space-y-2">
                 <SectionLabel>
                   <label htmlFor="automation-agent">Agent</label>
@@ -258,7 +273,11 @@ export function AutomationRuleDialog(props: {
               <SectionLabel>
                 <label htmlFor="automation-guardrail">Permission</label>
               </SectionLabel>
-              <NativeSelect id="automation-guardrail" name="guardrail">
+              <NativeSelect
+                id="automation-guardrail"
+                name="guardrail"
+                defaultValue={props.bot && 'allow'}
+              >
                 <option value="ask">Ask first</option>
                 <option value="allow">Run unattended</option>
               </NativeSelect>

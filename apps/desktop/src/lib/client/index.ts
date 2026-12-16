@@ -2,6 +2,7 @@ import type { Result } from '@mesa/core';
 import { aboutCommands } from './about';
 import { automationsCommands } from './automations';
 import { botsCommands } from './bots';
+import { botWorkCommands } from './botWork';
 import { decisionsCommands } from './decisions';
 import { doctorCommands } from './doctor';
 import { feedbackCommands } from './feedback';
@@ -42,6 +43,7 @@ const COMMANDS = {
   ...aboutCommands,
   ...automationsCommands,
   ...botsCommands,
+  ...botWorkCommands,
   ...decisionsCommands,
   ...sessionsCommands,
   ...logsCommands,

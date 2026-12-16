@@ -24,7 +24,7 @@ import { cn } from '@/lib/utils';
 type When = AutomationRule['when'];
 export type PrEvent = NonNullable<AutomationRule['pr']>;
 
-const TRIGGERS: [When, string, LucideIcon, string?][] = [
+export const TRIGGERS: [When, string, LucideIcon, string?][] = [
   ['cron', 'Schedule', Clock],
   ['file', 'File changes', FileDiff],
   ['state', 'Session state', Activity],

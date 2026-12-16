@@ -1,0 +1,89 @@
+// @vitest-environment happy-dom
+import type { BotItemDetail } from '@mesa/core';
+import { beforeEach, expect, test } from 'vitest';
+import { click, envelope, fill, testItem } from '@/lib/testing';
+import { button, group, home, named, panel, showPanel as show, worker } from '../panelTesting';
+
+beforeEach(() => localStorage.clear());
+
+const at = (minute: number) => new Date(Date.UTC(2026, 11, 15, 9, minute)).toISOString();
+const gate = {
+  id: 'g-1',
+  task: 't-41',
+  question: 'Wait 100 ms?',
+  options: ['Yes', 'No'],
+  recommend: 'No',
+  by: 'aaaaaaaa',
+  at: at(20),
+};
+const listed = testItem(41, 'Pay button ignores the first tap', {
+  group: 'needsYou',
+  state: 'blocked',
+  unread: true,
+  links: [{ url: 'https://github.com/lantern-cove/web/pull/1287', kind: 'pull-request' }],
+  workers: [{ id: 'bbbbbbbb', name: 'Fix the clock', state: 'waiting-question' }],
+  needs: [{ kind: 'gate', gate }],
+});
+const item: BotItemDetail = {
+  ...listed,
+  bot: 'scout',
+  dependencies: [],
+  gates: [gate],
+  activity: [
+    { at: at(2), kind: 'added', by: 'aaaaaaaa', to: 'pending' },
+    { at: at(3), kind: 'state', from: 'pending', to: 'running' },
+    { at: at(4), kind: 'started', by: 'aaaaaaaa', worker: 'bbbbbbbb', workerName: 'Fix the clock' },
+    {
+      at: at(9),
+      kind: 'link',
+      url: 'https://github.com/lantern-cove/web/pull/1287',
+      link: 'pull-request',
+    },
+    { at: at(20), kind: 'gate', by: 'aaaaaaaa', gate: 'g-1', text: 'Wait 100 ms?' },
+  ],
+};
+const answers = {
+  'bots items show': () => envelope(item),
+  'bots items seen': () => envelope({ ...item, unread: false }),
+  'bots items set': () => envelope({ ...item, state: 'cancelled' }),
+  'gates resolve': () => envelope({ ...gate, option: 'No' }),
+};
+const open = async () => {
+  const shown = await show({ sessions: [home, worker], items: [listed] }, answers);
+  await click(button('Pay button', group('Needs you') ?? document));
+  return shown;
+};
+
+test('an item opens in the place of the lists with all that happened to it, and goes back', async () => {
+  const { asked, views } = await open();
+  expect(panel()?.querySelector('h2')?.textContent).toContain('#41 Pay button');
+  expect(panel()?.textContent).toContain('Added in Home chat');
+  expect(panel()?.textContent).toContain('It is so, with a test');
+  // A start says the move to In progress it made.
+  const lines = [...(named('Activity')?.querySelectorAll('li p:first-child') ?? [])];
+  expect(lines.map((line) => line.textContent)).toEqual([
+    'Added this item to Planned',
+    'Started Fix the clock',
+    'Linked web#1287 to this item',
+    'Asked you about this item',
+  ]);
+  expect(named('Activity')?.querySelectorAll('time')).toHaveLength(4);
+  expect(asked('bots items seen').length).toBeGreaterThan(0);
+  await click(button('Fix the clock', named('Workers and links')));
+  expect(views.at(-1)).toEqual({ kind: 'session', id: 'bbbbbbbb' });
+  await click(button('Back to Scout'));
+  expect(group('Needs you')).not.toBeNull();
+});
+
+test('its question is pinned below and says what is replied to; its state is moved from the menu', async () => {
+  const { asked } = await open();
+  const ask = named('Needs you');
+  expect(button('No', ask)?.textContent).toContain('Recommended');
+  expect(ask?.textContent).toContain('Replying to Wait 100 ms?');
+  await fill(ask?.querySelector('input'), 'Only on iOS');
+  await click(button('Send', ask));
+  expect(asked('gates resolve')[0]).toEqual(expect.arrayContaining(['g-1', 'Only on iOS']));
+  await click(named('State: Needs you'));
+  await click(button('Cancelled', document.querySelector('[role="menu"]') ?? document));
+  expect(asked('bots items set')[0]).toEqual(expect.arrayContaining(['cancelled']));
+});

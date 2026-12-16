@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 
 use crate::cli::dispatch::{self, Call, Step};
 use crate::cli::output::{Failure, say_data};
+use crate::shared::schema::js_trim;
 use crate::shared::state::{Change, change_json, read_json};
 use crate::tasks::file::{is_live, valid, with_gates};
 
@@ -264,7 +265,8 @@ fn list_gates(call: &Call, file: &Path) -> Result<ExitCode, Failure> {
 /// gates.ts `resolve`: open gate `id` resolved with one of its options, outside a Mesa window,
 /// and its task's coordinator told through a `gate` report (reports.ts `gateReport`).
 fn resolve_gate(call: &Call, file: &Path) -> Result<ExitCode, Failure> {
-    let (id, option) = (call.arg("id"), call.arg("option"));
+    let (id, option) = (call.arg("id"), js_trim(call.arg("option")));
+    let own_words = call.values.given("own-words") && !option.is_empty();
     let profile = crate::profile::context::current(call);
     let sessions = crate::profile::context::path_of(call, "sessions");
     // callerOf: store.find of the window's record throws when it does not read.
@@ -296,7 +298,7 @@ fn resolve_gate(call: &Call, file: &Path) -> Result<ExitCode, Failure> {
             .flatten()
             .map(s)
             .collect();
-        if !options.contains(&option) {
+        if !own_words && !options.contains(&option) {
             let message = format!("gate {id} offers {}, not {option}", options.join(", "));
             return Err(Failure::new("usage", message));
         }

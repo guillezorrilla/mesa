@@ -8,7 +8,8 @@ import { CHAT_PAGE, type ChatRead, transcriptHolds } from './useChat';
 
 /**
  * `chat` after one line of `mesa chat --follow`: the whole chat, one item new (added) or changed
- * (replaced where it is, so a reply grows in place), or the agent's prompt suggestion.
+ * (replaced where it is, so a reply grows in place), a bot's activity again, or the agent's prompt
+ * suggestion.
  */
 export function followed(
   chat: SessionChat | undefined,
@@ -22,6 +23,7 @@ export function followed(
     const { suggestion: _old, ...rest } = chat;
     return line.text ? { ...rest, suggestion: line.text } : rest;
   }
+  if (line.type === 'activity' && chat) return { ...chat, activity: line.activity };
   if (line.type !== 'item' || !chat) return chat;
   const at = chat.messages.findIndex((item) => item.id === line.item.id);
   const messages =
