@@ -304,8 +304,10 @@ fn resumed_view(old: &Map<String, Value>) -> Option<&str> {
         return view;
     };
     let file = crate::usage::readers::transcript("claude", conversation).flatten();
-    (!file.is_some_and(|file| crate::agents::code_mode::terminal_only(&file)))
-        .then_some("structured")
+    (!file.is_some_and(|file| {
+        crate::agents::code_mode::terminal_only(&file, &crate::agents::code_mode::installed())
+    }))
+    .then_some("structured")
 }
 
 /// record.ts `ending`: a final state keeps its time, else done now.

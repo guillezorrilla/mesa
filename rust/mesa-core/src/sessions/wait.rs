@@ -163,10 +163,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 let latest = crate::hooks::signals::state_event(agent, &seen[i]).flatten();
                 // A Codex turn that ends in an error, or a Claude one interrupted, fires no hook; the
                 // agent's own record says it is over.
-                let moved_on = latest.or(known[i].as_ref()).and_then(|e| {
-                    crate::sessions::board::codex::moved_on(&r, e, now_ms, None)
-                        .or_else(|| crate::sessions::board::claude::interrupted(&r, e))
-                });
+                let moved_on = latest
+                    .or(known[i].as_ref())
+                    .and_then(|e| crate::sessions::board::moved_on(&r, e, now_ms, None));
                 let hooked = latest.and_then(|e| crate::hooks::signals::hook_state(agent, e)?);
                 match moved_on.map(|(state, ..)| state).or(hooked) {
                     Some(s) => s.to_owned(),

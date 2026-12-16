@@ -3,6 +3,7 @@
 //! ADR-0029) can continue one.
 
 use std::path::Path;
+use std::sync::LazyLock;
 
 use serde_json::{Value, json};
 
@@ -32,9 +33,9 @@ pub fn on(file: &Path) -> bool {
 }
 
 /// Whether only the terminal continues the conversation in transcript `file`: one in Code Mode,
-/// with a Claude Code older than `RESUMES`. The version that wrote it is read first, so a newer
-/// one costs no `claude --version`.
-pub fn terminal_only(file: &Path) -> bool {
+/// with a Claude Code older than `RESUMES`. `installed` is asked only of a conversation an older one
+/// wrote, and the whole transcript is read only when that one is still installed.
+pub fn terminal_only(file: &Path, installed: &Installed) -> bool {
     let wrote = last_matching_line(file, Some(VERSION_TAIL), |line| {
         if !line.contains("\"version\"") {
             return Some(None);
@@ -43,7 +44,14 @@ pub fn terminal_only(file: &Path) -> bool {
         Some(parsed.and_then(|v| v["version"].as_str().map(str::to_owned)))
     });
     let wrote = wrote.ok().flatten().flatten();
-    !wrote.as_deref().is_some_and(resumes) && on(file) && !installed_resumes()
+    !wrote.as_deref().is_some_and(resumes) && !**installed && on(file)
+}
+
+/// Whether the `claude` on PATH resumes Code Mode, asked once for all the conversations it is for.
+pub type Installed = LazyLock<bool>;
+
+pub fn installed() -> Installed {
+    LazyLock::new(installed_resumes)
 }
 
 /// Whether the `claude` on PATH is new enough, as it may be under a session an older one started.
@@ -87,7 +95,7 @@ mod tests {
         assert!(on_with(
             "{\"type\":\"user\",\"version\":\"2.1.348\"}\n{\"type\":\"repl-mode\",\"replMode\":true}\n"
         ));
-        assert!(!terminal_only(&file));
+        assert!(!terminal_only(&file, &installed()));
         std::fs::remove_dir_all(&dir).unwrap();
         assert!(resumes("2.1.339") && resumes("2.2.0"));
         assert!(!resumes("2.1.337") && !resumes("unknown"));
