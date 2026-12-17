@@ -11,7 +11,8 @@ export function BotDialogFrame(props: {
   /** What the dialog does, for a screen reader. */
   description: string;
   left: ReactNode;
-  footer: ReactNode;
+  /** None where there is no bot to act on yet. */
+  footer?: ReactNode;
   onSubmit: () => void;
   onCancel: () => void;
   children: ReactNode;
@@ -36,9 +37,11 @@ export function BotDialogFrame(props: {
           </div>
           <div className="grid min-h-0 grid-rows-[minmax(0,1fr)_auto]">
             <div className="min-h-0 overflow-y-auto p-6 pr-12">{props.children}</div>
-            <div className="flex flex-wrap items-center gap-2 border-t px-6 py-3">
-              {props.footer}
-            </div>
+            {props.footer && (
+              <div className="flex flex-wrap items-center gap-2 border-t px-6 py-3">
+                {props.footer}
+              </div>
+            )}
           </div>
         </form>
       </DialogContent>

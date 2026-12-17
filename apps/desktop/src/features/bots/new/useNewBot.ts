@@ -1,7 +1,6 @@
 import type { BotSuggestion, BotTemplate, ProjectRow } from '@mesa/core';
-import { counted, GENERAL_PROJECT } from '@mesa/core/browser';
-import { useEffect, useRef, useState } from 'react';
-import { runSteps, type StartStep } from '@/lib/runSteps';
+import { GENERAL_PROJECT } from '@mesa/core/browser';
+import { useState } from 'react';
 import { useCommand, useOptional, useRun } from '@/lib/useCommand';
 import { DEFAULT_AVATAR } from '../avatar/avatarId';
 import { botName, freeTitle, nameFromGoal } from '../botName';
@@ -62,17 +61,14 @@ export function useNewBot(props: {
   const [drafts, setDrafts] = useState<Readonly<Record<string, Draft>>>({});
 
   const listed = templates?.templates ?? [];
-  const choose = (next: Choice, among: readonly BotSuggestion[]) => {
+  const look = useLook();
+  const suggestions = look.data?.suggestions ?? [];
+  const choose = (next: Choice) => {
     setPicked(next);
     // A suggestion works where its sessions did.
-    const from = next.kind === 'suggestion' && among.find(({ id }) => id === next.id);
+    const from = next.kind === 'suggestion' && suggestions.find(({ id }) => id === next.id);
     if (from) setProject(from.project ?? GENERAL_PROJECT);
   };
-  const look = useLook((found) => {
-    const [first] = found;
-    if (first) choose({ kind: 'suggestion', id: first.id }, found);
-  }, picked?.kind === 'sessions');
-  const suggestions = look.data?.suggestions ?? [];
   const first =
     (props.guided && listed.find(({ id }) => id === GUIDED)) ??
     listed.find(({ id, available }) => id === FIRST && available) ??
@@ -112,7 +108,7 @@ export function useNewBot(props: {
     suggestion,
     project,
     setProject,
-    choose: (next: Choice) => choose(next, suggestions),
+    choose,
     /** The name as it is in its field, and the slug it gives. */
     typed,
     name,
@@ -143,37 +139,28 @@ export type Start = { template: BotTemplate; suggestion?: BotSuggestion };
 
 /**
  * The suggestions that wait and what a look at the sessions would read; `start` looks, and goes on
- * when another start is chosen meanwhile. `onFound` is told only while `shown`.
+ * when another start is chosen meanwhile.
  */
-function useLook(onFound: (found: readonly BotSuggestion[]) => void, shown: boolean) {
+function useLook() {
   const run = useRun();
   const { data, error, refresh, mutate } = useCommand('bots.suggestions');
-  const [steps, setSteps] = useState<StartStep[]>();
+  const [looking, setLooking] = useState(false);
   const [nothing, setNothing] = useState(false);
-  const latest = useRef({ onFound, shown });
-  useEffect(() => {
-    latest.current = { onFound, shown };
-  });
-  const read = async () => {
-    const found = await run('bots.suggest');
-    if (!found) return false;
-    mutate(() => found);
-    setNothing(!found.suggestions.length);
-    if (latest.current.shown) latest.current.onFound(found.suggestions);
-    return true;
-  };
   return {
     data,
     error,
     refresh,
-    steps,
+    looking,
     /** The last look found no work that repeats. */
     nothing,
-    back: () => setSteps(undefined),
     start: async () => {
       setNothing(false);
-      const label = `Reading the goals of ${counted(data?.sessions ?? 0, 'session')}`;
-      if (await runSteps([{ label, run: read }], setSteps)) setSteps(undefined);
+      setLooking(true);
+      const found = await run('bots.suggest');
+      setLooking(false);
+      if (!found) return;
+      mutate(() => found);
+      setNothing(!found.suggestions.length);
     },
   };
 }

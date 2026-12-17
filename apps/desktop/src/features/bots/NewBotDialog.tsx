@@ -56,6 +56,8 @@ export function NewBotDialog(props: {
   const bot = useNewBot({ ...props, guided: guided ? { connected: tour.connected } : undefined });
   const { choice, template, suggestion, project } = bot;
   const [runsWith, setRunsWith] = useState('');
+  /** A look at the sessions: there is no bot to set up until one it found is opened. */
+  const looks = choice?.kind === 'sessions';
   /** A rule switched on needs the scheduler, which Create installs first. */
   const installs = bot.on.length > 0 && scheduler.missing !== undefined;
   const close = () => bots.closeDialog();
@@ -109,54 +111,58 @@ export function NewBotDialog(props: {
       onSubmit={create}
       left={<StartList bot={bot} />}
       footer={
-        <>
-          <Muted size="xs" className="w-full">
-            Its chat runs in this project. Its workers can start in any project.
-          </Muted>
-          <div className="grid w-full grid-cols-2 gap-2">
-            <ProjectField
-              projects={props.projects ? [...props.projects] : undefined}
-              general
-              aria-label="Project"
-              value={project}
-              onChange={(event) => bot.setProject(event.target.value)}
-            />
-            <NativeSelect
-              aria-label="Agent and model"
-              value={runsWith}
-              icon={(value) => (value ? <AgentMark agent={value.split(' ')[0] ?? ''} /> : <Bot />)}
-              onChange={(event) => setRunsWith(event.target.value)}
-            >
-              <NativeSelectOption value="">Default agent</NativeSelectOption>
-              {RUNS_WITH.map(({ label, choices }) => (
-                <NativeSelectOptGroup key={label} label={label}>
-                  {choices.map(([value, name]) => (
-                    <NativeSelectOption key={value} value={value}>
-                      {name}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelectOptGroup>
-              ))}
-            </NativeSelect>
-          </div>
-          <Button type="button" variant="ghost" className="ml-auto" onClick={cancel}>
-            Cancel
-          </Button>
-          <Button type="submit" data-testid="new-bot-create" disabled={acting || !bot.ready}>
-            {installs
-              ? scheduler.failed
-                ? 'Try again'
+        looks ? undefined : (
+          <>
+            <Muted size="xs" className="w-full">
+              Its chat runs in this project. Its workers can start in any project.
+            </Muted>
+            <div className="grid w-full grid-cols-2 gap-2">
+              <ProjectField
+                projects={props.projects ? [...props.projects] : undefined}
+                general
+                aria-label="Project"
+                value={project}
+                onChange={(event) => bot.setProject(event.target.value)}
+              />
+              <NativeSelect
+                aria-label="Agent and model"
+                value={runsWith}
+                icon={(value) =>
+                  value ? <AgentMark agent={value.split(' ')[0] ?? ''} /> : <Bot />
+                }
+                onChange={(event) => setRunsWith(event.target.value)}
+              >
+                <NativeSelectOption value="">Default agent</NativeSelectOption>
+                {RUNS_WITH.map(({ label, choices }) => (
+                  <NativeSelectOptGroup key={label} label={label}>
+                    {choices.map(([value, name]) => (
+                      <NativeSelectOption key={value} value={value}>
+                        {name}
+                      </NativeSelectOption>
+                    ))}
+                  </NativeSelectOptGroup>
+                ))}
+              </NativeSelect>
+            </div>
+            <Button type="button" variant="ghost" className="ml-auto" onClick={cancel}>
+              Cancel
+            </Button>
+            <Button type="submit" data-testid="new-bot-create" disabled={acting || !bot.ready}>
+              {installs
+                ? scheduler.failed
+                  ? 'Try again'
+                  : guided
+                    ? 'Install scheduler and continue'
+                    : 'Install scheduler and create'
                 : guided
-                  ? 'Install scheduler and continue'
-                  : 'Install scheduler and create'
-              : guided
-                ? 'Continue'
-                : 'Create bot'}
-          </Button>
-        </>
+                  ? 'Continue'
+                  : 'Create bot'}
+            </Button>
+          </>
+        )
       }
     >
-      {guided && (
+      {guided && !looks && (
         <TourNote step="make" title="Your first bot is filled in" className="mb-5">
           <Muted>
             {bot.later
@@ -165,7 +171,7 @@ export function NewBotDialog(props: {
           </Muted>
         </TourNote>
       )}
-      <SchedulerStep scheduler={scheduler} className="mb-5" />
+      {!looks && <SchedulerStep scheduler={scheduler} className="mb-5" />}
       {template ? (
         <TemplatePanel
           bot={bot}
@@ -176,7 +182,7 @@ export function NewBotDialog(props: {
         />
       ) : choice?.kind === 'scratch' ? (
         <ScratchPanel bot={bot} />
-      ) : choice?.kind === 'sessions' ? (
+      ) : looks ? (
         <SessionsPanel bot={bot} />
       ) : (
         <Muted>Reading the templates...</Muted>

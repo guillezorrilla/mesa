@@ -230,9 +230,11 @@ test('the way to connect a missing need leaves New bot for it', async () => {
   expect(views).toEqual([{ kind: 'project', name: 'lantern-cove' }]);
 });
 
-test('a look at the sessions says what it reads and costs, then its suggestions join the list', async () => {
+test('a look at the sessions says what it reads and costs, then lists the bots it found to open and create', async () => {
   let answered = false;
   const { byTestId, start, asked, create, dialog } = await opened({
+    'automations status': () => envelope({ installed: false, loaded: false, runs: [] }),
+    'automations install': () => envelope({ installed: true }),
     'bots suggest': (args) => {
       if (args.includes('accept')) return envelope({ ...testBot('fixture-keeper'), receipt: null });
       if (!args.includes('--dry-run')) answered = true;
@@ -243,8 +245,14 @@ test('a look at the sessions says what it reads and costs, then its suggestions 
   expect(dialog()?.textContent).toContain('the goals of your last 64 sessions');
   expect(dialog()?.textContent).toContain('It does not read the chats.');
   expect(dialog()?.textContent).toContain('Costs about $0.04');
-  expect(create().disabled).toBe(true);
+  // There is no bot yet: nothing of one to set up.
+  expect(create()).toBeUndefined();
+  expect(byTestId('scheduler-step')).toHaveLength(0);
   await click(byTestId('look-at-sessions')[0]);
+  expect(byTestId('found-bot').map((each) => each.textContent)).toEqual([
+    expect.stringMatching(/Fixture keeper.*harbour-lights.*4 sessions since.*Wednesdays at 09:00/),
+  ]);
+  await click(byTestId('found-bot')[0]);
   expect(byTestId('new-bot-reason')[0]?.textContent).toContain(
     'You started 4 sessions like this since',
   );
@@ -283,7 +291,7 @@ test('a dismissed suggestion leaves the list', async () => {
   expect(byTestId('look-at-sessions')).toHaveLength(1);
 });
 
-test('too little history says why and keeps the templates; a run that fails goes back', async () => {
+test('too little history says why and keeps the templates; a run that fails can be tried again', async () => {
   const message = 'Not enough history yet: 4 of the 10 sessions it takes, in the last 30 days';
   const thin = await opened({
     'bots suggest': () => envelope(looked({ sessions: 4, enough: false, message })),
@@ -298,8 +306,7 @@ test('too little history says why and keeps the templates; a run that fails goes
   });
   await failing.start('sessions');
   await click(failing.byTestId('look-at-sessions')[0]);
-  await click(button('Back'));
-  expect(failing.byTestId('look-at-sessions')).toHaveLength(1);
+  expect((failing.byTestId('look-at-sessions')[0] as HTMLButtonElement).disabled).toBe(false);
 });
 
 test('with no bots the group shows two to start from, each opening New bot on it', async () => {
