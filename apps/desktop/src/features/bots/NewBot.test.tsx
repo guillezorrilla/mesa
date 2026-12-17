@@ -277,6 +277,26 @@ test('a look at the sessions says what it reads and costs, then lists the bots i
   ]);
 });
 
+test('a suggestion another look replaces while it is open goes back to the list', async () => {
+  let answer = () => {};
+  const { byTestId, start } = await opened({
+    'bots suggest': (args) =>
+      args.includes('--dry-run')
+        ? envelope(looked({ suggestions: [suggestion] }))
+        : new Promise((resolve) => {
+            answer = () =>
+              resolve(envelope(looked({ suggestions: [{ ...suggestion, id: 'b2' }] })));
+          }),
+  });
+  await start('sessions');
+  await click(byTestId('look-at-sessions')[0]);
+  await click(byTestId('found-bot')[0]);
+  expect(byTestId('new-bot-reason')).toHaveLength(1);
+  answer();
+  await settled();
+  expect(byTestId('found-bot')).toHaveLength(1);
+});
+
 test('a dismissed suggestion leaves the list', async () => {
   let dismissed = false;
   const { byTestId, start } = await opened({

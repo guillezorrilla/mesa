@@ -74,8 +74,10 @@ export function useNewBot(props: {
     listed.find(({ id, available }) => id === FIRST && available) ??
     listed.find(({ available }) => available) ??
     (props.guided && listed[0]);
+  // Another look can replace the suggestion that is open: back to what it found.
+  const replaced = picked?.kind === 'suggestion' && !suggestions.some(({ id }) => id === picked.id);
   const choice: Choice | undefined =
-    picked ??
+    (replaced ? { kind: 'sessions' } : picked) ??
     (first
       ? { kind: 'template', id: first.id }
       : templates || read.error

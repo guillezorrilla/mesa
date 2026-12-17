@@ -91,7 +91,7 @@ function FoundBot(props: { suggestion: BotSuggestion; onOpen: () => void }) {
         <span className="min-w-0 flex-1 space-y-1">
           <span className="flex items-baseline gap-2">
             <span className="truncate font-semibold text-sm">{template.name}</span>
-            {project && <Muted size="xs">{project}</Muted>}
+            {project && <span className="text-muted-foreground text-xs">{project}</span>}
           </span>
           <span className="line-clamp-2 text-sm">{template.pitch}</span>
           <span className="flex flex-wrap gap-x-4 gap-y-1 text-muted-foreground text-xs [&_svg]:size-3.5">
