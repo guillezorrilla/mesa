@@ -3,7 +3,7 @@ import type { BotProposal } from '@mesa/core';
 import { beforeEach, expect, test } from 'vitest';
 import { click, envelope } from '@/lib/testing';
 import { button, named, showPanel } from '../panelTesting';
-import { proposalWords } from './proposalWords';
+import { proposalTitle, proposalWords } from './proposalWords';
 
 beforeEach(() => localStorage.clear());
 
@@ -34,6 +34,7 @@ test('a proposal that widens is applied only once its tick is on', async () => {
   );
   expect(byTestId('bot-counts')[0]?.textContent).toContain('1 needs you');
   const card = named('Scout proposes: heartbeat on (2h)');
+  expect(card?.textContent).toContain('Scout proposes a change to its Heartbeat');
   expect(card?.textContent).toContain('expires in 23h');
   expect(card?.textContent).toContain('NowHeartbeat offProposedHeartbeat every 2 hoursWhyThree');
   expect((button('Apply', card) as HTMLButtonElement).disabled).toBe(true);
@@ -75,7 +76,7 @@ test('a settled one is a line for a day: applied with Undo, expired with Ask aga
 });
 
 test('each kind reads in words', () => {
-  expect(proposalWords('rule', null)).toBe('None');
+  expect(proposalWords('rule', null)).toBe('No rule');
   expect(proposalWords('model', { model: null })).toBe('The default');
   expect(proposalWords('permission-mode', { permissionMode: 'trust' })).toBe(
     'Works without asking you.',
@@ -86,4 +87,30 @@ test('each kind reads in words', () => {
   expect(
     proposalWords('milestones', { goal: 'g1', milestones: [{ text: 'Fast suite', target: '8' }] }),
   ).toBe('Fast suite, target 8');
+});
+
+test('a title says the kind, and a goal by its text, never its id', () => {
+  const milestones = proposal({
+    kind: 'milestones',
+    goalText: 'Keep README.md under 20 lines',
+    from: { goal: 'g2', milestones: [] },
+    to: { goal: 'g2', milestones: [{ text: 'Trim the intro' }] },
+  });
+  expect(proposalTitle(milestones)).toBe('a milestone for "Keep README.md under 20 lines"');
+  expect(proposalWords('milestones', milestones.from)).toBe(
+    'Not there yet: a new milestone, the others stay',
+  );
+  expect(proposalWords('goal', null)).toBe('No goal');
+  expect(
+    proposalTitle(proposal({ kind: 'goal', from: null, to: { text: 'Ship the charts' } })),
+  ).toBe('a new goal, "Ship the charts"');
+  expect(proposalTitle(proposal({ kind: 'rule', from: { name: 'tides' }, to: null }))).toBe(
+    'removing the rule tides',
+  );
+  expect(
+    proposalTitle(proposal({ kind: 'model', from: { model: null }, to: { model: 'opus' } })),
+  ).toBe('another model');
+  expect(proposalTitle(proposal({ kind: 'new-bot', from: null, to: { name: 'gull' } }))).toBe(
+    'a new bot, gull',
+  );
 });

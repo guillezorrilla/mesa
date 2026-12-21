@@ -20,7 +20,7 @@ import { BotDialogFrame } from './BotDialogFrame';
 import { ScratchPanel } from './new/ScratchPanel';
 import { SessionsPanel } from './new/SessionsPanel';
 import { StartList } from './new/StartList';
-import { TemplatePanel } from './new/TemplatePanel';
+import { ADVISOR, TemplatePanel } from './new/TemplatePanel';
 import { useNewBot } from './new/useNewBot';
 import { TourNote } from './tour/TourNote';
 import { useBotsTourContext } from './tour/useBotsTour';
@@ -89,6 +89,9 @@ export function NewBotDialog(props: {
           ? await run('bots.createFrom', { ...start, template: template.id })
           : await run('bots.create', { ...given, goal });
       if (!made) return undefined;
+      // The template makes an advisor advise its project; another choice is set after.
+      if (template?.id === ADVISOR && bot.advises !== 'this')
+        await run('bots.set', { name: made.name, change: [['advises', bot.advises]] });
       await bots.refresh();
       close();
       tour?.made(made.name);
@@ -179,6 +182,7 @@ export function NewBotDialog(props: {
           start={{ template, suggestion }}
           onDismiss={dismiss}
           onLeave={leave}
+          projects={(props.projects ?? []).map(({ name }) => name)}
         />
       ) : choice?.kind === 'scratch' ? (
         <ScratchPanel bot={bot} />

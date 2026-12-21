@@ -1,5 +1,6 @@
 //! Pull requests on GitHub and Bitbucket: list, show, diff, drafts, reviews, merge and resolve.
 
+pub mod accounts;
 pub mod bitbucket;
 pub mod diff;
 pub mod drafts;

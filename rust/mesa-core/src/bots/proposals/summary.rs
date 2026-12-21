@@ -20,7 +20,16 @@ pub(crate) fn summary(proposal: &Value) -> String {
         "milestones" => {
             let items = to["milestones"].as_array().into_iter().flatten();
             let names: Vec<String> = items.map(|m| text(m, "text")).collect();
-            format!("milestones of {}: {}", text(to, "goal"), names.join("; "))
+            let what = if names.len() == 1 {
+                "milestone"
+            } else {
+                "milestones"
+            };
+            let goal = match text(proposal, "goalText") {
+                goal if goal.is_empty() => "its goal".to_owned(),
+                goal => format!("\"{goal}\""),
+            };
+            format!("{what} for {goal}: {}", names.join("; "))
         }
         "check-ins" | "heartbeat" => {
             let items = to.as_object().into_iter().flatten();
@@ -76,6 +85,10 @@ mod tests {
             (
                 json!({"kind": "rule", "from": {"name": "tides"}, "to": null}),
                 "remove the rule tides",
+            ),
+            (
+                json!({"kind": "milestones", "goalText": "Keep README.md short", "from": {"goal": "g2", "milestones": []}, "to": {"goal": "g2", "milestones": [{"text": "Under 20 lines"}]}}),
+                "milestone for \"Keep README.md short\": Under 20 lines",
             ),
         ] {
             assert_eq!(summary(&proposal), said);

@@ -53,6 +53,8 @@ fn schema() -> S {
             ))),
         ),
         ("advisorLines", opt(PosInt)),
+        // Of an advisor, the projects it advises by itself: this, all, or their names (advises.rs).
+        ("advises", opt(List(Box::new(line())))),
         // Where it cannot be asked, and who may ask it beside the person (bots/asks).
         (
             "asksOff",

@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Switch } from '@/components/ui/switch';
 import { ProjectField } from '@/features/sessions/fields/ProjectField';
+import { AdvisesField } from '../advisor/AdvisesField';
 import { AdvisorField } from '../advisor/AdvisorField';
 import { botLabel, botName } from '../botName';
 import { ModelFields } from './ModelFields';
@@ -29,6 +30,8 @@ export function BotSettings(props: {
   projects: readonly ProjectRow[] | undefined;
   /** The bots that can advise this one, by name. */
   advisors: readonly string[];
+  /** It is an advisor, which advises projects by itself. */
+  advisor: boolean;
   agreed: boolean;
   onAgree: (agreed: boolean) => void;
 }) {
@@ -249,6 +252,22 @@ export function BotSettings(props: {
                   edit(advisor ? { advisor } : { advisor, advisorChecks: '' })
                 }
                 onChecks={(advisorChecks) => edit({ advisorChecks })}
+              />
+            }
+          />
+        )}
+        {props.advisor && (
+          <SettingLine
+            label="Advises"
+            htmlFor="bot-advises"
+            hint="It answers the questions of these projects' sessions and checks their plans and pull requests. A project's own advisor comes first."
+            control={
+              <AdvisesField
+                id="bot-advises"
+                value={words.advises}
+                project={words.project || undefined}
+                projects={(props.projects ?? []).map(({ name }) => name)}
+                onChange={(advises) => edit({ advises })}
               />
             }
           />

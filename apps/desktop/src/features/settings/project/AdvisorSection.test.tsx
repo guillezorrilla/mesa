@@ -46,3 +46,12 @@ test('with no advisor there is none to pick, and one that is gone still shows', 
   const { field } = await show({ name: 'sage' });
   expect([field.disabled, field.value]).toEqual([false, 'sage']);
 });
+
+test("with none of its own, it says which advisor advises it by that advisor's Advises", async () => {
+  const project = (PROJECTS[0] as ProjectRow).name;
+  const sage = testBot('sage', { advisorLines: 400, advises: ['all'], advising: [project] });
+  const { field } = await show(undefined, [sage]);
+  expect(field.value).toBe('');
+  expect(field.selectedOptions[0]?.textContent).toBe('Sage, by its Advises');
+  expect(document.body.textContent).toContain('Sage advises them, by its Advises setting.');
+});

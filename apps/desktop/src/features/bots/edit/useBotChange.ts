@@ -25,6 +25,7 @@ const wordsOf = (bot: BotDetail) => ({
   showInSessions: String(bot.showInSessions),
   advisor: bot.advisor ?? '',
   advisorChecks: checksWord(bot.advisorChecks),
+  advises: (bot.advises ?? []).join(','),
 });
 type BotWords = ReturnType<typeof wordsOf>;
 

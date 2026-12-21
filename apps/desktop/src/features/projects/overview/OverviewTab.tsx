@@ -2,6 +2,7 @@ import type { ManagedRow, ProjectRow, TreeRow } from '@mesa/core';
 import { sessionProjects } from '@mesa/core/browser';
 import { warningOf } from '@/components/Toast';
 import { Badge } from '@/components/ui/badge';
+import { PutOnGitHub } from '@/features/prs/PutOnGitHub';
 import { WorktreesSection } from '@/features/worktrees/WorktreesSection';
 import type { DataOf } from '@/lib/client';
 import type { useAct } from '@/lib/useAct';
@@ -89,6 +90,7 @@ export function OverviewTab(props: {
         state={props.state}
         onSession={props.onSession}
       />
+      {project.exists && <PutOnGitHub project={project.name} shape="line" />}
       {!project.exists && <Badge variant="destructive">Folder unavailable</Badge>}
     </div>
   );

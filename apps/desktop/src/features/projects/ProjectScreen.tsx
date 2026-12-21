@@ -8,6 +8,7 @@ import { GitTab } from '@/features/git/GitTab';
 import { useGitChangeCount } from '@/features/git/useGitChangeCount';
 import { ImpactTab } from '@/features/impact/ImpactTab';
 import { InstructionsTab } from '@/features/instructions/InstructionsTab';
+import { PutOnGitHub } from '@/features/prs/PutOnGitHub';
 import { ReviewsTab } from '@/features/prs/ReviewsTab';
 import { useSharedPrs } from '@/features/prs/usePrs';
 import { SkillsTab } from '@/features/skills/SkillsTab';
@@ -161,12 +162,15 @@ export function ProjectScreen(props: {
           onOpen={(pr) => props.onPr(pr.number)}
         />
       ) : tab === 'git' ? (
-        <GitTab
-          key={project.name}
-          project={project.name}
-          initialCheckout={gitCheckout}
-          onChanged={() => setGitRevision((last) => last + 1)}
-        />
+        <div className="space-y-3">
+          <PutOnGitHub project={project.name} shape="banner" />
+          <GitTab
+            key={project.name}
+            project={project.name}
+            initialCheckout={gitCheckout}
+            onChanged={() => setGitRevision((last) => last + 1)}
+          />
+        </div>
       ) : tab === 'files' ? (
         <FilesTab
           key={project.name}

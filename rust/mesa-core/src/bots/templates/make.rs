@@ -23,6 +23,8 @@ pub(crate) struct Plan {
     fields: Vec<(String, String)>,
     goals: Vec<Value>,
     rules: Vec<Value>,
+    /// What an advisor made for a project that has one already says of it.
+    kept: Option<String>,
 }
 
 /// The fields `template` gives a bot that `given` does not choose itself.
@@ -113,7 +115,21 @@ pub(crate) fn plan(
         let message = format!("{} needs {}", text("name"), needs::said(missing));
         return Err(Failure::usage(message).with(json!({"needs": states})));
     }
-    let fields = fields(call, config, template, &given);
+    let mut fields = fields(call, config, template, &given);
+    // An advisor advises its project at once, unless the project has an advisor already.
+    let mut kept = None;
+    let advises =
+        template.get("advisorLines").is_some() && !fields.iter().any(|(k, _)| k == "advises");
+    if let Some(project) = project.filter(|p| advises && !p.is_empty()) {
+        match crate::bots::advisor::advises::already(call, config, project)? {
+            Some(other) => {
+                kept = Some(format!(
+                    "{project} keeps its advisor {other}; make this one advise it in its settings (Advises)"
+                ))
+            }
+            None => fields.push(("advises".to_owned(), "this".to_owned())),
+        }
+    }
     let name = given.name.unwrap_or(text("id"));
     let new = New {
         name: Some(name),
@@ -151,6 +167,7 @@ pub(crate) fn plan(
         fields,
         goals,
         rules: made,
+        kept,
     })
 }
 
@@ -213,6 +230,14 @@ impl Plan {
         let name = bot["name"].as_str().unwrap_or_default().to_owned();
         let data = self.with_rules(shown(config, bot)?);
         let mut text = format!("made bot {name}");
+        match (&self.kept, data["advises"].as_array()) {
+            (Some(kept), _) => text.push_str(&format!("; {kept}")),
+            (None, Some(_)) => text.push_str(&format!(
+                "; it advises {}: it answers the questions of its sessions and checks their plans and pull requests",
+                data["project"].as_str().unwrap_or_default()
+            )),
+            _ => {}
+        }
         match self.enable_line() {
             Some(line) => {
                 text.push_str(&format!("; it runs by itself once you turn it on: {line}"))

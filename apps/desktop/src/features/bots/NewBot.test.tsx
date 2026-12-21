@@ -396,3 +396,24 @@ test('with no project in view a template starts on the first one, and From scrat
   await click(byTestId('new-bot-start')[0]);
   expect(project()).toBe(GENERAL_PROJECT);
 });
+
+test('an Advisor advises its project unless another choice is made, which is set once it is made', async () => {
+  const advisor = template('advisor', { group: 'Code', name: 'Advisor', rules: [] });
+  const { start, create, asked } = await opened({
+    'bots templates': () => envelope({ templates: [...TEMPLATES, advisor], broken: [] }),
+    'bots set': () => envelope({ ...testBot('advisor'), changes: [], receipt: null }),
+  });
+  await start('ci-failures');
+  expect(document.getElementById('new-bot-advises')).toBeNull();
+  await start('advisor');
+  const field = document.getElementById('new-bot-advises') as HTMLSelectElement;
+  expect(field.value).toBe('this');
+  await choose(field, 'chosen');
+  const other = (PROJECTS[1] as { name: string }).name;
+  await click(document.getElementById(`new-bot-advises-${other}`) ?? undefined);
+  await click(create());
+  expect(asked('bots create')).toHaveLength(1);
+  expect(asked('bots set')).toEqual([
+    ['--json', 'bots', 'set', '--', 'advisor', 'advises', `lantern-cove,${other}`],
+  ]);
+});

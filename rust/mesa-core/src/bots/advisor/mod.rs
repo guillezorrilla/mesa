@@ -1,6 +1,7 @@
 //! An advisor (ADR-0039): a bot that other bots and sessions ask and check with, which brings the
 //! person only what it cannot settle.
 
+pub mod advises;
 pub mod answer;
 pub mod ask;
 pub mod command;

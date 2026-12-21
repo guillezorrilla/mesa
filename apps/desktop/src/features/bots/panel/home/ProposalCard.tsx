@@ -7,7 +7,7 @@ import { useChange } from '@/lib/useChange';
 import { botLabel } from '../../botName';
 import { WidenTick } from '../../edit/SettingLine';
 import { NeedCard } from './NeedCard';
-import { leftWords, proposalWords } from './proposalWords';
+import { leftWords, proposalTitle, proposalWords } from './proposalWords';
 
 /** A change the bot asks for: how it is, how it would be, why, and the person's answer. */
 export function ProposalCard(props: { proposal: BotProposal; onDone: () => Promise<void> }) {
@@ -24,7 +24,7 @@ export function ProposalCard(props: { proposal: BotProposal; onDone: () => Promi
         <>
           <GitPullRequestArrow aria-hidden className="size-4 shrink-0 text-primary" />
           <span className="truncate font-medium text-foreground text-sm">
-            {bot} proposes a change
+            {bot} proposes {proposalTitle(proposal)}
           </span>
         </>
       }

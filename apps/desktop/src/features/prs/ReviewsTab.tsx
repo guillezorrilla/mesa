@@ -3,6 +3,7 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { useKept } from '@/lib/keptValue';
 import { CheckedLine } from './CheckedLine';
+import { PutOnGitHub } from './PutOnGitHub';
 import { ReviewsList } from './ReviewsList';
 import { usePrs } from './usePrs';
 
@@ -21,6 +22,7 @@ export function ReviewsTab(props: {
   const now = Date.now();
   return (
     <div data-testid="reviews-tab" className="max-w-2xl space-y-4">
+      <PutOnGitHub project={props.project} shape="banner" />
       <div className="flex items-center gap-3">
         <Switch
           id="reviews-all"

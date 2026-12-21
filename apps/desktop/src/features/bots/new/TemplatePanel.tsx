@@ -1,15 +1,20 @@
 import type { BotSuggestion } from '@mesa/core';
+import { GENERAL_PROJECT } from '@mesa/core/browser';
 import { BookOpen, Check, Clock, History, Pencil, Zap } from 'lucide-react';
 import { type ReactNode, useId } from 'react';
 import { Muted } from '@/components/Muted';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
+import { AdvisesField } from '../advisor/AdvisesField';
 import { AvatarButton } from '../avatar/AvatarPicker';
 import type { Bots } from '../useBots';
 import { longDay } from '../when';
 import { GoalField } from './GoalField';
 import { ConnectNeed, NeedRow } from './NeedRow';
 import type { NewBot, Start } from './useNewBot';
+
+/** The template whose bot advises projects by itself. */
+export const ADVISOR = 'advisor';
 
 /**
  * A template or a suggestion as the bot it makes: who it is, its goal, what it does, and what it
@@ -22,6 +27,8 @@ export function TemplatePanel(props: {
   onDismiss: (suggestion: BotSuggestion) => void;
   /** Closes New bot to connect something on another screen. */
   onLeave: () => void;
+  /** The registered projects, by name. */
+  projects: readonly string[];
 }) {
   const { bot, start } = props;
   const { template, suggestion } = start;
@@ -73,6 +80,23 @@ export function TemplatePanel(props: {
         </div>
       )}
       <GoalField rows={1} goal={bot.goal} onGoal={(goal) => bot.edit({ goal })} />
+      {template.id === ADVISOR && (
+        <section aria-label="Advises" className="flex items-start justify-between gap-4">
+          <div className="space-y-0.5">
+            <label htmlFor="new-bot-advises" className="font-semibold text-sm">
+              Advises
+            </label>
+            <Muted size="xs">A project with its own advisor keeps it.</Muted>
+          </div>
+          <AdvisesField
+            id="new-bot-advises"
+            value={bot.advises}
+            project={bot.project === GENERAL_PROJECT ? undefined : bot.project}
+            projects={props.projects}
+            onChange={(advises) => bot.edit({ advises })}
+          />
+        </section>
+      )}
       <section aria-label="What it does" className="space-y-2.5">
         <h3 className="font-semibold text-sm">What it does</h3>
         <ul className="space-y-2">

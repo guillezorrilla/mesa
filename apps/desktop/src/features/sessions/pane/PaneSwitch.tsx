@@ -20,12 +20,18 @@ export function PaneSwitch(props: {
           <Button
             key={id}
             type="button"
-            variant={on ? 'secondary' : 'ghost'}
+            variant="ghost"
             size="sm"
             aria-label={alert ? `${label}, ${alert}` : label}
             aria-pressed={on}
             title={`${label} (${keyCaps(shortcut).join('')})`}
-            className={cn('relative px-2', !on && 'text-muted-foreground hover:text-foreground')}
+            className={cn(
+              'relative px-2',
+              // A tint of the accent color and its ring: visible on a light pane as on a dark one.
+              on
+                ? 'bg-primary/10 text-primary ring-1 ring-primary/30 ring-inset hover:bg-primary/15 hover:text-primary'
+                : 'text-muted-foreground hover:text-foreground',
+            )}
             onClick={() => props.onPick(id)}
           >
             {picture ?? <Icon aria-hidden />}

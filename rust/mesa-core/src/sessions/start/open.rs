@@ -761,7 +761,7 @@ fn opened_for(call: &Call, config: Value, o: &Open, bot: Option<&Value>) -> Opti
         o.advisor,
         bot,
         parent.as_deref(),
-        selected.as_ref().map(|(_, project)| project),
+        project_name.zip(selected.as_ref().map(|(_, project)| project)),
     ) {
         Ok(advisor) => advisor,
         Err(failure) => return Some(Opened::Refused(failure)),

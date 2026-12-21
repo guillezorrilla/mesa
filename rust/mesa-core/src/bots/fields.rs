@@ -34,6 +34,7 @@ const FIELDS: &[(&str, &str)] = &[
     ("advisor", NOW),
     ("advisorChecks", NOW),
     ("advisorLines", NOW),
+    ("advises", NOW),
     ("asks", NOW),
     ("asks.jira", NOW),
     ("asks.github", NOW),
@@ -59,6 +60,7 @@ const OPTIONAL: &[&str] = &[
     "advisor",
     "advisorChecks",
     "advisorLines",
+    "advises",
 ];
 /// More workers at once than this is a typing mistake.
 const MAX_WORKERS: u64 = 100;
@@ -156,6 +158,7 @@ pub(crate) fn put(bot: &mut Value, key: &str, text: &str) -> Result<(), Failure>
             }
         },
         "advisorChecks" => json!(crate::bots::advisor::link::checks(text)?),
+        "advises" => crate::bots::advisor::advises::parsed(text),
         "budgetUsdPerWeek" => match text.parse::<f64>() {
             Ok(usd) if usd.is_finite() && usd >= 0.0 => crate::shared::js_json::number(usd),
             _ => {
@@ -238,6 +241,7 @@ pub(crate) fn check(call: &Call, bot: &Value) -> Result<(), Failure> {
     if let Some(project) = bot["project"].as_str() {
         crate::projects::registry::registered_failure(call, project)?;
     }
+    crate::bots::advisor::advises::checked(call, bot)?;
     let agent = bot["agent"].as_str().unwrap_or_default();
     for (model, effort) in [("model", "effort"), ("workerModel", "workerEffort")] {
         let (model, effort) = (bot[model].as_str(), bot[effort].as_str());

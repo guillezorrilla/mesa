@@ -80,9 +80,39 @@ pub(crate) fn session_commands() -> impl Iterator<Item = &'static str> {
     MESA_COMMANDS.into_iter().chain(WORK_COMMANDS)
 }
 
+/// What a bot's Home and its workers run unasked besides, so a bot that asks first does not ask before
+/// its own work: Mesa's coordination and reads, each with its own guards, and shell commands that
+/// only read. Nothing here writes outside Mesa.
+const BOT_COMMANDS: [&str; 14] = [
+    "mesa worker",
+    "mesa reports",
+    "mesa show",
+    "mesa tasks",
+    "mesa advisor",
+    "mesa bots show",
+    "mesa bots goals",
+    "mesa bots proposals",
+    "mesa bots propose",
+    "mesa bots reading",
+    "mesa prs show",
+    "mesa prs diff",
+    "pwd",
+    "git status",
+];
+
 /// `CLAUDE_MESA_ALLOW`: one argv word, `--allowedTools=Bash(<command>:*),...`.
 pub fn claude_mesa_allow() -> String {
     format!("--allowedTools={}", allow(session_commands()).join(","))
+}
+
+/// `claude_mesa_allow` for a session started with `launch`: a bot's (its mode is in its defaults,
+/// agents/permission_modes.rs) also runs `BOT_COMMANDS` unasked.
+pub fn claude_allow(launch: &Launch) -> String {
+    if launch.defaults["claude"]["permissionMode"].is_null() {
+        return claude_mesa_allow();
+    }
+    let all = allow(session_commands().chain(BOT_COMMANDS));
+    format!("--allowedTools={}", all.join(","))
 }
 
 /// `CLAUDE_MESA_TOOLS`: Claude Code's allow rule for each Mesa command of a headless run.
@@ -368,7 +398,7 @@ pub fn host_args(
     if !disallowed.is_empty() {
         args.push(format!("--disallowedTools={}", disallowed.join(",")));
     }
-    args.push(claude_mesa_allow());
+    args.push(claude_allow(launch));
     args.extend(add_dir_args(agent, dirs));
     args
 }
@@ -438,7 +468,7 @@ pub fn start_command(agent: &str, launch: &Launch, s: &Start) -> Option<String> 
                     ""
                 },
                 flags(s.mode),
-                shell_word(&claude_mesa_allow()),
+                shell_word(&claude_allow(launch)),
                 add_dirs(agent, s.dirs),
                 goal_word(s.goal)
             )
@@ -503,7 +533,7 @@ pub fn resume_command(agent: &str, launch: &Launch, r: &Resume) -> Option<String
             plan(" --permission-mode plan"),
             flag_words(agent, launch, r.mode, &[]),
             claude_deny(r.disallowed),
-            shell_word(&claude_mesa_allow()),
+            shell_word(&claude_allow(launch)),
             add_dirs(agent, r.dirs)
         ),
     })
@@ -626,6 +656,41 @@ mod tests {
         ] {
             assert!(!session_commands().any(|c| asks.starts_with(c)), "{asks}");
         }
+    }
+
+    #[test]
+    fn a_bots_sessions_run_their_coordination_and_reads_unasked_and_no_other_session_does() {
+        let profile = json!({"claude": {}, "codex": {}, "antigravity": {}});
+        let launch = |defaults| Launch {
+            defaults,
+            model: None,
+            effort: None,
+        };
+        let bot = crate::agents::permission_modes::session_defaults(&profile, Some("ask"));
+        let flag = claude_allow(&launch(&bot));
+        for runs in [
+            "mesa worker",
+            "mesa reports",
+            "mesa bots items",
+            "mesa show",
+            "mesa tasks",
+        ] {
+            assert!(flag.contains(&format!("Bash({runs}:*)")), "{runs}");
+        }
+        for runs in ["pwd", "git status"] {
+            assert!(flag.contains(&format!("Bash({runs}:*)")), "{runs}");
+        }
+        for asks in [
+            "git push",
+            "git commit",
+            "rm",
+            "mesa merge",
+            "mesa bots set",
+            "gh",
+        ] {
+            assert!(!flag.contains(&format!("Bash({asks}:*)")), "{asks}");
+        }
+        assert_eq!(claude_allow(&launch(&profile)), claude_mesa_allow());
     }
 
     #[test]

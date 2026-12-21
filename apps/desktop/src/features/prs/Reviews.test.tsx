@@ -199,14 +199,14 @@ test("a project's Reviews tab reads that project's PRs; All open PRs adds the on
       } satisfies PrList),
   });
   const byTestId = await renderWithMesa(<ProjectReviews />, bridge);
-  expect(calls.filter((c) => c[1] === 'prs')).toEqual([
+  expect(calls.filter((c) => c[1] === 'prs' && c[2] !== 'setup')).toEqual([
     ['--json', 'prs', '--project', 'storefront'],
   ]);
   expect(groupTitles()).toEqual(['Needs your review', 'Waiting on the author']);
   expect(byTestId('reviews-tab')[0]?.textContent).toContain('All open PRs');
 
   await click(document.querySelector<HTMLButtonElement>('#reviews-all') ?? undefined);
-  expect(calls.filter((c) => c[1] === 'prs').at(-1)).toEqual([
+  expect(calls.filter((c) => c[1] === 'prs' && c[2] !== 'setup').at(-1)).toEqual([
     '--json',
     'prs',
     '--project',
@@ -217,7 +217,7 @@ test("a project's Reviews tab reads that project's PRs; All open PRs adds the on
 
   // Kept for the next visit, and across a restart.
   await renderWithMesa(<ProjectReviews />, bridge);
-  expect(calls.filter((c) => c[1] === 'prs').at(-1)).toContain('--all');
+  expect(calls.filter((c) => c[1] === 'prs' && c[2] !== 'setup').at(-1)).toContain('--all');
   expect(document.querySelector('#reviews-all')?.getAttribute('aria-checked')).toBe('true');
 });
 
@@ -226,7 +226,7 @@ test('the list reads itself every 15 minutes, and on coming back once it is 2 mi
   try {
     const { bridge, calls } = fakeBridge({ prs: () => envelope(LIST) });
     await renderWithMesa(<ProjectReviews />, bridge);
-    const reads = () => calls.filter((c) => c[1] === 'prs').length;
+    const reads = () => calls.filter((c) => c[1] === 'prs' && c[2] !== 'setup').length;
     expect(reads()).toBe(1);
     const focus = () => act(async () => void window.dispatchEvent(new Event('focus')));
 
@@ -321,7 +321,8 @@ test('without Homebrew, Install shows the official installer to copy, then Check
 test('a project that is not on GitHub or Bitbucket gets a way to put it there', async () => {
   const opened: string[] = [];
   const { bridge, calls } = fakeBridge({
-    'prs setup': () => envelope([{ project: 'pos-bridge' }]),
+    'prs setup': () =>
+      envelope([{ project: 'pos-bridge', create: 'gh auth login --web && gh repo create' }]),
     open: () => envelope({ id: 'termterm', receipt: null }),
   });
   await renderWithMesa(

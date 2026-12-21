@@ -193,6 +193,7 @@ pub fn setup(call: &Call) -> Option<ExitCode> {
     };
     // One probe per provider, shared by its projects.
     let mut probes: Vec<(&str, Value)> = Vec::new();
+    let mut accounts: Option<Vec<Value>> = None;
     let mut data = Vec::new();
     for (name, provider, elsewhere) in &rows {
         if let Some((p, _)) = provider
@@ -207,6 +208,14 @@ pub fn setup(call: &Call) -> Option<ExitCode> {
         let mut row = setup_row(name, found);
         if *elsewhere {
             row["elsewhere"] = json!(true);
+        }
+        // Only on this Mac: who it can be put on GitHub as, read once for every such project.
+        if found.is_none() && !*elsewhere {
+            row["create"] = json!(crate::prs::accounts::SIGN_IN_AND_CREATE);
+            let accounts = accounts.get_or_insert_with(crate::prs::accounts::github);
+            if !accounts.is_empty() {
+                row["accounts"] = json!(accounts);
+            }
         }
         data.push(row);
     }

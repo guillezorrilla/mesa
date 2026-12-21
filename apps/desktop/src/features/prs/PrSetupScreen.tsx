@@ -9,12 +9,8 @@ import { Button } from '@/components/ui/button';
 import { usePlatform } from '@/lib/MesaRoot';
 import { useCall, useCommand, useRun } from '@/lib/useCommand';
 import { cn } from '@/lib/utils';
+import { NoOriginPanel } from './NoOriginPanel';
 import { useSharedPrs } from './usePrs';
-
-/** Puts the project there from nothing: gh is installed and signed in first when it is not. */
-const ON_GITHUB =
-  'command -v gh >/dev/null || brew install gh && ' +
-  '{ gh auth status >/dev/null 2>&1 || gh auth login --web; } && gh repo create';
 
 type Step = { title: string; how: ReactNode; action?: ReactNode; done: boolean };
 
@@ -62,29 +58,12 @@ export function PrSetupScreen(props: { project: string; onSession: (id: string) 
     );
   if (!row.provider)
     return (
-      <section data-testid="pr-setup-no-origin" className="max-w-2xl space-y-5">
-        <PageHeader title={`Put ${props.project} on GitHub or Bitbucket`} />
-        <Muted>
-          This project is only on this Mac: its folder has no <code>origin</code>. For GitHub, the
-          button opens a terminal that installs gh and signs you in if needed, asks for a name and
-          who can see it, then pushes the project; choose "Push an existing local repository". For
-          Bitbucket, create the repository there and add it as <code>origin</code>.
-        </Muted>
-        <div className="flex gap-2">
-          <Button size="sm" onClick={() => void inTerminal(ON_GITHUB)}>
-            <SquareTerminal aria-hidden />
-            Put it on GitHub
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={setup.busy}
-            onClick={() => void setup.refresh()}
-          >
-            Check again
-          </Button>
-        </div>
-      </section>
+      <NoOriginPanel
+        row={row}
+        checking={setup.busy}
+        onRun={(command) => void inTerminal(command)}
+        onCheck={() => void setup.refresh()}
+      />
     );
   const cli = PR_CLIS[row.provider];
   const connect = 'connect' in cli ? cli.connect : undefined;

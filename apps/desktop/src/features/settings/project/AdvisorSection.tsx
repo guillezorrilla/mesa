@@ -2,6 +2,7 @@ import type { ProjectRow } from '@mesa/core';
 import { MessageCircleQuestion, UserCheck } from 'lucide-react';
 import { AdvisorField } from '@/features/bots/advisor/AdvisorField';
 import { advisorsOf, checksWord } from '@/features/bots/advisor/advisors';
+import { botLabel } from '@/features/bots/botName';
 import { useBotsContext } from '@/features/bots/useBots';
 import { orInherit } from '../controls/orInherit';
 import { TextField } from '../controls/TextField';
@@ -15,8 +16,11 @@ export function AdvisorSection(props: {
   disabled: boolean;
   onSave: (path: string, value: unknown) => void;
 }) {
-  const advisors = advisorsOf(useBotsContext()?.bots);
+  const bots = useBotsContext()?.bots;
+  const advisors = advisorsOf(bots);
   const own = props.project.overrides.advisor;
+  // With none of its own, the advisor that advises it by itself (its Advises).
+  const advising = bots?.find(({ advising }) => advising?.includes(props.project.name))?.name;
   return (
     <SettingSection
       id="project-advisor"
@@ -27,9 +31,11 @@ export function AdvisorSection(props: {
         icon={MessageCircleQuestion}
         title="Advisor of new sessions"
         description={
-          advisors.length || own?.name
-            ? "It answers their questions first, and checks their work before it reaches you. A bot's own advisor comes first."
-            : 'You have no advisor yet: New bot makes one from the Advisor template.'
+          !own?.name && advising
+            ? `${botLabel(advising)} advises them, by its Advises setting. Pick one here to give this project its own.`
+            : advisors.length || own?.name
+              ? "It answers their questions first, and checks their work before it reaches you. A bot's own advisor comes first."
+              : 'You have no advisor yet: New bot makes one from the Advisor template.'
         }
         keywords="project advisor questions plan pull request check"
         htmlFor="project-advisor-name"
@@ -37,7 +43,7 @@ export function AdvisorSection(props: {
           <AdvisorField
             id="project-advisor-name"
             advisors={advisors}
-            others={[['', 'Nobody']]}
+            others={[['', advising ? `${botLabel(advising)}, by its Advises` : 'Nobody']]}
             value={own?.name ?? ''}
             checks={checksWord(own?.checks)}
             disabled={props.disabled || !(advisors.length || own?.name)}

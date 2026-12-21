@@ -76,9 +76,11 @@ fn is_mesa_hook(hook: &Map<String, Value>, agent: &str) -> bool {
         })
 }
 
-/// `read`: no file is empty settings in two spaces; a file that is not a JSON object is refused.
+/// `read`: no file, or one of only whitespace, is empty settings in two spaces; a file that is not a
+/// JSON object is refused.
 pub fn read(path: &Path) -> Judged<Loaded> {
-    if !path.exists() {
+    let blank = || fs::read(path).is_ok_and(|bytes| bytes.iter().all(u8::is_ascii_whitespace));
+    if !path.exists() || blank() {
         let indent = "  ".to_owned();
         return Some(Ok(Loaded {
             settings: Map::new(),
@@ -341,4 +343,29 @@ pub fn positions(
                 .map(move |(h, _)| format!("{g}:{h}"))
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_empty_or_blank_file_reads_as_no_settings_and_bad_json_is_refused() {
+        let dir = std::env::temp_dir().join(format!("mesa-hook-file-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        for (name, text) in [("empty.json", ""), ("blank.json", " \n\t\n")] {
+            let path = dir.join(name);
+            fs::write(&path, text).unwrap();
+            let loaded = read(&path).unwrap().unwrap();
+            assert!(loaded.settings.is_empty(), "{name}");
+        }
+        let bad = dir.join("bad.json");
+        fs::write(&bad, "{").unwrap();
+        assert!(
+            read(&bad)
+                .unwrap()
+                .is_err_and(|e| e.contains("not valid JSON"))
+        );
+        fs::remove_dir_all(&dir).unwrap();
+    }
 }

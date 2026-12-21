@@ -38,6 +38,10 @@ export type Bot = {
   advisorChecks?: AdvisorCheck[];
   /** Makes it an advisor: the most changed lines it signs off by itself. */
   advisorLines?: number;
+  /** Of an advisor, the projects it advises by itself: `this`, `all`, or their names. */
+  advises?: string[];
+  /** The projects it is the advisor of by `advises`, none having its own; `mesa bots list` only. */
+  advising?: string[];
   /** Where it cannot be asked: `all`, or each place that is off. */
   asksOff?: string[];
   /** Who may ask it there beside the person: a login, or one of one place as `github:pebble`. */

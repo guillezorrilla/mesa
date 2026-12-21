@@ -235,6 +235,31 @@ fn setup_says_an_origin_is_on_another_host() {
 }
 
 #[test]
+fn a_project_only_here_lists_who_it_can_be_put_on_github_as() {
+    let live = Live::new();
+    let status = r#"{"hosts":{"github.com":[{"state":"success","active":true,"login":"pebble"},{"state":"success","active":false,"login":"kelp-works"}]}}"#;
+    live.tool(
+        "gh",
+        &format!("[ \"$1 $2 $3\" = 'auth status --json' ] && echo '{status}'"),
+    );
+    let said = live.json(&["prs", "setup", "--project", "my-app", "--json"], &[]);
+    let accounts = &said["data"][0]["accounts"];
+    assert_eq!(accounts[0]["login"], "pebble");
+    assert_eq!(accounts[0]["active"], true);
+    let fallback = said["data"][0]["create"].as_str().unwrap();
+    assert!(
+        fallback.ends_with("gh auth login --web; } && gh repo create"),
+        "{fallback}"
+    );
+    let create = accounts[1]["create"].as_str().unwrap();
+    assert!(create.contains("gh auth token --hostname github.com --user 'kelp-works'"));
+    assert!(
+        create.ends_with("GH_TOKEN=\"$token\" gh repo create"),
+        "{create}"
+    );
+}
+
+#[test]
 fn prs_setup_text() {
     case("prs-setup-text", &["prs", "setup"], 0);
 }
