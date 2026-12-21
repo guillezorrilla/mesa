@@ -62,7 +62,7 @@ pub(crate) fn steps(bot: &Value) -> String {
     format!(
         "You are new, and this chat sets you up. Ask only for what is missing, one step at a time, and wait for the person's answer before the next:
 {}
-Each proposal needs --reason and changes nothing until the person applies it: give them its id and mesa bots apply <id>, which they run outside this window, or the app. mesa bots proposals {name} says what waits already: do not propose it twice. When the person wants something else first, do that.",
+Each proposal needs --reason and changes nothing until the person applies it: tell them it waits in Needs you on your Home in the Mesa app, with Apply and Decline (outside this window, mesa bots apply <id> does the same). Name goals and milestones by their words, never by their ids. mesa bots proposals {name} says what waits already: do not propose it twice. When the person wants something else first, do that.",
         steps.join("\n")
     )
 }

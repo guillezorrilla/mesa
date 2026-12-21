@@ -34,7 +34,7 @@ const milestoneWords = (each: Fields) =>
 /** What a side reads as when the record holds none of it. */
 const NONE: Partial<Record<ProposalKind, string>> = {
   goal: 'No goal',
-  milestones: 'No milestones',
+  milestones: 'Not there yet: a new milestone, the others stay',
   rule: 'No rule',
   'new-bot': 'No bot',
 };
