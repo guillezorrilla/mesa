@@ -97,7 +97,9 @@ test('a title says the kind, and a goal by its text, never its id', () => {
     to: { goal: 'g2', milestones: [{ text: 'Trim the intro' }] },
   });
   expect(proposalTitle(milestones)).toBe('a milestone for "Keep README.md under 20 lines"');
-  expect(proposalWords('milestones', milestones.from)).toBe('Not there yet: a new milestone, the others stay');
+  expect(proposalWords('milestones', milestones.from)).toBe(
+    'Not there yet: a new milestone, the others stay',
+  );
   expect(proposalWords('goal', null)).toBe('No goal');
   expect(
     proposalTitle(proposal({ kind: 'goal', from: null, to: { text: 'Ship the charts' } })),

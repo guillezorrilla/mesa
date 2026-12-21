@@ -321,7 +321,8 @@ test('without Homebrew, Install shows the official installer to copy, then Check
 test('a project that is not on GitHub or Bitbucket gets a way to put it there', async () => {
   const opened: string[] = [];
   const { bridge, calls } = fakeBridge({
-    'prs setup': () => envelope([{ project: 'pos-bridge', create: 'gh auth login --web && gh repo create' }]),
+    'prs setup': () =>
+      envelope([{ project: 'pos-bridge', create: 'gh auth login --web && gh repo create' }]),
     open: () => envelope({ id: 'termterm', receipt: null }),
   });
   await renderWithMesa(
