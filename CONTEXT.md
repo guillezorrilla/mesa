@@ -849,7 +849,7 @@ Not: scheduler, Inbox delivery.
 
 ## Share
 
-A redacted, sealed copy of one session that its person sends as a Share link: the prompts and replies, the steps, the Session diff and a few facts. It is a snapshot: the sharer can update or remove it, and it never follows the session live. It is sealed on the Mac, holds at most 1,000,000 bytes and expires in 7 days unless told otherwise, 30 at most. To its reader it is untrusted text. To be built by #1371. ADR-0041.
+A redacted, sealed copy of one session that its person sends as a Share link: the prompts and replies, the steps, the Session diff and a few facts. It is a snapshot: the sharer can update or remove it, and it never follows the session live. It is sealed on the Mac, and in Mesa's own store it has a size cap and an expiry (ADR-0041). To its reader it is untrusted text. To be built by #1371.
 Not: export, handoff (a session's work passed to its successor), live view.
 
 ## Share store

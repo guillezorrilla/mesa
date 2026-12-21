@@ -95,17 +95,17 @@ All sizes are bytes. "none" is a session whose diff no longer reads, for example
 
 | Bytes | Median | 90th percentile | Largest |
 | --- | --- | --- | --- |
-| The 20, raw | 74,093 | 148,309 | 2,051,470 |
-| The 20, redacted | 73,702 | 147,782 | 2,051,470 |
-| The 20, compressed | 22,151 | 33,915 | 431,294 |
-| All 128, raw | 99,735 | 1,093,488 | 2,100,974 |
-| All 128, redacted | 99,514 | 1,093,165 | 2,100,923 |
+| The 20, raw | 80,970 | 148,309 | 2,051,470 |
+| The 20, redacted | 80,545 | 147,782 | 2,051,470 |
+| The 20, compressed | 22,324 | 33,915 | 431,294 |
+| All 128, raw | 102,955 | 1,093,488 | 2,100,974 |
+| All 128, redacted | 100,949 | 1,093,165 | 2,100,923 |
 | All 128, compressed | 26,109 | 298,992 | 447,204 |
 
 What this shows:
 
 - **The diff decides the size.** Without a large diff, a share in the table is under 35 KB however long the session.
-- **The transcript must not be shared whole.** Redacted and compressed, the 20 transcripts have a median of 2.0 MB and reach 66.6 MB.
+- **The transcript must not be shared whole.** Redacted and compressed, the 20 transcripts have a median of 2.2 MB and reach 66.6 MB.
 - **Redaction barely changes the size**, and it misses things. 29 of the 128 shares, 5 of the 20, still held text shaped like a key after it (`guardrail_patterns::secret`). Some may be examples or test data; none was looked at. `redact::payload` knows the profile's own keys, fields named like a secret and the home folder, and not the eight key shapes the Guardrail blocks on.
 
 ## What a share costs the Broker
@@ -161,7 +161,7 @@ The epic's daily cap for each installation is no limit: the client makes up its 
 | 400 MB held at once | slow filling over weeks | 1 row written |
 | 1,000,000 sealed bytes a share, 30 days at most | using it as a file host | nothing |
 
-The daily and total caps hold strictly: a D1 database "processes queries one at a time", so the check and the write go in one batch. The Broker counts an address under a hash with a random salt made each day, and deletes both the next day.
+The daily and total caps hold strictly: a D1 database "processes queries one at a time", so the check and the write go in one batch. The Broker counts an address under an HMAC of the day and the address, keyed by a Worker secret, and deletes the rows the next day. The key is never in D1: IPv4 addresses are few enough to guess, so a salt kept beside the hashes would undo them. D1's Time Travel can bring deleted rows back for 7 more days, so the privacy page must say up to 8 days.
 
 **What is left:** four addresses that send 10 MB each use up the day's 40 MB, and nobody can share until 00:00 UTC. Kept up for days, the same fills the 400 MB, and new shares wait for old ones to expire or for the owner to delete them. That is an outage of new shares alone. It costs nothing, and links already sent still open.
 
@@ -199,21 +199,22 @@ What the owner could do:
 - A view costs one request and about two rows, never money, however popular the link. 100,000 views a day read about 200,000 of D1's 5 million rows.
 - Views have their own rate limit, 60 a minute for each address. It protects D1, not the day's requests.
 - **A cache would not help.** On a Worker, Cloudflare's cache runs after the request is counted, and the docs promise it only for Workers on custom domains ([Cache](https://developers.cloudflare.com/workers/runtime-apis/cache/)). The browser may keep a share for 5 minutes, so a reload costs nothing and a removed share is gone from it soon.
-- **Off switches.** For everything: the Worker variable `SHARING=off`, which answers 503 before D1 is read, for views and uploads. For one share: delete its row by id. Neither needs a new version of Mesa.
+- **Off switches.** For everything: the Worker variable `SHARING=off`, set in the Cloudflare dashboard, which answers 503 before D1 is read, for views and uploads. Removal stays open, so a sharer can still take a share down. For one share: the owner deletes its row by id, in the dashboard's D1 console or with `wrangler d1 execute mesa-shares --remote`. Neither needs a new version of Mesa. The bytes held are summed again by the daily sweep, so a row deleted by hand is counted out.
 
 ### Harmful content
 
 Mesa holds text it cannot read, so it cannot scan, search or judge it.
 
-- **A report** names the share's id. The viewer's Report button sends the id alone through the feedback route (ADR-0025) to the owner's private repo, never the key.
+- **A report** names the share's id. The viewer's Report button will send the id alone through the feedback route (ADR-0025) to the owner's private repo, never the key.
 - **The owner removes it by id**, without proof: the sharer still has the session, so a wrong removal costs little.
-- **It cannot** find copies under other ids, stop the same content being shared again, or say who shared it: only a salted hash of the address was kept, for a day.
+- **It cannot** find copies under other ids, stop the same content being shared again, or say who shared it: only a keyed hash of the address was kept, for a day.
 - **After removal** nothing is served, but D1 can restore any database to "any minute within the last 7 days on the Workers Free plan" ([Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/)), so the sealed text can be recovered by the account's owner for a week.
-- **As a file host it is poor:** 1 MB, 30 days, sealed text that only the viewer decodes. The Broker answers with `Content-Disposition: attachment`, `nosniff` and CORS for the viewer's origin alone, so a share cannot be embedded as an image or opened as a page. A person can still pass sealed files around with a program of their own.
+- **A share in someone's own bucket is out of reach.** Mesa's viewer page opens it, but removing by id and `SHARING=off` do not touch it. A report has to go to the bucket's provider, and the viewer says so on such a link in place of the Report button.
+- **As a file host it is poor:** 1 MB, 30 days, sealed text that only the viewer decodes. The Broker will answer with `Content-Disposition: attachment`, `nosniff` and CORS for the viewer's origin alone, so a share cannot be embedded as an image or opened as a page. A person can still pass sealed files around with a program of their own.
 
 ### The reader
 
-A share is a stranger's text, whoever sent the link.
+A share is a stranger's text, whoever sent the link. What #1371 and #1374 are to build:
 
 - **In the viewer:** text is drawn as text, with no raw HTML, no remote image and no third-party script. A content security policy allows the page's own script and a fetch from the Broker only. A header cannot name a bucket that only the link knows, so links to an own bucket get a page of their own with a wider rule. The page says a person shared this, not Mesa.
 - **Unpacking:** a small sealed file can unpack to a huge one, so a reader stops at 20 MB. The largest real share is 2.1 MB.
@@ -224,7 +225,7 @@ A share is a stranger's text, whoever sent the link.
 - **Anyone with the link can read the share**, and can forward it. The key is in the link, so it is wherever the link is: a chat's history, a browser's history, a synced profile.
 - **Removing a share does not recall it** from anyone who opened it.
 - **Redaction cannot catch** a key the profile does not list, a password in a sentence, a customer's name or data, an internal address, or private code. The measurement above shows it leaving key shapes in.
-- **So** sharing also runs the Guardrail's key shapes and refuses while one is there, and shows what will leave before it leaves.
+- **So** a share also has the Guardrail's key shapes replaced by `***`, says how many it replaced, and shows what will leave before it leaves.
 
 ### An own bucket
 
@@ -246,6 +247,8 @@ A share is a stranger's text, whoever sent the link.
 | A person hosting files or harm | use Mesa as a host | size, expiry, download headers, removal by id | up to 30 days unless reported |
 | A hostile sharer | run script in the viewer | text only, content security policy | convincing text |
 | A hostile sharer | instruct the reader's agent | fenced data, permissions not skipped | a model may still follow it |
+| A thief of an own bucket's key | read, change or fill the bucket | the Keychain; put, get and delete under one prefix, no list | they can upload until the key is revoked, and the bucket's owner pays |
+| Anyone with an own bucket's link | download it over and over | a signed link of 7 days at most, for one object | the bucket's owner pays until it ends or is removed |
 | A reader | pass the link on | nothing | it is a bearer link |
 | A changed viewer page | send the key away | the site's deploys are the owner's | the page is trusted code |
 

@@ -25,7 +25,7 @@ Links outlive the version of Mesa that made them, so the store, the seal and the
 - The key is only in the link's fragment, `https://<site>/s/<id>#<key>`, which a browser does not send to a server. An update keeps the id and the key.
 - The Broker makes the id (128 random bits) and the owner token (256 random bits). The Mac keeps the token in the Keychain; the Broker keeps its hash.
 
-### The limits
+### The limits of Mesa's store
 
 | Limit | Number |
 | --- | --- |
@@ -38,8 +38,9 @@ Links outlive the version of Mesa that made them, so the store, the seal and the
 
 - An update counts as an upload. MB in the daily and total caps is a million characters of stored text, which is a third more than the sealed bytes. Days are UTC.
 - **There is no cap for each installation.** The client makes up its installation ID, so such a cap is passed by making up another. A share does not send the ID, which also keeps the install count anonymous (ADR-0026). This changes the epic's plan and #1371's `POST /shares`.
-- The daily and total caps are checked and counted in the same D1 batch as the write, so they hold strictly. The address is counted under a hash with a salt made each day; both are deleted the next day.
-- Expired shares are not served, and a daily sweep deletes them.
+- The daily and total caps are checked and counted in the same D1 batch as the write, so they hold strictly. The address is counted under an HMAC of the day and the address, keyed by a Worker secret that is never in D1; the rows are deleted the next day.
+- Expired shares are not served, and a daily sweep deletes them and sums the bytes held again.
+- A share is served as an attachment with `nosniff`, and CORS allows the viewer's origin alone, so it cannot be embedded or opened as a page.
 
 ### Cost
 
@@ -53,14 +54,15 @@ Sharing uses the same 100,000 requests a day as the phone and source sign-in, an
 
 Mesa **can**:
 
-- remove a share by its id, on a report alone and without proof;
-- turn all sharing off, uploads and views, with the Worker variable `SHARING=off`;
+- remove a share by its id, on a report alone and without proof: the owner deletes its row in the D1 console or with `wrangler d1 execute`;
+- turn off all uploads and views in its own store with the Worker variable `SHARING=off`, which leaves removal open to sharers;
 - count on the size cap and the expiry to limit what a share can hold and for how long.
 
 Mesa **cannot**:
 
 - read a share, so it cannot scan one, check a report or look for others like it;
 - say who made it, or stop the same content being shared again;
+- remove a share kept in someone's own bucket, though Mesa's viewer page opens it: that report goes to the bucket's provider, and the viewer says so;
 - recall what was already opened, or erase the sealed text from D1's 7 days of Time Travel.
 
 A report carries the id and never the key, through the feedback route (ADR-0025).
@@ -69,7 +71,7 @@ A report carries the id and never the key, through the feedback route (ADR-0025)
 
 - The viewer draws text only, under a content security policy, with no remote image and no third-party script. A reader stops unpacking at 20 MB.
 - Continuing from a share gives it to the agent as fenced data, in a session without skipped permissions. Nothing in it sets a flag, a permission mode, a hook or a command.
-- Sharing refuses while the redacted text still holds one of the Guardrail's key shapes: in the spike 29 of 128 real shares did. It shows what will leave first, and says that anyone with the link can read it.
+- A share also has the Guardrail's key shapes replaced by `***`: in the spike 29 of 128 real shares still held one after today's redaction. Sharing says how many it replaced, shows what will leave first, and says that anyone with the link can read it.
 
 ### An own bucket
 
@@ -86,9 +88,9 @@ A report carries the id and never the key, through the feedback route (ADR-0025)
 
 ## Consequences
 
-- #1371 builds to these numbers, with two changes: `POST /shares` takes no installation ID, and the browser may keep a share for 5 minutes, since a cache on a `workers.dev` Worker saves no request.
-- #1374 builds without `--public`, and its viewer has a Report button.
-- The Broker's privacy page must say that sealed shares are kept until they expire, and that a salted hash of the uploader's address is kept for a day.
+- #1371 builds to these numbers, with four changes: `POST /shares` takes no installation ID; its 429 is for the address and the global caps, not an installation; the browser may keep a share for 5 minutes, since a cache on a `workers.dev` Worker saves no request; and redaction also replaces the Guardrail's key shapes.
+- #1374 builds without `--public`, and its viewer has a Report button for shares in Mesa's store.
+- The Broker's privacy page must say that sealed shares are kept until they expire, that a keyed hash of the uploader's address is kept for a day, and that D1's backups hold both for 7 days more.
 - A few people acting together can use up a day's uploads. Links already sent still open, and an own bucket still works.
 - The size, expiry and caps are constants in the Broker and can change without a new link format. The algorithm can change only with a new version in the associated data.
 - #1371 must check that a share at the size cap stays inside 10 ms of CPU on the deployed Broker. If it does not, the cap comes down.
