@@ -39,10 +39,11 @@ fn listed(alias: &str) -> Option<Rates> {
         "claude-fable-5-2" | "claude-mythos-5-2" => anthropic(8.0, 40.0, 0.2, "2026-11-03"),
         "claude-fable-5-1" | "claude-mythos-5-1" => anthropic(10.0, 50.0, 0.25, "2026-09-25"),
         "claude-fable-5" => anthropic(10.0, 50.0, 1.0, "2026-09-25"),
-        "claude-opus-5-5" => anthropic(4.0, 20.0, 0.2, "2026-09-28"),
+        "claude-opus-5-6" | "claude-opus-5-5" => anthropic(4.0, 20.0, 0.2, "2026-12-21"),
         "claude-opus-5" | "claude-opus-4-8" | "claude-opus-4-7" | "claude-opus-4-6" => {
             anthropic(5.0, 25.0, 0.5, "2026-09-25")
         }
+        "claude-sonnet-5-6" => anthropic(2.0, 10.0, 0.1, "2026-12-21"),
         "claude-sonnet-5-5" | "claude-sonnet-5" => anthropic(2.0, 10.0, 0.2, "2026-09-25"),
         "claude-sonnet-4-6" => anthropic(3.0, 15.0, 0.3, "2026-09-25"),
         "claude-haiku-5-5" => Rates {

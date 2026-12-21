@@ -72,7 +72,7 @@ Each version's changes, newest first, in the [Keep a Changelog](https://keepacha
 - The Slack row says Connected within seconds of connecting, not after up to half a minute of "Not listening". (#1496)
 - Plan limits are safer and more honest: a Codex reset whose answer was lost can never spend a second credit however late you try again, a limit past its reset no longer shows its old percent, the status bar says why a check failed, and Use reset stays available when a session hits the limit. (#1464)
 - Plan limits match the agents' own numbers: Claude Code's limits show when they reset, a Codex free plan's 30-day limit reads Monthly instead of Weekly, and Claude's extra usage no longer stands in for a plan limit in the status bar. (#1461)
-- Usage prices Claude Fable 5.2 and Codex's GPT-6 Astra instead of showing n/a, prices fast mode at its list rate, and reprices past usage when a price changes. A model Mesa has no price for yet can be priced with `usage.prices` in the profile config. (#1294)
+- Usage prices Claude Fable 5.2, Opus 5.6, Sonnet 5.6 and Codex's GPT-6 Astra instead of showing n/a, prices fast mode at its list rate, and reprices past usage when a price changes. A model Mesa has no price for yet can be priced with `usage.prices` in the profile config. (#1294)
 - Vault search finds notes for a phrase: a search of three words or more also lists the notes holding at least two of its words, after those holding all of them, so agents' searches and Mesa's note advice stop coming back empty. (#1278)
 
 ## 0.8.1 - 2026-11-26
