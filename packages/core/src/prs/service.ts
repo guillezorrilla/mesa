@@ -15,6 +15,11 @@ export type PrSetupRow = {
   next: string | null;
   /** Its origin is on a host that is neither GitHub nor Bitbucket. */
   elsewhere?: true;
+  /**
+   * With no origin: the GitHub accounts gh is signed in to, each with the command that creates the
+   * repository as it, its token given to that command alone.
+   */
+  accounts?: { login: string; active: boolean; create: string }[];
 };
 
 /** One PR in the Reviews list (CONTEXT.md, Review bucket). */

@@ -141,3 +141,19 @@ test('a place with one of its two ready says what the other needs, and opens it'
   await click(button('Follow a view'));
   expect(views).toEqual([{ kind: 'project', name: 'lantern-cove', tab: 'tickets' }]);
 });
+
+test('GitHub, for a project with no origin, offers to put it there', async () => {
+  const notSignedIn = {
+    ...github,
+    asks: [],
+    state: 'not-connected',
+    reason: 'gh is not signed in',
+    next: 'gh auth login --web',
+  } as BotPlace;
+  const { views } = await show(
+    { places: [notSignedIn] },
+    { 'prs setup': () => envelope([{ project: 'lantern-cove', provider: null }]) },
+  );
+  await click(button('Put it on GitHub'));
+  expect(views).toEqual([{ kind: 'prs-setup', project: 'lantern-cove' }]);
+});

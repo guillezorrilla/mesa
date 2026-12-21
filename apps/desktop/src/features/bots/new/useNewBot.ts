@@ -15,7 +15,14 @@ export type Choice =
   | { kind: 'scratch' | 'sessions' }
   | { kind: 'template' | 'suggestion'; id: string };
 /** What the person changed of what a choice fills in. */
-type Draft = { name?: string; goal?: string; avatar?: string; on?: readonly string[] };
+type Draft = {
+  name?: string;
+  goal?: string;
+  avatar?: string;
+  on?: readonly string[];
+  /** An advisor's Advises, as `mesa bots set` takes it. */
+  advises?: string;
+};
 
 /**
  * What a template's bot is for, on from the start: without it the bot only answers. With a need
@@ -120,6 +127,8 @@ export function useNewBot(props: {
     avatar: draft.avatar ?? template?.avatar ?? own ?? DEFAULT_AVATAR,
     /** The rules switched on. */
     on: draft.on ?? (template ? itsWork(template) : []),
+    /** What an advisor advises; its project, as the template makes it, until changed. */
+    advises: draft.advises ?? (project === GENERAL_PROJECT ? '' : 'this'),
     wrong,
     /** Something it needs is missing, but can be connected once the bot is there. */
     later: !!template && !template.available && project !== GENERAL_PROJECT,

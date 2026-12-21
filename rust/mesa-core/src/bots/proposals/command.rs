@@ -82,6 +82,14 @@ fn propose(call: &Call) -> Result<ExitCode, Failure> {
         "state": "open",
         "session": crate::profile::context::window_id().unwrap_or_default(),
     });
+    // Its card and its report name the goal by its text, which the record keeps by id.
+    let goals = bot["goals"].as_array().into_iter().flatten();
+    let goal = goals
+        .into_iter()
+        .find(|g| g["id"] == proposal["to"]["goal"]);
+    if let Some(text) = goal.filter(|_| call.arg("kind") == "milestones") {
+        proposal["goalText"] = text["text"].clone();
+    }
     proposals::dated(&mut proposal);
     let proposal = proposals::add(call, proposal)?;
     let shown = shown(call, &bot, &proposal)?;

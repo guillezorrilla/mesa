@@ -27,6 +27,8 @@ export type BotProposal = {
   state: 'open' | 'applied' | 'declined' | 'expired' | 'undone';
   answeredAt?: string;
   summary: string;
+  /** A milestones proposal's goal, by its text. */
+  goalText?: string;
   /** An open one whose `from` the record no longer holds. */
   stale?: boolean;
 };

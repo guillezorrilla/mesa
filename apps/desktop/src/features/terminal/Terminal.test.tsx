@@ -82,10 +82,14 @@ test('on follow, switching the interface theme recolors the open terminal', asyn
   await attached();
   const term = xterms.at(-1);
   expect(term?.options.theme?.red).toBe(TERMINAL_PRESETS['mesa-light'].colors.red);
+  // Claude Code's dark prompt rows (grey 237) read light, and its text keeps AA contrast.
+  expect(term?.options.theme?.extendedAnsi?.[237 - 16]).toBe('#dddddd');
+  expect(term?.options.minimumContrastRatio).toBe(4.5);
   await act(async () => {
     document.documentElement.dataset.theme = 'dark';
   });
   expect(term?.options.theme?.red).toBe(TERMINAL_PRESETS['mesa-dark'].colors.red);
+  expect(term?.options.minimumContrastRatio).toBe(1);
   expect(byTestId('terminal-aaaaaaaa')[0]?.style.background).toBe(
     TERMINAL_PRESETS['mesa-dark'].colors.background,
   );

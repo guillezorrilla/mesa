@@ -60,7 +60,12 @@ export function ReadyRow(props: {
             {place.asks.includes('tickets') ? 'Not pull requests yet' : 'Not tickets yet'}:{' '}
             {gap.reason}.
           </Muted>
-          <GapAction gap={gap} project={props.project} onDone={props.onChanged} />
+          <GapAction
+            gap={gap}
+            place={place.place}
+            project={props.project}
+            onDone={props.onChanged}
+          />
         </div>
       )}
     </ConnectorRow>
@@ -84,7 +89,7 @@ export function NotYetRow(props: {
     );
   return (
     <UnconnectedRow icon={place.place} name={place.name} status={words}>
-      <GapAction gap={place} project={props.project} onDone={props.onChanged} />
+      <GapAction gap={place} place={place.place} project={props.project} onDone={props.onChanged} />
     </UnconnectedRow>
   );
 }

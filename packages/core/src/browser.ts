@@ -113,6 +113,7 @@ export {
 } from './profile/sidebar-tabs.js';
 export {
   currentTerminalTheme,
+  lightTerminalOptions,
   TERMINAL_COLOR_GROUPS,
   TERMINAL_COLOR_KEYS,
   TERMINAL_PALETTE_CHOICES,

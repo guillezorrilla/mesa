@@ -158,13 +158,13 @@ pub(crate) fn named(call: &Call, name: &str) -> Result<Value, Failure> {
 
 /// What a session about to start keeps of its advisor, and a warning when its project's is not here:
 /// the one `asked` for with `--advisor`, else what its `parent` was started with, else its
-/// `project`'s.
+/// `project`'s (its name and settings), else the advisor that advises it by itself (advises.rs).
 pub(crate) fn started(
     call: &Call,
     asked: Option<(&str, Option<&str>)>,
     bot: Option<&Value>,
     parent: Option<&str>,
-    project: Option<&Value>,
+    project: Option<(&str, &Value)>,
 ) -> Result<(Option<Value>, Option<String>), Failure> {
     if let Some((name, given)) = asked {
         let crew = Crew::load(call)?;
@@ -197,9 +197,12 @@ pub(crate) fn started(
             return Ok((Some(its.clone()), None));
         }
     }
-    let setting = project.map(|p| &p["advisor"]);
+    let setting = project.map(|(_, p)| &p["advisor"]);
     let Some((setting, name)) = setting.and_then(|s| Some((s, s["name"].as_str()?))) else {
-        return Ok((None, None));
+        let bots = store::list(call)?;
+        let advises = project.and_then(|(name, _)| super::advises::of_project(&bots, name));
+        let link = advises.map(|a| json!({"from": "advises", "id": a["id"], "checks": CHECKS}));
+        return Ok((link, None));
     };
     Ok(match named(call, name) {
         Ok(advisor) => {

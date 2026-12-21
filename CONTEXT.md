@@ -257,8 +257,12 @@ Not: a Bot proposal (a bot asks for a change of its own), a Bot template (shippe
 
 ## Advisor
 
-A Bot that other bots and sessions ask and check with, and that brings the person only what it cannot settle. A bot is one when it has `advisorLines`, the most changed lines it signs off by itself, as the `advisor` template makes. A session's advisor is the one it was started with (`mesa open --advisor <name>|none`, which its Workers inherit), else its bot's (`mesa bots set <bot> advisor <name>`), else its project's (`advisor.name` in `mesa.yaml`); nothing is linked by default, and an advisor has none. A link says what it checks: `plan`, `pull-request` or both. An advisor never merges, approves, pushes, or answers a permission prompt, a proposal or a Decision gate.
+A Bot that other bots and sessions ask and check with, and that brings the person only what it cannot settle. A bot is one when it has `advisorLines`, the most changed lines it signs off by itself, as the `advisor` template makes. A session's advisor is the one it was started with (`mesa open --advisor <name>|none`, which its Workers inherit), else its bot's (`mesa bots set <bot> advisor <name>`), else its project's (`advisor.name` in `mesa.yaml`), else the advisor that advises that project by itself (Advises); nothing else is linked by default, and an advisor has none. A link says what it checks: `plan`, `pull-request` or both. An advisor never merges, approves, pushes, or answers a permission prompt, a proposal or a Decision gate.
 Not: the Decision model (it scores a choice, and is no agent), Claude Code's `/advisor` (one session's second model), a coordinator (it starts and assigns Workers), a forge's review or approval.
+
+### Advises
+
+What an advisor advises by itself, after a session's, its bot's and its project's own advisor: its own project (`this`, what the Advisor template sets unless the project has an advisor already), the projects it names, or `all`. `mesa bots set <advisor> advises this|all|<project>,<project>`; an empty value advises only where a project picks it. One that names a project comes before one that advises all. Its link checks plans and pull requests.
 
 ### Question
 

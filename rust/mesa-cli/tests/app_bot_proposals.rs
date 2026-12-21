@@ -179,6 +179,10 @@ fn an_undo_puts_back_what_each_kind_changed() {
         &["new-bot", "gull"],
     ] {
         let proposal = propose(&live, "home0001", args);
+        if args[0] == "milestones" {
+            let said = "milestone for \"Keep the tables right\": None wrong";
+            assert_eq!(proposal["summary"], said);
+        }
         let name = id(&proposal);
         done(&live, &["apply", name, "--widen"]);
         let held = done(&live, &["list"]);

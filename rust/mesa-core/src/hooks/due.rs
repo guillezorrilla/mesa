@@ -79,8 +79,23 @@ pub(crate) fn claims_done(reply: &str) -> bool {
             && DONE
                 .iter()
                 .any(|w| b[i..].starts_with(w.as_bytes()) && !word(i + w.len()))
+            && !negated(&lower[..i])
     });
     found && !crate::shared::schema::js_trim(reply).ends_with('?')
+}
+
+/// Whether one of the two words before a DONE word, in its clause, negates it: "isn't done",
+/// "not yet done", "nothing is done yet".
+fn negated(before: &str) -> bool {
+    const NOT: [&str; 9] = [
+        "not", "isnt", "arent", "wasnt", "werent", "no", "nothing", "never", "nor",
+    ];
+    let before = before.replace('\u{2019}', "'");
+    let clause = before.rsplit([',', '.', ';', ':', '!', '?']).next();
+    let words = clause.unwrap_or_default().split_whitespace().rev().take(2);
+    words
+        .map(|w| w.trim_matches(|c: char| !c.is_ascii_alphanumeric()))
+        .any(|w| w.ends_with("n't") || NOT.contains(&w.replace('\'', "").as_str()))
 }
 
 /// dueToStart over store.list(): whether a queued session waits on `id`, unclaimed or its claim
@@ -116,5 +131,24 @@ mod tests {
         assert!(!claims_done("undone work, prefixed"));
         assert!(!claims_done("Is it done? "));
         assert!(!claims_done("Here is the plan."));
+    }
+
+    #[test]
+    fn a_negated_done_word_is_no_claim() {
+        for said in [
+            "It isn't done yet.",
+            "Nothing is done yet.",
+            "The tests are not passing.",
+            "It's not yet done.",
+            "This wasnt finished",
+            "I haven't completed it",
+            "Never merged.",
+            "No, not done.",
+            "It isn\u{2019}t done",
+        ] {
+            assert!(!claims_done(said), "{said}");
+        }
+        assert!(claims_done("Not a problem: it is done."));
+        assert!(claims_done("Nothing broke, all done."));
     }
 }

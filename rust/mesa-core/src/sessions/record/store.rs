@@ -98,7 +98,7 @@ fn fields() -> Vec<(&'static str, S)> {
         (
             "advisor",
             o(obj(vec![
-                ("from", Enum(&["session", "project"])),
+                ("from", Enum(&["session", "project", "advises"])),
                 ("id", opt(text())),
                 (
                     "checks",

@@ -36,6 +36,19 @@ fn glances(call: &Call, bots: &[Value]) -> Option<Vec<(Value, Vec<Value>)>> {
     Some(bots.iter().map(of).collect())
 }
 
+/// The registered projects, when an advisor of `bots` advises any by itself; none to read else.
+fn advised_projects(call: &Call, bots: &[Value]) -> Result<Vec<String>, Failure> {
+    if !bots.iter().any(|bot| bot.get("advises").is_some()) {
+        return Ok(Vec::new());
+    }
+    let file = crate::profile::context::path_of(call, "registry");
+    let registry = crate::projects::registry::registry_read(std::path::Path::new(&file))?;
+    Ok(registry
+        .iter()
+        .filter_map(|entry| entry["name"].as_str().map(str::to_owned))
+        .collect())
+}
+
 pub(crate) fn list(call: &Call) -> Result<ExitCode, Failure> {
     let bots = store::list(call)?;
     // A ledger that does not read leaves the costs unknown, and the bots listed.
@@ -91,6 +104,12 @@ pub(crate) fn list(call: &Call) -> Result<ExitCode, Failure> {
     } else {
         crate::cli::columns::columns(&rows).join("\n")
     };
+    let projects = advised_projects(call, &bots)?;
+    let projects: Vec<&str> = projects.iter().map(String::as_str).collect();
+    let advising: Vec<Vec<&str>> = bots
+        .iter()
+        .map(|bot| crate::bots::advisor::advises::advising(&bots, bot, &projects))
+        .collect();
     let bots: Vec<Value> = bots
         .into_iter()
         .zip(weeks)
@@ -98,6 +117,9 @@ pub(crate) fn list(call: &Call) -> Result<ExitCode, Failure> {
         .map(|(at, (bot, week))| {
             let mut bot = fields::settled(bot);
             bot["cost7dUsd"] = json!(week.map(crate::shared::js_json::number));
+            if !advising[at].is_empty() {
+                bot["advising"] = json!(advising[at]);
+            }
             if let Some((needs, titles)) = glances.as_ref().and_then(|all| all.get(at)) {
                 bot["needsYou"] = needs.clone();
                 bot["items"] = json!(titles);

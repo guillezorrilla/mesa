@@ -1,7 +1,9 @@
 import type { Config } from '@mesa/core';
 import {
   DEFAULT_TERMINAL_PREFERENCES,
+  lightTerminalOptions,
   TERMINAL_COLOR_KEYS,
+  type TerminalColors,
   terminalPalette,
 } from '@mesa/core/browser';
 import { FitAddon } from '@xterm/addon-fit';
@@ -22,6 +24,12 @@ import { useFocusOnEmptyClick } from './useFocusOnEmptyClick';
  * An OSC 52 payload (`c;<base64>`): the text a tmux copy sends out, or null for a query or a
  * payload that does not decode (pane output reaches this parser too).
  */
+/** xterm's theme and contrast for `palette`: a light one also reads a dark agent's colors well. */
+const xtermColors = (palette: TerminalColors) => {
+  const { extendedAnsi, minimumContrastRatio } = lightTerminalOptions(palette);
+  return { theme: { ...palette, extendedAnsi }, minimumContrastRatio };
+};
+
 const osc52Text = (data: string) => {
   const encoded = data.slice(data.indexOf(';') + 1);
   if (!encoded || encoded === '?') return null;
@@ -89,7 +97,7 @@ export function Terminal(props: {
       fontSize: 13,
       cursorBlink: true,
       macOptionClickForcesSelection: true,
-      theme: paletteRef.current,
+      ...xtermColors(paletteRef.current),
     });
     xterm.current = term;
     const fit = new FitAddon();
@@ -253,7 +261,7 @@ export function Terminal(props: {
     // A config refresh hands custom colors over anew: only a real change repaints the terminal.
     const term = xterm.current;
     if (term && TERMINAL_COLOR_KEYS.some((key) => term.options.theme?.[key] !== palette[key]))
-      term.options.theme = palette;
+      term.options = xtermColors(palette);
   }, [palette]);
   useEffect(() => {
     const term = xterm.current;

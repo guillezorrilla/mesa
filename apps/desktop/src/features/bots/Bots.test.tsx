@@ -254,6 +254,34 @@ test('Edit bot picks an advisor and what it checks, once a bot is one', async ()
   ]);
 });
 
+test('Edit bot of an advisor sets what it advises, and warns before all projects', async () => {
+  const sage = testBot('sage', { advisorLines: 400, project: 'lantern-cove', advises: ['this'] });
+  const { asked, byTestId } = await show([scout, sage], [], {
+    'bots set': () =>
+      envelope({ ...sage, changes: [{ key: 'advises', applies: 'now' }], widens: [] }),
+  });
+  await press(named('More actions for Sage'), 'Enter');
+  await click(button('Edit bot'));
+  const field = document.getElementById('bot-advises') as HTMLSelectElement;
+  expect(field.value).toBe('this');
+  expect(document.body.textContent).not.toContain('waits for its plan check');
+  await choose(field, 'all');
+  expect(document.body.textContent).toContain(
+    'Every session in every project waits for its plan check.',
+  );
+  await settled();
+  await click(byTestId('edit-bot-save')[0]);
+  expect(asked('bots set').at(-1)).toEqual([
+    '--json',
+    'bots',
+    'set',
+    '--',
+    'sage',
+    'advises',
+    'all',
+  ]);
+});
+
 test('Remove says what stops and what stays, and asks first', async () => {
   const { byTestId, asked } = await show([scout], [home, worker], {
     'bots remove': () => envelope({ note: 'bots/scout.md' }),

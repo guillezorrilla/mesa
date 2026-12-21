@@ -146,6 +146,7 @@ function EditBot({ bots, projects, bot }: Props & { bot: BotDetail }) {
         projects={projects}
         // An advisor has none.
         advisors={bot.advisorLines ? [] : advisorsOf(bots.bots)}
+        advisor={!!bot.advisorLines}
         agreed={agreed}
         onAgree={(yes) =>
           setAgreedTo(yes ? `${widens} ${words.permissionMode} ${words.maxWorkers}` : '')

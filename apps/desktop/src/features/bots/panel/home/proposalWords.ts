@@ -31,9 +31,18 @@ const goalWords = ({ text: goal, state }: Fields) =>
 const milestoneWords = (each: Fields) =>
   [goalWords(each), each.target && `target ${text(each.target)}`].filter(Boolean).join(', ');
 
+/** What a side reads as when the record holds none of it. */
+const NONE: Partial<Record<ProposalKind, string>> = {
+  goal: 'No goal',
+  milestones: 'No milestones',
+  rule: 'No rule',
+  'new-bot': 'No bot',
+};
+
 /** One side of a proposal, as the bot's record holds it, in words; nothing reads as None. */
 export function proposalWords(kind: ProposalKind, side: BotProposal['to']): string {
-  if (side === null || side === undefined) return 'None';
+  const none = NONE[kind] ?? 'None';
+  if (side === null || side === undefined) return none;
   const value = side as Fields;
   const said = () => {
     switch (kind) {
@@ -66,7 +75,45 @@ export function proposalWords(kind: ProposalKind, side: BotProposal['to']): stri
   const words = said();
   // A model, a skill and a name read as they are written.
   const asWritten = kind === 'model' || kind === 'skills' || kind === 'rename';
-  return words ? (asWritten ? words : upperFirst(words)) : 'None';
+  return words ? (asWritten ? words : upperFirst(words)) : none;
+}
+
+/** What a proposal asks for, after "<bot> proposes": its kind, and a goal or a rule by its name. */
+export function proposalTitle(proposal: BotProposal): string {
+  const from = (proposal.from ?? null) as Fields | null;
+  const to = (proposal.to ?? null) as Fields | null;
+  const quoted = (value: unknown) => `"${text(value)}"`;
+  switch (proposal.kind) {
+    case 'goal':
+      if (!from) return `a new goal, ${quoted(to?.text)}`;
+      if (!to) return `removing the goal ${quoted(from.text)}`;
+      return `a change to the goal ${quoted(from.text)}`;
+    case 'milestones': {
+      const count = ((to?.milestones ?? []) as unknown[]).length;
+      const goal = proposal.goalText ? quoted(proposal.goalText) : 'its goal';
+      return `${count === 1 ? 'a milestone' : 'milestones'} for ${goal}`;
+    }
+    case 'rule':
+      if (!from) return `a new rule, ${text(to?.name)}`;
+      if (!to) return `removing the rule ${text(from.name)}`;
+      return `a change to the rule ${text(from.name)}`;
+    case 'check-ins':
+      return 'a change to its check-ins';
+    case 'heartbeat':
+      return 'a change to its Heartbeat';
+    case 'model':
+      return 'another model';
+    case 'permission-mode':
+      return 'another permission mode';
+    case 'skills':
+      return 'other skills';
+    case 'rename':
+      return `a new name, ${text(to?.name)}`;
+    case 'new-bot':
+      return `a new bot, ${text(to?.name)}`;
+    default:
+      return 'a change';
+  }
 }
 
 /** How long an open proposal has left: 23h, 6d. */

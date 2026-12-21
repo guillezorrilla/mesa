@@ -41,6 +41,8 @@ fn schema() -> S {
         ("session", text()),
         ("answeredAt", opt(Time)),
         ("answer", opt(text())),
+        // A milestones proposal's goal by its text, as its card and report name it.
+        ("goalText", opt(text())),
     ]))
 }
 
