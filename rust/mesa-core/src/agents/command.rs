@@ -83,7 +83,7 @@ pub(crate) fn session_commands() -> impl Iterator<Item = &'static str> {
 /// What a bot's Home and its workers run unasked besides, so a bot that asks first does not ask before
 /// its own work: Mesa's coordination and reads, each with its own guards, and shell commands that
 /// only read. Nothing here writes outside Mesa.
-const BOT_COMMANDS: [&str; 16] = [
+const BOT_COMMANDS: [&str; 14] = [
     "mesa worker",
     "mesa reports",
     "mesa show",
@@ -96,8 +96,6 @@ const BOT_COMMANDS: [&str; 16] = [
     "mesa bots reading",
     "mesa prs show",
     "mesa prs diff",
-    "ls",
-    "cat",
     "pwd",
     "git status",
 ];
@@ -679,7 +677,7 @@ mod tests {
         ] {
             assert!(flag.contains(&format!("Bash({runs}:*)")), "{runs}");
         }
-        for runs in ["ls", "cat", "pwd", "git status"] {
+        for runs in ["pwd", "git status"] {
             assert!(flag.contains(&format!("Bash({runs}:*)")), "{runs}");
         }
         for asks in [

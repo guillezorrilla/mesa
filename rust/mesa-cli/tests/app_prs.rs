@@ -246,6 +246,11 @@ fn a_project_only_here_lists_who_it_can_be_put_on_github_as() {
     let accounts = &said["data"][0]["accounts"];
     assert_eq!(accounts[0]["login"], "pebble");
     assert_eq!(accounts[0]["active"], true);
+    let fallback = said["data"][0]["create"].as_str().unwrap();
+    assert!(
+        fallback.ends_with("gh auth login --web; } && gh repo create"),
+        "{fallback}"
+    );
     let create = accounts[1]["create"].as_str().unwrap();
     assert!(create.contains("gh auth token --hostname github.com --user 'kelp-works'"));
     assert!(

@@ -20,6 +20,8 @@ export type PrSetupRow = {
    * repository as it, its token given to that command alone.
    */
   accounts?: { login: string; active: boolean; create: string }[];
+  /** With no origin: the command that installs gh and signs in first, for when no account is picked. */
+  create?: string;
 };
 
 /** One PR in the Reviews list (CONTEXT.md, Review bucket). */

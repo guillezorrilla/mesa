@@ -20,16 +20,16 @@ import { droppedPaths, terminalInputForKey } from './terminalInput';
 import { wheelForwarder } from './terminalWheel';
 import { useFocusOnEmptyClick } from './useFocusOnEmptyClick';
 
-/**
- * An OSC 52 payload (`c;<base64>`): the text a tmux copy sends out, or null for a query or a
- * payload that does not decode (pane output reaches this parser too).
- */
 /** xterm's theme and contrast for `palette`: a light one also reads a dark agent's colors well. */
 const xtermColors = (palette: TerminalColors) => {
   const { extendedAnsi, minimumContrastRatio } = lightTerminalOptions(palette);
   return { theme: { ...palette, extendedAnsi }, minimumContrastRatio };
 };
 
+/**
+ * An OSC 52 payload (`c;<base64>`): the text a tmux copy sends out, or null for a query or a
+ * payload that does not decode (pane output reaches this parser too).
+ */
 const osc52Text = (data: string) => {
   const encoded = data.slice(data.indexOf(';') + 1);
   if (!encoded || encoded === '?') return null;

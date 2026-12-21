@@ -211,6 +211,7 @@ pub fn setup(call: &Call) -> Option<ExitCode> {
         }
         // Only on this Mac: who it can be put on GitHub as, read once for every such project.
         if found.is_none() && !*elsewhere {
+            row["create"] = json!(crate::prs::accounts::SIGN_IN_AND_CREATE);
             let accounts = accounts.get_or_insert_with(crate::prs::accounts::github);
             if !accounts.is_empty() {
                 row["accounts"] = json!(accounts);

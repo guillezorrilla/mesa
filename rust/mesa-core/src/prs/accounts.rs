@@ -38,6 +38,9 @@ fn listed(status: &Value) -> Vec<Value> {
         .collect()
 }
 
+/// With no account signed in: install gh when it is missing, sign in on the web, then `gh repo create`.
+pub(crate) const SIGN_IN_AND_CREATE: &str = "command -v gh >/dev/null || brew install gh && { gh auth status >/dev/null 2>&1 || gh auth login --web; } && gh repo create";
+
 /// `gh repo create`, asking its questions in the terminal, as `login`: its token read first, so a
 /// login gh has no token for stops there and never falls back to the active account.
 pub(crate) fn create(login: &str) -> String {
