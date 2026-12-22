@@ -6,7 +6,7 @@ export const BAR_LAYOUTS = [
   ['compact', 'Compact'],
 ] as const;
 
-/** How a chip shows: every window, the tightest only, or the mark and percent alone. */
+/** How a chip shows: every window, the one that stands for the agent, or the mark and percent alone. */
 export type ChipStyle = 'detailed' | 'compact' | 'bare';
 
 /** Below this width the bar is Compact whatever the setting (the owner's 1100 px frame, #1355). */

@@ -49,7 +49,7 @@ export function StatusBarSettings() {
       <SettingRow
         icon={LayoutList}
         title="Layout"
-        description="Detailed: every window with its bar. Compact: the tightest window per agent"
+        description="Detailed: every window with its bar. Compact: the 5-hour window per agent, or Weekly once it is used up"
         control={
           <SegmentedControl
             label="Layout"

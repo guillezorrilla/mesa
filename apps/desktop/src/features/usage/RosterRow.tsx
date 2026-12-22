@@ -1,7 +1,7 @@
 import type { AgentLimits } from '@mesa/core';
 import { limitStatusText } from '@mesa/core/browser';
 import { AgentMark } from './AgentLabel';
-import { soonestReset, windowsShown } from './agentLimits';
+import { soonestReset, tightestOf, windowsShown } from './agentLimits';
 import { LimitBar } from './LimitBar';
 import { LimitNotes } from './LimitNotes';
 import { resetsIn } from './limitText';
@@ -22,7 +22,7 @@ export function RosterRow(props: {
 }) {
   const { agent, shown } = props;
   const soonest = soonestReset(agent);
-  const windows = windowsShown(agent, props.layout);
+  const windows = windowsShown(agent, props.layout, tightestOf(agent));
   return (
     <li data-testid={`roster-${agent.agent}`} className="space-y-1.5 px-4 py-2.5">
       <div className="flex min-w-0 items-center gap-2">
