@@ -5,6 +5,7 @@ import {
   isRun,
   queued,
   resumable,
+  reviewable,
   stoppable,
   supportsAgentCapability,
   takesPrompt,
@@ -30,7 +31,6 @@ import {
 } from 'lucide-react';
 import { CHILD_START_HINT } from '@/features/sessions/start/useStartSession';
 import type { OpenDialog } from '../dialogs/SessionDialogs';
-import { shareable } from '../share/shareWords';
 import type { SessionCommands } from '../useSessionCommands';
 
 export type SessionAction = {
@@ -81,7 +81,7 @@ export function sessionActions(props: {
       waits && { icon: Play, label: 'Start now', onSelect: () => commands.forceStart(row.id) },
     ],
     [
-      shareable(row) && {
+      reviewable(row) && {
         icon: Share2,
         label: 'Share',
         // One shared before can still be stopped.

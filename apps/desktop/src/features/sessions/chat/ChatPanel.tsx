@@ -3,11 +3,8 @@ import { exited, sessionFolder } from '@mesa/core/browser';
 import { ArrowDown } from 'lucide-react';
 import { type Ref, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Muted } from '@/components/Muted';
-import { said } from '@/components/Toast';
 import { Button } from '@/components/ui/button';
 import type { RunTab } from '@/features/bots/activity/useChatTabs';
-import { usePlatform } from '@/lib/MesaRoot';
-import { useAct } from '@/lib/useAct';
 import { cn } from '@/lib/utils';
 import { PendingPromptCard } from '../answer/PendingPromptCard';
 import { awaitsAnswer, PromptCard } from '../answer/PromptCard';
@@ -23,6 +20,7 @@ import { HeldMessages } from './HeldMessages';
 import { SessionControlsPanel } from './SessionControlsPanel';
 import { SharedPart } from './SharedPart';
 import { type ChatRead, useChat } from './useChat';
+import { useCopyCode } from './useCopyCode';
 import { useFollowedChat } from './useFollowedChat';
 import { useInterrupt } from './useInterrupt';
 
@@ -102,8 +100,7 @@ const isCommand = (prompt: string) => /^\/\S/.test(prompt.trimStart());
 
 function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead & { cards?: boolean } }) {
   const { chat, error, sending, loadingOlder, older } = read;
-  const platform = usePlatform();
-  const { act } = useAct();
+  const copy = useCopyCode();
   const scroller = useRef<HTMLDivElement>(null);
   const atBottom = useRef(true);
   /** How far from the bottom the view was when it asked for older messages, to stay there. */
@@ -154,15 +151,6 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead & { card
     fromBottom.current = view.scrollHeight - view.scrollTop;
     older();
   };
-  // Stable, so a row that did not change does not draw again as the chat grows or a prompt is sent.
-  const copy = useCallback(
-    (code: string) =>
-      void act(async () => {
-        await platform.clipboard.write(code);
-        return said('Code copied');
-      }),
-    [act, platform],
-  );
   return (
     <section
       aria-label={`Session ${props.sessionId} chat`}

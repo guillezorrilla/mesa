@@ -6,7 +6,7 @@ use std::path::Path;
 use serde_json::{Value, json};
 
 use super::link::{At, is_id};
-use super::place::{Placed, To};
+use super::place::{Placed, To, with_file};
 use super::seal::SEALED_MAX;
 use crate::cli::output::Failure;
 use crate::shared::http::{Binary, binary};
@@ -138,21 +138,6 @@ fn placed(body: &[u8], fields: Vec<(&'static str, S)>) -> Result<Value, Failure>
     parse(&obj(fields), value.as_ref())
         .flatten()
         .ok_or_else(|| Failure::internal("the share store gave an answer Mesa cannot read"))
-}
-
-/// `sealed` in a file of the profile while `f` sends it: curl's options have its stdin.
-pub(super) fn with_file<R>(
-    root: &Path,
-    sealed: &[u8],
-    f: impl FnOnce(&Path) -> Result<R, Failure>,
-) -> Result<R, Failure> {
-    let unwritten = || Failure::internal("the sealed share could not be written to the profile");
-    let name = crate::shared::state::uuid().ok_or_else(unwritten)?;
-    let file = root.join(format!(".share-{name}.tmp"));
-    crate::shared::state::create_atomic(&file, sealed, 0o600).ok_or_else(unwritten)?;
-    let done = f(&file);
-    let _ = std::fs::remove_file(&file);
-    done
 }
 
 /// A new share of `sealed`, for `days`.

@@ -15,6 +15,8 @@ pub mod bots;
 #[allow(dead_code)]
 pub mod bucket;
 #[allow(dead_code)]
+pub mod http;
+#[allow(dead_code)]
 pub mod share;
 #[allow(dead_code)]
 pub mod slack;
@@ -234,6 +236,12 @@ impl Live {
             "mesa {args:?}\nstdout: {out}\nstderr: {err}"
         );
         serde_json::from_str(&out).unwrap_or_else(|e| panic!("mesa {args:?}: {e}\n{out}"))
+    }
+
+    /// What `args` said with --json, a refusal too, `stdin` piped in.
+    pub fn said(&self, args: &[&str], stdin: &str, extra: &[(&str, &str)]) -> Value {
+        let (_, out, err) = self.run(args, stdin, extra);
+        serde_json::from_str(&out).unwrap_or_else(|_| panic!("mesa {args:?}\n{out}\n{err}"))
     }
 
     /// A fake tool on the case's PATH (and MESA_TEST_BIN), replacing the refusing one.

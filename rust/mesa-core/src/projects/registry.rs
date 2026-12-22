@@ -189,7 +189,7 @@ fn project_schema(full: bool) -> S {
         ("terminal", opt(obj(vec![("theme", opt(Enum(themes)))]))),
         ("logs", opt(obj(vec![("panel", opt(Bool))]))),
         // Whether its sessions may be shared, or only to the person's own store
-        // (sessions/share/command.rs).
+        // (sessions/share/sealing.rs).
         (
             "sharing",
             opt(Union(vec![Bool, obj(vec![("store", Enum(&["own"]))])])),

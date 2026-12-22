@@ -14,10 +14,6 @@ export function sharingOff(
   return off && `Sharing is off for ${off.label}`;
 }
 
-/** Whether `row` has a conversation to share: no skill run, and no plain terminal. */
-export const shareable = (row: SessionRow) =>
-  row.managed && row.kind === 'interactive' && row.agent !== 'terminal';
-
 export const day = (at: string) =>
   new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 
