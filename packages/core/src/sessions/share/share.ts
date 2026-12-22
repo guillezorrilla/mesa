@@ -61,8 +61,78 @@ export type ShareStore = {
   bucket: ShareBucket | null;
   /** The bucket's access key is in the Keychain. */
   key: boolean;
+  /** What is known of the bucket: its provider has steps in Mesa, or is none of those. */
+  setup: ShareBucketSetup | null;
   maxDays: number;
   corsRule: string | null;
+};
+
+/** The providers `mesa share store guide` has steps for. */
+export type ShareProvider = 'aws' | 'gcs' | 'r2' | 'b2';
+
+export type ShareBucketSetup = {
+  provider: ShareProvider | null;
+  label: string | null;
+  place: string | null;
+  placeName: string | null;
+  /** When old files are deleted; none when Mesa set no rule. */
+  days: number | null;
+  /** What the key is called at the provider. */
+  key: string | null;
+  page: string | null;
+};
+
+/** A page of the provider's and what to press there; words between ** are names on it. */
+export type ShareGuideStep = {
+  id: 'bucket' | 'clean' | 'allow' | 'key';
+  title: string;
+  opens: string;
+  url: string;
+  lines: string[];
+  copy: { label: string; value: string }[];
+};
+
+/** `mesa share store guide`: what is made at a provider, how, and how to undo it. */
+export type ShareGuide = {
+  provider: ShareProvider;
+  label: string;
+  make: 'new' | 'have' | 'rule' | 'key';
+  options: {
+    bucket: string;
+    place: string;
+    placeName: string;
+    folder: string;
+    days: number | null;
+    key: string;
+  };
+  /** The nearest first; none where the provider decides. */
+  places: { id: string; name: string }[];
+  unique: string;
+  makes: string[];
+  needs: string | null;
+  /** The one command to paste in `terminal`; without them, `steps`. */
+  command: string | null;
+  terminal: { name: string; url: string } | null;
+  steps: ShareGuideStep[];
+  undo: string;
+  pays: string;
+  alert: { label: string; url: string };
+};
+
+/** `mesa share store name`. */
+export type ShareBucketName = {
+  name: string;
+  state: 'free' | 'taken' | 'wrong' | 'unknown';
+  message: string;
+  suggestion: string | null;
+};
+
+/** `mesa share store connect`: the bucket saved and used, and what its try found. */
+export type ShareConnected = ShareStore & {
+  tested: ShareStoreTest & {
+    /** The delete rule to add by hand, when the bucket's own were left alone. */
+    deleteRule: string | null;
+  };
 };
 
 /** `mesa share store test`: each check of the bucket, in order, until one stops the rest. */
@@ -70,7 +140,7 @@ export type ShareStoreTest = {
   passed: boolean;
   bucket: string;
   checks: {
-    check: 'upload' | 'read' | 'cors' | 'private' | 'delete';
+    check: 'upload' | 'read' | 'cors' | 'private' | 'delete' | 'rights';
     ok: boolean;
     message?: string;
     reason?: string | null;

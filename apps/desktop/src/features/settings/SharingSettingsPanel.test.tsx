@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import type { ShareRow, ShareStore } from '@mesa/core';
+import type { ShareGuide, ShareGuideStep, ShareProvider, ShareRow, ShareStore } from '@mesa/core';
 import { expect, test } from 'vitest';
 import { click, envelope, failure, fakeBridge, fill, renderWithMesa } from '@/lib/testing';
 import { SettingsDialog } from './SettingsDialog';
@@ -31,6 +31,38 @@ const share = (over: Partial<ShareRow>): ShareRow => ({
   ...over,
 });
 
+const page = (id: 'bucket' | 'key', title: string): ShareGuideStep => ({
+  id,
+  title,
+  opens: 'It opens your buckets.',
+  url: 'https://cove.example',
+  lines: ['Press **Create bucket**.'],
+  copy: [],
+});
+const guideOf = (provider: ShareProvider): ShareGuide => ({
+  provider,
+  label: provider === 'aws' ? 'AWS' : 'Cloudflare',
+  make: 'new',
+  options: {
+    bucket: 'tide-pool',
+    place: 'eu-west-1',
+    placeName: 'Dublin, Ireland',
+    folder: 'mesa-shares',
+    days: 8,
+    key: 'mesa-shares',
+  },
+  places: [{ id: 'eu-west-1', name: 'Dublin, Ireland' }],
+  unique: 'No one else can have the same name.',
+  makes: ['A private bucket'],
+  needs: null,
+  command: provider === 'aws' ? "bash <<'MESA'\nname='tide-pool'\nMESA" : null,
+  terminal: provider === 'aws' ? { name: 'AWS CloudShell', url: 'https://cove.example' } : null,
+  steps: provider === 'aws' ? [] : [page('bucket', 'Make the bucket'), page('key', 'Make the key')],
+  undo: 'Delete the bucket.',
+  pays: 'You pay.',
+  alert: { label: 'a spending alert', url: 'https://cove.example' },
+});
+
 async function render(options: { shares?: ShareRow[]; store?: Partial<ShareStore> } = {}) {
   let store: ShareStore = {
     store: 'mesa',
@@ -38,6 +70,7 @@ async function render(options: { shares?: ShareRow[]; store?: Partial<ShareStore
     key: false,
     maxDays: 7,
     corsRule: null,
+    setup: null,
     ...options.store,
   };
   let shares = options.shares ?? [];
@@ -59,6 +92,33 @@ async function render(options: { shares?: ShareRow[]; store?: Partial<ShareStore
       if (args.includes('--bucket=bad')) return failure("--bucket must be the bucket's name");
       store = { ...store, bucket: BUCKET, key: true };
       return envelope(store);
+    },
+    'share store guide': (args) => {
+      if (args.includes('--bucket=bad'))
+        return failure('A number of days from 8 to 365.', 'usage', { field: 'days' });
+      return envelope(guideOf(args.at(-1) as ShareProvider));
+    },
+    'share store name': (args) =>
+      envelope({ name: args.at(-1), state: 'free', message: 'Free to use.', suggestion: null }),
+    'share store connect': (_, piped) => {
+      stdin.push(piped);
+      if (piped === 'mesa-bucket:open')
+        return failure('Everyone can open this bucket.', 'usage', {
+          reason: 'public',
+          title: 'Everyone can open this bucket.',
+          page: 'https://cove.example/bucket',
+        });
+      if (piped === 'wrong')
+        return failure('The key does not work.', 'usage', { reason: 'credentials', step: 'key' });
+      store = { ...store, store: 'own', bucket: BUCKET, key: true, setup: SETUP };
+      const checks = [{ check: 'cors', ok: false, message: 'none', reason: 'cors' }];
+      const tested = {
+        passed: false,
+        bucket: 'tides',
+        checks,
+        corsRule: '[{"AllowedMethods":["GET"]}]',
+      };
+      return envelope({ ...store, tested: { ...tested, deleteRule: null } });
     },
     'share store test': () =>
       envelope({
@@ -89,50 +149,128 @@ async function render(options: { shares?: ShareRow[]; store?: Partial<ShareStore
 }
 const radio = (id: string) => document.getElementById(id) ?? undefined;
 
-test('your own bucket is saved with its key on stdin alone, chosen, and tested check by check', async () => {
+const SETUP = {
+  provider: 'aws',
+  label: 'AWS',
+  place: 'eu-west-1',
+  placeName: 'Dublin, Ireland',
+  days: 8,
+  key: 'mesa-shares',
+  page: null,
+} as const;
+const LINE = 'mesa-bucket:aws:tide-pool:lantern-secret:end';
+const next = (byTestId: (id: string) => HTMLElement[]) => click(byTestId('bucket-next')[0]);
+const pick = (id: string) => click(document.getElementById(id) ?? undefined);
+
+test('a new bucket is one command and one paste, whose secret goes on stdin alone', async () => {
   const { byTestId, calls, stdin, shareCalls } = await render();
-  expect(byTestId('bucket-form')).toEqual([]);
   await click(radio('store-own'));
-  // Picked, but nothing is chosen before it is set up.
+  // Picked, but nothing is chosen before it works.
   expect(shareCalls().filter((args) => args[1] === 'use')).toEqual([]);
-  const button = (id: string) => byTestId(id)[0] as HTMLButtonElement;
-  expect(button('bucket-test').disabled).toBe(true);
+  await next(byTestId);
+  await next(byTestId);
+  const name = document.getElementById('bucket-name') as HTMLInputElement;
+  expect(name.value).toBe('tide-pool');
+  await next(byTestId);
+  expect(shareCalls()).toContainEqual([
+    'store',
+    'guide',
+    '--bucket=tide-pool',
+    '--place=eu-west-1',
+    '--folder=mesa-shares',
+    '--days=8',
+    '--key=mesa-shares',
+    '--',
+    'aws',
+  ]);
+  expect(byTestId('bucket-makes')[0]?.textContent).toContain('A private bucket');
+  await next(byTestId);
+  expect((byTestId('bucket-next')[0] as HTMLButtonElement).disabled).toBe(true);
+  await fill('bucket-paste', 'mesa-bucket:open');
+  await next(byTestId);
+  expect(byTestId('bucket-wrong')[0]?.textContent).toContain('Everyone can open this bucket');
+  expect(byTestId('bucket-next')[0]?.textContent).toBe('Check again');
+  await fill('bucket-paste', LINE);
+  await next(byTestId);
+  expect(stdin).toEqual(['mesa-bucket:open', LINE]);
+  expect(JSON.stringify(calls)).not.toContain('lantern-secret');
+  expect(document.body.innerHTML).not.toContain('lantern-secret');
+  const works = [...(byTestId('bucket-works')[0]?.querySelectorAll('li') ?? [])];
+  expect(works.map((li) => li.dataset.ok)).toEqual(['true', 'true', 'false']);
+  expect(byTestId('bucket-cors')[0]?.textContent).toContain('AllowedMethods');
+  await next(byTestId);
+  expect(byTestId('bucket-facts')[0]?.textContent).toContain('Dublin, Ireland');
+});
+
+test('a provider without a terminal is one page at a time, and a wrong key leads back to its page', async () => {
+  const { byTestId } = await render();
+  await click(radio('store-own'));
+  await pick('bucket-r2');
+  await next(byTestId);
+  await next(byTestId);
+  await next(byTestId);
+  const steps = () => byTestId('bucket-steps')[0]?.textContent;
+  expect(steps()).toContain('Make the bucket (1 of 2)');
+  await next(byTestId);
+  expect(steps()).toContain('Make the key (2 of 2)');
+  await next(byTestId);
+  await fill('bucket-paste', 'wrong');
+  await next(byTestId);
+  await click(byTestId('bucket-wrong')[0]?.querySelector('button') ?? undefined);
+  expect(steps()).toContain('Make the key (2 of 2)');
+});
+
+test('a refused option opens More options and says why, and another store has the form', async () => {
+  const { byTestId, shareCalls } = await render();
+  await click(radio('store-own'));
+  await next(byTestId);
+  await pick('bucket-have');
+  await next(byTestId);
+  expect((byTestId('bucket-next')[0] as HTMLButtonElement).disabled).toBe(true);
+  await fill('bucket-name', 'bad');
+  await next(byTestId);
+  expect(shareCalls().at(-1)).toContain('--have');
+  expect(document.getElementById('bucket-days')).not.toBeNull();
+  expect(byTestId('bucket-steps')[0]?.textContent).toContain('A number of days from 8 to 365');
+  await click(document.querySelector<HTMLElement>('[aria-label="Back to Sharing"]') ?? undefined);
+  await click(radio('store-own'));
+  await pick('bucket-other');
+  await next(byTestId);
   await fill('bucket-name', 'tides');
   await fill('bucket-endpoint', BUCKET.endpoint);
   await fill('bucket-region', 'auto');
-  expect(button('bucket-save').disabled).toBe(true);
   await fill('bucket-access', 'AKTIDE');
   await fill('bucket-secret', 'lantern-secret');
-  await click(button('bucket-save'));
-  expect(shareCalls()).toContainEqual([
-    'store',
-    'set',
-    '--bucket=tides',
-    `--endpoint=${BUCKET.endpoint}`,
-    '--region=auto',
-    '--',
-    's3',
-  ]);
+  await click(byTestId('bucket-save')[0]);
   expect(shareCalls()).toContainEqual(['store', 'use', '--', 'own']);
-  expect(stdin).toEqual(['AKTIDE\nlantern-secret\n']);
-  expect(JSON.stringify(calls)).not.toContain('lantern-secret');
-  expect(document.body.innerHTML).not.toContain('lantern-secret');
-  await click(button('bucket-test'));
-  const checks = [...(byTestId('bucket-checks')[0]?.querySelectorAll('li') ?? [])];
-  expect(checks.map((li) => li.dataset.ok)).toEqual(['true', 'false']);
-  expect(byTestId('bucket-cors')[0]?.textContent).toContain('AllowedMethods');
 });
 
-test('a bucket that is set up is chosen at once, and an edited one is saved before a test', async () => {
-  const { byTestId, shareCalls } = await render({ store: { bucket: BUCKET, key: true } });
-  await click(radio('store-own'));
-  expect(shareCalls()).toContainEqual(['store', 'use', '--', 'own']);
-  const button = (id: string) => byTestId(id)[0] as HTMLButtonElement;
-  expect(button('bucket-test').disabled).toBe(false);
-  await fill('bucket-name', 'bad');
-  expect(button('bucket-test').disabled).toBe(true);
-  await click(button('bucket-save'));
-  expect(byTestId('bucket-form')[0]?.textContent).toContain("--bucket must be the bucket's name");
+test('a bucket that is set up says what it is, is checked, and has its days changed', async () => {
+  const { byTestId, shareCalls } = await render({
+    store: { store: 'own', bucket: BUCKET, key: true, setup: SETUP },
+  });
+  const facts = byTestId('bucket-facts')[0];
+  expect(facts?.textContent).toContain('After 8 days');
+  await click(byTestId('bucket-test')[0]);
+  const checks = [...(byTestId('bucket-checks')[0]?.querySelectorAll('li') ?? [])];
+  expect(checks.map((li) => li.dataset.ok)).toEqual(['true', 'false']);
+  await click(
+    document.querySelector<HTMLElement>('[aria-label="Change when old files are deleted"]') ??
+      undefined,
+  );
+  await fill('bucket-days', '30');
+  await next(byTestId);
+  expect(shareCalls().at(-1)).toEqual([
+    'store',
+    'guide',
+    '--only=rule',
+    '--bucket=tides',
+    '--folder=mesa-shares',
+    '--days=30',
+    '--key=mesa-shares',
+    '--',
+    'aws',
+  ]);
 });
 
 test('every share is listed with Copy and Stop sharing, an expired one with Delete alone', async () => {

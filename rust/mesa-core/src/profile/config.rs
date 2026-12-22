@@ -224,6 +224,15 @@ fn shape() -> S {
                             "prefix",
                             Pattern(bucket::is_prefix, "must be a folder ending in /"),
                         ),
+                        (
+                            // What its setup chose, to read later (mesa share store guide).
+                            "made",
+                            opt(obj(vec![
+                                ("place", text()),
+                                ("days", opt(int(1.0, 3650.0))),
+                                ("key", text()),
+                            ])),
+                        ),
                     ])),
                 ),
             ])),

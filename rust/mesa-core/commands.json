@@ -5612,6 +5612,100 @@
       "example": "mesa share show a1b2c3d4"
     },
     {
+      "name": "share store connect",
+      "summary": "Finish setting up your own bucket: what the provider showed is asked for, or piped in, the bucket is tried, and one that is safe is saved and used",
+      "args": [
+        "provider"
+      ],
+      "flags": {
+        "have": {
+          "type": "boolean",
+          "description": "For a bucket you already have: a key, and only the rules it has none of"
+        },
+        "only": {
+          "type": "string",
+          "description": "Make again just one part of a bucket that is set up: rule or key"
+        },
+        "bucket": {
+          "type": "string",
+          "description": "The bucket's name; a new one gets a name nobody has"
+        },
+        "place": {
+          "type": "string",
+          "description": "Where a new bucket is kept, by the id --json lists (default the nearest)"
+        },
+        "folder": {
+          "type": "string",
+          "description": "The folder shares go in (default mesa-shares)"
+        },
+        "days": {
+          "type": "string",
+          "description": "Delete old files after this many days, 8 or more (default 8)"
+        },
+        "no-delete": {
+          "type": "boolean",
+          "description": "With a bucket you have, add no rule that deletes old files"
+        },
+        "key": {
+          "type": "string",
+          "description": "What the key is called at the provider (default mesa-shares)"
+        }
+      },
+      "example": "mesa share store connect aws"
+    },
+    {
+      "name": "share store guide",
+      "summary": "The steps to make your own bucket at aws, gcs, r2 or b2: what is made, one command to paste there or what to press, what it costs and how to undo it",
+      "args": [
+        "provider"
+      ],
+      "flags": {
+        "have": {
+          "type": "boolean",
+          "description": "For a bucket you already have: a key, and only the rules it has none of"
+        },
+        "only": {
+          "type": "string",
+          "description": "Make again just one part of a bucket that is set up: rule or key"
+        },
+        "bucket": {
+          "type": "string",
+          "description": "The bucket's name; a new one gets a name nobody has"
+        },
+        "place": {
+          "type": "string",
+          "description": "Where a new bucket is kept, by the id --json lists (default the nearest)"
+        },
+        "folder": {
+          "type": "string",
+          "description": "The folder shares go in (default mesa-shares)"
+        },
+        "days": {
+          "type": "string",
+          "description": "Delete old files after this many days, 8 or more (default 8)"
+        },
+        "no-delete": {
+          "type": "boolean",
+          "description": "With a bucket you have, add no rule that deletes old files"
+        },
+        "key": {
+          "type": "string",
+          "description": "What the key is called at the provider (default mesa-shares)"
+        }
+      },
+      "example": "mesa share store guide aws --bucket lantern-cove-shares --days 14"
+    },
+    {
+      "name": "share store name",
+      "summary": "Ask a provider whether a bucket's name is free",
+      "args": [
+        "provider",
+        "name"
+      ],
+      "flags": {},
+      "example": "mesa share store name aws lantern-cove-shares"
+    },
+    {
       "name": "share store set",
       "summary": "Save a bucket of your own for shares, S3-compatible or on Google Cloud; its access key is asked for, or piped in, and kept in the Keychain",
       "args": [

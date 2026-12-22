@@ -856,7 +856,7 @@ Not: export, handoff (a session's work passed to its successor), live view.
 
 ## Share store
 
-Where a Share is kept: Mesa's own, a D1 database that only the Broker reaches and whose shares it cannot read, or the person's own S3-compatible or Google Cloud Storage bucket, which stays private and is read through signed links of at most 7 days. `mesa share store set s3|gcs` saves the bucket, with its access key in the Keychain alone; `mesa share store use mesa|own` chooses where new shares go (`sharing.store`), `test` checks the bucket and `show` prints what is set. Mesa deletes nothing in a bucket by itself, and its owner pays for downloads. ADR-0041.
+Where a Share is kept: Mesa's own, a D1 database that only the Broker reaches and whose shares it cannot read, or the person's own S3-compatible or Google Cloud Storage bucket, which stays private and is read through signed links of at most 7 days. `mesa share store guide aws|gcs|r2|b2` gives the steps that make one, with a single command to paste at AWS and Google Cloud, `name` says whether a name is free, and `connect` takes what the provider showed, tries the bucket and saves it only when it is safe. `mesa share store set s3|gcs` saves a bucket from its values, with its access key in the Keychain alone; `mesa share store use mesa|own` chooses where new shares go (`sharing.store`), `test` checks the bucket and `show` prints what is set. Mesa deletes nothing in a bucket by itself, and its owner pays for downloads. ADR-0041.
 Not: vault, backup, Mailbox.
 
 ## Share link
