@@ -14,6 +14,7 @@ import { ConnectionSettingsPanel } from './ConnectionSettingsPanel';
 import { CATEGORIES, type SettingsCategory } from './categories';
 import { DecisionSettingsPanel } from './DecisionSettingsPanel';
 import { GeneralSettingsPanel } from './GeneralSettingsPanel';
+import { LibrarySettingsPanel } from './LibrarySettingsPanel';
 import { NotificationSettingsPanel } from './NotificationSettingsPanel';
 import { PhoneSettingsPanel } from './PhoneSettingsPanel';
 import { ProjectSettingsPanel } from './ProjectSettingsPanel';
@@ -121,6 +122,7 @@ function SettingsBody(props: Parameters<typeof SettingsDialog>[0]) {
         </>
       ),
       sharing: <SharingSettingsPanel />,
+      library: <LibrarySettingsPanel />,
       decisions: <DecisionSettingsPanel />,
       advanced: <AdvancedSettingsPanel onBackup={() => go('backup')} onUsage={() => go('usage')} />,
     })[id];

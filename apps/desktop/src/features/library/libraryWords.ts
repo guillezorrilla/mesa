@@ -1,0 +1,28 @@
+import type { JoinedLibrary, OwnCopy, ProposalStands } from '@mesa/core';
+
+const STANDS: Record<ProposalStands, string> = {
+  open: 'waits for an approval',
+  approved: 'is approved, and waits to be merged',
+  changes: 'was asked to change',
+  merged: 'is merged',
+  closed: 'was closed',
+};
+
+/** How the pull request of `copy` stands, when it was sent. */
+export const standsWords = (copy: OwnCopy) =>
+  copy.sent === null
+    ? undefined
+    : `Pull request ${copy.sent} ${copy.stands ? STANDS[copy.stands] : 'is open'}.`;
+
+/** Who approved `version`, as the host says it. */
+export const approvedWords = (
+  way: JoinedLibrary['way'],
+  version: { number: number; approver: string | null },
+) =>
+  version.approver
+    ? `approved by ${version.approver}`
+    : version.number === 1
+      ? 'the first version'
+      : way === 'signed'
+        ? 'approved by its author alone'
+        : 'GitHub names no approver';

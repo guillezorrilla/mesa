@@ -5614,6 +5614,14 @@
         "at": {
           "type": "string",
           "description": "Take the text of this earlier version, to ask for it back"
+        },
+        "file": {
+          "type": "string",
+          "description": "The file of your copy that --text replaces, such as SKILL.md"
+        },
+        "text": {
+          "type": "string",
+          "description": "That file's whole new text"
         }
       },
       "example": "mesa library change tide-check"

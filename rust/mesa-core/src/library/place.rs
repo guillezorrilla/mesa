@@ -245,6 +245,15 @@ impl Place {
         names(&self.dir.join("current/skills"))
     }
 
+    /// The same and the person's own new ones, by name: what the Skills tab lists.
+    pub fn listed(&self) -> Vec<String> {
+        let mut all = self.shared();
+        all.extend(names(&self.skills()));
+        all.sort();
+        all.dedup();
+        all
+    }
+
     /// Every version folder but the newest few, `current` always kept.
     fn tidy(&self, current: &str) -> Result<(), Failure> {
         let mut old: Vec<(u32, String)> = names(&self.dir)

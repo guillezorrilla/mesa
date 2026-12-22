@@ -134,6 +134,15 @@ impl Drafts {
         placed.and_then(|()| self.save(draft))
     }
 
+    /// `mine` in place of the text of the draft `name`, still made from the same text of the library.
+    pub fn write(&self, name: &str, mine: &[File]) -> Result<(), Failure> {
+        let new = self.dir.join(name).join("mine.new");
+        place::remove(&new)?;
+        folder::write(&new, mine)?;
+        place::remove(&self.text(name))?;
+        std::fs::rename(&new, self.text(name)).map_err(|e| unwritten(&e))
+    }
+
     /// `mine`, which was checked, what this Mac uses from now on.
     pub fn uses(&self, draft: &Draft, mine: &[File]) -> Result<(), Failure> {
         let at = self.in_use(&draft.name);

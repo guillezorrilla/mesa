@@ -2,6 +2,7 @@ import { AGENT_LABELS, AGENT_NAMES } from '@mesa/core/browser';
 import {
   Bell,
   Bot,
+  Building2,
   Cable,
   FolderGit2,
   GitBranch,
@@ -26,6 +27,7 @@ export type SettingsCategory =
   | 'connections'
   | 'phone'
   | 'sharing'
+  | 'library'
   | 'decisions'
   | 'advanced';
 
@@ -136,6 +138,12 @@ export const CATEGORIES: {
       ['store', 'Store'],
       ['shares', 'Shared sessions'],
     ],
+  },
+  {
+    id: 'library',
+    label: 'Company library',
+    icon: Building2,
+    sections: [['library', 'Shared skills']],
   },
   {
     id: 'decisions',

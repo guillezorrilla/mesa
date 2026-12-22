@@ -102,6 +102,19 @@ pub fn change(call: &Call) -> Said {
     if from.is_some() && older.is_some() {
         return Err(Failure::usage("give --from or --at, not both"));
     }
+    let text = call
+        .values
+        .value("text")
+        .map(|text| (call.values.value("file"), text));
+    let edit = match text {
+        Some((Some(file), text)) if from.is_none() && older.is_none() => Some((file, text)),
+        None if !call.values.given("file") => None,
+        _ => {
+            return Err(Failure::usage(
+                "give --file and --text together, and nothing else",
+            ));
+        }
+    };
     let person = crate::profile::context::window_id().is_none();
     let place = Place::here(call);
     let repo = copy(&place)?;
@@ -115,6 +128,12 @@ pub fn change(call: &Call) -> Said {
             );
             return Err(Failure::usage(message));
         }
+        if person && edit.is_some() && old.as_ref().is_some_and(|d| !d.used) {
+            let message = format!(
+                "your copy of {name} is not in use; read it first with: mesa library diff {name}"
+            );
+            return Err(Failure::usage(message));
+        }
         let shared = draft::shared(&repo, &state, name)?;
         if shared.is_empty() && old.is_none() && from.is_none() && older.is_none() {
             let message = format!(
@@ -123,12 +142,18 @@ pub fn change(call: &Call) -> Said {
             );
             return Err(Failure::new("not_found", message));
         }
-        let mine = match (from, older, &old) {
+        let mut mine = match (from, older, &old) {
             (Some(dir), ..) => folder::read(std::path::Path::new(dir))?,
             (_, Some(number), _) => draft::earlier(&repo, &state, number, name)?,
             (_, _, Some(_)) => folder::read(&drafts.text(name))?,
             _ => shared.clone(),
         };
+        if let Some((path, text)) = edit {
+            let file = mine.iter_mut().find(|f| f.path == path);
+            let file = file
+                .ok_or_else(|| Failure::new("not_found", format!("{name} has no file {path}")))?;
+            file.bytes = text.as_bytes().to_vec();
+        }
         holds(&repo, &state, name, &mine)?;
         let draft = Draft {
             name: name.into(),
@@ -136,7 +161,9 @@ pub fn change(call: &Call) -> Said {
             sent: old.as_ref().and_then(|d| d.sent),
             stands: old.as_ref().and_then(|d| d.stands),
         };
-        if from.is_some() || older.is_some() || old.is_none() {
+        if edit.is_some() && old.is_some() {
+            drafts.write(name, &mine)?;
+        } else if from.is_some() || older.is_some() || old.is_none() {
             drafts.put(&draft, &shared, &mine)?;
         }
         if person {
