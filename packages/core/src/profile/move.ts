@@ -2,7 +2,7 @@
 export type MoveUnit = { key: string; kind: string; id: string; title: string };
 export type MoveReason = MoveUnit & { why: string };
 
-/** What `mesa profile move` does or did (ADR-0046); with `--dry-run` nothing is copied. */
+/** What `mesa profile move` does or did (ADR-0047); with `--dry-run` nothing is copied. */
 export type MovePlan = {
   from: string;
   to: {

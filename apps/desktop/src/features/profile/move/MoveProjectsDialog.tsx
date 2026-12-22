@@ -17,7 +17,7 @@ import { useMoveDraft } from './useMoveDraft';
 import { useMovePlan } from './useMovePlan';
 
 /**
- * Moves projects to another profile in three steps (ADR-0046): choose, check what goes, and, once it
+ * Moves projects to another profile in three steps (ADR-0047): choose, check what goes, and, once it
  * is copied, keep both or remove the original on a yes of its own.
  */
 export function MoveProjectsDialog(props: {
