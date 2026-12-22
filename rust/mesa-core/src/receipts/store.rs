@@ -25,7 +25,7 @@ pub(crate) const KINDS: [&str; 13] = [
     "bot-suggestions",
     "share",
 ];
-const FIELDS: [&str; 16] = [
+const FIELDS: [&str; 18] = [
     "type",
     "kind",
     "id",
@@ -33,6 +33,8 @@ const FIELDS: [&str; 16] = [
     "project",
     "session",
     "actor",
+    "org",
+    "person",
     "agent",
     "started",
     "ended",
@@ -165,6 +167,8 @@ pub fn read(vault: &Path, path: &str) -> Option<Receipt> {
         && optional_text("project")
         && optional_text("session")
         && optional_text("actor")
+        && optional_text("org")
+        && optional_text("person")
         && fields.get("agent").is_none_or(|a| {
             a.as_str()
                 .is_some_and(|a| crate::profile::config::AGENTS.contains(&a))

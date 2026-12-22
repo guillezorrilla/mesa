@@ -3061,6 +3061,28 @@ List the app sidebar's tabs in order, whether each shows, and the style (sidebar
 
 Example: `mesa sidebar tabs --hide reviews`
 
+## audit
+
+### `mesa audit export --to <string>`
+
+Append what is new in this profile's audit log to a folder, one JSON object a line: Receipts, session starts and ends, usage and events, never a prompt or a reply
+
+- `--to <string>` (required): The folder; each folder has a log of its own
+
+Example: `mesa audit export --to ~/audit --json`
+
+### `mesa audit status`
+
+Show where your company collects this profile's audit log, when it was last sent and how much waits
+
+Example: `mesa audit status --json`
+
+### `mesa audit key`
+
+Keep the token of your company's audit log server in the Keychain; it is asked for, or piped in
+
+Example: `mesa audit key`
+
 ## library
 
 ### `mesa library join <invitation> [--yes] [--new-owner <string>]`

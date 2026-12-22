@@ -29,6 +29,11 @@ pub struct Row {
     pub price_version: Option<String>,
     #[serde(serialize_with = "as_js")]
     pub estimated_cost_usd: Option<f64>,
+    /// Who the Managed config said it was for when it was first read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub org: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person: Option<String>,
 }
 
 /// A reading's tokens, each unknown when its agent did not say.
@@ -150,7 +155,8 @@ fn merge(
         new.insert(row.id.clone(), row);
     }
     for row in &mut ledger.rows {
-        if let Some(newer) = new.remove(&row.id) {
+        if let Some(mut newer) = new.remove(&row.id) {
+            (newer.org, newer.person) = (row.org.take(), row.person.take());
             *row = newer;
         }
     }

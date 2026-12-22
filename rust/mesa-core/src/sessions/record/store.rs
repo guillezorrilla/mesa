@@ -185,6 +185,9 @@ fn fields() -> Vec<(&'static str, S)> {
                 ("window", text()),
             ]),
         ),
+        // Who the Managed config said it was for when it was made.
+        ("org", o(text())),
+        ("person", o(text())),
         ("startedAt", Time),
         ("endedAt", o(Time)),
         ("archivedAt", o(Time)),
@@ -795,6 +798,7 @@ pub fn create(
     let mut record = build(&id);
     record.insert("id".into(), Value::String(id));
     record.insert("events".into(), Value::Array(Vec::new()));
+    crate::audit::who::now().stamp(&mut record);
     let shaped = parse_record(&Value::Object(record))?;
     write(dir, &shaped)?;
     Some(shaped)

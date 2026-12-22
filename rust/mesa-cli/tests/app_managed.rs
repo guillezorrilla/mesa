@@ -143,7 +143,7 @@ fn doctor_says_what_is_wrong_with_it() {
 }
 
 /// What still answers, or runs and waits, while the file is broken.
-const ANSWERS: [&str; 29] = [
+const ANSWERS: [&str; 30] = [
     "about",
     "about licenses",
     "help",
@@ -173,6 +173,7 @@ const ANSWERS: [&str; 29] = [
     "hook ask-guard",
     "hook plan-guard",
     "statusline",
+    "audit status",
 ];
 
 /// The words of an example's `mesa` command, quotes read as a shell does.

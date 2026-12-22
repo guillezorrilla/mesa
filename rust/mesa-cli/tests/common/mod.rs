@@ -11,6 +11,8 @@
 //! generated files compile to nothing in a release build), a proxy that refuses, and tmux only
 //! through a guard that keeps it on the case's own TMUX_TMPDIR.
 
+#[allow(dead_code)]
+pub mod audit;
 pub mod bots;
 #[allow(dead_code)]
 pub mod bucket;
