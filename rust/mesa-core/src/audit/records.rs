@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{Map, Value, json};
 
 use crate::audit::line::{Entry, sha256};
-use crate::audit::{event, reduce};
+use crate::audit::{event, moved, reduce};
 use crate::cli::dispatch::Call;
 use crate::sessions::record::store::{self, GENERAL_PROJECT};
 use crate::usage::ledger::Row;
@@ -33,12 +33,23 @@ impl Scope<'_> {
     }
 }
 
-/// Every entry of the profile that `scope` wants and does not know, oldest first.
+/// Every entry of the profile that `scope` wants and does not know, oldest first. What was moved here
+/// from another profile is left out until a person agrees (audit/moved.rs).
 pub fn entries(call: &Call, config: &Value, scope: &Scope) -> Vec<Entry> {
+    // Read on both sides of the records: a move that begins or is taken back meanwhile marks them
+    // before it places them, and forgets them after they are gone.
+    let before = moved::read(call);
     let mut found = receipts(call, config, scope);
-    let (sessions, projects) = sessions(call, scope);
+    let (sessions, whose) = sessions(call, scope);
     found.extend(sessions);
-    found.extend(usage(call, scope, &projects));
+    found.extend(usage(call, scope, &whose));
+    let (Ok(before), Ok(after)) = (before, moved::read(call)) else {
+        let id = format!("moved.unreadable.{}", today());
+        let said = (!(scope.known)(&id)).then(|| unreadable(id, "moved"));
+        return said.into_iter().collect();
+    };
+    let from = |id: &str| whose.get(id)?.from.clone();
+    found.retain(|e| !before.holds(e, &from) && !after.holds(e, &from));
     // An event with no project is about the profile itself: the rules, the library, the log.
     let events = event::entries(call).into_iter();
     found.extend(events.filter(|e| e.project.is_none() || scope.wants(e.project.as_deref())));
@@ -153,17 +164,23 @@ fn project(name: Option<&str>) -> Option<&str> {
     name.filter(|name| *name != GENERAL_PROJECT)
 }
 
-/// Each session's start and end, and the project of each session by its id.
-fn sessions(call: &Call, scope: &Scope) -> (Vec<Entry>, HashMap<String, Option<String>>) {
+/// Of a session: its project, and the one it was resumed from.
+struct Whose {
+    project: Option<String>,
+    from: Option<String>,
+}
+
+/// Each session's start and end, and whose each session is by its id.
+fn sessions(call: &Call, scope: &Scope) -> (Vec<Entry>, HashMap<String, Whose>) {
     let dir = PathBuf::from(crate::profile::context::path_of(call, "sessions"));
     let mut found = Vec::new();
-    let mut projects = HashMap::new();
+    let mut whose = HashMap::new();
     if !dir.exists() {
-        return (found, projects);
+        return (found, whose);
     }
     let Some((records, spoiled)) = store::scan(&dir) else {
         let id = format!("sessions.unreadable.{}", today());
-        return (vec![unreadable(id, "sessions")], projects);
+        return (vec![unreadable(id, "sessions")], whose);
     };
     // With projects named, whose session it was is not known, so it is not said.
     if spoiled > 0 && scope.projects.is_none() {
@@ -178,7 +195,11 @@ fn sessions(call: &Call, scope: &Scope) -> (Vec<Entry>, HashMap<String, Option<S
         let text = |key: &str| record.get(key).and_then(Value::as_str);
         let id = text("id").unwrap_or_default();
         let project = project(text("project"));
-        projects.insert(id.to_owned(), project.map(str::to_owned));
+        let of = Whose {
+            project: project.map(str::to_owned),
+            from: text("resumedFrom").map(str::to_owned),
+        };
+        whose.insert(id.to_owned(), of);
         // One that waits has not started.
         if record["lastState"]["state"] == "queued" || !scope.wants(project) {
             continue;
@@ -204,7 +225,7 @@ fn sessions(call: &Call, scope: &Scope) -> (Vec<Entry>, HashMap<String, Option<S
             found.push(end);
         }
     }
-    (found, projects)
+    (found, whose)
 }
 
 /// Of a session: which agent, how it was started and where. Its name and its goal come from the
@@ -235,7 +256,7 @@ fn session(record: &Map<String, Value>) -> Map<String, Value> {
     data
 }
 
-fn usage(call: &Call, scope: &Scope, projects: &HashMap<String, Option<String>>) -> Vec<Entry> {
+fn usage(call: &Call, scope: &Scope, whose: &HashMap<String, Whose>) -> Vec<Entry> {
     let rows = match scope.fresh {
         true => crate::usage::service::list(call, None).map(|listed| listed.rows),
         false => {
@@ -252,7 +273,7 @@ fn usage(call: &Call, scope: &Scope, projects: &HashMap<String, Option<String>>)
         let reading = short(row.id.as_bytes());
         let print = short(crate::shared::js_json::compact(&read).as_bytes());
         let id = format!("usage-{reading}.{print}");
-        let project = projects.get(&row.session).cloned().flatten();
+        let project = whose.get(&row.session).and_then(|w| w.project.clone());
         if (scope.known)(&id) || !scope.wants(project.as_deref()) {
             return None;
         }

@@ -62,7 +62,7 @@ Each command family, with its subcommands. Global flags: --profile, --json, --he
 - tasks: create, show, retry, cancel
 - gates: create, advise, resolve
 - prs: setup, show, diff, draft, drafts, discard, resolve, start, publish, merge, verdict, voice
-- profile: list, create, rename, remove, use, open
+- profile: list, create, rename, move, moves, moves finish, moves undo, remove, use, open
 - prompts: save, remove
 - queue: list, remove
 - projects: clone, discover, set, trust, update, visit
@@ -89,7 +89,7 @@ Each command family, with its subcommands. Global flags: --profile, --json, --he
 - panel
 - sessions: view, controls, config, model, mode, continue-limited
 - sidebar: tabs
-- audit: export, status, key, verify
+- audit: export, status, include, key, verify
 - library: join, status, take, skill, change, diff, drop, propose, proposals, proposal, approve, send-back, history, take-back, start, people, invite, role, confirm, remove, owner, key, accept-key, leave
 - share: link, list, read, remove, show, store connect, store guide, store name, store set, store show, store test, store use, update
 - show

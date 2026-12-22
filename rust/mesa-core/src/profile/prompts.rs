@@ -90,7 +90,7 @@ fn named(prompt: &Value, key: &str) -> bool {
 }
 
 /// `update`: `change` on the parsed list under prompts.json's lock, the list written back.
-fn changed(
+pub(crate) fn changed(
     file: &Path,
     change: impl FnOnce(Vec<Value>) -> Result<(Vec<Value>, Value), Failure>,
 ) -> Result<Value, Failure> {

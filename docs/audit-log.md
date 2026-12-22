@@ -3,7 +3,7 @@
 What a company can collect of the work done in Mesa: one JSON object a line, for each kept Receipt, each session's start and end, each usage reading and each event. The decision and its reasons are in [ADR-0044](adr/0044-audit-log-lines-chained-by-hash.md).
 
 - `mesa audit export --to <dir> --json` appends what is new to `<dir>/audit-YYYY-MM-DD.jsonl` and prints `{written, cursor}`. Anyone can, for any profile, with or without a managed config. Each folder has a log of its own. What was written stays written: files that were moved away are not made again, and another folder gets everything.
-- With `audit.sink` in the [managed config](spikes/managed-config.md), the scheduler sends the same lines each hour, from the profiles in `audit.profiles` and no other. `mesa audit status --json` prints `{sink, managed, lastSent, pending, lastError}`, with `profiles`, `sends` (whether this profile is one of them), `profileHere` (whether any profile on this Mac is) and `scheduler`.
+- With `audit.sink` in the [managed config](spikes/managed-config.md), the scheduler sends the same lines each hour, from the profiles in `audit.profiles` and no other. `mesa audit status --json` prints `{sink, managed, lastSent, pending, held, lastError}`, with `profiles`, `sends` (whether this profile is one of them), `profileHere` (whether any profile on this Mac is) and `scheduler`.
 
 ## A line
 
@@ -66,6 +66,8 @@ A Receipt that is changed after its line was written gives another line with the
 | `library.proposed`, `library.sent_back` | The person at this Mac sent a change, or sent one back. `target` is `proposal-<n>`; `data.items` names the Skills |
 | `library.version_approved`, `library.version_taken_back` | The person at this Mac signed the version `approved-<n>`. `data` has the `proposal` and `items`, or the `item` and the version it goes back `to` |
 | `library.version_used`, `library.version_refused` | This Mac uses the version `approved-<n>` from now on, or refused it, or the change of roles `roles-<n>` |
+| `project.moved_in`, `project.moved_out` | A person moved a project into this profile from another one on the Mac, or out of it. `target` is the project; `data.heldSessions` and `data.heldReceipts` are how many records of the whole move are held back |
+| `records.included` | The person let the records that were held back in. `data.sessions` and `data.receipts` are how many |
 | `signin.*` | Reserved for sign-in. `ACTIONS` in `rust/mesa-core/src/audit/event.rs` is the list |
 
 ## What is never in a line
@@ -76,6 +78,7 @@ A prompt, a goal, a reply, a session's name, a note, a title, a file's content, 
 
 - Only those of a profile `audit.profiles` names, also when two profiles share a vault: a Receipt says which profile it is of. `audit.projects` narrows it to records of those projects; a record of no project is then not sent. An event with no project is about the profile itself and is sent.
 - **All of a listed profile's records, also those from before the company's file came.** Someone who used a profile named `work` before has that history sent.
+- **Not the records that came with projects moved from another profile** (`mesa profile move`, [ADR-0046](adr/0046-move-projects-between-profiles.md)): what those sessions and Receipts say of the time before the move is held back, in an export too, and `held` counts it. The log says that the projects came. `mesa audit include` lets them in, on a person's yes, and they follow with the next numbers. What a moved session does after the move is sent.
 - With no such profile on the Mac nothing is sent, and `mesa doctor` and `mesa audit status` say so.
 - While the managed config cannot be used nothing is sent. What waits is sent once it can.
 

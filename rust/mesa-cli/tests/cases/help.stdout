@@ -292,6 +292,10 @@ Commands:
   profile list                               List the profiles: vault, projects, live sessions, and which one the app opens
   profile create <name>                      Create a profile with its own vault; its setup guide runs when the app opens it
   profile rename <old> <new>                 Rename a profile: its folder, tmux server and Keychain items move together
+  profile move [projects...]                 Copy projects, with what belongs to them, to another profile of this Mac and check the copy; the original stays until profile moves finish
+  profile moves                              List the moves of projects from this profile, and how far each is
+  profile moves finish <move>                Remove the original of a move whose copy was checked; what changed since is kept and listed
+  profile moves undo <move>                  Remove what a move copied, while the original is there; what changed in the target since is kept and listed
   profile remove <name>                      Remove a profile: stop its server, forget its projects and keys; the vault is kept
   profile use <name>                         Make a profile the one the app opens; MESA_PROFILE still wins when set
   profile open <name>                        Show a profile's folder in Finder
@@ -352,6 +356,7 @@ Commands:
   sessions continue-limited                  With sessions.continueAfterLimit on, type "Continue." once into each idle session whose turn ended on a usage limit that has since reset, through the guardrail, with a decision receipt; refused while the setting is off
   audit export                               Append what is new in this profile's audit log to a folder, one JSON object a line: Receipts, session starts and ends, usage and events, never a prompt or a reply
   audit status                               Show where your company collects this profile's audit log, when it was last sent and how much waits
+  audit include                              Let the records that came with a move from another profile into this profile's audit log; until then they are held back
   audit key                                  Keep the token of your company's audit log server, or the access key and secret of its bucket, in the Keychain; asked for, or piped in
   audit verify <folder>                      Check collected audit log files by each line's number and hash: names the first line that was changed, removed or put in, and exits 1 when there is one
   library join <invitation>                  Join the company library an invitation names: who it is from and what joining means, and with --yes its Skills in every project of this profile

@@ -528,6 +528,10 @@ fn answer(call: &Call) -> Option<ExitCode> {
             let done = crate::slack::command::answer(call);
             Some(done.unwrap_or_else(|failure| failure.answer(call.json)))
         }
+        name if name == "profile move" || name.starts_with("profile moves") => {
+            let done = crate::profile::moves::command::answer(call);
+            Some(done.unwrap_or_else(|failure| failure.answer(call.json)))
+        }
         name if name.starts_with("audit ") => {
             let done = crate::audit::command::answer(call);
             Some(done.unwrap_or_else(|failure| failure.answer(call.json)))

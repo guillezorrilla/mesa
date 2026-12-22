@@ -326,6 +326,30 @@ fn items(name: &str) -> Vec<(String, &'static str)> {
         .collect()
 }
 
+/// What profile `name` is signed in to, by the name people know it by: only whether a key is there, never
+/// the key.
+pub(crate) fn signed_in(name: &str) -> Result<Vec<String>, String> {
+    let shares = crate::sessions::share::kept::service(name);
+    let mut found: Vec<String> = Vec::new();
+    for (service, account) in items(name).iter().filter(|(service, _)| *service != shares) {
+        let kept =
+            crate::shared::keychain::answered(crate::shared::keychain::get(service, account))?;
+        let label = match *account {
+            "typesafe" => "the TypeSafe key of the Decision model",
+            "cloudflare" => "the Cloudflare key of the Decision model",
+            _ if *service == crate::slack::tokens::service(name) => "Slack",
+            source => crate::sources::connection::label(source),
+        };
+        if kept.is_some() && !found.iter().any(|f| f == label) {
+            found.push(label.to_owned());
+        }
+    }
+    if crate::shared::keychain::answered(crate::profile::keyed::pairing(name))?.is_some() {
+        found.push("the paired phone".to_owned());
+    }
+    Ok(found)
+}
+
 /// `deleteSecrets`: the model keys, every source's connection, Slack's tokens, then the shares.
 fn delete_secrets(name: &str) -> Result<(), String> {
     for (service, account) in items(name) {
