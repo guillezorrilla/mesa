@@ -1,5 +1,5 @@
 //! The list of a Company library's people: a line each of the account at the git host (its lasting id,
-//! then its name), the role, and the public key their approvals are signed with. The first version
+//! then its name), the role, and the public key they sign proposals and approvals with. The first version
 //! holds one in the file `people`, and each change of roles a whole new one (role_marks.rs).
 
 use crate::library::roles::{self, PARTS, Part, Right, Role};
@@ -15,10 +15,13 @@ pub struct Person {
     pub parts: Vec<Part>,
     /// An admin to whom the owner offered the ownership, `admin:owner`.
     pub offered: bool,
-    /// Who gave the role while nobody else has confirmed it, by their ids, and who gave them theirs
-    /// so: `approver?9`. None of them may confirm it, and until someone does, this person approves
-    /// and confirms nothing.
+    /// Who added this person, gave the role or set the key while nobody else has confirmed it, by
+    /// their ids, and who gave them theirs so: `approver?9`. Until someone else does, this person
+    /// approves and confirms nothing.
     pub unconfirmed: Vec<String>,
+    /// Everyone who ever added this person or set their key, `member+9`, which a yes does not end:
+    /// none of them but the owner approves what this person proposes.
+    pub added: Vec<String>,
     pub key: Option<Key>,
 }
 
@@ -54,6 +57,23 @@ pub fn read(text: &str) -> Result<Vec<Person>, String> {
     Ok(found)
 }
 
+/// The first version's list, which the owner alone wrote: it says so of everyone in it.
+pub fn first(text: &str) -> Result<Vec<Person>, String> {
+    let all = read(text)?;
+    let owner = all.iter().find(|p| p.role == Role::Owner);
+    let owner: Vec<String> = owner.iter().map(|p| p.id.clone()).collect();
+    match all
+        .iter()
+        .find(|p| p.role != Role::Owner && p.added != owner)
+    {
+        Some(p) => Err(format!(
+            "the first list of people does not say who added {}",
+            p.login
+        )),
+        None => Ok(all),
+    }
+}
+
 fn person(line: &str) -> Option<Person> {
     let fields: Vec<&str> = line.split(' ').collect();
     let (id, login, role, signed) = match fields[..] {
@@ -62,10 +82,8 @@ fn person(line: &str) -> Option<Person> {
         _ => return None,
     };
     (plain(id) && plain(login)).then_some(())?;
-    let (role, unconfirmed) = match role.split_once('?') {
-        Some((role, by)) => (role, by.split(',').map(str::to_owned).collect()),
-        None => (role, Vec::new()),
-    };
+    let (role, added) = with_ids(role, '+')?;
+    let (role, unconfirmed) = with_ids(role, '?')?;
     let word = role;
     let all = PARTS.to_vec();
     let (role, parts) = match role.split_once(':').unwrap_or((role, "")) {
@@ -83,10 +101,8 @@ fn person(line: &str) -> Option<Person> {
         _ => return None,
     };
     let offered = word == "admin:owner";
-    let waits = matches!(role, Role::Admin | Role::Approver) && !offered;
-    let fine = unconfirmed.is_empty() || (waits && unconfirmed.iter().all(|by| plain(by)));
-    // A Member's key would be one that somebody set before the role was given: it comes with the role.
-    let fine = fine && (role != Role::Member || signed.is_none());
+    let waits = role != Role::Owner && !offered;
+    let fine = unconfirmed.is_empty() || waits;
     // One way to write each role: no colon with nothing after it.
     (fine && !word.ends_with(':')).then_some(Person {
         id: id.into(),
@@ -95,8 +111,18 @@ fn person(line: &str) -> Option<Person> {
         parts,
         offered,
         unconfirmed,
+        added,
         key: signed,
     })
+}
+
+/// `word` before `mark`, and the account ids after it, none without the mark.
+fn with_ids(word: &str, mark: char) -> Option<(&str, Vec<String>)> {
+    let Some((word, ids)) = word.split_once(mark) else {
+        return Some((word, Vec::new()));
+    };
+    let ids: Vec<String> = ids.split(',').map(str::to_owned).collect();
+    ids.iter().all(|id| plain(id)).then_some((word, ids))
 }
 
 fn plain(word: &str) -> bool {
@@ -128,6 +154,13 @@ pub(crate) mod tests {
         let waiting = read(&format!("{ada}8 bo approver:notes?9,5\n")).unwrap();
         assert_eq!(waiting[1].unconfirmed, ["9", "5"]);
         assert!(!waiting[1].may(Right::Approve(Part::Notes)) && waiting[1].may(Right::Propose));
+        let both = read(&format!("{ada}8 bo member?9,5+9,5,4\n")).unwrap();
+        assert_eq!(both[1].unconfirmed, ["9", "5"]);
+        assert_eq!(both[1].added, ["9", "5", "4"]);
+        assert!(first(&format!("{ada}8 bo member+7\n")).is_ok());
+        for by in ["", "+9", "+7,9"] {
+            assert!(first(&format!("{ada}8 bo member{by}\n")).is_err());
+        }
         assert_eq!((all[2].role, all[2].key.is_none()), (Role::Member, true));
         for bad in [
             String::new(),
@@ -141,10 +174,10 @@ pub(crate) mod tests {
             format!("{ada}8 bo approver:\n"),
             format!("{ada}8 bo admin:skills\n"),
             format!("{ada}8 bo member:owner\n"),
-            format!("{ada}8 bo member?9\n"),
-            format!("{ada}{}", line("8", "bo", "member")),
             format!("{ada}8 bo approver?\n"),
             format!("{ada}8 bo approver?9,\n"),
+            format!("{ada}8 bo member+\n"),
+            format!("{ada}8 bo member+9?9\n"),
             format!("{ada}8 bo admin:owner?9\n"),
             ada.replace("owner", "owner?9"),
             format!("{ada}8 bo member ssh-ed25519 AAAA\n"),

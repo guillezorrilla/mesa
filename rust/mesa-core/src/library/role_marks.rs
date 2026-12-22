@@ -27,6 +27,8 @@ pub struct RoleChange {
 /// Who had which role when.
 pub struct Roster {
     first: Vec<Person>,
+    /// Everyone who was removed, as they were then.
+    gone: Vec<Person>,
     pub changes: Vec<RoleChange>,
     /// The marks after the last good one that were refused, each with why.
     pub refused: Vec<(u32, String)>,
@@ -38,6 +40,7 @@ impl Roster {
     pub fn read(repo: &Repo, start: &str, first_number: u32, first: Vec<Person>) -> Roster {
         let mut roster = Roster {
             first,
+            gone: Vec::new(),
             changes: Vec::new(),
             refused: Vec::new(),
         };
@@ -56,11 +59,12 @@ impl Roster {
                 repo,
                 (start, first_number, since),
                 &last,
-                roster.now(),
+                (roster.now(), &roster.gone),
                 n,
                 &text,
             ) {
                 Ok(change) => {
+                    roster.leave(&change.people);
                     roster.changes.push(change);
                     roster.refused.clear();
                     last = tag;
@@ -71,6 +75,15 @@ impl Roster {
         let missing = |n| (n, "a change of roles before it is missing".to_owned());
         roster.refused.extend(beyond.into_iter().map(missing));
         roster
+    }
+
+    /// Keeps who is no longer among `people` as they were, for when they come back.
+    fn leave(&mut self, people: &[Person]) {
+        let here = |p: &Person| people.iter().any(|q| q.id == p.id);
+        let mut gone = self.now().to_vec();
+        gone.append(&mut self.gone);
+        gone.retain(|p| !here(p));
+        self.gone = gone;
     }
 
     pub fn now(&self) -> &[Person] {
@@ -96,7 +109,7 @@ fn next(
     repo: &Repo,
     (start, first, since): (&str, u32, (u32, &str)),
     last: &str,
-    now: &[Person],
+    (now, gone): (&[Person], &[Person]),
     number: u32,
     text: &str,
 ) -> Result<RoleChange, String> {
@@ -126,7 +139,7 @@ fn next(
     let known = at > since.0 && repo.line(APPROVED, first).0.iter().any(version);
     let (at, commit) = if known { (at, commit) } else { since };
     let people = people::read(list)?;
-    if let Some(why) = role_change::refused(now, &people, &by.id) {
+    if let Some(why) = role_change::refused((now, gone), &people, &by.id) {
         return Err(why);
     }
     Ok(RoleChange {

@@ -19,12 +19,19 @@ A company wants its people to share Skills, bots and notes and to improve them f
 ### Skills, bots and notes: two people, two locks
 
 - **The host** lets nothing into the main branch that a second person did not approve, administrators included, and a library is not started where it cannot.
-- **Each Mac** uses a version only when its first version is the one it was given; its mark is signed with the approval key of someone who could approve when it was made; the signature is for its number; it follows the last good version in a straight line; its approver wrote none of it; it is in the main branch; and it holds only what a library may, within the approver's part. Mesa checks the signature itself (`rust/mesa-core/src/library/signature.rs`): only an SSH key that needs a touch counts, and only when the signature says there was one. A check that cannot decide refuses.
-- A version that fails is skipped, the last good one stays, and a later good one covers it. Three things cannot be covered, as the commit stays in the line after the last good version: a merge commit, an author nobody can place, and an author who is not one of the library's people. Mesa never merges such a change. When someone does it outside Mesa, the company sends a new invitation from a good version.
+- **Each Mac** uses a version only when its first version is the one it was given; its mark is signed with the approval key of someone who could approve when it was made; the signature is for its number; it follows the last good version in a straight line; each part of it was signed by the one of the library's people who wrote it, and that is not its approver, nor someone the approver added or set the key of, unless the approver is the owner; it is in the main branch; and it holds only what a library may, within the approver's part. Mesa checks the signature itself (`rust/mesa-core/src/library/signature.rs`): only an SSH key that needs a touch counts, and only when the signature says there was one. A check that cannot decide refuses.
+- A version that fails is skipped, the last good one stays, and a later good one covers it. Four things cannot be covered, as the commit stays in the line after the last good version: a merge commit, a commit nobody signed as its proposal, one by someone who is not one of the library's people, and one whose author's key changed before it was approved. Mesa never merges such a change. When someone does it outside Mesa, the company sends a new invitation from a good version.
 - Marks of a kind are numbered without a gap, and one after a gap waits. So nobody adds one behind another, or jumps to a last number that no later one can follow. The Mac keeps the marks it has as they are, and takes nothing while one at the host does not arrive.
 - A library starts only at a commit that itself brings a list of people, and at the newest such commit: any other names people who may have been removed since.
 - A Skill may not grant itself tools, run a command as it loads, bring hooks, a plugin or a server, hide a file, or take the name of one Mesa ships.
 - A session or a bot may draft a proposal; a person sends it, and another person approves it.
+
+### Who proposes signs too
+
+- The author of a commit is a name that anyone can type. So who sends a proposal signs it, with one touch: whose library, who they are, their words, and each file taken out and put in (`library/proposal.rs`). The signature is the last line of the commit's message. It names the difference and not the commit, because a host makes a new commit when it merges, and it counts for one version only.
+- **Nobody approves a change from someone they added, or whose key they set**, as that could be themselves in a second account. The list says who that was, `member+<id>`, for good: another's yes to the person does not end it, someone removed comes back with it, and an owner who hands the ownership on is held to it too. The first list says so of everyone in it. The owner is the one exception, so that a small company whose owner added everyone is not stuck; the owner still never approves their own change.
+- Where someone's key was set by an admin and nobody has confirmed it yet, Mesa says so beside their name, as the admin may hold that key.
+- Everyone who proposes has a key, a Member too. Using what is shared needs no key and no touch.
 
 ### Taking back: one person
 
@@ -34,7 +41,7 @@ A company wants its people to share Skills, bots and notes and to improve them f
 ### Roles: one person, in marks of their own
 
 - **Owner**, exactly one: all an admin may do, and alone removes or lowers an admin or hands the ownership on. **Admin:** people, roles, settings, and approves everything. **Approver:** approves, all of it or only Skills, bots or notes. **Member:** uses and proposes. `library/roles.rs` is the one table of which role may do what.
-- An admin adds people and makes approvers and admins alone. **Until the owner or another admin confirms it, someone an admin gave such a role approves nothing and confirms nobody**; the rest of the role works at once. The list says who gave it, `approver?<id>`, and when that admin waits too, who gave theirs: none of them may confirm it. Moving someone up, or setting another person's approval key, counts the same, so a Member has no key: it comes with the role. A role the owner gives needs no other yes.
+- An admin adds people and makes approvers and admins alone. **Until the owner or another admin confirms it, someone an admin gave such a role approves nothing and confirms nobody**; the rest of the role works at once. The list says who gave it, `approver?<id>`, and when that admin waits too, who gave theirs: none of them may confirm it. Moving someone up, or setting another person's key, counts the same. A role the owner gives needs no other yes.
 - A yes is a yes to the person and to the key in the list, so Mesa shows the key's short code to whoever says it, to compare with that person. A role mark names the newest mark of a version there is, a refused one too, so an approval that was there before the yes never counts.
 - The host asks two people for everything on main, so roles are not kept there: the first version holds the first list in the file `people`, which no later version may change, and each change of roles is a signed tag `roles-<n>` on the first version.
 - **Such a mark can hold nothing but roles.** It has no files. Its message is the mark it follows, the newest version when it was made, and the whole new list of people, and one line that is anything else refuses it all.
@@ -52,7 +59,7 @@ A company wants its people to share Skills, bots and notes and to improve them f
 
 ### What is left open
 
-- **The owner alone, or two admins together, can still approve their own change** by a second account. One admin alone cannot, unless an honest yes is given without comparing the key, or another admin gives that account the role anew. An approval signed before the yes but shown only after it counts, as its signer could sign it again by then. The owner and the admins are told of each role and each yes.
+- **The owner alone, or two admins together, can still approve their own change** by a second account. The owner needs nobody for it: they add the account and approve what it proposes. One admin alone cannot, unless an honest yes makes an approver of their second account without comparing the key. An approval signed before the yes but shown only after it counts, as its signer could sign it again by then. The owner and the admins are told of each role and each yes.
 - A Mac that joins later sees only what the host shows it. A host that hides the newest marks shows it an older library, with the people of then.
 - The start with one person is safe: the owner makes admins and approvers alone, and a Skill, bot or note still needs a second person. The owner's account without their key changes nothing on a Mac; with the key it is everything.
 
@@ -61,5 +68,6 @@ A company wants its people to share Skills, bots and notes and to improve them f
 - A stolen push right, or a stolen approver's key, changes nothing while the host's rules are on. An approver's key together with accounts at the host changes everything.
 - After a theft, an admin takes the key out alone, or the owner when it is an admin's. When it is the owner's, the company starts the library again.
 - Everyone needs an account at the git host, and the company a plan whose private repositories have rules.
-- The author of a commit is a claim. The Mac can compare it with the approver only because the host lets nothing else into the main branch.
+- The name on a commit proves nothing, and Mesa shows the person whose key signed the proposal in its place.
+- The key behind Touch ID was tried on one Mac: macOS asked for the finger, and Mesa took the approval. Not tried: a Mac without Touch ID, and whether the prompt also takes the Mac's password, which an agent could not type but a person who knows it could.
 - Removing someone ends what they may propose and approve. Their account at the host and device management are closed apart from it.

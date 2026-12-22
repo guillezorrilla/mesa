@@ -12,6 +12,7 @@ pub(crate) mod mark;
 pub(crate) mod news;
 pub(crate) mod people;
 pub(crate) mod place;
+pub(crate) mod proposal;
 pub(crate) mod repo;
 pub(crate) mod role_change;
 pub(crate) mod role_marks;

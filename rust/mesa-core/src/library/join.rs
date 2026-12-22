@@ -165,12 +165,9 @@ fn tried(trial: &Place, invitation: &Invitation) -> Result<Tried, Failure> {
     }
     let people = first.people().map_err(unusable)?;
     let roster = Roster::read(&repo, &invitation.start, first.number, people);
-    let host = crate::library::host::place(&invitation.url)
-        .map_err(Failure::usage)?
-        .host;
     let checks = Checks {
         repo: &repo,
-        host,
+        start: &invitation.start,
         roster: &roster,
         shipped: &shipped,
     };
