@@ -4,8 +4,9 @@ import { type Env, handle } from './broker.js';
 import { type D1, d1Installs } from './installs-d1.js';
 import { unlimited } from './limit.js';
 import { Pairing as PairingObject, type PairingObjectState } from './pairing.js';
+import { d1Shares } from './shares-d1.js';
 
-/** Cloudflare's rate-limit binding: FEEDBACK_LIMIT and INSTALLS_LIMIT in wrangler.toml. */
+/** Cloudflare's rate-limit binding: the ratelimits of wrangler.toml. */
 type RateLimiter = { limit: (options: { key: string }) => Promise<{ success: boolean }> };
 
 const limitOf = (limiter: RateLimiter | undefined) =>
@@ -14,11 +15,14 @@ const limitOf = (limiter: RateLimiter | undefined) =>
 export default {
   fetch: (request: Request, env: Env) => {
     // Bindings arrive on env beside the string secrets; without a rate limit (self-hosted) nothing
-    // is limited, and without the D1 database the install routes answer not_configured.
+    // is limited, and without their D1 database the install and share routes answer not_configured.
     const bindings = env as unknown as {
       FEEDBACK_LIMIT?: RateLimiter;
       INSTALLS_LIMIT?: RateLimiter;
       DB?: D1;
+      SHARES?: D1;
+      SHARE_UPLOAD_LIMIT?: RateLimiter;
+      SHARE_VIEW_LIMIT?: RateLimiter;
       PAIRING_LIMIT?: RateLimiter;
       PAIRINGS?: {
         idFromName: (name: string) => unknown;
@@ -40,7 +44,18 @@ export default {
         stub: (pairingId) => pairings.get(pairings.idFromName(pairingId)),
         limit: limitOf(bindings.PAIRING_LIMIT),
       },
+      bindings.SHARES && {
+        store: d1Shares(bindings.SHARES),
+        uploads: limitOf(bindings.SHARE_UPLOAD_LIMIT),
+        views: limitOf(bindings.SHARE_VIEW_LIMIT),
+        now: () => new Date(),
+      },
     );
+  },
+  /** The daily cron: expired shares and past days' upload counts go. */
+  scheduled: async (_event: unknown, env: Env) => {
+    const db = (env as unknown as { SHARES?: D1 }).SHARES;
+    if (db) await d1Shares(db).sweep(Date.now());
   },
 };
 

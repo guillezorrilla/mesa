@@ -5,6 +5,9 @@ import type { InstallsDeps } from './installs.js';
 import { type D1, d1Installs } from './installs-d1.js';
 import type { Limit } from './limit.js';
 import { paired } from './pairing-harness.js';
+import type { SharesDeps } from './shares.js';
+import { d1Shares } from './shares-d1.js';
+import { ADDRESS_DAY, EVERYONE_DAY, HELD_MAX_CHARS, SHARE_MAX_BYTES } from './shares-limits.js';
 
 const ENV: Env = {
   ATLASSIAN_CLIENT_ID: 'client-1',
@@ -459,29 +462,26 @@ test('feedback past the limit for its IP is 429 and reaches no one', async () =>
 });
 
 /**
- * A D1 over Node's SQLite with the broker's migrations applied, so the store's own SQL runs.
+ * A D1 over Node's SQLite with one of the broker's migrations applied, so the store's own SQL runs.
  * Imported by name so the Worker's types need no Node ones.
  */
-async function sqliteD1() {
+async function sqliteD1(file = '../migrations/0001_installs.sql') {
   const [sqlite, fs] = ['node:sqlite', 'node:fs'];
   const { DatabaseSync } = await import(sqlite);
   const { readFileSync } = await import(fs);
   const db = new DatabaseSync(':memory:');
-  const migration = readFileSync(
-    new URL('../migrations/0001_installs.sql', import.meta.url),
-    'utf8',
-  );
-  db.exec(migration);
+  db.exec(readFileSync(new URL(file, import.meta.url), 'utf8'));
   type Bound = { sql: string; values: unknown[] };
   const d1: D1 = {
     prepare: (sql) => ({ bind: (...values: unknown[]): Bound => ({ sql, values }) }),
-    batch: async (statements) => {
-      for (const { sql, values } of statements as Bound[]) db.prepare(sql).run(...values);
-    },
+    batch: async (statements) =>
+      (statements as Bound[]).map(({ sql, values }) => ({
+        results: db.prepare(sql).all(...values),
+      })),
   };
   const rows = (table: string): Record<string, unknown>[] =>
     db.prepare(`SELECT * FROM ${table} ORDER BY id, version`).all();
-  return { d1, rows };
+  return { d1, rows, db };
 }
 
 const ID = '3f6c2a9e-8b1d-4e7a-9c20-5d4b3a2f1e0c';
@@ -738,4 +738,314 @@ test("APNs' BadDeviceToken or Unregistered forgets the device token; another fai
   expect(await p.push()).toEqual({ status: 410, body: { error: 'device_gone' } });
   expect(await p.push()).toEqual({ status: 409, body: { error: 'no_device' } });
   expect(p.apns.pushes).toHaveLength(3);
+});
+
+// Sealed shares (ADR-0041): kept for whoever has the link, inside caps no installation ID passes.
+
+// Node 24 has no Uint8Array base64 yet; the Worker's runtime does (checked with wrangler dev).
+const { Buffer: NodeBuffer } = await import(['node', 'buffer'].join(':'));
+Uint8Array.prototype.toBase64 ??= function (this: Uint8Array) {
+  return NodeBuffer.from(this).toString('base64url');
+};
+Uint8Array.fromBase64 ??= (text: string) => new Uint8Array(NodeBuffer.from(text, 'base64url'));
+
+const SHARING_ENV: Env = { SHARES_ADDRESS_KEY: 'address-key', SHARES_ADMIN_TOKEN: 'admin-1' };
+const sealed = (size = 40, fill = 7) => new Uint8Array(size).fill(fill);
+
+async function sharesBroker(env: Env = {}, limits: { uploads?: Limit; views?: Limit } = {}) {
+  const { d1, db } = await sqliteD1('../migrations-shares/0001_shares.sql');
+  const clock = { now: new Date('2026-12-21T10:00:00.000Z') };
+  const store = d1Shares(d1);
+  const allowed: Limit = async () => true;
+  const deps: SharesDeps = {
+    store,
+    uploads: limits.uploads ?? allowed,
+    views: limits.views ?? allowed,
+    now: () => clock.now,
+  };
+  const send = (
+    method: string,
+    path: string,
+    { body, token, ip = '203.0.113.7' }: { body?: BodyInit; token?: string; ip?: string } = {},
+  ) =>
+    handle(
+      new Request(`${BROKER}${path}`, {
+        method,
+        ...(body === undefined ? {} : { body }),
+        headers: { 'cf-connecting-ip': ip, ...(token ? { authorization: `Bearer ${token}` } : {}) },
+      }),
+      { ...SHARING_ENV, ...env },
+      vendor().upstream,
+      undefined,
+      undefined,
+      undefined,
+      deps,
+    );
+  const create = async (body: BodyInit = sealed(), path = '/shares', ip?: string) => {
+    const answer = await send('POST', path, { body, ip });
+    return { status: answer.status, answer, ...((await answer.clone().json()) as Kept) };
+  };
+  const held = () => db.prepare('SELECT chars FROM shares_held').get().chars as number;
+  return { send, create, store, db, clock, held };
+}
+type Kept = {
+  id: string;
+  ownerToken: string;
+  expiresAt: string;
+  error?: string;
+  scope?: string;
+  resetsAt?: string;
+};
+
+test('a share is kept under a random id and served to anyone as the bytes that were sent', async () => {
+  const { create, send, db } = await sharesBroker();
+  const bytes = crypto.getRandomValues(new Uint8Array(1000));
+  const made = await create(bytes);
+  expect(made.status).toBe(201);
+  expect(made.id).toMatch(/^[\w-]{22}$/);
+  expect(made.ownerToken).toMatch(/^[\w-]{43}$/);
+  expect(made.expiresAt).toBe('2026-12-28T10:00:00.000Z');
+  expect((await create(bytes)).id).not.toBe(made.id);
+  const read = await send('GET', `/shares/${made.id}`, { ip: '198.51.100.4' });
+  expect(read.status).toBe(200);
+  expect(new Uint8Array(await read.arrayBuffer())).toEqual(bytes);
+  expect(Object.fromEntries(read.headers)).toEqual({
+    'access-control-allow-origin': 'https://mesa-hq.pages.dev',
+    'access-control-expose-headers': 'x-share-expires',
+    'cache-control': 'private, max-age=300',
+    'content-disposition': 'attachment; filename="mesa-share.bin"',
+    'content-type': 'application/octet-stream',
+    'cross-origin-resource-policy': 'same-origin',
+    'x-content-type-options': 'nosniff',
+    'x-share-expires': '2026-12-28T10:00:00.000Z',
+  });
+  // Neither the token nor the address is kept, only what they hash to.
+  const kept = JSON.stringify([
+    db.prepare('SELECT * FROM shares').all(),
+    db.prepare('SELECT * FROM share_uploads').all(),
+  ]);
+  expect(kept).not.toContain(made.ownerToken);
+  expect(kept).not.toContain('203.0.113.7');
+});
+
+test('only the owner token replaces or removes a share, and a replaced one keeps its id', async () => {
+  const { create, send, clock, held } = await sharesBroker();
+  const { id, ownerToken: token } = await create();
+  const path = `/shares/${id}`;
+  const next = sealed(80, 9);
+  for (const wrong of [undefined, 'nope']) {
+    expect((await send('PUT', path, { body: next, token: wrong })).status).toBe(401);
+    expect((await send('DELETE', path, { token: wrong })).status).toBe(401);
+  }
+  clock.now = new Date('2026-12-23T10:00:00.000Z');
+  const put = await send('PUT', `${path}?days=30`, { body: next, token });
+  expect([put.status, await put.json()]).toEqual([
+    200,
+    { id, expiresAt: '2027-01-22T10:00:00.000Z' },
+  ]);
+  expect(new Uint8Array(await (await send('GET', path)).arrayBuffer())).toEqual(next);
+  expect(held()).toBe(107);
+  const missing = `/shares/${'a'.repeat(22)}`;
+  expect((await send('PUT', missing, { body: next, token })).status).toBe(404);
+  expect((await send('DELETE', missing, { token })).status).toBe(404);
+  expect((await send('DELETE', path, { token })).status).toBe(204);
+  expect((await send('GET', path)).status).toBe(404);
+  expect(held()).toBe(0);
+});
+
+test('an expired share is 404 for everyone at once, and the sweep deletes it', async () => {
+  const { create, send, clock, store, db, held } = await sharesBroker();
+  const short = await create(sealed(), '/shares?days=1');
+  const long = await create(sealed(), '/shares?days=30');
+  clock.now = new Date('2026-12-22T09:59:00.000Z');
+  const last = await send('GET', `/shares/${short.id}`);
+  expect([last.status, last.headers.get('cache-control')]).toEqual([200, 'private, max-age=60']);
+  clock.now = new Date('2026-12-22T10:00:00.000Z');
+  expect((await send('GET', `/shares/${short.id}`)).status).toBe(404);
+  const revive = { body: sealed(), token: short.ownerToken };
+  expect((await send('PUT', `/shares/${short.id}`, revive)).status).toBe(404);
+  db.exec('UPDATE shares_held SET chars = 999');
+  await store.sweep(clock.now.getTime());
+  expect(db.prepare('SELECT id FROM shares').all()).toEqual([{ id: long.id }]);
+  expect(db.prepare('SELECT * FROM share_uploads').all()).toEqual([]);
+  expect(held()).toBe(54);
+});
+
+test('a share over the size cap is 413, whether or not it says its size; bad days are 400', async () => {
+  const { create, send, db } = await sharesBroker();
+  expect((await create(sealed(SHARE_MAX_BYTES))).status).toBe(201);
+  expect((await create(sealed(SHARE_MAX_BYTES + 1))).status).toBe(413);
+  let pulled = 0;
+  const endless = new ReadableStream({
+    pull: (controller) => {
+      pulled += 1;
+      controller.enqueue(new Uint8Array(100_000));
+    },
+  });
+  const streamed = await handle(
+    new Request(`${BROKER}/shares`, {
+      method: 'POST',
+      body: endless,
+      duplex: 'half',
+    } as RequestInit),
+    SHARING_ENV,
+    vendor().upstream,
+    undefined,
+    undefined,
+    undefined,
+    {
+      store: d1Shares({} as D1),
+      uploads: async () => true,
+      views: async () => true,
+      now: () => new Date(),
+    },
+  );
+  expect([streamed.status, pulled < 15]).toEqual([413, true]);
+  for (const days of ['0', '31', '-1', '1.5', 'x', ''])
+    expect((await create(sealed(), `/shares?days=${days}`)).status).toBe(400);
+  expect((await create('short')).status).toBe(400);
+  expect((await send('GET', '/shares/not-an-id')).status).toBe(404);
+  expect(db.prepare('SELECT COUNT(*) AS n FROM shares').get().n).toBe(1);
+});
+
+test("an address's daily cap holds, an update counts, and another address or day goes on", async () => {
+  const { create, send, clock } = await sharesBroker();
+  const first = await create();
+  for (let i = 2; i < ADDRESS_DAY.uploads; i += 1) expect((await create()).status).toBe(201);
+  const path = `/shares/${first.id}`;
+  const update = { body: sealed(), token: first.ownerToken };
+  expect((await send('PUT', path, update)).status).toBe(200);
+  const refused = await create();
+  expect(refused.status).toBe(429);
+  expect(await refused.answer.json()).toEqual({
+    error: 'daily_limit',
+    scope: 'address',
+    resetsAt: '2026-12-22T00:00:00.000Z',
+  });
+  expect(refused.answer.headers.get('retry-after')).toBe(String(14 * 3600));
+  expect((await send('PUT', path, update)).status).toBe(429);
+  expect((await create(sealed(), '/shares', '203.0.113.8')).status).toBe(201);
+  clock.now = new Date('2026-12-22T00:00:00.000Z');
+  expect((await create()).status).toBe(201);
+});
+
+test('an IPv6 /64 is one address, however it is written', async () => {
+  const { create } = await sharesBroker();
+  const ips = ['2001:db8:0:1::1', '2001:DB8::1:a:b:c:d', '2001:0db8:0000:0001:ffff::9'];
+  for (let i = 0; i < ADDRESS_DAY.uploads; i += 1)
+    expect((await create(sealed(), '/shares', ips[i % 3])).status).toBe(201);
+  expect((await create(sealed(), '/shares', '2001:db8:0:1:5::')).status).toBe(429);
+  expect((await create(sealed(), '/shares', '2001:db8:0:2::1')).status).toBe(201);
+});
+
+test("bytes count against an address's day, everyone's day and what is held, each with its reset", async () => {
+  const { create, send, db, held } = await sharesBroker();
+  const big = sealed(SHARE_MAX_BYTES);
+  // 1,333,334 characters each: seven fit an address's 10 million.
+  for (let i = 0; i < 7; i += 1) expect((await create(big)).status).toBe(201);
+  expect(await create(big)).toMatchObject({ status: 429, scope: 'address' });
+  const count = (uploads: number, chars: number) =>
+    db
+      .prepare("UPDATE share_uploads SET uploads = ?, chars = ? WHERE who = ''")
+      .run(uploads, chars);
+  const other = '198.51.100.9';
+  count(EVERYONE_DAY.uploads, 0);
+  expect(await create(sealed(), '/shares', other)).toMatchObject({
+    status: 429,
+    error: 'daily_limit',
+    scope: 'everyone',
+    resetsAt: '2026-12-22T00:00:00.000Z',
+  });
+  count(0, EVERYONE_DAY.chars - 53);
+  expect(await create(sealed(), '/shares', other)).toMatchObject({
+    status: 429,
+    scope: 'everyone',
+  });
+  count(0, 0);
+  const mine = await create(sealed(), '/shares', other);
+  db.prepare('UPDATE shares_held SET chars = ?').run(HELD_MAX_CHARS);
+  // Full: room comes with the first sweep after the first expiry. A replacement of the same size fits.
+  expect(await create(sealed(), '/shares', other)).toMatchObject({
+    status: 429,
+    error: 'store_full',
+    resetsAt: '2026-12-29T00:05:00.000Z',
+  });
+  const put = { body: sealed(), token: mine.ownerToken, ip: other };
+  expect((await send('PUT', `/shares/${mine.id}`, put)).status).toBe(200);
+  expect((await send('PUT', `/shares/${mine.id}`, { ...put, body: sealed(41) })).status).toBe(429);
+  expect(held()).toBe(HELD_MAX_CHARS);
+});
+
+test('SHARING=off refuses uploads and views before D1, and still removes', async () => {
+  const on = await sharesBroker();
+  const { id, ownerToken: token } = await on.create();
+  const deps: SharesDeps = {
+    store: { ...on.store, read: () => assertNever(), write: () => assertNever() },
+    uploads: () => assertNever(),
+    views: async () => true,
+    now: () => new Date(),
+  };
+  const send = (method: string, path: string, body?: BodyInit) =>
+    handle(
+      new Request(`${BROKER}${path}`, {
+        method,
+        body,
+        headers: { authorization: `Bearer ${token}` },
+      }),
+      { ...SHARING_ENV, SHARING: 'off' },
+      vendor().upstream,
+      undefined,
+      undefined,
+      undefined,
+      deps,
+    );
+  for (const answer of [
+    await send('POST', '/shares', sealed()),
+    await send('PUT', `/shares/${id}`, sealed()),
+    await send('GET', `/shares/${id}`),
+  ])
+    expect([answer.status, await answer.json()]).toEqual([503, { error: 'sharing_off' }]);
+  expect((await send('DELETE', `/shares/${id}`)).status).toBe(204);
+});
+const assertNever = (): never => {
+  throw new Error('reached');
+};
+
+test('the owner reads how much is held and nothing of what', async () => {
+  const { create, send } = await sharesBroker();
+  await create();
+  await create(sealed(60));
+  const read = await send('GET', '/shares', { token: 'admin-1' });
+  expect([read.status, await read.json()]).toEqual([200, { shares: 2, bytes: 100 }]);
+  expect((await send('GET', '/shares')).status).toBe(401);
+  expect((await send('GET', '/shares', { token: 'admin-2' })).status).toBe(401);
+});
+
+test('past a minute limit is 429; without the database or the address key nothing is kept', async () => {
+  const no: Limit = async () => false;
+  const limited = await sharesBroker({}, { uploads: no, views: no });
+  const upload = await limited.create();
+  expect(upload).toMatchObject({
+    status: 429,
+    error: 'rate_limited',
+    resetsAt: '2026-12-21T10:01:00.000Z',
+  });
+  expect((await limited.send('GET', `/shares/${'a'.repeat(22)}`)).status).toBe(429);
+  const keyless = await sharesBroker({ SHARES_ADDRESS_KEY: undefined });
+  expect(await keyless.create()).toMatchObject({ status: 503, error: 'not_configured' });
+  const adminless = await sharesBroker({ SHARES_ADMIN_TOKEN: undefined });
+  expect((await adminless.send('GET', '/shares', { token: 'undefined' })).status).toBe(503);
+  expect((await post('/shares', {}, vendor().upstream)).status).toBe(503);
+  expect((await get(`/shares/${'a'.repeat(22)}`)).status).toBe(503);
+});
+
+test('no console call is made while a share is kept, read and removed', async () => {
+  const spies = (['log', 'info', 'warn', 'error', 'debug'] as const).map((name) =>
+    vi.spyOn(console, name).mockImplementation(() => {}),
+  );
+  const { create, send } = await sharesBroker();
+  const { id, ownerToken: token } = await create();
+  await send('GET', `/shares/${id}`);
+  await send('DELETE', `/shares/${id}`, { token });
+  for (const spy of spies) expect(spy).not.toHaveBeenCalled();
 });

@@ -4,7 +4,7 @@ import type { InstallStore } from './installs.js';
 /** The part of D1's API the store uses, so the broker needs no Cloudflare types. */
 export type D1 = {
   prepare: (sql: string) => { bind: (...values: unknown[]) => unknown };
-  batch: (statements: unknown[]) => Promise<unknown>;
+  batch: (statements: unknown[]) => Promise<{ results?: Record<string, unknown>[] }[]>;
 };
 
 /** The store over the Worker's D1 binding; each call is one batch, which D1 runs as a transaction. */

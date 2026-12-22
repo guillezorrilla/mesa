@@ -7,7 +7,7 @@
 import type { NoticeKind } from '@mesa/core/phone';
 import type { Pusher } from './apns.js';
 import { BOX_MAX, boxStore, KEEP_MS, type PairingStorage, type Side } from './boxes.js';
-import { json } from './respond.js';
+import { bearer, json } from './respond.js';
 import { randomToken, sha256 } from './tokens.js';
 
 /** The runtime's pair of joined sockets: [client, server]. */
@@ -155,7 +155,7 @@ export class Pairing {
       string,
       unknown
     >;
-    const token = request.headers.get('authorization')?.match(/^Bearer (\S+)$/)?.[1];
+    const token = bearer(request);
     const tokenHash = token ? await sha256(token) : undefined;
     const fresh = op === '/create' || op === '/join' ? randomToken() : undefined;
     const freshHash = fresh ? await sha256(fresh) : undefined;
